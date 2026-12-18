@@ -4,12 +4,15 @@
  * before trial 1 — against a fake confiner, and once through the real
  * sandbox (srt) on this machine, which CI runs on Linux and macOS alike.
  */
-import { afterEach, test } from "vitest";
+import { afterEach, test, vi } from "vitest";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { createServer, type Server } from "node:net";
 
 import type { ConfineRequest, Confiner } from "./core/confine.js";
 import type { AgentRunArgs } from "./core/eval-driver.js";
+import { makeTmpDir } from "./core/tmp-root.js";
 import {
   confinedOut,
   confinedPreflight,
@@ -193,6 +196,46 @@ test("the runner hands each attempt to the confiner", async () => {
   assert.equal(out.stdout, "out");
   // Guards: the agent ran through the confiner, not a bare spawn.
   assert.equal(seen.length, 1);
+});
+
+test("cancelling a confined attempt stops the running agent before its deadline", async () => {
+  const confiner = realConfiner();
+  assert.equal(confiner.kind, "usable");
+  if (confiner.kind !== "usable") return;
+  const cwd = makeTmpDir("eval-abort");
+  const controller = new AbortController();
+  const runner = confinedRunner(
+    { kind: "confined", processes: "contained", confiner, hosts: [], env: {} },
+    [],
+    {
+      binary: "sh",
+      argv: () => ["-c", "touch ready; sleep 60"],
+      env: () => ({}),
+      closed: closedRun,
+    },
+  );
+  const attempt = runner({
+    ...ARGS,
+    cwd,
+    timeoutMs: 15_000,
+    signal: controller.signal,
+  });
+  try {
+    await vi.waitFor(
+      () => {
+        assert.ok(existsSync(join(cwd, "ready")));
+      },
+      {
+        timeout: 5000,
+      },
+    );
+  } finally {
+    controller.abort();
+  }
+  const cancelled = Date.now();
+  const out = await attempt;
+  assert.ok(Date.now() - cancelled < 5000);
+  assert.equal(out.timedOut, undefined);
 });
 
 test("the check before trial 1 runs inside the sandbox and refuses when it did not start", async () => {

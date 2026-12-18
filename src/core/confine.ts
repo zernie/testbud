@@ -232,7 +232,10 @@ export type Confiner =
       /** The backend's name for messages, e.g. "sandbox-runtime". */
       readonly name: string;
       readonly runSync: (req: ConfineRequest) => ConfineResult;
-      readonly run: (req: ConfineRequest) => Promise<ConfineResult>;
+      readonly run: (
+        req: ConfineRequest,
+        signal?: Readonly<AbortSignal>,
+      ) => Promise<ConfineResult>;
     }
   | { readonly kind: "unusable"; readonly reason: string };
 

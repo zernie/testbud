@@ -11,7 +11,8 @@
  *
  * Pure: a function of the stdout text.
  */
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { hasAtLeast, map } from "remeda";
 
 import type { ParsedModelRun } from "../../entries/harness/kit.js";

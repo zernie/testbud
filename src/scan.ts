@@ -2297,7 +2297,7 @@ function gradedReportLines(
 
   out.push(
     ...section(
-      "Lethal trifecta (prompt-injection exfil risk)",
+      "Lethal trifecta (prompt-injection data-leak risk)",
       trifectaLines(r, paint),
       // Count UNITS, not lines: the session line collapses many units into one,
       // and a header that counted lines would understate exposure.

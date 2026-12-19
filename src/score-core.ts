@@ -111,7 +111,7 @@ export const W_CLASS_MAX = 30;
  * `(s)` placeholder is resolved by the caller's pluralizer against the count.
  */
 export const TRIFECTA_LABEL =
-  'unit(s) can read data, reach the web, and run commands (the "lethal trifecta"), so a prompt injection could exfiltrate secrets';
+  'unit(s) can read data, reach the web, and run commands (the "lethal trifecta"), so a prompt injection could send your secrets out';
 /**
  * The label for the units that hold the trifecta only through what the session
  * hands them — no tool list (`cause: "session"`, #392) or a list that closes no
@@ -127,7 +127,7 @@ const TRIFECTA_TEXT = {
   label: TRIFECTA_LABEL,
   short: "unit(s) can read data, reach the web, and run commands",
   explain:
-    'That is the "lethal trifecta": a prompt injection could exfiltrate secrets.',
+    'That is the "lethal trifecta": a prompt injection could send your secrets out.',
 } as const;
 const SESSION_TRIFECTA_TEXT = {
   label: SESSION_TRIFECTA_LABEL,

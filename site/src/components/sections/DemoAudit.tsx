@@ -243,6 +243,14 @@ function EdgeState({ view }: { view: TerminalView }) {
 export function DemoAudit() {
   const [view, setView] = useState<View>({ k: "featured", i: 0 });
   const [loadingVisible, setLoadingVisible] = useState(false);
+  // The repo input waits behind one opt-in click; a shared `?repo=` link opens
+  // it, since that visitor came to grade a repo.
+  const [ownRepo, setOwnRepo] = useState<"closed" | "linked" | "clicked">(() =>
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).has("repo")
+      ? "linked"
+      : "closed",
+  );
   // L1 — session cache: a repo audited once re-shows instantly (no re-fetch). Holds
   // all stable outcomes; `gradedAt` lets even a memory hit show honest age. The
   // persistent L2 (gradeCache, idb-keyval) sits under it for cross-reload/deep-link.
@@ -423,13 +431,25 @@ export function DemoAudit() {
 
   const intro = (
     <div className="min-w-0 [grid-area:intro]">
-      <RepoCombobox onSubmit={run} />
+      {ownRepo === "closed" ? (
+        <button
+          type="button"
+          onClick={() => setOwnRepo("clicked")}
+          className="text-[15px] font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
+        >
+          Grade your own public repo →
+        </button>
+      ) : (
+        <RepoCombobox onSubmit={run} autoFocus={ownRepo === "clicked"} />
+      )}
     </div>
   );
 
   const examples = (
     <div className="min-w-0 [grid-area:examples]">
-      <p className="mb-2 text-sm text-muted-foreground">Or try an example:</p>
+      <p className="mb-3 text-[15px] font-medium text-foreground/80">
+        Or try an example:
+      </p>
       <ul className="text-[15px]">
         {FEATURED.map((f, i) => {
           const active = frameView.k === "featured" && frameView.i === i;
@@ -443,14 +463,13 @@ export function DemoAudit() {
                 onClick={() => pickChip(i)}
                 aria-pressed={active}
                 className={cn(
-                  "-ml-3 flex w-[calc(100%+0.75rem)] items-center gap-3 border-l-2 border-transparent py-2 pl-2.5 text-left text-muted-foreground transition-colors hover:text-foreground",
-                  active &&
-                    "border-foreground bg-foreground/[0.04] text-foreground",
+                  "-ml-3 flex w-[calc(100%+0.75rem)] items-center gap-3 border-l-2 border-transparent py-2.5 pl-2.5 text-left text-foreground/75 transition-colors hover:text-foreground",
+                  active && "border-foreground bg-white text-foreground",
                 )}
               >
                 <span
                   className={cn(
-                    "min-w-0 flex-1 truncate font-mono text-sm",
+                    "min-w-0 flex-1 truncate font-mono text-[14.5px]",
                     active && "font-medium",
                   )}
                 >
@@ -485,7 +504,7 @@ export function DemoAudit() {
 
   // What the browser cannot grade, and where the same checks run instead.
   const notes = (
-    <div className="min-w-0 space-y-3 text-sm text-muted-foreground [grid-area:notes]">
+    <div className="min-w-0 space-y-3 text-[15px] leading-[1.6] text-foreground/75 [grid-area:notes]">
       <p>
         <Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
         For a private repo, run{" "}
@@ -546,7 +565,7 @@ export function DemoAudit() {
       tint
       verb="audit"
       title="finds what is already broken."
-      lead="The same checks as the CLI, run in your browser. Type any public GitHub repo, or pick an example."
+      lead="The same checks as the CLI, run in your browser. Pick an example, or grade your own public repo."
     >
       {/* Phone: input, examples, the result right under them, then the notes.
           Wide: input, examples and notes on the left, the result beside them. */}
@@ -629,10 +648,8 @@ function ShareRow({ slug }: { slug: string }) {
   return (
     <div className="mt-6 flex flex-col items-center gap-2.5 text-center">
       <p className="text-sm text-muted-foreground">
-        <span className="text-foreground">
-          Send this grade to the repo&apos;s owner.
-        </span>{" "}
-        The link runs the audit again when they open it.
+        The link runs the audit again for whoever opens it, so they see the
+        grade as it is that day.
       </p>
       <button
         type="button"

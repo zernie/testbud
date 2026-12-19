@@ -2,7 +2,7 @@
 
 Every check `testbud lint` and `testbud audit` run, one page each.
 
-Beyond [reference checks](../verifying-instruction-files.md#verified-references), `testbud lint` runs a set of **deterministic validation rules** over your instruction files, skills, subagents, and hooks. Each has a default severity (`"warn"` / `"error"` / `false`) and is configured in `.testbudrc.json`. Every rule is **deterministic**, no model, no API key, and links to its own reference doc.
+Beyond [reference checks](../lint.md#inline-marks), `testbud lint` runs a set of **deterministic validation rules** over your instruction files, skills, subagents, and hooks. Each has a default severity (`"warn"` / `"error"` / `false`) and is configured in `.testbudrc.json`. Every rule is **deterministic**, no model, no API key, and links to its own reference doc.
 
 **Not every rule applies to every harness.** A rule is scoped to the _surface_ it checks and runs only where the active harness has that surface. Where the surface doesn't exist, `testbud lint` reports the rule as **n/a**, loud, never a silent pass or failure. That's what lets one config target Claude Code _and_ Codex without duplicating rules per harness.
 
@@ -51,9 +51,9 @@ A compiled file edited by hand is not in this table: [integrity](../spec-format.
 
 ## Reference marking
 
-| Rule                                | Default  | What it checks                                                                                                                                                    |
-| ----------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`unmarked-refs`](unmarked-refs.md) | `"warn"` | Code-shaped references are marked (verifiable). Drives the [refs-hook nudge](../verifying-instruction-files.md#the-marking-nudge-what-happens-on-every-file-save) |
+| Rule                                | Default  | What it checks                                                                                                                             |
+| ----------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`unmarked-refs`](unmarked-refs.md) | `"warn"` | Code-shaped references are marked (verifiable). Drives the [refs-hook nudge](../lint.md#the-marking-nudge-what-happens-on-every-file-save) |
 
 ## Subagent contracts
 
@@ -97,10 +97,10 @@ A compiled file edited by hand is not in this table: [integrity](../spec-format.
 
 ## Safety
 
-| Rule                                            | Default  | What it checks                                                                                                                 |
-| ----------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| [`lethal-trifecta`](lethal-trifecta.md)         | `"warn"` | No unit (subagent / model-invocable skill) holds all three lethal-trifecta legs (read-private + ingest-untrusted + exfiltrate) |
-| [`delegation-trifecta`](delegation-trifecta.md) | `"warn"` | No subagent's _effective_ capability (own ∪ delegated-to) forms a lethal trifecta that no one unit shows                       |
+| Rule                                            | Default  | What it checks                                                                                                                    |
+| ----------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| [`lethal-trifecta`](lethal-trifecta.md)         | `"warn"` | No unit (subagent / model-invocable skill) holds all three lethal-trifecta legs (read-private + ingest-untrusted + send-data-out) |
+| [`delegation-trifecta`](delegation-trifecta.md) | `"warn"` | No subagent's _effective_ capability (own ∪ delegated-to) forms a lethal trifecta that no one unit shows                          |
 
 ## Instruction weight
 

@@ -53,7 +53,7 @@ A hand-written hook whose script is missing is **no longer detected
 statically**. Compile it, or test it by running it.
 
 If a rule in your instruction file relies on the script, a
-[`testbud:file`](../verifying-instruction-files.md#testbudfile) mark beside the
+[`testbud:file`](../lint.md#testbudfile) mark beside the
 rule keeps that path checked: `lint` fails when the script is renamed or
 deleted. The mark checks the file exists, not what the hook does.
 

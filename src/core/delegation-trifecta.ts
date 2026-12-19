@@ -175,7 +175,7 @@ export function delegationTrifectaIssues(
       `Subagent "${node.name}" is not a data-leak risk on its own, but combined ` +
       `with what it delegates to (${via.join(", ")}), the chain can read private ` +
       `data (${effLegs.private.join(", ")}), ingest untrusted content ` +
-      `(${effLegs.untrusted.join(", ")}), AND exfiltrate ` +
+      `(${effLegs.untrusted.join(", ")}), AND send data out ` +
       `(${effLegs.exfil.join(", ")}) — a prompt injection in the untrusted input ` +
       `could pivot through the delegation to leak data. Break the delegation or ` +
       `drop one leg.`;

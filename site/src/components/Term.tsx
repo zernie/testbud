@@ -1,23 +1,33 @@
 import { useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
-import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-/** Copy `text` to the clipboard; `copied` flips for 1.6s as feedback. */
-export function useCopy(text: string): { copied: boolean; copy: () => void } {
-  const [copied, setCopied] = useState(false);
+/** Where a copy stands. Feedback is shown on the button itself: a toast at
+ * the bottom of a phone screen covered the text being read. */
+export type CopyState = "idle" | "copied" | "failed";
+
+/** Copy `text` to the clipboard; `state` shows the result for 1.6s. */
+export function useCopy(text: string): { state: CopyState; copy: () => void } {
+  const [state, setState] = useState<CopyState>("idle");
   function copy(): void {
+    const show = (next: CopyState): void => {
+      setState(next);
+      setTimeout(() => setState("idle"), 1600);
+    };
     void navigator.clipboard?.writeText(text).then(
-      () => {
-        setCopied(true);
-        toast("Copied");
-        setTimeout(() => setCopied(false), 1600);
-      },
-      () => toast("Could not copy. Select the text instead."),
+      () => show("copied"),
+      () => show("failed"),
     );
   }
-  return { copied, copy };
+  return { state, copy };
 }
+
+/** The pill's words for each copy state. */
+const PILL_LABEL: Record<CopyState, string> = {
+  idle: "Copy",
+  copied: "Copied",
+  failed: "Select to copy",
+};
 
 /** Small "Copy" pill used in terminal chrome and command boxes. */
 export function CopyPill({
@@ -27,8 +37,8 @@ export function CopyPill({
   text: string;
   className?: string;
 }) {
-  const { copied, copy } = useCopy(text);
-  const Icon = copied ? Check : Copy;
+  const { state, copy } = useCopy(text);
+  const Icon = state === "copied" ? Check : Copy;
   return (
     <button
       type="button"
@@ -40,7 +50,7 @@ export function CopyPill({
       )}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden />
-      {copied ? "Copied" : "Copy"}
+      <span aria-live="polite">{PILL_LABEL[state]}</span>
     </button>
   );
 }

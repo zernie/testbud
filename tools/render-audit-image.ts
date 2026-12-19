@@ -5,9 +5,14 @@
  * audit and fails when that text no longer matches, so a change to the
  * audit's output cannot leave the picture stale.
  *
+ * This is the ONE sample run: the site hero cuts its lines from the same
+ * `.txt`, and docs/audit.md shows the same fixture's first screen. The fixture,
+ * `test/fixtures/acme-app`, is a CLAUDE.md importing a file that is not there,
+ * a subagent asking for the tool "Bassh" and a skill described as "Helps.".
+ *
  *   npm run build && node tools/render-audit-image.ts
  *
- * Steps: run the built CLI on `test/fixtures/lint-mixed-findings` with colour
+ * Steps: run the built CLI on `test/fixtures/acme-app` with colour
  * forced on, keep the first screen from its title line to the `Fix first`
  * footer (the title and grade, the ring rows, the fixes), turn the ANSI
  * colours into HTML with `ansi-to-html`, and screenshot that in Chromium
@@ -35,10 +40,10 @@ import { stripVTControlCharacters } from "node:util";
 import Convert from "ansi-to-html";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const FIXTURE = resolve(ROOT, "test/fixtures/lint-mixed-findings");
+const FIXTURE = resolve(ROOT, "test/fixtures/acme-app");
 const OUT = resolve(ROOT, "testbud-audit-terminal.png");
 /** The folder name the audit prints as its title: a reader's repo, not our fixture's name. */
-const SHOWN_NAME = "my-app";
+const SHOWN_NAME = "acme-app";
 /** The text the picture shows, committed so a test can compare it. */
 export const DRAWN_TEXT = resolve(ROOT, "testbud-audit-terminal.txt");
 /** The command that brings the picture back in line, named in every error. */

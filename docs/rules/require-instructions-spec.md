@@ -50,7 +50,7 @@ A `CLAUDE.md` whose whole content is `@AGENTS.md` gives the harness nothing but 
 
 With no `harnesses` declared in `.testbudrc.json`, every supported harness is asked, so the answer can only keep a spec demand.
 
-**Narrow by design:** only a `.spec.ts` (or the disable marker) satisfies this rule. Inline `<!-- testbud:enforce ... -->` comments and a `testbud:` frontmatter block are valid plain-markdown on-ramps, but they do not satisfy it — see [markdown mode](../verifying-instruction-files.md#require-instructions-spec).
+**Narrow by design:** only a `.spec.ts` (or the disable marker) satisfies this rule. Inline `<!-- testbud:enforce ... -->` comments and a `testbud:` frontmatter block are valid plain-markdown on-ramps, but they do not satisfy it — see [the spec format](../spec-format.md#require-instructions-spec).
 
 ## What the finding tells you to do
 
@@ -109,4 +109,4 @@ Hand-written instruction files rot silently: a renamed script or a moved path st
 
 - [`overrides`](../configuration.md#overrides) — per-path severities.
 - [Integrity](../spec-format.md#hash-verification) — the compiled file was not edited by hand.
-- The validation-rule matrix in [verifying instruction files](../verifying-instruction-files.md).
+- The validation-rule table in [the rule list](README.md).

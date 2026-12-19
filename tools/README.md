@@ -64,7 +64,7 @@ repo root. (The BUILD pipeline — `api-extractor.mjs`, `build-report.mjs` — l
 
 - **`render-audit-image.ts`** — redraw `testbud-audit-terminal.png`, the README's
   coloured terminal sample, from a real `testbud audit` run on
-  `test/fixtures/lint-mixed-findings`, and write the text it drew to
+  `test/fixtures/acme-app`, and write the text it drew to
   `testbud-audit-terminal.txt`. **Run when:** its test
   (`render-audit-image.test.ts`) fails because the audit prints something
   new: `npm run build && node tools/render-audit-image.ts`. Live.

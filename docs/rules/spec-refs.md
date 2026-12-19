@@ -52,4 +52,4 @@ is `compile`'s finding, and reporting it twice would blame the wrong command.
 
 - [Integrity](../spec-format.md#hash-verification) — the hash half.
 - The validation-rule matrix in
-  [verifying instruction files](../verifying-instruction-files.md).
+  [linting your instruction files](../lint.md).

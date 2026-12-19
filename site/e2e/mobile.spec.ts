@@ -58,7 +58,13 @@ test("the landing page never bleeds past a 390px viewport", async ({
   // section) and passed while checking nothing.
   expect(summaries.length).toBeGreaterThan(0);
   for (const summary of summaries) {
-    await summary.click();
+    // Guards: clicking an item that is open by default closes it unchecked.
+    if (
+      await summary.evaluate(
+        (s) => !(s.parentElement as HTMLDetailsElement).open,
+      )
+    )
+      await summary.click();
   }
   await expectNoPageOverflow(page);
   await expectPreBlocksWrap(page);

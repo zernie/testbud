@@ -4,10 +4,11 @@ Flag a unit — a **subagent** or a **model-invocable skill** — whose **effect
 (combined) capability** forms all **three legs** of the _lethal trifecta_ **across
 a delegation or inheritance edge**, even though no single unit holds all three on
 its own. The per-unit [lethal-trifecta](lethal-trifecta.md) check catches one unit
-that can read private data, ingest untrusted content, and exfiltrate at once; this
-check catches the **emergent** case where those legs are **split across the
-delegation tree** so no single unit trips the per-unit rule — yet the **chain** is
-a complete prompt-injection exfiltration path.
+that can read private data, ingest untrusted content, and send data out
+(_exfiltration_) at once; this check catches the **emergent** case where those
+legs are **split across the delegation tree** so no single unit trips the
+per-unit rule — yet the **chain** is a complete path for a prompt injection to
+leak your data.
 
 Same detector `testbud audit` uses (`delegationTrifectaIssues` in
 `src/core/delegation-trifecta.ts`). It is **capability-diff across the delegation
@@ -32,7 +33,7 @@ own set does not**.
 ```
 ⚠ subagent triager (agents/triager.md): Subagent "triager" is not a data-leak risk
   on its own, but combined with what it delegates to (fetcher), the chain can read
-  private data (Read), ingest untrusted content (WebFetch), AND exfiltrate
+  private data (Read), ingest untrusted content (WebFetch), AND send data out
   (WebFetch) — a prompt injection in the untrusted input could pivot through the
   delegation to leak data. Break the delegation or drop one leg.
 ```
@@ -45,7 +46,7 @@ private data `triager` reads.
 ## How it differs from `lethal-trifecta`
 
 - **Per-unit ([lethal-trifecta](lethal-trifecta.md))** — one unit's OWN tools form
-  the trifecta. A single, self-contained exfil path.
+  the trifecta. A single, self-contained leak path.
 - **Across-edges (this rule)** — the trifecta only appears when you fold in what a
   unit can DELEGATE to. The danger is the **combined blast radius of the chain**.
 
@@ -84,7 +85,7 @@ structurally can't see.
 | `false`            | Skip the check                                                  |
 
 Default is **`warn`** during rollout. Once you've confirmed it's quiet on your own
-units, raise it to `"error"` to gate CI — an emergent cross-delegation exfil path
+units, raise it to `"error"` to gate CI — an emergent cross-delegation leak path
 is a real risk worth blocking.
 
 ## The fix
@@ -94,7 +95,7 @@ is a real risk worth blocking.
 - Remove the delegation edge so the chain no longer combines into a trifecta, or
 - Drop one leg from the effective set — narrow the parent's `tools` (so it no
   longer reads private data), or narrow the delegated-to unit (so the chain can no
-  longer ingest untrusted content or exfiltrate).
+  longer ingest untrusted content or send data out).
 
 The goal, as with the per-unit rule, is **Meta's Rule of Two**: allow at most two
 of the three legs along any path through the delegation tree.
@@ -103,7 +104,7 @@ of the three legs along any path through the delegation tree.
 
 A prompt-injected agent's blast radius is bounded by what it can do — and an agent
 can do everything the units it delegates to can do. The deadliest shape is a chain
-that, end to end, can read, ingest, and exfiltrate, even when each link looks safe
+that, end to end, can read, ingest, and send data out, even when each link looks safe
 in isolation. A linter that checks one unit at a time never sees it; the
 **combination across the tree** is the risk, and it's decidable from the declared
 contracts — for free, no model.

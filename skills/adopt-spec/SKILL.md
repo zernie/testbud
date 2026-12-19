@@ -18,7 +18,7 @@ Adoption is the **safe, faithful on-ramp — never an upgrade in disguise.** The
 - **Don't escalate enforcement.** Keep `guidance()` as `guidance()`. Upgrading to `enforce()` has a cost (config/plugins, possible false positives) and is a separate opt-in step — the `strengthen` skill. Adoption is **not** turning on strict / `workflow` gating.
 - **Reversible.** `testbud eject <file>` hands the file back as plain hand-owned markdown anytime — it's never a one-way door. Tell the user this.
 - **Ask before writing.** Present the generated spec and a conversion summary first; write only on the user's yes.
-- **A lighter touch exists.** For no spec at all, inline marks in the markdown are verified by `testbud lint` with the same engine: `<!-- testbud:enforce ... -->` for a linter rule, `<!-- testbud:file <path> -->` for a file, `<!-- testbud:cmd "<command>" -->` for a script (every mark: `docs/verifying-instruction-files.md#inline-marks` in the testbud repository).
+- **A lighter touch exists.** For no spec at all, inline marks in the markdown are verified by `testbud lint` with the same engine: `<!-- testbud:enforce ... -->` for a linter rule, `<!-- testbud:file <path> -->` for a file, `<!-- testbud:cmd "<command>" -->` for a script (every mark: `docs/lint.md#inline-marks` in the testbud repository).
 
 ## Instructions
 

@@ -7,9 +7,13 @@
   ONE PICTURE: testbud-audit-terminal.png is the plain audit's first screen (scores + Fix first),
   rendered from a real run by tools/render-audit-image.ts; a test fails when it goes stale. Never a
   second picture of the same report, never hand-typed findings above it.
-  AI IS OPT-IN, SAID PLAINLY: audit, lint and test are deterministic (no model, no key); a model runs
-  only for what the reader starts (eval, the skill-firing check audit asks about). Never lead with
-  money or warnings, never name ANTHROPIC_API_KEY or per-token billing (that is docs/evals.md).
+  AI IS OPT-IN, SAID PLAINLY: audit, lint and test call no model; a model runs only for what the
+  reader starts (eval, the skill-firing check audit asks about). WHAT RUNS IS SAID ONCE, in Quick
+  start: audit reads, lint loads the linter configs, test runs hooks in a sandbox, eval runs a model.
+  The one money fact is said once, under the commands table: eval is on the subscription, and an
+  ANTHROPIC_API_KEY in the environment bills per token. Never lead with it.
+  ONE SAMPLE RUN: the picture, the site hero and docs/audit.md all show the acme-app fixture.
+  THE COMMANDS TABLE is the site's wording too (the lead under each section's command).
   AGENTS: the README links ONE agent doc, docs/for-agents.md (also served as testbud.dev/llms.txt).
   The agent path lives there, not here (docs/contributing/rules.md#great-agent-flow).
   The "Quick start" heading, its bash fences, `--ci-only`, the FAQ's `eject` and `npx testbud lint`
@@ -24,20 +28,21 @@
 <h1 align="center">testbud</h1>
 
 <p align="center">
-  <strong>Lint your CLAUDE.md. Test your skills, subagents and hooks.</strong>
+  <strong>Lint your CLAUDE.md. Test your skills, subagents and hooks.</strong><br>
+  For Claude Code. Codex support is in progress.
 </p>
 
 <!-- Rendered from a real run by `node tools/render-audit-image.ts`; a test fails when the audit's output no longer matches it. -->
 <p align="center">
-  <img src="testbud-audit-terminal.png" width="584" alt="Terminal output of npx testbud audit on a test project: grade D, 67 out of 100. Integrity 77, 1 hook never fires. Safety 90, 2 skills can leak data. Fix first: a hook matcher Wrte matches no tool, use Write, at .claude/settings.json line 4, rule hook-matcher." />
+  <img src="testbud-audit-terminal.png" width="584" alt="Terminal output of npx testbud audit on a sample project, acme-app: grade D, 64 out of 100. Integrity 74, 1 skill lacks a usable description. Safety 90, 1 skill can leak data. Fix first: subagent reviewer asks for Bassh, which is not a real tool, use Bash, rule subagent-tool-contract." />
 </p>
 
-✓ **Deterministic:** `audit` and `lint` read your files, and `test` runs your hooks and skills against a scripted model. No AI, no key.<br>
-✓ **AI only when you ask:** `eval`, and "does my skill fire?", run on your own Claude or Codex subscription.<br>
-✓ **Optional Claude Code plugin:** hooks that check your files while your agent edits. It installs the same hooks as `init`, so use one, not both. [Plugin →](docs/cli.md#claude-code-plugin)
+✓ **No model unless you say yes:** `lint` and `test` never call one, and `audit` asks first. `test` uses a scripted model instead.<br>
+✓ **A real model when you ask:** `eval`, and "does my skill fire?", run on your own Claude or Codex subscription.<br>
+✓ **Optional Claude Code plugin:** the same hooks and skills `init` commits to your repo, installed once for your user instead. Pick the plugin or `init`: with both, every hook runs twice. [Plugin →](docs/cli.md#claude-code-plugin)
 
 <p align="center">
-  <a href="https://testbud.dev"><strong>▶ Try any public repo at testbud.dev</strong></a> · 🤖 AI agent? <a href="docs/for-agents.md"><strong>docs/for-agents.md</strong></a>
+  <a href="https://testbud.dev"><strong>▶ Try any public repo at testbud.dev</strong></a> · 🤖 AI agent? <a href="docs/for-agents.md"><strong>docs/for-agents.md</strong></a> · 🧩 Shipping a plugin? <a href="docs/for-plugin-authors.md"><strong>The plugin guide</strong></a>
 </p>
 
 <p align="center">
@@ -56,7 +61,7 @@
 npx testbud audit
 ```
 
-**2. Set it up.** Adds testbud as a dev dependency, a CI workflow, a starter test, its hooks and skills, and an optional typed spec beside your CLAUDE.md, which itself stays as it is. `--dry-run` lists every file first. You commit all of it:
+**2. Set it up.** Adds testbud as a dev dependency, a CI workflow, a starter test, its hooks and skills, and an optional typed spec beside your CLAUDE.md, which itself stays as it is. `--dry-run` lists every file first, and you commit all of it ([what it writes, and what its hooks cost per edit](docs/install.md#what-init-writes)):
 
 ```bash
 npx testbud init
@@ -66,23 +71,30 @@ npx testbud init
 
 Only want the CI check? `npx testbud init --ci-only`. Runs on macOS and Linux, Node 22.12+. [How the install works →](docs/install.md)
 
-## Four commands
+**What runs on your machine:**
 
-| Command | What it answers                                           | AI?                    | More                                        |
-| ------- | --------------------------------------------------------- | ---------------------- | ------------------------------------------- |
-| `audit` | How healthy is my setup? A to F                           | No                     | [audit](docs/audit.md)                      |
-| `lint`  | Is everything my files name real?                         | No                     | [lint](docs/verifying-instruction-files.md) |
-| `test`  | Does my CLAUDE.md, skill, subagent or hook work as built? | No                     | [test](docs/harness-testing.md)             |
-| `eval`  | Is it actually followed, and does it help?                | Yes, your subscription | [eval](docs/evals.md)                       |
+- `audit` reads your files and writes its report to `.testbud/report/`. At a terminal it asks before it starts your MCP servers or runs a model.
+- `lint` loads your linter configs to see which rules are on, which runs their JavaScript.
+- `test` runs your hooks in a sandbox: built into macOS, `bubblewrap` and `socat` on Linux. Where no sandbox works, it refuses to run them. [Sandbox →](docs/safety.md)
+- `eval` runs a real model through your `claude` or `codex` CLI.
 
-CI runs `lint` and `test`. `audit` is your local report, and evals run on your machine: CI only checks their saved results. [How they fit together →](docs/cli.md#how-the-commands-relate) · [What tests and evals cover today →](docs/harness-testing.md#whats-covered-today)
+## Which command catches what
+
+| Command | What it checks                                                                                                                                 | Where                                                                                 | Model?                                   |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `audit` | Grades Integrity (tools, imports, skills, hooks) and Safety (data-leak risk) A to F, with a fix for each. Tests & evals is shown, never graded | your machine                                                                          | no, and it asks before an optional check |
+| `lint`  | Every file, script and linter rule your CLAUDE.md marks is real and on, plus most `audit` checks                                               | CI, fails the build                                                                   | no                                       |
+| `test`  | Runs your hooks on a sample event, and loads your skills and CLAUDE.md                                                                         | CI, fails the build                                                                   | no, a scripted one                       |
+| `eval`  | How often a real model fires your skill or follows your rule                                                                                   | your machine; [CI checks saved results](docs/evals.md#evals-in-ci-the-committed-lock) | yes                                      |
+
+Evals run on your own Claude or Codex subscription. If `ANTHROPIC_API_KEY` is set, a Claude eval bills that key per token instead, and each run prints which it used. A plugin's hook script that is missing is caught only by `test`, which runs the hook: `lint` and `audit` check the files of hooks testbud compiled, not what a hand-written hook line runs. [Every check, side by side →](docs/audit.md#audit-vs-lint-gate-vs-report) · [What tests and evals cover today →](docs/harness-testing.md#whats-covered-today)
 
 ## What it caught
 
 Real problems in public Claude Code plugins. Every file was valid markdown.
 
 - **A tool your agent doesn't have.** A subagent lists a tool it can't use. Claude Code drops it without a word.
-- **Two skills that look the same.** Near-identical descriptions, so the agent picks the wrong one. One plugin has 45 such pairs.
+- **Two skills that look the same.** Near-identical descriptions, so the agent picks the wrong one.
 - **A rule nothing enforces** _(experimental)_. Your CLAUDE.md says "always use `eqeqeq`". Your ESLint config has it off.
 - **A helper that can leak your secrets.** A subagent can read files, read the web and send data out: one poisoned page posts your `.env`.
 
@@ -93,7 +105,7 @@ Real problems in public Claude Code plugins. Every file was valid markdown.
 <details>
 <summary><strong>Does anything leave my machine?</strong></summary>
 
-No. There is no testbud server: no upload, no account, no telemetry, and `audit`, `lint` and `test` never call a model. Your own tools still run: `lint` loads your linter configs, and `test` may `git fetch` your remote (`--changed`) or install its sandbox on a CI runner. AI runs only when you say yes, through your own `claude` or `codex` CLI. [What is and isn't sent →](docs/safety.md#does-testbud-send-my-code-anywhere)
+No. There is no testbud server: no upload, no account, no telemetry. A model runs only when you say yes, through your own `claude` or `codex` CLI. `test` may `git fetch` your remote (`--changed`) or install its sandbox on a CI runner. [What is and isn't sent →](docs/safety.md#does-testbud-send-my-code-anywhere)
 
 </details>
 
@@ -117,7 +129,7 @@ Almost nothing. Your CLAUDE.md or AGENTS.md works as it is, and your rules run i
 - **Claude Code:** everything.
 - **Codex:** in progress. `lint` and `audit` read AGENTS.md today. Hooks and some skill fields don't work yet. [What works on Codex →](docs/harnesses.md#what-works-on-codex)
 - **Cursor, Gemini, OpenCode and others:** not yet. The core isn't tied to one agent, so each needs one adapter. [Write one →](docs/authoring-an-adapter.md)
-- **A local model:** `audit`, `lint` and `test` use no model at all, so whatever model your agent runs doesn't matter. Only `eval` runs a model, through your `claude` or `codex` CLI.
+- **A local model:** `lint` and `test` use no model at all, so whatever model your agent runs doesn't matter. Only `eval`, and the check `audit` asks about, run a model, through your `claude` or `codex` CLI.
 
 Not JavaScript? `npx testbud lint` needs no install and knows 11 linters across Python, Rust, Go, Kotlin, Java, Ruby and CSS.
 

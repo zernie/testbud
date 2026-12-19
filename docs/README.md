@@ -20,7 +20,7 @@ Grade first, set up when you like what you see.
 ## Lint in CI
 
 - [`github-action.md`](github-action.md): run testbud in CI: the composite Action, every input, the sticky PR comment, versioning.
-- [`verifying-instruction-files.md`](verifying-instruction-files.md): how `lint` checks the rules and references in `CLAUDE.md` / `AGENTS.md`, with no TypeScript needed. The rules themselves are listed in [`rules/`](rules/README.md).
+- [`lint.md`](lint.md): how `lint` checks the rules and references in `CLAUDE.md` / `AGENTS.md`, with no TypeScript needed. The rules themselves are listed in [`rules/`](rules/README.md).
 
 ## Test
 

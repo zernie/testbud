@@ -1,4 +1,3 @@
-import { Toaster } from "@/components/ui/toaster";
 import { Hero } from "@/components/sections/Hero";
 import { DemoAudit } from "@/components/sections/DemoAudit";
 import { Lint } from "@/components/sections/Lint";
@@ -41,7 +40,6 @@ export function App() {
         <Start />
       </main>
       <Footer />
-      <Toaster />
     </>
   );
 }

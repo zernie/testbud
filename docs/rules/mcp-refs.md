@@ -43,4 +43,4 @@ marks uncheckable, which is one finding naming the marked files.
 ## See also
 
 - The validation-rule matrix in
-  [verifying instruction files](../verifying-instruction-files.md).
+  [linting your instruction files](../lint.md).

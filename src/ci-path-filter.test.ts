@@ -164,7 +164,7 @@ const PR167 = [
   "CLAUDE.md.spec.ts",
   "docs/what-testbud-catches.md",
   "docs/rules/doc-refs.md",
-  "docs/verifying-instruction-files.md",
+  "docs/lint.md",
   "src/cli.test.ts",
   "src/cli.ts",
   "src/core/doc-refs.ts",

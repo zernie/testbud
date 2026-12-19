@@ -18,17 +18,21 @@ opens it in your browser.
 
 ## What it prints
 
-A plain `audit` prints a short first screen:
+A plain `audit` prints a short first screen. This is its real output on a small
+sample project, `acme-app` (the same run the README picture and testbud.dev
+show):
 
 ```
-my-repo                                                D  64/100
-  2 skills · 1 agent
+acme-app                                               D  64/100
+  1 skill · 1 agent
 ────────────────────────────────────────────────────────────────
 
   Integrity    74  ⚠ 1 skill lacks a usable description
-  Safety       90  ⚠ 2 skills can leak data
-  Tests & evals –  ○ 0/3 tested · evals not run
+  Safety       90  ⚠ 1 skill can leak data
+  Tests & evals –  ○ 0/2 tested · evals not run
 
+  ℹ CLAUDE.md: rules, scripts and paths in it are unverified
+    verify them: /adopt-spec
   ℹ 1 info finding, not graded · run with --verbose
 
 Fix first
@@ -37,12 +41,13 @@ Fix first
      → use "Bash"
                                           subagent-tool-contract
 
-  2. 2 skills inherit every tool because they have no
+  2. 1 skill inherits every tool because it has no
      `disallowed-tools:` line
      → add `disallowed-tools: WebFetch, WebSearch, Bash`
-     release, x                                  lethal-trifecta
+     release                                     lethal-trifecta
 
-  3. CLAUDE.md imports a file that is not there: @docs/setup.md
+  3. CLAUDE.md imports a file that is not there:
+     @docs/conventions.md
      CLAUDE.md:3                     instruction-import-resolves
 
   +1 more · full report: .testbud/report/testbud-report.html · or run with --verbose
@@ -110,7 +115,7 @@ print them grouped in three:
 | **Tests & evals** | Tested and Evaluated                   | none: each ring keeps its own; never graded |
 
 Integrity is one question to a reader: does every file, tool, event, script and
-skill trigger work as named? A missing hook script, a tool name that is never
+skill trigger work as named? A missing file a compiled hook needs, a tool name that is never
 available and a skill whose description cannot route all answer it "no". The
 JSON (`audit --json`) keeps all six rings as they are.
 
@@ -351,6 +356,9 @@ every-commit).
 | Untested surface                                                  |    ✓     | advisory ring |           -           |
 | `@` imports · hook events/matchers/blocking · compiled hook files |    ✓     |    ✓ ring     |           -           |
 | Subagent tool contract · frontmatter · MCP config                 |    ✓     |    ✓ ring     |           -           |
+| A skill with no description                                       |  ✓ warn  |    ✓ ring     |           -           |
+| A skill description too short to route (under 20 characters)      |    -     |    ✓ ring     |           -           |
+| The script a hand-written hook runs (a plugin's `hooks.json`)     |    -     |       -       |          -⁶           |
 | Near-identical skill descriptions · lethal trifecta               |    ✓     |    ✓ ring     |           -           |
 | A skill naming a missing sibling skill                            |    -     |    ✓ ring     |           -           |
 | Category rings + summed health score                              |    -     |       ✓       |           -           |
@@ -384,6 +392,10 @@ skipped for now: testbud's sandbox cannot start the Codex agent yet (testbud#117
 ([sandboxing](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded)). Making the battery an `audit` check is a separate
 decision that has not been taken, so it lives in the `testbud/hook/testing`
 testing API (`runGuardrail` + `guardrail()`).
+⁶ testbud never parses a hook command line it did not write, so neither verb
+knows what script a hand-written hook starts ([`hand-written-hook`](rules/hand-written-hook.md)).
+Only running the hook answers it: a hook test with `testbud test`
+([harness testing](harness-testing.md)).
 
 **Where each runs:**
 

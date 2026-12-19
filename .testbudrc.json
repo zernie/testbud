@@ -50,6 +50,7 @@
     "bench/**",
     "startup/**",
     "rule-enforcer/**",
+    "test/fixtures/acme-app/**",
     "test/fixtures/instruction-chain-vendor/**",
     "test/fixtures/lint-mixed-findings/**",
     "test/fixtures/vigiles-era/**",

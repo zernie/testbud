@@ -1,33 +1,40 @@
 import type { ReactNode } from "react";
 import { Term } from "@/components/Term";
 import { CommandBlock } from "@/components/CommandBlock";
+import drawn from "../../../../testbud-audit-terminal.txt?raw";
 
 const REPO = "https://github.com/zernie/testbud";
 
-// Real output of `node dist/cli.js audit --no-html --no-json`, captured
-// 2026-12-18 on a fixture repo named acme-app (not my-app, the README picture's
-// project, so the two grades read as two projects): a CLAUDE.md importing `@docs/conventions.md`
-// (the file is not there), a subagent `reviewer` listing tools Read, Grep,
-// Bassh (typo) and a skill `release` whose description is "Helps.". Lines are
-// cut, never edited: the harness line, the instruction-file note, the
-// executing-checks note and every fix after the first are left out. Re-capture it the same way; never hand-edit the numbers.
-const AUDIT_OUTPUT = `$ npx testbud audit
-acme-app                                               D  64/100
-  1 skill · 1 agent
-────────────────────────────────────────────────────────────────
+/**
+ * The hero's cut of THE ONE SAMPLE RUN: the text the README picture was drawn
+ * from (`testbud-audit-terminal.txt`, written by tools/render-audit-image.ts
+ * from a real `audit` of test/fixtures/acme-app, whose test fails when the
+ * audit prints something else; docs/audit.md shows the same run). Lines are
+ * left out, never edited: the instruction-file note (and its second line) and
+ * every fix after the first.
+ */
+export function heroCut(text: string): string {
+  const lines = text.trimEnd().split("\n");
+  const second = lines.findIndex((l) => /^ {2}2\. /.test(l));
+  const head = second < 0 ? lines : lines.slice(0, second);
+  const note = head.findIndex((l) => /^ {2}ℹ \S+: .* unverified$/.test(l));
+  const kept =
+    note < 0
+      ? head
+      : head.filter(
+          (_, i) =>
+            i !== note && !(i === note + 1 && /^ {4}\S/.test(head[i] ?? "")),
+        );
+  while (kept.at(-1) === "") kept.pop();
+  return ["$ npx testbud audit", ...kept, ""].join("\n");
+}
 
-  Integrity    74  ⚠ 1 skill lacks a usable description
-  Safety       90  ⚠ 1 skill can leak data
-  Tests & evals –  ○ 0/2 tested · evals not run
+const AUDIT_OUTPUT = heroCut(drawn);
 
-  ℹ 1 info finding, not graded · run with --verbose
-
-Fix first
-  1. subagent reviewer asks for "Bassh", which is not a real
-     tool
-     → use "Bash"
-                                          subagent-tool-contract
-`;
+/** The title line of the sample run: the project name, then its grade. */
+const TITLE = /^(\S+) +([A-F]) +(\d+\/100)$/.exec(
+  AUDIT_OUTPUT.split("\n")[1] ?? "",
+);
 
 /** The ring rows of AUDIT_OUTPUT, for the phone card. */
 const RING_ROWS = AUDIT_OUTPUT.split("\n").filter((l) =>
@@ -77,6 +84,8 @@ function AuditLine({ line }: { line: string }): ReactNode {
   return line;
 }
 
+const CODE = "font-mono text-[12px] text-foreground/80";
+
 const NAV_LINK =
   "ml-[22px] text-sm text-muted-foreground no-underline transition-colors hover:text-foreground";
 
@@ -120,20 +129,25 @@ export function Hero() {
             Test your CLAUDE.md, skills and hooks before they break a session.
           </h1>
           <p className="mb-8 max-w-[460px] text-base leading-[1.6] text-foreground/70 sm:text-lg">
-            Every import, tool and skill checked against your repo, with a grade
-            out of 100.
+            For Claude Code, with Codex in progress. Every import, tool and
+            skill checked against your repo, with a grade out of 100.
           </p>
           <CommandBlock command="npx testbud audit" />
-          <p className="mt-3 text-[13px] text-muted-foreground">
-            Runs locally with no API key, uploads nothing, and asks before it
-            runs a model.
+          <p className="mt-3 max-w-[460px] text-[13px] text-muted-foreground">
+            Uploads nothing. <code className={CODE}>audit</code> reads your
+            files, <code className={CODE}>lint</code> loads your linter config,{" "}
+            <code className={CODE}>test</code> runs your hooks in a sandbox, and
+            a model runs only for <code className={CODE}>eval</code> or when you
+            say yes.
           </p>
         </div>
 
         {/* Phone: the three ring rows of the same capture, cut, never edited. */}
         <div className="min-w-0 text-left min-[1000px]:hidden">
           <Term
-            title="~/acme-app · D 64/100"
+            title={
+              TITLE ? `~/${TITLE[1]} · ${TITLE[2]} ${TITLE[3]}` : undefined
+            }
             className="term-cli [&_pre]:text-[calc((100vw-72px)/34)]"
           >
             {RING_ROWS.map((line, n) => (
@@ -146,7 +160,10 @@ export function Hero() {
         </div>
 
         <div className="hidden min-w-0 text-left min-[1000px]:block">
-          <Term title="~/acme-app" className="term-cli">
+          <Term
+            title={TITLE ? `~/${TITLE[1]}` : undefined}
+            className="term-cli"
+          >
             {AUDIT_OUTPUT.split("\n").map((line, n) => (
               <pre key={n}>
                 <AuditLine line={line} />

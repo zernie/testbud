@@ -1,9 +1,9 @@
-my-app                                                 D  67/100
-  2 skills · 1 hook
+acme-app                                               D  64/100
+  1 skill · 1 agent
 ────────────────────────────────────────────────────────────────
 
-  Integrity    77  ⚠ 1 hook never fires
-  Safety       90  ⚠ 2 skills can leak data
+  Integrity    74  ⚠ 1 skill lacks a usable description
+  Safety       90  ⚠ 1 skill can leak data
   Tests & evals –  ○ 0/2 tested · evals not run
 
   ℹ CLAUDE.md: rules, scripts and paths in it are unverified
@@ -11,17 +11,18 @@ my-app                                                 D  67/100
   ℹ 1 info finding, not graded · run with --verbose
 
 Fix first
-  1. A hook never fires: matcher "Wrte" matches no tool
-     → use "Write"
-     .claude/settings.json:4                        hook-matcher
+  1. subagent reviewer asks for "Bassh", which is not a real
+     tool
+     → use "Bash"
+                                          subagent-tool-contract
 
-  2. 2 skills inherit every tool because they have no
+  2. 1 skill inherits every tool because it has no
      `disallowed-tools:` line
      → add `disallowed-tools: WebFetch, WebSearch, Bash`
-     bad, long                                   lethal-trifecta
+     release                                     lethal-trifecta
 
   3. CLAUDE.md imports a file that is not there:
-     @missing-notes.md
-     CLAUDE.md:5                     instruction-import-resolves
+     @docs/conventions.md
+     CLAUDE.md:3                     instruction-import-resolves
 
   +1 more · run with --verbose

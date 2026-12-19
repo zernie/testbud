@@ -18,6 +18,8 @@ const CODEX_DOC =
 const PLUGIN_DOC =
   "https://github.com/zernie/testbud/blob/main/docs/for-plugin-authors.md";
 const NEW_ISSUE = "https://github.com/zernie/testbud/issues/new";
+const SETUP_PROMPT =
+  "Set up testbud in this repo: run npx testbud init and accept the defaults.";
 
 /** `#start`: the hero's command again, the agent sentence, and the FAQ. */
 export function Start() {
@@ -25,14 +27,10 @@ export function Start() {
     <Section id="start" title="Run it in your repo.">
       <div className="max-w-[760px]">
         <CommandBlock command="npx testbud audit" />
-        <p className="mt-4 text-[15px] text-muted-foreground">
-          To set up tests as well, ask your agent:{" "}
-          <span className="text-foreground">
-            &ldquo;Set up testbud in this repo: run{" "}
-            <code className={code}>npx testbud init</code> and accept the
-            defaults.&rdquo;
-          </span>
+        <p className="mb-2 mt-6 text-[15px] text-muted-foreground">
+          To set up tests as well, paste this to your agent:
         </p>
+        <CommandBlock kind="prompt" command={SETUP_PROMPT} />
         <div className="mt-9 text-[15px]">
           <details className="mb-2.5">
             <summary className="font-semibold">

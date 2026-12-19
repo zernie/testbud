@@ -169,8 +169,10 @@ real iteration to reach; don't silently undo one.
   say so plainly and give the real action (the command) instead.
 - **One primary action per screen.** Secondary actions are _quiet_ — a text link or
   a light pill, never a second heavy full-width button competing with the primary.
-- **Harness-neutral.** Say "Claude Code or Codex," don't lead with Claude Code —
-  it's an implementation detail, not the headline. Don't over-explain internals.
+- **Name the harness honestly.** Say "for Claude Code, with Codex in progress", as
+  `docs/harnesses.md` states it, once in the hero and the meta tags: a reader
+  must not assume Codex parity or a harness testbud does not support. Don't
+  over-explain internals.
 - **Low-friction + welcoming.** A skimmer should understand what it is and how to
   try it within one screen, without reading a wall.
 

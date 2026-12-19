@@ -15,6 +15,8 @@ const code = "font-mono text-[13px]";
 
 const CODEX_DOC =
   "https://github.com/zernie/testbud/blob/main/docs/harnesses.md#what-works-on-codex";
+const PLUGIN_DOC =
+  "https://github.com/zernie/testbud/blob/main/docs/for-plugin-authors.md";
 const NEW_ISSUE = "https://github.com/zernie/testbud/issues/new";
 
 /** `#start`: the hero's command again, the agent sentence, and the FAQ. */
@@ -37,14 +39,14 @@ export function Start() {
               Does anything leave my machine?
             </summary>
             <p className="mt-2">
-              No files are uploaded. <code className={code}>audit</code> only
-              reads files on disk and runs none of your code.{" "}
-              <code className={code}>lint</code> also loads your linter config
-              to check that a rule is on. The grader on this page fetches only
-              the public repo you name, from GitHub&apos;s API, in your browser.
-              In a terminal, <code className={code}>audit</code> asks you first
-              before it starts your MCP servers or calls a model. Those checks
-              use your Claude plan, or your API key if one is set.
+              No files are uploaded. The grader on this page fetches only the
+              public repo you name, from GitHub&apos;s API, in your browser. In
+              a terminal, <code className={code}>audit</code> asks you first
+              before it starts your MCP servers or calls a model.{" "}
+              <code className={code}>test</code> runs your hooks in a sandbox:
+              built into macOS, <code className={code}>bubblewrap</code> and{" "}
+              <code className={code}>socat</code> on Linux. Where no sandbox
+              works, it refuses to run them.
             </p>
           </details>
           <details className="mb-2.5">
@@ -61,7 +63,9 @@ export function Start() {
               <code className={code}>
                 Billed to: your Claude subscription — $0 metered
               </code>
-              . These numbers come from a real run of 30 prompts.
+              . These numbers come from a real run of 30 prompts. With{" "}
+              <code className={code}>ANTHROPIC_API_KEY</code> set, an eval bills
+              that key per token instead, and its cost line says so.
             </p>
           </details>
           <details className="mb-2.5">
@@ -73,7 +77,11 @@ export function Start() {
               <code className={code}>lint</code> read the CLAUDE.md or AGENTS.md
               you already have, as it is. They also read your hooks, skills and
               subagents, in a repo, a plugin or a marketplace. You keep editing
-              the markdown.
+              the markdown. Shipping a plugin?{" "}
+              <a className="underline" href={PLUGIN_DOC}>
+                Read the plugin guide
+              </a>
+              .
             </p>
           </details>
           <details className="mb-2.5">
@@ -103,12 +111,12 @@ export function Start() {
                 testbud stays the same.
               </li>
               <li>
-                <b>A local model:</b> <code className={code}>audit</code>,{" "}
-                <code className={code}>lint</code> and{" "}
+                <b>A local model:</b> <code className={code}>lint</code> and{" "}
                 <code className={code}>test</code> don&apos;t call a model, so
                 they work whatever model your agent uses. Only{" "}
-                <code className={code}>eval</code> runs a model, through your{" "}
-                <code className={code}>claude</code> or{" "}
+                <code className={code}>eval</code>, and the check{" "}
+                <code className={code}>audit</code> asks about, run a model,
+                through your <code className={code}>claude</code> or{" "}
                 <code className={code}>codex</code> CLI.
               </li>
             </ul>

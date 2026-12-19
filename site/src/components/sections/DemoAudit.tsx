@@ -493,8 +493,9 @@ export function DemoAudit() {
         its folder.
       </p>
       <p>
-        The same checks fail CI:{" "}
-        <code className="font-mono text-foreground">npx testbud lint</code>.{" "}
+        In CI,{" "}
+        <code className="font-mono text-foreground">npx testbud lint</code>{" "}
+        fails the build on most of the same findings.{" "}
         <SectionLink href={`${DOCS}/github-action.md`}>
           Add it to CI →
         </SectionLink>
@@ -546,7 +547,7 @@ export function DemoAudit() {
       tint
       verb="audit"
       title="finds what is already broken."
-      lead="The same checks as the CLI, run in your browser. Type any public GitHub repo, or pick an example."
+      lead="Grades your setup A to F on your machine, with no model. Here it runs in your browser: type any public GitHub repo, or pick an example."
     >
       {/* Phone: input, examples, the result right under them, then the notes.
           Wide: input, examples and notes on the left, the result beside them. */}
@@ -629,10 +630,8 @@ function ShareRow({ slug }: { slug: string }) {
   return (
     <div className="mt-6 flex flex-col items-center gap-2.5 text-center">
       <p className="text-sm text-muted-foreground">
-        <span className="text-foreground">
-          Send this grade to the repo&apos;s owner.
-        </span>{" "}
-        The link runs the audit again when they open it.
+        The link runs the audit again for whoever opens it, so they see the
+        grade as it is that day.
       </p>
       <button
         type="button"

@@ -40,7 +40,14 @@ export function Evals() {
       blue
       verb="eval"
       title="measures whether Claude follows a rule."
-      lead="Run a real model on your prompts and count how often it does the right thing. Change a skill or a line in CLAUDE.md, run it again, compare."
+      lead={
+        <>
+          How often a real model fires your skill or follows your rule. It runs
+          on your Claude subscription; with{" "}
+          <code className="font-mono text-[15px]">ANTHROPIC_API_KEY</code> set,
+          it bills that key per token.
+        </>
+      }
     >
       <TierBody
         checks={CHECKS}

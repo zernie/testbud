@@ -179,7 +179,7 @@ export function RepoCombobox({
     <div ref={rootRef} className="relative w-full">
       <div className="flex items-center gap-2 rounded-xl border border-border bg-background px-4 py-3 font-mono text-base focus-within:border-accent/60">
         <span className="shrink-0 select-none text-muted-foreground">
-          $ testbud audit
+          github.com/
         </span>
         <input
           value={text}
@@ -193,7 +193,7 @@ export function RepoCombobox({
           }}
           onKeyDown={onKeyDown}
           autoFocus={autoFocus}
-          placeholder="a repo name, or org/repo"
+          placeholder="owner/repo"
           aria-label="GitHub repo to grade (repo name, owner/repo, or URL)"
           aria-expanded={showPanel}
           aria-autocomplete="list"

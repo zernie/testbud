@@ -24,7 +24,7 @@ testbud turns "I have a markdown plugin" into "I have a verified harness" in fou
 | 1    | **`audit`**      | Read-only report: what you ship, what's broken, what surfaces aren't spec-managed yet. Edits none of your files; the report goes to `.testbud/report/`, kept out of git.                                          |
 | 2    | **`init`**       | Adds testbud as a dev dependency, a CI workflow, a starter test, its hooks and skills, and an optional typed spec beside your `CLAUDE.md`, which itself stays as it is. `--dry-run` lists every file first.       |
 | 3    | **`strengthen`** | _(Optional)_ A skill, not a CLI command: ask your agent to "harden my rules". It upgrades prose guidance into enforced linter rules, so lint can verify your references are real _and enabled_, not just present. |
-| 4    | **`lint`**       | CI gate: every path, script, rule, and tool contract must resolve. The deterministic guardrail.                                                                                                                   |
+| 4    | **`lint`**       | CI gate: every marked path, script and linter rule must resolve, plus most of `audit`'s checks (tool contracts, hook events, imports) as pass or fail. The deterministic guardrail.                               |
 
 **About the report's "Create spec" buttons:** the HTML report is a shareable static file, so it can't touch your repo. The buttons **copy the exact `npx testbud init …` command to your clipboard** — you paste it, and your local CLI writes the spec. A report can hand you the command; only your own machine can run it. The terminal and `--json` outputs print the same commands.
 
@@ -38,13 +38,14 @@ npx testbud audit ./my-plugin
 
 It surfaces defects that quietly break a plugin for every user who installs it — the things a "does the JSON parse?" check sails past:
 
-- **Hook script that resolves to nothing** — a `${CLAUDE_PLUGIN_ROOT}` typo or a missing file, so the hook silently never runs.
-- **Skill with no description** — it can never be selected by the model.
+- **Skill with no description**, or one too short to route — it can never be selected by the model.
 - **Subagent tool contract** naming a tool that doesn't exist — a typo, or a never-available tool that just fails at runtime.
 - **MCP server that can't start** (no `command`/`url`), or a tool whose server isn't declared.
 - **Two skills whose descriptions overlap** so closely the selector can't tell them apart — the wrong one fires.
 
 Each finding is a concrete, located defect — not a style nit. Add `--json` for a machine-readable report to wire into your own tooling.
+
+**What `audit` cannot see: a hook script that resolves to nothing** (a `${CLAUDE_PLUGIN_ROOT}` typo or a missing file). testbud never parses a hook command line it did not write, so neither `audit` nor `lint` knows which script your `hooks.json` starts. Only running the hook answers it: a hook test with `npx testbud test` ([Checking hooks](checking/hooks.md)).
 
 ## 2. Fix what it flags
 

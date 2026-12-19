@@ -74,6 +74,10 @@ export function Footer({ base = "./" }: { base?: string }) {
                 href: `${DOCS}/harness-testing.md#whats-covered-today`,
                 text: "What you can test",
               },
+              {
+                href: `${DOCS}/for-plugin-authors.md`,
+                text: "For plugin authors",
+              },
               { href: `${base}guides/`, text: "All guides" },
               {
                 href: `${DOCS}/compiled-hooks.md`,

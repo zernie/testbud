@@ -46,8 +46,8 @@ function Column({ label, links }: { label: string; links: readonly Link[] }) {
 }
 
 /**
- * The site footer and its one sitemap: the guides by feature and by problem,
- * then the project's own links. `base` is the relative path from the page to
+ * The site footer and its one sitemap: the site's guides, the docs by feature,
+ * the reference docs, then the project's own links. `base` is the relative path from the page to
  * the site root ("./" on the landing, "../../" on a guide), so the site's own
  * links hold under Vite's `base: "./"` on every page.
  */
@@ -59,16 +59,19 @@ export function Footer({ base = "./" }: { base?: string }) {
           aria-label="Site map"
           className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-4"
         >
-          <Column label="By feature" links={BY_FEATURE} />
-          <Column
-            label="Common problems"
-            links={FEATURED_GUIDES.map((g) => ({
-              href: `${base}guides/${g.slug}/`,
-              text: g.label,
-            }))}
-          />
           <Column
             label="Guides"
+            links={[
+              ...FEATURED_GUIDES.map((g) => ({
+                href: `${base}guides/${g.slug}/`,
+                text: g.label,
+              })),
+              { href: `${base}guides/`, text: "All guides →" },
+            ]}
+          />
+          <Column label="Check by feature" links={BY_FEATURE} />
+          <Column
+            label="Reference"
             links={[
               {
                 href: `${DOCS}/harness-testing.md#whats-covered-today`,
@@ -78,17 +81,16 @@ export function Footer({ base = "./" }: { base?: string }) {
                 href: `${DOCS}/for-plugin-authors.md`,
                 text: "For plugin authors",
               },
-              { href: `${base}guides/`, text: "All guides" },
               {
                 href: `${DOCS}/compiled-hooks.md`,
                 text: "Compiled hooks (experimental)",
               },
+              { href: `${DOCS}/README.md`, text: "All docs →" },
             ]}
           />
           <Column
             label="Project"
             links={[
-              { href: `${DOCS}/README.md`, text: "Docs" },
               { href: REPO, text: "GitHub" },
               { href: "https://www.npmjs.com/package/testbud", text: "npm" },
               { href: `${base}comparison/`, text: "Compare" },

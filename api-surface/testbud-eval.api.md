@@ -617,6 +617,8 @@ export type RunLoss = {
     readonly kind: "setup-failed";
 } | {
     readonly kind: "rate-limited";
+} | {
+    readonly kind: "model-substituted";
 };
 
 // @public

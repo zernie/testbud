@@ -278,6 +278,7 @@ const MALFORMED: readonly (readonly [string, Record<string, unknown>])[] = [
   ["replies", { replies: 5 }],
   ["skills", { skills: { observable: "yes" } }],
   ["toolCallsNotCaptured", { toolCallsNotCaptured: "x" }],
+  ["experimental_servedModel", { experimental_servedModel: "claude-other" }],
   [
     "isError",
     { toolCalls: [{ name: "a", input: 1, resultText: "", isError: "no" }] },
@@ -366,6 +367,7 @@ describe("lossScope", () => {
     [{ kind: "not-started" }, "eval"],
     [{ kind: "setup-failed" }, "eval"],
     [{ kind: "rate-limited" }, "eval"],
+    [{ kind: "model-substituted" }, "eval"],
     [{ kind: "timed-out" }, "run"],
     [{ kind: "exited", code: 1 }, "run"],
     [{ kind: "signal", signal: "SIGKILL" }, "run"],

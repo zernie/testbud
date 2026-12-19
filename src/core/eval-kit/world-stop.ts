@@ -37,6 +37,8 @@ function lostTo(cause: RunLoss): string {
       return "its setup";
     case "rate-limited":
       return "a rate limit";
+    case "model-substituted":
+      return "a change of the model that served it";
     default:
       return "its world";
   }

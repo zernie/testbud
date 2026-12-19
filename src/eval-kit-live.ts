@@ -36,6 +36,11 @@ import {
 } from "./core/live-driver.js";
 import { billedUsageOf } from "./core/parsed-model-run.js";
 import { classifyRun } from "./core/run-loss.js";
+import {
+  liveCheck,
+  servedWatch,
+  type ServedCheck,
+} from "./core/served-model.js";
 import { startLossOf } from "./core/start-failure.js";
 import type { DeclaredHook } from "./core/harness-driver.js";
 import { projectHooks } from "./hook-inventory.js";
@@ -109,6 +114,8 @@ interface Slot {
   readonly pluginDirs: readonly string[];
   /** What the run may spend. */
   readonly limits: RunLimits;
+  /** The run's place in its eval (one port per eval): its first served model. */
+  readonly check: ServedCheck;
 }
 
 /**
@@ -190,7 +197,7 @@ async function runIn(
   const timed = await started(o, request, at).catch((e: unknown) => {
     throw startThrow(o.harness, e, performance.now() - begun);
   });
-  const world = { declared: o.declaredHooks(at.cwd) };
+  const world = { declared: o.declaredHooks(at.cwd), served: at.check };
   const reader = { ...o.live.evalDriver, harness: o.harness };
   const classified = classifyRun(timed.out, reader, world);
   if (classified.kind === "lost")
@@ -224,24 +231,18 @@ function laidOut(
 /** One request, in a tree of its own that is gone when `use` returns. */
 async function runOnce<T>(
   o: LivePortOptions,
-  at: {
-    readonly place: ProbePlace;
+  at: Pick<Slot, "place" | "limits" | "check"> & {
     readonly request: RunRequest;
-    readonly limits: RunLimits;
   },
   use: (run: Run) => Promise<T>,
 ): Promise<T> {
-  const installs = installsOf(o.machine, at.request, o);
+  const { request, ...where } = at;
+  const installs = installsOf(o.machine, request, o);
   const base = o.machine.tree();
   try {
-    const tree = laidOut(o, at.request, base);
-    const slot = {
-      ...tree,
-      place: at.place,
-      pluginDirs: installedDirs(installs),
-      limits: at.limits,
-    };
-    return await use(await runIn(o, at.request, slot));
+    const tree = laidOut(o, request, base);
+    const slot = { ...tree, ...where, pluginDirs: installedDirs(installs) };
+    return await use(await runIn(o, request, slot));
   } finally {
     o.machine.remove([base, ...installs.map((i) => i.packaged)]);
   }
@@ -277,6 +278,7 @@ const PLACES = new WeakMap<RunPort, Promise<ProbePlace>>();
  * readies it at its first run.
  */
 export function liveRunPort(o: LivePortOptions): RunPort {
+  const served = servedWatch();
   const port: RunPort = {
     harness: o.harness,
     defaults: runDefaultsOf(o.live),
@@ -289,7 +291,8 @@ export function liveRunPort(o: LivePortOptions): RunPort {
     },
     async run(request, use, limits = {}) {
       const place = await (PLACES.get(port) ?? readyPlace(o, 1));
-      return runOnce(o, { place, request, limits }, use);
+      const check = liveCheck(served, request.model);
+      return runOnce(o, { place, request, limits, check }, use);
     },
   };
   return port;

@@ -201,6 +201,7 @@ describe("a loss every later run would meet stops the eval", () => {
     { kind: "rate-limited" },
     { kind: "setup-failed" },
     { kind: "not-started", code: "ENOENT" },
+    { kind: "model-substituted" },
   ] as const)("$kind: no later run of any case starts", async (cause) => {
     const { port, started } = losing(cause);
     const out = await execute(

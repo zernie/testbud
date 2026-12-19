@@ -59,6 +59,7 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import { defaultAdapter, getAdapter } from "./adapter-registry.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
 import { classifyRun, NO_HOOKS } from "./core/run-loss.js";
+import { servedWatch } from "./core/served-model.js";
 
 /**
  * Author-supplied prompt sets for one skill (bare skill name → these): prompts
@@ -860,7 +861,13 @@ function trialArgs(
   at: { readonly pluginDir: string; readonly runner: AgentRunner },
 ): Omit<Parameters<typeof runSkillSelectionTrial>[0], "prompt"> {
   const { model = "sonnet", effort } = w.opts;
-  return { ...at, reader: w.probe.evalDriver, model, effort };
+  return {
+    ...at,
+    reader: w.probe.evalDriver,
+    model,
+    effort,
+    served: servedWatch(),
+  };
 }
 
 /** Each job's run with errored ones dropped, counting only the plugin's own skills. */

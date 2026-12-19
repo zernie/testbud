@@ -68,6 +68,7 @@ const FAKE: KitCliFake = {
     TESTBUD_EXPECT_SANDBOX: "",
   },
   setupLoss: { env: { PATH: NO_CODEX } },
+  servedModel: "not-printed",
 };
 
 describe("`testbud eval` runs the six-concept form on Codex", () => {

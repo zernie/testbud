@@ -53,6 +53,10 @@
  * might not repeat stays at one run: a false stop ends an eval incomplete
  * for nothing.
  *
+ * A RUN ANSWERED BY ANOTHER MODEL (`model-substituted`, `./served-model.ts`):
+ * two served ids in one run, or one that is not the eval's first under the
+ * same request (`RunWorld.served`), lose the run and stop the eval.
+ *
  * ESLint refuses a read of `runError` or `experimental_runLoss` anywhere else
  * in `src/`, so a new path that scores runs cannot consult the driver's hook
  * on its own again.
@@ -68,6 +72,7 @@ import type { RunLoss } from "./eval-kit/samples.js";
 import type { DeclaredHook } from "./harness-driver.js";
 import { unlaunchedHook } from "./hook-launch.js";
 import { readModelRun } from "./parsed-model-run.js";
+import { servedLoss, type ServedCheck } from "./served-model.js";
 
 /**
  * The part of a driver the loss rule reads: its own reason a run is lost, its
@@ -85,10 +90,12 @@ const UNNAMED_HARNESS = "the eval driver's parser";
 /**
  * What the run's world registers, read by the caller that built it: the hooks
  * the harness was to load. A run whose hooks the harness did not report is
- * lost only when this is not empty.
+ * lost only when this is not empty. `served` places the run in its eval: the
+ * model that served the eval's first runs, which this one must match.
  */
 export interface RunWorld {
   readonly declared: readonly DeclaredHook[];
+  readonly served?: ServedCheck;
 }
 
 /** A world that registers no hook: a throwaway directory testbud made empty. */
@@ -99,7 +106,8 @@ export const NO_HOOKS: RunWorld = { declared: [] };
  * the harness saying the turn failed (an error event), a hook the shell never
  * launched, hooks whose launch the harness did not report, output the
  * driver's parser could not read, a process that never started, a setup the
- * harness refused before any model call, or a rate limit.
+ * harness refused before any model call, a rate limit, or a model other than
+ * the eval's own that answered the run.
  */
 export type LossCause =
   | { readonly kind: "timed-out" }
@@ -116,7 +124,8 @@ export type LossCause =
   | { readonly kind: "parse-failed" }
   | { readonly kind: "not-started"; readonly code?: string }
   | { readonly kind: "setup-failed" }
-  | { readonly kind: "rate-limited" };
+  | { readonly kind: "rate-limited" }
+  | { readonly kind: "model-substituted" };
 
 /**
  * The runs a loss is sure to repeat in, and so the runs an engine does not
@@ -150,6 +159,7 @@ const LOSS_SCOPE: { readonly [K in RunLoss["kind"]]: LossScope } = {
   "not-started": "eval",
   "setup-failed": "eval",
   "rate-limited": "eval",
+  "model-substituted": "eval",
   "timed-out": "run",
   exited: "run",
   signal: "run",
@@ -394,9 +404,10 @@ export type ClassifiedRun =
 
 /**
  * Classify `out`: the process facts first, then the driver's own cause (which
- * can name why a lost run was lost, never clear it), then what its parser
- * reads of the run's hooks against what its `world` registers. The one door
- * to a {@link FinishedOut}.
+ * can name why a lost run was lost, never clear it), then the model its
+ * parser says answered it (against the eval's earlier runs when `world`
+ * places it in one), then what its parser reads of the run's hooks against
+ * what its `world` registers. The one door to a {@link FinishedOut}.
  */
 export function classifyRun(
   out: Readonly<RunOut>,
@@ -407,11 +418,12 @@ export function classifyRun(
   if (early !== null) return { kind: "lost", loss: early, out };
   const read = readRun(out, driver);
   if (read.kind === "lost") return { kind: "lost", loss: read.loss, out };
-  const hooks = hookLoss(read.parsed, world);
-  return hooks === null
+  const late =
+    servedLoss(read.parsed, world.served) ?? hookLoss(read.parsed, world);
+  return late === null
     ? // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the brand's one door: every loss above just found this run finished.
       { kind: "finished", out: out as FinishedOut, parsed: read.parsed }
-    : { kind: "lost", loss: hooks, out };
+    : { kind: "lost", loss: late, out };
 }
 
 /**

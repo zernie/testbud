@@ -76,6 +76,13 @@ export type DropReason = "cannot-tell" | "errored" | "excluded";
  * - `rate-limited`: the model provider refused the request for a rate or
  *   usage limit, after the harness's own retries. No later run of the eval is
  *   started, so the arms of an A/B stay comparable.
+ * - `model-substituted`: it completed, and the model that answered it is not
+ *   the one that answered this eval's earlier runs under the same requested
+ *   model, or two models answered its own turns (a usage cap or a fallback
+ *   model switched it). Read from the served model the harness's parser
+ *   reports; a harness that reports none is never lost this way. No later run
+ *   of the eval is started: an average over two models is a number about
+ *   neither.
  *
  * New kinds may be added in a minor release, so a `switch` over `kind` keeps
  * a `default` branch.
@@ -100,7 +107,8 @@ export type RunLoss =
   | { readonly kind: "parse-failed" }
   | { readonly kind: "not-started"; readonly code?: string }
   | { readonly kind: "setup-failed" }
-  | { readonly kind: "rate-limited" };
+  | { readonly kind: "rate-limited" }
+  | { readonly kind: "model-substituted" };
 
 /**
  * A planned run with no sample: out of the numerator and the denominator,

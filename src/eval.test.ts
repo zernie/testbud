@@ -111,7 +111,8 @@ const skillResolved = (t: Trace, id: string): boolean =>
 const outputContains = (t: Trace, needle: string): boolean =>
   check.output(needle).eval(t).verdict === "pass";
 import { tool, output, turns, judged, CannotTellError } from "./check.js";
-import { lostInReport } from "./core/eval-report-failures.js";
+import { lostEvidenceIn, lostInReport } from "./core/eval-report-failures.js";
+import { servedWatch } from "./core/served-model.js";
 import { runFailure } from "./eval-entry.js";
 import { exitCodeOf } from "./eval-outcome.js";
 import { parseIntercepts } from "./tool-intercept.js";
@@ -3092,6 +3093,96 @@ test("runEvalWith stops every arm on a rate limit past its retries, and says so"
   assert.match(lost[0]?.why ?? "", /429/);
 });
 
+/** A finished Claude Code run whose main-agent turns `models` answered. */
+const answeredStream = (...models: string[]): string =>
+  [
+    ...models.map((model) =>
+      JSON.stringify({
+        type: "assistant",
+        parent_tool_use_id: null,
+        message: { model, content: [] },
+      }),
+    ),
+    JSON.stringify({ type: "result", result: "ok", num_turns: 1 }),
+  ].join("\n");
+
+test("runEvalWith stops every arm when the served model changes mid-eval", async () => {
+  const served = ["m-1", "m-1", "m-2", "m-2", "m-2", "m-2"];
+  let calls = 0;
+  const report = await runEvalWith(
+    {
+      env: INHERIT,
+      arms: { a: {}, b: {} },
+      task: "t",
+      trials: 3,
+      spacingSec: 0,
+      measure: () => ({ ok: true }),
+    },
+    () => Promise.resolve({ code: 0, stdout: answeredStream(served[calls++]) }),
+  );
+  // Guards (P0): the usage-cap case: once another model answers, no later
+  // trial starts and the lost one names both models.
+  assert.equal(calls, 3);
+  assert.equal(report.aborted, true);
+  const lost = Object.values(report.arms).flatMap((a) => a?.lost ?? []);
+  assert.equal(lost.length, 1);
+  assert.match(lost[0]?.why ?? "", /m-2.*m-1/);
+  assert.ok(lostEvidenceIn(report) !== undefined);
+});
+
+test("runEvalWith keeps a run whose served id differs from the requested name", async () => {
+  const report = await runEvalWith(
+    {
+      env: INHERIT,
+      arms: { a: {} },
+      task: "t",
+      trials: 2,
+      spacingSec: 0,
+      model: "sonnet",
+      measure: () => ({ ok: true }),
+    },
+    () =>
+      Promise.resolve({
+        code: 0,
+        stdout: answeredStream("claude-sonnet-5-5-20261001"),
+      }),
+  );
+  // Guards (P0): an alias resolved to a dated id is the same model, not a substitution.
+  assert.equal(lostEvidenceIn(report), undefined);
+});
+
+test("runEvalWith never caches a run another model answered, and names a cached-vs-live drift", async () => {
+  const cacheDir = makeTmpDir();
+  const spec = (trials: number) => ({
+    env: INHERIT,
+    arms: { a: {} },
+    task: "t",
+    trials,
+    spacingSec: 0,
+    cache: "readwrite" as const,
+    cacheDir,
+    measure: () => ({ ok: true }),
+  });
+  let calls = 0;
+  const twoModels = () => {
+    calls++;
+    return Promise.resolve({ code: 0, stdout: answeredStream("a", "b") });
+  };
+  await runEvalWith(spec(1), twoModels);
+  await runEvalWith(spec(1), twoModels);
+  // Guards (P1): a substituted run is not recorded, so it cannot replay into a later eval.
+  assert.equal(calls, 2);
+  const live = (model: string) => () =>
+    Promise.resolve({ code: 0, stdout: answeredStream(model) });
+  await runEvalWith(spec(1), live("a"));
+  const report = await runEvalWith(spec(2), live("b"));
+  const lost = Object.values(report.arms).flatMap((a) => a?.lost ?? []);
+  // Guards (P1): a cached trial and a live one answered by different models
+  // stop the eval with the cache named as the cure.
+  assert.match(lost[0]?.why ?? "", /cached runs served a, live runs b/);
+  cleanupTmpDir(cacheDir);
+});
+
 test("runEvalWith runs every trial when a run is lost to a refused connection", async () => {
   let calls = 0;
   const blip = JSON.stringify({
@@ -4782,6 +4873,54 @@ test("runSkillSelectionTrial flags an errored run (excluded, not a clean miss)",
     model: "sonnet",
   });
   assert.deepEqual(r, { fired: [], errored: true });
+});
+
+test("runSkillSelectionTrial and measureTriggerRateWith error a run another model answered", async () => {
+  const runner = (a: AgentRunArgs): Promise<{ code: number; stdout: string }> =>
+    Promise.resolve({ code: 0, stdout: a.task });
+  // Each run's prompt names the model that served it.
+  const parse: ModelOutputParser = (out): ParsedModelRun => ({
+    turns: { state: "reported", value: 1 },
+    output: "",
+    replies: { observable: true, items: [] },
+    toolCalls: [],
+    hooks: { observable: true, declared: [], fired: [] },
+    subagents: [],
+    usage: NO_USAGE_RUN,
+    experimental_servedModel: {
+      state: "reported",
+      value: { answered: [out.stdout.split(" ")[0] ?? "m"] },
+    },
+  });
+  const served = servedWatch();
+  const trial = (prompt: string) =>
+    runSkillSelectionTrial({
+      prompt,
+      pluginDir: "/p",
+      runner,
+      reader: { parse },
+      model: "sonnet",
+      served,
+    });
+  assert.equal((await trial("m-1 go")).errored, false);
+  // Guards (P0): a selection run answered by another model is never counted.
+  assert.equal((await trial("m-2 go")).errored, true);
+  const report = await fakeTrigger(
+    {
+      pluginDir: "/p",
+      stubSkillBodies: false,
+      prompts: ["m-1 a", "m-1 b", "m-2 c"],
+      minPrompts: 1,
+      minDistance: 0,
+      fired: () => false,
+      trials: 1,
+      spacingSec: 0,
+    },
+    runner,
+    { parse },
+  );
+  // Guards (P0): a trigger run answered by another model is excluded, not a miss.
+  assert.equal(report.errored, 1);
 });
 
 test("formatTriggerRateReport: a TOTAL zero names the setup causes, not the description", () => {

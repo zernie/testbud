@@ -144,6 +144,12 @@ import {
   type RunWorld,
 } from "./core/run-loss.js";
 import {
+  liveCheck,
+  servedWatch,
+  type ServedSource,
+  type ServedWatch,
+} from "./core/served-model.js";
+import {
   reported,
   reportedNumber,
   unreported,
@@ -1659,6 +1665,12 @@ export async function runSkillSelectionTrial(args: {
   readonly tools?: readonly string[];
   readonly timeoutMs?: number;
   readonly fixture?: Record<string, string>;
+  /**
+   * The measurement's memory of the model that served its first runs: a
+   * trial answered by another is errored. Without one, only a trial that two
+   * models answered is.
+   */
+  readonly served?: ServedWatch;
 }): Promise<SelectionTrialResult> {
   const cwd = makeTmpDir("selection");
   try {
@@ -1675,7 +1687,13 @@ export async function runSkillSelectionTrial(args: {
     const reader = args.reader ?? CLAUDE_READER;
     // TODO(#651): the plugin's own hooks are not read into the world here, so
     // a run whose harness reports no hooks is scored as before.
-    const classified = classifyTimed(run, reader, NO_HOOKS);
+    const classified = classifyTimed(
+      run,
+      reader,
+      args.served
+        ? { ...NO_HOOKS, served: liveCheck(args.served, args.model) }
+        : NO_HOOKS,
+    );
     if (classified.kind === "lost") return { fired: [], errored: true };
     const trace = makeContext(cwd, classified.run, reader.parse);
     return { fired: whichSkillsFired(trace), errored: false };
@@ -1719,10 +1737,10 @@ async function runWithCache(
   runner: AgentRunner,
   cfg: RunConfig,
   collect: () => TrialObservations,
-): Promise<TrialObservations & TimedOut> {
+): Promise<CachedTrial> {
   if (cfg.cache === "off") {
     const run = await timedRun(runner, runArgs);
-    return { ...run, ...collect() };
+    return { ...run, ...collect(), source: "live", keep: NOTHING_TO_KEEP };
   }
   const key = cacheKey({
     task: runArgs.task,
@@ -1762,12 +1780,17 @@ async function runWithCache(
         why: "replayed-without-evidence",
         files: [],
       },
+      source: "cached",
+      keep: NOTHING_TO_KEEP,
     };
   }
   const { out, wallMs } = await timedRun(runner, runArgs);
   refuseCancelled(runArgs.signal);
   const seen = collect();
-  if (cfg.cache === "readwrite") {
+  // Recorded once the trial is classified (`keep`), so a run the loss rule
+  // reads as answered by another model never replays into a later eval.
+  const keep = (): void => {
+    if (cfg.cache !== "readwrite") return;
     writeCache(cfg.cacheDir, key, {
       out,
       wallMs,
@@ -1775,9 +1798,25 @@ async function runWithCache(
       ...(seen.stubCalls === undefined ? {} : { stubCalls: seen.stubCalls }),
       context: seen.context,
     });
-  }
-  return { out, wallMs, ...seen };
+  };
+  return { out, wallMs, ...seen, source: "live", keep };
 }
+
+/**
+ * A trial's run through the cache: where its output came from, and how to
+ * record a live one, which the caller does once the loss rule has read it.
+ */
+type CachedTrial = TrialObservations &
+  TimedOut & {
+    readonly source: ServedSource;
+    readonly keep: () => void;
+  };
+
+/** The loss kind a run answered by another model carries, spelled once. */
+const SUBSTITUTED = "model-substituted";
+
+/** A run with nothing to record: a cache hit, or a cache that is off. */
+const NOTHING_TO_KEEP = (): void => undefined;
 
 /**
  * Throw for a run whose signal fired. A cancelled run's output is partial:
@@ -2311,6 +2350,8 @@ async function executeTrial(
   how: {
     readonly retrying: RetryingRunner;
     readonly execution: TrialExecution;
+    /** The eval's memory of the model that served its first runs. */
+    readonly served: ServedWatch;
   },
   cfg: RunConfig,
 ): Promise<TrialOutcome> {
@@ -2373,55 +2414,62 @@ async function executeTrial(
       viewOf(plan.workspace, at, armView),
       relayOf(plan.workspace, at, { arm, view: armView }),
     );
-    const { out, wallMs, stubCalls, context } = await runWithCache(
-      {
-        task: plan.task,
-        cwd,
-        // A model comparison is a harness A/B: an arm may override the model.
-        model: arm.model ?? cfg.model,
-        effort: arm.effort ?? cfg.effort,
-        tools: cfg.tools,
-        settingsFile,
-        pluginDirs: world.extensions.map((e) => e.dir),
-        timeoutMs: cfg.timeoutMs,
-        ...(maxBudgetUsd === undefined ? {} : { maxBudgetUsd }),
-        ...(signal === undefined ? {} : { signal }),
-        // The request-body channel is added here, not in `run`: it is an
-        // observation, not an input, so it stays out of the cache key.
-        env:
-          Object.keys(observed.env).length === 0
-            ? run.env
-            : { ...run.env, ...observed.env },
-        replaceEnv: run.replaceEnv,
-      },
-      {
-        subject: subjectOf(world, spec),
-        settings,
-        trialIndex,
-        env: run.keyEnv,
-        stubs: stubs.map(encodeStub),
-        runEnv: runEnvKeyView(spec.env),
-        execution: executionCacheView(execution),
-      },
-      // A rate-limited attempt is discarded and retried; its stub calls must
-      // go with it, or the retry inherits a used-up `inOrder` answer and the
-      // report counts calls from a run nobody scores.
-      retrying(() => {
-        observed.reset();
-        if (stubDir !== undefined) resetStubCalls(stubDir);
-        laid.beforeAttempt();
-      }, mounts),
-      cfg,
-      () => ({
-        stubCalls: stubDir === undefined ? undefined : readStubCalls(stubDir),
-        context: observed.finish(),
-      }),
-    );
+    // A model comparison is a harness A/B: an arm may override the model.
+    const model = arm.model ?? cfg.model;
+    const { out, wallMs, stubCalls, context, source, keep } =
+      await runWithCache(
+        {
+          task: plan.task,
+          cwd,
+          model,
+          effort: arm.effort ?? cfg.effort,
+          tools: cfg.tools,
+          settingsFile,
+          pluginDirs: world.extensions.map((e) => e.dir),
+          timeoutMs: cfg.timeoutMs,
+          ...(maxBudgetUsd === undefined ? {} : { maxBudgetUsd }),
+          ...(signal === undefined ? {} : { signal }),
+          // The request-body channel is added here, not in `run`: it is an
+          // observation, not an input, so it stays out of the cache key.
+          env:
+            Object.keys(observed.env).length === 0
+              ? run.env
+              : { ...run.env, ...observed.env },
+          replaceEnv: run.replaceEnv,
+        },
+        {
+          subject: subjectOf(world, spec),
+          settings,
+          trialIndex,
+          env: run.keyEnv,
+          stubs: stubs.map(encodeStub),
+          runEnv: runEnvKeyView(spec.env),
+          execution: executionCacheView(execution),
+        },
+        // A rate-limited attempt is discarded and retried; its stub calls must
+        // go with it, or the retry inherits a used-up `inOrder` answer and the
+        // report counts calls from a run nobody scores.
+        retrying(() => {
+          observed.reset();
+          if (stubDir !== undefined) resetStubCalls(stubDir);
+          laid.beforeAttempt();
+        }, mounts),
+        cfg,
+        () => ({
+          stubCalls: stubDir === undefined ? undefined : readStubCalls(stubDir),
+          context: observed.finish(),
+        }),
+      );
     // Classified before a context exists: a lost trial (the timeout killed
     // it, a signal ended it, it exited non-zero, its result is an error) is
     // never handed to `measure`, a check or a case's scorer. It is billed
     // and reported lost, so the eval ends incomplete, never passed.
-    const classified = classifyTimed({ out, wallMs }, CLAUDE_READER, world);
+    const classified = classifyTimed({ out, wallMs }, CLAUDE_READER, {
+      ...world,
+      served: { watch: how.served, requested: model, source },
+    });
+    if (classified.kind !== "lost" || classified.cause.kind !== SUBSTITUTED)
+      keep();
     if (classified.kind === "lost")
       return {
         score: { kind: "lost", why: classified.why },
@@ -4078,6 +4126,9 @@ async function runResolvedEval(
     readonly pool?: "budget" | "unanswered" | "lost";
     readonly arms: ReadonlySet<string>;
   } = { arms: new Set() };
+  // The model that served this eval's first run under each requested model:
+  // a later run answered by another is lost and stops the eval.
+  const served = servedWatch();
   const worker = async (
     unit: Unit,
     signal: Readonly<AbortSignal>,
@@ -4099,7 +4150,7 @@ async function runResolvedEval(
         signal,
         ...(cap === undefined ? {} : { maxBudgetUsd: cap }),
       },
-      { retrying: retryingOn(ex), execution: ex },
+      { retrying: retryingOn(ex), execution: ex, served },
       cfg,
     );
     charged +=
@@ -4905,6 +4956,8 @@ interface TriggerRunConfig {
    * and `fired` read the same parse.
    */
   readonly reader: LossReader;
+  /** The measurement's memory of the model that served its first runs. */
+  readonly served: ServedWatch;
 }
 
 /** Run one prompt set × trials through `runner`, aggregating fired counts. */
@@ -4952,7 +5005,10 @@ function triggerOutcome(
 } {
   // TODO(#651): the plugin's own hooks are not read into the world here, so
   // a run whose harness reports no hooks is scored as before.
-  const classified = classifyTimed(run, cfg.reader, NO_HOOKS);
+  const classified = classifyTimed(run, cfg.reader, {
+    ...NO_HOOKS,
+    served: liveCheck(cfg.served, cfg.model),
+  });
   if (classified.kind === "lost")
     return {
       fired: 0,
@@ -5102,6 +5158,7 @@ export async function measureTriggerRateWith(
     fixture: spec.fixture,
     concurrency: Math.max(1, spec.concurrency ?? 1),
     reader,
+    served: servedWatch(),
   };
 
   const lock = resolveLock(spec.lock);

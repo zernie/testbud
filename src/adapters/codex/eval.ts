@@ -41,9 +41,11 @@ import type { HarnessLiveDriver } from "../../core/live-driver.js";
 
 import type { ReportedModelRun, AgentRunArgs, RunOut } from "../../eval.js";
 import {
+  experimental_setupFailure as setupFailure,
   experimental_withReportedRead as withReportedRead,
   type BuiltInEvalDriver,
 } from "../../entries/harness/kit.js";
+import { codexRunLoss, codexRunOut } from "./eval-loss.js";
 import type { ToolCall } from "../../core/harness-driver.js";
 import {
   codexCaptureFacts,
@@ -196,15 +198,14 @@ export const parseCodexEvalRunPlain = withReportedRead(
  * must NOT be scored as a clean "skill didn't fire" miss — dogfooding hit a Codex
  * usage limit ("You've hit your usage limit…") whose `error` event left an empty
  * trace that `codexSkillFired` read as recall 0. A caller should skip/retry an
- * errored run, not count it. (The Claude path has `isRateLimited` + backoff; this
- * is the Codex equivalent detector.)
+ * errored run, not count it. An `error` the turn then completed after is no
+ * loss. (The Claude path has `isRateLimited` + backoff; this is the Codex
+ * equivalent detector.)
  */
 export function codexRunError(out: { stdout: string }): string | null {
-  for (const e of parseLines(out.stdout)) {
-    if (e.type === "error") return str(e.message) || "codex error";
-    if (e.type === "turn.failed") return str(e.error?.message) || "turn failed";
-  }
-  return null;
+  // The verdict's own reading of an exit-0 run: an `error` the turn then
+  // completed after is no loss, so the two hooks never disagree.
+  return codexRunLoss({ code: 0, stdout: out.stdout })?.why ?? null;
 }
 
 /**
@@ -261,7 +262,9 @@ export function installCodexSkills(pluginDir: string, cwd: string): number {
  */
 export function refuseCodexEffort(effort: string | number | undefined): void {
   if (effort === undefined) return;
-  throw new Error(
+  // A setup failure: every trial would be refused the same way, so the eval
+  // stops and names it instead of failing each trial.
+  throw setupFailure(
     `effort (${JSON.stringify(effort)}) is not supported on the Codex adapter: ` +
       `testbud has not measured a mapping for it, so honouring the spec here ` +
       `would record an effort the run did not use. Drop \`effort\` for this ` +
@@ -319,6 +322,7 @@ export const paid_codexEvalDriver: BuiltInEvalDriver = {
   runner: codexEvalAgentRunner,
   parse: parseCodexEvalRunPlain,
   runError: codexRunError,
+  experimental_runLoss: codexRunLoss,
   // The harness identity → folded into the trigger-rate lock hash, so a report
   // recorded on Claude Code is STALE if the eval is switched to Codex (and v.v.).
   harness: "codex",
@@ -423,16 +427,6 @@ export function codexEvalRunner(args: {
       maxBuffer: 64 * 1024 * 1024,
     },
   );
-  // A kill leaves no status: -1 plus the signal, and `timedOut` when the
-  // timeout sent it, so the run reads as lost for the reason it was.
-  const timedOut =
-    r.error !== undefined && "code" in r.error && r.error.code === "ETIMEDOUT";
-  return {
-    code: r.status ?? -1,
-    stdout: r.stdout ?? "",
-    stderr: r.stderr ?? "",
-    ...(r.signal === null ? {} : { signal: r.signal }),
-    ...(timedOut ? { timedOut: true } : {}),
-  };
+  return codexRunOut(r);
 }
 /* v8 ignore stop */

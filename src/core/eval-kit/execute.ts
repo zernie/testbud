@@ -107,7 +107,7 @@ export class LostRun extends Error {
 }
 
 /** What a run the engine could not see spent: its own clock, nothing reported. */
-function silentUsage(harness: string, durationMs: number): RunUsage {
+export function silentUsage(harness: string, durationMs: number): RunUsage {
   const why = "the run ended before the harness reported";
   return {
     costUsd: unreported(harness, why),
@@ -291,9 +291,11 @@ const lostOutcome = (at: Slot, e: unknown, silent: RunUsage): Errored =>
   );
 
 /**
- * Run `at`, unless a trial of its case was already lost to a fact of the
- * case's world (`stopsItsWorld`: a hook that never launched): it would be
- * lost the same way, so it is lost now, with the same cause and no spend.
+ * Run `at`, unless an earlier run was lost to a cause that reaches it
+ * (`lossScope`): a fact of its case's world (a hook that never launched), or
+ * one every run of the eval shares (a missing binary, a refused login, a rate
+ * limit). It would be lost the same way, so it is lost now, with the same
+ * cause, before it takes any budget.
  */
 async function runOne<C, V, R>(
   def: EvalDef<C, V, R>,

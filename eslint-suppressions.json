@@ -805,7 +805,7 @@
       "count": 1
     },
     "functional/no-loop-statements": {
-      "count": 4
+      "count": 3
     },
     "functional/prefer-immutable-types": {
       "count": 10

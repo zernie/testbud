@@ -661,11 +661,18 @@ const ONE_EXIT_DOOR = ["exit", "exitCode"].map((property) => ({
     "End a CLI run with stopRun(reason) or failRun(reason) (src/core/exit-code.ts).",
 }));
 
-const ONE_LOSS_DOOR = {
-  property: "runError",
-  message:
-    "Ask classifyRun(out, driver) (src/core/run-loss.ts): a driver's runError only adds reasons, and a timeout kill or a non-zero exit is lost whatever it says.",
-};
+const ONE_LOSS_DOOR = [
+  {
+    property: "runError",
+    message:
+      "Ask classifyRun(out, driver) (src/core/run-loss.ts): a driver's runError only adds reasons, and a timeout kill or a non-zero exit is lost whatever it says.",
+  },
+  {
+    property: "experimental_runLoss",
+    message:
+      "Ask classifyRun(out, driver) (src/core/run-loss.ts): it asks the driver's verdict only of a run that started, and reads a throw or a malformed answer as a lost run.",
+  },
+];
 
 export default [
   {
@@ -1254,20 +1261,21 @@ export default [
   // harness skip is 77), not CLI verbs.
   //
   // One loss door: whether a run was lost is `classifyRun` (src/core/run-loss.ts),
-  // which counts a timeout kill or a non-zero exit before a driver's `runError`,
-  // so no caller can let a driver call a crashed run clean. Flat config replaces
+  // which counts a timeout kill or a non-zero exit before a driver's `runError`
+  // or `experimental_runLoss`, so no caller can let a driver call a crashed run
+  // clean. Flat config replaces
   // the rule's options per block, so each block below restates what still holds
   // for its files.
   {
     files: ["src/**/*.ts"],
     ignores: [TEST_FILES, ...OWN_EXIT_PROTOCOL],
     rules: {
-      "no-restricted-properties": ["error", ...ONE_EXIT_DOOR, ONE_LOSS_DOOR],
+      "no-restricted-properties": ["error", ...ONE_EXIT_DOOR, ...ONE_LOSS_DOOR],
     },
   },
   {
     files: OWN_EXIT_PROTOCOL,
-    rules: { "no-restricted-properties": ["error", ONE_LOSS_DOOR] },
+    rules: { "no-restricted-properties": ["error", ...ONE_LOSS_DOOR] },
   },
   {
     files: ["src/core/run-loss.ts"],

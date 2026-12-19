@@ -7,7 +7,13 @@
  */
 import { expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
 
 import type { HarnessAdapter } from "../core/adapter.js";
@@ -23,9 +29,17 @@ export interface KitCliFake {
    * The fake binary's JavaScript: it answers `--version` and prints, as the
    * real binary would, an agent turn whose reply is `process.env.FAKE_REPLY`;
    * with `process.env.FAKE_ERROR` set, a turn the API refused with a rate
-   * limit, as the real binary prints one.
+   * limit, as the real binary prints one. With `process.env.FAKE_MODE` set,
+   * as the real binary prints each: `limit` and `limit-curly` a usage or rate
+   * limit the harness gave up on (the second with a U+2019 apostrophe where
+   * the harness's wording has one), `blip` a refused connection, `sigkill` a
+   * run killed before its first event (the fake kills itself), and
+   * `telemetry` a clean turn beside whatever limit telemetry the harness
+   * prints on every run.
    */
   readonly script: string;
+  /** How a run of this harness is lost to a setup every run meets. */
+  readonly setupLoss: CliRun;
   /** What else the run's environment must hold for this harness. */
   readonly env: Readonly<Record<string, string>>;
 }
@@ -50,15 +64,24 @@ const SAID_YES = `(run) => (run.output.includes("yes") ? 1 : 0)`;
 const SAID_NO_YES = `(run) => (run.output.includes("yes") ? 0 : 1)`;
 const CANNOT_TELL = `(_run, ctx) => ctx.cannotTell("no field")`;
 
+/** Each agent run (not a `--version` probe) appends a line to `FAKE_COUNT`. */
+const COUNT =
+  `if (process.env.FAKE_COUNT && !process.argv.includes("--version")) ` +
+  `require("node:fs").appendFileSync(process.env.FAKE_COUNT, "run\\n");\n`;
+
 /** A dir holding the fake binary, named as the adapter names its binary. */
 function fakeBin(fake: KitCliFake): string {
   const name = fake.adapter.runtime?.agentBinary;
   if (name === undefined)
     throw new Error(`${fake.adapter.name} runs no agent binary to fake`);
   const bin = makeTmpDir("kit-fake-agent");
-  writeFileSync(join(bin, name), `#!${process.execPath}\n${fake.script}`, {
-    mode: 0o755,
-  });
+  writeFileSync(
+    join(bin, name),
+    `#!${process.execPath}\n${COUNT}${fake.script}`,
+    {
+      mode: 0o755,
+    },
+  );
   return bin;
 }
 
@@ -110,6 +133,29 @@ export function runEvalFile(
     },
   );
   return { status: r.status, out: `${r.stdout}${r.stderr}`, dir };
+}
+
+/** An eval file: two cases, three trials each, every run scored by `score`. */
+const wideEval = (score: string): string =>
+  kitEval(score)
+    .replace("cases: () => [{ n: 0 }]", "cases: () => [{ n: 0 }, { n: 1 }]")
+    .replace("trials: 2", "trials: 3");
+
+/** The agent runs a `testbud eval` call started, counted by the fake. */
+function runsCounted(
+  fake: KitCliFake,
+  mode: string,
+  over: CliRun = {},
+): ReturnType<typeof runEvalFile> & { readonly runs: number } {
+  const count = join(makeTmpDir("kit-count"), "runs");
+  const r = runEvalFile(fake, wideEval(SAID_YES), {
+    ...over,
+    env: { FAKE_REPLY: "yes", FAKE_MODE: mode, FAKE_COUNT: count, ...over.env },
+  });
+  const runs = existsSync(count)
+    ? readFileSync(count, "utf8").split("\n").filter(Boolean).length
+    : 0;
+  return { ...r, runs };
 }
 
 const runCli = (
@@ -172,5 +218,51 @@ export function kitCliCases(fake: KitCliFake): void {
     // Guards (P0): unknown evidence is a failed run, not a pass.
     expect(r.status, r.out).not.toBe(0);
     expect(r.status, r.out).not.toBeNull();
+  });
+}
+
+/** The cases where a lost run says whether later runs start, for `fake`'s harness. */
+export function kitCliStopCases(fake: KitCliFake): void {
+  it.each(["limit", "limit-curly"])(
+    "a rate limit (%s) stops the eval after one run: incomplete, named, no lock",
+    (mode) => {
+      const r = runsCounted(fake, mode);
+      // Guards (P0): every later run would meet the same limit, so none
+      // starts; the eval says it is incomplete and names the limit.
+      expect(r.runs, r.out).toBe(1);
+      expect(r.status, r.out).toBe(INCOMPLETE_EXIT_CODE);
+      expect(r.out).toMatch(/rate limit/i);
+      const u = runsCounted(fake, mode, { args: ["--update"] });
+      // Guards (P0): a stopped eval records nothing for --check to replay.
+      expect(u.status, u.out).toBe(INCOMPLETE_EXIT_CODE);
+      expect(locksIn(u.dir)).toEqual([]);
+    },
+  );
+
+  it("a setup every run meets stops the eval at its first run", () => {
+    const r = runsCounted(fake, "", fake.setupLoss);
+    // Guards (P0): a missing binary or a refused login fails every trial the
+    // same way, so at most the first one runs.
+    expect(r.runs, r.out).toBeLessThanOrEqual(1);
+    expect(r.status, r.out).toBe(INCOMPLETE_EXIT_CODE);
+    expect(r.out).toMatch(/not run:/);
+  });
+
+  it.each(["sigkill", "blip"])(
+    "a run lost to %s stops nothing: every trial still starts",
+    (mode) => {
+      const r = runsCounted(fake, mode);
+      // Guards (P0): a loss that may not repeat never stops the eval.
+      expect(r.runs, r.out).toBe(6);
+      expect(r.status, r.out).toBe(INCOMPLETE_EXIT_CODE);
+      expect(r.out).not.toMatch(/not run:/);
+    },
+  );
+
+  it("a clean run beside the harness's limit telemetry runs every trial and passes", () => {
+    const r = runsCounted(fake, "telemetry");
+    // Guards (P0): telemetry printed on every run is not a limit.
+    expect(r.runs, r.out).toBe(6);
+    expect(r.status, r.out).toBe(0);
   });
 }

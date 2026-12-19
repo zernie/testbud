@@ -6,7 +6,11 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { terminationOfClose, terminationOfReport } from "./child-run.js";
+import {
+  spawnFailure,
+  terminationOfClose,
+  terminationOfReport,
+} from "./child-run.js";
 
 test("terminationOfClose: the child's own exit code wins, even when the timer fired", () => {
   // Guards: the race the review reproduced: the child exited 0 just as the
@@ -80,4 +84,20 @@ test("terminationOfReport: no status and no signal is refused, naming the spawn 
     (e: unknown) => e instanceof Error && e.message.includes(error),
   );
   assert.throws(() => terminationOfReport({ status: null, signal: null }, 10));
+});
+
+test("spawnFailure: a spawn code says how many runs would meet it", () => {
+  // Guards (P0): only a missing or unrunnable binary reads as every run's;
+  // E2BIG is the request's, ENOBUFS is a process that started and was billed,
+  // and anything else is this machine at this moment.
+  for (const [code, kind] of [
+    ["ENOENT", "unrunnable"],
+    ["EACCES", "unrunnable"],
+    ["E2BIG", "too-large"],
+    ["ENOBUFS", "overflowed"],
+    ["EAGAIN", "transient"],
+    ["EMFILE", "transient"],
+    ["toString", "transient"],
+  ] as const)
+    assert.deepEqual(spawnFailure(code), { kind }, code);
 });

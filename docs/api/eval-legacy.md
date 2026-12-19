@@ -494,7 +494,9 @@ The `measure` ctx — and every check — reads a full `Trace`, so a metric read
 - `concurrency: N` — run N trials at once (default 1). Rate-limit responses back
   off and retry automatically (`rateLimitRetries`, `retryBackoffMs`).
 - `maxCostUsd: N` — stop launching once the charged cost crosses the cap; in-flight
-  trials finish and `report.aborted` is set. Each run is started with the budget not
+  trials finish and `report.aborted` is set. A trial lost to a rate limit left
+  after the retries, or to a setup every trial meets (logged out, a rejected
+  key), stops new trials the same way and sets `report.aborted`. Each run is started with the budget not
   yet charged as its own cap (`claude --max-budget-usd`), so a run that would cross
   the ceiling ends itself and still reports its cost.
 - **A run killed by `timeoutMs`** reports no cost (the harness never wrote its final

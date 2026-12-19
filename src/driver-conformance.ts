@@ -144,16 +144,23 @@ function silentRunProblems(run: Run): readonly string[] {
   ];
 }
 
+/** A runner that writes the file the scorer reads, then exits 0 silently. */
+function writingRunner(
+  machine: ReturnType<typeof memoryMachine>,
+): HarnessLiveDriver["evalDriver"]["runner"] {
+  return (a) => {
+    machine.writeFile(join(a.cwd, "conformance.txt"), "written");
+    return Promise.resolve({ code: 0, stdout: "" });
+  };
+}
+
 /** A silent run through the six-concept eval's run port, as the scorer sees it. */
 async function kitPortProblems(
   harness: string,
   live: HarnessLiveDriver,
 ): Promise<readonly string[]> {
   const machine = memoryMachine();
-  const runner: HarnessLiveDriver["evalDriver"]["runner"] = (a) => {
-    machine.writeFile(join(a.cwd, "conformance.txt"), "written");
-    return Promise.resolve({ code: 0, stdout: "" });
-  };
+  const runner = writingRunner(machine);
   const port = liveRunPort({
     harness,
     live: { ...live, evalDriver: { ...live.evalDriver, runner } },
@@ -166,9 +173,23 @@ async function kitPortProblems(
     declaredHooks: () => [],
   });
   await port.begin?.(1);
-  return port.run({ prompt: "conformance" }, (run) =>
-    Promise.resolve(silentRunProblems(run)),
-  );
+  return port
+    .run({ prompt: "conformance" }, (run) =>
+      Promise.resolve(silentRunProblems(run)),
+    )
+    .catch(lostCleanRun);
+}
+
+/**
+ * A clean run the port lost, as a problem: a verdict (`experimental_runLoss`)
+ * that loses an exit 0 that printed nothing would lose every run. Any other
+ * throw is the kit's own and is thrown on.
+ */
+function lostCleanRun(e: unknown): readonly string[] {
+  if (!(e instanceof LostRun)) throw e;
+  return [
+    `run port: a clean exit 0 that printed nothing was lost (${e.cause.kind}): ${e.message}; the driver's verdict may lose only a run its output shows was lost`,
+  ];
 }
 
 /** A crashed and a killed run, each as a stand-in runner returns it. */

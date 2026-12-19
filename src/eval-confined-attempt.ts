@@ -94,17 +94,24 @@ function homeOf(env: Readonly<Record<string, string>>): {
   return home === undefined ? {} : { home };
 }
 
-/** A confined result as a run's output; a sandbox that never started is a failed start. */
+/**
+ * A confined result as a run's output. A sandbox that never started the agent
+ * says so (`experimental_notStarted`), so the run is lost as `not-started`
+ * and the start guard passes it on rather than calling it a refused login.
+ */
 export function confinedOut(
   r: ConfineResult,
   closed: ConfinedRunnerParts["closed"],
 ): Readonly<RunOut> {
-  if (!r.launched)
+  if (!r.launched) {
+    const why = `the sandbox did not start the agent: ${r.stderr}`;
     return {
       code: -1,
       stdout: "",
-      stderr: `the sandbox did not start the agent: ${r.stderr}`,
+      stderr: why,
+      experimental_notStarted: { why },
     };
+  }
   return closed({
     code: r.status,
     signal: r.signal,

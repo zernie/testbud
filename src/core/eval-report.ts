@@ -162,7 +162,11 @@ export interface EvalReport {
   readonly chargedUsd?: number;
   /** Runs that reported no cost, so `totalCostUsd` is a floor. Absent on older reports. */
   readonly unknownCostRuns?: number;
-  /** True if a `maxCostUsd` budget cap stopped the run before all trials ran. */
+  /**
+   * True if new trials stopped before all of them ran: a `maxCostUsd` budget
+   * cap, or a trial lost to a cause every trial shares (a refused login, a
+   * rate limit past its retries), named on that trial's lost line.
+   */
   readonly aborted: boolean;
   /**
    * The run environment the trials used, without seeded file contents — so an

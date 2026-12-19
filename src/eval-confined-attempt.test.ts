@@ -19,7 +19,13 @@ import {
   confinedShellRequest,
 } from "./eval-confined-attempt.js";
 import type { ConfinedExecution } from "./eval-host-ready.js";
-import { closedRun } from "./eval.js";
+import {
+  claudeEvalDriver,
+  closedRun,
+  withEffortGuard,
+  withStartGuard,
+} from "./eval.js";
+import { classifyRun, lossScope, NO_HOOKS } from "./core/run-loss.js";
 import { realConfiner } from "./host/real-confiner.io.js";
 
 /** The check, run with this process's own node, as the host port wires it. */
@@ -165,6 +171,9 @@ test("a sandbox that never started is a failed start, never an exit 0", () => {
       code: -1,
       stdout: "",
       stderr: "the sandbox did not start the agent: no bwrap",
+      experimental_notStarted: {
+        why: "the sandbox did not start the agent: no bwrap",
+      },
     },
   );
   // Guards: a timeout the sandbox's own timer saw stays a timeout.
@@ -185,6 +194,26 @@ test("a sandbox that never started is a failed start, never an exit 0", () => {
     ).timedOut,
     true,
   );
+});
+
+test("a sandbox that never started, through the guards a trial runs under, is not-started and stops the eval", async () => {
+  const unlaunched: ConfinedExecution = {
+    ...exec([]),
+    confiner: {
+      ...fakeConfiner([]),
+      run: () => Promise.resolve({ launched: false, stderr: "no bwrap" }),
+    },
+  };
+  const out = await withEffortGuard(
+    withStartGuard(confinedRunner(unlaunched, [], PARTS)),
+  )(ARGS);
+  const c = classifyRun(out, claudeEvalDriver, NO_HOOKS);
+  const cause = c.kind === "lost" ? c.loss.cause : undefined;
+  // Guards (P0): the guard lets the runner's own "never started" through to
+  // the classifier, which names it; a sandbox that cannot start meets every
+  // later trial, so it stops the eval rather than failing each one.
+  assert.deepEqual(cause, { kind: "not-started" });
+  assert.equal(cause && lossScope(cause), "eval");
 });
 
 test("the runner hands each attempt to the confiner", async () => {

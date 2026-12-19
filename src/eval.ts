@@ -137,7 +137,7 @@ import {
 import {
   classifyRun,
   NO_HOOKS,
-  stopsItsWorld,
+  lossScope,
   type FinishedOut,
   type LossCause,
   type LossReader,
@@ -305,8 +305,14 @@ import {
   type PreparedWorkspace,
 } from "./eval-workspace.js";
 import { z } from "zod";
-import { isRateLimited } from "./eval-rate-limit.js";
-export { isRateLimited };
+import {
+  claudeResultOf,
+  claudeRunLoss,
+  isRateLimited,
+  resultErrorWhy,
+} from "./eval-run-loss.js";
+import { StartFailure } from "./core/start-failure.js";
+export { claudeRunLoss, isRateLimited };
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
 import type { ContextEvidence } from "./core/context-evidence.js";
 import { startContextCapture } from "./eval-context.js";
@@ -864,7 +870,7 @@ export function pinEffortEnv(
  * runs at its default. That silent substitution is precisely the bug class this
  * feature addresses (a number produced by a configuration nobody asked for), so
  * a rejected value must never become a sample. Matched on the binary's own
- * wording, the same shape as {@link isRateLimited}.
+ * wording: the CLI prints no structure for it.
  */
 export function effortRejection(out: RunOut): string | null {
   const text = `${out.stderr ?? ""}\n${out.stdout}`;
@@ -899,8 +905,9 @@ export function withEffortGuard(runner: AgentRunner): AgentRunner {
     return pending.then((out) => {
       const rejection = effortRejection(out);
       if (rejection !== null) {
-        throw new Error(
+        throw new StartFailure(
           `the harness rejected effort ${JSON.stringify(a.effort)}: ${rejection}`,
+          { kind: "setup-failed" },
         );
       }
       return out;
@@ -945,102 +952,80 @@ export function buildAgentArgs(a: AgentRunArgs): string[] {
 }
 
 /**
- * Why a run never reached the model, or null when it did. A run that exited
- * non-zero with no `assistant` event and no `result` event asked the model
- * nothing — a usage error in the command line, a missing binary — and scored as
- * a trial it reads as a miss on every check that needs output and a pass on
- * every bound it cannot break. A run that reached the model and then broke is a
- * lost trial (`classifyRun`), not this. Rate-limited runs are left to the retry loop.
+ * Why a run never reached the model for a cause every run shares, or null.
+ * A run that exited non-zero with no `assistant` event and no `result` event
+ * asked the model nothing (the CLI refused its command line or its
+ * configuration), and scored as a trial it reads as a miss on every check
+ * that needs output and a pass on every bound it cannot break.
  *
  * A `result` event does not prove the model was asked (testbud#645): logged
  * out, Claude Code exits 0 with a result that is an error, 0 ms of API time
- * and 0 tokens. A prompt a `UserPromptSubmit` hook blocked also has 0 ms and
- * 0 tokens, but no error, and stays a scored outcome (measured on 2.1.332).
+ * and 0 tokens (`claudeRunLoss` reads it as `setup-failed`). A prompt a
+ * `UserPromptSubmit` hook blocked also has 0 ms and 0 tokens, but no error,
+ * and stays a scored outcome (measured on 2.1.332).
+ *
+ * NOT a start failure, each lost as one run (`classifyRun`): a run a signal
+ * ended or the timeout killed (it may have been killed for a reason of its
+ * own, an OOM kill), a refused connection (`api_error_status: null`) and a
+ * 5xx, which may not repeat, and a rate limit, which the retry loop handles.
+ * A run the runner says never started is named by the classifier too.
  */
 export function startFailure(out: Readonly<RunOut>): string | null {
-  const result = parseResultEvent(out.stdout);
-  if (result === null) return exitedBeforeModel(out);
-  return isRateLimited(out) ? null : erredBeforeModel(result);
+  if (out.experimental_notStarted !== undefined) return null;
+  const verdict = claudeRunLoss(out);
+  if (claudeResultOf(out) !== undefined)
+    return verdict?.kind === "setup-failed" ? verdict.why : null;
+  return verdict === null ? exitedBeforeModel(out) : null;
 }
 
 /** Why a run that printed no `result` never reached the model, or null. Pure. */
 function exitedBeforeModel(out: Readonly<RunOut>): string | null {
-  if (out.code === 0) return null;
+  // A signal ended it (a JavaScript runner may say so with null or -1, or
+  // name the signal beside a code), or it exited 0: neither is a refused
+  // command line.
+  if (typeof out.code !== "number" || out.code <= 0 || out.signal != null)
+    return null;
   // The timeout killed it, possibly while its first request was in flight. That
   // is a charged, LOST trial (testbud#416: never scored, `classifyRun`), not a
   // command that never started, so it does not stop the eval here.
   if (out.timedOut === true) return null;
-  if (reachedModel(out.stdout) || isRateLimited(out)) return null;
+  if (reachedModel(out.stdout)) return null;
   const said = (out.stderr ?? "").trim().split("\n").slice(-5).join("\n");
   return `the harness exited ${String(out.code)} before calling the model: ${said || "(no stderr)"}`;
 }
 
 /**
- * The `result` fields that tell an error made before any model call, and one
- * that repeats on every trial. Measured on Claude Code 2.1.332, every request
- * that failed before an answer reads `is_error`, 0 API ms and 0 tokens; the
- * cause is in `api_error_status`: absent when logged out, null when the
- * connection was refused after the harness's own retries, 401/403/404 for a
- * bad key or model. A 5xx is transient and stays one trial, lost (never
- * scored: `classifyRun`), so a blip in trial 37 does not stop the other 39.
- * Any other field a harness leaves out reads as absent here, so the run is
- * not refused before the model.
- */
-const PreModelResult = z.object({
-  is_error: z.literal(true),
-  duration_api_ms: z.literal(0),
-  api_error_status: z
-    .union([z.literal(401), z.literal(403), z.literal(404)])
-    .nullish(),
-  usage: z.object({ input_tokens: z.literal(0), output_tokens: z.literal(0) }),
-  result: z.string().catch(""),
-});
-
-/** Why a run that printed `result` never reached the model, or null. Pure. */
-function erredBeforeModel(
-  result: Readonly<Record<string, unknown>>,
-): string | null {
-  const parsed = PreModelResult.safeParse(result);
-  if (!parsed.success) return null;
-  return `the harness ended before calling the model: ${parsed.data.result || "(no message)"}`;
-}
-
-/**
- * Wrap a runner so a run that never reached the model THROWS instead of being
- * scored — the same choice, for the same reason, as {@link withEffortGuard}:
- * the cause is usually deterministic, so every trial would fail it. Not `async`,
- * for the reason that guard gives.
+ * Wrap a runner so a run that never reached the model for a cause every run
+ * shares THROWS instead of being scored, the same choice, for the same
+ * reason, as {@link withEffortGuard}: every trial would fail it. The throw is
+ * a `StartFailure` naming `setup-failed`, so the six-concept eval stops with
+ * the cause. Not `async`, for the reason that guard gives.
  */
 export function withStartGuard(runner: AgentRunner): AgentRunner {
   return (a) =>
     runner(a).then((out) => {
       const failure = startFailure(out);
-      if (failure !== null) throw new Error(failure);
+      if (failure !== null)
+        throw new StartFailure(failure, { kind: "setup-failed" });
       return out;
     });
 }
 
-/** The `result` fields that say a turn ended in an error; another type reads as absent. */
-const ResultError = z.object({
-  is_error: z.boolean().catch(false),
-  api_error_status: z.number().nullish().catch(undefined),
-  result: z.string().catch(""),
-});
-
 /**
  * Why a Claude Code run errored, or null for one that is evidence. The
- * driver's `runError`, the one rule every measurement drops a run by, as
- * Codex's `codexRunError` is for Codex: a run the timeout killed, a `result`
- * the harness marked `is_error` (a 429, a 5xx, a refused request), or a
- * non-zero exit with no `result` at all. Each reads as "the skill did not
- * fire, cost $0" when scored, so a should-not gate would pass on nothing.
- * A run that printed no `result` and exited 0 stays evidence. Pure.
+ * driver's older `runError`, as Codex's `codexRunError` is for Codex: a run
+ * the timeout killed, a `result` the harness marked `is_error` (a 429, a
+ * 5xx, a refused request), or a non-zero exit with no `result` at all. Each
+ * reads as "the skill did not fire, cost $0" when scored, so a should-not
+ * gate would pass on nothing. A run that printed no `result` and exited 0
+ * stays evidence. The run-loss rule reads `claudeRunLoss`, its successor,
+ * which names the cause. Pure.
  */
 export function claudeRunError(out: Readonly<RunOut>): string | null {
   if (out.timedOut === true)
     return "the timeout killed the run before it reported a result";
-  const result = parseResultEvent(out.stdout);
-  if (result !== null) return resultError(ResultError.parse(result));
+  const result = claudeResultOf(out);
+  if (result !== undefined) return resultErrorWhy(result);
   return out.code === 0
     ? null
     : `the harness exited ${String(out.code)} with no result`;
@@ -1054,18 +1039,9 @@ export function claudeRunError(out: Readonly<RunOut>): string | null {
 const CLAUDE_READER: LossReader = {
   parse: parseClaudeRun,
   runError: claudeRunError,
+  experimental_runLoss: claudeRunLoss,
   harness: EVAL_RUNTIME.name,
 };
-
-/** Why a `result` event says its turn errored, or null. Pure. */
-function resultError(e: Readonly<z.infer<typeof ResultError>>): string | null {
-  if (!e.is_error) return null;
-  const status =
-    typeof e.api_error_status === "number"
-      ? ` (status ${String(e.api_error_status)})`
-      : "";
-  return `the result is an error${status}: ${e.result.trim() || "(no message)"}`;
-}
 
 /**
  * The real `claude`-spawning runner (composition root). Exported so other
@@ -1146,13 +1122,16 @@ export function closedRun(c: {
 
 /**
  * The {@link RunOut} of an agent run the host's `runChild` started. A run
- * that never started has no output to score: it throws, naming the binary
- * and the spawn's code, as a start failure does.
+ * that never started has no output to score: it throws a `StartFailure`
+ * naming the binary and the spawn's code, whose reach the code decides
+ * (`lossScope`: a missing binary stops the eval, an argument list too long
+ * for one case's prompt stops that case).
  */
 export function runOutOfChild(run: ChildRun): Readonly<RunOut> {
   if (run.kind === "not-started")
-    throw new Error(
+    throw new StartFailure(
       `the agent binary ${run.binary} could not start (${run.code}): ${run.message}`,
+      { kind: "not-started", code: run.code },
     );
   const { termination: t, stdout, stderr } = run;
   const ended = { stdout, stderr, timedOut: false };
@@ -2299,11 +2278,18 @@ interface TrialOutcome {
   /** Did the instruction files reach the model? `missing` → not scored. */
   readonly context: ContextEvidence;
   /**
-   * Set when the trial was lost to a fact of its world (`stopsItsWorld`): a
-   * hook that never launched. Every other trial of the arm would be lost the
-   * same way, so none of them starts.
+   * Set when the trial was lost to a cause that reaches past it
+   * (`lossScope`): `case`, a fact of its world (a hook that never launched),
+   * so no other trial of the arm starts; `eval`, a fact every trial shares (a
+   * refused login, a rate limit after the retries), so no new trial starts.
    */
-  readonly stopsArm?: true;
+  readonly stops?: "case" | "eval";
+}
+
+/** How far a lost trial's cause stops the pool, as {@link TrialOutcome.stops}. */
+function stopsOf(cause: LossCause): Pick<TrialOutcome, "stops"> {
+  const scope = lossScope(cause);
+  return scope === "run" ? {} : { stops: scope };
 }
 
 /** Execute one trial in a fresh world; returns its metric row + usage. */
@@ -2437,7 +2423,7 @@ async function executeTrial(
         usage: billedUsage({ out, wallMs }, CLAUDE_READER.parse),
         unanswered: (stubCalls ?? []).filter((c) => isUnanswered(c.outcome)),
         context,
-        ...(stopsItsWorld(classified.cause) ? { stopsArm: true } : {}),
+        ...stopsOf(classified.cause),
       };
     const { ctx: base, usage } = contextOf(
       cwd,
@@ -4081,8 +4067,10 @@ async function runResolvedEval(
   // ...and the arms a trial lost to a fact of their world (a hook that never
   // launched): their later trials would be lost the same way, so they do not
   // start. The lost trial already refuses the report: the eval is incomplete.
+  // ...and every trial, once one was lost to a cause every trial shares (a
+  // refused login, a rate limit past its retries): `lost`.
   let stopped: {
-    readonly pool?: "budget" | "unanswered";
+    readonly pool?: "budget" | "unanswered" | "lost";
     readonly arms: ReadonlySet<string>;
   } = { arms: new Set() };
   const worker = async (
@@ -4096,7 +4084,7 @@ async function runResolvedEval(
     // turn and reports its cost; a run killed first is charged the cap.
     const cap =
       spec.maxCostUsd === undefined ? undefined : spec.maxCostUsd - charged;
-    const { score, usage, unanswered, context, stopsArm } = await executeTrial(
+    const { score, usage, unanswered, context, stops } = await executeTrial(
       spec,
       unit.arm,
       {
@@ -4111,8 +4099,10 @@ async function runResolvedEval(
     );
     charged +=
       usage.costUsd.state === "reported" ? usage.costUsd.value : (cap ?? 0);
-    if (stopsArm === true)
+    if (stops === "case")
       stopped = { ...stopped, arms: new Set([...stopped.arms, unit.armName]) };
+    if (stops === "eval")
+      stopped = { ...stopped, pool: stopped.pool ?? "lost" };
     if (spec.maxCostUsd !== undefined && charged >= spec.maxCostUsd)
       stopped = { ...stopped, pool: "budget" };
     else if (unanswered.length > 0)
@@ -4176,7 +4166,9 @@ async function runResolvedEval(
         return evalReport(spec, {
           trials,
           charged,
-          aborted: stopped.pool === "budget",
+          // A trial lost to a cause every trial shares stopped the rest:
+          // the arms are short, and say so beside the lost trial's line.
+          aborted: stopped.pool === "budget" || stopped.pool === "lost",
           cases,
           results,
           execution: ex,
@@ -4457,6 +4449,7 @@ export const claudeEvalDriver: BuiltInEvalDriver = {
   runner: spawnAgent,
   parse: parseClaudeRunPlain,
   runError: claudeRunError,
+  experimental_runLoss: claudeRunLoss,
   harness: "claude-code",
 };
 

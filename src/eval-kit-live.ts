@@ -21,6 +21,7 @@ import type { EvalHost } from "./core/eval-host.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
 import {
   LostRun,
+  silentUsage,
   type RunLimits,
   type RunPort,
 } from "./core/eval-kit/execute.js";
@@ -35,6 +36,7 @@ import {
 } from "./core/live-driver.js";
 import { billedUsageOf } from "./core/parsed-model-run.js";
 import { classifyRun } from "./core/run-loss.js";
+import { startLossOf } from "./core/start-failure.js";
 import type { DeclaredHook } from "./core/harness-driver.js";
 import { projectHooks } from "./hook-inventory.js";
 import { kitInputReader } from "./eval-kit-inputs.js";
@@ -134,6 +136,18 @@ function started(
   });
 }
 
+/**
+ * A runner's throw as the port reports it: a start failure (no binary, a
+ * refused login or effort) is a lost run with its cause, billed nothing, so
+ * the engine stops what it reaches; any other throw is left as thrown.
+ */
+function startThrow(harness: string, e: unknown, durationMs: number): unknown {
+  const loss = startLossOf(e);
+  const said = e instanceof Error ? e.message : String(e);
+  const why = `the ${harness} run never reached the model: ${said}`;
+  return loss ? new LostRun(why, silentUsage(harness, durationMs), loss) : e;
+}
+
 /** The `Run` the scorer reads: what the harness reported, and the live tree. */
 function runOf(
   o: LivePortOptions,
@@ -164,16 +178,18 @@ function runOf(
 /**
  * Run `request` in `at`; a lost run (killed, crashed, or a turn the harness
  * says errored: `classifyRun`) is never scored, and billed what it reported.
- * It is not retried: the eval's `missing` share is the declared room for a
- * lost run, and a rate-limited one left out of it makes the eval incomplete,
- * never passed.
+ * Not retried: a limit that surfaces outlived the harness's own retries, and
+ * the engine stops the eval on it (`lossScope`): incomplete, never passed.
  */
 async function runIn(
   o: LivePortOptions,
   request: RunRequest,
   at: Slot,
 ): Promise<Run> {
-  const timed = await started(o, request, at);
+  const begun = performance.now();
+  const timed = await started(o, request, at).catch((e: unknown) => {
+    throw startThrow(o.harness, e, performance.now() - begun);
+  });
   const world = { declared: o.declaredHooks(at.cwd) };
   const reader = { ...o.live.evalDriver, harness: o.harness };
   const classified = classifyRun(timed.out, reader, world);

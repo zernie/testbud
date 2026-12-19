@@ -342,8 +342,29 @@ Three more causes say the run says nothing about the agent:
 | `hook-launch-unknown` | the project registers hooks, but the harness's output cannot show whether they ran                                        |
 | `parse-failed`        | the harness's output could not be read as a run                                                                           |
 
-The two hook causes stop that case's later trials: each would run in the same
-broken world. `Run` gains fields in minor releases: build a test's run with
+Three causes say the run never reached the agent's work at all:
+
+| `cause`        | When                                                                                                        |
+| -------------- | ----------------------------------------------------------------------------------------------------------- |
+| `not-started`  | the harness process never started (the binary is missing, the sandbox did not start); `code` is the spawn's |
+| `setup-failed` | the harness refused the run before calling the model (logged out, a rejected key or model, an unknown flag) |
+| `rate-limited` | the model API refused the run with a rate or usage limit that outlived the harness's own retries            |
+
+Some causes would repeat on every later run, so testbud does not start those
+runs: they would only spend, and fail the same way.
+
+| What it stops               | Causes                                                                                                                              |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| every later run of the eval | `rate-limited`, `setup-failed`, and `not-started` (a missing binary, a sandbox that did not start)                                  |
+| that case's later trials    | `hook-not-launched`, `hook-launch-unknown`, and `not-started` for a prompt too long to pass                                         |
+| only the run itself         | everything else: a timeout, a signal, a crash, a refused connection, a server error, a spawn the machine refused for now (`EAGAIN`) |
+
+Each run that was not started is still listed, lost to the same cause, with
+`not run:` and the run it follows, so an arm never shrinks silently and the
+eval ends **incomplete** (exit `3`). A cause that might not repeat never stops
+anything: stopping on it would end the eval incomplete for nothing.
+
+`Run` gains fields in minor releases: build a test's run with
 `fakeRun` from `testbud/eval/testing` rather than a literal of every field.
 
 `run.sh` returns `{ state: "exited", exitCode, stdout }` only for a command that
@@ -764,7 +785,8 @@ What this covers, concretely:
 - a run the harness says errored (a rate limit, a server error, a run the
   timeout killed) is a **lost** run, never "did not fire, cost $0". It is
   not retried: `missing` is the room for it, and the line that fails the eval
-  names why its runs were lost;
+  names why its runs were lost. A rate limit or a refused setup stops the
+  eval at that run, since every later run would meet it;
 - a harness that reports no cost makes a run cannot tell for `cost()`, never
   a run that cost $0, and `turns` and `tokens` are `Reported` the same way;
 - a spread (`std`, `se`) over one run is absent, never 0, and an A/B delta

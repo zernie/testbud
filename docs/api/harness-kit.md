@@ -200,14 +200,15 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `HarnessWorld`: the world the runner lays out for one run, with absolute paths and HOME beside the project copy, which `prepareWorld` receives.
 - `PreparedWorld`: what `prepareWorld` returns: the files to write and the env to run with, or a refusal.
 - `FileRead`: a reader rooted at one directory, returning the text at a relative path or `undefined`.
-- `EvalDriver`: what a harness brings for the paid runners: a runner, an output parser, and an optional experimental caveat.
+- `EvalDriver`: what a harness brings for the paid runners: a runner, an output parser, and an optional experimental caveat. Its optional `experimental_runLoss(out)` names why a run was lost (`rate-limited`, `setup-failed` or `harness-error`, with why), or returns `null` for no opinion. It is asked of every run that started and cannot make a lost run evidence. Return `rate-limited` or `setup-failed` only for a cause every later run would meet: either stops the eval. Experimental.
+- `experimental_setupFailure(why)`: the error a runner throws when it refuses a run for a reason every run shares (a setting the harness cannot honour, a login it lacks), so the eval stops and names `why` instead of failing every trial the same way. Experimental.
 - `BuiltInEvalDriver`: a built-in driver; its `parse` returns `PlainParsedModelRun`, the plain numbers an adapter that wraps it reads (`costObserved` false when the cost was not reported).
 - `ReportedModelRun`: the richer read the engine takes, where each field says whether the harness reported it. `experimental_withReportedRead(parse, read)` attaches it to a plain `parse`, so a driver keeps the shape its wrappers read and the engine still learns what a plain 0 hides.
 - `AgentRunner`: runs one trial and returns its raw output.
 - `AgentRunArgs`: the per-trial arguments an `AgentRunner` receives. Its optional `signal` fires when the eval no longer needs the run, because another trial failed: stop the agent when it fires. The built-in runner kills its process; a runner that ignores the signal runs to its own `timeoutMs`.
 - `ModelOutputParser`: maps a trial's raw output to run facts.
 - `ParsedModelRun`: those facts: output, tool calls, turns, hooks, subagents and usage. Set `toolCallsNotCaptured: { why }` when the output captured no tool call at all (a run that was not streamed), so an eval reads "not captured" rather than "the agent used no tool".
-- `RunOut`: a trial's raw output: exit code, streams and timeout flag.
+- `RunOut`: a trial's raw output: exit code, streams and timeout flag. A runner that could not start the process sets `experimental_notStarted: { why, code? }`, with the spawn error's code (`ENOENT`, `E2BIG`, ...) when it has one. The code decides whether the eval or only the case stops.
 - `HarnessMockHandle`: a running mock model, what `HarnessTestDriver.startMock` returns: its URL, the requests it received, and the script turns it served. Its optional `toolCalls` is for a harness whose output does not carry its tool calls: the mock joins each scripted call with the result the agent sent back, and the run reports those calls instead of parsing them from the output.
 - `HarnessLiveDriver`: what `liveDriver()` returns, for an adapter whose audit runs executing checks against the real binary.
 - `ModelAccess`: what `HarnessLiveDriver.access` returns: whether a real model is reachable, and on whose bill.

@@ -610,6 +610,13 @@ export type RunLoss = {
     readonly kind: "hook-launch-unknown";
 } | {
     readonly kind: "parse-failed";
+} | {
+    readonly kind: "not-started";
+    readonly code?: string;
+} | {
+    readonly kind: "setup-failed";
+} | {
+    readonly kind: "rate-limited";
 };
 
 // @public

@@ -36,13 +36,33 @@
  * parser the loss rule reads is the one the scorer reads; a run whose
  * hooks were not observable is lost only when its world registers hooks.
  *
- * ESLint refuses a read of `runError` anywhere else in `src/`, so a new path
- * that scores runs cannot consult the driver's hook on its own again.
+ * A DRIVER THAT NAMES THE CAUSE (`experimental_runLoss`): the process facts
+ * say a run was lost, not why; a 429 and a crash both exit 1. A driver's
+ * verdict is asked on every run that started, so it can REFINE an `exited`
+ * run into `rate-limited` or `setup-failed`, or add a loss to an exit 0. Its
+ * answer is a closed set of lost kinds with no "finished" among them, so it
+ * can move a lost run between causes but never make one evidence. A verdict
+ * that throws, or returns something else, loses the run as `harness-error`.
+ * Where it has no opinion on an exit 0, the driver's `runError` is asked.
+ *
+ * HOW FAR A LOSS REACHES ({@link lossScope}): each cause has the smallest set
+ * of runs it is sure to repeat in, and the engines do not start the rest of
+ * that set. A run, its case (a hook the case's project registers, a prompt
+ * too large to pass), or the whole eval (a binary that is not there, a login
+ * or key the harness refused, a rate limit on the account). A cause that
+ * might not repeat stays at one run: a false stop ends an eval incomplete
+ * for nothing.
+ *
+ * ESLint refuses a read of `runError` or `experimental_runLoss` anywhere else
+ * in `src/`, so a new path that scores runs cannot consult the driver's hook
+ * on its own again.
  *
  * Pure.
  */
+import * as Schema from "effect/Schema";
 import type { Opaque } from "ts-essentials";
 
+import { spawnFailure, type SpawnFailure } from "./child-run.js";
 import type { EvalDriver, ReportedModelRun, RunOut } from "./eval-driver.js";
 import type { RunLoss } from "./eval-kit/samples.js";
 import type { DeclaredHook } from "./harness-driver.js";
@@ -54,7 +74,10 @@ import { readModelRun } from "./parsed-model-run.js";
  * parser, and the harness it runs (named on a fact the parser left
  * unreported). One object, so the parser the rule reads is the scorer's too.
  */
-export type LossReader = Pick<EvalDriver, "runError" | "parse" | "harness">;
+export type LossReader = Pick<
+  EvalDriver,
+  "runError" | "experimental_runLoss" | "parse" | "harness"
+>;
 
 /** The harness a fact names when the reader did not say which. */
 const UNNAMED_HARNESS = "the eval driver's parser";
@@ -73,9 +96,10 @@ export const NO_HOOKS: RunWorld = { declared: [] };
 
 /**
  * What ended a lost run, as a type: the timeout, a non-zero exit, a signal,
- * the harness saying the turn failed (a rate limit, an error event), a hook
- * the shell never launched, hooks whose launch the harness did not report, or
- * output the driver's parser could not read.
+ * the harness saying the turn failed (an error event), a hook the shell never
+ * launched, hooks whose launch the harness did not report, output the
+ * driver's parser could not read, a process that never started, a setup the
+ * harness refused before any model call, or a rate limit.
  */
 export type LossCause =
   | { readonly kind: "timed-out" }
@@ -89,29 +113,59 @@ export type LossCause =
       readonly exit: 126 | 127;
     }
   | { readonly kind: "hook-launch-unknown" }
-  | { readonly kind: "parse-failed" };
+  | { readonly kind: "parse-failed" }
+  | { readonly kind: "not-started"; readonly code?: string }
+  | { readonly kind: "setup-failed" }
+  | { readonly kind: "rate-limited" };
 
 /**
- * Whether a loss is a fact of the run's world rather than of this one run:
- * every other run of the same world would be lost the same way, so the rest
- * of its trials are not started (they would only spend). Read by both eval
- * engines, over the public cause (a {@link LossCause} is one).
+ * The runs a loss is sure to repeat in, and so the runs an engine does not
+ * start after it: none but this one, the rest of its case, or the rest of
+ * the eval (one `execute` call: one eval file).
  */
-export const stopsItsWorld = (cause: RunLoss): boolean =>
-  WORLD_LOSS[cause.kind];
+export type LossScope = "run" | "case" | "eval";
 
-/** Each cause's answer: a new kind does not compile until it says. */
-const WORLD_LOSS: { readonly [K in RunLoss["kind"]]: boolean } = {
-  "hook-not-launched": true,
-  "hook-launch-unknown": true,
-  "timed-out": false,
-  exited: false,
-  signal: false,
-  "harness-error": false,
-  "parse-failed": false,
-  "over-budget": false,
-  "run-failed": false,
-  "not-evidence": false,
+/** The kind of a run that never started, spelled once. */
+const NOT_STARTED = "not-started";
+
+/**
+ * How far a loss reaches. Read by both eval engines, over the public cause (a
+ * {@link LossCause} is one). A `not-started` run with a spawn code reaches as
+ * far as that code says ({@link spawnFailure}).
+ */
+
+export const lossScope = (cause: RunLoss): LossScope =>
+  cause.kind === NOT_STARTED && cause.code !== undefined
+    ? SPAWN_SCOPE[spawnFailure(cause.code).kind]
+    : LOSS_SCOPE[cause.kind];
+
+/**
+ * Each cause's reach: a new kind does not compile until it says. Only a fact
+ * every run shares reaches the eval; `parse-failed` stays at one run, since a
+ * parser may throw on one odd output of a harness it reads otherwise.
+ */
+const LOSS_SCOPE: { readonly [K in RunLoss["kind"]]: LossScope } = {
+  "hook-not-launched": "case",
+  "hook-launch-unknown": "case",
+  "not-started": "eval",
+  "setup-failed": "eval",
+  "rate-limited": "eval",
+  "timed-out": "run",
+  exited: "run",
+  signal: "run",
+  "harness-error": "run",
+  "parse-failed": "run",
+  "over-budget": "run",
+  "run-failed": "run",
+  "not-evidence": "run",
+};
+
+/** A failed spawn's reach, by what its code says. */
+const SPAWN_SCOPE: { readonly [K in SpawnFailure["kind"]]: LossScope } = {
+  unrunnable: "eval",
+  "too-large": "case",
+  overflowed: "run",
+  transient: "run",
 };
 
 /** A lost run: what ended it, and the sentence that says so. */
@@ -120,22 +174,73 @@ export interface Loss {
   readonly why: string;
 }
 
-/** Why the process itself says the run did not complete, or null for an exit 0. */
-function processLoss(out: Readonly<RunOut>): Loss | null {
-  if (out.timedOut === true)
-    return {
-      cause: { kind: "timed-out" },
-      why: "the timeout killed the run before it finished",
-    };
-  // A runner written in JavaScript may hand back `null` for a killed process.
+/** How the process ended, decoded once from what the runner returned. */
+type ProcessEnd =
+  | {
+      readonly kind: "not-started";
+      readonly why: string;
+      readonly code?: string;
+    }
+  | { readonly kind: "timed-out" }
+  | { readonly kind: "exited"; readonly code: number }
+  | { readonly kind: "signalled"; readonly signal: string | null };
+
+const NotStartedSchema = Schema.Struct({
+  why: Schema.String,
+  code: Schema.optional(Schema.String),
+});
+const isNotStarted = Schema.is(NotStartedSchema);
+
+/**
+ * How `out`'s process ended: a runner's "never started" first, then the
+ * timeout, then the exit code. A runner written in JavaScript may hand back
+ * `null` or a negative code for a killed process: that reads as a signal,
+ * never as an exit.
+ */
+function processEnd(out: Readonly<RunOut>): ProcessEnd {
+  const said: unknown = out.experimental_notStarted;
+  if (said !== undefined && said !== null) return notStartedEnd(said);
+  if (out.timedOut === true) return { kind: "timed-out" };
   const code: unknown = out.code;
-  if (code === 0) return null;
-  if (typeof code === "number" && code > 0)
+  return typeof code === "number" && code >= 0
+    ? { kind: "exited", code }
+    : { kind: "signalled", signal: out.signal ?? null };
+}
+
+/** A runner's "never started", with its reason when it gave one in the port's shape. */
+function notStartedEnd(said: unknown): ProcessEnd {
+  if (!isNotStarted(said))
     return {
-      cause: { kind: "exited", code },
-      why: `the harness exited ${String(code)}`,
+      kind: NOT_STARTED,
+      why: "the runner said the run never started",
     };
-  const signal = out.signal ?? null;
+  return said.code === undefined
+    ? { kind: NOT_STARTED, why: said.why }
+    : { kind: NOT_STARTED, why: said.why, code: said.code };
+}
+
+/** The loss an end that is not an exit carries. */
+function unexitedLoss(end: Exclude<ProcessEnd, { kind: "exited" }>): Loss {
+  switch (end.kind) {
+    case "not-started":
+      return {
+        cause:
+          end.code === undefined
+            ? { kind: NOT_STARTED }
+            : { kind: NOT_STARTED, code: end.code },
+        why: `the harness never started: ${end.why}`,
+      };
+    case "timed-out":
+      return {
+        cause: { kind: "timed-out" },
+        why: "the timeout killed the run before it finished",
+      };
+    case "signalled":
+      return signalLoss(end.signal);
+  }
+}
+
+function signalLoss(signal: string | null): Loss {
   const named = signal === null ? "" : ` (${signal})`;
   return {
     cause: { kind: "signal", signal },
@@ -143,10 +248,86 @@ function processLoss(out: Readonly<RunOut>): Loss | null {
   };
 }
 
-/** The driver's own reason a completed run is lost, or null. */
-function harnessLoss(out: Readonly<RunOut>, driver: LossReader): Loss | null {
-  const why = driver.runError?.(out) ?? null;
-  return why === null ? null : { cause: { kind: "harness-error" }, why };
+/** A non-zero exit with no cause named for it, or null for an exit 0. */
+const exitLoss = (code: number): Loss | null =>
+  code === 0
+    ? null
+    : {
+        cause: { kind: "exited", code },
+        why: `the harness exited ${String(code)}`,
+      };
+
+const VerdictSchema = Schema.Struct({
+  kind: Schema.Literals(["rate-limited", "setup-failed", "harness-error"]),
+  why: Schema.String,
+});
+const isVerdict = Schema.is(VerdictSchema);
+
+/** What a driver's hook threw or returned outside its shape: a loss of this one run. */
+const verdictFault = (why: string): Loss => ({
+  cause: { kind: "harness-error" },
+  why: `the driver could not say whether the run was lost: ${why}`,
+});
+
+/** A driver's answer read as a loss, or null for none. */
+function verdictLoss(v: unknown): Loss | null {
+  if (v === null || v === undefined) return null;
+  if (isVerdict(v)) return { cause: { kind: v.kind }, why: v.why };
+  return verdictFault(
+    `its verdict is not one testbud reads (${JSON.stringify(v)})`,
+  );
+}
+
+/** Ask `hook` about `out`; a throw is this run's loss, never a crash of the seam. */
+function asked(
+  hook: (out: Readonly<RunOut>) => unknown,
+  out: Readonly<RunOut>,
+): Loss | null {
+  try {
+    return verdictLoss(hook(out));
+  } catch (e) {
+    return verdictFault(
+      `it threw: ${e instanceof Error ? e.message : String(e)}`,
+    );
+  }
+}
+
+/**
+ * The driver's cause for a run that exited `code`, or null. `experimental_runLoss`
+ * is asked whatever the code; the older `runError` is asked about an exit 0
+ * the verdict had no opinion on, as before the verdict existed, so a driver
+ * spread from a built-in one with only `runError` overridden still has it read.
+ */
+function driverLoss(
+  out: Readonly<RunOut>,
+  driver: LossReader,
+  code: number,
+): Loss | null {
+  const named = driver.experimental_runLoss;
+  const verdict = named === undefined ? null : asked(named, out);
+  return verdict ?? legacyLoss(out, driver.runError, code);
+}
+
+/** An older driver's `runError`, asked about an exit 0 alone. */
+function legacyLoss(
+  out: Readonly<RunOut>,
+  legacy: LossReader["runError"],
+  code: number,
+): Loss | null {
+  return legacy === undefined || code !== 0
+    ? null
+    : asked((o) => legacyVerdict(legacy(o)), out);
+}
+
+/** An older driver's `runError` reason as the cause it always meant. */
+const legacyVerdict = (why: string | null) =>
+  why === null ? null : ({ kind: "harness-error", why } as const);
+
+/** Why `out` is lost before its output is read: the process, then the driver. */
+function earlyLoss(out: Readonly<RunOut>, driver: LossReader): Loss | null {
+  const end = processEnd(out);
+  if (end.kind !== "exited") return unexitedLoss(end);
+  return driverLoss(out, driver, end.code) ?? exitLoss(end.code);
 }
 
 /** Why a completed run's hooks make it no evidence, or null. */
@@ -212,16 +393,17 @@ export type ClassifiedRun =
     };
 
 /**
- * Classify `out`: the process facts first, then the driver's own reason, then
- * what its parser reads of the run's hooks against what its `world`
- * registers. The one door to a {@link FinishedOut}.
+ * Classify `out`: the process facts first, then the driver's own cause (which
+ * can name why a lost run was lost, never clear it), then what its parser
+ * reads of the run's hooks against what its `world` registers. The one door
+ * to a {@link FinishedOut}.
  */
 export function classifyRun(
   out: Readonly<RunOut>,
   driver: LossReader,
   world: RunWorld,
 ): ClassifiedRun {
-  const early = processLoss(out) ?? harnessLoss(out, driver);
+  const early = earlyLoss(out, driver);
   if (early !== null) return { kind: "lost", loss: early, out };
   const read = readRun(out, driver);
   if (read.kind === "lost") return { kind: "lost", loss: read.loss, out };

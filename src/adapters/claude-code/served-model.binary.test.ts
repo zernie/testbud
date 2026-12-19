@@ -1,0 +1,164 @@
+/**
+ * Which model ids Claude Code's stream-json prints for one run, on the real
+ * binary against the scripted mock model (no key, no cost), with a stand-in
+ * endpoint that answers under another id than the one asked for
+ * (`./served-id-proxy.test-support.ts`).
+ *
+ * The facts this pins, because the served-model rule is built on them:
+ * - the `system`/`init` line's `model` is the REQUEST-side spelling (the id
+ *   the CLI resolved the `--model` flag to), whatever the endpoint answers;
+ * - each top-level `assistant` line's `message.model` is what the ENDPOINT
+ *   answered, so a dated snapshot or another model shows up there and only
+ *   there.
+ * So the two are different spellings of different things: comparing them
+ * would call a clean run with a dated snapshot "substituted".
+ */
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { describe, expect } from "vitest";
+
+import {
+  buildAgentArgs,
+  closedRun,
+  resolveSpawnEnv,
+  type AgentRunArgs,
+  type RunOut,
+} from "../../eval.js";
+import { startMock } from "../../mock-model.js";
+import { testWithBinary } from "../../testing/binaries.test-support.js";
+import { claudeCodeRuntime } from "./runtime.js";
+import {
+  startServedIdProxy,
+  type ServedIdFor,
+} from "./served-id-proxy.test-support.js";
+
+/** One `claude -p` run against `baseUrl`, the way `spawnAgent` starts it. */
+function runAgainst(baseUrl: string, a: AgentRunArgs): Promise<RunOut> {
+  return new Promise<RunOut>((done) => {
+    const env = {
+      ...resolveSpawnEnv(a),
+      ...claudeCodeRuntime.wireMock(baseUrl).env,
+    };
+    const child = spawn(claudeCodeRuntime.agentBinary, buildAgentArgs(a), {
+      cwd: a.cwd,
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d: Buffer) => (stdout += d.toString()));
+    child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
+    child.on("close", (code, signal) => {
+      done(closedRun({ code, signal, timedOut: false, stdout, stderr }));
+    });
+  });
+}
+
+/** Run "say ok" on `model` behind a proxy that answers as `served` says. */
+async function servedRun(
+  model: string,
+  served: ServedIdFor,
+): Promise<RunOut> {
+  const mock = await startMock(
+    Array.from({ length: 4 }, () => ({ text: "ok" })),
+  );
+  const proxy = await startServedIdProxy(mock.url, served);
+  const cwd = mkdtempSync(join(tmpdir(), "served-model-"));
+  try {
+    return await runAgainst(proxy.url, {
+      task: "say ok",
+      cwd,
+      model,
+      tools: ["Read"],
+      timeoutMs: 120_000,
+    });
+  } finally {
+    proxy.close();
+    mock.close();
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
+/** The parts of a stream-json line these tests read. */
+const LineSchema = Schema.Struct({
+  type: Schema.optional(Schema.String),
+  subtype: Schema.optional(Schema.String),
+  model: Schema.optional(Schema.String),
+  parent_tool_use_id: Schema.optional(Schema.NullOr(Schema.String)),
+  message: Schema.optional(
+    Schema.Struct({ model: Schema.optional(Schema.String) }),
+  ),
+});
+const decodeLine = Schema.decodeUnknownOption(
+  Schema.fromJsonString(LineSchema),
+);
+
+/** The init line's model and every top-level assistant line's `message.model`. */
+function printedIds(stdout: string): {
+  readonly init: string | undefined;
+  readonly assistant: readonly (string | undefined)[];
+} {
+  const all = stdout.split("\n").flatMap((l) => Option.toArray(decodeLine(l)));
+  const init = all.find((l) => l.type === "system" && l.subtype === "init");
+  const assistant = all
+    .filter(
+      (l) => l.type === "assistant" && (l.parent_tool_use_id ?? null) === null,
+    )
+    .map((l) => l.message?.model);
+  return { init: init?.model, assistant };
+}
+
+// Guards: testbud#984 — where CI requires claude, a missing or broken claude
+// fails these tests by name instead of skipping them.
+const gate = testWithBinary(claudeCodeRuntime.agentBinary);
+
+const ECHO: ServedIdFor = (_n, asked) => asked;
+
+describe("the model ids Claude Code's stream-json prints, on the real binary", () => {
+  gate(
+    "an endpoint that echoes the request: init and assistant agree",
+    async () => {
+      const out = await servedRun("claude-sonnet-5-5", ECHO);
+      expect(out.code).toBe(0);
+      const ids = printedIds(out.stdout);
+      expect(ids.init).toBe("claude-sonnet-5-5");
+      expect(ids.assistant.length).toBeGreaterThan(0);
+      expect(new Set(ids.assistant)).toEqual(new Set(["claude-sonnet-5-5"]));
+    },
+  );
+
+  gate(
+    "an endpoint that answers with a dated snapshot: init keeps the request's spelling, assistant prints the snapshot",
+    async () => {
+      const out = await servedRun(
+        "claude-sonnet-5-5",
+        (_n, asked) => `${asked}-20261001`,
+      );
+      expect(out.code).toBe(0);
+      const ids = printedIds(out.stdout);
+      // Guards: init.model is the request-side spelling, so it can never be
+      // compared with what answered.
+      expect(ids.init).toBe("claude-sonnet-5-5");
+      expect(new Set(ids.assistant)).toEqual(
+        new Set(["claude-sonnet-5-5-20261001"]),
+      );
+    },
+  );
+
+  gate(
+    "an endpoint that answers as another model: only the assistant line shows it",
+    async () => {
+      const out = await servedRun("claude-sonnet-5-5", () => "claude-other");
+      expect(out.code).toBe(0);
+      const ids = printedIds(out.stdout);
+      expect(ids.init).toBe("claude-sonnet-5-5");
+      // Guards: the served id reaches stream-json on the assistant line, the
+      // one place the served-model reader looks.
+      expect(new Set(ids.assistant)).toEqual(new Set(["claude-other"]));
+    },
+  );
+});

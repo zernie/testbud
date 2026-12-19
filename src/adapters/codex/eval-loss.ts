@@ -18,11 +18,14 @@
  * `turn.completed` on an exit 0 is no loss. A rate limit read off a run that
  * did not fail would stop the whole eval for nothing.
  *
- * Not named here: a logged-out Codex (`setup-failed`). No capture of what
- * `codex exec --json` prints for it exists yet, so such a run is lost one run
- * at a time, as `exited` or `harness-error`. Pure.
+ * A SETUP EVERY RUN MEETS: a logged-out Codex (no key, no login) retries the
+ * request and then fails the turn with "unexpected status 401 Unauthorized"
+ * (captured from codex-cli 0.153.0 with an empty `CODEX_HOME`). Only the
+ * turn's LAST message is read for it: a 401 the run recovered from on a retry
+ * is not a login every run lacks. Pure.
  */
 import * as Schema from "effect/Schema";
+import * as R from "remeda";
 
 import type { EvalDriver, RunOut } from "../../entries/harness/kit.js";
 
@@ -46,6 +49,9 @@ const EventSchema = Schema.Struct({
 const isEvent = Schema.is(EventSchema);
 const isString = Schema.is(Schema.String);
 const isErrorBody = Schema.is(Schema.Struct({ message: Schema.String }));
+
+/** Fixed Codex wording for a request refused for want of credentials, lower-cased. */
+const UNAUTHORIZED = "unexpected status 401 unauthorized";
 
 /** One event that says how the turn went. */
 type TurnEvent =
@@ -87,12 +93,20 @@ const messages = (events: readonly TurnEvent[]): readonly string[] =>
 const limited = (message: string): boolean =>
   LIMIT_WORDING.some((w) => message.toLowerCase().includes(w));
 
-/** The cause a failed turn's messages name: a limit, or this turn's error. */
+const unauthorized = (message: string): boolean =>
+  message.toLowerCase().includes(UNAUTHORIZED);
+
+/**
+ * The cause a failed turn's messages name: a limit, a login every run lacks
+ * (its last message), or this turn's error.
+ */
 function failedLoss(said: readonly string[]): CodexRunLoss {
   const why = said.find((m) => m !== "") ?? "turn failed";
-  return said.some(limited)
-    ? { kind: "rate-limited", why }
-    : { kind: "harness-error", why };
+  const last = R.findLast(said, (m) => m !== "") ?? "";
+  if (said.some(limited)) return { kind: "rate-limited", why };
+  if (unauthorized(last))
+    return { kind: "setup-failed", why: `codex is not logged in: ${last}` };
+  return { kind: "harness-error", why };
 }
 
 /** Whether a turn completed after the first error event. */

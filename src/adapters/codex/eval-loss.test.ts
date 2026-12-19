@@ -25,7 +25,24 @@ const run = (code: number, ...lines: string[]): RunOut => ({
   stdout: lines.join("\n"),
 });
 
+// Verbatim from `codex exec --json` (codex-cli 0.153.0) run with an empty
+// CODEX_HOME and no key: retries, then a failed turn, then exit 1.
+const UNAUTH_RETRY =
+  "Reconnecting... 2/5 (unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: wss://api.openai.com/v1/responses, cf-ray: a6c5210e3d883cb4-IAD)";
+const UNAUTH =
+  "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: a6c521684ef056c8-IAD, request id: req_88c682ccda6146dea0bf7100afd947db";
+
 const ROWS: readonly [string, RunOut, string | null][] = [
+  [
+    "a logged-out codex: retries, then the turn fails on a 401",
+    run(1, error(UNAUTH_RETRY), error(UNAUTH), failed(UNAUTH)),
+    "setup-failed",
+  ],
+  [
+    "a 401 retried past, then the turn fails on something else",
+    run(1, error(UNAUTH_RETRY), failed("stream disconnected")),
+    "harness-error",
+  ],
   [
     "a usage limit (straight apostrophe), turn failed",
     run(1, error(STRAIGHT), failed(STRAIGHT)),

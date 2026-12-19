@@ -7,7 +7,8 @@
  */
 import { describe } from "vitest";
 
-import { delimiter, dirname } from "node:path";
+import { symlinkSync } from "node:fs";
+import { join } from "node:path";
 
 import { makeTmpDir } from "../../core/tmp-root.js";
 import {
@@ -36,7 +37,16 @@ const BLIP = JSON.stringify(
 );
 
 /** The PATH a run gets when `codex` is not installed: node alone. */
-const NO_CODEX = `${dirname(process.execPath)}${delimiter}${makeTmpDir("no-codex")}`;
+/**
+ * A PATH with node and nothing else: node's own bin directory also holds
+ * every globally installed CLI (CI installs the real codex there), so it
+ * cannot stand in for "no codex on PATH".
+ */
+const NO_CODEX = (() => {
+  const dir = makeTmpDir("no-codex");
+  symlinkSync(process.execPath, join(dir, "node"));
+  return dir;
+})();
 
 const FAKE: KitCliFake = {
   adapter: codexAdapter,

@@ -496,7 +496,11 @@ The `measure` ctx — and every check — reads a full `Trace`, so a metric read
 - `maxCostUsd: N` — stop launching once the charged cost crosses the cap; in-flight
   trials finish and `report.aborted` is set. A trial lost to a rate limit left
   after the retries, or to a setup every trial meets (logged out, a rejected
-  key), stops new trials the same way and sets `report.aborted`. Each run is started with the budget not
+  key), or to a model other than the one that served the earlier trials
+  (`model-substituted`), stops new trials the same way and sets `report.aborted`.
+  The trials a stop never started are counted per arm in `notRun` (and per case
+  in `CaseArmResult.notRun`): an arm short of its trials makes the eval
+  incomplete (exit `3`) and writes no lock. Each run is started with the budget not
   yet charged as its own cap (`claude --max-budget-usd`), so a run that would cross
   the ceiling ends itself and still reports its cost.
 - **A run killed by `timeoutMs`** reports no cost (the harness never wrote its final

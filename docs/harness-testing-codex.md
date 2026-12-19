@@ -235,6 +235,12 @@ regressed the keyless mock; real eval turns need auth + egress).
 
 (Matches the [`docs/harnesses.md`](harnesses.md) matrix footnote ².)
 
+**Which model served a run.** `codex exec --json` names no model in its output,
+so a Codex run reports none: the eval lock records "no reported model" with
+why, and a model that changes during the eval cannot be caught on Codex (on
+Claude Code it stops the eval; see
+[which model served the runs](harness-testing.md#which-model-served-the-runs)).
+
 ## Authenticating Codex (for the eval tier)
 
 The **deterministic** tier (`runHarnessTest`) is **keyless** — it points `codex

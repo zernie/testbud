@@ -95,17 +95,15 @@ describe("execute under maxCostUsd with runs in flight at once", () => {
     // nothing is left for run 3 and it is not run.
     expect(port.caps).toEqual([0.5, 0.5, 0.4]);
     expect(port.peak()).toBeLessThanOrEqual(1 + 1e-9);
-    expect(out.map((o) => o.kind)).toEqual([
-      "errored",
-      "errored",
-      "scored",
-      "errored",
-    ]);
-    // Guards: each errored run says what ended it as a type: the port's own
+    // Guards: each lost run says what ended it as a type: the port's own
     // cause, a port that threw, and a run the budget never started.
-    expect(
-      out.map((o) => (o.kind === "errored" ? o.cause.kind : o.kind)),
-    ).toEqual(["harness-error", "run-failed", "scored", "over-budget"]);
+    const ends = out.map((o) => [o.kind, "cause" in o ? o.cause.kind : ""]);
+    expect(ends).toEqual([
+      ["errored", "harness-error"],
+      ["errored", "run-failed"],
+      ["scored", ""],
+      ["not-run", "over-budget"],
+    ]);
   });
 
   it("charges a lost run that reported no cost its whole share, as runEval does (#416)", async () => {
@@ -171,15 +169,20 @@ describe("a run lost to its world stops its case's later trials (#651)", () => {
     );
     // Guards: trials 2-3 of the broken case would be lost the same way, so they never spend.
     expect(started).toEqual(["broken", "fine", "fine", "fine"]);
-    // Guards: the trials not started are errored with the same typed cause, and say so.
+    // Guards: the trials not started are not-run with the same typed cause, and say so.
     const broken = out.slice(0, 3);
-    expect(broken.map((o) => (o.kind === "errored" ? o.cause : o))).toEqual([
+    expect(broken.map((o) => ("cause" in o ? o.cause : o))).toEqual([
       NEVER_LAUNCHED,
       NEVER_LAUNCHED,
       NEVER_LAUNCHED,
     ]);
+    expect(broken.map((o) => o.kind)).toEqual([
+      "errored",
+      "not-run",
+      "not-run",
+    ]);
     expect(
-      broken.map((o) => o.kind === "errored" && o.why.startsWith("not run:")),
+      broken.map((o) => o.kind === "not-run" && o.why.startsWith("not run:")),
     ).toEqual([false, true, true]);
     expect(out.slice(3).map((o) => o.kind)).toEqual([
       "scored",
@@ -214,11 +217,11 @@ describe("a loss every later run would meet stops the eval", () => {
     expect(started).toEqual(["broken"]);
     // Guards (P0): every slot not started is still reported, lost to the
     // same cause, so no arm shrinks silently.
-    expect(out.map((o) => (o.kind === "errored" ? o.cause : o))).toEqual(
+    expect(out.map((o) => ("cause" in o ? o.cause : o))).toEqual(
       Array.from({ length: 6 }, () => cause),
     );
     expect(
-      out.map((o) => o.kind === "errored" && o.why.startsWith("not run:")),
+      out.map((o) => o.kind === "not-run" && o.why.startsWith("not run:")),
     ).toEqual([false, true, true, true, true, true]);
   });
 

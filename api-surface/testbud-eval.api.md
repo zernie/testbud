@@ -260,7 +260,6 @@ export interface EvalDef<C, V, R> {
     readonly lock?: {
         readonly env?: readonly string[];
     };
-    // (undocumented)
     readonly maxCostUsd?: number;
     readonly missing?: number;
     readonly model?: string;

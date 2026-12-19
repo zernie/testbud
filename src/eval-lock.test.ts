@@ -25,6 +25,7 @@ import {
   LOCK_VERSION,
   TRACKED_LOCK_VERSION,
   SPEC_LOCK_VERSION,
+  SERVED_LOCK_VERSION,
   type EvalLock,
 } from "./eval-lock.js";
 import type { TrackedInputs } from "./core/eval-tracked.js";
@@ -85,6 +86,7 @@ test("buildLock + writeLock + readLock round-trip", () => {
   const dir = tmp();
   try {
     const lock = buildLock({
+      served: [],
       name: "my eval",
       inputsHash: evalInputsHash(BASE),
       specHash: "S",
@@ -97,7 +99,7 @@ test("buildLock + writeLock + readLock round-trip", () => {
     writeLock(dir, lock);
     const read = readLock(dir, "my eval");
     assert.deepEqual(read, lock);
-    assert.equal(read?.version, SPEC_LOCK_VERSION);
+    assert.equal(read?.version, SERVED_LOCK_VERSION);
     // pretty-printed for a reviewable diff
     assert.ok(readFileSync(lockPath(dir, "my eval"), "utf-8").includes("\n  "));
   } finally {
@@ -125,6 +127,7 @@ test("readLock returns null on a slug COLLISION (a different eval's lock, not th
     writeLock(
       dir,
       buildLock({
+        served: [],
         name: "foo bar",
         inputsHash: "h",
         specHash: "S",
@@ -189,6 +192,7 @@ test("anyLocksCommitted: false for an absent/empty dir, true once a lock exists"
     writeLock(
       dir,
       buildLock({
+        served: [],
         name: "e",
         inputsHash: "h",
         specHash: "S",
@@ -231,6 +235,7 @@ test("evalLockNudge: self-gated on a committed lock + an eval-input edit", () =>
     writeLock(
       locks,
       buildLock({
+        served: [],
         name: "e",
         inputsHash: "h",
         specHash: "S",
@@ -349,6 +354,7 @@ const TRACKED: TrackedInputs = {
 
 function trackedLock(): EvalLock {
   return buildLock({
+    served: [],
     name: "t",
     inputsHash: "H",
     specHash: "S",
@@ -365,7 +371,7 @@ test("a tracked lock round-trips; a malformed `tracked` throws", () => {
   const dir = tmp();
   try {
     const lock = trackedLock();
-    assert.equal(lock.version, SPEC_LOCK_VERSION);
+    assert.equal(lock.version, SERVED_LOCK_VERSION);
     writeLock(dir, lock);
     assert.deepEqual(readLock(dir, "t"), lock);
     writeFileSync(

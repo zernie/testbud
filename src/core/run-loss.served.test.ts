@@ -12,11 +12,11 @@ import { reported, unreported } from "./reported.js";
 import {
   classifyRun,
   lossScope,
-  NO_HOOKS,
+  emptyWorld,
   type LossReader,
   type RunWorld,
 } from "./run-loss.js";
-import { servedWatch } from "./served-model.js";
+import { liveCheck, noWatch, servedWatch } from "./served-model.js";
 
 const done: RunOut = { code: 0, stdout: "ok" };
 
@@ -48,14 +48,15 @@ const answeredBy = (...ids: [string, ...string[]]) =>
   servedBy(reported({ answered: ids }));
 
 /** A world that places its run in one eval, under `requested`. */
-const inEval = (requested = "m"): RunWorld => ({
-  ...NO_HOOKS,
-  served: { watch: servedWatch(), requested, source: "live" },
-});
+const inEval = (requested = "m"): RunWorld =>
+  emptyWorld(liveCheck(servedWatch(), requested));
+
+/** A world with no eval around its run: only the run itself is read. */
+const ALONE: RunWorld = emptyWorld(noWatch("a unit test's one run"));
 
 describe("classifyRun: the model that served the run", () => {
   it("a run two models answered is lost as model-substituted, and stops the eval", () => {
-    const c = classifyRun(done, answeredBy("m", "other"), NO_HOOKS);
+    const c = classifyRun(done, answeredBy("m", "other"), ALONE);
     // Guards (P0): a run answered by two models never reaches a scorer.
     expect(c.kind === "lost" && c.loss.cause).toEqual({
       kind: "model-substituted",
@@ -90,11 +91,22 @@ describe("classifyRun: the model that served the run", () => {
     const c = classifyRun(
       { code: 1, stdout: "" },
       answeredBy("m", "other"),
-      NO_HOOKS,
+      ALONE,
     );
     expect(c.kind === "lost" && c.loss.cause).toEqual({
       kind: "exited",
       code: 1,
     });
+  });
+
+  it("a caller cannot leave out where its run sits", () => {
+    // Guards (P0): a new producer that forgets the watch does not compile; it
+    // names a watch or why it has none (`noWatch`).
+    const forgot = (): unknown =>
+      // @ts-expect-error -- a world without `served` is not a RunWorld.
+      classifyRun(done, answeredBy("m"), { declared: [] });
+    // @ts-expect-error -- nor is an empty one that does not say.
+    const bare = (): unknown => emptyWorld();
+    expect([typeof forgot, typeof bare]).toEqual(["function", "function"]);
   });
 });

@@ -25,7 +25,7 @@ import {
   runEvalWith,
   type AgentRunArgs,
 } from "./eval.js";
-import { readLock, SPEC_LOCK_VERSION } from "./eval-lock.js";
+import { readLock, SERVED_LOCK_VERSION } from "./eval-lock.js";
 import { skill } from "./check.js";
 
 const MODEL = "claude-sonnet-4-6-20260101";
@@ -242,7 +242,7 @@ test("trigger rate: a `fired` read from the env goes stale when the env moves", 
     skillRunner("demo:foo").run,
   );
   expect(readLock(join(dir, "locks"), "env fired")?.version).toBe(
-    SPEC_LOCK_VERSION,
+    SERVED_LOCK_VERSION,
   );
   const same = skillRunner("demo:foo");
   await measureTriggerRateWith(

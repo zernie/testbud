@@ -198,6 +198,10 @@ export interface SelectionReport {
     readonly available: boolean;
     readonly collisionRate: number;
     readonly errored?: number;
+    // Warning: (ae-forgotten-export) The symbol "ServedTally" needs to be exported by the entry point claude-code.d.ts
+    //
+    // @beta
+    readonly experimental_served?: ServedTally;
     readonly matrix: readonly (readonly number[])[];
     // (undocumented)
     readonly n: number;

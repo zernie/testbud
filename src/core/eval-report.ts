@@ -16,6 +16,7 @@
 import type { StubCall } from "./stub-rules.js";
 import type { ContextEvidence } from "./context-evidence.js";
 import type { UnconfinedWhy } from "./confinement.js";
+import type { ServedTally } from "./served-tally.js";
 
 /**
  * A check serialized to plain data — what `Check.toJSON()` returns and what a
@@ -169,6 +170,14 @@ export interface EvalReport {
    */
   readonly aborted: boolean;
   /**
+   * Which model served the scored runs, per requested model; `mixed` when two
+   * models served one request's runs, which makes the report incomplete and
+   * writes no lock. Absent on a report recorded before it was tallied.
+   *
+   * @beta
+   */
+  readonly experimental_served?: ServedTally;
+  /**
    * The run environment the trials used, without seeded file contents — so an
    * `inherit: "all"` run's reason travels with the report and is printed with
    * it. Absent on a report built before `env` existed. A spec that still
@@ -319,6 +328,14 @@ export interface TriggerRateReport {
   /** Total relevant runs (prompts × trials). */
   readonly n: number;
   readonly perPrompt: readonly PromptTriggerStat[];
+  /**
+   * Which model served the scored runs, per requested model; `mixed` when two
+   * models served one request's runs, which makes the report incomplete and
+   * writes no lock. Absent on a report recorded before it was tallied.
+   *
+   * @beta
+   */
+  readonly experimental_served?: ServedTally;
   /**
    * Fraction of *irrelevant* runs that wrongly fired (lower is better). Present
    * only when `TriggerRateSpec.irrelevantPrompts` was given AND at least one of

@@ -37,9 +37,10 @@ import {
 import { billedUsageOf } from "./core/parsed-model-run.js";
 import { classifyRun } from "./core/run-loss.js";
 import {
-  liveCheck,
-  servedWatch,
-  type ServedCheck,
+  scopeOf,
+  type NoWatch,
+  type ServedLedger,
+  type ServedScope,
 } from "./core/served-model.js";
 import { startLossOf } from "./core/start-failure.js";
 import type { DeclaredHook } from "./core/harness-driver.js";
@@ -103,6 +104,8 @@ export interface LivePortOptions {
   readonly machine: KitRunMachine;
   /** The hooks a laid project registers: what `classifyRun` checks a run against. */
   readonly declaredHooks: (projectDir: string) => readonly DeclaredHook[];
+  /** The eval's memory of which model served its runs, or why it has none. */
+  readonly served: ServedLedger | NoWatch;
 }
 
 /** Where one run happens. */
@@ -115,7 +118,7 @@ interface Slot {
   /** What the run may spend. */
   readonly limits: RunLimits;
   /** The run's place in its eval (one port per eval): its first served model. */
-  readonly check: ServedCheck;
+  readonly check: ServedScope;
 }
 
 /**
@@ -278,7 +281,6 @@ const PLACES = new WeakMap<RunPort, Promise<ProbePlace>>();
  * readies it at its first run.
  */
 export function liveRunPort(o: LivePortOptions): RunPort {
-  const served = servedWatch();
   const port: RunPort = {
     harness: o.harness,
     defaults: runDefaultsOf(o.live),
@@ -291,7 +293,7 @@ export function liveRunPort(o: LivePortOptions): RunPort {
     },
     async run(request, use, limits = {}) {
       const place = await (PLACES.get(port) ?? readyPlace(o, 1));
-      const check = liveCheck(served, request.model);
+      const check = scopeOf(o.served, request.model);
       return runOnce(o, { place, request, limits, check }, use);
     },
   };
@@ -311,7 +313,7 @@ export interface KitRun {
 export async function kitRun<C, V, R>(
   adapter: HarnessAdapter,
   def: EvalDef<C, V, R>,
-  wiring: Pick<LivePortOptions, "host" | "machine">,
+  wiring: Pick<LivePortOptions, "host" | "machine" | "served">,
 ): Promise<KitRun> {
   if (!adapter.harnessTesting)
     throw new Error(

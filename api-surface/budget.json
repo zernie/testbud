@@ -79,7 +79,12 @@
     "./harness/claude-code": {
       "ceiling": 8,
       "grandfathered": [],
-      "unnameable": 15
+      "unnameable": 16,
+      "unnameableRaise": {
+        "from": 15,
+        "to": 16,
+        "reason": "SelectionReport.experimental_served names ServedTally, which the root entry owns beside EvalReport and TriggerRateReport; a name may be exported from one entry only"
+      }
     },
     "./harness/codex": {
       "ceiling": 3,

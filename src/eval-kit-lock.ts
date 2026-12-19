@@ -32,6 +32,7 @@ import {
   kitLockValue,
 } from "./eval-spec-lock.js";
 import { vocab as v, type FieldsOf } from "./core/spec-encode.js";
+import type { ServedTally } from "./core/served-tally.js";
 
 /** What keys a six-concept eval's lock, and what it runs on. */
 export interface KitLockKey {
@@ -41,9 +42,10 @@ export interface KitLockKey {
   readonly name: string | undefined;
   /** The harness the runs drive: a lock recorded on one never replays on another. */
   readonly harness: string;
-  /** The model the eval runs on, or undefined where the harness picks its own. */
+  /** The model the eval runs on, or undefined where the harness picks its own; its effort is the definition's. */
   readonly model: string | undefined;
-  readonly effort?: string | number;
+  /** Which model served the runs the eval finished (`KitRun.served`). */
+  readonly served: () => ServedTally;
 }
 
 /**
@@ -110,11 +112,12 @@ const lockArgs = (key: KitLockKey, planned: LockedPlan) => ({
     io: DISK_SPEC_IO,
   },
   model: key.model,
-  effort: key.effort,
+  effort: key.def.effort,
   lock: resolveLock(
     key.def.lock?.env === undefined ? undefined : { env: key.def.lock.env },
   ),
   refuse: (e: LockEntry) => (e.kind === "unrecorded" ? e.why : undefined),
+  served: key.served,
 });
 
 /** The lock over `key`, in the mode and directory the environment sets. */

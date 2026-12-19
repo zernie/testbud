@@ -21,21 +21,29 @@
  */
 import type { ReportedModelRun, ServedModel } from "./eval-driver.js";
 import { type Reported, unreported } from "./reported.js";
+import {
+  tallyServed,
+  type ServedRun,
+  type ServedTally,
+} from "./served-tally.js";
 
 /** Why a run whose parser left the field out has no served model. */
 export const NO_SERVED_FIELD = "the parser reports no served model";
 
 /**
  * The served model `run`'s parser reported, or `unreported` for `harness`
- * when it reported none.
+ * (the driver's parser, when it names no harness) when it reported none.
  */
 export function servedOf(
   run: Pick<ReportedModelRun, "experimental_servedModel">,
-  harness: string,
+  harness: string | undefined,
 ): Reported<ServedModel> {
   return (
     run.experimental_servedModel ??
-    unreported<ServedModel>(harness, NO_SERVED_FIELD)
+    unreported<ServedModel>(
+      harness ?? "the eval driver's parser",
+      NO_SERVED_FIELD,
+    )
   );
 }
 
@@ -79,11 +87,28 @@ function firstUnder(
 
 /** A run's place in its eval, for the drift check: the watch, its request, its source. */
 export interface ServedCheck {
+  readonly kind: "watched";
   readonly watch: ServedWatch;
   /** The model the run was asked to use; undefined when the harness picked. */
   readonly requested: string | undefined;
   readonly source: ServedSource;
 }
+
+/**
+ * A run that belongs to no eval, so nothing watches which model served the
+ * runs before it: only the run itself is read. `why` names the reason, so a
+ * caller that has no watch says so rather than forgetting to pass one.
+ */
+export interface NoWatch {
+  readonly kind: "no-watch";
+  readonly why: string;
+}
+
+/** A run with no eval to watch, for the reason `why`. */
+export const noWatch = (why: string): NoWatch => ({ kind: "no-watch", why });
+
+/** Where a run sits for the drift check: watched in its eval, or in none. */
+export type ServedScope = ServedCheck | NoWatch;
 
 /** The watch's key for a request: the harness's own pick has one of its own. */
 const keyOf = (requested: string | undefined): string =>
@@ -103,23 +128,23 @@ function driftWhy(first: FirstServed, now: string, check: ServedCheck): string {
 /**
  * Why `served` makes its run no evidence, or null: two ids answered its own
  * turns, or the id that answered it is not the eval's first under the same
- * request (`check`; without one, only the run itself is read). An unreported
+ * request (`scope`; a run with no watch is read alone). An unreported
  * served model is never a substitution: the harness cannot tell.
  */
 export function substitution(
   served: Reported<ServedModel>,
-  check?: ServedCheck,
+  scope: ServedScope,
 ): string | null {
   if (served.state !== "reported") return null;
   const [model, ...others] = served.value.answered;
   if (others.length > 0)
     return `more than one model answered this run's turns (${served.value.answered.join(", ")}), so it measured none of them`;
-  if (check === undefined) return null;
-  const first = firstUnder(check.watch, keyOf(check.requested), {
+  if (scope.kind === "no-watch") return null;
+  const first = firstUnder(scope.watch, keyOf(scope.requested), {
     model,
-    source: check.source,
+    source: scope.source,
   });
-  return first.model === model ? null : driftWhy(first, model, check);
+  return first.model === model ? null : driftWhy(first, model, scope);
 }
 
 /** A run lost to a model other than its eval's: the run-loss rule's shape. */
@@ -131,21 +156,91 @@ export interface ServedLoss {
 /**
  * Why a completed run, read by its parser as `parsed`, was answered by a
  * model other than its eval's, or null (`substitution`). A parser that
- * reports no served model can never say so.
+ * reports no served model can never say so. A run kept is noted on its
+ * eval's watch, for the served tally a run port keeps (`servedLedger`).
  */
 export function servedLoss(
   parsed: Pick<ReportedModelRun, "experimental_servedModel">,
-  check: ServedCheck | undefined,
+  scope: ServedScope,
 ): ServedLoss | null {
-  const served = parsed.experimental_servedModel;
-  const why = served === undefined ? null : substitution(served, check);
-  return why === null
-    ? null
-    : { cause: { kind: "model-substituted" }, why: `${why}. The eval stops` };
+  const served = servedOf(parsed, undefined);
+  const why = substitution(served, scope);
+  if (why !== null)
+    return {
+      cause: { kind: "model-substituted" },
+      why: `${why}. The eval stops`,
+    };
+  if (scope.kind === "watched") noteServed(scope, served);
+  return null;
 }
 
 /** A live run's place in its eval: `watch`, under `requested`. */
 export const liveCheck = (
   watch: ServedWatch,
   requested: string | undefined,
-): ServedCheck => ({ watch, requested, source: "live" });
+): ServedCheck => ({ kind: "watched", watch, requested, source: "live" });
+
+/** Each watch's finished runs, replaced whole on each note. */
+const NOTED = new WeakMap<ServedWatch, readonly ServedRun[]>();
+
+/** Remember that a run of `check`'s eval was kept, served by `served`. */
+function noteServed(check: ServedCheck, served: Reported<ServedModel>): void {
+  const noted = NOTED.get(check.watch) ?? [];
+  NOTED.set(check.watch, [...noted, { requested: check.requested, served }]);
+}
+
+/** One eval's memory of its served models, as a run port holds it. */
+export interface ServedLedger {
+  readonly kind: "served-ledger";
+  /** A live run's place in the eval, under `requested`. */
+  readonly check: (requested: string | undefined) => ServedCheck;
+  /** Which model served the runs noted so far (`noteServed`). */
+  readonly tally: () => ServedTally;
+}
+
+/** A fresh ledger: one per eval. */
+export function servedLedger(): ServedLedger {
+  const watch = servedWatch();
+  return {
+    kind: "served-ledger",
+    check: (requested) => liveCheck(watch, requested),
+    tally: () => tallyServed(NOTED.get(watch) ?? []),
+  };
+}
+
+/**
+ * Where a live run under `requested` sits: in the eval `served` keeps, or in
+ * none, for the reason it names.
+ */
+export const scopeOf = (
+  served: ServedLedger | NoWatch,
+  requested: string | undefined,
+): ServedScope =>
+  served.kind === "no-watch" ? served : served.check(requested);
+
+/** The brand only `keptRun` can write: this module never exports it. */
+const KEPT: unique symbol = Symbol("kept-run");
+
+/**
+ * Proof that the loss rule read a run and did not lose it to another model:
+ * what a run cache takes before it records the run. Only `keptRun` makes one,
+ * so a run lost as model-substituted can never be handed to the cache.
+ */
+export interface KeptRun {
+  readonly [KEPT]: "kept";
+}
+
+/**
+ * A run's classification as a `KeptRun`, or null when it was lost as
+ * model-substituted, which must never replay into a later eval.
+ */
+export function keptRun(
+  classified:
+    | { readonly kind: "finished" }
+    | { readonly kind: "lost"; readonly cause: { readonly kind: string } },
+): KeptRun | null {
+  return classified.kind === "lost" &&
+    classified.cause.kind === "model-substituted"
+    ? null
+    : { [KEPT]: "kept" };
+}

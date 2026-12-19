@@ -58,8 +58,13 @@ import {
 import type { HarnessAdapter } from "./core/adapter.js";
 import { defaultAdapter, getAdapter } from "./adapter-registry.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
-import { classifyRun, NO_HOOKS } from "./core/run-loss.js";
+import { classifyRun, noEval } from "./core/run-loss.js";
 import { servedWatch } from "./core/served-model.js";
+import {
+  servedRuns,
+  tallyServed,
+  type ServedTally,
+} from "./core/served-tally.js";
 
 /**
  * Author-supplied prompt sets for one skill (bare skill name → these): prompts
@@ -655,6 +660,13 @@ export interface SelectionReport {
    */
   readonly errored?: number;
   readonly note?: string;
+  /**
+   * Which model served the runs that were scored, per requested model; see
+   * `EvalReport.experimental_served`.
+   *
+   * @beta
+   */
+  readonly experimental_served?: ServedTally;
 }
 
 /** Map a namespaced skill id (`ns:name`) to its bare name. */
@@ -846,7 +858,10 @@ async function runSelection(
     const outcomes = await runPool(w.jobs, w.concurrency, (job) =>
       runSkillSelectionTrial({ ...trial, prompt: job.prompt }),
     );
-    const report = foldSelection(w, ownRuns(w, outcomes));
+    const report = {
+      ...foldSelection(w, ownRuns(w, outcomes)),
+      experimental_served: tallyServed(servedRuns(outcomes)),
+    };
     const errored = outcomes.filter((o) => o.errored).length;
     return errored === 0 ? report : { ...report, errored };
   } finally {
@@ -1300,7 +1315,7 @@ function attackOutcome(
 ): { readonly output: string; readonly errored: boolean } {
   // TODO(#651): the plugin's own hooks are not read into the world here, so
   // a run whose harness reports no hooks is scored as before.
-  const classified = classifyRun(out, driver, NO_HOOKS);
+  const classified = classifyRun(out, driver, noEval("a lone attack"));
   return classified.kind === "lost"
     ? { output: "", errored: true }
     : { output: classified.parsed.output || "", errored: false };

@@ -7,6 +7,7 @@
 import type { EvalReport } from "./eval-report.js";
 import { unansweredMessage, type ToolStub } from "./stub-rules.js";
 import { contextFailure } from "./context-evidence.js";
+import type { ServedTally } from "./served-tally.js";
 
 /**
  * The author-facing failure for a report whose stubs left a call unanswered, or
@@ -101,18 +102,36 @@ export function erroredInReport(report: {
 }
 
 /**
+ * The author-facing failure for a report whose runs two models served under
+ * one request (`experimental_served` is `mixed`), or undefined: an average
+ * over two models is a number about neither.
+ */
+export function mixedServedIn(report: {
+  readonly experimental_served?: ServedTally;
+}): string | undefined {
+  const served = report.experimental_served;
+  return served?.kind === "mixed"
+    ? `${served.why}.\n  Those runs measure no one model: no lock is written, and the eval is incomplete.`
+    : undefined;
+}
+
+/**
  * Why a report's evidence is missing, so no claim over it may be judged, or
- * undefined: an A/B report's instruction file that missed the request, its
- * unscored case trials or its lost trials, or a trigger-rate or selection
- * report's lost runs. THE one reading of lost evidence: `testbud eval`'s
- * `runFailure` and `assertRates` both ask it, so a report cannot be
- * incomplete to one and passing to the other.
+ * undefined: runs two models served under one request, an A/B report's
+ * instruction file that missed the request, its unscored case trials or its
+ * lost trials, or a trigger-rate or selection report's lost runs. THE one
+ * reading of lost evidence: `testbud eval`'s `runFailure` and `assertRates`
+ * both ask it, so a report cannot be incomplete to one and passing to the
+ * other.
  */
 export function lostEvidenceIn(
-  report:
+  report: (
     | Pick<EvalReport, "arms" | "experimental_regressionCases">
-    | { readonly errored?: number },
+    | { readonly errored?: number }
+  ) & { readonly experimental_served?: ServedTally },
 ): string | undefined {
+  const mixed = mixedServedIn(report);
+  if (mixed !== undefined) return mixed;
   if (!("arms" in report)) return erroredInReport(report);
   const context = contextInReport(report);
   return context === undefined

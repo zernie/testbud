@@ -19,7 +19,7 @@ import {
   type AgentRunArgs,
   type TriggerRateSpec,
 } from "./eval.js";
-import { readLock, lockPath, SPEC_LOCK_VERSION } from "./eval-lock.js";
+import { readLock, lockPath, SERVED_LOCK_VERSION } from "./eval-lock.js";
 import { withLockTracking, type LockTracking } from "./core/eval-tracked.js";
 import { skill } from "./check.js";
 import { ARGV_REST } from "./core/stub-rules.js";
@@ -1097,7 +1097,7 @@ test("tracked update: the lock holds what the tracking recorded, for the declare
     );
     const lock = readLock(dir, "wiring eval");
     // Guards: what the tracking recorded reaches the committed lock.
-    assert.equal(lock?.version, SPEC_LOCK_VERSION);
+    assert.equal(lock?.version, SERVED_LOCK_VERSION);
     assert.deepEqual(lock?.tracked, TRACKED);
     assert.deepEqual(t.declared(), [["THRESHOLD"]]);
   } finally {
@@ -1233,7 +1233,7 @@ test("an untracked update writes a lock with no `tracked` field", async () => {
     const lock = readLock(dir, "wiring eval");
     // Guards: a lock that tracks nothing does not claim to.
     assert.ok(lock);
-    assert.equal(lock.version, SPEC_LOCK_VERSION);
+    assert.equal(lock.version, SERVED_LOCK_VERSION);
     assert.equal("tracked" in lock, false);
   } finally {
     rmSync(dir, { recursive: true, force: true });

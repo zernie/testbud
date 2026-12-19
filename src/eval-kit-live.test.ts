@@ -28,6 +28,7 @@ import { liveRunPort, type LivePortOptions } from "./eval-kit-live.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { experimental_setupFailure } from "./core/start-failure.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { servedLedger } from "./core/served-model.js";
 
 /** The live driver of `adapter`. */
 async function liveOf(adapter: HarnessAdapter) {
@@ -50,6 +51,7 @@ async function portOf(
     host: undefined,
     machine: evalKitMachine,
     declaredHooks: () => [],
+    served: servedLedger(),
     ...patch,
   });
 }

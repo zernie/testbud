@@ -112,7 +112,7 @@ const outputContains = (t: Trace, needle: string): boolean =>
   check.output(needle).eval(t).verdict === "pass";
 import { tool, output, turns, judged, CannotTellError } from "./check.js";
 import { lostEvidenceIn, lostInReport } from "./core/eval-report-failures.js";
-import { servedWatch } from "./core/served-model.js";
+import { noWatch, servedWatch } from "./core/served-model.js";
 import { runFailure } from "./eval-entry.js";
 import { exitCodeOf } from "./eval-outcome.js";
 import { parseIntercepts } from "./tool-intercept.js";
@@ -4848,6 +4848,7 @@ test("runSkillSelectionTrial reports which skills fired — deduped, excluding e
     reader: { parse },
     model: "sonnet",
     fixture: { "seed.txt": "x" }, // also exercises the fixture-seeding branch
+    served: noWatch("one trial, in no measurement"),
   });
   assert.equal(r.errored, false);
   assert.deepEqual([...r.fired].sort(), ["p:a"]);
@@ -4871,6 +4872,7 @@ test("runSkillSelectionTrial flags an errored run (excluded, not a clean miss)",
       runError: (o) => (o.stdout.includes("BOOM") ? "rate limited" : null),
     },
     model: "sonnet",
+    served: noWatch("one trial, in no measurement"),
   });
   assert.deepEqual(r, { fired: [], errored: true });
 });

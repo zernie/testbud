@@ -69,10 +69,12 @@ import type { Opaque } from "ts-essentials";
 import { spawnFailure, type SpawnFailure } from "./child-run.js";
 import type { EvalDriver, ReportedModelRun, RunOut } from "./eval-driver.js";
 import type { RunLoss } from "./eval-kit/samples.js";
-import type { DeclaredHook } from "./harness-driver.js";
 import { unlaunchedHook } from "./hook-launch.js";
 import { readModelRun } from "./parsed-model-run.js";
-import { servedLoss, type ServedCheck } from "./served-model.js";
+import { servedLoss } from "./served-model.js";
+import type { RunWorld } from "./run-world.js";
+
+export { emptyWorld, noEval, type RunWorld } from "./run-world.js";
 
 /**
  * The part of a driver the loss rule reads: its own reason a run is lost, its
@@ -86,20 +88,6 @@ export type LossReader = Pick<
 
 /** The harness a fact names when the reader did not say which. */
 const UNNAMED_HARNESS = "the eval driver's parser";
-
-/**
- * What the run's world registers, read by the caller that built it: the hooks
- * the harness was to load. A run whose hooks the harness did not report is
- * lost only when this is not empty. `served` places the run in its eval: the
- * model that served the eval's first runs, which this one must match.
- */
-export interface RunWorld {
-  readonly declared: readonly DeclaredHook[];
-  readonly served?: ServedCheck;
-}
-
-/** A world that registers no hook: a throwaway directory testbud made empty. */
-export const NO_HOOKS: RunWorld = { declared: [] };
 
 /**
  * What ended a lost run, as a type: the timeout, a non-zero exit, a signal,

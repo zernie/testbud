@@ -13,6 +13,10 @@ import { LostRun } from "./core/eval-kit/execute.js";
 import { liveRunPort, type LivePortOptions } from "./eval-kit-live.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { noWatch } from "./core/served-model.js";
+
+/** A run the hook rule reads alone: no eval watches its served model. */
+const ALONE = noWatch("a unit test's one run");
 
 const silent = (): Promise<RunOut> => Promise.resolve({ code: 0, stdout: "" });
 
@@ -38,6 +42,7 @@ async function portWith(
     host: undefined,
     machine: evalKitMachine,
     declaredHooks,
+    served: ALONE,
   });
 }
 
@@ -127,6 +132,7 @@ const parseFailedCase = (adapter: HarnessAdapter): void => {
       host: undefined,
       machine: evalKitMachine,
       declaredHooks: () => [],
+      served: ALONE,
     });
     const lost = await lostTo(port);
     // Guards: reading the bill never re-throws the parser's error and turns the

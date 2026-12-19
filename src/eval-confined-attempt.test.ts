@@ -25,7 +25,8 @@ import {
   withEffortGuard,
   withStartGuard,
 } from "./eval.js";
-import { classifyRun, lossScope, NO_HOOKS } from "./core/run-loss.js";
+import { classifyRun, emptyWorld, lossScope } from "./core/run-loss.js";
+import { noWatch } from "./core/served-model.js";
 import { realConfiner } from "./host/real-confiner.io.js";
 
 /** The check, run with this process's own node, as the host port wires it. */
@@ -207,7 +208,11 @@ test("a sandbox that never started, through the guards a trial runs under, is no
   const out = await withEffortGuard(
     withStartGuard(confinedRunner(unlaunched, [], PARTS)),
   )(ARGS);
-  const c = classifyRun(out, claudeEvalDriver, NO_HOOKS);
+  const c = classifyRun(
+    out,
+    claudeEvalDriver,
+    emptyWorld(noWatch("one run, in no eval")),
+  );
   const cause = c.kind === "lost" ? c.loss.cause : undefined;
   // Guards (P0): the guard lets the runner's own "never started" through to
   // the classifier, which names it; a sandbox that cannot start meets every

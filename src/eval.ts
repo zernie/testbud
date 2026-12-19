@@ -136,7 +136,7 @@ import {
 } from "./core/parsed-model-run.js";
 import {
   classifyRun,
-  NO_HOOKS,
+  emptyWorld,
   lossScope,
   type FinishedOut,
   type LossCause,
@@ -144,11 +144,28 @@ import {
   type RunWorld,
 } from "./core/run-loss.js";
 import {
+  keptRun,
   liveCheck,
+  servedOf,
   servedWatch,
+  type KeptRun,
+  type NoWatch,
   type ServedSource,
   type ServedWatch,
 } from "./core/served-model.js";
+import {
+  servedIn,
+  servedRuns,
+  tallyServed,
+  type ServedGroup,
+  type ServedRun,
+  type ServedTally,
+} from "./core/served-tally.js";
+import {
+  servedReplayLines,
+  servedReplayNotes,
+  servedUpdateLines,
+} from "./eval-lock-served.js";
 import {
   reported,
   reportedNumber,
@@ -1640,6 +1657,8 @@ export function whichSkillsFired(trace: Trace): string[] {
 export interface SelectionTrialResult {
   readonly fired: readonly string[];
   readonly errored: boolean;
+  /** The model a scored trial asked for and the model that served it. */
+  readonly served?: ServedRun;
 }
 
 /**
@@ -1667,10 +1686,10 @@ export async function runSkillSelectionTrial(args: {
   readonly fixture?: Record<string, string>;
   /**
    * The measurement's memory of the model that served its first runs: a
-   * trial answered by another is errored. Without one, only a trial that two
-   * models answered is.
+   * trial answered by another is errored. A trial in no measurement says so
+   * (`noWatch`), and then only a trial that two models answered is.
    */
-  readonly served?: ServedWatch;
+  readonly served: ServedWatch | NoWatch;
 }): Promise<SelectionTrialResult> {
   const cwd = makeTmpDir("selection");
   try {
@@ -1690,13 +1709,22 @@ export async function runSkillSelectionTrial(args: {
     const classified = classifyTimed(
       run,
       reader,
-      args.served
-        ? { ...NO_HOOKS, served: liveCheck(args.served, args.model) }
-        : NO_HOOKS,
+      emptyWorld(
+        args.served.kind === "no-watch"
+          ? args.served
+          : liveCheck(args.served, args.model),
+      ),
     );
     if (classified.kind === "lost") return { fired: [], errored: true };
     const trace = makeContext(cwd, classified.run, reader.parse);
-    return { fired: whichSkillsFired(trace), errored: false };
+    return {
+      fired: whichSkillsFired(trace),
+      errored: false,
+      served: {
+        requested: args.model,
+        served: servedOf(classified.run.parsed, reader.harness),
+      },
+    };
   } finally {
     removeTrees([cwd]); // never throws (#626)
   }
@@ -1789,7 +1817,7 @@ async function runWithCache(
   const seen = collect();
   // Recorded once the trial is classified (`keep`), so a run the loss rule
   // reads as answered by another model never replays into a later eval.
-  const keep = (): void => {
+  const keep = (_kept: KeptRun): void => {
     if (cfg.cache !== "readwrite") return;
     writeCache(cfg.cacheDir, key, {
       out,
@@ -1809,11 +1837,9 @@ async function runWithCache(
 type CachedTrial = TrialObservations &
   TimedOut & {
     readonly source: ServedSource;
-    readonly keep: () => void;
+    /** Record a live run, once the loss rule kept it (`keptRun`). */
+    readonly keep: (kept: KeptRun) => void;
   };
-
-/** The loss kind a run answered by another model carries, spelled once. */
-const SUBSTITUTED = "model-substituted";
 
 /** A run with nothing to record: a cache hit, or a cache that is off. */
 const NOTHING_TO_KEEP = (): void => undefined;
@@ -2328,6 +2354,8 @@ interface TrialOutcome {
    * refused login, a rate limit after the retries), so no new trial starts.
    */
   readonly stops?: "case" | "eval";
+  /** The model a finished trial asked for and the model that served it. */
+  readonly served?: ServedRun;
 }
 
 /** How far a lost trial's cause stops the pool, as {@link TrialOutcome.stops}. */
@@ -2466,10 +2494,10 @@ async function executeTrial(
     // and reported lost, so the eval ends incomplete, never passed.
     const classified = classifyTimed({ out, wallMs }, CLAUDE_READER, {
       ...world,
-      served: { watch: how.served, requested: model, source },
+      served: { kind: "watched", watch: how.served, requested: model, source },
     });
-    if (classified.kind !== "lost" || classified.cause.kind !== SUBSTITUTED)
-      keep();
+    const kept = keptRun(classified);
+    if (kept !== null) keep(kept);
     if (classified.kind === "lost")
       return {
         score: { kind: "lost", why: classified.why },
@@ -2503,6 +2531,10 @@ async function executeTrial(
       usage,
       unanswered: unansweredCalls(ctx, stubCalls, stubs),
       context,
+      served: {
+        requested: model,
+        served: servedOf(classified.run.parsed, CLAUDE_READER.harness),
+      },
     };
   } finally {
     observed.dispose();
@@ -2909,6 +2941,8 @@ type DoneResult = {
   readonly unanswered: readonly StubCall[];
   /** The trial's context evidence; absent on results built elsewhere. */
   readonly context?: ContextEvidence;
+  /** The model the trial asked for and the model that served it; absent when lost. */
+  readonly served?: ServedRun;
 };
 type UnitResult =
   | DoneResult
@@ -3014,11 +3048,16 @@ function replayLock(
   existing: EvalLock | null,
   report: unknown,
 ): unknown {
-  if (existing)
+  if (existing) {
     emitLockNotes([
       ...replayNotes(name, existing),
       ...specReplayNotes(name, existing),
+      ...servedReplayNotes(name, existing),
     ]);
+    servedReplayLines(name, existing).forEach((l) => {
+      emitLockMessage(l, false);
+    });
+  }
   return report;
 }
 
@@ -3135,6 +3174,44 @@ function modelMoved(
   );
 }
 
+/** Write `built` over `existing`, printing what moved and which models served it. */
+function writeRecorded(
+  dir: string,
+  built: EvalLock,
+  existing: EvalLock | null,
+): void {
+  const deltas = existing
+    ? diffReportNumbers(existing.report, built.report)
+    : [];
+  writeLock(dir, built);
+  const update = formatLockUpdate(built.name, deltas, existing === null);
+  const served = servedUpdateLines(
+    built.name,
+    built.served ?? [],
+    existing?.served,
+  );
+  emitLockMessage([update, ...served].join("\n"), false);
+}
+
+/** Whether a produced report may be recorded, and which models served it. */
+type Recordable =
+  | { readonly kind: "refused"; readonly why: string }
+  | { readonly kind: "record"; readonly groups: readonly ServedGroup[] };
+
+/**
+ * A report is recorded unless its producer refuses it or two models served
+ * the runs of one request (a `mixed` tally). Pure.
+ */
+function recordable(
+  refusal: string | undefined,
+  served: ServedTally,
+): Recordable {
+  if (refusal !== undefined) return { kind: "refused", why: refusal };
+  return served.kind === "mixed"
+    ? { kind: "refused", why: served.why }
+    : { kind: "record", groups: served.groups };
+}
+
 export async function withEvalLock<R>(
   args: {
     readonly name: string | undefined;
@@ -3157,6 +3234,12 @@ export async function withEvalLock<R>(
      * stub call nobody scripted is not one, so `--update` writes nothing.
      */
     readonly refuse?: (report: R) => string | undefined;
+    /**
+     * Which model served the report's runs: recorded in the lock, and a
+     * `mixed` tally writes none. Required, so no measurement records a lock
+     * without saying which model it measured.
+     */
+    readonly served: (report: R) => ServedTally;
     /** Appended when `--check` finds no lock: how an eval that never had one migrates. */
     readonly missing?: string;
   },
@@ -3218,10 +3301,10 @@ export async function withEvalLock<R>(
     return replayLock(args.name, existing, decision.report) as R;
   const recording = recordingOf(lock.mode, tracking, existing);
   const report = await produce();
-  const refusal = args.refuse?.(report);
-  if (refusal !== undefined) {
+  const verdict = recordable(args.refuse?.(report), args.served(report));
+  if (verdict.kind === "refused") {
     emitLockMessage(
-      `testbud eval --${lock.mode}: the lock for "${args.name}" was NOT written — ${refusal}`,
+      `testbud eval --${lock.mode}: the lock for "${args.name}" was NOT written — ${verdict.why}`,
       true,
     );
     return report;
@@ -3238,13 +3321,9 @@ export async function withEvalLock<R>(
     builtAt: new Date().toISOString(),
     report,
     tracked,
+    served: verdict.groups,
   });
-  const deltas = existing ? diffReportNumbers(existing.report, report) : [];
-  writeLock(lock.dir, builtLock);
-  emitLockMessage(
-    formatLockUpdate(args.name, deltas, existing === null),
-    false,
-  );
+  writeRecorded(lock.dir, builtLock, existing);
   return report;
 }
 
@@ -4140,7 +4219,14 @@ async function runResolvedEval(
     // turn and reports its cost; a run killed first is charged the cap.
     const cap =
       spec.maxCostUsd === undefined ? undefined : spec.maxCostUsd - charged;
-    const { score, usage, unanswered, context, stops } = await executeTrial(
+    const {
+      score,
+      usage,
+      unanswered,
+      context,
+      stops,
+      served: by,
+    } = await executeTrial(
       spec,
       unit.arm,
       {
@@ -4173,6 +4259,7 @@ async function runResolvedEval(
       usage,
       unanswered,
       context,
+      ...(by === undefined ? {} : { served: by }),
     };
   };
 
@@ -4206,6 +4293,7 @@ async function runResolvedEval(
         unscoredInReport(report) ??
         lostInReport(report) ??
         scoring.why,
+      served: servedIn,
     },
     async (): Promise<EvalReport> => {
       // Before anything is qualified or spent: a container run's machine
@@ -4315,6 +4403,7 @@ function evalReport(spec: ParsedEvalSpec, run: FinishedRun): EvalReport {
     ...sandboxField(run.execution),
     ...(spec.checks === undefined ? {} : { checks: spec.checks }),
     ...casesReport(run.cases, armNames, scoredOf(done)),
+    experimental_served: tallyServed(servedRuns(scoredOf(done))),
   };
 }
 
@@ -4966,7 +5055,7 @@ async function runTriggerTrial(
   prompt: string,
   cfg: TriggerRunConfig,
   runner: AgentRunner,
-): Promise<{ fired: number; errored: boolean; usage: RunUsage }> {
+): Promise<TriggerOutcome> {
   const cwd = makeTmpDir("trigger");
   try {
     if (cfg.fixture) writeFiles(cwd, cfg.fixture);
@@ -4998,17 +5087,14 @@ function triggerOutcome(
   cwd: string,
   run: TimedOut,
   cfg: TriggerRunConfig,
-): {
-  readonly fired: number;
-  readonly errored: boolean;
-  readonly usage: RunUsage;
-} {
+): TriggerOutcome {
   // TODO(#651): the plugin's own hooks are not read into the world here, so
   // a run whose harness reports no hooks is scored as before.
-  const classified = classifyTimed(run, cfg.reader, {
-    ...NO_HOOKS,
-    served: liveCheck(cfg.served, cfg.model),
-  });
+  const classified = classifyTimed(
+    run,
+    cfg.reader,
+    emptyWorld(liveCheck(cfg.served, cfg.model)),
+  );
   if (classified.kind === "lost")
     return {
       fired: 0,
@@ -5019,7 +5105,17 @@ function triggerOutcome(
   const fired = cfg.fired(ctx);
   // TODO(#808): report "cannot tell" trials apart from errored ones (`unknown: n`).
   if (fired === "unknown") return { fired: 0, errored: true, usage };
-  return { fired: fired ? 1 : 0, errored: false, usage };
+  const served = servedOf(classified.run.parsed, cfg.reader.harness);
+  const by = { requested: cfg.model, served };
+  return { fired: fired ? 1 : 0, errored: false, usage, served: by };
+}
+
+/** One trigger run, read: fired 0/1, or errored; a scored run names its model. */
+interface TriggerOutcome {
+  readonly fired: number;
+  readonly errored: boolean;
+  readonly usage: RunUsage;
+  readonly served?: ServedRun;
 }
 
 /** A count for reporting: the number if positive, else undefined (omit zero). */
@@ -5037,6 +5133,8 @@ async function runTriggerSet(
   errored: number;
   /** Per-run usage across this set (every run, errored or not — cost is cost). */
   usages: RunUsage[];
+  /** The scored runs' requested and served models. */
+  served: readonly ServedRun[];
 }> {
   // Flatten prompts × trials into one work list so concurrency spans both.
   const jobs = prompts.flatMap((prompt, promptIndex) =>
@@ -5069,6 +5167,7 @@ async function runTriggerSet(
     n: trialsBy.reduce((a, b) => a + b, 0),
     errored,
     usages: outcomes.map((o) => o.usage),
+    served: servedRuns(outcomes),
   };
 }
 
@@ -5196,6 +5295,7 @@ export async function measureTriggerRateWith(
         lock,
         // A report with lost runs is not a measurement: `--update` records none.
         refuse: (report: TriggerRateReport) => erroredInReport(report),
+        served: servedIn,
       },
       async () => {
         const place = await readyProbe(placing, runner, {
@@ -5212,6 +5312,7 @@ export async function measureTriggerRateWith(
           namespace,
           errored: positiveOrUndefined(relevant.errored),
           usage: aggregateUsage(relevant.usages),
+          experimental_served: tallyServed(relevant.served),
         };
         if ((spec.irrelevantPrompts?.length ?? 0) === 0) return base;
 
@@ -5233,6 +5334,10 @@ export async function measureTriggerRateWith(
           perIrrelevant: irrelevant.perPrompt,
           // Total cost across BOTH sets (the precision runs cost tokens too).
           usage: aggregateUsage([...relevant.usages, ...irrelevant.usages]),
+          experimental_served: tallyServed([
+            ...relevant.served,
+            ...irrelevant.served,
+          ]),
         };
       },
     );

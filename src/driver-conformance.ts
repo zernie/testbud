@@ -35,6 +35,7 @@ import type { HarnessLiveDriver } from "./core/live-driver.js";
 import type { Run } from "./core/eval-kit/run.js";
 import { liveRunPort } from "./eval-kit-live.js";
 import { memoryMachine } from "./eval-kit-tree.js";
+import { noWatch } from "./core/served-model.js";
 
 type Testable = Extract<HarnessAdapter, { readonly harnessTesting: true }>;
 
@@ -171,6 +172,7 @@ async function kitPortProblems(
     machine,
     // The conformance run lays an empty project: it registers no hook.
     declaredHooks: () => [],
+    served: noWatch("a conformance run"),
   });
   await port.begin?.(1);
   return port
@@ -222,6 +224,7 @@ function portReturning(
     machine: memoryMachine(),
     // The conformance run lays an empty project: it registers no hook.
     declaredHooks: () => [],
+    served: noWatch("a conformance run"),
   });
 }
 

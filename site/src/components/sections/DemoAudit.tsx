@@ -429,7 +429,9 @@ export function DemoAudit() {
 
   const examples = (
     <div className="min-w-0 [grid-area:examples]">
-      <p className="mb-2 text-sm text-muted-foreground">Or try an example:</p>
+      <p className="mb-3 text-[15px] font-medium text-foreground/80">
+        Or try an example:
+      </p>
       <ul className="text-[15px]">
         {FEATURED.map((f, i) => {
           const active = frameView.k === "featured" && frameView.i === i;
@@ -443,14 +445,13 @@ export function DemoAudit() {
                 onClick={() => pickChip(i)}
                 aria-pressed={active}
                 className={cn(
-                  "-ml-3 flex w-[calc(100%+0.75rem)] items-center gap-3 border-l-2 border-transparent py-2 pl-2.5 text-left text-muted-foreground transition-colors hover:text-foreground",
-                  active &&
-                    "border-foreground bg-foreground/[0.04] text-foreground",
+                  "-ml-3 flex w-[calc(100%+0.75rem)] items-center gap-3 border-l-2 border-transparent py-2.5 pl-2.5 text-left text-foreground/75 transition-colors hover:text-foreground",
+                  active && "border-foreground bg-white text-foreground",
                 )}
               >
                 <span
                   className={cn(
-                    "min-w-0 flex-1 truncate font-mono text-sm",
+                    "min-w-0 flex-1 truncate font-mono text-[14.5px]",
                     active && "font-medium",
                   )}
                 >
@@ -485,7 +486,7 @@ export function DemoAudit() {
 
   // What the browser cannot grade, and where the same checks run instead.
   const notes = (
-    <div className="min-w-0 space-y-3 text-sm text-muted-foreground [grid-area:notes]">
+    <div className="min-w-0 space-y-3 text-[15px] leading-[1.6] text-foreground/75 [grid-area:notes]">
       <p>
         <Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
         For a private repo, run{" "}

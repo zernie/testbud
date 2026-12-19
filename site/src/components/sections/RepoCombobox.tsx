@@ -278,7 +278,7 @@ export function RepoCombobox({
         </div>
       )}
 
-      <p className="mt-2 text-xs text-muted-foreground">
+      <p className="mt-2.5 text-[13.5px] leading-[1.5] text-foreground/65">
         {invalid ? (
           <span>
             Use <span className="font-mono text-foreground">owner/repo</span> or

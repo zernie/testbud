@@ -31,7 +31,7 @@ export function Section({
       id={id}
       className={cn(
         "scroll-mt-4",
-        blue ? "band-blue" : tint ? "bg-zinc-50" : "bg-white",
+        blue ? "band-blue" : tint ? "bg-[#f6f3ee]" : "bg-white",
       )}
     >
       <div className="mx-auto w-full max-w-[1180px] px-6 py-16 sm:py-24">

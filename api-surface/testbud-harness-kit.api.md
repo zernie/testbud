@@ -793,6 +793,7 @@ export interface OutputStyleRules {
 // @public
 export interface ParsedModelRun {
     readonly costObserved?: boolean;
+    readonly experimental_servedModel?: Reported<ServedModel>;
     // (undocumented)
     readonly hooks: HookFacts;
     // (undocumented)
@@ -975,6 +976,12 @@ export type SanitizedHomeFile = {
     readonly why: string;
     readonly cure: string;
 };
+
+// @beta
+export interface ServedModel {
+    readonly answered: readonly [string, ...string[]];
+    readonly asked?: string;
+}
 
 // @public
 export interface SettingsCodec {

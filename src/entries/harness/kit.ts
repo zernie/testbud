@@ -147,6 +147,7 @@ export type {
   ModelOutputParser,
   ParsedModelRun,
   RunOut,
+  ServedModel,
 } from "../../core/eval-driver.js";
 // The derived readers. They are part of the port's surface, not helpers: an
 // adapter author reads a layout through them, and they are what replaced the

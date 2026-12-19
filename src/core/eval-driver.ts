@@ -268,6 +268,28 @@ export interface AgentRunArgs {
 export type AgentRunner = (args: AgentRunArgs) => Promise<RunOut>;
 
 /**
+ * The model ids a harness's own output says answered a run's main-agent
+ * turns: what served the run, as distinct from what the run asked for.
+ *
+ * `answered` is every distinct id, in the order the run first printed it;
+ * two ids mean the run was answered by two models. `asked` is the id the
+ * harness printed for what it set out to use, kept for display only: it is
+ * the request's spelling (an alias resolved, an undated id, a cloud
+ * provider's id) and the answer's spelling may differ from it with no
+ * substitution (a dated snapshot, a bare id), so testbud never compares the
+ * two.
+ *
+ * @experimental A parser reports it as `experimental_servedModel`; the shape may change.
+ * @beta
+ */
+export interface ServedModel {
+  /** The id the harness printed for what it set out to use, when it printed one. */
+  readonly asked?: string;
+  /** Every distinct id that answered a main-agent turn, first-seen order. */
+  readonly answered: readonly [string, ...string[]];
+}
+
+/**
  * The harness-specific half of a run trace: how a real model's raw stdout maps
  * to the common fields. Claude Code's `parseClaudeRun` reads its stream-json; a
  * second harness (Codex) supplies its own parser of `codex exec --json` JSONL, so
@@ -316,6 +338,14 @@ export interface ParsedModelRun {
    * as unreported, not as 0 spent. Absent means true.
    */
   readonly costObserved?: boolean;
+  /**
+   * The model ids that answered the run's main-agent turns, or why the
+   * harness's output names none (see {@link ServedModel}). Absent reads as
+   * unreported.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_servedModel?: Reported<ServedModel>;
 }
 
 /**

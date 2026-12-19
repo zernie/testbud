@@ -217,6 +217,9 @@ export function reportedModelRun(
     subagents: p.subagents,
     replies: repliesOf(p.replies, harness),
     ...(p.skills === undefined ? {} : { skills: p.skills }),
+    ...(p.experimental_servedModel === undefined
+      ? {}
+      : { experimental_servedModel: p.experimental_servedModel }),
     turns: countOf(p.turns, "turn count", harness),
     usage: usageOf(p, harness),
   };

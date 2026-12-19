@@ -11,8 +11,10 @@
  *
  * TWO KINDS OF FIELD, kept apart on purpose:
  *   - STRICT: `output`, `toolCalls`, `subagents`, `replies`, `skills`,
- *     `toolCallsNotCaptured`, `hooks`. A value outside the published shapes
- *     fails the decode.
+ *     `toolCallsNotCaptured`, `hooks`, `experimental_servedModel`. A value
+ *     outside the published shapes fails the decode. The served model is
+ *     strict because it is new: it has no older spelling to keep, and a
+ *     malformed one read as "unreported" would hide a substitution.
  *   - LENIENT: `turns`, `usage`, `costObserved`. They decode as anything and
  *     are read field by field (`./parsed-model-run.ts`), a value no reader
  *     understands being "unreported", never a lost run. That is the leniency
@@ -111,6 +113,23 @@ export const ReplyFactsSchema = Schema.Union([
   open(Unobservable),
 ]);
 
+/** A `Reported<T>` fact whose value is `value`. */
+export const ReportedSchema = <S extends Schema.Top>(value: S) =>
+  Schema.Union([
+    open({ state: Schema.Literal("reported"), value }),
+    open({
+      state: Schema.Literal("unreported"),
+      harness: Schema.String,
+      why: Schema.String,
+    }),
+  ]);
+
+/** The `ServedModel` a parser reports: at least one answering id. */
+const ServedModelSchema = open({
+  asked: Schema.optional(Schema.String),
+  answered: Schema.NonEmptyArray(Schema.String),
+});
+
 /**
  * What a parser may return. `hooks` takes the pre-`HookFacts` list too, and
  * `replies` the pre-`Facts` string list; `turns`, `usage` and `costObserved`
@@ -129,21 +148,11 @@ export const ParserOutputSchema = open({
   skills: Schema.optional(SkillFactsSchema),
   usage: Schema.optional(Schema.Unknown),
   costObserved: Schema.optional(Schema.Unknown),
+  experimental_servedModel: Schema.optional(ReportedSchema(ServedModelSchema)),
 });
 
 /** A parser's result, decoded: its strict fields checked, the rest as given. */
 export type ParserOutput = typeof ParserOutputSchema.Type;
-
-/** A `Reported<T>` fact whose value is `value`. */
-export const ReportedSchema = <S extends Schema.Top>(value: S) =>
-  Schema.Union([
-    open({ state: Schema.Literal("reported"), value }),
-    open({
-      state: Schema.Literal("unreported"),
-      harness: Schema.String,
-      why: Schema.String,
-    }),
-  ]);
 
 /** An `unreported` fact that does not name its harness. */
 export const HarnesslessUnreported = open({

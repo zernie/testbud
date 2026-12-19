@@ -47,6 +47,7 @@ import {
   parseUsage,
   runEvalWith,
   runPool,
+  runPoolUntil,
   runOutOfChild,
   refuseCancelled,
   measureTriggerRateWith,
@@ -2975,6 +2976,20 @@ test("runPool maps with bounded concurrency, preserving order", async () => {
   const out = await runPool([1, 2, 3, 4, 5], 2, worker);
   assert.deepEqual(out, [2, 4, 6, 8, 10]); // order preserved
   assert.equal(maxInFlight, 2); // never exceeded, did reach the limit
+});
+
+test("runPoolUntil rejects with a worker's own error", async () => {
+  const boom = new Error("worker failed");
+  const worker = (n: number) =>
+    n === 2
+      ? Promise.reject(boom)
+      : Promise.resolve({ kind: "go" as const, value: n });
+  // Guards: a worker that throws fails the pool with that error, not Effect's
+  // wrapper, so a caller matching on it still sees what went wrong.
+  await assert.rejects(
+    runPoolUntil({ items: [1, 2, 3], concurrency: 1 }, worker),
+    (error) => error === boom,
+  );
 });
 
 test("runEvalWith retries a rate-limited run, then succeeds", async () => {

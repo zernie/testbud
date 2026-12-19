@@ -29,6 +29,11 @@ Fix first
                                           subagent-tool-contract
 `;
 
+/** The ring rows of AUDIT_OUTPUT, for the phone card. */
+const RING_ROWS = AUDIT_OUTPUT.split("\n").filter((l) =>
+  /^ {2}\S.*? {2}[⚠✗✓○]/u.test(l),
+);
+
 /** A status glyph's colour: charged, failing, clean, or not graded. */
 const GLYPH: Record<string, string> = {
   "⚠": "t-warn",
@@ -112,25 +117,32 @@ export function Hero() {
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 pb-20 pt-10 sm:pb-24 sm:pt-16 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,600px)] min-[1000px]:gap-14">
         <div className="min-w-0 min-[1000px]:pt-6">
           <h1 className="mb-6 text-[clamp(34px,4.6vw,52px)] font-bold leading-[1.1] tracking-[-0.03em]">
-            Your Claude Code setup is code.
-            <br />
-            Test it like code.
+            Test your CLAUDE.md, skills and hooks before they break a session.
           </h1>
-          <p className="mb-10 max-w-[440px] text-base leading-[1.6] text-foreground/70 sm:text-lg">
-            We gave Claude one CLAUDE.md rule. It broke it in{" "}
-            <a
-              href={`${REPO}/blob/main/examples/evals/repo-root.eval.ts`}
-              className="underline decoration-zinc-300 underline-offset-4 hover:decoration-zinc-900"
-            >
-              7 of 10 runs
-            </a>
-            , and nothing warned us.
+          <p className="mb-8 max-w-[460px] text-base leading-[1.6] text-foreground/70 sm:text-lg">
+            Every import, tool and skill checked against your repo, with a grade
+            out of 100.
           </p>
           <CommandBlock command="npx testbud audit" />
           <p className="mt-3 text-[13px] text-muted-foreground">
             Runs locally with no API key, uploads nothing, and asks before it
             runs a model.
           </p>
+        </div>
+
+        {/* Phone: the three ring rows of the same capture, cut, never edited. */}
+        <div className="min-w-0 text-left min-[1000px]:hidden">
+          <Term
+            title="~/acme-app · D 64/100"
+            className="term-cli [&_pre]:text-[calc((100vw-72px)/34)]"
+          >
+            {RING_ROWS.map((line, n) => (
+              <pre key={n}>
+                <AuditLine line={line} />
+                {"\n"}
+              </pre>
+            ))}
+          </Term>
         </div>
 
         <div className="hidden min-w-0 text-left min-[1000px]:block">

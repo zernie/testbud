@@ -15,6 +15,8 @@ import type { Facts } from "../../core/harness-driver.js";
 export { bashCommandOf, streamSkillFacts, toolCallGap } from "./trace-facts.js";
 // What init says was loaded is a stream fact too (`harness-world.ts`).
 export { loadFacts, observeHooksWith } from "./harness-world.js";
+// So is which model answered the run's turns (`served-model.ts`).
+export { servedModelOf } from "./served-model.js";
 
 /** The parts of an `assistant` stream line this reads; the rest is ignored. */
 const AssistantLineSchema = z.object({

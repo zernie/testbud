@@ -191,6 +191,7 @@ import {
   replyFacts,
   parseSubagents,
   reachedModel,
+  servedModelOf,
   streamSkillFacts,
   toolCallGap,
   type ToolCall,
@@ -1358,6 +1359,7 @@ export function parseClaudeRun(out: RunOut): ReportedModelRun {
     hooks: streamHookFacts(out.stdout),
     subagents: parseSubagents(out.stdout),
     replies: replyFacts(out.stdout),
+    experimental_servedModel: servedModelOf(out.stdout),
     usage: usageFrom(result),
   };
 }
@@ -1384,6 +1386,9 @@ export const parseClaudeRunPlain = withReportedRead(
       hooks: run.hooks,
       subagents: run.subagents,
       replies: run.replies,
+      ...(run.experimental_servedModel === undefined
+        ? {}
+        : { experimental_servedModel: run.experimental_servedModel }),
       turns: typeof result?.num_turns === "number" ? result.num_turns : 0,
       usage:
         result === null ? streamUsage(out.stdout) : legacyUsageFrom(result),

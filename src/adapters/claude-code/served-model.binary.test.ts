@@ -35,6 +35,7 @@ import {
   startServedIdProxy,
   type ServedIdFor,
 } from "./served-id-proxy.test-support.js";
+import { servedModelOf } from "./served-model.js";
 
 /** One `claude -p` run against `baseUrl`, the way `spawnAgent` starts it. */
 function runAgainst(baseUrl: string, a: AgentRunArgs): Promise<RunOut> {
@@ -58,14 +59,19 @@ function runAgainst(baseUrl: string, a: AgentRunArgs): Promise<RunOut> {
   });
 }
 
-/** Run "say ok" on `model` behind a proxy that answers as `served` says. */
+/** A one-turn script: the model says "ok". */
+const SAY_OK = Array.from({ length: 4 }, () => ({ text: "ok" }));
+
+/**
+ * Run "say ok" on `model` behind a proxy that answers as `served` says, the
+ * mock answering by `script`.
+ */
 async function servedRun(
   model: string,
   served: ServedIdFor,
+  script: Parameters<typeof startMock>[0] = SAY_OK,
 ): Promise<RunOut> {
-  const mock = await startMock(
-    Array.from({ length: 4 }, () => ({ text: "ok" })),
-  );
+  const mock = await startMock(script);
   const proxy = await startServedIdProxy(mock.url, served);
   const cwd = mkdtempSync(join(tmpdir(), "served-model-"));
   try {
@@ -161,4 +167,32 @@ describe("the model ids Claude Code's stream-json prints, on the real binary", (
       expect(new Set(ids.assistant)).toEqual(new Set(["claude-other"]));
     },
   );
+});
+
+describe("the served-model reader, on the real binary's stream", () => {
+  gate("asked from init, answered from the turns", async () => {
+    // Two printed turns: a Read, then "ok". Claude Code's first main-loop
+    // request (n = 0) prints no assistant line, so the tool turn is n = 1
+    // and the answer n = 2; the endpoint switches models between them.
+    const out = await servedRun(
+      "claude-sonnet-5-5",
+      (n, asked) => (n <= 1 ? asked : "claude-other"),
+      [
+        { tool: "Read", input: { file_path: "a.txt" } },
+        { text: "ok" },
+        { text: "ok" },
+        { text: "ok" },
+      ],
+    );
+    expect(out.code).toBe(0);
+    // Guards (P0): a run whose turns two models answered reports both, off
+    // the binary's real output rather than a hand-written stream.
+    expect(servedModelOf(out.stdout)).toEqual({
+      state: "reported",
+      value: {
+        asked: "claude-sonnet-5-5",
+        answered: ["claude-sonnet-5-5", "claude-other"],
+      },
+    });
+  });
 });

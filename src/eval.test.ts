@@ -233,6 +233,24 @@ test("the plain parse's result decodes through the parser port, as a wrapping ad
   assert.equal(run.toolCalls.length, 1);
 });
 
+test("both Claude Code parses carry the served model, so a wrapping adapter keeps it", () => {
+  const stdout = JSON.stringify({
+    type: "assistant",
+    parent_tool_use_id: null,
+    message: { model: "m-1", content: [] },
+  });
+  const served = { state: "reported", value: { answered: ["m-1"] } };
+  assert.deepEqual(
+    parseClaudeRun({ code: 0, stdout }).experimental_servedModel,
+    served,
+  );
+  // Guards (P0): the plain parse an adapter wraps does not drop the served model.
+  assert.deepEqual(
+    parseClaudeRunPlain({ code: 0, stdout }).experimental_servedModel,
+    served,
+  );
+});
+
 test("runEvalWith drives arms × trials via an injected runner (no model)", async () => {
   // Canned stream-json: the `on` arm reports a Skill tool_use, a hook firing,
   // and a result with num_turns + answer; the `off` arm reports a bare result

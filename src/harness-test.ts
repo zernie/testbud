@@ -81,6 +81,7 @@ import {
   bashCommandOf,
   loadFacts,
   observeHooksWith,
+  servedModelOf,
   streamSkillFacts,
   toolCallGap,
 } from "./adapters/claude-code/replies.js";
@@ -90,6 +91,7 @@ export {
   parseReplies,
   replyFacts,
   reachedModel,
+  servedModelOf,
   streamSkillFacts,
   toolCallGap,
 };

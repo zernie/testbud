@@ -98,3 +98,34 @@ function neverRanMessage(error: string | undefined): string {
   const why = error === undefined ? "no error was reported" : error;
   return `the command never ran: it has no exit status and no signal (${why})`;
 }
+
+/**
+ * What a spawn error's code says about the run it was for: whether every run
+ * would meet it, only the runs of the same request, or only this one.
+ *
+ * - `unrunnable`: `ENOENT`, `EACCES`. The binary is missing or not runnable;
+ *   every run meets it.
+ * - `too-large`: `E2BIG`. The argument list or the environment is over the
+ *   system's limit; the prompt is an argument, so every run of the same
+ *   request meets it, and a shorter one starts.
+ * - `overflowed`: `ENOBUFS`. A synchronous spawn's output passed its buffer:
+ *   the process STARTED, ran and was billed, so it is not a failed start.
+ * - `transient`: anything else (`EAGAIN`, `EMFILE`, ...): this machine at
+ *   this moment.
+ */
+export type SpawnFailure =
+  | { readonly kind: "unrunnable" }
+  | { readonly kind: "too-large" }
+  | { readonly kind: "overflowed" }
+  | { readonly kind: "transient" };
+
+const SPAWN_FAILURES: ReadonlyMap<string, SpawnFailure> = new Map([
+  ["ENOENT", { kind: "unrunnable" }],
+  ["EACCES", { kind: "unrunnable" }],
+  ["E2BIG", { kind: "too-large" }],
+  ["ENOBUFS", { kind: "overflowed" }],
+] as const);
+
+/** The spawn error `code` (`ENOENT`, `E2BIG`, ...), decoded. Pure. */
+export const spawnFailure = (code: string): SpawnFailure =>
+  SPAWN_FAILURES.get(code) ?? { kind: "transient" };

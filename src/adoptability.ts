@@ -33,7 +33,7 @@ import type {
 import type { EvalHost } from "./core/eval-host.js";
 import { confinedOrRefused } from "./scan-behavioral.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
-import { classifyRun, NO_HOOKS } from "./core/run-loss.js";
+import { classifyRun, NO_HOOKS, type LossReader } from "./core/run-loss.js";
 
 /**
  * The harness CLI did not run, as distinct from running and finding nothing.
@@ -194,7 +194,7 @@ function draftPrompt(content: string): string {
 }
 
 /** The parts of a harness's eval driver the draft reads besides its runner. */
-export type DraftReader = Pick<EvalDriver, "parse" | "runError" | "harness">;
+export type DraftReader = LossReader;
 
 /** A draft's model run's per-run timeout. */
 const DRAFT_TIMEOUT_MS = 120000;

@@ -136,6 +136,10 @@ export interface DetectSignal {
 // @public
 export interface EvalDriver {
     readonly experimental?: string;
+    readonly experimental_runLoss?: (out: Readonly<RunOut>) => {
+        readonly kind: "rate-limited" | "setup-failed" | "harness-error";
+        readonly why: string;
+    } | null;
     readonly harness?: string;
     // (undocumented)
     readonly parse: ModelOutputParser;
@@ -173,6 +177,9 @@ export function experimental_responsesCallOutputs(body: string): ReadonlyMap<str
 
 // @beta
 export function experimental_runCapabilityProbe(adapter: HarnessAdapter, key: CapabilityKey, runner: CapabilityRunner): Promise<CapabilityProbeResult>;
+
+// @beta
+export function experimental_setupFailure(why: string): Error;
 
 // @beta
 export function experimental_withReportedRead<P extends ModelOutputParser>(parse: P, read: (out: Readonly<RunOut>) => ReportedModelRun): P;
@@ -948,6 +955,10 @@ export type RunModelDefault = {
 // @public
 export interface RunOut {
     code: number;
+    readonly experimental_notStarted?: {
+        readonly why: string;
+        readonly code?: string;
+    };
     signal?: string;
     stderr?: string;
     // (undocumented)

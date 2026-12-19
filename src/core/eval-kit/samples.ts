@@ -63,6 +63,19 @@ export type DropReason = "cannot-tell" | "errored" | "excluded";
  *   case is then not started.
  * - `parse-failed`: it completed, and the driver's parser threw on its
  *   output.
+ * - `not-started`: the harness process never started: its binary was not
+ *   found or could not be run, the sandbox did not launch it, or the runner
+ *   refused before starting it. `code` names the spawn error (`ENOENT`,
+ *   `E2BIG`) when a spawn failed. Nothing was billed. When the cause is one
+ *   every run shares (a missing binary, the sandbox), no later run of the
+ *   eval is started; a prompt too large to pass (`E2BIG`) stops only its
+ *   case.
+ * - `setup-failed`: it started and ended before any model call, for a reason
+ *   every run shares: no login, a rejected key, an unknown model, a rejected
+ *   flag or effort. No later run of the eval is started.
+ * - `rate-limited`: the model provider refused the request for a rate or
+ *   usage limit, after the harness's own retries. No later run of the eval is
+ *   started, so the arms of an A/B stay comparable.
  *
  * New kinds may be added in a minor release, so a `switch` over `kind` keeps
  * a `default` branch.
@@ -84,7 +97,10 @@ export type RunLoss =
       readonly exit: 126 | 127;
     }
   | { readonly kind: "hook-launch-unknown" }
-  | { readonly kind: "parse-failed" };
+  | { readonly kind: "parse-failed" }
+  | { readonly kind: "not-started"; readonly code?: string }
+  | { readonly kind: "setup-failed" }
+  | { readonly kind: "rate-limited" };
 
 /**
  * A planned run with no sample: out of the numerator and the denominator,

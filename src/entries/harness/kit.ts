@@ -225,6 +225,12 @@ export {
  * engine its `Reported` read here, as the built-in Codex driver does.
  */
 export { experimental_withReportedRead } from "../../core/parsed-model-run.js";
+/**
+ * A runner that refuses a run for a reason every run shares (a setting its
+ * harness cannot honour) throws this, so the eval stops and names it, as a
+ * built-in runner's refusal does.
+ */
+export { experimental_setupFailure } from "../../core/start-failure.js";
 export type {
   BuiltInEvalDriver,
   PlainParsedModelRun,

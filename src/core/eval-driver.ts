@@ -184,6 +184,18 @@ export interface RunOut {
   signal?: string;
   /** True when the runner killed the process because `timeoutMs` ran out. */
   timedOut?: boolean;
+  /**
+   * Set when the process never started: its binary was not found or could
+   * not be run, the sandbox did not launch it, or the runner refused before
+   * starting it. The run is lost as `not-started` whatever `code` says.
+   * `code` is the spawn error's code (`ENOENT`, `E2BIG`) when a spawn failed:
+   * `ENOENT` and `EACCES` (and no code) stop the eval, `E2BIG` stops only the
+   * case, any other code loses this one run.
+   */
+  readonly experimental_notStarted?: {
+    readonly why: string;
+    readonly code?: string;
+  };
 }
 
 /**
@@ -368,6 +380,20 @@ export interface EvalDriver {
    * is lost before this is asked, so returning `null` never makes it evidence.
    */
   readonly runError?: (out: RunOut) => string | null;
+  /**
+   * Why this run is lost, as a cause testbud acts on, or null for no
+   * opinion. Asked on every run that started, lost or not: it can name the
+   * cause of a run that exited non-zero (a rate limit, a setup failure) and
+   * add a loss to one that exited 0, and it can never make a lost run
+   * evidence. `rate-limited` and `setup-failed` stop the eval: return them
+   * only for a cause every later run would meet. A throw loses the run as a
+   * `harness-error`. When it has no opinion on a run that exited 0, `runError`
+   * is still asked, so a driver that overrides only `runError` keeps it.
+   */
+  readonly experimental_runLoss?: (out: Readonly<RunOut>) => {
+    readonly kind: "rate-limited" | "setup-failed" | "harness-error";
+    readonly why: string;
+  } | null;
   /**
    * The harness this driver runs (e.g. the adapter's `name`). Folded into a
    * trigger-rate eval's LOCK hash so a report recorded on one harness is marked

@@ -53,7 +53,6 @@ export const ZOD_GRANDFATHERED = [
   "src/core/run-env-parse.ts",
   "src/core/script-options.ts",
   "src/deprecated-key-files.test.ts",
-  "src/eval-rate-limit.ts",
   "src/eval-spec-shape.ts",
   "src/eval.ts",
   "src/guardrail-batch.test.ts",

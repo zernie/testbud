@@ -26,6 +26,7 @@ import { makeTmpDir } from "./core/tmp-root.js";
 import { kitInputReader } from "./eval-kit-inputs.js";
 import { liveRunPort, type LivePortOptions } from "./eval-kit-live.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
+import { experimental_setupFailure } from "./core/start-failure.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
 /** The live driver of `adapter`. */
@@ -376,6 +377,52 @@ const lossCases = (adapter: HarnessAdapter): void => {
 };
 
 sharedSuite("live run port: a run that did not complete is lost", lossCases);
+
+/** What `port` threw for one run, or "scored" when it did not throw. */
+const outcome = (port: Awaited<ReturnType<typeof portOf>>): Promise<unknown> =>
+  seen(port, { prompt: "p" }, () => "scored").catch((e: unknown) => e);
+
+const startCases = (adapter: HarnessAdapter): void => {
+  it("a runner's setup refusal is a lost run with its cause, billed nothing", async () => {
+    const refusing = (): Promise<RunOut> =>
+      Promise.reject(experimental_setupFailure("effort is not supported"));
+    const lost = await outcome(await portOf(adapter, refusing));
+    // Guards (P0): the engine reads the cause off the run, so a refusal every
+    // run meets stops the eval instead of failing each trial.
+    expect(lost).toBeInstanceOf(LostRun);
+    expect(lost instanceof LostRun && lost.cause).toEqual({
+      kind: "setup-failed",
+    });
+    expect(lost instanceof LostRun && lost.message).toContain(
+      "effort is not supported",
+    );
+  });
+
+  it("any other throw of the runner is left as thrown", async () => {
+    const boom = new Error("boom");
+    const lost = await outcome(
+      await portOf(adapter, () => Promise.reject(boom)),
+    );
+    expect(lost).toBe(boom);
+  });
+
+  it("a runner's own not-started carries its spawn code to the cause", async () => {
+    const missing = (): Promise<RunOut> =>
+      Promise.resolve({
+        code: -1,
+        stdout: "",
+        experimental_notStarted: { why: "spawn ENOENT", code: "ENOENT" },
+      });
+    const lost = await outcome(await portOf(adapter, missing));
+    // Guards: the code decides how far the loss reaches (`lossScope`).
+    expect(lost instanceof LostRun && lost.cause).toEqual({
+      kind: "not-started",
+      code: "ENOENT",
+    });
+  });
+};
+
+sharedSuite("live run port: a run that never reached the model", startCases);
 
 const refusalCases = (adapter: HarnessAdapter): void => {
   it("refuses stubbed skill bodies on a harness that installs the real ones", async () => {

@@ -37,6 +37,8 @@ import { tmpdir } from "node:os";
 import { ContainerRefusalError } from "./eval-container.js";
 import { claudeCodeLiveDriver } from "./eval.js";
 import { experimental_verdict } from "./stats.js";
+import { lossScope } from "./core/run-loss.js";
+import { startLossOf } from "./core/start-failure.js";
 import type { RunUsage, Trace } from "./core/eval-driver.js";
 import { costFromEvalReport, formatCostSummary } from "./eval-cost.js";
 import { delimiter, join } from "node:path";
@@ -71,6 +73,7 @@ import {
   spawnAgent,
   closedRun,
   startFailure,
+  withStartGuard,
   claudeRunError,
   claudeEvalDriver,
   buildAgentArgs,
@@ -3037,6 +3040,71 @@ test("runEvalWith gives up after rateLimitRetries=0 (no retry)", async () => {
   assert.equal(calls, 1); // gave up immediately
 });
 
+test("runEvalWith stops every arm on a rate limit past its retries, and says so", async () => {
+  let calls = 0;
+  const limited = JSON.stringify({
+    type: "result",
+    is_error: true,
+    api_error_status: 429,
+    api_error_type: "rate_limit_error",
+    result: "API Error: 429 rate_limit_error",
+  });
+  const report = await runEvalWith(
+    {
+      env: INHERIT,
+      arms: { a: {}, b: {} },
+      task: "t",
+      trials: 3,
+      spacingSec: 0,
+      rateLimitRetries: 1,
+      retryBackoffMs: 0,
+      measure: () => ({ ok: true }),
+    },
+    () => {
+      calls++;
+      return Promise.resolve({ code: 1, stdout: limited });
+    },
+  );
+  // Guards (P0): a limit that outlived its retries meets every later trial,
+  // so none starts; the report says it stopped, and names why on the line.
+  assert.equal(calls, 2);
+  assert.equal(report.aborted, true);
+  const lost = Object.values(report.arms).flatMap((a) => a?.lost ?? []);
+  assert.equal(lost.length, 1);
+  assert.match(lost[0]?.why ?? "", /429/);
+});
+
+test("runEvalWith runs every trial when a run is lost to a refused connection", async () => {
+  let calls = 0;
+  const blip = JSON.stringify({
+    type: "result",
+    is_error: true,
+    api_error_status: null,
+    duration_api_ms: 0,
+    usage: { input_tokens: 0, output_tokens: 0 },
+    result: "API Error: Connection error.",
+  });
+  const report = await runEvalWith(
+    {
+      env: INHERIT,
+      arms: { only: {} },
+      task: "t",
+      trials: 3,
+      spacingSec: 0,
+      retryBackoffMs: 0,
+      measure: () => ({ ok: true }),
+    },
+    () => {
+      calls++;
+      return Promise.resolve({ code: 1, stdout: blip });
+    },
+  );
+  // Guards (P0): a connection blip may not repeat; it loses its run and never
+  // stops the eval (a false stop ends it incomplete for nothing).
+  assert.equal(calls, 3);
+  assert.equal(report.aborted, false);
+});
+
 test("runEvalWith honors concurrency and inter-run spacing", async () => {
   let inFlight = 0;
   let maxInFlight = 0;
@@ -3264,6 +3332,27 @@ test("runOutOfChild: an agent binary that never started throws with its path and
       }),
     /the agent binary \/no\/claude could not start \(ENOENT\)/,
   );
+});
+
+test("runOutOfChild: a spawn that failed carries its code, so its reach is the code's", () => {
+  const scopes = ["ENOENT", "EACCES", "E2BIG", "EAGAIN"].map((code) => {
+    try {
+      runOutOfChild({
+        kind: "not-started",
+        binary: "/no/claude",
+        code,
+        message: `spawn /no/claude ${code}`,
+      });
+      return "returned";
+    } catch (e) {
+      const loss = startLossOf(e);
+      return loss === undefined ? "untyped" : lossScope(loss);
+    }
+  });
+  // Guards (P0): a missing or unrunnable binary stops the eval, one case's
+  // prompt too long to pass stops its case, a passing resource limit stops
+  // nothing else.
+  assert.deepEqual(scopes, ["eval", "eval", "case", "run"]);
 });
 
 // testbud#416 (the timeout-cost note): a run the timeout killed has no `result`
@@ -3737,7 +3826,6 @@ test("startFailure stops a run whose result is an error made before any model ca
       api_error_status: 401,
       api_error_type: "authentication_error",
     },
-    { ...LOGGED_OUT, api_error_status: null },
   ];
   for (const fields of deterministic) {
     // Guards: a cause that repeats on every trial stops the eval, whatever the exit code.
@@ -3764,6 +3852,13 @@ test("startFailure lets a result through when the run reached the model or did n
     { ...LOGGED_OUT, api_error_status: 429 },
     // a 5xx (measured on 2.1.332, same 0 ms / 0 tokens) is transient: one trial, not the eval
     { ...LOGGED_OUT, api_error_status: 500, api_error_type: "api_error" },
+    // "API Error: Connection error." after the harness's own retries: a
+    // blip, measured with the same 0 ms / 0 tokens; one run, not the eval
+    {
+      ...LOGGED_OUT,
+      api_error_status: null,
+      result: "API Error: Connection error.",
+    },
   ];
   for (const fields of scored) {
     // Guards: only an error with no API time and no tokens is refused.
@@ -3771,6 +3866,38 @@ test("startFailure lets a result through when the run reached the model or did n
   }
   // Guards: a clean exit with no result event is not a start failure (as on main).
   assert.equal(startFailure({ code: 0, stdout: "" }), null);
+});
+
+test("startFailure lets a run a signal ended before its first event through", () => {
+  // Guards (P0): SIGKILL before any output (the OOM killer, a user's ^C) may
+  // not repeat; it loses one run as a signal, never stops the eval.
+  assert.equal(
+    startFailure({ code: -1, signal: "SIGKILL", stdout: "", stderr: "" }),
+    null,
+  );
+  assert.equal(startFailure({ code: 1, signal: "SIGKILL", stdout: "" }), null);
+});
+
+test("the start guard's refusal is typed setup-failed, with the harness's own words", async () => {
+  const guarded = withStartGuard(() =>
+    Promise.resolve({ code: 0, stdout: resultLine(LOGGED_OUT) }),
+  );
+  const thrown = await guarded({
+    task: "t",
+    cwd: ".",
+    model: "m",
+    tools: [],
+    timeoutMs: 1000,
+  }).then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  // Guards: the six-concept eval reads the cause off the throw, so a refused
+  // login stops the eval there too, and the message is unchanged.
+  assert.deepEqual(startLossOf(thrown), { kind: "setup-failed" });
+  assert.ok(
+    thrown instanceof Error && thrown.message.includes(LOGGED_OUT.result),
+  );
 });
 
 test("formatEvalReport never shows a run that reported no cost as $0", () => {

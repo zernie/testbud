@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
   DIST_DIR,
   kitCliCases,
+  kitCliStopCases,
   locksIn,
   runEvalFile,
   type KitCliFake,
@@ -33,18 +34,64 @@ const RATE_LIMITED = JSON.stringify({
   api_error_type: "rate_limit_error",
 });
 
+/** A request refused before any model call: no API time, no tokens. */
+const BEFORE_MODEL = {
+  type: "result",
+  subtype: "success",
+  is_error: true,
+  duration_api_ms: 0,
+  num_turns: 1,
+  total_cost_usd: 0,
+  usage: { input_tokens: 0, output_tokens: 0 },
+};
+
+/** The `result` of a logged-out run (testbud#645): exit 0, no status. */
+const LOGGED_OUT = JSON.stringify({
+  ...BEFORE_MODEL,
+  result: "Not logged in · Please run /login",
+});
+
+/** The `result` of a refused connection after the harness's own retries. */
+const CONNECTION = JSON.stringify({
+  ...BEFORE_MODEL,
+  api_error_status: null,
+  result: "API Error: Connection error.",
+});
+
+/** The informational event Claude Code prints on every run. */
+const TELEMETRY = JSON.stringify({
+  type: "rate_limit_event",
+  rate_limit_info: { status: "allowed", rateLimitType: "five_hour" },
+});
+
+/** Print `lines` as JSON, then exit `code`. */
+const printExit = (code: number, ...lines: string[]): string => {
+  const prints = lines.map((l) => "console.log(JSON.stringify(" + l + "));");
+  return `{ ${prints.join(" ")} process.exit(${String(code)}); }`;
+};
+
 const FAKE: KitCliFake = {
   adapter: claudeCodeAdapter,
   script:
     `if (process.argv.includes("--version")) { console.log("9.9.9 (Claude Code)"); process.exit(0); }\n` +
-    `if (process.env.FAKE_ERROR) { console.log(JSON.stringify(${INIT})); console.log(JSON.stringify(${RATE_LIMITED})); process.exit(1); }\n` +
+    `const mode = process.env.FAKE_MODE ?? "";\n` +
+    `if (process.env.FAKE_ERROR || mode.startsWith("limit")) ${printExit(1, INIT, RATE_LIMITED)}\n` +
+    `if (mode === "setup") ${printExit(0, INIT, LOGGED_OUT)}\n` +
+    `if (mode === "blip") ${printExit(1, INIT, CONNECTION)}\n` +
+    `if (mode === "sigkill") process.kill(process.pid, "SIGKILL");\n` +
+    `if (mode === "telemetry") console.log(JSON.stringify(${TELEMETRY}));\n` +
     `const result = process.env.FAKE_REPLY ?? "";\n` +
     `console.log(JSON.stringify({ type: "result", result, num_turns: 1 }));\n`,
   env: {},
+  setupLoss: { env: { FAKE_MODE: "setup" } },
 };
 
 describe("`testbud eval` runs the six-concept form on Claude Code", () => {
   kitCliCases(FAKE);
+});
+
+describe("`testbud eval` on Claude Code stops on a loss every run would meet", () => {
+  kitCliStopCases(FAKE);
 });
 
 /**

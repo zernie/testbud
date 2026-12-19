@@ -12,10 +12,12 @@ import { billedUsageOf } from "./parsed-model-run.js";
 import { reported } from "./reported.js";
 import {
   classifyRun,
+  lossScope,
   NO_HOOKS,
-  stopsItsWorld,
   type FinishedOut,
+  type LossCause,
   type LossReader,
+  type LossScope,
 } from "./run-loss.js";
 
 /** A parse whose run reported `hooks`, and nothing else. */
@@ -357,20 +359,206 @@ describe("classifyRun: what a decoded result carries on", () => {
   });
 });
 
-describe("stopsItsWorld", () => {
-  it("a hook loss stops its world's other trials; a loss of one run does not", () => {
-    // Guards: a hook fact repeats on every trial of the same world, so it stops them.
+describe("lossScope", () => {
+  it.each([
+    [{ kind: "hook-not-launched", hook: "h", event: "e", exit: 127 }, "case"],
+    [{ kind: "hook-launch-unknown" }, "case"],
+    [{ kind: "not-started" }, "eval"],
+    [{ kind: "setup-failed" }, "eval"],
+    [{ kind: "rate-limited" }, "eval"],
+    [{ kind: "timed-out" }, "run"],
+    [{ kind: "exited", code: 1 }, "run"],
+    [{ kind: "signal", signal: "SIGKILL" }, "run"],
+    [{ kind: "harness-error" }, "run"],
+    [{ kind: "parse-failed" }, "run"],
+  ] satisfies [LossCause, LossScope][])("%j reaches %s", (cause, scope) => {
+    // Guards (P0): only a fact every later run shares stops more than its run;
+    // a signal, a crash or one odd output never stops the eval.
+    expect(lossScope(cause)).toBe(scope);
+  });
+
+  it.each([
+    ["ENOENT", "eval"],
+    ["EACCES", "eval"],
+    ["E2BIG", "case"],
+    ["ENOBUFS", "run"],
+    ["EAGAIN", "run"],
+    ["EMFILE", "run"],
+  ] as const)("a spawn that failed with %s reaches %s", (code, scope) => {
+    // Guards (P0): a missing binary stops the eval, one case's oversized prompt
+    // stops its case, and a process that started (ENOBUFS) or a passing
+    // resource limit stops nothing else.
+    expect(lossScope({ kind: "not-started", code })).toBe(scope);
+  });
+});
+
+/** A driver whose verdict is `verdict`, reading no hooks. */
+const judging = (
+  verdict: NonNullable<LossReader["experimental_runLoss"]>,
+): LossReader => ({ parse: clean.parse, experimental_runLoss: verdict });
+
+const ENDS: readonly [string, RunOut][] = [
+  ["exit 0", done],
+  ["exit 1", { code: 1, stdout: "" }],
+  ["timeout", { code: 0, stdout: "", timedOut: true }],
+  ["signal", { code: -1, stdout: "", signal: "SIGKILL" }],
+  [
+    "not started",
+    { code: -1, stdout: "", experimental_notStarted: { why: "ENOENT" } },
+  ],
+];
+const VERDICTS: readonly [
+  string,
+  NonNullable<LossReader["experimental_runLoss"]>,
+][] = [
+  ["none", () => null],
+  ["rate-limited", () => ({ kind: "rate-limited", why: "429" })],
+  ["setup-failed", () => ({ kind: "setup-failed", why: "401" })],
+  ["harness-error", () => ({ kind: "harness-error", why: "x" })],
+];
+
+describe("classifyRun: every end against every verdict", () => {
+  it.each(
+    ENDS.flatMap(([end, out]) =>
+      VERDICTS.map(([verdict, judge]) => ({ end, verdict, out, judge })),
+    ),
+  )("an end of $end with a verdict of $verdict", (row) => {
+    const loss = lossOf(row.out, judging(row.judge));
+    // Guards (P0): a verdict never makes a lost run finished; only a clean
+    // exit with no verdict is evidence.
+    expect(loss === null).toBe(row.end === "exit 0" && row.verdict === "none");
+  });
+});
+
+describe("classifyRun: the driver's verdict", () => {
+  it("refines a non-zero exit into the cause the driver names", () => {
+    const loss = lossOf(
+      { code: 1, stdout: "" },
+      judging(() => ({ kind: "rate-limited", why: "429" })),
+    );
+    // Guards: a 429 and a crash both exit 1; the verdict tells them apart.
+    expect(loss).toEqual({ cause: { kind: "rate-limited" }, why: "429" });
+  });
+
+  it("adds a loss to an exit 0", () => {
     expect(
-      stopsItsWorld({
-        kind: "hook-not-launched",
-        hook: "h",
-        event: "e",
-        exit: 127,
-      }),
-    ).toBe(true);
-    expect(stopsItsWorld({ kind: "hook-launch-unknown" })).toBe(true);
-    // Guards: a timeout or a rate limit is this run's, never its world's.
-    expect(stopsItsWorld({ kind: "timed-out" })).toBe(false);
-    expect(stopsItsWorld({ kind: "harness-error" })).toBe(false);
+      lossOf(
+        done,
+        judging(() => ({ kind: "setup-failed", why: "not logged in" })),
+      )?.cause,
+    ).toEqual({ kind: "setup-failed" });
+  });
+
+  it("a run that never started is not-started whatever the verdict says", () => {
+    const out: RunOut = {
+      code: -1,
+      stdout: "",
+      experimental_notStarted: { why: "no binary", code: "ENOENT" },
+    };
+    // Guards: the verdict is asked only of a run that started.
+    expect(
+      lossOf(
+        out,
+        judging(() => ({ kind: "rate-limited", why: "x" })),
+      )?.cause,
+    ).toEqual({ kind: "not-started", code: "ENOENT" });
+  });
+
+  it.each<[string, () => unknown]>([
+    [
+      "throws",
+      (): never => {
+        throw new Error("boom");
+      },
+    ],
+    ["returns another kind", () => ({ kind: "finished", why: "" })],
+    ["returns a string", () => "lost"],
+  ])("a verdict that %s loses the run as harness-error", (_l, f) => {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the malformed verdict a JavaScript driver can return.
+    const loss = lossOf(done, judging(f as never));
+    // Guards: a broken driver loses its run; it never crashes the seam or
+    // passes a run off as evidence.
+    expect(loss?.cause).toEqual({ kind: "harness-error" });
+    expect(loss?.why).toMatch(/could not say whether the run was lost/);
+  });
+});
+
+describe("classifyRun: a driver with only runError", () => {
+  it("is asked about an exit 0 alone, as before the verdict existed", () => {
+    let asked = 0;
+    const legacy: LossReader = {
+      parse: clean.parse,
+      runError: () => {
+        asked += 1;
+        return "turn failed";
+      },
+    };
+    // Guards: backwards compatibility: a non-zero exit stays `exited`.
+    expect(lossOf({ code: 2, stdout: "" }, legacy)?.cause).toEqual({
+      kind: "exited",
+      code: 2,
+    });
+    expect(asked).toBe(0);
+    expect(lossOf(done, legacy)).toEqual({
+      cause: { kind: "harness-error" },
+      why: "turn failed",
+    });
+  });
+
+  it("is still asked about an exit 0 the verdict had no opinion on", () => {
+    const overridden: LossReader = {
+      parse: clean.parse,
+      experimental_runLoss: () => null,
+      runError: () => "my own reason",
+    };
+    // Guards (back-compat): a driver spread from a built-in one, with only
+    // `runError` overridden, still has its reason read.
+    expect(lossOf(done, overridden)).toEqual({
+      cause: { kind: "harness-error" },
+      why: "my own reason",
+    });
+    // Guards: a verdict that names a cause is kept over `runError`'s.
+    expect(
+      lossOf(done, {
+        ...overridden,
+        experimental_runLoss: () => ({ kind: "rate-limited", why: "429" }),
+      })?.cause,
+    ).toEqual({ kind: "rate-limited" });
+  });
+
+  it("a runError that throws loses the run as harness-error", () => {
+    const loss = lossOf(done, {
+      parse: clean.parse,
+      runError: () => {
+        throw new Error("bad");
+      },
+    });
+    expect(loss?.cause).toEqual({ kind: "harness-error" });
+  });
+});
+
+describe("classifyRun: what a runner written in JavaScript hands back", () => {
+  it("a run marked not started beats its exit 0", () => {
+    const loss = lossOf(
+      { code: 0, stdout: "", experimental_notStarted: { why: "no binary" } },
+      clean,
+    );
+    // Guards: a runner's "never started" is read first, whatever code it set.
+    expect(loss?.cause).toEqual({ kind: "not-started" });
+    expect(loss?.why).toContain("no binary");
+  });
+
+  it("a malformed not-started still reads as not started", () => {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the shape a JavaScript runner can hand back.
+    const out = { code: 0, stdout: "", experimental_notStarted: 1 } as never;
+    expect(lossOf(out, clean)?.cause).toEqual({ kind: "not-started" });
+  });
+
+  it.each([null, -1, "1"])("a code of %j reads as a signal", (code) => {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the shape a JavaScript runner can hand back.
+    const out = { code, stdout: "" } as never;
+    // Guards (P0): a killed process never reads as an exit; a signal stops
+    // nothing beyond its own run.
+    expect(lossOf(out, clean)?.cause.kind).toBe("signal");
   });
 });

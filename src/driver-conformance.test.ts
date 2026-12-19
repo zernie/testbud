@@ -167,6 +167,36 @@ const plantedShape = (base: TestableAdapter): void => {
   });
 };
 
+const plantedVerdict = (base: TestableAdapter): void => {
+  it("a verdict that loses a clean silent run is a finding, never a crash", async () => {
+    const live = await base.liveDriver();
+    const adapter: TestableAdapter = {
+      ...base,
+      liveDriver: () =>
+        Promise.resolve({
+          ...live,
+          evalDriver: {
+            ...live.evalDriver,
+            experimental_runLoss: () => ({
+              kind: "rate-limited",
+              why: "planted",
+            }),
+          },
+        }),
+    };
+    const r = await runDriverConformance(adapter);
+    // Guards (P0): a verdict that stops every eval on a clean run is caught
+    // by the kit, as a finding that names the cause.
+    assert.equal(r.ok, false);
+    assert.ok(r.failures.some((f) => f.includes("rate-limited")));
+  });
+};
+
+sharedSuite(
+  "driver conformance: a verdict that loses a clean run is a finding",
+  plantedVerdict,
+);
+
 sharedSuite(
   "driver conformance: a result outside the parser port is a finding",
   plantedShape,

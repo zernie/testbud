@@ -6,7 +6,7 @@ import { Section } from "@/components/Section";
 
 const DOCS = "https://github.com/zernie/testbud/blob/main/docs";
 
-// The same rule written two ways (docs/verifying-instruction-files.md): a
+// The same rule written two ways (docs/lint.md): a
 // comment in CLAUDE.md, checked by `lint`, or a typed spec (`testbud/spec`),
 // checked when `compile` writes CLAUDE.md. Markdown is the first tab.
 const MARK = `<!-- testbud:enforce eslint/no-console "Route output through logger.ts" -->`;
@@ -175,9 +175,7 @@ export function Lint() {
             typed spec.
           </p>
           <RuleTabs />
-          <DocLink href={`${DOCS}/verifying-instruction-files.md`}>
-            How rule checks work →
-          </DocLink>
+          <DocLink href={`${DOCS}/lint.md`}>How rule checks work →</DocLink>
         </div>
         <div className="min-w-0">
           <h3 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">

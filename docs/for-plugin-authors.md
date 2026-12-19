@@ -4,7 +4,7 @@
 
 > The [README](../README.md) has the pitch — this is the full guide for **plugin and marketplace authors**: how to ship a plugin that's structurally sound and whose skills actually fire for the people who install it.
 
-If you run agents on your own repo, start with the [linting guide](verifying-instruction-files.md) instead — this page is the plugin-author journey, end to end. Every step here is deterministic and **needs no API key**, except the one model-gated check (step 3), which runs on your own subscription.
+If you run agents on your own repo, start with the [linting guide](lint.md) instead — this page is the plugin-author journey, end to end. Every step here is deterministic and **needs no API key**, except the one model-gated check (step 3), which runs on your own subscription.
 
 ## Contents
 
@@ -50,7 +50,7 @@ Each finding is a concrete, located defect — not a style nit. Add `--json` for
 
 The output is your to-do list. Resolve the broken hook paths, give every skill a description, correct the tool-contract typos, declare your MCP servers, and differentiate any colliding skill descriptions. Re-run `audit` until it's clean — this is the free, fast loop you run before every release.
 
-If your plugin ships an instruction file (`CLAUDE.md` / `AGENTS.md`), also run [`testbud lint`](verifying-instruction-files.md) on it. That verifies every path, script, and linter rule it names is real and enabled.
+If your plugin ships an instruction file (`CLAUDE.md` / `AGENTS.md`), also run [`testbud lint`](lint.md) on it. That verifies every path, script, and linter rule it names is real and enabled.
 
 ## 3. Make your skills actually fire
 
@@ -163,7 +163,7 @@ One detail worth knowing: the standard's `mcp.json` is read **only when your roo
 
 ## See also
 
-- [Verifying instruction files](verifying-instruction-files.md) — lint a `CLAUDE.md` / `AGENTS.md`.
+- [Linting your instruction files](lint.md) — lint a `CLAUDE.md` / `AGENTS.md`.
 - [Harness testing](harness-testing.md) · [Evals](evals.md) — the test and eval tiers in depth.
 - [Compiled hooks](compiled-hooks.md) — safety hooks that can't fail open.
 - [CLI reference](cli.md) · [Skills](skills.md) · [Harnesses](harnesses.md) (Claude Code + Codex).

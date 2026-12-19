@@ -26,7 +26,7 @@ testbud:
   autocomplete and red-squiggle-on-typo in VS Code / JetBrains / neovim —
   no TypeScript.
 
-  See docs/verifying-instruction-files.md for the full level ladder.
+  See docs/spec-format.md (the parked frontmatter guide at its end) for the full level ladder.
 -->
 
 # Acme Service

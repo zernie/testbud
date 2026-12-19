@@ -235,7 +235,7 @@ testbud:
 ---
 ```
 
-When no linter rules are discoverable, the `rule` field falls back to a freeform string so the schema never false-flags a valid reference. CI freshness check: `npx testbud generate schema --check`. See [markdown mode](verifying-instruction-files.md#markdown-mode-the-zero-setup-floor).
+When no linter rules are discoverable, the `rule` field falls back to a freeform string so the schema never false-flags a valid reference. CI freshness check: `npx testbud generate schema --check`. See [frontmatter mode (parked)](spec-format.md#frontmatter-mode-parked).
 
 ## Catalog-Only Mode
 

@@ -466,4 +466,4 @@ The harness-**testing** API (`runHook` / `runHarnessTest` from `testbud`, `defin
 
 **How do I remove testbud?** Delete the skill links, the hook rows from your settings file, and `testbud` from `devDependencies`. `eject` is not involved: it hands one compiled file back to you, and the install is not a property of one file.
 
-See also: [Evals](evals.md) (A/B a skill on your subscription) and [Verifying instruction files](verifying-instruction-files.md) (the lint rules). All flags: [CLI reference](cli.md). The no-spec on-ramp: [markdown mode](verifying-instruction-files.md#markdown-mode-the-zero-setup-floor).
+See also: [Evals](evals.md) (A/B a skill on your subscription) and [Linting your instruction files](lint.md) (the lint rules). All flags: [CLI reference](cli.md). The no-spec on-ramp: [markdown mode](lint.md#lint-a-plain-claudemd).

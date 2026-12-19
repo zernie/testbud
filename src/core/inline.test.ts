@@ -102,7 +102,7 @@ text
   });
 
   it("ignores testbud:enforce markers inside fenced code blocks", () => {
-    // Illustrative example in docs/verifying-instruction-files.md would otherwise get
+    // Illustrative example in docs/lint.md would otherwise get
     // picked up as a live rule.
     const { rules, errors } = parseInlineRules(
       `# Docs
@@ -309,7 +309,7 @@ describe("parseInlineRules: marks read elsewhere", () => {
 // --- #641: every mark a person writes is documented, and its example parses --
 
 const REPO = join(import.meta.dirname, "..", "..");
-const MARKS_DOC = join(REPO, "docs", "verifying-instruction-files.md");
+const MARKS_DOC = join(REPO, "docs", "lint.md");
 
 type ReferenceKind = {
   [K in MarkKind]: (typeof TESTBUD_MARKS)[K] extends { role: "reference" }
@@ -414,10 +414,7 @@ describe("every mark a person writes is documented (#641)", () => {
     it(`testbud:${kind} has a section that prints its syntax`, () => {
       const section = sections.get(`testbud:${kind}`);
       // Guards: a mark with no section of its own is one a user cannot find (#639).
-      assert.ok(
-        section,
-        `docs/verifying-instruction-files.md has no \`testbud:${kind}\` heading`,
-      );
+      assert.ok(section, `docs/lint.md has no \`testbud:${kind}\` heading`);
       assert.ok(
         section.source.includes(spec.syntax),
         `the testbud:${kind} section does not print ${spec.syntax}`,

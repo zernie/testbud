@@ -127,4 +127,4 @@ size the repository accepted.
 - [`context-creep`](context-creep.md) — the harness's limits on everything
   it loads unasked, with a recorded baseline above them.
 - The validation-rule matrix in
-  [verifying instruction files](../verifying-instruction-files.md).
+  [linting your instruction files](../lint.md).

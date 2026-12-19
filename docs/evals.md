@@ -661,4 +661,4 @@ To A/B a skill against no-skill, spread `abTest` with `arms: { baseline: {}, ski
 
 - [Coming from promptfoo](#coming-from-promptfoo): move your existing skill evals onto the subscription, check by check.
 - [Testing your harness](harness-testing.md): the deterministic tiers (no model) under this one.
-- [Verifying instruction files](verifying-instruction-files.md): the lint layer, the free pre-filter to measurement.
+- [Linting your instruction files](lint.md): the lint layer, the free pre-filter to measurement.

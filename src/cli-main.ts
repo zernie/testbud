@@ -2928,7 +2928,7 @@ interface MarkdownModeTotals {
  * gating it off makes lint coherent (verify compiled output + inline marks +
  * specs, nothing else) while preserving the code so the decision is reversible:
  * flip this to `true` to re-enable. See `research/pre-release-focus.md` and the
- * parked comment at the end of `docs/verifying-instruction-files.md`.
+ * parked comment at the end of `docs/spec-format.md`.
  */
 const FRONTMATTER_MODE_ENABLED: boolean = false;
 
@@ -2943,7 +2943,7 @@ const FRONTMATTER_MODE_ENABLED: boolean = false;
  * the skip then hid it. A mark inside code (fence, indented block, code span)
  * is an example and `parseInlineRules` does not read it (#1055). A rule
  * declared both inline and in frontmatter is verified once (inline wins as
- * the first source). See docs/verifying-instruction-files.md.
+ * the first source). See docs/lint.md.
  */
 function verifyMarkdownModeRules(
   frame: Frame,
@@ -3778,7 +3778,7 @@ async function lintChecks(
       : { valid: true, missingFiles: 0, validationErrors: 0 };
 
   // 1b. Verify inline + frontmatter rules in every instruction file (#974).
-  // See verifyMarkdownModeRules / docs/verifying-instruction-files.md.
+  // See verifyMarkdownModeRules / docs/lint.md.
   const md = verifyMarkdownModeRules(frame, files, { silent, config, rules });
   const { inlineErrors, inlineRules, frontmatterErrors, frontmatterRules } = md;
 

@@ -37,7 +37,7 @@ Fix failures until the suite is green.
 <!-- testbud:result "npm test" -->
 ```
 
-`testbud lint` verifies each marker's reference against the project, exactly as in inline/frontmatter mode for `CLAUDE.md`. See `docs/verifying-instruction-files.md`.
+`testbud lint` verifies each marker's reference against the project, exactly as in inline/frontmatter mode for `CLAUDE.md`. See `docs/lint.md`.
 
 ### 2. Declarative typed spec — `skill({ … })` — experimental
 

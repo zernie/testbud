@@ -35,7 +35,7 @@ and counts as "not checked": no evidence is neither a pass nor a failure.
 
 It is the markdown twin of [`spec-refs`](spec-refs.md): the same references,
 declared by a mark in the markdown instead of a builder in a spec. See
-[markdown mode](../verifying-instruction-files.md#markdown-mode-the-zero-setup-floor).
+[markdown mode](../lint.md#lint-a-plain-claudemd).
 
 ## Severity
 
@@ -47,4 +47,4 @@ declared by a mark in the markdown instead of a builder in a spec. See
 ## See also
 
 - The validation-rule matrix in
-  [verifying instruction files](../verifying-instruction-files.md).
+  [linting your instruction files](../lint.md).

@@ -182,7 +182,7 @@ Specs compile to `CLAUDE.md` by default. Set `target: "AGENTS.md"` or
 
 ## See also
 
-- [Verifying instruction files](verifying-instruction-files.md), the linting guide + the full per-rule matrix.
+- [Linting your instruction files](lint.md), the linting guide + the full per-rule matrix.
 - [Harness testing](harness-testing.md), the `test`/`eval` tiers (the ◷ rows).
 - [Compiled hooks](compiled-hooks.md), authoring a hook so the ✦ "prevented" rows hold.
 - [For plugin authors](for-plugin-authors.md), running `audit` on your own plugin or a whole marketplace.

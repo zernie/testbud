@@ -68,12 +68,12 @@ Only want the CI check? `npx testbud init --ci-only`. Runs on macOS and Linux, N
 
 ## Four commands
 
-| Command | What it answers                                           | AI?                    | More                                        |
-| ------- | --------------------------------------------------------- | ---------------------- | ------------------------------------------- |
-| `audit` | How healthy is my setup? A to F                           | No                     | [audit](docs/audit.md)                      |
-| `lint`  | Is everything my files name real?                         | No                     | [lint](docs/verifying-instruction-files.md) |
-| `test`  | Does my CLAUDE.md, skill, subagent or hook work as built? | No                     | [test](docs/harness-testing.md)             |
-| `eval`  | Is it actually followed, and does it help?                | Yes, your subscription | [eval](docs/evals.md)                       |
+| Command | What it answers                                           | AI?                    | More                            |
+| ------- | --------------------------------------------------------- | ---------------------- | ------------------------------- |
+| `audit` | How healthy is my setup? A to F                           | No                     | [audit](docs/audit.md)          |
+| `lint`  | Is everything my files name real?                         | No                     | [lint](docs/lint.md)            |
+| `test`  | Does my CLAUDE.md, skill, subagent or hook work as built? | No                     | [test](docs/harness-testing.md) |
+| `eval`  | Is it actually followed, and does it help?                | Yes, your subscription | [eval](docs/evals.md)           |
 
 CI runs `lint` and `test`. `audit` is your local report, and evals run on your machine: CI only checks their saved results. [How they fit together →](docs/cli.md#how-the-commands-relate) · [What tests and evals cover today →](docs/harness-testing.md#whats-covered-today)
 

@@ -687,41 +687,6 @@ Integrity catches hand-edits, not staleness. For "did the spec change but compil
 - **Use CI**: run `testbud compile` then `git diff --exit-code`. If the diff isn't empty, someone forgot to recompile.
 - **Use `enforce()` / `file()` / `cmd()`**: these already catch disabled rules, missing files, and removed scripts at compile time.
 
-## From prose to enforced: the rule map (experimental)
-
-> **Off by default.** The rule map is one of the experimental sections, which don't change your grade (see [Experimental rules](configuration.md#experimental-rules)), so a plain `audit` does not print it and `audit --json` has no `ruleRouting` field. Turn it on the same way as the other experimental rules: `--preset=experimental` for one run, `"extends": "testbud:experimental"` for the repository, or one experimental rule in `rules`. It never counts toward the score. Its "⚙ custom" lane means "no off-the-shelf lint rule matched", **not** "this rule is unenforced", a hand-written hook can enforce it.
->
-> **Experimental / preview.** The rule map is a **heuristic, precision-first** read, genuinely useful, but it **won't catch every rule**, so treat it as a preview, not a settled report. That's why it sits low in the terminal + HTML report and is badged _experimental_. The reference checks (files / scripts / symbols) and the [validation rules](rules/README.md) are the settled, deterministic gates.
-
-`testbud audit` reads the prose rules in your instruction file and **maps** each one to how it could be enforced. This is a **read-only, deterministic** step, no model runs, nothing executes, and it's identical on every machine. It sorts your rules into these lanes (a fifth, ☰ **agent-note**, marks an agent instruction like "read X first" that isn't a code rule at all):
-
-| Lane                  | Meaning                                                                                                                                             | The honest next step (opt-in)                                                                                                                                                                                           |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ✓ **Enforceable now** | matches an off-the-shelf linter rule (ESLint or Pylint), and the map shows whether it's already on, one line away, or **documented but turned off** | enable it in your lint config (one line), or ask your agent to run the **`strengthen`** skill                                                                                                                           |
-| ⛓ **Hook**            | an action a linter can't see (`git push`, "run tests before commit")                                                                                | author a [compiled hook](compiled-hooks.md), then `testbud compile` wires it into your settings                                                                                                                         |
-| ⚙ **Custom rule**     | no off-the-shelf rule fits, but a **custom one CAN** enforce it ("wrap API calls in a retry", "validate the input schema"), doable, not a dead end  | an **experimental** rule-**synthesis** step (not yet generally available) writes + gates a custom rule from codebase context, abstaining rather than shipping a checker it can't prove sound. Opt-in and never auto-run |
-| ✎ **Judgment call**   | genuinely undecidable, no checker can decide it ("keep it readable", "write idiomatic code")                                                        | stays prose                                                                                                                                                                                                             |
-
-**How sure is it? Three tiers, shown separately, nothing is silently dropped.** Because detection is precision-first, `audit` doesn't force every bullet into a lane. It reports three sets:
-
-- **Confident**: cleared the precision bar. These get a lane in the table above.
-- **Possible (review)**: rule-ish, but below the bar. A review list, so a declarative rule the confident tier misses (e.g. "Every function must have a docstring") is still surfaced for you to promote or ignore, not lost.
-- **Skipped**: decided _not_ a rule, each with a one-word reason (setup step / description / index entry / no norm signal), so a wrong drop is eyeball-able.
-
-The terminal shows the counts + a precision-first caveat. `audit --json` carries all three sets in full for a machine reader.
-
-**Which linters, and what about a project with several?** The Enforceable-now lane matches against **two linters today: ESLint (JS/TS) and Pylint (Python)**. For both it reads your **live** rule set, installed **plugins** included, and tells a rule that's on from one you documented but left **off**.
-
-A project can use **several linters at once** (a monorepo with JS _and_ Python). testbud enumerates each linter it finds and **merges them into one map**, tagging every matched rule with its linter, so you see `eslint:no-floating-promises` ✓ on right next to `pylint:invalid-name` ⛔ off, never an ambiguous match, and nothing is dropped for being "the other language".
-
-If no off-the-shelf rule fits, the **custom-rule** lane can synthesize a checker for **both** JS/TS (an ESLint rule) and Python (an ast-grep rule), gated so it abstains rather than ship a checker it can't prove sound. Ruff and more linters are on the roadmap. Everything the map still can't match gets a lane, hook or judgment call, so nothing is silently dropped.
-
-> **Two different "which linters?" answers, don't conflate them.** The **rule map** (this feature) _suggests_ how prose could be enforced, and routes to **2** linters (ESLint, Pylint). Separately, [`enforce("eslint/no-console")`](#enforceref-why-options), the reference-verification engine, _verifies_ a rule **you already named** exists and is enabled, across **11** linters (ESLint, Stylelint, Ruff, Clippy, Pylint, RuboCop, Cedar, detekt, ktlint, Checkstyle, golangci-lint). The map is discovery. `enforce()` is verification.
-
-**What runs a model is always a skill _you_ invoke**, on your own subscription, behind consent. `audit` maps and reports. It never rewrites your config, compiles a rule, or calls a model on its own. Installing testbud does **not** start compiling anything.
-
-> **"Compile" means one thing here.** `testbud compile` builds your `CLAUDE.md` and hooks from typed sources, it is unrelated to the rule map above. The map's **custom-rule** lane hands off to a _synthesis_ skill, never to `testbud compile`.
-
 ## Frontmatter mode (parked)
 
 `testbud:` YAML frontmatter mode is disabled in `lint` (`FRONTMATTER_MODE_ENABLED = false` in `src/cli-main.ts`): a `testbud:` block is inert, never read, never verified, never a failure. The parser and `testbud generate schema` are kept. The original frontmatter guide, with its schema and YAML language-server setup, is preserved in the comment at the end of this file.

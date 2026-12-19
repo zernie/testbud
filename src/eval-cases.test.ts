@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { withTestbudRunner } from "./core/eval-load-phase.js";
 import type { EvalHost } from "./core/eval-host.js";
+import type { RunOut } from "./core/eval-driver.js";
 import { unscoredInReport } from "./core/eval-report-failures.js";
 import type { RegressionCaseEntry } from "./core/regression-case-entries.js";
 import { RegressionCaseRefusalError } from "./core/regression-case-refusal.js";
@@ -209,6 +210,31 @@ describe("runEvalWith on regression cases: per-case results", () => {
     expect(formatEvalReport(report)).toContain(
       "default 0/0 solved, 1 unscored",
     );
+  });
+});
+
+describe("runEvalWith on regression cases: a budget stop", () => {
+  it("each case counts the trials the stop left unrun", async () => {
+    const paid = JSON.stringify({
+      type: "result",
+      num_turns: 1,
+      result: "ok",
+      total_cost_usd: 0.1,
+    });
+    const runner = (): Promise<RunOut> =>
+      Promise.resolve({ code: 0, stdout: paid });
+    const report = await withTestbudRunner("eval-cli", () =>
+      runEvalWith(
+        { ...spec([caseEntry("one"), caseEntry("two")]), maxCostUsd: 0.05 },
+        runner,
+        evalHost,
+      ),
+    );
+    const arms = (report.experimental_regressionCases ?? []).map(
+      (c) => c.arms.default?.notRun,
+    );
+    // Guards (P1): the stratum the stop cut short says so; the one that ran does not.
+    expect(arms).toEqual([undefined, 1]);
   });
 });
 

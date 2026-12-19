@@ -3267,6 +3267,8 @@ test("runEvalWith aborts when maxCostUsd is exceeded", async () => {
   assert.equal(report.aborted, true);
   assert.equal(calls, 2); // stopped early
   assert.equal(report.arms.only?.runs, 2); // only completed trials counted
+  // Guards (P0): the trials the cap left unrun are counted, not silently dropped.
+  assert.equal(report.arms.only?.notRun, 3);
   assert.ok(Math.abs(report.totalCostUsd - 0.2) < 1e-9);
 });
 

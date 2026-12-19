@@ -130,6 +130,14 @@ export interface ArmReport {
    */
   readonly lost?: readonly { readonly trial: number; readonly why: string }[];
   /**
+   * Trials of this arm that never started, because a stop (the `maxCostUsd`
+   * cap, a loss every trial shares, a stub call nobody scripted) came first.
+   * The arm is short of the trials it was asked for, so a report that has one
+   * is not a measurement: no lock is written and the eval is incomplete.
+   * Absent when every trial started.
+   */
+  readonly notRun?: number;
+  /**
    * The plugin namespace this arm's skills installed under — the `<plugin>`
    * half of the `<plugin>:<skill>` id a `skill()` check matches. Absent when
    * the arm installed nothing (no plugin extension). Reported because the
@@ -259,6 +267,12 @@ export interface CaseArmResult {
   readonly scored: number;
   /** Trials whose tree could not be scored as the agent left it; any one fails the run. */
   readonly unscored: number;
+  /**
+   * Trials of this case and arm that never started, because a stop (the
+   * `maxCostUsd` cap, or a loss every trial shares) came first. Any one makes
+   * the report incomplete. Absent when every trial started.
+   */
+  readonly notRun?: number;
 }
 
 /**

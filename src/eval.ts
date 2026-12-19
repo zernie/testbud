@@ -350,6 +350,8 @@ import { assertPromptDiversity } from "./core/prompt-diversity.js";
 import {
   contextInReport,
   lostInReport,
+  mixedServedIn,
+  notRunInReport,
   erroredInReport,
   unansweredInReport,
   unscoredInReport,
@@ -625,8 +627,10 @@ export type EvalSpec<M extends Metrics = Metrics> = {
   readonly concurrency?: number;
   /**
    * Abort the run once measured cost reaches this many USD. In-flight trials
-   * finish; remaining ones are skipped and `report.aborted` is set. Needs the
-   * model to report `total_cost_usd` (the eval tier does).
+   * finish; remaining ones are skipped, counted in each arm's `notRun`, and
+   * `report.aborted` is set. A short arm is not a measurement: the eval is
+   * incomplete and writes no lock. Needs the model to report
+   * `total_cost_usd` (the eval tier does).
    */
   readonly maxCostUsd?: number;
   /** Retries on a detected rate-limit/overload before giving up. Default 3. */
@@ -2944,9 +2948,13 @@ type DoneResult = {
   /** The model the trial asked for and the model that served it; absent when lost. */
   readonly served?: ServedRun;
 };
-type UnitResult =
-  | DoneResult
-  | { readonly armName: string; readonly skipped: true };
+/** A trial a stop left unrun: its arm, and its case when it has one. */
+type SkippedResult = {
+  readonly armName: string;
+  readonly skipped: true;
+  readonly caseId?: string;
+};
+type UnitResult = DoneResult | SkippedResult;
 
 /** Group completed (non-skipped) unit results by arm and aggregate each. */
 function aggregateArms(
@@ -2978,9 +2986,23 @@ function aggregateArms(
       unansweredStubCalls: done.flatMap((d) => d.unanswered),
       ...(context.length === 0 ? {} : { context }),
       ...lostField(scoredOf(done)),
+      ...notRunField(results, armName),
     };
   }
   return { arms, totalCostUsd };
+}
+
+/** The trials a stop left unrun. */
+const skippedOf = (results: readonly UnitResult[]): readonly SkippedResult[] =>
+  results.filter((r): r is SkippedResult => r.skipped);
+
+/** An arm's `notRun` field: its trials a stop left unrun, absent when none. */
+function notRunField(
+  results: readonly UnitResult[],
+  armName: string,
+): Pick<ArmReport, "notRun"> {
+  const notRun = skippedOf(results).filter((r) => r.armName === armName).length;
+  return notRun === 0 ? {} : { notRun };
 }
 
 /** An arm's `lost` field: every trial whose scoring could not tell, absent when none. */
@@ -3566,7 +3588,12 @@ export async function runEvalReporting<M extends Metrics>(
     parseToolStubs(spec.stubs, "runEval"),
   );
   if (unanswered !== undefined) console.error(`⚠ runEval: ${unanswered}`);
-  [contextInReport(report), lostInReport(report)].forEach((failure) => {
+  [
+    contextInReport(report),
+    lostInReport(report),
+    notRunInReport(report),
+    mixedServedIn(report),
+  ].forEach((failure) => {
     if (failure !== undefined) console.error(`⚠ runEval: ${failure}`);
   });
   placementLines(report).forEach((line) => {
@@ -4214,7 +4241,11 @@ async function runResolvedEval(
     ex: TrialExecution,
   ): Promise<UnitResult> => {
     if (stopped.pool !== undefined || stopped.arms.has(unit.armName))
-      return { armName: unit.armName, skipped: true };
+      return {
+        armName: unit.armName,
+        skipped: true,
+        ...(unit.plan.caseId === undefined ? {} : { caseId: unit.plan.caseId }),
+      };
     // The run's own cap: the budget not yet charged. Past it the CLI ends the
     // turn and reports its cost; a run killed first is charged the cap.
     const cap =
@@ -4292,6 +4323,7 @@ async function runResolvedEval(
         contextInReport(report) ??
         unscoredInReport(report) ??
         lostInReport(report) ??
+        notRunInReport(report) ??
         scoring.why,
       served: servedIn,
     },
@@ -4402,7 +4434,10 @@ function evalReport(spec: ParsedEvalSpec, run: FinishedRun): EvalReport {
     containment: containmentOf(run.execution),
     ...sandboxField(run.execution),
     ...(spec.checks === undefined ? {} : { checks: spec.checks }),
-    ...casesReport(run.cases, armNames, scoredOf(done)),
+    ...casesReport(run.cases, armNames, {
+      scored: scoredOf(done),
+      notRun: skippedOf(run.results),
+    }),
     experimental_served: tallyServed(servedRuns(scoredOf(done))),
   };
 }

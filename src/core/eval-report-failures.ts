@@ -85,6 +85,25 @@ export function lostInReport(
 }
 
 /**
+ * The author-facing failure for an A/B report an arm of which is short:
+ * trials a stop (the budget cap, a loss every trial shares) left unrun, or
+ * undefined. A short arm is not the sample it was asked for, so the report is
+ * not a measurement: the lock's refusal and `testbud eval` read this.
+ */
+export function notRunInReport(
+  report: Pick<EvalReport, "arms">,
+): string | undefined {
+  const lines = Object.entries(report.arms).flatMap(([arm, a]) =>
+    a.notRun === undefined
+      ? []
+      : [`  ${arm}: ${String(a.notRun)} trial(s) never started`],
+  );
+  return lines.length === 0
+    ? undefined
+    : `a stop (the maxCostUsd cap, or a loss every trial shares) left trials unrun, so an arm is short:\n${lines.join("\n")}\n  Those trials measured nothing: no lock is written, and the eval is incomplete.`;
+}
+
+/**
  * The author-facing failure for a trigger-rate or selection report whose
  * runs were lost (`errored`), or undefined. The older measurements declare no
  * `missing` share, so one lost run is beyond it: the rate is over the runs
@@ -118,8 +137,9 @@ export function mixedServedIn(report: {
 /**
  * Why a report's evidence is missing, so no claim over it may be judged, or
  * undefined: runs two models served under one request, an A/B report's
- * instruction file that missed the request, its unscored case trials or its
- * lost trials, or a trigger-rate or selection report's lost runs. THE one
+ * instruction file that missed the request, its unscored case trials, its
+ * lost trials or its trials a stop left unrun, or a trigger-rate or
+ * selection report's lost runs. THE one
  * reading of lost evidence: `testbud eval`'s `runFailure` and `assertRates`
  * both ask it, so a report cannot be incomplete to one and passing to the
  * other.
@@ -135,6 +155,8 @@ export function lostEvidenceIn(
   if (!("arms" in report)) return erroredInReport(report);
   const context = contextInReport(report);
   return context === undefined
-    ? (unscoredInReport(report) ?? lostInReport(report))
+    ? (unscoredInReport(report) ??
+        lostInReport(report) ??
+        notRunInReport(report))
     : `an instruction file missed the model's request — those trials are not scored.\n${context}`;
 }

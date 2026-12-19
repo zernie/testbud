@@ -42,6 +42,7 @@ export interface ArmReport {
     }[];
     readonly metrics: Record<string, number>;
     readonly namespace?: string;
+    readonly notRun?: number;
     // (undocumented)
     readonly runs: number;
     readonly stats: Record<string, MetricStat>;
@@ -101,6 +102,7 @@ export class CannotTellError extends Error {
 
 // @public @deprecated
 export interface CaseArmResult {
+    readonly notRun?: number;
     readonly scored: number;
     readonly solved: number;
     readonly unscored: number;
@@ -1555,7 +1557,7 @@ export interface WritesOptions {
 //
 // src/core/harness-test-spec.ts:158:3 - (ae-forgotten-export) The symbol "ExtensionsField" needs to be exported by the entry point index.d.ts
 // src/core/harness-test-spec.ts:160:3 - (ae-forgotten-export) The symbol "ScriptedTurn" needs to be exported by the entry point index.d.ts
-// src/eval.ts:464:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
+// src/eval.ts:466:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:105:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:114:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
 

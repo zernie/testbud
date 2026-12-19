@@ -62,7 +62,7 @@ type Way = "md" | "spec";
 
 const WAYS: ReadonlyArray<{ way: Way; label: string }> = [
   { way: "md", label: "CLAUDE.md" },
-  { way: "spec", label: "CLAUDE.md.spec.ts" },
+  { way: "spec", label: "Typed spec (optional)" },
 ];
 
 function Output({ text }: { text: string }) {
@@ -79,7 +79,7 @@ function Output({ text }: { text: string }) {
 
 function MarkPanel() {
   return (
-    <Term title="CLAUDE.md" copyText={MARK} className="h-full">
+    <Term title="CLAUDE.md" copyText={MARK}>
       <pre className="whitespace-pre-wrap break-words text-[12px]">{MARK}</pre>
       <pre className="mt-5">
         <span className="t-mut">$</span> npx testbud lint
@@ -91,7 +91,7 @@ function MarkPanel() {
 
 function SpecPanel() {
   return (
-    <Term title="CLAUDE.md.spec.ts" copyText={SPEC} className="h-full">
+    <Term title="CLAUDE.md.spec.ts" copyText={SPEC}>
       <CodeBlock
         code={SPEC}
         language="typescript"
@@ -105,9 +105,8 @@ function SpecPanel() {
   );
 }
 
-/** The same rule as a markdown comment or a typed spec. Both panels sit in
- * one grid cell, so the box keeps the taller panel's height and the page does
- * not jump when the tab changes. */
+/** The same rule as a markdown comment or a typed spec. Only the open tab's
+ * panel renders, so each panel is as tall as its own content. */
 function RuleTabs() {
   const [way, setWay] = useState<Way>("md");
   return (
@@ -135,25 +134,16 @@ function RuleTabs() {
           </button>
         ))}
       </div>
-      <div className="grid">
-        <div
-          role="tabpanel"
-          className={cn(
-            "col-start-1 row-start-1 min-w-0",
-            way !== "md" && "invisible",
-          )}
-        >
-          <MarkPanel />
-        </div>
-        <div
-          role="tabpanel"
-          className={cn(
-            "col-start-1 row-start-1 min-w-0",
-            way !== "spec" && "invisible",
-          )}
-        >
-          <SpecPanel />
-        </div>
+      <div role="tabpanel" className="min-w-0">
+        {way === "md" ? <MarkPanel /> : <SpecPanel />}
+      </div>
+      <div className="flex flex-wrap gap-x-6">
+        {way === "spec" ? (
+          <DocLink href={`${DOCS}/spec-format.md`}>Spec format →</DocLink>
+        ) : (
+          <DocLink href={`${DOCS}/lint.md`}>How rule checks work →</DocLink>
+        )}
+        <DocLink href={`${DOCS}/rules/README.md`}>All checks →</DocLink>
       </div>
     </div>
   );
@@ -175,7 +165,6 @@ export function Lint() {
             typed spec.
           </p>
           <RuleTabs />
-          <DocLink href={`${DOCS}/lint.md`}>How rule checks work →</DocLink>
         </div>
         <div className="min-w-0">
           <h3 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">

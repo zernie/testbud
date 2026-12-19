@@ -64,8 +64,8 @@ async function mockRepo(
 
 async function gradeRepo(page: Page): Promise<void> {
   await page.goto("/");
+  await page.getByRole("button", { name: /grade your own/i }).click();
   const input = page.getByLabel(/GitHub repo to grade/i);
-  await input.click();
   await input.fill("acme/widgets");
   await input.press("Enter");
 }
@@ -171,10 +171,23 @@ test("the page makes no GitHub request until the visitor types a repo", async ({
     .getByRole("button", { name: /grade [A-F]/ })
     .nth(1)
     .click();
-  // Focus the input without typing: still nothing to look up.
-  await page.getByLabel(/GitHub repo to grade/i).click();
+  // Open and focus the input without typing: still nothing to look up.
+  await page.getByRole("button", { name: /grade your own/i }).click();
+  await expect(page.getByLabel(/GitHub repo to grade/i)).toBeFocused();
   await page.waitForTimeout(500);
-  // Guards: star counts or a search reaching GitHub before the visitor types,
-  // now that the input shows from the start.
+  // Guards: star counts or a search reaching GitHub before the visitor types.
   expect(github).toEqual([]);
+});
+
+test("a shared ?repo= link opens the input and grades the repo", async ({
+  page,
+}) => {
+  await mockRepo(page, sampleFiles);
+  await page.goto("/?repo=acme/widgets#try");
+  // Guards: a shared link landing on a closed input behind the opt-in button.
+  await expect(page.getByLabel(/GitHub repo to grade/i)).toBeVisible();
+  // Guards: the deep link no longer auto-running its audit.
+  await expect(
+    page.locator("[data-report-frame]").filter({ hasText: "acme/widgets" }),
+  ).toContainText(`Harness health: ${sampleGrade} (`);
 });

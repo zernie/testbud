@@ -25,7 +25,7 @@ export function CommandBlock({
   kind?: BlockKind;
   className?: string;
 }) {
-  const { copied, copy } = useCopy(command);
+  const { state, copy } = useCopy(command);
   const style = KIND_STYLE[kind];
   return (
     <div
@@ -45,13 +45,20 @@ export function CommandBlock({
         type="button"
         onClick={copy}
         aria-label={`${style.label}: ${command}`}
-        className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
+        className="inline-flex shrink-0 items-center gap-1.5 font-sans text-xs text-muted-foreground transition-colors hover:text-foreground"
       >
-        {copied ? (
+        {state === "copied" ? (
           <Check className="h-3.5 w-3.5" aria-hidden />
         ) : (
           <Copy className="h-3.5 w-3.5" aria-hidden />
         )}
+        <span aria-live="polite">
+          {state === "copied"
+            ? "Copied"
+            : state === "failed"
+              ? "Select to copy"
+              : null}
+        </span>
       </button>
     </div>
   );

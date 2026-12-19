@@ -407,7 +407,8 @@
 .band-blue {
   background-color: var(--color-blue-700);
   --foreground: 0 0% 100%;
-  --muted-foreground: 0 0% 100% / 0.82;
+  /* White at 92% on blue-700 is 6.0:1, past WCAG AA's 4.5:1 with room. */
+  --muted-foreground: 0 0% 100% / 0.92;
   --border: 0 0% 100% / 0.3;
   color: hsl(var(--foreground));
 }

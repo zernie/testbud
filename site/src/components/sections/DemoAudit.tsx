@@ -243,6 +243,14 @@ function EdgeState({ view }: { view: TerminalView }) {
 export function DemoAudit() {
   const [view, setView] = useState<View>({ k: "featured", i: 0 });
   const [loadingVisible, setLoadingVisible] = useState(false);
+  // The repo input waits behind one opt-in click; a shared `?repo=` link opens
+  // it, since that visitor came to grade a repo.
+  const [ownRepo, setOwnRepo] = useState<"closed" | "linked" | "clicked">(() =>
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).has("repo")
+      ? "linked"
+      : "closed",
+  );
   // L1 — session cache: a repo audited once re-shows instantly (no re-fetch). Holds
   // all stable outcomes; `gradedAt` lets even a memory hit show honest age. The
   // persistent L2 (gradeCache, idb-keyval) sits under it for cross-reload/deep-link.
@@ -423,7 +431,17 @@ export function DemoAudit() {
 
   const intro = (
     <div className="min-w-0 [grid-area:intro]">
-      <RepoCombobox onSubmit={run} />
+      {ownRepo === "closed" ? (
+        <button
+          type="button"
+          onClick={() => setOwnRepo("clicked")}
+          className="text-[15px] font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
+        >
+          Grade your own public repo →
+        </button>
+      ) : (
+        <RepoCombobox onSubmit={run} autoFocus={ownRepo === "clicked"} />
+      )}
     </div>
   );
 
@@ -547,7 +565,7 @@ export function DemoAudit() {
       tint
       verb="audit"
       title="finds what is already broken."
-      lead="The same checks as the CLI, run in your browser. Type any public GitHub repo, or pick an example."
+      lead="The same checks as the CLI, run in your browser. Pick an example, or grade your own public repo."
     >
       {/* Phone: input, examples, the result right under them, then the notes.
           Wide: input, examples and notes on the left, the result beside them. */}

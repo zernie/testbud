@@ -94,7 +94,7 @@ export function Footer({ base = "./" }: { base?: string }) {
               { href: `${base}comparison/`, text: "Compare" },
               {
                 href: `${REPO}/blob/main/examples/evals/repo-root.eval.ts`,
-                text: "How we got 7 of 10",
+                text: "A CLAUDE.md rule broken in 7 of 10 runs",
               },
             ]}
           />

@@ -143,14 +143,15 @@ real iteration to reach; don't silently undo one.
   the result is an echo: cut it. The owner chose this over a report dashboard inside
   the demo frame, which repeated those sections, looked unlike the rest of the site,
   and grew the page by about 8,500px when expanded.
-- **ONE INPUT LINE, NOT A STACK OR TABS.** The try section is one repo input,
-  shown from the start (never behind a "grade another repo" link: typing your own
-  repo is the demo's third job), the featured repos as a quiet "Or try an example"
-  list with their grade, and the private answer as ONE sentence ("For a private
-  repo, run `npx testbud audit` in its folder."). On a phone the result sits
-  directly under the input and the examples, so a tap changes what is on screen,
-  and the notes come after it. Tabs hid the private sentence behind a click; a
-  stack of captions crowded the input.
+- **EXAMPLES FIRST, YOUR OWN REPO OPT-IN, NO TABS.** The try section leads with
+  the featured repos as a quiet "Or try an example" list with their grade. The repo
+  input sits behind one small "Grade your own public repo →" button that opens it
+  in place: few visitors type a repo, so a visible input is clutter for the rest.
+  A `?repo=` link opens it and runs. The private answer is ONE sentence ("For a
+  private repo, run `npx testbud audit` in its folder."). On a phone the result
+  sits directly under the examples, so a tap changes what is on screen, and the
+  notes come after it. Tabs hid the private sentence behind a click; a stack of
+  captions crowded the input.
 - **HONEST TEASE, NEVER BLUR/FAKE (supersedes any older "render it blurred" note).**
   Anything the site shows for a number only a model can produce uses em-dash
   placeholders (`recall — · precision —`), NOT blurred fake numbers. Blur reads as a render bug AND a paywall dark pattern, and

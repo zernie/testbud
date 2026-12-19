@@ -44,7 +44,13 @@ export function Section({
           {title}
         </h2>
         {lead === undefined ? null : (
-          <p className="mt-4 max-w-[42rem] text-[17px] leading-[1.6] text-foreground/80 sm:text-lg">
+          <p
+            className={cn(
+              "mt-4 max-w-[42rem] text-[17px] leading-[1.6] sm:text-lg",
+              // On the blue band the lead matches the band's muted text (6.0:1).
+              blue ? "text-muted-foreground" : "text-foreground/80",
+            )}
+          >
             {lead}
           </p>
         )}

@@ -36,10 +36,20 @@ const TITLE = /^(\S+) +([A-F]) +(\d+\/100)$/.exec(
   AUDIT_OUTPUT.split("\n")[1] ?? "",
 );
 
-/** The ring rows of AUDIT_OUTPUT, for the phone card. */
-const RING_ROWS = AUDIT_OUTPUT.split("\n").filter((l) =>
-  /^ {2}\S.*? {2}[⚠✗✓○]/u.test(l),
-);
+/**
+ * The phone card's lines, cut from AUDIT_OUTPUT: the ring rows, then the first
+ * fix without its right-aligned rule name (the widest line, 64 columns).
+ */
+export const PHONE_ROWS: readonly string[] = (() => {
+  const lines = AUDIT_OUTPUT.split("\n");
+  const rings = lines.filter((l) => /^ {2}\S.*? {2}[⚠✗✓○]/u.test(l));
+  const fix = lines.slice(lines.indexOf("Fix first"));
+  return [
+    ...rings,
+    "",
+    ...fix.filter((l) => l !== "" && !/^ {6,}\S+$/.test(l)),
+  ];
+})();
 
 /** A status glyph's colour: charged, failing, clean, or not graded. */
 const GLYPH: Record<string, string> = {
@@ -123,12 +133,12 @@ export function Hero() {
 
       <div className="grid flex-1 grid-cols-[minmax(0,1fr)] content-center items-start gap-14 pb-16 pt-6 sm:pb-24 sm:pt-16 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,600px)] min-[1000px]:gap-14">
         <div className="min-w-0 min-[1000px]:pt-6">
-          <h1 className="mb-8 text-[clamp(34px,4.6vw,52px)] font-bold leading-[1.1] tracking-[-0.03em]">
-            Test your CLAUDE.md, skills and hooks before they break a session.
+          <h1 className="mb-8 text-[clamp(34px,4.6vw,44px)] font-bold leading-[1.1] tracking-[-0.03em]">
+            Test your CLAUDE.md, skills and hooks.
           </h1>
           <p className="mb-10 max-w-[460px] text-base leading-[1.6] text-foreground/70 sm:text-lg">
-            Every import, tool and skill checked against your repo, with a grade
-            out of 100.
+            Every import, tool and skill checked against your repo before it
+            breaks a session, with a grade out of 100.
           </p>
           <CommandBlock command="npx testbud audit" />
           <p className="mt-4 text-[13px] text-muted-foreground">
@@ -137,15 +147,15 @@ export function Hero() {
           </p>
         </div>
 
-        {/* Phone: the three ring rows of the same capture, cut, never edited. */}
+        {/* Phone: the ring rows and the first fix of the same capture, cut, never edited. */}
         <div className="min-w-0 text-left min-[1000px]:hidden">
           <Term
             title={
               TITLE ? `~/${TITLE[1]} · ${TITLE[2]} ${TITLE[3]}` : undefined
             }
-            className="term-cli [&_pre]:text-[calc((100vw-72px)/34)]"
+            className="term-cli [&_pre]:text-[calc((100vw-72px)/36.6)]"
           >
-            {RING_ROWS.map((line, n) => (
+            {PHONE_ROWS.map((line, n) => (
               <pre key={n}>
                 <AuditLine line={line} />
                 {"\n"}

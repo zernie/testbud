@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { page } from "vitest/browser";
 import drawn from "../../../../testbud-audit-terminal.txt?raw";
-import { Hero, heroCut } from "./Hero";
+import { Hero, PHONE_ROWS, heroCut } from "./Hero";
 
 afterEach(cleanup);
 
@@ -36,5 +36,21 @@ describe("Hero terminal", () => {
     // Guards: a cut that dropped the grade or the first fix, the hero's point.
     expect(cut[0]).toMatch(/ [A-F] +\d+\/100$/);
     expect(cut).toContain("Fix first");
+  });
+});
+
+describe("Hero phone terminal", () => {
+  it("only leaves lines of the sample run out, and keeps the first fix", () => {
+    const source = drawn.split("\n");
+    let at = 0;
+    for (const line of PHONE_ROWS) {
+      if (line === "") continue;
+      at = source.indexOf(line, at) + 1;
+      // Guards: a phone line that the real audit run never printed, or out of order.
+      expect(at, line).toBeGreaterThan(0);
+    }
+    // Guards: a phone card that shows grades but no concrete catch.
+    expect(PHONE_ROWS).toContain("Fix first");
+    expect(PHONE_ROWS.some((l) => /^ {2}1\. /.test(l))).toBe(true);
   });
 });

@@ -30,19 +30,20 @@ export function Start() {
         </p>
         <CommandBlock kind="prompt" command={SETUP_PROMPT} />
         <div className="mt-9 text-[15px]">
-          <details className="mb-2.5">
+          <details className="mb-2.5" open>
             <summary className="font-semibold">
               Does anything leave my machine?
             </summary>
             <p className="mt-2">
-              No files are uploaded. <code className={code}>audit</code> only
-              reads files on disk and runs none of your code.{" "}
-              <code className={code}>lint</code> also loads your linter config
-              to check that a rule is on. The grader on this page fetches only
-              the public repo you name, from GitHub&apos;s API, in your browser.
-              In a terminal, <code className={code}>audit</code> asks you first
-              before it starts your MCP servers or calls a model. Those checks
-              use your Claude plan, or your API key if one is set.
+              No files are uploaded. <code className={code}>audit</code> reads
+              your files, writes only its report, to{" "}
+              <code className={code}>.testbud/report/</code>, and runs none of
+              your code. <code className={code}>lint</code> also loads your
+              linter config to check that a rule is on. The grader on this page
+              fetches only the public repo you name, from GitHub&apos;s API, in
+              your browser. In a terminal, <code className={code}>audit</code>{" "}
+              asks you first before it starts your MCP servers or calls a model.
+              Those checks use your Claude plan, or your API key if one is set.
             </p>
           </details>
           <details className="mb-2.5">
@@ -51,7 +52,7 @@ export function Start() {
               Evals run on your own Claude subscription, through your{" "}
               <code className={code}>claude</code> CLI. Each run prints what it
               cost, like{" "}
-              <code className={code}>
+              <code className={`${code} break-words`}>
                 Spent: {TOKENS.toLocaleString("en-US")} tokens … ~$
                 {u.totalCostUsd.toFixed(2)} API-equivalent
               </code>

@@ -170,7 +170,7 @@ experimental_agent({
 - `TriggerPromptSet`: the curated `prompts`: bare skill name to its `SkillPrompts`.
 - `SkillPrompts`: one skill's `prompts` that should fire it and `irrelevant` prompts that should not.
 - `SelectionOptions`: model, trials, concurrency and effort, shared with the audit's trigger tier.
-- `SelectionReport`: the matrix, the collision rate and the per-skill stats; `experimental_served` says which model served its runs (`ServedTally` from `testbud`).
+- `SelectionReport`: the matrix, the collision rate and the per-skill stats. Its `experimental_served` says which model served its runs (`ServedTally` from `testbud`), and `experimental_stopped` says why a lost run stopped the matrix and how many runs never started.
 - `SkillSelectionStat`: one skill's recall, collision rate and the skills it collides with.
 
 ### Typed spec builders

@@ -439,7 +439,7 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 | `TriggerRateSpec`        | Whether a skill's description fires, over a prompt set.                                          |
 | `Metrics`                | The metric record an eval callback returns.                                                      |
 | `EvalReport`             | The report of `paid_runEval` (eval key `runEval`), however it was scored.                        |
-| `ArmReport`              | Per-arm figures inside a report; `notRun` counts trials a stop never started.                    |
+| `ArmReport`              | Per-arm figures inside a report. Its `notRun` counts trials a stop never started.                |
 | `ArmUsage`               | Cost and token totals of an arm.                                                                 |
 | `EvalUsage`              | Cost, duration and token counts of one `runEval` run (`ctx.usage`).                              |
 | `RunUsage`               | What one run spent, each count `Reported`: the kit's `Run.usage`.                                |

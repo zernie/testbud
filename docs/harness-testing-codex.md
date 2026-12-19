@@ -237,9 +237,10 @@ regressed the keyless mock; real eval turns need auth + egress).
 
 **Which model served a run.** `codex exec --json` names no model in its output,
 so a Codex run reports none: the eval lock records "no reported model" with
-why, and a model that changes during the eval cannot be caught on Codex (on
-Claude Code it stops the eval; see
-[which model served the runs](harness-testing.md#which-model-served-the-runs)).
+why, and a model that changes during the eval cannot be caught on Codex. On
+Claude Code it stops the eval, as
+[which model served the runs](harness-testing.md#which-model-served-the-runs)
+explains.
 
 ## Authenticating Codex (for the eval tier)
 

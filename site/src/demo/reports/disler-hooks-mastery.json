@@ -22,7 +22,9 @@
         "key": "Triggering",
         "score": null,
         "weight": 1,
-        "findings": ["no skill read, so no triggering could be scored"]
+        "findings": [
+          "skill triggering not scored: no skills where the harness loads them"
+        ]
       },
       {
         "key": "Structure",
@@ -38,20 +40,20 @@
         "score": 81,
         "weight": 1,
         "findings": [
-          "10 of 19 units can read data, reach the web, and run commands (the \"lethal trifecta\"), so a prompt injection could send your secrets out",
-          "team:builder, team:validator: no `tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding) → list the tools it needs in `tools:`, leaving out one leg"
+          "10 of 19 skills or subagents whose own tool list lets them read private data, take in outside content and send data out, so a prompt injection could leak your secrets",
+          "team:builder, team:validator: no `tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding) → list only the tools it needs in `tools:`, so it cannot do all three"
         ],
         "groups": [
           {
             "problem": "no `tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding)",
-            "edit": "list the tools it needs in `tools:`, leaving out one leg",
+            "edit": "list only the tools it needs in `tools:`, so it cannot do all three",
             "names": ["team:builder", "team:validator"]
           }
         ]
       },
       {
         "key": "Tested",
-        "score": 19,
+        "score": 0,
         "weight": 1,
         "advisory": true,
         "findings": [
@@ -74,10 +76,10 @@
     "instructionsOnly": false
   },
   "verdict": {
-    "sentence": "B: 10 of 19 units can read data, reach the web, and run commands (the \"lethal trifecta\"), so a prompt injection could send your secrets out; fixing everything testbud can fix still leaves it below an A.",
-    "headline": "10 of 19 units can read data, reach the web, and run commands",
-    "detail": "That is the \"lethal trifecta\": a prompt injection could send your secrets out. Fixing everything testbud can fix still leaves it below an A.",
-    "lead": "10 of 19 units can read data, reach the web, and run commands (the \"lethal trifecta\"), so a prompt injection could send your secrets out",
+    "sentence": "B: 10 of 19 skills or subagents whose own tool list lets them read private data, take in outside content and send data out, so a prompt injection could leak your secrets; nothing on testbud's fix list applies, and an A is 9 points away.",
+    "headline": "10 of 19 skills or subagents whose own tools can leak data",
+    "detail": "Their own tool lists let them read private data, take in outside content and send data out, so a prompt injection could leak your secrets (the \"lethal trifecta\"). Nothing on testbud's fix list applies, and an A is 9 points away.",
+    "lead": "10 of 19 skills or subagents whose own tool list lets them read private data, take in outside content and send data out, so a prompt injection could leak your secrets",
     "grade": "B",
     "pointsToNextGrade": 9,
     "fixesToNextGrade": null,

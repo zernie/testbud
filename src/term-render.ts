@@ -65,7 +65,7 @@ export interface FileFinding {
  *
  * ```
  * .claude/skills/half/SKILL.md
- *   ⚠ `disallowed-tools: Read` closes no leg
+ *   ⚠ `disallowed-tools: Read` blocks none of the three
  *     → deny `WebFetch`, `WebSearch`, `Bash` to close untrusted intake
  * ```
  */

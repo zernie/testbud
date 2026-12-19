@@ -436,7 +436,8 @@ export const RULES = [
     surface: ["skill", "subagent"],
     defaultSeverity: "warn",
     cure: "edit",
-    summary: "No unit's tools hold all three lethal-trifecta legs at once.",
+    summary:
+      "No unit's tools can read private data, take in outside content and send data out at once.",
     detector: "lethalTrifectaIssues",
   }),
   skillResourceResolves,
@@ -471,7 +472,8 @@ export const RULES = [
     surface: ["subagent"],
     defaultSeverity: "warn",
     cure: "edit",
-    summary: "No subagent's (own ∪ delegated) capability forms a trifecta.",
+    summary:
+      "No subagent can, with what it delegates to, read private data, take in outside content and send data out.",
     detector: "delegationTrifectaIssues",
   }),
   defineRule({

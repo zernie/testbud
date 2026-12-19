@@ -142,7 +142,7 @@
           "score": null,
           "weight": 1,
           "findings": [
-            "no skill read, so no triggering could be scored"
+            "skill triggering not scored: no skills where the harness loads them"
           ]
         },
         {

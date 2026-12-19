@@ -8646,7 +8646,7 @@ function printTrifecta(
   installed: readonly string[],
 ): void {
   if (found.length === 0 && installed.length === 0) return;
-  if (!ctx.silent) console.log("\nLethal-trifecta check:\n");
+  if (!ctx.silent) console.log("\nData-leak check (lethal-trifecta):\n");
   if (found.length > 0) reportTrifecta(ctx, found);
   if (installed.length > 0)
     console.log(installed.map((line) => `  ℹ ${line}`).join("\n"));
@@ -8957,7 +8957,9 @@ function checkDelegationTrifecta(ctx: BundleCheck): {
     ctx.bundle.scanned(f.path),
   );
   if (found.length > 0 && !silent)
-    console.log("\nDelegation-trifecta check:\n");
+    console.log(
+      "\nData-leak-through-delegation check (delegation-trifecta):\n",
+    );
   for (const d of found) {
     const msg = `${d.finding.name}: ${d.finding.message}`;
     markOf(d).emit(`${ctx.bundle.scanned(d.path)}: ${msg}`, { silent });

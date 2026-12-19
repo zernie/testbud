@@ -33,13 +33,18 @@ export function FindingText({
   );
 }
 
-/** A category's findings, graded ones (they cost points) first. */
+/**
+ * A category's findings, graded ones (they cost points) first. A ring with no
+ * number charges nothing, so its lines (why it is not scored) read as not
+ * changing the grade, the same way `findingCount` counts none of them.
+ */
 export function orderedFindings(
   c: CategoryScore,
 ): { text: string; advisory: boolean }[] {
   const all = c.findings.map((f) => ({
     text: f,
-    advisory: Boolean(c.advisory) || f.endsWith(ADVISORY_SUFFIX),
+    advisory:
+      Boolean(c.advisory) || c.score === null || f.endsWith(ADVISORY_SUFFIX),
   }));
   return [...all.filter((f) => !f.advisory), ...all.filter((f) => f.advisory)];
 }

@@ -128,8 +128,8 @@
             "kind": "declare-tools"
           },
           "problem": "no `tools:` line, so every session tool is inherited",
-          "edit": "list the tools it needs in `tools:`, leaving out one leg",
-          "message": "no `tools:` line, so every session tool is inherited → list the tools it needs in `tools:`, leaving out one leg"
+          "edit": "list only the tools it needs in `tools:`, so it cannot do all three",
+          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three"
         }
       }
     ],
@@ -174,8 +174,8 @@
             "kind": "declare-tools"
           },
           "problem": "no `tools:` line, so every session tool is inherited",
-          "edit": "list the tools it needs in `tools:`, leaving out one leg",
-          "message": "no `tools:` line, so every session tool is inherited → list the tools it needs in `tools:`, leaving out one leg"
+          "edit": "list only the tools it needs in `tools:`, so it cannot do all three",
+          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three"
         }
       },
       {
@@ -355,14 +355,14 @@
           "score": 90,
           "weight": 1,
           "findings": [
-            "3 skills or subagents whose tool settings leave all three open: read files, reach the web, run commands (the \"lethal trifecta\")",
-            "ui-visual-validator: no `tools:` line, so every session tool is inherited → list the tools it needs in `tools:`, leaving out one leg",
+            "3 skills or subagents that get every tool the session has, so they can read private data, take in outside content and send data out",
+            "ui-visual-validator: no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
             "screen-reader-testing, wcag-audit-patterns: no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
           ],
           "groups": [
             {
               "problem": "no `tools:` line, so every session tool is inherited",
-              "edit": "list the tools it needs in `tools:`, leaving out one leg",
+              "edit": "list only the tools it needs in `tools:`, so it cannot do all three",
               "names": [
                 "ui-visual-validator"
               ]
@@ -379,7 +379,7 @@
         },
         {
           "key": "Tested",
-          "score": 91,
+          "score": 0,
           "weight": 1,
           "advisory": true,
           "findings": [
@@ -402,10 +402,10 @@
       "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "A: nothing blocks the grade, but 3 skills or subagents whose tool settings leave all three open: read files, reach the web, run commands (the \"lethal trifecta\") are flagged and worth fixing.",
-      "headline": "3 skills or subagents with all three tools open",
-      "detail": "Their tool settings leave reading files, reaching the web and running commands all open (the \"lethal trifecta\"). Nothing blocks the grade, but they are worth fixing.",
-      "lead": "3 skills or subagents whose tool settings leave all three open: read files, reach the web, run commands (the \"lethal trifecta\")",
+      "sentence": "A: nothing blocks the grade, but 3 skills or subagents that get every tool the session has, so they can read private data, take in outside content and send data out are flagged and worth fixing.",
+      "headline": "3 skills or subagents that get every tool the session has",
+      "detail": "With every tool open they can read private data, take in outside content and send data out, so a prompt injection could leak your secrets (the \"lethal trifecta\"). Nothing blocks the grade, but they are worth fixing.",
+      "lead": "3 skills or subagents that get every tool the session has, so they can read private data, take in outside content and send data out",
       "grade": "A",
       "pointsToNextGrade": null,
       "fixesToNextGrade": null,

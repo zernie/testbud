@@ -233,6 +233,7 @@ describe("auditScore", () => {
         ],
       }),
     );
+    const clean = auditScore(makeReport());
     // −10 (W_NO_DESCRIPTION) shows on Structure and the ring sums to 90. A
     // functional dir misplaced inside `.claude-plugin/` is INVISIBLE to the
     // harness, i.e. a dead surface: the ring keeps its number and is marked,
@@ -240,8 +241,8 @@ describe("auditScore", () => {
     // Guards: the misplaced dir is charged on its ring and caps only the headline.
     expect(cat(s, "Structure")?.score).toBe(90);
     expect(cat(s, "Structure")?.deadSurface).toBe(true);
-    expect(cat(s, "Structure")?.findings.some((f) => /misplaced/.test(f))).toBe(
-      true,
+    expect(cat(s, "Structure")?.findings.length).toBe(
+      (cat(clean, "Structure")?.findings.length ?? 0) + 1,
     );
     expect(s.overall).toBe(89);
     expect(s.cap).toEqual({ summed: 90, at: 89 });
@@ -333,7 +334,9 @@ describe("auditScore", () => {
         unevaluated: 2,
       }),
     );
-    expect(cat(s, "Tested")?.score).toBe(91); // 100 − 3×3
+    // Guards: a per-surface penalty printing 55 for 0 of 15 tested; the ring
+    // is the covered share, like Evaluated beside it.
+    expect(cat(s, "Tested")?.score).toBe(25); // 1 of 4 has a harness
     expect(cat(s, "Evaluated")?.score).toBe(50); // 2 of 4 covered
     // Two different sentences, two different prescriptions.
     expect(cat(s, "Tested")?.findings[0]).toMatch(/no testbud harness/);
@@ -343,6 +346,18 @@ describe("auditScore", () => {
     // Neither sentence carries the old "test/eval" slash.
     for (const c of s.categories)
       for (const f of c.findings) expect(f).not.toContain("test/eval");
+  });
+
+  it("Tested reads 0 when no surface has a harness, never a mid-band number", () => {
+    const s = auditScore(
+      makeReport({ untested: 15, untestedHarness: 15, evaluable: 15 }),
+    );
+    // Guards: the davila7 report, "Tested 55" beside "15 surfaces with no harness".
+    expect(cat(s, "Tested")?.score).toBe(0);
+    const all = auditScore(
+      makeReport({ untested: 0, untestedHarness: 0, evaluable: 15 }),
+    );
+    expect(cat(all, "Tested")?.score).toBe(100);
   });
 
   it("Tested falls back to the union count for a report predating the split", () => {

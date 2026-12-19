@@ -22,14 +22,16 @@
         "key": "Triggering",
         "score": null,
         "weight": 1,
-        "findings": ["no skill read, so no triggering could be scored"]
+        "findings": [
+          "skill triggering not scored: no skills where the harness loads them"
+        ]
       },
       {
         "key": "Structure",
         "score": 90,
         "weight": 1,
         "findings": [
-          "1 functional dir misplaced inside `.claude-plugin/` (invisible)",
+          "1 folder inside `.claude-plugin/` the harness never loads (only `plugin.json` belongs there)",
           "6 agent(s) inherit all tools (no contract) (advisory)"
         ],
         "advisoryFindings": [
@@ -42,13 +44,13 @@
         "score": 86,
         "weight": 1,
         "findings": [
-          "agent-expert, catalog-generator, command-expert, deployer, linear-tracker +1 more: no `tools:` line, so every session tool is inherited (6 skills or subagents, counted as one finding) → list the tools it needs in `tools:`, leaving out one leg",
-          "2 of 15 units can read data, reach the web, and run commands (the \"lethal trifecta\"), so a prompt injection could send your secrets out"
+          "agent-expert, catalog-generator, command-expert, deployer, linear-tracker +1 more: no `tools:` line, so every session tool is inherited (6 skills or subagents, counted as one finding) → list only the tools it needs in `tools:`, so it cannot do all three",
+          "2 of 15 skills or subagents whose own tool list lets them read private data, take in outside content and send data out, so a prompt injection could leak your secrets"
         ],
         "groups": [
           {
             "problem": "no `tools:` line, so every session tool is inherited (6 skills or subagents, counted as one finding)",
-            "edit": "list the tools it needs in `tools:`, leaving out one leg",
+            "edit": "list only the tools it needs in `tools:`, so it cannot do all three",
             "names": [
               "agent-expert",
               "catalog-generator",
@@ -62,7 +64,7 @@
       },
       {
         "key": "Tested",
-        "score": 55,
+        "score": 0,
         "weight": 1,
         "advisory": true,
         "findings": [
@@ -86,10 +88,10 @@
     "instructionsOnly": false
   },
   "verdict": {
-    "sentence": "C: 6 skills or subagents whose tool settings leave all three open: read files, reach the web, run commands (the \"lethal trifecta\"); fixing everything testbud can fix still leaves it below a B.",
-    "headline": "6 skills or subagents with all three tools open",
-    "detail": "Their tool settings leave reading files, reaching the web and running commands all open (the \"lethal trifecta\"). Fixing everything testbud can fix still leaves it below a B.",
-    "lead": "agent-expert, catalog-generator, command-expert, deployer, linear-tracker +1 more: no `tools:` line, so every session tool is inherited (6 skills or subagents, counted as one finding) → list the tools it needs in `tools:`, leaving out one leg",
+    "sentence": "C: 6 skills or subagents that get every tool the session has, so they can read private data, take in outside content and send data out; nothing on testbud's fix list applies, and a B is 4 points away.",
+    "headline": "6 skills or subagents that get every tool the session has",
+    "detail": "With every tool open they can read private data, take in outside content and send data out, so a prompt injection could leak your secrets (the \"lethal trifecta\"). Nothing on testbud's fix list applies, and a B is 4 points away.",
+    "lead": "agent-expert, catalog-generator, command-expert, deployer, linear-tracker +1 more: no `tools:` line, so every session tool is inherited (6 skills or subagents, counted as one finding) → list only the tools it needs in `tools:`, so it cannot do all three",
     "grade": "C",
     "pointsToNextGrade": 4,
     "fixesToNextGrade": null,

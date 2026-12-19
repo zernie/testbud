@@ -1922,17 +1922,21 @@ function limitLines(
   ];
 }
 
+/**
+ * The heading of the report section listing the lethal-trifecta units, in
+ * plain words: what such a unit can do, not the jargon name.
+ */
+export const TRIFECTA_SECTION =
+  "Can leak data (reads private data, takes in outside content, sends data out)";
+
 /** Each always-loaded part over its limit, one `⚠` line each; none when within. */
 function limitOverLines(
   w: InstructionWeight,
   loaded: AlwaysLoadedContext,
 ): readonly string[] {
   const check = checkAlwaysLoadedLimits(w, loaded);
-  const g = (n: number): string => n.toLocaleString("en-US");
-  return check.over.map((p) =>
-    p.part === "skill-listing"
-      ? `⚠ the skill listing is over the harness's listing budget by ${g(p.size - p.limit)} ${check.unit}: at session start the harness drops skill descriptions past it, so some skills lose the text they are picked by and may never trigger`
-      : `⚠ ${describeOver(p, check.unit)}`,
+  return check.over.map(
+    (p) => `⚠ always-loaded ${describeOver(p, check.unit)}`,
   );
 }
 
@@ -2138,9 +2142,13 @@ function budgetAlerts(r: ScanReport): readonly string[] {
   const w = r.instructionWeight ?? null;
   const over = w === null ? null : weightOverLine(w);
   const onDemand = r.onDemand;
+  // One line per part over: the limit check covers the instructions (with the
+  // selected style), so the weight's own head line is printed only for a report
+  // that carries no always-loaded context to check.
+  const limits =
+    w !== null && r.alwaysLoaded ? limitOverLines(w, r.alwaysLoaded) : null;
   return [
-    ...(over === null ? [] : [`⚠ ${over}`]),
-    ...(w !== null && r.alwaysLoaded ? limitOverLines(w, r.alwaysLoaded) : []),
+    ...(limits ?? (over === null ? [] : [`⚠ ${over}`])),
     ...(onDemand?.kind === "checked"
       ? onDemand.over.map((f) => `⚠ ${formatOnDemandOver(f, onDemand)}`)
       : []),
@@ -2297,7 +2305,7 @@ function gradedReportLines(
 
   out.push(
     ...section(
-      "Lethal trifecta (prompt-injection data-leak risk)",
+      TRIFECTA_SECTION,
       trifectaLines(r, paint),
       // Count UNITS, not lines: the session line collapses many units into one,
       // and a header that counted lines would understate exposure.
@@ -2307,7 +2315,7 @@ function gradedReportLines(
 
   out.push(
     ...section(
-      "Invisible skills (missing frontmatter fence)",
+      "Skills that never trigger (no opening `---` line)",
       r.skillFenceIssues.map(
         (s) =>
           `  ✗ ${s.name} (${s.path}): opens with \`${s.finding.key}:\` but no \`---\` fence; loads as body, never fires`,
@@ -2335,7 +2343,7 @@ function gradedReportLines(
 
   out.push(
     ...section(
-      "Lethal trifecta across delegation (blast radius)",
+      "Can leak data through the subagents it delegates to",
       r.delegationTrifecta.map(
         (d) => `  ⚠ ${d.finding.name} (${d.path}): ${d.finding.message}`,
       ),

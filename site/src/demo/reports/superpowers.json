@@ -47,7 +47,7 @@
       },
       {
         "key": "Tested",
-        "score": 94,
+        "score": 0,
         "weight": 1,
         "advisory": true,
         "findings": ["2 surfaces with no testbud harness (deterministic, free)"]
@@ -68,9 +68,9 @@
     "instructionsOnly": false
   },
   "verdict": {
-    "sentence": "A: nothing blocks the grade, but 2 skills or subagents whose tool settings leave all three open: read files, reach the web, run commands (the \"lethal trifecta\") are flagged and worth fixing.",
-    "headline": "2 skills or subagents with all three tools open",
-    "detail": "Their tool settings leave reading files, reaching the web and running commands all open (the \"lethal trifecta\"). Nothing blocks the grade, but they are worth fixing.",
+    "sentence": "A: nothing blocks the grade, but 2 skills or subagents that get every tool the session has, so they can read private data, take in outside content and send data out are flagged and worth fixing.",
+    "headline": "2 skills or subagents that get every tool the session has",
+    "detail": "With every tool open they can read private data, take in outside content and send data out, so a prompt injection could leak your secrets (the \"lethal trifecta\"). Nothing blocks the grade, but they are worth fixing.",
     "lead": "systematic-debugging, test-driven-development: no `disallowed-tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding) → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
     "grade": "A",
     "pointsToNextGrade": null,

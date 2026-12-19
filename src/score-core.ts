@@ -102,16 +102,25 @@ export const W_TRIFECTA_MAX = 30;
  */
 export const W_CLASS_MAX = 30;
 /**
- * The one canonical, jargon-free finding string for a HARD lethal-trifecta unit —
- * shared by the Safety category card (audit-score) AND the verdict sentence / overall
- * deduction (reportDeductions here), so the plain-language copy can't drift between
- * surfaces (one-detector-no-drift). It NAMES the three legs and the consequence in
- * plain words instead of the old "holding all three lethal-trifecta legs
- * (prompt-injection exfil path)" shorthand a first-time reader can't parse. The
- * `(s)` placeholder is resolved by the caller's pluralizer against the count.
+ * The plain words for what a lethal-trifecta unit can do, shared by both
+ * trifecta rows so they name the same three capabilities the same way.
  */
-export const TRIFECTA_LABEL =
-  'unit(s) can read data, reach the web, and run commands (the "lethal trifecta"), so a prompt injection could send your secrets out';
+const CAN_LEAK = "read private data, take in outside content and send data out";
+
+/**
+ * The one canonical finding string for a HARD lethal-trifecta unit: one whose
+ * OWN tool list grants all three — shared by the Safety category card
+ * (audit-score) AND the verdict sentence / overall deduction (reportDeductions
+ * here), so the copy can't drift between surfaces (one-detector-no-drift).
+ *
+ * It names its CAUSE, the unit's own tool list, because the session row below
+ * counts OTHER units of the same detector: a report printing "6 … with every
+ * session tool" beside "2 of 15 … can do all three" read as two counts of one
+ * thing that disagree, when the two are disjoint (6 + 2 = 8 of 15). The jargon
+ * name is kept only as a parenthetical, after the plain words. The `(s)`
+ * placeholder is resolved by the caller's pluralizer against the count.
+ */
+export const TRIFECTA_LABEL = `skill(s) or subagent(s) whose own tool list lets them ${CAN_LEAK}, so a prompt injection could leak your secrets`;
 /**
  * The label for the units that hold the trifecta only through what the session
  * hands them — no tool list (`cause: "session"`, #392) or a list that closes no
@@ -119,21 +128,22 @@ export const TRIFECTA_LABEL =
  * it. Worded to be true of both causes. Shared by the overall deduction and the
  * Safety ring.
  */
-export const SESSION_TRIFECTA_LABEL =
-  'skill(s) or subagent(s) whose tool settings leave all three open: read files, reach the web, run commands (the "lethal trifecta")';
+export const SESSION_TRIFECTA_LABEL = `skill(s) or subagent(s) that get every tool the session has, so they can ${CAN_LEAK}`;
+
+/** What the trifecta does, in one sentence, with its jargon name last. */
+const LEAK_CONSEQUENCE =
+  'so a prompt injection could leak your secrets (the "lethal trifecta")';
 
 /** The trifecta rows' text: the full label, and a short one for a headline with the line under it. */
 const TRIFECTA_TEXT = {
   label: TRIFECTA_LABEL,
-  short: "unit(s) can read data, reach the web, and run commands",
-  explain:
-    'That is the "lethal trifecta": a prompt injection could send your secrets out.',
+  short: "skill(s) or subagent(s) whose own tools can leak data",
+  explain: `Their own tool lists let them ${CAN_LEAK}, ${LEAK_CONSEQUENCE}.`,
 } as const;
 const SESSION_TRIFECTA_TEXT = {
   label: SESSION_TRIFECTA_LABEL,
-  short: "skill(s) or subagent(s) with all three tools open",
-  explain:
-    'Their tool settings leave reading files, reaching the web and running commands all open (the "lethal trifecta").',
+  short: "skill(s) or subagent(s) that get every tool the session has",
+  explain: `With every tool open they can ${CAN_LEAK}, ${LEAK_CONSEQUENCE}.`,
 } as const;
 
 /**
@@ -505,7 +515,8 @@ function layoutRows(r: ScanReport): readonly Deduction[] {
       caps: true,
       n: r.pluginLayoutIssues.length,
       weight: W_NO_DESCRIPTION,
-      label: "functional dir(s) misplaced inside `.claude-plugin/` (invisible)",
+      label:
+        "folder(s) inside `.claude-plugin/` the harness never loads (only `plugin.json` belongs there)",
     },
     {
       // A surface dir NO registered harness reads (#240): charged, because a
@@ -528,7 +539,8 @@ function layoutRows(r: ScanReport): readonly Deduction[] {
       caps: true,
       n: r.skillFenceIssues.length,
       weight: W_NO_DESCRIPTION,
-      label: "invisible skill(s) (frontmatter with no opening `---` fence)",
+      label:
+        "skill(s) that never trigger: the frontmatter has no opening `---` line",
     },
     {
       id: "hook-block",
@@ -753,7 +765,16 @@ export function byCost(a: Deduction, b: Deduction): number {
  * its `(s)` resolved against the count.
  */
 export function deductionLine(d: Deduction): string {
-  return `${deductionCount(d)} ${pluralizeLabel(d.n, d.label)}`;
+  return `${deductionCount(d)} ${countedLabel(d, d.label)}`;
+}
+
+/**
+ * A deduction's label (or its `short`) with `(s)` resolved against what the
+ * count reads as: `2 of 15 skills`, and `1 of 15 skills` too, since the noun
+ * there is the surface's, not the one unit's.
+ */
+export function countedLabel(d: Deduction, label: string): string {
+  return pluralizeLabel(d.outOf ?? d.n, label);
 }
 
 /** A deduction's count as its line leads with it: `6`, or `2 of 15`. */

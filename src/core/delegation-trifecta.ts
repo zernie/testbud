@@ -178,7 +178,7 @@ export function delegationTrifectaIssues(
       `(${effLegs.untrusted.join(", ")}), AND send data out ` +
       `(${effLegs.exfil.join(", ")}) — a prompt injection in the untrusted input ` +
       `could pivot through the delegation to leak data. Break the delegation or ` +
-      `drop one leg.`;
+      `drop one of the three.`;
 
     findings.push({
       name: node.name,

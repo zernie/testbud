@@ -130,9 +130,11 @@ function fenceProblem(declared: readonly string[], ignored: readonly string[]) {
   if (declared.length === 0)
     return "`disallowed-tools:` is empty and denies nothing";
   if (ignored.length === 0)
-    return `\`disallowed-tools: ${declared.join(", ")}\` closes no leg`;
+    return `\`disallowed-tools: ${declared.join(", ")}\` blocks none of the three`;
   const rest =
-    ignored.length === declared.length ? "" : ", and the rest closes no leg";
+    ignored.length === declared.length
+      ? ""
+      : ", and the rest blocks none of the three";
   return `${ticked(ignored)} denies nothing: a restricted deny is ignored${rest}`;
 }
 
@@ -191,14 +193,14 @@ const DESCRIBE: {
   "declare-tools": () =>
     text(
       "no `tools:` line, so every session tool is inherited",
-      "list the tools it needs in `tools:`, leaving out one leg",
+      "list only the tools it needs in `tools:`, so it cannot do all three",
     ),
   "remove-shell": (fix, legs) =>
     text(holds(legs), `remove ${fix.shell}, it both reads and sends out`),
   "narrowed-still-counts": (fix, legs) =>
     text(
       holds(legs),
-      `${ticked(fix.grants)} still counts: remove ${fix.shell} or drop a leg`,
+      `${ticked(fix.grants)} still counts: remove ${fix.shell} or drop one of the three`,
     ),
   "remove-a-tool": (_fix, legs) =>
     text(holds(legs), "remove one of those tools, usually the untrusted input"),
@@ -214,7 +216,7 @@ const DESCRIBE: {
         ),
   "drop-pre-approval": (fix) =>
     text(
-      `\`allowed-tools:\` pre-approves ${ticked(fix.tools)}, a trifecta leg`,
+      `\`allowed-tools:\` pre-approves ${ticked(fix.tools)}, one of the three`,
       "drop the pre-approval",
     ),
   "add-fence": (fix) =>
@@ -230,7 +232,7 @@ const DESCRIBE: {
   "fork-agent-holds": (fix, legs) =>
     text(
       `its agent ${holds(legs)}`,
-      `drop a leg from \`tools:\` in ${fix.path}`,
+      `drop one of the three from \`tools:\` in ${fix.path}`,
     ),
   "fork-agent-open": (fix) => FORK_OPEN[fix.why](fix.agent),
 };
@@ -278,7 +280,8 @@ export function sessionShare(
   return {
     names: units.map((u) => u.name),
     problem:
-      `${String(units.length)} unit(s) inherit every session tool, which holds all three legs; ` +
+      `${String(units.length)} ${units.length === 1 ? "skill or subagent inherits" : "skills or subagents inherit"} every session tool, ` +
+      "so they can read private data, take in outside content and send data out; " +
       "in auto mode a classifier, not you, approves each call",
     edit: same
       ? `${first.edit} where it is not needed`

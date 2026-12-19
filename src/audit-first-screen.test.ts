@@ -151,8 +151,9 @@ it("speaks plainly: no ring or Note prefix, counts by kind, zero counts left out
   // Guards: "units" instead of the kind the finding is about.
   for (const l of items) expect(l).not.toMatch(/\bunits?\b/);
   expect(out).toContain("2 skills can leak secrets");
-  // Guards: the Safety row counting "units" rather than skills.
-  expect(out).toContain("2 of 3 skills can leak data");
+  // Guards: the Safety row counting "units" rather than skills, and counting
+  // only the costlier trifecta row: both rows' units can leak data.
+  expect(out).toContain("3 of 3 skills can leak data");
   // Guards: a zero count in the inventory line.
   expect(out).not.toMatch(/\b0 (agents|commands)\b/);
 });

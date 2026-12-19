@@ -14,6 +14,12 @@ import { auditScore } from "./audit-score.js";
 import { optimize } from "./optimize.js";
 import type { ScanReport } from "./scan.js";
 import { FINDINGS, reportWith } from "./score-fixtures.test-support.js";
+import {
+  pluralizeLabel,
+  SESSION_TRIFECTA_LABEL,
+  TRIFECTA_LABEL,
+} from "./score-core.js";
+import type { Recommendation } from "./optimize.js";
 
 /** A clean, loaded report; override fields per test. */
 function makeReport(over: Partial<ScanReport> = {}): ScanReport {
@@ -262,8 +268,34 @@ describe("computeVerdict", () => {
     expect(v.fixesToNextGrade).toBeNull();
     expect(v.perRecommendation).toEqual([]);
     // #622: the count reads as the Safety ring prints it, out of the surface.
-    expect(v.sentence).toMatch(/^B: 2 of 2 units can read data, reach the web/);
-    expect(v.sentence).toMatch(/still leaves it below an A\.$/);
+    expect(
+      v.sentence.startsWith(`B: 2 of 2 ${pluralizeLabel(2, TRIFECTA_LABEL)}`),
+    ).toBe(true);
+    // Guards: "fixing everything testbud can fix" said with nothing on the fix
+    // list, beside findings that each say they have no fix; the gap is named.
+    expect(v.sentence).not.toMatch(/fixing everything/);
+    expect(v.sentence).toContain(`${String(v.pointsToNextGrade)} points`);
+  });
+
+  it("with fixes on the list that fall short, says fixing them all is not enough", () => {
+    const report = reportWith([FINDINGS["trifecta-unit"](2)]);
+    // A fix the re-score cannot map to a finding: on the list, worth 0 points.
+    const noop: Recommendation = {
+      surface: "x",
+      action: "fix",
+      rationale: "r",
+      fix: "f",
+      detector: "no-such-detector",
+      confidence: "likely",
+    };
+    const v = computeVerdict({
+      report,
+      score: auditScore(report),
+      recommendations: [noop],
+    });
+    expect(v.fixesToNextGrade).toBeNull();
+    // Guards: the two blocked shapes collapsing into one sentence again.
+    expect(v.sentence).toMatch(/fixing everything/);
   });
 
   it("an empty machine is reported as nothing to grade", () => {
@@ -288,10 +320,10 @@ describe("the verdict and the Safety ring name one count", () => {
       FINDINGS["trifecta-unit"](2),
     ]);
     const v = verdictFor(report);
-    const count =
-      /^[A-F]: (\d+(?: of \d+)? skills? or subagents?) whose tool settings leave/.exec(
-        v.sentence,
-      )?.[1];
+    const count = /^[A-F]: (\d+(?: of \d+)? skills? or subagents?) /.exec(
+      v.sentence,
+    )?.[1];
+    expect(v.sentence).toContain(pluralizeLabel(6, SESSION_TRIFECTA_LABEL));
     const safety = auditScore(report).categories.find(
       (c) => c.key === "Safety",
     );
@@ -301,7 +333,9 @@ describe("the verdict and the Safety ring name one count", () => {
     expect(headers.some((h) => h.includes(`(${count ?? "-"},`))).toBe(true);
     // …and the count is not a Safety finding of its own.
     expect(
-      safety?.findings.filter((f) => f.includes("whose tool settings leave")),
+      safety?.findings.filter((f) =>
+        f.includes(pluralizeLabel(6, SESSION_TRIFECTA_LABEL)),
+      ),
     ).toHaveLength(0);
   });
 });
@@ -340,7 +374,9 @@ describe("a count split across Safety groups", () => {
     );
     // Guards: the count the verdict names still reaches the ring, once.
     expect(
-      safety?.findings.filter((f) => f.includes("whose tool settings leave")),
+      safety?.findings.filter((f) =>
+        f.includes(pluralizeLabel(6, SESSION_TRIFECTA_LABEL)),
+      ),
     ).toHaveLength(1);
   });
 });
@@ -363,7 +399,7 @@ describe("the verdict's headline and detail", () => {
     expect(v.headline).not.toMatch(/[;:]/);
     expect(v.headline.startsWith(`${count ?? "-"} `)).toBe(true);
     // Guards: the "below a B" half lost when the headline was cut.
-    expect(v.detail).toMatch(/still leaves it below an? [A-D]\.$/);
+    expect(v.detail).toContain(`${String(v.pointsToNextGrade)} points`);
   });
 
   it("a headline that is the whole sentence has no detail", () => {

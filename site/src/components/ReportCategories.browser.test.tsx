@@ -83,6 +83,31 @@ describe("the graded rings are the printed rings", () => {
   });
 });
 
+describe("What was flagged keeps a ring's reason for n/a apart", () => {
+  it("a not-scored ring's line says it does not change the grade", () => {
+    const why = "the reason this ring has no number";
+    render(
+      <Report
+        data={withIntegrity({
+          Truthfulness: { score: 92, findings: ["a graded finding"] },
+          Structure: clean,
+          Triggering: { score: null, findings: [why] },
+        })}
+      />,
+    );
+    const list = screen.getByText("What was flagged").parentElement;
+    if (list === null) throw new Error("no flagged list");
+    const item = within(list).getByText(why).closest("li");
+    if (item === null) throw new Error("no item for the n/a reason");
+    // Guards: the reason a ring is not scored listed as a flag that costs
+    // points, beside the ring's real findings.
+    expect(within(item).getByText(/doesn't change your grade/)).toBeTruthy();
+    const graded = within(list).getByText("a graded finding").closest("li");
+    if (graded === null) throw new Error("no item for the graded finding");
+    expect(within(graded).queryByText(/doesn't change your grade/)).toBeNull();
+  });
+});
+
 describe("What was flagged keeps every category", () => {
   it("a ring whose findings all sit under Do these first still has a row", () => {
     const safety = SAMPLE.score.categories.find((c) => c.key === "Safety");

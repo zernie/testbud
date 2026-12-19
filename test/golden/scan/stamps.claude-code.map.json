@@ -372,7 +372,7 @@
         },
         {
           "key": "Tested",
-          "score": 88,
+          "score": 0,
           "weight": 1,
           "advisory": true,
           "findings": [

@@ -39,7 +39,7 @@ export const SAMPLE: AuditReport = {
         score: 90,
         weight: 1,
         findings: [
-          '1 of 2 units can read data, reach the web, and run commands — the "lethal trifecta", so a prompt injection could send your secrets out',
+          "1 of 2 skills or subagents whose own tool list lets them read private data, take in outside content and send data out, so a prompt injection could leak your secrets",
         ],
       },
       {

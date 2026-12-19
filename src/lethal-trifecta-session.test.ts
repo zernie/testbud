@@ -31,7 +31,12 @@ import { join, relative, resolve } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
 import { skillsHome } from "./core/layout.js";
-import { scanPlugin, formatScanReport, type ScanReport } from "./scan.js";
+import {
+  scanPlugin,
+  formatScanReport,
+  TRIFECTA_SECTION,
+  type ScanReport,
+} from "./scan.js";
 import { scanFiles } from "./scan-files.js";
 import { sessionShare } from "./core/trifecta-fix.js";
 import { auditScore } from "./audit-score.js";
@@ -168,7 +173,7 @@ for (const a of ADAPTERS.filter(fenced)) {
     const dir = put(fixtureFiles(a));
     const r = scan(dir);
     const text = formatScanReport(shown(r));
-    const start = text.indexOf("Lethal trifecta");
+    const start = text.indexOf(TRIFECTA_SECTION);
     // The section runs to the next unindented heading: groups inside it are
     // separated by blank lines.
     const after = text.slice(start).split("\n").slice(1);
@@ -244,7 +249,7 @@ for (const a of ADAPTERS.filter((x) => !fenced(x) && !x.subagents)) {
     const r = scanPlugin(diskView(dir), a.layout, a.dialect);
     assert.ok(r.skills.length >= 6, "precondition: the skills are read");
     assert.deepEqual(r.trifectaFindings, []);
-    assert.ok(!formatScanReport(shown(r)).includes("Lethal trifecta"));
+    assert.ok(!formatScanReport(shown(r)).includes(TRIFECTA_SECTION));
     cleanupTmpDir(dir);
   });
 }
@@ -260,7 +265,7 @@ const lintNamesUnits = (a: HarnessAdapter): void => {
       cwd: dir,
       encoding: "utf-8",
     }).stdout;
-    const start = out.indexOf("trifecta check:");
+    const start = out.indexOf("Data-leak check (");
     assert.ok(start >= 0, out);
     const section = out.slice(start).split(/\n\s*\n(?=\S)/)[0] ?? "";
     for (const [name, cause] of Object.entries(expectedCauses(a)))

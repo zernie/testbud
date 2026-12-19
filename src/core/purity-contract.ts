@@ -157,8 +157,8 @@ function agentTrifecta(
     disallowed: unit.disallowedTools,
   });
   return found?.severity === "hard"
-    ? `its tools hold all three trifecta legs (${found.problem}). ` +
-        `Drop a leg (${found.edit}) or declare ${UNRESTRICTED_PURITY_LINE}`
+    ? `its tools can read private data, take in outside content and send data out (${found.problem}). ` +
+        `Drop one of the three (${found.edit}) or declare ${UNRESTRICTED_PURITY_LINE}`
     : null;
 }
 

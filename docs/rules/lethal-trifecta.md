@@ -242,11 +242,11 @@ the edit after an arrow, then the units it applies to.
   → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake
   daily-notes · handoff · render-paper · review · ship +29 more
 
-⚠ `disallowed-tools: Read` closes no leg
+⚠ `disallowed-tools: Read` blocks none of the three
   → deny `WebFetch`, `WebSearch`, `Bash` to close untrusted intake
   half
 
-⚠ `allowed-tools:` pre-approves `Bash`, a trifecta leg
+⚠ `allowed-tools:` pre-approves `Bash`, one of the three
   → drop the pre-approval
   deploy · release
 ```
@@ -264,11 +264,11 @@ different: the risk is the session's, not each unit's, so lint reports them as
 **one** finding for the repository, with one annotation:
 
 ```
-⚠ 4 unit(s) inherit every session tool, which holds all three legs; in auto mode a classifier, not you, approves each call
+⚠ 4 skills or subagents inherit every session tool, so they can read private data, take in outside content and send data out; in auto mode a classifier, not you, approves each call
   → fence the ones that do not need them: `disallowed-tools:` per skill, `tools:` per subagent
   broad · edits · plain · readers
 .claude/skills/half/SKILL.md
-  ⚠ `disallowed-tools: Read` closes no leg
+  ⚠ `disallowed-tools: Read` blocks none of the three
     → deny `WebFetch`, `WebSearch`, `Bash` to close untrusted intake
 ```
 

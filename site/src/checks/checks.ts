@@ -45,7 +45,7 @@ export function ruleDocUrl(slug: string): string {
 export const CHECKS: Record<string, CheckDoc> = {
   "lethal-trifecta": {
     slug: "lethal-trifecta",
-    title: "The lethal trifecta",
+    title: "A skill or subagent that can leak your data",
     gist: "One skill or subagent can read your data, reach the web and run commands. A prompt injection could use it to send your data out.",
     what: [
       "A skill or subagent has all three of these capabilities at once. It can READ private data (your files, secrets, tokens). It can REACH the web (fetch a URL, call an API). It can RUN commands (a shell). Security researcher Simon Willison named this combination the “lethal trifecta.”",

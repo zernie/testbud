@@ -34,7 +34,7 @@ export function Tests() {
       tint
       verb="test"
       title="fails CI when a hook or skill breaks."
-      lead="Runs your hooks on a sample event and loads your skills and CLAUDE.md, with a scripted model. Same result every run, so it fails CI."
+      lead="A test has one right answer, so it needs no model and gives the same result every run. It belongs in CI and fails the build when something breaks."
     >
       <TierBody
         checks={CHECKS}

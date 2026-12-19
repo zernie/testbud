@@ -84,8 +84,6 @@ function AuditLine({ line }: { line: string }): ReactNode {
   return line;
 }
 
-const CODE = "font-mono text-[12px] text-foreground/80";
-
 const NAV_LINK =
   "ml-[22px] text-sm text-muted-foreground no-underline transition-colors hover:text-foreground";
 
@@ -129,16 +127,13 @@ export function Hero() {
             Test your CLAUDE.md, skills and hooks before they break a session.
           </h1>
           <p className="mb-8 max-w-[460px] text-base leading-[1.6] text-foreground/70 sm:text-lg">
-            For Claude Code, with Codex in progress. Every import, tool and
-            skill checked against your repo, with a grade out of 100.
+            Every import, tool and skill checked against your repo, with a grade
+            out of 100.
           </p>
           <CommandBlock command="npx testbud audit" />
-          <p className="mt-3 max-w-[460px] text-[13px] text-muted-foreground">
-            Uploads nothing. <code className={CODE}>audit</code> reads your
-            files, <code className={CODE}>lint</code> loads your linter config,{" "}
-            <code className={CODE}>test</code> runs your hooks in a sandbox, and
-            a model runs only for <code className={CODE}>eval</code> or when you
-            say yes.
+          <p className="mt-3 text-[13px] text-muted-foreground">
+            Runs locally with no API key, uploads nothing, and asks before it
+            runs a model.
           </p>
         </div>
 

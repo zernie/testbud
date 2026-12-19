@@ -493,9 +493,8 @@ export function DemoAudit() {
         its folder.
       </p>
       <p>
-        In CI,{" "}
-        <code className="font-mono text-foreground">npx testbud lint</code>{" "}
-        fails the build on most of the same findings.{" "}
+        The same checks fail CI:{" "}
+        <code className="font-mono text-foreground">npx testbud lint</code>.{" "}
         <SectionLink href={`${DOCS}/github-action.md`}>
           Add it to CI →
         </SectionLink>
@@ -547,7 +546,7 @@ export function DemoAudit() {
       tint
       verb="audit"
       title="finds what is already broken."
-      lead="Grades Integrity and Safety A to F, with no model; Tests & evals is shown, not graded. Here it runs in your browser: type any public repo, or pick one."
+      lead="The same checks as the CLI, run in your browser. Type any public GitHub repo, or pick an example."
     >
       {/* Phone: input, examples, the result right under them, then the notes.
           Wide: input, examples and notes on the left, the result beside them. */}

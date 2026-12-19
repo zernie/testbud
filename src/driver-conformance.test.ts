@@ -147,6 +147,31 @@ sharedSuite(
   plantedUsage,
 );
 
+const plantedShape = (base: TestableAdapter): void => {
+  it("a parser result the port's schema refuses is a finding naming the field", async () => {
+    const live = await base.liveDriver();
+    const own = live.evalDriver.parse;
+    // A wrapping adapter that breaks one strict field of the built-in result.
+    const broken: Record<string, unknown> = { toolCalls: 5 };
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- what a JavaScript wrapper hands back, which the type would refuse.
+    const parse = ((out) => ({ ...own(out), ...broken })) as typeof own;
+    const adapter: TestableAdapter = {
+      ...base,
+      liveDriver: () =>
+        Promise.resolve({ ...live, evalDriver: { ...live.evalDriver, parse } }),
+    };
+    const r = await runDriverConformance(adapter);
+    // Guards (P0): a result the loss rule would lose as parse-failed is caught by the kit first.
+    assert.equal(r.ok, false);
+    assert.ok(r.failures.some((f) => f.includes("toolCalls")));
+  });
+};
+
+sharedSuite(
+  "driver conformance: a result outside the parser port is a finding",
+  plantedShape,
+);
+
 sharedSuite(
   "driver conformance: silent on correct, fires on a planted write",
   plantedDefects,

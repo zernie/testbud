@@ -89,7 +89,7 @@ const NAV_LINK =
 
 export function Hero() {
   return (
-    <header className="mx-auto w-full max-w-[1180px] px-6">
+    <header className="mx-auto flex min-h-[100svh] w-full max-w-[1180px] flex-col px-6">
       <nav className="flex items-center justify-between py-[22px]">
         <a href="./" className="flex items-center gap-2 no-underline">
           <img
@@ -121,17 +121,17 @@ export function Hero() {
         </span>
       </nav>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 pb-20 pt-10 sm:pb-24 sm:pt-16 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,600px)] min-[1000px]:gap-14">
+      <div className="grid flex-1 grid-cols-[minmax(0,1fr)] content-center items-start gap-14 pb-16 pt-6 sm:pb-24 sm:pt-16 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,600px)] min-[1000px]:gap-14">
         <div className="min-w-0 min-[1000px]:pt-6">
-          <h1 className="mb-6 text-[clamp(34px,4.6vw,52px)] font-bold leading-[1.1] tracking-[-0.03em]">
+          <h1 className="mb-8 text-[clamp(34px,4.6vw,52px)] font-bold leading-[1.1] tracking-[-0.03em]">
             Test your CLAUDE.md, skills and hooks before they break a session.
           </h1>
-          <p className="mb-8 max-w-[460px] text-base leading-[1.6] text-foreground/70 sm:text-lg">
+          <p className="mb-10 max-w-[460px] text-base leading-[1.6] text-foreground/70 sm:text-lg">
             Every import, tool and skill checked against your repo, with a grade
             out of 100.
           </p>
           <CommandBlock command="npx testbud audit" />
-          <p className="mt-3 text-[13px] text-muted-foreground">
+          <p className="mt-4 text-[13px] text-muted-foreground">
             Runs locally with no API key, uploads nothing, and asks before it
             runs a model.
           </p>

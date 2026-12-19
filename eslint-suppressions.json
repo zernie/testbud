@@ -1290,6 +1290,9 @@
     "functional/prefer-immutable-types": {
       "count": 1
     },
+    "local/no-hand-rolled-guard": {
+      "count": 1
+    },
     "max-statements": {
       "count": 1
     },
@@ -1316,6 +1319,9 @@
   "src/check.ts": {
     "functional/prefer-immutable-types": {
       "count": 6
+    },
+    "local/no-hand-rolled-guard": {
+      "count": 1
     },
     "max-lines": {
       "count": 1
@@ -1779,6 +1785,9 @@
     }
   },
   "src/core/apply-rules.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 1
+    },
     "max-lines-per-function": {
       "count": 1
     },
@@ -1904,6 +1913,11 @@
   "src/core/bash-lookalikes.ts": {
     "sonarjs/no-nested-template-literals": {
       "count": 2
+    }
+  },
+  "src/core/cannot-tell-error.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 1
     }
   },
   "src/core/capability-diff.ts": {
@@ -2435,8 +2449,63 @@
       "count": 2
     }
   },
+  "src/core/eval-kit/cannot-tell.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 3
+    }
+  },
+  "src/core/eval-kit/claim.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 2
+    }
+  },
+  "src/core/eval-kit/evidence.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 1
+    }
+  },
+  "src/core/eval-kit/fake.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 1
+    }
+  },
+  "src/core/eval-kit/gate.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 1
+    }
+  },
+  "src/core/eval-kit/piece.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 6
+    }
+  },
+  "src/core/eval-kit/plan.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 2
+    }
+  },
+  "src/core/eval-kit/record.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 2
+    }
+  },
+  "src/core/eval-kit/report-rule.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 1
+    }
+  },
+  "src/core/eval-kit/samples.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 1
+    }
+  },
   "src/core/eval-load-phase.test.ts": {
     "local/no-harness-names": {
+      "count": 2
+    }
+  },
+  "src/core/eval-load-phase.ts": {
+    "local/no-hand-rolled-guard": {
       "count": 2
     }
   },
@@ -2545,6 +2614,9 @@
       "count": 2
     },
     "functional/prefer-immutable-types": {
+      "count": 2
+    },
+    "local/no-hand-rolled-guard": {
       "count": 2
     },
     "sonarjs/cognitive-complexity": {
@@ -3068,6 +3140,9 @@
       "count": 1
     },
     "functional/prefer-immutable-types": {
+      "count": 2
+    },
+    "local/no-hand-rolled-guard": {
       "count": 2
     },
     "sonarjs/cognitive-complexity": {
@@ -3992,6 +4067,9 @@
   "src/core/shell-syntax.ts": {
     "boundaries/dependencies": {
       "count": 1
+    },
+    "local/no-hand-rolled-guard": {
+      "count": 2
     }
   },
   "src/core/shell-vars.test.ts": {
@@ -4167,6 +4245,16 @@
       "count": 1
     },
     "sonarjs/super-linear-regex": {
+      "count": 1
+    }
+  },
+  "src/core/spec-encode.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 5
+    }
+  },
+  "src/core/spec-host-format.ts": {
+    "local/no-hand-rolled-guard": {
       "count": 1
     }
   },
@@ -4480,6 +4568,11 @@
       "count": 1
     }
   },
+  "src/core/typescript-lazy.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 1
+    }
+  },
   "src/core/validate.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 5
@@ -4645,6 +4738,9 @@
     },
     "functional/prefer-immutable-types": {
       "count": 9
+    },
+    "local/no-hand-rolled-guard": {
+      "count": 1
     },
     "max-lines": {
       "count": 1
@@ -4938,6 +5034,9 @@
     "functional/immutable-data": {
       "count": 1
     },
+    "local/no-hand-rolled-guard": {
+      "count": 1
+    },
     "no-restricted-globals": {
       "count": 1
     },
@@ -5023,6 +5122,11 @@
       "count": 12
     }
   },
+  "src/eval-kit-run.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 1
+    }
+  },
   "src/eval-lock-wiring.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 4
@@ -5086,6 +5190,11 @@
       "count": 1
     }
   },
+  "src/eval-print.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 1
+    }
+  },
   "src/eval-rate-gate.ts": {
     "sonarjs/different-types-comparison": {
       "count": 2
@@ -5112,6 +5221,11 @@
       "count": 4
     },
     "no-console": {
+      "count": 2
+    }
+  },
+  "src/eval-spec-shape.ts": {
+    "local/no-hand-rolled-guard": {
       "count": 2
     }
   },
@@ -5369,6 +5483,11 @@
   },
   "src/harness-resolve.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
+      "count": 2
+    }
+  },
+  "src/harness-suite.ts": {
+    "local/no-hand-rolled-guard": {
       "count": 2
     }
   },
@@ -5668,6 +5787,9 @@
     "functional/prefer-immutable-types": {
       "count": 4
     },
+    "local/no-hand-rolled-guard": {
+      "count": 1
+    },
     "max-lines": {
       "count": 1
     },
@@ -5788,6 +5910,21 @@
     },
     "sonarjs/no-alphabetical-sort": {
       "count": 1
+    }
+  },
+  "src/host/cli-in-process.io.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 4
+    }
+  },
+  "src/host/eval-kit-machine.io.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 1
+    }
+  },
+  "src/host/eval-tracked.io.ts": {
+    "local/no-hand-rolled-guard": {
+      "count": 2
     }
   },
   "src/host/init-e2e.io.ts": {

@@ -43,16 +43,21 @@
  */
 import type { Opaque } from "ts-essentials";
 
-import type { EvalDriver, ParsedModelRun, RunOut } from "./eval-driver.js";
+import type { EvalDriver, ReportedModelRun, RunOut } from "./eval-driver.js";
 import type { RunLoss } from "./eval-kit/samples.js";
 import type { DeclaredHook } from "./harness-driver.js";
-import { hookFactsOf, unlaunchedHook } from "./hook-launch.js";
+import { unlaunchedHook } from "./hook-launch.js";
+import { readModelRun } from "./parsed-model-run.js";
 
 /**
- * The part of a driver the loss rule reads: its own reason a run is lost, and
- * its parser. One object, so the parser the rule reads is the scorer's too.
+ * The part of a driver the loss rule reads: its own reason a run is lost, its
+ * parser, and the harness it runs (named on a fact the parser left
+ * unreported). One object, so the parser the rule reads is the scorer's too.
  */
-export type LossReader = Pick<EvalDriver, "runError" | "parse">;
+export type LossReader = Pick<EvalDriver, "runError" | "parse" | "harness">;
+
+/** The harness a fact names when the reader did not say which. */
+const UNNAMED_HARNESS = "the eval driver's parser";
 
 /**
  * What the run's world registers, read by the caller that built it: the hooks
@@ -145,8 +150,8 @@ function harnessLoss(out: Readonly<RunOut>, driver: LossReader): Loss | null {
 }
 
 /** Why a completed run's hooks make it no evidence, or null. */
-function hookLoss(parsed: ParsedModelRun, world: RunWorld): Loss | null {
-  const launch = unlaunchedHook(hookFactsOf(parsed.hooks), world.declared);
+function hookLoss(parsed: ReportedModelRun, world: RunWorld): Loss | null {
+  const launch = unlaunchedHook(parsed.hooks, world.declared);
   switch (launch.kind) {
     case "launched":
     case "none-declared":
@@ -163,14 +168,19 @@ function hookLoss(parsed: ParsedModelRun, world: RunWorld): Loss | null {
   }
 }
 
-/** A run read by the driver's parser, or why the parser could not read it. */
+/**
+ * A run read by the driver's parser, decoded and normalised once, or why it
+ * could not be: the parser threw, or returned a result outside the port's
+ * shapes (the reason names the field).
+ */
 type Read =
-  | { readonly kind: "read"; readonly parsed: ParsedModelRun }
+  | { readonly kind: "read"; readonly parsed: ReportedModelRun }
   | { readonly kind: "lost"; readonly loss: Loss };
 
 function readRun(out: Readonly<RunOut>, driver: LossReader): Read {
   try {
-    return { kind: "read", parsed: driver.parse(out) };
+    const harness = driver.harness ?? UNNAMED_HARNESS;
+    return { kind: "read", parsed: readModelRun(driver.parse, out, harness) };
   } catch (e) {
     const said = e instanceof Error ? e.message : String(e);
     return {
@@ -185,14 +195,15 @@ function readRun(out: Readonly<RunOut>, driver: LossReader): Read {
 
 /**
  * A raw run, classified once: `finished`, evidence a scorer may read, with
- * what the driver's parser read of it, or `lost`, with what ended it. A lost
- * run keeps its raw output for what it billed, which is never a score.
+ * what the driver's parser read of it (decoded and normalised), or `lost`,
+ * with what ended it. A lost run keeps its raw output for what it billed,
+ * which is never a score.
  */
 export type ClassifiedRun =
   | {
       readonly kind: "finished";
       readonly out: FinishedOut;
-      readonly parsed: ParsedModelRun;
+      readonly parsed: ReportedModelRun;
     }
   | {
       readonly kind: "lost";

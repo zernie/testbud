@@ -13,8 +13,8 @@
  * - `observeHooks` never invents a fire from a run that printed nothing, and
  *   carries the declared hooks through;
  * - `declaredExtensions` finds nothing undelivered in an empty project;
- * - the live driver's `evalDriver.parse` reports no cost, tokens or turns
- *   from a run that printed nothing: an empty stream is `unreported`, never 0;
+ * - the live driver's `evalDriver.parse` decodes and invents nothing from a
+ *   run that printed nothing (`./parser-conformance.ts`);
  * - the six-concept eval's run port over that driver hands the scorer the
  *   same: a silent run's `Run` carries no cost, tokens or turns, reads the
  *   file the agent wrote, and runs no `sh` on the host unasked. The runner is
@@ -28,8 +28,8 @@ import { join } from "node:path";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { DeclaredHook, HarnessTestDriver } from "./core/harness-driver.js";
 import type { ConformanceResult } from "./adapter-conformance.js";
-import type { EvalDriver, RunOut } from "./core/eval-driver.js";
-import { readModelRun } from "./core/parsed-model-run.js";
+import type { RunOut } from "./core/eval-driver.js";
+import { parserVerdict } from "./parser-conformance.js";
 import { LostRun } from "./core/eval-kit/execute.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import type { Run } from "./core/eval-kit/run.js";
@@ -116,36 +116,6 @@ function extensionProblems(driver: HarnessTestDriver): readonly string[] {
     : [
         `declaredExtensions found undelivered extensions in an empty project: ${missing.join(", ")}`,
       ];
-}
-
-/**
- * Check a harness-testable adapter's driver ports; returns the (possibly
- * empty) failure list. An adapter without harness testing has no driver and
- * passes trivially. Internal until #895 decides whether the adapter kit
- * exports it.
- *
- * @internal
- */
-/** A silent run (exit 0, no output) reports no usage and no turn count. */
-function evalProblems(evalDriver: EvalDriver): readonly string[] {
-  const run = readModelRun(
-    evalDriver.parse,
-    { code: 0, stdout: "" },
-    evalDriver.harness ?? "the eval driver",
-  );
-  const facts = {
-    "usage.costUsd": run.usage.costUsd,
-    "usage.tokens": run.usage.tokens,
-    "usage.cacheTokens": run.usage.cacheTokens,
-    turns: run.turns,
-  };
-  return Object.entries(facts).flatMap(([name, fact]) =>
-    fact.state === "reported"
-      ? [
-          `evalDriver.parse reported ${name} from a run that printed nothing; a fact the harness did not report is "unreported", never a number`,
-        ]
-      : [],
-  );
 }
 
 /** What the scorer saw of a silent run, as problems. */
@@ -285,21 +255,38 @@ async function lostRunProblems(
   );
 }
 
+/**
+ * Check a harness-testable adapter's driver ports; returns the (possibly
+ * empty) failure list. An adapter without harness testing has no driver and
+ * passes trivially. Internal until #895 decides whether the adapter kit
+ * exports it.
+ *
+ * @internal
+ */
 export async function runDriverConformance(
   adapter: HarnessAdapter,
 ): Promise<ConformanceResult> {
   if (!adapter.harnessTesting) return { ok: true, failures: [] };
   const driver = await adapter.harnessTestDriver();
   const live = await adapter.liveDriver();
+  const parser = parserVerdict(live.evalDriver);
+  // A result the port does not describe loses every run as parse-failed, so
+  // the run port's checks would only repeat it.
+  const parsing =
+    parser.kind === "undecodable"
+      ? [parser.problem]
+      : [
+          ...parser.problems,
+          ...(await kitPortProblems(adapter.name, live)),
+          ...(await lostRunProblems(adapter.name, live)),
+        ];
   const failures = [
     ...versionProblems(adapter),
     ...capsProblems(adapter),
     ...worldProblems(driver),
     ...hookProblems(driver, "999.0.0"),
     ...extensionProblems(driver),
-    ...evalProblems(live.evalDriver),
-    ...(await kitPortProblems(adapter.name, live)),
-    ...(await lostRunProblems(adapter.name, live)),
+    ...parsing,
   ];
   return { ok: failures.length === 0, failures };
 }

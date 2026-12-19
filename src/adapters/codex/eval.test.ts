@@ -27,7 +27,7 @@ import {
   CODEX_TRIGGER_RATE_EXPERIMENTAL,
   codexLiveDriver,
 } from "./eval.js";
-import { readModelRun } from "../../core/parsed-model-run.js";
+import { readModelRun, reportedModelRun } from "../../core/parsed-model-run.js";
 
 // Real plain turn.
 const PLAIN = [
@@ -57,6 +57,16 @@ const SKILL = [
   `{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"SKILL_FIRED_XYZZY"}}`,
   `{"type":"turn.completed","usage":{"input_tokens":23704,"cached_input_tokens":16640,"output_tokens":110,"reasoning_output_tokens":0}}`,
 ].join("\n");
+
+test("the plain parse's result decodes through the parser port, as a wrapping adapter returns it", () => {
+  for (const stdout of [PLAIN, TOOL, SKILL]) {
+    const plain = paid_codexEvalDriver.parse({ code: 0, stdout });
+    // Guards (P0): an adapter that wraps the built-in parser never loses its runs as parse-failed.
+    const run = reportedModelRun({ ...plain }, "codex");
+    assert.deepEqual(run.toolCalls, plain.toolCalls);
+    assert.deepEqual(run.hooks, plain.hooks);
+  }
+});
 
 test("parseCodexEvalRun reads a plain turn (agent_message + usage)", () => {
   const r = parseCodexEvalRun({ stdout: PLAIN });

@@ -2,6 +2,7 @@
  * `reportedModelRun`: a parser's result in either spelling the port accepts
  * becomes one `ReportedModelRun`, the earlier spelling keeping its meaning.
  */
+import { omit } from "remeda";
 import { expect, test } from "vitest";
 
 import type { EvalUsage, ParsedModelRun } from "./eval-driver.js";
@@ -94,4 +95,44 @@ test("the two spellings mix field by field", () => {
   // Guards: a `Reported` cost beside plain token counts reads both.
   expect(run.usage.costUsd).toEqual(reported(0.5));
   expect(run.usage.tokens).toEqual(reported({ input: 1, output: 2 }));
+});
+
+test("a lenient field nothing can read is unreported, naming this harness", () => {
+  const run = reportedModelRun(
+    {
+      ...rest,
+      turns: { state: "unreported", why: "the stream had no turn event" },
+      usage: { costUsd: null, inputTokens: Number.NaN, outputTokens: 2 },
+    },
+    "h",
+  );
+  // Guards (P0): an unreported fact that names no harness keeps its reason and gains this one.
+  expect(run.turns).toEqual(unreported("h", "the stream had no turn event"));
+  // Guards (P0): a null cost and a NaN count are unreported, never a number.
+  expect(run.usage.costUsd).toMatchObject({
+    state: "unreported",
+    harness: "h",
+  });
+  expect(run.usage.tokens.state).toBe("unreported");
+});
+
+test("older spellings: a hook list is unobservable, a reply list is observable", () => {
+  const run = reportedModelRun(
+    { ...rest, hooks: [], replies: ["first", "last"], turns: 1, usage: {} },
+    "h",
+  );
+  // Guards (P0): the pre-HookFacts list never reads as "every hook launched".
+  expect(run.hooks).toMatchObject({
+    observable: false,
+    declared: [],
+    harness: "h",
+  });
+  // Guards: a pre-Facts reply list was the replies the harness told apart.
+  expect(run.replies).toEqual({ observable: true, items: ["first", "last"] });
+  const noReplies = omit(rest, ["replies"]);
+  // Guards: replies left out could not be told apart, so a reply check says it cannot tell.
+  expect(
+    reportedModelRun({ ...noReplies, turns: 1, usage: {} }, "h").replies
+      .observable,
+  ).toBe(false);
 });

@@ -133,7 +133,6 @@ import type {
 import {
   billedUsageOf,
   experimental_withReportedRead as withReportedRead,
-  readModelRun,
 } from "./core/parsed-model-run.js";
 import {
   classifyRun,
@@ -1055,6 +1054,7 @@ export function claudeRunError(out: Readonly<RunOut>): string | null {
 const CLAUDE_READER: LossReader = {
   parse: parseClaudeRun,
   runError: claudeRunError,
+  harness: EVAL_RUNTIME.name,
 };
 
 /** Why a `result` event says its turn errored, or null. Pure. */
@@ -1420,10 +1420,14 @@ export interface TimedOut {
   readonly wallMs: number;
 }
 
-/** A timed run the loss rule read as finished (`classifyRun`): what a scorer reads. */
+/**
+ * A timed run the loss rule read as finished (`classifyRun`): what a scorer
+ * reads, with the parse the loss rule made, so the parser runs once.
+ */
 export interface FinishedTimed {
   readonly out: FinishedOut;
   readonly wallMs: number;
+  readonly parsed: ReportedModelRun;
 }
 
 /**
@@ -1441,7 +1445,10 @@ export function classifyTimed(
   | { readonly kind: "lost"; readonly why: string; readonly cause: LossCause } {
   const c = classifyRun(run.out, reader, world);
   return c.kind === "finished"
-    ? { kind: "finished", run: { out: c.out, wallMs: run.wallMs } }
+    ? {
+        kind: "finished",
+        run: { out: c.out, wallMs: run.wallMs, parsed: c.parsed },
+      }
     : { kind: "lost", why: c.loss.why, cause: c.loss.cause };
 }
 
@@ -1474,20 +1481,17 @@ export async function timedRun(
 const PARSER_HARNESS = "the eval driver's parser";
 
 /**
- * A real-model run's output, parsed by its harness's parser and normalised
- * once (`reportedModelRun`): every reader past here takes `ReportedModelRun`. The one place
- * every real-model trial's trace is read — `runEval`, `measureTriggerRate`,
- * the selection runs and the six-concept eval's run port all pass through
- * here — so the attribution is derived once, from what FIRED. A trigger-rate
- * run installs competing skills on purpose (`installSet`); crediting the
- * install set would credit a skill for LOSING selection. See coverage-probe.ts.
+ * A real-model run's parse, read once by the loss rule (`classifyRun`, which
+ * decodes and normalises it): every reader past here takes `ReportedModelRun`.
+ * The one place every real-model trial's trace is read — `runEval`,
+ * `measureTriggerRate`, the selection runs and the six-concept eval's run port
+ * all pass through here — so the attribution is derived once, from what FIRED.
+ * A trigger-rate run installs competing skills on purpose (`installSet`);
+ * crediting the install set would credit a skill for LOSING selection. See
+ * coverage-probe.ts.
  */
-export function parsedRun(
-  out: FinishedOut,
-  parse: ModelOutputParser,
-  harness: string = PARSER_HARNESS,
-): ReportedModelRun {
-  const p = readModelRun(parse, out, harness);
+export function parsedRun(run: FinishedTimed): ReportedModelRun {
+  const p = run.parsed;
   probeTrace({
     toolCalls: p.toolCalls,
     hooks: p.hooks.observable ? p.hooks.fired : [],
@@ -1514,7 +1518,7 @@ function contextOf(
   parse: ModelOutputParser = parseClaudeRun,
 ): { readonly ctx: RunContext; readonly usage: RunUsage } {
   const { out, wallMs } = run;
-  const p = parsedRun(out, parse);
+  const p = parsedRun(run);
   const usage: RunUsage = { ...p.usage, durationMs: wallMs };
   const ctx: RunContext = {
     cwd,

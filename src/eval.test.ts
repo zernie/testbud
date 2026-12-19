@@ -12,7 +12,7 @@ import { evalHost } from "./host/workspace-host.io.js";
 import { withTestbudRunner } from "./core/eval-load-phase.js";
 import { foreignRunnerRefusal } from "./core/foreign-runner.js";
 import assert from "node:assert/strict";
-import { readModelRun } from "./core/parsed-model-run.js";
+import { readModelRun, reportedModelRun } from "./core/parsed-model-run.js";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { createServer, type Server } from "node:net";
 // eslint-disable-next-line local/harness-scope -- the subject is the harness runEval drives, which is the default
@@ -75,6 +75,7 @@ import {
   claudeEvalDriver,
   buildAgentArgs,
   parseClaudeRun,
+  parseClaudeRunPlain,
 } from "./eval.js";
 import {
   aggregate,
@@ -219,6 +220,15 @@ const ON_STREAM = [
   }),
   JSON.stringify({ type: "result", result: "answer is on", num_turns: 2 }),
 ].join("\n");
+
+test("the plain parse's result decodes through the parser port, as a wrapping adapter returns it", () => {
+  const plain = parseClaudeRunPlain({ code: 0, stdout: ON_STREAM });
+  // Guards (P0): an adapter that wraps the built-in parser never loses its runs as parse-failed.
+  const run = reportedModelRun({ ...plain }, "the harness");
+  assert.deepEqual(run.toolCalls, plain.toolCalls);
+  assert.deepEqual(run.hooks, plain.hooks);
+  assert.equal(run.toolCalls.length, 1);
+});
 
 test("runEvalWith drives arms × trials via an injected runner (no model)", async () => {
   // Canned stream-json: the `on` arm reports a Skill tool_use, a hook firing,

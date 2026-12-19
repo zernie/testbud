@@ -194,7 +194,7 @@ function draftPrompt(content: string): string {
 }
 
 /** The parts of a harness's eval driver the draft reads besides its runner. */
-export type DraftReader = Pick<EvalDriver, "parse" | "runError">;
+export type DraftReader = Pick<EvalDriver, "parse" | "runError" | "harness">;
 
 /** A draft's model run's per-run timeout. */
 const DRAFT_TIMEOUT_MS = 120000;

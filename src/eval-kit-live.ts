@@ -140,7 +140,7 @@ function runOf(
   timed: FinishedTimed,
   at: Slot & { readonly timeoutMs: number },
 ): Run {
-  const p = parsedRun(timed.out, o.live.evalDriver.parse, o.harness);
+  const p = parsedRun(timed);
   return {
     toolCalls:
       p.toolCallsNotCaptured === undefined
@@ -175,7 +175,8 @@ async function runIn(
 ): Promise<Run> {
   const timed = await started(o, request, at);
   const world = { declared: o.declaredHooks(at.cwd) };
-  const classified = classifyRun(timed.out, o.live.evalDriver, world);
+  const reader = { ...o.live.evalDriver, harness: o.harness };
+  const classified = classifyRun(timed.out, reader, world);
   if (classified.kind === "lost")
     throw new LostRun(
       `the ${o.harness} run was lost: ${classified.loss.why}`,
@@ -186,8 +187,8 @@ async function runIn(
       classified.loss.cause,
     );
   const timeoutMs = request.timeoutMs ?? runDefaultsOf(o.live).timeoutMs;
-  const finished = { out: classified.out, wallMs: timed.wallMs };
-  return runOf(o, finished, { ...at, timeoutMs });
+  const { out, parsed } = classified;
+  return runOf(o, { out, wallMs: timed.wallMs, parsed }, { ...at, timeoutMs });
 }
 
 /** Lay out `request`'s tree under `base`: its project and its settings file. */

@@ -18,6 +18,7 @@ import noRuleIds from "./eslint-rules/no-rule-ids.mjs";
 import noKitNames from "./eslint-rules/no-kit-names.mjs";
 import noSkillFormat from "./eslint-rules/no-skill-format.mjs";
 import noHandRolledResult from "./eslint-rules/no-hand-rolled-result.mjs";
+import noHandRolledGuard from "./eslint-rules/no-hand-rolled-guard.mjs";
 import {
   GROUP_NAMES,
   GROUP_SET_NAMES,
@@ -238,6 +239,7 @@ const local = {
     "no-kit-names": noKitNames,
     "no-skill-format": noSkillFormat,
     "no-hand-rolled-result": noHandRolledResult,
+    "no-hand-rolled-guard": noHandRolledGuard,
   },
 };
 
@@ -550,6 +552,23 @@ const resultFence = {
   files: ["src/**/*.ts"],
   plugins: { local },
   rules: { "local/no-hand-rolled-result": "error" },
+};
+
+/**
+ * One schema, not two guards: a new hand-written guard for a domain type over
+ * an unchecked value, or a `Reflect.get` read off one, is refused and points
+ * to Effect Schema (docs/contributing/rules.md#one-schema-not-two-guards).
+ * Today's are grandfathered in eslint-suppressions.json and only shrink.
+ * Tests are exempt: a test helper is not a boundary. A module on the compiled
+ * hook's path must not load Effect, so a guard there disables its line with
+ * that reason; no file list is kept here, because nothing derives the hook
+ * path's files and a hand-kept one could exempt a file that is not on it.
+ */
+const guardFence = {
+  files: ["src/**/*.ts"],
+  ignores: [TEST_FILES],
+  plugins: { local },
+  rules: { "local/no-hand-rolled-guard": "error" },
 };
 
 /**
@@ -1219,6 +1238,7 @@ export default [
   kitNameFence,
   skillFormatFence,
   resultFence,
+  guardFence,
   reportViewFences,
   // A JSDoc `@param` names a real parameter: TypeDoc renders the API site from
   // these comments, so a renamed parameter must not leave a stale name behind.

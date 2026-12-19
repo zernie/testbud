@@ -7,12 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { HookFacts, HookFire } from "./harness-driver.js";
-import {
-  hookFactsOf,
-  launchOf,
-  shellNeverLaunched,
-  unlaunchedHook,
-} from "./hook-launch.js";
+import { launchOf, shellNeverLaunched, unlaunchedHook } from "./hook-launch.js";
 
 const fire = (
   code: number | undefined,
@@ -125,30 +120,5 @@ describe("unlaunchedHook, when the harness reports no hooks", () => {
     );
     // Guards: nothing declared, nothing to launch.
     expect(unlaunchedHook(unseen, [])).toEqual({ kind: "none-declared" });
-  });
-});
-
-describe("hookFactsOf: a parser's hooks, read at the boundary", () => {
-  it("a plain-JS `hooks: []` reads as unobservable with nothing declared", () => {
-    const facts = hookFactsOf([]);
-    // Guards: a malformed `hooks` never reads as "every hook launched".
-    expect(facts.observable).toBe(false);
-    expect(unlaunchedHook(facts, []).kind).toBe("none-declared");
-    expect(
-      unlaunchedHook(facts, [{ event: "PreToolUse", source: "jq ." }]).kind,
-    ).toBe("cannot-tell");
-  });
-
-  it("a well-formed arm passes through unchanged", () => {
-    const observed = { observable: true, declared: [], fired: [] } as const;
-    // Guards: foreign work passes — a real parser's facts are not rewritten.
-    expect(hookFactsOf(observed)).toBe(observed);
-    const hidden = {
-      observable: false,
-      declared: [],
-      harness: "h",
-      why: "w",
-    } as const;
-    expect(hookFactsOf(hidden)).toBe(hidden);
   });
 });

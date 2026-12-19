@@ -184,31 +184,3 @@ export function unlaunchedHook(
         why: `the run's world registers ${String(registered)} hook(s), but ${facts.harness} did not report whether they ran (${facts.why})`,
       };
 }
-
-/**
- * `raw`, a driver parser's `hooks`, read as {@link HookFacts}. A parser is
- * user code (plain JS may hand back `hooks: []`), so a value outside the two
- * arms reads as unobservable with nothing declared: never as "every hook
- * launched", which would score a run whose hook may not have run.
- */
-export function hookFactsOf(raw: unknown): HookFacts {
-  return isHookFacts(raw)
-    ? raw
-    : {
-        observable: false,
-        declared: [],
-        harness: "the driver",
-        why: "its parser reported no hook facts",
-      };
-}
-
-/** One of the two {@link HookFacts} arms, by the fields the loss rule reads. */
-function isHookFacts(x: unknown): x is HookFacts {
-  if (typeof x !== "object" || x === null) return false;
-  const declared: unknown = Reflect.get(x, "declared");
-  const observable: unknown = Reflect.get(x, "observable");
-  if (!Array.isArray(declared)) return false;
-  return observable === true
-    ? Array.isArray(Reflect.get(x, "fired"))
-    : observable === false;
-}

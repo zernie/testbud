@@ -4,143 +4,220 @@
  * WHY: the port accepts two spellings of a run's turn count and spend (see
  * `ParsedModelRun`): the plain numbers an adapter written before `Reported`
  * returns, and the `Reported` facts. Every reader past this module takes
- * `ReportedModelRun`, so none re-asks which spelling it got. Each field is
- * read by its own tag (`state`), never by whether a sibling field is there: a
- * JavaScript adapter that reports only `{ costUsd: 0.5, durationMs: 10 }` gets
- * its cost read as reported and its tokens as unreported, not passed through
- * as an object no reader understands. The old spelling keeps the meaning it
- * had: a number of turns is reported, a token count is reported, and the cost
- * is reported unless `costObserved` is false. A field the parser left out is
- * unreported, never 0.
+ * `ReportedModelRun`, so none re-asks which spelling it got.
+ *
+ * The result is decoded once by `ParserOutputSchema`
+ * (`./parsed-model-run.schema.ts`): a malformed strict field (`hooks`,
+ * `toolCalls`, ...) throws a TypeError naming the field, which the loss rule
+ * reads as `parse-failed`. The lenient fields are then read here, each by its
+ * own tag (`state`), never by whether a sibling field is there: a JavaScript
+ * adapter that reports only `{ costUsd: 0.5, durationMs: 10 }` gets its cost
+ * read as reported and its tokens as unreported. The old spelling keeps the
+ * meaning it had: a number of turns is reported, a token count is reported,
+ * and the cost is reported unless `costObserved` is false. A field the parser
+ * left out, or wrote as something no reader understands (`null`, a string,
+ * `NaN`), is unreported, never 0 and never a lost run.
  *
  * A built-in driver's public `parse` returns the plain-number spelling a
  * wrapping adapter was written against; its own richer read, which says what
  * the harness did not report, is registered for it ({@link experimental_withReportedRead})
- * and taken by {@link readModelRun} instead.
+ * and taken by {@link readModelRun} instead. That read is testbud's own typed
+ * code, so it is not decoded.
  *
  * Pure, apart from the registry of built-in reads.
  */
+import * as Schema from "effect/Schema";
+
 import type {
   ModelOutputParser,
-  ParsedModelRun,
   ReportedModelRun,
   RunOut,
   RunUsage,
 } from "./eval-driver.js";
+import type { Facts, HookFacts } from "./harness-driver.js";
+import {
+  decodeParserOutput,
+  HarnesslessUnreported,
+  HookFactsSchema,
+  ReplyFactsSchema,
+  ReportedSchema,
+  UsageFieldsSchema,
+  type ParserOutput,
+} from "./parsed-model-run.schema.js";
 import { reported, unreported, type Reported } from "./reported.js";
 
 /** Why an old-shape run's cost is not a number spent. */
 const COST_NOT_OBSERVED = "the parser marked the run's cost as not observed";
 const LEFT_OUT = (field: string): string =>
   `the parser's result carries no ${field}`;
+const UNREADABLE = (field: string): string =>
+  `the parser's ${field} is neither a number nor a Reported fact`;
+const LEGACY_HOOKS = "the parser returns the pre-HookFacts hook list";
+const NO_REPLIES = "the parser reports no replies";
 
 type HarnessUsage = Omit<RunUsage, "durationMs">;
+type UsageFields = typeof UsageFieldsSchema.Type;
 
-/** A `Reported` fact, told apart from a plain value by its tag. */
-function isReported(x: unknown): x is Reported<unknown> {
-  if (typeof x !== "object" || x === null) return false;
-  const state: unknown = Reflect.get(x, "state");
-  return state === "reported" || state === "unreported";
+const Finite = Schema.Finite;
+const isFiniteNumber = Schema.is(Finite);
+const isHarnessless = Schema.is(HarnesslessUnreported);
+const isUsageFields = Schema.is(UsageFieldsSchema);
+const isHookFacts = Schema.is(HookFactsSchema);
+const isReplyFacts = Schema.is(ReplyFactsSchema);
+const isNumberFact = Schema.is(ReportedSchema(Finite));
+const isTokensFact = Schema.is(
+  ReportedSchema(Schema.Struct({ input: Finite, output: Finite })),
+);
+const isCacheFact = Schema.is(
+  ReportedSchema(Schema.Struct({ creation: Finite, read: Finite })),
+);
+
+/** How to read one lenient field: its fact form, its plain form, its name. */
+interface FieldRead<T> {
+  readonly fact: (x: unknown) => x is Reported<T>;
+  readonly plain: () => T | undefined;
+  readonly field: string;
 }
 
-const isNumber = (x: unknown): x is number =>
-  typeof x === "number" && Number.isFinite(x);
-
-/** A field read by its own tag: a fact as it is, a number as reported, else unreported. */
+/**
+ * A lenient field read by its own tag: a well-formed fact as it is, an
+ * `unreported` fact without a harness re-made with this one (its `why`
+ * kept), a plain value as reported, anything else unreported.
+ */
 function factOf<T>(
   raw: unknown,
-  plain: (x: unknown) => T | undefined,
-  missing: () => Reported<T>,
-): Reported<T> {
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the tag says it is a fact; its value's type is the port's for this field.
-  if (isReported(raw)) return raw as Reported<T>;
-  const value = plain(raw);
-  return value === undefined ? missing() : reported(value);
-}
-
-/** Two plain counts of `u` (`inputTokens`/`outputTokens`), if both are numbers. */
-function pairOf(
-  u: object,
-  a: string,
-  b: string,
-): readonly [number, number] | undefined {
-  const x: unknown = Reflect.get(u, a);
-  const y: unknown = Reflect.get(u, b);
-  return isNumber(x) && isNumber(y) ? [x, y] : undefined;
-}
-
-const plainNumber = (x: unknown): number | undefined =>
-  isNumber(x) ? x : undefined;
-
-const missingOf =
-  (harness: string) =>
-  <T>(field: string) =>
-  (): Reported<T> =>
-    unreported(harness, LEFT_OUT(field));
-
-/** The parser's cost: unreported where it marked the cost not observed. */
-function costOf(
-  p: Readonly<ParsedModelRun>,
+  read: FieldRead<T>,
   harness: string,
-): Reported<number> {
-  const cost = factOf(
-    Reflect.get(p.usage, "costUsd"),
-    plainNumber,
-    missingOf(harness)<number>("cost"),
+): Reported<T> {
+  if (read.fact(raw)) return raw;
+  if (isHarnessless(raw))
+    return unreported(harness, raw.why ?? LEFT_OUT(read.field));
+  const value = read.plain();
+  if (value !== undefined) return reported(value);
+  return unreported(
+    harness,
+    raw === undefined ? LEFT_OUT(read.field) : UNREADABLE(read.field),
   );
+}
+
+/** Two finite plain counts, if both are. */
+const pairOf = (
+  x: unknown,
+  y: unknown,
+): readonly [number, number] | undefined =>
+  isFiniteNumber(x) && isFiniteNumber(y) ? [x, y] : undefined;
+
+/** A lenient count: a `Reported<number>` fact or a plain finite number. */
+const countOf = (
+  raw: unknown,
+  field: string,
+  harness: string,
+): Reported<number> =>
+  factOf(
+    raw,
+    {
+      fact: isNumberFact,
+      plain: () => (isFiniteNumber(raw) ? raw : undefined),
+      field,
+    },
+    harness,
+  );
+
+/** The parser's cost, unreported when it says the cost was not observed. */
+function costOf(
+  p: ParserOutput,
+  u: UsageFields,
+  harness: string,
+): HarnessUsage["costUsd"] {
+  const cost = countOf(u.costUsd, "cost", harness);
   return p.costObserved === false && cost.state === "reported"
     ? unreported(harness, COST_NOT_OBSERVED)
     : cost;
 }
 
+/** The parser's token counts: a fact, or the two plain counts. */
+function tokensOf(u: UsageFields, harness: string): HarnessUsage["tokens"] {
+  const pair = pairOf(u.inputTokens, u.outputTokens);
+  return factOf(
+    u.tokens,
+    {
+      fact: isTokensFact,
+      plain: () => pair && { input: pair[0], output: pair[1] },
+      field: "token counts",
+    },
+    harness,
+  );
+}
+
+/** The parser's cache token counts: a fact, or the two plain counts. */
+function cacheOf(u: UsageFields, harness: string): HarnessUsage["cacheTokens"] {
+  const pair = pairOf(u.cacheCreationTokens, u.cacheReadTokens);
+  return factOf(
+    u.cacheTokens,
+    {
+      fact: isCacheFact,
+      plain: () => pair && { creation: pair[0], read: pair[1] },
+      field: "cache token counts",
+    },
+    harness,
+  );
+}
+
 /** The parser's spend, each field by its own tag. */
-function usageOf(p: Readonly<ParsedModelRun>, harness: string): HarnessUsage {
-  const u: object = p.usage;
-  const missing = missingOf(harness);
-  const tokens = pairOf(u, "inputTokens", "outputTokens");
-  const cache = pairOf(u, "cacheCreationTokens", "cacheReadTokens");
+function usageOf(p: ParserOutput, harness: string): HarnessUsage {
+  const u = isUsageFields(p.usage) ? p.usage : {};
   return {
-    costUsd: costOf(p, harness),
-    tokens: factOf(
-      Reflect.get(u, "tokens"),
-      () =>
-        tokens === undefined
-          ? undefined
-          : { input: tokens[0], output: tokens[1] },
-      missing("token counts"),
-    ),
-    cacheTokens: factOf(
-      Reflect.get(u, "cacheTokens"),
-      () =>
-        cache === undefined
-          ? undefined
-          : { creation: cache[0], read: cache[1] },
-      missing("cache token counts"),
-    ),
+    costUsd: costOf(p, u, harness),
+    tokens: tokensOf(u, harness),
+    cacheTokens: cacheOf(u, harness),
   };
 }
 
 /**
- * `p` with its turn count and spend as `Reported` facts. `harness` names the
- * harness an `unreported` fact made here is about.
+ * The run's hooks as `HookFacts`. The pre-`HookFacts` list cannot say whether
+ * hooks were observable (an empty one was exactly that ambiguity), so it reads
+ * as unobservable, never as "every hook launched".
+ */
+const hooksOf = (hooks: ParserOutput["hooks"], harness: string): HookFacts =>
+  isHookFacts(hooks)
+    ? hooks
+    : { observable: false, declared: [], harness, why: LEGACY_HOOKS };
+
+/**
+ * The run's replies as `Facts`. The pre-`Facts` spelling was a list when the
+ * harness told replies apart and absent when it did not.
+ */
+function repliesOf(
+  replies: ParserOutput["replies"],
+  harness: string,
+): Facts<string> {
+  if (replies === undefined)
+    return { observable: false, harness, why: NO_REPLIES };
+  return isReplyFacts(replies) ? replies : { observable: true, items: replies };
+}
+
+/**
+ * `raw`, a parser's result, decoded and normalised: the turn count and spend
+ * as `Reported` facts, hooks and replies in their current spelling. `harness`
+ * names the harness an `unreported` fact made here is about. Throws a
+ * TypeError naming the field when a strict field is malformed.
  */
 export function reportedModelRun(
-  p: Readonly<ParsedModelRun>,
+  raw: unknown,
   harness: string,
 ): ReportedModelRun {
+  const p = decodeParserOutput(raw);
   return {
     output: p.output,
     toolCalls: p.toolCalls,
     ...(p.toolCallsNotCaptured === undefined
       ? {}
       : { toolCallsNotCaptured: p.toolCallsNotCaptured }),
-    hooks: p.hooks,
+    hooks: hooksOf(p.hooks, harness),
     subagents: p.subagents,
-    replies: p.replies,
+    replies: repliesOf(p.replies, harness),
     ...(p.skills === undefined ? {} : { skills: p.skills }),
-    turns: factOf(p.turns, plainNumber, () =>
-      unreported(harness, LEFT_OUT("turn count")),
-    ),
+    turns: countOf(p.turns, "turn count", harness),
     usage: usageOf(p, harness),
   };
 }

@@ -192,8 +192,8 @@ describe("the served-model reader, on the real binary's stream", () => {
     expect(servedModelOf(out.stdout)).toEqual({
       state: "reported",
       value: {
-        asked: "claude-sonnet-5-5",
-        answered: ["claude-sonnet-5-5", "claude-other"],
+        asked: { model: "claude-sonnet-5-5" },
+        answered: [{ model: "claude-sonnet-5-5" }, { model: "claude-other" }],
       },
     });
   });

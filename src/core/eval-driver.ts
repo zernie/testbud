@@ -284,9 +284,21 @@ export type AgentRunner = (args: AgentRunArgs) => Promise<RunOut>;
  */
 export interface ServedModel {
   /** The id the harness printed for what it set out to use, when it printed one. */
-  readonly asked?: string;
+  readonly asked?: ServedId;
   /** Every distinct id that answered a main-agent turn, first-seen order. */
-  readonly answered: readonly [string, ...string[]];
+  readonly answered: readonly [ServedId, ...ServedId[]];
+}
+
+/**
+ * One model id a harness printed for a run. An object, not a bare string,
+ * so a later field (the turn or subagent it came from, the provider) is an
+ * optional addition rather than a new shape.
+ *
+ * @beta
+ */
+export interface ServedId {
+  /** The id as the harness printed it. */
+  readonly model: string;
 }
 
 /**

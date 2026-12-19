@@ -19,6 +19,8 @@
  *
  * Pure but for the watch, which is one eval's memory of its first served ids.
  */
+import * as R from "remeda";
+
 import type { ReportedModelRun, ServedModel } from "./eval-driver.js";
 import { type Reported, unreported } from "./reported.js";
 import {
@@ -136,9 +138,9 @@ export function substitution(
   scope: ServedScope,
 ): string | null {
   if (served.state !== "reported") return null;
-  const [model, ...others] = served.value.answered;
+  const [model, ...others] = R.map(served.value.answered, (id) => id.model);
   if (others.length > 0)
-    return `more than one model answered this run's turns (${served.value.answered.join(", ")}), so it measured none of them`;
+    return `more than one model answered this run's turns (${[model, ...others].join(", ")}), so it measured none of them`;
   if (scope.kind === "no-watch") return null;
   const first = firstUnder(scope.watch, keyOf(scope.requested), {
     model,

@@ -138,7 +138,10 @@ test("older spellings: a hook list is unobservable, a reply list is observable",
 });
 
 test("a served model reaches the normalised run; one left out stays out", () => {
-  const served = reported({ asked: "m", answered: ["m-1"] as const });
+  const served = reported({
+    asked: { model: "m" },
+    answered: [{ model: "m-1" }] as const,
+  });
   const run = reportedModelRun(
     { ...rest, turns: 1, usage: facts, experimental_servedModel: served },
     "h",

@@ -86,13 +86,15 @@ type GroupState =
   | { readonly kind: "one"; readonly state: ServedState }
   | { readonly kind: "mixed"; readonly ids: readonly string[] };
 
+/** The ids a run's parser reported, none when it reported none. */
+const idsOf = (r: ServedRun): readonly string[] =>
+  r.served.state === "reported"
+    ? r.served.value.answered.map((id) => id.model)
+    : [];
+
 /** The one model that served `runs`, or the ids when two did. */
 function stateOf(runs: readonly [ServedRun, ...ServedRun[]]): GroupState {
-  const ids = R.unique(
-    runs.flatMap((r) =>
-      r.served.state === "reported" ? r.served.value.answered : [],
-    ),
-  );
+  const ids = R.unique(runs.flatMap(idsOf));
   if (ids.length > 1) return { kind: "mixed", ids };
   const unreported = runs.flatMap((r) =>
     r.served.state === "unreported" ? [r.served.why] : [],

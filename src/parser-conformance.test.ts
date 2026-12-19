@@ -51,7 +51,7 @@ const parserChecks = (base: TestableAdapter): void => {
       await wrapped(base, {
         experimental_servedModel: {
           state: "reported",
-          value: { answered: ["m"] },
+          value: { answered: [{ model: "m" }] },
         },
       }),
     );

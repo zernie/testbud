@@ -978,9 +978,14 @@ export type SanitizedHomeFile = {
 };
 
 // @beta
+export interface ServedId {
+    readonly model: string;
+}
+
+// @beta
 export interface ServedModel {
-    readonly answered: readonly [string, ...string[]];
-    readonly asked?: string;
+    readonly answered: readonly [ServedId, ...ServedId[]];
+    readonly asked?: ServedId;
 }
 
 // @public

@@ -4,6 +4,7 @@
  * answered it or its id is not the eval's first under the same request, and
  * served ids are never compared with the requested name.
  */
+import * as R from "remeda";
 import { describe, expect, test } from "vitest";
 
 import type { ServedModel } from "./eval-driver.js";
@@ -20,7 +21,10 @@ import {
 } from "./served-model.js";
 
 const by = (...answered: [string, ...string[]]) =>
-  reported<ServedModel>({ asked: "sonnet", answered });
+  reported<ServedModel>({
+    asked: { model: "sonnet" },
+    answered: R.map(answered, (model) => ({ model })),
+  });
 
 describe("servedOf", () => {
   test("a reported served model passes through as the parser wrote it", () => {

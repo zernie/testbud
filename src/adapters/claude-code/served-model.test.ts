@@ -28,7 +28,10 @@ test("the init line is what was asked; the main turns are what answered", () => 
   );
   expect(servedModelOf(stdout)).toEqual({
     state: "reported",
-    value: { asked: "sonnet", answered: ["claude-sonnet-5-5-20261001"] },
+    value: {
+      asked: { model: "sonnet" },
+      answered: [{ model: "claude-sonnet-5-5-20261001" }],
+    },
   });
 });
 
@@ -41,27 +44,32 @@ test("a subagent's turns on another model are not the run's model", () => {
   );
   // Guards (P0): a subagent on haiku by design never reads as a substituted main model.
   expect(servedModelOf(stdout)).toMatchObject({
-    value: { answered: ["claude-opus-5-5"] },
+    value: { answered: [{ model: "claude-opus-5-5" }] },
   });
 });
 
 test("a turn Claude Code wrote itself is not a model's answer", () => {
   const stdout = stream(init("m"), turn("m"), turn("<synthetic>"));
   // Guards: an error notice Claude Code writes is not a second served model.
-  expect(servedModelOf(stdout)).toMatchObject({ value: { answered: ["m"] } });
+  expect(servedModelOf(stdout)).toMatchObject({
+    value: { answered: [{ model: "m" }] },
+  });
 });
 
 test("two main-agent models are both reported, first seen first", () => {
   const stdout = stream(init("m"), turn("m"), turn("other"), turn("m"));
   // Guards (P0): a run answered by two models carries both, so it can be told apart.
   expect(servedModelOf(stdout)).toMatchObject({
-    value: { answered: ["m", "other"] },
+    value: { answered: [{ model: "m" }, { model: "other" }] },
   });
 });
 
 test("no init line: the answering ids still stand, with nothing asked", () => {
   const served = servedModelOf(stream("not json", turn("m")));
-  expect(served).toEqual({ state: "reported", value: { answered: ["m"] } });
+  expect(served).toEqual({
+    state: "reported",
+    value: { answered: [{ model: "m" }] },
+  });
 });
 
 test("no main-agent turn names a model: unreported, naming Claude Code", () => {

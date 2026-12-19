@@ -12,7 +12,7 @@
  * Pure: a function of the stdout text.
  */
 import { Option, Schema } from "effect";
-import { hasAtLeast } from "remeda";
+import { hasAtLeast, map } from "remeda";
 
 import type { ParsedModelRun } from "../../entries/harness/kit.js";
 
@@ -69,8 +69,8 @@ export function servedModelOf(stdout: string): Served {
   return {
     state: "reported",
     value: {
-      ...(init === undefined ? {} : { asked: init.model }),
-      answered,
+      ...(init === undefined ? {} : { asked: { model: init.model } }),
+      answered: map(answered, (model) => ({ model })),
     },
   };
 }

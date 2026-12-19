@@ -124,10 +124,13 @@ export const ReportedSchema = <S extends Schema.Top>(value: S) =>
     }),
   ]);
 
+/** One `ServedId`: the id as the harness printed it. */
+const ServedIdSchema = open({ model: Schema.String });
+
 /** The `ServedModel` a parser reports: at least one answering id. */
 const ServedModelSchema = open({
-  asked: Schema.optional(Schema.String),
-  answered: Schema.NonEmptyArray(Schema.String),
+  asked: Schema.optional(ServedIdSchema),
+  answered: Schema.NonEmptyArray(ServedIdSchema),
 });
 
 /**

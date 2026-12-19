@@ -80,11 +80,16 @@ describe("decodeParserOutput", () => {
       TypeError,
     );
   });
+});
 
+describe("decodeParserOutput: the served model", () => {
   it("takes a served model and refuses a malformed one, naming the field", () => {
     const served = {
       state: "reported",
-      value: { asked: "m", answered: ["m-1", "m-2"] },
+      value: {
+        asked: { model: "m" },
+        answered: [{ model: "m-1" }, { model: "m-2", turn: 3 }],
+      },
     };
     expect(
       decodeParserOutput({ ...valid, experimental_servedModel: served }),
@@ -92,7 +97,8 @@ describe("decodeParserOutput", () => {
     const malformed = [
       { state: "reported", value: { answered: [] } },
       { state: "reported", value: { answered: "m" } },
-      { state: "reported", value: { asked: 1, answered: ["m"] } },
+      { state: "reported", value: { answered: ["m"] } },
+      { state: "reported", value: { asked: "m", answered: [{ model: "m" }] } },
       "m",
     ];
     for (const bad of malformed) {

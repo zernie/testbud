@@ -6,6 +6,7 @@
  * of the parse-failed table in `./run-loss.test.ts`.
  */
 import { describe, expect, it } from "vitest";
+import * as R from "remeda";
 
 import type { ParsedModelRun, RunOut } from "./eval-driver.js";
 import { reported, unreported } from "./reported.js";
@@ -45,7 +46,7 @@ const servedBy = (
 });
 
 const answeredBy = (...ids: [string, ...string[]]) =>
-  servedBy(reported({ answered: ids }));
+  servedBy(reported({ answered: R.map(ids, (model) => ({ model })) }));
 
 /** A world that places its run in one eval, under `requested`. */
 const inEval = (requested = "m"): RunWorld =>

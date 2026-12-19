@@ -26,7 +26,7 @@ async function portServing(adapter: HarnessAdapter, ids: readonly string[]) {
     ...live.evalDriver.parse(out),
     experimental_servedModel: {
       state: "reported",
-      value: { answered: [ids[runs++] ?? "none"] },
+      value: { answered: [{ model: ids[runs++] ?? "none" }] },
     },
   });
   const port = liveRunPort({

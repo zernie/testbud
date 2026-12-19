@@ -240,7 +240,7 @@ test("both Claude Code parses carry the served model, so a wrapping adapter keep
     parent_tool_use_id: null,
     message: { model: "m-1", content: [] },
   });
-  const served = { state: "reported", value: { answered: ["m-1"] } };
+  const served = { state: "reported", value: { answered: [{ model: "m-1" }] } };
   assert.deepEqual(
     parseClaudeRun({ code: 0, stdout }).experimental_servedModel,
     served,
@@ -4891,7 +4891,7 @@ test("runSkillSelectionTrial and measureTriggerRateWith error a run another mode
     usage: NO_USAGE_RUN,
     experimental_servedModel: {
       state: "reported",
-      value: { answered: [out.stdout.split(" ")[0] ?? "m"] },
+      value: { answered: [{ model: out.stdout.split(" ")[0] ?? "m" }] },
     },
   });
   const served = servedWatch();

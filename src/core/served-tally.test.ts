@@ -4,6 +4,7 @@
  * under one request are `mixed`, never a group.
  */
 import { describe, expect, test } from "vitest";
+import * as R from "remeda";
 
 import { reported, unreported } from "./reported.js";
 import {
@@ -19,7 +20,7 @@ const by = (
   ...answered: [string, ...string[]]
 ): ServedRun => ({
   requested,
-  served: reported({ answered }),
+  served: reported({ answered: R.map(answered, (model) => ({ model })) }),
 });
 const blind = (requested: string | undefined, why = "no id"): ServedRun => ({
   requested,

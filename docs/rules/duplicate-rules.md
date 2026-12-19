@@ -51,4 +51,4 @@ explicitly if the old blocking behaviour is what you want.
 - [`orphan-docs`](orphan-docs.md) — the other check that used to be untierable
   for the same reason.
 - The validation-rule matrix in
-  [verifying instruction files](../verifying-instruction-files.md).
+  [linting your instruction files](../lint.md).

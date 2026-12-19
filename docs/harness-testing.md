@@ -186,7 +186,7 @@ Start here. Pick the row that matches your question, each links to its section.
 | my **[subagent](checking/subagents.md)** returned a valid typed outcome                       | [`experimental_assertAgentOk`](#assert-a-subagents-typed-outcome-railway--result)                                        | nothing, or harness CLI |
 | my **[skill](checking/skills.md) fires** on the right prompts (recall + precision), _eval_    | [`triggerRate`](#eval-measure-a-skill-fires-triggerrate)                                                                 | a real model            |
 | a change **moves the agent's behaviour** (A/B, with stats), _eval_                            | [`abTest`](#eval-measure-a-change-moves-behaviour-abtest)                                                                | a real model            |
-| the **references** my [CLAUDE.md](checking/instruction-files.md) cites are real               | [`testbud lint`](verifying-instruction-files.md)                                                                         | nothing                 |
+| the **references** my [CLAUDE.md](checking/instruction-files.md) cites are real               | [`testbud lint`](lint.md)                                                                                                | nothing                 |
 
 Every row above the two marked _eval_ is **deterministic**, assert pass/fail, run on every commit,
 free. The model tiers **measure** (a rate ± error across trials), run them
@@ -1104,7 +1104,7 @@ sandbox) is per-harness. Pick yours:
 - Checking one surface, cheapest first: [hooks](checking/hooks.md) · [skills](checking/skills.md) · [subagents](checking/subagents.md) · [instruction files](checking/instruction-files.md) · [output styles](checking/output-styles.md) (the three tiers for a style, `replies`, and the per-harness table).
 - [API reference (generated)](https://zernie.github.io/testbud/api/), the exhaustive symbol-level reference for every entry point, incl. the `testbud` root and `testbud/eval`.
 - [Compiled hooks](compiled-hooks.md), author a hook that can't be wrong (a pure typed function testbud compiles). The gate instrument beside these test tiers.
-- [Verifying your instruction files](verifying-instruction-files.md), the linting layer.
+- [Linting your instruction files](lint.md), the linting layer.
 - [`docs/harnesses.md`](harnesses.md), how you pick a harness (by import) + the capability matrix.
 - [`docs/safety.md`](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded), what the sandbox isolates vs records.
 - [Where each testing-API use case is proven](../CONTRIBUTING.md#where-each-testing-api-use-case-is-proven), every use case mapped to its tier + file.

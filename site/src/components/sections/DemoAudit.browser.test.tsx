@@ -69,6 +69,8 @@ afterEach(cleanup);
 
 async function typeRepo(slug: string): Promise<void> {
   const user = userEvent.setup();
+  const reveal = screen.queryByRole("button", { name: /grade your own/i });
+  if (reveal) await user.click(reveal);
   const input = screen.getByLabelText(/GitHub repo to grade/i);
   await user.click(input);
   await user.type(input, `${slug}{Enter}`);
@@ -131,14 +133,17 @@ describe("DemoAudit — typed run", () => {
   });
 });
 
-describe("DemoAudit — the repo input is there from the start", () => {
-  it("shows the input on first paint, without taking focus or fetching", async () => {
+describe("DemoAudit — the repo input waits behind one click", () => {
+  it("shows the button, not the input, on first paint, and fetches nothing", async () => {
+    const user = userEvent.setup();
     render(<DemoAudit />);
-    // Guards: typing your own repo hidden behind a click.
+    // Guards: the input crowding the examples before the visitor asks for it.
+    expect(screen.queryByLabelText(/GitHub repo to grade/i)).toBeNull();
+    await user.click(screen.getByRole("button", { name: /grade your own/i }));
     const input = screen.getByLabelText(/GitHub repo to grade/i);
-    // Guards: the page scrolling to the demo on load because the input grabbed focus.
-    expect(document.activeElement).not.toBe(input);
-    // Guards: a visible input reaching GitHub before the visitor types.
+    // Guards: a revealed input the visitor must click a second time to type in.
+    expect(document.activeElement).toBe(input);
+    // Guards: a revealed input reaching GitHub before the visitor types.
     await new Promise((r) => setTimeout(r, 400));
     expect(mockFetch).not.toHaveBeenCalled();
   });

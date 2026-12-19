@@ -15,7 +15,7 @@ Cheapest first:
 Reads the file and your repository. Nothing runs. This is where testbud is
 strongest: a linter rule is checked against the linter's own catalog for
 existing **and** being enabled.
-→ [Verified references](../verifying-instruction-files.md#verified-references)
+→ [Inline marks](../lint.md#inline-marks)
 
 References:
 
@@ -119,6 +119,6 @@ What works on Codex, and why, is one table: [What works on Codex](../harnesses.m
 
 ## See also
 
-- [Verifying your instruction files](../verifying-instruction-files.md) — marks, specs, the full rule matrix.
-- [Markdown mode](../verifying-instruction-files.md#markdown-mode-the-zero-setup-floor) — verifying a hand-written file with no spec.
+- [Linting your instruction files](../lint.md) — every mark, the marking nudge, a hand-written file with no spec.
+- [Spec format](../spec-format.md) — the optional typed spec a file can graduate to.
 - Other surfaces: [hooks](hooks.md) · [skills](skills.md) · [subagents](subagents.md) · [output styles](output-styles.md)

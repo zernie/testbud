@@ -1,8 +1,10 @@
 # `testbud audit`: the harness report
 
 `audit` is **Lighthouse for your harness**: one command, no setup, and you get an
-A-F grade, six category rings, every finding with its fix, and a self-contained
-HTML report. A plain run reads files and nothing else, no model, no API key, no
+A-F grade from Integrity and Safety, a Tests & evals line that is shown and
+never graded ([how the six rings print as these three](#the-six-rings)), every
+finding with its fix,
+and a self-contained HTML report. A plain run reads files and nothing else, no model, no API key, no
 network, so it is safe to point at any repo, including one wired to production. The
 checks that do execute (live MCP servers, skill trigger rate) run only after you
 answer yes to one prompt at a terminal; CI and `--json` runs never ask and never
@@ -18,17 +20,21 @@ opens it in your browser.
 
 ## What it prints
 
-A plain `audit` prints a short first screen:
+A plain `audit` prints a short first screen. This is its real output on a small
+sample project, `acme-app` (the same run the README picture and testbud.dev
+show):
 
 ```
-my-repo                                                D  64/100
-  2 skills · 1 agent
+acme-app                                               D  64/100
+  1 skill · 1 agent
 ────────────────────────────────────────────────────────────────
 
   Integrity    74  ⚠ 1 skill lacks a usable description
-  Safety       90  ⚠ 2 skills can leak data
-  Tests & evals –  ○ 0/3 tested · evals not run
+  Safety       90  ⚠ 1 skill can leak data
+  Tests & evals –  ○ 0/2 tested · evals not run
 
+  ℹ CLAUDE.md: rules, scripts and paths in it are unverified
+    verify them: /adopt-spec
   ℹ 1 info finding, not graded · run with --verbose
 
 Fix first
@@ -37,12 +43,13 @@ Fix first
      → use "Bash"
                                           subagent-tool-contract
 
-  2. 2 skills inherit every tool because they have no
+  2. 1 skill inherits every tool because it has no
      `disallowed-tools:` line
      → add `disallowed-tools: WebFetch, WebSearch, Bash`
-     release, x                                  lethal-trifecta
+     release                                     lethal-trifecta
 
-  3. CLAUDE.md imports a file that is not there: @docs/setup.md
+  3. CLAUDE.md imports a file that is not there:
+     @docs/conventions.md
      CLAUDE.md:3                     instruction-import-resolves
 
   +1 more · full report: .testbud/report/testbud-report.html · or run with --verbose
@@ -110,7 +117,7 @@ print them grouped in three:
 | **Tests & evals** | Tested and Evaluated                   | none: each ring keeps its own; never graded |
 
 Integrity is one question to a reader: does every file, tool, event, script and
-skill trigger work as named? A missing hook script, a tool name that is never
+skill trigger work as named? A missing file a compiled hook needs, a tool name that is never
 available and a skill whose description cannot route all answer it "no". The
 JSON (`audit --json`) keeps all six rings as they are.
 
@@ -351,6 +358,9 @@ every-commit).
 | Untested surface                                                  |    ✓     | advisory ring |           -           |
 | `@` imports · hook events/matchers/blocking · compiled hook files |    ✓     |    ✓ ring     |           -           |
 | Subagent tool contract · frontmatter · MCP config                 |    ✓     |    ✓ ring     |           -           |
+| A skill with no description                                       |  ✓ warn  |    ✓ ring     |           -           |
+| A skill description too short to route (under 20 characters)      |    -     |    ✓ ring     |           -           |
+| The script a hand-written hook runs (a plugin's `hooks.json`)     |    -     |       -       |          -⁶           |
 | Near-identical skill descriptions · lethal trifecta               |    ✓     |    ✓ ring     |           -           |
 | A skill naming a missing sibling skill                            |    -     |    ✓ ring     |           -           |
 | Category rings + summed health score                              |    -     |       ✓       |           -           |
@@ -384,6 +394,10 @@ skipped for now: testbud's sandbox cannot start the Codex agent yet (testbud#117
 ([sandboxing](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded)). Making the battery an `audit` check is a separate
 decision that has not been taken, so it lives in the `testbud/hook/testing`
 testing API (`runGuardrail` + `guardrail()`).
+⁶ testbud never parses a hook command line it did not write, so neither verb
+knows what script a hand-written hook starts ([`hand-written-hook`](rules/hand-written-hook.md)).
+Only running the hook answers it: a hook test with `testbud test`
+([harness testing](harness-testing.md)).
 
 **Where each runs:**
 
@@ -407,6 +421,41 @@ gate skill in full, and the prompt says so. (The safety battery, which executes 
 is not here. It's a `testbud` testing capability you invoke explicitly.)
 
 Use `audit` to see where you are. Wire `lint` into CI to keep it from regressing. Which `lint` findings are errors, with and without `init`: [the list](cli.md#which-lint-findings-fail-the-build).
+
+## From prose to enforced: the rule map (experimental)
+
+> **Off by default.** The rule map is one of the experimental sections, which don't change your grade (see [Experimental rules](configuration.md#experimental-rules)), so a plain `audit` does not print it and `audit --json` has no `ruleRouting` field. Turn it on the same way as the other experimental rules: `--preset=experimental` for one run, `"extends": "testbud:experimental"` for the repository, or one experimental rule in `rules`. It never counts toward the score. Its "⚙ custom" lane means "no off-the-shelf lint rule matched", **not** "this rule is unenforced", a hand-written hook can enforce it.
+>
+> **Experimental / preview.** The rule map is a **heuristic, precision-first** read, genuinely useful, but it **won't catch every rule**, so treat it as a preview, not a settled report. That's why it sits low in the terminal + HTML report and is badged _experimental_. The reference checks (files / scripts / symbols) and the [validation rules](rules/README.md) are the settled, deterministic gates.
+
+`testbud audit` reads the prose rules in your instruction file and **maps** each one to how it could be enforced. This is a **read-only, deterministic** step, no model runs, nothing executes, and it's identical on every machine. It sorts your rules into these lanes (a fifth, ☰ **agent-note**, marks an agent instruction like "read X first" that isn't a code rule at all):
+
+| Lane                  | Meaning                                                                                                                                             | The honest next step (opt-in)                                                                                                                                                                                           |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ✓ **Enforceable now** | matches an off-the-shelf linter rule (ESLint or Pylint), and the map shows whether it's already on, one line away, or **documented but turned off** | enable it in your lint config (one line), or ask your agent to run the **`strengthen`** skill                                                                                                                           |
+| ⛓ **Hook**            | an action a linter can't see (`git push`, "run tests before commit")                                                                                | author a [compiled hook](compiled-hooks.md), then `testbud compile` wires it into your settings                                                                                                                         |
+| ⚙ **Custom rule**     | no off-the-shelf rule fits, but a **custom one CAN** enforce it ("wrap API calls in a retry", "validate the input schema"), doable, not a dead end  | an **experimental** rule-**synthesis** step (not yet generally available) writes + gates a custom rule from codebase context, abstaining rather than shipping a checker it can't prove sound. Opt-in and never auto-run |
+| ✎ **Judgment call**   | genuinely undecidable, no checker can decide it ("keep it readable", "write idiomatic code")                                                        | stays prose                                                                                                                                                                                                             |
+
+**How sure is it? Three tiers, shown separately, nothing is silently dropped.** Because detection is precision-first, `audit` doesn't force every bullet into a lane. It reports three sets:
+
+- **Confident**: cleared the precision bar. These get a lane in the table above.
+- **Possible (review)**: rule-ish, but below the bar. A review list, so a declarative rule the confident tier misses (e.g. "Every function must have a docstring") is still surfaced for you to promote or ignore, not lost.
+- **Skipped**: decided _not_ a rule, each with a one-word reason (setup step / description / index entry / no norm signal), so a wrong drop is eyeball-able.
+
+The terminal shows the counts + a precision-first caveat. `audit --json` carries all three sets in full for a machine reader.
+
+**Which linters, and what about a project with several?** The Enforceable-now lane matches against **two linters today: ESLint (JS/TS) and Pylint (Python)**. For both it reads your **live** rule set, installed **plugins** included, and tells a rule that's on from one you documented but left **off**.
+
+A project can use **several linters at once** (a monorepo with JS _and_ Python). testbud enumerates each linter it finds and **merges them into one map**, tagging every matched rule with its linter, so you see `eslint:no-floating-promises` ✓ on right next to `pylint:invalid-name` ⛔ off, never an ambiguous match, and nothing is dropped for being "the other language".
+
+If no off-the-shelf rule fits, the **custom-rule** lane can synthesize a checker for **both** JS/TS (an ESLint rule) and Python (an ast-grep rule), gated so it abstains rather than ship a checker it can't prove sound. Ruff and more linters are on the roadmap. Everything the map still can't match gets a lane, hook or judgment call, so nothing is silently dropped.
+
+> **Two different "which linters?" answers, don't conflate them.** The **rule map** (this feature) _suggests_ how prose could be enforced, and routes to **2** linters (ESLint, Pylint). Separately, [`enforce("eslint/no-console")`](spec-format.md#enforceref-why-options), the reference-verification engine, _verifies_ a rule **you already named** exists and is enabled, across **11** linters (ESLint, Stylelint, Ruff, Clippy, Pylint, RuboCop, Cedar, detekt, ktlint, Checkstyle, golangci-lint). The map is discovery. `enforce()` is verification.
+
+**What runs a model is always a skill _you_ invoke**, on your own subscription, behind consent. `audit` maps and reports. It never rewrites your config, compiles a rule, or calls a model on its own. Installing testbud does **not** start compiling anything.
+
+> **"Compile" means one thing here.** `testbud compile` builds your `CLAUDE.md` and hooks from typed sources, it is unrelated to the rule map above. The map's **custom-rule** lane hands off to a _synthesis_ skill, never to `testbud compile`.
 
 ## Flags
 

@@ -24,7 +24,7 @@ Put a one-line comment under the rule it backs:
 
 Then run `npx testbud lint CLAUDE.md`. A typo in the rule name prints `Rule "no-floating-promisez" not found in eslint.` A rule set to `off` fails as disabled. In ESLint, a rule that no config block sets fails as "exists but not enabled". When `lint` cannot read your config, it prints `?` and never fails CI on that rule.
 
-`testbud:enforce` works for 11 linters: ESLint, Ruff, Pylint, Clippy, Stylelint, RuboCop, detekt, ktlint, Checkstyle, golangci-lint and Cedar. Two span marks cover code: `testbud:symbol path.ext#symbol` (the file defines the symbol) and `testbud:mcp server#tool` (the server lists the tool). [Every mark](../verifying-instruction-files.md#inline-marks)
+`testbud:enforce` works for 11 linters: ESLint, Ruff, Pylint, Clippy, Stylelint, RuboCop, detekt, ktlint, Checkstyle, golangci-lint and Cedar. Two span marks cover code: `testbud:symbol path.ext#symbol` (the file defines the symbol) and `testbud:mcp server#tool` (the server lists the tool). [Every mark](../lint.md#inline-marks)
 
 ## What does it check without marks?
 

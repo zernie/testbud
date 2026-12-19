@@ -7,22 +7,12 @@ import skillLock from "./__fixtures__/tdd-trigger-rate.json";
 
 const DOCS = "https://github.com/zernie/testbud/blob/main/docs";
 
-/**
- * The Skill eval's output: the CLI's own `formatTriggerRateReport` over the
- * committed lock (`testbud eval --update`), cut to the prompts that missed:
- * the ones that always fire are noise. Lines are cut, never edited.
- */
-export function skillEvalOutput(report: typeof skillLock.report): string {
-  return formatTriggerRateReport(report)
-    .split("\n")
-    .filter((line) => !line.startsWith("  1.00 "))
-    .join("\n");
-}
-
 const EVAL: Run = {
   code: skillEval,
   cmd: "npx testbud eval tdd.eval.ts",
-  output: skillEvalOutput(skillLock.report),
+  // The CLI's own `formatTriggerRateReport` over the committed lock
+  // (`testbud eval --update`), every prompt row as printed.
+  output: formatTriggerRateReport(skillLock.report),
 };
 
 /** What an eval measures today: runnable examples under examples/harness/. */

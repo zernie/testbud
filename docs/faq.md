@@ -7,7 +7,7 @@ Quick answers to the questions people ask before adopting testbud. The
 
 No. A markdown linter checks _style_, heading levels, line length. testbud checks whether your instruction file is **true**: every file path, script, code symbol, and linter rule you **mark** must actually **exist and be enabled**, resolved against your real repo and your real linter config. A mark is a one-line `testbud:` comment or a spec. Unmarked prose is not checked, because a name in a sentence can be an example or a plan.
 
-A renamed file or a disabled rule is caught before your agent ever acts on the stale claim. And that's just the Lint layer, testbud also **tests** your hooks/skills and **measures** whether a skill helps. See [verifying instruction files](verifying-instruction-files.md).
+A renamed file or a disabled rule is caught before your agent ever acts on the stale claim. And that's just the Lint layer, testbud also **tests** your hooks/skills and **measures** whether a skill helps. See [linting your instruction files](lint.md).
 
 ## Why a typed spec, and do I have to write TypeScript?
 
@@ -71,7 +71,7 @@ The only thing that needs a model is a real-model **eval**. That runs on **your 
 
 **So if `audit` graded a skill-heavy repo a clean A and "found little," it most likely ran only the deterministic read.** The behavioral findings, the skills that never fire, the ones that collide, live behind that one consent. Say yes at a terminal, or measure in a script with [`measureTriggerRate`](evals.md), to see them.
 
-`audit` is a **local report, like Lighthouse, not a CI gate.** For CI, use [`testbud lint`](verifying-instruction-files.md), which is deterministic and gates real breakage. The full author workflow is in [shipping plugins](for-plugin-authors.md).
+`audit` is a **local report, like Lighthouse, not a CI gate.** For CI, use [`testbud lint`](lint.md), which is deterministic and gates real breakage. The full author workflow is in [shipping plugins](for-plugin-authors.md).
 
 ## Which Node versions does it support?
 
@@ -180,7 +180,7 @@ Two things set it apart.
 
 ## See also
 
-- [Verifying instruction files](verifying-instruction-files.md), the Lint layer.
+- [Linting your instruction files](lint.md), the Lint layer.
 - [Testing your harness](harness-testing.md), hooks, skills, subagents.
 - [Evals](evals.md), the affordable eval.
 - [CLI reference](cli.md) · [Harnesses](harnesses.md) · [Safety & sandboxing](safety.md)

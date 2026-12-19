@@ -201,8 +201,8 @@ disagree — see the `one-detector-no-drift` rule in `CLAUDE.md`.
    `src/core/rule-meta.test.ts` binds the registry to `docs/rules/*.md` as an exact
    set match.
 5. Call the same detector from `src/scan.ts` and wire the severity in `src/cli.ts`.
-6. Write `docs/rules/<name>.md` and add its row to the matrix in
-   `docs/verifying-instruction-files.md`.
+6. Write `docs/rules/<name>.md` and add its row to the table in
+   `docs/rules/README.md`.
 
 For a rule that can be wired at `error`, a FALSE POSITIVE is worse than a miss: a
 miss costs a detection, a false positive costs the build — and a rule that fails

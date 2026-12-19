@@ -247,4 +247,4 @@ To verify generated types are fresh in CI:
 ## See also
 
 - [CLI reference](cli.md), the commands the Action wraps.
-- [Verifying instruction files](verifying-instruction-files.md), what `lint` checks.
+- [Linting your instruction files](lint.md), what `lint` checks.

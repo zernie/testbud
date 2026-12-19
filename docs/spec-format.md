@@ -1,16 +1,22 @@
 # Spec Format Reference
 
-testbud specs are TypeScript files (`*.spec.ts`) that compile to markdown instruction files. The spec is the source of truth; the markdown is a build artifact.
+A testbud spec is a TypeScript file (`*.spec.ts`) that compiles to a markdown instruction file. It is optional: a hand-written CLAUDE.md is [linted as it is](lint.md), and a spec is a layer you graduate to. Once a file is compiled from a spec, the spec is that file's source of truth and the markdown is a build artifact; `testbud eject` hands it back to plain markdown anytime, so graduating is never a one-way door.
+
+**You rarely hand-write one.** `init` adopts your existing CLAUDE.md into a spec, and the `edit-spec` and `strengthen` skills write and update it from a plain-English ask. A hook recompiles it on save. The deeper **compiler-grade guarantees** are gradual and opt-in, like TypeScript's `strict`, [why opt-in?](faq.md#why-are-the-strongest-guarantees-opt-in-not-the-default)
 
 ## Why a spec? — what markdown can't do
 
 Be honest about what a spec is **not** for. The reference checks — does this
 `file()` exist, is this linter rule enabled, is this `cmd()` a real script — do
-**not** need a spec. testbud runs them on a plain CLAUDE.md via inline
-[`<!-- testbud:enforce -->` comments](verifying-instruction-files.md#markdown-mode-the-zero-setup-floor), on purpose, as the
-on-ramp. If verification is all you want, **stay in markdown**.
+**not** need a spec. testbud runs them on a plain CLAUDE.md via
+[inline marks](lint.md#inline-marks) (`testbud:file`, `testbud:cmd`,
+`testbud:symbol`, `testbud:enforce`, `testbud:mcp`), on purpose, as the on-ramp,
+and both are checked by the same engine. If you have one instruction file and
+verification is all you want, **stay in markdown**: you give up nothing on
+reference verification.
 
-A spec earns its place when you cross from **declaring** your harness to
+A spec earns its place when rules and instructions become **composable,
+type-checked code**, and when you cross from **declaring** your harness to
 **testing it as code** — the things a string format structurally cannot give you:
 
 1. **A typed _contract with structure_, not a string.** A subagent's
@@ -21,17 +27,34 @@ A spec earns its place when you cross from **declaring** your harness to
    flat string; it can't carry a multi-field outcome, and a test has nothing
    deterministic to parse. **This is the differentiator** — the substrate the
    [Test](harness-testing.md) and [Eval](evals.md) tiers build on.
-2. **Checked by a compiler you already run.** Tool names and rule IDs get a red
-   squiggle at edit time via the generated `.d.ts`, before any testbud command.
+2. **Checked by a compiler you already run.** Rules are a type union, so tool
+   names and rule IDs get a red squiggle at edit time via the generated `.d.ts`,
+   before any testbud command, and `tsc` makes a stale reference
+   _unrepresentable_ as you author, not just flagged on `lint`. An inline mark
+   surfaces a typo only at `testbud lint` time (still before CI).
    (The JSON-Schema generator gives frontmatter LSP autocomplete too, so this part
    is _partially_ replicable in YAML — but only for flat name fields, not a
    structured contract.)
-3. **It compiles and composes.** One spec → CLAUDE.md _and_ AGENTS.md
+3. **It compiles and composes.** Share a rule-set across many files or repos and
+   generate rules programmatically. One spec → CLAUDE.md _and_ AGENTS.md
    byte-identical; `railway()`/`delegate()` resolve targets across sibling specs at
-   compile time. Markdown is inert per-file text — it can't fan out or compose.
+   compile time. Markdown is inert per-file text — each inline mark stands alone,
+   and it can't fan out or compose.
+4. **One hashed source.** `compile` stamps the emitted CLAUDE.md with an
+   [integrity hash](#hash-verification), so agent edits to the spec and
+   hand-edits to the artifact are caught. (This only matters once you've chosen
+   the spec-as-source model. In markdown the file _is_ the source, so there's no
+   drift to detect.)
+5. **Monotonicity proofs.** A rule can be strengthened (`guidance` → `enforce`)
+   but never silently weakened or removed, gated by the proof system.
+6. **Duplicate detection.** The NCD check
+   ([`duplicate-rules`](rules/duplicate-rules.md)) runs on spec-mode files only.
 
 So: **markdown declares; a spec is testable as code.** Reach for a spec exactly
-when you want `result()` → `experimental_assertAgentOk`. The rest is the field reference.
+when you want `result()` → `experimental_assertAgentOk`, or once you're
+standardizing rules across a codebase, generating them, or wanting the integrity
+hash. For one instruction file, markdown is a fully capable floor you can stay on.
+The rest of this page is the field reference.
 
 ### Enforce vs. verify
 
@@ -51,6 +74,58 @@ wiring fires, never to second-guess `decidePurityGate`. Where you have a floor,
 trust it: it's a structural guarantee, not a probabilistic one. Where you only
 have prose, the test is how you find out it leaks — and that's the signal to add a
 floor. See [harness-testing.md](harness-testing.md).
+
+## Moving a CLAUDE.md to a spec
+
+### Graduating to a spec
+
+When a dozen inline rules start crowding the prose:
+
+```bash
+npx testbud init --target=CLAUDE.md
+```
+
+That scaffolds a `CLAUDE.md.spec.ts` beside your `CLAUDE.md`. Copy the enforce rules into the `rules:` block, delete the inline comments, and run `testbud compile`, the markdown is rebuilt with a `sha256` header, and future edits flow through the spec. `testbud eject` reverses it anytime.
+
+### Inline marks in a spec-managed file
+
+Inline marks are checked in **every** instruction file, hand-written or spec-managed. When `init` adopts a file into a spec, its marks travel verbatim into the spec and back into the compiled markdown, so they are still checked; a finding in a compiled file names the spec, which is where you fix it. A mark you write outside a raw section of a spec does not survive the next compile, so keep marks in one place per file.
+
+### `require-instructions-spec`
+
+The built-in [`require-instructions-spec`](rules/require-instructions-spec.md) rule asks for a `.spec.ts` sibling for every `CLAUDE.md` / `AGENTS.md`. It is **narrow**: only a `.spec.ts` satisfies it. Inline `<!-- testbud:enforce -->` comments are still a valid plain-markdown on-ramp, but they do **not** satisfy `require-instructions-spec`. The rule is off by default, so a markdown-mode repo with no config never sees it. `testbud:recommended` turns it on at `error`. A markdown-mode repo that extends the preset turns the rule off for the files it keeps in markdown, per folder with an [`overrides`](configuration.md#overrides) entry, or for the whole repository with `"rules": { "require-instructions-spec": "off" }`, or puts `<!-- testbud-disable require-instructions-spec -->` at the top of one file.
+
+### A first spec
+
+```typescript
+// CLAUDE.md.spec.ts
+import { instructionFile, enforce, guidance, file, prose } from "testbud/spec";
+
+export default instructionFile({
+  commands: {
+    "npm run build": "Compile TypeScript to dist/",
+    "npm test": "Build and run all tests",
+    // ✗ "npm run typecheck" → compile error: script not in package.json
+  },
+
+  sections: {
+    types: prose`Type guards live in ${file("src/utils/narrowing.ts")}.`,
+    // ✗ file("src/utils/type-helpers.ts") → compile error: file not found
+  },
+
+  rules: {
+    "no-explicit-any": enforce(
+      "@typescript-eslint/no-explicit-any",
+      "Use unknown and narrow with type guards.",
+    ),
+    // ✗ if rule is disabled in config → compile error
+
+    "research-first": guidance("Google unfamiliar APIs first."),
+  },
+});
+```
+
+`npx testbud compile` turns that into CLAUDE.md. From there the loop runs itself: the agent edits the spec, hooks auto-compile, types catch typos in the editor, and CI catches drift.
 
 ## CLAUDE.md Specs
 
@@ -283,7 +358,7 @@ declared level that still leaves all three
 | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | a `pure`/`bounded` skill that runs inline, or forks with no `agent`, and whose `disallowedTools` closes no leg | it runs with the session's tools, whatever its own `tools` list says; a fork that names no agent starts one that holds them all | [fence it](skills.md#pure-skills--purity--experimental) with `harnesses`, deny a whole leg in `disallowedTools`, or declare the opt-out |
 | a `pure`/`bounded` skill that forks into an agent compile does not write (`agent: "Explore"`)                  | compile cannot bound that agent's tools, and lint flags a fence it cannot read                                                  | fence it with `harnesses`, or declare the opt-out                                                                                       |
-| a `bounded` subagent whose explicit `tools` hold all three legs                                                | the contract itself declares the exfiltration path                                                                              | drop a leg from `tools`, or declare the opt-out                                                                                         |
+| a `bounded` subagent whose explicit `tools` hold all three legs                                                | the contract itself declares the leak path                                                                                      | drop a leg from `tools`, or declare the opt-out                                                                                         |
 
 A user-invoked skill (`disableModelInvocation: true`) is not refused: only a
 person starts it, so attacker content cannot select it. On a harness with no
@@ -364,6 +439,25 @@ tools the harness runs. Move such a unit to `dangerously-unrestricted`, or drop 
 
 Reference helpers create branded types that the compiler validates at compile time.
 
+`file()`, `cmd()`, `symbol()`, and `ref()` catch stale references at compile time:
+
+```typescript
+import { instructionFile, file, cmd, symbol, ref, prose } from "testbud/spec";
+
+export default instructionFile({
+  sections: {
+    architecture: prose`
+      Core engine in ${file("src/core/compile.ts")}.
+      Compile specs with ${symbol("src/core/compile.ts", "compileInstructionFile")}.
+      Run ${cmd("npm test")} to verify.
+      See ${ref("skills/strengthen/SKILL.md")} for the strengthen skill.
+    `,
+    // If any path / script / symbol is stale → compile error
+  },
+  // ...
+});
+```
+
 ### `file(path)`
 
 Returns a `FileRef` containing a `VerifiedPath`. The path is verified to exist via `existsSync` at compile time. Compiles to a backtick path in markdown: `` `path/to/file.ts` ``.
@@ -418,9 +512,9 @@ Declares a rule delegated to an external linter or to a testbud-internal check. 
 - `@${scope}/${rule}` for scoped ESLint plugins (e.g., `@typescript-eslint/no-explicit-any`)
 - `testbud/${string}` for testbud-internal assertions (e.g., `testbud/orphan-docs`)
 
-At compile time, testbud verifies the rule exists and — for external linters — is enabled in the project's config. For Cedar, presence in a `.cedar` file counts as enabled. For `testbud/<id>`, existence is checked against a built-in catalog and the actual check runs at lint time. For ESLint, plugins are read from the config ESLint resolves (so a plugin declared inline in a flat config is found), and the enabled state is read across every `files` block, not one file.
+At compile time, testbud verifies the rule exists and — for external linters — is enabled in the project's config. A disabled rule is a compile error, and so is an ESLint rule that no block of a config read whole sets, since ESLint runs it nowhere. For Cedar, presence in a `.cedar` file counts as enabled. For `testbud/<id>`, existence is checked against a built-in catalog and the actual check runs at lint time. For ESLint, plugins are read from the config ESLint resolves (so a plugin declared inline in a flat config is found), and the enabled state is read across every `files` block, not one file.
 
-A rule compile **verified** renders as `**Enforced by:** ` followed by the rule reference in backticks. Every other `enforce()` renders as `**Claimed (unverified):** ` with the same reference, is left out of the "linter-verified" count, and gets one warning line saying why. That covers `{ verify: false }`, `verifyLinters: false`, a per-linter `false`, catalog-only mode, a rule that exists but that no config block sets, and a linter whose config state testbud cannot read. A rule that does not exist, or that the config turns off, is still a compile error.
+A rule compile **verified** renders as `**Enforced by:** ` followed by the rule reference in backticks. Every other `enforce()` renders as `**Claimed (unverified):** ` with the same reference, is left out of the "linter-verified" count, and gets one warning line saying why. That covers `{ verify: false }`, `verifyLinters: false`, a per-linter `false`, catalog-only mode, and a linter whose config state testbud cannot read. A rule that does not exist, that the config turns off, or that no block of a config read whole sets is still a compile error.
 
 ```ts
 rules: {
@@ -430,6 +524,10 @@ rules: {
   "no-orphan-docs": enforce("testbud/orphan-docs", "Every doc must be referenced."),
 }
 ```
+
+Supports ESLint, Stylelint, Ruff, Clippy, Pylint, RuboCop, Cedar, detekt, ktlint, Checkstyle, and golangci-lint. [Full linter support details →](linter-support.md)
+
+**Typo-safe at authoring time, too.** `testbud generate types` emits a `.testbud/generated.d.ts` so `enforce("eslint/no-consolee")` red-squiggles in your editor, with a `--check` CI freshness mode. [How it works →](linter-support.md#generate-types)
 
 **How much of the rule the compiled file carries** — `render`:
 
@@ -477,7 +575,7 @@ rules: {
 
 ### `guard(options, description)`
 
-Declares a reactive rule that runs a command when watched files change. Used to wire spec-driven automation into agent hook engines (Claude Code PostToolUse, etc.) — the spec is the single source of truth for "what file changes trigger which command."
+Declares a reactive rule that runs a command when watched files change. Used to wire spec-driven automation into hook engines: one declaration emits the hook for every supported system (Claude Code PostToolUse, husky pre-commit, CI), with no copy-pasting the trigger across each. The spec is the single source of truth for "what file changes trigger which command."
 
 ```ts
 rules: {
@@ -588,3 +686,130 @@ Integrity catches hand-edits, not staleness. For "did the spec change but compil
 - **Use `guard()`**: declare a guard rule that runs `testbud compile` whenever any `.spec.ts` changes. The compile step runs at edit time (Claude Code hook) or commit time (husky), so committed markdown is always fresh.
 - **Use CI**: run `testbud compile` then `git diff --exit-code`. If the diff isn't empty, someone forgot to recompile.
 - **Use `enforce()` / `file()` / `cmd()`**: these already catch disabled rules, missing files, and removed scripts at compile time.
+
+## Frontmatter mode (parked)
+
+`testbud:` YAML frontmatter mode is disabled in `lint` (`FRONTMATTER_MODE_ENABLED = false` in `src/cli-main.ts`): a `testbud:` block is inert, never read, never verified, never a failure. The parser and `testbud generate schema` are kept. The original frontmatter guide, with its schema and YAML language-server setup, is preserved in the comment at the end of this file.
+
+<!-- PARKED FOR LAUNCH (moved here from the former Markdown mode page), the old "Level 0/1/2" ladder framing + the full YAML
+`testbud:` FRONTMATTER ("Level 1") mode docs. Frontmatter mode is now DISABLED in
+lint (2026-06-28): the parser/code is KEPT (src/core/frontmatter.ts,
+examples/frontmatter-CLAUDE.md, `testbud generate schema`) but lint GATES it off
+via `FRONTMATTER_MODE_ENABLED = false` in src/cli-main.ts, a `testbud:` block is INERT
+(not read, not verified, never fails a build). This is the two-on-ramp collapse taken
+all the way (un-marketed → disabled), because a working-but-undocumented mode muddied
+the spec-first story. NOT deleted: flip the flag to re-enable. To un-park the
+DOCS: lift this content back above, re-enable the flag,
+and restore the inner `<!~~ … ~~>` markers to real HTML comment markers (they are
+written with `~~` here ONLY so a nested comment-close doesn't close this parked
+comment).
+
+=== Original three-rung ladder ===
+
+There are three commitment levels. Each adds value without requiring the
+next, like TypeScript's `any` → typed migration path.
+
+| Level                   | Where rules live                             | Editor feedback                       | Build step        |
+| ----------------------- | -------------------------------------------- | ------------------------------------- | ----------------- |
+| **0, inline comments** | `<!~~ testbud:enforce ... ~~>` in the prose  | none                                  | none              |
+| **1, frontmatter**     | `testbud:` YAML block at the top of the file | autocomplete + squiggles via YAML LSP | none              |
+| **2, typed spec**      | `CLAUDE.md.spec.ts` compiled to markdown     | full TypeScript type checking         | `testbud compile` |
+
+Levels 0 and 1 are _markdown mode_, the subject of this doc. Level 2 is
+spec mode. See the main README.
+
+=== Original "Level 1, YAML frontmatter" section ===
+
+When a handful of inline comments start to clutter the prose, or you want
+**editor autocomplete and typo squiggles** without a TypeScript build,
+promote your rules into a `testbud:` block in the file's YAML frontmatter.
+
+Format, rules are a list of `{ rule, why }` entries under `testbud.enforce`:
+
+```yaml
+---
+testbud:
+  enforce:
+    - rule: "@typescript-eslint/no-explicit-any"
+      why: "Use unknown and narrow"
+    - rule: eslint/no-console
+      why: "Route output through logger.ts"
+    - rule: ruff/F401
+      why: "No unused imports"
+---
+```
+
+- `rule`: a `<linter>/<rule>` reference. All eleven linters (ESLint,
+  Stylelint, Ruff, Clippy, Pylint, RuboCop, Cedar, detekt, ktlint, Checkstyle,
+  golangci-lint), scoped plugin names,
+  and the testbud-internal namespace (`testbud/orphan-docs`) work here, same
+  as spec mode. Scoped ESLint plugin rules may be written bare
+  (`@typescript-eslint/no-explicit-any`) or prefixed
+  (`eslint/@typescript-eslint/no-explicit-any`).
+- `why`: free text shown to the agent as context. Unlike the inline
+  `"..."` string, frontmatter `why` can be any YAML scalar, including
+  multi-line block scalars.
+
+Both `rule` and `why` are required. Like inline mode, only `enforce` is
+supported, the file body is the guidance.
+
+Editor autocomplete and typo squiggles, generate a JSON Schema from your
+project's _actual_ enabled rules:
+
+```bash
+npx testbud generate schema
+```
+
+This writes `.testbud/schema.json` with the `rule` field populated as an
+enum of every enabled rule across your detected linters. Point your editor's
+built-in YAML language server at it with a modeline as the first line of the
+frontmatter:
+
+```yaml
+---
+# yaml-language-server: $schema=./.testbud/schema.json
+testbud:
+  enforce:
+    - rule: eslint/no-consolee # red squiggle: not in the enum
+      why: "..."
+---
+```
+
+Now VS Code, JetBrains, and neovim, all of which ship a YAML LSP, give you
+autocomplete on rule names and a red squiggle on typos, at edit time, with
+no TypeScript in the project. Re-run `generate schema` when your linter
+config changes (or wire it into CI with `--check`).
+
+What `testbud lint` catches on a file with a `testbud:` frontmatter block:
+
+- Verify each `rule` reference against your real linter config.
+- Emit closest-match suggestions on typos:
+  `"no-consol"` → `did you mean "eslint/no-console"?`
+- Flag rules that exist but are disabled in your linter config.
+- Report malformed YAML frontmatter as an error (with a line number) rather
+  than crashing, a broken block never silently drops your rules.
+- Emit `::error` annotations under GitHub Actions.
+- Exit with code 2 (hard error) on any failed rule, so CI fails fast.
+
+Frontmatter findings appear in `--json` output too, as `findings` whose `rule`
+is [`mark-refs`](rules/mark-refs.md). A complete, runnable file lives at
+examples/frontmatter-CLAUDE.md.
+
+=== Original "Combining levels in one file" ===
+
+A file is checked for inline + frontmatter rules **only when it is not
+managed by a spec**. When a file uses both inline comments and frontmatter,
+both are verified. A rule that appears in **both** the frontmatter and an
+inline comment is verified once, not twice (the inline declaration wins as the
+first source), so lint never double-reports it.
+
+=== Original "Choosing a level" ===
+
+- Inline comments when you want to try a single rule with zero ceremony.
+- Frontmatter when you have several rules and want editor feedback without a
+  TypeScript build, the sweet spot for non-TS projects.
+- Typed spec when you want the strongest guarantees: full type checking at
+  authoring time, programmatic rule composition, NCD duplicate detection,
+  and `generate types` type generation. Scaffold with `npx testbud init`,
+  then copy your rules in.
+-->

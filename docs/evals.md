@@ -28,6 +28,7 @@ It does that by running the thing under test on both sides of an A/B and reading
 - [The unit: an A/B on the same real task](#the-unit-an-ab-on-the-same-real-task)
 - [The metric triple: bill, target, blast radius](#the-metric-triple-bill-target-blast-radius)
 - [Why you can afford to run it](#why-you-can-afford-to-run-it)
+- [Evals in CI: the committed lock](#evals-in-ci-the-committed-lock)
 - [Worked example](#worked-example)
 - [Where a trial runs: `env`](#where-a-trial-runs-env)
 - [Ending every process an attempt started: `docker`](#ending-every-process-an-attempt-started-docker)
@@ -88,6 +89,25 @@ A real-model run tells you **exactly what it spent**, so a paid run is never sil
 - **No "% of your plan."** Anthropic doesn't expose a subscription's quota (the real limits are rolling rate windows, not a dollar bucket), so testbud won't invent a percentage. Tokens + the API-equivalent `$` + how you were billed is the honest, complete picture: plus a running session tally across the runs in one sitting.
 
 The numbers also live on the report: `r.usage` for a `triggerRate` eval, `r.usage.<arm>` per arm for an `abTest`, and `usage()` from `testbud/eval/score` for an eval you write by hand. The `test-harness` skill relays them to you after any run it does on your behalf.
+
+## Evals in CI: the committed lock
+
+An eval needs a real model, so it runs on your machine. CI never runs it. CI checks that the result you committed still matches what the eval measured.
+
+**What you commit.** `npx testbud eval <file> --update` runs the eval and writes its result to `.testbud/eval-locks/<eval name>.lock.json`: a hash of the eval's inputs, the model, and the recorded report. Commit it. The diff shows the numbers moving (`recall: 0.90 → 0.65`), and that diff is what a reviewer reads.
+
+**What CI checks, with no model.** `npx testbud eval --check` hashes the inputs again and compares them with the lock. It needs no login, no API key and no `claude` binary. The same inputs replay the saved report, and your eval's own `assert` judges it. The workflow `init` writes runs it as `npx testbud eval --check --min=0`, so a repository with no eval file stays green.
+
+**What makes a lock stale**, so `--check` fails:
+
+- the skill, plugin or project files the eval loads, by content;
+- the eval's `task`, `prompts`, `settings`, `model`, `effort` or checks;
+- the eval file itself (except its `assert` and `skipIf`), the code it imports and the files its code reads;
+- an environment variable you list in `lock: { env: [...] }`.
+
+These replay without a model call: a changed threshold in `assert`, the trial count, and a new `claude` version. An eval file with no committed lock fails too.
+
+**How to refresh it.** Run `npx testbud eval <file> --update` again on your machine and commit the new lock. Once a lock is committed, testbud's `post-edit` hook reminds the agent to do this after it edits a `SKILL.md` or an eval file. It never blocks the edit. The full list of what is tracked is in [Keep eval results fresh in CI](harness-testing.md#keep-eval-results-fresh-in-ci-the-lock).
 
 ## Worked example
 
@@ -661,4 +681,4 @@ To A/B a skill against no-skill, spread `abTest` with `arms: { baseline: {}, ski
 
 - [Coming from promptfoo](#coming-from-promptfoo): move your existing skill evals onto the subscription, check by check.
 - [Testing your harness](harness-testing.md): the deterministic tiers (no model) under this one.
-- [Verifying instruction files](verifying-instruction-files.md): the lint layer, the free pre-filter to measurement.
+- [Linting your instruction files](lint.md): the lint layer, the free pre-filter to measurement.

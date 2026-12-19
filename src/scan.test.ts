@@ -1758,7 +1758,10 @@ test("the report states the session cause ONCE but still counts every unit", () 
   const text = formatScanReport(shown(r));
   assert.equal(r.trifectaFindings.length, 3, "every unit is still a finding");
   // The header counts UNITS (3), not the lines the aggregate collapsed them into.
-  assert.match(text, /Lethal trifecta \(prompt-injection exfil risk\) \(3\)/);
+  assert.match(
+    text,
+    /Lethal trifecta \(prompt-injection data-leak risk\) \(3\)/,
+  );
   // One line names all three: the grouping is by message (`groupFindings`).
   assert.match(text, /^ {4}alpha · beta · gamma$/m);
   const section = text.slice(text.indexOf("Lethal trifecta")).split("\n\n")[0];

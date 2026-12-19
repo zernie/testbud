@@ -16,6 +16,8 @@ const code = "font-mono text-[13px]";
 const CODEX_DOC =
   "https://github.com/zernie/testbud/blob/main/docs/harnesses.md#what-works-on-codex";
 const NEW_ISSUE = "https://github.com/zernie/testbud/issues/new";
+const SETUP_PROMPT =
+  "Set up testbud in this repo: run npx testbud init and accept the defaults.";
 
 /** `#start`: the hero's command again, the agent sentence, and the FAQ. */
 export function Start() {
@@ -23,28 +25,25 @@ export function Start() {
     <Section id="start" title="Run it in your repo.">
       <div className="max-w-[760px]">
         <CommandBlock command="npx testbud audit" />
-        <p className="mt-4 text-[15px] text-muted-foreground">
-          To set up tests as well, ask your agent:{" "}
-          <span className="text-foreground">
-            &ldquo;Set up testbud in this repo: run{" "}
-            <code className={code}>npx testbud init</code> and accept the
-            defaults.&rdquo;
-          </span>
+        <p className="mb-2 mt-6 text-[15px] text-muted-foreground">
+          To set up tests as well, paste this to your agent:
         </p>
+        <CommandBlock kind="prompt" command={SETUP_PROMPT} />
         <div className="mt-9 text-[15px]">
-          <details className="mb-2.5">
+          <details className="mb-2.5" open>
             <summary className="font-semibold">
               Does anything leave my machine?
             </summary>
             <p className="mt-2">
-              No files are uploaded. <code className={code}>audit</code> only
-              reads files on disk and runs none of your code.{" "}
-              <code className={code}>lint</code> also loads your linter config
-              to check that a rule is on. The grader on this page fetches only
-              the public repo you name, from GitHub&apos;s API, in your browser.
-              In a terminal, <code className={code}>audit</code> asks you first
-              before it starts your MCP servers or calls a model. Those checks
-              use your Claude plan, or your API key if one is set.
+              No files are uploaded. <code className={code}>audit</code> reads
+              your files, writes only its report, to{" "}
+              <code className={code}>.testbud/report/</code>, and runs none of
+              your code. <code className={code}>lint</code> also loads your
+              linter config to check that a rule is on. The grader on this page
+              fetches only the public repo you name, from GitHub&apos;s API, in
+              your browser. In a terminal, <code className={code}>audit</code>{" "}
+              asks you first before it starts your MCP servers or calls a model.
+              Those checks use your Claude plan, or your API key if one is set.
             </p>
           </details>
           <details className="mb-2.5">
@@ -53,7 +52,7 @@ export function Start() {
               Evals run on your own Claude subscription, through your{" "}
               <code className={code}>claude</code> CLI. Each run prints what it
               cost, like{" "}
-              <code className={code}>
+              <code className={`${code} break-words`}>
                 Spent: {TOKENS.toLocaleString("en-US")} tokens … ~$
                 {u.totalCostUsd.toFixed(2)} API-equivalent
               </code>

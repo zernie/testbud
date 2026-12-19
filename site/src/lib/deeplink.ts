@@ -47,7 +47,7 @@ export function deeplink(slug: string): string {
  * the tap looks completely dead (the "click doesn't do anything" report). We
  * arm a detector: when the OS hands off to the app the page hides / loses
  * focus, so if we're still visible a beat later the app never launched and we
- * call `onUnhandled` (copy the command, toast, reveal the fallback).
+ * call `onUnhandled` (copy the command, reveal the fallback).
  */
 export function openDeeplink(slug: string, onUnhandled: () => void): void {
   let launched = false;

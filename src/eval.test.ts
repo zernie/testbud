@@ -4927,6 +4927,77 @@ test("runSkillSelectionTrial and measureTriggerRateWith error a run another mode
   assert.equal(report.errored, 1);
 });
 
+/** A parser whose run's served model is its stdout, or unreported when empty. */
+const servedByStdout: ModelOutputParser = (out): ParsedModelRun => ({
+  turns: { state: "reported", value: 1 },
+  output: "",
+  replies: { observable: true, items: [] },
+  toolCalls: [],
+  hooks: { observable: true, declared: [], fired: [] },
+  subagents: [],
+  usage: NO_USAGE_RUN,
+  experimental_servedModel:
+    out.stdout === ""
+      ? { state: "unreported", harness: "fake", why: "a fake parser" }
+      : { state: "reported", value: { answered: [{ model: out.stdout }] } },
+});
+
+/** A runner whose first `k` runs `m-1` serves and later ones `m-2`; counts its runs. */
+function fallbackAfter(k: number, report = true) {
+  const started: string[] = [];
+  const runner = (
+    a: AgentRunArgs,
+  ): Promise<{ code: number; stdout: string }> => {
+    started.push(a.task);
+    const model = started.length <= k ? "m-1" : "m-2";
+    return Promise.resolve({ code: 0, stdout: report ? model : "" });
+  };
+  return { runner, started };
+}
+
+const fallbackSpec = {
+  pluginDir: "/p",
+  stubSkillBodies: false,
+  prompts: ["r1", "r2", "r3", "r4", "r5"],
+  irrelevantPrompts: ["i1", "i2", "i3"],
+  minPrompts: 1,
+  minDistance: 0,
+  fired: () => false,
+  trials: 1,
+  spacingSec: 0,
+} as const;
+
+test("a model substitution stops a trigger-rate measurement, irrelevant set included", async () => {
+  const { runner, started } = fallbackAfter(2);
+  const report = await fakeTrigger(fallbackSpec, runner, {
+    parse: servedByStdout,
+  });
+  // Guards (P0): no run starts after the one another model answered, and the
+  // irrelevant set never starts: the user pays for no unusable run.
+  assert.deepEqual(started, ["r1", "r2", "r3"]);
+  assert.equal(
+    report.perIrrelevant?.every((p) => p.trials === 0),
+    true,
+  );
+  assert.equal(report.falsePositiveRate, undefined);
+  // Guards (P0): the report says it stopped and why, so it is incomplete,
+  // never a lower rate.
+  assert.equal(report.experimental_stopped?.notRun, 5);
+  assert.match(report.experimental_stopped?.why ?? "", /m-2 answered this run/);
+  assert.match(lostEvidenceIn(report) ?? "", /5 run\(s\) never started.*m-2/s);
+});
+
+test("an unreported served model never stops a trigger-rate measurement", async () => {
+  const { runner, started } = fallbackAfter(2, false);
+  const report = await fakeTrigger(fallbackSpec, runner, {
+    parse: servedByStdout,
+  });
+  // Guards: a harness that reports no served model (Codex) runs every job.
+  assert.equal(started.length, 8);
+  assert.equal(report.experimental_stopped, undefined);
+  assert.equal(lostEvidenceIn(report), undefined);
+});
+
 test("formatTriggerRateReport: a TOTAL zero names the setup causes, not the description", () => {
   // Measured 2026-08-11 while building a consumer's trigger suite: three separate
   // wiring mistakes each produced a confident, well-formed 0%, and two were

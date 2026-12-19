@@ -108,12 +108,20 @@ export function notRunInReport(
  * runs were lost (`errored`), or undefined. The older measurements declare no
  * `missing` share, so one lost run is beyond it: the rate is over the runs
  * that finished, and reading it as a pass or a fail would judge the runs
- * nobody saw. Like {@link lostInReport}, the lock's refusal and
- * `testbud eval` read this.
+ * nobody saw. A loss that stopped the measurement (`experimental_stopped`)
+ * is named first, with the runs it left unrun. Like {@link lostInReport}, the
+ * lock's refusal and `testbud eval` read this.
  */
 export function erroredInReport(report: {
   readonly errored?: number;
+  readonly experimental_stopped?: {
+    readonly why: string;
+    readonly notRun: number;
+  };
 }): string | undefined {
+  const stopped = report.experimental_stopped;
+  if (stopped !== undefined)
+    return `a lost run stopped the measurement, so ${String(stopped.notRun)} run(s) never started: ${stopped.why}.\n  The rate is over the runs that finished before it: no lock is written, and the eval is incomplete.`;
   const errored = report.errored ?? 0;
   return errored === 0
     ? undefined
@@ -147,7 +155,7 @@ export function mixedServedIn(report: {
 export function lostEvidenceIn(
   report: (
     | Pick<EvalReport, "arms" | "experimental_regressionCases">
-    | { readonly errored?: number }
+    | Parameters<typeof erroredInReport>[0]
   ) & { readonly experimental_served?: ServedTally },
 ): string | undefined {
   const mixed = mixedServedIn(report);

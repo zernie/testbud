@@ -139,7 +139,11 @@ should-not gate cannot pass on a run that never finished. A
 `measureTriggerRate` or `measureSelectionMatrix` run that is lost is counted
 in the report's `errored`, and one is enough to end the eval incomplete;
 `assertRates` and `assertNoCollision` throw `CannotTellError` over such a
-report rather than judge a rate over the runs that finished.
+report rather than judge a rate over the runs that finished. A run lost to a
+cause every later run would meet (another model answered it, a refused login)
+also stops the measurement: no later run starts, the irrelevant prompts
+included, and the report's `experimental_stopped` names that cause and counts
+the runs that never started.
 
 ```ts
 import { check } from "testbud";

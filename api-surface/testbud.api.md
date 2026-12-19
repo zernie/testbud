@@ -1430,6 +1430,11 @@ export interface TriggerRateReport {
     readonly experimental?: string;
     // @beta
     readonly experimental_served?: ServedTally;
+    // @beta
+    readonly experimental_stopped?: {
+        readonly why: string;
+        readonly notRun: number;
+    };
     readonly falsePositiveRate?: number;
     readonly n: number;
     readonly namespace?: string;

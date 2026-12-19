@@ -1665,15 +1665,8 @@ export interface SelectionTrialResult {
   readonly served?: ServedRun;
 }
 
-/**
- * Run ONE prompt against an installed plugin and report WHICH of its skills fired
- * — the per-run primitive behind the plugin selection-collision matrix
- * (`measurePluginSelection` in `scan-behavioral.ts`). Mirrors the trigger-rate
- * trial (throwaway cwd, fixture seeded, errored turn excluded) but returns the
- * fired-skill SET instead of a single boolean, so the whole N×N collision matrix
- * falls out of one pass over the prompts (N× cheaper than re-running per pair).
- */
-export async function runSkillSelectionTrial(args: {
+/** What one selection trial runs: its prompt, the plugin, and how to read it. */
+export interface SelectionTrialArgs {
   readonly prompt: string;
   readonly pluginDir: string;
   readonly runner: AgentRunner;
@@ -1694,7 +1687,30 @@ export async function runSkillSelectionTrial(args: {
    * (`noWatch`), and then only a trial that two models answered is.
    */
   readonly served: ServedWatch | NoWatch;
-}): Promise<SelectionTrialResult> {
+}
+
+/**
+ * Run ONE prompt against an installed plugin and report WHICH of its skills fired
+ * — the per-run primitive behind the plugin selection-collision matrix
+ * (`measurePluginSelection` in `scan-behavioral.ts`). Mirrors the trigger-rate
+ * trial (throwaway cwd, fixture seeded, errored turn excluded) but returns the
+ * fired-skill SET instead of a single boolean, so the whole N×N collision matrix
+ * falls out of one pass over the prompts (N× cheaper than re-running per pair).
+ */
+export async function runSkillSelectionTrial(
+  args: SelectionTrialArgs,
+): Promise<SelectionTrialResult> {
+  return (await selectionTrialStep(args)).value;
+}
+
+/**
+ * One selection trial as a pool step: a trial lost to a cause every run
+ * shares (`lossScope`: another model answered it, a refused login) stops the
+ * matrix, so no later trial spends on a run that cannot count.
+ */
+export async function selectionTrialStep(
+  args: SelectionTrialArgs,
+): Promise<PoolStep<SelectionTrialResult>> {
   const cwd = makeTmpDir("selection");
   try {
     if (args.fixture) writeFiles(cwd, args.fixture);
@@ -1719,16 +1735,17 @@ export async function runSkillSelectionTrial(args: {
           : liveCheck(args.served, args.model),
       ),
     );
-    if (classified.kind === "lost") return { fired: [], errored: true };
+    if (classified.kind === "lost")
+      return stepOf({ fired: [], errored: true }, classified);
     const trace = makeContext(cwd, classified.run, reader.parse);
-    return {
+    return stepOf({
       fired: whichSkillsFired(trace),
       errored: false,
       served: {
         requested: args.model,
         served: servedOf(classified.run.parsed, reader.harness),
       },
-    };
+    });
   } finally {
     removeTrees([cwd]); // never throws (#626)
   }
@@ -2902,6 +2919,94 @@ export async function runPool<T, R>(
       { concurrency: Math.max(1, concurrency) },
     ),
   );
+}
+
+/**
+ * What a {@link runPoolUntil} worker returns: its value, and whether the pool
+ * goes on or stops, with why. A stop is a value the worker returns, never a
+ * flag it sets.
+ */
+export type PoolStep<R> =
+  | { readonly kind: "go"; readonly value: R }
+  | { readonly kind: "stop"; readonly value: R; readonly why: string };
+
+/** One job of a {@link runPoolUntil} run: the value it gave, or not started. */
+export type PoolSlot<R> =
+  | { readonly kind: "ran"; readonly value: R }
+  | { readonly kind: "not-run" };
+
+/** A {@link runPoolUntil} run: each job's slot, in order, and the first stop's why. */
+export interface PoolRun<R> {
+  readonly slots: readonly PoolSlot<R>[];
+  readonly stop?: string;
+}
+
+/**
+ * {@link runPool}, with a stop: once a worker returns `stop`, no job starts;
+ * the ones in flight finish. A stop an earlier pool of the same measurement
+ * returned (`after`) holds before the first job.
+ */
+export async function runPoolUntil<T, R>(
+  run: {
+    readonly items: readonly T[];
+    readonly concurrency: number;
+    readonly after?: string;
+  },
+  worker: (item: T, signal: Readonly<AbortSignal>) => Promise<PoolStep<R>>,
+): Promise<PoolRun<R>> {
+  return runEffect((fx) =>
+    fx.Effect.gen(function* () {
+      const stop = yield* fx.Ref.make(run.after);
+      const slots = yield* fx.Effect.forEach(
+        run.items,
+        poolJob(fx, stop, worker),
+        { concurrency: Math.max(1, run.concurrency) },
+      );
+      const why = yield* fx.Ref.get(stop);
+      return why === undefined ? { slots } : { slots, stop: why };
+    }),
+  );
+}
+
+/** A pool's stop: the first stop's why, or undefined while none came. */
+type StopRef = import("effect").Ref.Ref<string | undefined>;
+
+/** One {@link runPoolUntil} job: not started once `stop` holds, else run, noting its stop. */
+function poolJob<T, R>(
+  fx: Readonly<typeof import("effect")>,
+  stop: StopRef,
+  worker: (item: T, signal: Readonly<AbortSignal>) => Promise<PoolStep<R>>,
+) {
+  const { Effect, Ref } = fx;
+  const notRun: PoolSlot<R> = { kind: "not-run" };
+  const noted = (step: PoolStep<R>) =>
+    step.kind === "stop"
+      ? Ref.update(stop, (why) => why ?? step.why)
+      : Effect.void;
+  // The thunk must NAME its parameter: Effect passes the AbortSignal only
+  // to a callback that declares one.
+  const ran = (item: T) =>
+    Effect.tryPromise({
+      try: (signal) => worker(item, signal),
+      catch: (error) => error,
+    }).pipe(
+      Effect.tap(noted),
+      Effect.map((step): PoolSlot<R> => ({ kind: "ran", value: step.value })),
+    );
+  return (item: T) =>
+    Effect.flatMap(Ref.get(stop), (why) =>
+      why === undefined ? ran(item) : Effect.succeed(notRun),
+    );
+}
+
+/** `value` as a pool step: a stop when its run was lost to a cause every run shares. */
+export function stepOf<R>(
+  value: R,
+  loss?: { readonly cause: LossCause; readonly why: string },
+): PoolStep<R> {
+  return loss !== undefined && lossScope(loss.cause) === "eval"
+    ? { kind: "stop", value, why: loss.why }
+    : { kind: "go", value };
 }
 
 /** One unit of work: a single trial of a single arm on one plan. */
@@ -5090,7 +5195,7 @@ async function runTriggerTrial(
   prompt: string,
   cfg: TriggerRunConfig,
   runner: AgentRunner,
-): Promise<TriggerOutcome> {
+): Promise<PoolStep<TriggerOutcome>> {
   const cwd = makeTmpDir("trigger");
   try {
     if (cfg.fixture) writeFiles(cwd, cfg.fixture);
@@ -5116,13 +5221,14 @@ async function runTriggerTrial(
  * read as recall 0. A run the timeout killed or that crashed is lost too,
  * whatever the driver says. It is classified before any trace is read, so
  * `fired` never sees it; its usage is still billed (a run costs tokens even
- * when it errors).
+ * when it errors). A run lost to a cause every run shares (another model
+ * answered it, a refused login) stops the measurement (`stepOf`).
  */
 function triggerOutcome(
   cwd: string,
   run: TimedOut,
   cfg: TriggerRunConfig,
-): TriggerOutcome {
+): PoolStep<TriggerOutcome> {
   // TODO(#651): the plugin's own hooks are not read into the world here, so
   // a run whose harness reports no hooks is scored as before.
   const classified = classifyTimed(
@@ -5131,18 +5237,17 @@ function triggerOutcome(
     emptyWorld(liveCheck(cfg.served, cfg.model)),
   );
   if (classified.kind === "lost")
-    return {
-      fired: 0,
-      errored: true,
-      usage: billedUsage(run, cfg.reader.parse),
-    };
+    return stepOf(
+      { fired: 0, errored: true, usage: billedUsage(run, cfg.reader.parse) },
+      classified,
+    );
   const { ctx, usage } = contextOf(cwd, classified.run, cfg.reader.parse);
   const fired = cfg.fired(ctx);
   // TODO(#808): report "cannot tell" trials apart from errored ones (`unknown: n`).
-  if (fired === "unknown") return { fired: 0, errored: true, usage };
+  if (fired === "unknown") return stepOf({ fired: 0, errored: true, usage });
   const served = servedOf(classified.run.parsed, cfg.reader.harness);
   const by = { requested: cfg.model, served };
-  return { fired: fired ? 1 : 0, errored: false, usage, served: by };
+  return stepOf({ fired: fired ? 1 : 0, errored: false, usage, served: by });
 }
 
 /** One trigger run, read: fired 0/1, or errored; a scored run names its model. */
@@ -5153,12 +5258,37 @@ interface TriggerOutcome {
   readonly served?: ServedRun;
 }
 
+/** A report's `experimental_stopped`: absent with no stop. */
+export const stopField = (
+  stopped: TriggerStop | undefined,
+): Pick<TriggerRateReport, "experimental_stopped"> =>
+  stopped === undefined ? {} : { experimental_stopped: stopped };
+
+/**
+ * One measurement's stop over its two sets: the relevant set's when it
+ * stopped (the irrelevant set then started nothing), else the irrelevant's,
+ * with every run either left unrun.
+ */
+function bothStopped(
+  relevant: TriggerStop | undefined,
+  irrelevant: TriggerStop | undefined,
+): TriggerStop | undefined {
+  const first = relevant ?? irrelevant;
+  if (first === undefined) return undefined;
+  const notRun = (relevant?.notRun ?? 0) + (irrelevant?.notRun ?? 0);
+  return { why: first.why, notRun };
+}
+
 /** A count for reporting: the number if positive, else undefined (omit zero). */
 const positiveOrUndefined = (n: number): number | undefined =>
   n > 0 ? n : undefined;
 
 async function runTriggerSet(
-  prompts: readonly string[],
+  set: {
+    readonly prompts: readonly string[];
+    /** A stop an earlier set of this measurement returned: no run starts. */
+    readonly after?: TriggerStop;
+  },
   cfg: TriggerRunConfig,
   runner: AgentRunner,
 ): Promise<{
@@ -5170,24 +5300,31 @@ async function runTriggerSet(
   usages: RunUsage[];
   /** The scored runs' requested and served models. */
   served: readonly ServedRun[];
+  /** The stop that left runs unrun, and how many: absent when every run started. */
+  stopped?: TriggerStop;
 }> {
+  const { prompts } = set;
   // Flatten prompts × trials into one work list so concurrency spans both.
   const jobs = prompts.flatMap((prompt, promptIndex) =>
     Array.from({ length: cfg.trials }, () => ({ prompt, promptIndex })),
   );
-  const outcomes = await runPool(jobs, cfg.concurrency, (job) =>
-    runTriggerTrial(job.prompt, cfg, runner),
+  const pool = await runPoolUntil(
+    { items: jobs, concurrency: cfg.concurrency, after: set.after?.why },
+    (job) => runTriggerTrial(job.prompt, cfg, runner),
+  );
+  const outcomes = pool.slots.flatMap((slot, i) =>
+    slot.kind === "ran" ? [{ job: jobs[i], outcome: slot.value }] : [],
   );
   // Re-aggregate per prompt, preserving input order; errored runs don't count.
   const firedBy = new Array<number>(prompts.length).fill(0);
   const trialsBy = new Array<number>(prompts.length).fill(0);
   let errored = 0;
-  jobs.forEach((job, i) => {
-    if (outcomes[i].errored) {
+  outcomes.forEach(({ job, outcome }) => {
+    if (outcome.errored) {
       errored += 1;
       return;
     }
-    firedBy[job.promptIndex] += outcomes[i].fired;
+    firedBy[job.promptIndex] += outcome.fired;
     trialsBy[job.promptIndex] += 1;
   });
   const perPrompt: PromptTriggerStat[] = prompts.map((prompt, i) => ({
@@ -5201,9 +5338,29 @@ async function runTriggerSet(
     fired: firedBy.reduce((a, b) => a + b, 0),
     n: trialsBy.reduce((a, b) => a + b, 0),
     errored,
-    usages: outcomes.map((o) => o.usage),
-    served: servedRuns(outcomes),
+    usages: outcomes.map((o) => o.outcome.usage),
+    served: servedRuns(outcomes.map((o) => o.outcome)),
+    ...stopped(poolStop(pool)),
   };
+}
+
+/** A set's `stopped` field: absent when it ran whole. */
+const stopped = (
+  stop: TriggerStop | undefined,
+): { readonly stopped?: TriggerStop } =>
+  stop === undefined ? {} : { stopped: stop };
+
+/** Why a measurement stopped, and how many of its runs never started. */
+type TriggerStop = NonNullable<TriggerRateReport["experimental_stopped"]>;
+
+/** A pool run's stop and how many of its jobs never started; undefined when it ran whole. */
+export function poolStop<R>(pool: PoolRun<R>): TriggerStop | undefined {
+  return pool.stop === undefined
+    ? undefined
+    : {
+        why: pool.stop,
+        notRun: pool.slots.filter((s) => s.kind === "not-run").length,
+      };
 }
 
 /**
@@ -5338,7 +5495,11 @@ export async function measureTriggerRateWith(
           budgetMs: triggerBudgetMs(spec, cfg),
         });
         const run = placedRunner(place, runner);
-        const relevant = await runTriggerSet(spec.prompts, cfg, run);
+        const relevant = await runTriggerSet(
+          { prompts: spec.prompts },
+          cfg,
+          run,
+        );
         const base: TriggerRateReport = {
           rate: relevant.n > 0 ? relevant.fired / relevant.n : 0,
           n: relevant.n,
@@ -5348,11 +5509,13 @@ export async function measureTriggerRateWith(
           errored: positiveOrUndefined(relevant.errored),
           usage: aggregateUsage(relevant.usages),
           experimental_served: tallyServed(relevant.served),
+          ...stopField(relevant.stopped),
         };
         if ((spec.irrelevantPrompts?.length ?? 0) === 0) return base;
 
+        // A stop in the relevant set holds here too: no irrelevant run starts.
         const irrelevant = await runTriggerSet(
-          spec.irrelevantPrompts ?? [],
+          { prompts: spec.irrelevantPrompts ?? [], after: relevant.stopped },
           cfg,
           run,
         );
@@ -5373,6 +5536,7 @@ export async function measureTriggerRateWith(
             ...relevant.served,
             ...irrelevant.served,
           ]),
+          ...stopField(bothStopped(relevant.stopped, irrelevant.stopped)),
         };
       },
     );

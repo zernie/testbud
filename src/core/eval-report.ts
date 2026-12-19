@@ -390,6 +390,19 @@ export interface TriggerRateReport {
    * measurement: the eval ends incomplete (exit 3), never passed or failed.
    */
   readonly errored?: number;
+  /**
+   * Set when a lost run's cause reaches every run (another model answered
+   * it, a refused login, a rate limit past its retries): no run started after
+   * it. `why` is that run's loss, `notRun` the runs that never started. A
+   * report with one is not a measurement: no lock is written and the eval is
+   * incomplete, never a lower rate.
+   *
+   * @beta
+   */
+  readonly experimental_stopped?: {
+    readonly why: string;
+    readonly notRun: number;
+  };
   /** Cost / tokens SPENT across all runs (relevant + irrelevant) — feeds the cost summary. */
   readonly usage: ArmUsage;
   /**

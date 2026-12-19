@@ -202,6 +202,11 @@ export interface SelectionReport {
     //
     // @beta
     readonly experimental_served?: ServedTally;
+    // @beta
+    readonly experimental_stopped?: {
+        readonly why: string;
+        readonly notRun: number;
+    };
     readonly matrix: readonly (readonly number[])[];
     // (undocumented)
     readonly n: number;

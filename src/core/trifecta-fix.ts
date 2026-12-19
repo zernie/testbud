@@ -107,7 +107,7 @@ export type TrifectaFix = {
 const LEG_NAME: Readonly<Record<TrifectaLeg, string>> = {
   private: "private-data read",
   untrusted: "untrusted intake",
-  exfil: "sending data out",
+  exfil: "the way data leaves",
 };
 
 /** Backticked names: `` `a`, `b` ``. */

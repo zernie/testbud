@@ -39,7 +39,7 @@
 
 ✓ **No model unless you say yes:** `lint` and `test` never call one, and `audit` asks first. `test` uses a scripted model instead.<br>
 ✓ **A real model when you ask:** `eval`, and "does my skill fire?", run on your own Claude or Codex subscription.<br>
-✓ **Optional Claude Code plugin:** hooks that check your files while your agent edits. It installs the same hooks as `init`, so use one, not both. [Plugin →](docs/cli.md#claude-code-plugin)
+✓ **Optional Claude Code plugin:** the same hooks and skills `init` commits to your repo, installed once for your user instead. Pick the plugin or `init`: with both, every hook runs twice. [Plugin →](docs/cli.md#claude-code-plugin)
 
 <p align="center">
   <a href="https://testbud.dev"><strong>▶ Try any public repo at testbud.dev</strong></a> · 🤖 AI agent? <a href="docs/for-agents.md"><strong>docs/for-agents.md</strong></a> · 🧩 Shipping a plugin? <a href="docs/for-plugin-authors.md"><strong>The plugin guide</strong></a>
@@ -61,7 +61,7 @@
 npx testbud audit
 ```
 
-**2. Set it up.** Adds testbud as a dev dependency, a CI workflow, a starter test, its hooks and skills, and an optional typed spec beside your CLAUDE.md, which itself stays as it is. `--dry-run` lists every file first. You commit all of it:
+**2. Set it up.** Adds testbud as a dev dependency, a CI workflow, a starter test, its hooks and skills, and an optional typed spec beside your CLAUDE.md, which itself stays as it is. `--dry-run` lists every file first, and you commit all of it ([what it writes, and what its hooks cost per edit](docs/install.md#what-init-writes)):
 
 ```bash
 npx testbud init
@@ -80,12 +80,12 @@ Only want the CI check? `npx testbud init --ci-only`. Runs on macOS and Linux, N
 
 ## Which command catches what
 
-| Command | What it checks                                                                                   | Where                                 | Model?                                   |
-| ------- | ------------------------------------------------------------------------------------------------ | ------------------------------------- | ---------------------------------------- |
-| `audit` | Grades your setup A to F: tools, imports, skills, hooks, data-leak risk, with a fix for each     | your machine                          | no, and it asks before an optional check |
-| `lint`  | Every file, script and linter rule your CLAUDE.md marks is real and on, plus most `audit` checks | CI, fails the build                   | no                                       |
-| `test`  | Runs your hooks on a sample event, and loads your skills and CLAUDE.md                           | CI, fails the build                   | no, a scripted one                       |
-| `eval`  | How often a real model fires your skill or follows your rule                                     | your machine; CI checks saved results | yes                                      |
+| Command | What it checks                                                                                                                                 | Where                                                                                 | Model?                                   |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `audit` | Grades Integrity (tools, imports, skills, hooks) and Safety (data-leak risk) A to F, with a fix for each. Tests & evals is shown, never graded | your machine                                                                          | no, and it asks before an optional check |
+| `lint`  | Every file, script and linter rule your CLAUDE.md marks is real and on, plus most `audit` checks                                               | CI, fails the build                                                                   | no                                       |
+| `test`  | Runs your hooks on a sample event, and loads your skills and CLAUDE.md                                                                         | CI, fails the build                                                                   | no, a scripted one                       |
+| `eval`  | How often a real model fires your skill or follows your rule                                                                                   | your machine; [CI checks saved results](docs/evals.md#evals-in-ci-the-committed-lock) | yes                                      |
 
 Evals run on your own Claude or Codex subscription. If `ANTHROPIC_API_KEY` is set, a Claude eval bills that key per token instead, and each run prints which it used. A plugin's hook script that is missing is caught only by `test`, which runs the hook: `lint` and `audit` check the files of hooks testbud compiled, not what a hand-written hook line runs. [Every check, side by side →](docs/audit.md#audit-vs-lint-gate-vs-report) · [What tests and evals cover today →](docs/harness-testing.md#whats-covered-today)
 

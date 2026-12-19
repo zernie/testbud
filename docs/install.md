@@ -14,9 +14,10 @@ Want to see it first? `npx testbud init --dry-run` prints every file it would cr
 
 For every repository:
 
-- **the dependency:** `testbud` in `devDependencies`, added with your own package manager, because the spec and the test import it (`--ci-only` writes neither, so it leaves `package.json` and the lockfile alone);
-- **CI:** `.github/workflows/testbud.yml`, the `lint` gate on every pull request, plus `test` and the eval check when the repository has a `package.json`;
-- **the spec and a test:** an optional typed `.spec.ts` beside your instruction file (the instruction file itself stays as it is), its generated types, and [a starter harness test](#the-starter-test).
+- **the dependency:** `testbud` in `devDependencies`, added with your own package manager, because the spec and the test import it (`--ci-only` writes neither, so it leaves `package.json` and the lockfile alone). A repository with no `package.json` gets a private one, and `node_modules/` in `.gitignore`;
+- **the config:** `.testbudrc.json`, which harnesses you use and which rule groups fail the build;
+- **CI:** `.github/workflows/testbud.yml`, the `lint` gate on every pull request, plus `test` and [the eval check](evals.md#evals-in-ci-the-committed-lock) when the repository has a `package.json`;
+- **the spec and a test:** an optional typed `.spec.ts` beside your instruction file (the instruction file itself stays as it is), its generated types and schema (`.testbud/generated.d.ts`, `.testbud/schema.json`), and [a starter harness test](#the-starter-test).
 
 Then, for each harness it detects (or you name with `--harness`):
 
@@ -32,6 +33,16 @@ Then, for each harness it detects (or you name with `--harness`):
 | `pre-edit`      | the agent edits a file       | refuses an edit to a compiled instruction file and points at its `.spec.ts`                           |
 | `post-edit`     | after an edit                | recompiles a changed spec, regenerates types, nudges on untagged rule mentions and stale test results |
 | `session-start` | a session starts or compacts | checks the compiled files. Says so if testbud is not installed                                        |
+
+#### What the hooks cost per call
+
+Each row starts one Node process. Its own failure prints one line and lets the agent go on (`|| true`), so a broken install never locks you out of a session.
+
+- **`pre-edit`** reads the edited file only when it is markdown, to look for the stamp of a compiled file. That is all it does: about 50 ms, mostly Node starting.
+- **`post-edit`** does nothing more for most code files (about 50 ms). A markdown file adds the reference check and the test reminder, about half a second in a small repository. A `.spec.ts` also runs `compile`, a linter config runs `generate types`.
+- **`session-start`** runs `lint --summary` once per session when `package.json` lists testbud: about a second in a small repository, longer in a large one.
+
+Only two answers stop the agent: `pre-edit` refuses an edit to a compiled instruction file, and `post-edit` sends a reference problem back to the agent when you set `unmarked-refs` to `error`. Everything else is a note. The times were measured on Linux with Node 22 and grow with the repository.
 
 <details>
 <summary>The rows as written in <code>.claude/settings.json</code></summary>

@@ -547,7 +547,7 @@ export function DemoAudit() {
       tint
       verb="audit"
       title="finds what is already broken."
-      lead="Grades your setup A to F on your machine, with no model. Here it runs in your browser: type any public GitHub repo, or pick an example."
+      lead="Grades Integrity and Safety A to F, with no model; Tests & evals is shown, not graded. Here it runs in your browser: type any public repo, or pick one."
     >
       {/* Phone: input, examples, the result right under them, then the notes.
           Wide: input, examples and notes on the left, the result beside them. */}

@@ -2,9 +2,9 @@ my-app                                                 D  67/100
   2 skills · 1 hook
 ────────────────────────────────────────────────────────────────
 
-  Wiring      77  ⚠ 1 hook never fires
-  Safety      90  ⚠ 2 skills can leak data
-  Coverage     –  ○ 0/2 tested · evals not run
+  Integrity    77  ⚠ 1 hook never fires
+  Safety       90  ⚠ 2 skills can leak data
+  Tests & evals –  ○ 0/2 tested · evals not run
 
   ℹ CLAUDE.md: rules, scripts and paths in it are unverified
     verify them: /adopt-spec

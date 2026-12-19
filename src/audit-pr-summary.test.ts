@@ -22,7 +22,15 @@ import {
 } from "./audit-report.js";
 import type { CategoryScore } from "./audit-score.js";
 import { groupLine } from "./core/finding-groups.js";
-import { PRINTED_RINGS } from "./score-core.js";
+import {
+  PRINTED_COVERAGE,
+  PRINTED_RINGS,
+  printedLabelOf,
+} from "./score-core.js";
+
+/** The printed names, read from the one table rather than spelled again. */
+const INTEGRITY = printedLabelOf("Truthfulness");
+const TESTS_AND_EVALS = PRINTED_COVERAGE.label;
 import type { Recommendation } from "./optimize.js";
 import { scanPlugin } from "./scan.js";
 import type { HarnessAdapter } from "./core/adapter.js";
@@ -135,14 +143,16 @@ sharedSuite("ring badges", (adapter) => {
     const url = (key: string): string =>
       new RegExp(`!\\[${key}[^\\]]*\\]\\(([^)]+)\\)`).exec(md)?.[1] ?? "";
     // Guards: a printed ring coloured by anything but its own summed number.
-    // Wiring sums Truthfulness 100, Triggering 90 and Structure 70: 100 − 40 = 60, a D.
-    expect(url("Wiring").endsWith("-orange")).toBe(true);
+    // Integrity sums Truthfulness 100, Triggering 90 and Structure 70: 100 − 40 = 60, a D.
+    expect(url(INTEGRITY).endsWith("-orange")).toBe(true);
     // Safety 82 is a B: a different band, a different colour.
     expect(url("Safety").endsWith("-green")).toBe(true);
     // Guards: an ungraded ring taking a band colour.
-    expect(url("Coverage").endsWith("-lightgrey")).toBe(true);
+    expect(url(TESTS_AND_EVALS).endsWith("-lightgrey")).toBe(true);
     // A raw parenthesis in the URL would end the markdown link early.
-    expect(url("Coverage")).not.toMatch(/\(doesn't change your grade\)/);
+    expect(url(TESTS_AND_EVALS)).not.toMatch(/\(doesn't change your grade\)/);
+    // Guards: a raw `&` or space in the badge path (shields.io reads `&` as a query).
+    expect(url(TESTS_AND_EVALS)).toContain("Tests%20%26%20evals");
   });
 });
 
@@ -158,16 +168,16 @@ sharedSuite("renderAuditPrSummary", (adapter) => {
     expect(md).toContain("74");
   });
 
-  it("lists the graded rings as a person reads them, and says Coverage doesn't change your grade", () => {
+  it("lists the graded rings as a person reads them, and says Tests & evals doesn't change your grade", () => {
     const md = renderAuditPrSummary(headReport(adapter), { kind: "none" });
     // Guards: the comment naming rings other than the terminal does (R2).
     for (const p of PRINTED_RINGS.filter((r) => !r.advisory)) {
       expect(lineFor(md, p.label)).not.toBe("");
       expect(lineFor(md, p.label)).not.toContain("doesn't change your grade");
     }
-    expect(lineFor(md, "Coverage")).toContain("doesn't change your grade");
+    expect(lineFor(md, TESTS_AND_EVALS)).toContain("doesn't change your grade");
     // A ring this run never measured is not printed as a number.
-    expect(lineFor(md, "Coverage")).toContain("not measured");
+    expect(lineFor(md, TESTS_AND_EVALS)).toContain("not measured");
   });
 
   it("shows the three fixes worth the most points, best first", () => {
@@ -210,9 +220,9 @@ sharedSuite("renderAuditPrSummary — the PR base", (adapter) => {
     const md = renderAuditPrSummary(headReport(adapter), BASE);
     expect(lineFor(md, "Safety")).toContain("90 → 82 ▼");
     // Guards: a printed ring's base read from one ring instead of the sum of
-    // its rings (base Wiring 100 − 0 − 10 − 40 = 50, head 60).
-    expect(lineFor(md, "Wiring")).toContain("50 → 60 ▲");
-    expect(lineFor(md, "Coverage")).not.toMatch(/[▲▼]/);
+    // its rings (base Integrity 100 − 0 − 10 − 40 = 50, head 60).
+    expect(lineFor(md, INTEGRITY)).toContain("50 → 60 ▲");
+    expect(lineFor(md, TESTS_AND_EVALS)).not.toMatch(/[▲▼]/);
     expect(md).toContain("85 → 74 ▼");
     expect(md).toContain("B → C");
   });
@@ -393,7 +403,7 @@ sharedSuite(
         { kind: "none" },
       );
       const lines = md.split("\n");
-      const title = lines.find((l) => l.includes("**Wiring**")) ?? "";
+      const title = lines.find((l) => l.includes(`**${INTEGRITY}**`)) ?? "";
       expect(title).toContain("first");
       expect(lines.filter((l) => l.includes("second"))).toHaveLength(1);
       expect(title).not.toContain("second");

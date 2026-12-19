@@ -218,10 +218,10 @@ export const GRADED_RINGS: readonly GradedRingKey[] = [
 export type AdvisoryRingKey = "Tested" | "Evaluated";
 
 /** The name a person reads for a group of graded rings. */
-export type PrintedGradedLabel = "Wiring" | "Safety";
+export type PrintedGradedLabel = "Integrity" | "Safety";
 
 /** The name a person reads for each printed ring, the advisory one included. */
-export type PrintedRingLabel = PrintedGradedLabel | "Coverage";
+export type PrintedRingLabel = PrintedGradedLabel | "Tests & evals";
 
 /**
  * One ring as a person reads it: a plain name over the rings it groups. The
@@ -234,13 +234,13 @@ export type PrintedRing =
       readonly advisory: false;
     }
   | {
-      readonly label: "Coverage";
+      readonly label: "Tests & evals";
       readonly keys: readonly AdvisoryRingKey[];
       readonly advisory: true;
     };
 
 /**
- * The graded rings as a person reads them, in print order. "Wiring" holds
+ * The graded rings as a person reads them, in print order. "Integrity" holds
  * Truthfulness, Structure and Triggering: a missing hook script, a tool name
  * that is never available and a skill whose description cannot route are one
  * fact to a reader, "something you named does not work as named". Safety is
@@ -253,20 +253,30 @@ export const PRINTED_GRADED_RINGS: readonly Extract<
   { readonly advisory: false }
 >[] = [
   {
-    label: "Wiring",
+    label: "Integrity",
     keys: ["Truthfulness", "Structure", "Triggering"],
     advisory: false,
   },
   { label: "Safety", keys: ["Safety"], advisory: false },
 ];
 
-/** The advisory rings as a person reads them: one "Coverage" line, never graded. */
+/** The advisory rings as a person reads them: one "Tests & evals" line, never graded. */
 export const PRINTED_COVERAGE: Extract<
   PrintedRing,
   { readonly advisory: true }
-> = { label: "Coverage", keys: ["Tested", "Evaluated"], advisory: true };
+> = { label: "Tests & evals", keys: ["Tested", "Evaluated"], advisory: true };
 
-/** Every printed ring, in print order: the graded ones, then Coverage. */
+/**
+ * The printed name of the graded ring that holds `key`: what a renderer or a
+ * test names when it means one ring, instead of spelling the name again.
+ */
+export function printedLabelOf(key: GradedRingKey): PrintedGradedLabel {
+  const holder = PRINTED_GRADED_RINGS.find((p) => p.keys.includes(key));
+  if (holder === undefined) throw new Error(`no printed ring holds ${key}`);
+  return holder.label;
+}
+
+/** Every printed ring, in print order: the graded ones, then Tests & evals. */
 export const PRINTED_RINGS: readonly PrintedRing[] = [
   ...PRINTED_GRADED_RINGS,
   PRINTED_COVERAGE,
@@ -670,8 +680,8 @@ export interface DerivationCap {
 
 /**
  * The line under the grade that shows its arithmetic:
- * `= 100 − 18 Wiring − 10 Safety`, plus `= 92, capped at
- * 89 (a dead surface in Wiring)` when the cap binds and `, floored at 0`
+ * `= 100 − 18 Integrity − 10 Safety`, plus `= 92, capped at
+ * 89 (a dead surface in Integrity)` when the cap binds and `, floored at 0`
  * when the rings charge 100 or more. `null` when nothing is charged.
  */
 export function derivationLine(

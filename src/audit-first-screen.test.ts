@@ -29,7 +29,7 @@ import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { auditAlertList, scanPlugin, type AuditAlert } from "./scan.js";
 import { FINDINGS, reportWith } from "./score-fixtures.test-support.js";
-import { PRINTED_RINGS } from "./score-core.js";
+import { PRINTED_COVERAGE, PRINTED_RINGS } from "./score-core.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
 /**
@@ -142,9 +142,12 @@ it("speaks plainly: no ring or Note prefix, counts by kind, zero counts left out
   const out = screenOf(r);
   const items = out.split("\n").filter((l) => /^ {2}\d+\. /.test(l));
   expect(items.length).toBeGreaterThan(0);
-  // Guards: the "Safety:" / "Note:" prefix jargon on a fix.
+  // Guards: the "Safety:" / "Note:" prefix jargon on a fix, for every printed ring name.
   for (const l of items)
-    expect(l).not.toMatch(/^ {2}\d+\. (Wiring|Safety|Note):/);
+    for (const prefix of [...PRINTED_RINGS.map((r) => r.label), "Note"])
+      expect(l.replace(/^ {2}\d+\. /, "").startsWith(`${prefix}:`), l).toBe(
+        false,
+      );
   // Guards: "units" instead of the kind the finding is about.
   for (const l of items) expect(l).not.toMatch(/\bunits?\b/);
   expect(out).toContain("2 skills can leak secrets");
@@ -197,7 +200,7 @@ it("the footer counts the fixes left out and names where they are", () => {
   expect(out).toContain("out/report.html");
 });
 
-it("the Coverage row never invents a denominator and never reads as failing", () => {
+it("the Tests & evals row never invents a denominator and never reads as failing", () => {
   // Two untested surfaces, but nothing an eval could reach: no `X of T` holds.
   const r = {
     ...reportWith([]),
@@ -223,7 +226,9 @@ it("the Coverage row never invents a denominator and never reads as failing", ()
     alerts: [],
     fullReport: null,
   });
-  const row = out.split("\n").find((l) => l.trimStart().startsWith("Coverage"));
+  const row = out
+    .split("\n")
+    .find((l) => l.startsWith(`  ${PRINTED_COVERAGE.label} `));
   // Guards: a zero denominator printed as "0 of 0 tested" over a real gap.
   expect(row).not.toMatch(/ of 0\b|\/0\b/);
   // Guards: an advisory row drawn with a failing glyph (owner decision 3).
@@ -231,7 +236,7 @@ it("the Coverage row never invents a denominator and never reads as failing", ()
   expect(row).not.toMatch(/[✗⚠]/);
 });
 
-it("the Coverage row keeps the placement-only caveat when no run is on record", () => {
+it("the Tests & evals row keeps the placement-only caveat when no run is on record", () => {
   const base = {
     ...reportWith([]),
     evaluable: 2,
@@ -258,7 +263,7 @@ it("the Coverage row keeps the placement-only caveat when no run is on record", 
       fullReport: null,
     })
       .split("\n")
-      .find((l) => l.trimStart().startsWith("Coverage"));
+      .find((l) => l.startsWith(`  ${PRINTED_COVERAGE.label} `));
   const placed = {
     ...base,
     coverageEvidence: { executed: 0, colocated: 2, configured: 0 },
@@ -274,46 +279,51 @@ it("the Coverage row keeps the placement-only caveat when no run is on record", 
 });
 
 /**
- * B1: the Wiring all-clear claims only the checks that ran. A real scan of an
+ * B1: the Integrity all-clear claims only the checks that ran. A real scan of an
  * instruction file naming a missing prose path, an npm script and a shell
- * script, none of which the Wiring ring checks.
+ * script, none of which the Integrity ring checks.
  */
-sharedSuite("the Wiring all-clear claims only what it checked", (adapter) => {
-  it("a missing prose path and npm script never read as `every file and script exists`", () => {
-    const { layout, dialect } = adapter;
-    const dir = mkdtempSync(join(tmpdir(), "testbud-all-clear-"));
-    try {
-      writeFileSync(
-        join(dir, layout.instructionFile),
-        "# Rules\n\nRun `npm run nope` and `scripts/lint.sh`; see src/main.ts.\n",
-      );
-      const scan = applyRules(
-        RULES,
-        RULE_GROUPS,
-        ruleResolver(defaultSeverities(RULES)),
-        scanPlugin(diskView(dir), layout, dialect),
-      );
-      const out = formatFirstScreen({
-        name: "repo",
-        report: buildAuditReport(scan, {
-          harness: layout.name,
-          testbudVersion: "0.0.0-test",
-        }),
-        scan: gradedView(scan),
-        rules: RULES,
-        alerts: auditAlertList(scan),
-        fullReport: null,
-      });
-      const clear = out.split("\n").find((l) => l.includes("✓"));
-      expect(clear).toBeDefined();
-      // Guards: an all-clear claiming files and scripts no check read (B1).
-      expect(clear).not.toMatch(/\bevery file\b|\bfile, tool\b|\band script\b/);
-      for (const noun of wiringChecked(scan)) expect(clear).toContain(noun);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-});
+sharedSuite(
+  "the Integrity all-clear claims only what it checked",
+  (adapter) => {
+    it("a missing prose path and npm script never read as `every file and script exists`", () => {
+      const { layout, dialect } = adapter;
+      const dir = mkdtempSync(join(tmpdir(), "testbud-all-clear-"));
+      try {
+        writeFileSync(
+          join(dir, layout.instructionFile),
+          "# Rules\n\nRun `npm run nope` and `scripts/lint.sh`; see src/main.ts.\n",
+        );
+        const scan = applyRules(
+          RULES,
+          RULE_GROUPS,
+          ruleResolver(defaultSeverities(RULES)),
+          scanPlugin(diskView(dir), layout, dialect),
+        );
+        const out = formatFirstScreen({
+          name: "repo",
+          report: buildAuditReport(scan, {
+            harness: layout.name,
+            testbudVersion: "0.0.0-test",
+          }),
+          scan: gradedView(scan),
+          rules: RULES,
+          alerts: auditAlertList(scan),
+          fullReport: null,
+        });
+        const clear = out.split("\n").find((l) => l.includes("✓"));
+        expect(clear).toBeDefined();
+        // Guards: an all-clear claiming files and scripts no check read (B1).
+        expect(clear).not.toMatch(
+          /\bevery file\b|\bfile, tool\b|\band script\b/,
+        );
+        for (const noun of wiringChecked(scan)) expect(clear).toContain(noun);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  },
+);
 
 /** The ring rows of a first screen: every line that starts with a printed ring's name. */
 const ringRows = (out: string): readonly string[] =>
@@ -323,7 +333,7 @@ const ringRows = (out: string): readonly string[] =>
 
 /**
  * The first screen of `scan` with tests found only by placement and evals measured,
- * one surface short of `evaluable`: the widest Coverage row at that count.
+ * one surface short of `evaluable`: the widest Tests & evals row at that count.
  */
 const widestCoverageScreen = (
   scan: ReturnType<typeof applyRules<ReturnType<typeof scanPlugin>>>,
@@ -353,7 +363,7 @@ const widestCoverageScreen = (
 };
 
 sharedSuite("every ring row fits the first screen", (adapter) => {
-  it("the all-clear rows and the widest Coverage row fit 64 columns", () => {
+  it("the all-clear rows and the widest Tests & evals row fit 64 columns", () => {
     const { layout, dialect } = adapter;
     const dir = mkdtempSync(join(tmpdir(), "testbud-row-width-"));
     try {
@@ -378,7 +388,7 @@ sharedSuite("every ring row fits the first screen", (adapter) => {
         const rows = ringRows(out);
         // Guards: a ring left out of the width check by a filter that matches nothing.
         expect(rows.length).toBe(PRINTED_RINGS.length);
-        // Guards: the Wiring all-clear, the Safety all-clear or the Coverage row wrapping.
+        // Guards: the Integrity all-clear, the Safety all-clear or the Tests & evals row wrapping.
         for (const row of rows) expect(row.length, row).toBeLessThanOrEqual(64);
       }
     } finally {

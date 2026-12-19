@@ -15,8 +15,8 @@ Want to see it first? `npx testbud init --dry-run` prints every file it would cr
 For every repository:
 
 - **the dependency:** `testbud` in `devDependencies`, added with your own package manager, because the spec and the test import it (`--ci-only` writes neither, so it leaves `package.json` and the lockfile alone);
-- **CI:** `.github/workflows/testbud.yml`, the `lint` gate on every pull request;
-- **the spec and a test:** a typed `.spec.ts` beside your instruction file, its generated types, and [a starter harness test](#the-starter-test).
+- **CI:** `.github/workflows/testbud.yml`, the `lint` gate on every pull request, plus `test` and the eval check when the repository has a `package.json`;
+- **the spec and a test:** an optional typed `.spec.ts` beside your instruction file (the instruction file itself stays as it is), its generated types, and [a starter harness test](#the-starter-test).
 
 Then, for each harness it detects (or you name with `--harness`):
 
@@ -446,7 +446,7 @@ See [`linter-support.md`](linter-support.md) for the full linter list and each t
 
 ### The Tested / Evaluated metrics for a native test loop
 
-`audit`/`lint` count testbud-native files for two advisory metrics (printed together as Coverage), split by what they cost and what they answer: `*.harness.mjs` feeds **Tested** (free, deterministic, every push) and `*.eval.mjs` feeds **Evaluated**, the paid real-model tier that is the only thing that can say whether a skill fires. A file matched by a custom `include` counts toward **Tested**.
+`audit`/`lint` count testbud-native files for two advisory metrics (printed together as Tests & evals), split by what they cost and what they answer: `*.harness.mjs` feeds **Tested** (free, deterministic, every push) and `*.eval.mjs` feeds **Evaluated**, the paid real-model tier that is the only thing that can say whether a skill fires. A file matched by a custom `include` counts toward **Tested**.
 
 > ⚠️ **Changed in 15.x:** `*.test.*` / `*.spec.*` no longer count. If you have a `foo.test.mjs` beside a skill, **rename it `foo.harness.mjs`**, see [the migration note](rules/untested-skill.md#migrating-a-test-named-footestmjs-changed-in-15x). If you test your skills through a native loop instead (a Kotlin test suite, a Go benchmark, a promptfoo config), point `include` at it so those files count, see [the external-suite section in the untested-skill rule](rules/untested-skill.md#counting-an-external-test-suite-promptfoo-a-home-grown-eval-loop).
 

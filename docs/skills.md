@@ -327,7 +327,7 @@ Related: [`spec-format.md`](spec-format.md) for `result()` and the `output:` con
 
 ## Testing a skill
 
-A skill's **firing** and its **gates** are testable without a spec, from the public testing API — see [`docs/harness-testing.md`](harness-testing.md) and [`docs/api/README.md`](api/README.md#picking-a-runner):
+A skill's **firing** and its **gates** are testable without a spec, from the public testing API — see [Checking skills](checking/skills.md), cheapest check first, and [`docs/api/README.md`](api/README.md#picking-a-runner):
 
 - **Does the description actually fire?** The `triggerRate` eval (`defineEval`, run by `npx testbud eval`) reports recall and precision against prompts that should and should not reach the skill.
 - **Does the gate ladder behave?** `testbud hook-runtime run-skill <SKILL.md>` runs the markers directly, so a test can assert the exit code.

@@ -65,6 +65,7 @@ import {
   type Deduction,
   type GradedRingKey,
   type PrintedGradedLabel,
+  type PrintedRing,
 } from "./score-core.js";
 import type { ScanReport } from "./scan.js";
 import type { StampReading } from "./core/compiled-stamp.js";
@@ -78,7 +79,7 @@ import { groupBlock, plain, type Paint, type Tone } from "./term-render.js";
 
 /**
  * The six ring keys the JSON carries. A person reads them grouped
- * ({@link PRINTED_RINGS}: Wiring, Safety, Coverage); the keys
+ * ({@link PRINTED_RINGS}: Integrity, Safety, Tests & evals); the keys
  * themselves are the wire contract and do not change.
  */
 export type CategoryKey = GradedRingKey | AdvisoryRingKey;
@@ -844,7 +845,7 @@ export interface RingLike {
  * A printed ring ({@link PRINTED_RINGS}) with its number. A graded one reads
  * `100 − Σ` its rings' charges, floored at 0, so the printed rows add up to the
  * headline the way the six rings do; `charged` is that sum before the floor,
- * which is what the grade line prints. Coverage has no number of its own: it
+ * which is what the grade line prints. Tests & evals has no number of its own: it
  * is read from its rings.
  */
 export type PrintedRingScore<C extends RingLike = CategoryScore> =
@@ -859,7 +860,10 @@ export type PrintedRingScore<C extends RingLike = CategoryScore> =
       readonly deadSurface: boolean;
     }
   | {
-      readonly label: "Coverage";
+      readonly label: Extract<
+        PrintedRing,
+        { readonly advisory: true }
+      >["label"];
       readonly advisory: true;
       readonly members: readonly C[];
     };
@@ -867,7 +871,7 @@ export type PrintedRingScore<C extends RingLike = CategoryScore> =
 /**
  * The rings grouped as a person reads them, in print order. A printed ring
  * none of whose rings the list carries is left out, so a renderer handed only
- * the graded rings prints no Coverage row. Works on a stored report's rings
+ * the graded rings prints no Tests & evals row. Works on a stored report's rings
  * too (a key is any string there).
  */
 export function printedRings<C extends RingLike>(
@@ -915,7 +919,7 @@ export function printedGraded<C extends RingLike>(
 
 /**
  * The line under the grade that shows its arithmetic, from the printed rings
- * in print order: `= 100 − 18 Wiring − 10 Safety`, each term
+ * in print order: `= 100 − 18 Integrity − 10 Safety`, each term
  * the SUM of its rings' charges. Says when the cap applied and when the sum
  * floored at 0; `null` at 100 and for an empty machine. Built from
  * `categories` + `cap`, so any renderer of the JSON can print the same line.
@@ -981,6 +985,14 @@ function rowNumber(score: number | null, notMeasured: boolean): string {
   return notMeasured ? "not measured" : "n/a";
 }
 
+/**
+ * The name column of an `audit --verbose` row. A row names a graded printed
+ * ring or an advisory ring key (the advisory group's own label is a header
+ * line, not a row); `audit-score.test.ts` holds every such name to this width
+ * with a space to spare, so a renamed ring cannot push its number out of line.
+ */
+export const VERBOSE_NAME_WIDTH = 13;
+
 /** One row: glyph, name, number, bar (none when unscored: the number says it). */
 function row(
   o: {
@@ -996,13 +1008,13 @@ function row(
 ): string {
   const band = o.advisory ? null : o.band;
   const tone = o.advisory ? "muted" : bandTone(band);
-  const label = o.name.padEnd(13);
+  const label = o.name.padEnd(VERBOSE_NAME_WIDTH);
   const num = rowNumber(o.score, o.notMeasured).padStart(4);
   const cells = o.score === null ? "" : `  ${paint(tone, bar(o.score))}`;
   return `${o.indent}${paint(tone, bandGlyph(band, o.notMeasured))} ${label} ${num}${cells}`;
 }
 
-/** Coverage: a muted header, then each advisory ring as a muted row with its findings. */
+/** Tests & evals: a muted header, then each advisory ring as a muted row with its findings. */
 function coverageLines(
   p: Extract<PrintedRingScore, { readonly advisory: true }>,
   paint: Paint,
@@ -1029,7 +1041,7 @@ function coverageLines(
 
 /**
  * One printed ring and everything under it: a graded ring's row and every
- * finding of the rings it groups; Coverage as a header with its rings under it.
+ * finding of the rings it groups; Tests & evals as a header with its rings under it.
  */
 function printedRingLines(
   p: PrintedRingScore,

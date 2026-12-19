@@ -1,5 +1,5 @@
 /**
- * What the Wiring all-clear may claim: the kinds of named reference its checks
+ * What the Integrity all-clear may claim: the kinds of named reference its checks
  * resolve, derived from the checks themselves so the sentence never names a
  * reference no check reads (a prose path, an npm script).
  */
@@ -12,8 +12,8 @@ import {
 /**
  * The kind of named reference each check resolves, as the plural noun the
  * all-clear prints, or `null` for a check that resolves none. Exhaustive, so a
- * new check decides what the all-clear may claim for it: the Wiring all-clear
- * names only these, never a prose path or an npm script, which no Wiring check
+ * new check decides what the all-clear may claim for it: the Integrity all-clear
+ * names only these, never a prose path or an npm script, which no Integrity check
  * reads. Short on purpose: the row fits the first screen's 64 columns.
  */
 const REFERENCE_KIND: { readonly [K in DeductionId]: string | null } = {
@@ -39,12 +39,12 @@ const REFERENCE_KIND: { readonly [K in DeductionId]: string | null } = {
   unclaimed: null,
 };
 
-/** The kinds of named reference the Wiring rings resolved on this scan, deduplicated. */
+/** The kinds of named reference the Integrity rings resolved on this scan, deduplicated. */
 export function wiringChecked(
   scan: Parameters<typeof ringDeductions>[0],
 ): readonly string[] {
   const rings = ringDeductions(scan);
-  const keys = PRINTED_GRADED_RINGS.find((r) => r.label === "Wiring")?.keys;
+  const keys = PRINTED_GRADED_RINGS.find((r) => r.label === "Integrity")?.keys;
   const kinds = (keys ?? []).flatMap((k) =>
     rings[k].map((d) => REFERENCE_KIND[d.id]),
   );
@@ -52,7 +52,7 @@ export function wiringChecked(
 }
 
 /**
- * The Wiring all-clear: `a, b and c all resolve`. It names the kinds of
+ * The Integrity all-clear: `a, b and c all resolve`. It names the kinds of
  * reference only; whether the skills can trigger is the ring's number, and
  * `--verbose` prints the Triggering ring on its own line.
  */

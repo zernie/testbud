@@ -78,7 +78,7 @@ function ringValue(
 }
 
 /**
- * One graded printed ring as a coloured badge (`Wiring: 90 → 82 ▼`), its
+ * One graded printed ring as a coloured badge (`Integrity: 90 → 82 ▼`), its
  * number summed from its rings the way the terminal prints it. An unscored
  * ring is grey; one with a dead surface is coloured by its held band
  * ({@link printedBandScore}), so it never reads healthy.
@@ -97,7 +97,7 @@ function gradedBadge(
 }
 
 /**
- * Coverage as one grey badge: it grades nothing, so it takes no band colour.
+ * Tests & evals as one grey badge: it grades nothing, so it takes no band colour.
  * Its value names each ring it holds, `Tested 19 · Evaluated not measured`.
  */
 function coverageBadge(
@@ -110,7 +110,7 @@ function coverageBadge(
   return badge(`${p.label} (doesn't change your grade)`, value, "lightgrey");
 }
 
-/** The graded rings on one line as a person reads them, Coverage on the next. */
+/** The graded rings on one line as a person reads them, Tests & evals on the next. */
 export function ringBadges(
   categories: readonly CategoryScore[],
   base: BaseRings | undefined,

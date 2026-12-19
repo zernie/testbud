@@ -5,7 +5,7 @@ description: "Test Claude Code skills cheapest first: a static check that needs 
 
 # How to test Claude skills
 
-Test a Claude skill in three steps, cheapest first: a static check that needs nothing, a deterministic test that runs the real `claude` CLI against a scripted model with no API key, and a real-model eval on your Claude subscription. Only the eval shows whether the skill fires and whether its output is right.
+Test a Claude skill in three steps, cheapest first: a static check that needs nothing, a deterministic test that runs the real `claude` CLI against a scripted model with no API key, and a real-model eval on your Claude subscription. Only the eval shows whether the skill fires and whether its output is right. This is the short version. Every option is in [Checking skills](../checking/skills.md).
 
 ## How do I check a skill without running it?
 

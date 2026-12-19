@@ -6,13 +6,17 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { Report, SAMPLE, type AuditReport } from "@testbud/report-view";
+import { printedLabelOf } from "@engine/score-core";
 
 afterEach(cleanup);
 
+/** The graded ring holding Truthfulness, Structure and Triggering, by its printed name. */
+const INTEGRITY = printedLabelOf("Truthfulness");
+
 type Ring = AuditReport["score"]["categories"][number];
 
-/** SAMPLE with Wiring's three rings set to `patch` by key. */
-function withWiring(
+/** SAMPLE with the Integrity ring's three rings set to `patch` by key. */
+function withIntegrity(
   patch: Partial<Record<Ring["key"], Partial<Ring>>>,
 ): AuditReport {
   return {
@@ -40,10 +44,10 @@ function ring(name: string): HTMLElement {
 }
 
 describe("the graded rings are the printed rings", () => {
-  it("Wiring's number is 100 minus what its rings charge", () => {
+  it("Integrity's number is 100 minus what its rings charge", () => {
     render(
       <Report
-        data={withWiring({
+        data={withIntegrity({
           Truthfulness: { score: 92, findings: ["a"] },
           Structure: { score: 90, findings: ["b"] },
           Triggering: clean,
@@ -51,9 +55,9 @@ describe("the graded rings are the printed rings", () => {
       />,
     );
     // Guards: the report grouping rings another way than the terminal, whose
-    // Wiring row is the summed charge (R3), never an average or a minimum.
-    expect(within(ring("Wiring")).getByText("82")).toBeTruthy();
-    expect(within(ring("Wiring")).getByText("2 findings")).toBeTruthy();
+    // Integrity row is the summed charge (R3), never an average or a minimum.
+    expect(within(ring(INTEGRITY)).getByText("82")).toBeTruthy();
+    expect(within(ring(INTEGRITY)).getByText("2 findings")).toBeTruthy();
     // Guards: a member ring drawn as a graded ring of its own.
     expect(screen.queryByText("Truthfulness", { exact: true })).toBeNull();
   });
@@ -65,7 +69,7 @@ describe("the graded rings are the printed rings", () => {
     };
     render(
       <Report
-        data={withWiring({
+        data={withIntegrity({
           Truthfulness: none,
           Structure: none,
           Triggering: none,
@@ -74,8 +78,8 @@ describe("the graded rings are the printed rings", () => {
     );
     // Guards: the reason for n/a counted as "1 finding" while the terminal
     // printed it as a note beside n/a.
-    expect(within(ring("Wiring")).getByText("not scored")).toBeTruthy();
-    expect(within(ring("Wiring")).queryByText(/finding/)).toBeNull();
+    expect(within(ring(INTEGRITY)).getByText("not scored")).toBeTruthy();
+    expect(within(ring(INTEGRITY)).queryByText(/finding/)).toBeNull();
   });
 });
 

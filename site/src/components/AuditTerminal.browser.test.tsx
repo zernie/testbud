@@ -171,7 +171,7 @@ describe("a wrapped line hangs under its own text", () => {
     ["       └ 1 functional dir misplaced", 9],
     ["       ⚠ no `tools:` line", 9],
     ["         → fix the YAML", 11],
-    ["  ● Wiring         100", 4],
+    ["  ● Integrity      100", 4],
     ["    ○ Tested       19", 6],
     ["    ? Evaluated    not measured", 6],
     ["         agent-expert · command-expert", 9],

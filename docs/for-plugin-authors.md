@@ -17,14 +17,14 @@ If you run agents on your own repo, start with the [linting guide](verifying-ins
 
 ## The workflow at a glance
 
-testbud turns "I have a markdown plugin" into "I have a verified harness" in four moves — lowest-effort first. Each is a separate command; you can stop at any step:
+testbud turns "I have a markdown plugin" into "I have a verified harness" in four moves — lowest-effort first. Three are commands and one is a skill your agent runs; you can stop at any step:
 
-| Step | Command          | What it does                                                                                                                                                                  |
-| ---- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | **`audit`**      | Read-only report: what you ship, what's broken, what surfaces aren't spec-managed yet. Writes nothing.                                                                        |
-| 2    | **`init`**       | Turns your existing `CLAUDE.md` into a typed `.spec.ts` spec, faithfully and non-destructively (`eject` reverses). Skills and subagents stay hand-written.                    |
-| 3    | **`strengthen`** | _(Optional)_ A skill your agent invokes that upgrades prose guidance into enforced linter rules, so lint can verify your references are real _and enabled_, not just present. |
-| 4    | **`lint`**       | CI gate: every path, script, rule, and tool contract must resolve. The deterministic guardrail.                                                                               |
+| Step | Command or skill | What it does                                                                                                                                                                                                      |
+| ---- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | **`audit`**      | Read-only report: what you ship, what's broken, what surfaces aren't spec-managed yet. Edits none of your files; the report goes to `.testbud/report/`, kept out of git.                                          |
+| 2    | **`init`**       | Adds testbud as a dev dependency, a CI workflow, a starter test, its hooks and skills, and an optional typed spec beside your `CLAUDE.md`, which itself stays as it is. `--dry-run` lists every file first.       |
+| 3    | **`strengthen`** | _(Optional)_ A skill, not a CLI command: ask your agent to "harden my rules". It upgrades prose guidance into enforced linter rules, so lint can verify your references are real _and enabled_, not just present. |
+| 4    | **`lint`**       | CI gate: every path, script, rule, and tool contract must resolve. The deterministic guardrail.                                                                                                                   |
 
 **About the report's "Create spec" buttons:** the HTML report is a shareable static file, so it can't touch your repo. The buttons **copy the exact `npx testbud init …` command to your clipboard** — you paste it, and your local CLI writes the spec. A report can hand you the command; only your own machine can run it. The terminal and `--json` outputs print the same commands.
 
@@ -73,7 +73,7 @@ npx testbud audit ./my-plugin --prompts=prompts.json
 - **`defineEval({ ...triggerRate({ plugin, skill, prompts, irrelevant }) })`** — recall across varied prompts, plus precision when you supply irrelevant ones, so a too-broad description that hijacks unrelated work fails too. Claim over it in `assert`: `r.rate.atLeast(…)` and `r.falsePositiveRate.atMost(…)`.
 - **`defineEval({ ...experimental_selectionMatrix({ plugin, prompts }) })`** — the selection-collision matrix as an assertable value: give each skill the prompts it should take, then claim `r.collision.every((c) => c.atMost(0.2, (v) => v.rate))` to **fail the build when one skill hijacks a sibling's prompt**. A run whose harness cannot report which skill fired is unknown, never a pass.
 
-That's the designed path for testing skills in a script. See [evals](evals.md) and the [testing API](api/README.md#picking-a-runner).
+That's the designed path for testing skills in a script. Every way to test a skill, cheapest first, is on one page: [Checking skills](checking/skills.md). See also [evals](evals.md) and the [testing API](api/README.md#picking-a-runner).
 
 ## 4. Rank against the field
 
@@ -100,14 +100,14 @@ npx testbud audit ./marketplace/my-plugin   # then say yes to run the checks
 
 ## 5. Test and gate it in CI
 
-Ship the checks — don't just run them once. A `*.harness.mjs` (or `.ts`) test pins a hook's block/allow decision and a skill's trigger behaviour so a regression fails the build:
+Ship the checks — don't just run them once. A `*.harness.mjs` (or `.ts`) test pins a hook's block/allow decision and checks a skill loads and stays inside its tools, so a regression fails the build. Whether a skill fires is an eval ([Checking skills](checking/skills.md)):
 
 ```bash
 npx testbud test    # the deterministic tiers — free, no key, every commit
 npx testbud eval    # the real-model tiers — on your own subscription
 ```
 
-Wire `lint` and `test` into CI via the [GitHub Action](github-action.md). `lint` is the deterministic gate — `audit` is a local report, not a CI step. The deterministic tiers run on every commit for free; the real-model evals stay on a dev's subscription, not a metered CI token.
+Wire `lint` and `test` into CI via the [GitHub Action](github-action.md). `audit` is a local report, not a CI step, and evals run on a dev's subscription: CI checks only their committed results (`eval --check`, no model, no login).
 
 If your plugin ships **safety hooks**, author them as compiled hooks so they can't silently fail open — see [compiled hooks](compiled-hooks.md).
 

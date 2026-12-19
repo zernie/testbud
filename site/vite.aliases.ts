@@ -85,6 +85,9 @@ export const ENGINE_MODULES = [
   "audit-score",
   "core/finding-groups",
   "optimize",
+  // The printed ring names: a check page's ring pill is typed by the CLI's
+  // label, and the report tests name a ring by it, so a rename reaches both.
+  "score-core",
 ] as const;
 
 /** The bare specifiers — for `optimizeDeps.include` and for the guard script. */

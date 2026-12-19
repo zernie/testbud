@@ -7,7 +7,7 @@ For the pitch and quick start, see the [README](../README.md).
 ## Commands
 
 ```bash
-npx testbud init [--target=X.md]    # Scaffold a spec (runs full setup wizard by default)
+npx testbud init [--target=X.md]    # Set up: dev dependency, CI workflow, starter test, hooks + skills, optional spec (--target= scaffolds one spec only)
 npx testbud compile [files...]      # Compile .spec.ts → .md AND .testbud/hooks/*.hook.* → merged hooks config + stamp
 npx testbud eject [file]            # Un-manage a compiled file → plain hand-owned markdown (--keep-spec)
 npx testbud migrate                 # Move a repo set up by vigiles (testbud's former name) onto the new names
@@ -753,9 +753,9 @@ notes                                                  A  90/100
   2 skills
 ────────────────────────────────────────────────────────────────
 
-  Wiring     100  ✓ imports, hooks, tools and MCP all resolve
-  Safety      90  ⚠ 2 skills can leak data
-  Coverage     –  ○ 0/2 tested · evals not run
+  Integrity   100  ✓ imports, hooks, tools and MCP all resolve
+  Safety       90  ⚠ 2 skills can leak data
+  Tests & evals –  ○ 0/2 tested · evals not run
 
 Fix first
   1. 2 skills inherit every tool because they have no
@@ -770,8 +770,8 @@ Fix first
 
 (A real run on a two-skill plugin. The two skills inherit every session tool,
 which costs 10 points on Safety and in the headline; `--verbose` shows that
-sum under the grade. Wiring groups the Truthfulness, Structure and Triggering rings.
-Coverage groups Tested and Evaluated and is never graded. `--verbose` prints
+sum under the grade. Integrity groups the Truthfulness, Structure and Triggering rings.
+Tests & evals groups Tested and Evaluated and is never graded. `--verbose` prints
 every ring, every finding and the inventory: [what each part of the screen
 is](audit.md#what-it-prints).)
 
@@ -1160,8 +1160,8 @@ format (`--no-html` skips it).
 #### The PR-comment summary: `audit --format=md`
 
 On **one** directory, `--format=md` prints a short Markdown section instead of the
-terminal report: the grade and score, a badge per printed ring (Wiring, Safety,
-and Coverage, which doesn't change your grade), the three fixes worth the most points (or, with no fix list, the graded
+terminal report: the grade and score, a badge per printed ring (Integrity, Safety,
+and Tests & evals, which doesn't change your grade), the three fixes worth the most points (or, with no fix list, the graded
 rings' own findings), the rest in a collapsed list, and a closing line saying this
 was the headless read. It is what the [GitHub Action](github-action.md#audit-grade-in-prs)
 puts in the job summary and the sticky PR comment. Like `--json`, it writes no
@@ -1388,13 +1388,13 @@ The map of testbud's commands: what each one is for, and how they fit together. 
 > **`audit` = check now · `lint` = gate in CI · `test` / `eval` = prove it
 > repeatably · `init` = the bridge that sets the rest up.**
 
-| Command     | What it is                                                                                      | Needs a model?                                                                                                                                              | When you run it              |
-| ----------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| **`audit`** | Read & grade your harness, zero-config. "Where am I?" A local report, like Lighthouse.          | No for the report; the [executing checks](audit.md#the-executing-checks-ask-first) (live MCP, skill firing, and more) run **only with your interactive OK** | Anytime, it's the front door |
-| **`lint`**  | The **CI gate**, overlaps `audit`, adds marks and linter rules. An `error` **fails the build**. | No                                                                                                                                                          | Every push (CI)              |
-| **`test`**  | Run your real hooks/skills against a **scripted stand-in** model, does the harness behave?      | No                                                                                                                                                          | Every commit                 |
-| **`eval`**  | Drive a **real model**, does a skill actually fire / help? `triggerRate` evals run here.        | Yes, on **your** subscription                                                                                                                               | On demand / release gate     |
-| **`init`**  | **Graduate**: scaffold specs, install the plugin (skills + hooks), wire CI.                     | No                                                                                                                                                          | Once, to set up              |
+| Command     | What it is                                                                                       | Needs a model?                                                                                                                                              | When you run it              |
+| ----------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| **`audit`** | Read & grade your harness, zero-config. "Where am I?" A local report, like Lighthouse.           | No for the report; the [executing checks](audit.md#the-executing-checks-ask-first) (live MCP, skill firing, and more) run **only with your interactive OK** | Anytime, it's the front door |
+| **`lint`**  | The **CI gate**, overlaps `audit`, adds marks and linter rules. An `error` **fails the build**.  | No                                                                                                                                                          | Every push (CI)              |
+| **`test`**  | Run your real hooks/skills against a **scripted stand-in** model, does the harness behave?       | No                                                                                                                                                          | Every commit                 |
+| **`eval`**  | Drive a **real model**, does a skill actually fire / help? `triggerRate` evals run here.         | Yes, on **your** subscription                                                                                                                               | On demand / release gate     |
+| **`init`**  | **Set up**: dev dependency, CI workflow, starter test, testbud's skills + hooks, optional specs. | No                                                                                                                                                          | Once, to set up              |
 
 `audit` and `lint` overlap: see [Audit vs lint](audit.md#audit-vs-lint-gate-vs-report). `test` and `eval` are the two testing tiers (cheap deterministic → real-model).
 

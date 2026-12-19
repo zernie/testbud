@@ -25,9 +25,9 @@ my-repo                                                D  64/100
   2 skills · 1 agent
 ────────────────────────────────────────────────────────────────
 
-  Wiring      74  ⚠ 1 skill has no usable description
-  Safety      90  ⚠ 2 skills can leak data
-  Coverage     –  ○ 0/3 tested · evals not run
+  Integrity    74  ⚠ 1 skill lacks a usable description
+  Safety       90  ⚠ 2 skills can leak data
+  Tests & evals –  ○ 0/3 tested · evals not run
 
   ℹ 1 info finding, not graded · run with --verbose
 
@@ -52,8 +52,8 @@ Fix first
 
 - **The title with the grade** at its right, then what was read (zero counts
   are left out).
-- **One row per printed ring** with one status phrase: Wiring, Safety, and
-  Coverage, which doesn't change your grade and is drawn muted (`○`).
+- **One row per printed ring** with one status phrase: Integrity, Safety, and
+  Tests & evals, which doesn't change your grade and is drawn muted (`○`).
 - **The alerts**: a severe one keeps a line of its own (nothing was read, an
   instruction file over its size budget, frontmatter the harness drops, the
   findings of a rule group you turned on). The rest, such as loader warnings,
@@ -103,13 +103,13 @@ tests reads as "unmeasured", not as failing.
 The terminal, the grade line, the PR comment, its badges and the HTML report
 print them grouped in three:
 
-| Printed as   | Holds                                  | Its number                                  |
-| ------------ | -------------------------------------- | ------------------------------------------- |
-| **Wiring**   | Truthfulness, Structure and Triggering | 100 minus what its three rings cost, summed |
-| **Safety**   | Safety                                 | the Safety ring's own                       |
-| **Coverage** | Tested and Evaluated                   | none: each ring keeps its own; never graded |
+| Printed as        | Holds                                  | Its number                                  |
+| ----------------- | -------------------------------------- | ------------------------------------------- |
+| **Integrity**     | Truthfulness, Structure and Triggering | 100 minus what its three rings cost, summed |
+| **Safety**        | Safety                                 | the Safety ring's own                       |
+| **Tests & evals** | Tested and Evaluated                   | none: each ring keeps its own; never graded |
 
-Wiring is one question to a reader: does every file, tool, event, script and
+Integrity is one question to a reader: does every file, tool, event, script and
 skill trigger work as named? A missing hook script, a tool name that is never
 available and a skill whose description cannot route all answer it "no". The
 JSON (`audit --json`) keeps all six rings as they are.
@@ -131,7 +131,7 @@ opt in explicitly.
 
 In `--verbose`, a ring shows one of five states. The first screen says the same
 with `✓` (nothing charged), `⚠` (charged, 70 or more), `✗` (below 70) and a muted
-`○` for Coverage.
+`○` for Tests & evals.
 
 | Mark | Meaning                                                                                                                      |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -150,12 +150,12 @@ The headline is **not** an average of the rings. It is:
 Averaging would let one broken ring hide behind three clean ones. Summing does
 not. The rings are the breakdown of where the points went: each graded ring is
 100 minus what its own findings cost, so the points the four rings lost always
-add up to the points the grade lost, and so do Wiring and Safety, since
-Wiring's cost is the sum of its rings' costs. `--verbose` shows that sum under the grade:
+add up to the points the grade lost, and so do Integrity and Safety, since
+Integrity's cost is the sum of its rings' costs. `--verbose` shows that sum under the grade:
 
 ```
 Harness health: C (72/100)
-  = 100 − 18 Wiring − 10 Safety
+  = 100 − 18 Integrity − 10 Safety
 ```
 
 | Grade | Score  |
@@ -190,8 +190,8 @@ Three rules sit on top of the sum:
   finding among many clean surfaces would otherwise still score an A, so the
   score cannot go above 89 while it stands. The ring holding it keeps its own
   number (so the rings still add up) and shows `◑`; when the cap binds, the
-  `--verbose` line under the grade says so: `= 100 − 8 Wiring = 92, capped at 89 (a dead
-surface in Wiring)`. Folders no harness reads never cap: a sync tool's
+  `--verbose` line under the grade says so: `= 100 − 8 Integrity = 92, capped at 89 (a dead
+surface in Integrity)`. Folders no harness reads never cap: a sync tool's
   source folder is read by nothing on purpose. They cost points only when the
   repo has nothing a harness does read; beside a surface one reads they are
   most likely another agent tool's folders (`.cursor/skills`, `.kiro/agents`),

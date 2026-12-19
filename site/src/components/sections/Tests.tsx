@@ -14,7 +14,7 @@ const HOOK_TEST_OUTPUT = `  ✗ expected the hook to block PreToolUse, but it al
 
 const TEST: Run = {
   code: hookTest,
-  cmd: "npx testbud test hook.test.ts",
+  cmd: "npx testbud test hook.harness.ts",
   output: HOOK_TEST_OUTPUT,
 };
 

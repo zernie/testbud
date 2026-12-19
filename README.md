@@ -29,12 +29,12 @@
 
 <!-- Rendered from a real run by `node tools/render-audit-image.ts`; a test fails when the audit's output no longer matches it. -->
 <p align="center">
-  <img src="testbud-audit-terminal.png" width="584" alt="Terminal output of npx testbud audit on a test project: grade D, 67 out of 100. Wiring 77, 1 hook never fires. Safety 90, 2 skills can leak data. Fix first: a hook matcher Wrte matches no tool, use Write, at .claude/settings.json line 4, rule hook-matcher." />
+  <img src="testbud-audit-terminal.png" width="584" alt="Terminal output of npx testbud audit on a test project: grade D, 67 out of 100. Integrity 77, 1 hook never fires. Safety 90, 2 skills can leak data. Fix first: a hook matcher Wrte matches no tool, use Write, at .claude/settings.json line 4, rule hook-matcher." />
 </p>
 
-✓ **Deterministic:** `audit`, `lint` and `test` read your files and run your hooks. No model, no key.<br>
+✓ **Deterministic:** `audit` and `lint` read your files, and `test` runs your hooks and skills against a scripted model. No AI, no key.<br>
 ✓ **AI only when you ask:** `eval`, and "does my skill fire?", run on your own Claude or Codex subscription.<br>
-✓ **Optional Claude Code plugin:** hooks that check your files while your agent edits. Use it or `init`, not both. [Plugin →](docs/cli.md#claude-code-plugin)
+✓ **Optional Claude Code plugin:** hooks that check your files while your agent edits. It installs the same hooks as `init`, so use one, not both. [Plugin →](docs/cli.md#claude-code-plugin)
 
 <p align="center">
   <a href="https://testbud.dev"><strong>▶ Try any public repo at testbud.dev</strong></a> · 🤖 AI agent? <a href="docs/for-agents.md"><strong>docs/for-agents.md</strong></a>
@@ -56,7 +56,7 @@
 npx testbud audit
 ```
 
-**2. Set it up.** Adds a CI check, a starter test, and testbud's hooks, with its skills linked from `node_modules`. You commit all of it:
+**2. Set it up.** Adds testbud as a dev dependency, a CI workflow, a starter test, its hooks and skills, and an optional typed spec beside your CLAUDE.md, which itself stays as it is. `--dry-run` lists every file first. You commit all of it:
 
 ```bash
 npx testbud init
@@ -75,7 +75,7 @@ Only want the CI check? `npx testbud init --ci-only`. Runs on macOS and Linux, N
 | `test`  | Does my CLAUDE.md, skill, subagent or hook work as built? | No                     | [test](docs/harness-testing.md)             |
 | `eval`  | Is it actually followed, and does it help?                | Yes, your subscription | [eval](docs/evals.md)                       |
 
-`audit` is the report you read. `lint` is the check CI runs. [How they fit together →](docs/cli.md#how-the-commands-relate) · [What tests and evals cover today →](docs/harness-testing.md#whats-covered-today)
+CI runs `lint` and `test`. `audit` is your local report, and evals run on your machine: CI only checks their saved results. [How they fit together →](docs/cli.md#how-the-commands-relate) · [What tests and evals cover today →](docs/harness-testing.md#whats-covered-today)
 
 ## What it caught
 
@@ -93,7 +93,7 @@ Real problems in public Claude Code plugins. Every file was valid markdown.
 <details>
 <summary><strong>Does anything leave my machine?</strong></summary>
 
-No. `audit`, `lint` and `test` make no network calls: no upload, no account, no telemetry. AI runs only when you say yes, through your own `claude` or `codex` CLI. [What is and isn't sent →](docs/safety.md#does-testbud-send-my-code-anywhere)
+No. There is no testbud server: no upload, no account, no telemetry, and `audit`, `lint` and `test` never call a model. Your own tools still run: `lint` loads your linter configs, and `test` may `git fetch` your remote (`--changed`) or install its sandbox on a CI runner. AI runs only when you say yes, through your own `claude` or `codex` CLI. [What is and isn't sent →](docs/safety.md#does-testbud-send-my-code-anywhere)
 
 </details>
 

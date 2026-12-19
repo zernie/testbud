@@ -22,8 +22,6 @@ npx testbud lint CLAUDE.md
 
 Each rule is checked against your real linter config. Typos get closest-match suggestions. Disabled rules are flagged. `testbud lint` enforces them in CI. Zero install commitment, zero new files.
 
-> **Want editor autocomplete?** Move the rules into a `testbud:` YAML frontmatter block. `init` already generated the schema, so your editor's YAML language server autocompletes rule names and squiggles typos at edit time, no TypeScript required. [Frontmatter mode](#frontmatter-mode-parked) is parked: `lint` currently ignores such a block.
-
 Under GitHub Actions `lint` emits `::error` annotations, and it exits code 2 on any failed rule, so CI fails fast.
 
 Markdown mode is one of **two on-ramps**, and each adds value without requiring the other:
@@ -59,13 +57,13 @@ That scaffolds a `CLAUDE.md.spec.ts` beside your `CLAUDE.md`. Copy the enforce r
 
 #### `require-instructions-spec`
 
-The built-in [`require-instructions-spec`](rules/require-instructions-spec.md) rule asks for a `.spec.ts` sibling for every `CLAUDE.md` / `AGENTS.md`. It is **narrow**: only a `.spec.ts` satisfies it. Inline `<!-- testbud:enforce -->` comments and `testbud:` frontmatter are still valid plain-markdown on-ramps, but they do **not** satisfy `require-instructions-spec`. The rule is off by default, so a markdown-mode repo with no config never sees it. `testbud:recommended` turns it on at `error`. A markdown-mode repo that extends the preset turns the rule off for the files it keeps in markdown, per folder with an [`overrides`](configuration.md#overrides) entry, or for the whole repository with `"rules": { "require-instructions-spec": "off" }`, or puts `<!-- testbud-disable require-instructions-spec -->` at the top of one file.
+The built-in [`require-instructions-spec`](rules/require-instructions-spec.md) rule asks for a `.spec.ts` sibling for every `CLAUDE.md` / `AGENTS.md`. It is **narrow**: only a `.spec.ts` satisfies it. Inline `<!-- testbud:enforce -->` comments are still a valid plain-markdown on-ramp, but they do **not** satisfy `require-instructions-spec`. The rule is off by default, so a markdown-mode repo with no config never sees it. `testbud:recommended` turns it on at `error`. A markdown-mode repo that extends the preset turns the rule off for the files it keeps in markdown, per folder with an [`overrides`](configuration.md#overrides) entry, or for the whole repository with `"rules": { "require-instructions-spec": "off" }`, or puts `<!-- testbud-disable require-instructions-spec -->` at the top of one file.
 
 ### Typed spec
 
 **You rarely hand-write one.** The `edit-spec` and `strengthen` skills write and update the spec from a plain-English ask. A hook recompiles it on save. The spec is what `init` sets up, and the agent manages it, not a chore. The deeper **compiler-grade guarantees** are gradual and opt-in, like TypeScript's `strict`, [why opt-in?](faq.md#why-are-the-strongest-guarantees-opt-in-not-the-default)
 
-**Markdown mode is not a lesser tier for verification.** It squiggles rule typos at edit time (via the YAML schema `init` generates). Its [inline marks](#inline-marks), `testbud:file`, `testbud:cmd`, `testbud:symbol`, `testbud:enforce`, `testbud:mcp`, verify file paths, scripts, symbols, and linter rules woven into the prose, exactly like the spec. If you have one instruction file and don't need to generate or share rules, stay in markdown. You give up nothing on reference verification.
+**Markdown mode is not a lesser tier for verification.** Its [inline marks](#inline-marks), `testbud:file`, `testbud:cmd`, `testbud:symbol`, `testbud:enforce`, `testbud:mcp`, verify file paths, scripts, symbols, and linter rules woven into the prose, exactly like the spec. If you have one instruction file and don't need to generate or share rules, stay in markdown. You give up nothing on reference verification.
 
 **A typed spec adds one thing markdown can't: rules and instructions become composable, type-checked code.**
 
@@ -292,7 +290,7 @@ Four more marks are written by `testbud compile`, never by hand: `testbud:gate` 
 
 **Nothing to install for any language.** JS/TS and CSS use the grammars built into `@ast-grep/napi`; Python, Ruby and Rust use WebAssembly builds of their tree-sitter grammars that ship with testbud (`@vscode/tree-sitter-wasm`). No install scripts run, so a default `npm install`, `pnpm add` or `yarn add` needs no approval, and those three languages need no platform-specific binary.
 
-**Typo-safe at authoring time, too.** `testbud generate types` emits a `.testbud/generated.d.ts` so `enforce("eslint/no-consolee")` red-squiggles in your editor. `generate-schema` gives the YAML-frontmatter mode the same via your YAML language server. Both have `--check` CI freshness modes. [How it works →](linter-support.md#generate-types)
+**Typo-safe at authoring time, too.** `testbud generate types` emits a `.testbud/generated.d.ts` so `enforce("eslint/no-consolee")` red-squiggles in your editor, with a `--check` CI freshness mode. In markdown mode a typo shows up at `testbud lint` time. [How it works →](linter-support.md#generate-types)
 
 ## From prose to enforced: the rule map (experimental)
 

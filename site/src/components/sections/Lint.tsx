@@ -185,9 +185,11 @@ export function Lint() {
           </h3>
           <p className="mb-5 mt-1.5 text-muted-foreground">
             Claude Code sends all of it with every request. You pay for each
-            line every time, and a long file buries the rules that matter.{" "}
-            <code className="font-mono text-[15px]">lint</code> fails when it
-            grows past the size you recorded.
+            line every time, and a long file buries the rules that matter. Once
+            it is over Claude Code&apos;s limit,{" "}
+            <code className="font-mono text-[15px]">init</code> records its
+            size, and <code className="font-mono text-[15px]">lint</code> fails
+            when it grows past that.
           </p>
           <Term>
             {CREEP_OUTPUT.split("\n").map((line, n) => (

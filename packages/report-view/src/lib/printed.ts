@@ -1,5 +1,5 @@
 /**
- * The rings grouped as a person reads them: Wiring, Safety, then Coverage.
+ * The rings grouped as a person reads them: Integrity, Safety, then Tests & evals.
  * Mirror of the CLI's `printedRings` (src/audit-score.ts); the grouping itself
  * is data (`printed-rings.json`), held equal to the CLI's `PRINTED_RINGS` by
  * `src/score-core.test.ts`.

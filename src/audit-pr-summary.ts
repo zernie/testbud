@@ -7,7 +7,7 @@
  * a change to the terminal layout cannot break the comment.
  *
  * The section carries the grade, the graded rings as coloured badges under the
- * names a person reads (Wiring, Safety; Coverage grey, on its own line), the fixes worth the most points (from the verdict
+ * names a person reads (Integrity, Safety; Tests & evals grey, on its own line), the fixes worth the most points (from the verdict
  * engine's real re-score) or, when the report has no fix list, the graded
  * rings' own findings, everything in a collapsed list, and — on a pull request
  * — each ring's change against an `audit --json` report of the PR base. It ends
@@ -149,9 +149,9 @@ function rankedFixes(report: AuditReport): readonly string[] {
 
 /** A ring's sign in the comment: a glance tells which ring a finding is about. */
 const RING_EMOJI: Readonly<Record<PrintedRingLabel, string>> = {
-  Wiring: "🔌",
+  Integrity: "🔌",
   Safety: "🛡️",
-  Coverage: "🧪",
+  "Tests & evals": "🧪",
 };
 
 /** How many group rows a ring's table shows before the rest fold away. */

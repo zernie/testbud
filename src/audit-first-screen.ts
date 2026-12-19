@@ -48,7 +48,7 @@ import {
   type Deduction,
 } from "./score-core.js";
 import { wiringResolved } from "./audit-wiring-claim.js";
-import { ringRow, rowPhrase, SAFETY_ALL_CLEAR } from "./audit-ring-row.js";
+import * as row from "./audit-ring-row.js";
 import type { AuditAlert, ScanReport } from "./scan.js";
 import type { GradedView } from "./core/apply-rules.js";
 import { plain, type Paint } from "./term-render.js";
@@ -126,16 +126,15 @@ function headLines(
 }
 
 /**
- * What a clean graded ring says, in a stranger's words. Wiring names only the
- * references its checks resolved: saying more would claim a check that never
- * ran.
+ * What a clean graded ring says, in a stranger's words. Integrity names only
+ * the references its checks resolved: more would claim a check that never ran.
  */
 function allClear(p: GradedPrinted, ctx: RowContext): string {
   switch (p.label) {
-    case "Wiring":
+    case "Integrity":
       return wiringResolved(ctx.scan);
     case "Safety":
-      return SAFETY_ALL_CLEAR;
+      return row.SAFETY_ALL_CLEAR;
   }
 }
 
@@ -157,7 +156,7 @@ function inventoryNoun(n: number, inv: AuditReport["inventory"]): string {
 function topPhrase(top: Deduction, ctx: RowContext): string {
   switch (top.id) {
     case "trifecta-unit":
-      return rowPhrase(top.id, {
+      return row.rowPhrase(top.id, {
         count: deductionCount(top),
         n: top.n,
         unitNoun: inventoryNoun(top.outOf ?? top.n, ctx.inventory),
@@ -167,14 +166,14 @@ function topPhrase(top: Deduction, ctx: RowContext): string {
         .filter(sessionCause)
         .map((t) => t.kind);
       const subagents = kinds.filter((k) => k === "subagent").length;
-      return rowPhrase(top.id, {
+      return row.rowPhrase(top.id, {
         count: String(kinds.length),
         n: kinds.length,
         unitNoun: unitNoun(kinds.length, subagents),
       });
     }
     default:
-      return rowPhrase(top.id, { count: deductionCount(top), n: top.n });
+      return row.rowPhrase(top.id, { count: deductionCount(top), n: top.n });
   }
 }
 
@@ -207,7 +206,7 @@ function gradedStatus(p: GradedPrinted, ctx: RowContext): string {
 
 /**
  * `X/T <word>`, or a percentage from four digits on, so the row's width does not
- * grow with the repo: the Coverage row stays within the first screen's columns.
+ * grow with the repo: the Tests & evals row stays within the first screen's columns.
  */
 function tally(done: number, total: number, word: string): string {
   return total < 1000
@@ -246,7 +245,7 @@ function evaluatedText(c: CategoryScore, r: GradedView<ScanReport>): string {
   return tally(Math.max(0, total - gap), total, "evaluated");
 }
 
-/** The Coverage line: a harness test and a real-model eval, out of what could have one. */
+/** The Tests & evals line: a harness test and a real-model eval, out of what could have one. */
 function coveragePhrase(
   members: readonly CategoryScore[],
   r: GradedView<ScanReport>,
@@ -258,14 +257,15 @@ function coveragePhrase(
 
 /** One printed ring as one row: name, number, status, in aligned columns. */
 function ringLine(p: PrintedRingScore, ctx: RowContext, paint: Paint): string {
-  // Coverage grades nothing, so it never takes a band colour: no number, muted, ○.
+  // Tests & evals grades nothing, so it never takes a band colour: no number, muted, ○.
   if (p.advisory) {
     const phrase = `○ ${coveragePhrase(p.members, ctx.scan)}`;
-    return ringRow(p.label, "–".padStart(3), paint("muted", phrase));
+    return row.ringRow(p.label, row.ADVISORY_NUMBER, paint("muted", phrase));
   }
-  const num = (p.score === null ? "n/a" : String(p.score)).padStart(3);
+  const text = p.score === null ? "n/a" : String(p.score);
   const tone = bandTone(printedBandScore(p));
-  return ringRow(p.label, paint(tone, num), gradedStatus(p, ctx));
+  const num = { text, paint: (t: string) => paint(tone, t) };
+  return row.ringRow(p.label, num, gradedStatus(p, ctx));
 }
 
 /** The severe alerts one line each, the rest counted on one line naming `--verbose`. */

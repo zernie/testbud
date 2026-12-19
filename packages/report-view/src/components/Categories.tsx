@@ -134,8 +134,8 @@ function MemberRing({ c }: { c: CategoryScore }) {
 }
 
 /**
- * The category strip: one solid ring per graded printed ring (Wiring, Safety),
- * then Coverage's rings dashed and set apart under their own caption, because
+ * The category strip: one solid ring per graded printed ring (Integrity, Safety),
+ * then the Tests & evals rings dashed and set apart under their own caption, because
  * they never move the grade.
  */
 export function CategoryRings({

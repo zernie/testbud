@@ -1,9 +1,13 @@
 [
   {
-    "label": "Wiring",
+    "label": "Integrity",
     "keys": ["Truthfulness", "Structure", "Triggering"],
     "advisory": false
   },
   { "label": "Safety", "keys": ["Safety"], "advisory": false },
-  { "label": "Coverage", "keys": ["Tested", "Evaluated"], "advisory": true }
+  {
+    "label": "Tests & evals",
+    "keys": ["Tested", "Evaluated"],
+    "advisory": true
+  }
 ]

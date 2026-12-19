@@ -6,10 +6,38 @@
  * HTML report and the JSON.
  */
 import { WIDTH } from "./audit-fix-lines.js";
-import type { DeductionId } from "./score-core.js";
+import { PRINTED_RINGS, type DeductionId } from "./score-core.js";
 
 /** The width a ring row must fit: the first screen's. */
 export const ROW_WIDTH = WIDTH;
+
+/** A ring row's number: its visible text, and how to paint it. */
+export interface RowNumber {
+  readonly text: string;
+  readonly paint: (text: string) => string;
+}
+
+/** What an advisory row prints where a graded row prints its number: it grades nothing. */
+export const ADVISORY_NUMBER: RowNumber = { text: "–", paint: (t) => t };
+
+/** The widest number a graded row prints: `100` or `n/a`. */
+const GRADED_NUMBER_WIDTH = 3;
+
+/** The number a ring row can print at its widest: a dash for the advisory ring. */
+const numberWidth = (advisory: boolean): number =>
+  advisory ? ADVISORY_NUMBER.text.length : GRADED_NUMBER_WIDTH;
+
+/**
+ * The field the name and the number share. The number is right-aligned to the
+ * field's edge, so every number ends in one column and every status starts in
+ * one column; the name fills from the left and may run into the blank part of
+ * the number column, which only the advisory row's dash leaves. Derived from
+ * the printed names, so a longer name widens the field instead of touching the
+ * number.
+ */
+export const NAME_FIELD_WIDTH = Math.max(
+  ...PRINTED_RINGS.map((r) => r.label.length + 1 + numberWidth(r.advisory)),
+);
 
 /** What a unit holding all three trifecta tools does, in plain words. */
 const LEAK = "can leak data";
@@ -84,8 +112,8 @@ export const ROW_PHRASE: { readonly [K in DeductionId]: RowPhrase } = {
   },
   "no-description": {
     subject: "count",
-    one: "skill has no usable description",
-    many: "skills have no usable description",
+    one: "skill lacks a usable description",
+    many: "skills lack a usable description",
   },
   overlap: {
     subject: "count",
@@ -173,9 +201,11 @@ export function phraseText(p: RowPhrase, at: RowCount): string {
 }
 
 /**
- * A ring row from its parts, already painted: `  Wiring      77  ⚠ …`. The
- * one place the row's columns are laid out, so its width is tested here.
+ * A ring row from its parts: `  Integrity    77  ⚠ …`, `status` already
+ * painted. The one place the row's columns are laid out, so its width is
+ * tested here.
  */
-export function ringRow(label: string, num: string, status: string): string {
-  return `  ${label.padEnd(10)} ${num}  ${status}`;
+export function ringRow(label: string, num: RowNumber, status: string): string {
+  const gap = Math.max(1, NAME_FIELD_WIDTH - label.length - num.text.length);
+  return `  ${label}${" ".repeat(gap)}${num.paint(num.text)}  ${status}`;
 }

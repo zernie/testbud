@@ -10,7 +10,7 @@ That config is outside the repository, so an undeclared server is **not
 provably dead**: a plugin may rely on the user configuring `context7` or
 `playwright` on purpose. The rule is therefore a **nudge**: a warning that
 never gates and is never raised to `error` by `testbud:recommended`. `testbud audit`
-shows it as an advisory line in the Structure ring (printed under Wiring) that
+shows it as an advisory line in the Structure ring (printed under Integrity) that
 costs nothing.
 
 This is the **MCP half of the tool cross-reference**:

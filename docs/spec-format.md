@@ -559,7 +559,7 @@ Integrity is a fixed check, like a parse error in a linter: it always runs, it c
 
 A mismatch is not a finding: it is counted apart, as `fatal`, in the summary line and in `--json`.
 
-Compiled skills and subagents are checked wherever the harness reads them, `.claude/skills/` and `.claude/agents/` included. `testbud audit` reads the same verdict and lists a hand-edited skill or subagent on its Structure ring (printed under Wiring), as advisory.
+Compiled skills and subagents are checked wherever the harness reads them, `.claude/skills/` and `.claude/agents/` included. `testbud audit` reads the same verdict and lists a hand-edited skill or subagent on its Structure ring (printed under Integrity), as advisory.
 
 A file with no stamp is hand-written: it has nothing to check, and `lint` counts it on one `ℹ` line instead of listing it.
 

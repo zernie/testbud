@@ -9,7 +9,11 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 
 import { optimize, formatOptimize } from "./optimize.js";
+import { printedLabelOf } from "./score-core.js";
 import type { ScanReport, ScanSkill, ScanAgent } from "./scan.js";
+
+/** The graded ring the grade line names, read from the one table. */
+const INTEGRITY = printedLabelOf("Truthfulness");
 
 function report(over: Partial<ScanReport> = {}): ScanReport {
   return {
@@ -215,6 +219,9 @@ test("prints the grade line under the health score, as audit does", () => {
   // Guards: optimize printing a capped number with no word on how it was reached.
   assert.match(
     formatOptimize(plan),
-    /^Harness health: 89\/100 \(B\) — myrepo\n {2}= 100 − 8 Wiring = 92, capped at 89 \(a dead surface in Wiring\)$/m,
+    new RegExp(
+      `^Harness health: 89/100 \\(B\\) — myrepo\n {2}= 100 − 8 ${INTEGRITY} = 92, capped at 89 \\(a dead surface in ${INTEGRITY}\\)$`,
+      "m",
+    ),
   );
 });

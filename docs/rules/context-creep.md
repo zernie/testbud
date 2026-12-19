@@ -7,7 +7,9 @@ harness loads **without being asked**. This rule checks that against the
 1. **Under every limit, nothing happens.** The context may grow freely up to
    the limit, and no file is needed.
 2. **Over a limit, the size you accepted holds.** You record today's size once
-   in `.testbud/baseline.json`. From then on the check passes while the context
+   in `.testbud/baseline.json`: `testbud init` does it when a part is already
+   over, and `testbud lint --update-baseline` does it any time later. Until then
+   `lint` only prints a note. From then on the check passes while the context
    stays at or below that size, and fails the day it grows past it.
 
 So a repository far under the limits never pays for a gate it does not need,

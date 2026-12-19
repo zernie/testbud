@@ -237,9 +237,9 @@ INVARIANTS to preserve, not future direction.
 - **A real progress bar / streaming state** while the audit runs — fetching files,
   running each ring — never a dead spinner. It should feel like work is happening.
 - **Print, never restyle.** The result is an EXCERPT of `npx testbud audit --verbose`:
-  lines are cut (the header, the Coverage rings, the scan block), never edited or added,
+  lines are cut (the header, the Tests & evals rings, the scan block), never edited or added,
   and the grade line is the CLI's. The rings print grouped as the CLI groups them
-  (Wiring, Safety, Coverage). `AuditTerminal.browser.test.tsx` holds the excerpt to an
+  (Integrity, Safety, Tests & evals). `AuditTerminal.browser.test.tsx` holds the excerpt to an
   in-order subsequence of the CLI's print for every featured report.
 - **The full report is the real component** (`Report`, rendered from the
   `AuditReport` JSON) on `/report/` — never a screenshot. `?example=<slug>` opens the

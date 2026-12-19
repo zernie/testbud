@@ -21,12 +21,16 @@ import {
   printedRings,
   ringBandScore,
   ringsAddUp,
+  VERBOSE_NAME_WIDTH,
 } from "./audit-score.js";
 import {
   CONFIDENT_BREAKAGE_CAP,
   GRADED_RINGS,
   headline,
+  PRINTED_COVERAGE,
+  PRINTED_GRADED_RINGS,
   PRINTED_RINGS,
+  printedLabelOf,
   SKILL_REFS_GRADED,
 } from "./score-core.js";
 import {
@@ -38,6 +42,10 @@ import {
 } from "./score-fixtures.test-support.js";
 import type { CategoryScore } from "./audit-score.js";
 import type { ScanAgent, ScanReport } from "./scan.js";
+
+/** The printed names, read from the one table rather than spelled again. */
+const INTEGRITY = printedLabelOf("Truthfulness");
+const SAFETY = printedLabelOf("Safety");
 import type { StampReading } from "./core/compiled-stamp.js";
 
 /** One hand-written hook line, as the inventory records it. */
@@ -1141,13 +1149,13 @@ describe("printed rings group the rings without losing a point", () => {
     }));
     // Guards: grouping rings must not drop the dead-surface band a lone ring keeps (R1).
     expect(bands).toContainEqual({
-      label: "Wiring",
+      label: INTEGRITY,
       score: 92,
       band: CONFIDENT_BREAKAGE_CAP,
     });
   });
 
-  it("Coverage keeps n/a, not measured and a number apart", () => {
+  it("Tests & evals keeps n/a, not measured and a number apart", () => {
     const coverage = (r: ScanReport) =>
       printedRings(auditScore(r).categories).find((p) => p.advisory);
     const unasked = coverage(makeReport({ evaluable: 4, unevaluated: 4 }));
@@ -1160,6 +1168,16 @@ describe("printed rings group the rings without losing a point", () => {
   });
 });
 
+describe("the --verbose name column", () => {
+  it.each([
+    ...PRINTED_GRADED_RINGS.map((p) => p.label),
+    ...PRINTED_COVERAGE.keys,
+  ])("the --verbose row name %s keeps a space before its number", (name) => {
+    // Guards: a renamed ring longer than the name column running into its number.
+    expect(name.length).toBeLessThan(VERBOSE_NAME_WIDTH);
+  });
+});
+
 describe("a ring's dead-surface mark and its n/a state", () => {
   it("a dead surface keeps its ring non-green; the number stays what it charges", () => {
     const s = auditScore(reportWith([FINDINGS["dead-tool"](1)]));
@@ -1167,7 +1185,10 @@ describe("a ring's dead-surface mark and its n/a state", () => {
     // Guards: moving the cap off the number must not drop the ◑ signal.
     expect(structure.score).toBe(92);
     expect(structure.deadSurface).toBe(true);
-    expect(formatAuditScore(s)).toMatch(/◑ Wiring\s+92/);
+    // Guards: the number drifting out of its column (a `\s+` match would let it).
+    expect(formatAuditScore(s)).toContain(
+      `◑ ${INTEGRITY.padEnd(VERBOSE_NAME_WIDTH)}   92`,
+    );
     expect(s.overall).toBe(89);
     expect(s.cap).toEqual({ summed: 92, at: 89 });
   });
@@ -1243,13 +1264,13 @@ describe("the grade line", () => {
       FINDINGS["trifecta-session"](1),
     ]);
     // Guards: the grade line explains its arithmetic in every state the score can be in.
-    expect(gradeLine(r)).toBe("  = 100 − 18 Wiring − 10 Safety");
+    expect(gradeLine(r)).toBe(`  = 100 − 18 ${INTEGRITY} − 10 ${SAFETY}`);
   });
 
   it("says when the cap bound, and where the dead surface is", () => {
     // Guards: a capped grade reading as if the rings summed to it.
     expect(gradeLine(reportWith([FINDINGS["dead-tool"](1)]))).toBe(
-      "  = 100 − 8 Wiring = 92, capped at 89 (a dead surface in Wiring)",
+      `  = 100 − 8 ${INTEGRITY} = 92, capped at 89 (a dead surface in ${INTEGRITY})`,
     );
   });
 
@@ -1260,7 +1281,9 @@ describe("the grade line", () => {
         (id) => FINDINGS[id](13),
       ),
     );
-    expect(gradeLine(fourClasses)).toBe("  = 100 − 100 Wiring, floored at 0");
+    expect(gradeLine(fourClasses)).toBe(
+      `  = 100 − 100 ${INTEGRITY}, floored at 0`,
+    );
   });
 
   it("is absent at 100 and kept for an instructions-only repo", () => {
@@ -1268,7 +1291,7 @@ describe("the grade line", () => {
     expect(gradeLine(makeReport())).toBeUndefined();
     const r = reportWith([FINDINGS.import(1)], instructionsOnly("CLAUDE.md"));
     expect(auditScore(r).instructionsOnly).toBe(true);
-    expect(gradeLine(r)).toBe("  = 100 − 8 Wiring");
+    expect(gradeLine(r)).toBe(`  = 100 − 8 ${INTEGRITY}`);
   });
 });
 

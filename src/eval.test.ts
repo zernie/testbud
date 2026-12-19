@@ -3774,6 +3774,9 @@ test("with no ceiling, a killed run is counted as unknown and charged nothing", 
 test("startFailure lets a timed-out run through, and still stops one that never started", () => {
   const silent = { code: -1, stdout: "", stderr: "" };
   assert.equal(startFailure({ ...silent, timedOut: true }), null);
+  // Guards: a runner may report the timeout's kill with an exit code of its
+  // own; the timeout, not the code, decides it was a run.
+  assert.equal(startFailure({ ...silent, code: 2, timedOut: true }), null);
   assert.notEqual(startFailure({ ...silent, code: 2 }), null);
 });
 

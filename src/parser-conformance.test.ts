@@ -45,6 +45,22 @@ const parserChecks = (base: TestableAdapter): void => {
       v.kind === "decodes" && v.problems.some((p) => p.includes("turns")),
     );
   });
+
+  it("a served model invented from a silent run is a problem", async () => {
+    const v = parserVerdict(
+      await wrapped(base, {
+        experimental_servedModel: {
+          state: "reported",
+          value: { answered: ["m"] },
+        },
+      }),
+    );
+    // Guards (P0): a run that printed nothing names no model, so no drift check reads a made-up one.
+    assert.ok(
+      v.kind === "decodes" &&
+        v.problems.some((p) => p.includes("experimental_servedModel")),
+    );
+  });
 };
 
 sharedSuite("parser conformance on a silent run", parserChecks);

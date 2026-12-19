@@ -6,11 +6,12 @@
  *   that wraps the parser hands that result back, so it is decoded without the
  *   driver's registered richer read; a result that does not decode loses
  *   every run as parse-failed (`./core/run-loss.ts`).
- * - The run reports no cost, tokens or turns: an empty stream is
- *   `unreported`, never 0.
+ * - The run reports no cost, tokens, turns or served model: an empty stream
+ *   is `unreported`, never 0 and never the model it asked for.
  */
 import type { EvalDriver, RunOut } from "./core/eval-driver.js";
 import { readModelRun, reportedModelRun } from "./core/parsed-model-run.js";
+import { servedOf } from "./core/served-model.js";
 
 /** What the parser check found: its result decodes and these are wrong, or it does not decode. */
 export type ParserVerdict =
@@ -27,6 +28,7 @@ function invented(evalDriver: EvalDriver, harness: string): readonly string[] {
     "usage.tokens": run.usage.tokens,
     "usage.cacheTokens": run.usage.cacheTokens,
     turns: run.turns,
+    experimental_servedModel: servedOf(run, harness),
   };
   return Object.entries(facts).flatMap(([name, fact]) =>
     fact.state === "reported"

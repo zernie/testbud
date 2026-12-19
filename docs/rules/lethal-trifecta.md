@@ -2,9 +2,10 @@
 
 Flag a unit — a **subagent** or a **model-invocable skill** — that holds all
 **three legs** of Simon Willison's _lethal trifecta_. A single unit that can do
-all three is a **prompt-injection exfiltration path with no exploit code**:
-attacker-controllable content flows in, reads your private data, and ships it out
-— all driven by the model, no bug required. Same detectors `testbud audit` uses
+all three is a **prompt-injection data leak with no exploit code**:
+attacker-controllable content flows in, reads your private data, and sends it out
+(_exfiltration_, in security terms: sending data out) — all driven by the model,
+no bug required. Same detectors `testbud audit` uses
 (`lethalTrifectaIssues` / `skillTrifectaIssue` in
 `src/core/lethal-trifecta.ts`). The check is over the tool **set** a unit holds, not
 any single tool's effect. (A claim that no other plugin linter does this stood here
@@ -52,7 +53,7 @@ leg(s) it supplies and fires only when all three legs are non-empty.
 ### Hard vs advisory
 
 - **`"hard"`** — an **explicit** contract that names all three legs (a concrete,
-  declared exfil path). Reported with `✗`.
+  declared leak path). Reported with `✗`.
 - **`"advisory"`** — a unit that holds every leg only because it **inherits**
   everything: a subagent with no `tools:` line, or a skill with no effective
   `disallowed-tools:` fence. A maximal blast radius. Reported with `⚠`.
@@ -197,7 +198,7 @@ and the asymmetry is the point. On the allow side an unlisted tool maps to no le
 — that under-states risk, which is the safe direction for a "you are exposed"
 claim. On the deny side the same omission would over-state safety: a leg would
 read as closed because a supplier was forgotten. So `Grep`/`Glob` join `Read`,
-`WebSearch` counts as an exfiltration channel (a query string leaves the machine),
+`WebSearch` counts as a way to send data out (a query string leaves the machine),
 and the shell is in all three — `curl` fetches attacker content in, `cat` reads
 the secret, `curl --data` ships it out.
 
@@ -331,7 +332,7 @@ was measured to resolve its agent from.
 ## In `testbud audit`: graded, but a **ding — not a fail**
 
 A trifecta finding is a **capability PATTERN with no exploit code**, not a
-demonstrated vulnerability — attacker content _could_ be exfiltrated, but nothing
+demonstrated vulnerability — your data _could_ be sent out, but nothing
 proves it will be. It's a **real risk worth surfacing in the grade**, yet
 Anthropic's own official plugins ship the pattern on their cleanest surfaces (e.g.
 the `feature-dev` plugin's `code-reviewer` subagent lists `Read, WebFetch,
@@ -358,7 +359,7 @@ threads that needle with a **capped exposure** penalty:
 - An **inherits-all** unit is never free: it is in the one session charge.
   Declaring a contract that drops a leg clears it; declaring one that still names
   all three makes the finding the unit's own (`cause: "unit"`), charged per unit,
-  because the contract now _declares_ the exfiltration path. The share cap stays:
+  because the contract now _declares_ the leak path. The share cap stays:
   grading only the explicit case once made hardening a 35-skill repo read
   **70 → 0** (2026-08-03); under the capped model the same two states read
   **70 → 85**.
@@ -401,7 +402,7 @@ disk. A marker written by hand, a file edited after compile (see
 An accepted opt-out waives only the legs the **session** hands the unit
 (`cause: "session"`). A unit that adds a leg itself (`cause: "unit"`) or carries a
 fence that does not work (`cause: "fence"`) is still reported: the author
-accepted what the session gives, not a contract that names an exfiltration path.
+accepted what the session gives, not a contract that names a leak path.
 
 ## High-precision (FP-safe)
 
@@ -431,7 +432,7 @@ command, so they can't be hijacked by attacker content.
 
 Default is **`warn`** during rollout. Once you've confirmed it's quiet on your own
 units, raise it to `"error"` to gate CI — an explicit all-three contract is a real
-exfiltration risk worth blocking.
+data-leak risk worth blocking.
 
 ## Scope
 
@@ -452,7 +453,7 @@ checked.
 ## Why
 
 The blast radius of a prompt-injected agent is bounded by what it can do, and the
-deadliest shape is the one unit that can read, ingest, and exfiltrate at once. A
+deadliest shape is the one unit that can read, ingest, and send data out at once. A
 linter that checks one tool at a time never sees it; the **combination** is the
 risk, and it's decidable from the declared contract — for free, no model.
 

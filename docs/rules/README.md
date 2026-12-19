@@ -97,10 +97,10 @@ A compiled file edited by hand is not in this table: [integrity](../spec-format.
 
 ## Safety
 
-| Rule                                            | Default  | What it checks                                                                                                                 |
-| ----------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| [`lethal-trifecta`](lethal-trifecta.md)         | `"warn"` | No unit (subagent / model-invocable skill) holds all three lethal-trifecta legs (read-private + ingest-untrusted + exfiltrate) |
-| [`delegation-trifecta`](delegation-trifecta.md) | `"warn"` | No subagent's _effective_ capability (own ∪ delegated-to) forms a lethal trifecta that no one unit shows                       |
+| Rule                                            | Default  | What it checks                                                                                                                    |
+| ----------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| [`lethal-trifecta`](lethal-trifecta.md)         | `"warn"` | No unit (subagent / model-invocable skill) holds all three lethal-trifecta legs (read-private + ingest-untrusted + send-data-out) |
+| [`delegation-trifecta`](delegation-trifecta.md) | `"warn"` | No subagent's _effective_ capability (own ∪ delegated-to) forms a lethal trifecta that no one unit shows                          |
 
 ## Instruction weight
 

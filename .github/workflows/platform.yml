@@ -156,7 +156,11 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: macos-unit-blob-${{ matrix.shard }}
-          path: .vitest/blob
+          path: .vitest/blob/
+          # `.vitest` is a dotdir: without this the artifact is silently empty.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
 
   # The required check the branch ruleset names: it merges the shards' blobs into one vitest
   # report and runs the skip gate over the whole suite, since a stale skip-list entry is only

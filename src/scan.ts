@@ -536,6 +536,12 @@ export interface ScanReport {
    */
   readonly instructionImportIssues: readonly UnresolvedImport[];
   /**
+   * How many `@path` imports the committed instruction files name, resolved or
+   * not: each is a reference the audit checked, so a file with one is not a
+   * file with nothing verified (#1244).
+   */
+  readonly instructionImportsChecked: number;
+  /**
    * Paths the prose of a loaded instruction file, skill, subagent or command
    * names that no base resolves — read by the dead-reference rule. Never scored.
    * Lazy and computed once: see `ScanInput` in `core/rule.ts`.
@@ -1021,14 +1027,16 @@ function importsIn(
   layout: PluginLayout,
   instructionFiles: Readonly<Record<string, string>>,
   opts: { readonly excludes?: ExcludeSet },
-): Pick<ScanReport, "instructionImportIssues"> {
+): Pick<ScanReport, "instructionImportIssues" | "instructionImportsChecked"> {
   const excluded = excludedBy(opts.excludes);
+  const views = instructionViews(layout, instructionFiles);
   return {
-    instructionImportIssues: unresolvedImports(
-      instructionViews(layout, instructionFiles),
-      listingOf(view),
-      (from) => excluded(join(view.root, from)),
+    instructionImportIssues: unresolvedImports(views, listingOf(view), (from) =>
+      excluded(join(view.root, from)),
     ),
+    instructionImportsChecked: views.committed.imports.filter(
+      (imp) => imp.fromScope === "repo" && !excluded(join(view.root, imp.from)),
+    ).length,
   };
 }
 

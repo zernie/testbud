@@ -741,6 +741,7 @@ function nothingVerified(
   return (
     isEmptyMachine(r) &&
     referencesUnverified(r.instructions) &&
+    r.instructionImportsChecked === 0 &&
     headline(r).summed === 100
   );
 }

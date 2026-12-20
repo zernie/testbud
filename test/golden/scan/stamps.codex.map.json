@@ -112,6 +112,7 @@
       }
     },
     "instructionImportIssues": [],
+    "instructionImportsChecked": 0,
     "deadReferences": [
       {
         "from": "AGENTS.md",

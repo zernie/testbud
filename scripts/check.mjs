@@ -30,8 +30,9 @@
  * On failure it names the command that failed. That is the one thing the old
  * per-step CI names bought, and it is cheap to keep.
  *
- *   node scripts/check.mjs            # everything
- *   node scripts/check.mjs --list     # print the commands, run nothing
+ *   node scripts/check.mjs               # everything, the unit suite included
+ *   node scripts/check.mjs --skip-unit   # without the unit suite (CI: the `test` job runs it)
+ *   node scripts/check.mjs --list        # print the commands, run nothing
  */
 import { spawn } from "node:child_process";
 import { cpus } from "node:os";
@@ -46,9 +47,12 @@ import { cpus } from "node:os";
  * nothing about `test`, which is where a UNC-denylist regression was caught
  * after a push made on this file's word alone.
  *
- * `npm run coverage` is NOT folded in: it is ~200s against this file's ~70s, and
- * a pre-push gate people stop running is worse than a fast one that says what it
- * skipped. So the gap is declared and PRINTED instead of silently held.
+ * The unit suite IS folded in locally (the `unit` stage below), because a
+ * printed gap was not enough: on testbud#1314 `26/26 passed` and exit 0 sat on a
+ * head with 5 failing unit tests, and the gap line above the summary went unread.
+ * CI's `check` job passes `--skip-unit`, since its `test` job runs the same suite;
+ * so `test` stays listed here as a job CI's `check` does not cover, and the run
+ * prints it only when the unit stage was skipped.
  *
  * `scripts/check-covers-ci.test.ts` asserts this list plus `check` accounts for
  * every job in every workflow, so a NEW job is a failing test rather than a silent
@@ -58,6 +62,7 @@ export const CI_JOBS_NOT_COVERED = [
   {
     job: "test",
     cmd: "npm run coverage",
+    unitStage: true,
     why: "vitest + the 100% coverage gate — the job a green `check` says nothing about",
   },
   {
@@ -239,7 +244,19 @@ const WRITERS = [
   },
 ];
 
-const ALL = [BUILD, ...PARALLEL, ...WRITERS];
+/**
+ * Stage 4 — the unit suite, the command `npm run coverage` runs minus its build
+ * (stage 1 built). Last, because it reads what the writers wrote.
+ */
+const UNIT = {
+  name: "unit",
+  cmd: "npx vitest run --coverage --project unit --project integration --project runners",
+};
+
+/** `--skip-unit` drops stage 4 and says so on the last line of the run. */
+const SKIP_UNIT = process.argv.includes("--skip-unit");
+
+const ALL = [BUILD, ...PARALLEL, ...WRITERS, ...(SKIP_UNIT ? [] : [UNIT])];
 
 /**
  * The command as printed. A `ciOnly` job's command is printed WITHOUT the
@@ -256,7 +273,9 @@ function shownCmd(j) {
 
 /** The CI jobs this run leaves out, each with the command that runs it. */
 function printNotCovered() {
-  const runnable = CI_JOBS_NOT_COVERED.filter((j) => j.cmd);
+  const runnable = CI_JOBS_NOT_COVERED.filter(
+    (j) => j.cmd && !(j.unitStage && !SKIP_UNIT),
+  );
   console.log(
     `\nNOT covered here — ${runnable.length} more CI job(s):\n` +
       runnable.map((j) => `  ${j.job.padEnd(8)} ${shownCmd(j)}`).join("\n"),
@@ -324,7 +343,7 @@ failures.push(
   ),
 );
 
-for (const w of WRITERS) {
+for (const w of SKIP_UNIT ? WRITERS : [...WRITERS, UNIT]) {
   const r = await run(w);
   console.log(
     `${r.code === 0 ? "✓" : "✗"} ${r.name} (${(r.ms / 1000).toFixed(1)}s)`,
@@ -332,20 +351,21 @@ for (const w of WRITERS) {
   if (r.code !== 0) failures.push(r);
 }
 
-console.log(
-  `\n${ALL.length - failures.length}/${ALL.length} passed in ${((Date.now() - t0) / 1000).toFixed(0)}s`,
-);
-
 // Say what this run did NOT cover. A green `check` is not a green CI, and the
 // difference is invisible unless it is printed.
 printNotCovered();
 
-if (failures.length) {
-  for (const f of failures) {
-    console.error(
-      `\n──────── ✗ ${f.name} ────────\n$ ${f.cmd}\n${f.out.trimEnd()}`,
-    );
-  }
-  console.error(`\nFAILED: ${failures.map((f) => f.name).join(", ")}`);
-  process.exit(1);
+for (const f of failures) {
+  console.error(
+    `\n──────── ✗ ${f.name} ────────\n$ ${f.cmd}\n${f.out.trimEnd()}`,
+  );
 }
+if (failures.length)
+  console.error(`\nFAILED: ${failures.map((f) => f.name).join(", ")}`);
+
+// The summary is the LAST line, so a skipped unit suite cannot hide above it.
+console.log(
+  `\n${ALL.length - failures.length}/${ALL.length} passed in ${((Date.now() - t0) / 1000).toFixed(0)}s` +
+    (SKIP_UNIT ? " · unit tests NOT run (--skip-unit): npm run coverage" : ""),
+);
+process.exit(failures.length ? 1 : 0);

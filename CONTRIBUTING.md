@@ -243,9 +243,10 @@ step-by-step lives in the `add-a-linter` contributor skill
 
 - Keep PRs focused — one feature or fix per PR.
 - Run `npm run check` — ONE command for the whole gate list (build, both
-  type-checks, lint, format, the API surface, and the rest), so nobody retypes a
-  list that goes stale. It ends by PRINTING the CI jobs it does NOT cover; run
-  the ones your change touches (the tier map above says what each needs).
+  type-checks, lint, format, the API surface, the unit suite, and the rest), so
+  nobody retypes a list that goes stale. It PRINTS the CI jobs it does NOT cover;
+  run the ones your change touches (the tier map above says what each needs).
+  `--skip-unit` gives a fast pass without the unit suite, and its last line says so.
 - Update `CLAUDE.md` if you change exported APIs or add new rules.
 - Write descriptive commit messages explaining _why_, not just _what_.
 

@@ -47,6 +47,41 @@ const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
  */
 const HARNESS = `--harness=${adapterForInstructionFile("CLAUDE.md")?.name ?? ""}`;
 
+/** Write a model-free trigger-rate eval file, `x.eval.cjs`, whose lock is named "e2e-eval", into `dir`. */
+function writeLockE2eEval(dir: string): void {
+  // A real eval file run by the built CLI, but MODEL-FREE: it DESCRIBES a
+  // trigger-rate eval and hands it a fake `evalDriver`, so the whole
+  // --update → --check → stale flow is exercised end to end with no model.
+  //
+  // It used to call `runEvalWith(spec, fake)` in the module body — the shape
+  // that made `import()` spend money, and the reason eval files became
+  // descriptions. `evalDriver` is the PUBLIC injection seam (the one Codex
+  // users are told to use), so the fixture now drives the same lock
+  // machinery through the same door a user would.
+  const distTest = resolve(
+    import.meta.dirname,
+    "..",
+    "dist",
+    "entries/index.js",
+  );
+  const evalJs = resolve(import.meta.dirname, "..", "dist", "eval.js");
+  mkdirSync(join(dir, "skills", "greet"), { recursive: true });
+  writeFileSync(
+    join(dir, "skills", "greet", "SKILL.md"),
+    "---\nname: greet\ndescription: greets the user\n---\nhi\n",
+  );
+  writeFileSync(
+    join(dir, "x.eval.cjs"),
+    `const { defineEval } = require(${JSON.stringify(distTest)});\n` +
+      `const { parseClaudeRun } = require(${JSON.stringify(evalJs)});\n` +
+      `const fake = () => Promise.resolve({ code: 0, stdout: JSON.stringify({ type: "result", result: "ok", num_turns: 1 }) });\n` +
+      `module.exports = defineEval({\n` +
+      `  measureTriggerRate: { name: "e2e-eval", skillsDir: __dirname + "/skills", prompts: [process.env.E2E_TASK || "task A"], minPrompts: 1, fired: () => true, trials: 1, model: "claude-sonnet-4-6-20260101", spacingSec: 0, sandbox: { dangerouslyUnsandboxed: "a fake evalDriver" } },\n` +
+      `  evalDriver: { runner: fake, parse: parseClaudeRun, harness: "claude-code" },\n` +
+      `});\n`,
+  );
+}
+
 /** Run the CLI in this process (#607): one Node start per file, not per assertion. */
 async function run(
   args: string,
@@ -2839,37 +2874,7 @@ describe("CLI: testbud test — skips are loud and gateable", () => {
   it("eval lock e2e: --update writes a lock, --check replays green, an input change goes red", async () => {
     const dir = mkdtempSync(join(tmpdir(), "testbud-locke2e-"));
     try {
-      // A real eval file run by the built CLI, but MODEL-FREE: it DESCRIBES a
-      // trigger-rate eval and hands it a fake `evalDriver`, so the whole
-      // --update → --check → stale flow is exercised end to end with no model.
-      //
-      // It used to call `runEvalWith(spec, fake)` in the module body — the shape
-      // that made `import()` spend money, and the reason eval files became
-      // descriptions. `evalDriver` is the PUBLIC injection seam (the one Codex
-      // users are told to use), so the fixture now drives the same lock
-      // machinery through the same door a user would.
-      const distTest = resolve(
-        import.meta.dirname,
-        "..",
-        "dist",
-        "entries/index.js",
-      );
-      const evalJs = resolve(import.meta.dirname, "..", "dist", "eval.js");
-      mkdirSync(join(dir, "skills", "greet"), { recursive: true });
-      writeFileSync(
-        join(dir, "skills", "greet", "SKILL.md"),
-        "---\nname: greet\ndescription: greets the user\n---\nhi\n",
-      );
-      writeFileSync(
-        join(dir, "x.eval.cjs"),
-        `const { defineEval } = require(${JSON.stringify(distTest)});\n` +
-          `const { parseClaudeRun } = require(${JSON.stringify(evalJs)});\n` +
-          `const fake = () => Promise.resolve({ code: 0, stdout: JSON.stringify({ type: "result", result: "ok", num_turns: 1 }) });\n` +
-          `module.exports = defineEval({\n` +
-          `  measureTriggerRate: { name: "e2e-eval", skillsDir: __dirname + "/skills", prompts: [process.env.E2E_TASK || "task A"], minPrompts: 1, fired: () => true, trials: 1, model: "claude-sonnet-4-6-20260101", spacingSec: 0, sandbox: { dangerouslyUnsandboxed: "a fake evalDriver" } },\n` +
-          `  evalDriver: { runner: fake, parse: parseClaudeRun, harness: "claude-code" },\n` +
-          `});\n`,
-      );
+      writeLockE2eEval(dir);
       const lockFile = join(
         dir,
         ".testbud",
@@ -2900,6 +2905,28 @@ describe("CLI: testbud test — skips are loud and gateable", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it.each([
+    ["true", /^::notice::eval lock: recorded NEW lock for "e2e-eval"/m],
+    ["", /^eval lock: recorded NEW lock for "e2e-eval"/m],
+  ])(
+    "eval --update with GITHUB_ACTIONS=%j prints the lock note as Actions shows it",
+    async (actions, note) => {
+      const dir = mkdtempSync(join(tmpdir(), "testbud-locknote-"));
+      try {
+        writeLockE2eEval(dir);
+        const up = await run("eval --update x.eval.cjs", dir, {
+          GITHUB_ACTIONS: actions,
+        });
+        assert.equal(up.exitCode, 0, up.stdout + up.stderr);
+        // Guards: the child's printer annotates the lock note only on Actions, on stdout, as before notices were data.
+        assert.match(up.stdout, note);
+        assert.equal(up.stdout.includes("::notice::"), actions === "true");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("eval-lock-nudge hook: self-gated, non-blocking PostToolUse reminder", () => {
     const dir = mkdtempSync(join(tmpdir(), "testbud-nudge-"));

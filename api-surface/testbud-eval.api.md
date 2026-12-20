@@ -233,6 +233,11 @@ export type DropReason = "cannot-tell" | "errored" | "excluded" | ("~future" & {
 });
 
 // @public
+export type EvalCapability = "skillFiring" | "skillFiringInferred" | `${string}:${string}` | ("~future" & {
+    readonly "~unconstructible": never;
+});
+
+// @public
 export interface EvalDef<C, V, R> {
     // Warning: (ae-forgotten-export) The symbol "GateView" needs to be exported by the entry point eval.d.ts
     readonly assert?: (report: GateView<R>) => Claims;
@@ -492,7 +497,7 @@ export type ParsedMeta = PieceLabel & {
 // @public
 export interface PieceLabel {
     readonly id?: string;
-    readonly requires?: readonly string[];
+    readonly requires?: readonly EvalCapability[];
 }
 
 // @public

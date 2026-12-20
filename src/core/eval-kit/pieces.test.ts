@@ -66,10 +66,10 @@ test("summary: one report record under the user's names, each member over the sa
 });
 
 test("summary folds its members' ids and capabilities into its meta", () => {
-  const need = scorer({ id: "me:x", requires: ["workspace"] }, () => true);
+  const need = scorer({ id: "me:x", requires: ["me:workspace"] }, () => true);
   const s = summary({ r: rate(), x: untyped(need) });
   assert.equal(s.meta?.id, "testbud:summary");
-  assert.deepEqual(s.meta?.requires, ["workspace"]);
+  assert.deepEqual(s.meta?.requires, ["me:workspace"]);
   assert.deepEqual(field(s.meta?.key, "of"), {
     r: { id: "testbud:rate", key: null },
     x: { id: "me:x", key: null },

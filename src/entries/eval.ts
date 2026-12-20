@@ -433,6 +433,7 @@ export type { Claims } from "../core/eval-kit/gate-types.js";
 export type { CoverageCounts } from "../core/eval-kit/stat-store.js";
 export type { DropReason, RunLoss } from "../core/eval-kit/samples.js";
 export type { EvalEnv } from "../core/eval-kit/def.js";
+export type { EvalCapability } from "../core/live-driver.js";
 export type { StatFn } from "../core/eval-kit/stat-build.js";
 export type {
   KeyIssue,

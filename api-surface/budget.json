@@ -34,7 +34,12 @@
     "./eval/score": {
       "ceiling": 13,
       "grandfathered": [],
-      "unnameable": 14
+      "unnameable": 15,
+      "unnameableRaise": {
+        "from": 14,
+        "to": 15,
+        "reason": "PassCheck.requires names EvalCapability, the capability vocabulary the ./eval entry owns beside PieceLabel.requires; a name may be exported from one entry only"
+      }
     },
     "./eval/testing": {
       "ceiling": 4,

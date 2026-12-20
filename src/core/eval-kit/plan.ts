@@ -19,7 +19,11 @@ import {
   type SpecIO,
 } from "../spec-encode.js";
 import { refusalAt } from "../spec-field.js";
-import type { HarnessLiveDriver, RunDefaults } from "../live-driver.js";
+import type {
+  EvalCapability,
+  HarnessLiveDriver,
+  RunDefaults,
+} from "../live-driver.js";
 import { schemaWhy, type EvalDef } from "./def.js";
 import { resolveRequest } from "./resolve.js";
 import { pluginsOf, RunRequestSchema, type RunRequest } from "./run.js";
@@ -119,7 +123,7 @@ function requestsOf<C>(
 export interface PlanTarget {
   readonly harness: string;
   readonly defaults?: RunDefaults;
-  readonly capabilities?: readonly string[];
+  readonly capabilities?: readonly EvalCapability[];
   /** Whether a run reports its USD cost; absent: not known before a run. */
   readonly costUsd?: NonNullable<HarnessLiveDriver["costUsd"]>;
 }

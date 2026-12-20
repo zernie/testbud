@@ -12,6 +12,7 @@
  * A built-in piece takes this same path: it gets no check a third-party piece
  * cannot have. Pure, apart from the freeze.
  */
+import type { EvalCapability } from "../live-driver.js";
 
 /**
  * A Standard Schema v1 issue, the part a builder reads.
@@ -71,10 +72,10 @@ export interface PieceLabel {
   /**
    * Capabilities the eval's harness must offer, or the eval is refused
    * before any run: `"skillFiring"` (which skill fired, read off a selection
-   * event) or `"skillFiringInferred"` (whether it fired, possibly deduced).
-   * More may be added in a minor release.
+   * event), `"skillFiringInferred"` (whether it fired, possibly deduced), or
+   * a `<vendor>:<name>` ({@link EvalCapability}).
    */
-  readonly requires?: readonly string[];
+  readonly requires?: readonly EvalCapability[];
 }
 
 /**

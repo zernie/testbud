@@ -25,6 +25,7 @@
     "sandbox-option.ts",
     "model-output-parser.ts",
     "open-unions.ts",
+    "eval-capability.ts",
     "../../examples/**/*.spec.ts",
     "../../examples/evals/*.eval.ts"
   ]

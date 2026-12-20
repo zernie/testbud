@@ -19,6 +19,7 @@ import type {
 } from "./core/eval-driver.js";
 import { scorer } from "./core/eval-kit/def.js";
 import { LostRun, type RunPort } from "./core/eval-kit/execute.js";
+import type { EvalCapability } from "./core/live-driver.js";
 import { fakeIo } from "./core/eval-kit/fake-run.test-support.js";
 import { plan } from "./core/eval-kit/plan.js";
 import type { Run, RunRequest } from "./core/eval-kit/run.js";
@@ -501,7 +502,7 @@ const inputCases = (adapter: HarnessAdapter): void => {
 
 const capabilityCases = (adapter: HarnessAdapter): void => {
   /** The plan of an eval whose score requires `needs`, on `port`. */
-  const planned = (port: RunPort, needs: readonly string[]) =>
+  const planned = (port: RunPort, needs: readonly EvalCapability[]) =>
     plan(
       {
         cases: () => [{}],
@@ -522,7 +523,7 @@ const capabilityCases = (adapter: HarnessAdapter): void => {
     // Guards: a piece needing only what the harness offers plans.
     expect("plan" in planned(port, offered)).toBe(true);
     // Guards (P1): a piece needing what the harness lacks never spends a run.
-    expect("why" in planned(port, [...offered, "notACapability"])).toBe(true);
+    expect("why" in planned(port, [...offered, "t:notACapability"])).toBe(true);
   });
 
   it("the selection matrix runs only where WHICH skill fired is an event", async () => {

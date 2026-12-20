@@ -32,6 +32,7 @@ import {
 } from "./piece.js";
 import type { RunRequest } from "./run.js";
 import type { Samples, InputReader } from "./samples.js";
+import type { EvalCapability } from "../live-driver.js";
 
 /**
  * Everything an eval is but its gate: what a battery returns and an author
@@ -65,7 +66,7 @@ export const Derived = Schema.toStandardSchemaV1(Schema.Unknown);
  */
 type Piece = {
   readonly meta?: { readonly id?: string; readonly key?: unknown } & {
-    readonly requires?: readonly string[];
+    readonly requires?: readonly EvalCapability[];
   };
 } & ((...args: never) => unknown);
 
@@ -171,10 +172,10 @@ export interface PassCheck<T> {
   /**
    * Capabilities the eval's harness must offer, or the eval is refused
    * before any run: `"skillFiring"` (which skill fired, read off a selection
-   * event) or `"skillFiringInferred"` (whether it fired, possibly deduced).
-   * More may be added in a minor release.
+   * event), `"skillFiringInferred"` (whether it fired, possibly deduced), or
+   * a `<vendor>:<name>` ({@link EvalCapability}).
    */
-  readonly requires?: readonly string[];
+  readonly requires?: readonly EvalCapability[];
   /** Pass, fail, or "cannot tell" (`unknown`) with the reason. */
   readonly eval: (
     target: T,

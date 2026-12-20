@@ -191,22 +191,39 @@ export interface RunDefaults {
 }
 
 /**
- * The capabilities an eval piece may require (`requires` on a scorer or an
- * aggregator), as a live driver offers them. Derived from its ports, never
- * declared beside them, so the two cannot disagree:
+ * A capability an eval piece may require (`requires` on a scorer, an
+ * aggregator or a check):
  *
  * - `skillFiring` — WHICH skill fired, read off a discrete selection event
  *   (`firing.kind === "event"`). The selection matrix requires it.
  * - `skillFiringInferred` — whether a skill fired, possibly deduced from
  *   something else the model did (`firing` of either kind). Every harness that
  *   offers `skillFiring` offers this too.
+ * - `<vendor>:<name>` — a capability named by whoever defines it, the way a
+ *   third-party piece is named `<pkg>:<x>`: testbud's own names get no
+ *   spelling a third party cannot use. A harness that does not offer it
+ *   refuses the piece.
  *
  * A piece that requires a capability its harness does not offer is refused
- * before any run. More capabilities may be added in a minor release.
+ * before any run. New capabilities may be added in a minor release. The
+ * `~future` arm, which no value holds, stands for them: a `switch` without a
+ * `default` branch does not compile.
+ *
+ * @public
+ */
+export type EvalCapability =
+  | "skillFiring"
+  | "skillFiringInferred"
+  | `${string}:${string}`
+  | ("~future" & { readonly "~unconstructible": never });
+
+/**
+ * The capabilities a live driver offers, derived from its ports, never
+ * declared beside them, so the two cannot disagree ({@link EvalCapability}).
  */
 export function liveCapabilities(
   live: Pick<HarnessLiveDriver, "firing">,
-): readonly string[] {
+): readonly EvalCapability[] {
   switch (live.firing.kind) {
     case "event":
       return ["skillFiring", "skillFiringInferred"];

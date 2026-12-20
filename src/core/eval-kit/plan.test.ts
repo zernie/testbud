@@ -118,21 +118,21 @@ describe("skillRefs", () => {
 });
 
 describe("plan refuses a piece the harness cannot serve", () => {
-  const target = { harness: "h", capabilities: ["seen"] };
-  const needs = (c: string) => ({ id: "t:piece", requires: [c] });
+  const target = { harness: "h", capabilities: ["t:seen" as const] };
+  const needs = (c: `t:${string}`) => ({ id: "t:piece", requires: [c] });
 
   it.each([
-    ["the score", { score: scorer(needs("unseen"), () => 1) }],
-    ["the report", { report: aggregator(needs("unseen"), () => ({})) }],
+    ["the score", { score: scorer(needs("t:unseen"), () => 1) }],
+    ["the report", { report: aggregator(needs("t:unseen"), () => ({})) }],
   ])("refuses when %s requires what the harness lacks", (_where, patch) => {
     const p = plan(def(patch), fakeIo(), target);
     // Guards (P1): a requirement the harness lacks stops the eval before a run, naming it.
-    expect("why" in p && p.why).toContain("unseen");
+    expect("why" in p && p.why).toContain("t:unseen");
   });
 
   it("plans a piece whose requirements the harness offers", () => {
     const p = plan(
-      def({ score: scorer(needs("seen"), () => 1) }),
+      def({ score: scorer(needs("t:seen"), () => 1) }),
       fakeIo(),
       target,
     );

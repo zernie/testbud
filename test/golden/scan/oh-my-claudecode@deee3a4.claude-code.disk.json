@@ -429,6 +429,7 @@
       }
     },
     "instructionImportIssues": [],
+    "instructionImportsChecked": 0,
     "deadReferences": [],
     "untested": 4,
     "untestedHarness": 4,

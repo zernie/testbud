@@ -70,7 +70,12 @@ export function withGrade(score: number | null): ScoreAndGrade {
  */
 export type NotScored =
   | { readonly kind: "no-surface" }
-  | { readonly kind: "lsp-only" };
+  | { readonly kind: "lsp-only" }
+  /**
+   * Only an instruction file, and it declares nothing to check: a grade would
+   * speak for rules, scripts and paths no check read (#1244).
+   */
+  | { readonly kind: "unverified-instructions" };
 
 // Penalty weights — broken-at-runtime costs most, footguns less, nudges least.
 // Exported so the category view (audit-score.ts) reuses the SAME weights and the
@@ -1002,6 +1007,8 @@ export function notScoredLine(n: NotScored): string {
       return "no loadable plugin surface";
     case "lsp-only":
       return "nothing testbud checks: LSP servers only";
+    case "unverified-instructions":
+      return "an instruction file alone, its references unverified";
   }
 }
 

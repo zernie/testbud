@@ -67,7 +67,8 @@ import {
   type PrintedGradedLabel,
   type PrintedRing,
 } from "./score-core.js";
-import type { ScanReport } from "./scan.js";
+import { referencesUnverified } from "./scan.js";
+import type { ScanInstructions, ScanReport } from "./scan.js";
 import type { StampReading } from "./core/compiled-stamp.js";
 import type { GradedView } from "./core/apply-rules.js";
 import {
@@ -181,7 +182,8 @@ export interface ScoredAudit extends AuditScoreRings {
  */
 export type UnscoredAudit =
   | Unscored<"no-surface", true>
-  | Unscored<"lsp-only", false>;
+  | Unscored<"lsp-only", false>
+  | Unscored<"unverified-instructions", false>;
 
 /** One reason an audit has no grade, with its `empty` flag fixed by the reason. */
 interface Unscored<
@@ -207,9 +209,14 @@ function unscored(
     instructionsOnly: false,
     categories,
   } as const;
-  return notScored.kind === "no-surface"
-    ? { ...rings, empty: true, notScored }
-    : { ...rings, empty: false, notScored };
+  switch (notScored.kind) {
+    case "no-surface":
+      return { ...rings, empty: true, notScored };
+    case "lsp-only":
+      return { ...rings, empty: false, notScored };
+    case "unverified-instructions":
+      return { ...rings, empty: false, notScored };
+  }
 }
 
 // Per-item penalties are the SHARED leaderboard weights (imported above) so the
@@ -724,6 +731,46 @@ function isEmptyAudit(r: ScanReport): boolean {
 }
 
 /**
+ * Only an instruction file, and nothing in it is checked: no inline mark, no
+ * spec, and no import that failed to resolve. A grade here would be `100` for
+ * rules, scripts and paths no check read (#1244), so the audit has none.
+ */
+function nothingVerified(
+  r: ScanReport,
+): r is ScanReport & { readonly instructions: ScanInstructions } {
+  return (
+    isEmptyMachine(r) &&
+    referencesUnverified(r.instructions) &&
+    r.instructionImportsChecked === 0 &&
+    headline(r).summed === 100
+  );
+}
+
+/**
+ * A ring that charged nothing on a machine with no surface checked nothing:
+ * n/a, not a `100` the printed Integrity ring would add up to a clean bill.
+ */
+function notApplicable(c: CategoryScore): CategoryScore {
+  return c.score === 100 ? { ...c, score: null } : c;
+}
+
+/**
+ * The Integrity side when nothing was checked: not measured, like `Evaluated`
+ * when no firing was measured, and naming the command that would measure it.
+ */
+function notMeasuredTruthfulness(i: ScanInstructions): CategoryScore {
+  return {
+    key: "Truthfulness",
+    score: null,
+    weight: 1,
+    notMeasured: true,
+    findings: [
+      `nothing declared: the rules, scripts and paths ${i.file} names are unverified · verify them: /adopt-spec`,
+    ],
+  };
+}
+
+/**
  * Bucket a scan report into the six Lighthouse categories as a DIAGNOSTIC
  * breakdown, with the headline `overall` = `100 − Σ(all graded penalties)` (the
  * shared summed model — NOT the average of the rings — so it equals the
@@ -757,6 +804,15 @@ export function auditScore(
       })),
     );
   }
+  if (nothingVerified(report))
+    return unscored({ kind: "unverified-instructions" }, [
+      notMeasuredTruthfulness(report.instructions),
+      notApplicable(triggering(report)),
+      notApplicable(structure(report)),
+      safety(report),
+      tested(report),
+      evaluated(report, opts.firingMeasured === true),
+    ]);
   const categories: CategoryScore[] = [
     truthfulness(report),
     triggering(report),

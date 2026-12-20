@@ -64,6 +64,7 @@ const SCAN = {
   graded: ["x"],
   count: 2,
   instructionImportIssues: [],
+  instructionImportsChecked: 0,
   deadReferences: () => [],
 };
 const switchOf = (on: readonly string[]) => ({

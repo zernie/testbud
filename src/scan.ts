@@ -536,6 +536,12 @@ export interface ScanReport {
    */
   readonly instructionImportIssues: readonly UnresolvedImport[];
   /**
+   * How many `@path` imports the committed instruction files name, resolved or
+   * not: each is a reference the audit checked, so a file with one is not a
+   * file with nothing verified (#1244).
+   */
+  readonly instructionImportsChecked: number;
+  /**
    * Paths the prose of a loaded instruction file, skill, subagent or command
    * names that no base resolves — read by the dead-reference rule. Never scored.
    * Lazy and computed once: see `ScanInput` in `core/rule.ts`.
@@ -1021,14 +1027,16 @@ function importsIn(
   layout: PluginLayout,
   instructionFiles: Readonly<Record<string, string>>,
   opts: { readonly excludes?: ExcludeSet },
-): Pick<ScanReport, "instructionImportIssues"> {
+): Pick<ScanReport, "instructionImportIssues" | "instructionImportsChecked"> {
   const excluded = excludedBy(opts.excludes);
+  const views = instructionViews(layout, instructionFiles);
   return {
-    instructionImportIssues: unresolvedImports(
-      instructionViews(layout, instructionFiles),
-      listingOf(view),
-      (from) => excluded(join(view.root, from)),
+    instructionImportIssues: unresolvedImports(views, listingOf(view), (from) =>
+      excluded(join(view.root, from)),
     ),
+    instructionImportsChecked: views.committed.imports.filter(
+      (imp) => imp.fromScope === "repo" && !excluded(join(view.root, imp.from)),
+    ).length,
   };
 }
 
@@ -2167,14 +2175,22 @@ function ungradedAlert(g: UngradedGroup): readonly string[] {
 }
 
 /**
- * A hand-written instruction file with no mark declares nothing to check, so
- * the grade says nothing about the rules, scripts and paths its prose names
- * (#1244). Two lines, the next step under the fact, so neither passes the
- * first screen's width.
+ * Whether the instruction file declares nothing to check: hand-written, with
+ * no inline mark. Then no check reads the rules, scripts and paths its prose
+ * names, and neither a grade nor "nothing broken" may speak for them (#1244).
+ */
+export function referencesUnverified(
+  i: ScanInstructions | null,
+): i is ScanInstructions {
+  return i !== null && i.state === "hand-written" && i.references !== "marked";
+}
+
+/**
+ * The note under {@link referencesUnverified}. Two lines, the next step under
+ * the fact, so neither passes the first screen's width.
  */
 function unverifiedReferences(i: ScanInstructions | null): readonly string[] {
-  if (i === null || i.state !== "hand-written" || i.references === "marked")
-    return [];
+  if (!referencesUnverified(i)) return [];
   return [
     `ℹ ${i.file}: rules, scripts and paths in it are unverified`,
     "  verify them: /adopt-spec",

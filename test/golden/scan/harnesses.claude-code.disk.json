@@ -425,6 +425,7 @@
       }
     },
     "instructionImportIssues": [],
+    "instructionImportsChecked": 0,
     "deadReferences": [
       {
         "from": "CLAUDE.md",

@@ -90,6 +90,7 @@
       }
     },
     "instructionImportIssues": [],
+    "instructionImportsChecked": 0,
     "deadReferences": [],
     "untested": 2,
     "untestedHarness": 2,

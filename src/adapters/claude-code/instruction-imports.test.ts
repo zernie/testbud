@@ -241,7 +241,12 @@ describe("an import written in one machine's file", () => {
   // committed `docs/notes.md` imported ONLY by `CLAUDE.local.md` is `local`
   // too (it does not load for a teammate) and its own broken import is
   // linted, not scored.
-  const COMMITTED = { "CLAUDE.md": "# Project\n" };
+  // One import that resolves, so the committed checkout is graded: a file with
+  // no reference checked at all is not scored (#1244).
+  const COMMITTED = {
+    "CLAUDE.md": "# Project\n@docs/x.md\n",
+    "docs/x.md": "x",
+  };
   const WITH_LOCAL = {
     ...COMMITTED,
     "CLAUDE.local.md": "mine\n@docs/gone.md\n@docs/notes.md\n",
@@ -395,7 +400,11 @@ describe("exclude and overrides reach audit as they reach lint", () => {
     const r = audit(silenced);
     expect(r.findings).toBeUndefined();
     expect(truthfulness(r)).toBe(
-      truthfulness(audit(repo({ "CLAUDE.md": "# Project\n" }))),
+      truthfulness(
+        audit(
+          repo({ "CLAUDE.md": "# Project\n@docs/x.md\n", "docs/x.md": "x" }),
+        ),
+      ),
     );
   });
 });

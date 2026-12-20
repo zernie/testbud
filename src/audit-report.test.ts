@@ -46,6 +46,7 @@ function makeReport(over: Partial<ScanReport> = {}): FilteredScan<ScanReport> {
     trifectaFindings: [],
     skillFenceIssues: [],
     instructionImportIssues: [],
+    instructionImportsChecked: 0,
     pluginLayoutIssues: [],
     unclaimedSurfaces: [],
     delegationTrifecta: [],

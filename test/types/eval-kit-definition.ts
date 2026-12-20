@@ -8,7 +8,7 @@
  * Compiled with `tsc --noEmit` (npm run test:types); never executed.
  * `// @ts-expect-error` marks must-NOT-compile cases.
  */
-import { defineEval, paid_runEval } from "../../dist/entries/eval.js";
+import { abTest, defineEval, paid_runEval } from "../../dist/entries/eval.js";
 import { stat } from "../../dist/core/eval-kit/stat-build.js";
 
 const rate = stat<number, number, { readonly want: string }>(
@@ -66,4 +66,58 @@ defineEval({
     rate: rate(s, i),
   }),
   assert: (r) => r.rate.atLeast(0.9),
+});
+
+// Guards: a case is plain data, because the lock hashes every case. A case
+// type the plan would refuse at run time is a type error first; an interface
+// passes as well as an alias, and so do regular expressions, optional fields
+// and nested lists.
+interface Prompted {
+  readonly prompt: string;
+  readonly tags?: readonly string[];
+  readonly match: RegExp;
+  readonly deep: { readonly n: number; readonly ok: boolean | null };
+}
+declare const prompted: readonly Prompted[];
+defineEval({
+  cases: () => prompted,
+  trials: 1,
+  task: (c) => ({ prompt: c.prompt }),
+  score: () => 1,
+  report: () => ({}),
+});
+defineEval({
+  cases: () => ["a", "b"],
+  trials: 1,
+  task: (c) => ({ prompt: c }),
+  score: () => 1,
+  report: () => ({}),
+});
+
+// One line each, so TypeScript 5 (the call) and 7 (the field) report it where the directive is.
+// prettier-ignore
+// @ts-expect-error -- a Date in a case is not data a lock can hash.
+defineEval({ cases: () => [{ at: new Date(0) }], trials: 1, task: () => ({ prompt: "p" }), score: () => 1, report: () => ({}) });
+// prettier-ignore
+// @ts-expect-error -- a function in a case is not data.
+defineEval({ cases: () => [{ f: () => 1 }], trials: 1, task: () => ({ prompt: "p" }), score: () => 1, report: () => ({}) });
+// prettier-ignore
+// @ts-expect-error -- a Map in a case is not data.
+defineEval({ cases: () => [{ m: new Map<string, number>() }], trials: 1, task: () => ({ prompt: "p" }), score: () => 1, report: () => ({}) });
+// prettier-ignore
+// @ts-expect-error -- a Promise in a case is not data: load it with a top-level await.
+defineEval({ cases: () => [{ p: Promise.resolve(1) }], trials: 1, task: () => ({ prompt: "p" }), score: () => 1, report: () => ({}) });
+
+// Guards: the constraint infers through a battery: abTest's armed cases are data.
+defineEval({
+  ...abTest({
+    cases: () => [{ q: "fix it" }],
+    task: (c) => ({ prompt: c.q }),
+    score: () => ({ solved: true }),
+    arms: { base: {}, tuned: { effort: "high" } },
+    baseline: "base",
+    treatment: "tuned",
+    better: { solved: "higher" },
+  }),
+  trials: 1,
 });

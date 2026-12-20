@@ -4,11 +4,11 @@
     ".": {
       "ceiling": 29,
       "grandfathered": [],
-      "unnameable": 12,
+      "unnameable": 13,
       "unnameableRaise": {
-        "from": 11,
-        "to": 12,
-        "reason": "defineEval's six-concept overload names EvalDef, whose vocabulary (Run, RunRequest, Scorer, Aggregator, the report's claims) the ./eval entry owns; a name may be exported from one entry only"
+        "from": 12,
+        "to": 13,
+        "reason": "defineEval's six-concept overload names EvalDef, whose vocabulary (Run, RunRequest, Scorer, Aggregator, the report's claims) the ./eval entry owns, and constrains its cases with CaseData, which the ./eval entry owns too; a name may be exported from one entry only"
       }
     },
     "./spec": {

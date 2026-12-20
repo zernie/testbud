@@ -150,6 +150,11 @@ export interface CannotTell {
 }
 
 // @public
+export type CaseData<T> = {
+    [K in keyof T]: T[K] extends string | number | boolean | null | undefined | RegExp ? T[K] : T[K] extends ((...args: never[]) => unknown) | Date | ReadonlyMap<unknown, unknown> | ReadonlySet<unknown> | PromiseLike<unknown> ? "a case holds strings, finite numbers, booleans, null, regular expressions, lists and records" : CaseData<T[K]>;
+};
+
+// @public
 export interface CaseSamples<C, V> {
     // (undocumented)
     readonly "~unconstructible": never;
@@ -213,7 +218,7 @@ export interface CoverageCounts {
 // Warning: (ae-forgotten-export) The symbol "KitEvalDefinition" needs to be exported by the entry point eval.d.ts
 //
 // @public
-export function defineEval<C, V, R>(def: KitEvalInput<C, V, R>): KitEvalDefinition<C, V, R>;
+export function defineEval<C extends CaseData<C>, V, R>(def: KitEvalInput<C, V, R>): KitEvalDefinition<C, V, R>;
 
 // Warning: (ae-forgotten-export) The symbol "AnyEvalDefinitionInput" needs to be exported by the entry point eval.d.ts
 // Warning: (ae-forgotten-export) The symbol "EvalKind" needs to be exported by the entry point eval.d.ts

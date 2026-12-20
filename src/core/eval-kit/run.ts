@@ -197,7 +197,8 @@ export interface Run {
   /**
    * A command in the final tree, inside the trial's sandbox. Await it: it
    * runs without blocking other trials, and reading `state` off the promise
-   * itself throws.
+   * itself throws. A scorer that tests the promise itself
+   * (`run.sh(x) ? 1 : 0`) is not caught: a Promise is always truthy.
    */
   sh(command: string): Promise<ShResult>;
 }

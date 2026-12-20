@@ -405,8 +405,14 @@ anything: stopping on it would end the eval incomplete for nothing.
 `run.sh` and `run.file` return a Promise: `await` them. A command runs
 without blocking the other trials, and a scorer that reads `state` off the
 promise itself, without `await`, fails with "run.sh returns a Promise: await
-it" rather than reading `undefined`. A `passes` check may answer through a
-Promise for the same reason.
+it" rather than reading `undefined`. That throw, like any scorer bug, fails
+the eval at the first run that meets it, and no later run starts. A `passes`
+check may answer through a Promise for the same reason.
+
+What the guard cannot catch: a scorer that tests the promise itself, such as
+`run.sh(x) ? 1 : 0` or `if (run.file(p))`, reads no field, and a Promise is
+always truthy, so every run scores as if the command passed. TypeScript
+refuses that condition (TS2801); in JavaScript, `await` the call first.
 
 `await run.sh(…)` gives `{ state: "exited", exitCode, stdout }` only for a
 command that ran. A timeout, a kill and a command that never started are separate states

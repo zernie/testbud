@@ -72,7 +72,7 @@ const droppedOf = <C>([o, c]: readonly [Lost, C]): Dropped<C> => ({
 });
 
 /** An outcome the ledger can count: scored, or lost for a reason the eval allows. */
-type Sound = Exclude<Outcome, { readonly kind: "broken" }>;
+type Sound = Exclude<Outcome, { readonly kind: "broken" | "halted" }>;
 type Scored = Extract<Outcome, { readonly kind: "scored" }>;
 type Lost = Exclude<Sound, { readonly kind: "scored" }>;
 
@@ -92,7 +92,11 @@ function soundOf(
     return {
       why: `${broken.why} (case ${String(broken.index)}, trial ${String(broken.trial)}): a bug in the eval, not a lost run`,
     };
-  return { sound: outcomes.flatMap((o) => (o.kind === "broken" ? [] : [o])) };
+  return {
+    sound: outcomes.flatMap((o) =>
+      o.kind === "broken" || o.kind === "halted" ? [] : [o],
+    ),
+  };
 }
 
 function withCase<O extends Outcome, C>(
@@ -244,7 +248,10 @@ async function runPlanned<C, V, R>(
   const start = await started(env.port, p);
   if (start !== undefined) return { kind: "refused", why: start };
   const all = await execute(def, env.port, p);
-  const bill = billOf(all.map((o) => o.usage));
+  // A run a scorer bug kept from starting spent nothing and is not on the bill.
+  const bill = billOf(
+    all.flatMap((o) => (o.kind === "halted" ? [] : [o.usage])),
+  );
   const checked = soundOf(all);
   if ("why" in checked)
     return { kind: "failed", why: checked.why, bill, claims: 0 };

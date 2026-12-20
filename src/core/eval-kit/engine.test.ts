@@ -17,6 +17,7 @@ import {
   silentUsage,
 } from "./fake-run.test-support.js";
 import { abDelta, type AbDeltaValue } from "./ab-delta.js";
+import { fakeRun as liveLikeRun } from "./fake.js";
 import { recordOfEntry } from "./record.js";
 import type { Run, RunRequest } from "./run.js";
 import type { Samples, ReduceInput } from "./samples.js";
@@ -206,6 +207,32 @@ describe("runKitEval and a scorer that throws", () => {
     // Guards: a judge with no verdict loses the run (not a fail, not a bug): incomplete with no share, passed within one (#1268).
     expect((await lostOnce(0)).kind).toBe("incomplete");
     expect((await lostOnce(0.5)).kind).toBe("passed");
+  });
+});
+
+describe("runKitEval after a scorer bug", () => {
+  it("stops at the first scorer bug: no further run starts", async () => {
+    // A JavaScript scorer written before run.file returned a Promise.
+    const unawaited = (r: Run): number => {
+      const read: unknown = r.file("a");
+      return Reflect.get(Object(read), "state") === "present" ? 1 : 0;
+    };
+    const { port, outcome } = run(
+      def({
+        cases: () => [{ n: 0 }, { n: 1 }, { n: 2 }],
+        trials: 3,
+        score: unawaited,
+      }),
+      // The public fake: its run.file refuses a field read off the promise, as a live run's does.
+      () => liveLikeRun({ output: "yes" }),
+    );
+    const o = await outcome;
+    // Guards (P1): a scorer bug fails the eval whatever later runs show, so
+    // none of them starts: the bug costs one run, not the whole eval.
+    expect(o.kind).toBe("failed");
+    expect(o.kind === "failed" && o.why).toContain("await");
+    expect(port.ran).toHaveLength(1);
+    expect(o.kind === "failed" && o.bill.runs).toBe(1);
   });
 });
 

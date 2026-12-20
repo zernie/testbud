@@ -7,7 +7,7 @@ import todoPlz from "eslint-plugin-todo-plz";
 import jsdoc from "eslint-plugin-jsdoc";
 import globals from "globals";
 
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 import experimentalName from "./eslint-rules/experimental-name.mjs";
 import frameMint from "./eslint-rules/frame-mint.mjs";
@@ -19,6 +19,7 @@ import noKitNames from "./eslint-rules/no-kit-names.mjs";
 import noSkillFormat from "./eslint-rules/no-skill-format.mjs";
 import noHandRolledResult from "./eslint-rules/no-hand-rolled-result.mjs";
 import noHandRolledGuard from "./eslint-rules/no-hand-rolled-guard.mjs";
+import growthPromise from "./eslint-rules/growth-promise.mjs";
 import {
   GROUP_NAMES,
   GROUP_SET_NAMES,
@@ -228,6 +229,16 @@ const HARNESS_NAMES = readdirSync("src/adapters", { withFileTypes: true })
 // The repo's own rules; each one's header says why it is a rule. `no-harness-names`
 // is the harness fence: no file may spell a harness that is not its own, by name,
 // directory or environment variable, in a value, a type or an identifier.
+/**
+ * Every alias the add-only API gate lets grow, in any report: the list
+ * `local/growth-promise` holds a "may be added in a minor release" promise to.
+ */
+const OPEN_UNIONS = Object.values(
+  JSON.parse(
+    readFileSync(new URL("./api-surface/open.json", import.meta.url), "utf8"),
+  ).open,
+).flat();
+
 const local = {
   rules: {
     "experimental-name": experimentalName,
@@ -240,6 +251,7 @@ const local = {
     "no-skill-format": noSkillFormat,
     "no-hand-rolled-result": noHandRolledResult,
     "no-hand-rolled-guard": noHandRolledGuard,
+    "growth-promise": growthPromise,
   },
 };
 
@@ -772,6 +784,7 @@ export default [
     },
     rules: {
       "local/experimental-name": "error",
+      "local/growth-promise": ["error", { open: OPEN_UNIONS }],
       ...tseslint.configs["strict-type-checked"]?.rules,
       // The older eval shape: deprecated for users, still run by testbud itself.
       "@typescript-eslint/no-deprecated": [

@@ -21,6 +21,7 @@ import { recordOfEntry } from "./record.js";
 import type { Run, RunRequest } from "./run.js";
 import type { Samples, ReduceInput } from "./samples.js";
 import { stat } from "./stat-build.js";
+import { syncOnly } from "./sync-only.js";
 import type { Stat } from "./stat.js";
 
 interface Case {
@@ -339,6 +340,18 @@ describe("before any run", () => {
     );
     // Guards: a bad request is refused at plan time, before anything spends.
     expect((await outcome).kind).toBe("refused");
+    expect(port.ran).toHaveLength(0);
+  });
+
+  it("refuses a piece that met a promise, and runs nothing", async () => {
+    const cases = (): readonly Case[] => {
+      syncOnly(Promise.resolve([]), "cases");
+      return [];
+    };
+    const { port, outcome } = run(def({ cases }));
+    const o = await outcome;
+    // Guards: an async cases inside a battery escaped the plan as a throw.
+    expect(o.kind === "refused" && o.why).toMatch(/cases returned a Promise/);
     expect(port.ran).toHaveLength(0);
   });
 });

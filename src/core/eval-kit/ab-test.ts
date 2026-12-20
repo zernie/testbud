@@ -25,6 +25,7 @@ import { abDelta, type AbDeltaValue, type Better } from "./ab-delta.js";
 import { aggregator, type Aggregator, type Scorer } from "./def.js";
 import { frozenCopy, isKeyData, type KeyData } from "./piece.js";
 import { cross, Derived, onCase, type EvalParts } from "./pieces.js";
+import { syncOnly } from "./sync-only.js";
 import { RunRequestSchema, type RunRequest } from "./run.js";
 import type { Samples, InputReader, ReduceInput } from "./samples.js";
 import { stat } from "./stat-build.js";
@@ -307,7 +308,10 @@ export function abTest<
   return {
     cases: (io) =>
       cross(cases, plan.names)(io).map((c) => seal<ArmedCase<C, A>>(c)),
-    task: (c, io) => ({ ...task(c.case, io), ...p.arms[c.arm] }),
+    task: (c, io) => ({
+      ...syncOnly(task(c.case, io), "task"),
+      ...p.arms[c.arm],
+    }),
     score: onCase(score, (d: ArmedCase<C, A>) => d.case),
     report: aggregator(
       { id: "testbud:abTest", key: keyOfOptions(data), schema: Derived },

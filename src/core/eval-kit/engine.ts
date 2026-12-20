@@ -26,7 +26,8 @@ import { execute, type Outcome, type RunPort } from "./execute.js";
 import { ledgerWhy, notRunWhy } from "./ledger.js";
 import { lockedPlan, replay, type KitLock, type KitRan } from "./lock-port.js";
 import { gated, type KitOutcome } from "./outcome.js";
-import { plan, type Plan } from "./plan.js";
+import { plan, type Plan, type Planned } from "./plan.js";
+import { refusingAsync } from "./sync-only.js";
 import { lockEntryOf } from "./record.js";
 import { agentTextPath, bareNumberPath } from "./report-rule.js";
 import {
@@ -191,7 +192,10 @@ function prepare<C, V, R>(
   if (refusal !== undefined) return { kind: "refused", why: refusal };
   const skip = def.skipIf?.();
   if (skip !== undefined) return { kind: "skipped", why: skip };
-  const planned = plan(def, env.io, env.port);
+  const planned = refusingAsync(
+    () => plan(def, env.io, env.port),
+    (why): Planned<C> => ({ why }),
+  );
   return "why" in planned
     ? { kind: "refused", why: `plan: ${planned.why}` }
     : planned;

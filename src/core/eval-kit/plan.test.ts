@@ -103,6 +103,27 @@ describe("plan", () => {
   });
 });
 
+describe("plan refuses an async cases or task by name", () => {
+  it.each([
+    [
+      "cases",
+      { cases: () => Promise.resolve([{ n: 1 }]) },
+      /^cases returned a Promise: cases is synchronous; load data with a top-level await/,
+    ],
+    [
+      "task",
+      { task: () => Promise.resolve({ prompt: "p" }) },
+      /^case 0: task returned a Promise: task is synchronous; load data with a top-level await/,
+    ],
+  ])("refuses an async %s", (_piece, patch, why) => {
+    const p = callUntyped(plan, { ...def(), ...patch }, fakeIo());
+    // Guards: an async cases read as "a case is not plain data", and an async task as "not a RunRequest".
+    expect(
+      typeof p === "object" && p !== null && "why" in p ? String(p.why) : "",
+    ).toMatch(why);
+  });
+});
+
 describe("skillRefs", () => {
   it("finds skill ids at any depth of a key", () => {
     // Guards: a nested check.skill reference is checked too.

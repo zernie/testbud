@@ -32,6 +32,7 @@ import {
   type PieceMeta,
 } from "./piece.js";
 import type { RunRequest } from "./run.js";
+import { syncOnly } from "./sync-only.js";
 import type { Samples, InputReader } from "./samples.js";
 import type { EvalCapability } from "../live-driver.js";
 
@@ -253,7 +254,9 @@ export function cross<C, const A extends string>(
   variants: readonly A[],
 ): (io: InputReader) => readonly { readonly case: C; readonly arm: A }[] {
   return (io) =>
-    cases(io).flatMap((c) => variants.map((arm) => ({ case: c, arm })));
+    syncOnly(cases(io), "cases").flatMap((c) =>
+      variants.map((arm) => ({ case: c, arm })),
+    );
 }
 
 // ---------------------------------------------------------------- aggregators

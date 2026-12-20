@@ -14,6 +14,9 @@ import { reported, unreported } from "../reported.js";
 import { billOf } from "./bill.js";
 import { cannotTell } from "./cannot-tell.js";
 import { verdict } from "./recorded.test-support.js";
+import { callUntyped } from "./fake-run.test-support.js";
+import { plan } from "./plan.js";
+import { refusingAsync } from "./sync-only.js";
 import {
   makeSamples,
   type InputReader,
@@ -252,6 +255,22 @@ describe("every part reads a frozen copy of the parsed options", () => {
       Object.isFrozen(settings),
       Object.isFrozen(settings.deep),
     ]).toEqual([false, false, false]);
+  });
+});
+
+describe("an async cases or task is refused by name", () => {
+  test.each([
+    ["cases", { cases: () => Promise.resolve([]) }],
+    ["task", { task: () => Promise.resolve({ prompt: "p" }) }],
+  ])("refuses an async %s at plan", (piece, patch) => {
+    const parts: unknown = callUntyped(abTest, { ...VALID, ...patch });
+    const def = Object.assign({ trials: 1 }, parts);
+    const refused = refusingAsync(
+      () => JSON.stringify(callUntyped(plan, def, io)),
+      (why) => why,
+    );
+    // Guards: a JavaScript battery with an async piece failed with "flatMap is not a function".
+    expect(refused).toContain(`${piece} returned a Promise`);
   });
 });
 

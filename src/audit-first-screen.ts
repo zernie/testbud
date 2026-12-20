@@ -29,7 +29,7 @@ import {
   type CategoryScore,
   type PrintedRingScore,
 } from "./audit-score.js";
-import { fixFirst, fixSlots, type FixSlot } from "./audit-fix-first.js";
+import { fixFirst, fixSlots } from "./audit-fix-first.js";
 import { slotLines, WIDTH } from "./audit-fix-lines.js";
 import type { FixScan, RuleIds } from "./audit-fix-source.js";
 import { unitNoun } from "./audit-fix-brief.js";
@@ -46,6 +46,11 @@ import {
 import { wiringResolved } from "./audit-wiring-claim.js";
 import * as row from "./audit-ring-row.js";
 import type { AuditAlert, ScanReport } from "./scan.js";
+import {
+  allClearLines,
+  coverageOf,
+  type FixFirstInput,
+} from "./audit-all-clear.js";
 import type { GradedView } from "./core/apply-rules.js";
 import { plain, type Paint } from "./term-render.js";
 
@@ -63,14 +68,12 @@ function footerLine(more: number, fullReport: string | null): string {
 
 /** The "Fix first" block, a blank line between fixes, or the line that says there is nothing to fix. */
 function fixFirstLines(
-  slots: readonly FixSlot[],
-  fullReport: string | null,
+  { slots, fullReport, coverage }: FixFirstInput,
   paint: Paint,
 ): readonly string[] {
   const { shown, more } = fixFirst(slots);
   const footer = paint("muted", footerLine(more, fullReport));
-  if (slots.length === 0)
-    return [`${paint("good", "✓")} Nothing broken found.`, "", footer];
+  if (slots.length === 0) return [...allClearLines(coverage, paint), footer];
   return [
     "Fix first",
     ...shown.flatMap((s, i) => [...slotLines(s, i, paint), ""]),
@@ -190,6 +193,8 @@ function chargedStatus(
 
 /** A graded ring's status phrase: n/a, clean, or its costliest problem. */
 function gradedStatus(p: GradedPrinted, ctx: RowContext): string {
+  if (p.members.some((c) => c.notMeasured === true))
+    return ctx.paint("muted", "○ not measured: nothing declared to check");
   if (p.score === null)
     return ctx.paint("muted", p.members[0]?.findings[0] ?? "nothing to assess");
   const rings = ringDeductions(ctx.scan);
@@ -260,10 +265,15 @@ function ringLine(p: PrintedRingScore, ctx: RowContext, paint: Paint): string {
     const phrase = `○ ${coveragePhrase(p.members, ctx.scan)}`;
     return row.ringRow(p.label, row.ADVISORY_NUMBER, paint("muted", phrase));
   }
-  const text = p.score === null ? "n/a" : String(p.score);
+  const text = p.score === null ? nullNumber(p) : String(p.score);
   const tone = bandTone(printedBandScore(p));
   const num = { text, paint: (t: string) => paint(tone, t) };
   return row.ringRow(p.label, num, gradedStatus(p, ctx));
+}
+
+/** What a graded ring with no number prints: an unasked question is not n/a. */
+function nullNumber(p: GradedPrinted): string {
+  return p.members.some((c) => c.notMeasured === true) ? "–" : "n/a";
 }
 
 /** The severe alerts one line each, the rest counted on one line naming `--verbose`. */
@@ -316,8 +326,11 @@ export function formatFirstScreen(
     ...(alerts.length === 0 ? [] : ["", ...alerts]),
     "",
     ...fixFirstLines(
-      fixSlots(scan, report.score, input.rules),
-      input.fullReport,
+      {
+        slots: fixSlots(scan, report.score, input.rules),
+        fullReport: input.fullReport,
+        coverage: coverageOf(report.score.grade !== null, scan),
+      },
       paint,
     ),
   ].join("\n");

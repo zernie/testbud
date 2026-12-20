@@ -279,49 +279,76 @@ it("the Tests & evals row keeps the placement-only caveat when no run is on reco
   expect(row(ran)).not.toMatch(/tested, not run/);
 });
 
+/** A real scan's first screen for a repo holding `files` (path → text). */
+function scannedScreen(
+  adapter: Parameters<Parameters<typeof sharedSuite>[1]>[0],
+  files: Readonly<Record<string, string>>,
+): { readonly out: string; readonly checked: readonly string[] } {
+  const { layout, dialect } = adapter;
+  const dir = mkdtempSync(join(tmpdir(), "testbud-all-clear-"));
+  try {
+    for (const [rel, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, rel)), { recursive: true });
+      writeFileSync(join(dir, rel), text);
+    }
+    const scan = applyRules(
+      RULES,
+      RULE_GROUPS,
+      ruleResolver(defaultSeverities(RULES)),
+      scanPlugin(diskView(dir), layout, dialect),
+    );
+    const out = formatFirstScreen({
+      name: "repo",
+      report: buildAuditReport(scan, {
+        harness: layout.name,
+        testbudVersion: "0.0.0-test",
+      }),
+      scan: gradedView(scan),
+      rules: RULES,
+      alerts: auditAlertList(scan),
+      fullReport: null,
+    });
+    return { out, checked: wiringChecked(scan) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /**
- * B1: the Integrity all-clear claims only the checks that ran. A real scan of an
- * instruction file naming a missing prose path, an npm script and a shell
- * script, none of which the Integrity ring checks.
+ * B1 and #1244: an all-clear claims only the checks that ran. The instruction
+ * file names a missing prose path, an npm script and a shell script, none of
+ * which a plain audit checks.
  */
 sharedSuite(
   "the Integrity all-clear claims only what it checked",
   (adapter) => {
-    it("a missing prose path and npm script never read as `every file and script exists`", () => {
-      const { layout, dialect } = adapter;
-      const dir = mkdtempSync(join(tmpdir(), "testbud-all-clear-"));
-      try {
-        writeFileSync(
-          join(dir, layout.instructionFile),
-          "# Rules\n\nRun `npm run nope` and `scripts/lint.sh`; see src/main.ts.\n",
-        );
-        const scan = applyRules(
-          RULES,
-          RULE_GROUPS,
-          ruleResolver(defaultSeverities(RULES)),
-          scanPlugin(diskView(dir), layout, dialect),
-        );
-        const out = formatFirstScreen({
-          name: "repo",
-          report: buildAuditReport(scan, {
-            harness: layout.name,
-            testbudVersion: "0.0.0-test",
-          }),
-          scan: gradedView(scan),
-          rules: RULES,
-          alerts: auditAlertList(scan),
-          fullReport: null,
-        });
-        const clear = out.split("\n").find((l) => l.includes("✓"));
-        expect(clear).toBeDefined();
-        // Guards: an all-clear claiming files and scripts no check read (B1).
-        expect(clear).not.toMatch(
-          /\bevery file\b|\bfile, tool\b|\band script\b/,
-        );
-        for (const noun of wiringChecked(scan)) expect(clear).toContain(noun);
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
+    const prose =
+      "# Rules\n\nRun `npm run nope` and `scripts/lint.sh`; see src/main.ts.\n";
+    it("an instruction file alone is not scored and never reads as all clear", () => {
+      const { out } = scannedScreen(adapter, {
+        [adapter.layout.instructionFile]: prose,
+      });
+      // Guards: a repo whose references went unchecked graded A 100 (#1244).
+      expect(out.split("\n")[0]).toMatch(/not scored/);
+      // Guards: "Nothing broken found" or a ✓ ring over zero checked references.
+      expect(out).not.toMatch(/✓|Nothing broken found/);
+      const integrity = ringRows(out).find((r) => r.includes("Integrity"));
+      expect(integrity).toMatch(/not measured/);
+    });
+    it("beside a skill, the all-clear says it covers only what was checked", () => {
+      const skill = join(skillsHome(adapter.layout) ?? "skills", "notes");
+      const { out, checked } = scannedScreen(adapter, {
+        [adapter.layout.instructionFile]: prose,
+        [join(skill, "SKILL.md")]:
+          "---\nname: notes\ndescription: Summarise the meeting notes in this folder when asked for a recap.\nallowed-tools: Read\ndisallowed-tools: WebFetch, WebSearch, Bash\n---\n\nRead the notes.\n",
+      });
+      const clear = ringRows(out).find((r) => r.includes("✓"));
+      expect(clear).toBeDefined();
+      // Guards: an all-clear claiming files and scripts no check read (B1).
+      expect(clear).not.toMatch(/\bevery file\b|\bfile, tool\b|\band script\b/);
+      for (const noun of checked) expect(clear).toContain(noun);
+      // Guards: the closing line covering the instruction file's references (#1244).
+      expect(out).toMatch(/Nothing broken found in what was checked\./);
     });
   },
 );

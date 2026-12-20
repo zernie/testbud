@@ -97,14 +97,18 @@
       "dir": "<ROOT>"
     },
     "score": {
-      "overall": 100,
-      "grade": "A",
+      "overall": null,
+      "grade": null,
+      "instructionsOnly": false,
       "categories": [
         {
           "key": "Truthfulness",
-          "score": 100,
+          "score": null,
           "weight": 1,
-          "findings": []
+          "notMeasured": true,
+          "findings": [
+            "nothing declared: the rules, scripts and paths CLAUDE.md names are unverified · verify them: /adopt-spec"
+          ]
         },
         {
           "key": "Triggering",
@@ -116,7 +120,7 @@
         },
         {
           "key": "Structure",
-          "score": 100,
+          "score": null,
           "weight": 1,
           "findings": []
         },
@@ -148,14 +152,16 @@
         }
       ],
       "empty": false,
-      "instructionsOnly": true
+      "notScored": {
+        "kind": "unverified-instructions"
+      }
     },
     "verdict": {
-      "sentence": "A: clean. Nothing blocking, nothing flagged.",
-      "headline": "Clean.",
-      "detail": "Nothing blocking, nothing flagged.",
+      "sentence": "Not scored: an instruction file alone, its references unverified.",
+      "headline": "Not scored: an instruction file alone, its references unverified.",
+      "detail": null,
       "lead": null,
-      "grade": "A",
+      "grade": null,
       "pointsToNextGrade": null,
       "fixesToNextGrade": null,
       "perRecommendation": []

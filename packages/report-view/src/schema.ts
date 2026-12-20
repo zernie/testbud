@@ -100,7 +100,8 @@ export interface ScoredAudit extends AuditScoreRings {
  */
 export type UnscoredAudit =
   | Unscored<"no-surface", true>
-  | Unscored<"lsp-only", false>;
+  | Unscored<"lsp-only", false>
+  | Unscored<"unverified-instructions", false>;
 
 interface Unscored<
   K extends string,

@@ -2167,14 +2167,22 @@ function ungradedAlert(g: UngradedGroup): readonly string[] {
 }
 
 /**
- * A hand-written instruction file with no mark declares nothing to check, so
- * the grade says nothing about the rules, scripts and paths its prose names
- * (#1244). Two lines, the next step under the fact, so neither passes the
- * first screen's width.
+ * Whether the instruction file declares nothing to check: hand-written, with
+ * no inline mark. Then no check reads the rules, scripts and paths its prose
+ * names, and neither a grade nor "nothing broken" may speak for them (#1244).
+ */
+export function referencesUnverified(
+  i: ScanInstructions | null,
+): i is ScanInstructions {
+  return i !== null && i.state === "hand-written" && i.references !== "marked";
+}
+
+/**
+ * The note under {@link referencesUnverified}. Two lines, the next step under
+ * the fact, so neither passes the first screen's width.
  */
 function unverifiedReferences(i: ScanInstructions | null): readonly string[] {
-  if (i === null || i.state !== "hand-written" || i.references === "marked")
-    return [];
+  if (!referencesUnverified(i)) return [];
   return [
     `ℹ ${i.file}: rules, scripts and paths in it are unverified`,
     "  verify them: /adopt-spec",

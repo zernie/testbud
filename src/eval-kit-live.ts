@@ -31,6 +31,7 @@ import {
   type HarnessLiveDriver,
 } from "./core/live-driver.js";
 import { billedUsageOf } from "./core/parsed-model-run.js";
+import { parsedRunDefaults } from "./core/run-defaults-parse.js";
 import { classifyRun, type ClassifiedRun } from "./core/run-loss.js";
 import type { RunUsage } from "./core/eval-driver.js";
 import {
@@ -296,6 +297,16 @@ async function readyPlace(
   return place;
 }
 
+/**
+ * `o`, its adapter's run defaults read once, here at the boundary: an older
+ * or malformed shape is refused by the adapter's name before any run
+ * (`./core/run-defaults-parse.ts`), and every later read trusts the value.
+ */
+function withParsedDefaults(o: LivePortOptions): LivePortOptions {
+  const runDefaults = parsedRunDefaults(o.harness, o.live.runDefaults);
+  return { ...o, live: { ...o.live, runDefaults } };
+}
+
 /** Where every run of a port goes, readied once. */
 const PLACES = new WeakMap<RunPort, Promise<ProbePlace>>();
 
@@ -304,7 +315,8 @@ const PLACES = new WeakMap<RunPort, Promise<ProbePlace>>();
  * run goes (a refusal rejects it); a port whose `begin` was not called
  * readies it at its first run.
  */
-export function liveRunPort(o: LivePortOptions): RunPort {
+export function liveRunPort(given: LivePortOptions): RunPort {
+  const o = withParsedDefaults(given);
   const port: RunPort = {
     harness: o.harness,
     defaults: runDefaultsOf(o.live),

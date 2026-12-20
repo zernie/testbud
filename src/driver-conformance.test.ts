@@ -193,6 +193,38 @@ const plantedVerdict = (base: TestableAdapter): void => {
   });
 };
 
+const olderRunDefaults = (base: TestableAdapter): void => {
+  it("run defaults in the older shape are a finding naming the adapter, never a crash", async () => {
+    const live = await base.liveDriver();
+    // What a JavaScript adapter written before the tagged shape declares.
+    const runDefaults: unknown = {
+      model: "haiku",
+      tools: ["Read"],
+      timeoutMs: 60_000,
+    };
+    const adapter: TestableAdapter = {
+      ...base,
+      liveDriver: () =>
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the older shape, which the type refuses.
+        Promise.resolve({ ...live, runDefaults } as typeof live),
+    };
+    const r = await runDriverConformance(adapter, testProc());
+    // Guards: the older shape is refused by the adapter's name and points at the tagged tools field.
+    assert.equal(r.ok, false);
+    assert.ok(
+      r.failures.some(
+        (f) => f.includes(base.name) && f.includes('kind: "passed", tools'),
+      ),
+      r.failures.join("\n"),
+    );
+  });
+};
+
+sharedSuite(
+  "driver conformance: run defaults in the older shape are a finding",
+  olderRunDefaults,
+);
+
 sharedSuite(
   "driver conformance: a verdict that loses a clean run is a finding",
   plantedVerdict,

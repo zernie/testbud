@@ -4801,7 +4801,11 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
   // and a battery that measures selection sets its own (`defaultModel`).
   runDefaults: {
     model: { kind: "passed", model: "haiku" },
-    tools: ["Read", "Edit", "Write", "Bash", "Skill"],
+    tools: {
+      kind: "passed",
+      tools: ["Read", "Edit", "Write", "Bash", "Skill"],
+    },
+    settings: { kind: "passed" },
     timeoutMs: 240_000,
   },
   // `claude -p --output-format stream-json` ends with `total_cost_usd`.

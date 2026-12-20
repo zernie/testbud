@@ -388,7 +388,8 @@ test("the battery runs on Sonnet, and the eval's own model wins in either spread
   const parts = selectionMatrix(valid(NAMESPACED));
   const passed: RunDefaults = {
     model: { kind: "passed", model: "harness-default" },
-    tools: [],
+    tools: { kind: "passed", tools: [] },
+    settings: { kind: "passed" },
     timeoutMs: 1,
   };
   // Guards: the matrix silently measured on the harness's weaker default model.

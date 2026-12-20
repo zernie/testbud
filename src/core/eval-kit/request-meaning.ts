@@ -1,0 +1,37 @@
+/**
+ * What each `RunRequest` field means on a harness other than the one it was
+ * first written for. Every field takes one of three meanings, and a new field
+ * cannot be added without choosing one (`satisfies` over every key):
+ *
+ * - `neutral` — the same on every harness (the prompt, the starting tree, the
+ *   time budget, a loose skills dir).
+ * - `translated` — testbud maps it into the harness's own shape, and refuses
+ *   what has no counterpart there (a plugin dir becomes the harness's skill
+ *   root; a part with no counterpart is refused before the run).
+ * - `harness-vocabulary` — passed verbatim, never translated; a harness that
+ *   takes no such value refuses it before any run (a model, an effort, a tool
+ *   list, settings, stubbed skill bodies).
+ *
+ * Pure: data.
+ */
+import type { RunRequest } from "./run.js";
+
+/** How a request field reaches a harness. */
+export type FieldMeaning = "neutral" | "translated" | "harness-vocabulary";
+
+const NEUTRAL = "neutral";
+const VOCABULARY = "harness-vocabulary";
+
+/** The meaning of every request field. */
+export const REQUEST_FIELD_MEANING = {
+  prompt: NEUTRAL,
+  project: NEUTRAL,
+  timeoutMs: NEUTRAL,
+  skillsDir: NEUTRAL,
+  plugin: "translated",
+  model: VOCABULARY,
+  effort: VOCABULARY,
+  tools: VOCABULARY,
+  settings: VOCABULARY,
+  stubSkillBodies: VOCABULARY,
+} as const satisfies Record<keyof RunRequest, FieldMeaning>;

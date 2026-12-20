@@ -25,14 +25,14 @@ import type { ParsedMeta } from "./core/eval-kit/piece.js";
 import { aggregator, scorer, type EvalDef } from "./core/eval-kit/def.js";
 import { fakeIo } from "./core/eval-kit/fake.js";
 import { lockedPlan } from "./core/eval-kit/lock-port.js";
-import { plan, type PlanTarget } from "./core/eval-kit/plan.js";
+import { plan, type Plan, type PlanTarget } from "./core/eval-kit/plan.js";
 import type { PassCheck } from "./core/eval-kit/pieces.js";
 import { abTest } from "./core/eval-kit/ab-test.js";
 import type { RunDefaults } from "./core/live-driver.js";
 import type { SpecIO } from "./core/spec-encode.js";
 import * as score from "./entries/eval/score.js";
 import { kitLockedSpec } from "./eval-kit-lock.js";
-import { UNDECLARED_RUN_DEFAULTS } from "./eval-kit-live.js";
+import { UNDECLARED_RUN_DEFAULTS } from "./core/live-driver.js";
 import { experimental_selectionMatrix } from "./eval-selection-matrix.js";
 import { lockedSpecHash } from "./eval-spec-lock.js";
 import { triggerRate } from "./eval-trigger-rate.js";
@@ -73,8 +73,27 @@ function hashOf(
 ): string {
   const planned = plan(def, IO, target);
   if ("why" in planned) throw new Error(planned.why);
+  return hashOfPlanned(def, planned.plan);
+}
+
+/**
+ * A battery's hash on a harness, or null where the harness refuses it before
+ * any run (a tool list on a harness that picks its own): it then has no lock.
+ */
+function batteryHash(
+  def: EvalDef<unknown, unknown, unknown>,
+  target: PlanTarget,
+): string | null {
+  const planned = plan(def, IO, target);
+  return "why" in planned ? null : hashOfPlanned(def, planned.plan);
+}
+
+function hashOfPlanned(
+  def: EvalDef<unknown, unknown, unknown>,
+  planned: Plan<unknown>,
+): string {
   return lockedSpecHash({
-    ...kitLockedSpec(def, lockedPlan(def, planned.plan)),
+    ...kitLockedSpec(def, lockedPlan(def, planned)),
     io: FIXED_IO,
   });
 }
@@ -231,14 +250,14 @@ async function runDefaults(): Promise<Record<string, RunDefaults>> {
 /** Each battery's hash as resolved on each harness. */
 function batteryHashes(
   defaults: Record<string, RunDefaults>,
-): Record<string, Record<string, string>> {
+): Record<string, Record<string, string | null>> {
   return Object.fromEntries(
     Object.entries(defaults).map(([harness, d]) => [
       harness,
       Object.fromEntries(
         Object.entries(BATTERIES).map(([name, def]) => [
           name,
-          hashOf(def, { harness, defaults: d }),
+          batteryHash(def, { harness, defaults: d }),
         ]),
       ),
     ]),

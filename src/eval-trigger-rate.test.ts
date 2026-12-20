@@ -341,7 +341,8 @@ test("the battery measures on Sonnet, and the eval's own model wins in either sp
   const parts = triggerRate(valid(NAMESPACED));
   const passed: RunDefaults = {
     model: { kind: "passed", model: "harness-default" },
-    tools: [],
+    tools: { kind: "passed", tools: [] },
+    settings: { kind: "passed" },
     timeoutMs: 1,
   };
   const at = (def: DefFallbacks) => evalModel(def, passed);

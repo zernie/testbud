@@ -136,9 +136,9 @@ export interface HarnessLiveDriver {
   readonly installsStubs: boolean;
   /**
    * What a run of this harness gets when neither its request nor its eval
-   * names it: the model, the tools and the timeout. Absent: the values the
-   * six-concept eval passed before adapters declared their own (see
-   * {@link RunDefaults}).
+   * names it: the model, the tools, the settings and the timeout. Absent:
+   * testbud names no model and no tools (the harness picks both), passes a
+   * request's settings, and gives a run 240 seconds (see {@link RunDefaults}).
    */
   readonly runDefaults?: RunDefaults;
   /**
@@ -185,10 +185,77 @@ export type RunModelDefault =
 export interface RunDefaults {
   readonly model: RunModelDefault;
   /** The tools a run may use when its request names none. */
-  readonly tools: readonly string[];
+  readonly tools: RunToolsDefault;
+  /** Whether a request's `settings` reach the harness. */
+  readonly settings: RunSettingsDefault;
   /** How long a run may go before it is killed and lost, in milliseconds. */
   readonly timeoutMs: number;
 }
+
+/**
+ * What a run gets on an adapter that declares no `runDefaults`: testbud names
+ * no model and no tools, since any name it chose would be one harness's
+ * vocabulary; the harness picks both. Every built-in adapter declares its own.
+ */
+export const UNDECLARED_RUN_DEFAULTS: RunDefaults = {
+  model: {
+    kind: "harness-picks",
+    why: "its adapter declares no run defaults, so testbud names no model",
+  },
+  tools: {
+    kind: "harness-picks",
+    why: "its adapter declares no run defaults, so testbud names no tools",
+  },
+  settings: { kind: "passed" },
+  timeoutMs: 240_000,
+};
+
+/** What `live` fills a request with. */
+export const runDefaultsOf = (
+  live: Pick<HarnessLiveDriver, "runDefaults">,
+): RunDefaults => live.runDefaults ?? UNDECLARED_RUN_DEFAULTS;
+
+/**
+ * The tools a run may use when its request names none.
+ *
+ * `passed` — the harness is told this tool list.
+ *
+ * `harness-picks` — the harness takes no tool list from testbud and uses what
+ * its own configuration allows. Its runner gets an empty `tools` and must
+ * ignore it, the lock records no list, and a request that names tools is
+ * refused before any run, since the list would change nothing; `why` is the
+ * sentence that refusal prints.
+ *
+ * New kinds may be added in a minor release. Its `~future` arm, which no value
+ * holds, stands for them: a `switch` without a `default` branch does not
+ * compile.
+ *
+ * @public
+ */
+export type RunToolsDefault =
+  | { readonly kind: "passed"; readonly tools: readonly string[] }
+  | { readonly kind: "harness-picks"; readonly why: string }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
+
+/**
+ * Whether a request's `settings` reach the harness.
+ *
+ * `passed` — the runner gets them as a settings file.
+ *
+ * `harness-picks` — the harness reads only its own configuration, so a
+ * request that names settings is refused before any run; `why` is the
+ * sentence that refusal prints.
+ *
+ * New kinds may be added in a minor release. Its `~future` arm, which no value
+ * holds, stands for them: a `switch` without a `default` branch does not
+ * compile.
+ *
+ * @public
+ */
+export type RunSettingsDefault =
+  | { readonly kind: "passed" }
+  | { readonly kind: "harness-picks"; readonly why: string }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
  * A capability an eval piece may require (`requires` on a scorer, an

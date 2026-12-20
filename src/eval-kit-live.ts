@@ -30,8 +30,8 @@ import { servicesRefusal } from "./core/eval-sandbox.js";
 import {
   firingFacts,
   liveCapabilities,
+  runDefaultsOf,
   type HarnessLiveDriver,
-  type RunDefaults,
 } from "./core/live-driver.js";
 import { billedUsageOf } from "./core/parsed-model-run.js";
 import { classifyRun } from "./core/run-loss.js";
@@ -67,22 +67,6 @@ import {
 } from "./eval.js";
 
 export type { KitRunMachine } from "./eval-kit-tree.js";
-
-/**
- * What a run gets on an adapter that declares no `runDefaults`: the values
- * the six-concept eval passed before adapters declared their own, kept so an
- * adapter written then runs as it did. Every built-in adapter declares its own.
- */
-export const UNDECLARED_RUN_DEFAULTS: RunDefaults = {
-  model: { kind: "passed", model: "haiku" },
-  tools: ["Read", "Edit", "Write", "Bash", "Skill"],
-  timeoutMs: 240_000,
-};
-
-/** What `live` fills a request with. */
-export const runDefaultsOf = (
-  live: Pick<HarnessLiveDriver, "runDefaults">,
-): RunDefaults => live.runDefaults ?? UNDECLARED_RUN_DEFAULTS;
 
 /**
  * What {@link liveRunPort} needs: the harness, its driver, and where its runs
@@ -125,8 +109,9 @@ interface Slot {
 
 /**
  * Start the agent on `request` in `at`, through the driver's runner, placed.
- * The plan resolved the request (`./core/eval-kit/resolve.ts`); a model it
- * left unset is one the harness picks, and its runner gets "" and ignores it.
+ * The plan resolved the request (`./core/eval-kit/resolve.ts`); a model or
+ * tool list it left unset is one the harness picks, and its runner gets "" or
+ * an empty list and ignores it.
  */
 function started(
   o: LivePortOptions,
@@ -140,7 +125,7 @@ function started(
     cwd: at.cwd,
     model: request.model ?? "",
     ...(request.effort === undefined ? {} : { effort: request.effort }),
-    tools: request.tools ?? d.tools,
+    tools: request.tools ?? [],
     ...(at.settingsFile === undefined ? {} : { settingsFile: at.settingsFile }),
     ...(at.pluginDirs.length === 0 ? {} : { pluginDirs: at.pluginDirs }),
     timeoutMs: request.timeoutMs ?? d.timeoutMs,

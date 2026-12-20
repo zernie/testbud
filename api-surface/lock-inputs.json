@@ -6,13 +6,19 @@
         "kind": "passed",
         "model": "haiku"
       },
-      "tools": [
-        "Read",
-        "Edit",
-        "Write",
-        "Bash",
-        "Skill"
-      ],
+      "tools": {
+        "kind": "passed",
+        "tools": [
+          "Read",
+          "Edit",
+          "Write",
+          "Bash",
+          "Skill"
+        ]
+      },
+      "settings": {
+        "kind": "passed"
+      },
       "timeoutMs": 240000
     },
     "codex": {
@@ -20,21 +26,28 @@
         "kind": "harness-picks",
         "why": "`codex exec` runs on the model its own config names, and testbud passes none"
       },
-      "tools": [],
+      "tools": {
+        "kind": "harness-picks",
+        "why": "`codex exec` has no per-run tool list: it runs every tool its own config allows"
+      },
+      "settings": {
+        "kind": "harness-picks",
+        "why": "`codex exec` reads only its own config, and a request's settings are another harness's vocabulary"
+      },
       "timeoutMs": 240000
     },
     "(undeclared)": {
       "model": {
-        "kind": "passed",
-        "model": "haiku"
+        "kind": "harness-picks",
+        "why": "its adapter declares no run defaults, so testbud names no model"
       },
-      "tools": [
-        "Read",
-        "Edit",
-        "Write",
-        "Bash",
-        "Skill"
-      ],
+      "tools": {
+        "kind": "harness-picks",
+        "why": "its adapter declares no run defaults, so testbud names no tools"
+      },
+      "settings": {
+        "kind": "passed"
+      },
       "timeoutMs": 240000
     }
   },
@@ -54,18 +67,18 @@
       "experimental_selectionMatrix": "1d9ba90afec6967a"
     },
     "codex": {
-      "plain": "d8699ed9291a7786",
-      "triggerRate": "053d6330910c610b",
-      "triggerRateWithIrrelevant": "da7398a3e821b5ec",
-      "abTest": "0b977e2eea54c852",
-      "experimental_selectionMatrix": "1bff66817ec8a40a"
+      "plain": "a5eeb4def00e0160",
+      "triggerRate": "d451c068fe0cb7d2",
+      "triggerRateWithIrrelevant": null,
+      "abTest": "80792f560ebb0fb7",
+      "experimental_selectionMatrix": "1d9b3dbdb4e6ae2b"
     },
     "(undeclared)": {
-      "plain": "ae0501ad699587fa",
-      "triggerRate": "f7546ccac6fd0301",
-      "triggerRateWithIrrelevant": "88ff82dfd7cd23c4",
-      "abTest": "5fdc6d3a222319ce",
-      "experimental_selectionMatrix": "1d9ba90afec6967a"
+      "plain": "a5eeb4def00e0160",
+      "triggerRate": "d451c068fe0cb7d2",
+      "triggerRateWithIrrelevant": null,
+      "abTest": "80792f560ebb0fb7",
+      "experimental_selectionMatrix": "1d9b3dbdb4e6ae2b"
     }
   },
   "pieces": {

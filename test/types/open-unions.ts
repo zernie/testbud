@@ -20,6 +20,8 @@ import type {
 import type { Reported } from "../../dist/entries/index.js";
 import type {
   RunModelDefault,
+  RunSettingsDefault,
+  RunToolsDefault,
   SkillFiringSignal,
 } from "../../dist/entries/harness/kit.js";
 
@@ -139,6 +141,24 @@ function modelClosed(m: RunModelDefault): string {
   }
 }
 
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function toolsClosed(t: RunToolsDefault): string {
+  switch (t.kind) {
+    case "passed":
+    case "harness-picks":
+      return t.kind;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function settingsClosed(t: RunSettingsDefault): string {
+  switch (t.kind) {
+    case "passed":
+    case "harness-picks":
+      return t.kind;
+  }
+}
+
 // Guards: no value of the ~future arm can be built, object or string.
 // @ts-expect-error -- "~unconstructible" is missing, and it can hold no value.
 const builtEnv: EvalEnv = { kind: "~future" };
@@ -167,6 +187,8 @@ export {
   reportedClosed,
   firingClosed,
   modelClosed,
+  toolsClosed,
+  settingsClosed,
   builtEnv,
   builtReason,
   allCounted,

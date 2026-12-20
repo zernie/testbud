@@ -23,7 +23,7 @@ import type { Stat } from "./core/eval-kit/stat.js";
 import { stat } from "./core/eval-kit/stat-build.js";
 import { exitCodeOf, runDefinition } from "./eval-run.js";
 import type { EvalOutcome } from "./eval-outcome.js";
-import { runDefaultsOf } from "./eval-kit-live.js";
+import { runDefaultsOf } from "./core/live-driver.js";
 import { DEFAULT_LOCK_DIR, lockPath } from "./eval-lock.js";
 import {
   withLockTracking,
@@ -331,7 +331,38 @@ const modelCases = (adapter: HarnessAdapter): void => {
   });
 };
 
+const pickedCases = (adapter: HarnessAdapter): void => {
+  it.each([
+    ["tools", { tools: ["Read"] }],
+    ["settings", { settings: { a: 1 } }],
+  ] as const)(
+    "a request's %s run where the harness takes them, and are refused before any run where it picks",
+    async (field, named) => {
+      if (!adapter.harnessTesting) throw new Error("not a live adapter");
+      const runs: RunOut[] = [];
+      const live = await harnessReturning(
+        adapter,
+        { code: 0, stdout: "" },
+        { driver: "own", runs },
+      );
+      const d = runDefaultsOf(await adapter.liveDriver());
+      const task = () => ({ prompt: "do not fire", ...named });
+      let outcome: EvalOutcome<unknown> = { kind: "skipped", reason: "" };
+      await inScratch("update", async () => {
+        outcome = await locked(shouldNot({ task }), live);
+      });
+      const by = d[field];
+      // Guards (P1): a value a harness ignores passed silently, and the lock recorded it as used.
+      if (by.kind === "harness-picks") {
+        assert.equal(outcome.kind, "refused");
+        assert.equal(runs.length, 0);
+      } else assert.equal(outcome.kind, "passed");
+    },
+  );
+};
+
 sharedSuite("the six-concept eval lock", (adapter) => {
+  pickedCases(adapter);
   lostRunCases(adapter);
   lockEnvCases(adapter);
   noteCases(adapter);

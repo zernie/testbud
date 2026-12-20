@@ -185,6 +185,13 @@ run, and so is a request that could not run as written: a blank `prompt`, a
 `timeoutMs` of 0 or less, `plugin` beside `skillsDir`, an empty `plugin` list,
 and `stubSkillBodies` with neither `plugin` nor `skillsDir` to stub.
 
+`model`, `effort`, `tools` and `settings` are the harness's own vocabulary,
+passed as written. Where the harness takes no such value from testbud (Codex
+picks its own model and tools, and reads only its own config), naming one is
+refused before any run, and the lock records nothing for it. What every field
+means on each harness is in
+[the harness guide](../harnesses.md#what-an-eval-request-means-on-each-harness).
+
 A scorer reads a `Run`: `output`, `replies`, `toolCalls` and `skills` (each
 observable or not, with the reason), `turns` and `usage` (each `Reported`: a
 value, or the reason the harness gave none, never a fake 0), `cwd`,

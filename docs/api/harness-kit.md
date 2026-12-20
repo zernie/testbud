@@ -215,7 +215,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `HarnessLiveDriver`: what `liveDriver()` returns, for an adapter whose audit runs executing checks against the real binary.
 - `ModelAccess`: what `HarnessLiveDriver.access` returns: whether a real model is reachable, and on whose bill.
 - `SkillFiringSignal`: how a skill firing shows in the harness's trace: a discrete `event`, or `inferred` with a caveat.
-- `RunDefaults`, `RunModelDefault`: what `HarnessLiveDriver.runDefaults` declares, the model, tools and timeout a run gets when neither its request nor its eval names them. The model is `passed` to the harness, or `harness-picks` where the harness takes none (a model the eval names is then refused before any run). A driver without `runDefaults` gets the values evals used before the field existed.
+- `RunDefaults`, `RunModelDefault`, `RunToolsDefault`, `RunSettingsDefault`: what `HarnessLiveDriver.runDefaults` declares, the model, tools, settings and timeout a run gets when neither its request nor its eval names them. Each of the model, the tools and the settings is `passed` to the harness, or `harness-picks` where the harness takes none from testbud: a value the eval names for it is then refused before any run, and the lock records none. A driver without `runDefaults` names no model and no tools (the harness picks both), passes settings, and gives a run 240 seconds.
 
 ### OpenAI Responses wire
 

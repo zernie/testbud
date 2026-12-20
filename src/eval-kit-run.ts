@@ -57,7 +57,7 @@ export interface KitVerdict {
   readonly outcome: EvalOutcome<unknown>;
   readonly lines: readonly string[];
   readonly checks: number;
-  /** What it prints to stderr: a cap it could not hold. */
+  /** What it prints to stderr: a cap it could not hold, runs whose context went unchecked. */
   readonly warnings: readonly string[];
 }
 
@@ -86,8 +86,18 @@ export async function runKitForm(
   const verdict = kitVerdict(outcome, w.label);
   // Each claim the gate judged is a check the file made.
   recordCheck(verdict.checks);
-  return { ...verdict, warnings: budgetWarning(def.maxCostUsd, outcome) };
+  return { ...verdict, warnings: warningsOf(def, outcome, run) };
 }
+
+/** What a kit run prints to stderr: a cap it could not hold, then the context note. */
+const warningsOf = (
+  def: EvalDef<unknown, unknown, unknown>,
+  outcome: KitOutcome<unknown>,
+  run: KitRun,
+): readonly string[] => [
+  ...budgetWarning(def.maxCostUsd, outcome),
+  ...run.context.notes(),
+];
 
 /**
  * The lock of `def`'s run on `at.harness`: the model the eval names there,

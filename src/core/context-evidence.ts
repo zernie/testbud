@@ -178,7 +178,8 @@ function missingLines(trials: readonly ContextEvidence[]): readonly string[] {
   });
 }
 
-function unobservableLines(
+/** One `⚠ context not checked` line per reason a trial went unchecked, with how many. */
+export function unobservableLines(
   trials: readonly ContextEvidence[],
 ): readonly string[] {
   const whys = [

@@ -378,6 +378,8 @@ runs count, so it is a breaking change. It reads what the harness actually
 sent, so it runs only on a harness whose adapter can read that: Claude Code
 is checked; Codex is not, and its runs are scored unchecked. A run that wrote
 no request body is scored too: "could not see" never reads as "missing".
+Either way the eval prints one `⚠ context not checked` line on stderr, saying
+why and for how many runs.
 
 Every eval lock records the check it ran under: whether the check was on,
 and whether the harness could check. A lock recorded under another one (before

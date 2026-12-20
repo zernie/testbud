@@ -45,6 +45,7 @@ import type { DeclaredHook } from "./core/harness-driver.js";
 import {
   refuseMissingInstructions,
   withRunContext,
+  type ContextLedger,
 } from "./eval-kit-context.js";
 import type { TrialContextCapture } from "./eval-context.js";
 import type { RequestCapture } from "./core/runtime.js";
@@ -96,6 +97,8 @@ export interface LivePortOptions extends Pick<ProbeAt, "host" | "proc"> {
    * check reads (`./eval-kit-context.ts`). Absent: runs are not checked.
    */
   readonly requestCapture?: RequestCapture;
+  /** Where each finished run's context evidence goes; absent: nowhere. */
+  readonly context?: Pick<ContextLedger, "record">;
   /** The hooks a laid project registers: what `classifyRun` checks a run against. */
   readonly declaredHooks: (projectDir: string) => readonly DeclaredHook[];
   /** The eval's memory of which model served its runs, or why it has none. */
@@ -232,7 +235,9 @@ function finishedOrThrow(
       billed(),
       classified.loss.cause,
     );
-  refuseMissingInstructions(at.context, o.harness, billed);
+  // Decided before it is recorded: `?.` would skip the check with no ledger.
+  const evidence = refuseMissingInstructions(at.context, o.harness, billed);
+  o.context?.record(evidence);
   return classified;
 }
 

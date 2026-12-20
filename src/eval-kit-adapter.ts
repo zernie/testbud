@@ -14,6 +14,8 @@ import { KIT_CALLER } from "./eval-kit-tree.js";
 import { liveRunPort, type LivePortOptions } from "./eval-kit-live.js";
 import {
   contextCheckPolicy,
+  contextLedger,
+  type ContextLedger,
   type ContextCheckPolicy,
 } from "./eval-kit-context.js";
 
@@ -26,6 +28,8 @@ export interface KitRun {
   readonly port: RunPort;
   readonly io: InputReader;
   readonly contextCheck: ContextCheckPolicy;
+  /** What the runs showed of their context: the eval's one note. */
+  readonly context: ContextLedger;
 }
 
 /**
@@ -43,14 +47,17 @@ export async function kitRun<C, V, R>(
     );
   const live = await adapter.liveDriver();
   const capture = adapter.runtime.requestCapture;
+  const context = contextLedger();
   return {
     port: livePortOf(adapter, def, {
       ...wiring,
       live,
       requestCapture: capture,
+      context,
     }),
     io: kitInputReader(wiring.machine, live),
     contextCheck: contextCheckPolicy(capture),
+    context,
   };
 }
 

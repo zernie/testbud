@@ -15,7 +15,8 @@
  *
  * What "reached the model" means is the harness's own: its adapter's
  * `requestCapture` reads the first request it sent. A harness with no such
- * channel runs unchecked, and says so (`contextCheckOn`).
+ * channel runs unchecked, and says so: the lock records it
+ * (`contextCheckPolicy`) and the eval prints one note ({@link ContextLedger}).
  */
 import {
   startContextCapture,
@@ -25,6 +26,10 @@ import { LostRun } from "./core/eval-kit/execute.js";
 import type { KitRunMachine } from "./core/eval-kit/machine.js";
 import type { RunUsage } from "./core/eval-driver.js";
 import type { RequestCapture } from "./core/runtime.js";
+import {
+  unobservableLines,
+  type ContextEvidence,
+} from "./core/context-evidence.js";
 
 /** Whether the context check runs when nothing turns it off. */
 export type ContextCheckState = "on" | "off";
@@ -107,17 +112,45 @@ export async function withRunContext<T>(
 }
 
 /**
+ * What an eval's finished runs showed of their context, and the note it
+ * prints: one `⚠ context not checked` line per reason a run went unchecked
+ * (a harness with no channel, a run that wrote no request body), with how
+ * many. None when every run was checked or expected nothing, and none for a
+ * replay, which starts no run.
+ */
+export interface ContextLedger {
+  /** Note what one finished run showed. */
+  readonly record: (evidence: ContextEvidence) => void;
+  /** The note's lines, for what was recorded so far. */
+  readonly notes: () => readonly string[];
+}
+
+/** What each ledger recorded, keyed by the ledger itself. */
+const SEEN = new WeakMap<ContextLedger, readonly ContextEvidence[]>();
+
+/** An empty ledger, for one eval. */
+export function contextLedger(): ContextLedger {
+  const ledger: ContextLedger = {
+    record: (evidence) => {
+      SEEN.set(ledger, [...(SEEN.get(ledger) ?? []), evidence]);
+    },
+    notes: () => unobservableLines(SEEN.get(ledger) ?? []),
+  };
+  return ledger;
+}
+
+/**
  * Throw the run as lost when its first request lacked an expected
- * instruction file; return when every one arrived, none was expected, or the
- * harness could not show it.
+ * instruction file; otherwise return what it showed: every file arrived,
+ * none was expected, or the harness could not show it.
  */
 export function refuseMissingInstructions(
   context: Pick<TrialContextCapture, "finish">,
   harness: string,
   usage: () => RunUsage,
-): void {
+): Exclude<ContextEvidence, { readonly kind: "missing" }> {
   const evidence = context.finish();
-  if (evidence.kind !== "missing") return;
+  if (evidence.kind !== "missing") return evidence;
   const files = evidence.files.join(", ");
   throw new LostRun(
     `the ${harness} run did not carry its instructions: the model's first request is missing ${files}`,

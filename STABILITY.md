@@ -366,3 +366,26 @@ not sealed, and a new field there is always optional. The few outputs not
 sealed yet are listed, each with its reason, in
 [`api-surface/unsealed.json`](api-surface/unsealed.json); a required field
 added to one of them is a breaking change.
+
+### What an eval's lock and request promise
+
+- **What testbud hashes into a lock** (each harness's run defaults, each
+  battery's `defaultModel`, each piece's key, and the context check's
+  default) is pinned in
+  [`api-surface/lock-inputs.json`](api-surface/lock-inputs.json). Changing one
+  moves every committed lock that uses it, so it ships only in a major
+  release. A request field added later hashes as absent while you leave it
+  unset, so your lock does not move.
+- **A request field means one thing per harness**: neutral, translated, or the
+  harness's own vocabulary
+  ([the table](docs/harnesses.md#what-an-eval-request-means-on-each-harness)).
+  A field the harness picks for itself is refused when the eval is planned,
+  never silently dropped.
+- **The context check is on**: a run whose instruction files did not reach the
+  model is lost, never scored
+  ([the context check](docs/eval-measurements.md#the-context-check)).
+- **`cases` and `task` are synchronous and plain data** (`CaseData`): a case
+  holding a function, a `Date`, a `Map` or a promise does not compile, and a
+  returned promise is refused by name before any run. Load data with a
+  top-level `await` in the eval file.
+- **`run.sh` and `run.file` return a Promise**: await them.

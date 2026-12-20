@@ -322,19 +322,30 @@ function refused(o: Says, message: string): EvalOutcome<never> {
  */
 export async function main(
   file: string,
-  o: Omit<RunDefinitionOptions, "label"> & {
+  o: Omit<RunDefinitionOptions, "label" | "proc"> & {
     /** The lock's view of the machine for this file: what its code reads. */
     readonly tracking: (file: string) => LockTracking;
+    /**
+     * Read the process the run starts from. Called once, AFTER the file is
+     * imported: an eval file may set its environment or working directory at
+     * import time (`import "dotenv/config"`), and the billing line, the lock
+     * mode, the epoch and the cache directory must see what it set.
+     */
+    readonly readProcess: () => EvalProcess;
   },
 ): Promise<number> {
-  const { tracking, ...run } = o;
+  const { tracking, readProcess, ...run } = o;
   return withLockTracking(tracking(file), () =>
     withTestbudRunner("eval-cli", async () => {
       const mod: unknown = await withEvalLoad(
         () => import(pathToFileURL(resolve(file)).href),
       );
       return exitCodeOf(
-        await runDefinition(moduleDefault(mod), { ...run, label: file }),
+        await runDefinition(moduleDefault(mod), {
+          ...run,
+          proc: readProcess(),
+          label: file,
+        }),
       );
     }),
   );

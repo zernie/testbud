@@ -6,7 +6,7 @@
 
 /** This process, as a root read it. */
 export interface ProcessFacts {
-  /** The environment, verbatim. */
+  /** The environment, copied at the read: later writes to `process.env` do not reach it. */
   readonly env: Readonly<Record<string, string | undefined>>;
   /** The working directory. */
   readonly cwd: string;

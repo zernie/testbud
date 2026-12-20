@@ -43,11 +43,10 @@ if (harness !== undefined && adapter === undefined) {
   );
   process.exit(2);
 }
-const facts = processFacts();
 process.exit(
   await main(file, {
-    print: terminalPrinter(annotationsOf(facts.env)),
-    proc: evalProcessOf(facts),
+    print: terminalPrinter(annotationsOf(processFacts().env)),
+    readProcess: () => evalProcessOf(processFacts()),
     ...(adapter === undefined ? {} : { adapter }),
     machine: evalKitMachine,
     trials: trialsOverride(process.env["TESTBUD_TRIALS"]),

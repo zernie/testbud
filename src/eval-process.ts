@@ -1,7 +1,10 @@
 /**
  * What the eval engine knows of the process it runs in, parsed ONCE at a root
  * (`testbud eval`'s child, `paid_runEval`, the audit's measure) and handed in:
- * the engine reads no `process` global and prints nothing itself, so a run
+ * one SNAPSHOT, every field from the same moment, taken after the user's code
+ * has loaded (the child reads it after importing the eval file, since that
+ * file may set its own environment). The engine reads no `process` global
+ * and prints nothing itself, so a run
  * cannot ask where it runs, and every message it has is a notice the root's
  * printer renders.
  */

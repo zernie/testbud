@@ -1139,8 +1139,8 @@ export function skillTestNudge(
  * ```
  * packageSkillsDir("<repo>/agents")           → THREW: No <name>/SKILL.md skills
  *                                                found under <repo>/agents
- * measureTriggerRateWith({ pluginDir: <an     → rate = 0 | competitors = 0
- *   agents-only plugin> }, fakeRunner)
+ * measureTriggerRate({ pluginDir: <an         → rate = 0 | competitors = 0
+ *   agents-only plugin> }) with a fake evalDriver
  * ```
  *
  * The loose-skills form throws; the plugin form returns a NUMBER for a surface
@@ -1192,7 +1192,7 @@ export function evalTierQuestion(kind: SurfaceKind): string | null {
       //
       // ⚠️ It does NOT offer `{ evalDriver }` here, and that is checked rather
       // than assumed: `runEval` hard-wires
-      // `spawnAgent`, and `runEvalWith` is not exported from `testbud/eval` —
+      // `spawnAgent` and takes no driver —
       // a `measureTriggerRate` eval is the only description with that seam. Suggesting
       // an argument the function does not take is this finding's own defect.
       return (

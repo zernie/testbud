@@ -2922,11 +2922,39 @@ describe("CLI: testbud test — skips are loud and gateable", () => {
         // Guards: the child's printer annotates the lock note only on Actions, on stdout, as before notices were data.
         assert.match(up.stdout, note);
         assert.equal(up.stdout.includes("::notice::"), actions === "true");
+        // Guards: testbud's own read of the process (a copy of the env) is not charged to the eval file as an enumeration.
+        assert.doesNotMatch(up.stdout + up.stderr, /enumerates process\.env/);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
     },
   );
+
+  it("eval: a key an eval file sets at import time is billed as metered", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "testbud-billing-"));
+    try {
+      writeLockE2eEval(dir);
+      // What `import "dotenv/config"` does: the key appears while the file loads.
+      const file = join(dir, "x.eval.cjs");
+      writeFileSync(
+        file,
+        `process.env.ANTHROPIC_API_KEY = "sk-from-dotenv";\n` +
+          readFileSync(file, "utf-8").replace(
+            `num_turns: 1 }`,
+            `num_turns: 1, total_cost_usd: 0.5 }`,
+          ),
+      );
+      const r = await run("eval x.eval.cjs", dir, {
+        ANTHROPIC_API_KEY: "",
+        ANTHROPIC_AUTH_TOKEN: "",
+      });
+      assert.equal(r.exitCode, 0, r.stdout + r.stderr);
+      // Guards: the root reads the process AFTER the eval file loads, so the billing line sees the key the file set.
+      assert.match(r.stdout + r.stderr, /Billed to: METERED API/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
   it("eval-lock-nudge hook: self-gated, non-blocking PostToolUse reminder", () => {
     const dir = mkdtempSync(join(tmpdir(), "testbud-nudge-"));

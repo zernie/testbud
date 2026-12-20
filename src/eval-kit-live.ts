@@ -27,8 +27,8 @@ import { servicesRefusal } from "./core/eval-sandbox.js";
 import {
   firingFacts,
   liveCapabilities,
-  runDefaultsOf,
   type HarnessLiveDriver,
+  type RunDefaults,
 } from "./core/live-driver.js";
 import { billedUsageOf } from "./core/parsed-model-run.js";
 import { parsedRunDefaults } from "./core/run-defaults-parse.js";
@@ -127,11 +127,11 @@ interface Slot {
  * an empty list and ignores it.
  */
 function started(
-  o: LivePortOptions,
+  o: ParsedPortOptions,
   request: RunRequest,
   at: Slot,
 ): Promise<TimedOut> {
-  const d = runDefaultsOf(o.live);
+  const d = o.defaults;
   const cap = at.limits.maxBudgetUsd;
   const channel = {
     ...(Object.keys(at.context.env).length === 0
@@ -166,7 +166,7 @@ function startThrow(harness: string, e: unknown, durationMs: number): unknown {
 
 /** The `Run` the scorer reads: what the harness reported, and the live tree. */
 function runOf(
-  o: LivePortOptions,
+  o: ParsedPortOptions,
   timed: FinishedTimed,
   at: Slot & { readonly timeoutMs: number },
 ): Run {
@@ -198,7 +198,7 @@ function runOf(
  * the engine stops the eval on it (`lossScope`): incomplete, never passed.
  */
 async function runIn(
-  o: LivePortOptions,
+  o: ParsedPortOptions,
   request: RunRequest,
   at: Slot,
 ): Promise<Run> {
@@ -207,7 +207,7 @@ async function runIn(
     throw startThrow(o.harness, e, performance.now() - begun);
   });
   const { out, parsed } = finishedOrThrow(o, timed, at);
-  const timeoutMs = request.timeoutMs ?? runDefaultsOf(o.live).timeoutMs;
+  const timeoutMs = request.timeoutMs ?? o.defaults.timeoutMs;
   return runOf(o, { out, wallMs: timed.wallMs, parsed }, { ...at, timeoutMs });
 }
 
@@ -217,7 +217,7 @@ async function runIn(
  * reported either way.
  */
 function finishedOrThrow(
-  o: LivePortOptions,
+  o: ParsedPortOptions,
   timed: TimedOut,
   at: Slot,
 ): ClassifiedRun & { readonly kind: "finished" } {
@@ -243,7 +243,7 @@ function finishedOrThrow(
 
 /** Lay out `request`'s tree under `base`: its project and its settings file. */
 function laidOut(
-  o: LivePortOptions,
+  o: ParsedPortOptions,
   request: RunRequest,
   base: string,
 ): Pick<Slot, "cwd" | "settingsFile"> {
@@ -257,7 +257,7 @@ function laidOut(
 
 /** One request, in a tree of its own that is gone when `use` returns. */
 async function runOnce<T>(
-  o: LivePortOptions,
+  o: ParsedPortOptions,
   at: Pick<Slot, "place" | "limits" | "check"> & {
     readonly request: RunRequest;
   },
@@ -285,13 +285,13 @@ async function runOnce<T>(
  * when the eval declares services: no run there could reach them.
  */
 async function readyPlace(
-  o: LivePortOptions,
+  o: ParsedPortOptions,
   runs: number,
 ): Promise<ProbePlace> {
   const plan = probePlan(o.place, KIT_CALLER);
   const place = await readyProbe(plan, o.live.evalDriver.runner, {
     host: o.host,
-    budgetMs: Math.max(1, runs) * runDefaultsOf(o.live).timeoutMs,
+    budgetMs: Math.max(1, runs) * o.defaults.timeoutMs,
     proc: o.proc,
   });
   const why =
@@ -302,14 +302,20 @@ async function readyPlace(
   return place;
 }
 
+/** The port's options with its adapter's run defaults, read once. */
+interface ParsedPortOptions extends LivePortOptions {
+  readonly defaults: RunDefaults;
+}
+
 /**
- * `o`, its adapter's run defaults read once, here at the boundary: an older
- * or malformed shape is refused by the adapter's name before any run
+ * `o` with its adapter's run defaults read once, here at the boundary: an
+ * older or malformed shape is refused by the adapter's name before any run
  * (`./core/run-defaults-parse.ts`), and every later read trusts the value.
+ * They sit beside the driver, never in a copy of it: a third party's driver
+ * may be a class instance, whose members a spread would lose.
  */
-function withParsedDefaults(o: LivePortOptions): LivePortOptions {
-  const runDefaults = parsedRunDefaults(o.harness, o.live.runDefaults);
-  return { ...o, live: { ...o.live, runDefaults } };
+function withParsedDefaults(o: LivePortOptions): ParsedPortOptions {
+  return { ...o, defaults: parsedRunDefaults(o.harness, o.live.runDefaults) };
 }
 
 /** Where every run of a port goes, readied once. */
@@ -324,7 +330,7 @@ export function liveRunPort(given: LivePortOptions): RunPort {
   const o = withParsedDefaults(given);
   const port: RunPort = {
     harness: o.harness,
-    defaults: runDefaultsOf(o.live),
+    defaults: o.defaults,
     capabilities: liveCapabilities(o.live),
     ...(o.live.costUsd === undefined ? {} : { costUsd: o.live.costUsd }),
     async begin(runs) {

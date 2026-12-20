@@ -125,10 +125,10 @@ export const TRIFECTA_LABEL = `skill(s) or subagent(s) whose own tool list lets 
  * The label for the units that hold the trifecta only through what the session
  * hands them — no tool list (`cause: "session"`, #392) or a list that closes no
  * leg (`cause: "fence"`) — one cause, so one deduction however many units hold
- * it. Worded to be true of both causes. Shared by the overall deduction and the
- * Safety ring.
+ * it. Worded to be true of both causes: a fenced unit does not get EVERY session
+ * tool, only enough of them. Shared by the overall deduction and the Safety ring.
  */
-export const SESSION_TRIFECTA_LABEL = `skill(s) or subagent(s) that get every tool the session has, so they can ${CAN_LEAK}`;
+export const SESSION_TRIFECTA_LABEL = `skill(s) or subagent(s) whose tools from the session still let them ${CAN_LEAK}`;
 
 /** What the trifecta does, in one sentence, with its jargon name last. */
 const LEAK_CONSEQUENCE =
@@ -142,8 +142,8 @@ const TRIFECTA_TEXT = {
 } as const;
 const SESSION_TRIFECTA_TEXT = {
   label: SESSION_TRIFECTA_LABEL,
-  short: "skill(s) or subagent(s) that get every tool the session has",
-  explain: `With every tool open they can ${CAN_LEAK}, ${LEAK_CONSEQUENCE}.`,
+  short: "skill(s) or subagent(s) that keep enough session tools to leak data",
+  explain: `The tools the session hands them, minus any they deny, let them ${CAN_LEAK}, ${LEAK_CONSEQUENCE}.`,
 } as const;
 
 /**

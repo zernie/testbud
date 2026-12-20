@@ -297,9 +297,9 @@
       "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "A: nothing blocks the grade, but 1 skill or subagent that get every tool the session has, so they can read private data, take in outside content and send data out is flagged and worth fixing.",
-      "headline": "1 skill or subagent that get every tool the session has",
-      "detail": "With every tool open they can read private data, take in outside content and send data out, so a prompt injection could leak your secrets (the \"lethal trifecta\"). Nothing blocks the grade, but they are worth fixing.",
+      "sentence": "A: nothing blocks the grade, but 1 skill or subagent whose tools from the session still let them read private data, take in outside content and send data out is flagged and worth fixing.",
+      "headline": "1 skill or subagent that keep enough session tools to leak data",
+      "detail": "The tools the session hands them, minus any they deny, let them read private data, take in outside content and send data out, so a prompt injection could leak your secrets (the \"lethal trifecta\"). Nothing blocks the grade, but they are worth fixing.",
       "lead": "x: no `disallowed-tools:` line, so every session tool is inherited (1 skill or subagent, counted as one finding) → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
       "grade": "A",
       "pointsToNextGrade": null,

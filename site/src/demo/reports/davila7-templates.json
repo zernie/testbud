@@ -88,9 +88,9 @@
     "instructionsOnly": false
   },
   "verdict": {
-    "sentence": "C: 6 skills or subagents that get every tool the session has, so they can read private data, take in outside content and send data out; nothing on testbud's fix list applies, and a B is 4 points away.",
-    "headline": "6 skills or subagents that get every tool the session has",
-    "detail": "With every tool open they can read private data, take in outside content and send data out, so a prompt injection could leak your secrets (the \"lethal trifecta\"). Nothing on testbud's fix list applies, and a B is 4 points away.",
+    "sentence": "C: 6 skills or subagents whose tools from the session still let them read private data, take in outside content and send data out; nothing on testbud's fix list applies, and a B is 4 points away.",
+    "headline": "6 skills or subagents that keep enough session tools to leak data",
+    "detail": "The tools the session hands them, minus any they deny, let them read private data, take in outside content and send data out, so a prompt injection could leak your secrets (the \"lethal trifecta\"). Nothing on testbud's fix list applies, and a B is 4 points away.",
     "lead": "agent-expert, catalog-generator, command-expert, deployer, linear-tracker +1 more: no `tools:` line, so every session tool is inherited (6 skills or subagents, counted as one finding) → list only the tools it needs in `tools:`, so it cannot do all three",
     "grade": "C",
     "pointsToNextGrade": 4,

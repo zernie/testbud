@@ -3,7 +3,7 @@
     "tree": "github.com/davila7/claude-code-templates@77e05e435a9c49f3e7825eca64cb207d3e38c827",
     "name": "claude-code-templates",
     "harness": "claude-code",
-    "sha256": "e57b409c32fc2d1cdbd077a3055e5807b34a6e09a8788eed95e2ff0c8d89251a"
+    "sha256": "22cfd2e632b08b8008e191300271e7f92d1798aa794de597c2fbb39859dc9aa6"
   },
   "disler-hooks-mastery.json": {
     "tree": "github.com/disler/claude-code-hooks-mastery@052ad1cbd5aeb1ec4a1def22012d1293c6225625",
@@ -21,6 +21,6 @@
     "tree": "test/dogfood/superpowers@6fd4507",
     "name": "superpowers",
     "harness": "claude-code",
-    "sha256": "8e777fdfde0006bc8d3c2d68e3636b7e6a588788a3493ba8d633b0d2c86e23c9"
+    "sha256": "65f24610049688981522eb37a47fbaacadf50fee1f66999751a6b02d5e89f19d"
   }
 }

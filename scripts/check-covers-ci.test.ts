@@ -144,6 +144,44 @@ describe("check.mjs accounts for every CI job", () => {
   });
 });
 
+/** What `check.mjs --list` prints with the given extra flags; it runs nothing. */
+function listed(...flags: string[]): string[] {
+  return execFileSync(
+    process.execPath,
+    [join(root, "scripts/check.mjs"), "--list", ...flags],
+    { encoding: "utf8" },
+  ).split("\n");
+}
+
+// testbud#1322: `26/26 passed` and exit 0 sat on a head with 5 failing unit tests.
+describe("the unit suite is in the local gate, and only once in CI", () => {
+  it("a plain run includes a vitest stage and does not list `test` as a gap", () => {
+    const lines = listed();
+    // Guards: a local `npm run check` runs the unit suite, so a failing test fails it.
+    expect(lines.some((l) => /^unit\s.*vitest run/.test(l))).toBe(true);
+    expect(lines.some((l) => /^\s+test\s/.test(l))).toBe(false);
+  });
+
+  it("--skip-unit drops that stage and names `test` as a gap instead", () => {
+    const lines = listed("--skip-unit");
+    expect(lines.some((l) => /^unit\s/.test(l))).toBe(false);
+    // Guards: skipping is never silent; the job that runs the suite is printed.
+    expect(lines.some((l) => /^\s+test\s/.test(l))).toBe(true);
+  });
+
+  it("CI's check job passes --skip-unit (its `test` job runs the suite)", () => {
+    const check = workflows["ci.yml"]?.jobs?.check as
+      | { readonly steps?: ReadonlyArray<{ readonly run?: string }> }
+      | undefined;
+    const runs = (check?.steps ?? [])
+      .map((s) => s.run ?? "")
+      .filter((r) => r.includes("npm run check"));
+    expect(runs.length).toBeGreaterThan(0);
+    // Guards: CI never runs the whole unit suite a second time inside `check`.
+    for (const r of runs) expect(r).toContain("--skip-unit");
+  });
+});
+
 // 🔴 THE PLATFORM TRIGGER: once per PR, never per push (see platform.yml's header). With
 // `synchronize` the job runs on every push; with a label it re-fires on every push AND a foreign
 // label can satisfy the required check by skipping; without `ready_for_review` in ci.yml, marking

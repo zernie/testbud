@@ -514,8 +514,8 @@ jobs:
       #
       # The `uses: ./` steps in this job are NOT in it on purpose: they dogfood
       # this repo's own composite Action, which has no shell equivalent.
-      - name: Check suite (identical to `npm run check` locally)
-        run: npm run check
+      - name: Check suite (`npm run check` locally; the unit suite runs in the `test` job)
+        run: npm run check -- --skip-unit
 
       # The published declarations on the compiler a user may have. The repo stays
       # on TypeScript 5.9 (typescript-eslint's peer range stops below 6.1, #1202), so

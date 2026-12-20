@@ -21,12 +21,12 @@ import { makeTmpDir } from "./core/tmp-root.js";
 import { WorkspaceRefusalError } from "./core/workspace.js";
 import {
   registerAgentProbe,
-  runEvalWith,
   type AgentRunArgs,
   type AgentRunner,
   type EvalReport,
   type EvalSpec,
 } from "./eval.js";
+import { runEvalWith } from "./eval.test-support.js";
 import { formatEvalReport } from "./eval-format.js";
 import { readLock } from "./eval-lock.js";
 import { IDENTITY } from "./host/git-env.io.js";

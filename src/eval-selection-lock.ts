@@ -15,6 +15,7 @@ import type { EvalHost } from "./core/eval-host.js";
 import type { ViewOf } from "./core/file-view.js";
 import type { EvalLockOptions } from "./eval-lock.js";
 import { resolveLock, withEvalLock } from "./eval.js";
+import type { EvalContext } from "./eval-process.js";
 import { erroredInReport } from "./core/eval-report-failures.js";
 import { servedIn } from "./core/served-tally.js";
 import type { SelectionMatrixSpec } from "./eval-define.js";
@@ -26,7 +27,7 @@ import {
 } from "./scan-behavioral.js";
 
 /** What a locked selection run needs besides the spec. */
-export interface SelectionLockRun {
+export interface SelectionLockRun extends EvalContext {
   /** The eval file's path from the working folder ({@link evalLockName}); none outside `testbud eval`. */
   readonly lockName: string | undefined;
   /** How the plugin directory is read: the same view the measurement scans. */
@@ -78,14 +79,19 @@ const lockedSpec = (spec: SelectionMatrixSpec, run: SelectionLockRun) => ({
   io: { dirHash: (dir: string) => hashDir(run.viewOf(dir).root) },
 });
 
+/** The matrix, measured where `run` places it: the default measurement. */
+const matrixOn =
+  (run: SelectionLockRun): NonNullable<SelectionLockRun["measure"]> =>
+  (view, o) =>
+    measureSelectionMatrix(view, { ...o, host: run.host, proc: run.proc });
+
 /** A selection matrix measured, replayed or refused by the eval lock. */
 export async function measureSelectionMatrixLocked(
   spec: SelectionMatrixSpec,
   run: SelectionLockRun,
 ): Promise<SelectionReport> {
   const { pluginDir, ...opts } = spec;
-  const measure =
-    run.measure ?? ((view, o) => measureSelectionMatrix(view, o, run.host));
+  const measure = run.measure ?? matrixOn(run);
   return withEvalLock(
     {
       name: run.lockName,
@@ -95,10 +101,11 @@ export async function measureSelectionMatrixLocked(
       spec: lockedSpec(spec, run),
       model: spec.model ?? "sonnet",
       effort: spec.effort,
-      lock: resolveLock(run.lock),
+      lock: resolveLock(run.lock, run.proc),
       refuse: unmeasured,
       served: servedIn,
       missing: migrateHint(run.lockName),
+      notify: run.notify,
     },
     () => measure(run.viewOf(pluginDir), opts),
   );

@@ -485,7 +485,7 @@ export function formatLockUpdate(
  * is the only place that should set it. Anything unrecognized → `off`.
  */
 export function lockModeFromEnv(
-  env: NodeJS.ProcessEnv = process.env,
+  env: Readonly<Record<string, string | undefined>>,
 ): LockMode {
   const v = env.TESTBUD_EVAL_LOCK;
   return v === "check" || v === "update" ? v : "off";
@@ -497,7 +497,7 @@ export function lockModeFromEnv(
  * value falls back to 1 (never throws) — the lock stays usable.
  */
 export function evalApiVersionFromEnv(
-  env: NodeJS.ProcessEnv = process.env,
+  env: Readonly<Record<string, string | undefined>>,
 ): number {
   const raw = env.TESTBUD_EVAL_API_VERSION;
   if (raw === undefined) return 1;

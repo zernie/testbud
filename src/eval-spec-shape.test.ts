@@ -9,7 +9,8 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 
 import { check, judged } from "./check.js";
-import { runEvalWith, type AgentRunner, type EvalSpec } from "./eval.js";
+import { type AgentRunner, type EvalSpec } from "./eval.js";
+import { runEvalWith } from "./eval.test-support.js";
 import { EvalSpecRefusalError } from "./core/regression-case-entries.js";
 import {
   DEFAULT_ARM,

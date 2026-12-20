@@ -13,11 +13,10 @@ import { dirname, join } from "node:path";
 
 import {
   registerAgentVersion,
-  runEvalReporting,
-  runEvalWith,
   type EvalSpec,
   type RunContext,
 } from "./eval.js";
+import { runEvalReportingWith, runEvalWith } from "./eval.test-support.js";
 import { ContainerRefusalError } from "./eval-container.js";
 import { HOST_CONTAINMENT_LINE } from "./eval-container-attempt.js";
 import {
@@ -439,7 +438,7 @@ test("a container run's lock inputs differ from the host's, and between two opti
 test("a host run says once per run what it cannot end; a container run says nothing", async () => {
   const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
   try {
-    const host = await runEvalReporting(
+    const host = await runEvalReportingWith(
       spec({
         env: { kind: "local", inherit: "none" },
         sandbox: FAKE_RUNNER_OFF,
@@ -455,7 +454,7 @@ test("a host run says once per run what it cannot end; a container run says noth
     // Guards: one line per run, never one per trial.
     assert.equal(said.length, 1);
     errors.mockClear();
-    await runEvalReporting(
+    await runEvalReportingWith(
       spec(),
       hostRunner().run,
       hostWith(fakeContainer().port),

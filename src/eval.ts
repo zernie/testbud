@@ -112,6 +112,17 @@ import {
   costFromEvalReport,
   costFromArm,
 } from "./eval-cost.js";
+import type { Notify } from "./core/notice.js";
+import type { EvalContext, EvalProcess } from "./eval-process.js";
+import {
+  driverCaveat,
+  floatingModelNotice,
+  lockNote,
+  lockWarning,
+  logLine,
+  replayNotices,
+  reportNotices,
+} from "./eval-notices.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import {
   hasModelAccess,
@@ -161,11 +172,7 @@ import {
   type ServedRun,
   type ServedTally,
 } from "./core/served-tally.js";
-import {
-  servedReplayLines,
-  servedReplayNotes,
-  servedUpdateLines,
-} from "./eval-lock-served.js";
+import { servedUpdateLines } from "./eval-lock-served.js";
 import {
   reported,
   reportedNumber,
@@ -238,8 +245,6 @@ import {
   decideLock,
   diffReportNumbers,
   formatLockUpdate,
-  lockModeFromEnv,
-  evalApiVersionFromEnv,
   DEFAULT_LOCK_DIR,
   type LockMode,
   type EvalLock,
@@ -249,14 +254,12 @@ import {
   DISK_SPEC_IO,
   EVAL_SPEC_LOCK,
   lockedSpecHash,
-  specReplayNotes,
   staleOnSpec,
   TRIGGER_RATE_LOCK_SPEC,
   type LockedSpec,
 } from "./eval-spec-lock.js";
 import {
   declaredEnvOf,
-  replayNotes,
   staleOnDrift,
   trackedDrift,
 } from "./eval-lock-tracked.js";
@@ -315,7 +318,6 @@ import {
   executionLockView,
   interceptCommand,
   launcherFor,
-  placementLines,
   sandboxReportOf,
 } from "./eval-container-attempt.js";
 import type { Mount } from "./core/container.js";
@@ -350,7 +352,6 @@ import { assertPromptDiversity } from "./core/prompt-diversity.js";
 import {
   contextInReport,
   lostInReport,
-  mixedServedIn,
   notRunInReport,
   erroredInReport,
   unansweredInReport,
@@ -842,7 +843,7 @@ function writeFiles(cwd: string, files: Record<string, string>): void {
  */
 export function resolveSpawnEnv(
   a: Pick<AgentRunArgs, "env" | "replaceEnv" | "effort">,
-  base: NodeJS.ProcessEnv = process.env,
+  base: Readonly<NodeJS.ProcessEnv>,
 ): NodeJS.ProcessEnv {
   const resolved = a.replaceEnv ? (a.env ?? {}) : { ...base, ...a.env };
   return pinEffortEnv(
@@ -1064,7 +1065,7 @@ export function claudeRunError(out: Readonly<RunOut>): string | null {
  * beside the ones every run has. One object, so the loss rule and the scorer
  * read the same parse.
  */
-const CLAUDE_READER: LossReader = {
+export const CLAUDE_READER: LossReader & { readonly harness: string } = {
   parse: parseClaudeRun,
   runError: claudeRunError,
   experimental_runLoss: claudeRunLoss,
@@ -1119,7 +1120,7 @@ function spawnAgentRaw(a: AgentRunArgs): Promise<RunOut> {
       cwd: a.cwd,
       // The security-critical env resolution (overlay vs. scrubbed replacement)
       // lives in the tested `resolveSpawnEnv` seam above, not inline here.
-      env: definedEnv(resolveSpawnEnv(a)),
+      env: definedEnv(resolveSpawnEnv(a, worldHost.env())),
       timeoutMs: a.timeoutMs,
       ...(a.signal === undefined ? {} : { signal: a.signal }),
     })
@@ -1183,23 +1184,16 @@ export function runOutOfChild(run: ChildRun): Readonly<RunOut> {
 /**
  * Run the eval: every arm × every trial against the real `claude` CLI, each
  * trial scored by `checks` or `measure(ctx)` and aggregated per arm. Requires
- * `claude` on PATH and working model auth. Thin wrapper over `runEvalWith` with
+ * `claude` on PATH and working model auth. Thin wrapper over `runEvalSpec` with
  * the real agent runner.
  *
  * @public
  */
 export async function runEval<M extends Metrics>(
   spec: EvalSpec<M>,
+  wiring: EvalWiring,
 ): Promise<EvalReport> {
-  return runEvalReporting(spec, spawnAgent);
-}
-
-/** {@link runEval} with the machine side of `experimental_workspace` and `experimental_regressionCases` wired in. */
-export async function runEvalOnHost<M extends Metrics>(
-  spec: EvalSpec<M>,
-  host: EvalHost,
-): Promise<EvalReport> {
-  return runEvalReporting(spec, spawnAgent, host);
+  return runEvalReporting(spec, spawnAgent, wiring);
 }
 /* v8 ignore stop */
 
@@ -1895,15 +1889,17 @@ const INTERCEPT_TOOL_HOOK_CLI =
     join(import.meta.dirname, "cli.js"),
     join(import.meta.dirname, "..", "dist", "cli.js"),
   ].find((p) => existsSync(p)) ?? join(import.meta.dirname, "cli.js");
-/** This node binary — what every command the eval writes for a child calls back into. */
-const NODE_BIN = process.execPath;
 /**
  * How the intercept hook and a stub shim reach testbud on the host: this node
- * and `cli.js`, since `npx testbud` does not resolve from a throwaway dir. The
- * hook runs `cli.js hook-runtime intercept-tool` (`interceptCommand`), a shim
- * `cli.js hook-runtime stub`. A container attempt uses the image's own pair.
+ * (`node`, the root's `execPath`) and `cli.js`, since `npx testbud` does not
+ * resolve from a throwaway dir. The hook runs `cli.js hook-runtime
+ * intercept-tool` (`interceptCommand`), a shim `cli.js hook-runtime stub`. A
+ * container attempt uses the image's own pair.
  */
-const STUB_LAUNCHER = { node: NODE_BIN, cli: INTERCEPT_TOOL_HOOK_CLI };
+const stubLauncher = (node: string): { node: string; cli: string } => ({
+  node,
+  cli: INTERCEPT_TOOL_HOOK_CLI,
+});
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === "object";
@@ -2023,21 +2019,6 @@ export function registerAgentSandbox(
   AGENT_SANDBOXES.set(runner, sandbox);
 }
 
-/** Warn (once per run) that replaying/recording a cache on a floating alias hides drift. */
-function warnFloatingModel(model: string): void {
-  const msg =
-    `testbud: eval cache is on but the model "${model}" is a floating alias — ` +
-    `a replay can serve a result computed against a since-changed model, hiding ` +
-    `drift. Pin a dated id (e.g. ...-20251001) for honest replay.`;
-  if (onGitHubActions()) console.log(`::warning::${msg}`);
-  else console.warn(msg);
-}
-
-/** GitHub Actions sets GITHUB_ACTIONS to "true"; any other value is not Actions (the CLI reads it the same way). */
-function onGitHubActions(): boolean {
-  return process.env.GITHUB_ACTIONS === "true";
-}
-
 /**
  * Merge the tool-intercept PreToolUse hook into an arm's resolved settings
  * (appending to any existing `PreToolUse` list). Returns the settings unchanged
@@ -2089,7 +2070,7 @@ function withInterceptToolHook(
  * loudly (the run fails to start); a too-broad one leaks silently, which is why
  * it is an allowlist and not a prefix.
  *
- * @param base  the source environment to filter (usually `process.env`).
+ * @param base  the source environment to filter (this process's, read at a root).
  * @param opts  where the run lives and what else passes through.
  * @param opts.home  the throwaway dir to set as `HOME`/`TMPDIR`.
  * @param opts.allow  extra var NAMES to pass through (e.g. the `TESTBUD_*` keys
@@ -2267,38 +2248,45 @@ interface TrialEnv {
  */
 async function trialEnv(
   runEnv: NormalizedRunEnv,
-  home: string,
-  overlay: Record<string, string> | undefined,
-  stubBin: string | undefined,
+  at: TrialEnvAt,
 ): Promise<TrialEnv> {
   switch (runEnv.kind) {
     case "docker": {
-      const base = await throwawayEnv(runEnv.home, home, overlay);
+      const base = await throwawayEnv(runEnv.home, at);
       return {
-        env: containerPath(base, stubBin),
+        env: containerPath(base, at.stubBin),
         replaceEnv: true,
         keyEnv: base,
       };
     }
     case "local":
-      return localTrialEnv(runEnv, { home, overlay, stubBin });
+      return localTrialEnv(runEnv, at);
   }
 }
 
-/** Where a trial's env is laid: its throwaway HOME, the eval's overlay, the stub bin dir. */
+/**
+ * Where a trial's env is laid: its throwaway HOME, the eval's overlay, the
+ * stub bin dir, and this process's env (read at a root), which an
+ * `inherit: "all"` run overlays and a throwaway HOME's allowlist reads.
+ */
 interface TrialEnvAt {
   readonly home: string;
   readonly overlay: Readonly<Record<string, string>> | undefined;
   readonly stubBin: string | undefined;
+  readonly parentEnv: HostEnv;
 }
+
+/** An environment, as a root read it. */
+type HostEnv = Readonly<Record<string, string | undefined>>;
 
 async function localTrialEnv(
   runEnv: LocalRunEnv,
-  { home, overlay, stubBin }: TrialEnvAt,
+  at: TrialEnvAt,
 ): Promise<TrialEnv> {
+  const { overlay, stubBin } = at;
   switch (runEnv.inherit) {
     case "none": {
-      const base = await throwawayEnv(runEnv.home, home, overlay);
+      const base = await throwawayEnv(runEnv.home, at);
       const env =
         stubBin === undefined
           ? base
@@ -2306,13 +2294,13 @@ async function localTrialEnv(
       return { env, replaceEnv: true, keyEnv: base };
     }
     case "all":
-      // `spawnAgent` spreads `{ ...process.env, ...env }`, so a stub PATH is
-      // set in the overlay as the stub dir prepended over process.env.PATH.
+      // `spawnAgent` spreads this process's env under `env`, so a stub PATH
+      // is set in the overlay as the stub dir prepended over its PATH.
       return {
         env:
           stubBin === undefined
             ? overlay
-            : { ...overlay, PATH: withStubs(stubBin, process.env.PATH) },
+            : { ...overlay, PATH: withStubs(stubBin, at.parentEnv.PATH) },
         replaceEnv: false,
         keyEnv: overlay,
       };
@@ -2332,17 +2320,16 @@ function withStubs(stubBin: string, path: string | undefined): string {
  */
 async function throwawayEnv(
   seed: HomeSeed | undefined,
-  home: string,
-  overlay: Readonly<Record<string, string>> | undefined,
+  { home, overlay, parentEnv }: TrialEnvAt,
 ): Promise<Readonly<Record<string, string>>> {
   // The seed was validated at the spec boundary (`parseRunEnv`): every
   // path HOME-relative, inside HOME, and not the harness's auth file.
   materializeHome(home, seed?.files ?? {});
   // Carry the harness's own auth FILE (local OAuth) into the fresh HOME —
   // env-var/host-brokered auth is covered by ephemeralRunEnv's allowlist.
-  await seedEphemeralHome(home, process.env.HOME ?? homedir());
+  await seedEphemeralHome(home, parentEnv.HOME ?? homedir());
   return {
-    ...ephemeralRunEnv(process.env, {
+    ...ephemeralRunEnv(parentEnv, {
       home,
       allow: overlay ? Object.keys(overlay) : [],
     }),
@@ -2413,7 +2400,7 @@ async function executeTrial(
   const { retrying, execution } = how;
   // What every command written for the agent calls back into: this node and
   // CLI on the host, the image's own in a container.
-  const launcher = launcherFor(execution, STUB_LAUNCHER);
+  const launcher = launcherFor(execution, stubLauncher(spec.proc.execPath));
   // Built before any other temp dir, so a refused world leaves nothing behind.
   // TODO(#745): these trees, including the credential copy, are not removed on SIGINT.
   const world = buildTrialWorld(spec, arm, plan.workspace);
@@ -2448,7 +2435,12 @@ async function executeTrial(
       intercepts.length > 0
         ? { [INTERCEPT_TOOLS_ENV]: serializeIntercepts(intercepts) }
         : undefined;
-    const run = await trialEnv(spec.env, home, overlay, stubDir?.binDir);
+    const run = await trialEnv(spec.env, {
+      home,
+      overlay,
+      stubBin: stubDir?.binDir,
+      parentEnv: spec.proc.env,
+    });
     // Every host directory the attempt touches, mounted at its own path when
     // the attempt runs in a container: the run dir holds the copy, HOME, the
     // extension snapshots and the settings file.
@@ -3150,46 +3142,31 @@ export interface ResolvedLock {
   readonly env: readonly string[];
 }
 
-export function resolveLock(over?: EvalLockOptions): ResolvedLock {
+/**
+ * The lock settings of a run: `over` where the spec or a test sets them, else
+ * what the root read off the process (`TESTBUD_EVAL_LOCK`, the API epoch, the
+ * working directory).
+ */
+export function resolveLock(
+  over: EvalLockOptions | undefined,
+  proc: Pick<EvalProcess, "lockMode" | "evalApiVersion" | "cwd">,
+): ResolvedLock {
   return {
-    mode: over?.mode ?? lockModeFromEnv(),
-    dir: over?.dir ?? resolve(process.cwd(), DEFAULT_LOCK_DIR),
-    evalApiVersion: over?.evalApiVersion ?? evalApiVersionFromEnv(),
+    mode: over?.mode ?? proc.lockMode,
+    dir: over?.dir ?? resolve(proc.cwd, DEFAULT_LOCK_DIR),
+    evalApiVersion: over?.evalApiVersion ?? proc.evalApiVersion,
     env: declaredEnvOf(over?.env),
   };
 }
 
-/** Emit a testbud message (GitHub annotation under Actions, else stderr/stdout). */
-function emitLockMessage(msg: string, warn: boolean): void {
-  if (onGitHubActions())
-    console.log(`::${warn ? "warning" : "notice"}::${msg}`);
-  else if (warn) console.warn(msg);
-  else console.log(msg);
-}
-
-/** Each note as its own warning line. */
-function emitLockNotes(notes: readonly string[]): void {
-  notes.forEach((n) => {
-    emitLockMessage(n, true);
-  });
-}
-
-/** A replayed lock's report, after printing what the lock cannot see. */
+/** A replayed lock's report, after notifying what the lock cannot see. */
 function replayLock(
   name: string,
   existing: EvalLock | null,
   report: unknown,
+  notify: Notify,
 ): unknown {
-  if (existing) {
-    emitLockNotes([
-      ...replayNotes(name, existing),
-      ...specReplayNotes(name, existing),
-      ...servedReplayNotes(name, existing),
-    ]);
-    servedReplayLines(name, existing).forEach((l) => {
-      emitLockMessage(l, false);
-    });
-  }
+  if (existing) replayNotices(name, existing).forEach(notify);
   return report;
 }
 
@@ -3243,18 +3220,20 @@ function untracked(
   return { kind: "untracked", why };
 }
 
-/** `--update`'s tracked inputs, recorded after the run, with their notes printed. */
+/** `--update`'s tracked inputs, recorded after the run, with their notes notified. */
 function recordTracked(
   name: string,
   recording: Recording,
-  env: readonly string[],
+  at: { readonly env: readonly string[]; readonly notify: Notify },
 ): TrackedInputs | undefined {
   if (recording.kind === "untracked") {
-    emitLockNotes([`eval lock "${name}" ${recording.why}`]);
+    at.notify(lockWarning(`eval lock "${name}" ${recording.why}`));
     return undefined;
   }
-  const recorded = recording.tracking.record(env);
-  emitLockNotes(recorded.notes.map((n) => `eval lock "${name}": ${n}`));
+  const recorded = recording.tracking.record(at.env);
+  recorded.notes.forEach((n) => {
+    at.notify(lockWarning(`eval lock "${name}": ${n}`));
+  });
   return recorded.tracked;
 }
 
@@ -3284,8 +3263,9 @@ const staleText = (
   existing === null && missing !== undefined ? `${reason} ${missing}` : reason;
 
 /** Warn about an undated model alias; a harness that picks its own model has none. */
-const warnIfFloating = (model: string | undefined): void => {
-  if (model !== undefined && !isDatedModel(model)) warnFloatingModel(model);
+const warnIfFloating = (model: string | undefined, notify: Notify): void => {
+  if (model !== undefined && !isDatedModel(model))
+    notify(floatingModelNotice(model));
 };
 
 /**
@@ -3306,12 +3286,13 @@ function modelMoved(
   );
 }
 
-/** Write `built` over `existing`, printing what moved and which models served it. */
+/** Write `built` over `existing`, notifying what moved and which models served it. */
 function writeRecorded(
   dir: string,
   built: EvalLock,
-  existing: EvalLock | null,
+  at: { readonly existing: EvalLock | null; readonly notify: Notify },
 ): void {
+  const { existing } = at;
   const deltas = existing
     ? diffReportNumbers(existing.report, built.report)
     : [];
@@ -3322,7 +3303,7 @@ function writeRecorded(
     built.served ?? [],
     existing?.served,
   );
-  emitLockMessage([update, ...served].join("\n"), false);
+  at.notify(lockNote([update, ...served].join("\n")));
 }
 
 /** Whether a produced report may be recorded, and which models served it. */
@@ -3374,10 +3355,12 @@ export async function withEvalLock<R>(
     readonly served: (report: R) => ServedTally;
     /** Appended when `--check` finds no lock: how an eval that never had one migrates. */
     readonly missing?: string;
+    /** Where each lock notice goes, as it arises: before a stale lock throws, too. */
+    readonly notify: Notify;
   },
   produce: () => Promise<R>,
 ): Promise<R> {
-  const { lock } = args;
+  const { lock, notify } = args;
   if (lock.mode === "off") return produce();
   if (!args.name) {
     // An unnamed eval can't be keyed to a lock. In `check` (the CI gate) running
@@ -3387,14 +3370,15 @@ export async function withEvalLock<R>(
     if (lock.mode === "check") {
       throw new Error(unnamedInCheck(args.unnamed));
     }
-    emitLockMessage(
-      `testbud eval --${lock.mode}: skipped the lock for an unnamed eval — set ` +
-        `\`name\` on the spec to enable the staleness gate for it.`,
-      true,
+    notify(
+      lockWarning(
+        `testbud eval --${lock.mode}: skipped the lock for an unnamed eval — set ` +
+          `\`name\` on the spec to enable the staleness gate for it.`,
+      ),
     );
     return produce();
   }
-  warnIfFloating(args.model);
+  warnIfFloating(args.model, notify);
   // OVERLAP, DELIBERATE — do not delete this as dead. Effort reaches the hash
   // twice: here (the CHOKEPOINT every seam passes through, so a future seam that
   // forgets to fold effort into its own `inputs` is still covered) and inside
@@ -3430,18 +3414,22 @@ export async function withEvalLock<R>(
         modelMoved(existing?.model, args.model),
     );
   if (decision.kind === "replay")
-    return replayLock(args.name, existing, decision.report) as R;
+    return replayLock(args.name, existing, decision.report, notify) as R;
   const recording = recordingOf(lock.mode, tracking, existing);
   const report = await produce();
   const verdict = recordable(args.refuse?.(report), args.served(report));
   if (verdict.kind === "refused") {
-    emitLockMessage(
-      `testbud eval --${lock.mode}: the lock for "${args.name}" was NOT written — ${verdict.why}`,
-      true,
+    notify(
+      lockWarning(
+        `testbud eval --${lock.mode}: the lock for "${args.name}" was NOT written — ${verdict.why}`,
+      ),
     );
     return report;
   }
-  const tracked = recordTracked(args.name, recording, lock.env);
+  const tracked = recordTracked(args.name, recording, {
+    env: lock.env,
+    notify,
+  });
   const builtLock = buildLock({
     name: args.name,
     inputsHash,
@@ -3455,7 +3443,7 @@ export async function withEvalLock<R>(
     tracked,
     served: verdict.groups,
   });
-  writeRecorded(lock.dir, builtLock, existing);
+  writeRecorded(lock.dir, builtLock, { existing, notify });
   return report;
 }
 
@@ -3676,7 +3664,17 @@ type ParsedEvalSpec = Omit<
     readonly probeAgent: () => AgentProbe;
     /** The spec's own fields as the caller wrote them: what the lock's `specHash` reads. */
     readonly given: unknown;
+    /** The process the run is in, as the root read it. */
+    readonly proc: EvalProcess;
+    /** Where the run's notices go, as each arises. */
+    readonly notify: Notify;
   };
+
+/** What a root wires into one `runEval`: the machine ports, when it has them, and its {@link EvalContext}. */
+export interface EvalWiring extends EvalContext {
+  /** The machine side of `experimental_workspace` and the cases; the `testbud/eval` entry wires it. */
+  readonly host?: EvalHost;
+}
 
 /**
  * `runEval` with its author-facing output, over any runner — so the real one and
@@ -3690,37 +3688,30 @@ type ParsedEvalSpec = Omit<
 export async function runEvalReporting<M extends Metrics>(
   spec: EvalSpec<M>,
   runner: AgentRunner,
-  host?: EvalHost,
+  wiring: EvalWiring,
 ): Promise<EvalReport> {
-  const report = await runEvalWith(spec, runner, host);
-  const unanswered = unansweredInReport(
-    report,
-    parseToolStubs(spec.stubs, "runEval"),
+  const report = await runEvalSpec(spec, runner, wiring);
+  reportNotices(report, parseToolStubs(spec.stubs, "runEval")).forEach(
+    wiring.notify,
   );
-  if (unanswered !== undefined) console.error(`⚠ runEval: ${unanswered}`);
-  [
-    contextInReport(report),
-    lostInReport(report),
-    notRunInReport(report),
-    mixedServedIn(report),
-  ].forEach((failure) => {
-    if (failure !== undefined) console.error(`⚠ runEval: ${failure}`);
-  });
-  placementLines(report).forEach((line) => {
-    console.error(`ℹ runEval: ${line}`);
-  });
   // Surface what the run spent — tokens + API-equivalent $, and a LOUD warning if
   // it was billed to a metered API key instead of the subscription. See eval-cost.ts.
-  emitCostSummary(costFromEvalReport(report));
+  emitCostSummary(costFromEvalReport(report), {
+    billing: wiring.proc.billing,
+    out: (text) => {
+      wiring.notify(logLine(text));
+    },
+  });
   return report;
 }
 
-export async function runEvalWith<M extends Metrics>(
+/** `runEval` over any runner, its notices handed to `wiring.notify` as they arise. */
+export async function runEvalSpec<M extends Metrics>(
   given: EvalSpec<M>,
   runner: AgentRunner,
-  /** The machine side of `experimental_workspace` and the cases; the `testbud/eval` entry wires it. */
-  host?: EvalHost,
+  wiring: EvalWiring,
 ): Promise<EvalReport> {
+  const { host, notify, proc } = wiring;
   // First: the spec's own fields only, so an `env`, `sandbox` or
   // `unconfinedSh` a prototype carries is never read as the spec's choice.
   const input = ownFields(given);
@@ -3768,7 +3759,7 @@ export async function runEvalWith<M extends Metrics>(
   );
   const sandbox = parseEvalSandbox(input.sandbox, "runEval");
   const unconfinedSh = parseHostSh(input.unconfinedSh);
-  if (deprecation !== undefined) emitLockMessage(deprecation, true);
+  if (deprecation !== undefined) notify(lockWarning(deprecation));
   // Where each attempt runs (`env: { kind: "docker" }` in a container),
   // refused here when the harness declares no image or no container adapter
   // was wired. Docker itself is asked before trial 1.
@@ -3793,6 +3784,8 @@ export async function runEvalWith<M extends Metrics>(
     probeAgent: probeOf(runner),
     given: input,
     host,
+    proc,
+    notify,
     ...(workspace === undefined ? {} : { workspace }),
   };
   try {
@@ -3923,7 +3916,7 @@ function guarded(run: AgentRunner): AgentRunner {
 
 /** An attempt's complete env, its unset entries dropped. */
 function spawnEnvOf(a: AgentRunArgs): Readonly<Record<string, string>> {
-  return definedEnv(resolveSpawnEnv(a));
+  return definedEnv(resolveSpawnEnv(a, worldHost.env()));
 }
 
 /** How a sandboxed attempt starts the agent and reads its result. */
@@ -3980,6 +3973,7 @@ const DEFERRED = {
 function readyMachine(spec: ParsedEvalSpec, runner: AgentRunner): ReadyMachine {
   return machineFor(runner, {
     host: spec.host,
+    proc: spec.proc,
     budgetMs: runBudgetMs(spec),
     probeMounts: () => probeMounts(spec),
   });
@@ -3990,9 +3984,10 @@ function machineFor(
   runner: AgentRunner,
   at: Pick<ReadyMachine, "budgetMs" | "probeMounts"> & {
     readonly host: EvalHost | undefined;
+    readonly proc: Pick<EvalProcess, "platform" | "env">;
   },
 ): ReadyMachine {
-  const { platform, env } = process;
+  const { platform, env } = at.proc;
   return {
     rawVersion: AGENT_VERSIONS.get(runner),
     platform,
@@ -4019,6 +4014,8 @@ function machineFor(
 export interface ProbePlace {
   readonly env: LocalRunEnv;
   readonly execution: TrialExecution;
+  /** This process's env, as the root read it: what a run's own env is built from. */
+  readonly parentEnv: HostEnv;
 }
 
 /** A measurement's `env` and `sandbox`, parsed at the boundary. */
@@ -4048,16 +4045,24 @@ export function probePlan(
   return { env, plan: planExecution(env, EVAL_RUNTIME, { sandbox }) };
 }
 
+/** Where a measurement is readied: the machine's sandbox port, its time budget, and the process it runs in. */
+export interface ProbeAt {
+  readonly host: EvalHost | undefined;
+  readonly budgetMs: number;
+  readonly proc: EvalProcess;
+}
+
 /** Ready a measurement's place before its first run; a refusal throws. */
 export async function readyProbe(
   p: ProbePlan,
   runner: AgentRunner,
-  at: { readonly host: EvalHost | undefined; readonly budgetMs: number },
+  at: ProbeAt,
 ): Promise<ProbePlace> {
   const machine = (): ReadyMachine =>
     machineFor(runner, { ...at, probeMounts: NO_PROBE_MOUNTS });
   return {
     env: p.env,
+    parentEnv: at.proc.env,
     execution: await readyOrDeferred(p.plan, runner, machine),
   };
 }
@@ -4069,6 +4074,13 @@ const NO_PROBE_MOUNTS = (): ReturnType<ReadyMachine["probeMounts"]> => ({
   dispose: () => undefined,
 });
 /* v8 ignore stop */
+
+/** What a placed run may write (its cwd and its own dir) and read (its plugins). */
+const placedMounts = (a: AgentRunArgs, runDir: string): readonly Mount[] => [
+  { path: a.cwd, mode: "rw" },
+  { path: runDir, mode: "rw" },
+  ...(a.pluginDirs ?? []).map((path) => ({ path, mode: "ro" }) as const),
+];
 
 /**
  * `runner`, placed: each call gets its own throwaway HOME (for `inherit:
@@ -4087,12 +4099,9 @@ export function placedRunner(
         home,
         overlay: undefined,
         stubBin: undefined,
+        parentEnv: place.parentEnv,
       });
-      const mounts: readonly Mount[] = [
-        { path: a.cwd, mode: "rw" },
-        { path: runDir, mode: "rw" },
-        ...(a.pluginDirs ?? []).map((path) => ({ path, mode: "ro" }) as const),
-      ];
+      const mounts = placedMounts(a, runDir);
       const run = attemptRunner(place.execution, runner, mounts);
       return await run({ ...a, env: env.env, replaceEnv: env.replaceEnv });
     } finally {
@@ -4287,7 +4296,7 @@ function mapValues<V, R>(
   return Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, f(v)]));
 }
 
-/** {@link runEvalWith} after its arms' install sources are concrete plugin dirs. */
+/** {@link runEvalSpec} after its arms' install sources are concrete plugin dirs. */
 async function runResolvedEval(
   spec: ParsedEvalSpec,
   runner: AgentRunner,
@@ -4304,10 +4313,10 @@ async function runResolvedEval(
     timeoutMs: spec.timeoutMs ?? 240000,
     cache: spec.cache ?? "off",
     cacheDir:
-      spec.cacheDir ?? resolve(process.cwd(), TESTBUD_DIR, EVAL_CACHE_DIR),
+      spec.cacheDir ?? resolve(spec.proc.cwd, TESTBUD_DIR, EVAL_CACHE_DIR),
   };
   if (cfg.cache !== "off" && !isDatedModel(cfg.model)) {
-    warnFloatingModel(cfg.model);
+    spec.notify(floatingModelNotice(cfg.model));
   }
   // One attempt's runner: the injected one on the host, a fresh container per
   // attempt otherwise — either way called after `beforeAttempt`.
@@ -4404,7 +4413,7 @@ async function runResolvedEval(
     };
   };
 
-  const lock = resolveLock(spec.lock);
+  const lock = resolveLock(spec.lock, spec.proc);
   // A case spec's lock holds the engine's fingerprint; without one, `check`
   // throws here (never replays) and `update` runs but writes no lock.
   const scoring = scoringLockOf(spec, lock);
@@ -4436,6 +4445,7 @@ async function runResolvedEval(
         notRunInReport(report) ??
         scoring.why,
       served: servedIn,
+      notify: spec.notify,
     },
     async (): Promise<EvalReport> => {
       // Before anything is qualified or spent: a container run's machine
@@ -5404,15 +5414,23 @@ function assertTriggerDiversity(spec: TriggerRateSpec): void {
   }
 }
 
-export async function measureTriggerRateWith(
+/** What a trigger-rate measurement runs with besides its runner. */
+export interface TriggerWiring extends EvalContext {
+  /** The driver's parser and its own reasons a run is lost. */
+  readonly reader: LossReader;
+  /** The harness the driver runs: a model-facing input of the lock. */
+  readonly harness: string;
+  /** The machine's sandbox port; the `testbud/eval` entry and the audit wire it. */
+  readonly host: EvalHost | undefined;
+}
+
+/** `measureTriggerRate` over any runner, its notices handed to `wiring.notify` as they arise. */
+export async function measureTriggerRateSpec(
   spec: TriggerRateSpec,
   runner: AgentRunner,
-  /** The driver's parser and its own reasons a run is lost (default Claude Code's). */
-  reader: LossReader = CLAUDE_READER,
-  harness = "claude-code",
-  /** The machine's sandbox port; the `testbud/eval` entry and the audit wire it. */
-  host?: EvalHost,
+  wiring: TriggerWiring,
 ): Promise<TriggerRateReport> {
+  const { reader, harness, host, notify, proc } = wiring;
   assertKnownKeys(spec, TRIGGER_RATE_SPEC_KEYS, {
     caller: "measureTriggerRate",
     type: "TriggerRateSpec",
@@ -5457,7 +5475,7 @@ export async function measureTriggerRateWith(
     served: servedWatch(),
   };
 
-  const lock = resolveLock(spec.lock);
+  const lock = resolveLock(spec.lock, proc);
   try {
     // The lock hashes the skill UNDER TEST (its dir contents) + the prompts +
     // model + tools — the inputs that steer whether it fires. `--check` replays
@@ -5493,11 +5511,13 @@ export async function measureTriggerRateWith(
         // A report with lost runs is not a measurement: `--update` records none.
         refuse: (report: TriggerRateReport) => erroredInReport(report),
         served: servedIn,
+        notify,
       },
       async () => {
         const place = await readyProbe(placing, runner, {
           host,
           budgetMs: triggerBudgetMs(spec, cfg),
+          proc,
         });
         const run = placedRunner(place, runner);
         const relevant = await runTriggerSet(
@@ -5551,7 +5571,7 @@ export async function measureTriggerRateWith(
   }
 }
 
-/* v8 ignore start -- real claude subprocess; thin wrapper over measureTriggerRateWith */
+/* v8 ignore start -- real claude subprocess; thin wrapper over measureTriggerRateSpec */
 /**
  * Measure a skill/behaviour's real trigger rate across prompts × trials. Defaults
  * to the real `claude` CLI (`claudeEvalDriver`); pass `{ evalDriver }` to drive a
@@ -5563,29 +5583,34 @@ export async function measureTriggerRateWith(
  */
 export async function measureTriggerRate(
   spec: TriggerRateSpec,
-  opts: { evalDriver?: EvalDriver; host?: EvalHost } = {},
+  opts: EvalContext & {
+    readonly evalDriver?: EvalDriver;
+    readonly host?: EvalHost;
+  },
 ): Promise<TriggerRateReport> {
+  const { notify, proc } = opts;
   const d = opts.evalDriver ?? claudeEvalDriver;
-  const measured = await measureTriggerRateWith(
-    spec,
-    d.runner,
-    d,
-    d.harness ?? "claude-code",
-    opts.host,
-  );
+  const measured = await measureTriggerRateSpec(spec, d.runner, {
+    reader: d,
+    harness: d.harness ?? "claude-code",
+    host: opts.host,
+    notify,
+    proc,
+  });
   // Precision-first: if the driver flags its trigger-rate EXPERIMENTAL (Codex),
   // carry the caveat onto the report and warn loudly, so the number is never
   // mistaken for a validated measurement.
   const report = d.experimental
     ? { ...measured, experimental: d.experimental }
     : measured;
-  if (d.experimental) {
-    process.stderr.write(
-      `⚠ EXPERIMENTAL trigger-rate on ${d.harness ?? "?"}: ${d.experimental}\n`,
-    );
-  }
+  if (d.experimental) notify(driverCaveat(d.harness, d.experimental));
   // Surface what the run spent (tokens + API-equivalent $ + metered warning).
-  emitCostSummary(costFromArm(report.usage));
+  emitCostSummary(costFromArm(report.usage), {
+    billing: proc.billing,
+    out: (text) => {
+      notify(logLine(text));
+    },
+  });
   // Feed the flight recorder: recall (+ precision when measured) for this skill.
   const evalName = spec.name ?? "trigger-rate";
   appendObservation({

@@ -14,7 +14,6 @@ import { join } from "node:path";
 
 import {
   buildAgentArgs,
-  runEvalWith,
   runPool,
   startFailure,
   withStartGuard,
@@ -22,6 +21,7 @@ import {
   type RunContext,
   type RunOut,
 } from "../../eval.js";
+import { runEvalWith } from "../../eval.test-support.js";
 import { buildClaudeArgs } from "../../harness-test.js";
 
 const args: AgentRunArgs = {

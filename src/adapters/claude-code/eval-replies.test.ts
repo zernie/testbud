@@ -6,7 +6,8 @@
 import { describe, expect, it } from "vitest";
 
 import { check } from "../../check.js";
-import { parseClaudeRun, runEvalWith } from "../../eval.js";
+import { parseClaudeRun } from "../../eval.js";
+import { runEvalWith } from "../../eval.test-support.js";
 
 const line = (o: unknown): string => JSON.stringify(o);
 /** Two replies in one turn: the second after a Stop hook blocked the first. */

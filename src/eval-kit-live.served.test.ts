@@ -14,6 +14,7 @@ import { liveRunPort } from "./eval-kit-live.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { servedLedger } from "./core/served-model.js";
+import { testProc } from "./eval.test-support.js";
 
 const silent = (): Promise<RunOut> => Promise.resolve({ code: 0, stdout: "" });
 
@@ -37,6 +38,7 @@ async function portServing(adapter: HarnessAdapter, ids: readonly string[]) {
     },
     place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
     host: undefined,
+    proc: testProc(),
     machine: evalKitMachine,
     declaredHooks: () => [],
     served: servedLedger(),

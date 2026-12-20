@@ -14,6 +14,7 @@ import { liveRunPort, type LivePortOptions } from "./eval-kit-live.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { noWatch } from "./core/served-model.js";
+import { testProc } from "./eval.test-support.js";
 
 /** A run the hook rule reads alone: no eval watches its served model. */
 const ALONE = noWatch("a unit test's one run");
@@ -40,6 +41,7 @@ async function portWith(
     },
     place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
     host: undefined,
+    proc: testProc(),
     machine: evalKitMachine,
     declaredHooks,
     served: ALONE,
@@ -130,6 +132,7 @@ const parseFailedCase = (adapter: HarnessAdapter): void => {
         sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
       },
       host: undefined,
+      proc: testProc(),
       machine: evalKitMachine,
       declaredHooks: () => [],
       served: ALONE,

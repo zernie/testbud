@@ -26,10 +26,10 @@ import {
   buildAgentArgs,
   closedRun,
   resolveSpawnEnv,
-  runEvalWith,
   type AgentRunArgs,
   type RunOut,
 } from "../../eval.js";
+import { runEvalWith } from "../../eval.test-support.js";
 import { startMock } from "../../mock-model.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";
 import { claudeCodeRuntime } from "./runtime.js";
@@ -43,7 +43,7 @@ import { servedModelOf } from "./served-model.js";
 function runAgainst(baseUrl: string, a: AgentRunArgs): Promise<RunOut> {
   return new Promise<RunOut>((done) => {
     const env = {
-      ...resolveSpawnEnv(a),
+      ...resolveSpawnEnv(a, process.env),
       ...claudeCodeRuntime.wireMock(baseUrl).env,
     };
     const child = spawn(claudeCodeRuntime.agentBinary, buildAgentArgs(a), {

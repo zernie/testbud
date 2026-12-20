@@ -17,7 +17,6 @@
 import { join } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
-import type { EvalHost } from "./core/eval-host.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
 import {
   LostRun,
@@ -62,6 +61,7 @@ import {
   readyProbe,
   timedRun,
   type FinishedTimed,
+  type ProbeAt,
   type ProbePlace,
   type TimedOut,
 } from "./eval.js";
@@ -84,8 +84,12 @@ export const runDefaultsOf = (
   live: Pick<HarnessLiveDriver, "runDefaults">,
 ): RunDefaults => live.runDefaults ?? UNDECLARED_RUN_DEFAULTS;
 
-/** What {@link liveRunPort} needs: the harness, its driver, and where its runs go. */
-export interface LivePortOptions {
+/**
+ * What {@link liveRunPort} needs: the harness, its driver, and where its runs
+ * go; the machine's sandbox port (`host`) and the process the runs start from
+ * (`proc`) as the root read them.
+ */
+export interface LivePortOptions extends Pick<ProbeAt, "host" | "proc"> {
   /** The harness name, for what it did not report. */
   readonly harness: string;
   readonly live: Pick<
@@ -98,8 +102,6 @@ export interface LivePortOptions {
   readonly unconfinedSh?: { readonly reason: string };
   /** The `host:port` of each service the eval declares (`experimental_services`); none when absent. */
   readonly services?: readonly string[];
-  /** The machine's sandbox port. */
-  readonly host: EvalHost | undefined;
   /** The machine each run's tree lives on. */
   readonly machine: KitRunMachine;
   /** The hooks a laid project registers: what `classifyRun` checks a run against. */
@@ -263,6 +265,7 @@ async function readyPlace(
   const place = await readyProbe(plan, o.live.evalDriver.runner, {
     host: o.host,
     budgetMs: Math.max(1, runs) * runDefaultsOf(o.live).timeoutMs,
+    proc: o.proc,
   });
   const why =
     place.execution.kind === "confined"
@@ -313,7 +316,7 @@ export interface KitRun {
 export async function kitRun<C, V, R>(
   adapter: HarnessAdapter,
   def: EvalDef<C, V, R>,
-  wiring: Pick<LivePortOptions, "host" | "machine" | "served">,
+  wiring: Pick<LivePortOptions, "host" | "machine" | "served" | "proc">,
 ): Promise<KitRun> {
   if (!adapter.harnessTesting)
     throw new Error(

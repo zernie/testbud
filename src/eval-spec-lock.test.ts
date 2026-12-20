@@ -20,11 +20,8 @@ import {
   TRIGGER_RATE_LOCK_SPEC,
 } from "./eval-spec-lock.js";
 import { specHashOf, type SpecField } from "./core/spec-encode.js";
-import {
-  measureTriggerRateWith,
-  runEvalWith,
-  type AgentRunArgs,
-} from "./eval.js";
+import { type AgentRunArgs } from "./eval.js";
+import { measureTriggerRateWith, runEvalWith } from "./eval.test-support.js";
 import { readLock, SERVED_LOCK_VERSION } from "./eval-lock.js";
 import { skill } from "./check.js";
 

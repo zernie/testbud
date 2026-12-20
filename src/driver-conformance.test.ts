@@ -11,6 +11,7 @@ import type { HarnessTestDriver } from "./core/harness-driver.js";
 import type { TestableAdapter } from "./core/harness-test-spec.js";
 import { readModelRun } from "./core/parsed-model-run.js";
 import { runDriverConformance } from "./driver-conformance.js";
+import { testProc } from "./eval.test-support.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
 /** `base` with one driver method replaced. */
@@ -28,7 +29,7 @@ async function adapterWith(
 const plantedDefects = (base: TestableAdapter): void => {
   it("a correct driver draws no finding", async () => {
     // Guards: silent on correct, before any "fails on broken" below.
-    assert.deepEqual(await runDriverConformance(base), {
+    assert.deepEqual(await runDriverConformance(base, testProc()), {
       ok: true,
       failures: [],
     });
@@ -43,7 +44,7 @@ const plantedDefects = (base: TestableAdapter): void => {
         env: {},
       }),
     });
-    const r = await runDriverConformance(adapter);
+    const r = await runDriverConformance(adapter, testProc());
     assert.equal(r.ok, false);
     assert.ok(r.failures.some((f) => f.includes("/etc/evil")));
   });
@@ -59,7 +60,7 @@ const thirdPartyDriver = (base: TestableAdapter): void => {
       liveDriver: () =>
         Promise.resolve({ ...live, evalDriver: { runner, parse } }),
     };
-    const r = await runDriverConformance(adapter);
+    const r = await runDriverConformance(adapter, testProc());
     // Guards (P0): loss comes from the exit and the timeout every run has, not from an optional hook.
     assert.deepEqual(
       r.failures.filter((f) => f.includes("did not complete")),
@@ -91,14 +92,14 @@ const plantedObservations = (base: TestableAdapter): void => {
         ],
       }),
     });
-    assert.equal((await runDriverConformance(adapter)).ok, false);
+    assert.equal((await runDriverConformance(adapter, testProc())).ok, false);
   });
 
   it("an undelivered extension in an empty project is a finding", async () => {
     const adapter = await adapterWith(base, {
       declaredExtensions: () => ["ghost"],
     });
-    assert.equal((await runDriverConformance(adapter)).ok, false);
+    assert.equal((await runDriverConformance(adapter, testProc())).ok, false);
   });
 
   it("a versionCheck that accepts text with no version is a finding", () => {
@@ -110,7 +111,7 @@ const plantedObservations = (base: TestableAdapter): void => {
         versionCheck: () => ({ kind: "supported", version: "0.0.0" }) as const,
       },
     };
-    return runDriverConformance(adapter).then((r) => {
+    return runDriverConformance(adapter, testProc()).then((r) => {
       assert.equal(r.ok, false);
     });
   });
@@ -133,7 +134,7 @@ const plantedUsage = (base: TestableAdapter): void => {
       liveDriver: () =>
         Promise.resolve({ ...live, evalDriver: { ...live.evalDriver, parse } }),
     };
-    const r = await runDriverConformance(adapter);
+    const r = await runDriverConformance(adapter, testProc());
     assert.equal(r.ok, false);
     assert.ok(r.failures.some((f) => f.includes("usage.costUsd")));
     assert.ok(r.failures.some((f) => f.includes("turns")));
@@ -160,7 +161,7 @@ const plantedShape = (base: TestableAdapter): void => {
       liveDriver: () =>
         Promise.resolve({ ...live, evalDriver: { ...live.evalDriver, parse } }),
     };
-    const r = await runDriverConformance(adapter);
+    const r = await runDriverConformance(adapter, testProc());
     // Guards (P0): a result the loss rule would lose as parse-failed is caught by the kit first.
     assert.equal(r.ok, false);
     assert.ok(r.failures.some((f) => f.includes("toolCalls")));
@@ -184,7 +185,7 @@ const plantedVerdict = (base: TestableAdapter): void => {
           },
         }),
     };
-    const r = await runDriverConformance(adapter);
+    const r = await runDriverConformance(adapter, testProc());
     // Guards (P0): a verdict that stops every eval on a clean run is caught
     // by the kit, as a finding that names the cause.
     assert.equal(r.ok, false);

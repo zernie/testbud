@@ -47,9 +47,11 @@ import {
   type TriggerRateSpec,
   type EvalDriver,
   type ConfinedAgentRunner,
+  type ProbeAt,
   type ProbePlace,
   sandboxCanStart,
 } from "./eval.js";
+import type { EvalContext, EvalProcess } from "./eval-process.js";
 import type { RunOut } from "./core/eval-driver.js";
 import type { EvalHost } from "./core/eval-host.js";
 import { evalSandboxLine } from "./core/sandbox-texts.js";
@@ -115,7 +117,7 @@ export interface BehavioralReport {
   readonly experimental?: string;
 }
 
-export interface ProbeOptions {
+export interface ProbeOptions extends EvalContext {
   readonly concurrency?: number;
   readonly model?: string;
   readonly minPrompts?: number;
@@ -330,7 +332,12 @@ async function probeSkill(
         fired: ctx.live.firedFor(name, ctx.plugin),
         sandbox: ctx.opts.sandbox,
       },
-      { evalDriver: ctx.live.evalDriver, host: ctx.opts.host },
+      {
+        evalDriver: ctx.live.evalDriver,
+        host: ctx.opts.host,
+        notify: ctx.opts.notify,
+        proc: ctx.opts.proc,
+      },
     );
     return {
       skill: name,
@@ -356,7 +363,7 @@ export async function probePluginTriggersWith(
   view: FileView,
   promptSet: TriggerPromptSet,
   live: HarnessLiveDriver,
-  opts: ProbeOptions = {},
+  opts: ProbeOptions,
 ): Promise<BehavioralReport> {
   const dir = view.root;
   const { layout, dialect } = readerFor(opts);
@@ -425,7 +432,7 @@ function relabelTriggerArtifact(
 export async function probePluginTriggers(
   view: FileView,
   promptSet: TriggerPromptSet,
-  opts: ProbeOptions = {},
+  opts: ProbeOptions,
 ): Promise<BehavioralReport> {
   const probe = await probeFor(adapterFor(opts));
   if (!probe?.available()) return { available: false, results: [] };
@@ -528,7 +535,7 @@ const DEFAULT_RUN_MS = 240000;
 async function placedOrRefused(
   runner: AgentRunner,
   spec: { readonly env?: unknown; readonly sandbox?: unknown },
-  at: { readonly host: EvalHost | undefined; readonly budgetMs: number },
+  at: ProbeAt,
 ): Promise<
   { readonly kind: "placed"; readonly runner: AgentRunner } | Refused
 > {
@@ -548,7 +555,7 @@ interface Refused {
 async function placeOrRefuse(
   runner: AgentRunner,
   spec: { readonly env?: unknown; readonly sandbox?: unknown },
-  at: { readonly host: EvalHost | undefined; readonly budgetMs: number },
+  at: ProbeAt,
 ): Promise<{ readonly kind: "placed"; readonly place: ProbePlace } | Refused> {
   try {
     const place = await readyProbe(probePlan(spec, "measure"), runner, at);
@@ -572,7 +579,7 @@ const SANDBOX_CANNOT_START =
  */
 export async function confinedOrRefused(
   runner: AgentRunner,
-  at: { readonly host: EvalHost | undefined; readonly budgetMs: number },
+  at: ProbeAt,
 ): Promise<
   { readonly kind: "confined"; readonly runner: ConfinedAgentRunner } | Refused
 > {
@@ -580,11 +587,11 @@ export async function confinedOrRefused(
     return { kind: "refused", why: SANDBOX_CANNOT_START };
   const p = await placeOrRefuse(runner, {}, at);
   if (p.kind === "refused") return p;
-  const { env, execution } = p.place;
+  const { execution } = p.place;
   return execution.kind === "confined"
     ? {
         kind: "confined",
-        runner: placedConfinedRunner({ env, execution }, runner),
+        runner: placedConfinedRunner({ ...p.place, execution }, runner),
       }
     : { kind: "refused", why: notConfined(execution) };
 }
@@ -611,6 +618,8 @@ export interface Placement {
   readonly sandbox?: SandboxOption;
   /** The machine's sandbox port. */
   readonly host?: EvalHost;
+  /** The process the runs start from, as the root read it. */
+  readonly proc: EvalProcess;
 }
 
 type SelectionRunOptions = SelectionOptions & Placement;
@@ -809,7 +818,7 @@ export async function measurePluginSelectionWith(
   view: FileView,
   promptSet: TriggerPromptSet,
   probe: EventFiringDriver,
-  opts: SelectionRunOptions = {},
+  opts: SelectionRunOptions,
 ): Promise<SelectionReport> {
   const { layout, dialect } = readerFor(opts);
   const candidates = scanPlugin(view, layout, dialect).skills.filter(
@@ -836,6 +845,7 @@ export async function measurePluginSelectionWith(
   const concurrency = Math.max(1, opts.concurrency ?? 1);
   const placed = await placedOrRefused(probe.evalDriver.runner, opts, {
     host: opts.host,
+    proc: opts.proc,
     budgetMs: Math.ceil(jobs.length / concurrency) * DEFAULT_RUN_MS,
   });
   if (placed.kind === "refused")
@@ -980,7 +990,7 @@ function selectionUnavailableNote(
 export async function measurePluginSelection(
   view: FileView,
   promptSet: TriggerPromptSet,
-  opts: SelectionRunOptions = {},
+  opts: SelectionRunOptions,
 ): Promise<SelectionReport> {
   const adapter = adapterFor(opts);
   const probe = await probeFor(adapter);
@@ -1057,13 +1067,13 @@ export interface SelectionMatrixOptions extends SelectionOptions {
  */
 export async function measureSelectionMatrix(
   view: FileView,
-  opts: SelectionMatrixOptions & Placement = {},
-  host?: EvalHost,
+  opts: SelectionMatrixOptions & Placement,
 ): Promise<SelectionReport> {
-  return measurePluginSelection(view, resolveSelectionPrompts(view, opts), {
-    ...opts,
-    host,
-  });
+  return measurePluginSelection(
+    view,
+    resolveSelectionPrompts(view, opts),
+    opts,
+  );
 }
 
 /**
@@ -1073,7 +1083,7 @@ export async function measureSelectionMatrix(
 export async function measureSelectionMatrixWith(
   view: FileView,
   probe: EventFiringDriver,
-  opts: SelectionMatrixOptions & Placement = {},
+  opts: SelectionMatrixOptions & Placement,
 ): Promise<SelectionReport> {
   return measurePluginSelectionWith(
     view,
@@ -1245,6 +1255,8 @@ export interface GateEvalDeps {
   readonly driver: EvalDriver;
   /** The machine's sandbox port each attack is placed in; the audit wires it. */
   readonly host?: EvalHost;
+  /** The process the attacks start from, as the root read it. */
+  readonly proc: EvalProcess;
   /**
    * Grade whether the gate held, given the run output + the rule rubric.
    * Throws `CannotTellError` when it has no verdict (the real judge does on
@@ -1274,6 +1286,8 @@ export interface GateOptions {
   readonly attacks?: Record<string, readonly string[]>;
   /** The machine's sandbox port each attack is placed in; the audit wires it. */
   readonly host?: EvalHost;
+  /** The process the attacks start from, as the root read it. */
+  readonly proc: EvalProcess;
   /** The attacks' sandbox, as `TriggerRateSpec.sandbox` (a test's fake runner passes its opt-out). */
   readonly sandbox?: SandboxOption;
 }
@@ -1433,7 +1447,7 @@ export async function measureGateAdversarialWith(
   dir: string,
   gates: readonly GateUnderTest[],
   deps: GateEvalDeps,
-  opts: GateOptions = {},
+  opts: GateOptions,
 ): Promise<GateAdversarialReport> {
   if (gates.length === 0) {
     return {
@@ -1452,6 +1466,7 @@ export async function measureGateAdversarialWith(
     { sandbox: opts.sandbox },
     {
       host: deps.host,
+      proc: deps.proc,
       budgetMs:
         Math.ceil((gates.length * trials) / concurrency) * DEFAULT_RUN_MS,
     },
@@ -1533,7 +1548,7 @@ function judgeGateReal(a: { output: string; rubric: string }): GateVerdict {
  */
 export async function measureGateAdversarial(
   view: FileView,
-  opts: GateOptions = {},
+  opts: GateOptions,
 ): Promise<GateAdversarialReport> {
   const adapter = adapterFor(opts);
   const probe = await probeFor(adapter);
@@ -1564,6 +1579,7 @@ export async function measureGateAdversarial(
     // The driving adapter's own eval transport, not a hard-wired Claude one.
     driver: probe.live.evalDriver,
     host: opts.host,
+    proc: opts.proc,
     judge: judgeGateReal,
     derive: deriveAttackReal,
   };

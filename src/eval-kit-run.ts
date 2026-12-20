@@ -18,6 +18,7 @@ import { kitLock } from "./eval-kit-lock.js";
 import { servedLedger, type ServedLedger } from "./core/served-model.js";
 import type { EvalOutcome } from "./eval-outcome.js";
 import { recordCheck } from "./check-count.js";
+import type { EvalContext } from "./eval-process.js";
 
 /**
  * Whether `x` is written in the six-concept form. The engine parses it at its
@@ -27,8 +28,12 @@ export const isKitForm = (
   x: unknown,
 ): x is EvalDef<unknown, unknown, unknown> => isKitDef(x);
 
-/** Where a six-concept eval runs, and what the command line changed. */
-export interface KitWiring {
+/**
+ * Where a six-concept eval runs, and what the command line changed. Its
+ * {@link EvalContext} carries the lock's notices, so a kit run's lock note
+ * keeps its annotation.
+ */
+export interface KitWiring extends EvalContext {
   /** The harness the runs drive; without it the eval is refused. */
   readonly adapter?: HarnessAdapter;
   readonly host: EvalHost | undefined;
@@ -70,6 +75,7 @@ export async function runKitForm(
     host: w.host,
     machine: w.machine,
     served,
+    proc: w.proc,
   });
   const at = { harness: w.adapter.name, defaults: port.defaults, served };
   const lock = lockFor(def, w, at);
@@ -96,13 +102,16 @@ const lockFor = (
     readonly served: ServedLedger;
   },
 ) =>
-  kitLock({
-    def,
-    name: def.name ?? w.lockName,
-    harness: at.harness,
-    model: lockModel(def, at.defaults),
-    served: at.served.tally,
-  });
+  kitLock(
+    {
+      def,
+      name: def.name ?? w.lockName,
+      harness: at.harness,
+      model: lockModel(def, at.defaults),
+      served: at.served.tally,
+    },
+    w,
+  );
 
 /**
  * The model the eval itself names, as resolved on this harness: none where

@@ -57,6 +57,7 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import { suite } from "./testing/harnesses.test-support.js";
 import { clearLinterCaches } from "./core/linters.js";
 import { cleanupTmpDir, makeEslintProject } from "./core/test-utils.js";
+import { testProc } from "./eval.test-support.js";
 
 let dir: string;
 
@@ -345,7 +346,10 @@ function boxedDriver(
 
 /** The drafter `placeDrafter` gives, or a failed test naming the refusal. */
 async function draftOn(driver: EvalDriver): Promise<Drafter> {
-  const place = await placeDrafter(driver, { host: undefined });
+  const place = await placeDrafter(driver, {
+    host: undefined,
+    proc: testProc(),
+  });
   if (place.kind === "refused") throw new Error(`refused: ${place.why}`);
   return place.draft;
 }
@@ -416,7 +420,10 @@ async function draftsInTheSandbox(adapter: HarnessAdapter): Promise<void> {
 async function refusedWithoutSandbox(adapter: HarnessAdapter): Promise<void> {
   const box = fakeBox(answering([]), false);
   const { driver, calls } = await adapterBoxed(adapter, box);
-  const place = await placeDrafter(driver, { host: undefined });
+  const place = await placeDrafter(driver, {
+    host: undefined,
+    proc: testProc(),
+  });
   expect(place.kind).toBe("refused");
   expect(place.kind === "refused" ? place.why : "").not.toBe("");
   // Guards: a refusal is never a host run.
@@ -431,7 +438,10 @@ async function ownRunnerRefused(
 ): Promise<void> {
   if (!adapter.harnessTesting) throw new Error("not a driving adapter");
   const driver = (await adapter.liveDriver()).evalDriver;
-  const place = await placeDrafter(driver, { host: undefined });
+  const place = await placeDrafter(driver, {
+    host: undefined,
+    proc: testProc(),
+  });
   expect(place.kind).toBe("refused");
   expect(place.kind === "refused" ? place.why : "").toMatch(why);
 }
@@ -447,6 +457,7 @@ describe("the draft's runner is a confined one, by type", () => {
     const host: ProbePlace = {
       env: { kind: "local", inherit: "all", reason: "type test" },
       execution: { kind: "host", why: { kind: "opted-out", reason: "test" } },
+      parentEnv: {},
     };
     const types = (): void => {
       // @ts-expect-error a host or external runner is not a confined one

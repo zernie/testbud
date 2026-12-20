@@ -11,21 +11,31 @@ import { join } from "node:path";
 import * as R from "remeda";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { AgentRunArgs } from "./eval.js";
-import { measureTriggerRateWith, runEvalWith } from "./eval.js";
+import type { Notice, NoticeLevel } from "./core/notice.js";
+import { runEvalSpec, type AgentRunArgs } from "./eval.js";
+import {
+  measureTriggerRateWith,
+  recording,
+  runEvalWith,
+  testContext,
+} from "./eval.test-support.js";
 import { lockPath, readLock, SPEC_LOCK_VERSION } from "./eval-lock.js";
 
 let dir = "";
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "tb-served-lock-"));
-  // Lock messages go to stderr here, not to the GitHub annotations CI turns on.
-  vi.stubEnv("GITHUB_ACTIONS", "");
 });
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
 });
+
+/** The text of every annotated notice at `level`, one per line. */
+const textsAt = (seen: readonly Notice[], level: NoticeLevel): string =>
+  seen
+    .filter((n) => n.kind === "annotated" && n.level === level)
+    .map((n) => n.text)
+    .join("\n");
 
 const INHERIT = {
   kind: "local",
@@ -94,21 +104,20 @@ test("runEvalWith records one served group per requested model, counting every r
 
 test("--check shows a served model spelled unlike its request", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
-  const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  vi.spyOn(console, "log").mockImplementation(() => undefined);
   await runEvalWith(evalSpec("update"), datedRunner().run);
-  log.mockClear();
+  const heard = recording();
   const r = datedRunner();
-  await runEvalWith(evalSpec("check"), r.run);
+  await runEvalSpec(evalSpec("check"), r.run, testContext(heard.notify));
   expect(r.calls).toEqual([]);
-  // Guards (P1): a replay says which model the committed numbers are about.
-  expect(log.mock.calls.flat().join("\n")).toMatch(
+  // Guards (P1): a replay notes which model the committed numbers are about.
+  expect(textsAt(heard.seen, "notice")).toMatch(
     /requested "m-a" → served m-a-20261001/,
   );
 });
 
 test("a version 3 lock with no served record replays on --check, with a note", async () => {
   vi.spyOn(console, "log").mockImplementation(() => undefined);
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   await runEvalWith(evalSpec("update"), datedRunner().run);
   const path = lockPath(dir, "served eval");
   const recorded = readLock(dir, "served eval");
@@ -116,10 +125,11 @@ test("a version 3 lock with no served record replays on --check, with a note", a
   const v3 = { ...R.omit(recorded, ["served"]), version: SPEC_LOCK_VERSION };
   writeFileSync(path, JSON.stringify(v3));
   const r = datedRunner();
-  await runEvalWith(evalSpec("check"), r.run);
+  const heard = recording();
+  await runEvalSpec(evalSpec("check"), r.run, testContext(heard.notify));
   // Guards (P0): the served record is outside every hash, so locks recorded before it still replay.
   expect(r.calls).toEqual([]);
-  expect(warn.mock.calls.flat().join("\n")).toMatch(
+  expect(textsAt(heard.seen, "warning")).toMatch(
     /before testbud recorded which model/,
   );
 });

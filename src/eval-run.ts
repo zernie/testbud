@@ -54,8 +54,6 @@ import {
 import {
   measureTriggerRate,
   runEval,
-  runEvalOnHost,
-  type EvalDriver,
   type EvalSpec,
   type TriggerRateSpec,
 } from "./eval.js";
@@ -69,6 +67,9 @@ import type { KitRunMachine } from "./eval-kit-live.js";
 import { isKitForm, runKitForm } from "./eval-kit-run.js";
 import { errorText, exitCodeOf, thrownOutcome } from "./eval-outcome.js";
 import type { EvalOutcome } from "./eval-outcome.js";
+import type { Printer } from "./core/notice.js";
+import type { EvalProcess } from "./eval-process.js";
+import { logLine } from "./eval-notices.js";
 
 export {
   exitCodeOf,
@@ -76,39 +77,30 @@ export {
   type EvalOutcome,
 } from "./eval-outcome.js";
 
-/** What {@link runDeclared} runs: the declared measurement and how to run it. */
-interface DeclaredRun {
-  readonly kind: EvalKind;
-  readonly spec: unknown;
-  readonly trials: number | undefined;
-  readonly evalDriver: EvalDriver | undefined;
-  readonly host: EvalHost | undefined;
-  readonly viewOf: ViewOf;
-  readonly lockName: string | undefined;
-}
-
 /** Run the one declared measurement. The only place the paid runners are called. */
-async function runDeclared(run: DeclaredRun): Promise<AnyReport> {
-  const { kind, spec, trials, evalDriver, host } = run;
+async function runDeclared(
+  { measures: kind, spec, def }: Ready,
+  o: RunDefinitionOptions,
+): Promise<AnyReport> {
+  const { trials, host, proc, lockName, viewOf } = o;
+  const { notify } = o.print;
   const withTrials = <T extends object>(s: T): T =>
     trials === undefined ? s : { ...s, trials };
   switch (kind) {
-    case "runEval": {
-      const evalRun = withTrials(spec as EvalSpec);
-      return host === undefined
-        ? runEval(evalRun)
-        : runEvalOnHost(evalRun, host);
-    }
+    case "runEval":
+      return runEval(withTrials(spec as EvalSpec), { host, notify, proc });
     case "measureTriggerRate":
       return measureTriggerRate(withTrials(spec as TriggerRateSpec), {
-        ...(evalDriver ? { evalDriver } : {}),
+        ...(def.evalDriver ? { evalDriver: def.evalDriver } : {}),
         host,
+        notify,
+        proc,
       });
     case "measureSelectionMatrix":
       // Through the eval lock, like the other two: `--check` replays or fails.
       return measureSelectionMatrixLocked(
         withTrials(spec as SelectionMatrixSpec),
-        { ...run, host },
+        { lockName, viewOf, host, notify, proc },
       );
   }
 }
@@ -137,6 +129,10 @@ export interface RunDefinitionOptions {
   readonly adapter?: HarnessAdapter;
   /** The machine a six-concept eval's runs lay their trees out on; without it that form is refused. */
   readonly machine?: KitRunMachine;
+  /** Where the run's lines and notices go: the terminal, from the root. */
+  readonly print: Printer;
+  /** The process the run starts from, as the root read it. */
+  readonly proc: EvalProcess;
 }
 
 /**
@@ -157,11 +153,12 @@ export async function runDefinition(
     // A spec, a workspace or a case refused before any trial: a refusal
     // names what to change, not a stack (exit 1 either way).
     const refusal = refusalText(err);
-    if (refusal !== undefined) return refused(`✗ ${o.label}: ${refusal}`);
+    if (refusal !== undefined) return refused(o, `✗ ${o.label}: ${refusal}`);
     // A throwing `skipIf`, a measurement that rejects (a model below
     // `minModel`, a failed start guard): a failed run, exit 1, as `testbud eval`
     // exits on it — never a rejection a caller could catch and exit 0 on.
-    return failed(1, `✗ ${o.label}: ${errorText(err)}`, undefined);
+    const message = `✗ ${o.label}: ${errorText(err)}`;
+    return warned(o, { kind: "failed", code: 1, message, report: undefined });
   }
 }
 
@@ -175,19 +172,12 @@ async function runReady(
   const ready = preflight(exported, o);
   if (ready.kind !== "ready") return ready;
   const { def, measures: kind, spec } = ready;
-  const report = await runDeclared({
-    kind,
-    spec,
-    trials: o.trials,
-    evalDriver: def.evalDriver,
-    host: o.host,
-    viewOf: o.viewOf,
-    lockName: o.lockName,
-  });
-  say(reportText(report, spec, o.paint));
+  const report = await runDeclared(ready, o);
+  o.print.say(reportText(report, spec, o.paint));
   const failure = runFailure(o.label, kind, report, spec);
-  if (failure === undefined) return asserted(def, report, o.label);
+  if (failure === undefined) return asserted(def, report, o);
   return warned(
+    o,
     failure.kind === "incomplete" ? failure : { ...failure, report },
   );
 }
@@ -223,9 +213,9 @@ function preflight(
   }
   const { kind, spec } = declared.success;
   const misplaced = misdeclared(kind, exported, spec);
-  if (misplaced !== undefined) return refused(`✗ ${o.label}: ${misplaced}`);
+  if (misplaced !== undefined) return refused(o, `✗ ${o.label}: ${misplaced}`);
   return (
-    skipped(exported) ?? {
+    skipped(exported, o) ?? {
       kind: "ready",
       def: exported,
       measures: kind,
@@ -254,15 +244,16 @@ function notADescription(
 ): EvalOutcome {
   const why = declarationProblem(problem);
   return refused(
+    o,
     o.notADescription?.(why) ?? notADescriptionMessage(o.label, why),
   );
 }
 
 /** The description's `skipIf`, answered: a reason skips loudly, nothing runs on. */
-function skipped(def: EvalDefinition): EvalOutcome | undefined {
+function skipped(def: EvalDefinition, o: Says): EvalOutcome | undefined {
   const reason = def.skipIf?.();
   if (typeof reason !== "string" || reason === "") return undefined;
-  say(`SKIPPED: ${reason}`);
+  o.print.say(`SKIPPED: ${reason}`);
   return { kind: "skipped", reason };
 }
 
@@ -276,20 +267,20 @@ function skipped(def: EvalDefinition): EvalOutcome | undefined {
 async function asserted(
   def: EvalDefinition,
   report: AnyReport,
-  label: string,
+  o: Pick<RunDefinitionOptions, "label" | "print">,
 ): Promise<EvalOutcome> {
   const assert = def.assert as
     | ((r: AnyReport) => void | Promise<void>)
     | undefined;
   if (assert === undefined) {
-    say(ungatedLine(report));
+    o.print.say(ungatedLine(report));
     recordUngated();
     return { kind: "measured", report };
   }
   try {
     await assert(report);
   } catch (err) {
-    return warned(thrownOutcome(err, label, report));
+    return warned(o, thrownOutcome(err, o.label, report));
   }
   return { kind: "passed", report };
 }
@@ -299,39 +290,28 @@ async function runKit(
   def: EvalDef<unknown, unknown, unknown>,
   o: RunDefinitionOptions,
 ): Promise<EvalOutcome<unknown>> {
-  const { lines, warnings, outcome: end } = await runKitForm(def, o);
-  lines.forEach(say);
-  warnings.forEach(warn);
+  const kit = await runKitForm(def, { ...o, notify: o.print.notify });
+  kit.lines.forEach(o.print.say);
+  kit.warnings.map(logLine).forEach(o.print.notify);
+  const end = kit.outcome;
   if (end.kind === "measured") recordUngated();
-  return "message" in end ? warned(end) : end;
+  return "message" in end ? warned(o, end) : end;
 }
 
-/** One line of the run's own output, on stdout. */
-function say(line: string): void {
-  console.log(line);
-}
-
-/** One line about the run, on stderr. */
-function warn(line: string): void {
-  console.error(line);
-}
+/** Where an ending is said: the run's printer. */
+type Says = Pick<RunDefinitionOptions, "print">;
 
 /** Say an ending's message on stderr, and end with it. */
-function warned<const E extends { readonly message: string }>(end: E): E {
-  warn(end.message);
+function warned<const E extends { readonly message: string }>(
+  o: Says,
+  end: E,
+): E {
+  o.print.notify(logLine(end.message));
   return end;
 }
 
-function refused(message: string): EvalOutcome<never> {
-  return warned({ kind: "refused", message });
-}
-
-function failed<R>(
-  code: number,
-  message: string,
-  report: R | undefined,
-): EvalOutcome<R> {
-  return warned({ kind: "failed", code, message, report });
+function refused(o: Says, message: string): EvalOutcome<never> {
+  return warned(o, { kind: "refused", message });
 }
 
 /**

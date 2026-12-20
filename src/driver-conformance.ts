@@ -34,6 +34,7 @@ import { LostRun } from "./core/eval-kit/execute.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import type { Run } from "./core/eval-kit/run.js";
 import { liveRunPort } from "./eval-kit-live.js";
+import type { EvalProcess } from "./eval-process.js";
 import { memoryMachine } from "./eval-kit-tree.js";
 import { noWatch } from "./core/served-model.js";
 
@@ -155,25 +156,38 @@ function writingRunner(
   };
 }
 
-/** A silent run through the six-concept eval's run port, as the scorer sees it. */
-async function kitPortProblems(
-  harness: string,
-  live: HarnessLiveDriver,
-): Promise<readonly string[]> {
-  const machine = memoryMachine();
-  const runner = writingRunner(machine);
-  const port = liveRunPort({
-    harness,
-    live: { ...live, evalDriver: { ...live.evalDriver, runner } },
+/** The harness under check, its live driver, and the process its runs start from. */
+interface PortAt {
+  readonly harness: string;
+  readonly live: HarnessLiveDriver;
+  readonly proc: EvalProcess;
+}
+
+/** The run port over `at.live`, its runner replaced by `runner`, on `machine`. */
+function conformancePort(
+  at: PortAt,
+  runner: HarnessLiveDriver["evalDriver"]["runner"],
+  machine = memoryMachine(),
+) {
+  return liveRunPort({
+    harness: at.harness,
+    live: { ...at.live, evalDriver: { ...at.live.evalDriver, runner } },
     place: {
       sandbox: { dangerouslyUnsandboxed: "conformance: no agent runs" },
     },
     host: undefined,
+    proc: at.proc,
     machine,
     // The conformance run lays an empty project: it registers no hook.
     declaredHooks: () => [],
     served: noWatch("a conformance run"),
   });
+}
+
+/** A silent run through the six-concept eval's run port, as the scorer sees it. */
+async function kitPortProblems(at: PortAt): Promise<readonly string[]> {
+  const machine = memoryMachine();
+  const port = conformancePort(at, writingRunner(machine), machine);
   await port.begin?.(1);
   return port
     .run({ prompt: "conformance" }, (run) =>
@@ -206,35 +220,12 @@ type RunEnd =
   | { readonly kind: "lost" }
   | { readonly kind: "threw"; readonly why: string };
 
-/** The run port over `live`, its runner returning `out`. */
-function portReturning(
-  harness: string,
-  live: HarnessLiveDriver,
-  out: Readonly<RunOut>,
-) {
-  const runner: HarnessLiveDriver["evalDriver"]["runner"] = () =>
-    Promise.resolve(out);
-  return liveRunPort({
-    harness,
-    live: { ...live, evalDriver: { ...live.evalDriver, runner } },
-    place: {
-      sandbox: { dangerouslyUnsandboxed: "conformance: no agent runs" },
-    },
-    host: undefined,
-    machine: memoryMachine(),
-    // The conformance run lays an empty project: it registers no hook.
-    declaredHooks: () => [],
-    served: noWatch("a conformance run"),
-  });
-}
-
 /** Whether `out` reached the scorer through the run port, or was lost. */
 async function reachedScorer(
-  harness: string,
-  live: HarnessLiveDriver,
+  at: PortAt,
   out: Readonly<RunOut>,
 ): Promise<RunEnd> {
-  const port = portReturning(harness, live, out);
+  const port = conformancePort(at, () => Promise.resolve(out));
   await port.begin?.(1);
   try {
     return await port.run({ prompt: "conformance" }, () =>
@@ -260,14 +251,11 @@ function wrongEnd(end: RunEnd): string | undefined {
 }
 
 /** A crashed or killed run is lost through the run port, never scored. */
-async function lostRunProblems(
-  harness: string,
-  live: HarnessLiveDriver,
-): Promise<readonly string[]> {
+async function lostRunProblems(at: PortAt): Promise<readonly string[]> {
   const seen = await Promise.all(
     Object.entries(BROKEN_RUNS).map(
       async ([what, out]) =>
-        [what, wrongEnd(await reachedScorer(harness, live, out))] as const,
+        [what, wrongEnd(await reachedScorer(at, out))] as const,
     ),
   );
   return seen.flatMap(([what, wrong]) =>
@@ -280,6 +268,22 @@ async function lostRunProblems(
 }
 
 /**
+ * What the driver's parser gets wrong, then what the run port does with a
+ * silent, a crashed and a killed run. A result the port does not describe
+ * loses every run as parse-failed, so the run port's checks would only repeat
+ * it.
+ */
+async function parsingProblems(at: PortAt): Promise<readonly string[]> {
+  const parser = parserVerdict(at.live.evalDriver);
+  if (parser.kind === "undecodable") return [parser.problem];
+  return [
+    ...parser.problems,
+    ...(await kitPortProblems(at)),
+    ...(await lostRunProblems(at)),
+  ];
+}
+
+/**
  * Check a harness-testable adapter's driver ports; returns the (possibly
  * empty) failure list. An adapter without harness testing has no driver and
  * passes trivially. Internal until #895 decides whether the adapter kit
@@ -289,28 +293,18 @@ async function lostRunProblems(
  */
 export async function runDriverConformance(
   adapter: HarnessAdapter,
+  proc: EvalProcess,
 ): Promise<ConformanceResult> {
   if (!adapter.harnessTesting) return { ok: true, failures: [] };
   const driver = await adapter.harnessTestDriver();
-  const live = await adapter.liveDriver();
-  const parser = parserVerdict(live.evalDriver);
-  // A result the port does not describe loses every run as parse-failed, so
-  // the run port's checks would only repeat it.
-  const parsing =
-    parser.kind === "undecodable"
-      ? [parser.problem]
-      : [
-          ...parser.problems,
-          ...(await kitPortProblems(adapter.name, live)),
-          ...(await lostRunProblems(adapter.name, live)),
-        ];
+  const at = { harness: adapter.name, live: await adapter.liveDriver(), proc };
   const failures = [
     ...versionProblems(adapter),
     ...capsProblems(adapter),
     ...worldProblems(driver),
     ...hookProblems(driver, "999.0.0"),
     ...extensionProblems(driver),
-    ...parsing,
+    ...(await parsingProblems(at)),
   ];
   return { ok: failures.length === 0, failures };
 }
@@ -324,8 +318,9 @@ export async function runDriverConformance(
  */
 export async function assertDriverConformance(
   adapter: HarnessAdapter,
+  proc: EvalProcess,
 ): Promise<void> {
-  const r = await runDriverConformance(adapter);
+  const r = await runDriverConformance(adapter, proc);
   if (!r.ok)
     throw new Error(
       `Adapter "${adapter.name}" failed driver conformance:\n  - ${r.failures.join("\n  - ")}`,

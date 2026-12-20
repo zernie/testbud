@@ -21,12 +21,8 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-import {
-  resolveSpawnEnv,
-  runEvalReporting,
-  runEvalWith,
-  type AgentRunArgs,
-} from "./eval.js";
+import { resolveSpawnEnv, type AgentRunArgs } from "./eval.js";
+import { runEvalReportingWith, runEvalWith } from "./eval.test-support.js";
 import { formatEvalReport } from "./eval-format.js";
 import { unansweredInReport } from "./core/eval-report-failures.js";
 // eslint-disable-next-line local/no-harness-names -- the test reads the auth file the real adapter declares, rather than spelling its path
@@ -138,7 +134,8 @@ test("a stub that cannot log is never scored as answered: the model sees a miss 
   const outputs: string[] = [];
   const run = (a: AgentRunArgs) => {
     // break the log the way a confined shell would: nothing can be appended to it
-    const bin = (resolveSpawnEnv(a).PATH ?? "").split(":")[0] ?? "";
+    const bin =
+      (resolveSpawnEnv(a, process.env).PATH ?? "").split(":")[0] ?? "";
     mkdirSync(join(dirname(bin), "calls.jsonl"));
     outputs.push(gh(a, CREATE));
     return Promise.resolve({ code: 0, stdout: RESULT });
@@ -176,7 +173,8 @@ const streamWithBashResult = (text: string): string =>
 test("a stub dir the agent's shell cannot write at all: no log file, and the neutral line in the trace still fails the run", async () => {
   const logs: boolean[] = [];
   const run = (a: AgentRunArgs) => {
-    const bin = (resolveSpawnEnv(a).PATH ?? "").split(":")[0] ?? "";
+    const bin =
+      (resolveSpawnEnv(a, process.env).PATH ?? "").split(":")[0] ?? "";
     // the confined shell never created a log: the stub printed its line and nothing else survived
     logs.push(existsSync(join(dirname(bin), "calls.jsonl")));
     return Promise.resolve({
@@ -209,7 +207,7 @@ test("a miss that is both logged and in the trace counts once; a line for a tool
   const both = (a: AgentRunArgs) => {
     const r = spawnSync("gh", [...PROBE], {
       cwd: a.cwd,
-      env: resolveSpawnEnv(a),
+      env: resolveSpawnEnv(a, process.env),
       encoding: "utf8",
     });
     return Promise.resolve({
@@ -236,7 +234,7 @@ test("a miss that is both logged and in the trace counts once; a line for a tool
 test("calling runEval directly is not silent about an unanswered stub call", async () => {
   const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
   try {
-    const report = await runEvalReporting(base(), ghRunner(PROBE).run);
+    const report = await runEvalReportingWith(base(), ghRunner(PROBE).run);
     assert.equal(report.arms.a?.unansweredStubCalls.length, 1);
     const printed = err.mock.calls.map((c) => String(c[0])).join("\n");
     assert.match(printed, /gh \["auth","status"\] — no rule matches/);
@@ -244,7 +242,7 @@ test("calling runEval directly is not silent about an unanswered stub call", asy
 
     // the control: every call answered, nothing about stubs is printed
     err.mockClear();
-    await runEvalReporting(base(), ghRunner(CREATE).run);
+    await runEvalReportingWith(base(), ghRunner(CREATE).run);
     const quiet = err.mock.calls.map((c) => String(c[0])).join("\n");
     assert.doesNotMatch(quiet, /unanswered|no rule matches/);
   } finally {

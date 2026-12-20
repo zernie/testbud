@@ -24,12 +24,8 @@ import { ADAPTERS, defaultAdapter } from "./adapter-registry.js";
 import type { Metrics } from "./core/eval-aggregate.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 import { WorkspaceRefusalError, type RepoWorkspace } from "./core/workspace.js";
-import {
-  runEvalWith,
-  type AgentRunArgs,
-  type EvalSpec,
-  type RunContext,
-} from "./eval.js";
+import { type AgentRunArgs, type EvalSpec, type RunContext } from "./eval.js";
+import { runEvalWith } from "./eval.test-support.js";
 import { evalHost } from "./host/workspace-host.io.js";
 
 /** The harness paid_runEval drives, and one it does not. */

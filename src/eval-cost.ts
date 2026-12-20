@@ -120,7 +120,9 @@ export interface Billing {
 
 const KEY_VARS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"] as const;
 
-export function detectBilling(env: NodeJS.ProcessEnv = process.env): Billing {
+export function detectBilling(
+  env: Readonly<Record<string, string | undefined>>,
+): Billing {
   for (const v of KEY_VARS) {
     const val = env[v];
     if (val !== undefined && val.trim() !== "")
@@ -201,30 +203,24 @@ export function formatCostSummary(
 }
 
 /**
- * Record `c` into the session tally and emit its cost block. The default sink is
- * stderr (so a run's cost never pollutes `--json` stdout). Injectable env + sink
- * keep it fully testable. Returns the emitted text (also handy for a skill to
- * relay to the user).
+ * Record `c` into the session tally and hand its cost block to `out`, which
+ * the caller wires (the run's notices go to stderr, so a run's cost never
+ * pollutes `--json` stdout). `billing` is read once, at a root. Returns the
+ * emitted text (also handy for a skill to relay to the user).
  */
 export function emitCostSummary(
   c: CostSummary,
   opts: {
-    env?: NodeJS.ProcessEnv;
-    out?: (s: string) => void;
-  } = {},
+    readonly billing: Billing;
+    readonly out: (s: string) => void;
+  },
 ): string {
   // A no-cost run (a replay, a zero-trial eval) has nothing to report; a run
   // that reported nothing still says so.
   if (totalTokens(c) === 0 && c.costUsd === 0 && c.unreportedRuns === 0)
     return "";
-  const billing = detectBilling(opts.env ?? process.env);
   const session = recordSessionCost(c);
-  const text = formatCostSummary(c, { billing, session });
-  (
-    opts.out ??
-    ((s: string): void => {
-      console.error(s);
-    })
-  )(text);
+  const text = formatCostSummary(c, { billing: opts.billing, session });
+  opts.out(text);
   return text;
 }

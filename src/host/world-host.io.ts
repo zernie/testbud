@@ -28,6 +28,7 @@ const readAt = (dir: string, rel: string): string | undefined => {
 /** The real machine. */
 export const worldHost: WorldHost = {
   cwd: () => process.cwd(),
+  env: () => process.env,
   agentVersion: (binary) => {
     // testbud:free-tier — `--version` prints and exits; no model is reached.
     const out = spawnSync(binary, ["--version"], { encoding: "utf-8" });

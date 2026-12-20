@@ -12,7 +12,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { EVAL_DEFINITION } from "./eval-define.js";
-import { diskView } from "./host/disk-view.io.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import type { HarnessAdapter } from "./core/adapter.js";
@@ -31,6 +30,8 @@ import {
   type LockTracking,
   type TrackedInputs,
 } from "./core/eval-tracked.js";
+import type { Printer } from "./core/notice.js";
+import { recording, testRunOptions } from "./eval.test-support.js";
 
 const NAME = "evals/kit.eval.mjs";
 
@@ -97,12 +98,15 @@ async function inScratch(
   }
 }
 
-const locked = (definition: object, adapter: HarnessAdapter) =>
+const locked = (
+  definition: object,
+  adapter: HarnessAdapter,
+  print: Printer = testRunOptions().print,
+) =>
   runDefinition(definition, {
     label: NAME,
-    trials: undefined,
-    host: undefined,
-    viewOf: diskView,
+    ...testRunOptions(),
+    print,
     lockName: NAME,
     adapter,
     machine: evalKitMachine,
@@ -238,6 +242,33 @@ const lockEnvCases = (adapter: HarnessAdapter): void => {
   });
 };
 
+const noteCases = (adapter: HarnessAdapter): void => {
+  it("--update of a six-concept eval notes the lock it wrote, as a notice", async () => {
+    const live = await harnessReturning(
+      adapter,
+      { code: 0, stdout: "" },
+      { driver: "own" },
+    );
+    const heard = recording();
+    const said: string[] = [];
+    const print: Printer = {
+      say: (t) => said.push(t) && undefined,
+      notify: heard.notify,
+    };
+    await inScratch("update", async () => {
+      assert.equal((await locked(shouldNot(), live, print)).kind, "passed");
+    });
+    // Guards: the kit path hands its lock note to the root's notify, notice-level, naming the eval.
+    const notes = heard.seen.filter(
+      (n) => n.kind === "annotated" && n.level === "notice",
+    );
+    assert.equal(notes.length, 1);
+    assert.ok(notes[0]?.text.includes(NAME), notes[0]?.text);
+    // Guards: the report itself is the run's own output, never a notice.
+    assert.ok(said.length > 0);
+  });
+};
+
 /** Record `shouldNot()` with `--update`, then `--check` it with `patch` applied. */
 async function recheck(
   adapter: HarnessAdapter,
@@ -303,6 +334,7 @@ const modelCases = (adapter: HarnessAdapter): void => {
 sharedSuite("the six-concept eval lock", (adapter) => {
   lostRunCases(adapter);
   lockEnvCases(adapter);
+  noteCases(adapter);
   defStaleCases(adapter);
   modelCases(adapter);
 });

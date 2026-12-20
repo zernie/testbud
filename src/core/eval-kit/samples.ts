@@ -15,6 +15,7 @@
  * A score that is not evidence (`undefined`, or NaN/±Infinity anywhere in it)
  * is an errored run, never a value. The values are frozen all the way down.
  */
+import { seal } from "../future.js";
 import * as R from "remeda";
 import type { RunUsage } from "../eval-driver.js";
 import type { UsageSummary } from "./bill.js";
@@ -27,6 +28,7 @@ import { isStat } from "./stat-store.js";
  * @public
  */
 export interface Sample<C, V> {
+  readonly "~unconstructible": never;
   readonly case: C;
   /** Index of the case in `cases()`. */
   readonly index: number;
@@ -144,6 +146,7 @@ type DropKind =
  * @public
  */
 export interface InputReader {
+  readonly "~unconstructible": never;
   /** Skill names under a plugin dir, as the eval's harness adapter lays them out. */
   skillNames(pluginDir: string): readonly string[];
   /** The plugin's name from its manifest. */
@@ -166,6 +169,7 @@ export interface InputReader {
  * @public
  */
 export interface ReduceInput {
+  readonly "~unconstructible": never;
   readonly trials: number;
   /** What every run spent, errored ones included: totals only. */
   readonly usage: UsageSummary;
@@ -239,6 +243,7 @@ const unusable = (v: unknown): string | undefined =>
  * @public
  */
 export interface Samples<C, V> {
+  readonly "~unconstructible": never;
   /** The scored runs. */
   readonly scored: readonly Sample<C, V>[];
   /** The planned runs with no sample, each with its reason. */
@@ -255,6 +260,7 @@ export interface Samples<C, V> {
 
 /** The handle behind {@link Samples}. Built only by {@link makeSamples}. */
 class SamplesHandle<C, V> implements Samples<C, V> {
+  declare readonly "~unconstructible": never;
   /** The scored runs. */
   readonly scored: readonly Sample<C, V>[];
   /** The planned runs with no sample, each with its reason. */
@@ -311,7 +317,13 @@ class SamplesHandle<C, V> implements Samples<C, V> {
       const first = runs.find((x) => x.index === i);
       return first === undefined
         ? []
-        : [{ case: first.case, index: i, samples: this.ofCase(i) }];
+        : [
+            seal<CaseSamples<C, V>>({
+              case: first.case,
+              index: i,
+              samples: this.ofCase(i),
+            }),
+          ];
     });
   }
 
@@ -330,6 +342,7 @@ class SamplesHandle<C, V> implements Samples<C, V> {
  * @public
  */
 export interface CaseSamples<C, V> {
+  readonly "~unconstructible": never;
   readonly case: C;
   readonly index: number;
   readonly samples: Samples<C, V>;

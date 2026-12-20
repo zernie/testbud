@@ -4,31 +4,37 @@
  * copy; and its report never turns missing evidence into a verdict (an arm with
  * no scored run, no signal between the arms, a harness that reported no cost).
  */
+import { seal } from "../future.js";
 import { describe, expect, test } from "vitest";
 
-import { abTest, type AbArm } from "./ab-test.js";
+import { abTest, type AbArm, type ArmedCase } from "./ab-test.js";
 import type { AbDeltaValue, Better } from "./ab-delta.js";
 import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
 import { billOf } from "./bill.js";
 import { cannotTell } from "./cannot-tell.js";
 import { verdict } from "./recorded.test-support.js";
-import { makeSamples, type InputReader, type ReduceInput } from "./samples.js";
+import {
+  makeSamples,
+  type InputReader,
+  type ReduceInput,
+  type Sample,
+} from "./samples.js";
 import type { Stat } from "./stat.js";
 
 type Tested = { readonly tested: boolean };
-const io: InputReader = {
+const io: InputReader = seal({
   skillNames: () => [],
   pluginName: () => "demo",
   read: () => "",
   skillIds: () => [],
-};
-const info: ReduceInput = {
+});
+const info: ReduceInput = seal({
   trials: 1,
   usage: billOf([]),
   io,
   cannotTell,
-};
+});
 // What a harness that reports a USD cost reports.
 const COSTED: RunUsage = {
   costUsd: reported(0.02),
@@ -63,10 +69,13 @@ const ab = () => abTest(VALID);
 const abLoose = (over: Readonly<Record<string, unknown>>): unknown =>
   Reflect.apply(abTest, undefined, [{ ...VALID, ...over }]);
 
-interface Armed<A extends string = string> {
-  readonly case: { readonly prompt: string };
-  readonly arm: A;
-}
+type Armed<A extends string = string> = ArmedCase<
+  { readonly prompt: string },
+  A
+>;
+/** An armed case, as the engine builds one. */
+const armed = <A extends string>(arm: A): Armed<A> =>
+  seal({ case: { prompt: "p" }, arm });
 /** The engine's samples: `values` per arm (undefined = a crashed run), one usage for every run. */
 function samples<V, A extends string>(
   perArm: Readonly<Record<A, readonly (V | undefined)[]>>,
@@ -77,14 +86,16 @@ function samples<V, A extends string>(
   );
   const runs = arms.flatMap((arm, index) =>
     perArm[arm].map((value, trial) => ({
-      c: { case: { prompt: "write a test" }, arm },
+      c: seal<Armed<A>>({ case: { prompt: "write a test" }, arm }),
       index,
       trial,
       value,
     })),
   );
   const scored = runs.flatMap(({ c, index, trial, value }) =>
-    value === undefined ? [] : [{ case: c, index, trial, value, usage }],
+    value === undefined
+      ? []
+      : [seal<Sample<Armed<A>, V>>({ case: c, index, trial, value, usage })],
   );
   const dropped = runs.flatMap(({ c, index, trial, value }) =>
     value === undefined
@@ -191,7 +202,7 @@ describe("abTest accepts what an arm may set", () => {
       },
       alpha: 0.05,
     });
-    expect(parts.task({ case: { prompt: "p" }, arm: "after" }, io)).toEqual({
+    expect(parts.task(armed("after"), io)).toEqual({
       prompt: "p",
       model: "opus",
       effort: 3,
@@ -211,7 +222,7 @@ describe("every part reads a frozen copy of the parsed options", () => {
     arms["after"] = { model: "opus" };
     arms["extra"] = {};
     // Guards: V-options-frozen-ab, the parts read the caller's live object.
-    expect(parts.task({ case: { prompt: "p" }, arm: "after" }, io)).toEqual({
+    expect(parts.task(armed("after"), io)).toEqual({
       prompt: "p",
     });
     expect(parts.cases(io).map((c) => c.arm)).toEqual(["before", "after"]);
@@ -226,9 +237,9 @@ describe("every part reads a frozen copy of the parsed options", () => {
     const parts = abTest({ ...VALID, arms: { before: {}, after } });
     deep.flag = "off";
     // Guards: V-prefrozen-arm, an already-frozen object kept live children.
-    expect(
-      at(parts.task({ case: { prompt: "p" }, arm: "after" }, io), "settings"),
-    ).toEqual({ deep: { flag: "on" } });
+    expect(at(parts.task(armed("after"), io), "settings")).toEqual({
+      deep: { flag: "on" },
+    });
   });
 
   test("the caller's own objects are not frozen in place", () => {

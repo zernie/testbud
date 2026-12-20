@@ -3,6 +3,7 @@
  * that hands out scripted runs, usage that was or was not reported, and an
  * `InputReader` over a fixed plugin. No harness, no model, no disk.
  */
+import { seal } from "../future.js";
 import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
 import type { RunPort } from "./execute.js";
@@ -30,7 +31,7 @@ export function fakeRun(
   output: string,
   usage: RunUsage = paidUsage(0.01),
 ): Run {
-  return {
+  return seal({
     toolCalls: { observable: true, items: [] },
     output: agentText(output),
     replies: { observable: true, items: [output] },
@@ -40,7 +41,7 @@ export function fakeRun(
     usage,
     file: () => ({ state: "absent" }),
     sh: () => ({ state: "not-started", why: "the fake has no shell" }),
-  };
+  });
 }
 
 /** A port that answers each request with `answer(request)`; it records what it ran. */
@@ -66,9 +67,10 @@ export function callUntyped(f: unknown, ...args: readonly unknown[]): unknown {
 }
 
 /** A reader over one plugin, `plug`, with the skills `skills`. */
-export const fakeIo = (skills: readonly string[] = ["greet"]): InputReader => ({
-  skillNames: () => skills,
-  pluginName: () => "plug",
-  read: (path) => `contents of ${path}`,
-  skillIds: () => skills.map((n) => `plug:${n}`),
-});
+export const fakeIo = (skills: readonly string[] = ["greet"]): InputReader =>
+  seal({
+    skillNames: () => skills,
+    pluginName: () => "plug",
+    read: (path) => `contents of ${path}`,
+    skillIds: () => skills.map((n) => `plug:${n}`),
+  });

@@ -7,6 +7,7 @@
  * NaN, ±Infinity or `undefined` anywhere in its result makes the Stat
  * unmeasured, naming the path; a Stat inside the result is refused.
  */
+import { seal } from "../future.js";
 import type { NonEmpty } from "../harness-evidence.js";
 import * as R from "remeda";
 import { isCannotTell, type Scored } from "./cannot-tell.js";
@@ -68,13 +69,13 @@ function countOf<C>(runs: readonly Run<C>[]): CoverageCounts {
   const by = (r: string): number =>
     runs.filter((x) => reasonOf(x) === r).length;
   const scored = runs.filter((x) => reasonOf(x) === undefined).length;
-  return {
+  return seal<CoverageCounts>({
     planned: runs.length,
     scored,
     errored: by("errored"),
     cannotTell: by("cannot-tell"),
     excluded: by("excluded"),
-  };
+  });
 }
 
 function coverageOf<C>(

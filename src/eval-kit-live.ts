@@ -24,7 +24,7 @@ import {
   type RunLimits,
   type RunPort,
 } from "./core/eval-kit/execute.js";
-import { agentText, type Run, type RunRequest } from "./core/eval-kit/run.js";
+import { finishedRun, type Run, type RunRequest } from "./core/eval-kit/run.js";
 import type { InputReader } from "./core/eval-kit/samples.js";
 import { servicesRefusal } from "./core/eval-sandbox.js";
 import {
@@ -167,12 +167,12 @@ function runOf(
   at: Slot & { readonly timeoutMs: number },
 ): Run {
   const p = parsedRun(timed);
-  return {
+  return finishedRun({
     toolCalls:
       p.toolCallsNotCaptured === undefined
         ? { observable: true, items: p.toolCalls }
         : { observable: false, harness: o.harness, ...p.toolCallsNotCaptured },
-    output: agentText(p.output),
+    output: p.output,
     replies: p.replies,
     turns: p.turns,
     skills: firingFacts(o.live.firing, o.harness, p.skills),
@@ -184,7 +184,7 @@ function runOf(
       timeoutMs: at.timeoutMs,
       hostAllowed: o.unconfinedSh !== undefined,
     }),
-  };
+  });
 }
 
 /**

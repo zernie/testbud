@@ -23,6 +23,7 @@
  *
  * Pure.
  */
+import { seal } from "../future.js";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
@@ -37,7 +38,12 @@ import { unescapedKey } from "../spec-key.js";
 import { restoredBill, type UsageSummary } from "./bill.js";
 import type { KitOutcome } from "./outcome.js";
 import { restoreStat } from "./stat.js";
-import { innerOf, type CaseLedger } from "./stat-store.js";
+import {
+  innerOf,
+  type CaseLedger,
+  type Coverage,
+  type CoverageCounts,
+} from "./stat-store.js";
 
 /** A recorded run: what it spent and its report, as JSON holds them. */
 const KitRecordSchema = Schema.Struct({
@@ -242,6 +248,24 @@ type RecordedResult = typeof StatRecordSchema.Type.result;
 const unescapedResult = (r: RecordedResult): RecordedResult =>
   r.state === "unmeasured" ? r : { ...r, value: unescapedData(r.value) };
 
+type RecordedCoverage = typeof StatRecordSchema.Type.coverage;
+
+/** A recorded coverage, as the engine's own: its counts and each stratum's. */
+const restoredCoverage = ({ strata, ...counts }: RecordedCoverage): Coverage =>
+  seal<Coverage>({
+    ...counts,
+    ...(strata === undefined
+      ? {}
+      : {
+          strata: Object.fromEntries(
+            Object.entries(strata).map(([k, c]) => [
+              k,
+              seal<CoverageCounts>(c),
+            ]),
+          ),
+        }),
+  });
+
 /** One recorded statistic, restored under `root`. */
 function statOf(raw: unknown, root: object, path: string): unknown {
   const rec = Result.getOrThrowWith(
@@ -250,7 +274,7 @@ function statOf(raw: unknown, root: object, path: string): unknown {
   );
   return restoreStat({
     of: rec.of,
-    coverage: rec.coverage,
+    coverage: restoredCoverage(rec.coverage),
     result: unescapedResult(rec.result),
     root: rec.own ? root : undefined,
     cases: new Map<number, CaseLedger>(rec.cases),

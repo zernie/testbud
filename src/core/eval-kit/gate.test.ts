@@ -3,6 +3,7 @@
  * judges. A promise, nothing, an empty list or an item that is not a claim
  * fails it; a list offers `every` only, and `every` over no item is UNKNOWN.
  */
+import { seal } from "../future.js";
 import { describe, expect, it } from "vitest";
 import { billOf } from "./bill.js";
 import { cannotTell } from "./cannot-tell.js";
@@ -13,18 +14,18 @@ import { makeSamples, type ReduceInput } from "./samples.js";
 import { stat } from "./stat-build.js";
 import type { Stat } from "./stat.js";
 
-const info: ReduceInput = {
+const info: ReduceInput = seal({
   trials: 1,
   usage: billOf([]),
   io: fakeIo(),
   cannotTell,
-};
+});
 const plan = {};
 const ctx = { root: plan, missing: 0 };
 
 const one = stat<number, number>({ id: "t:one" }, () => 1)(
   makeSamples(
-    [{ case: {}, index: 0, trial: 0, value: 1, usage: paidUsage(0.01) }],
+    [seal({ case: {}, index: 0, trial: 0, value: 1, usage: paidUsage(0.01) })],
     [],
     plan,
   ),

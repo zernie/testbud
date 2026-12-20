@@ -18,6 +18,7 @@
  *
  * Pure.
  */
+import { seal } from "../future.js";
 import * as Schema from "effect/Schema";
 import { fromKeys, omit } from "remeda";
 import { abDelta, type AbDeltaValue, type Better } from "./ab-delta.js";
@@ -43,6 +44,7 @@ import {
  * @public
  */
 export interface ArmedCase<C, A extends string> {
+  readonly "~unconstructible": never;
   /** The case the author's `cases` returned. */
   readonly case: C;
   /** The arm it runs under. */
@@ -72,6 +74,7 @@ export type Field<V> = keyof V & string;
  * @public
  */
 export interface AbReport<V, A extends string> {
+  readonly "~unconstructible": never;
   /** Each arm's statistics, field by field. */
   readonly arms: Readonly<
     Partial<Record<A, Readonly<Partial<Record<Field<V>, Stat<MetricValue>>>>>>
@@ -242,13 +245,13 @@ function abReport<
   const delta = deltaOf<V, A, C>(p);
   return (s, info) => {
     const of = (a: A) => s.where((c) => c.arm === a);
-    return {
+    return seal<AbReport<V, A>>({
       arms: fromKeys(p.names, (a) =>
         fromKeys(p.fields, (f) => field(f, stats())(of(a), info)),
       ),
       deltas: fromKeys(p.fields, (f) => delta(f)(s, info)),
       usage: fromKeys(p.names, (a) => usage<ArmedCase<C, A>>()(of(a), info)),
-    };
+    });
   };
 }
 
@@ -302,7 +305,8 @@ export function abTest<
   const p = parseOptions(data);
   const plan = planOf<V, A>(o, p);
   return {
-    cases: cross(cases, plan.names),
+    cases: (io) =>
+      cross(cases, plan.names)(io).map((c) => seal<ArmedCase<C, A>>(c)),
     task: (c, io) => ({ ...task(c.case, io), ...p.arms[c.arm] }),
     score: onCase(score, (d: ArmedCase<C, A>) => d.case),
     report: aggregator(

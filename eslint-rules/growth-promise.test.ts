@@ -1,6 +1,7 @@
 /**
  * Tests for `local/growth-promise`: a doc comment that promises new kinds in
- * a minor release sits on an alias the add-only gate was told may grow.
+ * a minor release sits on an alias the add-only gate was told may grow, and
+ * one that promises new fields sits on a sealed interface.
  * Every case has both halves: it fires on a planted promise and stays silent
  * on the legitimate declaration next to it.
  */
@@ -20,6 +21,7 @@ const tester = new RuleTester({
 
 const PROMISE = "/**\n * New kinds may be added in a minor release.\n */\n";
 const OPTIONS = [{ open: ["Listed"] }];
+const FIELDS = "/**\n * Fields may be added in a minor release.\n */\n";
 
 // Guards: a growth promise is kept by the gate's list, or it is not made.
 tester.run("growth-promise", rule as never, {
@@ -35,8 +37,13 @@ tester.run("growth-promise", rule as never, {
       options: OPTIONS,
     },
     {
-      name: "a promise of new fields is not a promise of new kinds",
-      code: `/**\n * Fields may be added in a minor release.\n */\nexport type Other = { kind: "a" };`,
+      name: "a sealed interface may promise new fields",
+      code: `${FIELDS}export interface Out {\n  readonly "~unconstructible": never;\n  readonly n: number;\n}`,
+      options: OPTIONS,
+    },
+    {
+      name: "an unsealed interface that promises nothing",
+      code: `/** An input. */\nexport interface In {\n  readonly n: number;\n}`,
       options: OPTIONS,
     },
     {
@@ -46,6 +53,30 @@ tester.run("growth-promise", rule as never, {
     },
   ],
   invalid: [
+    {
+      name: "an unsealed interface that promises new fields",
+      code: `${FIELDS}export interface Out {\n  readonly n: number;\n}`,
+      options: OPTIONS,
+      errors: [{ messageId: "fieldsUnsealed", data: { name: "Out" } }],
+    },
+    {
+      name: "an optional sealing member does not seal",
+      code: `${FIELDS}export interface Out {\n  readonly "~unconstructible"?: never;\n}`,
+      options: OPTIONS,
+      errors: [{ messageId: "fieldsUnsealed" }],
+    },
+    {
+      name: "a promise a line break splits",
+      code: `/**\n * Fields may be added in\n * a minor release.\n */\nexport interface Out {\n  readonly n: number;\n}`,
+      options: OPTIONS,
+      errors: [{ messageId: "fieldsUnsealed" }],
+    },
+    {
+      name: "a type alias that promises new fields",
+      code: `/**\n * The arms are fixed; fields may be added to either in a minor release.\n */\nexport type Other = { kind: "a" } | { kind: "b" };`,
+      options: OPTIONS,
+      errors: [{ messageId: "fieldsNotInterface", data: { name: "Other" } }],
+    },
     {
       name: "an unlisted alias that promises new kinds",
       code: `${PROMISE}export type Other = "a" | "b";`,

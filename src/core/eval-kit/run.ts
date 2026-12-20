@@ -12,6 +12,7 @@ import type { RunUsage } from "../eval-driver.js";
 import type { Facts, SkillFacts, ToolCall } from "../harness-driver.js";
 import type { ConfineResult } from "../confine.js";
 import type { Reported } from "../reported.js";
+import { seal } from "../future.js";
 import * as Schema from "effect/Schema";
 
 declare const agentBrand: unique symbol;
@@ -177,6 +178,7 @@ export type RunFile =
  * @public
  */
 export interface Run {
+  readonly "~unconstructible": never;
   /** The tools the agent called, or why the harness captured none (a run that was not streamed). */
   readonly toolCalls: Facts<ToolCall>;
   readonly output: AgentText;
@@ -237,3 +239,13 @@ function exitedOrKilled(
     };
   return { state: "killed", signal: signal ?? "unknown signal" };
 }
+
+/**
+ * A finished run, from its fields and the agent's reply as plain text: how
+ * testbud builds the sealed `Run` a scorer reads.
+ */
+export const finishedRun = (
+  fields: Omit<Run, "output" | "~unconstructible"> & {
+    readonly output: string;
+  },
+): Run => seal<Run>({ ...fields, output: agentText(fields.output) });

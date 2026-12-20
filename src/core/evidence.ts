@@ -15,6 +15,7 @@
  * a verdict that is too cautious costs a re-run, one that is too eager costs a
  * shipped regression.
  */
+import { seal } from "./future.js";
 
 /**
  * A Wilson score interval for k successes in n trials.
@@ -22,6 +23,7 @@
  * @public
  */
 export interface Interval {
+  readonly "~unconstructible": never;
   /** Lower bound of the true success rate, in [0, 1]. */
   readonly lo: number;
   /** Upper bound of the true success rate, in [0, 1]. */
@@ -110,12 +112,12 @@ export function wilson(k: number, n: number, alpha = 0.05): Interval {
   const denom = n + z2;
   const center = (k + z2 / 2) / denom;
   const half = (z / denom) * Math.sqrt((k * (n - k)) / n + z2 / 4);
-  return {
+  return seal<Interval>({
     lo: Math.max(0, center - half),
     hi: Math.min(1, center + half),
     k,
     n,
-  };
+  });
 }
 
 /** A 0/1 metric's tally for one arm: successes out of trials. */

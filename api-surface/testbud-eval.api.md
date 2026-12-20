@@ -12,6 +12,8 @@ export type AbArm = Partial<Omit<RunRequest, "prompt">>;
 // @public
 export interface AbDeltaValue {
     // (undocumented)
+    readonly "~unconstructible": never;
+    // (undocumented)
     readonly baseline: MetricValue;
     // (undocumented)
     readonly better: Better;
@@ -25,6 +27,8 @@ export interface AbDeltaValue {
 
 // @public
 export interface AbReport<V, A extends string> {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly arms: Readonly<Partial<Record<A, Readonly<Partial<Record<Field<V>, Stat<MetricValue>>>>>>>;
     readonly deltas: Readonly<Partial<Record<Field<V>, Stat<AbDeltaValue>>>>;
     readonly usage: Readonly<Partial<Record<A, UsageValue>>>;
@@ -78,6 +82,8 @@ export interface ArmComparison {
 
 // @public
 export interface ArmedCase<C, A extends string> {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly arm: A;
     readonly case: C;
 }
@@ -119,6 +125,8 @@ export type Better = "higher" | "lower";
 // @public
 export interface Bill {
     // (undocumented)
+    readonly "~unconstructible": never;
+    // (undocumented)
     readonly costUnreportedRuns: number;
     // (undocumented)
     readonly runs: number;
@@ -144,6 +152,8 @@ export interface CannotTell {
 // @public
 export interface CaseSamples<C, V> {
     // (undocumented)
+    readonly "~unconstructible": never;
+    // (undocumented)
     readonly case: C;
     // (undocumented)
     readonly index: number;
@@ -153,6 +163,8 @@ export interface CaseSamples<C, V> {
 
 // @public
 export interface Claim {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly text: string;
 }
 
@@ -177,11 +189,15 @@ export const compare: {
 // @public
 export interface Coverage extends CoverageCounts {
     // (undocumented)
+    readonly "~unconstructible": never;
+    // (undocumented)
     readonly strata?: Readonly<Record<string, CoverageCounts>>;
 }
 
 // @public
 export interface CoverageCounts {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly cannotTell: number;
     // (undocumented)
@@ -353,6 +369,8 @@ export interface ImprovesGate {
 
 // @public
 export interface InputReader {
+    // (undocumented)
+    readonly "~unconstructible": never;
     pluginName(pluginDir: string): string;
     read(path: string): string;
     skillIds(pluginDir: string): readonly string[];
@@ -361,6 +379,8 @@ export interface InputReader {
 
 // @public
 export interface Interval {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly hi: number;
     readonly k: number;
     readonly lo: number;
@@ -369,6 +389,8 @@ export interface Interval {
 
 // @public
 export interface Joint {
+    // (undocumented)
+    readonly "~unconstructible": never;
     atLeast(min: number, select: unknown, opts?: ClaimOptions): Claim;
     atMost(max: number, select: unknown, opts?: ClaimOptions): Claim;
 }
@@ -384,6 +406,8 @@ export interface JudgeOptions {
 
 // @public
 export interface JudgeResult {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly pass: boolean;
     readonly reason: string;
     readonly score: number;
@@ -430,6 +454,8 @@ export type LiteralSkill<S extends string> = IsOneLiteral<S> extends true ? S & 
 // @public
 export interface MeanValue {
     // (undocumented)
+    readonly "~unconstructible": never;
+    // (undocumented)
     readonly mean: number;
     // (undocumented)
     readonly n: number;
@@ -437,6 +463,8 @@ export interface MeanValue {
 
 // @public
 export interface MetricValue {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly mean: number;
     // (undocumented)
@@ -531,6 +559,8 @@ export type RateGate = ({
 // @public
 export interface RateValue {
     // (undocumented)
+    readonly "~unconstructible": never;
+    // (undocumented)
     readonly interval: Interval;
     // (undocumented)
     readonly k: number;
@@ -542,6 +572,8 @@ export interface RateValue {
 
 // @public
 export interface ReduceInput {
+    // (undocumented)
+    readonly "~unconstructible": never;
     cannotTell(why: string): CannotTell;
     // (undocumented)
     readonly io: InputReader;
@@ -565,6 +597,8 @@ export type RegressionGate = DiffOptions & PowerGate & ({
 
 // @public
 export interface Run {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly cwd: string;
     file(path: string): RunFile;
@@ -669,6 +703,8 @@ export interface RunRequest {
 // @public
 export interface Sample<C, V> {
     // (undocumented)
+    readonly "~unconstructible": never;
+    // (undocumented)
     readonly case: C;
     readonly index: number;
     // (undocumented)
@@ -681,6 +717,8 @@ export interface Sample<C, V> {
 
 // @public
 export interface Samples<C, V> {
+    // (undocumented)
+    readonly "~unconstructible": never;
     byCase(): readonly CaseSamples<C, V>[];
     readonly dropped: readonly Dropped<C>[];
     filter(keep: (x: Sample<C, V>) => boolean, why?: string): Samples<C, V>;
@@ -691,6 +729,8 @@ export interface Samples<C, V> {
 
 // @public
 export interface ScoreContext<C> {
+    // (undocumented)
+    readonly "~unconstructible": never;
     cannotTell(why: string): CannotTell;
     // (undocumented)
     readonly case: C;
@@ -772,6 +812,8 @@ export type SkillIdOf<Reg> = Reg extends {
 
 // @public
 export interface Stat<T> {
+    // (undocumented)
+    readonly "~unconstructible": never;
     atLeast(min: number, select?: (v: T) => number, opts?: ClaimOptions): Claim;
     atMost(max: number, select?: (v: T) => number, opts?: ClaimOptions): Claim;
     readonly coverage: Coverage;
@@ -796,6 +838,8 @@ export type StatFn<C, V, T> = (scored: NonEmpty<Sample<C, V>>, from: Samples<C, 
 
 // @public
 export interface TriggerCase {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly prompt: string;
     readonly set: "relevant" | "irrelevant";
@@ -842,6 +886,8 @@ export type TriggerRateOptions<S extends string = string> = {
 
 // @public
 export interface TriggerReport {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly competitors: readonly string[];
     readonly namespace: string;
     readonly perPrompt: readonly {
@@ -864,6 +910,8 @@ export interface TriggerRequest extends RunRequest {
 
 // @public
 export interface TriggerWithFprReport extends TriggerReport {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly falsePositiveRate: Stat<RateValue>;
     readonly precision: Stat<number>;
 }
@@ -875,6 +923,8 @@ export type UsageSummary = Bill & {
 
 // @public
 export interface UsageValue {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly cost: Stat<MeanValue>;
     // (undocumented)

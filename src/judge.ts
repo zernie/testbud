@@ -19,27 +19,14 @@
  * dedicated eval platform (Braintrust, DeepEval). testbud owns the harness A/B,
  * not the judging platform. Needs the `claude` CLI + model auth.
  */
+import { seal } from "./core/future.js";
+import type { JudgeResult } from "./core/judge-result.js";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { CannotTellError } from "./core/cannot-tell-error.js";
 import { refuseUnderForeignRunner } from "./core/foreign-runner.js";
 import { refuseOutsideRunner } from "./core/eval-load-phase.js";
 
-/**
- * The verdict `paid_judge` returns: a score in [0, 1], whether it cleared the
- * threshold, and the model's one-line reason. Only ever a real verdict: a
- * judge that gave none throws `CannotTellError` instead. Fields may be added
- * in a minor release.
- *
- * @public
- */
-export interface JudgeResult {
-  /** Score in [0, 1]; a reply outside it is no verdict. */
-  readonly score: number;
-  /** score ≥ threshold (default 0.5). */
-  readonly pass: boolean;
-  /** The model's one-line rationale. */
-  readonly reason: string;
-}
+export type { JudgeResult } from "./core/judge-result.js";
 
 /**
  * What `paid_judge` grades: the text, the rubric, and the pass threshold.
@@ -253,10 +240,10 @@ function readVerdict(text: string, threshold: number): JudgeReading {
     );
   return {
     kind: "verdict",
-    result: {
+    result: seal<JudgeResult>({
       score,
       pass: score >= threshold,
       reason: typeof verdict?.reason === "string" ? verdict.reason : "",
-    },
+    }),
   };
 }

@@ -99,7 +99,7 @@ interface Decl {
 const printer = ts.createPrinter({ removeComments: true });
 
 /** The `ts` code fences of an API Extractor report, read by a markdown parser. */
-function codeBlocks(markdown: string): string[] {
+export function codeBlocks(markdown: string): string[] {
   return new MarkdownIt()
     .parse(markdown, {})
     .filter((t) => t.type === "fence" && t.info.trim() === "ts")
@@ -111,7 +111,7 @@ function codeBlocks(markdown: string): string[] {
  * release tags as one generated comment line (`// @public @deprecated`); the
  * TypeScript scanner finds the comment, and the words are that emitter's tokens.
  */
-function tagsOf(node: ts.Node, source: ts.SourceFile): Set<string> {
+export function tagsOf(node: ts.Node, source: ts.SourceFile): Set<string> {
   const text = source.getFullText();
   const ranges = ts.getLeadingCommentRanges(text, node.getFullStart()) ?? [];
   const words = ranges.flatMap((r) =>
@@ -131,7 +131,7 @@ const demotion = (tags: ReadonlySet<string>): string | undefined =>
   DEMOTING.find((t) => tags.has(t));
 
 /** Not `@beta`/`@alpha`/`@deprecated`, and no `experimental_` name. */
-function isStable(name: string, tags: ReadonlySet<string>): boolean {
+export function isStable(name: string, tags: ReadonlySet<string>): boolean {
   if (name.startsWith("experimental_")) return false;
   return !["@beta", "@alpha", "@deprecated", "@internal"].some((t) =>
     tags.has(t),
@@ -139,7 +139,7 @@ function isStable(name: string, tags: ReadonlySet<string>): boolean {
 }
 
 /** The name a statement declares, if it declares exactly one. */
-function declaredName(stmt: ts.Statement): string | undefined {
+export function declaredName(stmt: ts.Statement): string | undefined {
   if (ts.isVariableStatement(stmt)) {
     const [first] = stmt.declarationList.declarations;
     return first && ts.isIdentifier(first.name) ? first.name.text : undefined;
@@ -152,7 +152,7 @@ function declaredName(stmt: ts.Statement): string | undefined {
 }
 
 /** `export { Local_2 as Name }` — local name to exported name. */
-function aliases(source: ts.SourceFile): Map<string, string> {
+export function aliases(source: ts.SourceFile): Map<string, string> {
   const out = new Map<string, string>();
   for (const stmt of source.statements) {
     if (!ts.isExportDeclaration(stmt) || stmt.moduleSpecifier) continue;
@@ -198,7 +198,7 @@ export function parseReport(markdown: string): Map<string, Decl> {
 const print = (n: ts.Node, s: ts.SourceFile): string =>
   printer.printNode(ts.EmitHint.Unspecified, n, s);
 
-type Member = ts.TypeElement | ts.ClassElement;
+export type Member = ts.TypeElement | ts.ClassElement;
 
 /** A member's key: its name, or the kind of an unnamed signature. */
 function memberKey(m: Member, s: ts.SourceFile): string {
@@ -434,6 +434,20 @@ function memberReason(
   return { kind: "member-changed", member: key };
 }
 
+/**
+ * The member that seals an object type: a required `"~unconstructible"` typed
+ * `never`. No value can hold it, so no caller can build the object.
+ */
+export function isUnconstructible(m: Member): boolean {
+  return (
+    ts.isPropertySignature(m) &&
+    m.questionToken === undefined &&
+    ts.isStringLiteral(m.name) &&
+    m.name.text === "~unconstructible" &&
+    m.type?.kind === ts.SyntaxKind.NeverKeyword
+  );
+}
+
 /** Member-level reasons for two member lists of the same kind of container. */
 function memberReasons(
   base: readonly Member[],
@@ -452,6 +466,9 @@ function memberReasons(
   // object literal typed as an interface, and, as TypeScript compares classes
   // by structure, one typed as a class or a class that `implements` it. A
   // class's constructor and static members are not on its instances' type.
+  // A SEALED base has no such caller: no value of it can be written down, so
+  // only testbud builds one (`api-sealed.ts`).
+  if (base.some(isUnconstructible)) return changed;
   const added = [...h]
     .filter(([key, ms]) => !b.has(key) && !ms.every(isOptionalMember))
     .filter(([, ms]) => !isClass || ms.some(isInstanceMember))

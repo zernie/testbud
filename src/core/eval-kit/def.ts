@@ -26,6 +26,7 @@ import { inertWhy, Share } from "./share.js";
  * @public
  */
 export interface ScoreContext<C> {
+  readonly "~unconstructible": never;
   readonly case: C;
   readonly trial: number;
   /** The run left no evidence for this score. */

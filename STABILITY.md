@@ -330,11 +330,39 @@ so an export can't silently appear or change. See
 
 Some stable unions may gain new kinds in a minor release, such as a new way
 an eval can end (`EvalOutcome`) or a new reason a run was lost (`RunLoss`).
-They are listed in [`api-surface/open.json`](api-surface/open.json). When your
-code reads one, keep a `default` branch in its `switch`. When it builds one,
-nothing changes.
+They are listed in [`api-surface/open.json`](api-surface/open.json).
+
+Each one carries an extra arm no value can hold: `{ kind: "~future" }` (or
+`state`, or the string `"~future"` for a union of strings). So a `switch` that
+lists today's kinds and has no `default` branch fails to compile **now**, not
+after the upgrade that adds a kind. Keep a `default` branch that handles a kind
+you do not know. When your code builds a value of one of these unions, nothing
+changes: no one can build the `~future` arm.
 
 A new kind always has a new tag (a new `kind`, `state` or literal value) and
 keeps every field all the old kinds share. An existing kind is never removed or
 changed without a major release. A union not on the list stays closed: a new
 kind there is a breaking change, and so is adding a union to the list.
+
+The capabilities an eval piece may require (`EvalCapability`) grow the same
+way: testbud's own names (`"skillFiring"`, `"skillFiringInferred"`) plus a
+`<vendor>:<name>` form for an adapter's own, so a new one is never a typo that
+compiles.
+
+### Outputs that may gain fields
+
+The objects an eval hands you (a `Run`, a `Sample`, a `Stat`, a report's
+values, a judge's verdict, and the rest of what only testbud builds) are
+**sealed**: each has a member typed `never`, so no literal of one compiles. A
+minor release may then add a required field to it without breaking you, since
+your code only reads it.
+
+To build one in a test, use the doubles in `testbud/eval/testing`:
+`fakeRun`, `fakeSample`, `fakeContext`, `fakeIo` and `fakeJudgeResult`. Each
+gives a default for every field a release adds.
+
+An interface you build yourself and pass in (options, a request, a case) is
+not sealed, and a new field there is always optional. The few outputs not
+sealed yet are listed, each with its reason, in
+[`api-surface/unsealed.json`](api-surface/unsealed.json); a required field
+added to one of them is a breaking change.

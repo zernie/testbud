@@ -202,6 +202,23 @@ describe("breakingChanges: what fails", () => {
     );
   });
 
+  it("passes a required member added to a SEALED interface, and fails dropping the seal", () => {
+    const sealed = OPTS.replace(
+      "{\n",
+      '{\n    readonly "~unconstructible": never;\n',
+    );
+    // Guards: no one can write a sealed value down, so a new required member breaks no caller.
+    expect(
+      diff(sealed, sealed.replace("}", "    readonly c: boolean;\n}")),
+    ).toEqual([]);
+    // Guards: the control: the same addition to the unsealed interface still fails.
+    expect(
+      kinds(diff(OPTS, OPTS.replace("}", "    readonly c: boolean;\n}"))),
+    ).toEqual(["Opts:member-added-required"]);
+    // Guards: unsealing is a removal, so a release cannot quietly let callers build it again.
+    expect(kinds(diff(sealed, OPTS))).toEqual(["Opts:member-removed"]);
+  });
+
   it("fails a required parameter added, a parameter narrowed and a return type changed", () => {
     // Guards: only appending optional parameters is additive for a function.
     const f = "// @public\nexport function f(a: string | number): void;";

@@ -29,3 +29,17 @@ export function futureArm(arm: Unconstructible): never {
     `testbud met a kind from a later release of itself (${JSON.stringify(arm)}): upgrade testbud`,
   );
 }
+
+/** A sealed type's fields, without the sealing member: what testbud fills in. */
+export type Unsealed<T> = Omit<T, "~unconstructible">;
+
+/**
+ * Build a sealed output (an interface with the `Unconstructible` member). The
+ * member's type is `never`, so no literal can hold it; this is the one place
+ * testbud vouches that a value is its own. A user gets one only from testbud,
+ * so a later release may add a required member without breaking anyone.
+ */
+export function seal<T extends Unconstructible>(fields: Unsealed<T>): T {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the sealing member is `never`, so no value of T can be written down; this is the one mint
+  return fields as T;
+}

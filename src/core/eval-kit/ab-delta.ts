@@ -9,6 +9,7 @@
  *
  * Pure.
  */
+import { seal } from "../future.js";
 import * as Schema from "effect/Schema";
 import { hasAtLeast } from "remeda";
 import type { Interval } from "../evidence.js";
@@ -37,6 +38,7 @@ export type Better = "higher" | "lower";
  * @public
  */
 export interface AbDeltaValue {
+  readonly "~unconstructible": never;
   readonly baseline: MetricValue;
   readonly treatment: MetricValue;
   readonly delta: number;
@@ -168,13 +170,13 @@ function verdictOf<C>(
     );
   const delta = arms.tm.mean - arms.bm.mean;
   const improved = o.better === "higher" ? delta > 0 : delta < 0;
-  return {
+  return seal<AbDeltaValue>({
     baseline: arms.bm,
     treatment: arms.tm,
     delta,
     better: o.better,
     verdict: improved ? "better" : "worse",
-  };
+  });
 }
 
 function compare<C>(

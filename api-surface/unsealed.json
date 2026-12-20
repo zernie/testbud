@@ -1,0 +1,68 @@
+{
+  "$comment": "Stable interfaces testbud only hands out that are NOT sealed, by report file, each with why. Every other such interface carries readonly \"~unconstructible\": never, so a later release may add a required member to it (scripts/lib/api-sealed.ts derives which must). The list is exact: a name missing here, or listed and no longer derived, fails the add-only gate.",
+  "unsealed": {
+    "testbud-eval.api.md": {
+      "EvalParts": "a user writes one, as the return of their own battery function (docs: Write a battery); no API input names it, so the derivation cannot see it"
+    },
+    "testbud-harness-claude-code.api.md": {
+      "LoadedPlugin": "predates the sealing rule: sealing it is a breaking change of its own",
+      "MockHandle": "predates the sealing rule: sealing it is a breaking change of its own",
+      "TurnInfo": "predates the sealing rule: sealing it is a breaking change of its own"
+    },
+    "testbud-harness-codex.api.md": {
+      "CodexMockHandle": "predates the sealing rule: sealing it is a breaking change of its own",
+      "CodexRequest": "predates the sealing rule: sealing it is a breaking change of its own"
+    },
+    "testbud-harness-kit.api.md": {
+      "ConformanceKit": "predates the sealing rule: sealing it is a breaking change of its own",
+      "ConformanceResult": "predates the sealing rule: sealing it is a breaking change of its own",
+      "LayoutHelpers": "predates the sealing rule: sealing it is a breaking change of its own",
+      "SettingsCodec": "predates the sealing rule: sealing it is a breaking change of its own",
+      "SettingsCodecs": "predates the sealing rule: sealing it is a breaking change of its own"
+    },
+    "testbud-hook-testing.api.md": {
+      "ConfinementFact": "predates the sealing rule: sealing it is a breaking change of its own",
+      "GuardrailRow": "predates the sealing rule: sealing it is a breaking change of its own"
+    },
+    "testbud-hook.api.md": {
+      "Injection": "predates the sealing rule: sealing it is a breaking change of its own",
+      "InlineProvider": "predates the sealing rule: sealing it is a breaking change of its own",
+      "RegisteredProvider": "predates the sealing rule: sealing it is a breaking change of its own",
+      "RegisteredRef": "predates the sealing rule: sealing it is a breaking change of its own",
+      "ResponseView": "predates the sealing rule: sealing it is a breaking change of its own",
+      "RunReaction": "predates the sealing rule: sealing it is a breaking change of its own",
+      "StateNeed": "predates the sealing rule: sealing it is a breaking change of its own"
+    },
+    "testbud-rule-proof.api.md": {
+      "BaseReading": "predates the sealing rule: sealing it is a breaking change of its own",
+      "ReadingScope": "predates the sealing rule: sealing it is a breaking change of its own"
+    },
+    "testbud-spec.api.md": {
+      "InstructionFileSpec": "predates the sealing rule: sealing it is a breaking change of its own",
+      "RoleGate": "predates the sealing rule: sealing it is a breaking change of its own"
+    },
+    "testbud.api.md": {
+      "CaBundle": "predates the sealing rule: sealing it is a breaking change of its own",
+      "CheckVocabulary": "predates the sealing rule: sealing it is a breaking change of its own",
+      "DeclaredHook": "predates the sealing rule: sealing it is a breaking change of its own",
+      "EgressAttempt": "predates the sealing rule: sealing it is a breaking change of its own",
+      "HarnessTestResult": "predates the sealing rule: sealing it is a breaking change of its own",
+      "HarnessTestSubject": "predates the sealing rule: sealing it is a breaking change of its own",
+      "HookFire": "predates the sealing rule: sealing it is a breaking change of its own",
+      "HookOutput": "predates the sealing rule: sealing it is a breaking change of its own",
+      "HookRunResult": "predates the sealing rule: sealing it is a breaking change of its own",
+      "LoadFacts": "predates the sealing rule: sealing it is a breaking change of its own",
+      "LoadedExtension": "predates the sealing rule: sealing it is a breaking change of its own",
+      "MatcherOutput": "predates the sealing rule: sealing it is a breaking change of its own",
+      "ModelRequest": "predates the sealing rule: sealing it is a breaking change of its own",
+      "ScriptRunResult": "predates the sealing rule: sealing it is a breaking change of its own",
+      "SkillContract": "predates the sealing rule: sealing it is a breaking change of its own",
+      "SkillFire": "predates the sealing rule: sealing it is a breaking change of its own",
+      "StrandedOutput": "predates the sealing rule: sealing it is a breaking change of its own",
+      "StubCall": "predates the sealing rule: sealing it is a breaking change of its own",
+      "SubagentTrace": "predates the sealing rule: sealing it is a breaking change of its own",
+      "ToolCall": "predates the sealing rule: sealing it is a breaking change of its own",
+      "Trace": "predates the sealing rule: sealing it is a breaking change of its own"
+    }
+  }
+}

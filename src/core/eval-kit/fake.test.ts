@@ -1,11 +1,13 @@
 /**
- * `fakeRun` and `fakeIo` (`./fake.ts`): the public doubles a user tests a
- * scorer, `cases` and `task` with.
+ * `fakeRun`, `fakeIo` and `fakeSample` (`./fake.ts`): the public doubles a
+ * user tests a scorer, `cases`, `task` and a report with.
  */
 import { describe, expect, it } from "vitest";
 import { experimental_skillFired } from "./scorers.js";
 import { isCannotTell } from "./cannot-tell.js";
-import { fakeContext, fakeIo, fakeRun } from "./fake.js";
+import { fakeContext, fakeIo, fakeRun, fakeSample } from "./fake.js";
+import { runReport } from "./run-report.js";
+import { rate } from "./statistics.js";
 
 describe("fakeRun", () => {
   it("is a run in which nothing happened, never one that reported zeros", () => {
@@ -58,5 +60,24 @@ describe("fakeIo", () => {
     // Guards: a missing declared file is refused, never read as empty.
     expect(io.read("a.md")).toBe("text");
     expect(() => io.read("b.md")).toThrow();
+  });
+});
+
+describe("fakeSample", () => {
+  it("is a scored run a report reads like the engine's own", () => {
+    const xs = [true, false, true].map((value, index) =>
+      fakeSample({ case: { id: index }, value, index }),
+    );
+    const report = runReport(rate(), xs, []);
+    // Guards: a report over fakes counts every given run, so a user's report test means what it says.
+    expect(report.need().k).toBe(2);
+    expect(report.need().n).toBe(3);
+  });
+
+  it("reports nothing it was not given", () => {
+    const x = fakeSample({ case: null, value: 1 });
+    // Guards: unset usage is unreported, never a zero cost a mean would average in.
+    expect(x.usage.costUsd.state).toBe("unreported");
+    expect([x.index, x.trial]).toEqual([0, 0]);
   });
 });

@@ -18,6 +18,7 @@
  *   and the record go through the lock's one value encoder
  *   (`../spec-encode.ts`).
  */
+import { seal } from "../future.js";
 import { billOf, type UsageSummary } from "./bill.js";
 import { cannotTell } from "./cannot-tell.js";
 import { parseDef, type EvalDef } from "./def.js";
@@ -33,6 +34,7 @@ import {
   type Dropped,
   type Samples,
   type InputReader,
+  type ReduceInput,
   type Sample,
 } from "./samples.js";
 
@@ -108,14 +110,15 @@ function samplesOf<C, V>(
   root: object,
 ): Samples<C, V> {
   const scored = withCase(outcomes.filter(isScored), p).map(
-    ([o, c]): Sample<C, V> => ({
-      case: c,
-      index: o.index,
-      trial: o.trial,
-      usage: o.usage,
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- def.score produced it, so it is the scorer's V; badLeaf in makeSamples checks it is evidence.
-      value: o.value as V,
-    }),
+    ([o, c]): Sample<C, V> =>
+      seal<Sample<C, V>>({
+        case: c,
+        index: o.index,
+        trial: o.trial,
+        usage: o.usage,
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- def.score produced it, so it is the scorer's V; badLeaf in makeSamples checks it is evidence.
+        value: o.value as V,
+      }),
   );
   const dropped = withCase(outcomes.filter(isLost), p).map(droppedOf);
   return makeSamples(scored, dropped, root);
@@ -154,12 +157,15 @@ function reduce<C, V, R>(
 ): { readonly report: R } | { readonly why: string } {
   try {
     const samples = samplesOf<C, V>(run.outcomes, run.p, run.root);
-    const report = def.report(samples, {
-      trials: run.p.trials,
-      usage: run.bill,
-      io: run.io,
-      cannotTell,
-    });
+    const report = def.report(
+      samples,
+      seal<ReduceInput>({
+        trials: run.p.trials,
+        usage: run.bill,
+        io: run.io,
+        cannotTell,
+      }),
+    );
     const why = ruleWhy(report, run.outcomes);
     return why === undefined ? { report } : { why };
   } catch (e) {

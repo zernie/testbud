@@ -3,6 +3,7 @@
  * from others, passes "cannot tell" through rather than into a value, and
  * folds its members' data (ids, keys, capabilities) into its own meta.
  */
+import { seal } from "../future.js";
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
@@ -15,7 +16,7 @@ import { rate } from "./statistics.js";
 import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
 import type { PassCheck } from "./pieces.js";
-import type { Sample } from "./samples.js";
+import type { InputReader, Sample } from "./samples.js";
 import type { Stat } from "./stat.js";
 
 const U: RunUsage = {
@@ -24,20 +25,21 @@ const U: RunUsage = {
   tokens: unreported("h", "x"),
   cacheTokens: unreported("h", "x"),
 };
-const sample = <C, V>(c: C, index: number, value: V): Sample<C, V> => ({
-  case: c,
-  index,
-  trial: 0,
-  value,
-  usage: U,
-});
+const sample = <C, V>(c: C, index: number, value: V): Sample<C, V> =>
+  seal({
+    case: c,
+    index,
+    trial: 0,
+    value,
+    usage: U,
+  });
 const state = (s: Stat<unknown>): unknown => s.toJSON()["state"];
-const io = {
+const io: InputReader = seal({
   skillNames: () => [],
   pluginName: () => "",
   read: () => "",
   skillIds: () => [],
-};
+});
 
 const check = (verdict: "pass" | "fail" | "unknown"): PassCheck<unknown> => ({
   kind: "t",

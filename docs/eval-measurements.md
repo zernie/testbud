@@ -575,30 +575,16 @@ Two rules keep your piece honest:
 
 `runReport` from `testbud/eval/testing` reduces recorded samples the way the
 engine does, so you can test a statistic with no agent run, including what it
-does when runs were lost.
+does when runs were lost. Build each sample with `fakeSample`: a `Sample` is
+sealed, so a literal of one does not compile, and a field a later release
+adds gets its default there.
 
 ```ts
-import type { Sample } from "testbud/eval";
-import { runReport } from "testbud/eval/testing";
+import { fakeSample, runReport } from "testbud/eval/testing";
 import { median } from "./median.ts"; // the statistic from the recipe above
 
-const usage: Sample<unknown, number>["usage"] = {
-  costUsd: { state: "reported", value: 0.01 },
-  durationMs: 1200,
-  tokens: { state: "unreported", harness: "recorded", why: "not recorded" },
-  cacheTokens: {
-    state: "unreported",
-    harness: "recorded",
-    why: "not recorded",
-  },
-};
-const sample = (index: number, value: number): Sample<unknown, number> => ({
-  case: {},
-  index,
-  trial: 0,
-  value,
-  usage,
-});
+const sample = (index: number, value: number) =>
+  fakeSample({ case: {}, value, index });
 
 // The median of 5, 9, 6 is 6.
 const ok = runReport(median, [sample(0, 5), sample(1, 9), sample(2, 6)], []);

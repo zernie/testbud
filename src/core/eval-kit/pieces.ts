@@ -15,6 +15,7 @@
  *
  * Pure.
  */
+import { seal } from "../future.js";
 import * as Schema from "effect/Schema";
 import { fromKeys, mapValues } from "remeda";
 import {
@@ -226,11 +227,14 @@ export function onCase<V, In, C, D>(
   return scorer(
     fold("testbud:onCase", { s }),
     (run: In, ctx: ScoreContext<D>) =>
-      s(run, {
-        trial: ctx.trial,
-        case: f(ctx.case),
-        cannotTell: (why) => ctx.cannotTell(why),
-      }),
+      s(
+        run,
+        seal<ScoreContext<C>>({
+          trial: ctx.trial,
+          case: f(ctx.case),
+          cannotTell: (why) => ctx.cannotTell(why),
+        }),
+      ),
   );
 }
 

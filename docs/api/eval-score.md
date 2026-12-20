@@ -111,8 +111,9 @@ throws: it would carry no coverage beside it.
 
 `fakeRun(partial)` is a finished run in which nothing happened (no reply, no
 tool call, no skill fired, every usage fact unreported, no file), with the
-fields you give instead. Build a test's run with it rather than a literal:
-`Run` gains fields in minor releases, and `fakeRun` gives each a default.
+fields you give instead. A `Run` is sealed, so a literal of one does not
+compile: `Run` gains fields in minor releases, and `fakeRun` gives each a
+default.
 Its argument type is `FakeRunInput`: any `Run` field, with `output` as a
 plain string. `fakeContext(case)` is the context a scorer gets beside the
 run, and `fakeIo({ plugin, skills, skillIds, files })` (a `FakeIoInput`) is
@@ -137,3 +138,10 @@ const io = fakeIo({
 });
 io.skillIds("./plugin"); // ["demo:greet"]
 ```
+
+The same goes for the other outputs testbud hands you. `fakeSample` takes a
+`FakeSampleInput` (the case and the value, and `index`, `trial` or `usage` when
+the test is about them) and is one scored run, for a test of your own
+statistic with `runReport`. `fakeJudgeResult` takes a `FakeJudgeInput`
+(`score`, `pass`, and an optional `reason`) and is a verdict `paid_judge` could
+return, for a test of code that reads one.

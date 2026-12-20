@@ -815,7 +815,16 @@ export default [
       ],
 
       // --- SonarJS ---
-      "sonarjs/no-duplicate-string": ["error", { threshold: 4 }],
+      // "~unconstructible" is the key of the member that seals an output type
+      // (src/core/future.ts): one per sealed interface, and a member key cannot
+      // be a constant the API report still reads as that key.
+      "sonarjs/no-duplicate-string": [
+        "error",
+        {
+          threshold: 4,
+          ignoreStrings: "application/json,~unconstructible",
+        },
+      ],
       "sonarjs/no-identical-functions": "error",
       "sonarjs/no-duplicated-branches": "error",
       "sonarjs/no-identical-conditions": "error",

@@ -12,6 +12,7 @@
  * is never absorbed by `missing`. None of them is a value, and each keeps its
  * usage, so the bill counts what it spent.
  */
+import { seal } from "../future.js";
 import { runEffect } from "../effect-run.js";
 import * as R from "remeda";
 import type { RunUsage } from "../eval-driver.js";
@@ -23,7 +24,7 @@ import type {
 import { unreported } from "../reported.js";
 import { cannotTell, isCannotTell } from "./cannot-tell.js";
 import { CannotTellError, cannotTellWhy } from "../cannot-tell-error.js";
-import type { EvalDef } from "./def.js";
+import type { EvalDef, ScoreContext } from "./def.js";
 import type { Plan } from "./plan.js";
 import type { Run, RunRequest } from "./run.js";
 import type { RunLoss } from "./samples.js";
@@ -148,11 +149,10 @@ async function scoreRun<C, V, R>(
     agent: agentOf(run),
   };
   try {
-    const v: unknown = await def.score(run, {
-      case: at.c,
-      trial: at.trial,
-      cannotTell,
-    });
+    const v: unknown = await def.score(
+      run,
+      seal<ScoreContext<C>>({ case: at.c, trial: at.trial, cannotTell }),
+    );
     return isCannotTell(v)
       ? { ...base, kind: "cannot-tell", why: v.why }
       : { ...base, kind: "scored", value: v };

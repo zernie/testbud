@@ -25,6 +25,7 @@
  *
  * Pure.
  */
+import { seal } from "./core/future.js";
 import * as Schema from "effect/Schema";
 import { aggregator, type Aggregator } from "./core/eval-kit/def.js";
 import { frozenCopy } from "./core/eval-kit/piece.js";
@@ -105,6 +106,7 @@ export type LiteralSkill<S extends string> =
  * @public
  */
 export interface TriggerCase {
+  readonly "~unconstructible": never;
   /** `relevant`: the skill should fire; `irrelevant`: it should not. */
   readonly set: "relevant" | "irrelevant";
   readonly prompt: string;
@@ -128,6 +130,7 @@ export interface TriggerRequest extends RunRequest {
  * @public
  */
 export interface TriggerReport {
+  readonly "~unconstructible": never;
   /** How often the skill fired on the relevant prompts. */
   readonly rate: Stat<RateValue>;
   /** The same, per relevant prompt. */
@@ -150,6 +153,7 @@ export interface TriggerReport {
  * @public
  */
 export interface TriggerWithFprReport extends TriggerReport {
+  readonly "~unconstructible": never;
   /** How often the skill fired on the irrelevant prompts. */
   readonly falsePositiveRate: Stat<RateValue>;
   /** Relevant fires over all fires; unmeasured when nothing fired. */
@@ -292,13 +296,13 @@ const reportOf =
     info: ReduceInput,
   ): TriggerWithFprReport => {
     resolveSkill(o, info.io);
-    return {
+    return seal<TriggerWithFprReport>({
       ...base(s, info),
       competitors: info.io.skillIds(o.plugin).filter((id) => id !== o.skill),
       namespace: info.io.pluginName(o.plugin),
       falsePositiveRate: falsePositiveRate(s, info),
       precision: precisionOf(precisionSamples(o, s, info), info),
-    };
+    });
   };
 
 /** The cases: each relevant prompt, then each irrelevant one. */
@@ -307,9 +311,11 @@ const casesOf =
   (io: InputReader): readonly TriggerCase[] => {
     resolveSkill(o, io);
     return [
-      ...o.prompts.map((prompt): TriggerCase => ({ set: "relevant", prompt })),
-      ...(o.irrelevant ?? []).map(
-        (prompt): TriggerCase => ({ set: "irrelevant", prompt }),
+      ...o.prompts.map((prompt) =>
+        seal<TriggerCase>({ set: "relevant", prompt }),
+      ),
+      ...(o.irrelevant ?? []).map((prompt) =>
+        seal<TriggerCase>({ set: "irrelevant", prompt }),
       ),
     ];
   };

@@ -8,6 +8,7 @@
  * a recording lock with no model. Run on both spellings a harness uses: the
  * plugin-namespaced id (`<plugin>:<skill>`) and the bare skill name.
  */
+import { seal } from "./core/future.js";
 import { evalModel } from "./core/eval-kit/resolve.js";
 import type { RunDefaults } from "./core/live-driver.js";
 import { describe, expect, test } from "vitest";
@@ -35,7 +36,9 @@ import {
   makeSamples,
   type InputReader,
   type ReduceInput,
+  type Sample,
 } from "./core/eval-kit/samples.js";
+import type { ScoreContext } from "./core/eval-kit/def.js";
 import type { SkillFacts } from "./core/harness-driver.js";
 
 /** One harness's view of the same plugin: its skills as each fires there. */
@@ -46,12 +49,13 @@ interface Spelling {
   readonly wave: string;
   readonly other: string;
 }
-const reader = (ids: readonly string[]): InputReader => ({
-  skillNames: () => ["greet", "wave", "other"],
-  pluginName: () => "demo",
-  read: () => "",
-  skillIds: () => ids,
-});
+const reader = (ids: readonly string[]): InputReader =>
+  seal({
+    skillNames: () => ["greet", "wave", "other"],
+    pluginName: () => "demo",
+    read: () => "",
+    skillIds: () => ids,
+  });
 // A harness that namespaces a plugin's skill as `<plugin>:<skill>`.
 const NAMESPACED: Spelling = {
   name: "a namespaced spelling",
@@ -72,12 +76,13 @@ const SPELLINGS = [NAMESPACED, BARE] as const;
 
 /** The plan every report here is reduced from: a claim is judged against it. */
 const ROOT = {};
-const infoOf = (io: InputReader): ReduceInput => ({
-  trials: 1,
-  usage: billOf([]),
-  io,
-  cannotTell,
-});
+const infoOf = (io: InputReader): ReduceInput =>
+  seal({
+    trials: 1,
+    usage: billOf([]),
+    io,
+    cannotTell,
+  });
 const runWith = (skills: SkillFacts): Run => ({ ...fakeRun(""), skills });
 /** A run on which `ids` fired, each resolved. */
 const fired = (...ids: string[]): Run =>
@@ -118,12 +123,25 @@ async function measured<R>(
     parts.cases(io).map(async (c, index) => ({
       c,
       index,
-      value: await parts.score(runOf(c), { case: c, trial: 0, cannotTell }),
+      value: await parts.score(
+        runOf(c),
+        seal<ScoreContext<SelectionCase>>({ case: c, trial: 0, cannotTell }),
+      ),
     })),
   );
   const usage = paidUsage(0.01, 500);
   const scored = runs.flatMap(({ c, index, value }) =>
-    Array.isArray(value) ? [{ case: c, index, trial: 0, value, usage }] : [],
+    Array.isArray(value)
+      ? [
+          seal<Sample<SelectionCase, readonly string[]>>({
+            case: c,
+            index,
+            trial: 0,
+            value,
+            usage,
+          }),
+        ]
+      : [],
   );
   const dropped = runs.flatMap(({ c, index, value }) =>
     Array.isArray(value)
@@ -328,14 +346,14 @@ test("a score that is not a list of skills is cannot-tell, never a run where not
   const parts = selectionMatrix(valid(NAMESPACED));
   const s = makeSamples<SelectionCase, readonly string[]>(
     [
-      {
+      seal({
         case: { skill: "demo:greet", prompt: "x", pool: [] },
         index: 0,
         trial: 0,
         // A replaced score, as a JavaScript one can return.
         value: untyped(null),
         usage: paidUsage(0.01),
-      },
+      }),
     ],
     [],
     ROOT,

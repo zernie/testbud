@@ -89,13 +89,24 @@ jobs:
   # A SKIP IS NOT A PASS: each skip must be on the committed list for that job
   # (test/platform-skips/macos-*.json). check-platform-skips fails on an unlisted skip, a stale
   # entry, a failure, a file that did not load, or a run that passed nothing.
-  macos-unit:
+
+  # The macOS unit suite, split four ways like ci.yml's `test-shard`: unsharded it took 15 to 22 min
+  # on the 2026-12-19/20 PR runs (vitest alone 900 s over 9,222 tests), the slowest required check,
+  # and every merge waited on it. Each shard repeats the toolchain setup, because the linter and
+  # harness CLI tests live in the unit project and a shard without them would fail, not skip.
+  # Four, not more: a free account runs at most five macOS jobs at once, and macos-harness and
+  # macos-quickstart run beside the shards.
+  macos-unit-shard:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
     runs-on: macos-15
-    # measured 12m50s and 14m45s on two runs (npm ci ~80s, build 30s, tests 10m24s to 12m). Over
-    # the 5-minute house goal for a job; sharding the unit project is the way down. The limit
-    # leaves room for the run-to-run spread.
-    timeout-minutes: 25
+    strategy:
+      # Every shard runs to the end, so one red run shows every failing file.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    # Estimated ~2 min setup plus a quarter of the 900 s suite (shards split by path hash, not
+    # duration, so the slowest is more). Re-measure after the first sharded runs.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -132,7 +143,7 @@ jobs:
           brew install bash
           echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
       - run: npm run build
-      - name: Unit tests
+      - name: Unit tests, shard ${{ matrix.shard }}/4
         # srt confines on every macOS runner (Seatbelt is built in), so a probe
         # that cannot confine here fails by name instead of skipping. claude and
         # codex are installed above, so a test gated on either fails instead of
@@ -140,7 +151,44 @@ jobs:
         env:
           TESTBUD_EXPECT_SANDBOX: "1"
           TESTBUD_REQUIRE_BINARIES: "claude,codex"
-        run: npx vitest run --project unit --reporter=default --reporter=json --outputFile=macos-unit.json
+        run: npx vitest run --project unit --shard=${{ matrix.shard }}/4 --reporter=default --reporter=blob --outputFile.blob=.vitest/blob/macos-unit-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: macos-unit-blob-${{ matrix.shard }}
+          path: .vitest/blob
+
+  # The required check the branch ruleset names: it merges the shards' blobs into one vitest
+  # report and runs the skip gate over the whole suite, since a stale skip-list entry is only
+  # visible across every shard. It runs whenever the shards ran (`!cancelled()`), so a red shard
+  # turns it red instead of leaving it `skipped`, which a ruleset reads as a pass. macOS, not
+  # Linux: the report's paths are the runner's absolute paths, and the skip gate compares them
+  # against this checkout's root.
+  macos-unit:
+    needs: macos-unit-shard
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)) }}
+    runs-on: macos-15
+    # Estimated: checkout + npm ci (~80 s) + merge.
+    timeout-minutes: 8
+    steps:
+      - name: Every shard passed
+        if: ${{ needs.macos-unit-shard.result != 'success' }}
+        run: |
+          echo "::error::the macOS unit shards ended '${{ needs.macos-unit-shard.result }}'; see the macos-unit-shard jobs"
+          exit 1
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: macos-unit-blob-*
+          path: .vitest/blob
+          merge-multiple: true
+      - name: Merge the shards
+        run: npx vitest --merge-reports --reporter=default --reporter=json --outputFile.json=macos-unit.json
       - name: Every skip is listed
         if: ${{ !cancelled() }}
         run: node scripts/check-platform-skips.mjs --report macos-unit.json --expected test/platform-skips/macos-unit.json

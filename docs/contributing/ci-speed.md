@@ -31,6 +31,15 @@ goal ceiling     ██████████           10
 
 `macos-unit` ran vitest for 900 s over 9,222 tests. `test` was 8 min 49 s on 2026-11-17. The umbrella issue is [#438](https://github.com/zernie/testbud/issues/438).
 
+Sharded on 2026-12-20: the `macos-unit` row above is out of date. On the 2026-12-19/20 pull request runs it took 15 to 22 min unsharded. It now runs as `macos-unit-shard` (three jobs) and a `macos-unit` job that merges their blob reports and runs the skip check. Measured on two `workflow_dispatch` runs of `platform.yml` on the branch, one run each:
+
+| layout   | run         | slowest shard | shard setup | tests per shard | merge job | wall-clock, first shard start to merge end |
+| -------- | ----------- | ------------: | ----------: | --------------: | --------: | -----------------------------------------: |
+| 4 shards | 50607827430 |       7.2 min |    ~2.3 min |  3.4 to 4.5 min |   1.5 min |                                   13.3 min |
+| 3 shards | 50609302443 |       9.1 min |    ~2.7 min |  3.9 to 6.2 min |   1.2 min |                                   13.2 min |
+
+Both wall-clock numbers include queueing: a dispatch run also starts the two macOS `sandbox-nightly` rows, and the account runs at most five macOS jobs at once. With four shards a pull request starts six macOS jobs (the shards, `macos-harness`, `macos-quickstart`), so one shard always waits. With three it starts five, so none waits by construction. Without a queue, three shards come to about 10 min: the slowest shard plus the merge job. That is still over the 5-minute goal. The remaining levers are the toolchain setup each shard repeats, and the uneven split (vitest shards by file, so one shard ran 6.2 min of tests and another 3.9).
+
 On 2026-12-10 the `e2e` job set `TESTBUD_EGRESS_E2E_STRICT=1` ([#904](https://github.com/zernie/testbud/issues/904)): the two egress allowlist tests in `src/run-hook.e2e.test.ts`, skipped on every run before, now run or fail. Locally, outside a container, they took 2.5 s together (vitest's `tests` time, one run), so the job stays within the goal.
 
 Added after that run, not yet measured in CI: `src/quickstart.e2e.test.ts`, the README Quick start walked on the packed tarball. Locally (Linux container, 2026-12-10) the file took 58 to 72 s wall-clock: one `npm pack`, one `npm install` of the fixture, then six walks at once, each with its own npx install. It adds that to the `e2e` job, and it is the whole test step of the new `macos-quickstart` job (`platform.yml`), estimated at ~4.5 min with `npm ci` and the build.

@@ -15,8 +15,9 @@
  *
  * What "reached the model" means is the harness's own: its adapter's
  * `requestCapture` reads the first request it sent. A harness with no such
- * channel runs unchecked, and says so: the lock records it
- * (`contextCheckPolicy`) and the eval prints one note ({@link ContextLedger}).
+ * channel runs unchecked, and says so: the lock hashes the policy
+ * (`contextCheckPolicy`), records what the runs showed (`ContextTally`), and
+ * the eval prints one note ({@link ContextLedger}) at `--update` and `--check`.
  */
 import {
   startContextCapture,
@@ -27,9 +28,11 @@ import type { KitRunMachine } from "./core/eval-kit/machine.js";
 import type { RunUsage } from "./core/eval-driver.js";
 import type { RequestCapture } from "./core/runtime.js";
 import {
-  unobservableLines,
+  unobservableLinesOf,
   type ContextEvidence,
+  type UnobservableWhy,
 } from "./core/context-evidence.js";
+import type { ContextTally } from "./core/eval-kit/record.js";
 
 /** Whether the context check runs when nothing turns it off. */
 export type ContextCheckState = "on" | "off";
@@ -111,30 +114,101 @@ export async function withRunContext<T>(
   }
 }
 
+/** What a scored run showed of its context: a run that lacked a file was lost. */
+export type ScoredEvidence = Exclude<
+  ContextEvidence,
+  { readonly kind: "missing" }
+>;
+
 /**
  * What an eval's finished runs showed of their context, and the note it
  * prints: one `⚠ context not checked` line per reason a run went unchecked
  * (a harness with no channel, a run that wrote no request body), with how
- * many. None when every run was checked or expected nothing, and none for a
- * replay, which starts no run.
+ * many. None when every run was checked or expected nothing. A replay starts
+ * no run: its lock hands back the tally `--update` recorded, so `--check`
+ * prints the note the recorded runs earned.
  */
 export interface ContextLedger {
   /** Note what one finished run showed. */
-  readonly record: (evidence: ContextEvidence) => void;
-  /** The note's lines, for what was recorded so far. */
+  readonly record: (evidence: ScoredEvidence) => void;
+  /** The note's lines, for what was recorded or replayed so far. */
   readonly notes: () => readonly string[];
+  /** What the runs showed, as the lock records it. */
+  readonly tally: () => ContextTally;
+  /** Take a replayed lock's tally as what the runs showed. */
+  readonly replayed: (tally: ContextTally) => void;
+}
+
+/** No run yet. */
+const EMPTY: ContextTally = {
+  delivered: 0,
+  nothingExpected: 0,
+  unobservable: {},
+};
+
+/** `tally` with one more run that showed `evidence`. Pure. */
+export function tallied(
+  tally: ContextTally,
+  evidence: ScoredEvidence,
+): ContextTally {
+  switch (evidence.kind) {
+    case "delivered":
+      return { ...tally, delivered: tally.delivered + 1 };
+    case "nothing-expected":
+      return { ...tally, nothingExpected: tally.nothingExpected + 1 };
+    case "unobservable":
+      return {
+        ...tally,
+        unobservable: {
+          ...tally.unobservable,
+          [evidence.why]: (tally.unobservable[evidence.why] ?? 0) + 1,
+        },
+      };
+  }
+}
+
+/** Every reason a run goes unchecked, in the order the note lists them. */
+const UNOBSERVABLE_WHYS: Readonly<Record<UnobservableWhy, true>> = {
+  "no-request-body": true,
+  "harness-has-no-channel": true,
+  "opted-out": true,
+  "replayed-without-evidence": true,
+};
+
+const isWhy = (k: string): k is UnobservableWhy =>
+  Object.hasOwn(UNOBSERVABLE_WHYS, k);
+
+const WHYS: readonly UnobservableWhy[] =
+  Object.keys(UNOBSERVABLE_WHYS).filter(isWhy);
+
+/** The note's lines for `tally`: one per reason runs went unchecked. Pure. */
+export function tallyNotes(tally: ContextTally): readonly string[] {
+  const unchecked = WHYS.map((why): readonly [UnobservableWhy, number] => [
+    why,
+    tally.unobservable[why] ?? 0,
+  ]);
+  const total =
+    tally.delivered +
+    tally.nothingExpected +
+    unchecked.reduce((n, [, k]) => n + k, 0);
+  return unobservableLinesOf(unchecked, total);
 }
 
 /** What each ledger recorded, keyed by the ledger itself. */
-const SEEN = new WeakMap<ContextLedger, readonly ContextEvidence[]>();
+const SEEN = new WeakMap<ContextLedger, ContextTally>();
 
 /** An empty ledger, for one eval. */
 export function contextLedger(): ContextLedger {
+  const tally = () => SEEN.get(ledger) ?? EMPTY;
   const ledger: ContextLedger = {
     record: (evidence) => {
-      SEEN.set(ledger, [...(SEEN.get(ledger) ?? []), evidence]);
+      SEEN.set(ledger, tallied(tally(), evidence));
     },
-    notes: () => unobservableLines(SEEN.get(ledger) ?? []),
+    notes: () => tallyNotes(tally()),
+    tally,
+    replayed: (recorded) => {
+      SEEN.set(ledger, recorded);
+    },
   };
   return ledger;
 }
@@ -148,7 +222,7 @@ export function refuseMissingInstructions(
   context: Pick<TrialContextCapture, "finish">,
   harness: string,
   usage: () => RunUsage,
-): Exclude<ContextEvidence, { readonly kind: "missing" }> {
+): ScoredEvidence {
   const evidence = context.finish();
   if (evidence.kind !== "missing") return evidence;
   const files = evidence.files.join(", ");

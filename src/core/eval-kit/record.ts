@@ -38,12 +38,37 @@ import { unescapedKey } from "../spec-key.js";
 import { restoredBill, type UsageSummary } from "./bill.js";
 import type { KitOutcome } from "./outcome.js";
 import { restoreStat } from "./stat.js";
+import type { UnobservableWhy } from "../context-evidence.js";
 import {
   innerOf,
   type CaseLedger,
   type Coverage,
   type CoverageCounts,
 } from "./stat-store.js";
+
+/** How many runs went unchecked for each reason: one count per {@link UnobservableWhy}. */
+const UNCHECKED_COUNTS = {
+  "no-request-body": Schema.optional(Schema.Number),
+  "harness-has-no-channel": Schema.optional(Schema.Number),
+  "opted-out": Schema.optional(Schema.Number),
+  "replayed-without-evidence": Schema.optional(Schema.Number),
+} satisfies Record<UnobservableWhy, unknown>;
+
+/**
+ * What a recorded run's trials showed of their context: how many carried
+ * every expected instruction file, how many expected none, and how many could
+ * not be checked, by why. Recorded data, not a hashed input: `--check` prints
+ * the note it earned (`src/eval-kit-context.ts`). A run whose request lacked a
+ * file was lost, so it is never counted here.
+ */
+const ContextTallySchema = Schema.Struct({
+  delivered: Schema.Number,
+  nothingExpected: Schema.Number,
+  unobservable: Schema.Struct(UNCHECKED_COUNTS),
+});
+
+/** What a recorded run's trials showed of their context (see {@link ContextTallySchema}). */
+export type ContextTally = typeof ContextTallySchema.Type;
 
 /** A recorded run: what it spent and its report, as JSON holds them. */
 const KitRecordSchema = Schema.Struct({
@@ -58,6 +83,8 @@ const KitRecordSchema = Schema.Struct({
   }),
   /** The report, each statistic marked `$stat`, escaped as every key is (see {@link restoredReport}). */
   report: Schema.Unknown,
+  /** What its trials showed of their context; absent in a lock written before it was recorded. */
+  context: Schema.optional(ContextTallySchema),
 });
 
 /** A recorded run: what it spent and its report, as JSON holds them. */

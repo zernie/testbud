@@ -7,7 +7,8 @@
  *
  * The plan, the definition's own values and the context check's policy on
  * the harness are hashed by `KIT_LOCK_SPEC` and the run recorded by
- * `./core/eval-kit/record.ts`,
+ * `./core/eval-kit/record.ts`, with what its runs showed of their context
+ * as data beside it,
  * both through the lock's one value encoder; the definition's `lock.env` is
  * read as a measurement's is.
  * Its spec has no required `name`, so the lock is keyed by the eval's `name`
@@ -21,7 +22,11 @@ import type {
   LockedPlan,
 } from "./core/eval-kit/engine.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
-import { recordOfEntry, type LockEntry } from "./core/eval-kit/record.js";
+import {
+  recordOfEntry,
+  type ContextTally,
+  type LockEntry,
+} from "./core/eval-kit/record.js";
 import { resolveLock, withEvalLock } from "./eval.js";
 import type { EvalContext, EvalProcess } from "./eval-process.js";
 import {
@@ -35,7 +40,7 @@ import {
 } from "./eval-spec-lock.js";
 import { vocab as v, type FieldsOf } from "./core/spec-encode.js";
 import type { ServedTally } from "./core/served-tally.js";
-import type { ContextCheckPolicy } from "./eval-kit-context.js";
+import type { ContextCheckPolicy, ContextLedger } from "./eval-kit-context.js";
 
 /** What keys a six-concept eval's lock, and what it runs on. */
 export interface KitLockKey {
@@ -51,6 +56,11 @@ export interface KitLockKey {
   readonly served: () => ServedTally;
   /** Whether the context check ran, and could, on that harness: it decides which runs count. */
   readonly contextCheck: ContextCheckPolicy;
+  /**
+   * What the runs showed of their context: `--update` records its tally as
+   * data beside the report, never in the hash, and `--check` hands it back.
+   */
+  readonly context: Pick<ContextLedger, "tally" | "replayed">;
 }
 
 /**
@@ -162,6 +172,12 @@ const lockArgs = (
   notify,
 });
 
+/** `entry` with what its runs showed of their context, when it is recorded. Pure. */
+const withContext = (entry: LockEntry, context: ContextTally): LockEntry =>
+  entry.kind === "recorded"
+    ? { ...entry, record: { ...entry.record, context } }
+    : entry;
+
 /** The lock over `key`, in the mode and directory the root read; its notices go to `ctx.notify`. */
 export function kitLock(key: KitLockKey, ctx: EvalContext): KitLock {
   return async <R>(
@@ -175,13 +191,16 @@ export function kitLock(key: KitLockKey, ctx: EvalContext): KitLock {
       lockArgs(key, planned, ctx),
       async () => {
         const ran = await run();
-        fresh.set(ran.entry, ran.outcome);
-        return ran.entry;
+        const recorded = withContext(ran.entry, key.context.tally());
+        fresh.set(recorded, ran.outcome);
+        return recorded;
       },
     );
     const live = isObject(entry) ? fresh.get(entry) : undefined;
-    return live === undefined
-      ? { kind: "replayed", record: recordOfEntry(entry) }
-      : { kind: "ran", outcome: live };
+    if (live !== undefined) return { kind: "ran", outcome: live };
+    const record = recordOfEntry(entry);
+    // A lock written before the tally was recorded claims none.
+    if (record.context !== undefined) key.context.replayed(record.context);
+    return { kind: "replayed", record };
   };
 }

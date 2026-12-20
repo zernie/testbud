@@ -187,12 +187,29 @@ export function unobservableLines(
       trials.flatMap((e) => (e.kind === "unobservable" ? [e.why] : [])),
     ),
   ];
-  return whys.map((why) => {
-    const k = trials.filter(
-      (e) => e.kind === "unobservable" && e.why === why,
-    ).length;
-    return `⚠ context not checked: ${WHY_TEXT[why]} ${count(k, trials.length)}`;
-  });
+  return unobservableLinesOf(
+    whys.map((why) => [
+      why,
+      trials.filter((e) => e.kind === "unobservable" && e.why === why).length,
+    ]),
+    trials.length,
+  );
+}
+
+/**
+ * The same lines from counts already taken: how many of `total` trials went
+ * unchecked for each reason, in the order given. A reason with none prints
+ * nothing.
+ */
+export function unobservableLinesOf(
+  counts: readonly (readonly [UnobservableWhy, number])[],
+  total: number,
+): readonly string[] {
+  return counts.flatMap(([why, k]) =>
+    k === 0
+      ? []
+      : [`⚠ context not checked: ${WHY_TEXT[why]} ${count(k, total)}`],
+  );
 }
 
 function deliveredLine(trials: readonly ContextEvidence[]): readonly string[] {

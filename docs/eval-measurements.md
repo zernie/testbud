@@ -384,7 +384,14 @@ why and for how many runs.
 Every eval lock records the check it ran under: whether the check was on,
 and whether the harness could check. A lock recorded under another one (before
 testbud had the check, or on a harness that gained or lost it) is stale at
-`--check`, so runs that were never checked are never replayed as checked ones.
+`--check`.
+
+The lock also records what the runs showed: how many carried their
+instruction files, how many expected none, and how many could not be checked,
+and why. `--check` prints the same `⚠ context not checked` line the recording
+printed, so runs that were never checked are never replayed as checked ones.
+A lock written before testbud recorded this holds no count, and its replay
+prints no line.
 
 Some causes would repeat on every later run, so testbud does not start those
 runs: they would only spend, and fail the same way.

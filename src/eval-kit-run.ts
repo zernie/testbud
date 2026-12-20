@@ -120,6 +120,7 @@ const lockFor = (
       model: lockModel(def, at.run.port.defaults),
       served: at.served.tally,
       contextCheck: at.run.contextCheck,
+      context: at.run.context,
     },
     w,
   );

@@ -677,6 +677,9 @@ export type RunLoss = {
 } | {
     readonly kind: "model-substituted";
 } | {
+    readonly kind: "instructions-missing";
+    readonly files: readonly string[];
+} | {
     readonly kind: "~future";
     readonly "~unconstructible": never;
 };

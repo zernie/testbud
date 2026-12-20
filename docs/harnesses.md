@@ -161,6 +161,8 @@ An eval's task returns a request (`RunRequest`). Every field has one of three me
 | `settings`        | harness vocabulary | passed                | refused when planned: Codex reads only its own config                            |
 | `stubSkillBodies` | harness vocabulary | honoured              | refused before spawn                                                             |
 
+The [context check](eval-measurements.md#the-context-check) is not a field: it is on for every request. Claude Code runs are checked against the request it sent the model; Codex runs are not checked, because its adapter cannot read that request.
+
 ### What the Codex probes cover
 
 `testbud/harness/codex` is **WIP**. Its surfaces marked "works" above and the text and scripted-call tiers of `runHarnessTest` are what it is built and tested for. Each capability the adapter declares absent is proven absent by a capability probe (`experimental_runCapabilityProbe` in `testbud/harness/kit`), which runs in testbud's own suite on every registered adapter (where the probe needs a binary, it runs only where that binary is installed). A probe passes only when the runner refuses the feature by name. That covers the three rows below and nothing else. The **silent** rows in [every known gap](#every-known-gap-on-codex) are not covered by a probe:

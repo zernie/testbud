@@ -317,30 +317,31 @@ deduced, so a report can say the rate was not observed directly.
 A scorer gets the finished `Run` and a context with the case, the trial and
 `cannotTell(why)`.
 
-| Field         | What it holds                                                                             |
-| ------------- | ----------------------------------------------------------------------------------------- |
-| `output`      | the agent's final text                                                                    |
-| `replies`     | every reply, as the harness reported them                                                 |
-| `toolCalls`   | `{ observable: true, items }`, or `{ observable: false, why }` when none was captured     |
-| `skills`      | `{ observable: true, fired }`, or `{ observable: false, why }` on a blind harness         |
-| `turns`       | `{ state: "reported", value }`, or `{ state: "unreported", why }`                         |
-| `usage`       | `costUsd` and `tokens` (each reported or not, never a fake 0) and `durationMs`            |
-| `cwd`         | the run's working directory                                                               |
-| `file(path)`  | a file in the final tree: `present` with its `text`, `absent`, or `unreadable` with `why` |
-| `sh(command)` | runs a command in the final tree, inside the trial's sandbox                              |
+| Field         | What it holds                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| `output`      | the agent's final text                                                                                 |
+| `replies`     | every reply, as the harness reported them                                                              |
+| `toolCalls`   | `{ observable: true, items }`, or `{ observable: false, why }` when none was captured                  |
+| `skills`      | `{ observable: true, fired }`, or `{ observable: false, why }` on a blind harness                      |
+| `turns`       | `{ state: "reported", value }`, or `{ state: "unreported", why }`                                      |
+| `usage`       | `costUsd` and `tokens` (each reported or not, never a fake 0) and `durationMs`                         |
+| `cwd`         | the run's working directory                                                                            |
+| `file(path)`  | a Promise of a file in the final tree: `present` with its `text`, `absent`, or `unreadable` with `why` |
+| `sh(command)` | a Promise: runs a command in the final tree, inside the trial's sandbox                                |
 
 Only a run that completed reaches a scorer: one the timeout killed, one that
 crashed and one whose turn the harness marked failed are dropped as `errored`
 first, each with its `cause` (`timed-out`, `exited`, `signal`,
 `harness-error`, …), so a run carries no exit code of its own.
 
-Three more causes say the run says nothing about the agent:
+Four more causes say the run says nothing about the agent:
 
-| `cause`               | When                                                                                                                      |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `hook-not-launched`   | a hook the project registers exited 126 or 127: the shell could not run it (not executable, missing interpreter, no file) |
-| `hook-launch-unknown` | the project registers hooks, but the harness's output cannot show whether they ran                                        |
-| `parse-failed`        | the harness's output could not be read as a run                                                                           |
+| `cause`                | When                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `instructions-missing` | the model's first request did not carry an instruction file the harness loads from the run's project; `files` names each  |
+| `hook-not-launched`    | a hook the project registers exited 126 or 127: the shell could not run it (not executable, missing interpreter, no file) |
+| `hook-launch-unknown`  | the project registers hooks, but the harness's output cannot show whether they ran                                        |
+| `parse-failed`         | the harness's output could not be read as a run                                                                           |
 
 Three causes say the run never reached the agent's work at all:
 
@@ -362,13 +363,30 @@ twice. A switch made before the eval's first run is not a substitution; the
 lock shows it ([which model served the runs](harness-testing.md#which-model-served-the-runs)).
 A harness whose output names no model (Codex) cannot report one.
 
+### The context check
+
+A run answers "how does the model behave with these instructions", so testbud
+checks, on every run, that the instruction files the harness loads from the
+run's project (`CLAUDE.md`, `AGENTS.md`, their imports) were in the model's
+first request. A run whose request lacks one is lost as
+`instructions-missing`, never scored: a file left out of `project`, a
+setting that turns instruction files off, or a project laid where the harness
+does not look all end the same way, at exit 0.
+
+The check is on by default, and that default is part of what every lock
+records: turning it off by default would change which runs count, so it is a
+breaking change. It reads what the harness actually sent, so it runs only on
+a harness whose adapter can read that: Claude Code is checked; Codex is not,
+and its runs are scored unchecked. A run that wrote no request body is scored
+too: "could not see" never reads as "missing".
+
 Some causes would repeat on every later run, so testbud does not start those
 runs: they would only spend, and fail the same way.
 
 | What it stops               | Causes                                                                                                                              |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | every later run of the eval | `rate-limited`, `setup-failed`, `model-substituted`, and `not-started` (a missing binary, a sandbox that did not start)             |
-| that case's later trials    | `hook-not-launched`, `hook-launch-unknown`, and `not-started` for a prompt too long to pass                                         |
+| that case's later trials    | `hook-not-launched`, `hook-launch-unknown`, `instructions-missing`, and `not-started` for a prompt too long to pass                 |
 | only the run itself         | everything else: a timeout, a signal, a crash, a refused connection, a server error, a spawn the machine refused for now (`EAGAIN`) |
 
 Each run that was not started is still listed, lost to the same cause, with

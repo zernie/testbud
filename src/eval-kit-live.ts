@@ -16,8 +16,6 @@
  */
 import { join } from "node:path";
 
-import type { HarnessAdapter } from "./core/adapter.js";
-import type { EvalDef } from "./core/eval-kit/def.js";
 import {
   LostRun,
   silentUsage,
@@ -25,7 +23,6 @@ import {
   type RunPort,
 } from "./core/eval-kit/execute.js";
 import { finishedRun, type Run, type RunRequest } from "./core/eval-kit/run.js";
-import type { InputReader } from "./core/eval-kit/samples.js";
 import { servicesRefusal } from "./core/eval-sandbox.js";
 import {
   firingFacts,
@@ -34,7 +31,8 @@ import {
   type HarnessLiveDriver,
 } from "./core/live-driver.js";
 import { billedUsageOf } from "./core/parsed-model-run.js";
-import { classifyRun } from "./core/run-loss.js";
+import { classifyRun, type ClassifiedRun } from "./core/run-loss.js";
+import type { RunUsage } from "./core/eval-driver.js";
 import {
   scopeOf,
   type NoWatch,
@@ -43,8 +41,12 @@ import {
 } from "./core/served-model.js";
 import { startLossOf } from "./core/start-failure.js";
 import type { DeclaredHook } from "./core/harness-driver.js";
-import { projectHooks } from "./hook-inventory.js";
-import { kitInputReader } from "./eval-kit-inputs.js";
+import {
+  refuseMissingInstructions,
+  withRunContext,
+} from "./eval-kit-context.js";
+import type { TrialContextCapture } from "./eval-context.js";
+import type { RequestCapture } from "./core/runtime.js";
 import {
   fileIn,
   installedDirs,
@@ -88,6 +90,11 @@ export interface LivePortOptions extends Pick<ProbeAt, "host" | "proc"> {
   readonly services?: readonly string[];
   /** The machine each run's tree lives on. */
   readonly machine: KitRunMachine;
+  /**
+   * How to read the request the harness sent the model: what the context
+   * check reads (`./eval-kit-context.ts`). Absent: runs are not checked.
+   */
+  readonly requestCapture?: RequestCapture;
   /** The hooks a laid project registers: what `classifyRun` checks a run against. */
   readonly declaredHooks: (projectDir: string) => readonly DeclaredHook[];
   /** The eval's memory of which model served its runs, or why it has none. */
@@ -105,6 +112,8 @@ interface Slot {
   readonly limits: RunLimits;
   /** The run's place in its eval (one port per eval): its first served model. */
   readonly check: ServedScope;
+  /** The context check of this run: the env and directory its channel needs. */
+  readonly context: TrialContextCapture;
 }
 
 /**
@@ -120,7 +129,13 @@ function started(
 ): Promise<TimedOut> {
   const d = runDefaultsOf(o.live);
   const cap = at.limits.maxBudgetUsd;
-  return timedRun(placedRunner(at.place, o.live.evalDriver.runner), {
+  const channel = {
+    ...(Object.keys(at.context.env).length === 0
+      ? {}
+      : { overlay: at.context.env }),
+    rwDirs: at.context.dirs,
+  };
+  return timedRun(placedRunner(at.place, o.live.evalDriver.runner, channel), {
     task: request.prompt,
     cwd: at.cwd,
     model: request.model ?? "",
@@ -187,21 +202,37 @@ async function runIn(
   const timed = await started(o, request, at).catch((e: unknown) => {
     throw startThrow(o.harness, e, performance.now() - begun);
   });
+  const { out, parsed } = finishedOrThrow(o, timed, at);
+  const timeoutMs = request.timeoutMs ?? runDefaultsOf(o.live).timeoutMs;
+  return runOf(o, { out, wallMs: timed.wallMs, parsed }, { ...at, timeoutMs });
+}
+
+/**
+ * `timed` as a finished run, or thrown as lost: what `classifyRun` says
+ * ended it, or instructions that never reached the model. Billed what it
+ * reported either way.
+ */
+function finishedOrThrow(
+  o: LivePortOptions,
+  timed: TimedOut,
+  at: Slot,
+): ClassifiedRun & { readonly kind: "finished" } {
   const world = { declared: o.declaredHooks(at.cwd), served: at.check };
   const reader = { ...o.live.evalDriver, harness: o.harness };
   const classified = classifyRun(timed.out, reader, world);
+  // Read only for a lost run: the parser runs once per finished one.
+  const billed = (): RunUsage => ({
+    ...billedUsageOf(o.live.evalDriver.parse, timed.out, o.harness),
+    durationMs: timed.wallMs,
+  });
   if (classified.kind === "lost")
     throw new LostRun(
       `the ${o.harness} run was lost: ${classified.loss.why}`,
-      {
-        ...billedUsageOf(o.live.evalDriver.parse, timed.out, o.harness),
-        durationMs: timed.wallMs,
-      },
+      billed(),
       classified.loss.cause,
     );
-  const timeoutMs = request.timeoutMs ?? runDefaultsOf(o.live).timeoutMs;
-  const { out, parsed } = classified;
-  return runOf(o, { out, wallMs: timed.wallMs, parsed }, { ...at, timeoutMs });
+  refuseMissingInstructions(at.context, o.harness, billed);
+  return classified;
 }
 
 /** Lay out `request`'s tree under `base`: its project and its settings file. */
@@ -232,7 +263,12 @@ async function runOnce<T>(
   try {
     const tree = laidOut(o, request, base);
     const slot = { ...tree, ...where, pluginDirs: installedDirs(installs) };
-    return await use(await runIn(o, request, slot));
+    const machine = o.machine;
+    return await withRunContext(
+      o.requestCapture,
+      { machine, cwd: tree.cwd },
+      async (context) => use(await runIn(o, request, { ...slot, context })),
+    );
   } finally {
     o.machine.remove([base, ...installs.map((i) => i.packaged)]);
   }
@@ -286,39 +322,4 @@ export function liveRunPort(o: LivePortOptions): RunPort {
     },
   };
   return port;
-}
-
-/** What the engine runs a six-concept eval on: the run port and the declared inputs. */
-export interface KitRun {
-  readonly port: RunPort;
-  readonly io: InputReader;
-}
-
-/**
- * The run port of `def` on `adapter`'s harness, and its inputs read as that
- * harness spells them. A harness with no live eval driver is refused by name.
- */
-export async function kitRun<C, V, R>(
-  adapter: HarnessAdapter,
-  def: EvalDef<C, V, R>,
-  wiring: Pick<LivePortOptions, "host" | "machine" | "served" | "proc">,
-): Promise<KitRun> {
-  if (!adapter.harnessTesting)
-    throw new Error(
-      `${KIT_CALLER}: the ${adapter.name} harness cannot run an eval: its adapter has no live driver`,
-    );
-  const live = await adapter.liveDriver();
-  const port = liveRunPort({
-    harness: adapter.name,
-    live,
-    place: { env: def.env, sandbox: def.sandbox },
-    ...(def.unconfinedSh === undefined
-      ? {}
-      : { unconfinedSh: def.unconfinedSh }),
-    services: def.experimental_services?.endpoints,
-    declaredHooks: (dir) =>
-      projectHooks(dir, adapter.layout, wiring.machine.hookReads(dir)).declared,
-    ...wiring,
-  });
-  return { port, io: kitInputReader(wiring.machine, live) };
 }

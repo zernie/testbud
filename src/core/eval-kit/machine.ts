@@ -37,4 +37,6 @@ export interface KitRunMachine {
   readonly copyProject: WorldHost["copyProject"] | undefined;
   /** The reads the hook scan makes of a laid project: which hooks it registers. */
   readonly hookReads: WorldHost["hookReads"];
+  /** A laid project's files as text: what the context check expects to reach the model. */
+  readonly textFiles: WorldHost["textFiles"];
 }

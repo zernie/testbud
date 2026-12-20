@@ -16,7 +16,7 @@ import type { EvalDef } from "./core/eval-kit/def.js";
 import { runKitEval } from "./core/eval-kit/engine.js";
 import type { RouteFacts } from "./core/sandbox-route.js";
 import { registerAgentSandbox } from "./eval.js";
-import { kitRun } from "./eval-kit-live.js";
+import { kitRun } from "./eval-kit-adapter.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { servedLedger } from "./core/served-model.js";

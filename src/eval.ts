@@ -2419,7 +2419,7 @@ async function executeTrial(
   // The trial's world decides what its first request must carry (testbud#416).
   const observed = startContextCapture({
     runtime: EVAL_RUNTIME,
-    world: textFilesUnder(cwd),
+    world: worldHost.textFiles(cwd),
     enabled: spec.experimental_contextCheck !== false,
   });
   // Tool stubs (rung R2): a shim per stub in a temp dir BESIDE the work dir —
@@ -2717,31 +2717,6 @@ function writeSettingsBeside(
     JSON.stringify(settings, null, 2).replaceAll("{cwd}", world.projectDir),
   );
   return file;
-}
-
-/** Text over this size is listed without its text, as the workspace's world is. */
-const WORLD_TEXT_LIMIT = 256 * 1024;
-
-/**
- * The files under `root` as path → text (no `.git`, no `node_modules`, no
- * link followed): the world the instruction check reads. A file over 256 KB
- * is listed with no text.
- */
-function textFilesUnder(root: string): Readonly<Record<string, string>> {
-  const text = (path: string): string => {
-    const full = join(root, path);
-    return statSync(full).size <= WORLD_TEXT_LIMIT
-      ? readFileSync(full, "utf-8")
-      : "";
-  };
-  const walk = (rel: string): readonly (readonly [string, string])[] =>
-    readdirSync(join(root, rel), { withFileTypes: true }).flatMap((e) => {
-      if (e.name === ".git" || e.name === "node_modules") return [];
-      const path = rel === "" ? e.name : `${rel}/${e.name}`;
-      if (e.isDirectory()) return walk(path);
-      return e.isFile() ? [[path, text(path)] as const] : [];
-    });
-  return Object.fromEntries(walk(""));
 }
 
 /** Stub every `SKILL.md` body under `dir` in place (frontmatter kept). */
@@ -4075,12 +4050,29 @@ const NO_PROBE_MOUNTS = (): ReturnType<ReadyMachine["probeMounts"]> => ({
 });
 /* v8 ignore stop */
 
-/** What a placed run may write (its cwd and its own dir) and read (its plugins). */
-const placedMounts = (a: AgentRunArgs, runDir: string): readonly Mount[] => [
+/**
+ * What a placed run may write (its cwd, its own dir and each of `extraRw`)
+ * and read (its plugins).
+ */
+const placedMounts = (
+  a: AgentRunArgs,
+  runDir: string,
+  extraRw: readonly string[],
+): readonly Mount[] => [
   { path: a.cwd, mode: "rw" },
   { path: runDir, mode: "rw" },
+  ...extraRw.map((path) => ({ path, mode: "rw" }) as const),
   ...(a.pluginDirs ?? []).map((path) => ({ path, mode: "ro" }) as const),
 ];
+
+/**
+ * What one placed run adds to its place: env on top of the trial env, and
+ * the host directories it writes besides its cwd (a request-body channel).
+ */
+export interface PlacedExtras {
+  readonly overlay?: Readonly<Record<string, string>>;
+  readonly rwDirs?: readonly string[];
+}
 
 /**
  * `runner`, placed: each call gets its own throwaway HOME (for `inherit:
@@ -4090,6 +4082,7 @@ const placedMounts = (a: AgentRunArgs, runDir: string): readonly Mount[] => [
 export function placedRunner(
   place: ProbePlace,
   runner: AgentRunner,
+  extras: PlacedExtras = {},
 ): AgentRunner {
   return async (a) => {
     const runDir = makeTmpDir("probe-home");
@@ -4097,11 +4090,11 @@ export function placedRunner(
     try {
       const env = await localTrialEnv(place.env, {
         home,
-        overlay: undefined,
+        overlay: extras.overlay,
         stubBin: undefined,
         parentEnv: place.parentEnv,
       });
-      const mounts = placedMounts(a, runDir);
+      const mounts = placedMounts(a, runDir, extras.rwDirs ?? []);
       const run = attemptRunner(place.execution, runner, mounts);
       return await run({ ...a, env: env.env, replaceEnv: env.replaceEnv });
     } finally {

@@ -4,8 +4,10 @@
  * A user's lock is keyed by a hash of the plan AS RESOLVED (each request with
  * the harness's default model, tools and timeout filled in), the battery's
  * `defaultModel`, and each piece's id and key encoding (`passes(check.*)`
- * keys its check's `toJSON()`). Every one of those is testbud's, not the
- * user's: a tidy-up of one moves every committed lock that uses it, and the
+ * keys its check's `toJSON()`). The context check's default (on) is pinned
+ * beside them: it decides which runs count, so it moves only on purpose, and
+ * each harness says whether it can check. Every one of those is testbud's,
+ * not the user's: a tidy-up of one moves every committed lock that uses it, and the
  * next `--check` goes stale and asks for a paid re-record.
  *
  * So the values and a golden hash per fixture live in
@@ -15,6 +17,7 @@
  * piece cannot ship unpinned. A change to the file is a breaking change: the
  * API gate (`scripts/check-api-breaking.ts`) asks for a "!" title.
  */
+import { CONTEXT_CHECK_DEFAULT, contextCheckOn } from "./eval-kit-context.js";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -275,6 +278,17 @@ async function lockInputs(): Promise<unknown> {
         def.defaultModel ?? null,
       ]),
     ),
+    contextCheck: {
+      default: CONTEXT_CHECK_DEFAULT,
+      harnesses: Object.fromEntries(
+        ADAPTERS.map((a) => [
+          a.name,
+          contextCheckOn(
+            a.harnessTesting ? a.runtime.requestCapture : undefined,
+          ),
+        ]),
+      ),
+    },
     batteries: batteryHashes(defaults),
     pieces: pieceHashes(),
   };

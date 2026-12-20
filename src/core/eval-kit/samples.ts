@@ -90,6 +90,12 @@ export type DropReason =
  *   reports; a harness that reports none is never lost this way. No later run
  *   of the eval is started: an average over two models is a number about
  *   neither.
+ * - `instructions-missing`: it completed, and the model's first request did
+ *   not carry an instruction file the harness loads from the run's project
+ *   (`files` names each). The run measured the model without its
+ *   instructions. Checked on every run of a harness whose adapter can read
+ *   what it sent; on one that cannot, the run is scored unchecked. Every
+ *   other trial of the same case is then not started.
  *
  * New kinds may be added in a minor release. Its `~future` arm, which no value
  * holds, stands for them: a `switch` without a `default` branch does not
@@ -117,6 +123,7 @@ export type RunLoss =
   | { readonly kind: "setup-failed" }
   | { readonly kind: "rate-limited" }
   | { readonly kind: "model-substituted" }
+  | { readonly kind: "instructions-missing"; readonly files: readonly string[] }
   | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**

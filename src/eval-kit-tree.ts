@@ -244,6 +244,17 @@ function memoryHookReads(files: ReadonlyMap<string, string>): HookReads {
   };
 }
 
+/** The memory store's files under `dir`, by their path relative to it. */
+const memoryTextFiles = (
+  files: ReadonlyMap<string, string>,
+  dir: string,
+): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    [...files]
+      .filter(([f]) => f.startsWith(`${dir}/`))
+      .map(([f, text]) => [f.slice(dir.length + 1), text]),
+  );
+
 /**
  * A machine whose one tree is files in memory: a run that writes nothing to
  * disk and runs nothing on the host, for a conformance check and a test.
@@ -270,5 +281,6 @@ export function memoryMachine(): KitRunMachine {
       }),
     copyProject: undefined,
     hookReads: () => memoryHookReads(files),
+    textFiles: (dir) => memoryTextFiles(files, dir),
   };
 }

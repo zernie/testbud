@@ -146,6 +146,7 @@ export const lossScope = (cause: RunLoss): LossScope =>
 const LOSS_SCOPE: { readonly [K in RunLoss["kind"]]: LossScope } = {
   "hook-not-launched": "case",
   "hook-launch-unknown": "case",
+  "instructions-missing": "case",
   "not-started": "eval",
   "setup-failed": "eval",
   "rate-limited": "eval",

@@ -13,6 +13,7 @@ import { snapshotProject } from "./snapshot.io.js";
 import { hookDiskOf } from "../core/file-view.js";
 import { diskView } from "./disk-view.io.js";
 import { runChild } from "./child-run.io.js";
+import { textFilesUnder } from "./text-files.io.js";
 import type { ChildRun } from "../core/child-run.js";
 
 /** A child that did not end on its own: why, as a spawn error. */
@@ -84,6 +85,7 @@ export const evalKitMachine: KitRunMachine = {
   },
   readFile,
   hookReads: (dir) => hookDiskOf(diskView(dir)),
+  textFiles: textFilesUnder,
   remove: (paths) => {
     removeTrees(paths); // never throws (#626)
   },

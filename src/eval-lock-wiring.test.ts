@@ -5,7 +5,7 @@
  * and a missing/stale lock fails. The lock module's pure units live in
  * `eval-lock.test.ts`; this is the integration over the real entry point.
  */
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -508,6 +508,55 @@ test("lock messages WITHOUT GITHUB_ACTIONS take the plain stderr/stdout path", a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** The lines a lock update printed with GITHUB_ACTIONS set to `value`. */
+async function lockLinesUnder(value: string): Promise<string[]> {
+  const dir = tmp();
+  const lines: string[] = [];
+  const keep = (m?: unknown): void => {
+    lines.push(String(m));
+  };
+  vi.stubEnv("GITHUB_ACTIONS", value);
+  const log = vi.spyOn(console, "log").mockImplementation(keep);
+  const warn = vi.spyOn(console, "warn").mockImplementation(keep);
+  try {
+    await runEvalWith(
+      { ...spec(dir, "update"), model: "sonnet" },
+      countingRunner().run,
+    );
+  } finally {
+    log.mockRestore();
+    warn.mockRestore();
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return lines;
+}
+
+test.each([
+  ["true", true],
+  ["1", false],
+  ["false", false],
+  ["", false],
+])(
+  "GITHUB_ACTIONS=%j annotates the lock and model lines: %s",
+  async (value, annotated) => {
+    const lines = await lockLinesUnder(value);
+    // Guards: only the value GitHub Actions sets ("true") turns lines into workflow commands, as in the CLI.
+    assert.equal(
+      lines.some((l) => l.startsWith("::notice::")),
+      annotated,
+    );
+    assert.equal(
+      lines.some((l) => l.startsWith("::warning::")),
+      annotated,
+    );
+    assert.ok(
+      lines.length >= 2,
+      "the lock update and the floating-model warning both printed",
+    );
+  },
+);
 
 /** Run `body` with `console.warn` captured and GITHUB_ACTIONS unset; the deprecation lines it saw. */
 async function deprecationsDuring(

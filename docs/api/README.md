@@ -97,18 +97,18 @@ over a run that captured nothing throws instead of passing.
 Each part of the testing reference sits on the page of the entry its names are
 imported from:
 
-| Topic                                                         | Page                                                                                                |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| assertions, the `check` vocabulary, `assertChecks`            | [`testbud`: how checks work](testbud.md#how-checks-work)                                            |
-| testing a compiled hook in process                            | [`testbud/hook/testing`](hook-testing.md#test-a-compiled-hook-in-process)                           |
-| the guard battery (`runGuardrail`, `disasters`, …)            | [`testbud/hook/testing`](hook-testing.md#prove-a-guard-blocks-every-disaster)                       |
-| a subagent's typed outcome                                    | [`testbud/spec`](spec.md#assert-a-subagents-outcome-without-a-model-judge)                          |
-| vitest / jest matchers                                        | [matchers](matchers.md)                                                                             |
-| an eval's parts: `cases`, `task`, `score`, `report`, `assert` | [`testbud/eval`](eval.md#defineeval-fields)                                                         |
-| `triggerRate` and `abTest` options                            | [`testbud/eval`](eval.md#triggerrate-options)                                                       |
-| statistics, claims and missing runs                           | [`testbud/eval`](eval.md#stat-and-the-claims)                                                       |
-| the older `runEval` / `measureTriggerRate` shape (deprecated) | [the older shape](eval-legacy.md)                                                                   |
-| the selection-collision matrix (Claude Code only)             | [`testbud/harness/claude-code`](harness-claude-code.md#catch-one-skill-stealing-a-siblings-prompts) |
+| Topic                                                         | Page                                                                          |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| assertions, the `check` vocabulary, `assertChecks`            | [`testbud`: how checks work](testbud.md#how-checks-work)                      |
+| testing a compiled hook in process                            | [`testbud/hook/testing`](hook-testing.md#test-a-compiled-hook-in-process)     |
+| the guard battery (`runGuardrail`, `disasters`, …)            | [`testbud/hook/testing`](hook-testing.md#prove-a-guard-blocks-every-disaster) |
+| a subagent's typed outcome                                    | [`testbud/spec`](spec.md#assert-a-subagents-outcome-without-a-model-judge)    |
+| vitest / jest matchers                                        | [matchers](matchers.md)                                                       |
+| an eval's parts: `cases`, `task`, `score`, `report`, `assert` | [`testbud/eval`](eval.md#defineeval-fields)                                   |
+| `triggerRate` and `abTest` options                            | [`testbud/eval`](eval.md#triggerrate-options)                                 |
+| statistics, claims and missing runs                           | [`testbud/eval`](eval.md#stat-and-the-claims)                                 |
+| the older `runEval` / `measureTriggerRate` shape (deprecated) | [the older shape](eval-legacy.md)                                             |
+| the selection-collision matrix (experimental)                 | [`testbud/eval`](eval.md#experimental_selectionmatrix-options)                |
 
 ## Imports &amp; harness selection
 
@@ -116,7 +116,7 @@ imported from:
 [API by entry](#api-by-entry) index lists them, each with its page.
 
 **In a `*.eval.mjs` file the runners below are DECLARED, not called** —
-`export default defineEval({ measure: spec })` — because importing a file that
+`export default defineEval({ cases, task, score, report })` — because importing a file that
 calls one spends real money. See
 [eval files describe their eval](../harness-testing.md#eval-files-describe-their-eval).
 
@@ -131,9 +131,8 @@ runner config (`vitest --project integration`), the way `@playwright/test` does.
 warns once, at the top of the file; the name warns at every call site, which is
 where the money is spent. Same device the package already uses for
 `experimental_` on every call site. ⚠️ The prefix overstates slightly —
-`paid_judged(rubric, { judge: myFn })` runs your function and bills nothing, and
-the `measure*` family takes an injectable `evalDriver`; only the DEFAULT path
-calls a model. `metered_` would be exact but reads a beat slower, and a warning
+`paid_judged(rubric, { judge: myFn })` runs your function and bills nothing.
+Only the DEFAULT path calls a model. `metered_` would be exact but reads a beat slower, and a warning
 that isn't absorbed at a glance isn't a warning. Types are **not** prefixed: a
 type cannot be called, so it cannot bill.
 

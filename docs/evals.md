@@ -241,7 +241,7 @@ Seed paths are relative to HOME, stay inside it, and may not overwrite the harne
 
 An agent can start a process that outlives its trial: a dev server, a watcher, a `sleep 300 &` in a Bash call. On your machine that process keeps running after the agent exits, and can still write into the trial's folder while testbud scores it. The score then depends on timing.
 
-`env: { kind: "docker" }` runs each attempt in a fresh Docker container. testbud stops the container, and checks that it is gone, **before** the attempt is scored. Everything the agent started ends with it. It is an option of the older `runEval` shape ([its reference](api/eval-legacy.md)): `defineEval({ cases, task, … })` refuses it for now and points to `inherit: "none"`.
+`env: { kind: "docker" }` runs each attempt in a fresh Docker container. testbud stops the container, and checks that it is gone, **before** the attempt is scored. Everything the agent started ends with it. It is an option of the older, deprecated `runEval` shape ([its reference](api/eval-legacy.md)) and has no equivalent in the cases/task/score/report shape yet: `defineEval({ cases, task, … })` refuses it and points to `inherit: "none"`, so this example stays on the older shape.
 
 ```typescript
 import { defineEval } from "testbud/eval";
@@ -335,7 +335,7 @@ Before trial 1, the preflight check asks from inside a container whether it can 
 
 > ⚠️ **Experimental**, see [what `experimental_` means](experimental.md).
 
-A skill that files an issue runs `gh issue create`. A status script it runs calls `gh api repos/…/issues`. Put a stub for `gh` first on the run's `PATH` and both get a recorded answer instead of the real service. A stub answers **per invocation**, by rules over the argv tokens. `stubs` is an option of the older `runEval` shape ([its reference](api/eval-legacy.md)) and moves to the new eval shape later:
+A skill that files an issue runs `gh issue create`. A status script it runs calls `gh api repos/…/issues`. Put a stub for `gh` first on the run's `PATH` and both get a recorded answer instead of the real service. A stub answers **per invocation**, by rules over the argv tokens. `stubs` is an option of the older, deprecated `runEval` shape ([its reference](api/eval-legacy.md)) and has no equivalent in the cases/task/score/report shape yet, so this example stays on the older shape:
 
 ```typescript
 import { defineEval } from "testbud/eval";

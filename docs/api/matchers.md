@@ -54,4 +54,9 @@ test("the guard blocks --no-verify", () => {
 expect(report).toBeatBaseline("vanilla", "gated", "caught");
 ```
 
+It reads the report of the older, deprecated `runEval` shape
+([its reference](eval-legacy.md)). An eval built with `abTest` gates the same
+question in its own `assert`, on `report.deltas`
+([`testbud/eval`](eval.md#prove-a-change-beats-the-baseline)).
+
 The full list of checks is on [the `testbud` page](testbud.md); the typed matcher signatures are in the [API reference](https://zernie.github.io/testbud/api/).

@@ -25,29 +25,29 @@ A static check can say a description is usable, not that it fires.
 
 ## How do I measure whether a skill fires?
 
-Run a trigger-rate eval: prompts that should reach the skill, repeated on a real model through your own `claude` CLI and Claude subscription. Trimmed from testbud's [`skill-trigger-rate.eval.mjs`](../../examples/harness/skill-trigger-rate.eval.mjs):
+Run a trigger-rate eval: prompts that should reach the skill, repeated on a real model through your own `claude` CLI and Claude subscription. The eval behind testbud's [`skill-trigger-rate.eval.mjs`](../../examples/harness/skill-trigger-rate.eval.mjs), trimmed, with the [`triggerRate`](../harness-testing.md#eval-measure-a-skill-fires-triggerrate) battery:
 
 ```js
 import { fileURLToPath } from "node:url";
-import { defineEval, check } from "testbud";
+import { defineEval, triggerRate } from "testbud/eval";
 
 export default defineEval({
-  measureTriggerRate: {
-    name: "superpowers-tdd-trigger-rate",
-    pluginDir: fileURLToPath(new URL("./superpowers", import.meta.url)),
-    stubSkillBodies: true, // trigger = frontmatter only
+  ...triggerRate({
+    plugin: fileURLToPath(new URL("./superpowers", import.meta.url)),
+    skill: "superpowers:test-driven-development",
     prompts: [
       "Implement a stack class in stack.js. Use TDD.",
       "Fix the off-by-one in paginate(); add a regression test first.",
       // ...ten varied phrasings in the original
     ],
-    fired: check.skill("superpowers:test-driven-development"),
-    trials: 1,
-  },
+  }),
+  name: "superpowers-tdd-trigger-rate",
+  trials: 1,
+  assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
 });
 ```
 
-Run it with `npx testbud eval <file>`. Its committed lock (2026-09-09, `sonnet`, 3 trials per prompt) reads 25 fires in 30 runs: eight prompts fired every time, and the `paginate()` prompt never did. New evals can use the [`triggerRate`](../harness-testing.md#eval-measure-a-skill-fires-triggerrate) helper.
+Run it with `npx testbud eval <file>`. The example file's committed lock (2026-09-09, `sonnet`, 3 trials per prompt) reads 25 fires in 30 runs: eight prompts fired every time, and the `paginate()` prompt never did. That file stays on the older eval shape, the one its lock was recorded from.
 
 It stubs skill bodies, so it measures the choice, not the work. Each run starts in an empty directory. It runs on `sonnet` by default; a cheaper model is not a safe floor (on 2026-08-11, 3 of 84 prompts fired on haiku and not on sonnet).
 

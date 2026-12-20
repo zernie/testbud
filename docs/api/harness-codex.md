@@ -42,9 +42,11 @@ console.log(r.output.includes("HELLO_CODEX"), r.modelRequests.length);
 
 ### Measure a skill's trigger rate on Codex
 
-Run a `triggerRate` eval with `testbud eval --harness=codex`, or from a script
-with `paid_runEval(def, { adapter: codexAdapter })`. The example below is the
-older shape, which passes the deprecated driver as `evalDriver`
+A cases/task/score/report eval runs on Codex with `testbud eval --harness=codex`,
+or from a script with `paid_runEval(def, { adapter: codexAdapter })`. The
+`triggerRate` battery is not usable there yet: it stubs skill bodies, and Codex
+installs the real ones, so its runs are refused. The example below therefore
+stays on the older, deprecated shape, which passes the driver as `evalDriver`
 ([its reference](eval-legacy.md)); the report is stamped experimental and a
 warning is printed.
 

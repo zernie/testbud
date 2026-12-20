@@ -47,7 +47,7 @@
       },
       {
         "key": "Tested",
-        "score": 91,
+        "score": 0,
         "weight": 1,
         "advisory": true,
         "findings": ["3 surfaces with no testbud harness (deterministic, free)"]

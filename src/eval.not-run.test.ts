@@ -16,10 +16,13 @@ import { readLock } from "./eval-lock.js";
 let dir = "";
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "tb-not-run-"));
+  // Lock messages go to stderr here, not to the GitHub annotations CI turns on.
+  vi.stubEnv("GITHUB_ACTIONS", "");
 });
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 /** A run that finished and reported spending ten cents. */

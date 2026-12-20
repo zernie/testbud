@@ -7,9 +7,11 @@
  *
  * On by default ({@link CONTEXT_CHECK_DEFAULT}), and pinned in
  * `api-surface/lock-inputs.json`: turning it off by default later changes
- * which runs count, so that edit is a breaking change. A request field that
- * turns it off for one eval may come later, and leaves the lock of an eval
- * that does not set it as it is.
+ * which runs count, so that edit is a breaking change. Each eval lock hashes
+ * the policy it ran under ({@link ContextCheckPolicy}), so a lock recorded
+ * before the check, on a harness that gained or lost its channel, or with the
+ * check turned off, goes stale. A field that turns it off for one eval may
+ * come later, and leaves the lock of an eval that does not set it as it is.
  *
  * What "reached the model" means is the harness's own: its adapter's
  * `requestCapture` reads the first request it sent. A harness with no such
@@ -45,6 +47,26 @@ export function contextCheckOn(
         why: "its adapter cannot read the request the harness sent the model",
       }
     : { kind: "checked" };
+}
+
+/**
+ * What an eval's lock records of the context check on its harness: whether
+ * the check runs (`state`) and whether the harness can read what reached the
+ * model (`harness`). Both decide which runs count, so a lock recorded under
+ * one policy never replays under another. A later opt-out sets `state` to
+ * `"off"` here, and only where it is set.
+ */
+export interface ContextCheckPolicy {
+  readonly state: ContextCheckState;
+  readonly harness: ContextCheckOn["kind"];
+}
+
+/** The policy of an eval on a harness with this channel (or none). Pure. */
+export function contextCheckPolicy(
+  capture: RequestCapture | undefined,
+  state: ContextCheckState = CONTEXT_CHECK_DEFAULT,
+): ContextCheckPolicy {
+  return { state, harness: contextCheckOn(capture).kind };
 }
 
 /** Open the check for one run whose project is laid at `cwd`. */

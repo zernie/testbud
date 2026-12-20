@@ -16,6 +16,7 @@ import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalDriver, RunOut } from "./core/eval-driver.js";
+import type { RequestCapture } from "./core/runtime.js";
 import type { GateView } from "./core/eval-kit/gate-types.js";
 import type { Run } from "./core/eval-kit/run.js";
 import type { Samples, ReduceInput } from "./core/eval-kit/samples.js";
@@ -202,6 +203,54 @@ const defStaleCases = (adapter: HarnessAdapter): void => {
   );
 };
 
+/**
+ * `adapter` with its request-body channel flipped: a harness that can read
+ * what reached the model loses the channel, one that cannot gains a stand-in
+ * that reads nothing. The lock was recorded under the other policy.
+ */
+function flippedCapture(adapter: HarnessAdapter): HarnessAdapter {
+  if (!adapter.harnessTesting) throw new Error("not a live adapter");
+  const { requestCapture, ...runtime } = adapter.runtime;
+  const standIn: RequestCapture = {
+    layout: adapter.layout,
+    open: () => ({
+      env: {},
+      reset: () => undefined,
+      firstRequest: () => undefined,
+      close: () => undefined,
+    }),
+  };
+  return {
+    ...adapter,
+    runtime:
+      requestCapture === undefined
+        ? { ...runtime, requestCapture: standIn }
+        : runtime,
+  };
+}
+
+const contextCheckCases = (adapter: HarnessAdapter): void => {
+  it("--check fails stale when the harness's context check differs from the recorded one, without a run", async () => {
+    const runs: RunOut[] = [];
+    const clean = { code: 0, stdout: "" };
+    const live = await harnessReturning(adapter, clean, {
+      driver: "own",
+      runs,
+    });
+    await inScratch("update", async () => {
+      assert.equal((await locked(shouldNot(), live)).kind, "passed");
+      process.env["TESTBUD_EVAL_LOCK"] = "check";
+      runs.length = 0;
+      const outcome = await locked(shouldNot(), flippedCapture(live));
+      // Guards (P1): runs recorded without the context check never replay
+      // as checked ones, and the reverse: the policy is in the lock's hash.
+      assert.equal(outcome.kind, "failed");
+      assert.match(outcome.kind === "failed" ? outcome.message : "", /STALE/);
+      assert.equal(runs.length, 0);
+    });
+  });
+};
+
 /** A tracking record with nothing in it: the fake tracking's every answer. */
 const UNTOUCHED: TrackedInputs = {
   code: {},
@@ -368,4 +417,5 @@ sharedSuite("the six-concept eval lock", (adapter) => {
   noteCases(adapter);
   defStaleCases(adapter);
   modelCases(adapter);
+  contextCheckCases(adapter);
 });

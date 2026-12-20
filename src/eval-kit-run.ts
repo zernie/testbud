@@ -14,7 +14,7 @@ import { runKitEval, type KitOutcome } from "./core/eval-kit/engine.js";
 import { evalModel } from "./core/eval-kit/resolve.js";
 import type { RunDefaults } from "./core/live-driver.js";
 import type { KitRunMachine } from "./eval-kit-live.js";
-import { kitRun } from "./eval-kit-adapter.js";
+import { kitRun, type KitRun } from "./eval-kit-adapter.js";
 import { kitLock } from "./eval-kit-lock.js";
 import { servedLedger, type ServedLedger } from "./core/served-model.js";
 import type { EvalOutcome } from "./eval-outcome.js";
@@ -72,17 +72,16 @@ export async function runKitForm(
   if (w.adapter === undefined || w.machine === undefined)
     return kitVerdict({ kind: "refused", why: UNWIRED }, w.label);
   const served = servedLedger();
-  const { port, io } = await kitRun(w.adapter, def, {
+  const run = await kitRun(w.adapter, def, {
     host: w.host,
     machine: w.machine,
     served,
     proc: w.proc,
   });
-  const at = { harness: w.adapter.name, defaults: port.defaults, served };
-  const lock = lockFor(def, w, at);
+  const lock = lockFor(def, w, { harness: w.adapter.name, served, run });
   const outcome = await runKitEval(
     w.trials === undefined ? def : { ...def, trials: w.trials },
-    { port, io, lock },
+    { port: run.port, io: run.io, lock },
   );
   const verdict = kitVerdict(outcome, w.label);
   // Each claim the gate judged is a check the file made.
@@ -92,15 +91,15 @@ export async function runKitForm(
 
 /**
  * The lock of `def`'s run on `at.harness`: the model the eval names there,
- * and which model served its runs.
+ * the context check its runs ran under, and which model served them.
  */
 const lockFor = (
   def: EvalDef<unknown, unknown, unknown>,
   w: KitWiring,
   at: {
     readonly harness: string;
-    readonly defaults: RunDefaults | undefined;
     readonly served: ServedLedger;
+    readonly run: KitRun;
   },
 ) =>
   kitLock(
@@ -108,8 +107,9 @@ const lockFor = (
       def,
       name: def.name ?? w.lockName,
       harness: at.harness,
-      model: lockModel(def, at.defaults),
+      model: lockModel(def, at.run.port.defaults),
       served: at.served.tally,
+      contextCheck: at.run.contextCheck,
     },
     w,
   );

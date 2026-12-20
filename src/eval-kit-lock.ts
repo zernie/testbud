@@ -5,8 +5,9 @@
  * `assert` over, or fails stale; it never starts the harness. `--update` runs
  * the plan and records its report and bill.
  *
- * The plan and the definition's own values are hashed by
- * `KIT_LOCK_SPEC` and the run recorded by `./core/eval-kit/record.ts`,
+ * The plan, the definition's own values and the context check's policy on
+ * the harness are hashed by `KIT_LOCK_SPEC` and the run recorded by
+ * `./core/eval-kit/record.ts`,
  * both through the lock's one value encoder; the definition's `lock.env` is
  * read as a measurement's is.
  * Its spec has no required `name`, so the lock is keyed by the eval's `name`
@@ -34,6 +35,7 @@ import {
 } from "./eval-spec-lock.js";
 import { vocab as v, type FieldsOf } from "./core/spec-encode.js";
 import type { ServedTally } from "./core/served-tally.js";
+import type { ContextCheckPolicy } from "./eval-kit-context.js";
 
 /** What keys a six-concept eval's lock, and what it runs on. */
 export interface KitLockKey {
@@ -47,6 +49,8 @@ export interface KitLockKey {
   readonly model: string | undefined;
   /** Which model served the runs the eval finished (`KitRun.served`). */
   readonly served: () => ServedTally;
+  /** Whether the context check ran, and could, on that harness: it decides which runs count. */
+  readonly contextCheck: ContextCheckPolicy;
 }
 
 /**
@@ -84,10 +88,23 @@ const KIT_DEF_LOCK_SPEC = v.struct({
   concurrency: KNOB,
 } satisfies FieldsOf<EvalDef<unknown, unknown, unknown>>);
 
-/** What a six-concept eval's lock hashes: its plan and its definition's own values. */
+/**
+ * The context check's policy as the lock hashes it: each field, so a policy
+ * that gains one (an opt-out's reason) must say how it is hashed.
+ */
+const CONTEXT_CHECK_LOCK_SPEC = v.struct({
+  state: v.text(),
+  harness: v.text(),
+} satisfies FieldsOf<ContextCheckPolicy>);
+
+/**
+ * What a six-concept eval's lock hashes: its plan, its definition's own
+ * values, and the context check it ran under, which decides which runs count.
+ */
 const KIT_LOCK_SPEC = v.struct({
   plan: KIT_PLAN_LOCK_SPEC,
   def: KIT_DEF_LOCK_SPEC,
+  contextCheck: CONTEXT_CHECK_LOCK_SPEC,
 });
 
 /**
@@ -98,12 +115,14 @@ const KIT_LOCK_SPEC = v.struct({
 export const kitLockedSpec = (
   def: EvalDef<unknown, unknown, unknown>,
   planned: LockedPlan,
+  contextCheck: ContextCheckPolicy,
 ) => ({
   field: KIT_LOCK_SPEC,
   // By its string keys: a runner's brand is a symbol.
   value: {
     plan: kitLockValue(planned),
     def: Object.fromEntries(Object.entries(def)),
+    contextCheck,
   },
 });
 
@@ -131,7 +150,10 @@ const lockArgs = (
   name: key.name,
   unnamed: UNNAMED,
   inputs: { measurement: "eval-kit", harness: key.harness },
-  spec: { ...kitLockedSpec(key.def, planned), io: DISK_SPEC_IO },
+  spec: {
+    ...kitLockedSpec(key.def, planned, key.contextCheck),
+    io: DISK_SPEC_IO,
+  },
   model: key.model,
   effort: key.def.effort,
   lock: lockOf(key.def, proc),

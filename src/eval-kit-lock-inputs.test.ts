@@ -3,10 +3,10 @@
  *
  * A user's lock is keyed by a hash of the plan AS RESOLVED (each request with
  * the harness's default model, tools and timeout filled in), the battery's
- * `defaultModel`, and each piece's id and key encoding (`passes(check.*)`
- * keys its check's `toJSON()`). The context check's default (on) is pinned
- * beside them: it decides which runs count, so it moves only on purpose, and
- * each harness says whether it can check. Every one of those is testbud's,
+ * `defaultModel`, each piece's id and key encoding (`passes(check.*)`
+ * keys its check's `toJSON()`), and the context check's policy on the
+ * harness (on by default; whether the harness can check): it decides which
+ * runs count, so it moves only on purpose. Every one of those is testbud's,
  * not the user's: a tidy-up of one moves every committed lock that uses it, and the
  * next `--check` goes stale and asks for a paid re-record.
  *
@@ -17,7 +17,12 @@
  * piece cannot ship unpinned. A change to the file is a breaking change: the
  * API gate (`scripts/check-api-breaking.ts`) asks for a "!" title.
  */
-import { CONTEXT_CHECK_DEFAULT, contextCheckOn } from "./eval-kit-context.js";
+import {
+  CONTEXT_CHECK_DEFAULT,
+  contextCheckOn,
+  contextCheckPolicy,
+  type ContextCheckPolicy,
+} from "./eval-kit-context.js";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -69,14 +74,33 @@ const BASE: EvalDef<unknown, unknown, unknown> = {
   report: aggregator({ id: "fixture:report" }, () => ({})),
 };
 
+/** The context check's policy on a harness that cannot read what reached the model. */
+const UNCHECKED = contextCheckPolicy(undefined);
+
+/** The context check's policy on each built-in harness. */
+const POLICIES: Readonly<Record<string, ContextCheckPolicy>> =
+  Object.fromEntries(
+    ADAPTERS.map((a) => [
+      a.name,
+      a.harnessTesting
+        ? contextCheckPolicy(a.runtime.requestCapture)
+        : UNCHECKED,
+    ]),
+  );
+
+/** The context check's policy on `harness`, or unchecked for one testbud does not ship. */
+const policyOn = (harness: string): ContextCheckPolicy =>
+  POLICIES[harness] ?? UNCHECKED;
+
 /** `def`'s spec hash as planned on `target`, the hash its lock would carry. */
 function hashOf(
   def: EvalDef<unknown, unknown, unknown>,
   target: PlanTarget | undefined,
+  policy: ContextCheckPolicy = UNCHECKED,
 ): string {
   const planned = plan(def, IO, target);
   if ("why" in planned) throw new Error(planned.why);
-  return hashOfPlanned(def, planned.plan);
+  return hashOfPlanned(def, planned.plan, policy);
 }
 
 /**
@@ -88,15 +112,18 @@ function batteryHash(
   target: PlanTarget,
 ): string | null {
   const planned = plan(def, IO, target);
-  return "why" in planned ? null : hashOfPlanned(def, planned.plan);
+  return "why" in planned
+    ? null
+    : hashOfPlanned(def, planned.plan, policyOn(target.harness));
 }
 
 function hashOfPlanned(
   def: EvalDef<unknown, unknown, unknown>,
   planned: Plan<unknown>,
+  policy: ContextCheckPolicy,
 ): string {
   return lockedSpecHash({
-    ...kitLockedSpec(def, lockedPlan(def, planned)),
+    ...kitLockedSpec(def, lockedPlan(def, planned), policy),
     io: FIXED_IO,
   });
 }
@@ -307,6 +334,20 @@ describe("the lock inputs testbud owns", () => {
     // Guards: a default, a battery's defaultModel or a piece's key encoding
     // that moved stales every committed lock; it must move only on purpose.
     expect(await lockInputs(), MOVED).toEqual(recorded());
+  });
+
+  it("move with the context check's policy, and a later opt-out moves them too", () => {
+    const on: ContextCheckPolicy = { state: "on", harness: "checked" };
+    const policies: readonly ContextCheckPolicy[] = [
+      on,
+      { ...on, harness: "not-checked" },
+      { ...on, state: "off" },
+    ];
+    const hashes = policies.map((policy) => hashOf(BASE, undefined, policy));
+    // Guards (P1): runs recorded without the check, or with it off, never
+    // replay as checked runs: each policy keys its own lock.
+    expect(new Set(hashes).size).toBe(hashes.length);
+    expect(hashOf(BASE, undefined, { ...on })).toBe(hashes[0]);
   });
 
   it("cover every export of testbud/eval/score and every check member", () => {

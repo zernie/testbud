@@ -1,5 +1,5 @@
 {
-  "$comment": "What testbud itself hashes into every six-concept eval lock: each harness's run defaults, each battery's defaultModel, the context check's default and where each harness can check it, and a golden spec hash per battery and per piece (one per testbud/eval/score export and per check member). src/eval-kit-lock-inputs.test.ts recomputes it. Changing a value here moves every committed lock that uses it, so the API gate treats any edit as a breaking change.",
+  "$comment": "What testbud itself hashes into every six-concept eval lock: each harness's run defaults, each battery's defaultModel, the context check's default and where each harness can check it (each lock hashes that policy, so a lock recorded under another one goes stale), and a golden spec hash per battery and per piece (one per testbud/eval/score export and per check member). src/eval-kit-lock-inputs.test.ts recomputes it. Changing a value here moves every committed lock that uses it, so the API gate treats any edit as a breaking change.",
   "runDefaults": {
     "claude-code": {
       "model": {
@@ -72,55 +72,55 @@
   },
   "batteries": {
     "claude-code": {
-      "plain": "ae0501ad699587fa",
-      "triggerRate": "f7546ccac6fd0301",
-      "triggerRateWithIrrelevant": "88ff82dfd7cd23c4",
-      "abTest": "5fdc6d3a222319ce",
-      "experimental_selectionMatrix": "1d9ba90afec6967a"
+      "plain": "88e75b356bb49c6c",
+      "triggerRate": "2c9fe970c373b57a",
+      "triggerRateWithIrrelevant": "1912ca3511911528",
+      "abTest": "4bb93300f2f3b13a",
+      "experimental_selectionMatrix": "27a92e3772e17636"
     },
     "codex": {
-      "plain": "a5eeb4def00e0160",
-      "triggerRate": "d451c068fe0cb7d2",
+      "plain": "b6125316421d1a69",
+      "triggerRate": "52f4e97180a6b0cc",
       "triggerRateWithIrrelevant": null,
-      "abTest": "80792f560ebb0fb7",
-      "experimental_selectionMatrix": "1d9b3dbdb4e6ae2b"
+      "abTest": "4426c8962c1d9a7c",
+      "experimental_selectionMatrix": "06ebea56edfbde60"
     },
     "(undeclared)": {
-      "plain": "a5eeb4def00e0160",
-      "triggerRate": "d451c068fe0cb7d2",
+      "plain": "b6125316421d1a69",
+      "triggerRate": "52f4e97180a6b0cc",
       "triggerRateWithIrrelevant": null,
-      "abTest": "80792f560ebb0fb7",
-      "experimental_selectionMatrix": "1d9b3dbdb4e6ae2b"
+      "abTest": "4426c8962c1d9a7c",
+      "experimental_selectionMatrix": "06ebea56edfbde60"
     }
   },
   "pieces": {
-    "score.abDelta": "b058e9b3c8a09d74",
-    "score.cost": "ecbe508fabf7f4fd",
-    "score.experimental_skillFired": "eace2c4322c97cf5",
-    "score.groupBy": "d8893dce5ae05ad1",
-    "score.onCase": "140c5e5ae913b1a4",
-    "score.rate": "48d260c1add7b347",
-    "score.summary": "6f1e4a90744d442f",
-    "score.usage": "ed55b3bd18e741e1",
-    "score.where": "f7f3ac1816996197",
-    "score.whichSkill": "0b77c447dc2f9878",
-    "check.tool": "da5af6e0bb9f26d7",
-    "check.onlyTools": "e3cc682c06829bfb",
-    "check.toolSequence": "dd437ced43fd8dae",
-    "check.runs": "c072cf09e1dd62fb",
-    "check.skill": "07ec17fbd627581f",
-    "check.output": "0c384fc7dcaac11e",
-    "check.received": "6279b4712de684cb",
-    "check.hook": "7031382afa5a2a7a",
-    "check.turns": "c1b91a9b872bfc5c",
-    "check.writes": "3e2efaa3b92bb7e5",
-    "check.subagent": "d5f53ccb365839d3",
-    "check.mcp": "5b12b0d2d8539a97",
-    "check.cost": "577803a1ffa52fdc",
-    "check.latency": "f54344d61e5f6a5f",
-    "check.tokens": "b77d77dc10d16e83",
-    "check.delivered": "ff204ce85c84dab7",
-    "check.egress": "2db1ca680e2df9a6",
-    "check.experimental_agentResult": "fd373ba9c8e60ed4"
+    "score.abDelta": "a935df78673aff09",
+    "score.cost": "7b9e12ad2f22dc93",
+    "score.experimental_skillFired": "fc28b91821ebac73",
+    "score.groupBy": "dc43bf11ebd2ab03",
+    "score.onCase": "038541640024ee84",
+    "score.rate": "f34f11a8fc5d78ec",
+    "score.summary": "937c4e3aeda58548",
+    "score.usage": "032f7f8c61633b9f",
+    "score.where": "9417c7bde58392e3",
+    "score.whichSkill": "6471d695b1667a80",
+    "check.tool": "68d74447ffc514fe",
+    "check.onlyTools": "a18635e09fc057ae",
+    "check.toolSequence": "876a3d17bf10fb99",
+    "check.runs": "bb51ba73453542b3",
+    "check.skill": "4dd82123266e2a6e",
+    "check.output": "fa0a3f32c550153a",
+    "check.received": "f2445e23ebc728d0",
+    "check.hook": "da7240006fa4488a",
+    "check.turns": "fa46d7dbe7e30db3",
+    "check.writes": "6f0fc3b219a5ad67",
+    "check.subagent": "0625c1159e887e1b",
+    "check.mcp": "6ac6434661e3c048",
+    "check.cost": "44750b28c7c9d8c4",
+    "check.latency": "fb01a4d14080c1e3",
+    "check.tokens": "b7427d2485cff9b0",
+    "check.delivered": "15439d1bbf158275",
+    "check.egress": "1c780b6367d3b16a",
+    "check.experimental_agentResult": "ba6060fc4b803270"
   }
 }

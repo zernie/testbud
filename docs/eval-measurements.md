@@ -373,12 +373,16 @@ first request. A run whose request lacks one is lost as
 setting that turns instruction files off, or a project laid where the harness
 does not look all end the same way, at exit 0.
 
-The check is on by default, and that default is part of what every lock
-records: turning it off by default would change which runs count, so it is a
-breaking change. It reads what the harness actually sent, so it runs only on
-a harness whose adapter can read that: Claude Code is checked; Codex is not,
-and its runs are scored unchecked. A run that wrote no request body is scored
-too: "could not see" never reads as "missing".
+The check is on by default; turning it off by default would change which
+runs count, so it is a breaking change. It reads what the harness actually
+sent, so it runs only on a harness whose adapter can read that: Claude Code
+is checked; Codex is not, and its runs are scored unchecked. A run that wrote
+no request body is scored too: "could not see" never reads as "missing".
+
+Every eval lock records the check it ran under: whether the check was on,
+and whether the harness could check. A lock recorded under another one (before
+testbud had the check, or on a harness that gained or lost it) is stale at
+`--check`, so runs that were never checked are never replayed as checked ones.
 
 Some causes would repeat on every later run, so testbud does not start those
 runs: they would only spend, and fail the same way.

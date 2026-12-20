@@ -12,11 +12,20 @@ import { projectHooks } from "./hook-inventory.js";
 import { kitInputReader } from "./eval-kit-inputs.js";
 import { KIT_CALLER } from "./eval-kit-tree.js";
 import { liveRunPort, type LivePortOptions } from "./eval-kit-live.js";
+import {
+  contextCheckPolicy,
+  type ContextCheckPolicy,
+} from "./eval-kit-context.js";
 
-/** What the engine runs a six-concept eval on: the run port and the declared inputs. */
+/**
+ * What the engine runs a six-concept eval on: the run port, the declared
+ * inputs, and the context check's policy on that harness, which its lock
+ * records.
+ */
 export interface KitRun {
   readonly port: RunPort;
   readonly io: InputReader;
+  readonly contextCheck: ContextCheckPolicy;
 }
 
 /**
@@ -33,9 +42,26 @@ export async function kitRun<C, V, R>(
       `${KIT_CALLER}: the ${adapter.name} harness cannot run an eval: its adapter has no live driver`,
     );
   const live = await adapter.liveDriver();
-  const port = liveRunPort({
+  const capture = adapter.runtime.requestCapture;
+  return {
+    port: livePortOf(adapter, def, {
+      ...wiring,
+      live,
+      requestCapture: capture,
+    }),
+    io: kitInputReader(wiring.machine, live),
+    contextCheck: contextCheckPolicy(capture),
+  };
+}
+
+/** The live run port of `def` on `adapter`, with the hooks a laid project registers. */
+const livePortOf = <C, V, R>(
+  adapter: HarnessAdapter,
+  def: EvalDef<C, V, R>,
+  wiring: Omit<LivePortOptions, "harness" | "place" | "declaredHooks">,
+): RunPort =>
+  liveRunPort({
     harness: adapter.name,
-    live,
     place: { env: def.env, sandbox: def.sandbox },
     ...(def.unconfinedSh === undefined
       ? {}
@@ -43,8 +69,5 @@ export async function kitRun<C, V, R>(
     services: def.experimental_services?.endpoints,
     declaredHooks: (dir) =>
       projectHooks(dir, adapter.layout, wiring.machine.hookReads(dir)).declared,
-    requestCapture: adapter.runtime.requestCapture,
     ...wiring,
   });
-  return { port, io: kitInputReader(wiring.machine, live) };
-}

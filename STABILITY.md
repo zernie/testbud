@@ -370,8 +370,8 @@ added to one of them is a breaking change.
 ### What an eval's lock and request promise
 
 - **What testbud hashes into a lock** (each harness's run defaults, each
-  battery's `defaultModel`, each piece's key, and the context check's
-  default) is pinned in
+  battery's `defaultModel`, each piece's key, and the context check the runs
+  ran under: on or off, and whether the harness can check) is pinned in
   [`api-surface/lock-inputs.json`](api-surface/lock-inputs.json). Changing one
   moves every committed lock that uses it, so it ships only in a major
   release. A request field added later hashes as absent while you leave it

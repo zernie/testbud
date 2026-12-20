@@ -40,7 +40,7 @@ const RULE_OUTPUT = `✗ CLAUDE.md.spec.ts: 1 error
 // never edited: the other checks' sections and the advice list are left out.
 // Do not hand-edit the numbers.
 const CREEP_OUTPUT = `$ npx testbud lint
-  ✗ [context-creep] always-loaded context is over the harness's limit: instructions (with the selected output style) 63,091 chars, limit 40,000 (the harness's own), 23,091 over; the harness warns and still loads it, so every character is paid on every request
+  ✗ [context-creep] always-loaded instructions 63,091 chars, 23,091 over the 40,000 limit
   Grew 63,011 → 63,091 chars (+80) over the recorded baseline. Changed: CLAUDE.md (instructions) +80.
 
 1 finding: 1 error, 0 warnings (exit 2)`;

@@ -147,7 +147,9 @@ describe("the skill listing over Codex's thread-start budget (8,000)", () => {
   it("with no file: a note in bytes, never a finding", async () => {
     const r = await lint();
     expect(r.code).toBe(0);
-    expect(r.out).toContain("skill listing 8,328 bytes, limit 8,000");
+    expect(r.out).toContain(
+      "skill listing 8,328 bytes, 328 over the 8,000 limit",
+    );
     expect(r.out).toContain("drops skill descriptions");
     expect(r.out).toContain(UPDATE_BASELINE_COMMAND);
   });
@@ -206,7 +208,7 @@ describe("what moves the Codex listing limit", () => {
     );
     put(".codex/config.toml", "[skills]\nmax_context_tokens = 10\n");
     const r = await lint();
-    expect(r.out).toContain("limit 40");
+    expect(r.out).toContain("the 40 limit");
     expect(r.out).toContain("skills.max_context_tokens");
   });
 });

@@ -137,18 +137,18 @@ export function formatLeaderboard(scores: readonly PluginScore[]): string {
   if (note) out.push(note);
   out.push(
     "",
-    "Structural health only (no model). Weights: missing hook -15, hard lethal-",
-    "trifecta unit -10, no-description skill -10, dead tool/MCP ref -8.",
-    "Inherit-all subagents, inherits-all trifecta and untested",
-    "surfaces are advisory — shown, not scored.",
+    "Structural health only (no model). Weights: missing hook -15,",
+    "unit whose own tools can leak data -10, no-description skill -10,",
+    "dead tool/MCP ref -8. Inherit-all subagents, inherited data-leak",
+    "risk and untested surfaces are advisory — shown, not scored.",
   );
   return out.join("\n");
 }
 
 const LEADERBOARD_METHOD =
-  "_Structural health only (deterministic, no model): missing hook −15, hard " +
-  "lethal-trifecta unit −10, no-description skill −10, dead-tool ref −8. " +
-  "Inherit-all subagents, inherits-all trifecta and untested surfaces are advisory " +
+  "_Structural health only (deterministic, no model): missing hook −15, " +
+  "unit whose own tools can leak data −10, no-description skill −10, dead-tool ref −8. " +
+  "Inherit-all subagents, inherited data-leak risk and untested surfaces are advisory " +
   "(shown, not scored). Behavioural columns (trigger-rate, collisions, egress) stack on top._";
 
 /**

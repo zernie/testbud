@@ -35,12 +35,12 @@ REPOS=(
 
 # New-detector section headers printed by `testbud audit`, mapped to a short key.
 declare -A SECTIONS=(
-  ["Invisible skills"]="skill-missing-fence"
+  ["Skills that never trigger"]="skill-missing-fence"
   ["Misplaced plugin"]="plugin-dir-layout"
-  ["across delegation"]="delegation-trifecta"
+  ["Can leak data through the subagents"]="delegation-trifecta"
   ["Ineffective hook"]="hook-block-ineffective"
   ["matchers that never"]="hook-matcher"
-  ["Lethal trifecta"]="lethal-trifecta"
+  ["Can leak data (reads"]="lethal-trifecta"
 )
 declare -A TALLY
 TOTAL_TARGETS=0

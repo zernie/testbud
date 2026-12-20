@@ -179,37 +179,43 @@ export function alwaysLoadedMeasurement(
 const n = (x: number): string => x.toLocaleString("en-US");
 
 const PART_LABEL: Readonly<Record<LimitedPart, string>> = {
-  instructions: "instructions (with the selected output style)",
+  instructions: "instructions",
   "skill-listing": "skill listing",
 };
 
-/** What happens past a limit, as a behaviour. */
+/**
+ * What happens past a limit, in a few words, or nothing where the harness only
+ * warns: the cost of that is the rule's doc, not the line. Only a loss the
+ * reader would not guess from "over" (text cut, descriptions dropped) is said.
+ */
 export const CONSEQUENCE: Readonly<Record<PartLimit["onExceed"], string>> = {
-  warns:
-    "the harness warns and still loads it, so every character is paid on every request",
-  truncates:
-    "the harness silently truncates past it, so the rules after the cut never reach the model",
-  "drops-descriptions":
-    "the harness drops skill descriptions past it, so some skills lose the text they trigger on",
+  warns: "",
+  truncates: ": the harness cuts the rest",
+  "drops-descriptions": ": the harness drops skill descriptions past it",
 };
 
-/** Where the limit came from, in words. */
+/** Where the limit came from, when the reader set it; the harness's own goes unsaid. */
 export function describeSource(source: LimitSource): string {
   switch (source.kind) {
     case "harness":
-      return "the harness's own";
+      return "";
     case "setting":
-      return `set by \`${source.name}\` in the committed settings`;
+      return ` (set by \`${source.name}\` in the committed settings)`;
     case "config":
-      return "set in .testbudrc.json";
+      return " (set in .testbudrc.json)";
   }
 }
 
-/** One over-limit part, as a line. */
+/**
+ * One over-limit part, as one short line:
+ * `instructions 63,091 chars, 23,091 over the 40,000 limit`. Why the limit
+ * exists, where it comes from and what it costs are in the rule's doc
+ * (docs/rules/context-creep.md), not on every finding.
+ */
 export function describeOver(p: PartLimit, unit: string): string {
   return (
-    `${PART_LABEL[p.part]} ${n(p.size)} ${unit}, limit ${n(p.limit)} (${describeSource(p.source)}), ` +
-    `${n(p.size - p.limit)} over; ${CONSEQUENCE[p.onExceed]}`
+    `${PART_LABEL[p.part]} ${n(p.size)} ${unit}, ${n(p.size - p.limit)} over the ${n(p.limit)} limit` +
+    `${describeSource(p.source)}${CONSEQUENCE[p.onExceed]}`
   );
 }
 
@@ -217,7 +223,7 @@ export function describeOver(p: PartLimit, unit: string): string {
 export function formatOverLimit(check: LimitCheck, at: string): string {
   const where = at === "." ? "" : `${at}: `;
   const lines = check.over.map((p) => describeOver(p, check.unit));
-  return `${where}always-loaded context is over the harness's limit: ${lines.join("; ")}`;
+  return `${where}always-loaded ${lines.join("; ")}`;
 }
 
 /** One file's size, for naming where the weight is. */

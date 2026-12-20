@@ -14,6 +14,7 @@ import {
   atRealPath,
   scanPlugin,
   formatScanReport,
+  TRIFECTA_SECTION,
   type ScanReport,
   type ScanSource,
 } from "./scan.js";
@@ -1597,7 +1598,7 @@ test("scanPlugin flags a HARD lethal trifecta on a subagent with all three legs"
   assert.ok(flat, "the finding lands on the report's flat list");
   assert.equal(flat.kind, "subagent");
   // …and it prints in the human report under the trifecta section.
-  assert.match(formatScanReport(shown(r)), /Lethal trifecta/);
+  assert.ok(formatScanReport(shown(r)).includes(TRIFECTA_SECTION));
   // A group is three lines: ✗ problem, → edit, then the units.
   assert.match(formatScanReport(shown(r)), /^ {2}✗ .*\n {4}→ .*\n {4}exfil$/m);
   assert.equal(flat.finding.fix.kind, "remove-a-tool");
@@ -1758,13 +1759,10 @@ test("the report states the session cause ONCE but still counts every unit", () 
   const text = formatScanReport(shown(r));
   assert.equal(r.trifectaFindings.length, 3, "every unit is still a finding");
   // The header counts UNITS (3), not the lines the aggregate collapsed them into.
-  assert.match(
-    text,
-    /Lethal trifecta \(prompt-injection data-leak risk\) \(3\)/,
-  );
+  assert.ok(text.includes(`${TRIFECTA_SECTION} (3)`), text);
   // One line names all three: the grouping is by message (`groupFindings`).
   assert.match(text, /^ {4}alpha · beta · gamma$/m);
-  const section = text.slice(text.indexOf("Lethal trifecta")).split("\n\n")[0];
+  const section = text.slice(text.indexOf(TRIFECTA_SECTION)).split("\n\n")[0];
   assert.equal(section?.match(/\balpha\b/g)?.length, 1, "named once");
   cleanupTmpDir(dir);
 });

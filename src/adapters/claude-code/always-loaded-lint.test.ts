@@ -177,7 +177,9 @@ describe("the skill listing over Claude Code's listing budget (6,000 chars)", ()
   it("with no file: a note naming the command, never a finding, and why it matters", async () => {
     const r = await lint();
     expect(r.code).toBe(0);
-    expect(r.out).toContain("skill listing 7,530 chars, limit 6,000");
+    expect(r.out).toContain(
+      "skill listing 7,530 chars, 1,530 over the 6,000 limit",
+    );
     expect(r.out).toContain("drops skill descriptions");
     expect(r.out).toContain(UPDATE_BASELINE_COMMAND);
     expect(r.out).not.toMatch(/✗/);
@@ -246,7 +248,7 @@ describe("what moves a limit", () => {
     );
     put(".claude/settings.json", '{"skillListingBudgetFraction": 0.0001}');
     const r = await lint();
-    expect(r.out).toContain("skill listing 105 chars, limit 60");
+    expect(r.out).toContain("skill listing 105 chars, 45 over the 60 limit");
     expect(r.out).toContain("skillListingBudgetFraction");
   });
 
@@ -260,7 +262,7 @@ describe("what moves a limit", () => {
     );
     const r = await lint();
     expect(r.code).toBe(0);
-    expect(r.out).toContain("limit 20 (set in .testbudrc.json)");
+    expect(r.out).toContain("the 20 limit (set in .testbudrc.json)");
   });
 
   it("an invalid override fails the strict schema", async () => {

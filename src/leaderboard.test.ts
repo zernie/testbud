@@ -300,7 +300,8 @@ test("a lethal-trifecta unit deducts W_TRIFECTA (-10) — explicit AND inherits-
     }),
   );
   assert.equal(hard.score, 90); // 100 - 10
-  assert.ok(hard.issues.some((i) => i.includes("lethal trifecta")));
+  // Guards: the deduction charged without a line saying what it is.
+  assert.equal(hard.issues.length, 1);
 
   // An inherits-all trifecta is graded the SAME — it holds all three legs
   // implicitly AND every other capability, so it can't cost LESS than the

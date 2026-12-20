@@ -29,12 +29,7 @@ import {
   type CategoryScore,
   type PrintedRingScore,
 } from "./audit-score.js";
-import {
-  fixFirst,
-  fixSlots,
-  sessionCause,
-  type FixSlot,
-} from "./audit-fix-first.js";
+import { fixFirst, fixSlots, type FixSlot } from "./audit-fix-first.js";
 import { slotLines, WIDTH } from "./audit-fix-lines.js";
 import type { FixScan, RuleIds } from "./audit-fix-source.js";
 import { unitNoun } from "./audit-fix-brief.js";
@@ -45,6 +40,7 @@ import {
   notScoredLine,
   pluralizeLabel,
   ringDeductions,
+  trifectaExposure,
   type Deduction,
 } from "./score-core.js";
 import { wiringResolved } from "./audit-wiring-claim.js";
@@ -145,6 +141,22 @@ interface RowContext {
   readonly paint: Paint;
 }
 
+/**
+ * Both trifecta rows as the ring row says them: every unit that can leak data,
+ * out of the units that could. The rows split one detector's findings by cause
+ * (their own tool list, or the session's tools) only to charge them apart; the
+ * row's words are true of both, so it counts both, never the costlier half.
+ */
+function leakPhrase(top: Deduction, ctx: RowContext): string {
+  const t = trifectaExposure(ctx.scan);
+  const n = t.exposed + t.inherited;
+  return row.rowPhrase(top.id, {
+    count: `${String(n)} of ${String(t.assessable)}`,
+    n,
+    unitNoun: inventoryNoun(t.assessable, ctx.inventory),
+  });
+}
+
 /** The noun for `n` of the units a trifecta row counts against: agents, skills, or both. */
 function inventoryNoun(n: number, inv: AuditReport["inventory"]): string {
   if (inv.skills === 0) return unitNoun(n, n);
@@ -156,22 +168,8 @@ function inventoryNoun(n: number, inv: AuditReport["inventory"]): string {
 function topPhrase(top: Deduction, ctx: RowContext): string {
   switch (top.id) {
     case "trifecta-unit":
-      return row.rowPhrase(top.id, {
-        count: deductionCount(top),
-        n: top.n,
-        unitNoun: inventoryNoun(top.outOf ?? top.n, ctx.inventory),
-      });
-    case "trifecta-session": {
-      const kinds = ctx.scan.trifectaFindings
-        .filter(sessionCause)
-        .map((t) => t.kind);
-      const subagents = kinds.filter((k) => k === "subagent").length;
-      return row.rowPhrase(top.id, {
-        count: String(kinds.length),
-        n: kinds.length,
-        unitNoun: unitNoun(kinds.length, subagents),
-      });
-    }
+    case "trifecta-session":
+      return leakPhrase(top, ctx);
     default:
       return row.rowPhrase(top.id, { count: deductionCount(top), n: top.n });
   }

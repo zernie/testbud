@@ -286,6 +286,14 @@ function truthfulness(r: ScanReport): CategoryScore {
   });
 }
 
+/**
+ * Why the Triggering ring has no number: no skill sits where the harness loads
+ * skills. Said as a reason, not as a finding: it costs nothing, and a repo with
+ * skills somewhere the harness does not look (#240) learns where to look.
+ */
+const NO_SKILL_TO_TRIGGER =
+  "skill triggering not scored: no skills where the harness loads them";
+
 function triggering(r: ScanReport): CategoryScore {
   // 🔴 NO SKILL READ IS NOT A PERFECT SCORE. Every input below is drawn from
   // `r.skills`, so with an empty list the rows sum zero penalties and the ring
@@ -304,7 +312,7 @@ function triggering(r: ScanReport): CategoryScore {
   return ring.score === null
     ? {
         ...ring,
-        findings: ["no skill read, so no triggering could be scored"],
+        findings: [NO_SKILL_TO_TRIGGER],
       }
     : ring;
 }
@@ -544,6 +552,20 @@ function withSessionCount(
  * Falls back to the union `untested` when a producer predates the split, so the
  * ring never silently reports 0 for a report that simply doesn't carry the field.
  */
+/**
+ * The Tested ring's number: the share of surfaces a harness covers, the same
+ * kind of number as Evaluated and the `X/T tested` the first screen prints. A
+ * per-surface penalty printed "55" for 0 of 15 tested, beside "15 of 15 have no
+ * harness". Both tiers count over one surface set (`evaluable`), so the gap is
+ * never above it; a report without it (a producer predating the field) has no
+ * share to give and keeps the per-surface penalty.
+ */
+function testedScore(gap: number, surfaces: number | undefined): number {
+  if (surfaces === undefined || surfaces < gap || surfaces === 0)
+    return Math.max(0, 100 - gap * W_UNTESTED);
+  return Math.round((100 * (surfaces - gap)) / surfaces);
+}
+
 /** The Tested ring's one line for `n` surfaces with no harness, if any. */
 function untestedLine(n: number): readonly string[] {
   return n > 0
@@ -569,7 +591,7 @@ function tested(r: ScanReport): CategoryScore {
   // Say TESTBUD-NATIVE explicitly — this counts `.harness.mjs`/`.test.*`, not
   // whether a surface is tested at all, so the label must not read as "untested".
   // No slash: this sentence is about the FREE tier and nothing else.
-  const score = Math.max(0, 100 - untestedHarness * W_UNTESTED);
+  const score = testedScore(untestedHarness, r.evaluable);
   const findings = untestedLine(untestedHarness);
   // ADVISORY: a hardening gap, not breakage — shown but EXCLUDED from the overall
   // grade (so a clean-but-untested repo is never graded F). And because it counts

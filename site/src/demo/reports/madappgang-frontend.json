@@ -22,7 +22,9 @@
         "key": "Triggering",
         "score": null,
         "weight": 1,
-        "findings": ["no skill read, so no triggering could be scored"]
+        "findings": [
+          "skill triggering not scored: no skills where the harness loads them"
+        ]
       },
       {
         "key": "Structure",
@@ -36,12 +38,12 @@
         "score": 90,
         "weight": 1,
         "findings": [
-          "1 of 1 unit can read data, reach the web, and run commands (the \"lethal trifecta\"), so a prompt injection could send your secrets out"
+          "1 of 1 skill or subagent whose own tool list lets them read private data, take in outside content and send data out, so a prompt injection could leak your secrets"
         ]
       },
       {
         "key": "Tested",
-        "score": 97,
+        "score": 0,
         "weight": 1,
         "advisory": true,
         "findings": ["1 surface with no testbud harness (deterministic, free)"]

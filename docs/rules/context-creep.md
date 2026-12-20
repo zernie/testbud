@@ -44,7 +44,10 @@ Where the numbers come from:
   models and **3** for every other model. testbud uses the floor:
   200,000 × 3 × 0.01 = **6,000**.
 - **Claude Code instructions.** The CLI warns per file at 5% of the window in
-  characters, never below 40,000. testbud uses that floor.
+  characters, never below 40,000 (read from the large-file warning in the
+  Claude Code 2.1.296 binary). testbud uses that floor, and holds the sum of the
+  always-loaded files to it: the harness loads them all on every request, so
+  splitting one file into several moves nothing.
 - **Codex skill listing.** At thread start Codex sizes the listing in
   characters with no model window, so the budget is the fixed 8,000. testbud
   measures Codex in bytes, which is never fewer than characters, so a
@@ -131,9 +134,8 @@ block:
 
 ```
   limits (chars): instructions 10 of 40,000 · skill-listing 7,530 of 6,000
-  ⚠ the skill listing is over the harness's listing budget by 1,530 chars: at
-    session start the harness drops skill descriptions past it, so some skills
-    lose the text they are picked by and may never trigger
+  ⚠ always-loaded skill listing 7,530 chars, 1,530 over the 6,000 limit: the
+    harness drops skill descriptions past it
 ```
 
 The count covers the repository's skills only. In a real session the
@@ -157,9 +159,8 @@ budget, so the real listing is larger.
 | an old `.testbud/context-creep.json` exists                                              | finding naming the file and the command that migrates it ([below](#migrating-from-testbudcontext-creepjson)) |
 
 ```
-✗ always-loaded context is over the harness's limit: skill listing 7,530 chars,
-  limit 6,000 (the harness's own) — 1,530 over; the harness drops skill
-  descriptions past it, so some skills lose the text they trigger on
+✗ always-loaded skill listing 7,530 chars, 1,530 over the 6,000 limit: the
+  harness drops skill descriptions past it
   Grew 7,578 → 7,598 chars (+20) over the recorded baseline. Changed:
   CLAUDE.md (instructions) +20.
   instructions 68 (+20) · skill-listing 7,530
@@ -178,7 +179,7 @@ up. This is the rule PHPStan, Psalm, ESLint's unpruned suppressions and
 `betterer ci` apply to a stale baseline entry.
 
 ```
-✗ always-loaded context is over the harness's limit: skill listing 7,530 chars, …
+✗ always-loaded skill listing 7,530 chars, 1,530 over the 6,000 limit: …
   The size went down: 7,578 → 7,540 chars (-38), below the recorded baseline,
   which still allows the old size. That headroom can be regrown without a
   finding. Record the new, lower number with `testbud lint --update-baseline`.

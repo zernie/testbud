@@ -47,12 +47,12 @@ import {
 import type { Recommendation } from "./optimize.js";
 import {
   byCost,
+  countedLabel,
   deductionCount,
   deductionLine,
   notScoredLine,
   type NotScored,
   gradeFor,
-  pluralizeLabel,
   reportDeductions,
   ringDeductions,
   GRADED_RINGS,
@@ -359,7 +359,18 @@ type VerdictCase =
       readonly grade: string;
       readonly dom: Deduction;
       readonly next: string;
+      readonly gap: BlockedGap;
     };
+
+/**
+ * Why the fix list cannot close the gap to the next band. Two facts, so two
+ * sentences: with fixes on the list, they fall short; with NONE, "fixing
+ * everything testbud can fix" would promise a fix that is not there, beside a
+ * report whose every finding says it has none.
+ */
+type BlockedGap =
+  | { readonly kind: "fixes-fall-short" }
+  | { readonly kind: "no-fix"; readonly points: number };
 
 /** The verdict for a report already graded A (nothing blocks the next band). */
 function aCase(input: ScoredInput): VerdictCase {
@@ -382,7 +393,7 @@ function verdictCase(
   pointsToNextGrade: number | null,
   fixesToNextGrade: number | null,
 ): VerdictCase {
-  const { score, report } = input;
+  const { score, report, recommendations } = input;
   if (pointsToNextGrade === null) return aCase(input);
   // The next band's grade is gradeFor(its FLOOR); the floor is base + the gap.
   const next = gradeFor(score.overall + pointsToNextGrade);
@@ -391,14 +402,27 @@ function verdictCase(
     return { k: "reach", fixes: fixesToNextGrade, next };
   // Not reachable by recommendations alone — lead with the dominant blocking finding.
   const dom = dominantDeduction(report);
+  const gap: BlockedGap =
+    recommendations.length === 0
+      ? { kind: "no-fix", points: pointsToNextGrade }
+      : { kind: "fixes-fall-short" };
   return dom === null
     ? { k: "below", grade: score.grade, points: pointsToNextGrade, next }
-    : { k: "blocked", grade: score.grade, dom, next };
+    : { k: "blocked", grade: score.grade, dom, next, gap };
 }
 
-/** "fixing everything testbud can fix still leaves it below a B" */
-function stillBelow(next: string): string {
-  return `fixing everything testbud can fix still leaves it below ${article(next)} ${next}`;
+/**
+ * "fixing everything testbud can fix still leaves it below a B", or, with
+ * nothing on the fix list, "nothing on testbud's fix list applies, and a B is
+ * 4 points away".
+ */
+function stillBelow(next: string, gap: BlockedGap): string {
+  switch (gap.kind) {
+    case "fixes-fall-short":
+      return `fixing everything testbud can fix still leaves it below ${article(next)} ${next}`;
+    case "no-fix":
+      return `nothing on testbud's fix list applies, and ${article(next)} ${next} is ${String(gap.points)} ${gap.points === 1 ? "point" : "points"} away`;
+  }
 }
 
 /** The verdict for a machine with nothing testbud grades. */
@@ -426,7 +450,7 @@ function sentenceOf(c: VerdictCase): string {
     case "below":
       return `${c.grade}: ${String(c.points)} points below ${article(c.next)} ${c.next}.`;
     case "blocked":
-      return `${c.grade}: ${deductionLine(c.dom)}; ${stillBelow(c.next)}.`;
+      return `${c.grade}: ${deductionLine(c.dom)}; ${stillBelow(c.next, c.gap)}.`;
   }
 }
 
@@ -436,7 +460,7 @@ function headlineOf(d: Deduction): {
   readonly explain: string | null;
 } {
   return {
-    headline: `${deductionCount(d)} ${pluralizeLabel(d.n, d.short ?? d.label)}`,
+    headline: `${deductionCount(d)} ${countedLabel(d, d.short ?? d.label)}`,
     explain: d.short === undefined ? null : (d.explain ?? null),
   };
 }
@@ -468,7 +492,7 @@ function partsOf(c: VerdictCase): {
       const h = headlineOf(c.dom);
       return {
         headline: h.headline,
-        detail: [h.explain, `${capitalize(stillBelow(c.next))}.`]
+        detail: [h.explain, `${capitalize(stillBelow(c.next, c.gap))}.`]
           .filter((x) => x !== null)
           .join(" "),
       };

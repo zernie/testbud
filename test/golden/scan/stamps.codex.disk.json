@@ -209,7 +209,7 @@
         },
         {
           "key": "Tested",
-          "score": 94,
+          "score": 0,
           "weight": 1,
           "advisory": true,
           "findings": [

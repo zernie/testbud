@@ -133,9 +133,40 @@ describe("where a limit comes from", () => {
         setBy: "listingSetting",
       }),
     );
-    expect(formatOverLimit(c, "pkg")).toContain(
-      "pkg: always-loaded context is over the harness's limit: skill listing 30 chars, limit 20 (set by `listingSetting` in the committed settings)",
+    expect(formatOverLimit(c, "pkg")).toContain("`listingSetting`");
+  });
+});
+
+describe("how an over-limit finding reads", () => {
+  it("the harness's own limit goes unsaid; a limit the reader set is named", () => {
+    const none: LoadedPart = { kind: "none" };
+    const own = checkAlwaysLoadedLimits(
+      weight(200, 100),
+      loaded(200, none, none),
     );
+    const set = checkAlwaysLoadedLimits(
+      weight(200, 100),
+      loaded(200, none, none),
+      { instructions: 150 },
+    );
+    // Guards: the default source spelled out on every finding, which is what
+    // made the line a run-on; a limit the repository set must still be named.
+    expect(formatOverLimit(set, ".")).toContain(".testbudrc.json");
+    expect(formatOverLimit(own, ".").length).toBeLessThan(
+      formatOverLimit(set, ".").length,
+    );
+  });
+
+  it("a finding is one line carrying the size, the limit and the overage", () => {
+    const c = checkAlwaysLoadedLimits(
+      weight(63_091, 40_000),
+      loaded(63_091, { kind: "none" }, { kind: "none" }),
+    );
+    const text = formatOverLimit(c, ".");
+    // Guards: the tidy-output rule, one line per finding, the why in the doc.
+    expect(text).not.toContain("\n");
+    for (const number of ["63,091", "40,000", "23,091"])
+      expect(text).toContain(number);
   });
 
   it("each part's consequence is said as a behaviour", () => {

@@ -69,7 +69,10 @@ export function contextCheckPolicy(
   return { state, harness: contextCheckOn(capture).kind };
 }
 
-/** Open the check for one run whose project is laid at `cwd`. */
+/**
+ * Open the check for one run whose project is laid at `cwd`. The project is
+ * read only where a channel can check it: a harness with none walks nothing.
+ */
 export function openRunContext(
   capture: RequestCapture | undefined,
   machine: Pick<KitRunMachine, "textFiles">,
@@ -77,7 +80,7 @@ export function openRunContext(
 ): TrialContextCapture {
   return startContextCapture({
     runtime: { requestCapture: capture },
-    world: machine.textFiles(cwd),
+    world: capture === undefined ? {} : machine.textFiles(cwd),
     enabled: CONTEXT_CHECK_DEFAULT === "on",
   });
 }

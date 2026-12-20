@@ -119,6 +119,20 @@ sharedSuite(
         }).not.toThrow();
     });
 
+    it("reads no project file on a harness with no channel", () => {
+      const reads: string[] = [];
+      const counting = {
+        textFiles: (cwd: string) => {
+          reads.push(cwd);
+          return { [FILE]: RULE };
+        },
+      };
+      const blind = openRunContext(undefined, counting, "/run");
+      // Guards: a harness that cannot check pays no walk of the run's project.
+      expect(reads).toEqual([]);
+      expect(blind.finish().kind).toBe("unobservable");
+    });
+
     it("hands the run its channel and closes it after, even when the run throws", async () => {
       const { capture: channel, state } = capture(RULE);
       const at = { machine: machine({ [FILE]: RULE }), cwd: "/run" };

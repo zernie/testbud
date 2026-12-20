@@ -227,7 +227,6 @@ import {
   type TestableAdapter,
 } from "../harness-test.js";
 import { worldHost } from "../host/world-host.io.js";
-import type { CaseData } from "../core/eval-kit/def.js";
 import {
   defineEval as defineEvalImpl,
   type AnyEvalDefinitionInput,
@@ -318,9 +317,7 @@ export const defineEval: {
   (
     def: AnyEvalDefinitionInput,
   ): { [K in EvalKind]: EvalDefinition<K> }[EvalKind];
-  <C extends CaseData<C>, V, R>(
-    def: KitEvalInput<C, V, R>,
-  ): KitEvalDefinition<C, V, R>;
+  <C, V, R>(def: KitEvalInput<C, V, R>): KitEvalDefinition<C, V, R>;
 } = defineEvalImpl;
 export type {
   EvalDefinition,

@@ -384,8 +384,10 @@ added to one of them is a breaking change.
 - **The context check is on**: a run whose instruction files did not reach the
   model is lost, never scored
   ([the context check](docs/eval-measurements.md#the-context-check)).
-- **`cases` and `task` are synchronous and plain data** (`CaseData`): a case
-  holding a function, a `Date`, a `Map` or a promise does not compile, and a
-  returned promise is refused by name before any run. Load data with a
-  top-level `await` in the eval file.
+- **`cases` and `task` are synchronous and plain data**: a case holds
+  strings, finite numbers, booleans, `null`, regular expressions, and lists
+  and records of them. The type does not check this; the plan does, when the
+  eval is planned and before any run, and refuses a case holding anything
+  else by its path. A returned promise is refused by name at the same point.
+  Load data with a top-level `await` in the eval file.
 - **`run.sh` and `run.file` return a Promise**: await them.

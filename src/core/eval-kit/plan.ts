@@ -101,7 +101,7 @@ const copied = <C>(
         {
           onSuccess: () => ({ cases: structuredClone(cases) }),
           onFailure: (r) => ({
-            why: `a case is not plain data: ${specRefusalText(r)} (a case holds strings, finite numbers, lists and records)`,
+            why: `a case is not plain data: ${specRefusalText(r)} (a case holds strings, finite numbers, booleans, null, regular expressions, and lists and records of them)`,
           }),
         },
       );

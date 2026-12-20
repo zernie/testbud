@@ -52,12 +52,7 @@
  */
 import { basename } from "node:path";
 import * as Result from "effect/Result";
-import {
-  isKitDef,
-  parseDef,
-  type CaseData,
-  type EvalDef,
-} from "./core/eval-kit/def.js";
+import { isKitDef, parseDef, type EvalDef } from "./core/eval-kit/def.js";
 import { isEvalScript } from "./source-kinds.js";
 
 import type {
@@ -408,7 +403,7 @@ export function ranAsEntryRefusal(argv1: string): string {
  *
  * @public
  */
-export function defineEval<C extends CaseData<C>, V, R>(
+export function defineEval<C, V, R>(
   def: KitEvalInput<C, V, R>,
 ): KitEvalDefinition<C, V, R>;
 /**

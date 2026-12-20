@@ -34,12 +34,49 @@ describe("plan refuses a case the lock cannot hash", () => {
     ["a function", { n: 1, f: cannotTell }, "cases[0].f"],
     ["a class instance", { n: 1, at: new Date(0) }, "cases[0].at"],
     ["a nested Infinity", { n: 1, deep: [0, Infinity] }, "cases[0].deep[1]"],
+    ["a Map", { n: 1, m: new Map([["k", 1]]) }, "cases[0].m"],
+    ["a bigint", { n: 1, big: 1n }, "cases[0].big"],
+    ["a symbol", { n: 1, s: Symbol("s") }, "cases[0].s"],
   ])("refuses a case holding %s, naming its path", (_what, bad, path) => {
     const p = callUntyped(plan, def({ cases: () => [bad] }), fakeIo());
     const why =
       typeof p === "object" && p !== null && "why" in p ? String(p.why) : "";
     // Guards (P0): a case the lock cannot hash faithfully is refused before a run, by where it is.
     expect(why).toContain(path);
+  });
+
+  // What a case may hold, each with a value of its kind: the refusal is the
+  // only place the type system leaves this said, so it must say all of it.
+  const HOLDS = [
+    ["strings", "s"],
+    ["finite numbers", 1.5],
+    ["booleans", true],
+    ["null", null],
+    ["regular expressions", /x/i],
+    ["lists", [1, "a"]],
+    ["records", { k: { v: 1 } }],
+  ] as const;
+
+  it.each(HOLDS)("plans a case holding %s", (_kind, value) => {
+    const p = callUntyped(
+      plan,
+      def({ cases: () => [{ n: 1, value }] }),
+      fakeIo(),
+    );
+    // Guards: every kind the refusal names is one a case may really hold.
+    expect(typeof p === "object" && p !== null && "plan" in p).toBe(true);
+  });
+
+  it("names every kind a case may hold when it refuses one", () => {
+    const p = callUntyped(
+      plan,
+      def({ cases: () => [{ n: 1, at: new Date(0) }] }),
+      fakeIo(),
+    );
+    const why =
+      typeof p === "object" && p !== null && "why" in p ? String(p.why) : "";
+    // Guards: the refusal tells the author what to write instead, all of it.
+    expect(HOLDS.filter(([kind]) => !why.includes(kind))).toEqual([]);
   });
 });
 

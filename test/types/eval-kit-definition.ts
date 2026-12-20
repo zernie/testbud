@@ -68,10 +68,12 @@ defineEval({
   assert: (r) => r.rate.atLeast(0.9),
 });
 
-// Guards: a case is plain data, because the lock hashes every case. A case
-// type the plan would refuse at run time is a type error first; an interface
-// passes as well as an alias, and so do regular expressions, optional fields
-// and nested lists.
+// Guards: any case type that can hold plain data compiles. The lock hashes
+// every case, and the plan refuses a value it cannot hash (a function, a Date,
+// a Map, a bigint) by its path before any run (plan.test.ts), so the type
+// rejects nothing valid: an interface, a regular expression, an optional field,
+// a recursive JSON type, a record of unknowns, an unknown field, and a case
+// type a generic helper passes through.
 interface Prompted {
   readonly prompt: string;
   readonly tags?: readonly string[];
@@ -93,22 +95,40 @@ defineEval({
   score: () => 1,
   report: () => ({}),
 });
+type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly Json[]
+  | { readonly [k: string]: Json };
+interface Expecting {
+  readonly prompt: string;
+  readonly expected: Json;
+  readonly meta: Record<string, unknown>;
+  readonly extra: unknown;
+}
+declare const expecting: readonly Expecting[];
+defineEval({
+  cases: () => expecting,
+  trials: 1,
+  task: (c) => ({ prompt: c.prompt }),
+  score: () => 1,
+  report: () => ({}),
+});
+export function promptsEval<C extends { readonly p: string }>(
+  cases: readonly C[],
+) {
+  return defineEval({
+    cases: () => cases,
+    trials: 1,
+    task: (c) => ({ prompt: c.p }),
+    score: () => 1,
+    report: () => ({}),
+  });
+}
 
-// One line each, so TypeScript 5 (the call) and 7 (the field) report it where the directive is.
-// prettier-ignore
-// @ts-expect-error -- a Date in a case is not data a lock can hash.
-defineEval({ cases: () => [{ at: new Date(0) }], trials: 1, task: () => ({ prompt: "p" }), score: () => 1, report: () => ({}) });
-// prettier-ignore
-// @ts-expect-error -- a function in a case is not data.
-defineEval({ cases: () => [{ f: () => 1 }], trials: 1, task: () => ({ prompt: "p" }), score: () => 1, report: () => ({}) });
-// prettier-ignore
-// @ts-expect-error -- a Map in a case is not data.
-defineEval({ cases: () => [{ m: new Map<string, number>() }], trials: 1, task: () => ({ prompt: "p" }), score: () => 1, report: () => ({}) });
-// prettier-ignore
-// @ts-expect-error -- a Promise in a case is not data: load it with a top-level await.
-defineEval({ cases: () => [{ p: Promise.resolve(1) }], trials: 1, task: () => ({ prompt: "p" }), score: () => 1, report: () => ({}) });
-
-// Guards: the constraint infers through a battery: abTest's armed cases are data.
+// Guards: a battery's armed cases infer through defineEval (abTest).
 defineEval({
   ...abTest({
     cases: () => [{ q: "fix it" }],

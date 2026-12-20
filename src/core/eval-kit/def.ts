@@ -60,36 +60,6 @@ export type Aggregator<V, R, C = unknown> = ((
 };
 
 /**
- * A case as plain data: strings, finite numbers, booleans, `null`, regular
- * expressions, and lists and records of them, at any depth. The plan hashes
- * every case into the eval lock, so a function, a `Date`, a `Map`, a `Set` or
- * a `Promise` in one is refused before any run; `defineEval` constrains its
- * cases to `C extends CaseData<C>`, so the same case is a type error first,
- * and the error names what a case may hold. An interface passes as well as a
- * type alias.
- *
- * @public
- */
-export type CaseData<T> = {
-  [K in keyof T]: T[K] extends
-    | string
-    | number
-    | boolean
-    | null
-    | undefined
-    | RegExp
-    ? T[K]
-    : T[K] extends
-          | ((...args: readonly never[]) => unknown)
-          | Date
-          | ReadonlyMap<unknown, unknown>
-          | ReadonlySet<unknown>
-          | PromiseLike<unknown>
-      ? "a case holds strings, finite numbers, booleans, null, regular expressions, lists and records"
-      : CaseData<T[K]>;
-};
-
-/**
  * The eval, as declared: every field `defineEval` takes in the six-concept
  * form. Read it to see what a description may hold; each field is a promise,
  * so the add-only gate compares this declaration like any other.
@@ -106,7 +76,11 @@ export interface EvalDef<C, V, R> {
    * be guessed.
    */
   readonly lock?: { readonly env?: readonly string[] };
-  /** The cases to run, built from the declared inputs `io` reads; each runs `trials` times. */
+  /**
+   * The cases to run, built from the declared inputs `io` reads; each runs
+   * `trials` times. Each case is plain data (the lock hashes it): one holding
+   * anything else is refused by its path when the eval is planned.
+   */
   readonly cases: (io: InputReader) => readonly C[];
   /** Repetitions per case: required, a whole number >= 1. */
   readonly trials: number;

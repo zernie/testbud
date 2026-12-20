@@ -155,6 +155,8 @@ describe("formatCostSummary", () => {
   });
 });
 
+const SUBSCRIPTION = { metered: false, keyVar: null } as const;
+
 describe("emitCostSummary", () => {
   beforeEach(() => {
     resetSessionCost();
@@ -163,7 +165,7 @@ describe("emitCostSummary", () => {
   it("records the session and writes to the injected sink", () => {
     const lines: string[] = [];
     const text = emitCostSummary(costFromRun(run), {
-      env: {},
+      billing: SUBSCRIPTION,
       out: (s) => lines.push(s),
     });
     expect(lines).toHaveLength(1);
@@ -182,7 +184,7 @@ describe("emitCostSummary", () => {
         cacheReadTokens: 0,
         unreportedRuns: 0,
       },
-      { env: {}, out: (s) => lines.push(s) },
+      { billing: SUBSCRIPTION, out: (s) => lines.push(s) },
     );
     expect(text).toBe("");
     expect(lines).toEqual([]);
@@ -192,21 +194,9 @@ describe("emitCostSummary", () => {
     // Guards (P0): no reported usage is not a no-cost run.
     const lines: string[] = [];
     emitCostSummary(costFromRun(silentRun), {
-      env: {},
+      billing: SUBSCRIPTION,
       out: (s) => lines.push(s),
     });
     expect(lines.join("\n")).toMatch(/reported no cost or tokens/);
-  });
-
-  it("defaults the sink to console.error", () => {
-    const spy: string[] = [];
-    const orig = console.error;
-    console.error = (s: string): void => void spy.push(s);
-    try {
-      emitCostSummary(costFromRun(run), { env: {} });
-    } finally {
-      console.error = orig;
-    }
-    expect(spy.join("\n")).toMatch(/Spent:/);
   });
 });

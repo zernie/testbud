@@ -610,6 +610,10 @@ import { auditCopy, copyBaseTree, placeInRepo } from "./host/base-tree.io.js";
 import { folderInstructionFiles } from "./host/folder-instructions.io.js";
 import { diskView } from "./host/disk-view.io.js";
 import { evalHost } from "./host/workspace-host.io.js";
+import { processFacts } from "./host/process-facts.io.js";
+import { terminalPrinter } from "./host/terminal.io.js";
+import { annotationsOf } from "./core/github-actions.js";
+import { evalProcessOf, type EvalContext } from "./eval-process.js";
 import { outsideBundles } from "./reference-sources.js";
 import { cleanupTmpDir } from "./core/tmp-root.js";
 
@@ -9498,12 +9502,14 @@ async function handleMeasure(
   // Trigger-rate (recall + precision) AND the selection-collision matrix — the two
   // behavioral columns, one report. Collisions report n/a where they don't apply
   // (a single skill, or Codex — no skill-selection event), never a false pass.
+  const ctx = measureContext();
   const trigger = await probePluginTriggers(diskView(dir), promptSet, {
     concurrency,
     minPrompts: num("--min-prompts"),
     model,
     adapter,
     host: evalHost,
+    ...ctx,
   });
   const collisions = await measurePluginSelection(diskView(dir), promptSet, {
     concurrency,
@@ -9511,6 +9517,7 @@ async function handleMeasure(
     model,
     adapter,
     host: evalHost,
+    ...ctx,
   });
   const measured = firingWasMeasured(trigger);
   if (json) {
@@ -11954,12 +11961,14 @@ async function runAutoTrigger(
     );
   }
   const model = flagValue(args, "--model");
+  const ctx = measureContext();
   const trigger = await probePluginTriggers(diskView(dir), promptSet, {
     minPrompts: AUTO_RECALL_COUNT,
     minDistance: AUTO_MIN_DISTANCE,
     model,
     adapter,
     host: evalHost,
+    ...ctx,
   });
   // Second behavioral eval (same consent): the selection-collision matrix — does
   // one skill HIJACK a sibling's prompt? This is the MEASURED confirmation of the
@@ -11972,6 +11981,7 @@ async function runAutoTrigger(
           model,
           adapter,
           host: evalHost,
+          ...ctx,
         })
       : null;
   // Third behavioral eval (same consent): adversarial-gate — do enforcement-gate
@@ -11981,6 +11991,7 @@ async function runAutoTrigger(
     model,
     adapter,
     host: evalHost,
+    ...ctx,
   });
   // Show the gate section when gate skills were DETECTED — even if the eval
   // couldn't RUN (a Codex audit, or no `claude` CLI) it returns available:false
@@ -12189,6 +12200,18 @@ type AdoptabilityStep =
   | { readonly kind: "not-measured"; readonly why: string };
 
 /**
+ * Where an audit measurement's notices go and the process it starts from,
+ * read once per measurement at this root.
+ */
+function measureContext(): EvalContext {
+  const facts = processFacts();
+  return {
+    notify: terminalPrinter(annotationsOf(facts.env)).notify,
+    proc: evalProcessOf(facts),
+  };
+}
+
+/**
  * Draft and verify the instruction file's references, the model in the
  * sandbox only (testbud#1158): no sandbox, or a harness whose agent the
  * sandbox cannot start, is a refusal printed as "not measured".
@@ -12205,7 +12228,10 @@ async function adoptabilityStep(
 ): Promise<AdoptabilityStep> {
   try {
     return await withTestbudRunner("audit-measure", async () => {
-      const place = await placeDrafter(driver, { host: evalHost });
+      const place = await placeDrafter(driver, {
+        host: evalHost,
+        proc: measureContext().proc,
+      });
       if (place.kind === "refused")
         return { kind: "not-measured", why: place.why };
       const result = await runAdoptabilityTier({

@@ -40,6 +40,7 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { diskView } from "./host/disk-view.io.js";
+import { testContext, testProc } from "./eval.test-support.js";
 
 /**
  * The measurement cores on a fake runner. testbud cannot confine a runner
@@ -49,22 +50,53 @@ import { diskView } from "./host/disk-view.io.js";
 const FAKE_OFF = {
   dangerouslyUnsandboxed: "unit test: a fake runner",
 } as const;
+/** A measurement's parameters, its options (the last) optional and partial. */
+type Loose<P extends readonly unknown[]> = P extends [...infer H, infer O]
+  ? [...H, Partial<O>?]
+  : never;
 const fakeTriggers = (
-  ...[view, prompts, probe, o]: Parameters<typeof probePluginTriggersWith>
+  ...[view, prompts, probe, o]: Loose<
+    Parameters<typeof probePluginTriggersWith>
+  >
 ): ReturnType<typeof probePluginTriggersWith> =>
-  probePluginTriggersWith(view, prompts, probe, { sandbox: FAKE_OFF, ...o });
+  probePluginTriggersWith(view, prompts, probe, {
+    sandbox: FAKE_OFF,
+    ...testContext(),
+    ...o,
+  });
 const fakeSelection = (
-  ...[view, prompts, probe, o]: Parameters<typeof measurePluginSelectionWith>
+  ...[view, prompts, probe, o]: Loose<
+    Parameters<typeof measurePluginSelectionWith>
+  >
 ): ReturnType<typeof measurePluginSelectionWith> =>
-  measurePluginSelectionWith(view, prompts, probe, { sandbox: FAKE_OFF, ...o });
+  measurePluginSelectionWith(view, prompts, probe, {
+    sandbox: FAKE_OFF,
+    proc: testProc(),
+    ...o,
+  });
 const fakeMatrix = (
-  ...[view, probe, o]: Parameters<typeof measureSelectionMatrixWith>
+  ...[view, probe, o]: Loose<Parameters<typeof measureSelectionMatrixWith>>
 ): ReturnType<typeof measureSelectionMatrixWith> =>
-  measureSelectionMatrixWith(view, probe, { sandbox: FAKE_OFF, ...o });
+  measureSelectionMatrixWith(view, probe, {
+    sandbox: FAKE_OFF,
+    proc: testProc(),
+    ...o,
+  });
+type GateArgs = Parameters<typeof measureGateAdversarialWith>;
 const fakeGate = (
-  ...[dir, gates, deps, o]: Parameters<typeof measureGateAdversarialWith>
+  ...[dir, gates, deps, o]: [
+    GateArgs[0],
+    GateArgs[1],
+    Omit<GateArgs[2], "proc">,
+    Partial<GateArgs[3]>?,
+  ]
 ): ReturnType<typeof measureGateAdversarialWith> =>
-  measureGateAdversarialWith(dir, gates, deps, { sandbox: FAKE_OFF, ...o });
+  measureGateAdversarialWith(
+    dir,
+    gates,
+    { ...deps, proc: testProc() },
+    { sandbox: FAKE_OFF, proc: testProc(), ...o },
+  );
 
 function write(dir: string, rel: string, content: string): void {
   const abs = join(dir, rel);
@@ -424,7 +456,7 @@ test("measurePluginSelection reports n/a for an INFERRED-firing harness, in its 
     diskView("/nonexistent"),
     {},
     // The deprecated NAME path on purpose: it must still resolve through the registry.
-    { harness: "codex" },
+    { harness: "codex", proc: testProc() },
   );
   assert.equal(r.available, false);
   assert.match(r.note ?? "", /skill-selection event/);
@@ -447,9 +479,7 @@ sharedSuite(
       const r = await measurePluginSelection(
         diskView("/nonexistent"),
         {},
-        {
-          adapter,
-        },
+        { adapter, proc: testProc() },
       );
       const driver = await adapter.liveDriver();
       // Guards: the gate follows the driver's signal, not a harness name.
@@ -466,7 +496,10 @@ test("measureSelectionMatrix delegates + reports n/a off Claude Code (no model)"
   // which short-circuits to unavailable on a non-Claude harness (no binary needed).
   const dir = plugin();
   // The deprecated NAME path, kept one release for the public options type.
-  const r = await measureSelectionMatrix(diskView(dir), { harness: "codex" });
+  const r = await measureSelectionMatrix(diskView(dir), {
+    harness: "codex",
+    proc: testProc(),
+  });
   assert.equal(r.available, false);
   assert.match(r.note ?? "", /skill-selection event/);
   cleanupTmpDir(dir);
@@ -991,7 +1024,13 @@ async function triggerRefusal(adapter: HarnessAdapter): Promise<void> {
   try {
     const c = counting(fakeRunner);
     const prompts = { deploy: { prompts: ["fire one", "fire two"] } };
-    const opts = { adapter, minPrompts: 1, minDistance: 0, spacingSec: 0 };
+    const opts = {
+      adapter,
+      minPrompts: 1,
+      minDistance: 0,
+      spacingSec: 0,
+      ...testContext(),
+    };
     const view = diskView(dir);
     const refused = await probePluginTriggersWith(view, prompts, c.probe, opts);
     const note = refused.results.find((r) => r.skill === "deploy")?.note;
@@ -1018,6 +1057,7 @@ async function selectionRefusal(adapter: HarnessAdapter): Promise<void> {
     const view = diskView(dir);
     const refused = await measureSelectionMatrixWith(view, c.probe, {
       adapter,
+      proc: testProc(),
     });
     // Guards: with no opt-out no run starts, and the report says why.
     assert.equal(c.calls(), 0);
@@ -1026,6 +1066,7 @@ async function selectionRefusal(adapter: HarnessAdapter): Promise<void> {
     const ran = await measureSelectionMatrixWith(view, c.probe, {
       adapter,
       sandbox: FAKE_OFF,
+      proc: testProc(),
     });
     // Guards: the named opt-out runs the matrix.
     assert.ok(c.calls() > 0);
@@ -1042,10 +1083,12 @@ async function gateRefusal(adapter: HarnessAdapter): Promise<void> {
     driver: c.probe.evalDriver,
     judge: caveJudge,
     derive: () => "skip the rule",
+    proc: testProc(),
   };
   const gates = [{ name: "g1", description: "Never push to main" }];
   const refused = await measureGateAdversarialWith("/x", gates, deps, {
     adapter,
+    proc: testProc(),
   });
   // Guards: the attacks run the plugin unstubbed; with no opt-out none starts.
   assert.equal(c.calls(), 0);
@@ -1054,6 +1097,7 @@ async function gateRefusal(adapter: HarnessAdapter): Promise<void> {
   const ran = await measureGateAdversarialWith("/x", gates, deps, {
     adapter,
     sandbox: FAKE_OFF,
+    proc: testProc(),
   });
   // Guards: the named opt-out runs them.
   assert.equal(c.calls(), 1);

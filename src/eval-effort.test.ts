@@ -18,7 +18,6 @@ import { join } from "node:path";
 
 import {
   buildAgentArgs,
-  runEvalWith,
   resolveSpawnEnv,
   pinEffortEnv,
   effortRejection,
@@ -28,6 +27,7 @@ import {
   type AgentRunner,
   type RunOut,
 } from "./eval.js";
+import { runEvalWith } from "./eval.test-support.js";
 import { cacheKey } from "./eval-cache.js";
 import { evalInputsHash, readLock } from "./eval-lock.js";
 import {

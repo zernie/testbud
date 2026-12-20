@@ -29,6 +29,7 @@ import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { experimental_setupFailure } from "./core/start-failure.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { servedLedger } from "./core/served-model.js";
+import { testProc } from "./eval.test-support.js";
 
 /** The live driver of `adapter`. */
 async function liveOf(adapter: HarnessAdapter) {
@@ -49,6 +50,7 @@ async function portOf(
     live: { ...live, evalDriver: { ...live.evalDriver, runner } },
     place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
     host: undefined,
+    proc: testProc(),
     machine: evalKitMachine,
     declaredHooks: () => [],
     served: servedLedger(),

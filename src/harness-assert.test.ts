@@ -13,10 +13,17 @@ import { join } from "node:path";
 import { testbudMatchers } from "./harness-assert.js";
 import { check, assertChecks, CannotTellError } from "./check.js";
 import { experimental_assertAgentOk as assertAgentOk } from "./entries/spec.js";
-import { assertNoRegression } from "./eval-readers.js";
+import { assertNoRegression as gateOn } from "./eval-readers.js";
+import { recording } from "./eval.test-support.js";
 import { toBaselineFile } from "./eval-baseline.js";
 import { experimental_agent } from "./core/spec.js";
 const { result } = experimental_agent;
+
+/** The regression gate, its notices kept where this file does not read them. */
+type GateArgs = Parameters<typeof gateOn>;
+const assertNoRegression = (current: GateArgs[0], gate: GateArgs[1]) => {
+  gateOn(current, gate, recording().notify);
+};
 import { experimental_defineHook, deny, allow } from "./core/hook-program.js";
 import {
   experimental_defineInject,

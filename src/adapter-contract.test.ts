@@ -44,6 +44,7 @@ import {
 } from "./entries/harness/kit.js";
 import { runHarnessTest } from "./entries/index.js";
 import { runDriverConformance } from "./driver-conformance.js";
+import { testProc } from "./eval.test-support.js";
 
 // Adapter dirs deliberately NOT in ADAPTERS — experimental prototypes that
 // validate the architecture but aren't shipped (see research/*-prototype-findings.md).
@@ -82,7 +83,9 @@ describe("adapter contract (run over the whole registry)", () => {
       // Guards: the harness-test driver ports (world, hooks, extensions,
       // version) keep the promises the runner builds on, on every adapter.
       it("passes harness-test driver conformance", async () => {
-        expect((await runDriverConformance(adapter)).failures).toEqual([]);
+        expect(
+          (await runDriverConformance(adapter, testProc())).failures,
+        ).toEqual([]);
       });
 
       // Shell-hook round-trip — gated on the capability, loud skip otherwise.

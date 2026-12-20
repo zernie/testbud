@@ -45,7 +45,7 @@ export const RESULT = JSON.stringify({
 export function gh(a: AgentRunArgs, argv: readonly string[]): string {
   const r = spawnSync("gh", [...argv], {
     cwd: a.cwd,
-    env: resolveSpawnEnv(a),
+    env: resolveSpawnEnv(a, process.env),
     encoding: "utf8",
   });
   return `${String(r.status)}:${r.stdout}${r.stderr}`;

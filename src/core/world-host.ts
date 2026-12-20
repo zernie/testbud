@@ -22,6 +22,8 @@ export type CopyResult = Result.Result<string, WorkspaceRefusal>;
 export interface WorldHost {
   /** The caller's working directory: a relative project dir resolves against it. */
   readonly cwd: () => string;
+  /** This process's environment: what a spawned child's own env is resolved over. */
+  readonly env: () => Readonly<Record<string, string | undefined>>;
   /** The raw `--version` output of `binary`, "" when it printed nothing. */
   readonly agentVersion: (binary: string) => string;
   /** Run a child process to its end: how it ended, or that it never started. */

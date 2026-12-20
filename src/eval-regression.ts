@@ -8,6 +8,7 @@
  * produced, or a baseline that shares no report with the run at all — the last
  * two used to pass, comparing nothing (#780).
  */
+import type { Notify } from "./core/notice.js";
 import type { EvalReport } from "./core/eval-report.js";
 import { describeVerdict } from "./core/evidence.js";
 import {
@@ -229,6 +230,7 @@ function failedLines(
 export function assertNoRegression(
   current: EvalReport | readonly EvalReport[],
   gate: RegressionGate,
+  notify: Notify,
 ): void {
   const reports: readonly EvalReport[] = isReportList(current)
     ? current
@@ -236,8 +238,8 @@ export function assertNoRegression(
   const baseline = loadBaseline(reports, gate);
   if (baseline === "recorded") return;
   const verdict = judgeRegression(baseline, reports, gate);
-  underpoweredWarnings(verdict, gate).forEach((line) => {
-    console.warn(line);
+  underpoweredWarnings(verdict, gate).forEach((text) => {
+    notify({ kind: "warning", text });
   });
   const failure = regressionFailure(verdict);
   if (failure !== undefined) fail(failure);

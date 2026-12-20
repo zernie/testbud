@@ -20,12 +20,11 @@ import {
   buildAgentArgs,
   closedRun,
   resolveSpawnEnv,
-  runEvalReporting,
-  runEvalWith,
   type AgentRunner,
   type EvalReport,
   type RunOut,
 } from "../../eval.js";
+import { runEvalReportingWith, runEvalWith } from "../../eval.test-support.js";
 import { contextInReport } from "../../core/eval-report-failures.js";
 import { formatEvalReport } from "../../eval-format.js";
 import {
@@ -49,7 +48,7 @@ function mockRunner(
   return (a) =>
     new Promise<RunOut>((done) => {
       const env = {
-        ...resolveSpawnEnv(a),
+        ...resolveSpawnEnv(a, process.env),
         ...claudeCodeRuntime.wireMock(baseUrl).env,
         ...extra,
       };
@@ -274,7 +273,7 @@ describe("runEval's own warning, without the binary", () => {
     };
     const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
-      const report = await runEvalReporting(
+      const report = await runEvalReportingWith(
         {
           name: "context",
           arms: {

@@ -114,8 +114,26 @@ import {
 } from "../eval-improves.js";
 import { assertRates as rates, type ArmRateGate } from "../eval-rate-gate.js";
 import { evalKitMachine } from "../host/eval-kit-machine.io.js";
+import { processFacts } from "../host/process-facts.io.js";
+import { terminalPrinter } from "../host/terminal.io.js";
+import { annotationsOf } from "../core/github-actions.js";
+import { evalProcessOf } from "../eval-process.js";
 
 // --- the runner: the programmatic door to what `testbud eval` runs ---
+
+/**
+ * What this root hands a run, read once from this process: the terminal (with
+ * GitHub annotations on Actions), the process facts, and the trial count
+ * `TESTBUD_TRIALS` overrides when the caller names none.
+ */
+function rootWiring(trials: number | undefined) {
+  const facts = processFacts();
+  return {
+    trials: trials ?? trialsOverride(facts.env["TESTBUD_TRIALS"]),
+    print: terminalPrinter(annotationsOf(facts.env)),
+    proc: evalProcessOf(facts),
+  };
+}
 
 /* eslint-disable no-redeclare -- TypeScript function overloads (the base no-redeclare rule, unlike @typescript-eslint/no-redeclare, flags them) */
 /**
@@ -181,7 +199,7 @@ export function paid_runEval(
   return withTestbudRunner("eval-programmatic", async () => {
     const outcome = await runDefinition(definition, {
       label: "paid_runEval",
-      trials: options.trials ?? trialsOverride(process.env["TESTBUD_TRIALS"]),
+      ...rootWiring(options.trials),
       // The composition: the host adapter that copies a repo for
       // `experimental_workspace` and qualifies and scores each regression case.
       host: evalHost,
@@ -294,7 +312,10 @@ export const compare: {
 export const assertNoRegression: (
   current: EvalReport | readonly EvalReport[],
   gate: RegressionGate,
-) => void = noRegression;
+) => void = (current, gate) => {
+  const { env } = processFacts();
+  noRegression(current, gate, terminalPrinter(annotationsOf(env)).notify);
+};
 export type {
   ArmComparison,
   TriggerDiff,

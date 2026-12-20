@@ -22,6 +22,7 @@ import type {
 import type { EvalDef } from "./core/eval-kit/def.js";
 import { recordOfEntry, type LockEntry } from "./core/eval-kit/record.js";
 import { resolveLock, withEvalLock } from "./eval.js";
+import type { EvalContext, EvalProcess } from "./eval-process.js";
 import {
   COVERED,
   DISK_SPEC_IO,
@@ -97,8 +98,19 @@ const UNNAMED =
 const isObject = (x: unknown): x is object =>
   typeof x === "object" && x !== null;
 
+/** The lock's mode and directory as the root read them, with the eval's declared `env`. */
+const lockOf = (def: KitLockKey["def"], proc: EvalProcess) =>
+  resolveLock(
+    def.lock?.env === undefined ? undefined : { env: def.lock.env },
+    proc,
+  );
+
 /** The `withEvalLock` arguments for `key` and `planned`. */
-const lockArgs = (key: KitLockKey, planned: LockedPlan) => ({
+const lockArgs = (
+  key: KitLockKey,
+  planned: LockedPlan,
+  { notify, proc }: EvalContext,
+) => ({
   name: key.name,
   unnamed: UNNAMED,
   inputs: { measurement: "eval-kit", harness: key.harness },
@@ -113,15 +125,14 @@ const lockArgs = (key: KitLockKey, planned: LockedPlan) => ({
   },
   model: key.model,
   effort: key.def.effort,
-  lock: resolveLock(
-    key.def.lock?.env === undefined ? undefined : { env: key.def.lock.env },
-  ),
+  lock: lockOf(key.def, proc),
   refuse: (e: LockEntry) => (e.kind === "unrecorded" ? e.why : undefined),
   served: key.served,
+  notify,
 });
 
-/** The lock over `key`, in the mode and directory the environment sets. */
-export function kitLock(key: KitLockKey): KitLock {
+/** The lock over `key`, in the mode and directory the root read; its notices go to `ctx.notify`. */
+export function kitLock(key: KitLockKey, ctx: EvalContext): KitLock {
   return async <R>(
     planned: LockedPlan,
     run: () => Promise<KitRan<R>>,
@@ -130,7 +141,7 @@ export function kitLock(key: KitLockKey): KitLock {
     // from; an entry the lock returns that is not here was read from disk.
     const fresh = new WeakMap<object, KitOutcome<R>>();
     const entry: unknown = await withEvalLock<LockEntry>(
-      lockArgs(key, planned),
+      lockArgs(key, planned, ctx),
       async () => {
         const ran = await run();
         fresh.set(ran.entry, ran.outcome);

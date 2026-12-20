@@ -12,10 +12,9 @@ import assert from "node:assert/strict";
 import {
   registerAgentSandbox,
   registerAgentVersion,
-  runEvalReporting,
-  runEvalWith,
   type EvalSpec,
 } from "./eval.js";
+import { runEvalReportingWith, runEvalWith } from "./eval.test-support.js";
 import { HOST_CONTAINMENT_LINE } from "./eval-container-attempt.js";
 import type { MachineSandbox } from "./eval-host-ready.js";
 import type {
@@ -215,7 +214,7 @@ test("a run prints one sandbox line, and the host-runner warning only where proc
   const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
   const lines = (): string[] => errors.mock.calls.map(([line]) => String(line));
   try {
-    await runEvalReporting(spec(), boxedRunner(fakeBox()).run);
+    await runEvalReportingWith(spec(), boxedRunner(fakeBox()).run);
     // Guards: one sandbox line per run, never one per trial.
     assert.equal(
       lines().filter((l) => l.startsWith("ℹ runEval: sandbox: srt")).length,
@@ -224,12 +223,12 @@ test("a run prints one sandbox line, and the host-runner warning only where proc
     // Guards: on Linux srt ends what an attempt started: nothing to warn.
     assert.ok(!lines().includes(`ℹ runEval: ${HOST_CONTAINMENT_LINE}`));
     errors.mockClear();
-    await runEvalReporting(spec(), boxedRunner(fakeBox({}, "darwin")).run);
+    await runEvalReportingWith(spec(), boxedRunner(fakeBox({}, "darwin")).run);
     // Guards: on macOS a background process can outlive the attempt, so the
     // warning stays.
     assert.ok(lines().includes(`ℹ runEval: ${HOST_CONTAINMENT_LINE}`));
     errors.mockClear();
-    const off = await runEvalReporting(
+    const off = await runEvalReportingWith(
       spec({ sandbox: { dangerouslyUnsandboxed: "needs the GPU" } }),
       boxedRunner(fakeBox()).run,
     );

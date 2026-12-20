@@ -51,6 +51,7 @@ import {
 } from "./eval-run.js";
 import { measureSelectionMatrixLocked } from "./eval-selection-lock.js";
 import { DEFAULT_LOCK_DIR, lockPath } from "./eval-lock.js";
+import { testContext, testRunOptions } from "./eval.test-support.js";
 
 /** Run `def` as `testbud eval <label>` would, with `more` options on top. */
 const runAs = (
@@ -60,9 +61,7 @@ const runAs = (
 ) =>
   runDefinition(def, {
     label,
-    trials: undefined,
-    host: undefined,
-    viewOf: diskView,
+    ...testRunOptions(),
     ...more,
   });
 
@@ -568,6 +567,7 @@ test("--check replays a recorded selection matrix without starting the harness",
     await measureSelectionMatrixLocked(SELECTION, {
       lockName: "evals/sel.eval.mjs",
       viewOf: diskView,
+      ...testContext(),
       measure: () => Promise.resolve(recorded),
       lock: { mode: "update", dir: join(dir, DEFAULT_LOCK_DIR) },
     });

@@ -32,8 +32,8 @@ Measured against this build, no model spent:
 ```
 packageSkillsDir("<repo>/agents")                  → THREW: No <name>/SKILL.md
                                                      skills found under <repo>/agents
-measureTriggerRateWith({ pluginDir: <agents-only   → rate = 0 | competitors = 0
-  plugin> }, fakeRunner)
+measureTriggerRate({ pluginDir: <agents-only      → rate = 0 | competitors = 0
+  plugin> }) with a fake evalDriver
 ```
 
 It installs `<name>/SKILL.md` **skills** and decides "fired" by skill
@@ -43,8 +43,7 @@ never installed, which is worse than an error. "Does Claude pick this subagent
 when it should?" is a real question — testbud has no API for it yet.
 
 ⚠️ `runEval` drives Claude Code and takes **no**
-`evalDriver` (only `measureTriggerRate` has that seam, and `runEvalWith` is not
-exported from `testbud/eval`). On a harness other than Claude Code the eval
+`evalDriver` (only `measureTriggerRate` has that seam). On a harness other than Claude Code the eval
 tier has no public dispatch for a subagent yet — Codex has no subagent dir at all
 (its layout names no `agent` surface), so in practice this concerns OpenCode.
 

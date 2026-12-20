@@ -36,6 +36,13 @@ import {
 import { tmpdir } from "node:os";
 import { ContainerRefusalError } from "./eval-container.js";
 import { claudeCodeLiveDriver } from "./eval.js";
+import {
+  measureTriggerRateWith,
+  recording,
+  runEvalWith,
+  testContext,
+} from "./eval.test-support.js";
+import { floatingModelNotice } from "./eval-notices.js";
 import { experimental_verdict } from "./stats.js";
 import { lossScope } from "./core/run-loss.js";
 import { startLossOf } from "./core/start-failure.js";
@@ -45,13 +52,12 @@ import { delimiter, join } from "node:path";
 
 import {
   parseUsage,
-  runEvalWith,
   runPool,
   runPoolUntil,
   runOutOfChild,
   refuseCancelled,
-  measureTriggerRateWith,
   measureTriggerRate,
+  runEvalSpec,
   registerAgentSandbox,
   registerAgentVersion,
   type EvalSpec,
@@ -503,7 +509,7 @@ test("measureTriggerRateWith accepts a custom ModelOutputParser (non-Claude trac
       spacingSec: 0,
     },
     runner,
-    { parse: codexLikeParser },
+    { reader: { parse: codexLikeParser } },
   );
   assert.ok(Math.abs(report.rate - 2 / 3) < 1e-9); // 2 of 3 fired, via the custom parser
 });
@@ -547,7 +553,7 @@ test("measureTriggerRateWith reads a parser in the earlier spelling as it meant"
       spacingSec: 0,
     },
     runner,
-    { parse: earlier },
+    { reader: { parse: earlier } },
   );
   // Guards: a plain-number turn count is a reported one, read by the check.
   assert.ok(Math.abs(report.rate - 2 / 3) < 1e-9);
@@ -591,8 +597,11 @@ test("measureTriggerRateWith excludes errored/rate-limited runs (not misses)", a
     },
     runner,
     {
-      parse,
-      runError: (out) => (out.stdout.includes("RUN_ERROR") ? "errored" : null),
+      reader: {
+        parse,
+        runError: (out) =>
+          out.stdout.includes("RUN_ERROR") ? "errored" : null,
+      },
     },
   );
   assert.equal(report.n, 2); // boom excluded
@@ -626,15 +635,17 @@ test("measureTriggerRateWith: a run the check cannot tell about is excluded, not
     },
     (a) => Promise.resolve({ code: 0, stdout: a.task }),
     {
-      parse: (out) => ({
-        turns: { state: "reported", value: 1 },
-        output: out.stdout,
-        replies: { observable: true, items: [] },
-        toolCalls: [],
-        hooks: { observable: true, declared: [], fired: [] },
-        subagents: [],
-        usage: NO_USAGE_RUN,
-      }),
+      reader: {
+        parse: (out) => ({
+          turns: { state: "reported", value: 1 },
+          output: out.stdout,
+          replies: { observable: true, items: [] },
+          toolCalls: [],
+          hooks: { observable: true, declared: [], fired: [] },
+          subagents: [],
+          usage: NO_USAGE_RUN,
+        }),
+      },
     },
   );
   // Guards: "cannot tell" never reads as recall 0.
@@ -676,8 +687,11 @@ test("measureTriggerRateWith: irrelevant prompts that all errored measure no fal
     },
     runner,
     {
-      parse,
-      runError: (out) => (out.stdout.includes("RUN_ERROR") ? "errored" : null),
+      reader: {
+        parse,
+        runError: (out) =>
+          out.stdout.includes("RUN_ERROR") ? "errored" : null,
+      },
     },
   );
   assert.equal(report.errored, 2);
@@ -714,6 +728,7 @@ test("measureTriggerRate dispatches a custom { evalDriver } (the codex seam)", a
           usage: NO_USAGE_RUN,
         }),
       },
+      ...testContext(),
     },
   );
   assert.equal(report.rate, 1); // the injected driver drove every run
@@ -746,6 +761,7 @@ test("measureTriggerRate refuses a docker env before any run starts", async () =
             throw new Error("never parsed");
           },
         },
+        ...testContext(),
       },
     ),
     (e: unknown) =>
@@ -1628,7 +1644,7 @@ test("isDatedModel(): dated id is honest, floating alias is not", () => {
   assert.equal(isDatedModel("claude-sonnet-4-6"), false); // version, not a date
 });
 
-test("runEvalWith warns when an eval cache rides a floating model alias", async () => {
+test("runEvalSpec warns when an eval cache rides a floating model alias", async () => {
   const dir = makeTmpDir();
   const runner = (): Promise<{ code: number; stdout: string }> =>
     Promise.resolve({
@@ -1645,41 +1661,17 @@ test("runEvalWith warns when an eval cache rides a floating model alias", async 
     cacheDir: dir,
     measure: () => ({ ok: true }),
   };
-
-  const origEnv = process.env.GITHUB_ACTIONS;
-  const logs: string[] = [];
-  const warns: string[] = [];
-  const origLog = console.log;
-  const origWarn = console.warn;
-  console.log = (m?: unknown) => logs.push(String(m));
-  console.warn = (m?: unknown) => warns.push(String(m));
-  try {
-    // CI path: a GitHub `::warning::` annotation.
-    process.env.GITHUB_ACTIONS = "true";
-    await runEvalWith({ ...base, model: "haiku" }, runner);
-    assert.ok(
-      logs.some(
-        (l) => l.startsWith("::warning::") && l.includes("floating alias"),
-      ),
-    );
-
-    // Non-CI path: a plain stderr warning.
-    delete process.env.GITHUB_ACTIONS;
-    await runEvalWith({ ...base, model: "sonnet" }, runner);
-    assert.ok(warns.some((w) => w.includes("floating alias")));
-
-    // A dated id is honest → no warning at all.
-    logs.length = 0;
-    warns.length = 0;
-    await runEvalWith({ ...base, model: "claude-haiku-4-5-20251001" }, runner);
-    assert.equal(warns.length, 0);
-    assert.equal(logs.filter((l) => l.startsWith("::warning::")).length, 0);
-  } finally {
-    console.log = origLog;
-    console.warn = origWarn;
-    if (origEnv === undefined) delete process.env.GITHUB_ACTIONS;
-    else process.env.GITHUB_ACTIONS = origEnv;
-  }
+  const floatingOn = async (model: string) => {
+    const heard = recording();
+    await runEvalSpec({ ...base, model }, runner, testContext(heard.notify));
+    return heard.seen;
+  };
+  // Guards: an alias is warned about as an annotated warning (a GitHub
+  // `::warning::` on Actions, a plain warning elsewhere: see lineOf).
+  for (const alias of ["haiku", "sonnet"])
+    assert.deepEqual(await floatingOn(alias), [floatingModelNotice(alias)]);
+  // Guards: a dated id is honest, so nothing is said.
+  assert.deepEqual(await floatingOn("claude-haiku-4-5-20251001"), []);
   cleanupTmpDir(dir);
 });
 
@@ -4936,7 +4928,7 @@ test("runSkillSelectionTrial and measureTriggerRateWith error a run another mode
       spacingSec: 0,
     },
     runner,
-    { parse },
+    { reader: { parse } },
   );
   // Guards (P0): a trigger run answered by another model is excluded, not a miss.
   assert.equal(report.errored, 1);
@@ -4985,7 +4977,9 @@ const fallbackSpec = {
 test("a model substitution stops a trigger-rate measurement, irrelevant set included", async () => {
   const { runner, started } = fallbackAfter(2);
   const report = await fakeTrigger(fallbackSpec, runner, {
-    parse: servedByStdout,
+    reader: {
+      parse: servedByStdout,
+    },
   });
   // Guards (P0): no run starts after the one another model answered, and the
   // irrelevant set never starts: the user pays for no unusable run.
@@ -5005,7 +4999,9 @@ test("a model substitution stops a trigger-rate measurement, irrelevant set incl
 test("an unreported served model never stops a trigger-rate measurement", async () => {
   const { runner, started } = fallbackAfter(2, false);
   const report = await fakeTrigger(fallbackSpec, runner, {
-    parse: servedByStdout,
+    reader: {
+      parse: servedByStdout,
+    },
   });
   // Guards: a harness that reports no served model (Codex) runs every job.
   assert.equal(started.length, 8);
@@ -5430,7 +5426,11 @@ function hostRunner(agent: string, onCall: () => void): AgentRunner {
       execFile(
         agent,
         [],
-        { cwd: a.cwd, env: resolveSpawnEnv(a), timeout: a.timeoutMs },
+        {
+          cwd: a.cwd,
+          env: resolveSpawnEnv(a, process.env),
+          timeout: a.timeoutMs,
+        },
         (err, stdout, stderr) => {
           resolve({ code: err === null ? 0 : 1, stdout, stderr });
         },

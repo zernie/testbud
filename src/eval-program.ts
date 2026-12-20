@@ -23,6 +23,10 @@ import { lockTrackingFor } from "./host/eval-tracked.io.js";
 import { terminalPaint } from "./term-colour.js";
 import { getAdapter } from "./adapter-registry.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
+import { processFacts } from "./host/process-facts.io.js";
+import { terminalPrinter } from "./host/terminal.io.js";
+import { annotationsOf } from "./core/github-actions.js";
+import { evalProcessOf } from "./eval-process.js";
 
 const file = process.argv.at(2);
 if (file === undefined) {
@@ -41,6 +45,8 @@ if (harness !== undefined && adapter === undefined) {
 }
 process.exit(
   await main(file, {
+    print: terminalPrinter(annotationsOf(processFacts().env)),
+    readProcess: () => evalProcessOf(processFacts()),
     ...(adapter === undefined ? {} : { adapter }),
     machine: evalKitMachine,
     trials: trialsOverride(process.env["TESTBUD_TRIALS"]),

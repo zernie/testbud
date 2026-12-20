@@ -206,6 +206,12 @@ function proxyEnv(state: RecordedRun): void {
       if (typeof key === "string") noteEnv(state, key);
       return Reflect.has(target, key);
     },
+    // A write goes to the env itself: the default trap passes the proxy as
+    // the receiver, and `process.env` refuses the value-only descriptor that
+    // produces, so `import "dotenv/config"` threw while the eval file loaded.
+    set(target, key, value): boolean {
+      return Reflect.set(target, key, value);
+    },
   });
 }
 

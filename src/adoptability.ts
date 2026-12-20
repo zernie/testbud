@@ -28,9 +28,9 @@ import type {
   AgentRunArgs,
   ConfinedAgentRunner,
   EvalDriver,
+  ProbeAt,
   RunOut,
 } from "./eval.js";
-import type { EvalHost } from "./core/eval-host.js";
 import { confinedOrRefused } from "./scan-behavioral.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
 import { classifyRun, noEval, type LossReader } from "./core/run-loss.js";
@@ -309,10 +309,10 @@ export type DraftPlace =
  */
 export async function placeDrafter(
   driver: EvalDriver,
-  at: { readonly host: EvalHost | undefined; readonly model?: string },
+  at: Pick<ProbeAt, "host" | "proc"> & { readonly model?: string },
 ): Promise<DraftPlace> {
   const placed = await confinedOrRefused(driver.runner, {
-    host: at.host,
+    ...at,
     budgetMs: DRAFT_TIMEOUT_MS,
   });
   return placed.kind === "refused"

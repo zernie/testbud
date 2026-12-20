@@ -5,7 +5,7 @@
  * and a missing/stale lock fails. The lock module's pure units live in
  * `eval-lock.test.ts`; this is the integration over the real entry point.
  */
-import { test, vi } from "vitest";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,11 +14,17 @@ import { join } from "node:path";
 import { mkdirSync, writeFileSync } from "node:fs";
 
 import {
-  runEvalWith,
-  measureTriggerRateWith,
+  runEvalSpec,
   type AgentRunArgs,
   type TriggerRateSpec,
 } from "./eval.js";
+import {
+  measureTriggerRateWith,
+  recording,
+  runEvalWith,
+  testContext,
+} from "./eval.test-support.js";
+import { floatingModelNotice, lockWarning } from "./eval-notices.js";
 import { readLock, lockPath, SERVED_LOCK_VERSION } from "./eval-lock.js";
 import { withLockTracking, type LockTracking } from "./core/eval-tracked.js";
 import { skill } from "./check.js";
@@ -468,115 +474,86 @@ test("trigger-rate seam: the lock hashes the TRIGGER SURFACE (description stale,
   }
 });
 
-test("lock update under GITHUB_ACTIONS + a floating model emits an annotation + drift warning", async () => {
+test("a lock update on a floating model warns of drift before it notes the update", async () => {
   const dir = tmp();
-  const prev = process.env.GITHUB_ACTIONS;
-  process.env.GITHUB_ACTIONS = "true"; // → ::notice:: / ::warning:: annotations
   try {
-    const r = countingRunner();
-    // A floating alias (not dated) → warnFloatingModel fires; both the lock
-    // update message and that warning take the GitHub-annotation path.
-    await runEvalWith({ ...spec(dir, "update"), model: "sonnet" }, r.run);
-    assert.ok(r.calls() > 0);
-    assert.ok(readLock(dir, "wiring eval"), "the lock is still written");
-  } finally {
-    if (prev === undefined) delete process.env.GITHUB_ACTIONS;
-    else process.env.GITHUB_ACTIONS = prev;
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("lock messages WITHOUT GITHUB_ACTIONS take the plain stderr/stdout path", async () => {
-  // CI sets GITHUB_ACTIONS=true globally, so the annotation branch is covered
-  // there; this DELETES it to also exercise the console.warn/console.log else
-  // branches (warn=true via the unnamed-skip path, warn=false via a normal
-  // update) regardless of the ambient environment.
-  const dir = tmp();
-  const prev = process.env.GITHUB_ACTIONS;
-  delete process.env.GITHUB_ACTIONS;
-  try {
-    // (a) named update → emitLockMessage(..., warn:false) → console.log
-    await runEvalWith(spec(dir, "update"), countingRunner().run);
-    assert.ok(readLock(dir, "wiring eval"), "the lock is written");
-    // (b) unnamed update → emitLockMessage(..., warn:true) → console.warn
-    const r = countingRunner();
-    await runEvalWith({ ...spec(dir, "update"), name: undefined }, r.run);
-    assert.ok(r.calls() > 0);
-  } finally {
-    if (prev === undefined) delete process.env.GITHUB_ACTIONS;
-    else process.env.GITHUB_ACTIONS = prev;
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-/** The lines a lock update printed with GITHUB_ACTIONS set to `value`. */
-async function lockLinesUnder(value: string): Promise<string[]> {
-  const dir = tmp();
-  const lines: string[] = [];
-  const keep = (m?: unknown): void => {
-    lines.push(String(m));
-  };
-  vi.stubEnv("GITHUB_ACTIONS", value);
-  const log = vi.spyOn(console, "log").mockImplementation(keep);
-  const warn = vi.spyOn(console, "warn").mockImplementation(keep);
-  try {
-    await runEvalWith(
+    const heard = recording();
+    await runEvalSpec(
       { ...spec(dir, "update"), model: "sonnet" },
       countingRunner().run,
+      testContext(heard.notify),
     );
+    assert.ok(readLock(dir, "wiring eval"), "the lock is still written");
+    // Guards: the drift warning arises first, then one notice-level note names the lock it wrote.
+    assert.deepEqual(heard.seen[0], floatingModelNotice("sonnet"));
+    const notes = heard.seen.filter(
+      (n) => n.kind === "annotated" && n.level === "notice",
+    );
+    assert.equal(notes.length, 1);
+    assert.match(notes[0]?.text ?? "", /wiring eval/);
   } finally {
-    log.mockRestore();
-    warn.mockRestore();
-    vi.unstubAllEnvs();
     rmSync(dir, { recursive: true, force: true });
   }
-  return lines;
-}
+});
 
-test.each([
-  ["true", true],
-  ["1", false],
-  ["false", false],
-  ["", false],
-])(
-  "GITHUB_ACTIONS=%j annotates the lock and model lines: %s",
-  async (value, annotated) => {
-    const lines = await lockLinesUnder(value);
-    // Guards: only the value GitHub Actions sets ("true") turns lines into workflow commands, as in the CLI.
-    assert.equal(
-      lines.some((l) => l.startsWith("::notice::")),
-      annotated,
-    );
-    assert.equal(
-      lines.some((l) => l.startsWith("::warning::")),
-      annotated,
-    );
-    assert.ok(
-      lines.length >= 2,
-      "the lock update and the floating-model warning both printed",
-    );
-  },
-);
-
-/** Run `body` with `console.warn` captured and GITHUB_ACTIONS unset; the deprecation lines it saw. */
-async function deprecationsDuring(
-  body: () => Promise<void>,
-): Promise<string[]> {
-  const warns: string[] = [];
-  const origWarn = console.warn;
-  const prev = process.env.GITHUB_ACTIONS;
-  delete process.env.GITHUB_ACTIONS;
-  console.warn = (m?: unknown) => {
-    warns.push(String(m));
-  };
+test("a stale --check on a floating model has already warned of drift when it rejects", async () => {
+  const dir = tmp();
   try {
-    await body();
+    const floating = { model: "sonnet" };
+    await runEvalWith(
+      { ...spec(dir, "update"), ...floating },
+      countingRunner().run,
+    );
+    const heard = recording();
+    const r = countingRunner();
+    await assert.rejects(
+      () =>
+        runEvalSpec(
+          { ...spec(dir, "check", "another task"), ...floating },
+          r.run,
+          testContext(heard.notify),
+        ),
+      /STALE/,
+    );
+    // Guards (P0): a notice reaches notify the moment it arises, so a run that throws later loses none.
+    assert.deepEqual(heard.seen, [floatingModelNotice("sonnet")]);
+    assert.equal(r.calls(), 0);
   } finally {
-    console.warn = origWarn;
-    if (prev === undefined) delete process.env.GITHUB_ACTIONS;
-    else process.env.GITHUB_ACTIONS = prev;
+    rmSync(dir, { recursive: true, force: true });
   }
-  return warns.filter((w) => w.includes("is deprecated"));
+});
+
+test("an unnamed update warns that it skipped the lock, and still runs", async () => {
+  const dir = tmp();
+  try {
+    const heard = recording();
+    const r = countingRunner();
+    await runEvalSpec(
+      { ...spec(dir, "update"), name: undefined },
+      r.run,
+      testContext(heard.notify),
+    );
+    assert.ok(r.calls() > 0);
+    // Guards: the skip is a warning-level notice naming the cure, never silent.
+    assert.deepEqual(
+      heard.seen.map((n) => n.kind === "annotated" && n.level),
+      ["warning"],
+    );
+    assert.match(heard.seen[0]?.text ?? "", /set `name` on the spec/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** The deprecation warnings one update of `given` raised, in order. */
+async function deprecationsOf(
+  given: Parameters<typeof runEvalSpec>[0],
+): Promise<string[]> {
+  const heard = recording();
+  await runEvalSpec(given, countingRunner().run, testContext(heard.notify));
+  return heard.seen
+    .map((n) => n.text)
+    .filter((t) => t.includes("is deprecated"));
 }
 
 /** Put `env` into a committed lock's report, as a lock recorded before the `local` spelling holds it. */
@@ -593,11 +570,9 @@ function withRecordedEnv(dir: string, env: unknown): void {
 test("the deprecated spelling warns once per run, naming the new one; the current one does not", async () => {
   const dir = tmp();
   try {
-    const old = await deprecationsDuring(async () => {
-      await runEvalWith(
-        { ...spec(dir, "update"), env: { kind: "inherit", reason: "r" } },
-        countingRunner().run,
-      );
+    const old = await deprecationsOf({
+      ...spec(dir, "update"),
+      env: { kind: "inherit", reason: "r" },
     });
     // Guards: one warning per run, naming the spelling to write instead.
     assert.equal(old.length, 1);
@@ -605,9 +580,7 @@ test("the deprecated spelling warns once per run, naming the new one; the curren
       old[0] ?? "",
       /env: \{ kind: "local", inherit: "all", reason: "…" \}/,
     );
-    const current = await deprecationsDuring(async () => {
-      await runEvalWith(spec(dir, "update"), countingRunner().run);
-    });
+    const current = await deprecationsOf(spec(dir, "update"));
     // Guards: a spec in the current spelling prints no deprecation.
     assert.deepEqual(current, []);
   } finally {
@@ -807,8 +780,7 @@ test("trigger-rate lock check after a HARNESS switch: fails 'stale' (driver is a
             lock: { mode: "check" as const, dir: lockDir, evalApiVersion: 1 },
           },
           chk.run,
-          undefined,
-          "codex",
+          { harness: "codex" },
         ),
       /STALE|changed/,
     );
@@ -1021,7 +993,7 @@ test("COMPLETENESS: every model-facing trigger-rate input changes the lock hash"
   ): Promise<string> => {
     const dir = mkdtempSync(join(root, "ht-"));
     const s = mut(baseSpec(dir));
-    await fakeTrigger(s as never, countingRunner().run, undefined, harness);
+    await fakeTrigger(s as never, countingRunner().run, { harness });
     return readLock(dir, "ctrigger")?.inputsHash ?? "";
   };
   try {
@@ -1178,34 +1150,32 @@ test("tracked update that cannot record refuses BEFORE the first run", async () 
 
 test("an update that can only record untracked (Node below 22.15) writes an untracked lock and says why once", async () => {
   const dir = tmp();
-  const warned: string[] = [];
-  const warn = console.warn;
-  console.warn = (m: unknown) => {
-    warned.push(String(m));
-  };
-  // Under Actions the warning is a `::warning::` annotation on stdout; this
-  // test reads the plain stderr path, as the test at the top of the file does.
-  const prev = process.env.GITHUB_ACTIONS;
-  delete process.env.GITHUB_ACTIONS;
   try {
     const why = "recorded WITHOUT tracking: needs Node 22.15";
     const t = fakeTracking({ readiness: () => ({ kind: "untracked", why }) });
+    const heard = recording();
     await withLockTracking(t, () =>
-      runEvalWith(trackedSpec(dir, "update"), countingRunner().run),
+      runEvalSpec(
+        trackedSpec(dir, "update"),
+        countingRunner().run,
+        testContext(heard.notify),
+      ),
     );
     const lock = readLock(dir, "wiring eval");
     // Guards (P1): a Node inside the engines range is never refused: the lock is written, tracking nothing.
     assert.notEqual(lock, null);
     assert.equal(lock?.tracked, undefined);
-    // Guards: one loud line names the cure, and no generic note repeats it.
+    // Guards: one loud warning names the cure, and no generic note repeats it.
     assert.deepEqual(
-      warned.filter((w) => w.includes("eval lock")),
-      [`eval lock "wiring eval" ${why}`],
+      heard.seen.filter(
+        (n) =>
+          n.kind === "annotated" &&
+          n.level === "warning" &&
+          n.text.includes("eval lock"),
+      ),
+      [lockWarning(`eval lock "wiring eval" ${why}`)],
     );
   } finally {
-    if (prev === undefined) delete process.env.GITHUB_ACTIONS;
-    else process.env.GITHUB_ACTIONS = prev;
-    console.warn = warn;
     rmSync(dir, { recursive: true, force: true });
   }
 });

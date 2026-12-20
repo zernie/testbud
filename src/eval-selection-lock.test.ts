@@ -16,6 +16,7 @@ import { readLock, writeLock, buildLock } from "./eval-lock.js";
 import { diskView } from "./host/disk-view.io.js";
 import type { SelectionMatrixSpec } from "./eval-define.js";
 import type { SelectionReport } from "./scan-behavioral.js";
+import { testContext } from "./eval.test-support.js";
 
 const MODEL = "claude-sonnet-4-6-20260101";
 const NAME = "evals/sel.eval.mjs";
@@ -85,6 +86,7 @@ async function run(
   return measureSelectionMatrixLocked(s, {
     lockName: "lockName" in how ? how.lockName : NAME,
     viewOf: diskView,
+    ...testContext(),
     measure: (how.m ?? counting()).measure,
     lock: { mode, dir: join(dir, "locks") },
   });

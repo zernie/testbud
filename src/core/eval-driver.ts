@@ -259,7 +259,7 @@ export interface AgentRunArgs {
 
 /**
  * Runs one trial and returns its raw output. The default (`spawnAgent`)
- * drives the real `claude` CLI; `runEvalWith` takes one explicitly, so the eval
+ * drives the real `claude` CLI; `runEvalSpec` takes one explicitly, so the eval
  * orchestration is testable without a model (pass a fake returning canned
  * stream-json) and a custom runtime can be plugged in.
  *

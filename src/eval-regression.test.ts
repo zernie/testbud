@@ -3,12 +3,16 @@
  * it compared nothing against, and baseline arms or metrics the current run of
  * the same report no longer produced (#780).
  */
-import { test, vi } from "vitest";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 
 import { assertNoRegression } from "./eval-regression.js";
+import { recording } from "./eval.test-support.js";
 import { toBaselineFile } from "./eval-baseline.js";
 import type { EvalReport, MetricStat } from "./eval.js";
+
+/** Where a gate's notices go when the test does not read them. */
+const unheard = recording().notify;
 
 const NO_MISSES = {
   unansweredStubCalls: [],
@@ -58,9 +62,11 @@ test("a baseline that shares no report with this run fails, naming both sides", 
     report("old-name", { on: { pass: tally(20, 20) } }),
   ]);
   assert.throws(() => {
-    assertNoRegression(report("new-name", { on: { pass: tally(0, 20) } }), {
-      baseline,
-    });
+    assertNoRegression(
+      report("new-name", { on: { pass: tally(0, 20) } }),
+      { baseline },
+      unheard,
+    );
   }, /compared nothing.*new-name.*old-name/s);
 });
 
@@ -73,7 +79,7 @@ test("a baseline arm or metric this run of the same report did not produce fails
   ]);
   const current = report("e", { on: { pass: tally(18, 20) } });
   assert.throws(() => {
-    assertNoRegression(current, { baseline });
+    assertNoRegression(current, { baseline }, unheard);
   }, /e\/on\/tool\(Bash\).*e\/off/s);
 });
 
@@ -83,9 +89,11 @@ test("another eval file's entry in the shared baseline is not a miss", () => {
     report("other-file", { on: { pass: tally(18, 20) } }),
   ]);
   assert.doesNotThrow(() => {
-    assertNoRegression(report("e", { on: { pass: tally(18, 20) } }), {
-      baseline,
-    });
+    assertNoRegression(
+      report("e", { on: { pass: tally(18, 20) } }),
+      { baseline },
+      unheard,
+    );
   });
 });
 
@@ -98,7 +106,7 @@ test("a new arm or metric this run added is not a miss", () => {
     fresh: { pass: tally(1, 20) },
   });
   assert.doesNotThrow(() => {
-    assertNoRegression(current, { baseline });
+    assertNoRegression(current, { baseline }, unheard);
   });
 });
 
@@ -110,9 +118,11 @@ test("a regression names the statistic that decided it", () => {
   ]);
   assert.throws(
     () => {
-      assertNoRegression(report("e", { on: { pass: tally(2, 20) } }), {
-        baseline,
-      });
+      assertNoRegression(
+        report("e", { on: { pass: tally(2, 20) } }),
+        { baseline },
+        unheard,
+      );
     },
     (e: unknown) =>
       e instanceof Error &&
@@ -129,21 +139,19 @@ test("a regression names the statistic that decided it", () => {
 test("an underpowered pair warns by default and fails only under minDetectableDrop", () => {
   const baseline = toBaselineFile([report("e", { on: { pass: tally(1, 1) } })]);
   const current = report("e", { on: { pass: tally(0, 1) } });
-  const warned: string[] = [];
-  const warn = vi.spyOn(console, "warn").mockImplementation((m: string) => {
-    warned.push(m);
-  });
-  try {
-    assertNoRegression(current, { baseline });
-  } finally {
-    warn.mockRestore();
-  }
+  const heard = recording();
+  assertNoRegression(current, { baseline }, heard.notify);
+  // Guards: the underpowered line is a plain warning, on stderr's warn sink.
+  assert.deepEqual(
+    heard.seen.map((n) => n.kind),
+    heard.seen.map(() => "warning"),
+  );
   assert.match(
-    warned.join("\n"),
+    heard.seen.map((n) => n.text).join("\n"),
     /underpowered: e\/on\/pass — 1 trial cannot detect a drop to 0%/,
   );
   assert.throws(() => {
-    assertNoRegression(current, { baseline, minDetectableDrop: 0.5 });
+    assertNoRegression(current, { baseline, minDetectableDrop: 0.5 }, unheard);
   }, /UNDERPOWERED: e\/on\/pass — 1 trial cannot detect a drop to 0%.*minDetectableDrop 0\.5/s);
 });
 
@@ -152,9 +160,9 @@ test("minDetectableDrop passes a pair with the trials to detect it", () => {
     report("e", { on: { pass: tally(20, 20) } }),
   ]);
   const current = report("e", { on: { pass: tally(20, 20) } });
-  assertNoRegression(current, { baseline, minDetectableDrop: 0.5 });
+  assertNoRegression(current, { baseline, minDetectableDrop: 0.5 }, unheard);
   assert.throws(() => {
-    assertNoRegression(current, { baseline, minDetectableDrop: 0.1 });
+    assertNoRegression(current, { baseline, minDetectableDrop: 0.1 }, unheard);
   }, /UNDERPOWERED: e\/on\/pass — 20 trials detect a drop of 0\.\d\d at best/);
 });
 
@@ -172,15 +180,14 @@ test("the underpowered line names a lower-is-better rise and a one-trial graded 
   const current = report("e", {
     on: { refused: tally(1, 1), score: graded(0.2) },
   });
-  const warned: string[] = [];
-  const warn = vi.spyOn(console, "warn").mockImplementation((m: string) => {
-    warned.push(m);
-  });
-  try {
-    assertNoRegression(current, { baseline, lowerIsBetter: ["refused"] });
-  } finally {
-    warn.mockRestore();
-  }
+  const heard = recording();
+  assertNoRegression(
+    current,
+    { baseline, lowerIsBetter: ["refused"] },
+    heard.notify,
+  );
+  const warned = heard.seen.map((n) => n.text);
+  // Guards: both lines name their metric and why it cannot move the verdict.
   assert.match(
     warned.join("\n"),
     /e\/on\/refused — 1 trial cannot detect a rise to 100%/,

@@ -206,7 +206,7 @@ const SCORING_KEYS = [
 
 /**
  * The fields of an eval spec that pick its arms and its scoring. Every other
- * field is checked by name in `runEvalWith` and passes through.
+ * field is checked by name in `runEvalSpec` and passes through.
  */
 export const EVAL_SHAPE = z
   .object({ stubSkillBodies: z.boolean().optional() })

@@ -17,8 +17,11 @@ import { EVAL_KINDS } from "../eval-define.js";
 
 const DIST = resolve("dist");
 
-/** Run an ES module script in a fresh node, outside every test runner. */
-function runScript(body: string): {
+/** Run an ES module script in a fresh node, outside every test runner, with `extra` over its env. */
+function runScript(
+  body: string,
+  extra: Readonly<Record<string, string | undefined>> = {},
+): {
   status: number | null;
   stdout: string;
   stderr: string;
@@ -28,8 +31,9 @@ function runScript(body: string): {
   writeFileSync(f, body);
   // The child must look like a plain `node script.mjs`, not a vitest worker.
   const env = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([k]) => !k.startsWith("VITEST") && k !== "NODE_TEST_CONTEXT",
+    Object.entries({ ...process.env, ...extra }).filter(
+      ([k, v]) =>
+        v !== undefined && !k.startsWith("VITEST") && k !== "NODE_TEST_CONTEXT",
     ),
   );
   return spawnSync("node", [f], { encoding: "utf8", env, cwd: dir });
@@ -148,8 +152,11 @@ test("a real-model runner called OUTSIDE any testbud runner refuses before spawn
   // any more; reaching it is exactly the accident the rule stops.
   const r = runScript(
     `import { runEval } from "${DIST}/eval.js";\n` +
+      `import { evalProcessOf } from "${DIST}/eval-process.js";\n` +
+      `import { processFacts } from "${DIST}/host/process-facts.io.js";\n` +
       `import { check } from "${DIST}/entries/index.js";\n` +
-      `try { await runEval({ task: "t", env: { kind: "local", inherit: "none" }, checks: [check.tool("Bash")], trials: 1 }); console.log("SPAWNED"); }\n` +
+      `const wiring = { notify: () => {}, proc: evalProcessOf(processFacts()) };\n` +
+      `try { await runEval({ task: "t", env: { kind: "local", inherit: "none" }, checks: [check.tool("Bash")], trials: 1 }, wiring); console.log("SPAWNED"); }\n` +
       `catch (e) { console.log(String(e.message).split("\\n")[0]); }\n`,
   );
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -159,3 +166,26 @@ test("a real-model runner called OUTSIDE any testbud runner refuses before spawn
     /refused to spawn a model: .* outside a testbud runner/,
   );
 });
+
+/** A script that gates a one-trial drop (underpowered) through the public door. */
+const UNDERPOWERED =
+  `import { assertNoRegression } from "${DIST}/entries/eval.js";\n` +
+  `import { toBaselineFile } from "${DIST}/eval-baseline.js";\n` +
+  `const usage = { totalCostUsd: 0, meanCostUsd: 0, meanDurationMs: 0, totalInputTokens: 0, totalOutputTokens: 0, totalCacheCreationTokens: 0, totalCacheReadTokens: 0, costUnreportedRuns: 0, tokensUnreportedRuns: 0 };\n` +
+  `const report = (k) => ({ name: "e", trials: 1, totalCostUsd: 0, aborted: false, arms: { on: { runs: 1, metrics: {}, unansweredStubCalls: [], usage,\n` +
+  `  stats: { pass: { mean: k, std: 0, se: 0, n: 1, passK: k, successes: k } } } } });\n` +
+  `assertNoRegression(report(0), { baseline: toBaselineFile([report(1)]) });\n` +
+  `console.log("GATED");\n`;
+
+test.each([["true"], [undefined]])(
+  "assertNoRegression warns of an underpowered pair on stderr, GITHUB_ACTIONS=%s",
+  (actions) => {
+    const r = runScript(UNDERPOWERED, { GITHUB_ACTIONS: actions });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    // Guards: the public gate hands its notices to a terminal printer, so the warning still prints.
+    assert.match(r.stderr, /underpowered: e\/on\/pass/);
+    // Guards: a plain warning is never an annotation, on Actions or off.
+    assert.doesNotMatch(r.stdout, /::warning::/);
+    assert.match(r.stdout, /GATED/);
+  },
+);

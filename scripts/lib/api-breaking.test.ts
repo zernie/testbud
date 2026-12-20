@@ -393,6 +393,33 @@ describe("lockInputChanges", () => {
     expect(lockInputChanges(undefined, head)).toEqual([]);
   });
 
+  it("passes a battery a harness gains, and reports one it loses or rehashes", () => {
+    const at = (b: unknown, h: unknown): string[] =>
+      lockInputChanges(
+        { batteries: { codex: { t: b } } },
+        { batteries: { codex: { t: h } } },
+      ).map((f) =>
+        f.reason.kind === "lock-input-moved" ? f.reason.path : f.reason.kind,
+      );
+    // Guards: null is a battery the harness refuses before any run, so no
+    // lock holds it, and a hash it gains moves none.
+    expect(at(null, "aa")).toEqual([]);
+    // Guards: a battery that loses its hash, or gets another, moves locks.
+    expect(at("aa", null)).toEqual(["batteries.codex.t"]);
+    expect(at("aa", "bb")).toEqual(["batteries.codex.t"]);
+  });
+
+  it("reports a null outside the batteries gaining a value", () => {
+    // Guards: elsewhere null is a pinned value (no default model), and a
+    // battery gaining a default model moves the model its locks ran on.
+    expect(
+      lockInputChanges(
+        { batteryDefaultModels: { abTest: null } },
+        { batteryDefaultModels: { abTest: "sonnet" } },
+      ).map((f) => f.name),
+    ).toEqual(["batteryDefaultModels"]);
+  });
+
   it("reports every value when the head drops the file", () => {
     // Guards: deleting the pin does not unpin quietly.
     expect(lockInputChanges(BASE, undefined).length).toBeGreaterThan(0);

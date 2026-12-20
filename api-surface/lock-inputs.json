@@ -1,5 +1,5 @@
 {
-  "$comment": "What testbud itself hashes into every six-concept eval lock: each harness's run defaults, each battery's defaultModel, the context check's default and where each harness can check it (each lock hashes that policy, so a lock recorded under another one goes stale), and a golden spec hash per battery and per piece (one per testbud/eval/score export and per check member). src/eval-kit-lock-inputs.test.ts recomputes it. Changing a value here moves every committed lock that uses it, so the API gate treats any edit as a breaking change.",
+  "$comment": "What testbud itself hashes into every six-concept eval lock: each harness's run defaults, each battery's defaultModel, the context check's default and where each harness can check it (each lock hashes that policy, so a lock recorded under another one goes stale), and a golden spec hash per battery and per piece (one per testbud/eval/score export and per check member). src/eval-kit-lock-inputs.test.ts recomputes it. Changing a value here moves every committed lock that uses it, so the API gate treats any edit as a breaking change, bar a battery a harness gains (null to a hash), which no lock held.",
   "runDefaults": {
     "claude-code": {
       "model": {

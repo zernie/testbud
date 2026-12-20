@@ -693,6 +693,20 @@ export const LOCK_INPUTS = "lock-inputs.json";
 const isRecord = (x: unknown): x is Readonly<Record<string, unknown>> =>
   typeof x === "object" && x !== null && !Array.isArray(x);
 
+/**
+ * The section of the lock inputs whose `null` is a battery a harness refuses
+ * before any run: no lock holds it, so it gaining a hash moves none. Anywhere
+ * else `null` is a pinned value (a battery with no default model).
+ */
+const BATTERIES = "batteries";
+
+/** Whether `base` → `head` at `at` only adds a battery a harness could not run. */
+const batteryGained = (base: unknown, head: unknown, at: string): boolean =>
+  base === null &&
+  head !== null &&
+  head !== undefined &&
+  at.startsWith(`${BATTERIES}.`);
+
 /** Each path under `base` whose value `head` removed or changed; a key only `head` has is not one. */
 function movedPaths(base: unknown, head: unknown, at: string): string[] {
   if (isRecord(base) && isRecord(head))
@@ -701,13 +715,15 @@ function movedPaths(base: unknown, head: unknown, at: string): string[] {
         ? movedPaths(b, head[k], at === "" ? k : `${at}.${k}`)
         : [at === "" ? k : `${at}.${k}`],
     );
+  if (batteryGained(base, head, at)) return [];
   return JSON.stringify(base) === JSON.stringify(head) ? [] : [at];
 }
 
 /**
  * The lock inputs a pull request moved: each value of the base's
  * `api-surface/lock-inputs.json` (its `$comment` aside) that the head removed
- * or changed. No base file pins nothing yet; no head file removes every value.
+ * or changed, bar a battery a harness gains (`null` to a hash), which no lock
+ * held. No base file pins nothing yet; no head file removes every value.
  */
 export function lockInputChanges(base: unknown, head: unknown): Finding[] {
   if (base === undefined) return [];

@@ -39,6 +39,7 @@ import {
   type ParsedAgentResult,
 } from "./core/agent-result.js";
 import type { OutputContract } from "./core/spec.js";
+import { futureArm } from "./core/future.js";
 import {
   type ArgMatcher,
   matchesArgs,
@@ -1529,6 +1530,7 @@ export function cost(opts: { maxUsd: number }): Check<UsageTrace> {
     eval: (t) => {
       const c = reportedUsage(t.usage).costUsd;
       if (c.state === "unreported") return unreportedUsage("cost", c);
+      if (c.state === "~future") return futureArm(c);
       const v = c.value;
       return v <= opts.maxUsd
         ? ok(`cost $${v.toFixed(4)} ≤ $${String(opts.maxUsd)}`)

@@ -37,11 +37,16 @@ export interface Sample<C, V> {
 
 /**
  * Why a planned run produced no sample. New reasons may be added in a minor
- * release, so a `switch` over it keeps a `default` branch.
+ * release. Its `~future` arm, which no value holds, stands for them: a
+ * `switch` without a `default` branch does not compile.
  *
  * @public
  */
-export type DropReason = "cannot-tell" | "errored" | "excluded";
+export type DropReason =
+  | "cannot-tell"
+  | "errored"
+  | "excluded"
+  | ("~future" & { readonly "~unconstructible": never });
 
 /**
  * What ended an errored run, as a type, beside the sentence in `why`:
@@ -84,8 +89,9 @@ export type DropReason = "cannot-tell" | "errored" | "excluded";
  *   of the eval is started: an average over two models is a number about
  *   neither.
  *
- * New kinds may be added in a minor release, so a `switch` over `kind` keeps
- * a `default` branch.
+ * New kinds may be added in a minor release. Its `~future` arm, which no value
+ * holds, stands for them: a `switch` without a `default` branch does not
+ * compile.
  *
  * @public
  */
@@ -108,7 +114,8 @@ export type RunLoss =
   | { readonly kind: "not-started"; readonly code?: string }
   | { readonly kind: "setup-failed" }
   | { readonly kind: "rate-limited" }
-  | { readonly kind: "model-substituted" };
+  | { readonly kind: "model-substituted" }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
  * A planned run with no sample: out of the numerator and the denominator,
@@ -123,7 +130,7 @@ export type Dropped<C> = {
   readonly why: string;
 } & (
   | { readonly reason: "errored"; readonly cause: RunLoss }
-  | { readonly reason: "cannot-tell" | "excluded" }
+  | { readonly reason: Exclude<DropReason, "errored"> }
 );
 
 /** A dropped run's reason, and its cause when it errored. */

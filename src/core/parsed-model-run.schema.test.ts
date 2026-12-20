@@ -11,6 +11,7 @@ import { omit } from "remeda";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 import type { ParsedModelRun, ReportedModelRun } from "./eval-driver.js";
+import type { Unconstructible } from "./future.js";
 import {
   decodeParserOutput,
   type ParserOutputSchema,
@@ -38,10 +39,22 @@ const valid = {
   usage: {},
 };
 
+/**
+ * `T` without the `~future` arm of each union in it, at every depth: that arm
+ * is no value a parser can write, so it is no input the schema must take.
+ */
+type Buildable<T> = T extends Unconstructible
+  ? never
+  : T extends readonly (infer E)[]
+    ? readonly Buildable<E>[]
+    : T extends object
+      ? { [K in keyof T]: Buildable<T[K]> }
+      : T;
+
 describe("ParserOutputSchema: the port's type, bound", () => {
   it("every published ParsedModelRun is an input the schema takes", () => {
     // Guards (P1): a field the public type admits cannot be refused by the schema's declared input.
-    expectTypeOf<ParsedModelRun>().toExtend<
+    expectTypeOf<Buildable<ParsedModelRun>>().toExtend<
       Named<typeof ParserOutputSchema.Encoded>
     >();
   });

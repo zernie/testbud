@@ -9,6 +9,7 @@ import {
   type AnyReport,
 } from "./eval-entry.js";
 import { CannotTellError } from "./core/cannot-tell-error.js";
+import { futureArm } from "./core/future.js";
 
 /**
  * The exit code of an `incomplete` eval: its evidence is missing (runs were
@@ -31,7 +32,8 @@ export const INCOMPLETE_EXIT_CODE = 3;
  * so no claim was judged. Exit 3, never read as a failed claim.
  * `R` is the report: one of the measurements' reports, or what a
  * six-concept eval's `report` built. New ways to end may be added in a minor
- * release, so a `switch` over `kind` keeps a `default` branch.
+ * release. Its `~future` arm, which no value holds, stands for them: a
+ * `switch` without a `default` branch does not compile.
  *
  * @public
  */
@@ -46,7 +48,8 @@ export type EvalOutcome<R = AnyReport> =
     }
   | { readonly kind: "incomplete"; readonly message: string }
   | { readonly kind: "skipped"; readonly reason: string }
-  | { readonly kind: "refused"; readonly message: string };
+  | { readonly kind: "refused"; readonly message: string }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /** The exit code `testbud eval` gives each outcome. Pure. */
 export function exitCodeOf(outcome: EvalOutcome<unknown>): number {
@@ -62,6 +65,8 @@ export function exitCodeOf(outcome: EvalOutcome<unknown>): number {
       return 77;
     case "refused":
       return 1;
+    case "~future":
+      return futureArm(outcome);
   }
 }
 

@@ -1023,6 +1023,9 @@ export type Reported<T> = {
     readonly state: "unreported";
     readonly harness: string;
     readonly why: string;
+} | {
+    readonly state: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public @deprecated

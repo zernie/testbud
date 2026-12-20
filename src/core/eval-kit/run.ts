@@ -136,8 +136,9 @@ export interface RunRequest {
 /**
  * What `run.sh` saw. Only a command that RAN has an exit code: "could not run"
  * and "ran and failed" are separate states, never one empty string. New
- * states may be added in a minor release, so a `switch` over `state` keeps a
- * `default` branch.
+ * states may be added in a minor release. Its `~future` arm, which no value
+ * holds, stands for them: a `switch` without a `default` branch does not
+ * compile.
  *
  * @public
  */
@@ -149,19 +150,22 @@ export type ShResult =
     }
   | { readonly state: "timed-out"; readonly afterMs: number }
   | { readonly state: "killed"; readonly signal: string }
-  | { readonly state: "not-started"; readonly why: string };
+  | { readonly state: "not-started"; readonly why: string }
+  | { readonly state: "~future"; readonly "~unconstructible": never };
 
 /**
  * What `run.file` read: the file's text, no file there, or a file it could
  * not read (a directory, no permission). Narrow on `state`; new states may be
- * added in a minor release, so a `switch` over it keeps a `default` branch.
+ * added in a minor release. Its `~future` arm, which no value holds, stands
+ * for them: a `switch` without a `default` branch does not compile.
  *
  * @public
  */
 export type RunFile =
   | { readonly state: "present"; readonly text: AgentText }
   | { readonly state: "absent" }
-  | { readonly state: "unreadable"; readonly why: string };
+  | { readonly state: "unreadable"; readonly why: string }
+  | { readonly state: "~future"; readonly "~unconstructible": never };
 
 /**
  * What one finished run carries. Only a run that COMPLETED reaches a scorer

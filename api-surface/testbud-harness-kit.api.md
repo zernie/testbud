@@ -951,6 +951,9 @@ export type RunModelDefault = {
 } | {
     readonly kind: "harness-picks";
     readonly why: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -1061,6 +1064,9 @@ export type SkillFiringSignal = {
 } | {
     readonly kind: "inferred";
     readonly caveat: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public

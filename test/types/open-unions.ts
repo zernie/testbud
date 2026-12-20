@@ -1,0 +1,173 @@
+/**
+ * Type-level constraint: every union the public API may grow in a minor
+ * release (`api-surface/open.json`) carries a `~future` arm that no value can
+ * hold. So a reader's `switch` that lists today's kinds and has no `default`
+ * fails to compile NOW, and the release that adds a kind breaks no reader
+ * that compiles. Building the `~future` arm does not compile either.
+ *
+ * Compiled with `tsc --noEmit` (npm run test:types); never executed.
+ * `// @ts-expect-error` marks must-NOT-compile cases.
+ */
+import type {
+  DropReason,
+  EvalEnv,
+  EvalOutcome,
+  RunFile,
+  RunLoss,
+  ShResult,
+  CoverageCounts,
+} from "../../dist/entries/eval.js";
+import type { Reported } from "../../dist/entries/index.js";
+import type {
+  RunModelDefault,
+  SkillFiringSignal,
+} from "../../dist/entries/harness/kit.js";
+
+// Guards: a switch that lists today's kinds and has no `default` fails to
+// compile, since the ~future arm leaves a path with no return (TS2366, on the
+// signature). The directive sits on the signature: a `default` that calls an
+// assert-never helper would prove nothing, since tsc reports nothing inside a
+// branch it has narrowed to `never`, an unused directive included.
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function envClosed(e: EvalEnv): string {
+  switch (e.kind) {
+    case "local":
+      return e.inherit;
+  }
+}
+
+// Guards: the same switch with a `default` that handles the unknown compiles.
+function envOpen(e: EvalEnv): string {
+  switch (e.kind) {
+    case "local":
+      return e.inherit;
+    default:
+      return "a kind from a later release";
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function outcomeClosed(o: EvalOutcome<unknown>): number {
+  switch (o.kind) {
+    case "passed":
+    case "measured":
+    case "failed":
+    case "incomplete":
+    case "skipped":
+    case "refused":
+      return 0;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function lossClosed(l: RunLoss): string {
+  switch (l.kind) {
+    case "timed-out":
+    case "exited":
+    case "signal":
+    case "harness-error":
+    case "over-budget":
+    case "run-failed":
+    case "not-evidence":
+    case "hook-not-launched":
+    case "hook-launch-unknown":
+    case "parse-failed":
+    case "not-started":
+    case "setup-failed":
+    case "rate-limited":
+    case "model-substituted":
+      return l.kind;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function dropClosed(r: DropReason): string {
+  switch (r) {
+    case "cannot-tell":
+    case "errored":
+    case "excluded":
+      return r;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function shClosed(s: ShResult): string {
+  switch (s.state) {
+    case "exited":
+    case "timed-out":
+    case "killed":
+    case "not-started":
+      return s.state;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function fileClosed(f: RunFile): string {
+  switch (f.state) {
+    case "present":
+    case "absent":
+    case "unreadable":
+      return f.state;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function reportedClosed(r: Reported<number>): number {
+  switch (r.state) {
+    case "reported":
+      return r.value;
+    case "unreported":
+      return 0;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function firingClosed(f: SkillFiringSignal): string {
+  switch (f.kind) {
+    case "event":
+    case "inferred":
+      return f.kind;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function modelClosed(m: RunModelDefault): string {
+  switch (m.kind) {
+    case "passed":
+    case "harness-picks":
+      return m.kind;
+  }
+}
+
+// Guards: no value of the ~future arm can be built, object or string.
+// @ts-expect-error -- "~unconstructible" is missing, and it can hold no value.
+const builtEnv: EvalEnv = { kind: "~future" };
+// @ts-expect-error -- a plain "~future" string is not the arm.
+const builtReason: DropReason = "~future";
+
+// Guards: every reason a run is dropped for has a count in coverage, so a
+// new reason cannot ship without its count.
+type Camel<S extends string> = S extends `${infer H}-${infer T}`
+  ? `${H}${Capitalize<Camel<T>>}`
+  : S;
+type Uncounted = Exclude<
+  Camel<Exclude<DropReason, { readonly "~unconstructible": never }>>,
+  keyof CoverageCounts
+>;
+const allCounted: [Uncounted] extends [never] ? true : false = true;
+
+export {
+  envClosed,
+  envOpen,
+  outcomeClosed,
+  lossClosed,
+  dropClosed,
+  shClosed,
+  fileClosed,
+  reportedClosed,
+  firingClosed,
+  modelClosed,
+  builtEnv,
+  builtReason,
+  allCounted,
+};

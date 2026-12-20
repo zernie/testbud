@@ -14,13 +14,14 @@
  * Pure.
  */
 import type { Interval } from "../evidence.js";
-import type { Scored } from "./cannot-tell.js";
+import type { CannotTell, Scored } from "./cannot-tell.js";
 import { aggregator, type Aggregator } from "./def.js";
 import { sameMeta } from "./pieces.js";
 import { isSamples, type ReduceInput, type Sample } from "./samples.js";
 import { stat, type NonEmpty } from "./stat-build.js";
 import type { Stat } from "./stat.js";
 import { wilsonBounds } from "./wilson.js";
+import { reportedOr } from "../reported.js";
 
 const shown = (x: unknown): string =>
   typeof x === "string" ? JSON.stringify(x) : String(x);
@@ -157,9 +158,9 @@ export const usage = <C = unknown>(): Aggregator<unknown, UsageValue, C> =>
   aggregator<unknown, UsageValue, C>({ id: "testbud:usage" }, (s, info) => ({
     cost: meanOf<C>("testbud:usage.cost")(
       s.map((_v, x) =>
-        x.usage.costUsd.state === "reported"
-          ? x.usage.costUsd.value
-          : info.cannotTell(x.usage.costUsd.why),
+        reportedOr<number | CannotTell>(x.usage.costUsd, (r) =>
+          info.cannotTell(r.why),
+        ),
       ),
       info,
     ),

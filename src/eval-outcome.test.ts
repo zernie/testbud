@@ -87,3 +87,10 @@ test("an `assert` that throws anything else is a failed claim, exit 1", () => {
   assert.equal(end.kind, "failed");
   assert.equal(exitCodeOf(end), 1);
 });
+
+test("exitCodeOf throws on an ending from a later release", () => {
+  // Guards: an outcome this release does not know never gets an exit code by guess.
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the arm's whole point is that the type refuses this value.
+  const later: never = { kind: "~future" } as never;
+  assert.throws(() => exitCodeOf(later), /upgrade testbud/);
+});

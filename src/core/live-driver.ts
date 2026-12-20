@@ -21,6 +21,7 @@
  */
 import type { EvalDriver, Trace } from "./eval-driver.js";
 import type { SkillFacts } from "./harness-driver.js";
+import { futureArm } from "./future.js";
 
 /**
  * Whether a REAL model is reachable for the executing tiers, and on whose bill.
@@ -66,14 +67,16 @@ export type ModelAccess =
  * The same fact as `EvalDriver.experimental` (a public field, kept for
  * compatibility); `adapter-contract.test.ts` asserts the two agree.
  *
- * New kinds may be added in a minor release, so a `switch` over `kind` keeps a
- * `default` branch.
+ * New kinds may be added in a minor release. Its `~future` arm, which no value
+ * holds, stands for them: a `switch` without a `default` branch does not
+ * compile.
  *
  * @public
  */
 export type SkillFiringSignal =
   | { readonly kind: "event" }
-  | { readonly kind: "inferred"; readonly caveat: string };
+  | { readonly kind: "inferred"; readonly caveat: string }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
  * The executing tiers' driver for one harness.
@@ -143,8 +146,7 @@ export interface HarnessLiveDriver {
    * `unreported` with the reason. An eval's `maxCostUsd` on a harness that
    * reports no cost is refused before any run, since the cap could count
    * nothing. Absent: not known before a run, and the cap holds over what the
-   * runs report. New kinds may be added in a minor release, so a `switch`
-   * over `kind` keeps a `default`.
+   * runs report.
    */
   readonly costUsd?:
     | { readonly kind: "reported" }
@@ -162,14 +164,16 @@ export interface HarnessLiveDriver {
  * that names a model is refused before any run, since the name would change
  * nothing; `why` is the sentence that refusal prints.
  *
- * New kinds may be added in a minor release; a `switch` over `kind` keeps a
- * `default`.
+ * New kinds may be added in a minor release. Its `~future` arm, which no value
+ * holds, stands for them: a `switch` without a `default` branch does not
+ * compile.
  *
  * @public
  */
 export type RunModelDefault =
   | { readonly kind: "passed"; readonly model: string }
-  | { readonly kind: "harness-picks"; readonly why: string };
+  | { readonly kind: "harness-picks"; readonly why: string }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
  * What a run gets when neither its request nor its eval names it. The adapter
@@ -208,6 +212,8 @@ export function liveCapabilities(
       return ["skillFiring", "skillFiringInferred"];
     case "inferred":
       return ["skillFiringInferred"];
+    case "~future":
+      return futureArm(live.firing);
   }
 }
 

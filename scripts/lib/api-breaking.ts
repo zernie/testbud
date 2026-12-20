@@ -57,7 +57,7 @@
  */
 import MarkdownIt from "markdown-it";
 import ts from "typescript";
-import { unionGrown, type OpenRegistry } from "./api-open.ts";
+import { sentinelOf, unionGrown, type OpenRegistry } from "./api-open.ts";
 
 /** Why one stable declaration breaks its users. */
 export type Reason =
@@ -643,7 +643,9 @@ export function formatFinding(f: Finding): string {
 /**
  * Why the head's `api-surface/open.json` cannot be judged: each listed name
  * must be a stable type alias in that report, or the list would promise
- * growth the gate never checks. Empty when every entry is one.
+ * growth the gate never checks, and must carry the `~future` sentinel arm
+ * (`api-open.ts`), or a reader's exhaustive `switch` would compile today and
+ * break on the release that adds an arm. Empty when every entry is both.
  */
 export function openRegistryProblems(
   head: ReadonlyMap<string, string>,
@@ -655,13 +657,15 @@ export function openRegistryProblems(
     return names.flatMap((name) => {
       const d = decls?.get(name);
       const [n, ...rest] = d?.nodes ?? [];
-      const ok =
-        d?.stable && n && rest.length === 0 && ts.isTypeAliasDeclaration(n);
-      return ok
-        ? []
-        : [
-            `api-surface/open.json lists ${name} in ${file}, which is no stable type alias there`,
-          ];
+      if (!d?.stable || !n || rest.length > 0 || !ts.isTypeAliasDeclaration(n))
+        return [
+          `api-surface/open.json lists ${name} in ${file}, which is no stable type alias there`,
+        ];
+      return sentinelOf(n.type, d.source) === undefined
+        ? [
+            `api-surface/open.json lists ${name} in ${file}, which has no \`~future\` arm: add { readonly kind: "~future"; readonly "~unconstructible": never } (or "~future" & { readonly "~unconstructible": never } to a union of strings), so a switch without a default fails to compile now rather than on the release that adds a kind`,
+          ]
+        : [];
     });
   });
 }

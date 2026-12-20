@@ -224,11 +224,13 @@ export type Dropped<C> = {
     readonly reason: "errored";
     readonly cause: RunLoss;
 } | {
-    readonly reason: "cannot-tell" | "excluded";
+    readonly reason: Exclude<DropReason, "errored">;
 });
 
 // @public
-export type DropReason = "cannot-tell" | "errored" | "excluded";
+export type DropReason = "cannot-tell" | "errored" | "excluded" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export interface EvalDef<C, V, R> {
@@ -240,20 +242,7 @@ export interface EvalDef<C, V, R> {
     readonly defaultModel?: string;
     // (undocumented)
     readonly effort?: string | number;
-    readonly env?: {
-        readonly kind: "local";
-        readonly inherit: "none";
-        readonly home?: {
-            readonly kind: "files";
-            readonly files: {
-                readonly [path: string]: string;
-            };
-        };
-    } | {
-        readonly kind: "local";
-        readonly inherit: "all";
-        readonly reason: string;
-    };
+    readonly env?: EvalEnv;
     readonly experimental_services?: {
         readonly endpoints: readonly string[];
     };
@@ -279,6 +268,25 @@ export interface EvalDef<C, V, R> {
 }
 
 // @public
+export type EvalEnv = {
+    readonly kind: "local";
+    readonly inherit: "none";
+    readonly home?: {
+        readonly kind: "files";
+        readonly files: {
+            readonly [path: string]: string;
+        };
+    };
+} | {
+    readonly kind: "local";
+    readonly inherit: "all";
+    readonly reason: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
+};
+
+// @public
 export type EvalOutcome<R = AnyReport> = {
     readonly kind: "passed";
     readonly report: R;
@@ -299,6 +307,9 @@ export type EvalOutcome<R = AnyReport> = {
 } | {
     readonly kind: "refused";
     readonly message: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -581,6 +592,9 @@ export type RunFile = {
 } | {
     readonly state: "unreadable";
     readonly why: string;
+} | {
+    readonly state: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -618,6 +632,9 @@ export type RunLoss = {
     readonly kind: "rate-limited";
 } | {
     readonly kind: "model-substituted";
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -735,6 +752,9 @@ export type ShResult = {
 } | {
     readonly state: "not-started";
     readonly why: string;
+} | {
+    readonly state: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -885,7 +905,7 @@ export type WithMeta<F> = F & {
 
 // Warnings were encountered during analysis:
 //
-// src/check.ts:1475:25 - (ae-forgotten-export) The symbol "JudgeFn" needs to be exported by the entry point eval.d.ts
+// src/check.ts:1476:25 - (ae-forgotten-export) The symbol "JudgeFn" needs to be exported by the entry point eval.d.ts
 // src/entries/eval.ts:156:5 - (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point eval.d.ts
 
 // (No @packageDocumentation comment for this package)

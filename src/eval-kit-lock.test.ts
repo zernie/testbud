@@ -323,7 +323,7 @@ const modelCases = (adapter: HarnessAdapter): void => {
       assert.equal(outcome.kind, "failed");
       assert.ok(message.includes(`"${d.model.model}"`), message);
       assert.ok(message.includes(`"another-model"`), message);
-    } else {
+    } else if (d.model.kind === "harness-picks") {
       // Guards: a model that would change nothing is refused before any run.
       assert.equal(outcome.kind, "refused");
       assert.ok(message.includes(d.model.why), message);

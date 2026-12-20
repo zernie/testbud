@@ -26,13 +26,13 @@
  *
  * Real model → real cost. Needs the `claude` CLI + model auth + a built dist/.
  *
- * NOTE ON THE GATE: `minPrompts` is lowered to 4 deliberately. Four prompts cannot
+ * NOTE ON THE GATE: there is none, deliberately. Four prompts per language cannot
  * separate a rate from noise — this set is not a rate, it is four NAMED CASES we
- * already know occurred. Read it as pass/fail per case, not as a recall estimate.
+ * already know occurred. Read the report's `perPrompt` rows (one per prompt, by
+ * its text) as pass/fail per case, not as a recall estimate.
  */
 // testbud:covers skills/test-harness
-import { defineEval } from "../../../dist/entries/eval.js";
-import { check } from "../../../dist/check.js";
+import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
 const pluginDir = fileURLToPath(new URL("../../../", import.meta.url));
@@ -54,27 +54,16 @@ const EN = [
   "how do I test a skill",
 ];
 
-// 🔴 THIS FILE USED TO CALL THE RUNNER TWICE, IN A `for` LOOP OVER THE TWO SETS —
-// the one shape in the repo that a single-measurement description cannot copy
-// literally. It is ONE run now, over both sets concatenated, and the RU/EN split
-// is recovered in `assert` from `perPrompt`, which reports each prompt by name.
-//
-// Behaviour-preserving for everything this file actually did: same prompts, same
-// trials per prompt, same tokens, and the per-prompt verdict below is the only
-// thing it ever computed (the aggregate per-set rate was printed, never asserted;
-// the table in the FINDING is a recorded measurement, not a computed one). The
-// per-set framing moved from WHEN the runs happen to HOW the results are read —
-// which is where it belonged, because it was always a property of the prompts.
+// ONE run over both sets concatenated: the RU/EN split is read from the
+// report's `perPrompt`, which labels each row with its prompt. With no `assert`
+// the eval is measured, not gated: `testbud eval` prints the report and exits 0.
 export default defineEval({
-  measureTriggerRate: {
-    pluginDir,
-    stubSkillBodies: true,
-    minPrompts: 4, // deliberate: named cases, not a rate (see header)
+  ...triggerRate({
+    plugin: pluginDir,
+    skill,
     prompts: [...RU, ...EN],
-    fired: check.skill(skill),
-    trials: 1,
-  },
-
+  }),
+  trials: 1,
   // FINDING (2026-08-10). Measured on Sonnet, 2 trials/prompt, whole-harness
   // (5 competing skills), across four descriptions of the same skill:
   //
@@ -97,19 +86,4 @@ export default defineEval({
   //
   // Isolated-vs-whole-harness caveat still applies UPWARD: 5 competitors is far
   // fewer than a populated user harness, so these rates are an upper bound.
-  assert: (report) => {
-    const sets = [
-      ["RU (as actually asked)", RU],
-      ["EN (same questions)", EN],
-    ];
-    console.log("\n===== per-prompt verdict =====");
-    for (const [label, prompts] of sets) {
-      console.log(`\n${label}`);
-      for (const p of report.perPrompt ?? [])
-        if (prompts.includes(p.prompt))
-          console.log(
-            `  ${p.rate > 0 ? "FIRED " : "MISSED"}  ${String(p.rate)}  ${p.prompt}`,
-          );
-    }
-  },
 });

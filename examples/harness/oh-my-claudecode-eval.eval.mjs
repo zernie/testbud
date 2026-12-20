@@ -36,7 +36,7 @@ export default defineEval({
     ],
   }),
   trials: 1,
-  // measureTriggerRate ran this on sonnet; left out, a new eval uses haiku.
+  // triggerRate's default model, written out so the model is visible here.
   model: "sonnet",
   // A measurement with no `assert` reports its rate and gates nothing. To gate
   // it where auth exists:

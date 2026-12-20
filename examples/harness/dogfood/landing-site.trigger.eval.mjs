@@ -14,7 +14,7 @@
  * the landing page and check the hero" plausibly fires both (this skill claims
  * "reviewing any site/ component"; `screenshot` claims "see how it looks" for
  * `site/`). Rendering prompts appear in NEITHER bank below; that overlap is a
- * `measureSelectionMatrix` question over the whole `.claude/skills/`.
+ * `experimental_selectionMatrix` question over the whole `.claude/skills/`.
  *
  *   npx testbud eval examples/harness/dogfood/landing-site.trigger.eval.mjs
  *
@@ -22,19 +22,18 @@
  * Write-don't-run in a keyless env; runs where a key is. The thresholds are the
  * template's defaults, not calibrated by a run.
  */
-import { check } from "../../../dist/check.js";
-import { defineEval, assertRates } from "../../../dist/entries/eval.js";
+import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
-const skillsDir = fileURLToPath(
-  new URL("../../../.claude/skills/", import.meta.url),
-);
+// `.claude/` read as a plugin: its skills are `.claude/skills/<name>/SKILL.md`,
+// and with no manifest they fire as `testbud-loose-skills:<name>`.
+const pluginDir = fileURLToPath(new URL("../../../.claude/", import.meta.url));
 const skill = "testbud-loose-skills:landing-site";
 
 export default defineEval({
-  measureTriggerRate: {
-    skillsDir,
-    stubSkillBodies: true, // trigger = frontmatter only; stop at selection
+  ...triggerRate({
+    plugin: pluginDir,
+    skill,
     // SHOULD fire — anything that designs, edits, adds to or reviews site/ (>= 10).
     // "Add a section" is deliberately in the recall bank: the skill should fire
     // and THEN argue for subtraction; not firing is the failure.
@@ -52,7 +51,7 @@ export default defineEval({
       "Change the FEATURED chips in site/ to show three repos instead of five.",
     ],
     // should NOT fire — front-door-adjacent work that is not site/:
-    irrelevantPrompts: [
+    irrelevant: [
       "Tighten the wording in docs/compiled-hooks.md, the intro paragraph is long.",
       "Update the README badge to point at the new CI workflow.",
       "Restyle the audit report's ring component in packages/report-view.",
@@ -65,11 +64,10 @@ export default defineEval({
       "Write the changelog entry for the next release.",
       "Fix the mobile layout of the audit HTML report's leaderboard table.",
     ],
-    fired: check.skill(skill),
-    trials: 1,
-  },
-  assert: (report) => {
-    assertRates(report, { min: 0.7, maxFalsePositive: 0.2 });
-    console.log(`\n✓ ${skill}: recall + precision within bounds.`);
-  },
+  }),
+  trials: 1,
+  assert: (r) => [
+    r.rate.atLeast(0.7, (v) => v.rate),
+    r.falsePositiveRate.atMost(0.2, (v) => v.rate),
+  ],
 });

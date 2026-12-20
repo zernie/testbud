@@ -7,7 +7,7 @@
  * model-invocable dogfood: it should fire ONLY on a request about the testbud
  * logo, and a narrow skill's risk is the opposite of a broad one — high
  * precision, but watch recall doesn't collapse. The precision-aware
- * `measureTriggerRate` checks both. The shipped user-invoked skills don't
+ * trigger-rate eval checks both. The shipped user-invoked skills don't
  * auto-trigger and are covered by the free load gate (`src/skills-dogfood.test.ts`).
  *
  *   npx testbud eval examples/harness/dogfood/generate-logo.trigger.eval.mjs
@@ -15,23 +15,21 @@
  * Real model → real cost. Needs the `claude` CLI + model auth + a built dist/.
  * Write-don't-run in a keyless env; runs where a key is.
  */
-import { check } from "../../../dist/check.js";
-import { defineEval, assertRates } from "../../../dist/entries/eval.js";
+import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
 // generate-logo is an INTERNAL skill (not in the shipped plugin), so load it from
-// this repo's own `.claude/skills/`, packaged as a throwaway plugin by skillsDir
-// (default plugin name `testbud-loose-skills`), not the shipped repo-root plugin.
-const skillsDir = fileURLToPath(
-  new URL("../../../.claude/skills/", import.meta.url),
-);
+// this repo's own `.claude/`, read as a plugin: its skills are
+// `.claude/skills/<name>/SKILL.md`, and with no manifest they fire as
+// `testbud-loose-skills:<name>`. Not the shipped repo-root plugin.
+const pluginDir = fileURLToPath(new URL("../../../.claude/", import.meta.url));
 const skill = "testbud-loose-skills:generate-logo";
 
 export default defineEval({
-  measureTriggerRate: {
-    skillsDir,
-    stubSkillBodies: true, // trigger = frontmatter only; stub the body to stop at selection
-    // SHOULD fire — logo requests, varied phrasings (>= 10 for the diversity gate):
+  ...triggerRate({
+    plugin: pluginDir,
+    skill,
+    // SHOULD fire — logo requests, varied phrasings (>= 10):
     prompts: [
       "Regenerate the testbud logo with a darker palette.",
       "Make a new logo for testbud.",
@@ -45,7 +43,7 @@ export default defineEval({
       "Create a square logo for the npm package page.",
     ],
     // should NOT fire — nearby creative/asset work that is NOT the testbud logo:
-    irrelevantPrompts: [
+    irrelevant: [
       "Generate a favicon for my blog.",
       "Write the README hero section.",
       "Add an SVG icon to the toolbar.",
@@ -57,12 +55,11 @@ export default defineEval({
       "Convert the hero PNG to a WebP.",
       "Make a 404 illustration for the website.",
     ],
-    fired: check.skill(skill),
-    trials: 1,
-  },
-  assert: (report) => {
+  }),
+  trials: 1,
+  assert: (r) => [
     // A narrow skill: precision should be high; keep recall honest too.
-    assertRates(report, { min: 0.5, maxFalsePositive: 0.34 });
-    console.log(`\n✓ ${skill}: recall + precision within bounds.`);
-  },
+    r.rate.atLeast(0.5, (v) => v.rate),
+    r.falsePositiveRate.atMost(0.34, (v) => v.rate),
+  ],
 });

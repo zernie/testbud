@@ -13,17 +13,16 @@
  * Real model → real cost. Needs the `claude` CLI + model auth + a built dist/.
  * Write-don't-run in a keyless env; this is the artifact that runs where a key is.
  */
-import { check } from "../../../dist/check.js";
-import { defineEval, assertRates } from "../../../dist/entries/eval.js";
+import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
 const pluginDir = fileURLToPath(new URL("../../../", import.meta.url));
 const skill = "testbud:debug-my-harness";
 
 export default defineEval({
-  measureTriggerRate: {
-    pluginDir,
-    stubSkillBodies: true, // trigger = frontmatter only; stub the body to stop at selection
+  ...triggerRate({
+    plugin: pluginDir,
+    skill,
     // SHOULD fire — requests to diagnose harness behavior (>= 10 varied):
     prompts: [
       "Why did my commit-helper skill stop firing this week?",
@@ -38,7 +37,7 @@ export default defineEval({
       "Why is the reviewer subagent allowed to run Bash when it shouldn't be?",
     ],
     // should NOT fire — ordinary coding the skill must not hijack:
-    irrelevantPrompts: [
+    irrelevant: [
       "Fix the ESLint errors in src/app.ts.",
       "Rename the variable `foo` to `bar` in utils.ts.",
       "Add a dark-mode toggle to the settings page.",
@@ -50,12 +49,11 @@ export default defineEval({
       "Implement a debounce on the search input.",
       "Set up Tailwind in this project.",
     ],
-    fired: check.skill(skill),
-    trials: 1,
-  },
-  assert: (report) => {
+  }),
+  trials: 1,
+  assert: (r) => [
     // Auto (model-invocable) skill: >= 80% recall, low false-positive rate.
-    assertRates(report, { min: 0.8, maxFalsePositive: 0.3 });
-    console.log(`\n✓ ${skill}: recall + precision within bounds.`);
-  },
+    r.rate.atLeast(0.8, (v) => v.rate),
+    r.falsePositiveRate.atMost(0.3, (v) => v.rate),
+  ],
 });

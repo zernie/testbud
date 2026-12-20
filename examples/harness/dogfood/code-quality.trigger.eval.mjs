@@ -14,7 +14,7 @@
  * "public-API hygiene", `ship-a-feature` via "a new export / public function").
  * None of those prompts appear in EITHER bank below — a per-skill precision arm
  * would only paper the overlap over. That question belongs to
- * a `measureSelectionMatrix` eval + `assertNoCollision` over the whole `.claude/skills/`.
+ * an `experimental_selectionMatrix` eval over the whole `.claude/skills/`.
  *
  *   npx testbud eval examples/harness/dogfood/code-quality.trigger.eval.mjs
  *
@@ -22,19 +22,18 @@
  * Write-don't-run in a keyless env; runs where a key is. The thresholds are the
  * template's defaults, not calibrated by a run.
  */
-import { check } from "../../../dist/check.js";
-import { defineEval, assertRates } from "../../../dist/entries/eval.js";
+import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
-const skillsDir = fileURLToPath(
-  new URL("../../../.claude/skills/", import.meta.url),
-);
+// `.claude/` read as a plugin: its skills are `.claude/skills/<name>/SKILL.md`,
+// and with no manifest they fire as `testbud-loose-skills:<name>`.
+const pluginDir = fileURLToPath(new URL("../../../.claude/", import.meta.url));
 const skill = "testbud-loose-skills:code-quality";
 
 export default defineEval({
-  measureTriggerRate: {
-    skillsDir,
-    stubSkillBodies: true, // trigger = frontmatter only; stop at selection
+  ...triggerRate({
+    plugin: pluginDir,
+    skill,
     // SHOULD fire — a refactor / clean-up / design pass over existing code (>= 10):
     prompts: [
       "Refactor scan.ts so collectMcpServers is under 15 cognitive complexity.",
@@ -50,7 +49,7 @@ export default defineEval({
       "Make the illegal state impossible: a hook result that carries both a deny and an inject.",
     ],
     // should NOT fire — nearby work that is not a quality/design pass:
-    irrelevantPrompts: [
+    irrelevant: [
       "Fix the off-by-one in the frontmatter reader when the file starts with a BOM.",
       "Why does npm run check fail on the format stage?",
       "Tighten the wording in docs/compiled-hooks.md, the intro paragraph is long.",
@@ -63,11 +62,10 @@ export default defineEval({
       "Screenshot the audit report at 390px and tell me if the rings overflow.",
       "Write the docs/rules page for the new mcp-hook-target-resolves rule.",
     ],
-    fired: check.skill(skill),
-    trials: 1,
-  },
-  assert: (report) => {
-    assertRates(report, { min: 0.7, maxFalsePositive: 0.2 });
-    console.log(`\n✓ ${skill}: recall + precision within bounds.`);
-  },
+  }),
+  trials: 1,
+  assert: (r) => [
+    r.rate.atLeast(0.7, (v) => v.rate),
+    r.falsePositiveRate.atMost(0.2, (v) => v.rate),
+  ],
 });

@@ -29,6 +29,9 @@ import { nodeType, parseShell, walk } from "../../src/core/shell-syntax.ts";
 //
 // Re-measure (real model, about $2):
 //   node dist/cli.js eval examples/evals/repo-root.eval.ts --update
+//
+// Stays on the older `runEval` shape: the quoted result and its committed
+// lock were recorded from it, and moving it re-measures (about $2).
 const RULE = "- Run commands from the repository root.";
 
 const guide = (rule: string): string =>

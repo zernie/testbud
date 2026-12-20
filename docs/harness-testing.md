@@ -757,6 +757,11 @@ the first eval file turns it red until its lock is committed.
 
 ### Every value in the spec
 
+This part is about the older, deprecated measurement keys (`runEval`,
+`measureTriggerRate`, `measureSelectionMatrix`). What the lock of a
+cases/task/score/report eval tracks is in
+[Locks and `--check`](eval-measurements.md#locks-and---check).
+
 The lock hashes every value the spec holds, not only the skill text and the
 prompts, so `--check` goes stale when any of them moves. That includes a value
 your eval file computes when it runs, such as a `fired` check whose skill id
@@ -779,7 +784,7 @@ other class instance, a value that contains itself, and a value that reads
 differently each time it is read (a getter, a clock). JSON would write each
 of them as something else, and two different specs would get the same lock.
 
-**`measureSelectionMatrix` has a lock too.** Its spec has no `name`, so the
+**The older `measureSelectionMatrix` key has a lock too.** Its spec has no `name`, so the
 lock is keyed by the eval file that declares it: `testbud eval <file>
 --update` records it and `--check` replays it, like the other two
 measurements. Run any other way, `--check` refuses it rather than start the

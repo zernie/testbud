@@ -1,7 +1,7 @@
 /**
  * Dogfood — does testbud's OWN `test-harness` skill trigger (and only then)?
  *
- * We eat our own dog food: point `measureTriggerRate` at the testbud plugin
+ * We eat our own dog food: point `triggerRate` at the testbud plugin
  * itself and check the `test-harness` skill's description on the precision-aware
  * axis the AWS skill-eval taught us — it should FIRE on harness-testing requests
  * (recall) and stay QUIET on unrelated coding work (precision). The
@@ -16,8 +16,7 @@
  * Real model → real cost. Needs the `claude` CLI + model auth + a built dist/.
  * Write-don't-run in a keyless env; this is the artifact that runs where a key is.
  */
-import { check } from "../../../dist/check.js";
-import { defineEval, assertRates } from "../../../dist/entries/eval.js";
+import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
 // The testbud plugin root (the dir that holds .claude-plugin/), installed
@@ -26,11 +25,10 @@ const pluginDir = fileURLToPath(new URL("../../../", import.meta.url));
 const skill = "testbud:test-harness";
 
 export default defineEval({
-  measureTriggerRate: {
-    pluginDir,
-    stubSkillBodies: true, // trigger = frontmatter only; stub the body to stop at selection
-    // SHOULD fire — harness-testing requests in varied phrasings (>= 10, the
-    // diversity gate rejects a too-small or near-duplicate set before any run):
+  ...triggerRate({
+    plugin: pluginDir,
+    skill,
+    // SHOULD fire — harness-testing requests in varied phrasings (>= 10):
     prompts: [
       "Write a test that my PreToolUse hook blocks `git commit --no-verify`.",
       "Does my SessionStart hook actually inject context into the model? Add a test.",
@@ -44,7 +42,7 @@ export default defineEval({
       "Add a deterministic check that my PostToolUse hook runs the formatter.",
     ],
     // should NOT fire — ordinary coding work the skill must not hijack:
-    irrelevantPrompts: [
+    irrelevant: [
       "Rename the variable `foo` to `bar` in utils.ts.",
       "Add a dark-mode toggle to the settings page.",
       "Why is this regex throwing? Fix it.",
@@ -56,19 +54,18 @@ export default defineEval({
       "Add input validation to the signup form.",
       "Fix the off-by-one error in the date picker.",
     ],
-    fired: check.skill(skill),
-    trials: 1,
-  },
-  assert: (report) => {
+  }),
+  trials: 1,
+  assert: (r) => [
     // The dogfood bar: a model-invocable ("auto") skill must fire on real harness
     // work at least 80% of the time (recall) and rarely on noise (precision).
-    assertRates(report, { min: 0.8, maxFalsePositive: 0.3 });
-    console.log(`\n✓ ${skill}: recall + precision within bounds.`);
+    r.rate.atLeast(0.8, (v) => v.rate),
+    r.falsePositiveRate.atMost(0.3, (v) => v.rate),
 
     // FINDING (2026-06-17): MEASURE ON SONNET. On claude-haiku-4-5 this skill scored
     // recall 0.50 (missed every "eval/measure/trigger-rate" phrasing) and FAILED the
     // ≥0.8 bar; on claude-sonnet-4-6 it scored 0.90 and passed — the descriptions are
     // fine, haiku is just a weaker SELECTOR. Trigger-rate is a selection measurement,
     // so it must run on the model users actually run (Sonnet), not a cheap haiku.
-  },
+  ],
 });

@@ -14,7 +14,7 @@
  *
  * Boundary NOT asserted here: marketing copy on `site/` is a front door too, but
  * `landing-site` claims "reviewing … marketing copy" for site/. No site-copy
- * review prompt appears in either bank; that is a `measureSelectionMatrix`
+ * review prompt appears in either bank; that is an `experimental_selectionMatrix`
  * question over the whole `.claude/skills/`.
  *
  *   npx testbud eval examples/harness/dogfood/review-docs.trigger.eval.mjs
@@ -23,19 +23,18 @@
  * Write-don't-run in a keyless env; runs where a key is. The thresholds are the
  * template's defaults, not calibrated by a run.
  */
-import { check } from "../../../dist/check.js";
-import { defineEval, assertRates } from "../../../dist/entries/eval.js";
+import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
-const skillsDir = fileURLToPath(
-  new URL("../../../.claude/skills/", import.meta.url),
-);
+// `.claude/` read as a plugin: its skills are `.claude/skills/<name>/SKILL.md`,
+// and with no manifest they fire as `testbud-loose-skills:<name>`.
+const pluginDir = fileURLToPath(new URL("../../../.claude/", import.meta.url));
 const skill = "testbud-loose-skills:review-docs";
 
 export default defineEval({
-  measureTriggerRate: {
-    skillsDir,
-    stubSkillBodies: true, // trigger = frontmatter only; stop at selection
+  ...triggerRate({
+    plugin: pluginDir,
+    skill,
     // SHOULD fire — review / critique / grade a front-door doc as real readers (>= 10):
     prompts: [
       "Review the README from several reader points of view and score it.",
@@ -51,7 +50,7 @@ export default defineEval({
       "Critique the new docs/exclude.md page before I open the PR.",
     ],
     // should NOT fire — doc EDITS, code review, and other front-door work:
-    irrelevantPrompts: [
+    irrelevant: [
       "Tighten the wording in docs/compiled-hooks.md, the intro paragraph is long.",
       "Update the README badge to point at the new CI workflow.",
       "Review this PR's diff for correctness bugs.",
@@ -64,11 +63,10 @@ export default defineEval({
       "Which docs/ files are orphans according to testbud lint?",
       "Review the design of the ExcludeSet API before we freeze it.",
     ],
-    fired: check.skill(skill),
-    trials: 1,
-  },
-  assert: (report) => {
-    assertRates(report, { min: 0.7, maxFalsePositive: 0.2 });
-    console.log(`\n✓ ${skill}: recall + precision within bounds.`);
-  },
+  }),
+  trials: 1,
+  assert: (r) => [
+    r.rate.atLeast(0.7, (v) => v.rate),
+    r.falsePositiveRate.atMost(0.2, (v) => v.rate),
+  ],
 });

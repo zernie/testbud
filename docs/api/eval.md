@@ -116,6 +116,7 @@ export default defineEval({
 });
 ```
 
+The battery is experimental: its report's shape and default model may change.
 It runs on Sonnet (the parts' `defaultModel`) unless the definition names a
 `model`, before or after the spread: a weaker model picks fewer skills, which
 reads as less collision than the plugin has.

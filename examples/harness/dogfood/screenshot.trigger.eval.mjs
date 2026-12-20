@@ -14,7 +14,7 @@
  * Known neighbour it competes with, NOT asserted here: `landing-site` (see that
  * eval's header). Site prompts DO appear in this recall bank — the description
  * names `site/` explicitly — but no rendering prompt is asserted quiet for
- * `landing-site`; the overlap is a `measureSelectionMatrix` question.
+ * `landing-site`; the overlap is a `experimental_selectionMatrix` question.
  *
  *   npx testbud eval examples/harness/dogfood/screenshot.trigger.eval.mjs
  *
@@ -22,19 +22,18 @@
  * Write-don't-run in a keyless env; runs where a key is. The thresholds are the
  * template's defaults, not calibrated by a run.
  */
-import { check } from "../../../dist/check.js";
-import { defineEval, assertRates } from "../../../dist/entries/eval.js";
+import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
-const skillsDir = fileURLToPath(
-  new URL("../../../.claude/skills/", import.meta.url),
-);
+// `.claude/` read as a plugin: its skills are `.claude/skills/<name>/SKILL.md`,
+// and with no manifest they fire as `testbud-loose-skills:<name>`.
+const pluginDir = fileURLToPath(new URL("../../../.claude/", import.meta.url));
 const skill = "testbud-loose-skills:screenshot";
 
 export default defineEval({
-  measureTriggerRate: {
-    skillsDir,
-    stubSkillBodies: true, // trigger = frontmatter only; stop at selection
+  ...triggerRate({
+    plugin: pluginDir,
+    skill,
     // SHOULD fire — render/capture a local page and look at it (>= 10):
     prompts: [
       "Screenshot the landing page and show me the result.",
@@ -50,7 +49,7 @@ export default defineEval({
       "Visually verify the DemoAudit frame after my change — capture it.",
     ],
     // should NOT fire — images, copy, diagrams and builds that render nothing:
-    irrelevantPrompts: [
+    irrelevant: [
       "Crop and compress the screenshots in docs/.",
       "Add alt text to the images in the changelog.",
       "Rewrite the headline on the landing page; it reads cryptic.",
@@ -63,11 +62,10 @@ export default defineEval({
       "What does the landing page's hero section say? Quote the copy.",
       "Update the README badge to point at the new CI workflow.",
     ],
-    fired: check.skill(skill),
-    trials: 1,
-  },
-  assert: (report) => {
-    assertRates(report, { min: 0.7, maxFalsePositive: 0.2 });
-    console.log(`\n✓ ${skill}: recall + precision within bounds.`);
-  },
+  }),
+  trials: 1,
+  assert: (r) => [
+    r.rate.atLeast(0.7, (v) => v.rate),
+    r.falsePositiveRate.atMost(0.2, (v) => v.rate),
+  ],
 });

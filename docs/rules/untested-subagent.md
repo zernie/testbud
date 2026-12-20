@@ -25,27 +25,28 @@ Keep the same assertions across both; only the model changes. The typed-outcome
 helpers are model-free by design — see
 [railway subagents](../railway-subagents.md#test-the-outcome-deterministically).
 
-### `measureTriggerRate` does not apply to an agent
+### Trigger-rate does not apply to an agent
 
-Measured against this build, no model spent:
+`triggerRate` measures skill **selection**: it installs `<name>/SKILL.md`
+**skills** and reads whether one fired, so an agent is not a surface it can
+address. On a plugin that ships only agents it refuses before any run, because
+the skill it is given is not among the plugin's skills (measured against this
+build, no model spent):
 
 ```
-packageSkillsDir("<repo>/agents")                  → THREW: No <name>/SKILL.md
-                                                     skills found under <repo>/agents
-measureTriggerRate({ pluginDir: <agents-only      → rate = 0 | competitors = 0
-  plugin> }) with a fake evalDriver
+triggerRate({ plugin: <agents-only plugin>,       → TypeError: skill "ag:rev" is not
+  skill: "ag:rev", … })                              a skill of ag; … one of: (none)
 ```
 
-It installs `<name>/SKILL.md` **skills** and decides "fired" by skill
-**selection** (`check.skill`), so an agent is not a surface it can address. The
-loose-skills form throws; the plugin form returns a _number_ for a surface it
-never installed, which is worse than an error. "Does Claude pick this subagent
-when it should?" is a real question — testbud has no API for it yet.
+"Does Claude pick this subagent when it should?" is a real question — testbud
+has no API for it yet.
 
-⚠️ `runEval` drives Claude Code and takes **no**
-`evalDriver` (only `measureTriggerRate` has that seam). On a harness other than Claude Code the eval
-tier has no public dispatch for a subagent yet — Codex has no subagent dir at all
-(its layout names no `agent` surface), so in practice this concerns OpenCode.
+⚠️ The eval row above uses the older, deprecated `runEval` shape: a `Run` in the
+cases/task/score/report shape does not carry a subagent's own trace yet, so
+`check.subagent` has no equivalent there. On a harness other than Claude Code
+the eval tier has no public dispatch for a subagent yet — Codex has no subagent
+dir at all (its layout names no `agent` surface), so in practice this concerns
+OpenCode.
 
 ## Configuration
 

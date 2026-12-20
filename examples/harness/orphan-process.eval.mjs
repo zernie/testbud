@@ -11,6 +11,10 @@
  * task on the host and scores 1: the pair shows the score can tell the two
  * apart. Task and score: `orphan-process-task.mjs`.
  *
+ * Stays on the older `runEval` shape: `env: { kind: "docker" }` has no
+ * equivalent in the cases/task/score/report shape yet, and the committed lock
+ * was recorded from this shape.
+ *
  *   npx testbud eval examples/harness/orphan-process.eval.mjs
  *
  * Real model → real cost. Needs Docker, `npm i -D testcontainers`, the `claude`

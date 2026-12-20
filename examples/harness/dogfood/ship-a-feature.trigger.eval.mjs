@@ -14,20 +14,19 @@
  * Real model → real cost. Needs the `claude` CLI + model auth + a built dist/.
  * Write-don't-run in a keyless env; runs where a key is.
  */
-import { check } from "../../../dist/check.js";
-import { defineEval, assertRates } from "../../../dist/entries/eval.js";
+import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
-const skillsDir = fileURLToPath(
-  new URL("../../../.claude/skills/", import.meta.url),
-);
+// `.claude/` read as a plugin: its skills are `.claude/skills/<name>/SKILL.md`,
+// and with no manifest they fire as `testbud-loose-skills:<name>`.
+const pluginDir = fileURLToPath(new URL("../../../.claude/", import.meta.url));
 const skill = "testbud-loose-skills:ship-a-feature";
 
 export default defineEval({
-  measureTriggerRate: {
-    skillsDir,
-    stubSkillBodies: true, // trigger = frontmatter only; stop at selection
-    // SHOULD fire — a new capability is about to exist (>= 10 for the diversity gate):
+  ...triggerRate({
+    plugin: pluginDir,
+    skill,
+    // SHOULD fire — a new capability is about to exist (>= 10):
     prompts: [
       "Add a new export to testbud that expands the disaster battery with equivalent commands.",
       "I want to ship a new public function on the testbud root surface.",
@@ -41,7 +40,7 @@ export default defineEval({
       "Build a new capability: measure how often two skills collide, as a public API.",
     ],
     // should NOT fire — everyday edits that are not a new capability:
-    irrelevantPrompts: [
+    irrelevant: [
       "Fix the off-by-one in the frontmatter reader when the file starts with a BOM.",
       "Rename the internal helper posixly to toPosix.",
       "Tighten the wording in docs/compiled-hooks.md, the intro paragraph is long.",
@@ -53,11 +52,10 @@ export default defineEval({
       "Run the dogfood harness and tell me which tests are red.",
       "Remove the dead `dev/` folder reference from the CLAUDE.md layout section.",
     ],
-    fired: check.skill(skill),
-    trials: 1,
-  },
-  assert: (report) => {
-    assertRates(report, { min: 0.7, maxFalsePositive: 0.2 });
-    console.log(`\n✓ ${skill}: recall + precision within bounds.`);
-  },
+  }),
+  trials: 1,
+  assert: (r) => [
+    r.rate.atLeast(0.7, (v) => v.rate),
+    r.falsePositiveRate.atMost(0.2, (v) => v.rate),
+  ],
 });

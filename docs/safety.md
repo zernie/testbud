@@ -850,8 +850,8 @@ the working folder, not in it.
 **At the eval tier the model, not you, chooses what to do.** The sandbox limits
 where its actions land; interception stops the ones you must not let run at
 all, such as a `git push` to an allowed host. `interceptTools` is an option of
-the older `runEval` eval shape ([its reference](api/eval-legacy.md)) and moves to
-the new shape later:
+the older, deprecated `runEval` eval shape ([its reference](api/eval-legacy.md))
+and has no equivalent in the cases/task/score/report shape yet:
 
 ```ts
 import { check } from "testbud";

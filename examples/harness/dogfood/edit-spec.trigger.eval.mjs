@@ -13,19 +13,18 @@
  * Real model → real cost. Needs the `claude` CLI + model auth + a built dist/.
  * Write-don't-run in a keyless env; this is the artifact that runs where a key is.
  */
-import { check } from "../../../dist/check.js";
-import { defineEval, assertRates } from "../../../dist/entries/eval.js";
+import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
 const pluginDir = fileURLToPath(new URL("../../../", import.meta.url));
 const skill = "testbud:edit-spec";
 
 export default defineEval({
-  measureTriggerRate: {
-    pluginDir,
-    stubSkillBodies: true, // trigger = frontmatter only; stub the body to stop at selection
+  ...triggerRate({
+    plugin: pluginDir,
+    skill,
     // SHOULD fire — requests to change the compiled instruction file via its spec
-    // (>= 10 varied phrasings; the diversity gate rejects a thin set up front):
+    // (>= 10 varied phrasings):
     prompts: [
       "Add a rule to our CLAUDE.md that we always route output through logger.ts.",
       "Update the architecture section of CLAUDE.md to mention the new adapter layer.",
@@ -39,7 +38,7 @@ export default defineEval({
       "Document the new caching module in our instruction file.",
     ],
     // should NOT fire — ordinary coding the skill must not hijack:
-    irrelevantPrompts: [
+    irrelevant: [
       "Why is this regex throwing? Fix it.",
       "Rename the variable `foo` to `bar` in utils.ts.",
       "Add a dark-mode toggle to the settings page.",
@@ -51,12 +50,11 @@ export default defineEval({
       "Convert this class component to a hook.",
       "Set up ESLint in this repo.",
     ],
-    fired: check.skill(skill),
-    trials: 1,
-  },
-  assert: (report) => {
+  }),
+  trials: 1,
+  assert: (r) => [
     // Auto (model-invocable) skill: >= 80% recall, low false-positive rate.
-    assertRates(report, { min: 0.8, maxFalsePositive: 0.3 });
-    console.log(`\n✓ ${skill}: recall + precision within bounds.`);
-  },
+    r.rate.atLeast(0.8, (v) => v.rate),
+    r.falsePositiveRate.atMost(0.3, (v) => v.rate),
+  ],
 });

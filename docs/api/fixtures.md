@@ -18,8 +18,9 @@ Depth: [stubbing a CLI and disposable services](../evals.md#stubbing-a-cli-the-a
 ### Stub a CLI the agent calls
 
 A stub answers per invocation, by rules over the argv. A call no rule answers
-fails the eval. `stubs` is an option of the older `runEval` shape
-([its reference](eval-legacy.md)) and moves to the new eval shape later.
+fails the eval. `stubs` is an option of the older, deprecated `runEval` shape
+([its reference](eval-legacy.md)) and has no equivalent in the
+cases/task/score/report shape yet, so this example stays on the older shape.
 
 ```ts
 import { defineEval } from "testbud/eval";

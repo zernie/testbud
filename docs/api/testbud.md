@@ -451,4 +451,4 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 | `ServedRequested`        | The model a group asked for: `passed` with its id, or `harness-picks`. Beta.                     |
 | `ServedState`            | What served a group: `reported` with the model id, or `unreported` with why. Beta.               |
 
-Reading these reports (`compare`, `assertRates`, `assertImproves`, `assertNoRegression`) is on [`testbud/eval`](eval.md).
+These are the older eval shape's reports. Their deprecated readers (`compare`, `assertRates`, `assertImproves`, `assertNoRegression`) are on [the older shape's page](eval-legacy.md); a [`testbud/eval`](eval.md) eval gates in `assert` instead.

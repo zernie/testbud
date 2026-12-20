@@ -102,7 +102,8 @@ export default defineEval({
 });
 ```
 
-This calls a real model, so it runs only inside `npx testbud eval <file>`.
+This calls a real model, so it runs only inside `npx testbud eval <file>`. The
+battery is experimental: its report's shape may change.
 
 - **Body-stubbed**, so it measures _selection_ cheaply (the skill's procedure
   never runs).

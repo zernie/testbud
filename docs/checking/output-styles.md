@@ -109,8 +109,8 @@ than pass on nothing.
 A style is not chosen by the model, so there is no trigger rate to measure
 (`triggerRate` does not apply). Compare runs with and without the style,
 and check every reply of each run. `experimental_outputStyleArms` builds arms
-for the older `runEval` shape, so this eval stays on that shape until the arms
-move to the new one.
+for the older, deprecated `runEval` shape and has no equivalent in the
+cases/task/score/report shape yet, so this eval stays on the older shape.
 
 ```ts
 import { check } from "testbud";
@@ -158,8 +158,8 @@ Do not use the `output_style` field of Claude Code's `init` stream event as
 proof that a style loaded: measured on 2.1.291, it repeats the setting even
 when no style by that name exists.
 
-For a rule with no checkable shape, use `paid_judged`. Gate the rates with
-`assertRates`. This tier calls a real model and costs money; run it on purpose,
+For a rule with no checkable shape, add `paid_judged` to `checks`, and gate the
+rates with the older shape's `assertRates`. This tier calls a real model and costs money; run it on purpose,
 not on every push.
 
 Pick the check by what the rule counts. `check.output(m, { eachReply: true })` is for a rule

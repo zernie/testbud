@@ -33,6 +33,10 @@
  *
  * Real model → real cost. Needs the `claude` CLI + model auth + a built dist/.
  *
+ * Stays on the older `runEval` shape: every score here reads the SUBAGENT's
+ * trace (`check.subagent`), which a `Run` in the cases/task/score/report shape
+ * does not carry yet.
+ *
  * CC DISCOVERIES this eval forced (now fixed in parseSubagents, see src/harness-test.ts):
  *   - a `--plugin-dir` agent's `subagent_type` is NAMESPACED `plugin:agent` (captured
  *     "reviewer-spec:code-reviewer"), so a bare-name `check.subagent("code-reviewer")` check

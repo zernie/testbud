@@ -32,7 +32,7 @@ export interface KitRunMachine {
   readonly hostSh: (
     command: string,
     at: { readonly cwd: string; readonly timeoutMs: number },
-  ) => SpawnOutcome;
+  ) => Promise<SpawnOutcome>;
   /** Copy a project directory into a run's tree; absent, a request naming one is refused. */
   readonly copyProject: WorldHost["copyProject"] | undefined;
   /** The reads the hook scan makes of a laid project: which hooks it registers. */

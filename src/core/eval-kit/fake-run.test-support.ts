@@ -39,8 +39,9 @@ export function fakeRun(
     skills: { observable: true, fired: [] },
     cwd: "/fake",
     usage,
-    file: () => ({ state: "absent" }),
-    sh: () => ({ state: "not-started", why: "the fake has no shell" }),
+    file: () => Promise.resolve({ state: "absent" }),
+    sh: () =>
+      Promise.resolve({ state: "not-started", why: "the fake has no shell" }),
   });
 }
 

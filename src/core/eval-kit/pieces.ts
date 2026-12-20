@@ -163,6 +163,16 @@ export function summary(
 // ---------------------------------------------------------------- scorers
 
 /**
+ * What a {@link PassCheck} decided: pass, fail, or "cannot tell" with the
+ * reason.
+ *
+ * @public
+ */
+export type PassVerdict =
+  | { readonly verdict: "pass" | "fail" }
+  | { readonly verdict: "unknown"; readonly why: string };
+
+/**
  * A per-run check as `passes` reads it: the shape of `testbud`'s `check.*`,
  * and the capabilities it needs.
  *
@@ -178,12 +188,11 @@ export interface PassCheck<T> {
    * a `<vendor>:<name>` ({@link EvalCapability}).
    */
   readonly requires?: readonly EvalCapability[];
-  /** Pass, fail, or "cannot tell" (`unknown`) with the reason. */
-  readonly eval: (
-    target: T,
-  ) =>
-    | { readonly verdict: "pass" | "fail" }
-    | { readonly verdict: "unknown"; readonly why: string };
+  /**
+   * Pass, fail, or "cannot tell" (`unknown`) with the reason; a check that
+   * reads the run's files or shell returns it as a promise.
+   */
+  readonly eval: (target: T) => PassVerdict | Promise<PassVerdict>;
   /** The check as data: the scorer's lock key. */
   toJSON(): unknown;
 }
@@ -204,8 +213,8 @@ export function passes<T, C = unknown>(c: PassCheck<T>): Scorer<boolean, C, T> {
       requires: c.requires ?? [],
       schema: Derived,
     },
-    (run: T, ctx) => {
-      const r = c.eval(run);
+    async (run: T, ctx) => {
+      const r = await c.eval(run);
       return r.verdict === "unknown"
         ? ctx.cannotTell(r.why)
         : r.verdict === "pass";

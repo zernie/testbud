@@ -10,14 +10,18 @@ import { runReport } from "./run-report.js";
 import { rate } from "./statistics.js";
 
 describe("fakeRun", () => {
-  it("is a run in which nothing happened, never one that reported zeros", () => {
+  it("is a run in which nothing happened, never one that reported zeros", async () => {
     const run = fakeRun();
     // Guards: an unset usage fact is unreported, so a cost scorer reads "cannot tell", not $0.
     expect(run.usage.costUsd.state).toBe("unreported");
     expect(run.turns.state).toBe("unreported");
     // Guards: no file and no shell unless the test gives them.
-    expect(run.file("any").state).toBe("absent");
-    expect(run.sh("true").state).toBe("not-started");
+    expect((await run.file("any")).state).toBe("absent");
+    expect((await run.sh("true")).state).toBe("not-started");
+    // Guards: the fake refuses an un-awaited read as a live run does.
+    expect((): unknown => Reflect.get(run.file("any"), "state")).toThrow(
+      "run.file returns a Promise: await it",
+    );
   });
 
   it("takes the fields the test is about and scores like a real run", async () => {

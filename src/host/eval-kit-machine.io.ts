@@ -3,7 +3,6 @@
  * `src/eval-kit-tree.ts`): a throwaway directory per run, its files, the
  * project copy, and `run.sh` on the host when the eval allowed it.
  */
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -13,20 +12,42 @@ import type { SpawnOutcome } from "../core/eval-kit/run.js";
 import { snapshotProject } from "./snapshot.io.js";
 import { hookDiskOf } from "../core/file-view.js";
 import { diskView } from "./disk-view.io.js";
+import { runChild } from "./child-run.io.js";
+import type { ChildRun } from "../core/child-run.js";
 
-/** What a spawn ended with, as the run's `sh` reads it. */
-function outcomeOf(r: Readonly<SpawnSyncReturns<string>>): SpawnOutcome {
-  const base = { status: r.status, signal: r.signal, stdout: r.stdout };
-  if (r.error === undefined) return base;
-  const code = "code" in r.error ? r.error.code : undefined;
-  return {
-    ...base,
-    error: {
-      message: r.error.message,
-      ...(typeof code === "string" ? { code } : {}),
-    },
-  };
+/** A child that did not end on its own: why, as a spawn error. */
+const failed = (stdout: string, code: string, message: string) => ({
+  status: null,
+  signal: null,
+  stdout,
+  error: { code, message },
+});
+
+/** What a child ended with, as the run's `sh` reads it. */
+export function outcomeOf(r: ChildRun): SpawnOutcome {
+  if (r.kind === "not-started") return failed("", r.code, r.message);
+  const t = r.termination;
+  switch (t.kind) {
+    case "exited":
+      return { status: t.code, signal: null, stdout: r.stdout };
+    case "signalled":
+      return { status: null, signal: t.signal, stdout: r.stdout };
+    case "timed-out":
+      return failed(
+        r.stdout,
+        "ETIMEDOUT",
+        `timed out after ${String(t.afterMs)}ms`,
+      );
+  }
 }
+
+/** The host's environment, its unset names dropped. */
+const hostEnv = (): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    Object.entries(process.env).filter(
+      (e): e is [string, string] => e[1] !== undefined,
+    ),
+  );
 
 /** No file at the path, as opposed to one that is there and cannot be read. */
 const NOT_THERE = new Set(["ENOENT", "ENOTDIR"]);
@@ -66,13 +87,14 @@ export const evalKitMachine: KitRunMachine = {
   remove: (paths) => {
     removeTrees(paths); // never throws (#626)
   },
-  hostSh: (command, at) =>
+  hostSh: async (command, at) =>
     outcomeOf(
-      spawnSync("sh", ["-c", command], {
+      await runChild({
+        binary: "sh",
+        args: ["-c", command],
         cwd: at.cwd,
-        encoding: "utf8",
-        timeout: at.timeoutMs,
-        stdio: ["ignore", "pipe", "ignore"],
+        env: hostEnv(),
+        timeoutMs: at.timeoutMs,
       }),
     ),
   copyProject: snapshotProject,

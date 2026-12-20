@@ -49,11 +49,17 @@ const check = (verdict: "pass" | "fail" | "unknown"): PassCheck<unknown> => ({
   toJSON: () => ({ kind: "t", verdict }),
 });
 
-test("passes: pass → true, fail → false, unknown → cannot tell; the check's capabilities ride on the scorer", () => {
-  assert.equal(passes(check("pass"))({}, ctx({})), true);
-  assert.equal(passes(check("fail"))({}, ctx({})), false);
+test("passes: pass → true, fail → false, unknown → cannot tell; the check's capabilities ride on the scorer", async () => {
+  assert.equal(await passes(check("pass"))({}, ctx({})), true);
+  assert.equal(await passes(check("fail"))({}, ctx({})), false);
   // Guards: an unobservable check is never a fail.
-  assert.ok(isCannotTell(passes(check("unknown"))({}, ctx({}))));
+  assert.ok(isCannotTell(await passes(check("unknown"))({}, ctx({}))));
+  // Guards: a check that reads the run's files answers through a promise.
+  const reading: PassCheck<unknown> = {
+    ...check("pass"),
+    eval: () => Promise.resolve({ verdict: "fail" }),
+  };
+  assert.equal(await passes(reading)({}, ctx({})), false);
   assert.deepEqual(passes(check("pass")).meta?.requires, ["skillFiring"]);
 });
 

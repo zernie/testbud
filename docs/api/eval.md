@@ -65,7 +65,9 @@ export default defineEval({
       on: { project: "fixtures/sum", plugin: "." },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: (run) => ({ tested: run.file("sum.test.js").state === "present" }),
+    score: async (run) => ({
+      tested: (await run.file("sum.test.js")).state === "present",
+    }),
     baseline: "off",
     treatment: "on",
     better: { tested: "higher" },

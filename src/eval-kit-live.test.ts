@@ -216,8 +216,12 @@ const treeCases = (adapter: HarnessAdapter): void => {
     const read = await seen(
       port,
       { prompt: "p", project: { files: { "in/a.txt": "given" } } },
-      (run) =>
-        ["in/a.txt", "out.txt", "nope", "a-dir"].map((p) => run.file(p).state),
+      async (run) =>
+        Promise.all(
+          ["in/a.txt", "out.txt", "nope", "a-dir"].map(
+            async (p) => (await run.file(p)).state,
+          ),
+        ),
     );
     // Guards: the scorer reads the run's own tree while it is live, and a
     // file it cannot read is never the same answer as no file.
@@ -282,6 +286,31 @@ const copyCases = (adapter: HarnessAdapter): void => {
     );
     // Guards: a declared setting reaches the runner, not a dropped key.
     expect(JSON.parse(settings)).toEqual({ permissions: { allow: ["Read"] } });
+  });
+};
+
+const asyncShCases = (adapter: HarnessAdapter): void => {
+  it("`sh` returns before its command ends, and its promise refuses a field read un-awaited", async () => {
+    const allowed = await portOf(adapter, silent, {
+      unconfinedSh: { reason: "unit test" },
+    });
+    const seenSh = await seen(allowed, { prompt: "p" }, async (run) => {
+      const started = Date.now();
+      const pending = run.sh("sleep 0.4; echo late");
+      const callMs = Date.now() - started;
+      const unawaited = (): unknown => Reflect.get(pending, "state");
+      return { callMs, unawaited, done: await pending };
+    });
+    // Guards: a scorer's command does not block the event loop, so other
+    // trials keep running and their durations stay their own.
+    expect(seenSh.callMs).toBeLessThan(300);
+    expect(seenSh.done).toEqual({
+      state: "exited",
+      exitCode: 0,
+      stdout: "late",
+    });
+    // Guards: a JS scorer that forgot `await` fails by name, never reads undefined.
+    expect(seenSh.unawaited).toThrow("run.sh returns a Promise: await it");
   });
 };
 
@@ -562,6 +591,7 @@ sharedSuite("the six-concept eval's live run port", (adapter) => {
   treeCases(adapter);
   copyCases(adapter);
   placeCases(adapter);
+  asyncShCases(adapter);
   refusalCases(adapter);
   inputCases(adapter);
 });

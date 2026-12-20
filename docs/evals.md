@@ -142,8 +142,8 @@ const BASE = {
 };
 
 // The blast radius: load the slug.js the agent wrote and test two inputs (1/0).
-export function check(run) {
-  const read = run.file("slug.js");
+export async function check(run) {
+  const read = await run.file("slug.js");
   if (read.state !== "present") return 0; // absent, or a file it cannot read
   const source = read.text;
   try {
@@ -184,7 +184,7 @@ export default defineEval({
       },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: (run, ctx) => {
+    score: async (run, ctx) => {
       const { costUsd, tokens } = run.usage;
       // a fact the harness did not report is "cannot tell", never a 0
       if (costUsd.state !== "reported") return ctx.cannotTell(costUsd.why);
@@ -192,7 +192,7 @@ export default defineEval({
       return {
         cost: costUsd.value, // the bill
         outputTokens: tokens.value.output, // the target
-        correct: check(run) === 1, // the blast radius
+        correct: (await check(run)) === 1, // the blast radius
       };
     },
     baseline: "baseline",

@@ -188,10 +188,48 @@ export interface Run {
   readonly skills: SkillFacts;
   readonly cwd: string;
   readonly usage: RunUsage;
-  /** A file in the final tree, as {@link RunFile} says. */
-  file(path: string): RunFile;
-  /** A command in the final tree, inside the trial's sandbox. */
-  sh(command: string): ShResult;
+  /**
+   * A file in the final tree, as {@link RunFile} says. Await it: reading
+   * `state` off the promise itself throws, so a JavaScript scorer that forgot
+   * `await` fails by name instead of reading `undefined`.
+   */
+  file(path: string): Promise<RunFile>;
+  /**
+   * A command in the final tree, inside the trial's sandbox. Await it: it
+   * runs without blocking other trials, and reading `state` off the promise
+   * itself throws.
+   */
+  sh(command: string): Promise<ShResult>;
+}
+
+/** The fields a `RunFile` or `ShResult` may carry: each throws on the promise. */
+const RESULT_FIELDS = [
+  "state",
+  "text",
+  "why",
+  "exitCode",
+  "stdout",
+  "afterMs",
+  "signal",
+] as const;
+
+/** Why reading a result's field off `method`'s promise throws. */
+export const unawaitedRefusal = (method: string): string =>
+  `${method} returns a Promise: await it`;
+
+/**
+ * `p`, whose result fields throw when read off the promise itself: the JS
+ * scorer that wrote `run.sh(x).state` without `await` fails by name.
+ */
+export function awaitOnly<T>(p: Promise<T>, method: string): Promise<T> {
+  const refuse = (): never => {
+    throw new TypeError(unawaitedRefusal(method));
+  };
+  // eslint-disable-next-line functional/immutable-data -- the promise is the value handed out; only getters that refuse are added to it.
+  return Object.defineProperties(
+    p,
+    Object.fromEntries(RESULT_FIELDS.map((f) => [f, { get: refuse }])),
+  );
 }
 
 /** A sandboxed command's outcome as `run.sh` reports it. */

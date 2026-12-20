@@ -221,8 +221,8 @@ export default defineEval({
       },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: (run, ctx) => {
-      const read = run.file("SKILL.md");
+    score: async (run, ctx) => {
+      const read = await run.file("SKILL.md");
       if (read.state === "unreadable") return ctx.cannotTell(read.why);
       return {
         marked:
@@ -380,8 +380,14 @@ anything: stopping on it would end the eval incomplete for nothing.
 `Run` gains fields in minor releases: build a test's run with
 `fakeRun` from `testbud/eval/testing` rather than a literal of every field.
 
-`run.sh` returns `{ state: "exited", exitCode, stdout }` only for a command that
-ran. A timeout, a kill and a command that never started are separate states
+`run.sh` and `run.file` return a Promise: `await` them. A command runs
+without blocking the other trials, and a scorer that reads `state` off the
+promise itself, without `await`, fails with "run.sh returns a Promise: await
+it" rather than reading `undefined`. A `passes` check may answer through a
+Promise for the same reason.
+
+`await run.sh(…)` gives `{ state: "exited", exitCode, stdout }` only for a
+command that ran. A timeout, a kill and a command that never started are separate states
 (`timed-out`, `killed`, `not-started`), so "could not run" never reads as "ran
 and failed".
 
@@ -463,7 +469,7 @@ export default defineEval({
     const fire = await tddFired(run, ctx);
     // not a boolean: the harness cannot see skills fire, so this run is cannot tell
     if (typeof fire !== "boolean") return fire;
-    const tests = run.sh("node --test");
+    const tests = await run.sh("node --test");
     if (tests.state !== "exited")
       return ctx.cannotTell(`the tests did not run: ${tests.state}`);
     const solved = tests.exitCode === 0;
@@ -516,11 +522,11 @@ const Paths = Schema.toStandardSchemaV1(
 const cleanRefactor = (paths: readonly string[]) =>
   scorer<Score, unknown, Pick<Run, "file" | "turns">>(
     { id: "acme:cleanRefactor", key: { paths: [...paths] }, schema: Paths },
-    (run, ctx) => {
+    async (run, ctx) => {
       // `turns` is what the harness reported, or the reason it did not.
       if (run.turns.state !== "reported") return ctx.cannotTell(run.turns.why);
       // A file is present, absent, or there and unreadable: never the same answer.
-      const reads = paths.map((p) => run.file(p));
+      const reads = await Promise.all(paths.map((p) => run.file(p)));
       const bad = reads.find((r) => r.state === "unreadable");
       if (bad?.state === "unreadable") return ctx.cannotTell(bad.why);
       return {

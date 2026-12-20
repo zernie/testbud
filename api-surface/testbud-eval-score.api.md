@@ -45,12 +45,7 @@ export function onCase<V, In, C, D>(s: Scorer<V, C, In>, f: (d: D) => C): Scorer
 
 // @public
 export interface PassCheck<T> {
-    readonly eval: (target: T) => {
-        readonly verdict: "pass" | "fail";
-    } | {
-        readonly verdict: "unknown";
-        readonly why: string;
-    };
+    readonly eval: (target: T) => PassVerdict | Promise<PassVerdict>;
     readonly kind: string;
     // Warning: (ae-forgotten-export) The symbol "EvalCapability" needs to be exported by the entry point score.d.ts
     readonly requires?: readonly EvalCapability[];
@@ -59,6 +54,14 @@ export interface PassCheck<T> {
 
 // @public
 export function passes<T, C = unknown>(c: PassCheck<T>): Scorer<boolean, C, T>;
+
+// @public
+export type PassVerdict = {
+    readonly verdict: "pass" | "fail";
+} | {
+    readonly verdict: "unknown";
+    readonly why: string;
+};
 
 // Warning: (ae-forgotten-export) The symbol "RateValue" needs to be exported by the entry point score.d.ts
 //

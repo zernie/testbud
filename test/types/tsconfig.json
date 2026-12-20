@@ -27,6 +27,7 @@
     "open-unions.ts",
     "eval-capability.ts",
     "sealed-outputs.ts",
+    "run-async.ts",
     "../../examples/**/*.spec.ts",
     "../../examples/evals/*.eval.ts"
   ]

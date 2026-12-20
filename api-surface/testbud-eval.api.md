@@ -151,7 +151,7 @@ export interface CannotTell {
 
 // @public
 export type CaseData<T> = {
-    [K in keyof T]: T[K] extends string | number | boolean | null | undefined | RegExp ? T[K] : T[K] extends ((...args: never[]) => unknown) | Date | ReadonlyMap<unknown, unknown> | ReadonlySet<unknown> | PromiseLike<unknown> ? "a case holds strings, finite numbers, booleans, null, regular expressions, lists and records" : CaseData<T[K]>;
+    [K in keyof T]: T[K] extends string | number | boolean | null | undefined | RegExp ? T[K] : T[K] extends ((...args: readonly never[]) => unknown) | Date | ReadonlyMap<unknown, unknown> | ReadonlySet<unknown> | PromiseLike<unknown> ? "a case holds strings, finite numbers, booleans, null, regular expressions, lists and records" : CaseData<T[K]>;
 };
 
 // @public
@@ -606,12 +606,12 @@ export interface Run {
     readonly "~unconstructible": never;
     // (undocumented)
     readonly cwd: string;
-    file(path: string): RunFile;
+    file(path: string): Promise<RunFile>;
     // (undocumented)
     readonly output: AgentText;
     // (undocumented)
     readonly replies: Facts<string>;
-    sh(command: string): ShResult;
+    sh(command: string): Promise<ShResult>;
     // Warning: (ae-forgotten-export) The symbol "SkillFacts" needs to be exported by the entry point eval.d.ts
     //
     // (undocumented)

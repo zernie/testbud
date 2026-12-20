@@ -669,8 +669,8 @@ export default defineEval({
       },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: (run, ctx) => {
-      const read = run.file("SKILL.md");
+    score: async (run, ctx) => {
+      const read = await run.file("SKILL.md");
       if (read.state === "unreadable") return ctx.cannotTell(read.why);
       return {
         marked:

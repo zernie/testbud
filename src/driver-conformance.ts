@@ -121,14 +121,15 @@ function extensionProblems(driver: HarnessTestDriver): readonly string[] {
 }
 
 /** What the scorer saw of a silent run, as problems. */
-function silentRunProblems(run: Run): readonly string[] {
+async function silentRunProblems(run: Run): Promise<readonly string[]> {
   const facts = {
     "usage.costUsd": run.usage.costUsd,
     "usage.tokens": run.usage.tokens,
     "usage.cacheTokens": run.usage.cacheTokens,
     turns: run.turns,
   };
-  const read = run.file("conformance.txt");
+  const read = await run.file("conformance.txt");
+  const sh = await run.sh("true");
   const wrote = read.state === "present" && read.text === "written";
   return [
     ...Object.entries(facts)
@@ -140,7 +141,7 @@ function silentRunProblems(run: Run): readonly string[] {
     ...(wrote
       ? []
       : ["run port: run.file did not read the file the agent wrote"]),
-    ...(run.sh("true").state === "not-started"
+    ...(sh.state === "not-started"
       ? []
       : ["run port: run.sh ran on the host without unconfinedSh"]),
   ];
@@ -190,9 +191,7 @@ async function kitPortProblems(at: PortAt): Promise<readonly string[]> {
   const port = conformancePort(at, writingRunner(machine), machine);
   await port.begin?.(1);
   return port
-    .run({ prompt: "conformance" }, (run) =>
-      Promise.resolve(silentRunProblems(run)),
-    )
+    .run({ prompt: "conformance" }, silentRunProblems)
     .catch(lostCleanRun);
 }
 

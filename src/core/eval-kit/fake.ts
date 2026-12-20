@@ -13,7 +13,7 @@ import { unreported } from "../reported.js";
 import { cannotTell } from "./cannot-tell.js";
 import type { ScoreContext } from "./def.js";
 import type { RunUsage } from "../eval-driver.js";
-import { finishedRun, type Run } from "./run.js";
+import { awaitOnly, finishedRun, type Run } from "./run.js";
 import type { InputReader, Sample } from "./samples.js";
 
 const FAKE = "fakeRun";
@@ -55,8 +55,15 @@ export function fakeRun(partial: FakeRunInput = {}): Run {
     skills: { observable: true, fired: [] },
     cwd: "/fake-run",
     usage: silentUsage(),
-    file: () => ({ state: "absent" }),
-    sh: () => ({ state: "not-started", why: "a fake run has no shell" }),
+    file: () => awaitOnly(Promise.resolve({ state: "absent" }), "run.file"),
+    sh: () =>
+      awaitOnly(
+        Promise.resolve({
+          state: "not-started",
+          why: "a fake run has no shell",
+        }),
+        "run.sh",
+      ),
     ...partial,
     output,
   });

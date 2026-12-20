@@ -101,12 +101,13 @@ export type LiteralSkill<S extends string> =
   IsOneLiteral<S> extends true ? S & SkillId : S;
 
 /**
- * One trigger-rate case: a prompt and the side it is on.
+ * One trigger-rate case: a prompt and the side it is on. Data a user may
+ * write too, as a test of their own scorer or report over these cases does,
+ * so it is not sealed.
  *
  * @public
  */
 export interface TriggerCase {
-  readonly "~unconstructible": never;
   /** `relevant`: the skill should fire; `irrelevant`: it should not. */
   readonly set: "relevant" | "irrelevant";
   readonly prompt: string;
@@ -311,11 +312,9 @@ const casesOf =
   (io: InputReader): readonly TriggerCase[] => {
     resolveSkill(o, io);
     return [
-      ...o.prompts.map((prompt) =>
-        seal<TriggerCase>({ set: "relevant", prompt }),
-      ),
-      ...(o.irrelevant ?? []).map((prompt) =>
-        seal<TriggerCase>({ set: "irrelevant", prompt }),
+      ...o.prompts.map((prompt): TriggerCase => ({ set: "relevant", prompt })),
+      ...(o.irrelevant ?? []).map(
+        (prompt): TriggerCase => ({ set: "irrelevant", prompt }),
       ),
     ];
   };

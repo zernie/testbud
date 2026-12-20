@@ -200,7 +200,7 @@ describe("triggerRate parses every option when it is called", () => {
       { set: "irrelevant", prompt: "b" },
     ]);
     expect(
-      parts.task(seal({ set: "relevant", prompt: "a" }), NAMESPACED.io).plugin,
+      parts.task({ set: "relevant", prompt: "a" }, NAMESPACED.io).plugin,
     ).toBe(".");
     expect(JSON.stringify(parts.score.meta?.key)).toContain(NAMESPACED.greet);
   });
@@ -238,7 +238,7 @@ describe.each(SPELLINGS)("on $name", (h) => {
     const s = makeSamples<TriggerCase, boolean>(
       [
         seal({
-          case: seal({ set: "irrelevant", prompt: "y" }),
+          case: { set: "irrelevant", prompt: "y" },
           index: 0,
           trial: 0,
           value: false,
@@ -300,7 +300,7 @@ describe("without irrelevant prompts", () => {
 
 test("the request carries the prompt and the plugin, and tools only when given", () => {
   const plain = triggerRate(valid(NAMESPACED));
-  const c: TriggerCase = seal({ set: "relevant", prompt: "say hi" });
+  const c: TriggerCase = { set: "relevant", prompt: "say hi" };
   expect(plain.task(c, NAMESPACED.io)).toEqual({
     prompt: "say hi",
     plugin: ".",

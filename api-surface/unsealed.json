@@ -2,7 +2,9 @@
   "$comment": "Stable interfaces testbud only hands out that are NOT sealed, by report file, each with why. Every other such interface carries readonly \"~unconstructible\": never, so a later release may add a required member to it (scripts/lib/api-sealed.ts derives which must). The list is exact: a name missing here, or listed and no longer derived, fails the add-only gate.",
   "unsealed": {
     "testbud-eval.api.md": {
-      "EvalParts": "a user writes one, as the return of their own battery function (docs: Write a battery); no API input names it, so the derivation cannot see it"
+      "ArmedCase": "a battery case is data a user writes, as a test of their own scorer over abTest's cases does with fakeContext; the case reaches the API through a type parameter, so the derivation cannot see that a user builds it",
+      "EvalParts": "a user writes one, as the return of their own battery function (docs: Write a battery); no API input names it, so the derivation cannot see it",
+      "TriggerCase": "a battery case is data a user writes, as a test of their own scorer or report over triggerRate's cases does with fakeSample and fakeContext; the case reaches the API through a type parameter, so the derivation cannot see that a user builds it"
     },
     "testbud-harness-claude-code.api.md": {
       "LoadedPlugin": "predates the sealing rule: sealing it is a breaking change of its own",

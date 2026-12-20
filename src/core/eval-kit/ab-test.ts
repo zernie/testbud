@@ -40,12 +40,13 @@ import {
 } from "./statistics.js";
 
 /**
- * One case under one arm: what the A/B's `cases` yield and its report groups by.
+ * One case under one arm: what the A/B's `cases` yield and its report groups
+ * by. Data a user may write too, as a test of their own scorer over these
+ * cases does, so it is not sealed.
  *
  * @public
  */
 export interface ArmedCase<C, A extends string> {
-  readonly "~unconstructible": never;
   /** The case the author's `cases` returned. */
   readonly case: C;
   /** The arm it runs under. */
@@ -306,8 +307,7 @@ export function abTest<
   const p = parseOptions(data);
   const plan = planOf<V, A>(o, p);
   return {
-    cases: (io) =>
-      cross(cases, plan.names)(io).map((c) => seal<ArmedCase<C, A>>(c)),
+    cases: cross(cases, plan.names),
     task: (c, io) => ({
       ...syncOnly(task(c.case, io), "task"),
       ...p.arms[c.arm],

@@ -77,8 +77,10 @@ type Armed<A extends string = string> = ArmedCase<
   A
 >;
 /** An armed case, as the engine builds one. */
-const armed = <A extends string>(arm: A): Armed<A> =>
-  seal({ case: { prompt: "p" }, arm });
+const armed = <A extends string>(arm: A): Armed<A> => ({
+  case: { prompt: "p" },
+  arm,
+});
 /** The engine's samples: `values` per arm (undefined = a crashed run), one usage for every run. */
 function samples<V, A extends string>(
   perArm: Readonly<Record<A, readonly (V | undefined)[]>>,
@@ -89,7 +91,7 @@ function samples<V, A extends string>(
   );
   const runs = arms.flatMap((arm, index) =>
     perArm[arm].map((value, trial) => ({
-      c: seal<Armed<A>>({ case: { prompt: "write a test" }, arm }),
+      c: { case: { prompt: "write a test" }, arm } satisfies Armed<A>,
       index,
       trial,
       value,

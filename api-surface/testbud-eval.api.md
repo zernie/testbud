@@ -82,8 +82,6 @@ export interface ArmComparison {
 
 // @public
 export interface ArmedCase<C, A extends string> {
-    // (undocumented)
-    readonly "~unconstructible": never;
     readonly arm: A;
     readonly case: C;
 }
@@ -841,8 +839,6 @@ export type StatFn<C, V, T> = (scored: NonEmpty<Sample<C, V>>, from: Samples<C, 
 
 // @public
 export interface TriggerCase {
-    // (undocumented)
-    readonly "~unconstructible": never;
     // (undocumented)
     readonly prompt: string;
     readonly set: "relevant" | "irrelevant";

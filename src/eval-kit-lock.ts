@@ -90,6 +90,23 @@ const KIT_LOCK_SPEC = v.struct({
   def: KIT_DEF_LOCK_SPEC,
 });
 
+/**
+ * The spec a six-concept eval's lock hashes, before the disk it reads a
+ * directory from: its declaration and its value. One builder for the lock and
+ * for the test that pins what the lock hashes (`eval-kit-lock-inputs.test.ts`).
+ */
+export const kitLockedSpec = (
+  def: EvalDef<unknown, unknown, unknown>,
+  planned: LockedPlan,
+) => ({
+  field: KIT_LOCK_SPEC,
+  // By its string keys: a runner's brand is a symbol.
+  value: {
+    plan: kitLockValue(planned),
+    def: Object.fromEntries(Object.entries(def)),
+  },
+});
+
 const UNNAMED =
   "testbud eval --check: a cases/task/score/report eval is locked by its " +
   "`name` or by the eval file that declares it; run it as " +
@@ -114,15 +131,7 @@ const lockArgs = (
   name: key.name,
   unnamed: UNNAMED,
   inputs: { measurement: "eval-kit", harness: key.harness },
-  spec: {
-    field: KIT_LOCK_SPEC,
-    // By its string keys: a runner's brand is a symbol.
-    value: {
-      plan: kitLockValue(planned),
-      def: Object.fromEntries(Object.entries(key.def)),
-    },
-    io: DISK_SPEC_IO,
-  },
+  spec: { ...kitLockedSpec(key.def, planned), io: DISK_SPEC_IO },
   model: key.model,
   effort: key.def.effort,
   lock: lockOf(key.def, proc),

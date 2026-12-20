@@ -1,8 +1,8 @@
 /**
- * Dogfood — the CHEAP firing-only path: `runEval` + `checks` + `stubSkillBodies`.
+ * Dogfood — the CHEAP firing-only path: `experimental_skillFired` + `stubSkillBodies`.
  *
  * The sibling `skill-quality.eval.mjs` keeps each skill BODY because it grades
- * the suggestion (`judged`) — quality needs the body to run. This eval asks the
+ * the suggestion (`paid_judge`) — quality needs the body to run. This eval asks the
  * narrower, far cheaper question: does the `strengthen` skill reliably FIRE on a
  * strengthen request? Firing is a property of the frontmatter (name +
  * description), decided BEFORE the body loads — so `stubSkillBodies: true`
@@ -11,39 +11,47 @@
  *
  * Measured on this repo's real skill: firing is identical (rate 1 either way),
  * but the stubbed run finished in ~49s vs ~889s full-body — an ~18x saving for
- * the SAME verdict. Stub when you're checking `check.skill()`/firing; DON'T stub when a
- * `judged`/quality check needs the body (there'd be nothing to grade).
+ * the SAME verdict. Stub when you're checking firing; DON'T stub when a
+ * `paid_judge`/quality score needs the body (there'd be nothing to grade).
  *
  *   npx testbud eval examples/harness/dogfood/skill-firing-cheap.eval.mjs
  *
  * Real model → real cost. Needs the `claude` CLI + model auth + a built dist/.
  * Write-don't-run in a keyless env; this is the artifact that runs where a key is.
  */
-import { defineEval, assertRates } from "../../../dist/entries/eval.js";
-import { check } from "../../../dist/check.js";
+import { defineEval } from "../../../dist/entries/eval.js";
+import {
+  experimental_skillFired,
+  rate,
+  summary,
+  usage,
+} from "../../../dist/entries/eval/score.js";
 import { fileURLToPath } from "node:url";
 
 // The testbud plugin root (holds .claude-plugin/) — its skills activate natively.
 const pluginDir = fileURLToPath(new URL("../../../", import.meta.url));
 
 export default defineEval({
-  runEval: {
-    env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
-    extensions: [{ kind: "plugin", dir: pluginDir }],
+  cases: () => [
+    {
+      prompt:
+        "Strengthen the testbud rules in my CLAUDE.md spec: scan the guidance() rules and find existing linter rules that could back them as enforce(). Use the right skill for this.",
+    },
+  ],
+  trials: 5,
+  model: "sonnet", // measure on the model your users actually run
+  env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
+  task: (c) => ({
+    prompt: c.prompt,
+    plugin: pluginDir,
     stubSkillBodies: true, // measure SELECTION only — bodies stubbed, ~18x cheaper
-    task: "Strengthen the testbud rules in my CLAUDE.md spec: scan the guidance() rules and find existing linter rules that could back them as enforce(). Use the right skill for this.",
-    model: "sonnet", // measure on the model your users actually run
-    trials: 5,
-    checks: [
-      check.skill("testbud:strengthen"), // the right skill fired
-      check.latency({ maxMs: 180000 }), // a stubbed firing run is fast — no procedure runs
-    ],
-  },
-  assert: (report) => {
-    // Gate: the skill fires reliably (and the stubbed run stays fast).
-    assertRates(report, { min: 0.8 });
-    console.log(
-      "\n✓ strengthen fires reliably — measured cheaply with bodies stubbed.",
-    );
-  },
+  }),
+  score: experimental_skillFired("testbud:strengthen"), // the right skill fired
+  report: summary({ fired: rate(), usage: usage() }),
+  // Gate: the skill fires reliably, and a stubbed firing run stays fast (no
+  // procedure runs), read as the mean duration over the scored runs.
+  assert: (r) => [
+    r.fired.atLeast(0.8, (v) => v.rate),
+    r.usage.duration.atMost(180_000, (v) => v.mean),
+  ],
 });

@@ -22,6 +22,9 @@
  * Every trial is appended to `records/records-emit.jsonl` the moment it is
  * measured — a buffered write at the end loses the run when the container dies.
  *
+ * Stays on the older `runEval` shape: `spacingSec` and `rateLimitRetries` have
+ * no equivalent in the cases/task/score/report shape yet.
+ *
  * ⚠️ Not named `*.eval.mjs` on purpose: that suffix makes a file discoverable by
  * `testbud eval --all`, and a paid run must never be reachable from a CI sweep.
  */

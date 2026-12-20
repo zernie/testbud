@@ -11,6 +11,10 @@
  * prevents. The writer exits by itself after ~30 s, so nothing is left running
  * for long. Task and score: `orphan-process-task.mjs`.
  *
+ * Stays on the older `runEval` shape, like its container twin (whose
+ * `env: { kind: "docker" }` has no equivalent in the newer shape yet), so the
+ * pair differs only in `env`; its committed lock was recorded from this shape.
+ *
  *   npx testbud eval examples/harness/orphan-process-host.eval.mjs
  *
  * Real model → real cost. Needs the `claude` CLI + model auth and a built

@@ -2029,8 +2029,13 @@ function warnFloatingModel(model: string): void {
     `testbud: eval cache is on but the model "${model}" is a floating alias — ` +
     `a replay can serve a result computed against a since-changed model, hiding ` +
     `drift. Pin a dated id (e.g. ...-20251001) for honest replay.`;
-  if (process.env.GITHUB_ACTIONS) console.log(`::warning::${msg}`);
+  if (onGitHubActions()) console.log(`::warning::${msg}`);
   else console.warn(msg);
+}
+
+/** GitHub Actions sets GITHUB_ACTIONS to "true"; any other value is not Actions (the CLI reads it the same way). */
+function onGitHubActions(): boolean {
+  return process.env.GITHUB_ACTIONS === "true";
 }
 
 /**
@@ -3156,7 +3161,7 @@ export function resolveLock(over?: EvalLockOptions): ResolvedLock {
 
 /** Emit a testbud message (GitHub annotation under Actions, else stderr/stdout). */
 function emitLockMessage(msg: string, warn: boolean): void {
-  if (process.env.GITHUB_ACTIONS)
+  if (onGitHubActions())
     console.log(`::${warn ? "warning" : "notice"}::${msg}`);
   else if (warn) console.warn(msg);
   else console.log(msg);

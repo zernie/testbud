@@ -5,7 +5,7 @@
 
 declare module "testbud/generated" {
 
-  /** 371 enabled eslint rules (via flat config (v9+/v10), plugins: @eslint-community/eslint-comments, @typescript-eslint, boundaries, functional, jsdoc, local, sonarjs, todo-plz). */
+  /** 372 enabled eslint rules (via flat config (v9+/v10), plugins: @eslint-community/eslint-comments, @typescript-eslint, boundaries, functional, jsdoc, local, sonarjs, todo-plz). */
   export type EslintRule = 
     | "@eslint-community/eslint-comments/no-restricted-disable"
     | "@eslint-community/eslint-comments/no-unlimited-disable"
@@ -91,6 +91,7 @@ declare module "testbud/generated" {
     | "jsdoc/check-param-names"
     | "local/experimental-name"
     | "local/frame-mint"
+    | "local/growth-promise"
     | "local/harness-scope"
     | "local/no-group-names"
     | "local/no-hand-rolled-guard"
@@ -500,6 +501,7 @@ declare module "testbud/spec" {
       | "jsdoc/check-param-names"
       | "local/experimental-name"
       | "local/frame-mint"
+      | "local/growth-promise"
       | "local/harness-scope"
       | "local/no-group-names"
       | "local/no-hand-rolled-guard"

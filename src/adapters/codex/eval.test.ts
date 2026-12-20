@@ -58,6 +58,21 @@ const SKILL = [
   `{"type":"turn.completed","usage":{"input_tokens":23704,"cached_input_tokens":16640,"output_tokens":110,"reasoning_output_tokens":0}}`,
 ].join("\n");
 
+test("a Codex run reports no served model, in both parses, naming Codex", () => {
+  for (const stdout of [PLAIN, TOOL, SKILL, ""]) {
+    const out = { code: 0, stdout };
+    const plain = paid_codexEvalDriver.parse(out).experimental_servedModel;
+    // Guards (P0): Codex prints no model id, so its runs are unreported, never "served what was asked".
+    assert.equal(plain?.state, "unreported");
+    assert.deepEqual(
+      readModelRun(paid_codexEvalDriver.parse, out, "codex")
+        .experimental_servedModel,
+      plain,
+    );
+    assert.ok(plain?.state === "unreported" && plain.harness === "codex");
+  }
+});
+
 test("the plain parse's result decodes through the parser port, as a wrapping adapter returns it", () => {
   for (const stdout of [PLAIN, TOOL, SKILL]) {
     const plain = paid_codexEvalDriver.parse({ code: 0, stdout });
@@ -210,6 +225,7 @@ test("parseCodexEvalRun is tolerant + returns the Claude-shaped contract", () =>
   assert.equal(r.turns.state, "unreported");
   assert.equal(r.usage.tokens.state, "unreported");
   assert.deepEqual(Object.keys(r).sort(), [
+    "experimental_servedModel",
     "hooks",
     "output",
     "replies",

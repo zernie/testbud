@@ -139,7 +139,11 @@ should-not gate cannot pass on a run that never finished. A
 `measureTriggerRate` or `measureSelectionMatrix` run that is lost is counted
 in the report's `errored`, and one is enough to end the eval incomplete;
 `assertRates` and `assertNoCollision` throw `CannotTellError` over such a
-report rather than judge a rate over the runs that finished.
+report rather than judge a rate over the runs that finished. A run lost to a
+cause every later run would meet (another model answered it, a refused login)
+also stops the measurement: no later run starts, the irrelevant prompts
+included, and the report's `experimental_stopped` names that cause and counts
+the runs that never started.
 
 ```ts
 import { check } from "testbud";
@@ -496,7 +500,11 @@ The `measure` ctx — and every check — reads a full `Trace`, so a metric read
 - `maxCostUsd: N` — stop launching once the charged cost crosses the cap; in-flight
   trials finish and `report.aborted` is set. A trial lost to a rate limit left
   after the retries, or to a setup every trial meets (logged out, a rejected
-  key), stops new trials the same way and sets `report.aborted`. Each run is started with the budget not
+  key), or to a model other than the one that served the earlier trials
+  (`model-substituted`), stops new trials the same way and sets `report.aborted`.
+  The trials a stop never started are counted per arm in `notRun` (and per case
+  in `CaseArmResult.notRun`): an arm short of its trials makes the eval
+  incomplete (exit `3`) and writes no lock. Each run is started with the budget not
   yet charged as its own cap (`claude --max-budget-usd`), so a run that would cross
   the ceiling ends itself and still reports its cost.
 - **A run killed by `timeoutMs`** reports no cost (the harness never wrote its final

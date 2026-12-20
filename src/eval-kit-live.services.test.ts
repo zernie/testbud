@@ -19,6 +19,7 @@ import { registerAgentSandbox } from "./eval.js";
 import { kitRun } from "./eval-kit-live.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { servedLedger } from "./core/served-model.js";
 
 type Runner = (a: AgentRunArgs) => Promise<RunOut>;
 type Def = EvalDef<object, number, number>;
@@ -83,7 +84,7 @@ async function kitOf(adapter: HarnessAdapter, runner: Runner, def: Def) {
   return kitRun(
     { ...adapter, liveDriver: () => Promise.resolve({ ...live, evalDriver }) },
     def,
-    { host: undefined, machine: evalKitMachine },
+    { host: undefined, machine: evalKitMachine, served: servedLedger() },
   );
 }
 

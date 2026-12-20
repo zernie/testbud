@@ -47,6 +47,7 @@ import {
   parseUsage,
   runEvalWith,
   runPool,
+  runPoolUntil,
   runOutOfChild,
   refuseCancelled,
   measureTriggerRateWith,
@@ -111,7 +112,8 @@ const skillResolved = (t: Trace, id: string): boolean =>
 const outputContains = (t: Trace, needle: string): boolean =>
   check.output(needle).eval(t).verdict === "pass";
 import { tool, output, turns, judged, CannotTellError } from "./check.js";
-import { lostInReport } from "./core/eval-report-failures.js";
+import { lostEvidenceIn, lostInReport } from "./core/eval-report-failures.js";
+import { noWatch, servedWatch } from "./core/served-model.js";
 import { runFailure } from "./eval-entry.js";
 import { exitCodeOf } from "./eval-outcome.js";
 import { parseIntercepts } from "./tool-intercept.js";
@@ -231,6 +233,24 @@ test("the plain parse's result decodes through the parser port, as a wrapping ad
   assert.deepEqual(run.toolCalls, plain.toolCalls);
   assert.deepEqual(run.hooks, plain.hooks);
   assert.equal(run.toolCalls.length, 1);
+});
+
+test("both Claude Code parses carry the served model, so a wrapping adapter keeps it", () => {
+  const stdout = JSON.stringify({
+    type: "assistant",
+    parent_tool_use_id: null,
+    message: { model: "m-1", content: [] },
+  });
+  const served = { state: "reported", value: { answered: [{ model: "m-1" }] } };
+  assert.deepEqual(
+    parseClaudeRun({ code: 0, stdout }).experimental_servedModel,
+    served,
+  );
+  // Guards (P0): the plain parse an adapter wraps does not drop the served model.
+  assert.deepEqual(
+    parseClaudeRunPlain({ code: 0, stdout }).experimental_servedModel,
+    served,
+  );
 });
 
 test("runEvalWith drives arms × trials via an injected runner (no model)", async () => {
@@ -2958,6 +2978,20 @@ test("runPool maps with bounded concurrency, preserving order", async () => {
   assert.equal(maxInFlight, 2); // never exceeded, did reach the limit
 });
 
+test("runPoolUntil rejects with a worker's own error", async () => {
+  const boom = new Error("worker failed");
+  const worker = (n: number) =>
+    n === 2
+      ? Promise.reject(boom)
+      : Promise.resolve({ kind: "go" as const, value: n });
+  // Guards: a worker that throws fails the pool with that error, not Effect's
+  // wrapper, so a caller matching on it still sees what went wrong.
+  await assert.rejects(
+    runPoolUntil({ items: [1, 2, 3], concurrency: 1 }, worker),
+    (error) => error === boom,
+  );
+});
+
 test("runEvalWith retries a rate-limited run, then succeeds", async () => {
   let calls = 0;
   const runner = (): Promise<{ code: number; stdout: string }> => {
@@ -3074,6 +3108,96 @@ test("runEvalWith stops every arm on a rate limit past its retries, and says so"
   assert.match(lost[0]?.why ?? "", /429/);
 });
 
+/** A finished Claude Code run whose main-agent turns `models` answered. */
+const answeredStream = (...models: string[]): string =>
+  [
+    ...models.map((model) =>
+      JSON.stringify({
+        type: "assistant",
+        parent_tool_use_id: null,
+        message: { model, content: [] },
+      }),
+    ),
+    JSON.stringify({ type: "result", result: "ok", num_turns: 1 }),
+  ].join("\n");
+
+test("runEvalWith stops every arm when the served model changes mid-eval", async () => {
+  const served = ["m-1", "m-1", "m-2", "m-2", "m-2", "m-2"];
+  let calls = 0;
+  const report = await runEvalWith(
+    {
+      env: INHERIT,
+      arms: { a: {}, b: {} },
+      task: "t",
+      trials: 3,
+      spacingSec: 0,
+      measure: () => ({ ok: true }),
+    },
+    () => Promise.resolve({ code: 0, stdout: answeredStream(served[calls++]) }),
+  );
+  // Guards (P0): the usage-cap case: once another model answers, no later
+  // trial starts and the lost one names both models.
+  assert.equal(calls, 3);
+  assert.equal(report.aborted, true);
+  const lost = Object.values(report.arms).flatMap((a) => a?.lost ?? []);
+  assert.equal(lost.length, 1);
+  assert.match(lost[0]?.why ?? "", /m-2.*m-1/);
+  assert.ok(lostEvidenceIn(report) !== undefined);
+});
+
+test("runEvalWith keeps a run whose served id differs from the requested name", async () => {
+  const report = await runEvalWith(
+    {
+      env: INHERIT,
+      arms: { a: {} },
+      task: "t",
+      trials: 2,
+      spacingSec: 0,
+      model: "sonnet",
+      measure: () => ({ ok: true }),
+    },
+    () =>
+      Promise.resolve({
+        code: 0,
+        stdout: answeredStream("claude-sonnet-5-5-20261001"),
+      }),
+  );
+  // Guards (P0): an alias resolved to a dated id is the same model, not a substitution.
+  assert.equal(lostEvidenceIn(report), undefined);
+});
+
+test("runEvalWith never caches a run another model answered, and names a cached-vs-live drift", async () => {
+  const cacheDir = makeTmpDir();
+  const spec = (trials: number) => ({
+    env: INHERIT,
+    arms: { a: {} },
+    task: "t",
+    trials,
+    spacingSec: 0,
+    cache: "readwrite" as const,
+    cacheDir,
+    measure: () => ({ ok: true }),
+  });
+  let calls = 0;
+  const twoModels = () => {
+    calls++;
+    return Promise.resolve({ code: 0, stdout: answeredStream("a", "b") });
+  };
+  await runEvalWith(spec(1), twoModels);
+  await runEvalWith(spec(1), twoModels);
+  // Guards (P1): a substituted run is not recorded, so it cannot replay into a later eval.
+  assert.equal(calls, 2);
+  const live = (model: string) => () =>
+    Promise.resolve({ code: 0, stdout: answeredStream(model) });
+  await runEvalWith(spec(1), live("a"));
+  const report = await runEvalWith(spec(2), live("b"));
+  const lost = Object.values(report.arms).flatMap((a) => a?.lost ?? []);
+  // Guards (P1): a cached trial and a live one answered by different models
+  // stop the eval with the cache named as the cure.
+  assert.match(lost[0]?.why ?? "", /cached runs served a, live runs b/);
+  cleanupTmpDir(cacheDir);
+});
+
 test("runEvalWith runs every trial when a run is lost to a refused connection", async () => {
   let calls = 0;
   const blip = JSON.stringify({
@@ -3158,6 +3282,8 @@ test("runEvalWith aborts when maxCostUsd is exceeded", async () => {
   assert.equal(report.aborted, true);
   assert.equal(calls, 2); // stopped early
   assert.equal(report.arms.only?.runs, 2); // only completed trials counted
+  // Guards (P0): the trials the cap left unrun are counted, not silently dropped.
+  assert.equal(report.arms.only?.notRun, 3);
   assert.ok(Math.abs(report.totalCostUsd - 0.2) < 1e-9);
 });
 
@@ -4739,6 +4865,7 @@ test("runSkillSelectionTrial reports which skills fired — deduped, excluding e
     reader: { parse },
     model: "sonnet",
     fixture: { "seed.txt": "x" }, // also exercises the fixture-seeding branch
+    served: noWatch("one trial, in no measurement"),
   });
   assert.equal(r.errored, false);
   assert.deepEqual([...r.fired].sort(), ["p:a"]);
@@ -4762,8 +4889,128 @@ test("runSkillSelectionTrial flags an errored run (excluded, not a clean miss)",
       runError: (o) => (o.stdout.includes("BOOM") ? "rate limited" : null),
     },
     model: "sonnet",
+    served: noWatch("one trial, in no measurement"),
   });
   assert.deepEqual(r, { fired: [], errored: true });
+});
+
+test("runSkillSelectionTrial and measureTriggerRateWith error a run another model answered", async () => {
+  const runner = (a: AgentRunArgs): Promise<{ code: number; stdout: string }> =>
+    Promise.resolve({ code: 0, stdout: a.task });
+  // Each run's prompt names the model that served it.
+  const parse: ModelOutputParser = (out): ParsedModelRun => ({
+    turns: { state: "reported", value: 1 },
+    output: "",
+    replies: { observable: true, items: [] },
+    toolCalls: [],
+    hooks: { observable: true, declared: [], fired: [] },
+    subagents: [],
+    usage: NO_USAGE_RUN,
+    experimental_servedModel: {
+      state: "reported",
+      value: { answered: [{ model: out.stdout.split(" ")[0] ?? "m" }] },
+    },
+  });
+  const served = servedWatch();
+  const trial = (prompt: string) =>
+    runSkillSelectionTrial({
+      prompt,
+      pluginDir: "/p",
+      runner,
+      reader: { parse },
+      model: "sonnet",
+      served,
+    });
+  assert.equal((await trial("m-1 go")).errored, false);
+  // Guards (P0): a selection run answered by another model is never counted.
+  assert.equal((await trial("m-2 go")).errored, true);
+  const report = await fakeTrigger(
+    {
+      pluginDir: "/p",
+      stubSkillBodies: false,
+      prompts: ["m-1 a", "m-1 b", "m-2 c"],
+      minPrompts: 1,
+      minDistance: 0,
+      fired: () => false,
+      trials: 1,
+      spacingSec: 0,
+    },
+    runner,
+    { parse },
+  );
+  // Guards (P0): a trigger run answered by another model is excluded, not a miss.
+  assert.equal(report.errored, 1);
+});
+
+/** A parser whose run's served model is its stdout, or unreported when empty. */
+const servedByStdout: ModelOutputParser = (out): ParsedModelRun => ({
+  turns: { state: "reported", value: 1 },
+  output: "",
+  replies: { observable: true, items: [] },
+  toolCalls: [],
+  hooks: { observable: true, declared: [], fired: [] },
+  subagents: [],
+  usage: NO_USAGE_RUN,
+  experimental_servedModel:
+    out.stdout === ""
+      ? { state: "unreported", harness: "fake", why: "a fake parser" }
+      : { state: "reported", value: { answered: [{ model: out.stdout }] } },
+});
+
+/** A runner whose first `k` runs `m-1` serves and later ones `m-2`; counts its runs. */
+function fallbackAfter(k: number, report = true) {
+  const started: string[] = [];
+  const runner = (
+    a: AgentRunArgs,
+  ): Promise<{ code: number; stdout: string }> => {
+    started.push(a.task);
+    const model = started.length <= k ? "m-1" : "m-2";
+    return Promise.resolve({ code: 0, stdout: report ? model : "" });
+  };
+  return { runner, started };
+}
+
+const fallbackSpec = {
+  pluginDir: "/p",
+  stubSkillBodies: false,
+  prompts: ["r1", "r2", "r3", "r4", "r5"],
+  irrelevantPrompts: ["i1", "i2", "i3"],
+  minPrompts: 1,
+  minDistance: 0,
+  fired: () => false,
+  trials: 1,
+  spacingSec: 0,
+} as const;
+
+test("a model substitution stops a trigger-rate measurement, irrelevant set included", async () => {
+  const { runner, started } = fallbackAfter(2);
+  const report = await fakeTrigger(fallbackSpec, runner, {
+    parse: servedByStdout,
+  });
+  // Guards (P0): no run starts after the one another model answered, and the
+  // irrelevant set never starts: the user pays for no unusable run.
+  assert.deepEqual(started, ["r1", "r2", "r3"]);
+  assert.equal(
+    report.perIrrelevant?.every((p) => p.trials === 0),
+    true,
+  );
+  assert.equal(report.falsePositiveRate, undefined);
+  // Guards (P0): the report says it stopped and why, so it is incomplete,
+  // never a lower rate.
+  assert.equal(report.experimental_stopped?.notRun, 5);
+  assert.match(report.experimental_stopped?.why ?? "", /m-2 answered this run/);
+  assert.match(lostEvidenceIn(report) ?? "", /5 run\(s\) never started.*m-2/s);
+});
+
+test("an unreported served model never stops a trigger-rate measurement", async () => {
+  const { runner, started } = fallbackAfter(2, false);
+  const report = await fakeTrigger(fallbackSpec, runner, {
+    parse: servedByStdout,
+  });
+  // Guards: a harness that reports no served model (Codex) runs every job.
+  assert.equal(started.length, 8);
+  assert.equal(report.experimental_stopped, undefined);
+  assert.equal(lostEvidenceIn(report), undefined);
 });
 
 test("formatTriggerRateReport: a TOTAL zero names the setup causes, not the description", () => {

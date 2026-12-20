@@ -260,7 +260,6 @@ export interface EvalDef<C, V, R> {
     readonly lock?: {
         readonly env?: readonly string[];
     };
-    // (undocumented)
     readonly maxCostUsd?: number;
     readonly missing?: number;
     readonly model?: string;
@@ -617,6 +616,8 @@ export type RunLoss = {
     readonly kind: "setup-failed";
 } | {
     readonly kind: "rate-limited";
+} | {
+    readonly kind: "model-substituted";
 };
 
 // @public

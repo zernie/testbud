@@ -359,6 +359,13 @@ export type {
 } from "../eval.js";
 // Named in RunUsage and ParsedModelRun: a fact the harness may not report.
 export type { Reported } from "../core/reported.js";
+// Named in the reports' `experimental_served`: which model served the runs.
+export type {
+  ServedGroup,
+  ServedRequested,
+  ServedState,
+  ServedTally,
+} from "../core/served-tally.js";
 // Named in EvalSpec.interceptTools, EvalSpec.cache and EvalSpec.lock.
 export type { ToolIntercept } from "../tool-intercept.js";
 export type { CacheMode } from "../eval-cache.js";

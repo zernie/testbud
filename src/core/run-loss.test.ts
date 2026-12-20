@@ -13,12 +13,17 @@ import { reported } from "./reported.js";
 import {
   classifyRun,
   lossScope,
-  NO_HOOKS,
+  emptyWorld,
   type FinishedOut,
   type LossCause,
   type LossReader,
   type LossScope,
+  type RunWorld,
 } from "./run-loss.js";
+import { noWatch } from "./served-model.js";
+
+/** A run in an empty world, read alone: no eval watches its served model. */
+const ALONE: RunWorld = emptyWorld(noWatch("a unit test's one run"));
 
 /** A parse whose run reported `hooks`, and nothing else. */
 const parsedWith = (hooks: HookFacts): ParsedModelRun => ({
@@ -72,7 +77,7 @@ const unobservable: HookFacts = {
 
 const done: RunOut = { code: 0, stdout: "ok" };
 const lossOf = (out: RunOut, reader: LossReader) => {
-  const c = classifyRun(out, reader, NO_HOOKS);
+  const c = classifyRun(out, reader, ALONE);
   return c.kind === "lost" ? c.loss : null;
 };
 
@@ -150,7 +155,7 @@ describe("classifyRun: a hook the shell never launched (testbud#651)", () => {
     ["a hook that crashed", fire(1)],
   ])("%s keeps the run finished", (_, f) => {
     // Guards (P0): a hook that ran (or decided) is evidence, whatever it returned.
-    expect(classifyRun(done, reading(firedHooks(f)), NO_HOOKS).kind).toBe(
+    expect(classifyRun(done, reading(firedHooks(f)), ALONE).kind).toBe(
       "finished",
     );
   });
@@ -167,15 +172,15 @@ describe("classifyRun: a hook the shell never launched (testbud#651)", () => {
     const declared = [{ event: "PreToolUse", source: "./hooks/gate.sh" }];
     const blind = reading(unobservable);
     // Guards (P0): a harness that cannot report hooks is not read as "they all ran".
-    const lost = classifyRun(done, blind, { declared });
+    const lost = classifyRun(done, blind, { ...ALONE, declared });
     expect(lost.kind === "lost" && lost.loss.cause).toEqual({
       kind: "hook-launch-unknown",
     });
     // Guards: with no hook to launch, an unreported hook list is no loss.
-    expect(classifyRun(done, blind, NO_HOOKS).kind).toBe("finished");
+    expect(classifyRun(done, blind, ALONE).kind).toBe("finished");
     // Guards: hooks the parse itself declares count as the world's.
     const own = reading({ ...unobservable, declared });
-    expect(classifyRun(done, own, NO_HOOKS).kind).toBe("lost");
+    expect(classifyRun(done, own, ALONE).kind).toBe("lost");
   });
 });
 
@@ -183,13 +188,13 @@ describe("classifyRun: the finished branch", () => {
   it("hands out a finished run only for evidence, with its parse, and a lost one with its loss", () => {
     const killed: RunOut = { code: -1, stdout: "", timedOut: true };
     // Guards (P0): a finished run carries the same output, now as a FinishedOut, and the read the loss rule made.
-    expect(classifyRun(done, clean, NO_HOOKS)).toMatchObject({
+    expect(classifyRun(done, clean, ALONE)).toMatchObject({
       kind: "finished",
       out: done,
       parsed: { output: "ok", turns: reported(1), hooks: NONE_FIRED },
     });
     // Guards (P0): a lost run is never finished, whatever the driver says.
-    expect(classifyRun(killed, clean, NO_HOOKS)).toMatchObject({
+    expect(classifyRun(killed, clean, ALONE)).toMatchObject({
       kind: "lost",
       loss: { cause: { kind: "timed-out" } },
     });
@@ -204,7 +209,7 @@ describe("classifyRun: the finished branch", () => {
 
   it("a reader without the driver's parser does not compile", () => {
     // @ts-expect-error -- Guards (P1): the loss rule reads the scorer's own parser, so a reader must carry it.
-    expect(classifyRun(done, { runError: () => null }, NO_HOOKS).kind).toBe(
+    expect(classifyRun(done, { runError: () => null }, ALONE).kind).toBe(
       "lost",
     );
   });
@@ -278,6 +283,7 @@ const MALFORMED: readonly (readonly [string, Record<string, unknown>])[] = [
   ["replies", { replies: 5 }],
   ["skills", { skills: { observable: "yes" } }],
   ["toolCallsNotCaptured", { toolCallsNotCaptured: "x" }],
+  ["experimental_servedModel", { experimental_servedModel: "claude-other" }],
   [
     "isError",
     { toolCalls: [{ name: "a", input: 1, resultText: "", isError: "no" }] },
@@ -287,7 +293,7 @@ const MALFORMED: readonly (readonly [string, Record<string, unknown>])[] = [
 describe("classifyRun: a parser's result that the port reads", () => {
   it.each(STAYS_FINISHED)("%s: the run stays finished", (_, patch) => {
     // Guards (P0): a correct or older-spelled parser's run is never lost as parse-failed.
-    expect(classifyRun(done, returning(resultWith(patch)), NO_HOOKS).kind).toBe(
+    expect(classifyRun(done, returning(resultWith(patch)), ALONE).kind).toBe(
       "finished",
     );
   });
@@ -303,7 +309,7 @@ describe("classifyRun: a parser's result that the port reads", () => {
       usage: { costUsd: none, tokens: none, cacheTokens: none },
     };
     // Guards (P0): the legacy spelling the published entry test uses keeps working.
-    expect(classifyRun(done, returning(fake), NO_HOOKS).kind).toBe("finished");
+    expect(classifyRun(done, returning(fake), ALONE).kind).toBe("finished");
   });
 });
 
@@ -312,7 +318,7 @@ describe("classifyRun: a parser's result that the port refuses", () => {
     "a malformed %s loses the run as parse-failed, naming the field",
     (field, patch) => {
       const reader = returning(resultWith(patch));
-      const c = classifyRun(done, reader, NO_HOOKS);
+      const c = classifyRun(done, reader, ALONE);
       // Guards (P0): a malformed strict field is never scored.
       expect(c.kind === "lost" && c.loss.cause).toEqual({
         kind: "parse-failed",
@@ -330,7 +336,7 @@ describe("classifyRun: what a decoded result carries on", () => {
   it("the pre-HookFacts hook list is never read as every hook launched", () => {
     const declared = [{ event: "PreToolUse", source: "./hooks/gate.sh" }];
     const legacy = returning(resultWith({ hooks: [] }));
-    const c = classifyRun(done, legacy, { declared });
+    const c = classifyRun(done, legacy, { ...ALONE, declared });
     // Guards (P0): a world with hooks and a parser that cannot say whether they ran is lost, never scored.
     expect(c.kind === "lost" && c.loss.cause).toEqual({
       kind: "hook-launch-unknown",
@@ -350,7 +356,7 @@ describe("classifyRun: what a decoded result carries on", () => {
     const c = classifyRun(
       done,
       returning(resultWith({ toolCalls: [call], vendor: { trace: 7 } })),
-      NO_HOOKS,
+      ALONE,
     );
     // Guards (P1): decoding drops nothing an adapter's own reader wrote.
     expect(c.kind === "finished" && c.parsed.toolCalls[0]).toMatchObject({
@@ -366,6 +372,7 @@ describe("lossScope", () => {
     [{ kind: "not-started" }, "eval"],
     [{ kind: "setup-failed" }, "eval"],
     [{ kind: "rate-limited" }, "eval"],
+    [{ kind: "model-substituted" }, "eval"],
     [{ kind: "timed-out" }, "run"],
     [{ kind: "exited", code: 1 }, "run"],
     [{ kind: "signal", signal: "SIGKILL" }, "run"],

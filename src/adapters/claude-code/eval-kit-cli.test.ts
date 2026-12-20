@@ -64,6 +64,15 @@ const TELEMETRY = JSON.stringify({
   rate_limit_info: { status: "allowed", rateLimitType: "five_hour" },
 });
 
+/**
+ * A main-agent turn answered by `m-1` on the fake's first run and `m-2` on
+ * every later one (the run count `FAKE_COUNT` holds), as a usage cap that
+ * switched models prints it: a JavaScript expression for the fake to print.
+ */
+const SERVED =
+  `{ type: "assistant", parent_tool_use_id: null, message: { content: [], model: ` +
+  `require("node:fs").readFileSync(process.env.FAKE_COUNT, "utf8").trim().split("\\n").length > 1 ? "m-2" : "m-1" } }`;
+
 /** Print `lines` as JSON, then exit `code`. */
 const printExit = (code: number, ...lines: string[]): string => {
   const prints = lines.map((l) => "console.log(JSON.stringify(" + l + "));");
@@ -80,10 +89,12 @@ const FAKE: KitCliFake = {
     `if (mode === "blip") ${printExit(1, INIT, CONNECTION)}\n` +
     `if (mode === "sigkill") process.kill(process.pid, "SIGKILL");\n` +
     `if (mode === "telemetry") console.log(JSON.stringify(${TELEMETRY}));\n` +
+    `if (mode === "switch") console.log(JSON.stringify(${SERVED}));\n` +
     `const result = process.env.FAKE_REPLY ?? "";\n` +
     `console.log(JSON.stringify({ type: "result", result, num_turns: 1 }));\n`,
   env: {},
   setupLoss: { env: { FAKE_MODE: "setup" } },
+  servedModel: "printed",
 };
 
 describe("`testbud eval` runs the six-concept form on Claude Code", () => {

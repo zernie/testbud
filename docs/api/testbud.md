@@ -344,7 +344,7 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 | `RegressionCaseEntry` | One fix of your own repo as a scored case ([`experimental_regressionCases`](eval-legacy.md#measure-the-agent-on-your-own-fixes-experimental_regressioncases)). |
 | `RegressionCaseSpec`  | The fields of a case besides its `id` (same section).                                                                                                          |
 | `CaseResult`          | One case in the report: its commits, paths, controls and each arm's result (same section).                                                                     |
-| `CaseArmResult`       | One arm on one case: `solved`, `scored`, `unscored` (same section).                                                                                            |
+| `CaseArmResult`       | One arm on one case: `solved`, `scored`, `unscored`, and `notRun` when a stop left trials unstarted (same section).                                            |
 
 ### Types: inputs and options
 
@@ -439,12 +439,16 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 | `TriggerRateSpec`        | Whether a skill's description fires, over a prompt set.                                          |
 | `Metrics`                | The metric record an eval callback returns.                                                      |
 | `EvalReport`             | The report of `paid_runEval` (eval key `runEval`), however it was scored.                        |
-| `ArmReport`              | Per-arm figures inside a report.                                                                 |
+| `ArmReport`              | Per-arm figures inside a report. Its `notRun` counts trials a stop never started.                |
 | `ArmUsage`               | Cost and token totals of an arm.                                                                 |
 | `EvalUsage`              | Cost, duration and token counts of one `runEval` run (`ctx.usage`).                              |
 | `RunUsage`               | What one run spent, each count `Reported`: the kit's `Run.usage`.                                |
 | `MetricStat`             | Mean, spread and sample size of one metric.                                                      |
 | `TriggerRateReport`      | Recall and precision of a skill description.                                                     |
 | `PromptTriggerStat`      | How often one prompt fired the skill.                                                            |
+| `ServedTally`            | A report's `experimental_served`: which model served its runs, or why that is mixed. Beta.       |
+| `ServedGroup`            | One requested model, its run count, and the model that served them. Beta.                        |
+| `ServedRequested`        | The model a group asked for: `passed` with its id, or `harness-picks`. Beta.                     |
+| `ServedState`            | What served a group: `reported` with the model id, or `unreported` with why. Beta.               |
 
 Reading these reports (`compare`, `assertRates`, `assertImproves`, `assertNoRegression`) is on [`testbud/eval`](eval.md).

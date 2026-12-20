@@ -30,6 +30,7 @@ const TRACKED: TrackedInputs = {
 
 function trackedLock(): EvalLock {
   return buildLock({
+    served: [],
     name: "t",
     inputsHash: "H",
     specHash: "S",

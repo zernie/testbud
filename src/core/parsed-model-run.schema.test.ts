@@ -80,6 +80,34 @@ describe("decodeParserOutput", () => {
       TypeError,
     );
   });
+});
+
+describe("decodeParserOutput: the served model", () => {
+  it("takes a served model and refuses a malformed one, naming the field", () => {
+    const served = {
+      state: "reported",
+      value: {
+        asked: { model: "m" },
+        answered: [{ model: "m-1" }, { model: "m-2", turn: 3 }],
+      },
+    };
+    expect(
+      decodeParserOutput({ ...valid, experimental_servedModel: served }),
+    ).toMatchObject({ experimental_servedModel: served });
+    const malformed = [
+      { state: "reported", value: { answered: [] } },
+      { state: "reported", value: { answered: "m" } },
+      { state: "reported", value: { answered: ["m"] } },
+      { state: "reported", value: { asked: "m", answered: [{ model: "m" }] } },
+      "m",
+    ];
+    for (const bad of malformed) {
+      // Guards (P0): a served model nobody can read fails the run, never reads as a match.
+      expect(() =>
+        decodeParserOutput({ ...valid, experimental_servedModel: bad }),
+      ).toThrow(/experimental_servedModel/);
+    }
+  });
 
   it("takes the older spellings of hooks and replies", () => {
     // Guards (P0): a parser written against an earlier release still decodes.

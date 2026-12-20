@@ -111,6 +111,7 @@ test("--check with no lock for this eval refuses without measuring", async () =>
   writeLock(
     join(dir, "locks"),
     buildLock({
+      served: [],
       name: "other",
       inputsHash: "0000000000000000",
       specHash: "0000000000000000",
@@ -201,4 +202,31 @@ test("evalLockName is the eval file's POSIX path from the working folder", () =>
   expect(evalLockName(cwd, join("evals", "a.eval.mjs"))).toBe(
     "evals/a.eval.mjs",
   );
+});
+
+test("--update records which model served the runs, and writes no lock when two did", async () => {
+  const s = spec(twoSkillPlugin());
+  const groups = [
+    {
+      requested: { kind: "passed", model: MODEL },
+      runs: 2,
+      served: { kind: "reported", model: MODEL, unreportedRuns: 0 },
+    },
+  ] as const;
+  const recorded = {
+    ...REPORT,
+    experimental_served: { kind: "recorded", groups },
+  } as const;
+  await run(s, "update", { m: counting(recorded) });
+  // Guards (P1): the lock says which model the matrix measured.
+  expect(readLock(join(dir, "locks"), NAME)?.served).toEqual(groups);
+
+  rmSync(join(dir, "locks"), { recursive: true, force: true });
+  const mixed = {
+    ...REPORT,
+    experimental_served: { kind: "mixed", why: "x, y" },
+  } as const;
+  await run(s, "update", { m: counting(mixed) });
+  // Guards (P0): a matrix two models answered is not recorded as a measurement of either.
+  expect(readLock(join(dir, "locks"), NAME)).toBeNull();
 });

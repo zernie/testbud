@@ -788,6 +788,35 @@ harness.
 A lock recorded before the spec values were hashed still replays, with a note
 on every `--check`, until the next `--update`.
 
+### Which model served the runs
+
+The lock records which model answered the runs, one entry per model the eval
+asked for: the model the harness named, and how many runs named it. It is an
+output of the runs, so it is never hashed: a different served model never makes
+a lock stale.
+
+```
+$ npx testbud eval --update
+eval lock "greet-fires": which model served the runs:
+  requested "sonnet" → served claude-sonnet-5-5
+  served model moved under "sonnet": claude-sonnet-5-4 → claude-sonnet-5-5
+```
+
+- `--update` prints that line for each requested model, and a `moved` line
+  when the served model differs from the lock it replaces, so the diff you
+  review says the numbers came from another model.
+- `--check` prints the line when the served model is spelled unlike the
+  request, such as an alias answered by its dated snapshot, or a usage cap
+  that switched the model before the eval's first run. It informs and never
+  fails.
+- A model that changes **during** the eval is a lost run
+  ([`model-substituted`](eval-measurements.md#what-a-run-carries)) and
+  stops it. A report whose runs name two served models under one request is
+  incomplete and writes no lock.
+- A harness that names no model (Codex) records "no reported model" with why.
+- A lock recorded before testbud recorded the served model still replays,
+  with a note on every `--check`, until the next `--update`.
+
 ### What the lock tracks besides the spec
 
 `testbud eval --update` also records what the eval's own code depends on, so

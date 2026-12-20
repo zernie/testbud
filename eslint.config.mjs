@@ -285,7 +285,7 @@ const NO_ZOD = {
     {
       name: "zod",
       message:
-        'Zod is deprecated in testbud: write the schema with Effect Schema (`import { Schema } from "effect"`). See docs/contributing/rules.md#one-schema-not-two-guards.',
+        'Zod is deprecated in testbud: write the schema with Effect Schema (`import * as Schema from "effect/Schema"`). See docs/contributing/rules.md#one-schema-not-two-guards.',
     },
   ],
   patterns: [
@@ -296,6 +296,22 @@ const NO_ZOD = {
     },
   ],
 };
+
+/**
+ * `effect` is ES-module only. The CommonJS copy Jest loads inlines each
+ * `effect/<subpath>` a module imports statically (`scripts/build-cjs.mjs`),
+ * but keeps the bare `effect` external, so a static value import of it breaks
+ * every Jest user's `require("testbud")`. Node's own check cannot see it:
+ * Node requires an ES module, Jest's loader does not.
+ */
+const NO_EFFECT_ROOT = [
+  {
+    name: "effect",
+    allowTypeImports: true,
+    message:
+      'Import the module from its subpath (`import * as Schema from "effect/Schema"`), or load `effect` by `runEffect` (src/core/effect-run.ts): a static `effect` import breaks the CommonJS bundle Jest loads.',
+  },
+];
 
 /** The async child-process starters, under both module names, and why each is refused. */
 const NO_ASYNC_SPAWN = ["node:child_process", "child_process"].map((name) => ({
@@ -871,6 +887,17 @@ export default [
     files: ["src/**/*.ts"],
     ignores: ZOD_GRANDFATHERED,
     rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        { ...NO_ZOD, paths: [...NO_ZOD.paths, ...NO_EFFECT_ROOT] },
+      ],
+    },
+  },
+  // A test is never in the CommonJS bundle, so it may import `effect` itself.
+  {
+    files: [TEST_FILES],
+    ignores: ZOD_GRANDFATHERED,
+    rules: {
       "@typescript-eslint/no-restricted-imports": ["error", NO_ZOD],
     },
   },
@@ -893,7 +920,7 @@ export default [
       "@typescript-eslint/no-restricted-imports": [
         "error",
         {
-          paths: [...NO_ZOD.paths, ...NO_ASYNC_SPAWN],
+          paths: [...NO_ZOD.paths, ...NO_EFFECT_ROOT, ...NO_ASYNC_SPAWN],
           patterns: NO_ZOD.patterns,
         },
       ],
@@ -905,7 +932,7 @@ export default [
     rules: {
       "@typescript-eslint/no-restricted-imports": [
         "error",
-        { paths: NO_ASYNC_SPAWN },
+        { paths: [...NO_EFFECT_ROOT, ...NO_ASYNC_SPAWN] },
       ],
     },
   },

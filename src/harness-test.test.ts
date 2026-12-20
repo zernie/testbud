@@ -25,7 +25,8 @@ import { makeTmpDir } from "./core/tmp-root.js";
 import type { TestableAdapter } from "./core/harness-test-spec.js";
 import type { MockRoute } from "./core/runtime.js";
 import { worldHost } from "./host/world-host.io.js";
-import { classifyRun, NO_HOOKS } from "./core/run-loss.js";
+import { classifyRun, emptyWorld } from "./core/run-loss.js";
+import { noWatch } from "./core/served-model.js";
 import { claudeRunError, parseClaudeRun } from "./eval.js";
 
 test("parseSubagents recovers a subagent's nested tool calls by parent_tool_use_id", () => {
@@ -1233,7 +1234,7 @@ async function unlaunchedHookLosesRun(adapter: TestableAdapter): Promise<void> {
     const classified = classifyRun(
       { code: 0, stdout: r.stdout },
       { parse: parseClaudeRun, runError: claudeRunError },
-      NO_HOOKS,
+      emptyWorld(noWatch("one run, in no eval")),
     );
     // Guards (P0): the real stream of a hook that never launched is a lost
     // run with its typed cause, never a score.

@@ -230,11 +230,21 @@ function refuseLowDisk(ctx: CasesContext, cases: readonly RunCase[]): void {
     });
 }
 
-/** A finished trial, as the per-case results read it. */
-export interface ScoredUnit {
+/** A trial a stop left unrun, as the per-case results count it. */
+export interface UnitPlace {
   readonly armName: string;
   readonly caseId?: string;
+}
+
+/** A finished trial, as the per-case results read it. */
+export interface ScoredUnit extends UnitPlace {
   readonly score: TrialScore;
+}
+
+/** A run's trials, as the per-case results read them: scored, and never started. */
+export interface CaseUnits {
+  readonly scored: readonly ScoredUnit[];
+  readonly notRun: readonly UnitPlace[];
 }
 
 /**
@@ -244,7 +254,7 @@ export interface ScoredUnit {
 export function casesReport(
   cases: readonly RunCase[],
   armNames: readonly string[],
-  units: readonly ScoredUnit[],
+  units: CaseUnits,
 ): { readonly experimental_regressionCases?: readonly CaseResult[] } {
   if (cases.length === 0) return {};
   return {
@@ -257,7 +267,7 @@ export function casesReport(
 function caseResult(
   { entry, prepared }: RunCase,
   armNames: readonly string[],
-  units: readonly ScoredUnit[],
+  units: CaseUnits,
 ): CaseResult {
   return {
     id: entry.id,
@@ -277,19 +287,19 @@ function caseResult(
   };
 }
 
-function armResult(
-  caseId: string,
-  arm: string,
-  all: readonly ScoredUnit[],
-): CaseArmResult {
-  const units = all.filter((u) => u.caseId === caseId && u.armName === arm);
+function armResult(caseId: string, arm: string, all: CaseUnits): CaseArmResult {
+  const here = (u: UnitPlace): boolean =>
+    u.caseId === caseId && u.armName === arm;
+  const units = all.scored.filter(here);
   const rows = units.flatMap((u) =>
     u.score.kind === "row" ? [u.score.row] : [],
   );
+  const notRun = all.notRun.filter(here).length;
   return {
     solved: rows.filter((r) => r["case.solved"] === true).length,
     scored: rows.length,
     unscored: units.length - rows.length,
+    ...(notRun === 0 ? {} : { notRun }),
   };
 }
 

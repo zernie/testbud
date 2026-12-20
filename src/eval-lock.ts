@@ -47,14 +47,16 @@ import { join } from "node:path";
 
 import { sha256short, type SHA256Hash } from "./core/hash.js";
 import type { TrackedInputs } from "./core/eval-tracked.js";
+import type { ServedGroup } from "./core/served-tally.js";
 import {
   assertLockVersion,
-  SPEC_LOCK_VERSION,
-  versionedTracked,
+  SERVED_LOCK_VERSION,
+  versionedFields,
 } from "./eval-lock-version.js";
 
 export {
   LOCK_VERSION,
+  SERVED_LOCK_VERSION,
   SPEC_LOCK_VERSION,
   TRACKED_LOCK_VERSION,
 } from "./eval-lock-version.js";
@@ -141,6 +143,12 @@ export interface EvalLockInputs {
    * by each entry point (it knows its own shape) and hashed opaquely here.
    */
   readonly inputs: unknown;
+  /**
+   * Never hashed: which model SERVED the runs is what a run found, not what
+   * it was asked, so a moved served model never turns a lock stale. `never`
+   * so a caller cannot pass it; the hash also picks its fields by name.
+   */
+  readonly served?: never;
 }
 
 /**
@@ -159,7 +167,10 @@ export interface EvalLockInputs {
 
 /** Deterministic content hash of a lock's model-affecting inputs. */
 export function evalInputsHash(input: EvalLockInputs): SHA256Hash {
-  return sha256short(JSON.stringify(canonical(input)));
+  const { model, effort, evalApiVersion, inputs } = input;
+  return sha256short(
+    JSON.stringify(canonical({ model, effort, evalApiVersion, inputs })),
+  );
 }
 
 /** A committed eval lock: the integrity stamp + the replayable recorded report. */
@@ -209,6 +220,12 @@ export interface EvalLock {
    * a lock replays with a note on every `--check`.
    */
   readonly tracked?: TrackedInputs;
+  /**
+   * Which model served the recorded runs, per requested model
+   * (`./eval-lock-served.ts`): an output, never hashed. Absent on a lock
+   * recorded before version 4, which replays with a note on every `--check`.
+   */
+  readonly served?: readonly ServedGroup[];
 }
 
 /** Filesystem-safe slug for a report name (the lock filename). */
@@ -254,8 +271,7 @@ export function readLock(dir: string, name: string): EvalLock | null {
   // NEVER replays the wrong eval's report. The stored name is the source of truth.
   if (obj.name !== name) return null;
   const lock = obj as unknown as EvalLock;
-  const tracked = versionedTracked(path, obj);
-  return tracked === undefined ? lock : { ...lock, tracked };
+  return { ...lock, ...versionedFields(path, obj) };
 }
 
 /**
@@ -328,11 +344,12 @@ export function buildLock(args: {
   readonly builtAt: string;
   readonly report: unknown;
   readonly tracked?: TrackedInputs;
+  readonly served: readonly ServedGroup[];
 }): EvalLock {
   const { tracked, ...rest } = args;
   return tracked === undefined
-    ? { version: SPEC_LOCK_VERSION, ...rest }
-    : { version: SPEC_LOCK_VERSION, ...rest, tracked };
+    ? { version: SERVED_LOCK_VERSION, ...rest }
+    : { version: SERVED_LOCK_VERSION, ...rest, tracked };
 }
 
 /** What the lock layer decides an entry point should do for this run. */

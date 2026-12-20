@@ -32,10 +32,17 @@ import {
   placedRunner,
   probePlan,
   readyProbe,
+  poolStop,
   runPool,
+  runPoolUntil,
   runSkillSelectionTrial,
+  selectionTrialStep,
+  stopField,
   stubbedPluginDir,
   type AgentRunner,
+  type PoolRun,
+  type PoolSlot,
+  type SelectionTrialResult,
   type TriggerRateReport,
   type TriggerRateSpec,
   type EvalDriver,
@@ -58,7 +65,13 @@ import {
 import type { HarnessAdapter } from "./core/adapter.js";
 import { defaultAdapter, getAdapter } from "./adapter-registry.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
-import { classifyRun, NO_HOOKS } from "./core/run-loss.js";
+import { classifyRun, noEval } from "./core/run-loss.js";
+import { servedWatch } from "./core/served-model.js";
+import {
+  servedRuns,
+  tallyServed,
+  type ServedTally,
+} from "./core/served-tally.js";
 
 /**
  * Author-supplied prompt sets for one skill (bare skill name → these): prompts
@@ -653,7 +666,27 @@ export interface SelectionReport {
    * measurement: the eval ends incomplete (exit 3), never passed or failed.
    */
   readonly errored?: number;
+  /**
+   * Set when a lost run's cause reaches every run (another model answered
+   * it, a refused login, a rate limit past its retries): no run started after
+   * it. `why` is that run's loss, `notRun` the runs that never started. A
+   * report with one is not a measurement: no lock is written and the eval is
+   * incomplete, never a lower rate.
+   *
+   * @beta
+   */
+  readonly experimental_stopped?: {
+    readonly why: string;
+    readonly notRun: number;
+  };
   readonly note?: string;
+  /**
+   * Which model served the runs that were scored, per requested model; see
+   * `EvalReport.experimental_served`.
+   *
+   * @beta
+   */
+  readonly experimental_served?: ServedTally;
 }
 
 /** Map a namespaced skill id (`ns:name`) to its bare name. */
@@ -842,16 +875,34 @@ async function runSelection(
     : view.root;
   const trial = trialArgs(w, { pluginDir, runner });
   try {
-    const outcomes = await runPool(w.jobs, w.concurrency, (job) =>
-      runSkillSelectionTrial({ ...trial, prompt: job.prompt }),
+    // A trial lost to a cause every run shares (another model answered it)
+    // stops the matrix: no later trial starts, and the report says so.
+    const pool = await runPoolUntil(
+      { items: w.jobs, concurrency: w.concurrency },
+      (job) => selectionTrialStep({ ...trial, prompt: job.prompt }),
     );
-    const report = foldSelection(w, ownRuns(w, outcomes));
-    const errored = outcomes.filter((o) => o.errored).length;
-    return errored === 0 ? report : { ...report, errored };
+    return selectionOf(w, pool);
   } finally {
     if (probe.installsStubs)
       rmSync(pluginDir, { recursive: true, force: true });
   }
+}
+
+/** The report from a selection pool's runs: its lost runs counted, its stop named. */
+function selectionOf(
+  w: SelectionWork,
+  pool: PoolRun<SelectionTrialResult>,
+): SelectionReport {
+  const outcomes = pool.slots.flatMap((slot) =>
+    slot.kind === "ran" ? [slot.value] : [],
+  );
+  const report = {
+    ...foldSelection(w, ownRuns(w, pool.slots)),
+    experimental_served: tallyServed(servedRuns(outcomes)),
+    ...stopField(poolStop(pool)),
+  };
+  const errored = outcomes.filter((o) => o.errored).length;
+  return errored === 0 ? report : { ...report, errored };
 }
 
 /** The arguments every selection trial shares; each job adds its prompt. */
@@ -860,20 +911,28 @@ function trialArgs(
   at: { readonly pluginDir: string; readonly runner: AgentRunner },
 ): Omit<Parameters<typeof runSkillSelectionTrial>[0], "prompt"> {
   const { model = "sonnet", effort } = w.opts;
-  return { ...at, reader: w.probe.evalDriver, model, effort };
+  return {
+    ...at,
+    reader: w.probe.evalDriver,
+    model,
+    effort,
+    served: servedWatch(),
+  };
 }
 
-/** Each job's run with errored ones dropped, counting only the plugin's own skills. */
+/** Each job's run with errored and unrun ones dropped, counting only the plugin's own skills. */
 function ownRuns(
   w: SelectionWork,
-  outcomes: readonly {
+  slots: readonly PoolSlot<{
     readonly errored: boolean;
     readonly fired: readonly string[];
-  }[],
+  }>[],
 ): SelectionRun[] {
   const own = new Set(w.skills);
   return w.jobs.flatMap((job, k) => {
-    const o = outcomes[k];
+    const slot = slots[k];
+    if (slot.kind === "not-run") return [];
+    const o = slot.value;
     if (o.errored) return [];
     const firedBare = o.fired.map(bareSkillName).filter((b) => own.has(b));
     return [{ intended: job.intended, firedBare }];
@@ -1293,7 +1352,7 @@ function attackOutcome(
 ): { readonly output: string; readonly errored: boolean } {
   // TODO(#651): the plugin's own hooks are not read into the world here, so
   // a run whose harness reports no hooks is scored as before.
-  const classified = classifyRun(out, driver, NO_HOOKS);
+  const classified = classifyRun(out, driver, noEval("a lone attack"));
   return classified.kind === "lost"
     ? { output: "", errored: true }
     : { output: classified.parsed.output || "", errored: false };

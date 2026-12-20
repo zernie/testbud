@@ -42,6 +42,7 @@ export interface ArmReport {
     }[];
     readonly metrics: Record<string, number>;
     readonly namespace?: string;
+    readonly notRun?: number;
     // (undocumented)
     readonly runs: number;
     readonly stats: Record<string, MetricStat>;
@@ -101,6 +102,7 @@ export class CannotTellError extends Error {
 
 // @public @deprecated
 export interface CaseArmResult {
+    readonly notRun?: number;
     readonly scored: number;
     readonly solved: number;
     readonly unscored: number;
@@ -486,6 +488,8 @@ export interface EvalReport {
         readonly reason: string;
     };
     readonly experimental_regressionCases?: readonly CaseResult[];
+    // @beta
+    readonly experimental_served?: ServedTally;
     // (undocumented)
     readonly name: string;
     readonly sandbox?: {
@@ -1152,6 +1156,40 @@ export interface SelectionMatrixSpec extends SelectionMatrixOptions {
     readonly sandbox?: TriggerRateSpec["sandbox"];
 }
 
+// @beta
+export interface ServedGroup {
+    readonly requested: ServedRequested;
+    readonly runs: number;
+    readonly served: ServedState;
+}
+
+// @beta
+export type ServedRequested = {
+    readonly kind: "passed";
+    readonly model: string;
+} | {
+    readonly kind: "harness-picks";
+};
+
+// @beta
+export type ServedState = {
+    readonly kind: "reported";
+    readonly model: string;
+    readonly unreportedRuns: number;
+} | {
+    readonly kind: "unreported";
+    readonly why: string;
+};
+
+// @beta
+export type ServedTally = {
+    readonly kind: "recorded";
+    readonly groups: readonly ServedGroup[];
+} | {
+    readonly kind: "mixed";
+    readonly why: string;
+};
+
 // @public
 export interface SkillContract {
     readonly activation: Check<Trace>;
@@ -1390,6 +1428,13 @@ export interface TriggerRateReport {
     readonly competitors: number;
     readonly errored?: number;
     readonly experimental?: string;
+    // @beta
+    readonly experimental_served?: ServedTally;
+    // @beta
+    readonly experimental_stopped?: {
+        readonly why: string;
+        readonly notRun: number;
+    };
     readonly falsePositiveRate?: number;
     readonly n: number;
     readonly namespace?: string;
@@ -1517,7 +1562,7 @@ export interface WritesOptions {
 //
 // src/core/harness-test-spec.ts:158:3 - (ae-forgotten-export) The symbol "ExtensionsField" needs to be exported by the entry point index.d.ts
 // src/core/harness-test-spec.ts:160:3 - (ae-forgotten-export) The symbol "ScriptedTurn" needs to be exported by the entry point index.d.ts
-// src/eval.ts:440:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
+// src/eval.ts:466:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:105:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:114:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
 

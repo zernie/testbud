@@ -65,18 +65,18 @@ Four words recur below:
 
 What else the eval object takes:
 
-| Field                      | What it does                                                                                                                                                                                                                                                                                                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                     | names the lock file; an unnamed eval is locked by the eval file declaring it                                                                                                                                                                                                                                                                                        |
-| `trials`                   | runs per case, a whole number of at least 1 (required)                                                                                                                                                                                                                                                                                                              |
-| `missing`                  | the share of each case's runs that may leave no evidence (default 0)                                                                                                                                                                                                                                                                                                |
-| `assert`                   | returns the claims the report must satisfy; without it the eval only reports                                                                                                                                                                                                                                                                                        |
-| `model`, `effort`          | the model and effort every run uses, unless a task's request sets its own                                                                                                                                                                                                                                                                                           |
-| `concurrency`              | how many runs go at once                                                                                                                                                                                                                                                                                                                                            |
-| `maxCostUsd`               | a spend ceiling over the reported cost: each run is capped at its share of what is left, split over the runs in flight, so together they stay under it; a lost run that reported no cost counts as its whole share, and a finished run with none is not counted, and stderr says so; on a harness that never reports cost (Codex) the cap is refused before any run |
-| `skipIf`                   | returns a reason to skip: a loud `⊘ SKIPPED`, never a silent green                                                                                                                                                                                                                                                                                                  |
-| `env`, `sandbox`           | where each run's agent runs, and its sandbox                                                                                                                                                                                                                                                                                                                        |
-| `unconfinedSh: { reason }` | lets `run.sh` run on the host where the trial has no sandbox, with a reason                                                                                                                                                                                                                                                                                         |
+| Field                      | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`                     | names the lock file; an unnamed eval is locked by the eval file declaring it                                                                                                                                                                                                                                                                                                                                                                           |
+| `trials`                   | runs per case, a whole number of at least 1 (required)                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `missing`                  | the share of each case's runs that may leave no evidence (default 0); a run a stop never started is never inside it                                                                                                                                                                                                                                                                                                                                    |
+| `assert`                   | returns the claims the report must satisfy; without it the eval only reports                                                                                                                                                                                                                                                                                                                                                                           |
+| `model`, `effort`          | the model and effort every run uses, unless a task's request sets its own                                                                                                                                                                                                                                                                                                                                                                              |
+| `concurrency`              | how many runs go at once                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `maxCostUsd`               | a spend ceiling over the reported cost: each run is capped at its share of what is left, split over the runs in flight, so together they stay under it; a lost run that reported no cost counts as its whole share, and a finished run with none is not counted, and stderr says so; on a harness that never reports cost (Codex) the cap is refused before any run; a run it stops never starts, and the eval ends incomplete whatever `missing` says |
+| `skipIf`                   | returns a reason to skip: a loud `⊘ SKIPPED`, never a silent green                                                                                                                                                                                                                                                                                                                                                                                     |
+| `env`, `sandbox`           | where each run's agent runs, and its sandbox                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `unconfinedSh: { reason }` | lets `run.sh` run on the host where the trial has no sandbox, with a reason                                                                                                                                                                                                                                                                                                                                                                            |
 
 `defineEval` checks the object when you call it: `trials` that is not a whole
 number of at least 1, a `missing` outside its range, a part that is not a
@@ -350,18 +350,31 @@ Three causes say the run never reached the agent's work at all:
 | `setup-failed` | the harness refused the run before calling the model (logged out, a rejected key or model, an unknown flag) |
 | `rate-limited` | the model API refused the run with a rate or usage limit that outlived the harness's own retries            |
 
+One cause says the run was answered by a model other than the one the eval was measuring:
+
+| `cause`             | When                                                                                                                                                                    |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model-substituted` | the run named two models that answered it, or one other than the model that served the eval's earlier runs asked for the same model (a usage cap switching it mid-eval) |
+
+testbud compares the served ids with each other, never with the model you
+asked for: an alias answered by its dated snapshot is the same model spelled
+twice. A switch made before the eval's first run is not a substitution; the
+lock shows it ([which model served the runs](harness-testing.md#which-model-served-the-runs)).
+A harness whose output names no model (Codex) cannot report one.
+
 Some causes would repeat on every later run, so testbud does not start those
 runs: they would only spend, and fail the same way.
 
 | What it stops               | Causes                                                                                                                              |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| every later run of the eval | `rate-limited`, `setup-failed`, and `not-started` (a missing binary, a sandbox that did not start)                                  |
+| every later run of the eval | `rate-limited`, `setup-failed`, `model-substituted`, and `not-started` (a missing binary, a sandbox that did not start)             |
 | that case's later trials    | `hook-not-launched`, `hook-launch-unknown`, and `not-started` for a prompt too long to pass                                         |
 | only the run itself         | everything else: a timeout, a signal, a crash, a refused connection, a server error, a spawn the machine refused for now (`EAGAIN`) |
 
 Each run that was not started is still listed, lost to the same cause, with
 `not run:` and the run it follows, so an arm never shrinks silently and the
-eval ends **incomplete** (exit `3`). A cause that might not repeat never stops
+eval ends **incomplete** (exit `3`), whatever `missing` says: a run that never
+started is no sample of the eval, so no declared share absorbs it. A cause that might not repeat never stops
 anything: stopping on it would end the eval incomplete for nothing.
 
 `Run` gains fields in minor releases: build a test's run with
@@ -787,6 +800,11 @@ What this covers, concretely:
   not retried: `missing` is the room for it, and the line that fails the eval
   names why its runs were lost. A rate limit or a refused setup stops the
   eval at that run, since every later run would meet it;
+- a run such a stop, or `maxCostUsd`, never started is never inside `missing`:
+  the eval ends **incomplete** however large the share;
+- a run answered by another model than the eval's earlier runs is lost as
+  `model-substituted` and stops the eval, and a report whose runs name more
+  than one served model under one request is **incomplete**;
 - a harness that reports no cost makes a run cannot tell for `cost()`, never
   a run that cost $0, and `turns` and `tokens` are `Reported` the same way;
 - a spread (`std`, `se`) over one run is absent, never 0, and an A/B delta

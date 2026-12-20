@@ -136,3 +136,18 @@ test("older spellings: a hook list is unobservable, a reply list is observable",
       .observable,
   ).toBe(false);
 });
+
+test("a served model reaches the normalised run; one left out stays out", () => {
+  const served = reported({
+    asked: { model: "m" },
+    answered: [{ model: "m-1" }] as const,
+  });
+  const run = reportedModelRun(
+    { ...rest, turns: 1, usage: facts, experimental_servedModel: served },
+    "h",
+  );
+  // Guards (P0): the served ids survive normalisation, or no drift could be seen.
+  expect(run.experimental_servedModel).toEqual(served);
+  const silent = reportedModelRun({ ...rest, turns: 1, usage: facts }, "h");
+  expect("experimental_servedModel" in silent).toBe(false);
+});

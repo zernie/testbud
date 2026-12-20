@@ -16,6 +16,7 @@
 import type { StubCall } from "./stub-rules.js";
 import type { ContextEvidence } from "./context-evidence.js";
 import type { UnconfinedWhy } from "./confinement.js";
+import type { ServedTally } from "./served-tally.js";
 
 /**
  * A check serialized to plain data — what `Check.toJSON()` returns and what a
@@ -129,6 +130,14 @@ export interface ArmReport {
    */
   readonly lost?: readonly { readonly trial: number; readonly why: string }[];
   /**
+   * Trials of this arm that never started, because a stop (the `maxCostUsd`
+   * cap, a loss every trial shares, a stub call nobody scripted) came first.
+   * The arm is short of the trials it was asked for, so a report that has one
+   * is not a measurement: no lock is written and the eval is incomplete.
+   * Absent when every trial started.
+   */
+  readonly notRun?: number;
+  /**
    * The plugin namespace this arm's skills installed under — the `<plugin>`
    * half of the `<plugin>:<skill>` id a `skill()` check matches. Absent when
    * the arm installed nothing (no plugin extension). Reported because the
@@ -168,6 +177,14 @@ export interface EvalReport {
    * rate limit past its retries), named on that trial's lost line.
    */
   readonly aborted: boolean;
+  /**
+   * Which model served the scored runs, per requested model; `mixed` when two
+   * models served one request's runs, which makes the report incomplete and
+   * writes no lock. Absent on a report recorded before it was tallied.
+   *
+   * @beta
+   */
+  readonly experimental_served?: ServedTally;
   /**
    * The run environment the trials used, without seeded file contents — so an
    * `inherit: "all"` run's reason travels with the report and is printed with
@@ -250,6 +267,12 @@ export interface CaseArmResult {
   readonly scored: number;
   /** Trials whose tree could not be scored as the agent left it; any one fails the run. */
   readonly unscored: number;
+  /**
+   * Trials of this case and arm that never started, because a stop (the
+   * `maxCostUsd` cap, or a loss every trial shares) came first. Any one makes
+   * the report incomplete. Absent when every trial started.
+   */
+  readonly notRun?: number;
 }
 
 /**
@@ -320,6 +343,14 @@ export interface TriggerRateReport {
   readonly n: number;
   readonly perPrompt: readonly PromptTriggerStat[];
   /**
+   * Which model served the scored runs, per requested model; `mixed` when two
+   * models served one request's runs, which makes the report incomplete and
+   * writes no lock. Absent on a report recorded before it was tallied.
+   *
+   * @beta
+   */
+  readonly experimental_served?: ServedTally;
+  /**
    * Fraction of *irrelevant* runs that wrongly fired (lower is better). Present
    * only when `TriggerRateSpec.irrelevantPrompts` was given AND at least one of
    * those runs did not error — absent means not measured, never 0%.
@@ -359,6 +390,19 @@ export interface TriggerRateReport {
    * measurement: the eval ends incomplete (exit 3), never passed or failed.
    */
   readonly errored?: number;
+  /**
+   * Set when a lost run's cause reaches every run (another model answered
+   * it, a refused login, a rate limit past its retries): no run started after
+   * it. `why` is that run's loss, `notRun` the runs that never started. A
+   * report with one is not a measurement: no lock is written and the eval is
+   * incomplete, never a lower rate.
+   *
+   * @beta
+   */
+  readonly experimental_stopped?: {
+    readonly why: string;
+    readonly notRun: number;
+  };
   /** Cost / tokens SPENT across all runs (relevant + irrelevant) — feeds the cost summary. */
   readonly usage: ArmUsage;
   /**

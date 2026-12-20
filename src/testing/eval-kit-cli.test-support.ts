@@ -40,6 +40,13 @@ export interface KitCliFake {
   readonly script: string;
   /** How a run of this harness is lost to a setup every run meets. */
   readonly setupLoss: CliRun;
+  /**
+   * Whether the harness's output names the model that answered a run. When it
+   * does, the fake's `FAKE_MODE=switch` answers the first run with one model
+   * and every later run with another, as a usage cap switching models does;
+   * when it does not, `switch` is a clean run.
+   */
+  readonly servedModel: "printed" | "not-printed";
   /** What else the run's environment must hold for this harness. */
   readonly env: Readonly<Record<string, string>>;
 }
@@ -258,6 +265,24 @@ export function kitCliStopCases(fake: KitCliFake): void {
       expect(r.out).not.toMatch(/not run:/);
     },
   );
+
+  it("a model that changes after the first run stops the eval, where the harness names it", () => {
+    const r = runsCounted(fake, "switch");
+    if (fake.servedModel === "not-printed") {
+      // Guards (P0): a harness that names no model is never read as substituted.
+      expect(r.runs, r.out).toBe(6);
+      expect(r.status, r.out).toBe(0);
+      return;
+    }
+    // Guards (P0): the usage-cap case: the second run is lost, no later run
+    // starts, and the eval is incomplete.
+    expect(r.runs, r.out).toBe(2);
+    expect(r.status, r.out).toBe(INCOMPLETE_EXIT_CODE);
+    expect(r.out).toMatch(/served model changed/);
+    const u = runsCounted(fake, "switch", { args: ["--update"] });
+    // Guards (P0): a stopped eval records nothing for --check to replay.
+    expect(locksIn(u.dir)).toEqual([]);
+  });
 
   it("a clean run beside the harness's limit telemetry runs every trial and passes", () => {
     const r = runsCounted(fake, "telemetry");

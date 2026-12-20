@@ -16,6 +16,7 @@ import type { ViewOf } from "./core/file-view.js";
 import type { EvalLockOptions } from "./eval-lock.js";
 import { resolveLock, withEvalLock } from "./eval.js";
 import { erroredInReport } from "./core/eval-report-failures.js";
+import { servedIn } from "./core/served-tally.js";
 import type { SelectionMatrixSpec } from "./eval-define.js";
 import { SELECTION_MATRIX_LOCK_SPEC } from "./eval-spec-lock.js";
 import { hashDir } from "./eval-cache.js";
@@ -96,6 +97,7 @@ export async function measureSelectionMatrixLocked(
       effort: spec.effort,
       lock: resolveLock(run.lock),
       refuse: unmeasured,
+      served: servedIn,
       missing: migrateHint(run.lockName),
     },
     () => measure(run.viewOf(pluginDir), opts),

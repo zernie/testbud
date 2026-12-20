@@ -8,6 +8,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { CannotTellError } from "./core/cannot-tell-error.js";
+import { erroredInReport } from "./core/eval-report-failures.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -515,6 +516,59 @@ test("a selection matrix counts its lost runs, and its gate judges none of it", 
   assert.throws(() => {
     assertNoCollision(r);
   }, CannotTellError);
+});
+
+/** A probe whose first `k` runs `m-1` serves and later ones `m-2` (or none when unreported). */
+function fallbackProbe(k: number, report = true) {
+  const started: string[] = [];
+  const runner = (
+    a: AgentRunArgs,
+  ): Promise<{ code: number; stdout: string }> => {
+    started.push(a.task);
+    const model = started.length <= k ? "m-1" : "m-2";
+    const message = report ? { model, content: [] } : { content: [] };
+    const stdout =
+      JSON.stringify({ type: "assistant", message }) +
+      "\n" +
+      JSON.stringify({ type: "result", num_turns: 1 });
+    return Promise.resolve({ code: 0, stdout });
+  };
+  const probe: EventFiringDriver = {
+    ...multiProbe,
+    evalDriver: { runner, parse: parseClaudeRun },
+  };
+  return { probe, started };
+}
+
+const FALLBACK_PROMPTS = {
+  foo: { prompts: ["just the foo", "the foo alone"] },
+  baz: { prompts: ["only the baz here", "baz alone"] },
+};
+
+test("a model substitution stops the selection matrix, and its report says why", async () => {
+  const { probe, started } = fallbackProbe(1);
+  const dir = plugin();
+  const r = await fakeSelection(diskView(dir), FALLBACK_PROMPTS, probe);
+  cleanupTmpDir(dir);
+  // Guards (P0): no trial starts after the one another model answered.
+  assert.equal(started.length, 2);
+  // Guards (P0): the matrix is incomplete, naming the substitution, and its
+  // gate judges none of it.
+  assert.equal(r.experimental_stopped?.notRun, 2);
+  assert.match(erroredInReport(r) ?? "", /2 run\(s\) never started.*m-2/s);
+  assert.throws(() => {
+    assertNoCollision(r);
+  }, CannotTellError);
+});
+
+test("an unreported served model never stops the selection matrix", async () => {
+  const { probe, started } = fallbackProbe(1, false);
+  const dir = plugin();
+  const r = await fakeSelection(diskView(dir), FALLBACK_PROMPTS, probe);
+  cleanupTmpDir(dir);
+  // Guards: a harness that reports no served model (Codex) runs every trial.
+  assert.equal(started.length, 4);
+  assert.equal(r.experimental_stopped, undefined);
 });
 
 test("assertNoCollision passes a clean matrix, fails a hijack (naming the collider)", () => {

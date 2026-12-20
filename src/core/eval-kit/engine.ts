@@ -4,8 +4,8 @@
  *
  * Its one promise: missing evidence never becomes a number or a pass.
  * - The LEDGER is counted from the plan, per case, before `report` runs: a case
- *   whose lost runs exceed the declared `missing` share makes the eval
- *   incomplete, whatever the statistics say.
+ *   whose lost runs exceed the declared `missing` share, or any run a stop never
+ *   started, makes the eval incomplete, whatever the statistics say (`./ledger.ts`).
  * - `report` gets the engine's Samples (frozen, over a copy of the cases) and the
  *   bill (totals only); a number outside a Stat in what it returns, or one of the
  *   agent's own strings, fails the eval.
@@ -22,13 +22,13 @@ import { billOf, type UsageSummary } from "./bill.js";
 import { cannotTell } from "./cannot-tell.js";
 import { parseDef, type EvalDef } from "./def.js";
 import { execute, type Outcome, type RunPort } from "./execute.js";
+import { ledgerWhy, notRunWhy } from "./ledger.js";
 import { lockedPlan, replay, type KitLock, type KitRan } from "./lock-port.js";
 import { gated, type KitOutcome } from "./outcome.js";
 import { plan, type Plan } from "./plan.js";
 import { lockEntryOf } from "./record.js";
 import { agentTextPath, bareNumberPath } from "./report-rule.js";
 import {
-  badLeaf,
   makeSamples,
   type Dropped,
   type Samples,
@@ -57,53 +57,14 @@ export interface KitEnv {
 const message = (e: unknown): string =>
   e instanceof Error ? e.message : String(e);
 
-/** Why a run left no evidence, or undefined for one that did. */
-const lostWhy = (o: Outcome): string | undefined => {
-  if (o.kind !== "scored") return o.why;
-  return o.value === undefined
-    ? "the score is undefined"
-    : badLeaf(o.value, "the score");
-};
-
-/** At most this many distinct reasons are printed. */
-const MAX_REASONS = 3;
-
-/**
- * Why the per-case ledger says the evidence is short, or undefined: the short
- * cases, and why their runs were lost (each case's first reason, each
- * distinct reason once), so the cause is on the line that fails the eval.
- */
-export function ledgerWhy(
-  outcomes: readonly Outcome[],
-  cases: number,
-  missing: number,
-): string | undefined {
-  const short = Array.from({ length: cases }, (_, i) => {
-    const runs = outcomes.filter((o) => o.index === i);
-    const lost = runs.flatMap((o) => lostWhy(o) ?? []);
-    return { i, n: runs.length, m: lost.length, why: lost.at(0) };
-  }).filter((g) => g.n > 0 && g.m / g.n > missing);
-  if (short.length === 0) return undefined;
-  const named = short
-    .slice(0, 3)
-    .map((g) => `case ${String(g.i)} ${String(g.m)} of ${String(g.n)}`)
-    .join(", ");
-  const more = short.length > 3 ? ` and ${String(short.length - 3)} more` : "";
-  const reasons = [...new Set(short.flatMap((g) => g.why ?? []))].slice(
-    0,
-    MAX_REASONS,
-  );
-  return `no evidence beyond the declared share ${String(missing)}: ${named}${more}; lost because ${reasons.join("; ")}`;
-}
-
-/** A lost outcome as the samples keep it: an errored one with what ended it. */
+/** A lost outcome as the samples keep it: an errored or never-started one with what ended it. */
 const droppedOf = <C>([o, c]: readonly [Lost, C]): Dropped<C> => ({
   case: c,
   index: o.index,
   trial: o.trial,
-  ...(o.kind === "errored"
-    ? { reason: o.kind, cause: o.cause }
-    : { reason: o.kind }),
+  ...(o.kind === "cannot-tell"
+    ? { reason: o.kind }
+    : { reason: "errored" as const, cause: o.cause }),
   why: o.why,
 });
 
@@ -286,7 +247,9 @@ function ledgered<C, V, R>(
   run: Reduced<C>,
 ): KitOutcome<R> {
   const missing = def.missing ?? 0;
-  const short = ledgerWhy(run.outcomes, run.p.cases.length, missing);
+  const short =
+    notRunWhy(run.outcomes) ??
+    ledgerWhy(run.outcomes, run.p.cases.length, missing);
   if (short !== undefined)
     return { kind: "incomplete", why: short, bill: run.bill };
   return reduceAndGate(def, run, missing);

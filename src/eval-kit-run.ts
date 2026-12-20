@@ -15,6 +15,7 @@ import { evalModel } from "./core/eval-kit/resolve.js";
 import type { RunDefaults } from "./core/live-driver.js";
 import { kitRun, type KitRunMachine } from "./eval-kit-live.js";
 import { kitLock } from "./eval-kit-lock.js";
+import { servedLedger, type ServedLedger } from "./core/served-model.js";
 import type { EvalOutcome } from "./eval-outcome.js";
 import { recordCheck } from "./check-count.js";
 
@@ -64,17 +65,14 @@ export async function runKitForm(
 ): Promise<KitVerdict> {
   if (w.adapter === undefined || w.machine === undefined)
     return kitVerdict({ kind: "refused", why: UNWIRED }, w.label);
+  const served = servedLedger();
   const { port, io } = await kitRun(w.adapter, def, {
     host: w.host,
     machine: w.machine,
+    served,
   });
-  const lock = kitLock({
-    def,
-    name: def.name ?? w.lockName,
-    harness: w.adapter.name,
-    model: lockModel(def, port.defaults),
-    effort: def.effort,
-  });
+  const at = { harness: w.adapter.name, defaults: port.defaults, served };
+  const lock = lockFor(def, w, at);
   const outcome = await runKitEval(
     w.trials === undefined ? def : { ...def, trials: w.trials },
     { port, io, lock },
@@ -84,6 +82,27 @@ export async function runKitForm(
   recordCheck(verdict.checks);
   return { ...verdict, warnings: budgetWarning(def.maxCostUsd, outcome) };
 }
+
+/**
+ * The lock of `def`'s run on `at.harness`: the model the eval names there,
+ * and which model served its runs.
+ */
+const lockFor = (
+  def: EvalDef<unknown, unknown, unknown>,
+  w: KitWiring,
+  at: {
+    readonly harness: string;
+    readonly defaults: RunDefaults | undefined;
+    readonly served: ServedLedger;
+  },
+) =>
+  kitLock({
+    def,
+    name: def.name ?? w.lockName,
+    harness: at.harness,
+    model: lockModel(def, at.defaults),
+    served: at.served.tally,
+  });
 
 /**
  * The model the eval itself names, as resolved on this harness: none where

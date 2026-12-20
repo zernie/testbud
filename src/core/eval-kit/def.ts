@@ -98,11 +98,18 @@ export interface EvalDef<C, V, R> {
   /**
    * The share of planned runs PER CASE that may leave no evidence before the
    * eval ends incomplete (exit 3). Default 0: any lost run makes it incomplete.
+   * A run a stop never started (`maxCostUsd`, or a loss every later run would
+   * meet, such as a rate limit) is never inside this share: it ends the eval
+   * incomplete whatever the share is.
    */
   readonly missing?: number;
   /** Returns a reason to skip the whole eval (shown, never silent), or `undefined` to run it. */
   readonly skipIf?: () => string | undefined;
   readonly concurrency?: number;
+  /**
+   * The eval's spend cap in USD: once reported cost reaches it, no further run
+   * starts, and the eval ends incomplete.
+   */
   readonly maxCostUsd?: number;
   /**
    * Where each run's agent runs. Default `{ kind: "local", inherit: "none" }`:

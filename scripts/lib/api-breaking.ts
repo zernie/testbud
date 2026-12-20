@@ -41,6 +41,12 @@
  * new tag, is a finding. A name the head lists and the base does not is an
  * "opened" finding (readers lose exhaustiveness), so opening is a `!` title.
  *
+ * LOCK INPUTS (`api-surface/lock-inputs.json`): what testbud itself hashes
+ * into every eval lock (run defaults, battery models, golden hashes). A value
+ * removed or changed there moves every committed lock that holds it, so it is
+ * a finding like a removed export; a value added (a new piece's hash, a new
+ * harness's defaults) moves no existing lock and is not.
+ *
  * NOT FINDINGS: an added declaration, an added optional member, an appended
  * optional parameter, an optional member added to an inline object type (a
  * parameter's options bag, a type alias's body, or one arm of a union whose
@@ -70,6 +76,7 @@ export type Reason =
   | { readonly kind: "demoted"; readonly tag: string }
   | { readonly kind: "signature-changed" }
   | { readonly kind: "opened" }
+  | { readonly kind: "lock-input-moved"; readonly path: string }
   | { readonly kind: "changed" };
 
 /** One breaking change: which report, which declaration, why. */
@@ -626,6 +633,8 @@ export function formatFinding(f: Finding): string {
       return `${at} — parameters or return type changed (only appending optional parameters is additive)`;
     case "opened":
       return `${at} — added to api-surface/open.json (its readers lose exhaustiveness: a breaking change, so the title needs "!")`;
+    case "lock-input-moved":
+      return `${at} — \`${f.reason.path}\` removed or changed: every committed eval lock that hashed it goes stale (a breaking change, so the title needs "!")`;
     case "changed":
       return `${at} — declaration changed`;
   }
@@ -655,4 +664,39 @@ export function openRegistryProblems(
           ];
     });
   });
+}
+
+/** The file the lock inputs live in, as a finding names it. */
+export const LOCK_INPUTS = "lock-inputs.json";
+
+const isRecord = (x: unknown): x is Readonly<Record<string, unknown>> =>
+  typeof x === "object" && x !== null && !Array.isArray(x);
+
+/** Each path under `base` whose value `head` removed or changed; a key only `head` has is not one. */
+function movedPaths(base: unknown, head: unknown, at: string): string[] {
+  if (isRecord(base) && isRecord(head))
+    return Object.entries(base).flatMap(([k, b]) =>
+      k in head
+        ? movedPaths(b, head[k], at === "" ? k : `${at}.${k}`)
+        : [at === "" ? k : `${at}.${k}`],
+    );
+  return JSON.stringify(base) === JSON.stringify(head) ? [] : [at];
+}
+
+/**
+ * The lock inputs a pull request moved: each value of the base's
+ * `api-surface/lock-inputs.json` (its `$comment` aside) that the head removed
+ * or changed. No base file pins nothing yet; no head file removes every value.
+ */
+export function lockInputChanges(base: unknown, head: unknown): Finding[] {
+  if (base === undefined) return [];
+  const drop = (x: unknown): unknown =>
+    isRecord(x)
+      ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== "$comment"))
+      : x;
+  return movedPaths(drop(base), drop(head) ?? {}, "").map((path) => ({
+    file: LOCK_INPUTS,
+    name: path.split(".")[0] ?? path,
+    reason: { kind: "lock-input-moved", path },
+  }));
 }

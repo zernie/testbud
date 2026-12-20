@@ -11,6 +11,9 @@
  * asked of the release's own parser (`judge` in `check-pr-title.ts`), so the gate
  * and semantic-release cannot disagree about a `!`.
  *
+ * It also guards `api-surface/lock-inputs.json`: a value testbud hashes into
+ * every eval lock that moved is breaking too (`lockInputChanges`).
+ *
  * Usage: node scripts/check-api-breaking.ts --base <ref> [--title "<pr title>"]
  * Exit: 0 no breaking change (or a breaking title), 1 a breaking change, 2 usage or git.
  */
@@ -22,6 +25,8 @@ import { Schema } from "effect";
 import {
   breakingChanges,
   formatFinding,
+  LOCK_INPUTS,
+  lockInputChanges,
   openRegistryProblems,
 } from "./lib/api-breaking.ts";
 import type { OpenRegistry } from "./lib/api-open.ts";
@@ -81,6 +86,20 @@ function openAt(commit: string): OpenRegistry {
     : {};
 }
 
+/** `api-surface/lock-inputs.json` at a commit, parsed, or undefined where it has none. */
+function lockInputsAt(commit: string): unknown {
+  const names = git("ls-tree", "--name-only", `${commit}:${DIR}`).split("\n");
+  return names.includes(LOCK_INPUTS)
+    ? JSON.parse(git("show", `${commit}:${DIR}/${LOCK_INPUTS}`))
+    : undefined;
+}
+
+/** `api-surface/lock-inputs.json` in the working tree, parsed, or undefined. */
+function lockInputsOnDisk(root: string): unknown {
+  const path = join(root, DIR, LOCK_INPUTS);
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined;
+}
+
 /**
  * Does this title cut a major when it lands on main? An empty title is no pull
  * request (a push to main). The release options are this repository's own.
@@ -115,7 +134,13 @@ async function main(): Promise<number> {
   const problems = openRegistryProblems(head, open.head);
   for (const p of problems) console.error(`✗ api-breaking: ${p}`);
   if (problems.length > 0) return 2;
-  const findings = breakingChanges(reportsAt(mergeBase), head, open);
+  const findings = [
+    ...breakingChanges(reportsAt(mergeBase), head, open),
+    ...lockInputChanges(
+      lockInputsAt(mergeBase),
+      lockInputsOnDisk(process.cwd()),
+    ),
+  ];
   const at = `${values.base} (${mergeBase.slice(0, 7)})`;
   if (findings.length === 0) {
     console.log(

@@ -16,7 +16,12 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
-import { breakingChanges, parseReport, type Finding } from "./api-breaking.ts";
+import {
+  breakingChanges,
+  lockInputChanges,
+  parseReport,
+  type Finding,
+} from "./api-breaking.ts";
 import { titleIsBreaking } from "../check-api-breaking.ts";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
@@ -336,6 +341,55 @@ describe("breakingChanges: classes, overload order and release tags", () => {
   });
 });
 
+describe("lockInputChanges", () => {
+  const BASE = {
+    $comment: "pinned",
+    runDefaults: { cc: { timeoutMs: 240_000, tools: ["Read"] } },
+    pieces: { "score.rate": "aa" },
+  };
+
+  it("reports a value removed or changed, by its path", () => {
+    // Guards: a moved default or golden hash stales every user lock, so it
+    // is a finding like a removed export.
+    const head = {
+      ...BASE,
+      runDefaults: { cc: { timeoutMs: 241_000, tools: ["Read"] } },
+      pieces: {},
+    };
+    expect(
+      lockInputChanges(BASE, head).map((f) =>
+        f.reason.kind === "lock-input-moved" ? f.reason.path : f.reason.kind,
+      ),
+    ).toEqual(["runDefaults.cc.timeoutMs", "pieces.score.rate"]);
+  });
+
+  it("passes a value added, a comment edited, and no base file", () => {
+    // Guards: silent on correct; a new piece's hash or a new harness moves
+    // no existing lock, and the first pin is not a break.
+    const head = {
+      ...BASE,
+      $comment: "reworded",
+      pieces: { ...BASE.pieces, "score.new": "bb" },
+      runDefaults: { ...BASE.runDefaults, other: { timeoutMs: 1 } },
+    };
+    expect(lockInputChanges(BASE, head)).toEqual([]);
+    expect(lockInputChanges(undefined, head)).toEqual([]);
+  });
+
+  it("reports every value when the head drops the file", () => {
+    // Guards: deleting the pin does not unpin quietly.
+    expect(lockInputChanges(BASE, undefined).length).toBeGreaterThan(0);
+  });
+
+  it("is silent on the committed file against itself", () => {
+    // Guards: the real file parses into paths the rule can compare.
+    const real: unknown = JSON.parse(
+      readFileSync(join(ROOT, "api-surface", "lock-inputs.json"), "utf8"),
+    );
+    expect(lockInputChanges(real, real)).toEqual([]);
+  });
+});
+
 describe("the real api-surface", () => {
   const disk = new Map(
     readdirSync(join(ROOT, "api-surface"))
@@ -403,6 +457,28 @@ describe("check-api-breaking CLI", () => {
       expect(plain.stderr).toContain("x.api.md: Opts");
       // Guards: the ! title is the honest escape and passes the same change.
       expect(run(dir, "--title", "feat!: drop Opts").status).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("fails a moved lock input under a plain title, passes it under a ! title", () => {
+    const dir = repo();
+    const inputs = join(dir, "api-surface", "lock-inputs.json");
+    const git = (...a: string[]) =>
+      spawnSync("git", a, { cwd: dir, encoding: "utf8" });
+    try {
+      writeFileSync(inputs, JSON.stringify({ runDefaults: { timeoutMs: 1 } }));
+      git("add", ".");
+      git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "pin");
+      // Guards: the pin itself, unchanged, passes.
+      expect(run(dir, "--title", "feat: x").status).toBe(0);
+      writeFileSync(inputs, JSON.stringify({ runDefaults: { timeoutMs: 2 } }));
+      const plain = run(dir, "--title", "feat: tidy");
+      // Guards: a moved lock input under a non-! title exits 1 and names the path.
+      expect(plain.status).toBe(1);
+      expect(plain.stderr).toContain("runDefaults.timeoutMs");
+      expect(run(dir, "--title", "feat!: new defaults").status).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

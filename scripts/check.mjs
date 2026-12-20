@@ -78,7 +78,12 @@ export const CI_JOBS_NOT_COVERED = [
   {
     job: "macos-unit",
     cmd: "",
-    why: "platform.yml: the unit project on macOS, every skip checked against test/platform-skips/macos-unit.json — needs a Mac",
+    why: "platform.yml: merges the three macOS unit shards, every skip checked against test/platform-skips/macos-unit.json — needs a Mac",
+  },
+  {
+    job: "macos-unit-shard",
+    cmd: "",
+    why: "the three macOS vitest shards `macos-unit` merges — needs a Mac",
   },
   {
     job: "macos-probe",

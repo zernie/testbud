@@ -31,6 +31,7 @@ import { summaryText } from "./cli-main.js";
 import { findKeyFilesInSpecSource } from "./core/keyfiles-source.js";
 import { starterHarnessName } from "./setup-plan.js";
 import { canRunTypeScript, detectNodeCaps } from "./ts-runner-caps.js";
+import { KEY_VARS } from "./eval-cost.js";
 
 // The starter `init` writes on THIS Node: a fresh project has no local tsx, so the
 // choice is Node's own type stripping — the same probe `init` makes.
@@ -2938,16 +2939,17 @@ describe("CLI: testbud test — skips are loud and gateable", () => {
       const file = join(dir, "x.eval.cjs");
       writeFileSync(
         file,
-        `process.env.ANTHROPIC_API_KEY = "sk-from-dotenv";\n` +
+        `process.env[${JSON.stringify(KEY_VARS[0])}] = "sk-from-dotenv";\n` +
           readFileSync(file, "utf-8").replace(
             `num_turns: 1 }`,
             `num_turns: 1, total_cost_usd: 0.5 }`,
           ),
       );
-      const r = await run("eval x.eval.cjs", dir, {
-        ANTHROPIC_API_KEY: "",
-        ANTHROPIC_AUTH_TOKEN: "",
-      });
+      const r = await run(
+        "eval x.eval.cjs",
+        dir,
+        Object.fromEntries(KEY_VARS.map((v) => [v, ""])),
+      );
       assert.equal(r.exitCode, 0, r.stdout + r.stderr);
       // Guards: the root reads the process AFTER the eval file loads, so the billing line sees the key the file set.
       assert.match(r.stdout + r.stderr, /Billed to: METERED API/);

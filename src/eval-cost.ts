@@ -118,7 +118,8 @@ export interface Billing {
   readonly keyVar: string | null;
 }
 
-const KEY_VARS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"] as const;
+/** The variables whose value bills the runs to a metered key, in the order they are checked. */
+export const KEY_VARS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"] as const;
 
 export function detectBilling(
   env: Readonly<Record<string, string | undefined>>,

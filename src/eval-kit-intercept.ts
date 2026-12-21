@@ -43,6 +43,9 @@ export const testbudCliOn = (m: Pick<KitRunMachine, "readFile">): string =>
 /** The list file's name, in the run's own tree. */
 export const INTERCEPT_LIST_FILE = "intercept-tools.json";
 
+/** The run's settings file's name, beside its project in the run's tree. */
+export const RUN_SETTINGS_FILE = "settings.json";
+
 /** How the port writes a hook into the run's settings: the harness's own shape. */
 export type DenyHookWriter = Pick<
   HookProtocol,
@@ -185,7 +188,7 @@ export function laidSettings(
 ): string | undefined {
   const settings = runSettings(request, port, base);
   if (settings === undefined) return undefined;
-  const settingsFile = join(base, "settings.json");
+  const settingsFile = join(base, RUN_SETTINGS_FILE);
   port.machine.writeFile(settingsFile, JSON.stringify(settings, null, 2));
   return settingsFile;
 }

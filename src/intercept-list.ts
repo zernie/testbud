@@ -160,3 +160,20 @@ export function interceptListDecision(
     ? deniedUnread(call.why)
     : decideIntercept(call.tool, call.input, intercepts);
 }
+
+/**
+ * The decision `decide` makes, or a deny when it throws: the hook's own
+ * failure must never let the call run, and a deny hook that crashed with
+ * any other exit code would let the harness run it. Pure but for `decide`.
+ */
+export function decidedOrDenied(
+  decide: () => InterceptDecision,
+): InterceptDecision {
+  try {
+    return decide();
+  } catch (e) {
+    return deniedUnread(
+      `it failed: ${e instanceof Error ? e.message : String(e)}`,
+    );
+  }
+}

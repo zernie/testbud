@@ -6,7 +6,11 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { interceptListDecision, parseInterceptList } from "./intercept-list.js";
+import {
+  decidedOrDenied,
+  interceptListDecision,
+  parseInterceptList,
+} from "./intercept-list.js";
 import { serializeIntercepts } from "./tool-intercept.js";
 
 const LIST = serializeIntercepts([
@@ -75,4 +79,17 @@ test("parseInterceptList(): strict where parseIntercepts is tolerant", () => {
       JSON.stringify(bad),
     );
   }
+});
+
+test("decidedOrDenied(): a decision that throws DENIES (the hook's own crash fails closed)", () => {
+  const crashed = decidedOrDenied(() => {
+    throw new Error("boom");
+  });
+  // Guards (P1): a crash that exited anything but the block code would run the tool.
+  assert.equal(crashed.intercept, true);
+  // Guards: silent on correct: a decision that returns is passed through.
+  assert.deepEqual(
+    decidedOrDenied(() => ({ intercept: false })),
+    { intercept: false },
+  );
 });

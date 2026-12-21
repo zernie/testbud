@@ -556,6 +556,7 @@ import {
   INTERCEPT_TOOLS_ENV,
 } from "./tool-intercept.js";
 import {
+  decidedOrDenied,
   interceptListDecision,
   type InterceptListRead,
 } from "./intercept-list.js";
@@ -11100,7 +11101,9 @@ function interceptToolHookCommand(listFile: string | undefined): void {
           raw,
           parseIntercepts(process.env[INTERCEPT_TOOLS_ENV] ?? ""),
         )
-      : interceptListDecision(raw, readInterceptList(listFile));
+      : decidedOrDenied(() =>
+          interceptListDecision(raw, readInterceptList(listFile)),
+        );
   if (decision.intercept) {
     console.error(decision.denyReason);
     stopRun(EXIT.hookDeny);

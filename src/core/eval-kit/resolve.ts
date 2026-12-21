@@ -111,6 +111,28 @@ export function interceptRefusal(
   }
 }
 
+/**
+ * Why the harness on `on` cannot answer the commands `request` stubs, or
+ * undefined. Fails closed: an adapter that declares nothing refuses them,
+ * since a request that runs without its stubs runs the real tool.
+ */
+export function stubsRefusal(
+  request: Pick<RunRequest, "experimental_stubs">,
+  on: ResolveTarget,
+): string | undefined {
+  if (request.experimental_stubs === undefined) return undefined;
+  const lead = `experimental_stubs: the ${on.harness} harness cannot answer a stubbed command here`;
+  const how = on.defaults.experimental_stubs;
+  if (how === undefined)
+    return `${lead}: its adapter declares no way to (\`runDefaults.experimental_stubs\`)`;
+  switch (how.kind) {
+    case "refused":
+      return `${lead}: ${how.why}`;
+    case "path-stubs":
+      return undefined;
+  }
+}
+
 /** Why a deny hook in the run's settings would not run on `on`, or undefined. */
 function settingsHookRefusal(
   settings: RunRequest["settings"],
@@ -139,7 +161,8 @@ function pickedRefusal(
   ];
   return (
     named.map((n) => refusal(n, on.harness)).find((w) => w !== undefined) ??
-    interceptRefusal(request, on)
+    interceptRefusal(request, on) ??
+    stubsRefusal(request, on)
   );
 }
 

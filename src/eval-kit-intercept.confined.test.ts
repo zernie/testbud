@@ -14,31 +14,24 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import type { HarnessAdapter } from "./core/adapter.js";
-import type {
-  ConfineRequest,
-  ConfineResult,
-  Confiner,
-} from "./core/confine.js";
-import type { AgentRunArgs, RunOut } from "./core/eval-driver.js";
+import type { ConfineRequest, ConfineResult } from "./core/confine.js";
 import type { RunRequest } from "./core/eval-kit/run.js";
 import { normalizeHooks } from "./core/hook-normalize.js";
-import { parsedRunDefaults } from "./core/run-defaults-parse.js";
-import { noWatch } from "./core/served-model.js";
-import { RUN_SETTINGS_FILE, testbudCliOn } from "./eval-kit-intercept.js";
-import { liveRunPort } from "./eval-kit-live.js";
 import {
-  registerAgentSandbox,
-  registerAgentVersion,
-} from "./eval-probe-place.js";
-import { testProc } from "./eval.test-support.js";
+  boxedRunner,
+  confinedPortOn,
+  loggedInDefaults,
+  scrubModelHosts,
+  SILENT,
+  usableConfiner,
+  type Usable,
+} from "./eval-kit-confined.test-support.js";
+import { RUN_SETTINGS_FILE, testbudCliOn } from "./eval-kit-intercept.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
-import { realConfiner } from "./host/real-confiner.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
-
-type Usable = Extract<Confiner, { readonly kind: "usable" }>;
 
 const REQUEST: RunRequest = {
   prompt: "push it",
@@ -74,19 +67,6 @@ const outcome = (what: string, r: ConfineResult, bytes: string): Delivered =>
         said: r.stderr.includes(bytes),
       }
     : { what, launched: false, exitCode: r.stderr, said: false };
-
-/** A finished confined process that printed nothing: the run is then lost, after the hooks ran. */
-const SILENT: ConfineResult = {
-  launched: true,
-  status: 0,
-  signal: null,
-  stdout: "",
-  stderr: "",
-  filesWritten: [],
-  createdDangerous: [],
-  timedOut: false,
-  egress: [],
-};
 
 /** The hook commands registered on `event` in the settings file laid beside `cwd`. */
 function laidHookCommands(cwd: string, event: string): readonly string[] {
@@ -134,84 +114,7 @@ function hookDrivingConfiner(
   };
 }
 
-/** A runner testbud "starts": a version and a sandbox, never called once confined. */
-function boxedRunner(confiner: Usable) {
-  const calls: AgentRunArgs[] = [];
-  const run = (a: AgentRunArgs): Promise<RunOut> => {
-    calls.push(a);
-    return Promise.resolve({ code: 0, stdout: "" });
-  };
-  registerAgentVersion(run, () => "2.1.300 (agent)\n");
-  registerAgentSandbox(run, {
-    facts: () => ({
-      availability: { kind: "usable" },
-      platform: process.platform,
-      release: { os: "linux", distro: "ubuntu", root: false },
-      expectSandbox: false,
-      githubHosted: false,
-      inContainer: false,
-    }),
-    confiner: () => confiner,
-    // The model hosts are never reached: the agent is never started.
-    preflight: () => Promise.resolve(undefined),
-  });
-  return { run, calls };
-}
-
-/** `adapter`'s live run port, placed as an eval places it by default (no `sandbox` key). */
-async function confinedPortOn(
-  adapter: HarnessAdapter,
-  runner: (a: AgentRunArgs) => Promise<RunOut>,
-) {
-  if (!adapter.harnessTesting) throw new Error("not a live adapter");
-  const live = await adapter.liveDriver();
-  const port = liveRunPort({
-    harness: adapter.name,
-    live: { ...live, evalDriver: { ...live.evalDriver, runner } },
-    place: {},
-    host: undefined,
-    proc: testProc(),
-    machine: evalKitMachine,
-    declaredHooks: () => [],
-    served: noWatch("a confined intercept delivery test"),
-    ...(adapter.shellHooks ? { hookProtocol: adapter.hookProtocol } : {}),
-  });
-  return { port, defaults: parsedRunDefaults(adapter.name, live.runDefaults) };
-}
-
-/** No model host chosen by the machine running the test. */
-beforeEach(() => {
-  for (const name of [
-    // eslint-disable-next-line local/no-harness-names -- the variables the eval route's model hosts follow
-    "ANTHROPIC_BASE_URL",
-    "CLAUDE_CODE_USE_BEDROCK",
-    "CLAUDE_CODE_USE_VERTEX",
-    "CLAUDE_CODE_USE_FOUNDRY",
-  ])
-    vi.stubEnv(name, "");
-});
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
-/** The sandbox this machine offers; CI installs it on both platforms. */
-function usableConfiner(): Usable {
-  const real = realConfiner();
-  // Guards: without the sandbox the default path is untested here.
-  expect(real.kind, real.kind === "unusable" ? real.reason : "").toBe("usable");
-  if (real.kind !== "usable") throw new Error("no sandbox");
-  return real;
-}
-
-/** How `adapter` denies a call, its dummy login stubbed: a scrubbed run with none is refused before the sandbox. */
-async function interceptOn(adapter: HarnessAdapter) {
-  if (!adapter.harnessTesting) throw new Error("not a live adapter");
-  for (const name of adapter.runtime.containerImage?.authEnv ?? [])
-    vi.stubEnv(name, "test-dummy-token");
-  const live = await adapter.liveDriver();
-  return parsedRunDefaults(adapter.name, live.runDefaults)
-    .experimental_interceptTools;
-}
+scrubModelHosts();
 
 /** `REQUEST` run on `adapter`'s confined port, its agent swapped for its hooks. */
 async function confinedRun(adapter: HarnessAdapter, event: string) {
@@ -231,7 +134,7 @@ sharedSuite("a request's interceptTools inside the sandbox", (adapter) => {
     "the deny hook the port lays denies a matched call inside the agent's confined request, or the request is refused",
     { timeout: 60_000 },
     async () => {
-      const how = await interceptOn(adapter);
+      const how = (await loggedInDefaults(adapter)).experimental_interceptTools;
       if (how?.kind !== "settings-hook") {
         const refused = await confinedRun(adapter, "");
         // Guards (P1): a harness that cannot deny never starts a confined run.

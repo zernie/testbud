@@ -365,24 +365,25 @@ deduced, so a report can say the rate was not observed directly.
 A scorer gets the finished `Run` and a context with the case, the trial and
 `cannotTell(why)`.
 
-| Field         | What it holds                                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------------ |
-| `output`      | the agent's final text                                                                                 |
-| `replies`     | every reply, as the harness reported them                                                              |
-| `toolCalls`   | `{ observable: true, items }`, or `{ observable: false, why }` when none was captured                  |
-| `skills`      | `{ observable: true, fired }`, or `{ observable: false, why }` on a blind harness                      |
-| `turns`       | `{ state: "reported", value }`, or `{ state: "unreported", why }`                                      |
-| `usage`       | `costUsd` and `tokens` (each reported or not, never a fake 0) and `durationMs`                         |
-| `cwd`         | the run's working directory                                                                            |
-| `file(path)`  | a Promise of a file in the final tree: `present` with its `text`, `absent`, or `unreadable` with `why` |
-| `sh(command)` | a Promise: runs a command in the final tree, inside the trial's sandbox                                |
+| Field                    | What it holds                                                                                                            |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `output`                 | the agent's final text                                                                                                   |
+| `replies`                | every reply, as the harness reported them                                                                                |
+| `toolCalls`              | `{ observable: true, items }`, or `{ observable: false, why }` when none was captured                                    |
+| `skills`                 | `{ observable: true, fired }`, or `{ observable: false, why }` on a blind harness                                        |
+| `turns`                  | `{ state: "reported", value }`, or `{ state: "unreported", why }`                                                        |
+| `usage`                  | `costUsd` and `tokens` (each reported or not, never a fake 0) and `durationMs`                                           |
+| `cwd`                    | the run's working directory                                                                                              |
+| `file(path)`             | a Promise of a file in the final tree: `present` with its `text`, `absent`, or `unreadable` with `why`                   |
+| `sh(command)`            | a Promise: runs a command in the final tree, inside the trial's sandbox                                                  |
+| `experimental_stubCalls` | each call the request's `experimental_stubs` answered, in order, or `{ observable: false, why }` when it stubbed nothing |
 
 Only a run that completed reaches a scorer: one the timeout killed, one that
 crashed and one whose turn the harness marked failed are dropped as `errored`
 first, each with its `cause` (`timed-out`, `exited`, `signal`,
 `harness-error`, …), so a run carries no exit code of its own.
 
-Four more causes say the run says nothing about the agent:
+Five more causes say the run says nothing about the agent:
 
 | `cause`                | When                                                                                                                      |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -390,6 +391,7 @@ Four more causes say the run says nothing about the agent:
 | `hook-not-launched`    | a hook the project registers exited 126 or 127: the shell could not run it (not executable, missing interpreter, no file) |
 | `hook-launch-unknown`  | the project registers hooks, but the harness's output cannot show whether they ran                                        |
 | `parse-failed`         | the harness's output could not be read as a run                                                                           |
+| `stub-unanswered`      | the agent ran a command the request stubs (`experimental_stubs`) and no rule answered it; `tool` names the command        |
 
 Three causes say the run never reached the agent's work at all:
 

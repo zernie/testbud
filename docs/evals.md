@@ -402,10 +402,11 @@ Before trial 1, the preflight check asks from inside a container whether it can 
 
 > ⚠️ **Experimental**, see [what `experimental_` means](experimental.md).
 
-A skill that files an issue runs `gh issue create`. A status script it runs calls `gh api repos/…/issues`. Put a stub for `gh` first on the run's `PATH` and both get a recorded answer instead of the real service. A stub answers **per invocation**, by rules over the argv tokens. `stubs` is an option of the older, deprecated `runEval` shape ([its reference](api/eval-legacy.md)) and has no equivalent in the cases/task/score/report shape yet, so this example stays on the older shape:
+A skill that files an issue runs `gh issue create`. A status script it runs calls `gh api repos/…/issues`. Put a stub for `gh` first on the run's `PATH` and both get a recorded answer instead of the real service. A stub answers **per invocation**, by rules over the argv tokens. A request names its stubs in `experimental_stubs`:
 
 ```typescript
 import { defineEval } from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
 import { experimental_stub } from "testbud/fixtures";
 
 const { rest } = experimental_stub;
@@ -421,26 +422,24 @@ const gh = experimental_stub("gh", [
     reply: { kind: "always", stdout: "[]" },
   },
 ]);
+const filed = experimental_stub.called("gh", ["issue", "create", rest], {
+  contains: ["o/r"],
+});
 
 export default defineEval({
-  runEval: {
-    env: { kind: "local", inherit: "none" },
-    stubs: [gh],
-    arms: {
-      baseline: { project: { files: {} } },
-      skill: {
-        project: { files: {} },
-        extensions: [{ kind: "plugin", dir: "./my-plugin" }],
-      },
-    },
-    task: "File this as an issue: init breaks in a Yarn PnP repo.",
-    measure: (ctx) => ({
-      // the precondition, measured: did this trial create an issue at all?
-      filed: experimental_stub
-        .called("gh", ["issue", "create", rest], { contains: ["o/r"] })
-        .eval(ctx).pass,
-    }),
-  },
+  name: "files-the-issue",
+  cases: () => [
+    { prompt: "File this as an issue: init breaks in a Yarn PnP repo." },
+  ],
+  trials: 5,
+  task: (c) => ({
+    prompt: c.prompt,
+    plugin: "./my-plugin",
+    experimental_stubs: [gh],
+  }),
+  // the precondition, measured: did this run create an issue at all?
+  score: (run) => filed.eval(run).verdict === "pass",
+  report: summary({ filed: rate() }),
 });
 ```
 
@@ -451,7 +450,20 @@ How a rule matches:
 - **`contains`** lists tokens that must appear after the prefix, in any order: for flags a model writes either way (`--repo o/r` or `-R o/r`).
 - **First match wins.** `always` gives every matching call the same answer; `inOrder` gives call _k_ the _k_-th answer, counted from the call log. **Calls that run at the same time can race on that count:** a script that fires several `gh api …` under `Promise.all` can hand the same answer to two of them, and the exhaustion that should have fired one call later does not. Use `inOrder` for callers that go one after another. For parallel callers write one `always` rule per argv (the endpoint differs, so each rule has its own answer and nothing is counted).
 
-**An invocation no rule answers fails the eval.** The agent sees one neutral line on stderr and a non-zero exit (97). No new trials start, the report lists the call (`unansweredStubCalls`), `testbud eval` exits 2 even if your `assert` checks nothing, and `--update` writes no lock. The eval file itself exits 78, its own code, so the runner prints "unanswered stub call(s) in <file>, not a usage error" and not the usage error that shares the 2. `runEval` prints the calls once, to stderr, when it returns, also when you call it directly, without `testbud eval`. Read `unansweredStubCalls` yourself if you need the calls in code. The message names the argv and the rule to add:
+**An invocation no rule answers loses the run.** The agent sees one neutral line on stderr and a non-zero exit (97), and the run is lost as `stub-unanswered`, never scored: it measured an answer nobody wrote. It counts against `missing` like any lost run, and the line names the argv. Why a miss fails instead of printing a default: a stub that printed one issue URL for every argv also answered a status script's `gh api …` read with that URL, the script failed to parse it, and a model that read the stub stopped trusting it. A default answer is an observation nobody made.
+
+Every call is recorded in `run.experimental_stubCalls`, including calls a script makes itself, which never appear as a tool call. The record is a file in the stub directory (under the system temp dir, outside the run's project), appended to by the stub process. testbud makes that directory writable inside the trial's sandbox. A call whose append fails still does not answer, and the run counts, as unanswered, every occurrence of that exact neutral line in the agent's tool results beyond what the log holds. A script that swallows the stub's stderr where the log cannot be written is not seen.
+
+It fails closed: a harness whose shell commands do not get the run's `PATH` refuses a request with stubs before any run. Codex does, because testbud starts `codex exec` with its own environment. So does a third-party adapter that declares nothing.
+
+`experimental_stub.called` counts **answered** calls only: a create that came back as the miss line filed nothing, so it is not counted. It reads a run's `experimental_stubCalls` and the older shape's `ctx.stubCalls` alike; a run that stubbed nothing has no log, and the check fails rather than count zero. Write the answers from the real tool (run it once and copy the output). An invented output looks plausible and is not what the tool says. A stub shadows `PATH` only: a tool called by absolute path, or a library call instead of a binary, is not stubbed.
+
+### The older shape's `stubs` (deprecated)
+
+<!-- This passage describes the deprecated eval keys as deprecated. -->
+<!-- vale Testbud.OlderEvalKeys = NO -->
+
+The older, deprecated `runEval` shape ([its reference](api/eval-legacy.md)) takes the same stubs as `runEval.stubs: [gh]`, and its `measure` reads `ctx.stubCalls`. Move them to a request's `experimental_stubs`. In the older shape, **an invocation no rule answers fails the eval**: no new trials start, the report lists the call (`unansweredStubCalls`), `testbud eval` exits 2 even if your `assert` checks nothing, and `--update` writes no lock. The eval file itself exits 78, its own code, so the runner prints "unanswered stub call(s) in <file>, not a usage error" and not the usage error that shares the 2. `runEval` prints the calls once, to stderr, when it returns, also when you call it directly, without `testbud eval`. The message names the argv and the rule to add:
 
 ```text
 1 stub call(s) went unanswered — the agent ran a command no rule scripts, so the trial measured an answer nobody wrote:
@@ -461,11 +473,7 @@ How a rule matches:
     add: { argv: ["auth", "status"], reply: { kind: "always", stdout: "…" } }
 ```
 
-Why a miss fails instead of printing a default: a stub that printed one issue URL for every argv also answered a status script's `gh api …` read with that URL, the script failed to parse it, and a model that read the stub stopped trusting it. A default answer is an observation nobody made.
-
-Every call is recorded in `ctx.stubCalls`, including calls a script makes itself, which never appear as a tool call. The record is a file in the stub directory (under the system temp dir, beside the run's working dir), appended to by the stub process, so **that directory must be writable from the agent's shell**. When the append fails the stub does not answer: the agent gets the same neutral line and exit 97 as for a miss, never a testbud error. The run also counts, as unanswered, every occurrence of that exact neutral line in the agent's tool results beyond what the log holds, so a shell that can write nowhere outside its working dir (a sandboxed arm) still fails the run. The message says the argv is unknown and asks whether the stub directory is writable. That covers a call whose miss line reaches a tool result. A script that swallows the stub's stderr inside a confined shell is not seen.
-
-`experimental_stub.called` counts **answered** calls only: a create that came back as the miss line filed nothing, so it is not counted (the message says how many matching calls went unanswered, and the run fails on them anyway). `ctx.stubCalls` lists every recorded call, answered or not. Write the answers from the real tool (run it once and copy the output). An invented output looks plausible and is not what the tool says. A stub shadows `PATH` only: a tool called by absolute path, or a library call instead of a binary, is not stubbed.
+<!-- vale Testbud.OlderEvalKeys = YES -->
 
 ## The ecosystem benchmark: what works vs hype
 

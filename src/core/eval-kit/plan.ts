@@ -180,18 +180,24 @@ const unscorable = <C, V, R>(
   uncountedCap(def, target);
 
 /**
- * Why a request intercepts tools on a port that declares no run defaults, or
- * undefined. Such a port runs requests as written, and nothing there would
- * deny the calls, so they are refused rather than run (fail closed).
+ * Why a request intercepts tools or stubs commands on a port that declares no
+ * run defaults, or undefined. Such a port runs requests as written, and
+ * nothing there would deny the calls or answer the commands, so they are
+ * refused rather than run (fail closed).
  */
-const unresolvedIntercepts = (
+function unresolvedIntercepts(
   requests: readonly RunRequest[],
-): { readonly why: string } | undefined =>
-  requests.some((r) => r.interceptTools !== undefined)
-    ? {
-        why: "interceptTools: this run port declares no run defaults, so nothing says how it would deny a tool call: the request is refused rather than run with the calls allowed",
-      }
-    : undefined;
+): { readonly why: string } | undefined {
+  if (requests.some((r) => r.interceptTools !== undefined))
+    return {
+      why: "interceptTools: this run port declares no run defaults, so nothing says how it would deny a tool call: the request is refused rather than run with the calls allowed",
+    };
+  if (requests.some((r) => r.experimental_stubs !== undefined))
+    return {
+      why: "experimental_stubs: this run port declares no run defaults, so nothing says how its commands would find the stubs: the request is refused rather than run against the real tools",
+    };
+  return undefined;
+}
 
 /** The requests as they will run on `target`, or why one cannot. */
 function resolvedOn<C, V, R>(

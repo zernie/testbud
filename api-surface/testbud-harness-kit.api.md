@@ -937,6 +937,7 @@ export interface RetiredTerm {
 // @public
 export interface RunDefaults {
     readonly experimental_interceptTools?: RunInterceptDefault;
+    readonly experimental_stubs?: RunStubsDefault;
     // (undocumented)
     readonly model: RunModelDefault;
     readonly settings: RunSettingsDefault;
@@ -996,6 +997,14 @@ export type RunSettingsDefault = {
 } | {
     readonly kind: "~future";
     readonly "~unconstructible": never;
+};
+
+// @beta
+export type RunStubsDefault = {
+    readonly kind: "path-stubs";
+} | {
+    readonly kind: "refused";
+    readonly why: string;
 };
 
 // @public

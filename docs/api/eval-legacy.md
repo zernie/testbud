@@ -28,7 +28,7 @@ equivalent today: keep the older shape for that eval until one ships.
 | `env: { kind: "inherit" }` / `{ kind: "ephemeral" }`                                  | `env: { kind: "local", inherit: "all" \| "none", … }`                |
 | `cache`, `cacheDir`                                                                   | the eval lock: `testbud eval --check` replays a recorded run         |
 | `env: { kind: "docker" }`                                                             | no replacement yet                                                   |
-| `stubs`                                                                               | no replacement yet                                                   |
+| `stubs`                                                                               | `RunRequest.experimental_stubs`                                      |
 | `interceptTools`                                                                      | `RunRequest.interceptTools`                                          |
 | `experimental_workspace`, `experimental_regressionCases`, `experimental_contextCheck` | no replacement yet                                                   |
 | `toBeatBaseline` (the vitest / jest matcher)                                          | `abTest`'s `report.deltas` in `assert`                               |

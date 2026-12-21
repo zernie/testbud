@@ -39,6 +39,11 @@ export function fakeRun(
     skills: { observable: true, fired: [] },
     cwd: "/fake",
     usage,
+    experimental_stubCalls: {
+      observable: false,
+      harness: "fake",
+      why: "the fake stubs no command",
+    },
     file: () => Promise.resolve({ state: "absent" }),
     sh: () =>
       Promise.resolve({ state: "not-started", why: "the fake has no shell" }),

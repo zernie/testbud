@@ -16,6 +16,7 @@ import { cannotTell } from "./cannot-tell.js";
 import { verdict } from "./recorded.test-support.js";
 import { callUntyped } from "./fake-run.test-support.js";
 import { plan } from "./plan.js";
+import { ARGV_REST } from "../stub-rules.js";
 import { refusingAsync } from "./sync-only.js";
 import {
   makeSamples,
@@ -268,6 +269,74 @@ describe("an arm may intercept a tool by a RegExp", () => {
     expect(pattern).not.toBe(PUSH);
     expect(Object.isFrozen(pattern)).toBe(true);
     expect(Object.isFrozen(PUSH)).toBe(false);
+  });
+});
+
+const STUB_PR = /^(list|ls)$/i;
+const ARM_STUBS: AbArm["experimental_stubs"] = [
+  {
+    name: "gh",
+    rules: [
+      {
+        argv: ["pr", STUB_PR, ARGV_REST],
+        reply: { kind: "always", stdout: "#7" },
+      },
+    ],
+  },
+];
+
+/** A harness that puts stubs on the run's PATH. */
+const STUBS_ON_PATH = {
+  harness: "h",
+  defaults: {
+    model: { kind: "passed", model: "m" },
+    tools: { kind: "passed", tools: [] },
+    settings: { kind: "passed" },
+    timeoutMs: 10,
+    experimental_stubs: { kind: "path-stubs" },
+  },
+} as const;
+
+describe("an arm may stub a command with a RegExp in its rules", () => {
+  const parts = () =>
+    abTest({
+      ...VALID,
+      arms: { before: {}, after: { experimental_stubs: ARM_STUBS } },
+    });
+
+  test("the arm keys the lock with its pattern written as the lock writes one", () => {
+    // Guards (P1): a RegExp in an arm's stub rule must be data to the lock, not a refusal.
+    const key = parts().report.meta?.key;
+    expect(at(at(key, "arms"), "after")).toEqual({
+      experimental_stubs: [
+        {
+          name: "gh",
+          rules: [
+            {
+              argv: ["pr", { $regexp: ["^(list|ls)$", "i"] }, { kind: "rest" }],
+              reply: { kind: "always", stdout: "#7" },
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  test("the arm's request carries the pattern, a frozen copy, and plans", () => {
+    const p = parts();
+    const def = Object.assign({ trials: 1 }, p);
+    const planned = plan(def, io, STUBS_ON_PATH);
+    if (!("plan" in planned)) throw new Error(planned.why);
+    const rule = planned.plan.requests[1]?.experimental_stubs?.[0]?.rules[0];
+    const pattern = rule?.argv[1];
+    // Guards: the arm reaches the run as a RegExp, so the stub matches by pattern.
+    expect(pattern).toBeInstanceOf(RegExp);
+    expect(
+      pattern instanceof RegExp ? [pattern.source, pattern.flags] : [],
+    ).toEqual([STUB_PR.source, STUB_PR.flags]);
+    expect(pattern).not.toBe(STUB_PR);
+    // Guards: the rest marker survives the copy, so the rule still takes any tail.
+    expect(rule?.argv[2]).toEqual(ARGV_REST);
   });
 });
 

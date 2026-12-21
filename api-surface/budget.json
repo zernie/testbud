@@ -19,11 +19,11 @@
     "./eval": {
       "ceiling": 14,
       "grandfathered": [],
-      "unnameable": 23,
+      "unnameable": 25,
       "unnameableRaise": {
-        "from": 20,
-        "to": 23,
-        "reason": "EvalDef, defineEval's input, is exported so the add-only gate compares its fields: its sandbox names SandboxOption, which the root entry owns, and its assert names GateView, a recursive type-level helper kept unexported so its depth guard can change; paid_runEval's { adapter } option names HarnessAdapter, which testbud/harness/kit owns; before them, the eval kit's run types (RunUsage, Facts, SkillFacts, ToolCall, Reported) share their names with types the root entry owns until the kit reuses the root's declarations, StatFn names the root-owned NonEmpty, defineEval names the root-owned AnyEvalDefinitionInput and the private helper IsOneLiteral, and paid_runEval's six-concept overload names KitEvalDefinition and defineEval's names KitEvalInput, which the root entry owns; a name may be exported from one entry only"
+        "from": 23,
+        "to": 25,
+        "reason": "RunRequest.experimental_stubs and Run.experimental_stubCalls name ToolStub and StubCall, which the root entry owns; before them, EvalDef, defineEval's input, is exported so the add-only gate compares its fields: its sandbox names SandboxOption, which the root entry owns, and its assert names GateView, a recursive type-level helper kept unexported so its depth guard can change; paid_runEval's { adapter } option names HarnessAdapter, which testbud/harness/kit owns; before them, the eval kit's run types (RunUsage, Facts, SkillFacts, ToolCall, Reported) share their names with types the root entry owns until the kit reuses the root's declarations, StatFn names the root-owned NonEmpty, defineEval names the root-owned AnyEvalDefinitionInput and the private helper IsOneLiteral, and paid_runEval's six-concept overload names KitEvalDefinition and defineEval's names KitEvalInput, which the root entry owns; a name may be exported from one entry only"
       },
       "raise": {
         "from": 8,

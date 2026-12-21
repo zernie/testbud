@@ -13,6 +13,8 @@ import type { Facts, SkillFacts, ToolCall } from "../harness-driver.js";
 import type { ConfineResult } from "../confine.js";
 import type { Reported } from "../reported.js";
 import { seal } from "../future.js";
+import { parseToolStubs } from "../eval-spec-parse.js";
+import type { StubCall, ToolStub } from "../stub-rules.js";
 import * as Schema from "effect/Schema";
 
 declare const agentBrand: unique symbol;
@@ -82,6 +84,38 @@ const TOOL_INTERCEPT = Schema.Struct({
   denyReason: Schema.optional(Schema.String),
 });
 
+/**
+ * A list of `T`, each read by `parse`, the one parser of `T` (it throws with
+ * the field to fix). The declared guard says only that the value is a list;
+ * the check then runs `parse` over it, so a value decodes exactly when the
+ * parser accepts it, and its refusal names what is wrong.
+ */
+function listParsedBy<T>(
+  parse: (raw: unknown) => readonly T[],
+  expected: string,
+) {
+  const refusal = (raw: readonly unknown[]): string | undefined => {
+    try {
+      parse(raw);
+      return undefined;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  };
+  const isList = (u: unknown): u is readonly T[] => Array.isArray(u);
+  return Schema.declare(isList, { expected }).check(Schema.makeFilter(refusal));
+}
+
+/**
+ * The stubs a run puts on PATH (`ToolStub`), read by the one stub parser: a
+ * stateful `g`/`y` RegExp, a misplaced `rest`, two stubs of one name are
+ * refused.
+ */
+const TOOL_STUBS = listParsedBy<ToolStub>(
+  (raw) => parseToolStubs(raw, "experimental_stubs"),
+  "a list of tool stubs",
+);
+
 /** Why two fields of a request cannot stand together, or undefined. */
 function requestClash(r: {
   readonly plugin?: unknown;
@@ -121,6 +155,7 @@ export const RunRequestSchema = Schema.Struct({
   stubSkillBodies: Schema.optional(Schema.Boolean),
   timeoutMs: Schema.optional(TIMEOUT_MS),
   interceptTools: Schema.optional(Schema.Array(TOOL_INTERCEPT)),
+  experimental_stubs: Schema.optional(TOOL_STUBS),
 }).check(Schema.makeFilter(requestClash));
 
 /** The plugin dirs a request installs, one or several, as a list. */
@@ -167,6 +202,18 @@ export interface RunRequest {
    * run, and so does a request whose `settings` turn every hook off.
    */
   readonly interceptTools?: readonly ToolIntercept[];
+  /**
+   * Fake binaries the run finds first on its PATH: each `ToolStub` answers a
+   * command (`gh`, `git`, `curl`) per invocation, by its rules over the argv,
+   * and never runs the real tool. Build one with `experimental_stub` from
+   * `testbud/fixtures`. Every call is recorded in `run.experimental_stubCalls`;
+   * a call no rule answers loses the run, so a fixture that is missing an
+   * answer never scores. A harness that does not run its shell commands with
+   * the run's PATH refuses the request before any run.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_stubs?: readonly ToolStub[];
 }
 
 /**
@@ -261,6 +308,16 @@ export interface Run {
    * (`run.sh(x) ? 1 : 0`) is not caught: a Promise is always truthy.
    */
   sh(command: string): Promise<ShResult>;
+  /**
+   * Each call the run's stub binaries answered (`RunRequest.experimental_stubs`),
+   * in order: the tool, its argv, and which rule answered. A run that stubs
+   * nothing has no stub log (`observable: false`), never an empty one. A run
+   * with a call no rule answered is lost, never scored, so every call here
+   * was answered.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_stubCalls: Facts<StubCall>;
 }
 
 /** The fields a `RunFile` or `ShResult` may carry: each throws on the promise. */

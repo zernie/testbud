@@ -338,3 +338,87 @@ describe("plan refuses interceptTools on a port that declares no run defaults", 
     expect("plan" in plan(def(), fakeIo(), { harness: "h" })).toBe(true);
   });
 });
+
+describe("plan refuses experimental_stubs on a port that declares no run defaults", () => {
+  const stubbing = def({
+    task: () => ({
+      prompt: "p",
+      experimental_stubs: [
+        { name: "gh", rules: [{ argv: ["pr"], reply: { kind: "always" } }] },
+      ],
+    }),
+  });
+
+  it("refuses it before any run, rather than run the real tools (fail closed)", () => {
+    const p = plan(stubbing, fakeIo(), { harness: "h" });
+    // Guards (P1): a port with no defaults ran requests as written, the real `gh` included.
+    expect("why" in p ? p.why : "planned").toContain("experimental_stubs");
+  });
+});
+
+/** A harness that puts stubs on the run's PATH: only the shape can refuse. */
+const STUBS_ON_PATH = {
+  harness: "h",
+  defaults: {
+    model: { kind: "passed", model: "m" },
+    tools: { kind: "passed", tools: [] },
+    settings: { kind: "passed" },
+    timeoutMs: 10,
+    experimental_stubs: { kind: "path-stubs" },
+  },
+} as const;
+const stubsWhy = (request: object): string => {
+  const p = callUntyped(
+    plan,
+    { ...def(), task: () => request },
+    fakeIo(),
+    STUBS_ON_PATH,
+  );
+  return typeof p === "object" && p !== null && "why" in p ? String(p.why) : "";
+};
+
+describe("plan refuses stubs that could not run as written, where stubs can run", () => {
+  it("plans a stub as written", () => {
+    // Guards: silent on correct, before any refusal below.
+    expect(
+      stubsWhy({
+        prompt: "p",
+        experimental_stubs: [
+          { name: "gh", rules: [{ argv: [/pr/], reply: { kind: "always" } }] },
+        ],
+      }),
+    ).toBe("");
+  });
+
+  it.each([
+    [
+      "a stub whose pattern keeps state (a `g` flag)",
+      {
+        prompt: "p",
+        experimental_stubs: [
+          { name: "gh", rules: [{ argv: [/pr/g], reply: { kind: "always" } }] },
+        ],
+      },
+      "experimental_stubs",
+    ],
+    [
+      "two stubs of one name",
+      {
+        prompt: "p",
+        experimental_stubs: [
+          { name: "gh", rules: [{ argv: [], reply: { kind: "always" } }] },
+          { name: "gh", rules: [{ argv: [], reply: { kind: "always" } }] },
+        ],
+      },
+      "experimental_stubs",
+    ],
+    [
+      "a stub with no rules",
+      { prompt: "p", experimental_stubs: [{ name: "gh", rules: [] }] },
+      "experimental_stubs",
+    ],
+  ])("refuses %s, naming the field", (_what, request, field) => {
+    // Guards (P2): a stub that cannot run as written is refused at plan, by the field to fix.
+    expect(stubsWhy(request)).toContain(field);
+  });
+});

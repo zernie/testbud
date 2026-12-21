@@ -148,18 +148,19 @@ An eval's task returns a request (`RunRequest`). Every field has one of three me
 - **translated**: testbud maps it into the harness's own shape, and refuses a part with no counterpart there.
 - **harness vocabulary**: passed as written, never translated. A harness that takes no such value refuses it before any run, and the lock records nothing for it.
 
-| Field             | Meaning            | Claude Code           | Codex                                                                            |
-| ----------------- | ------------------ | --------------------- | -------------------------------------------------------------------------------- |
-| `prompt`          | neutral            | the task              | the task                                                                         |
-| `project`         | neutral            | laid out in the run   | laid out in the run                                                              |
-| `timeoutMs`       | neutral            | honoured              | honoured                                                                         |
-| `skillsDir`       | neutral            | installed as a plugin | installed as project skills                                                      |
-| `plugin`          | translated         | installed whole       | its skills only; hooks, agents, commands or an MCP file are refused before spawn |
-| `model`           | harness vocabulary | passed                | refused when planned: Codex picks its own                                        |
-| `effort`          | harness vocabulary | passed                | refused before spawn                                                             |
-| `tools`           | harness vocabulary | passed                | refused when planned: Codex has no per-run tool list                             |
-| `settings`        | harness vocabulary | passed                | refused when planned: Codex reads only its own config                            |
-| `stubSkillBodies` | harness vocabulary | honoured              | refused before spawn                                                             |
+| Field                | Meaning            | Claude Code               | Codex                                                                                     |
+| -------------------- | ------------------ | ------------------------- | ----------------------------------------------------------------------------------------- |
+| `prompt`             | neutral            | the task                  | the task                                                                                  |
+| `project`            | neutral            | laid out in the run       | laid out in the run                                                                       |
+| `timeoutMs`          | neutral            | honoured                  | honoured                                                                                  |
+| `skillsDir`          | neutral            | installed as a plugin     | installed as project skills                                                               |
+| `plugin`             | translated         | installed whole           | its skills only; hooks, agents, commands or an MCP file are refused before spawn          |
+| `model`              | harness vocabulary | passed                    | refused when planned: Codex picks its own                                                 |
+| `effort`             | harness vocabulary | passed                    | refused before spawn                                                                      |
+| `tools`              | harness vocabulary | passed                    | refused when planned: Codex has no per-run tool list                                      |
+| `settings`           | harness vocabulary | passed                    | refused when planned: Codex reads only its own config                                     |
+| `stubSkillBodies`    | harness vocabulary | honoured                  | refused before spawn                                                                      |
+| `experimental_stubs` | translated         | first on the run's `PATH` | refused when planned: testbud starts `codex exec` with its own environment, not the run's |
 
 The [context check](eval-measurements.md#the-context-check) is not a field: it is on for every request. Claude Code runs are checked against the request it sent the model; Codex runs are not checked, because its adapter cannot read that request.
 

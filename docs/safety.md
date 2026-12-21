@@ -848,7 +848,7 @@ In every eval row `CLAUDE_CODE_EFFORT_LEVEL` is set to the declared `effort`, or
 removed when none is declared. The identity list is a list of names: a variable
 the harness adds to mark its session in a later version passes through the rows
 that inherit your environment until the adapter lists it. The `inherit: "none"`
-and `runHarnessTest` rows do not have that gap, because they are allowlists. A run with `stubs` also
+and `runHarnessTest` rows do not have that gap, because they are allowlists. A run with `stubs` (or a request's `experimental_stubs`) also
 gets the stub bin folder first on `PATH`; the stubs live in a temp folder beside
 the working folder, not in it.
 
@@ -888,7 +888,12 @@ when its hook cannot read the list.
   paid call", "no push to the wrong branch".
 - **Not for:** stubbing a tool to return a fake success so a multi-step flow
   continues. The model sees a block, so a sequence that needs the real result
-  breaks.
+  breaks. For that, a request's `experimental_stubs` puts a fake binary first
+  on the run's `PATH` ([stubbing a CLI](evals.md#stubbing-a-cli-the-agent-calls-experimental_stub)).
+  The stub runs inside the trial's sandbox like the agent, and its temp folder
+  is the one extra folder that sandbox may write, so each call is logged. It
+  fails closed the same way: Codex, and an adapter that declares nothing,
+  refuse a request with stubs before any run.
 
 Testing that an enforcement gate holds under a prompt that asks the agent to
 skip it is a scorer over `run.toolCalls` and `run.output`, as in the older

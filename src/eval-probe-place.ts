@@ -263,12 +263,14 @@ const placedMounts = (
 ];
 
 /**
- * What one placed run adds to its place: env on top of the trial env, and
- * the host directories it writes besides its cwd (a request-body channel).
+ * What one placed run adds to its place: env on top of the trial env, the
+ * host directories it writes besides its cwd (a request-body channel, a stub
+ * root's call log), and a stub bin dir put first on its PATH.
  */
 export interface PlacedExtras {
   readonly overlay?: Readonly<Record<string, string>>;
   readonly rwDirs?: readonly string[];
+  readonly stubBin?: string;
 }
 
 /**
@@ -288,7 +290,7 @@ export function placedRunner(
       const env = await localTrialEnv(place.env, {
         home,
         overlay: extras.overlay,
-        stubBin: undefined,
+        stubBin: extras.stubBin,
         parentEnv: place.parentEnv,
       });
       const mounts = placedMounts(a, runDir, extras.rwDirs ?? []);

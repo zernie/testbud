@@ -297,13 +297,18 @@ function batteryHashes(
 
 /**
  * The run defaults a lock is resolved with. How a harness denies a tool call
- * (`experimental_interceptTools`) is left out: it only refuses a request or
- * lets it run, and is hashed into no lock, which the battery hashes below pin.
+ * (`experimental_interceptTools`) and whether it can answer a stubbed command
+ * (`experimental_stubs`) are left out: each only refuses a request or lets it
+ * run, and is hashed into no lock, which the battery hashes below pin.
  */
 const lockedDefaults = ({
-  experimental_interceptTools: _,
+  experimental_interceptTools: _deny,
+  experimental_stubs: _stubs,
   ...hashed
-}: RunDefaults): Omit<RunDefaults, "experimental_interceptTools"> => hashed;
+}: RunDefaults): Omit<
+  RunDefaults,
+  "experimental_interceptTools" | "experimental_stubs"
+> => hashed;
 
 /** What testbud contributes to a lock, as the file records it. */
 async function lockInputs(): Promise<unknown> {

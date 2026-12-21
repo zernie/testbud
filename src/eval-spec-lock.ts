@@ -168,6 +168,8 @@ const KIT_REQUEST_FIELDS = {
   timeoutMs: v.optional(v.number()),
   // Which calls are denied changes what the run does; a `when` RegExp hashes by source and flags.
   interceptTools: v.optional(v.data()),
+  // A stub's answers are what the agent reads back; a RegExp token hashes by source and flags.
+  experimental_stubs: v.optional(v.data()),
 } satisfies FieldsOf<RunRequest>;
 
 /**

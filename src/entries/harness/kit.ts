@@ -65,6 +65,7 @@ export type {
   RunInterceptDefault,
   RunModelDefault,
   RunSettingsDefault,
+  RunStubsDefault,
   RunToolsDefault,
   SkillFiringSignal,
 } from "../../core/live-driver.js";

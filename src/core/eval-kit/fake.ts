@@ -20,6 +20,11 @@ import type { InputReader, Sample } from "./samples.js";
 
 const FAKE = "fakeRun";
 const SILENT = "a fake run reports nothing it was not given";
+const NO_STUBS = {
+  observable: false,
+  harness: FAKE,
+  why: "a fake run stubs no command unless it is given its calls",
+} as const;
 
 const silentUsage = (): RunUsage => ({
   costUsd: unreported(FAKE, SILENT),
@@ -41,7 +46,7 @@ export type FakeRunInput = Partial<Omit<Run, "output">> & {
 /**
  * A finished `Run` for a unit test of a scorer: a run in which nothing
  * happened (no reply, no tool call, no skill fired, every usage fact
- * unreported, no file, a shell that never started), with the fields you give
+ * unreported, no stubs, no file, a shell that never started), with the fields you give
  * in `partial` instead.
  *
  * @param partial - the fields the test is about
@@ -57,6 +62,7 @@ export function fakeRun(partial: FakeRunInput = {}): Run {
     skills: { observable: true, fired: [] },
     cwd: "/fake-run",
     usage: silentUsage(),
+    experimental_stubCalls: NO_STUBS,
     file: () => awaitOnly(Promise.resolve({ state: "absent" }), "run.file"),
     sh: () =>
       awaitOnly(

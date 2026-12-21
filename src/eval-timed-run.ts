@@ -4,6 +4,7 @@
  * rule found the run finished (`parsedRun`). Shared by the older eval shapes
  * (`./eval.ts`) and the eval kit's live runs (`./eval-kit-live.ts`).
  */
+import type { Facts, ToolCall } from "./core/harness-driver.js";
 import type {
   AgentRunArgs,
   AgentRunner,
@@ -57,3 +58,12 @@ export function parsedRun(run: FinishedTimed): ReportedModelRun {
   });
   return p;
 }
+
+/** A parsed run's tool calls as facts: the ones it reported, or why none were captured. */
+export const toolCallFacts = (
+  harness: string,
+  p: ReportedModelRun,
+): Facts<ToolCall> =>
+  p.toolCallsNotCaptured === undefined
+    ? { observable: true, items: p.toolCalls }
+    : { observable: false, harness, ...p.toolCallsNotCaptured };

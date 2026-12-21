@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { RunDefaults } from "../live-driver.js";
+import type { RunRequest } from "./run.js";
 import { evalModel, resolveRequest } from "./resolve.js";
 
 const PASSED: RunDefaults = {
@@ -194,5 +195,44 @@ describe("interceptTools beside settings that turn every hook off", () => {
         resolved({ prompt: "p", settings: { hooksOff: true } }, {}, HOOKED),
       ),
     ).toBe(false);
+  });
+});
+
+const GH: RunRequest["experimental_stubs"] = [
+  { name: "gh", rules: [{ argv: ["pr"], reply: { kind: "always" } }] },
+];
+
+describe("experimental_stubs resolves only where the run's PATH reaches its commands", () => {
+  it("resolves where the harness puts stubs on PATH, and keeps them", () => {
+    const pathStubs: RunDefaults = {
+      ...PASSED,
+      experimental_stubs: { kind: "path-stubs" },
+    };
+    // Guards: a harness that can answer a stub is not refused, and the stubs reach the run.
+    expect(
+      resolved({ prompt: "p", experimental_stubs: GH }, {}, pathStubs),
+    ).toMatchObject({ experimental_stubs: GH });
+  });
+
+  it("refuses on a harness whose adapter declares nothing about stubs (fail closed)", () => {
+    // Guards (P1): an adapter that says nothing would run the real `gh`.
+    expect(refused(resolved({ prompt: "p", experimental_stubs: GH }, {}))).toBe(
+      true,
+    );
+  });
+
+  it("refuses with the harness's own reason where it declares it cannot", () => {
+    const refusing: RunDefaults = {
+      ...PASSED,
+      experimental_stubs: { kind: "refused", why: "its shell ignores PATH" },
+    };
+    const r = resolved({ prompt: "p", experimental_stubs: GH }, {}, refusing);
+    // Guards: a harness that cannot answer a stub names why, before any run.
+    expect("why" in r ? r.why : "").toContain("its shell ignores PATH");
+  });
+
+  it("does not refuse a request without stubs on such a harness", () => {
+    // Guards: the refusal is about the field, not about the harness.
+    expect(refused(resolved({ prompt: "p" }, {}))).toBe(false);
   });
 });

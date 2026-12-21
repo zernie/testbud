@@ -26,4 +26,8 @@ export const codexRunDefaults: RunDefaults = {
     kind: "refused",
     why: "`codex exec` reads only its own config, so the deny hook testbud writes for a run never runs there",
   },
+  experimental_stubs: {
+    kind: "refused",
+    why: "testbud starts `codex exec` with its own environment, not the run's, so a stub directory on the run's PATH would never be found",
+  },
 };

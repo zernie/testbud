@@ -212,7 +212,34 @@ export interface RunDefaults {
    * @experimental The shape may change.
    */
   readonly experimental_interceptTools?: RunInterceptDefault;
+  /**
+   * How a request's `experimental_stubs` reach the harness. Absent: a request
+   * that names any is refused before any run, since nothing would put them
+   * where the agent's commands find them.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_stubs?: RunStubsDefault;
 }
+
+/**
+ * How a request's `experimental_stubs` reach the harness: whether the shell
+ * commands the agent runs find testbud's stub binaries.
+ *
+ * `path-stubs` — the harness runs its shell commands with the PATH of the
+ * process testbud starts, so a stub directory first on the run's PATH
+ * (`AgentRunArgs.env`) answers each stubbed command.
+ *
+ * `refused` — the harness's commands do not get the run's PATH, so a request
+ * that names `experimental_stubs` is refused before any run; `why` is the
+ * sentence that refusal prints.
+ *
+ * @experimental The shape may change.
+ * @beta
+ */
+export type RunStubsDefault =
+  | { readonly kind: "path-stubs" }
+  | { readonly kind: "refused"; readonly why: string };
 
 /**
  * How a request's `interceptTools` reach the harness: how testbud denies the

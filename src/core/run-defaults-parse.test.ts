@@ -91,3 +91,30 @@ describe("runDefaultsVerdict: how the harness denies a tool call", () => {
     expect(runDefaultsVerdict("acme", INTERCEPT(how)).kind).toBe("refused");
   });
 });
+
+const STUBS = (how: unknown): unknown => ({
+  ...PASSED,
+  experimental_stubs: how,
+});
+
+describe("runDefaultsVerdict: whether the harness answers a stubbed command", () => {
+  it.each([
+    ["path stubs", { kind: "path-stubs" }],
+    ["a refusal", { kind: "refused", why: "its shell ignores PATH" }],
+  ])("reads %s as declared", (_, how) => {
+    const raw = STUBS(how);
+    // Guards: silent on correct, before any refusal below.
+    expect(runDefaultsVerdict("acme", raw)).toEqual({
+      kind: "read",
+      defaults: raw,
+    });
+  });
+
+  it.each([
+    ["a refusal with a blank why", { kind: "refused", why: " " }],
+    ["an unknown kind", { kind: "maybe" }],
+  ])("refuses %s", (_, how) => {
+    // Guards: a declaration the kit would misread is refused before any run.
+    expect(runDefaultsVerdict("acme", STUBS(how)).kind).toBe("refused");
+  });
+});

@@ -189,7 +189,7 @@ parts: [the older shape](#the-older-shape-deprecated).
 A `task` returns a `RunRequest`: `prompt` (required), `plugin` (a plugin dir,
 or a list of them), `skillsDir`, `project` (a directory, or
 `{ files: { path: text } }`), `settings`, `model`, `effort`, `tools`,
-`stubSkillBodies`, `timeoutMs`, `interceptTools`. A key outside that list is
+`stubSkillBodies`, `timeoutMs`, `interceptTools`, `experimental_stubs`. A key outside that list is
 refused before any run, and so is a request that could not run as written: a
 blank `prompt`, a `timeoutMs` of 0 or less, `plugin` beside `skillsDir`, an
 empty `plugin` list, and `stubSkillBodies` with neither `plugin` nor
@@ -234,6 +234,20 @@ Claude Code). If the hook cannot read its list at run time, it denies the
 call rather than let it run. An `abTest` arm may name `interceptTools`, with
 `RegExp` values in `when`.
 
+`experimental_stubs` (experimental) is a list of `ToolStub`s, each built with
+`experimental_stub` from [`testbud/fixtures`](fixtures.md#stub-a-cli-the-agent-calls):
+a fake binary the run finds first on its `PATH`, which answers a command such
+as `gh` per invocation, by rules over its argv, and never runs the real tool.
+Every call it answered is in `run.experimental_stubCalls`, in order, and
+`experimental_stub.called(...)` checks them. A call no rule answered loses the
+run as `stub-unanswered`, so a fixture with a hole never scores. A stub's
+pattern with a `g` or `y` flag, or two stubs of one name, are refused before
+any run. It fails closed too: a request is refused before any run on a harness
+whose shell commands do not get the run's `PATH` (Codex: testbud starts
+`codex exec` with its own environment) and on a third-party adapter that
+declares nothing. An `abTest` arm may name `experimental_stubs`, with `RegExp`
+tokens in its rules. The stubs run inside the trial's sandbox, like the agent.
+
 `model`, `effort`, `tools` and `settings` are the harness's own vocabulary,
 passed as written. Where the harness takes no such value from testbud (Codex
 picks its own model and tools, and reads only its own config), naming one is
@@ -245,7 +259,8 @@ A scorer reads a `Run`: `output`, `replies`, `toolCalls` and `skills` (each
 observable or not, with the reason), `turns` and `usage` (each `Reported`: a
 value, or the reason the harness gave none, never a fake 0), `cwd`,
 `file(path)` (a `RunFile`: `present` with its text, `absent`, or `unreadable`
-with the reason) and `sh(command)`, which returns a `ShResult`:
+with the reason), `experimental_stubCalls` (the calls its stubs answered, or
+not observable when the request stubbed nothing) and `sh(command)`, which returns a `ShResult`:
 `exited` with `exitCode` and `stdout`, or `timed-out`, `killed`, `not-started`.
 The table with every field: [what a run carries](../eval-measurements.md#what-a-run-carries).
 
@@ -381,8 +396,8 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - The description: `EvalDef`, every field `defineEval` takes, and `EvalEnv`, the `env` an eval runs in (more kinds may be added, so a `switch` keeps a `default`).
 - The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`, and `EvalCapability`, what a piece's `requires` names: `"skillFiring"`, `"skillFiringInferred"`, or an adapter's own `<vendor>:<name>`.
 - Sealed outputs: `Run`, `Sample`, `Samples`, `Stat`, `ScoreContext`, `ReduceInput`, `InputReader`, the values, the reports and `JudgeResult` cannot be written as a literal, so a minor release may add a field to them. A test builds one with the doubles in `testbud/eval/testing` ([eval-score.md](eval-score.md)). See [STABILITY.md](../../STABILITY.md#outputs-that-may-gain-fields).
-- The run: `Run`, `RunRequest`, `ToolIntercept` (one entry of a request's `interceptTools`), `ShResult`, `RunFile`, `AgentText`.
-- The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
+- The run: `Run`, `RunRequest`, `ToolIntercept` (one entry of a request's `interceptTools`), `ShResult`, `RunFile`, `AgentText`. The stub types a request's `experimental_stubs` holds (`ToolStub`, `StubCall`) are on the root, `testbud`.
+- The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `stub-unanswered`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
 - The verdict: `Stat`, `Joint`, `Claim`, `Claims`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).
 - The values: `RateValue`, `MetricValue`, `MeanValue`, `UsageValue`, `AbDeltaValue`, `Better`.

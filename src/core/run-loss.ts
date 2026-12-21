@@ -159,6 +159,8 @@ const LOSS_SCOPE: { readonly [K in RunLoss["kind"]]: LossScope } = {
   "over-budget": "run",
   "run-failed": "run",
   "not-evidence": "run",
+  // Which command the agent runs is the model's choice: a later trial may not.
+  "stub-unanswered": "run",
   "~future": "eval",
 };
 

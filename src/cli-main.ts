@@ -5442,7 +5442,7 @@ ${install}
     # verified nothing must not read as a pass). With \`--min=0\` this job is green
     # until the first \`*.eval.*\` file exists; from then on it is red until that
     # eval's lock is committed. Raise the floor (\`--min=N\`) once you want
-    # a vanished eval file to fail it. See docs/harness-testing.md.
+    # a vanished eval file to fail it. See docs/eval-measurements.md § Locks.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

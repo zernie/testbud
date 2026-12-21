@@ -86,7 +86,8 @@ const claudeCodePorts = {
   // The executing tiers' driver, thunked for the same reason: it reaches the
   // real-model graph, which an adapter READ (the hook runtime) must not pay for.
   /** Loads the driver `runEval` uses to run Claude Code against a real model on your own login. */
-  liveDriver: async () => (await import("../../eval.js")).claudeCodeLiveDriver,
+  liveDriver: async () =>
+    (await import("../../eval-claude-driver.js")).claudeCodeLiveDriver,
   // Derived from the layout, never listed again here — see `claims` on
   // `HarnessAdapter` for why this method takes a PATH and not a root.
   /** Answers whether Claude Code reads the file at `path`, so a file no harness reads is reported rather than skipped. */

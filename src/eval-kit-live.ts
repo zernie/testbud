@@ -16,16 +16,13 @@
  */
 import { join } from "node:path";
 
-import type { HarnessAdapter } from "./core/adapter.js";
-import type { EvalDef } from "./core/eval-kit/def.js";
 import {
   LostRun,
   silentUsage,
   type RunLimits,
   type RunPort,
 } from "./core/eval-kit/execute.js";
-import { agentText, type Run, type RunRequest } from "./core/eval-kit/run.js";
-import type { InputReader } from "./core/eval-kit/samples.js";
+import { finishedRun, type Run, type RunRequest } from "./core/eval-kit/run.js";
 import { servicesRefusal } from "./core/eval-sandbox.js";
 import {
   firingFacts,
@@ -34,7 +31,9 @@ import {
   type RunDefaults,
 } from "./core/live-driver.js";
 import { billedUsageOf } from "./core/parsed-model-run.js";
-import { classifyRun } from "./core/run-loss.js";
+import { parsedRunDefaults } from "./core/run-defaults-parse.js";
+import { classifyRun, type ClassifiedRun } from "./core/run-loss.js";
+import type { RunUsage } from "./core/eval-driver.js";
 import {
   scopeOf,
   type NoWatch,
@@ -43,8 +42,13 @@ import {
 } from "./core/served-model.js";
 import { startLossOf } from "./core/start-failure.js";
 import type { DeclaredHook } from "./core/harness-driver.js";
-import { projectHooks } from "./hook-inventory.js";
-import { kitInputReader } from "./eval-kit-inputs.js";
+import {
+  refuseMissingInstructions,
+  withRunContext,
+  type ContextLedger,
+} from "./eval-kit-context.js";
+import type { TrialContextCapture } from "./eval-context.js";
+import type { RequestCapture } from "./core/runtime.js";
 import {
   fileIn,
   installedDirs,
@@ -69,22 +73,6 @@ import {
 export type { KitRunMachine } from "./eval-kit-tree.js";
 
 /**
- * What a run gets on an adapter that declares no `runDefaults`: the values
- * the six-concept eval passed before adapters declared their own, kept so an
- * adapter written then runs as it did. Every built-in adapter declares its own.
- */
-export const UNDECLARED_RUN_DEFAULTS: RunDefaults = {
-  model: { kind: "passed", model: "haiku" },
-  tools: ["Read", "Edit", "Write", "Bash", "Skill"],
-  timeoutMs: 240_000,
-};
-
-/** What `live` fills a request with. */
-export const runDefaultsOf = (
-  live: Pick<HarnessLiveDriver, "runDefaults">,
-): RunDefaults => live.runDefaults ?? UNDECLARED_RUN_DEFAULTS;
-
-/**
  * What {@link liveRunPort} needs: the harness, its driver, and where its runs
  * go; the machine's sandbox port (`host`) and the process the runs start from
  * (`proc`) as the root read them.
@@ -104,6 +92,13 @@ export interface LivePortOptions extends Pick<ProbeAt, "host" | "proc"> {
   readonly services?: readonly string[];
   /** The machine each run's tree lives on. */
   readonly machine: KitRunMachine;
+  /**
+   * How to read the request the harness sent the model: what the context
+   * check reads (`./eval-kit-context.ts`). Absent: runs are not checked.
+   */
+  readonly requestCapture?: RequestCapture;
+  /** Where each finished run's context evidence goes; absent: nowhere. */
+  readonly context?: Pick<ContextLedger, "record">;
   /** The hooks a laid project registers: what `classifyRun` checks a run against. */
   readonly declaredHooks: (projectDir: string) => readonly DeclaredHook[];
   /** The eval's memory of which model served its runs, or why it has none. */
@@ -121,26 +116,35 @@ interface Slot {
   readonly limits: RunLimits;
   /** The run's place in its eval (one port per eval): its first served model. */
   readonly check: ServedScope;
+  /** The context check of this run: the env and directory its channel needs. */
+  readonly context: TrialContextCapture;
 }
 
 /**
  * Start the agent on `request` in `at`, through the driver's runner, placed.
- * The plan resolved the request (`./core/eval-kit/resolve.ts`); a model it
- * left unset is one the harness picks, and its runner gets "" and ignores it.
+ * The plan resolved the request (`./core/eval-kit/resolve.ts`); a model or
+ * tool list it left unset is one the harness picks, and its runner gets "" or
+ * an empty list and ignores it.
  */
 function started(
-  o: LivePortOptions,
+  o: ParsedPortOptions,
   request: RunRequest,
   at: Slot,
 ): Promise<TimedOut> {
-  const d = runDefaultsOf(o.live);
+  const d = o.defaults;
   const cap = at.limits.maxBudgetUsd;
-  return timedRun(placedRunner(at.place, o.live.evalDriver.runner), {
+  const channel = {
+    ...(Object.keys(at.context.env).length === 0
+      ? {}
+      : { overlay: at.context.env }),
+    rwDirs: at.context.dirs,
+  };
+  return timedRun(placedRunner(at.place, o.live.evalDriver.runner, channel), {
     task: request.prompt,
     cwd: at.cwd,
     model: request.model ?? "",
     ...(request.effort === undefined ? {} : { effort: request.effort }),
-    tools: request.tools ?? d.tools,
+    tools: request.tools ?? [],
     ...(at.settingsFile === undefined ? {} : { settingsFile: at.settingsFile }),
     ...(at.pluginDirs.length === 0 ? {} : { pluginDirs: at.pluginDirs }),
     timeoutMs: request.timeoutMs ?? d.timeoutMs,
@@ -162,17 +166,17 @@ function startThrow(harness: string, e: unknown, durationMs: number): unknown {
 
 /** The `Run` the scorer reads: what the harness reported, and the live tree. */
 function runOf(
-  o: LivePortOptions,
+  o: ParsedPortOptions,
   timed: FinishedTimed,
   at: Slot & { readonly timeoutMs: number },
 ): Run {
   const p = parsedRun(timed);
-  return {
+  return finishedRun({
     toolCalls:
       p.toolCallsNotCaptured === undefined
         ? { observable: true, items: p.toolCalls }
         : { observable: false, harness: o.harness, ...p.toolCallsNotCaptured },
-    output: agentText(p.output),
+    output: p.output,
     replies: p.replies,
     turns: p.turns,
     skills: firingFacts(o.live.firing, o.harness, p.skills),
@@ -184,7 +188,7 @@ function runOf(
       timeoutMs: at.timeoutMs,
       hostAllowed: o.unconfinedSh !== undefined,
     }),
-  };
+  });
 }
 
 /**
@@ -194,7 +198,7 @@ function runOf(
  * the engine stops the eval on it (`lossScope`): incomplete, never passed.
  */
 async function runIn(
-  o: LivePortOptions,
+  o: ParsedPortOptions,
   request: RunRequest,
   at: Slot,
 ): Promise<Run> {
@@ -202,26 +206,44 @@ async function runIn(
   const timed = await started(o, request, at).catch((e: unknown) => {
     throw startThrow(o.harness, e, performance.now() - begun);
   });
+  const { out, parsed } = finishedOrThrow(o, timed, at);
+  const timeoutMs = request.timeoutMs ?? o.defaults.timeoutMs;
+  return runOf(o, { out, wallMs: timed.wallMs, parsed }, { ...at, timeoutMs });
+}
+
+/**
+ * `timed` as a finished run, or thrown as lost: what `classifyRun` says
+ * ended it, or instructions that never reached the model. Billed what it
+ * reported either way.
+ */
+function finishedOrThrow(
+  o: ParsedPortOptions,
+  timed: TimedOut,
+  at: Slot,
+): ClassifiedRun & { readonly kind: "finished" } {
   const world = { declared: o.declaredHooks(at.cwd), served: at.check };
   const reader = { ...o.live.evalDriver, harness: o.harness };
   const classified = classifyRun(timed.out, reader, world);
+  // Read only for a lost run: the parser runs once per finished one.
+  const billed = (): RunUsage => ({
+    ...billedUsageOf(o.live.evalDriver.parse, timed.out, o.harness),
+    durationMs: timed.wallMs,
+  });
   if (classified.kind === "lost")
     throw new LostRun(
       `the ${o.harness} run was lost: ${classified.loss.why}`,
-      {
-        ...billedUsageOf(o.live.evalDriver.parse, timed.out, o.harness),
-        durationMs: timed.wallMs,
-      },
+      billed(),
       classified.loss.cause,
     );
-  const timeoutMs = request.timeoutMs ?? runDefaultsOf(o.live).timeoutMs;
-  const { out, parsed } = classified;
-  return runOf(o, { out, wallMs: timed.wallMs, parsed }, { ...at, timeoutMs });
+  // Decided before it is recorded: `?.` would skip the check with no ledger.
+  const evidence = refuseMissingInstructions(at.context, o.harness, billed);
+  o.context?.record(evidence);
+  return classified;
 }
 
 /** Lay out `request`'s tree under `base`: its project and its settings file. */
 function laidOut(
-  o: LivePortOptions,
+  o: ParsedPortOptions,
   request: RunRequest,
   base: string,
 ): Pick<Slot, "cwd" | "settingsFile"> {
@@ -235,7 +257,7 @@ function laidOut(
 
 /** One request, in a tree of its own that is gone when `use` returns. */
 async function runOnce<T>(
-  o: LivePortOptions,
+  o: ParsedPortOptions,
   at: Pick<Slot, "place" | "limits" | "check"> & {
     readonly request: RunRequest;
   },
@@ -247,7 +269,12 @@ async function runOnce<T>(
   try {
     const tree = laidOut(o, request, base);
     const slot = { ...tree, ...where, pluginDirs: installedDirs(installs) };
-    return await use(await runIn(o, request, slot));
+    const machine = o.machine;
+    return await withRunContext(
+      o.requestCapture,
+      { machine, cwd: tree.cwd },
+      async (context) => use(await runIn(o, request, { ...slot, context })),
+    );
   } finally {
     o.machine.remove([base, ...installs.map((i) => i.packaged)]);
   }
@@ -258,13 +285,13 @@ async function runOnce<T>(
  * when the eval declares services: no run there could reach them.
  */
 async function readyPlace(
-  o: LivePortOptions,
+  o: ParsedPortOptions,
   runs: number,
 ): Promise<ProbePlace> {
   const plan = probePlan(o.place, KIT_CALLER);
   const place = await readyProbe(plan, o.live.evalDriver.runner, {
     host: o.host,
-    budgetMs: Math.max(1, runs) * runDefaultsOf(o.live).timeoutMs,
+    budgetMs: Math.max(1, runs) * o.defaults.timeoutMs,
     proc: o.proc,
   });
   const why =
@@ -275,6 +302,22 @@ async function readyPlace(
   return place;
 }
 
+/** The port's options with its adapter's run defaults, read once. */
+interface ParsedPortOptions extends LivePortOptions {
+  readonly defaults: RunDefaults;
+}
+
+/**
+ * `o` with its adapter's run defaults read once, here at the boundary: an
+ * older or malformed shape is refused by the adapter's name before any run
+ * (`./core/run-defaults-parse.ts`), and every later read trusts the value.
+ * They sit beside the driver, never in a copy of it: a third party's driver
+ * may be a class instance, whose members a spread would lose.
+ */
+function withParsedDefaults(o: LivePortOptions): ParsedPortOptions {
+  return { ...o, defaults: parsedRunDefaults(o.harness, o.live.runDefaults) };
+}
+
 /** Where every run of a port goes, readied once. */
 const PLACES = new WeakMap<RunPort, Promise<ProbePlace>>();
 
@@ -283,10 +326,11 @@ const PLACES = new WeakMap<RunPort, Promise<ProbePlace>>();
  * run goes (a refusal rejects it); a port whose `begin` was not called
  * readies it at its first run.
  */
-export function liveRunPort(o: LivePortOptions): RunPort {
+export function liveRunPort(given: LivePortOptions): RunPort {
+  const o = withParsedDefaults(given);
   const port: RunPort = {
     harness: o.harness,
-    defaults: runDefaultsOf(o.live),
+    defaults: o.defaults,
     capabilities: liveCapabilities(o.live),
     ...(o.live.costUsd === undefined ? {} : { costUsd: o.live.costUsd }),
     async begin(runs) {
@@ -301,39 +345,4 @@ export function liveRunPort(o: LivePortOptions): RunPort {
     },
   };
   return port;
-}
-
-/** What the engine runs a six-concept eval on: the run port and the declared inputs. */
-export interface KitRun {
-  readonly port: RunPort;
-  readonly io: InputReader;
-}
-
-/**
- * The run port of `def` on `adapter`'s harness, and its inputs read as that
- * harness spells them. A harness with no live eval driver is refused by name.
- */
-export async function kitRun<C, V, R>(
-  adapter: HarnessAdapter,
-  def: EvalDef<C, V, R>,
-  wiring: Pick<LivePortOptions, "host" | "machine" | "served" | "proc">,
-): Promise<KitRun> {
-  if (!adapter.harnessTesting)
-    throw new Error(
-      `${KIT_CALLER}: the ${adapter.name} harness cannot run an eval: its adapter has no live driver`,
-    );
-  const live = await adapter.liveDriver();
-  const port = liveRunPort({
-    harness: adapter.name,
-    live,
-    place: { env: def.env, sandbox: def.sandbox },
-    ...(def.unconfinedSh === undefined
-      ? {}
-      : { unconfinedSh: def.unconfinedSh }),
-    services: def.experimental_services?.endpoints,
-    declaredHooks: (dir) =>
-      projectHooks(dir, adapter.layout, wiring.machine.hookReads(dir)).declared,
-    ...wiring,
-  });
-  return { port, io: kitInputReader(wiring.machine, live) };
 }

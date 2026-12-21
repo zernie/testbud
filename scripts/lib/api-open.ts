@@ -20,6 +20,19 @@
  *   A reused tag, an untagged arm, `undefined`, or a shared property retyped
  *   is a finding: a reader who kept a `default` branch still breaks on it.
  *
+ * THE SENTINEL. Every listed alias carries one arm no value can hold (see
+ * `src/core/future.ts`): `{ kind: "~future"; "~unconstructible": never }` on
+ * a union of objects (the tag may be `state` or any other name), or
+ * `"~future" & { "~unconstructible": never }` on a union of strings. Because
+ * of it, a reader's `switch` without a `default` does not compile today, so
+ * every reader that compiles already handles an unknown arm. That is what
+ * lets an added arm be judged by one fact only: it carries the sentinel's tag
+ * with a string no arm used before. Its other properties are free (a new
+ * environment kind need not carry a property that only the old kinds have).
+ * The sentinel itself must survive: a head that drops it is a change.
+ * `openRegistryProblems` (`api-breaking.ts`) refuses a listed alias without
+ * one, so every listed alias is judged by the sentinel rule.
+ *
  * Out of scope: an interface, a union nested inside a property or a
  * parameter, mixed literal and object arms. Those stay closed.
  */
@@ -239,6 +252,89 @@ function newTags(
   return newObjects({ props, bs, compat }, added, hs);
 }
 
+const FUTURE = "~future";
+const UNCONSTRUCTIBLE = "~unconstructible";
+
+/** Is `n` the type `never`? */
+const isNever = (n: ts.TypeNode): boolean =>
+  unparen(n).kind === ts.SyntaxKind.NeverKeyword;
+
+/** Is `n` an object type whose required `"~unconstructible"` is `never`? */
+function unconstructible(n: ts.TypeNode, s: ts.SourceFile): boolean {
+  const p = propsOf(unparen(n), s)?.get(JSON.stringify(UNCONSTRUCTIBLE));
+  return p !== undefined && !p.optional && isNever(p.type);
+}
+
+/** Is `n` the string literal `"~future"`? */
+const isFutureLiteral = (n: ts.TypeNode): boolean =>
+  literalOf(unparen(n))?.key === `string:${FUTURE}`;
+
+/**
+ * The sentinel arm's tag: the property an object sentinel types as
+ * `"~future"`, `""` for the literal sentinel, undefined for any other arm.
+ */
+function sentinelTag(n: ts.TypeNode, s: ts.SourceFile): string | undefined {
+  if (ts.isIntersectionTypeNode(n)) {
+    const [a, b, ...rest] = n.types;
+    const pair = a && b && rest.length === 0;
+    const ok =
+      pair &&
+      ((isFutureLiteral(a) && unconstructible(b, s)) ||
+        (isFutureLiteral(b) && unconstructible(a, s)));
+    return ok ? "" : undefined;
+  }
+  if (!unconstructible(n, s)) return undefined;
+  const props = propsOf(n, s);
+  const tags = [...(props ?? [])].filter(
+    ([, p]) => !p.optional && isFutureLiteral(p.type),
+  );
+  const [tag, ...more] = tags;
+  return tag && more.length === 0 ? tag[0] : undefined;
+}
+
+/** The sentinel's tag when exactly one arm of `n` is a sentinel (module header). */
+export function sentinelOf(
+  n: ts.TypeNode,
+  s: ts.SourceFile,
+): string | undefined {
+  const tags = armsOf(n).flatMap((a) => {
+    const t = sentinelTag(a, s);
+    return t === undefined ? [] : [t];
+  });
+  const [tag, ...more] = tags;
+  return more.length === 0 ? tag : undefined;
+}
+
+/** The string literals each arm uses for `tag` (`""`: the arm itself). */
+function tagLiterals(
+  arms: readonly ts.TypeNode[],
+  tag: string,
+  s: ts.SourceFile,
+): ReadonlyArray<readonly Lit[] | undefined> {
+  return arms.map((a) => {
+    if (tag === "") return literalsOf(a);
+    const p = propsOf(a, s)?.get(tag);
+    return p && !p.optional ? literalsOf(p.type) : undefined;
+  });
+}
+
+/** Under a sentinel: does every added arm carry its tag with a fresh string? */
+function newUnderSentinel(
+  tag: string,
+  base: readonly ts.TypeNode[],
+  bs: ts.SourceFile,
+  added: readonly ts.TypeNode[],
+  hs: ts.SourceFile,
+): boolean {
+  const used = new Set(
+    tagLiterals(base, tag, bs).flatMap((l) => (l ?? []).map((x) => x.key)),
+  );
+  used.add(`string:${FUTURE}`);
+  return tagLiterals(added, tag, hs).every((l) =>
+    fresh(l, new Set(["string"]), used),
+  );
+}
+
 /** A listed alias's base body against its head body: every arm survives, additions are new tags. */
 export function unionGrown(
   b: ts.TypeNode,
@@ -247,12 +343,52 @@ export function unionGrown(
   hs: ts.SourceFile,
   compat: ArmCompat,
 ): boolean {
-  const ba = armsOf(b);
-  const ha = armsOf(h);
-  const owner = match(ba.length, ha.length, (i, j) => {
+  const tag = sentinelOf(b, bs);
+  if (tag !== undefined) return grownUnderSentinel(tag, b, bs, h, hs, compat);
+  return grownByTags(armsOf(b), bs, armsOf(h), hs, compat);
+}
+
+/** The sentinel rule: the sentinel stays, base arms survive, additions carry a fresh tag. */
+function grownUnderSentinel(
+  tag: string,
+  b: ts.TypeNode,
+  bs: ts.SourceFile,
+  h: ts.TypeNode,
+  hs: ts.SourceFile,
+  compat: ArmCompat,
+): boolean {
+  if (sentinelOf(h, hs) !== tag) return false;
+  const plain = (n: ts.TypeNode, s: ts.SourceFile) =>
+    armsOf(n).filter((a) => sentinelTag(a, s) === undefined);
+  const ba = plain(b, bs);
+  const ha = plain(h, hs);
+  const owner = matchArms(ba, bs, ha, hs, compat);
+  if (!owner) return false;
+  const added = ha.filter((_, j) => owner[j] === undefined);
+  return newUnderSentinel(tag, ba, bs, added, hs);
+}
+
+const matchArms = (
+  ba: readonly ts.TypeNode[],
+  bs: ts.SourceFile,
+  ha: readonly ts.TypeNode[],
+  hs: ts.SourceFile,
+  compat: ArmCompat,
+): ReadonlyArray<number | undefined> | undefined =>
+  match(ba.length, ha.length, (i, j) => {
     const [x, y] = [ba[i], ha[j]];
     return Boolean(x && y && compat(x, bs, y, hs));
   });
+
+/** The rule without a sentinel: base arms survive, additions are new tags. */
+function grownByTags(
+  ba: readonly ts.TypeNode[],
+  bs: ts.SourceFile,
+  ha: readonly ts.TypeNode[],
+  hs: ts.SourceFile,
+  compat: ArmCompat,
+): boolean {
+  const owner = matchArms(ba, bs, ha, hs, compat);
   if (!owner) return false;
   const added = ha.filter((_, j) => owner[j] === undefined);
   return newTags(ba, bs, added, hs, compat);

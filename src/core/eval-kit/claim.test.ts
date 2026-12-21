@@ -4,6 +4,7 @@
  * selector reads but the value lacks makes its claim UNKNOWN, never TRUE.
  * Every bar, selector and share is parsed when the claim is built.
  */
+import { seal } from "../future.js";
 import { describe, expect, it } from "vitest";
 import { billOf } from "./bill.js";
 import { cannotTell } from "./cannot-tell.js";
@@ -21,20 +22,21 @@ interface Case {
   readonly id: number;
 }
 
-const info: ReduceInput = {
+const info: ReduceInput = seal({
   trials: 2,
   usage: billOf([]),
   io: fakeIo(),
   cannotTell,
-};
-
-const ok = (index: number, trial = 0): Sample<Case, number> => ({
-  case: { id: index },
-  index,
-  trial,
-  value: 1,
-  usage: paidUsage(0.01),
 });
+
+const ok = (index: number, trial = 0): Sample<Case, number> =>
+  seal({
+    case: { id: index },
+    index,
+    trial,
+    value: 1,
+    usage: paidUsage(0.01),
+  });
 
 const lost = (
   index: number,

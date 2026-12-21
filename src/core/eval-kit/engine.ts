@@ -18,6 +18,7 @@
  *   and the record go through the lock's one value encoder
  *   (`../spec-encode.ts`).
  */
+import { seal } from "../future.js";
 import { billOf, type UsageSummary } from "./bill.js";
 import { cannotTell } from "./cannot-tell.js";
 import { parseDef, type EvalDef } from "./def.js";
@@ -25,7 +26,8 @@ import { execute, type Outcome, type RunPort } from "./execute.js";
 import { ledgerWhy, notRunWhy } from "./ledger.js";
 import { lockedPlan, replay, type KitLock, type KitRan } from "./lock-port.js";
 import { gated, type KitOutcome } from "./outcome.js";
-import { plan, type Plan } from "./plan.js";
+import { plan, type Plan, type Planned } from "./plan.js";
+import { refusingAsync } from "./sync-only.js";
 import { lockEntryOf } from "./record.js";
 import { agentTextPath, bareNumberPath } from "./report-rule.js";
 import {
@@ -33,6 +35,7 @@ import {
   type Dropped,
   type Samples,
   type InputReader,
+  type ReduceInput,
   type Sample,
 } from "./samples.js";
 
@@ -69,7 +72,7 @@ const droppedOf = <C>([o, c]: readonly [Lost, C]): Dropped<C> => ({
 });
 
 /** An outcome the ledger can count: scored, or lost for a reason the eval allows. */
-type Sound = Exclude<Outcome, { readonly kind: "broken" }>;
+type Sound = Exclude<Outcome, { readonly kind: "broken" | "halted" }>;
 type Scored = Extract<Outcome, { readonly kind: "scored" }>;
 type Lost = Exclude<Sound, { readonly kind: "scored" }>;
 
@@ -89,7 +92,11 @@ function soundOf(
     return {
       why: `${broken.why} (case ${String(broken.index)}, trial ${String(broken.trial)}): a bug in the eval, not a lost run`,
     };
-  return { sound: outcomes.flatMap((o) => (o.kind === "broken" ? [] : [o])) };
+  return {
+    sound: outcomes.flatMap((o) =>
+      o.kind === "broken" || o.kind === "halted" ? [] : [o],
+    ),
+  };
 }
 
 function withCase<O extends Outcome, C>(
@@ -108,14 +115,15 @@ function samplesOf<C, V>(
   root: object,
 ): Samples<C, V> {
   const scored = withCase(outcomes.filter(isScored), p).map(
-    ([o, c]): Sample<C, V> => ({
-      case: c,
-      index: o.index,
-      trial: o.trial,
-      usage: o.usage,
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- def.score produced it, so it is the scorer's V; badLeaf in makeSamples checks it is evidence.
-      value: o.value as V,
-    }),
+    ([o, c]): Sample<C, V> =>
+      seal<Sample<C, V>>({
+        case: c,
+        index: o.index,
+        trial: o.trial,
+        usage: o.usage,
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- def.score produced it, so it is the scorer's V; badLeaf in makeSamples checks it is evidence.
+        value: o.value as V,
+      }),
   );
   const dropped = withCase(outcomes.filter(isLost), p).map(droppedOf);
   return makeSamples(scored, dropped, root);
@@ -154,12 +162,15 @@ function reduce<C, V, R>(
 ): { readonly report: R } | { readonly why: string } {
   try {
     const samples = samplesOf<C, V>(run.outcomes, run.p, run.root);
-    const report = def.report(samples, {
-      trials: run.p.trials,
-      usage: run.bill,
-      io: run.io,
-      cannotTell,
-    });
+    const report = def.report(
+      samples,
+      seal<ReduceInput>({
+        trials: run.p.trials,
+        usage: run.bill,
+        io: run.io,
+        cannotTell,
+      }),
+    );
     const why = ruleWhy(report, run.outcomes);
     return why === undefined ? { report } : { why };
   } catch (e) {
@@ -185,7 +196,10 @@ function prepare<C, V, R>(
   if (refusal !== undefined) return { kind: "refused", why: refusal };
   const skip = def.skipIf?.();
   if (skip !== undefined) return { kind: "skipped", why: skip };
-  const planned = plan(def, env.io, env.port);
+  const planned = refusingAsync(
+    () => plan(def, env.io, env.port),
+    (why): Planned<C> => ({ why }),
+  );
   return "why" in planned
     ? { kind: "refused", why: `plan: ${planned.why}` }
     : planned;
@@ -234,7 +248,10 @@ async function runPlanned<C, V, R>(
   const start = await started(env.port, p);
   if (start !== undefined) return { kind: "refused", why: start };
   const all = await execute(def, env.port, p);
-  const bill = billOf(all.map((o) => o.usage));
+  // A run a scorer bug kept from starting spent nothing and is not on the bill.
+  const bill = billOf(
+    all.flatMap((o) => (o.kind === "halted" ? [] : [o.usage])),
+  );
   const checked = soundOf(all);
   if ("why" in checked)
     return { kind: "failed", why: checked.why, bill, claims: 0 };

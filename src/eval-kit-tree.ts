@@ -14,6 +14,7 @@ import * as Result from "effect/Result";
 import {
   agentText,
   pluginsOf,
+  awaitOnly,
   shResultOfConfined,
   shResultOfSpawn,
   type RunFile,
@@ -136,19 +137,26 @@ export function layProject(
 export function fileIn(
   m: KitRunMachine,
   cwd: string,
-): (path: string) => RunFile {
-  return (path) => {
-    const read = m.readFile(inside(cwd, path, "run.file"));
-    return read.state === "present"
-      ? { state: "present", text: agentText(read.text) }
-      : read;
+): (path: string) => Promise<RunFile> {
+  const read = (path: string): RunFile => {
+    const got = m.readFile(inside(cwd, path, RUN_FILE));
+    return got.state === "present"
+      ? { state: "present", text: agentText(got.text) }
+      : got;
   };
+  // A path outside the tree rejects the promise rather than throwing at the call.
+  return (path) =>
+    awaitOnly(
+      Promise.resolve(path).then((p) => read(p)),
+      RUN_FILE,
+    );
 }
 
-const notStarted = (why: string) => (): ShResult => ({
-  state: "not-started",
-  why,
-});
+const RUN_FILE = "run.file";
+const RUN_SH = "run.sh";
+
+const notStarted = (why: string) => (): Promise<ShResult> =>
+  awaitOnly(Promise.resolve({ state: "not-started", why }), RUN_SH);
 
 /** Where `run.sh` runs: the run's tree, its time limit, and whether the host is allowed. */
 export interface ShPlace {
@@ -157,27 +165,47 @@ export interface ShPlace {
   readonly hostAllowed: boolean;
 }
 
+/** `run.sh` inside the trial's sandbox. */
+function confinedSh(
+  ex: TrialExecution & { readonly kind: "confined" },
+  at: ShPlace,
+): (command: string) => Promise<ShResult> {
+  return (command) => {
+    const request = confinedShellRequest(command, {
+      ex,
+      mounts: [{ path: at.cwd, mode: "rw" }],
+      cwd: at.cwd,
+      env: undefined,
+      timeoutMs: at.timeoutMs,
+    });
+    return awaitOnly(
+      ex.confiner.run(request).then((r) => shResultOfConfined(r, at.timeoutMs)),
+      RUN_SH,
+    );
+  };
+}
+
+/** `run.sh` on the host, which the eval allowed. */
+const hostShOf =
+  (m: KitRunMachine, at: ShPlace) =>
+  (command: string): Promise<ShResult> =>
+    awaitOnly(
+      m.hostSh(command, at).then((r) => shResultOfSpawn(r, at.timeoutMs)),
+      RUN_SH,
+    );
+
 /** `run.sh` where the agent ran: its sandbox, the host when allowed, or nowhere. */
 export function shOf(
   m: KitRunMachine,
   ex: TrialExecution,
   at: ShPlace,
-): (command: string) => ShResult {
+): (command: string) => Promise<ShResult> {
   switch (ex.kind) {
     case "confined":
-      return (command) => {
-        const request = confinedShellRequest(command, {
-          ex,
-          mounts: [{ path: at.cwd, mode: "rw" }],
-          cwd: at.cwd,
-          env: undefined,
-          timeoutMs: at.timeoutMs,
-        });
-        return shResultOfConfined(ex.confiner.runSync(request), at.timeoutMs);
-      };
+      return confinedSh(ex, at);
     case "host":
       return at.hostAllowed
-        ? (command) => shResultOfSpawn(m.hostSh(command, at), at.timeoutMs)
+        ? hostShOf(m, at)
         : notStarted(hostShRefusal("this trial ran without a sandbox"));
     /* v8 ignore next 2 -- probePlan refuses every docker env, so no run is placed in a container */
     case "container":
@@ -216,6 +244,17 @@ function memoryHookReads(files: ReadonlyMap<string, string>): HookReads {
   };
 }
 
+/** The memory store's files under `dir`, by their path relative to it. */
+const memoryTextFiles = (
+  files: ReadonlyMap<string, string>,
+  dir: string,
+): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    [...files]
+      .filter(([f]) => f.startsWith(`${dir}/`))
+      .map(([f, text]) => [f.slice(dir.length + 1), text]),
+  );
+
 /**
  * A machine whose one tree is files in memory: a run that writes nothing to
  * disk and runs nothing on the host, for a conformance check and a test.
@@ -233,13 +272,15 @@ export function memoryMachine(): KitRunMachine {
     remove: (paths) => {
       removeUnder(files, paths);
     },
-    hostSh: () => ({
-      status: null,
-      signal: null,
-      stdout: "",
-      error: { message: "a memory machine runs nothing" },
-    }),
+    hostSh: () =>
+      Promise.resolve({
+        status: null,
+        signal: null,
+        stdout: "",
+        error: { message: "a memory machine runs nothing" },
+      }),
     copyProject: undefined,
     hookReads: () => memoryHookReads(files),
+    textFiles: (dir) => memoryTextFiles(files, dir),
   };
 }

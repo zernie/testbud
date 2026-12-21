@@ -26,6 +26,7 @@ import { inertWhy, Share } from "./share.js";
  * @public
  */
 export interface ScoreContext<C> {
+  readonly "~unconstructible": never;
   readonly case: C;
   readonly trial: number;
   /** The run left no evidence for this score. */
@@ -75,7 +76,11 @@ export interface EvalDef<C, V, R> {
    * be guessed.
    */
   readonly lock?: { readonly env?: readonly string[] };
-  /** The cases to run, built from the declared inputs `io` reads; each runs `trials` times. */
+  /**
+   * The cases to run, built from the declared inputs `io` reads; each runs
+   * `trials` times. Each case is plain data (the lock hashes it): one holding
+   * anything else is refused by its path when the eval is planned.
+   */
   readonly cases: (io: InputReader) => readonly C[];
   /** Repetitions per case: required, a whole number >= 1. */
   readonly trials: number;
@@ -111,27 +116,8 @@ export interface EvalDef<C, V, R> {
    * starts, and the eval ends incomplete.
    */
   readonly maxCostUsd?: number;
-  /**
-   * Where each run's agent runs. Default `{ kind: "local", inherit: "none" }`:
-   * a throwaway HOME (seeded from `home`) and a scrubbed environment. `{ kind:
-   * "local", inherit: "all", reason }` runs on your real HOME and environment
-   * and prints the reason with the report. More kinds may be added in a minor
-   * release.
-   */
-  readonly env?:
-    | {
-        readonly kind: "local";
-        readonly inherit: "none";
-        readonly home?: {
-          readonly kind: "files";
-          readonly files: { readonly [path: string]: string };
-        };
-      }
-    | {
-        readonly kind: "local";
-        readonly inherit: "all";
-        readonly reason: string;
-      };
+  /** Where each run's agent runs; see {@link EvalEnv}. */
+  readonly env?: EvalEnv;
   /**
    * The runs' sandbox, as every runner spells it: `"auto"` (the default),
    * `"strict"`, `{ external: "<what isolates it>" }` or
@@ -154,6 +140,33 @@ export interface EvalDef<C, V, R> {
    */
   readonly experimental_services?: { readonly endpoints: readonly string[] };
 }
+
+/**
+ * Where each run's agent runs. Default `{ kind: "local", inherit: "none" }`:
+ * a throwaway HOME (seeded from `home`) and a scrubbed environment. `{ kind:
+ * "local", inherit: "all", reason }` runs on your real HOME and environment
+ * and prints the reason with the report.
+ *
+ * Open: a later minor release may add a kind (listed in the API's open
+ * unions). The `~future` arm stands for it, and no value of it can be built.
+ *
+ * @public
+ */
+export type EvalEnv =
+  | {
+      readonly kind: "local";
+      readonly inherit: "none";
+      readonly home?: {
+        readonly kind: "files";
+        readonly files: { readonly [path: string]: string };
+      };
+    }
+  | {
+      readonly kind: "local";
+      readonly inherit: "all";
+      readonly reason: string;
+    }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 const shown = (x: unknown): string =>
   typeof x === "string" ? JSON.stringify(x) : String(x);

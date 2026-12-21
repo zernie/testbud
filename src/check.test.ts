@@ -836,6 +836,25 @@ test("cost / latency / tokens checks over a run's usage", () => {
   });
 });
 
+// eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the arm's whole point is that the type refuses this value.
+const LATER_STATE: never = { state: "~future" } as never;
+
+test("cost throws on a usage state from a later release", () => {
+  const later = {
+    usage: {
+      ...usageRun({
+        costUsd: 0,
+        durationMs: 0,
+        tokens: { input: 0, output: 0 },
+        cache: { creation: 0, read: 0 },
+      }).usage,
+      costUsd: LATER_STATE,
+    },
+  };
+  // Guards: a state this release does not know is neither a pass nor a fail.
+  assert.throws(() => cost({ maxUsd: 1 }).eval(later), /upgrade testbud/);
+});
+
 test("cost and tokens cannot tell over a usage the harness did not report", () => {
   const silent = {
     usage: {

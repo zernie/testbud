@@ -933,8 +933,9 @@ export interface RetiredTerm {
 export interface RunDefaults {
     // (undocumented)
     readonly model: RunModelDefault;
+    readonly settings: RunSettingsDefault;
     readonly timeoutMs: number;
-    readonly tools: readonly string[];
+    readonly tools: RunToolsDefault;
 }
 
 // @public
@@ -951,6 +952,9 @@ export type RunModelDefault = {
 } | {
     readonly kind: "harness-picks";
     readonly why: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -966,6 +970,29 @@ export interface RunOut {
     stdout: string;
     timedOut?: boolean;
 }
+
+// @public
+export type RunSettingsDefault = {
+    readonly kind: "passed";
+} | {
+    readonly kind: "harness-picks";
+    readonly why: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
+};
+
+// @public
+export type RunToolsDefault = {
+    readonly kind: "passed";
+    readonly tools: readonly string[];
+} | {
+    readonly kind: "harness-picks";
+    readonly why: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
+};
 
 // @public
 export type SanitizedHomeFile = {
@@ -1061,6 +1088,9 @@ export type SkillFiringSignal = {
 } | {
     readonly kind: "inferred";
     readonly caveat: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public

@@ -1,0 +1,65 @@
+/**
+ * An adapter's run defaults are read in the tagged shape or refused by the
+ * adapter's name, with the shape to write instead; never a crash later.
+ */
+import { describe, expect, it } from "vitest";
+
+import { UNDECLARED_RUN_DEFAULTS, type RunDefaults } from "./live-driver.js";
+import { runDefaultsVerdict } from "./run-defaults-parse.js";
+
+const PASSED: RunDefaults = {
+  model: { kind: "passed", model: "m" },
+  tools: { kind: "passed", tools: ["T"] },
+  settings: { kind: "passed" },
+  timeoutMs: 1000,
+};
+
+const why = (raw: unknown): string => {
+  const v = runDefaultsVerdict("acme", raw);
+  return v.kind === "refused" ? v.why : "";
+};
+
+describe("runDefaultsVerdict", () => {
+  it.each([
+    ["passed fields", PASSED],
+    ["harness-picks fields", UNDECLARED_RUN_DEFAULTS],
+  ])("reads %s as declared", (_, raw) => {
+    // Guards: silent on correct, before any refusal below.
+    expect(runDefaultsVerdict("acme", raw)).toEqual({
+      kind: "read",
+      defaults: raw,
+    });
+  });
+
+  it("reads no declaration as the undeclared defaults", () => {
+    // Guards: an adapter that declares nothing still runs.
+    expect(runDefaultsVerdict("acme", undefined)).toEqual({
+      kind: "read",
+      defaults: UNDECLARED_RUN_DEFAULTS,
+    });
+  });
+
+  it("refuses the older shape by the adapter's name, with the shape to write", () => {
+    const w = why({ model: "haiku", tools: ["Read"], timeoutMs: 60_000 });
+    // Guards: the older shape is named, never left to crash on a missing `kind`.
+    expect(w).toContain("acme");
+    expect(w).toContain('model: { kind: "passed", model: "haiku" }');
+    expect(w).toContain('tools: { kind: "passed", tools: [...] }');
+    expect(w).toContain('settings: { kind: "passed" }');
+  });
+
+  it.each([
+    ["a blank why", { ...PASSED, tools: { kind: "harness-picks", why: " " } }],
+    ["a zero timeout", { ...PASSED, timeoutMs: 0 }],
+    ["an unknown kind", { ...PASSED, settings: { kind: "maybe" } }],
+  ])("refuses %s", (_, raw) => {
+    // Guards: a value the kit would misread is refused before any run.
+    expect(runDefaultsVerdict("acme", raw).kind).toBe("refused");
+  });
+
+  it("keeps a field it does not know out of what it reads", () => {
+    const v = runDefaultsVerdict("acme", { ...PASSED, extra: 1 });
+    // Guards: what the kit trusts is exactly the declared shape.
+    expect(v).toEqual({ kind: "read", defaults: PASSED });
+  });
+});

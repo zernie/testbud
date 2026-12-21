@@ -12,5 +12,16 @@
  * is a second level under X.
  */
 export { runReport } from "../../core/eval-kit/run-report.js";
-export { fakeContext, fakeIo, fakeRun } from "../../core/eval-kit/fake.js";
-export type { FakeIoInput, FakeRunInput } from "../../core/eval-kit/fake.js";
+export {
+  fakeContext,
+  fakeIo,
+  fakeRun,
+  fakeSample,
+} from "../../core/eval-kit/fake.js";
+export type {
+  FakeIoInput,
+  FakeRunInput,
+  FakeSampleInput,
+} from "../../core/eval-kit/fake.js";
+export { fakeJudgeResult } from "../../core/judge-result.js";
+export type { FakeJudgeInput } from "../../core/judge-result.js";

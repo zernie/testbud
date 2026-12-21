@@ -12,6 +12,7 @@
  *
  * Pure.
  */
+import { seal } from "../future.js";
 import type { RunUsage } from "../eval-driver.js";
 import { unreported } from "../reported.js";
 import { billOf } from "./bill.js";
@@ -23,15 +24,16 @@ import {
   rootOf,
   type Dropped,
   type InputReader,
+  type ReduceInput,
   type Sample,
 } from "./samples.js";
 
-const NO_INPUTS: InputReader = {
+const NO_INPUTS = seal<InputReader>({
   skillNames: () => [],
   pluginName: () => "",
   read: () => "",
   skillIds: () => [],
-};
+});
 
 const HARNESS = "runReport";
 
@@ -61,7 +63,10 @@ export function reduceRecorded<V, R, C>(
     ...samples.map((x) => x.usage),
     ...dropped.map((x) => lostUsage(x.why)),
   ]);
-  const report = agg(all, { trials: 0, usage, io: NO_INPUTS, cannotTell });
+  const report = agg(
+    all,
+    seal<ReduceInput>({ trials: 0, usage, io: NO_INPUTS, cannotTell }),
+  );
   const bad = bareNumberPath(report, "report");
   if (bad !== undefined)
     throw new TypeError(

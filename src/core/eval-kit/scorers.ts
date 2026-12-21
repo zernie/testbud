@@ -10,6 +10,8 @@ import * as Schema from "effect/Schema";
 import { firedOk } from "../harness-driver.js";
 import { scorer, type Scorer } from "./def.js";
 import type { Run } from "./run.js";
+import { reportedOr } from "../reported.js";
+import type { CannotTell } from "./cannot-tell.js";
 
 /**
  * Which skill fired first, as the harness names it, or `null` when none did;
@@ -88,7 +90,7 @@ export const experimental_skillFired = <C = unknown>(
  */
 export const cost = <C = unknown>(): Scorer<number, C, Pick<Run, "usage">> =>
   scorer<number, C, Pick<Run, "usage">>({ id: "testbud:cost" }, (run, ctx) =>
-    run.usage.costUsd.state === "reported"
-      ? run.usage.costUsd.value
-      : ctx.cannotTell(run.usage.costUsd.why),
+    reportedOr<number | CannotTell>(run.usage.costUsd, (r) =>
+      ctx.cannotTell(r.why),
+    ),
   );

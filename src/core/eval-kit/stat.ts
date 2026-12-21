@@ -8,6 +8,7 @@
  * writes `value` only for a MEASURED statistic, so a reader who takes `.value`
  * without `state` gets nothing over a subset of the runs.
  */
+import { seal } from "../future.js";
 import {
   equalsClaim,
   numericClaim,
@@ -39,6 +40,7 @@ export const STAT_MINT = Symbol("stat");
  * @public
  */
 export interface Joint {
+  readonly "~unconstructible": never;
   /** A claim that the selected reading of every statistic is at least `min`. */
   atLeast(min: number, select: unknown, opts?: ClaimOptions): Claim;
   /** A claim that the selected reading of every statistic is at most `max`. */
@@ -117,6 +119,7 @@ function needOf<T>(
  * @public
  */
 export interface Stat<T> {
+  readonly "~unconstructible": never;
   /** The piece that computed it. */
   readonly of: string;
   /** How many planned runs it stands on, counted by the engine. */
@@ -148,6 +151,7 @@ export interface Stat<T> {
 
 /** The handle behind {@link Stat}; only `stat()` holds the token that builds one. */
 export class StatHandle<T> implements Stat<T> {
+  declare readonly "~unconstructible": never;
   /** The piece that computed it. */
   readonly of: string;
   readonly coverage: Coverage;
@@ -210,12 +214,14 @@ export class StatHandle<T> implements Stat<T> {
         `with() argument ${n(stray)} is not a Stat built by stat()`,
       );
     const all = [this, ...others];
-    return Object.freeze({
-      atLeast: (min: number, select: unknown, opts?: ClaimOptions) =>
-        atLeastOf(all, min, { select, opts }),
-      atMost: (max: number, select: unknown, opts?: ClaimOptions) =>
-        atMostOf(all, max, { select, opts }),
-    });
+    return Object.freeze(
+      seal<Joint>({
+        atLeast: (min: number, select: unknown, opts?: ClaimOptions) =>
+          atLeastOf(all, min, { select, opts }),
+        atMost: (max: number, select: unknown, opts?: ClaimOptions) =>
+          atMostOf(all, max, { select, opts }),
+      }),
+    );
   }
 
   /**

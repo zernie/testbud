@@ -24,6 +24,11 @@
     "run-env.ts",
     "sandbox-option.ts",
     "model-output-parser.ts",
+    "open-unions.ts",
+    "eval-capability.ts",
+    "sealed-outputs.ts",
+    "run-async.ts",
+    "eval-cases-user-built.ts",
     "../../examples/**/*.spec.ts",
     "../../examples/evals/*.eval.ts"
   ]

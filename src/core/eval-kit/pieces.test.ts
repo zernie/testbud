@@ -3,6 +3,7 @@
  * from others, passes "cannot tell" through rather than into a value, and
  * folds its members' data (ids, keys, capabilities) into its own meta.
  */
+import { seal } from "../future.js";
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
@@ -15,7 +16,7 @@ import { rate } from "./statistics.js";
 import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
 import type { PassCheck } from "./pieces.js";
-import type { Sample } from "./samples.js";
+import type { InputReader, Sample } from "./samples.js";
 import type { Stat } from "./stat.js";
 
 const U: RunUsage = {
@@ -24,20 +25,21 @@ const U: RunUsage = {
   tokens: unreported("h", "x"),
   cacheTokens: unreported("h", "x"),
 };
-const sample = <C, V>(c: C, index: number, value: V): Sample<C, V> => ({
-  case: c,
-  index,
-  trial: 0,
-  value,
-  usage: U,
-});
+const sample = <C, V>(c: C, index: number, value: V): Sample<C, V> =>
+  seal({
+    case: c,
+    index,
+    trial: 0,
+    value,
+    usage: U,
+  });
 const state = (s: Stat<unknown>): unknown => s.toJSON()["state"];
-const io = {
+const io: InputReader = seal({
   skillNames: () => [],
   pluginName: () => "",
   read: () => "",
   skillIds: () => [],
-};
+});
 
 const check = (verdict: "pass" | "fail" | "unknown"): PassCheck<unknown> => ({
   kind: "t",
@@ -47,11 +49,17 @@ const check = (verdict: "pass" | "fail" | "unknown"): PassCheck<unknown> => ({
   toJSON: () => ({ kind: "t", verdict }),
 });
 
-test("passes: pass → true, fail → false, unknown → cannot tell; the check's capabilities ride on the scorer", () => {
-  assert.equal(passes(check("pass"))({}, ctx({})), true);
-  assert.equal(passes(check("fail"))({}, ctx({})), false);
+test("passes: pass → true, fail → false, unknown → cannot tell; the check's capabilities ride on the scorer", async () => {
+  assert.equal(await passes(check("pass"))({}, ctx({})), true);
+  assert.equal(await passes(check("fail"))({}, ctx({})), false);
   // Guards: an unobservable check is never a fail.
-  assert.ok(isCannotTell(passes(check("unknown"))({}, ctx({}))));
+  assert.ok(isCannotTell(await passes(check("unknown"))({}, ctx({}))));
+  // Guards: a check that reads the run's files answers through a promise.
+  const reading: PassCheck<unknown> = {
+    ...check("pass"),
+    eval: () => Promise.resolve({ verdict: "fail" }),
+  };
+  assert.equal(await passes(reading)({}, ctx({})), false);
   assert.deepEqual(passes(check("pass")).meta?.requires, ["skillFiring"]);
 });
 
@@ -66,10 +74,10 @@ test("summary: one report record under the user's names, each member over the sa
 });
 
 test("summary folds its members' ids and capabilities into its meta", () => {
-  const need = scorer({ id: "me:x", requires: ["workspace"] }, () => true);
+  const need = scorer({ id: "me:x", requires: ["me:workspace"] }, () => true);
   const s = summary({ r: rate(), x: untyped(need) });
   assert.equal(s.meta?.id, "testbud:summary");
-  assert.deepEqual(s.meta?.requires, ["workspace"]);
+  assert.deepEqual(s.meta?.requires, ["me:workspace"]);
   assert.deepEqual(field(s.meta?.key, "of"), {
     r: { id: "testbud:rate", key: null },
     x: { id: "me:x", key: null },

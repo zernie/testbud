@@ -3,6 +3,7 @@
  * coverage counted by the engine, its value never on the handle, and `need()`
  * refusing a run with no evidence unless the share is accepted by name.
  */
+import { seal } from "../future.js";
 import { describe, expect, it } from "vitest";
 import { billOf } from "./bill.js";
 import { cannotTell } from "./cannot-tell.js";
@@ -16,21 +17,21 @@ interface Case {
   readonly tier: string;
 }
 
-const info: ReduceInput = {
+const info: ReduceInput = seal({
   trials: 1,
   usage: billOf([]),
   io: fakeIo(),
   cannotTell,
-};
+});
 
 const sample = (index: number, value: number, tier = "a") =>
-  ({
+  seal<Sample<Case, number>>({
     case: { tier },
     index,
     trial: 0,
     value,
     usage: paidUsage(0.01),
-  }) satisfies Sample<Case, number>;
+  });
 
 const lostRun = (index: number, tier = "a") => ({
   case: { tier },

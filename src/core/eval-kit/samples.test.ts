@@ -3,6 +3,7 @@
  * narrowing, a score that is not evidence is an errored run, the values are
  * frozen, and nothing but the engine builds one.
  */
+import { seal } from "../future.js";
 import { describe, expect, it } from "vitest";
 import { cannotTell } from "./cannot-tell.js";
 import { paidUsage } from "./fake-run.test-support.js";
@@ -12,13 +13,14 @@ interface Case {
   readonly tier: string;
 }
 
-const sample = <V>(index: number, value: V, tier = "a"): Sample<Case, V> => ({
-  case: { tier },
-  index,
-  trial: 0,
-  value,
-  usage: paidUsage(0.01),
-});
+const sample = <V>(index: number, value: V, tier = "a"): Sample<Case, V> =>
+  seal({
+    case: { tier },
+    index,
+    trial: 0,
+    value,
+    usage: paidUsage(0.01),
+  });
 
 describe("makeSamples", () => {
   it("turns a score that is not evidence into an errored run", () => {

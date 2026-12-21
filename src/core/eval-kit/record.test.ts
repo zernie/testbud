@@ -3,13 +3,14 @@
  * and the report, each statistic as everything a claim reads of it, through
  * the lock's one encoder; and how `--check` restores the statistics.
  */
+import { seal } from "../future.js";
 import { describe, expect, it } from "vitest";
 import { billOf } from "./bill.js";
 import { cannotTell } from "./cannot-tell.js";
 import { fakeIo, silentUsage } from "./fake-run.test-support.js";
 import { judgeGate, type GateVerdict } from "./gate.js";
 import { lockEntryOf, recordOfEntry, restoredReport } from "./record.js";
-import { makeSamples, type Sample } from "./samples.js";
+import { makeSamples, type ReduceInput, type Sample } from "./samples.js";
 import { stat } from "./stat-build.js";
 import { innerOf } from "./stat-store.js";
 import type { Stat } from "./stat.js";
@@ -17,13 +18,14 @@ import type { Stat } from "./stat.js";
 const bill = billOf([]);
 const root = {};
 
-const sample = (value: number, index: number): Sample<null, number> => ({
-  case: null,
-  index,
-  trial: 0,
-  usage: silentUsage(),
-  value,
-});
+const sample = (value: number, index: number): Sample<null, number> =>
+  seal({
+    case: null,
+    index,
+    trial: 0,
+    usage: silentUsage(),
+    value,
+  });
 
 const mean = stat<number, number, null>(
   { id: "t:mean" },
@@ -31,12 +33,15 @@ const mean = stat<number, number, null>(
 );
 
 const reportOver = (value: number, under: object) => ({
-  rate: mean(makeSamples([sample(value, 0)], [], under), {
-    trials: 1,
-    usage: bill,
-    io: fakeIo(),
-    cannotTell,
-  }),
+  rate: mean(
+    makeSamples([sample(value, 0)], [], under),
+    seal<ReduceInput>({
+      trials: 1,
+      usage: bill,
+      io: fakeIo(),
+      cannotTell,
+    }),
+  ),
   label: "plain",
 });
 
@@ -191,12 +196,10 @@ describe("live and --check agree on a claim reading inside a statistic's value",
   ): readonly [GateVerdict, GateVerdict] {
     const custom = stat<number, T, null>({ id: "t:custom" }, () => value);
     const live = {
-      s: custom(makeSamples([sample(1, 0)], [], root), {
-        trials: 1,
-        usage: bill,
-        io: fakeIo(),
-        cannotTell,
-      }),
+      s: custom(
+        makeSamples([sample(1, 0)], [], root),
+        seal<ReduceInput>({ trials: 1, usage: bill, io: fakeIo(), cannotTell }),
+      ),
     };
     const judge = (r: unknown, under: object) =>
       judgeGate((x: { readonly s: Stat<T> }) => claim(x.s), r, {

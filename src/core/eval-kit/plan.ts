@@ -19,9 +19,14 @@ import {
   type SpecIO,
 } from "../spec-encode.js";
 import { refusalAt } from "../spec-field.js";
-import type { HarnessLiveDriver, RunDefaults } from "../live-driver.js";
+import type {
+  EvalCapability,
+  HarnessLiveDriver,
+  RunDefaults,
+} from "../live-driver.js";
 import { schemaWhy, type EvalDef } from "./def.js";
 import { resolveRequest } from "./resolve.js";
+import { asyncRefusal } from "./sync-only.js";
 import { pluginsOf, RunRequestSchema, type RunRequest } from "./run.js";
 import type { InputReader } from "./samples.js";
 
@@ -39,12 +44,8 @@ const decodeRequest = Schema.decodeUnknownExit(RunRequestSchema, {
   onExcessProperty: "error",
 });
 
-function requestOf<C>(
-  task: (c: C) => unknown,
-  c: C,
-  i: number,
-): RunRequest | string {
-  const r = decodeRequest(task(c));
+function requestOf(returned: unknown, i: number): RunRequest | string {
+  const r = decodeRequest(returned);
   return r._tag === "Success"
     ? r.value
     : `case ${String(i)}: the task's result is not a RunRequest: ${schemaWhy(r.cause)}`;
@@ -91,23 +92,29 @@ const CASES = vocab.list(vocab.data());
 const copied = <C>(
   cases: readonly C[],
 ): { readonly cases: readonly C[] } | { readonly why: string } =>
-  Result.match(
-    Result.mapError(encodeSpecValue(CASES, cases, NO_DIRS), (r) =>
-      refusalAt(r, "cases"),
-    ),
-    {
-      onSuccess: () => ({ cases: structuredClone(cases) }),
-      onFailure: (r) => ({
-        why: `a case is not plain data: ${specRefusalText(r)} (a case holds strings, finite numbers, lists and records)`,
-      }),
-    },
-  );
+  cases instanceof Promise
+    ? { why: asyncRefusal("cases") }
+    : Result.match(
+        Result.mapError(encodeSpecValue(CASES, cases, NO_DIRS), (r) =>
+          refusalAt(r, "cases"),
+        ),
+        {
+          onSuccess: () => ({ cases: structuredClone(cases) }),
+          onFailure: (r) => ({
+            why: `a case is not plain data: ${specRefusalText(r)} (a case holds strings, finite numbers, booleans, null, regular expressions, and lists and records of them)`,
+          }),
+        },
+      );
 
 function requestsOf<C>(
   cases: readonly C[],
   task: (c: C) => unknown,
 ): { readonly requests: readonly RunRequest[] } | { readonly why: string } {
-  const decoded = cases.map((c, i) => requestOf(task, c, i));
+  const returned = cases.map(task);
+  const pending = returned.findIndex((r) => r instanceof Promise);
+  if (pending >= 0)
+    return { why: `case ${String(pending)}: ${asyncRefusal("task")}` };
+  const decoded = returned.map(requestOf);
   const bad = decoded.find((r): r is string => typeof r === "string");
   if (bad !== undefined) return { why: bad };
   return {
@@ -119,7 +126,7 @@ function requestsOf<C>(
 export interface PlanTarget {
   readonly harness: string;
   readonly defaults?: RunDefaults;
-  readonly capabilities?: readonly string[];
+  readonly capabilities?: readonly EvalCapability[];
   /** Whether a run reports its USD cost; absent: not known before a run. */
   readonly costUsd?: NonNullable<HarnessLiveDriver["costUsd"]>;
 }

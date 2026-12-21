@@ -13,14 +13,16 @@
  *
  * Pure.
  */
+import { seal } from "../future.js";
 import type { Interval } from "../evidence.js";
-import type { Scored } from "./cannot-tell.js";
+import type { CannotTell, Scored } from "./cannot-tell.js";
 import { aggregator, type Aggregator } from "./def.js";
 import { sameMeta } from "./pieces.js";
 import { isSamples, type ReduceInput, type Sample } from "./samples.js";
 import { stat, type NonEmpty } from "./stat-build.js";
 import type { Stat } from "./stat.js";
 import { wilsonBounds } from "./wilson.js";
+import { reportedOr } from "../reported.js";
 
 const shown = (x: unknown): string =>
   typeof x === "string" ? JSON.stringify(x) : String(x);
@@ -61,6 +63,7 @@ export const typed = <V, R, C>(
  * @public
  */
 export interface RateValue {
+  readonly "~unconstructible": never;
   readonly rate: number;
   readonly k: number;
   readonly n: number;
@@ -77,12 +80,12 @@ export const rate = <C = unknown>(): Aggregator<boolean, Stat<RateValue>, C> =>
     "a boolean",
     stat<boolean, RateValue, C>({ id: "testbud:rate" }, (s) => {
       const k = s.filter((x) => x.value).length;
-      return {
+      return seal<RateValue>({
         rate: k / s.length,
         k,
         n: s.length,
         interval: wilsonBounds(k, s.length),
-      };
+      });
     }),
   );
 
@@ -97,6 +100,7 @@ export const rate = <C = unknown>(): Aggregator<boolean, Stat<RateValue>, C> =>
  * @public
  */
 export interface MetricValue {
+  readonly "~unconstructible": never;
   readonly mean: number;
   readonly std?: number;
   readonly se?: number;
@@ -113,13 +117,13 @@ export const metric = <C, V extends number | boolean>(
   const mean = xs.reduce((a, b) => a + b, 0) / n;
   const std = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1));
   const binary = s.every((x) => typeof x.value === "boolean");
-  return {
+  return seal<MetricValue>({
     mean,
     ...(n > 1 ? { std, se: std / Math.sqrt(n) } : {}),
     n,
     passK: xs.every((x) => x > 0) ? 1 : 0,
     ...(binary ? { successes: xs.filter((x) => x === 1).length } : {}),
-  };
+  });
 };
 
 // ---------------------------------------------------------------- usage
@@ -130,6 +134,7 @@ export const metric = <C, V extends number | boolean>(
  * @public
  */
 export interface MeanValue {
+  readonly "~unconstructible": never;
   readonly mean: number;
   readonly n: number;
 }
@@ -140,31 +145,36 @@ export interface MeanValue {
  * @public
  */
 export interface UsageValue {
+  readonly "~unconstructible": never;
   readonly cost: Stat<MeanValue>;
   readonly duration: Stat<MeanValue>;
 }
 const meanOf = <C>(id: string) =>
-  stat<number, MeanValue, C>({ id }, (s) => ({
-    mean: s.reduce((a, x) => a + x.value, 0) / s.length,
-    n: s.length,
-  }));
+  stat<number, MeanValue, C>({ id }, (s) =>
+    seal<MeanValue>({
+      mean: s.reduce((a, x) => a + x.value, 0) / s.length,
+      n: s.length,
+    }),
+  );
 /**
  * Mean cost and mean duration over the scored runs; totals over every run are the engine's bill.
  *
  * @public
  */
 export const usage = <C = unknown>(): Aggregator<unknown, UsageValue, C> =>
-  aggregator<unknown, UsageValue, C>({ id: "testbud:usage" }, (s, info) => ({
-    cost: meanOf<C>("testbud:usage.cost")(
-      s.map((_v, x) =>
-        x.usage.costUsd.state === "reported"
-          ? x.usage.costUsd.value
-          : info.cannotTell(x.usage.costUsd.why),
+  aggregator<unknown, UsageValue, C>({ id: "testbud:usage" }, (s, info) =>
+    seal<UsageValue>({
+      cost: meanOf<C>("testbud:usage.cost")(
+        s.map((_v, x) =>
+          reportedOr<number | CannotTell>(x.usage.costUsd, (r) =>
+            info.cannotTell(r.why),
+          ),
+        ),
+        info,
       ),
-      info,
-    ),
-    duration: meanOf<C>("testbud:usage.duration")(
-      s.map((_v, x) => x.usage.durationMs),
-      info,
-    ),
-  }));
+      duration: meanOf<C>("testbud:usage.duration")(
+        s.map((_v, x) => x.usage.durationMs),
+        info,
+      ),
+    }),
+  );

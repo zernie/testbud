@@ -31,12 +31,14 @@ const TRUE: K3 = { v: "true", why: "" };
  * @public
  */
 export interface Claim {
+  readonly "~unconstructible": never;
   /** What the claim states, for a reader. */
   readonly text: string;
 }
 
 /** The one implementation of {@link Claim}; no door exports it. */
 class ClaimHandle implements Claim {
+  declare readonly "~unconstructible": never;
   readonly text: string;
   readonly #claim = true;
 

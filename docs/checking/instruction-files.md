@@ -93,8 +93,8 @@ export default defineEval({
       with: { project: { files: { "CLAUDE.md": RULE } } },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: (run, ctx) => {
-      const read = run.file("COMMIT_MSG"); // present, absent, or unreadable
+    score: async (run, ctx) => {
+      const read = await run.file("COMMIT_MSG"); // present, absent, or unreadable
       if (read.state === "unreadable") return ctx.cannotTell(read.why);
       return {
         followed: read.state === "present" && read.text.startsWith("[APP-417]"),

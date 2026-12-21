@@ -41,6 +41,12 @@
  * new tag, is a finding. A name the head lists and the base does not is an
  * "opened" finding (readers lose exhaustiveness), so opening is a `!` title.
  *
+ * LOCK INPUTS (`api-surface/lock-inputs.json`): what testbud itself hashes
+ * into every eval lock (run defaults, battery models, golden hashes). A value
+ * removed or changed there moves every committed lock that holds it, so it is
+ * a finding like a removed export; a value added (a new piece's hash, a new
+ * harness's defaults) moves no existing lock and is not.
+ *
  * NOT FINDINGS: an added declaration, an added optional member, an appended
  * optional parameter, an optional member added to an inline object type (a
  * parameter's options bag, a type alias's body, or one arm of a union whose
@@ -51,7 +57,7 @@
  */
 import MarkdownIt from "markdown-it";
 import ts from "typescript";
-import { unionGrown, type OpenRegistry } from "./api-open.ts";
+import { sentinelOf, unionGrown, type OpenRegistry } from "./api-open.ts";
 
 /** Why one stable declaration breaks its users. */
 export type Reason =
@@ -70,6 +76,7 @@ export type Reason =
   | { readonly kind: "demoted"; readonly tag: string }
   | { readonly kind: "signature-changed" }
   | { readonly kind: "opened" }
+  | { readonly kind: "lock-input-moved"; readonly path: string }
   | { readonly kind: "changed" };
 
 /** One breaking change: which report, which declaration, why. */
@@ -92,7 +99,7 @@ interface Decl {
 const printer = ts.createPrinter({ removeComments: true });
 
 /** The `ts` code fences of an API Extractor report, read by a markdown parser. */
-function codeBlocks(markdown: string): string[] {
+export function codeBlocks(markdown: string): string[] {
   return new MarkdownIt()
     .parse(markdown, {})
     .filter((t) => t.type === "fence" && t.info.trim() === "ts")
@@ -104,7 +111,7 @@ function codeBlocks(markdown: string): string[] {
  * release tags as one generated comment line (`// @public @deprecated`); the
  * TypeScript scanner finds the comment, and the words are that emitter's tokens.
  */
-function tagsOf(node: ts.Node, source: ts.SourceFile): Set<string> {
+export function tagsOf(node: ts.Node, source: ts.SourceFile): Set<string> {
   const text = source.getFullText();
   const ranges = ts.getLeadingCommentRanges(text, node.getFullStart()) ?? [];
   const words = ranges.flatMap((r) =>
@@ -124,7 +131,7 @@ const demotion = (tags: ReadonlySet<string>): string | undefined =>
   DEMOTING.find((t) => tags.has(t));
 
 /** Not `@beta`/`@alpha`/`@deprecated`, and no `experimental_` name. */
-function isStable(name: string, tags: ReadonlySet<string>): boolean {
+export function isStable(name: string, tags: ReadonlySet<string>): boolean {
   if (name.startsWith("experimental_")) return false;
   return !["@beta", "@alpha", "@deprecated", "@internal"].some((t) =>
     tags.has(t),
@@ -132,7 +139,7 @@ function isStable(name: string, tags: ReadonlySet<string>): boolean {
 }
 
 /** The name a statement declares, if it declares exactly one. */
-function declaredName(stmt: ts.Statement): string | undefined {
+export function declaredName(stmt: ts.Statement): string | undefined {
   if (ts.isVariableStatement(stmt)) {
     const [first] = stmt.declarationList.declarations;
     return first && ts.isIdentifier(first.name) ? first.name.text : undefined;
@@ -145,7 +152,7 @@ function declaredName(stmt: ts.Statement): string | undefined {
 }
 
 /** `export { Local_2 as Name }` — local name to exported name. */
-function aliases(source: ts.SourceFile): Map<string, string> {
+export function aliases(source: ts.SourceFile): Map<string, string> {
   const out = new Map<string, string>();
   for (const stmt of source.statements) {
     if (!ts.isExportDeclaration(stmt) || stmt.moduleSpecifier) continue;
@@ -191,7 +198,7 @@ export function parseReport(markdown: string): Map<string, Decl> {
 const print = (n: ts.Node, s: ts.SourceFile): string =>
   printer.printNode(ts.EmitHint.Unspecified, n, s);
 
-type Member = ts.TypeElement | ts.ClassElement;
+export type Member = ts.TypeElement | ts.ClassElement;
 
 /** A member's key: its name, or the kind of an unnamed signature. */
 function memberKey(m: Member, s: ts.SourceFile): string {
@@ -427,6 +434,20 @@ function memberReason(
   return { kind: "member-changed", member: key };
 }
 
+/**
+ * The member that seals an object type: a required `"~unconstructible"` typed
+ * `never`. No value can hold it, so no caller can build the object.
+ */
+export function isUnconstructible(m: Member): boolean {
+  return (
+    ts.isPropertySignature(m) &&
+    m.questionToken === undefined &&
+    ts.isStringLiteral(m.name) &&
+    m.name.text === "~unconstructible" &&
+    m.type?.kind === ts.SyntaxKind.NeverKeyword
+  );
+}
+
 /** Member-level reasons for two member lists of the same kind of container. */
 function memberReasons(
   base: readonly Member[],
@@ -445,6 +466,9 @@ function memberReasons(
   // object literal typed as an interface, and, as TypeScript compares classes
   // by structure, one typed as a class or a class that `implements` it. A
   // class's constructor and static members are not on its instances' type.
+  // A SEALED base has no such caller: no value of it can be written down, so
+  // only testbud builds one (`api-sealed.ts`).
+  if (base.some(isUnconstructible)) return changed;
   const added = [...h]
     .filter(([key, ms]) => !b.has(key) && !ms.every(isOptionalMember))
     .filter(([, ms]) => !isClass || ms.some(isInstanceMember))
@@ -626,6 +650,8 @@ export function formatFinding(f: Finding): string {
       return `${at} — parameters or return type changed (only appending optional parameters is additive)`;
     case "opened":
       return `${at} — added to api-surface/open.json (its readers lose exhaustiveness: a breaking change, so the title needs "!")`;
+    case "lock-input-moved":
+      return `${at} — \`${f.reason.path}\` removed or changed: every committed eval lock that hashed it goes stale (a breaking change, so the title needs "!")`;
     case "changed":
       return `${at} — declaration changed`;
   }
@@ -634,7 +660,9 @@ export function formatFinding(f: Finding): string {
 /**
  * Why the head's `api-surface/open.json` cannot be judged: each listed name
  * must be a stable type alias in that report, or the list would promise
- * growth the gate never checks. Empty when every entry is one.
+ * growth the gate never checks, and must carry the `~future` sentinel arm
+ * (`api-open.ts`), or a reader's exhaustive `switch` would compile today and
+ * break on the release that adds an arm. Empty when every entry is both.
  */
 export function openRegistryProblems(
   head: ReadonlyMap<string, string>,
@@ -646,13 +674,66 @@ export function openRegistryProblems(
     return names.flatMap((name) => {
       const d = decls?.get(name);
       const [n, ...rest] = d?.nodes ?? [];
-      const ok =
-        d?.stable && n && rest.length === 0 && ts.isTypeAliasDeclaration(n);
-      return ok
-        ? []
-        : [
-            `api-surface/open.json lists ${name} in ${file}, which is no stable type alias there`,
-          ];
+      if (!d?.stable || !n || rest.length > 0 || !ts.isTypeAliasDeclaration(n))
+        return [
+          `api-surface/open.json lists ${name} in ${file}, which is no stable type alias there`,
+        ];
+      return sentinelOf(n.type, d.source) === undefined
+        ? [
+            `api-surface/open.json lists ${name} in ${file}, which has no \`~future\` arm: add { readonly kind: "~future"; readonly "~unconstructible": never } (or "~future" & { readonly "~unconstructible": never } to a union of strings), so a switch without a default fails to compile now rather than on the release that adds a kind`,
+          ]
+        : [];
     });
   });
+}
+
+/** The file the lock inputs live in, as a finding names it. */
+export const LOCK_INPUTS = "lock-inputs.json";
+
+const isRecord = (x: unknown): x is Readonly<Record<string, unknown>> =>
+  typeof x === "object" && x !== null && !Array.isArray(x);
+
+/**
+ * The section of the lock inputs whose `null` is a battery a harness refuses
+ * before any run: no lock holds it, so it gaining a hash moves none. Anywhere
+ * else `null` is a pinned value (a battery with no default model).
+ */
+const BATTERIES = "batteries";
+
+/** Whether `base` → `head` at `at` only adds a battery a harness could not run. */
+const batteryGained = (base: unknown, head: unknown, at: string): boolean =>
+  base === null &&
+  head !== null &&
+  head !== undefined &&
+  at.startsWith(`${BATTERIES}.`);
+
+/** Each path under `base` whose value `head` removed or changed; a key only `head` has is not one. */
+function movedPaths(base: unknown, head: unknown, at: string): string[] {
+  if (isRecord(base) && isRecord(head))
+    return Object.entries(base).flatMap(([k, b]) =>
+      k in head
+        ? movedPaths(b, head[k], at === "" ? k : `${at}.${k}`)
+        : [at === "" ? k : `${at}.${k}`],
+    );
+  if (batteryGained(base, head, at)) return [];
+  return JSON.stringify(base) === JSON.stringify(head) ? [] : [at];
+}
+
+/**
+ * The lock inputs a pull request moved: each value of the base's
+ * `api-surface/lock-inputs.json` (its `$comment` aside) that the head removed
+ * or changed, bar a battery a harness gains (`null` to a hash), which no lock
+ * held. No base file pins nothing yet; no head file removes every value.
+ */
+export function lockInputChanges(base: unknown, head: unknown): Finding[] {
+  if (base === undefined) return [];
+  const drop = (x: unknown): unknown =>
+    isRecord(x)
+      ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== "$comment"))
+      : x;
+  return movedPaths(drop(base), drop(head) ?? {}, "").map((path) => ({
+    file: LOCK_INPUTS,
+    name: path.split(".")[0] ?? path,
+    reason: { kind: "lock-input-moved", path },
+  }));
 }

@@ -12,12 +12,14 @@
  *
  * Pure: types and constructors only.
  */
+import { futureArm } from "./future.js";
 
 /**
  * A fact the harness reported for one run, or why it reported none. Narrow on
  * `state` before reading `value`; an `unreported` field is never a 0. New
- * states may be added in a minor release, so a `switch` over `state` keeps a
- * `default` branch.
+ * states may be added in a minor release. Its `~future` arm, which no value
+ * holds, stands for them: a `switch` without a `default` branch does not
+ * compile.
  *
  * @public
  */
@@ -29,7 +31,26 @@ export type Reported<T> =
       readonly harness: string;
       /** Why the run carries no value for it. */
       readonly why: string;
-    };
+    }
+  | { readonly state: "~future"; readonly "~unconstructible": never };
+
+/**
+ * The value `r` holds, or what `none` makes of the harness's reason for
+ * holding none.
+ */
+export function reportedOr<T>(
+  r: Reported<T>,
+  none: (r: { readonly harness: string; readonly why: string }) => T,
+): T {
+  switch (r.state) {
+    case "reported":
+      return r.value;
+    case "unreported":
+      return none(r);
+    case "~future":
+      return futureArm(r);
+  }
+}
 
 /** `value`, as reported. */
 export const reported = <T>(value: T): Reported<T> => ({

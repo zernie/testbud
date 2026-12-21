@@ -9,17 +9,23 @@
  * with no verdict) is `cannot-tell`. Those are lost runs, and a `not-run` one
  * is never inside the declared `missing` share (`./engine.ts`). A scorer that threw
  * anything else is `broken`: a bug in the eval, which fails it outright and
- * is never absorbed by `missing`. None of them is a value, and each keeps its
+ * is never absorbed by `missing`; no run starts after one (`halted`), since
+ * none could change that verdict. None of them is a value, and each keeps its
  * usage, so the bill counts what it spent.
  */
+import { seal } from "../future.js";
 import { runEffect } from "../effect-run.js";
 import * as R from "remeda";
 import type { RunUsage } from "../eval-driver.js";
-import type { HarnessLiveDriver, RunDefaults } from "../live-driver.js";
+import type {
+  EvalCapability,
+  HarnessLiveDriver,
+  RunDefaults,
+} from "../live-driver.js";
 import { unreported } from "../reported.js";
 import { cannotTell, isCannotTell } from "./cannot-tell.js";
 import { CannotTellError, cannotTellWhy } from "../cannot-tell-error.js";
-import type { EvalDef } from "./def.js";
+import type { EvalDef, ScoreContext } from "./def.js";
 import type { Plan } from "./plan.js";
 import type { Run, RunRequest } from "./run.js";
 import type { RunLoss } from "./samples.js";
@@ -47,7 +53,7 @@ export interface RunPort {
    * (`liveCapabilities`); the plan refuses a piece that requires one missing
    * here. Absent: nothing is checked (a port in a test).
    */
-  readonly capabilities?: readonly string[];
+  readonly capabilities?: readonly EvalCapability[];
   /** Whether a run reports its USD cost (`HarnessLiveDriver.costUsd`); absent: not known before a run. */
   readonly costUsd?: NonNullable<HarnessLiveDriver["costUsd"]>;
   /**
@@ -90,10 +96,35 @@ export type Outcome =
     })
   | (Base & { readonly kind: "cannot-tell"; readonly why: string })
   /** A scorer that threw something other than "cannot tell": a bug in the eval. */
-  | (Base & { readonly kind: "broken"; readonly why: string });
+  | (Base & { readonly kind: "broken"; readonly why: string })
+  /**
+   * A run a scorer bug kept from starting: the bug fails the eval whatever
+   * the later runs show, so starting one would only spend. Never billed.
+   */
+  | (Base & { readonly kind: "halted"; readonly why: string });
 
 type Errored = Extract<Outcome, { readonly kind: "errored" }>;
 type NotRun = Extract<Outcome, { readonly kind: "not-run" }>;
+type Halted = Extract<Outcome, { readonly kind: "halted" }>;
+
+/** Each call's first scorer bug, keyed by the call's ledger: no run starts after it. */
+const BUGS = new WeakMap<object, Slot>();
+
+/** `o`, remembered as the call's bug when it is the first broken outcome. */
+function rememberBug(ledger: object, o: Outcome): Outcome {
+  if (o.kind === "broken" && !BUGS.has(ledger)) BUGS.set(ledger, o);
+  return o;
+}
+
+/** A slot the call's first scorer bug kept from starting. */
+const halted = (at: Slot, bug: Slot, harness: string): Halted => ({
+  index: at.index,
+  trial: at.trial,
+  kind: "halted",
+  why: `not run: the scorer of case ${String(bug.index)} trial ${String(bug.trial + 1)} threw, a bug in the eval that fails it whatever this run shows`,
+  usage: silentUsage(harness, 0),
+  agent: [],
+});
 
 const message = (e: unknown): string =>
   e instanceof Error ? e.message : String(e);
@@ -144,11 +175,10 @@ async function scoreRun<C, V, R>(
     agent: agentOf(run),
   };
   try {
-    const v: unknown = await def.score(run, {
-      case: at.c,
-      trial: at.trial,
-      cannotTell,
-    });
+    const v: unknown = await def.score(
+      run,
+      seal<ScoreContext<C>>({ case: at.c, trial: at.trial, cannotTell }),
+    );
     return isCannotTell(v)
       ? { ...base, kind: "cannot-tell", why: v.why }
       : { ...base, kind: "scored", value: v };
@@ -239,9 +269,11 @@ async function runOne<C, V, R>(
   env: Env,
   at: Planned<C>,
 ): Promise<Outcome> {
+  const bug = BUGS.get(env.ledger);
+  if (bug !== undefined) return halted(at, bug, env.port.harness);
   const stop = worldStop(env.ledger, at.index);
-  if (stop === undefined) return startedRun(def, env, at);
-  return notRun(at, stop, env.port.harness);
+  if (stop !== undefined) return notRun(at, stop, env.port.harness);
+  return rememberBug(env.ledger, await startedRun(def, env, at));
 }
 
 async function startedRun<C, V, R>(

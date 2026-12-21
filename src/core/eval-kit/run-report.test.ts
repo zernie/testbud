@@ -2,6 +2,7 @@
  * Tests for the author test kit (./run-report.ts): the report
  * rule at run time and the bill counted from the samples' own usage.
  */
+import { seal } from "../future.js";
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
@@ -33,7 +34,7 @@ test("a bare number or boolean in a report is refused, naming its path", () => {
     () =>
       runReport(
         bare,
-        [{ case: {}, index: 0, trial: 0, value: 1, usage: reported }],
+        [seal({ case: {}, index: 0, trial: 0, value: 1, usage: reported })],
         [],
       ),
     /report.rate is a number outside a Stat/,
@@ -55,7 +56,7 @@ test("a Stat, a label and the engine's bill pass the report rule", () => {
       label: "x",
       bill: info.usage,
     })),
-    [{ case: {}, index: 0, trial: 0, value: 1, usage: reported }],
+    [seal({ case: {}, index: 0, trial: 0, value: 1, usage: reported })],
     [],
   );
   assert.ok(r);
@@ -70,8 +71,8 @@ test("runReport hands the aggregator the bill of its samples and drops: totals o
   runReport(
     spy,
     [
-      { case: {}, index: 0, trial: 0, value: 1, usage: reported },
-      { case: {}, index: 1, trial: 0, value: 1, usage: silent },
+      seal({ case: {}, index: 0, trial: 0, value: 1, usage: reported }),
+      seal({ case: {}, index: 1, trial: 0, value: 1, usage: silent }),
     ],
     [
       {

@@ -330,11 +330,64 @@ so an export can't silently appear or change. See
 
 Some stable unions may gain new kinds in a minor release, such as a new way
 an eval can end (`EvalOutcome`) or a new reason a run was lost (`RunLoss`).
-They are listed in [`api-surface/open.json`](api-surface/open.json). When your
-code reads one, keep a `default` branch in its `switch`. When it builds one,
-nothing changes.
+They are listed in [`api-surface/open.json`](api-surface/open.json).
+
+Each one carries an extra arm no value can hold: `{ kind: "~future" }` (or
+`state`, or the string `"~future"` for a union of strings). So a `switch` that
+lists today's kinds and has no `default` branch fails to compile **now**, not
+after the upgrade that adds a kind. Keep a `default` branch that handles a kind
+you do not know. When your code builds a value of one of these unions, nothing
+changes: no one can build the `~future` arm.
 
 A new kind always has a new tag (a new `kind`, `state` or literal value) and
 keeps every field all the old kinds share. An existing kind is never removed or
 changed without a major release. A union not on the list stays closed: a new
 kind there is a breaking change, and so is adding a union to the list.
+
+The capabilities an eval piece may require (`EvalCapability`) grow the same
+way: testbud's own names (`"skillFiring"`, `"skillFiringInferred"`) plus a
+`<vendor>:<name>` form for an adapter's own, so a new one is never a typo that
+compiles.
+
+### Outputs that may gain fields
+
+The objects an eval hands you (a `Run`, a `Sample`, a `Stat`, a report's
+values, a judge's verdict, and the rest of what only testbud builds) are
+**sealed**: each has a member typed `never`, so no literal of one compiles. A
+minor release may then add a required field to it without breaking you, since
+your code only reads it.
+
+To build one in a test, use the doubles in `testbud/eval/testing`:
+`fakeRun`, `fakeSample`, `fakeContext`, `fakeIo` and `fakeJudgeResult`. Each
+gives a default for every field a release adds.
+
+An interface you build yourself and pass in (options, a request, a case) is
+not sealed, and a new field there is always optional. The few outputs not
+sealed yet are listed, each with its reason, in
+[`api-surface/unsealed.json`](api-surface/unsealed.json); a required field
+added to one of them is a breaking change.
+
+### What an eval's lock and request promise
+
+- **What testbud hashes into a lock** (each harness's run defaults, each
+  battery's `defaultModel`, each piece's key, and the context check the runs
+  ran under: on or off, and whether the harness can check) is pinned in
+  [`api-surface/lock-inputs.json`](api-surface/lock-inputs.json). Changing one
+  moves every committed lock that uses it, so it ships only in a major
+  release. A request field added later hashes as absent while you leave it
+  unset, so your lock does not move.
+- **A request field means one thing per harness**: neutral, translated, or the
+  harness's own vocabulary
+  ([the table](docs/harnesses.md#what-an-eval-request-means-on-each-harness)).
+  A field the harness picks for itself is refused when the eval is planned,
+  never silently dropped.
+- **The context check is on**: a run whose instruction files did not reach the
+  model is lost, never scored
+  ([the context check](docs/eval-measurements.md#the-context-check)).
+- **`cases` and `task` are synchronous and plain data**: a case holds
+  strings, finite numbers, booleans, `null`, regular expressions, and lists
+  and records of them. The type does not check this; the plan does, when the
+  eval is planned and before any run, and refuses a case holding anything
+  else by its path. A returned promise is refused by name at the same point.
+  Load data with a top-level `await` in the eval file.
+- **`run.sh` and `run.file` return a Promise**: await them.

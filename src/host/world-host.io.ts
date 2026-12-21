@@ -3,6 +3,7 @@
  * the binary's `--version`, the agent's own run, file writes, and the two
  * snapshots.
  */
+import { textFilesUnder } from "./text-files.io.js";
 import { realEnvRouteFacts } from "./env-route-facts.io.js";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -48,6 +49,7 @@ export const worldHost: WorldHost = {
   },
   reader: (dir) => (rel) => readAt(dir, rel),
   hookReads: (dir) => hookDiskOf(diskView(dir)),
+  textFiles: textFilesUnder,
   copyProject: snapshotProject,
   copyExtension: snapshotExtension,
   confiner: realConfiner,

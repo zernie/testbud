@@ -10,13 +10,11 @@ import { describe, expect, test } from "vitest";
 import type { ServedModel } from "./eval-driver.js";
 import { reported, unreported } from "./reported.js";
 import {
-  keptRun,
   NO_SERVED_FIELD,
   noWatch,
   servedOf,
   servedWatch,
   substitution,
-  type KeptRun,
   type ServedCheck,
 } from "./served-model.js";
 
@@ -113,24 +111,5 @@ describe("substitution across an eval", () => {
     expect(substitution(unreported("h", "no id"), c)).toBeNull();
     // Guards: the first REPORTED id is the eval's, not a placeholder.
     expect(substitution(by("a"), c)).toBeNull();
-  });
-});
-
-describe("keptRun", () => {
-  test("a run lost as model-substituted is never kept for the cache", () => {
-    // Guards (P0): a substituted run never replays into a later eval.
-    expect(
-      keptRun({ kind: "lost", cause: { kind: "model-substituted" } }),
-    ).toBeNull();
-    expect(keptRun({ kind: "finished" })).not.toBeNull();
-    // Guards: any other loss is the cache's to keep, as before.
-    expect(keptRun({ kind: "lost", cause: { kind: "exited" } })).not.toBeNull();
-  });
-
-  test("only keptRun makes a KeptRun", () => {
-    // Guards (P0): a caller cannot hand the cache a run the rule did not keep.
-    // @ts-expect-error -- the brand's key is private to served-model.ts.
-    const forged: KeptRun = { kept: "kept" };
-    expect(forged).toBeDefined();
   });
 });

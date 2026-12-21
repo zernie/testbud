@@ -1,7 +1,7 @@
 /**
  * Why a Claude Code run was lost, as a cause testbud acts on: the one
  * detector the run-loss rule (`experimental_runLoss`), the start guard, the
- * driver's older `runError` and `runEval`'s retry loop all read, so the retry
+ * driver's `runError` and `isRateLimited` all read, so the retry
  * and the named cause cannot disagree.
  *
  * READ FROM FIELDS, NEVER FROM CONTENT. The transcript is stream-json: one
@@ -187,10 +187,6 @@ export function claudeRunLoss(out: Readonly<RunOut>): ClaudeRunLoss | null {
   const result = lines.find(isResult);
   return result === undefined ? unresultLoss(out, lines) : resultLoss(result);
 }
-
-/** Whether `runEval`'s retry loop should run the attempt again: the same detector. */
-export const isRateLimited = (out: Readonly<RunOut>): boolean =>
-  claudeRunLoss(out)?.kind === "rate-limited";
 
 /** The first `result` event of a run, decoded, or undefined when it printed none. */
 export const claudeResultOf = (out: Readonly<RunOut>): Line | undefined =>

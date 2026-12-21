@@ -419,10 +419,7 @@ describe("auditScore", () => {
     const report = makeReport({ evaluable: 2, unevaluated: 2 });
     const routes: readonly TriggerRateRoute[] = [
       { kind: "current" },
-      {
-        kind: "older-shape",
-        driver: { name: "paid_fakeEvalDriver", from: "fake/eval" },
-      },
+      { kind: "none", why: "the fake harness installs the real skill bodies" },
     ];
     for (const route of routes) {
       const e = cat(

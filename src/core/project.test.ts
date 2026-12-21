@@ -11,7 +11,6 @@ import type { z } from "zod";
 
 import { planHarnessWorld } from "./harness-world.js";
 import {
-  projectRefusal,
   projectSchema,
   projectShapes,
   type DirProject,
@@ -58,8 +57,9 @@ export const filesKeys: Equals<
 // ---------------------------------------------------------- run-time half
 const messageOf = (raw: unknown): string => {
   const r = projectSchema.safeParse(raw);
-  assert.equal(r.success, false, JSON.stringify(raw));
-  return r.success ? "" : projectRefusal(r.error.issues);
+  assert.ok(!r.success, JSON.stringify(raw));
+  const [first] = r.error.issues.map((i) => [...i.path, i.message].join(" "));
+  return first ?? "";
 };
 
 test("both dir and files is refused, naming the two shapes", () => {

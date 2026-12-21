@@ -53,7 +53,7 @@ const noLog = (shown: string): CheckResult =>
   );
 
 /**
- * What `experimental_stub.called` reads: a harness test's or an older eval's
+ * What `experimental_stub.called` reads: a harness test's
  * `Trace`, or a six-concept `Run` (its `experimental_stubCalls`).
  */
 type StubCallsOf = Trace | Pick<Run, "experimental_stubCalls">;

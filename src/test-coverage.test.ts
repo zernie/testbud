@@ -858,21 +858,14 @@ test("an EMPTY colocated file still counts — the known, reported hole", () => 
 // ---------------------------------------------------------------------------
 
 /**
- * The two kinds of trigger-rate route a harness has, with a stand-in driver
- * export. Which harness has which is pinned beside each live driver
- * (the live drivers' own tests); here the nudge only has to name
- * the route it is handed.
+ * The two kinds of trigger-rate route a harness has. Which harness has which is
+ * pinned beside each live driver (the live drivers' own tests); here the nudge
+ * only has to name the route it is handed.
  */
-const STUB_DRIVER = { name: "paid_stubEvalDriver", from: "stub-harness/eval" };
 const ccRoute = (): Promise<TriggerRateRoute> =>
   Promise.resolve(triggerRateRoute({ installsStubs: true }, "stub"));
-const olderRoute = (): Promise<TriggerRateRoute> =>
-  Promise.resolve(
-    triggerRateRoute(
-      { installsStubs: false, evalDriverExport: STUB_DRIVER },
-      "stub",
-    ),
-  );
+const noRoute = (): Promise<TriggerRateRoute> =>
+  Promise.resolve(triggerRateRoute({ installsStubs: false }, "stub"));
 
 test("skillTestNudge: an untested skill gets a nudge that names the test-harness skill", async () => {
   const dir = makeTmpDir("nudge-untested");
@@ -925,11 +918,11 @@ test("skillTestNudge: a harness-covered skill is nudged about FIRING, not about 
   cleanupTmpDir(dir);
 });
 
-test("skillTestNudge: the firing remedy is runnable on a NON-default harness too", async () => {
+test("skillTestNudge: a NON-default harness gets its own route, never another one's API", async () => {
   // The half that pins the reason. Same repo shape, Codex layout: the surfaces
   // live under `.agents/skills/`, the nudge finds them (that is what
-  // layout-awareness bought), and the remedy it prints must be one this repo can
-  // actually run. The path moved off `.codex/skills` on 2026-09-21 because that
+  // layout-awareness bought), and the nudge must not name an eval this harness
+  // cannot run. The path moved off `.codex/skills` on 2026-09-21 because that
   // is not a directory Codex reads — the vendor scans `.agents/skills`
   // (learn.chatgpt.com/docs/build-skills) — so the old fixture measured
   // layout-awareness against a location no Codex user has.
@@ -942,16 +935,15 @@ test("skillTestNudge: the firing remedy is runnable on a NON-default harness too
     {
       basePath: dir,
       layout: codexLayout,
-      triggerRoute: olderRoute,
+      triggerRoute: noRoute,
     },
   );
   assert.ok(msg, "a Codex repo's skill must still be nudged about firing");
   assert.match(msg, /FIRES/);
-  // Runnable: a harness that cannot install the stub bodies `triggerRate`
-  // measures over is handed the older shape with its own driver export.
-  // Guards: the nudge prints the route it is handed, naming that harness's driver and where it is imported from.
-  assert.ok(msg.includes(`evalDriver: ${STUB_DRIVER.name}`));
-  assert.ok(msg.includes(STUB_DRIVER.from));
+  // Guards: the nudge prints the route it is handed, saying why nothing runs
+  // here, and names no battery the harness would refuse.
+  assert.ok(msg.includes("the stub harness installs the real skill bodies"));
+  assert.doesNotMatch(msg, /defineEval/);
   cleanupTmpDir(dir);
 });
 
@@ -1011,7 +1003,7 @@ test("skillTestNudge: a harness-covered AGENT is nudged about its CONTRACT, not 
   //
   //   packageSkillsDir(<agents dir>)                  → THREW "No <name>/SKILL.md
   //                                                      skills found under …"
-  //   <the older trigger-rate runner>({ pluginDir:   → rate = 0 | competitors = 0
+  //   <a trigger-rate runner>({ pluginDir:   → rate = 0 | competitors = 0
   //     <agents-only plugin> }, fakeRunner)
   //
   // That plugin form did not fail: it reported a NUMBER for a surface it never
@@ -1031,15 +1023,13 @@ test("skillTestNudge: a harness-covered AGENT is nudged about its CONTRACT, not 
   assert.doesNotMatch(msg, /triggerRate\(\{/);
   // …and what it must say instead: the real-model tier, with the assertions the
   // repo's own subagent guidance names (docs/rules/untested-subagent.md).
-  assert.match(msg, /runEval/);
+  assert.match(msg, /defineEval/);
   assert.match(msg, /subagent\(name/);
   assert.match(msg, /check\.tool\(name, \{ max: 0 \}\)/);
   assert.match(msg, /assertAgentOk/);
-  // ⚠️ It must not invent an argument the function does not take: `runEval`
-  // hard-wires `spawnAgent`, and `runEvalWith` is not exported from
-  // `testbud/eval`. Suggesting `runEval(spec, { evalDriver })` would be this finding's own class
-  // of defect (a remedy that does not apply), so the honest limit is stated.
-  assert.doesNotMatch(msg, /runEval\(spec, \{ evalDriver/);
+  // ⚠️ It must not invent an argument no eval takes (a driver), so the honest
+  // limit is stated.
+  assert.doesNotMatch(msg, /evalDriver/);
   assert.match(msg, /no public dispatch/);
   assert.match(msg, /not a block/);
   cleanupTmpDir(dir);

@@ -17,23 +17,7 @@
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { AbArm } from "./core/eval-kit/ab-test.js";
 import type { WorldHost } from "./core/world-host.js";
-import type { EvalArm } from "./eval.js";
 import { outputStyleFixture, runHarnessTestOn } from "./harness-test.js";
-
-/**
- * The style on and the style off, in the older eval shape's arm type.
- *
- * @deprecated `experimental_outputStyleArms` returns `abTest` arms
- * (`{ with: AbArm; without: AbArm }`) and nothing returns this type. Removed in
- * the major that removes the older eval shape.
- * @public
- */
-export interface OutputStyleArms {
-  /** The style file at its place in the project, selected in the settings. */
-  readonly with: EvalArm;
-  /** Every style switched off, including one the user set for all projects. */
-  readonly without: EvalArm;
-}
 
 /**
  * The style on (`with`: the style file in `project.files`, selected in

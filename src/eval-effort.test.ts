@@ -12,10 +12,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 import { type AgentRunArgs, type AgentRunner, type RunOut } from "./eval.js";
 import {
   buildAgentArgs,
@@ -25,9 +21,7 @@ import {
   withEffortGuard,
   EFFORT_ENV_VAR,
 } from "./eval-agent-spawn.js";
-import { runEvalWith } from "./eval.test-support.js";
-import { cacheKey } from "./eval-cache.js";
-import { evalInputsHash, readLock } from "./eval-lock.js";
+import { evalInputsHash } from "./eval-lock.js";
 import {
   refuseCodexEffort,
   codexEvalAgentRunner,
@@ -153,29 +147,6 @@ test("withEffortGuard passes a clean run through untouched", async () => {
   );
 });
 
-/* ------------------------------------------------------------- both hashes */
-
-const keyBase = {
-  task: "t",
-  model: "m",
-  tools: ["Read"],
-  subject: {},
-  settings: undefined,
-  trialIndex: 0,
-};
-
-test("the CACHE key changes with effort", () => {
-  assert.notEqual(
-    cacheKey({ ...keyBase, effort: "low" }),
-    cacheKey({ ...keyBase, effort: "max" }),
-  );
-});
-
-test("an absent effort leaves the CACHE key byte-identical to today's", () => {
-  // Entries recorded before effort existed must stay valid, not silently miss.
-  assert.equal(cacheKey({ ...keyBase, effort: undefined }), cacheKey(keyBase));
-});
-
 const lockBase = { model: "m", evalApiVersion: 1, inputs: { a: 1 } };
 
 test("the LOCK hash changes with effort", () => {
@@ -206,160 +177,6 @@ test("Codex is silent when no effort is declared", () => {
   assert.doesNotThrow(() => {
     refuseCodexEffort(undefined);
   });
-});
-
-/* ------------------------------------------------------------- the WIRING */
-/*
- * The unit tests above assert the INTERFACES. They cannot see the fills — delete
- * `effort: runArgs.effort` from the cache key or the lock inputs and every one of
- * them stays green. These drive the real entry point with a fake runner, so the
- * spec → runArgs → hash path is asserted end to end.
- */
-
-const MODEL = "claude-sonnet-4-6-20260101";
-
-/** A fake runner that records the args it was handed. */
-function recordingRunner(): {
-  run: (a: AgentRunArgs) => Promise<RunOut>;
-  seen: AgentRunArgs[];
-} {
-  const seen: AgentRunArgs[] = [];
-  return {
-    seen,
-    run: (a) => {
-      seen.push(a);
-      return Promise.resolve({
-        code: 0,
-        stdout: JSON.stringify({ type: "result", result: "ok", num_turns: 1 }),
-        stderr: "",
-      });
-    },
-  };
-}
-
-/** These specs drive a fake runner, so nothing is inherited by a real child. */
-const INHERIT = {
-  kind: "local",
-  inherit: "all",
-  reason: "unit test: a fake runner",
-} as const;
-function evalSpec(dir: string, extra: Record<string, unknown> = {}) {
-  return {
-    name: "effort wiring",
-    env: INHERIT,
-    arms: { run: {} },
-    task: "do it",
-    trials: 1,
-    model: MODEL,
-    spacingSec: 0,
-    measure: (ctx: { turns: number }) => ({ turns: ctx.turns }),
-    lock: { mode: "off", dir, evalApiVersion: 1 } as const,
-    ...extra,
-  };
-}
-
-test("a spec-level effort reaches the runner's args", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "vig-effort-"));
-  try {
-    const r = recordingRunner();
-    await runEvalWith(evalSpec(dir, { effort: "low" }), r.run);
-    assert.ok(r.seen.length > 0);
-    assert.equal(r.seen[0].effort, "low");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("an ARM-level effort overrides the eval-level one", async () => {
-  // Effort-as-an-arm is the whole point for an A/B: "does my harness still hold
-  // at the cheaper budget?" is the same question model-as-an-arm already answers.
-  const dir = mkdtempSync(join(tmpdir(), "vig-effort-"));
-  try {
-    const r = recordingRunner();
-    await runEvalWith(
-      evalSpec(dir, {
-        effort: "low",
-        arms: { cheap: {}, rich: { effort: "max" } },
-      }),
-      r.run,
-    );
-    const byEffort = r.seen.map((a) => a.effort).sort();
-    assert.deepEqual(byEffort, ["low", "max"]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-/*
- * MEASURED LIMIT of the test below, stated rather than papered over. Effort
- * reaches the lock hash through TWO fills — the `withEvalLock` chokepoint and the
- * per-arm lock inputs — so a mutation removing EITHER ONE leaves this green.
- * Verified 2026-09-01 with the patch proven landed; removing BOTH fails here.
- * That is overlap (two populations: any seam vs. a per-arm override), not a dead
- * line, and neither fill is individually pinned by behaviour. Do not "fix" this
- * by deleting one of them.
- */
-test("changing effort makes a committed lock STALE (the hash fill is wired)", async () => {
-  // The assertion the whole feature turns on: without effort in the lock inputs,
-  // `--check` would happily replay a report recorded at a different budget.
-  const dir = mkdtempSync(join(tmpdir(), "vig-effort-"));
-  try {
-    const r = recordingRunner();
-    const lock = (mode: "update" | "check") => ({
-      mode,
-      dir,
-      evalApiVersion: 1,
-    });
-    await runEvalWith(
-      { ...evalSpec(dir, { effort: "low" }), lock: lock("update") },
-      r.run,
-    );
-    const recorded = readLock(dir, "effort wiring");
-    assert.equal(recorded?.effort, "low", "the lock records WHICH effort ran");
-
-    // Same spec, different budget → must refuse to replay.
-    await assert.rejects(
-      runEvalWith(
-        { ...evalSpec(dir, { effort: "max" }), lock: lock("check") },
-        r.run,
-      ),
-      /stale/i,
-    );
-    // And the unchanged one still replays, so the gate is not simply always-stale.
-    await assert.doesNotReject(
-      runEvalWith(
-        { ...evalSpec(dir, { effort: "low" }), lock: lock("check") },
-        r.run,
-      ),
-    );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("the CACHE fill is wired: same effort replays, a different one re-runs", async () => {
-  // `cache` defaults to "off", so nothing above ever executes the cache-key fill.
-  // Without this, deleting `effort: runArgs.effort` from it stays green.
-  const dir = mkdtempSync(join(tmpdir(), "vig-effort-"));
-  try {
-    const r = recordingRunner();
-    const cached = (effort: string) => ({
-      ...evalSpec(dir, { effort }),
-      cache: "readwrite" as const,
-      cacheDir: dir,
-    });
-    await runEvalWith(cached("low"), r.run);
-    const afterFirst = r.seen.length;
-    await runEvalWith(cached("low"), r.run);
-    assert.equal(r.seen.length, afterFirst, "same effort → served from cache");
-    await runEvalWith(cached("max"), r.run);
-    assert.ok(
-      r.seen.length > afterFirst,
-      "a different effort must NOT replay another budget's result",
-    );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 test("the Codex runner refuses BEFORE it spawns anything", async () => {

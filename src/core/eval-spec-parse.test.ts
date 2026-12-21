@@ -29,7 +29,7 @@ test("a well-formed stub passes through, RegExp and rest intact", () => {
         ],
       },
     ],
-    "runEval",
+    "defineEval",
   );
   assert.equal(gh?.name, "gh");
   assert.ok(gh?.rules[1]?.argv[1] instanceof RegExp);
@@ -39,7 +39,7 @@ test("a well-formed stub passes through, RegExp and rest intact", () => {
 test("an unbranded literal from a .mjs file is accepted — the parse is the guard, not a type", () => {
   const stubs = parseToolStubs(
     [{ name: "gh", rules: [{ argv: ["x"], reply: { kind: "always" } }] }],
-    "runEval",
+    "defineEval",
   );
   assert.equal(stubs.length, 1);
   // `{ kind: "rest" }` written by hand is the same marker
@@ -50,7 +50,7 @@ test("an unbranded literal from a .mjs file is accepted — the parse is the gua
         rules: [{ argv: ["x", { kind: "rest" }], reply: { kind: "always" } }],
       },
     ],
-    "runEval",
+    "defineEval",
   );
   assert.equal(s?.rules[0]?.argv[1], ARGV_REST);
 });
@@ -60,7 +60,7 @@ test("the old argv-blind shape is refused, and the rewrite is per-command rules 
     () =>
       parseToolStubs(
         [{ name: "gh", stdout: "https://github.com/o/r/issues/999\n" }],
-        "runEval",
+        "defineEval",
       ),
     (e: Error) => {
       assert.match(e.message, /stubs\[0\] \("gh"\) is the old shape/);
@@ -77,7 +77,10 @@ test("the old argv-blind shape is refused, and the rewrite is per-command rules 
 
 test("structural mistakes are refused with the path of the bad field", () => {
   const bad = (rules: unknown, re: RegExp) => {
-    assert.throws(() => parseToolStubs([{ name: "gh", rules }], "runEval"), re);
+    assert.throws(
+      () => parseToolStubs([{ name: "gh", rules }], "defineEval"),
+      re,
+    );
   };
   bad([], /stubs\[0\]\.rules: .*at least one rule/);
   bad(
@@ -112,7 +115,7 @@ test("a RegExp with g or y is refused: test() would carry lastIndex from one cal
       () =>
         parseToolStubs(
           [{ name: "gh", rules: [{ argv: [re], reply: { kind: "always" } }] }],
-          "runEval",
+          "defineEval",
         ),
       /stubs\[0\]\.rules\[0\]\.argv\[0\]: .*flags g and y/,
     );
@@ -121,11 +124,11 @@ test("a RegExp with g or y is refused: test() would carry lastIndex from one cal
 test("names: non-empty, no path separator, no duplicates", () => {
   const rules = [{ argv: ["x"], reply: { kind: "always" } }];
   assert.throws(
-    () => parseToolStubs([{ name: "", rules }], "runEval"),
+    () => parseToolStubs([{ name: "", rules }], "defineEval"),
     /stubs\[0\]\.name/,
   );
   assert.throws(
-    () => parseToolStubs([{ name: "bin/gh", rules }], "runEval"),
+    () => parseToolStubs([{ name: "bin/gh", rules }], "defineEval"),
     /stubs\[0\]\.name: .*a bare binary name/,
   );
   assert.throws(
@@ -135,10 +138,10 @@ test("names: non-empty, no path separator, no duplicates", () => {
           { name: "gh", rules },
           { name: "gh", rules },
         ],
-        "runEval",
+        "defineEval",
       ),
     /two stubs named "gh"/,
   );
-  assert.deepEqual(parseToolStubs(undefined, "runEval"), []);
-  assert.throws(() => parseToolStubs("gh", "runEval"), /stubs: /);
+  assert.deepEqual(parseToolStubs(undefined, "defineEval"), []);
+  assert.throws(() => parseToolStubs("gh", "defineEval"), /stubs: /);
 });

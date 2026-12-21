@@ -276,7 +276,7 @@ describe.each(SPELLINGS)("on $name, a hijack", (h) => {
       n: 1,
     });
     expect(r.collisionRate.need()).toMatchObject({ k: 1, n: 3 });
-    // Guards: the old `assertNoCollision()` gate, as claims: the hijack fails it.
+    // Guards: the no-collision claim: the hijack fails it.
     expect(
       verdict(
         must(r.collision[h.greet]).atMost(0, (v) => v.rate),

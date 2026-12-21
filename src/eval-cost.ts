@@ -14,7 +14,7 @@
  * Pure + injectable (env + an output sink), so the whole thing is unit-tested
  * without a model or a real key.
  */
-import type { ArmUsage, EvalReport, RunUsage } from "./eval.js";
+import type { ArmUsage, RunUsage } from "./eval.js";
 import type { Reported } from "./core/reported.js";
 
 /** A normalized cost/token snapshot — the common shape a report renders from. */
@@ -98,11 +98,6 @@ export function sumCosts(costs: readonly CostSummary[]): CostSummary {
     }),
     ZERO,
   );
-}
-
-/** The whole-{@link EvalReport} cost — every arm summed. */
-export function costFromEvalReport(report: EvalReport): CostSummary {
-  return sumCosts(Object.values(report.arms).map((a) => costFromArm(a.usage)));
 }
 
 /**

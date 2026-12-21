@@ -5,16 +5,6 @@
  * the only code that knows the channel.
  */
 import type { Notice } from "./core/notice.js";
-import type { EvalReport } from "./core/eval-report.js";
-import {
-  contextInReport,
-  lostInReport,
-  mixedServedIn,
-  notRunInReport,
-  unansweredInReport,
-} from "./core/eval-report-failures.js";
-import type { ToolStub } from "./core/stub-rules.js";
-import { placementLines } from "./eval-container-attempt.js";
 import { servedReplayLines, servedReplayNotes } from "./eval-lock-served.js";
 import { replayNotes } from "./eval-lock-tracked.js";
 import type { EvalLock } from "./eval-lock.js";
@@ -54,28 +44,6 @@ export function replayNotices(name: string, lock: EvalLock): readonly Notice[] {
       ...servedReplayNotes(name, lock),
     ].map(lockWarning),
     ...servedReplayLines(name, lock).map(lockNote),
-  ];
-}
-
-/**
- * What a `runEval` report says its caller must not miss: a stub call no rule
- * answered, a missed context, a lost or unrun trial, a mixed model, and where
- * its attempts ran.
- */
-export function reportNotices(
-  report: EvalReport,
-  stubs: readonly ToolStub[],
-): readonly Notice[] {
-  const failures = [
-    unansweredInReport(report, stubs),
-    contextInReport(report),
-    lostInReport(report),
-    notRunInReport(report),
-    mixedServedIn(report),
-  ].filter((f): f is string => f !== undefined);
-  return [
-    ...failures.map((f) => logLine(`⚠ runEval: ${f}`)),
-    ...placementLines(report).map((l) => logLine(`ℹ runEval: ${l}`)),
   ];
 }
 

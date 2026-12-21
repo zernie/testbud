@@ -123,10 +123,6 @@ import {
   DEFAULT_LOCK_DIR,
   countLocks,
 } from "./eval-lock.js";
-import {
-  UNANSWERED_STUB_EXIT_CODE,
-  UNANSWERED_STUB_VERB_EXIT,
-} from "./eval-entry.js";
 import { failingEnd, incompleteNote } from "./eval-outcome.js";
 import { z } from "zod";
 import { applyConfigFlags } from "./cli-flags.js";
@@ -550,11 +546,6 @@ import {
   setEffectActive,
   clearEffectActive,
 } from "./adapters/claude-code/effect-region.js";
-import {
-  interceptHookDecision,
-  parseIntercepts,
-  INTERCEPT_TOOLS_ENV,
-} from "./tool-intercept.js";
 import {
   decidedOrDenied,
   interceptListDecision,
@@ -10404,22 +10395,6 @@ async function handleRunScripts(
     console.error(line);
   });
 
-  // An eval whose stubs left a call unanswered measured an answer nobody wrote.
-  // That is not a failed assertion but a non-measurement, and it must fail the
-  // command even when the file's own `assert` never looks (eval-entry.ts). The
-  // file says so with its own exit code, so this names the cause from that code
-  // and not from the verb's usage-error 2.
-  const unanswered = results.filter(
-    (r) => r.code === UNANSWERED_STUB_EXIT_CODE,
-  );
-  if (kind === "eval" && unanswered.length > 0) {
-    console.error(
-      `\n✗ testbud eval: unanswered stub call(s) in ${unanswered.map((r) => r.file).join(", ")} — not a usage error. ` +
-        `The calls are listed above; add a rule for each, and no lock was written. ` +
-        `(Exit ${String(UNANSWERED_STUB_VERB_EXIT)}; the file itself exited ${String(UNANSWERED_STUB_EXIT_CODE)}.)`,
-    );
-    stopRun(EXIT.cannotRun);
-  }
   // An eval file whose evidence was lost failed, but judged no claim: it ends
   // the verb with exit 3 (below, after every louder reason), never 1.
   const failing = kind === "eval" ? failingEnd(results) : "none";
@@ -11076,10 +11051,9 @@ function readInterceptList(path: string): InterceptListRead {
 }
 
 /**
- * `testbud hook-runtime intercept-tool [list-file]` — the PreToolUse interception hook for the
- * tool-call spy. Reads the intercept list from `list-file` (a
- * `RunRequest.interceptTools` run, fail closed: src/intercept-list.ts), else
- * from `TESTBUD_INTERCEPT_TOOLS` (the older shape), decides
+ * `testbud hook-runtime intercept-tool <list-file>` — the PreToolUse interception hook for the
+ * tool-call spy. Reads the intercept list of a `RunRequest.interceptTools` run
+ * from `list-file` (fail closed: src/intercept-list.ts), decides
  * whether the called tool should be intercepted, and if so denies the real
  * execution (exit 2) with a block message — the call is intercepted (prevented),
  * NOT executed. Allowing (return) lets the tool run for real. The model still
@@ -11093,17 +11067,14 @@ function interceptToolHookCommand(listFile: string | undefined): void {
   } catch {
     /* no stdin */
   }
-  // With a list file (a `RunRequest.interceptTools` run) the hook fails
-  // closed; the older shape's env list keeps its fail-open reading.
-  const decision =
-    listFile === undefined
-      ? interceptHookDecision(
-          raw,
-          parseIntercepts(process.env[INTERCEPT_TOOLS_ENV] ?? ""),
-        )
-      : decidedOrDenied(() =>
-          interceptListDecision(raw, readInterceptList(listFile)),
-        );
+  const decision = decidedOrDenied(() =>
+    interceptListDecision(
+      raw,
+      listFile === undefined
+        ? { kind: "unreadable", why: "no list file was named" }
+        : readInterceptList(listFile),
+    ),
+  );
   if (decision.intercept) {
     console.error(decision.denyReason);
     stopRun(EXIT.hookDeny);

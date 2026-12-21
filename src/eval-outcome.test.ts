@@ -1,19 +1,17 @@
 /**
  * Tests for `src/eval-outcome.ts`: the note `testbud eval` prints for files
- * whose evidence was lost, named apart from a failed claim, and how a thrown
- * `assert` ends a run.
+ * whose evidence was lost, named apart from a failed claim.
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
 import {
+  errorText,
   exitCodeOf,
   failingEnd,
   incompleteNote,
   INCOMPLETE_EXIT_CODE,
-  thrownOutcome,
 } from "./eval-outcome.js";
-import { CannotTellError } from "./core/cannot-tell-error.js";
 
 test("incompleteNote names only the files that exited incomplete", () => {
   const note = incompleteNote([
@@ -71,26 +69,26 @@ test("failingEnd: nothing failing is none, a skip included", () => {
   );
 });
 
-test("an `assert` that cannot tell ends incomplete, exit 3, not a failed claim", () => {
-  const cannotTell = new CannotTellError([
-    { verdict: "unknown", message: "no verdict", harness: "judge", why: "x" },
-  ]);
-  const end = thrownOutcome(cannotTell, "t.eval.mjs", undefined);
-  // Guards (P1): "cannot tell" judged no claim: exit 3, never the exit 1 of a false one.
-  assert.equal(end.kind, "incomplete");
-  assert.equal(exitCodeOf(end), INCOMPLETE_EXIT_CODE);
-});
-
-test("an `assert` that throws anything else is a failed claim, exit 1", () => {
-  const end = thrownOutcome(new Error("rate too low"), "t.eval.mjs", undefined);
-  // Guards: an ordinary throw stays a failed claim, never softened to incomplete.
-  assert.equal(end.kind, "failed");
-  assert.equal(exitCodeOf(end), 1);
-});
-
 test("exitCodeOf throws on an ending from a later release", () => {
   // Guards: an outcome this release does not know never gets an exit code by guess.
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the arm's whole point is that the type refuses this value.
   const later: never = { kind: "~future" } as never;
   assert.throws(() => exitCodeOf(later), /upgrade testbud/);
+});
+
+test("exitCodeOf: a skip exits 77, a refusal 1, and only a pass or a measurement 0", () => {
+  // Guards: a skipped or refused eval never reads as a green one in CI.
+  assert.equal(exitCodeOf({ kind: "skipped", reason: "r" }), 77);
+  assert.equal(exitCodeOf({ kind: "refused", message: "m" }), 1);
+  assert.equal(
+    exitCodeOf({ kind: "incomplete", message: "m" }),
+    INCOMPLETE_EXIT_CODE,
+  );
+});
+
+test("errorText reads a thrown value that is no error", () => {
+  assert.equal(errorText("a string"), "a string");
+  const noStack = new Error("only a message");
+  delete noStack.stack;
+  assert.equal(errorText(noStack), "only a message");
 });

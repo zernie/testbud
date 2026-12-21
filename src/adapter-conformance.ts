@@ -597,7 +597,7 @@ export function assertAdapterConformance(adapter: HarnessAdapter): void {
 }
 
 /**
- * Guard for the pillar-2 entry points (runHarnessTest/runEval): a pillar-1-only
+ * Guard for the pillar-2 entry points (runHarnessTest/an eval): a pillar-1-only
  * adapter (Cursor, Devin, Amp, Amazon Q) has no mockable transport, so driving
  * the deterministic/eval tiers against it would hang or spawn nothing. Calling
  * this up front turns that into a clear, immediate error. Returns the narrowed
@@ -609,7 +609,7 @@ export function assertHarnessTestable(adapter: HarnessAdapter): {
 } {
   if (!adapter.harnessTesting || !adapter.runtime || !adapter.modelMock) {
     throw new Error(
-      `Adapter "${adapter.name}" does not support harness testing (pillar 2): it is reference-verification-only (no mockable runtime). Use it for compile/scan/lint, not runHarnessTest/runEval.`,
+      `Adapter "${adapter.name}" does not support harness testing (pillar 2): it is reference-verification-only (no mockable runtime). Use it for compile/scan/lint, not runHarnessTest or an eval.`,
     );
   }
   return { runtime: adapter.runtime, modelMock: adapter.modelMock };

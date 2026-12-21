@@ -116,22 +116,14 @@ export const projectShapes = z.union([dirProjectSchema, filesProjectSchema], {
 });
 
 /**
- * The run-time twin of {@link Project}: the boundary of `runHarnessTest` and
- * of every `runEval` arm parses `project` with it, once. Typed by the public
+ * The run-time twin of {@link Project}: the boundary of `runHarnessTest`
+ * parses `project` with it, once. Typed by the public
  * type on both sides, so neither the schema's output nor what it reads can
  * grow past `Project` without a tsc error; `project.test.ts` binds the other
  * direction (every `Project` is an input the shapes read).
  */
 export const projectSchema: Readonly<z.ZodType<Project, Project>> =
   projectShapes;
-
-/**
- * The first reason `projectSchema` refused a project, as one line: the field
- * it names (when the issue sits below the project) and why.
- */
-export function projectRefusal(issues: readonly z.core.$ZodIssue[]): string {
-  return leafMessage(issues) ?? SHAPE;
-}
 
 /**
  * A copy of a git work tree as the project: the working tree as the user's

@@ -3,7 +3,7 @@
  * container run (`planExecution`) and the checks before trial 1
  * (`readyExecution`), against a FAKE `ContainerHost` and a made-up harness —
  * no Docker, and the core names no real harness. The pipeline driving them is
- * in `./eval-container-wiring.test.ts`.
+ * in `./eval-probe-place.test.ts`.
  */
 import { parseEvalSandbox } from "./core/eval-sandbox.js";
 import { test } from "vitest";
@@ -52,7 +52,6 @@ function fakePort(preflight: ContainerPreflight = { kind: "ready" }): {
 
 const hostWith = (port: ContainerHost): EvalHost => ({
   ...evalHost,
-  engineFingerprint: () => ({ kind: "found", hash: "e1" }),
   container: port,
 });
 
@@ -259,7 +258,7 @@ const IMAGE_RUNTIME = {
 const MOCK_OFF = {
   sandbox: parseEvalSandbox(
     { dangerouslyUnsandboxed: "a mock backend" },
-    "runEval",
+    "defineEval",
   ),
 } as const;
 const scrubbedPlan = () => planExecution(NONE, IMAGE_RUNTIME, MOCK_OFF);
@@ -396,7 +395,7 @@ test("a sandbox option on a docker env is refused, not ignored", () => {
     () =>
       planExecution(CONTAINER, runtime(IMAGE), {
         host: hostWith(fakePort().port),
-        sandbox: parseEvalSandbox("strict", "runEval"),
+        sandbox: parseEvalSandbox("strict", "defineEval"),
       }),
     (err: unknown) =>
       err instanceof ContainerRefusalError && err.message.includes("sandbox"),

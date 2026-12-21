@@ -1,6 +1,6 @@
 /**
  * Did the project's instruction files reach the model? — the per-trial evidence
- * `runEval` scores a trial on (testbud#416).
+ * an eval's run is scored on (testbud#416).
  *
  * 🔴 WHY THIS EXISTS. A trial answers "how does the model behave WITH these
  * instructions", so a scored trial needs evidence the instructions were there.
@@ -9,7 +9,7 @@
  * (measured on Claude Code 2.1.330 with the mock model): a trial directory inside
  * the harness's own scratchpad, `--setting-sources user`,
  * `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`, a user-level `claudeMdExcludes`, a file
- * the author left out of `fixture`, and an `AGENTS.md` beside a `CLAUDE.md` that
+ * the author left out of the project, and an `AGENTS.md` beside a `CLAUDE.md` that
  * does not import it. Fixing the six one by one is whack-a-mole; the fix is to
  * OBSERVE the request. What should arrive comes from the harness's own
  * instruction chain applied to the trial's world, never from the author.
@@ -166,36 +166,6 @@ const WHY_TEXT: Readonly<Record<UnobservableWhy, string>> = {
 const count = (k: number, n: number): string =>
   `in ${String(k)} of ${String(n)} trials`;
 
-function missingLines(trials: readonly ContextEvidence[]): readonly string[] {
-  const files = [
-    ...new Set(trials.flatMap((e) => (e.kind === "missing" ? e.files : []))),
-  ];
-  return files.map((f) => {
-    const k = trials.filter(
-      (e) => e.kind === "missing" && e.files.includes(f),
-    ).length;
-    return `✗ context: ${f} missing from the model's request ${count(k, trials.length)}, not scored`;
-  });
-}
-
-/** One `⚠ context not checked` line per reason a trial went unchecked, with how many. */
-export function unobservableLines(
-  trials: readonly ContextEvidence[],
-): readonly string[] {
-  const whys = [
-    ...new Set(
-      trials.flatMap((e) => (e.kind === "unobservable" ? [e.why] : [])),
-    ),
-  ];
-  return unobservableLinesOf(
-    whys.map((why) => [
-      why,
-      trials.filter((e) => e.kind === "unobservable" && e.why === why).length,
-    ]),
-    trials.length,
-  );
-}
-
 /**
  * The same lines from counts already taken: how many of `total` trials went
  * unchecked for each reason, in the order given. A reason with none prints
@@ -210,43 +180,4 @@ export function unobservableLinesOf(
       ? []
       : [`⚠ context not checked: ${WHY_TEXT[why]} ${count(k, total)}`],
   );
-}
-
-function deliveredLine(trials: readonly ContextEvidence[]): readonly string[] {
-  const done = trials.filter((e) => e.kind === "delivered");
-  const files = [...new Set(done.flatMap((e) => e.files))];
-  return done.length === 0
-    ? []
-    : [
-        `✓ context: ${files.join(", ")} delivered ${count(done.length, trials.length)}`,
-      ];
-}
-
-/**
- * The report lines for one arm's trials, without indentation or arm name.
- * Empty when there are no trials (a report recorded before this check).
- */
-export function contextSummaryLines(
-  trials: readonly ContextEvidence[],
-): readonly string[] {
-  if (trials.length === 0) return [];
-  if (trials.every((e) => e.kind === "nothing-expected"))
-    return ["context: no instruction files in this arm, nothing to check"];
-  return [
-    ...missingLines(trials),
-    ...unobservableLines(trials),
-    ...deliveredLine(trials),
-  ];
-}
-
-/** The `✗ context` lines across arms, or undefined when no trial missed one. */
-export function contextFailure(
-  arms: Readonly<
-    Record<string, { readonly context?: readonly ContextEvidence[] }>
-  >,
-): string | undefined {
-  const lines = Object.entries(arms).flatMap(([arm, r]) =>
-    missingLines(r.context ?? []).map((l) => `${arm}: ${l}`),
-  );
-  return lines.length === 0 ? undefined : lines.join("\n");
 }

@@ -6,78 +6,19 @@
  * run, and the checks before trial 1, are in `./eval-container.ts`.
  *
  * Pure, or takes its effects as arguments: the port is the only effect, and
- * `./eval.ts` hands it in.
+ * `./eval-probe-place.ts` hands it in.
  */
-import {
-  CONTAINER_TESTBUD_CLI,
-  type ContainerAttempt,
-  type Mount,
-} from "./core/container.js";
+import { type ContainerAttempt, type Mount } from "./core/container.js";
 import type { AgentRunArgs, AgentRunner, RunOut } from "./core/eval-driver.js";
-import type { EvalReport } from "./core/eval-report.js";
-import { evalSandboxReportLines } from "./core/eval-sandbox.js";
-import {
-  CONTAINER,
-  oneLine,
-  type ExecutionPlan,
-  type TrialExecution,
-} from "./eval-container.js";
+import { oneLine, type TrialExecution } from "./eval-container.js";
 import type { StubLauncher } from "./tool-stub.js";
-
-/** The host directories one attempt reads or writes, each mounted at its own path. */
-export interface AttemptDirs {
-  /**
-   * The trial's world: the project copy, the throwaway HOME, the extension
-   * copies and the settings file all sit under it.
-   */
-  readonly runDir: string;
-  /** The extension copies under `runDir`, mounted again read only. */
-  readonly extensionDirs?: readonly string[];
-  /** The workspace's base record; the agent never writes it. */
-  readonly baseDir?: string;
-  /** The stub root: shims, rules, and the call log the shims write. */
-  readonly stubRoot?: string;
-  /** Where the run writes its model requests (the context check). */
-  readonly captureDirs: readonly string[];
-}
-
-const rw = (path: string | undefined): readonly Mount[] =>
-  path === undefined ? [] : [{ path, mode: "rw" }];
-const ro = (path: string | undefined): readonly Mount[] =>
-  path === undefined ? [] : [{ path, mode: "ro" }];
-
-/** The mounts of one attempt. Pure. */
-export function attemptMounts(dirs: AttemptDirs): readonly Mount[] {
-  return [
-    ...rw(dirs.runDir),
-    ...(dirs.extensionDirs ?? []).flatMap(ro),
-    ...ro(dirs.baseDir),
-    ...rw(dirs.stubRoot),
-    ...dirs.captureDirs.flatMap(rw),
-  ];
-}
-
-/**
- * How a command the eval writes for the agent calls back into testbud: on the
- * host, this node and this package's `cli.js` (as before); in a container, the
- * image's `node` and the testbud the image carries.
- */
-export function launcherFor(
-  ex: TrialExecution,
-  host: StubLauncher,
-): StubLauncher {
-  // A sandboxed attempt runs on the host's own files: this node and CLI.
-  return ex.kind === "container"
-    ? { node: "node", cli: CONTAINER_TESTBUD_CLI }
-    : host;
-}
 
 /** The auto-wired PreToolUse intercept hook's command, for a launcher. */
 export function interceptCommand(launcher: StubLauncher): string {
   return `"${launcher.node}" "${launcher.cli}" hook-runtime intercept-tool`;
 }
 
-/** What a container runner needs from `./eval.ts`: the argv and the env of a run. */
+/** What a container runner needs from its caller: the argv and the env of a run. */
 export interface ContainerRunnerParts {
   readonly argv: (a: AgentRunArgs) => readonly string[];
   /** The complete env of the attempt (effort pinned, session identity gone). */
@@ -118,99 +59,4 @@ function scoredOut(attempt: Readonly<ContainerAttempt>): Readonly<RunOut> {
     case "ran":
       return attempt.out;
   }
-}
-
-/**
- * What a container run adds to its LOCK inputs; undefined for a host run (its
- * bytes unchanged). Only what the author declared: the kind, the options, and
- * the image they named or the binary testbud builds one for. Like a host lock,
- * it leaves out the harness version (so `--check` needs no harness binary) and
- * which testbud the built image carries (so upgrading testbud, or any change to
- * it, does not make every container lock stale).
- */
-export function executionLockView(plan: ExecutionPlan): unknown {
-  if (plan.kind === "host") return undefined;
-  const image =
-    plan.options.image === undefined
-      ? { built: plan.binary }
-      : { named: plan.options.image };
-  return { kind: plan.kind, options: plan.options, image };
-}
-
-/**
- * What a container or sandboxed attempt adds to its CACHE key; undefined for
- * an unconfined host run, so its key is the one it always was.
- * The cache is local, so it pins more than the lock: the host binary's version
- * (the recipe) and the testbud the image carries (the engine), and a cached
- * attempt never replays under another build.
- */
-export function executionCacheView(ex: TrialExecution): unknown {
-  switch (ex.kind) {
-    case "host":
-      return undefined;
-    case "confined":
-      // A sandboxed attempt can only reach `hosts`: an attempt cached before
-      // the sandbox, or under another allowlist, is not this one.
-      return { kind: ex.kind, hosts: ex.hosts, env: ex.env };
-    case "container":
-      return containerCacheView(ex);
-  }
-}
-
-function containerCacheView(
-  ex: Extract<TrialExecution, { readonly kind: "container" }>,
-): unknown {
-  const image =
-    ex.plan.options.image === undefined
-      ? { built: { recipe: ex.recipe, engine: ex.plan.engine } }
-      : { named: ex.plan.options.image };
-  return { kind: ex.kind, options: ex.plan.options, image };
-}
-
-/** The report's `containment`: which image ran the attempts, or why none did. */
-export function containmentOf(
-  ex: TrialExecution,
-): NonNullable<EvalReport["containment"]> {
-  if (ex.kind !== "container") return { kind: "none", why: "host-runner" };
-  const image =
-    ex.plan.options.image ??
-    [ex.recipe.base, ...ex.recipe.npmPackages].join(" + ");
-  return { kind: "container", image };
-}
-
-/** The report's `sandbox`: srt and what it allowed, or none and why; undefined in a container. */
-export function sandboxReportOf(
-  ex: TrialExecution,
-): EvalReport["sandbox"] | undefined {
-  switch (ex.kind) {
-    case "host":
-      return { kind: "none", why: ex.why };
-    case "confined":
-      return { kind: "srt", egress: ex.hosts, processes: ex.processes };
-    case "container":
-      return undefined;
-  }
-}
-
-/** Printed once per host run: what a container would end. */
-export const HOST_CONTAINMENT_LINE =
-  "processes the agent started may outlive a trial and write while it is scored; " +
-  `${CONTAINER} ends them.`;
-
-/** A process an attempt started can outlive it: on the host runner, or in srt on macOS. */
-function mayOutlive(
-  report: Pick<EvalReport, "sandbox" | "containment">,
-): boolean {
-  return report.sandbox?.kind === "srt"
-    ? report.sandbox.processes !== "contained"
-    : report.containment?.kind === "none";
-}
-
-/** What a run prints once, never per trial: where its attempts ran, and what may outlive them. */
-export function placementLines(
-  report: Pick<EvalReport, "sandbox" | "containment">,
-): readonly string[] {
-  const sandbox =
-    report.sandbox === undefined ? [] : evalSandboxReportLines(report.sandbox);
-  return mayOutlive(report) ? [...sandbox, HOST_CONTAINMENT_LINE] : sandbox;
 }

@@ -10,41 +10,21 @@ import {
   triggerRateRoute,
 } from "./trigger-rate-route.js";
 
-const driver = { name: "paid_fakeEvalDriver", from: "fake-harness/eval" };
-
 describe("triggerRateRoute", () => {
   it("is the current battery wherever stub bodies install", () => {
-    const route = triggerRateRoute(
-      { installsStubs: true, evalDriverExport: driver },
-      "fake",
-    );
-    // Guards: the route follows the capability, not the presence of a driver export.
+    const route = triggerRateRoute({ installsStubs: true }, "fake");
+    // Guards: the route follows the capability.
     expect(route.kind).toBe("current");
     expect(triggerRateEvalRemedy(route)).toMatch(/triggerRate\(/);
     expect(triggerRateApi(route)).toMatch(/triggerRate/);
   });
 
-  it("is the older shape with the harness's own driver where stubs cannot install", () => {
-    const route = triggerRateRoute(
-      { installsStubs: false, evalDriverExport: driver },
-      "fake",
-    );
-    expect(route.kind).toBe("older-shape");
-    const text = triggerRateEvalRemedy(route);
-    // Guards: the remedy names the driver export and where it is imported from.
-    expect(text).toContain(driver.name);
-    expect(text).toContain(driver.from);
-    // Guards: the remedy says why the current battery is not the route here.
-    expect(text).toMatch(/real skill bodies/);
-    expect(triggerRateApi(route)).toContain(driver.name);
-  });
-
-  it("names no route, and says why, without stubs or a driver export", () => {
-    const noExport = triggerRateRoute({ installsStubs: false }, "fake");
+  it("names no route, and says why, without stubs or a live driver", () => {
+    const noStubs = triggerRateRoute({ installsStubs: false }, "fake");
     const noDriver = triggerRateRoute(null, "fake");
     // Guards: a missing fact is a `none` with a reason, never another harness's API.
-    expect([noExport.kind, noDriver.kind]).toEqual(["none", "none"]);
-    for (const route of [noExport, noDriver]) {
+    expect([noStubs.kind, noDriver.kind]).toEqual(["none", "none"]);
+    for (const route of [noStubs, noDriver]) {
       const text = triggerRateEvalRemedy(route);
       expect(text).toContain("fake");
       expect(text).not.toMatch(/defineEval/);

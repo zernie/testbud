@@ -37,7 +37,7 @@
  *
  * TYPES ARE EXEMPT, BY DESIGN, NOT BY OVERSIGHT. The prefix warns about calling
  * something. A type is never called and can never bill or misbehave, so
- * `paid_EvalReport` would be noise on a symbol that cannot do the thing being
+ * `paid_EvalOutcome` would be noise on a symbol that cannot do the thing being
  * warned about — and the report types live on the free root `testbud`, where a
  * `paid_` name would be false. This script reads the built `.d.ts` with the TypeScript
  * compiler rather than grepping the source precisely so that it can tell a value
@@ -58,15 +58,10 @@ export const SURFACES = [
     subpath: "./eval",
     dts: "dist/entries/eval.d.ts",
     prefix: "paid_",
-    // The report READERS share this door with the runners (v50): their only
-    // reader is someone who just ran an eval. They spend nothing, so they carry
-    // no `paid_` — and they are a CLOSED list here, so a new unprefixed export
-    // still fails until someone decides it is free and names it.
+    // These spend nothing, so they carry no `paid_` — and they are a CLOSED list
+    // here, so a new unprefixed export still fails until someone decides it is
+    // free and names it.
     free: [
-      "compare",
-      "assertImproves",
-      "assertNoRegression",
-      "assertRates",
       // Builds the arms a paid eval runs; its one proving run uses the scripted model.
       "experimental_outputStyleArms",
       // The eval kit: each builds a description or a piece of one, and runs nothing.

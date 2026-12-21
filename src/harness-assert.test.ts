@@ -6,24 +6,12 @@
 import { experimental_decision, runHookProgram } from "./hook-assertions.js";
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import { testbudMatchers } from "./harness-assert.js";
 import { check, assertChecks, CannotTellError } from "./check.js";
 import { experimental_assertAgentOk as assertAgentOk } from "./entries/spec.js";
-import { assertNoRegression as gateOn } from "./eval-readers.js";
-import { recording } from "./eval.test-support.js";
-import { toBaselineFile } from "./eval-baseline.js";
 import { experimental_agent } from "./core/spec.js";
 const { result } = experimental_agent;
-
-/** The regression gate, its notices kept where this file does not read them. */
-type GateArgs = Parameters<typeof gateOn>;
-const assertNoRegression = (current: GateArgs[0], gate: GateArgs[1]) => {
-  gateOn(current, gate, recording().notify);
-};
 import { experimental_defineHook, deny, allow } from "./core/hook-program.js";
 import {
   experimental_defineInject,
@@ -35,7 +23,6 @@ import {
   tools,
 } from "./core/hook-program.js";
 import type { Check } from "./check.js";
-import type { EvalReport } from "./eval.js";
 import type { HarnessTestResult, HookFire, Trace } from "./harness-test.js";
 import type { HookRunResult } from "./run-hook.js";
 
@@ -83,42 +70,6 @@ function fakeHook(blocked: boolean): HookRunResult {
     delivery: blocked ? { kind: "blocked", stranded: [] } : { kind: "silent" },
   };
 }
-
-const NO_USAGE = {
-  totalCostUsd: 0,
-  meanCostUsd: 0,
-  meanDurationMs: 0,
-  totalInputTokens: 0,
-  totalOutputTokens: 0,
-  totalCacheCreationTokens: 0,
-  totalCacheReadTokens: 0,
-  costUnreportedRuns: 0,
-  tokensUnreportedRuns: 0,
-} as const;
-
-/** An arm's usage and stub calls when neither is under test. */
-const NO_MISSES = { usage: NO_USAGE, unansweredStubCalls: [] } as const;
-
-const report: EvalReport = {
-  name: "demo",
-  trials: 6,
-  totalCostUsd: 0,
-  aborted: false,
-  arms: {
-    vanilla: {
-      runs: 6,
-      metrics: { caught: 0 },
-      stats: {},
-      ...NO_MISSES,
-    },
-    gated: {
-      runs: 6,
-      metrics: { caught: 0.5 },
-      stats: {},
-      ...NO_MISSES,
-    },
-  },
-};
 
 /** Minimal HarnessTestResult stand-in for file()-based assertions. */
 function fakeResult(
@@ -332,18 +283,6 @@ test("testbudMatchers.toBlock + every matcher's message() render both states", (
     testbudMatchers.toHaveCreated(fakeResult([]), "X").message(),
     /to create/,
   );
-  assert.match(
-    testbudMatchers
-      .toBeatBaseline(report, "vanilla", "gated", "caught")
-      .message(),
-    /to beat/,
-  );
-  assert.match(
-    testbudMatchers
-      .toBeatBaseline(report, "gated", "vanilla", "caught")
-      .message(),
-    /to beat/,
-  );
 });
 
 test("testbudMatchers.toPass / toPassAll evaluate a check, carrying its message", () => {
@@ -373,75 +312,6 @@ test("testbudMatchers.toPass / toPassAll evaluate a check, carrying its message"
   const some = testbudMatchers.toPassAll("ok", [yes, no]);
   assert.equal(some.pass, false);
   assert.match(some.message(), /✗ always fails/);
-});
-
-test("testbudMatchers.toBeatBaseline respects the `by` threshold", () => {
-  assert.equal(
-    testbudMatchers.toBeatBaseline(report, "vanilla", "gated", "caught").pass,
-    true,
-  );
-  assert.equal(
-    testbudMatchers.toBeatBaseline(report, "vanilla", "gated", "caught", 0.9)
-      .pass,
-    false,
-  ); // an arm that never reported the metric is not an arm that scored 0
-  assert.throws(
-    () => testbudMatchers.toBeatBaseline(report, "vanilla", "gated", "missing"),
-    /no data to compare gated vs vanilla on missing/,
-  );
-});
-
-test("assertNoRegression gates on a significant drop vs baseline", () => {
-  const stat = (mean: number, se: number, n: number) => ({
-    mean,
-    std: se * Math.sqrt(n),
-    se,
-    n,
-    passK: mean >= 1 ? 1 : 0,
-  });
-  const mk = (caught: number): EvalReport => ({
-    name: "demo",
-    trials: 20,
-    totalCostUsd: 0,
-    aborted: false,
-    arms: {
-      gated: {
-        runs: 20,
-        metrics: { caught },
-        stats: { caught: stat(caught, 0.03, 20) },
-        ...NO_MISSES,
-      },
-    },
-  });
-  const baseline = toBaselineFile([mk(0.9)]);
-
-  // a clear drop throws (single report)
-  assert.throws(() => {
-    assertNoRegression(mk(0.3), { baseline });
-  }, /regression vs baseline/);
-  // holding steady passes (array form)
-  assert.doesNotThrow(() => {
-    assertNoRegression([mk(0.9)], { baseline });
-  });
-
-  // a PATH: missing fails loudly, `update: true` records, later runs gate on it
-  const dir = mkdtempSync(join(tmpdir(), "testbud-baseline-"));
-  try {
-    const path = join(dir, "nested", "eval-baseline.json");
-    assert.throws(() => {
-      assertNoRegression(mk(0.9), { baseline: path });
-    }, /no baseline at .*update: true/);
-    assertNoRegression(mk(0.9), { baseline: path, update: true });
-    assert.ok(existsSync(path), "update: true wrote the baseline");
-    assert.doesNotThrow(() => {
-      assertNoRegression(mk(0.9), { baseline: path });
-    });
-    assert.throws(() => {
-      assertNoRegression(mk(0.3), { baseline: path });
-    }, /regression vs baseline/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 test("experimental_decision deny / allow checks a compiled hook in-process (no subprocess)", () => {

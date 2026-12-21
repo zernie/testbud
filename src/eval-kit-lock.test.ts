@@ -417,14 +417,14 @@ const noteCases = (adapter: HarnessAdapter): void => {
 async function recheck(
   adapter: HarnessAdapter,
   patch: object,
-): Promise<{ readonly outcome: EvalOutcome<unknown>; readonly runs: number }> {
+): Promise<{ readonly outcome: EvalOutcome; readonly runs: number }> {
   const runs: RunOut[] = [];
   const live = await harnessReturning(
     adapter,
     { code: 0, stdout: "" },
     { driver: "own", runs },
   );
-  let outcome: EvalOutcome<unknown> = { kind: "skipped", reason: "not run" };
+  let outcome: EvalOutcome = { kind: "skipped", reason: "not run" };
   await inScratch("update", async () => {
     assert.equal((await locked(shouldNot(), live)).kind, "passed");
     process.env["TESTBUD_EVAL_LOCK"] = "check";
@@ -491,7 +491,7 @@ const pickedCases = (adapter: HarnessAdapter): void => {
       );
       const d = runDefaultsOf(await adapter.liveDriver());
       const task = () => ({ prompt: "do not fire", ...named });
-      let outcome: EvalOutcome<unknown> = { kind: "skipped", reason: "" };
+      let outcome: EvalOutcome = { kind: "skipped", reason: "" };
       await inScratch("update", async () => {
         outcome = await locked(shouldNot({ task }), live);
       });

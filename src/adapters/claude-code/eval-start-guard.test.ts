@@ -8,22 +8,12 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
-import {
-  runPool,
-  type AgentRunArgs,
-  type RunContext,
-  type RunOut,
-} from "../../eval.js";
+import { runPool, type AgentRunArgs, type RunOut } from "../../eval.js";
 import {
   buildAgentArgs,
   startFailure,
   withStartGuard,
 } from "../../eval-agent-spawn.js";
-import { runEvalWith } from "../../eval.test-support.js";
 import { buildClaudeArgs } from "../../harness-test.js";
 
 const args: AgentRunArgs = {
@@ -112,46 +102,6 @@ describe("withStartGuard", () => {
     await expect(withStartGuard(() => Promise.resolve(ok))(args)).resolves.toBe(
       ok,
     );
-  });
-});
-
-describe("a cached run is held to the same guard", () => {
-  it("a crash cached before the guard existed is run again, not replayed", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "start-guard-cache-"));
-    const spec = (measure: (ctx: RunContext) => { ok: boolean }) => ({
-      env: {
-        kind: "local",
-        inherit: "all",
-        reason: "unit test: a fake runner",
-      } as const,
-      arms: { a: {} },
-      task: "t",
-      trials: 1,
-      spacingSec: 0,
-      model: "claude-haiku-4-5-20251001",
-      cache: "readwrite" as const,
-      cacheDir: dir,
-      measure,
-    });
-    try {
-      // An unguarded runner, as the real one was before: the crash is cached.
-      await runEvalWith(
-        spec(() => ({ ok: false })),
-        () => Promise.resolve(CRASH),
-      );
-      const calls: number[] = [];
-      const report = await runEvalWith(
-        spec((ctx) => ({ ok: ctx.output === "ok" })),
-        () => {
-          calls.push(1);
-          return Promise.resolve({ code: 0, stdout: RESULT, stderr: "" });
-        },
-      );
-      expect(calls).toHaveLength(1);
-      expect(report.arms.a?.stats.ok?.mean).toBe(1);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 });
 

@@ -80,7 +80,7 @@ export type RouteSurface =
       readonly network: ConfineNetwork;
       readonly dirs: NonEmpty<string>;
     }
-  /** A local `runEval`, and every measurement placed like one (`measureTriggerRate`, the selection matrix, the gate attacks). */
+  /** A local eval run, and every measurement placed like one (`measureTriggerRate`, the selection matrix, the gate attacks). */
   | {
       readonly kind: "eval";
       readonly env: "local/none" | "local/all";

@@ -12,9 +12,6 @@
  */
 import { z } from "zod";
 import type { ConfinedEgress } from "./confine.js";
-import type { UnconfinedWhy } from "./confinement.js";
-import type { EvalReport } from "./eval-report.js";
-import { evalSandboxLine, sandboxLines } from "./sandbox-texts.js";
 import { parseSandboxOption, type ParsedSandbox } from "./script-options.js";
 
 /**
@@ -27,30 +24,6 @@ export function parseEvalSandbox(
   caller: string,
 ): ParsedSandbox | undefined {
   return raw === undefined ? undefined : parseSandboxOption(raw, caller);
-}
-
-/** The report's `sandbox` field. */
-export type EvalSandboxReport = NonNullable<EvalReport["sandbox"]>;
-
-/**
- * The lines `runEval` prints once per run: where its trials ran, plus the
- * unconfirmed line for a `sandbox: { external }` nothing here confirms.
- */
-export function evalSandboxReportLines(
-  s: EvalSandboxReport,
-): readonly string[] {
-  return s.kind === "srt"
-    ? [
-        evalSandboxLine({
-          kind: "confined",
-          profile: "isolated",
-          env: "built",
-          writable: { kind: "throwaway", dirs: ["<trial>"] },
-          network: { kind: "allow", hosts: s.egress },
-          processes: s.processes,
-        }),
-      ]
-    : sandboxLines({ kind: "unconfined", why: s.why });
 }
 
 /**
@@ -73,12 +46,6 @@ export function servicesRefusal(
     'sandbox: { dangerouslyUnsandboxed: "<why>" }, then re-run.'
   );
 }
-
-/** The report of an unconfined run. */
-export const unconfinedReport = (why: UnconfinedWhy): EvalSandboxReport => ({
-  kind: "none",
-  why,
-});
 
 // ---------------------------------------------------------------------------
 // The check inside the sandbox
@@ -173,14 +140,14 @@ const OFF_HINT =
 /** The refusal naming the first host and hop the check could not pass, or undefined. */
 export function preflightRefusal(run: PreflightRun): string | undefined {
   if (!run.launched)
-    return `runEval: the sandbox did not start (${firstLine(run.stderr)}). ${OFF_HINT}`;
+    return `defineEval: the sandbox did not start (${firstLine(run.stderr)}). ${OFF_HINT}`;
   const answers = parsePreflight(run.stdout);
   const failed = run.hosts
     .map((host) => ({ host, hop: hopOf(host, answers, run) }))
     .find((h) => h.hop !== undefined);
   return failed === undefined
     ? undefined
-    : `runEval: the sandbox cannot reach the model host ${failed.host}: ${String(failed.hop)}. ${OFF_HINT}`;
+    : `defineEval: the sandbox cannot reach the model host ${failed.host}: ${String(failed.hop)}. ${OFF_HINT}`;
 }
 
 function firstLine(text: string): string {

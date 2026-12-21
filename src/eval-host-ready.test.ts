@@ -160,7 +160,7 @@ const UNCONFINED: readonly [
     planExecution(NONE, NAMED, {
       sandbox: parseEvalSandbox(
         { dangerouslyUnsandboxed: "needs my GPU" },
-        "runEval",
+        "defineEval",
       ),
     }),
     { sandbox: fakeSandbox() },
@@ -183,7 +183,7 @@ const UNCONFINED: readonly [
     planExecution(NONE, NAMED, {
       sandbox: parseEvalSandbox(
         { dangerouslyUnsandboxed: "a mock backend" },
-        "runEval",
+        "defineEval",
       ),
     }),
     { sandbox: { kind: "passed-in" } },
@@ -241,7 +241,10 @@ test("a scrubbed run the sandbox cannot confine is refused, never run on the hos
   );
   for (const [name, over] of REFUSED) {
     const plan = planExecution(NONE, NAMED, {
-      sandbox: parseEvalSandbox({ dangerouslyUnsandboxed: "a VM" }, "runEval"),
+      sandbox: parseEvalSandbox(
+        { dangerouslyUnsandboxed: "a VM" },
+        "defineEval",
+      ),
     });
     const ex = await ready(plan, over);
     // Guards: the caller's named opt-out runs each of them unconfined.
@@ -262,7 +265,7 @@ test("strict refuses a run on a machine without the sandbox", async () => {
   await assert.rejects(
     ready(
       planExecution(NONE, NAMED, {
-        sandbox: parseEvalSandbox("strict", "runEval"),
+        sandbox: parseEvalSandbox("strict", "defineEval"),
       }),
       { sandbox: box },
     ),
@@ -275,7 +278,7 @@ test("strict and TESTBUD_EXPECT_SANDBOX refuse when the backend fails after the 
   const cases = [
     [
       "strict",
-      { sandbox: parseEvalSandbox("strict", "runEval") } as const,
+      { sandbox: parseEvalSandbox("strict", "defineEval") } as const,
       fakeSandbox({ confiner: broken }),
     ],
     [
@@ -390,7 +393,7 @@ test("strict beside inherit all is refused before the run, naming both options",
   assert.throws(
     () =>
       planExecution({ kind: "local", inherit: "all", reason: "r" }, NAMED, {
-        sandbox: parseEvalSandbox("strict", "runEval"),
+        sandbox: parseEvalSandbox("strict", "defineEval"),
       }),
     (e: unknown) =>
       e instanceof ContainerRefusalError &&
@@ -406,7 +409,7 @@ test("a run with no sandbox port wired is routed as a machine without the sandbo
   await assert.rejects(
     ready(
       planExecution(NONE, NAMED, {
-        sandbox: parseEvalSandbox("strict", "runEval"),
+        sandbox: parseEvalSandbox("strict", "defineEval"),
       }),
       unwired,
     ),
@@ -434,7 +437,7 @@ test("a runner passed in is refused unless the spec opts out", async () => {
     await assert.rejects(
       ready(
         planExecution(NONE, NAMED, {
-          sandbox: parseEvalSandbox(sandbox, "runEval"),
+          sandbox: parseEvalSandbox(sandbox, "defineEval"),
         }),
         passedIn,
       ),
@@ -444,7 +447,7 @@ test("a runner passed in is refused unless the spec opts out", async () => {
     planExecution(NONE, NAMED, {
       sandbox: parseEvalSandbox(
         { dangerouslyUnsandboxed: "a mock backend" },
-        "runEval",
+        "defineEval",
       ),
     }),
     { ...passedIn, env: { TESTBUD_EXPECT_SANDBOX: "1" } },

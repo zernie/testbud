@@ -2,7 +2,7 @@
  * A named eval's run through its lock: the lock settings a run resolves
  * (`resolveLock`), and the seam that replays a committed report on `--check`
  * and records a fresh one on `--update` (`withEvalLock`). The lock file itself
- * is `./eval-lock.ts`. Shared by the older eval shapes (`./eval.ts`), the
+ * is `./eval-lock.ts`. Shared by the audit's trigger rate (`./eval.ts`), the
  * selection matrix and the eval kit (`./eval-kit-lock.ts`).
  */
 import { resolve } from "node:path";

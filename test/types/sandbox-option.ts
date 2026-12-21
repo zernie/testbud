@@ -8,17 +8,9 @@
  * - `false` and `{ off }` no longer compile anywhere;
  * - a harness test's `settings` no longer compiles: it is `userSettings`;
  * - a settings record is one harness's format, so `userSettings` on a spec
- *   typed over two harnesses, and `settings` on an arm typed over two, do not
- *   compile.
+ *   typed over two harnesses does not compile.
  */
-import type {
-  EvalArm,
-  EvalSpec,
-  HarnessTestSpec,
-  RunScriptOptions,
-  SandboxOption,
-  TriggerRateSpec,
-} from "testbud";
+import type { HarnessTestSpec, RunScriptOptions, SandboxOption } from "testbud";
 import type { ClaudeCodeAdapter } from "../../dist/entries/harness/claude-code.js";
 import type { CodexAdapter } from "../../dist/entries/harness/codex.js";
 
@@ -31,8 +23,6 @@ const same = <T extends true>(): T | undefined => undefined;
 // One shape everywhere.
 same<Same<NonNullable<RunScriptOptions["sandbox"]>, SandboxOption>>();
 same<Same<NonNullable<HarnessTestSpec["sandbox"]>, SandboxOption>>();
-same<Same<NonNullable<EvalSpec["sandbox"]>, SandboxOption>>();
-same<Same<NonNullable<TriggerRateSpec["sandbox"]>, SandboxOption>>();
 
 // The four spellings compile.
 const ok: readonly SandboxOption[] = [
@@ -86,10 +76,3 @@ const twoHarnesses: HarnessTestSpec<ClaudeCodeAdapter | CodexAdapter> = {
   userSettings: {},
 };
 void twoHarnesses;
-
-// An arm's `settings`: open by default and on one harness, refused over two.
-const arm: EvalArm = { settings: { hooks: {} } };
-const claudeArm: EvalArm<ClaudeCodeAdapter> = { settings: { hooks: {} } };
-// @ts-expect-error -- a settings record is one harness's format
-const twoArm: EvalArm<ClaudeCodeAdapter | CodexAdapter> = { settings: {} };
-void [arm, claudeArm, twoArm];

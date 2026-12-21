@@ -8,20 +8,10 @@
  *   npm run test:vitest
  */
 import { test, expect } from "vitest";
-import { compare, assertImproves } from "../../dist/entries/eval.js";
 import { check, assertChecks } from "../../dist/check.js";
 import checksCases from "./checks-cases.cjs";
 // Matchers are registered by the `testbud/vitest` entry via setupFiles
 // (vitest.config.ts) — this file asserts that wiring works end-to-end.
-
-const report = {
-  name: "demo",
-  trials: 6,
-  arms: {
-    vanilla: { runs: 6, metrics: { caught: 0 }, stats: {} },
-    gated: { runs: 6, metrics: { caught: 0.5 }, stats: {} },
-  },
-};
 
 const result = {
   exitCode: 0,
@@ -36,8 +26,6 @@ const result = {
 test("testbudMatchers register and work under vitest", () => {
   expect(result).toHaveCreated("DONE");
   expect(result).not.toHaveCreated("MISSING");
-  expect(report).toBeatBaseline("vanilla", "gated", "caught");
-  expect(report).not.toBeatBaseline("vanilla", "gated", "caught", 0.9);
 });
 
 test("the check veneer (toPass / toPassAll) works under vitest", () => {
@@ -61,12 +49,6 @@ test("the check veneer (toPass / toPassAll) works under vitest", () => {
 });
 
 test("plain helpers work under vitest", () => {
-  expect(compare(report, "vanilla", "gated").caught.gap).toBe(0.5);
-  assertImproves(report, {
-    baseline: "vanilla",
-    arm: "gated",
-    metric: "caught",
-  });
   assertChecks(result, [
     check.writes({ include: ["DONE"], none: ["MISSING"] }),
   ]);

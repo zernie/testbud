@@ -1,8 +1,8 @@
 /**
  * testbud — runner-agnostic helpers for harness tests / evals.
  *
- * `runHarnessTest` and `runEval` are plain async functions that return data, so
- * they already work inside any runner (node:test, vitest, jest, mocha). These
+ * `runHarnessTest` is a plain async function that returns data, so
+ * it already works inside any runner (node:test, vitest, jest, mocha). These
  * helpers remove the last bit of boilerplate without coupling to a runner:
  *
  *   - `skip` — end a `*.harness.*` / `*.eval.*` script as a loud SKIPPED.
@@ -16,13 +16,8 @@
  *     vitest and jest, so the same object supports both.
  */
 import type { HarnessTestResult } from "./harness-test.js";
-import type { EvalReport } from "./core/eval-report.js";
 import type { HookRunResult } from "./run-hook.js";
 import { CannotTellError, evalChecks, type Check } from "./check.js";
-
-function fail(message: string): never {
-  throw new Error(message);
-}
 
 /**
  * Mark the current `*.harness.*` / `*.eval.*` SCRIPT as SKIPPED and exit, so
@@ -85,7 +80,6 @@ function decidedBlock(r: HookRunResult): boolean {
  *   expect.extend(testbudMatchers);
  *
  *   expect(result).toHaveCreated("RESULT");
- *   expect(report).toBeatBaseline("vanilla", "gated", "caught");
  *
  * @public
  */
@@ -109,33 +103,6 @@ export const testbudMatchers = {
       pass,
       message: () =>
         `expected the hook ${pass ? "not " : ""}to block (exit ${String(received.exitCode)}, decision ${String(received.decision)})`,
-    };
-  },
-  /**
-   * Assert an eval arm beat the baseline arm on one metric by more than `by`, the A/B verdict of `runEval`.
-   *
-   * @deprecated It reads the older eval shape's `EvalReport`. Gate an `abTest` eval in its
-   * `assert` on `report.deltas` instead. Removed in the major that removes the older eval shape.
-   */
-  // eslint-disable-next-line max-params -- jest/vitest matchers take positional args
-  toBeatBaseline(
-    received: EvalReport,
-    baseline: string,
-    arm: string,
-    metric: string,
-    by = 0,
-  ): MatcherOutput {
-    const a = received.arms[arm]?.metrics[metric];
-    const b = received.arms[baseline]?.metrics[metric];
-    if (a === undefined || b === undefined) {
-      fail(`no data to compare ${arm} vs ${baseline} on ${metric}`);
-    }
-    const delta = a - b;
-    const pass = delta > by;
-    return {
-      pass,
-      message: () =>
-        `expected ${arm} ${pass ? "not " : ""}to beat ${baseline} on ${metric} by > ${String(by)} (got ${delta.toFixed(3)})`,
     };
   },
   // The check-vocabulary veneer (Phase 1): ONE matcher works for EVERY check,

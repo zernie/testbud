@@ -6,12 +6,11 @@
  *
  * - SCRUBBED (`scrubbedRunEnv`): a throwaway HOME/TMPDIR, the OS essentials, the
  *   harness's declared auth, and the caller's own named extras. Everything else
- *   is dropped. The eval tier's `env: { kind: "local", inherit: "none" }`, the
- *   harness tier's unconfined run (without the auth) and the preflight of
- *   `experimental_outputStyleArms` use it.
+ *   is dropped. The eval tier's `env: { kind: "local", inherit: "none" }` and
+ *   the harness tier's unconfined run (without the auth) use it.
  * - INHERITED (`withoutSessionIdentity`): the caller's env as-is, minus the
- *   harness's declared session identity. The eval tier's `inherit: "all"` and
- *   the Claude Code `measureTriggerRate` run use it.
+ *   harness's declared session identity. The eval tier's `inherit: "all"` uses
+ *   it.
  *
  * In both, the parent session's identity never reaches the child. The core
  * names no harness: which variables are auth and which are identity is the
@@ -177,10 +176,6 @@ export interface HomeSeed {
  * given the harness's own auth files), plus the {@link ContainerOptions} that
  * cannot break the containment. It has no `inherit`: a container never sees
  * your real HOME or environment.
- *
- * @deprecated Part of the older eval shape; no cases/task/score/report replacement yet: docs/api/eval-legacy.md lists it.
- * Removed in the major that removes the older eval shape.
- * @public
  */
 export interface DockerRunEnv extends ContainerOptions {
   readonly kind: "docker";
@@ -201,13 +196,6 @@ export interface DockerRunEnv extends ContainerOptions {
  * - `{ kind: "docker", home?, …options }` — the same throwaway HOME and
  *   environment, in a fresh container per attempt, stopped before the attempt
  *   is scored.
- *
- * `{ kind: "inherit" }` and `{ kind: "ephemeral" }` still parse, as the first
- * two, and print one deprecation warning naming the new spelling.
- *
- * @deprecated Part of the older eval shape; the cases/task/score/report form takes a local `env`.
- * Removed in the major that removes the older eval shape.
- * @public
  */
 export type RunEnv =
   | {
@@ -220,42 +208,10 @@ export type RunEnv =
       readonly inherit: "none";
       readonly home?: HomeSeed;
     }
-  | DockerRunEnv
-  | /** @deprecated Use `{ kind: "local", inherit: "all", reason }`. */ {
-      readonly kind: "inherit";
-      readonly reason: string;
-    }
-  | /** @deprecated Use `{ kind: "local", inherit: "none", home? }`. */ {
-      readonly kind: "ephemeral";
-      readonly home?: HomeSeed;
-    };
-
-/**
- * A {@link RunEnv} after the parse: only the current spellings. Everything past
- * the parse boundary takes this, so no code can branch on a deprecated kind.
- */
-export type NormalizedRunEnv = Exclude<
-  RunEnv,
-  { readonly kind: "inherit" | "ephemeral" }
->;
+  | DockerRunEnv;
 
 /** A run on your machine: one of the two `local` cases. */
-export type LocalRunEnv = Extract<NormalizedRunEnv, { readonly kind: "local" }>;
-
-/** The current spelling of `env`, the deprecated `inherit`/`ephemeral` included. */
-export function normalizeRunEnv(env: RunEnv): NormalizedRunEnv {
-  switch (env.kind) {
-    case "inherit":
-      return { kind: "local", inherit: "all", reason: env.reason };
-    case "ephemeral":
-      return env.home === undefined
-        ? { kind: "local", inherit: "none" }
-        : { kind: "local", inherit: "none", home: env.home };
-    case "local":
-    case "docker":
-      return env;
-  }
-}
+export type LocalRunEnv = Extract<RunEnv, { readonly kind: "local" }>;
 
 /** The HOME a run gets: a throwaway one, seeded from `seed`, or your real one. */
 export type RunHome =
@@ -263,7 +219,7 @@ export type RunHome =
   | { readonly kind: "real" };
 
 /** Which HOME `env` runs with. The one place that decides it. */
-export function runHome(env: NormalizedRunEnv): RunHome {
+export function runHome(env: RunEnv): RunHome {
   switch (env.kind) {
     case "docker":
       return { kind: "throwaway", seed: env.home };

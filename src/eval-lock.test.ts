@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 import {
   evalInputsHash,
+  evalLockName,
   buildLock,
   readLock,
   writeLock,
@@ -439,4 +440,11 @@ test("a specHash is read only on version 3, and version 3 requires one", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("evalLockName is the file's path from the working folder, however it is written", () => {
+  // Guards: the same eval file keys one lock on every machine and spelling.
+  assert.equal(evalLockName("/w", "evals/a.eval.ts"), "evals/a.eval.ts");
+  assert.equal(evalLockName("/w", "/w/evals/a.eval.ts"), "evals/a.eval.ts");
+  assert.equal(evalLockName("/w", "./evals/../b.eval.ts"), "b.eval.ts");
 });

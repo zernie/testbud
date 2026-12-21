@@ -161,18 +161,7 @@ test("v53: names say the role — a runner and a check; the parsers left testbud
       assert.ok(!has(door, gone), `${gone} is internal`);
 });
 
-test("the eval-report readers live on testbud/eval, folded", () => {
-  for (const name of [
-    "compare",
-    "assertRates",
-    "assertImproves",
-    "assertNoRegression",
-  ]) {
-    assert.ok(has(evalDoor, name), `testbud/eval exports ${name}`);
-    assert.ok(!has(root, name), `the root no longer exports ${name}`);
-  }
-  // folded in v52: a trigger-rate report gates through assertRates, and the
-  // baseline file is assertNoRegression's `baseline` option
+test("no door exports a retired eval-report reader", () => {
   for (const gone of ["assertTriggerRate", "readBaseline", "writeBaseline"]) {
     assert.ok(!has(evalDoor, gone), `testbud/eval no longer exports ${gone}`);
     assert.ok(!has(root, gone), `the root does not export ${gone}`);
@@ -180,7 +169,7 @@ test("the eval-report readers live on testbud/eval, folded", () => {
   for (const gone of [
     "compareArms",
     "diffReports",
-    "compareContainment", // folded into compare(before, after)
+    "compareContainment",
     "improvement",
     "significantlyBeats",
     "reliable",
@@ -367,7 +356,6 @@ test("the root's runtime exports are exactly the test-author verbs", () => {
     "CannotTellError",
     "assertChecks",
     "check",
-    "defineEval",
     "experimental_assertEmittedOk",
     "experimental_emitTool",
     "experimental_parseEmitted",

@@ -17,6 +17,11 @@ export class ContainerRefusalError extends Error {
   override readonly name = "ContainerRefusalError";
 }
 
+/** Why an eval spec is refused before anything runs: its shape, not the machine. */
+export class EvalSpecRefusalError extends Error {
+  override readonly name = "EvalSpecRefusalError";
+}
+
 /** How the refusals name the setting, as the spec spells it. */
 export const CONTAINER = 'env: { kind: "docker" }';
 
@@ -79,12 +84,12 @@ export function refuseIf(line: string | undefined): void {
 }
 
 const OPT_OUT_WITH_INHERIT_ALL =
-  'runEval: `env: { kind: "local", inherit: "all" }` already runs on your machine without the sandbox, ' +
+  'defineEval: `env: { kind: "local", inherit: "all" }` already runs on your machine without the sandbox, ' +
   "so a `sandbox` opt-out beside it has nothing to switch off and its statement would never be printed. " +
   'Drop one: `inherit: "none"` with the opt-out, or `inherit: "all"` alone.';
 
 const STRICT_WITH_INHERIT_ALL =
-  'runEval: `sandbox: "strict"` refuses to run without the sandbox, and ' +
+  'defineEval: `sandbox: "strict"` refuses to run without the sandbox, and ' +
   '`env: { kind: "local", inherit: "all" }` gives the run your own HOME and network, ' +
   'which no sandbox does. Drop one: `inherit: "none"` runs in the sandbox, or remove ' +
   '`sandbox: "strict"` to run on your machine as `inherit: "all"` says.';

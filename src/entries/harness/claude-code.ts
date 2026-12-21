@@ -17,10 +17,6 @@ import {
 } from "../../plugin-loader.js";
 import { claudeCodeLayout } from "../../adapters/claude-code/layout.js";
 import { diskView } from "../../host/disk-view.io.js";
-import {
-  assertNoCollision as noCollision,
-  type SelectionReport,
-} from "../../scan-behavioral.js";
 
 // The adapter object is the door: its ports (`claudeCodeAdapter.layout`,
 // `.dialect`, `.runtime`, `.hookProtocol`, `.modelMock`,
@@ -58,7 +54,7 @@ export {
   type MockHandle,
 } from "../../mock-model.js";
 // Claude Code's stream-json, parsed: the tool calls of a `transcript: true`
-// run. A real-model run's whole result is `paid_claudeEvalDriver.parse`.
+// run.
 export { parseToolCalls, claudeAvailable } from "../../harness-test.js";
 // Both spellings (relative and absolute `file_path`) of a Claude Code file-tool
 // hook event, to feed `runHook` — the absolute one is what Claude Code sends.
@@ -80,34 +76,3 @@ export {
   experimental_skill,
   type ClaudeCodeToolVocabulary,
 } from "../../adapters/claude-code/typed-spec.js";
-// The skill-selection matrix: which of your skills a real model picks. It is
-// RUN by an eval file (`defineEval({ measureSelectionMatrix: … })`, testbud#586);
-// this door keeps the gate over its report and the report's types.
-/**
- * Assert a plugin's skills don't hijack each other: the gate over the report of
- * the `measureSelectionMatrix` eval. With neither cap set it demands zero
- * collision; it throws when nothing was measured.
- *
- * @deprecated Spread `experimental_selectionMatrix` from `testbud/eval` into
- * `defineEval` and gate in its `assert`: `maxOffDiagonal` is
- * `r.collision.every((c) => c.atMost(max, (v) => v.rate))`, and
- * `maxPluginCollision` is `r.collisionRate.atMost(max, (v) => v.rate)`.
- * Deleted in the major that removes the older eval shape.
- * @public
- */
-export const assertNoCollision: (
-  report: SelectionReport,
-  opts?: {
-    readonly maxOffDiagonal?: number;
-    readonly maxPluginCollision?: number;
-  },
-) => void = noCollision;
-export type {
-  SelectionReport,
-  SkillSelectionStat,
-  SelectionOptions,
-  SelectionMatrixOptions,
-  // Named in SelectionMatrixOptions.prompts.
-  TriggerPromptSet,
-  SkillPrompts,
-} from "../../scan-behavioral.js";

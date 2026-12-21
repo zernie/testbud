@@ -1,4 +1,4 @@
-<!-- testbud:sha256:6bd831412e3608ad compiled from src/entries/CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:0469cf2e0e8a4240 compiled from src/entries/CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -30,7 +30,7 @@ Working in `src/entries/`? An ENTRY is one row of `package.json` `exports` plus 
 
 ### Name Says The Role
 
-**Guidance only** — A public name says its role (v53): an ACTION is a verb, and a runner is `run<What>()` returning a result it never throws on; a VALUE (an input, a case set, a fixture handle) is a noun; a CHECK is named after what it OBSERVES, with the constraint in its options (`check.tool(name, { max: 0 })`, `check.egress({ only })`), never in its name; and `assertChecks` / `expect(r).toPass(...)` are the one place that throws. A function that reads a file and returns a structure is a reader (`readSkillContract`), not a check. Three exceptions, named rather than tolerated: a GATE over an aggregate report throws by design (`assertRates`, `assertImproves`, `assertNoRegression`, `assertNoCollision`, and the kit grouping `conformance.assert` and `conformance.assertLoadsHooks`); an assertion that NARROWS a type throws so the value after it is narrowed (`experimental_assertAgentOk`, `experimental_assertEmittedOk`); and the AUTHORING vocabularies `testbud/spec` and `testbud/hook` name what they declare (`deny("…")`, `file("…")`), so the hook and the spec read as text.
+**Guidance only** — A public name says its role (v53): an ACTION is a verb, and a runner is `run<What>()` returning a result it never throws on; a VALUE (an input, a case set, a fixture handle) is a noun; a CHECK is named after what it OBSERVES, with the constraint in its options (`check.tool(name, { max: 0 })`, `check.egress({ only })`), never in its name; and `assertChecks` / `expect(r).toPass(...)` are the one place that throws. A function that reads a file and returns a structure is a reader (`readSkillContract`), not a check. Three exceptions, named rather than tolerated: a GATE throws by design (the kit grouping `conformance.assert` and `conformance.assertLoadsHooks`); an assertion that NARROWS a type throws so the value after it is narrowed (`experimental_assertAgentOk`, `experimental_assertEmittedOk`); and the AUTHORING vocabularies `testbud/spec` and `testbud/hook` name what they declare (`deny("…")`, `file("…")`), so the hook and the spec read as text.
 
 ### Renaming An Entry Is Breaking
 

@@ -9,7 +9,7 @@
  * in-gate (no `claude`, no key), so it runs on every commit.
  *
  * What this tier CANNOT do: prove a description actually *fires* — that's a model
- * decision, the eval tier (`measureTriggerRate`), which needs model auth. The
+ * decision, the eval tier (`triggerRate`), which needs model auth. The
  * ready-to-run per-skill trigger/outcome evals live under
  * `examples/harness/dogfood/` and are exercised where a key exists. This gate is
  * the free floor: a skill that won't even load can never trigger.

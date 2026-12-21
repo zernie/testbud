@@ -16,15 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-
-import { EXIT, exitCodeFor } from "./core/exit-code.js";
-
-import {
-  UNANSWERED_STUB_EXIT_CODE,
-  UNANSWERED_STUB_VERB_EXIT,
-} from "./eval-entry.js";
 import { EVAL_DEFINITION } from "./eval-define.js";
-import { diskView } from "./host/disk-view.io.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import type { HarnessAdapter } from "./core/adapter.js";
@@ -43,15 +35,9 @@ import { billLine, kitVerdict } from "./eval-kit-run.js";
 import { stat } from "./core/eval-kit/stat-build.js";
 import * as Schema from "effect/Schema";
 import type { Stat } from "./core/eval-kit/stat.js";
-import {
-  exitCodeOf,
-  publicExitCodeOf,
-  runDefinition,
-  type EvalOutcome,
-} from "./eval-run.js";
-import { measureSelectionMatrixLocked } from "./eval-selection-lock.js";
+import { exitCodeOf, runDefinition } from "./eval-run.js";
 import { DEFAULT_LOCK_DIR, lockPath } from "./eval-lock.js";
-import { testContext, testRunOptions } from "./eval.test-support.js";
+import { testRunOptions } from "./eval.test-support.js";
 
 /** Run `def` as `testbud eval <label>` would, with `more` options on top. */
 const runAs = (
@@ -64,111 +50,6 @@ const runAs = (
     ...testRunOptions(),
     ...more,
   });
-
-const failedWith = (code: number): EvalOutcome => ({
-  kind: "failed",
-  code,
-  message: "m",
-  report: undefined,
-});
-
-test("publicExitCodeOf gives the code `testbud eval` exits with, not the child's sentinel", () => {
-  // Guards: Codex finding on #587 — `paid_runEval` exited 78 on an unanswered
-  // stub where `testbud eval` exits 2 for the same eval.
-  assert.equal(
-    exitCodeOf(failedWith(UNANSWERED_STUB_EXIT_CODE)),
-    UNANSWERED_STUB_EXIT_CODE,
-  );
-  assert.equal(
-    publicExitCodeOf(failedWith(UNANSWERED_STUB_EXIT_CODE)),
-    UNANSWERED_STUB_VERB_EXIT,
-  );
-  // Guards: `testbud eval` stops with EXIT.cannotRun and prints this constant as its code.
-  assert.equal(UNANSWERED_STUB_VERB_EXIT, exitCodeFor(EXIT.cannotRun));
-  // The quiet half: every other code passes through unchanged.
-  assert.equal(publicExitCodeOf(failedWith(1)), 1);
-  assert.equal(publicExitCodeOf({ kind: "refused", message: "m" }), 1);
-  assert.equal(publicExitCodeOf({ kind: "skipped", reason: "r" }), 77);
-});
-
-test("a malformed case list is refused before skipIf runs", async () => {
-  const skips: string[] = [];
-  const definition = {
-    [EVAL_DEFINITION]: true,
-    runEval: {
-      env: { kind: "local", inherit: "all", reason: "unit test" },
-      experimental_regressionCases: [{ id: "no-repo" }],
-    },
-    skipIf: () => {
-      skips.push("asked");
-      return "no agent binary here";
-    },
-  };
-  const outcome = await runAs(definition, "cases.eval.mjs");
-  // Guards: a file that skips on this machine still shows its broken case list.
-  assert.equal(outcome.kind, "refused");
-  assert.deepEqual(skips, []);
-});
-
-/** A finished fake run: one turn, nothing fired, no usage reported. */
-const FAKE_RUN = {
-  turns: { state: "reported", value: 1 },
-  output: "",
-  replies: { observable: true, items: [] },
-  toolCalls: [],
-  hooks: { observable: true, declared: [], fired: [] },
-  subagents: [],
-  usage: {
-    costUsd: { state: "unreported", harness: "fake", why: "a fake run" },
-    tokens: { state: "unreported", harness: "fake", why: "a fake run" },
-    cacheTokens: { state: "unreported", harness: "fake", why: "a fake run" },
-  },
-} as const;
-
-/** A trigger-rate description on a fake runner whose runs exit with `code()`. */
-const triggerDefinition = (
-  o: { trials: number; code: () => number },
-  assert?: () => void,
-) => ({
-  [EVAL_DEFINITION]: true,
-  measureTriggerRate: {
-    pluginDir: "/p",
-    stubSkillBodies: false,
-    prompts: ["x one"],
-    minPrompts: 1,
-    minDistance: 0,
-    fired: () => false,
-    trials: o.trials,
-    spacingSec: 0,
-    sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
-  },
-  evalDriver: {
-    runner: () => Promise.resolve({ code: o.code(), stdout: "" }),
-    parse: () => FAKE_RUN,
-  },
-  ...(assert === undefined ? {} : { assert }),
-});
-
-test("a description with no `assert` ends `measured`, not `passed`, exit 0", async () => {
-  const definition = (assert?: () => void) =>
-    triggerDefinition({ trials: 1, code: () => 0 }, assert);
-  // Guards: #422 — an eval that cannot fail is not reported as one that passed.
-  const ungated = await runAs(definition());
-  assert.equal(ungated.kind, "measured");
-  assert.equal(exitCodeOf(ungated), 0);
-  // The quiet half: with an `assert` that holds, it passed.
-  assert.equal((await runAs(definition(() => undefined))).kind, "passed");
-});
-
-test("a trigger-rate run with lost runs ends incomplete, exit 3, never passed", async () => {
-  let call = 0;
-  // Every other run is lost: it exited non-zero.
-  const lossy = { trials: 4, code: () => call++ % 2 };
-  const outcome = await runAs(triggerDefinition(lossy, () => undefined));
-  // Guards (P0): a rate over the half that finished is never judged: exit 3.
-  assert.equal(outcome.kind, "incomplete");
-  assert.equal(exitCodeOf(outcome), 3);
-});
 
 /** `base`, its live runner and parser replaced: every run says `reply`. */
 async function fakeHarness(
@@ -315,7 +196,7 @@ const kitBudgetCases = (adapter: HarnessAdapter): void => {
   it("a six-concept run gets the budget not yet charged as its own cap", async () => {
     const seen: AgentRunArgs[] = [];
     await runKit(kitDefinition({ maxCostUsd: 1 }), "yes", { seen });
-    // Guards: maxCostUsd reaches each run as runEval's does (--max-budget-usd).
+    // Guards: maxCostUsd reaches each run (--max-budget-usd).
     assert.equal(seen[0]?.maxBudgetUsd, 1);
     const free: AgentRunArgs[] = [];
     await runKit(kitDefinition(), "yes", { seen: free });
@@ -455,8 +336,6 @@ sharedSuite("a six-concept description through runDefinition", (adapter) => {
 
 // --- `--check` never starts the harness (testbud#1239) ------------------------
 
-const MODEL = "claude-sonnet-4-6-20260101";
-
 /**
  * A scratch repo with a two-skill plugin, and a fake `claude` first on PATH
  * that leaves a marker when anything starts it. Runs `body` with the lock
@@ -501,84 +380,3 @@ async function inScratchRepo(
     rmSync(dir, { recursive: true, force: true });
   }
 }
-
-const SELECTION = {
-  pluginDir: "plugin",
-  model: MODEL,
-  prompts: { a: { prompts: ["do a"] }, b: { prompts: ["do b"] } },
-};
-
-const DECLARED = {
-  runEval: {
-    name: "outcome",
-    env: { kind: "local", inherit: "all", reason: "unit test" },
-    task: "do it",
-    model: MODEL,
-    measure: () => ({ ok: 1 }),
-  },
-  measureTriggerRate: {
-    name: "trigger",
-    pluginDir: "plugin",
-    prompts: ["do a", "please do a"],
-    fired: () => true,
-    minPrompts: 1,
-    minDistance: 0,
-    model: MODEL,
-    sandbox: { dangerouslyUnsandboxed: "unit test: no run may start" },
-  },
-  measureSelectionMatrix: SELECTION,
-} as const;
-
-const runIn = (kind: keyof typeof DECLARED, lockName?: string) =>
-  runAs(
-    { [EVAL_DEFINITION]: true, [kind]: DECLARED[kind] },
-    `${kind}.eval.mjs`,
-    {
-      lockName,
-    },
-  );
-
-test.each(["runEval", "measureTriggerRate", "measureSelectionMatrix"] as const)(
-  "--check with no lock fails %s without starting the harness",
-  async (kind) => {
-    await inScratchRepo("check", async ({ started }) => {
-      const outcome = await runIn(kind, "evals/x.eval.mjs");
-      assert.notEqual(outcome.kind, "passed");
-      assert.notEqual(outcome.kind, "measured");
-      // Guards: a CI `--check` never spends a run, whatever the measurement (#1239).
-      assert.equal(started(), false);
-    });
-  },
-);
-
-test("--check replays a recorded selection matrix without starting the harness", async () => {
-  const recorded = {
-    available: true,
-    skills: ["a", "b"],
-    matrix: [
-      [1, 0],
-      [0, 1],
-    ],
-    perSkill: [],
-    collisionRate: 0,
-    n: 2,
-  };
-  await inScratchRepo("check", async ({ dir, started, forget }) => {
-    await measureSelectionMatrixLocked(SELECTION, {
-      lockName: "evals/sel.eval.mjs",
-      viewOf: diskView,
-      ...testContext(),
-      measure: () => Promise.resolve(recorded),
-      lock: { mode: "update", dir: join(dir, DEFAULT_LOCK_DIR) },
-    });
-    // Recording asks the harness for its version; only the check is watched.
-    forget();
-    const outcome = await runIn("measureSelectionMatrix", "evals/sel.eval.mjs");
-    assert.equal(outcome.kind, "measured");
-    assert.deepEqual(
-      outcome.kind === "measured" ? outcome.report : undefined,
-      recorded,
-    );
-    assert.equal(started(), false);
-  });
-});

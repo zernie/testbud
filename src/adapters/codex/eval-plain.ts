@@ -1,5 +1,5 @@
 /**
- * `codex exec --json` in the plain-number spelling `paid_codexEvalDriver.parse`
+ * `codex exec --json` in the plain-number spelling `codexEvalDriver.parse`
  * always returned: `turns` the agent messages that said something, `usage`
  * the last `turn.completed` block, `costUsd` 0 with `costObserved` false
  * because Codex reports no USD. An adapter that wraps the driver keeps reading

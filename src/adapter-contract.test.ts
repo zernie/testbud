@@ -45,7 +45,7 @@ import {
 import { runHarnessTest } from "./entries/index.js";
 import { runDriverConformance } from "./driver-conformance.js";
 import { testProc } from "./eval.test-support.js";
-import { EVAL_KINDS } from "./eval-define.js";
+import { UNREAD_KEYS } from "./eval-migration.js";
 import { suite } from "./testing/harnesses.test-support.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import {
@@ -416,33 +416,32 @@ describe("the core's no-dialect instruction filenames track the registry", () =>
   });
 });
 
+/** Every key an eval file is refused for that a text names, as a whole word. */
+const refusedKeysIn = (text: string): readonly string[] =>
+  UNREAD_KEYS.filter((k) => new RegExp(`\\b${k}\\b`).test(text));
+
 /** The route kind a live driver's facts imply, stated apart from the code under test. */
 function expectedRouteKind(
-  live: Pick<HarnessLiveDriver, "installsStubs" | "evalDriverExport"> | null,
+  live: Pick<HarnessLiveDriver, "installsStubs"> | null,
 ): string {
-  if (live === null) return "none";
-  if (live.installsStubs) return "current";
-  return live.evalDriverExport === undefined ? "none" : "older-shape";
+  return live?.installsStubs === true ? "current" : "none";
 }
 
 /**
- * The trigger-rate remedy each adapter's route prints. The deprecated keys are
- * read from `EVAL_KINDS` (every key of the older shape is deprecated), so a key
- * added there is covered without editing this test.
+ * The trigger-rate remedy each adapter's route prints. The keys an eval file is
+ * refused for are read from `UNREAD_KEYS`, so a key added there is covered
+ * without editing this test.
  */
 describe("trigger-rate remedy (every implementation, shipped and prototype)", () => {
   for (const adapter of ALL_IMPLEMENTATIONS) {
-    it(`${adapter.name}: names no deprecated eval key unless that is the only route, and then names the driver it takes`, async () => {
+    it(`${adapter.name}: names no eval key that defineEval refuses`, async () => {
       const route = await adapterTriggerRateRoute(adapter);
       const text = triggerRateEvalRemedy(route);
       const live = adapter.harnessTesting ? await adapter.liveDriver() : null;
       // Guards: the route follows the live driver's capability, never the harness's name.
       expect(route.kind).toBe(expectedRouteKind(live));
-      const named = EVAL_KINDS.filter((k) => text.includes(k));
-      // Guards: a harness that can run the current battery is never told to use the older shape.
-      if (route.kind !== "older-shape") expect(named).toEqual([]);
-      // Guards: the older shape is offered only with the driver export it needs.
-      else expect(text).toContain(route.driver.name);
+      // Guards: a remedy never sends the user to a key their eval file is refused for.
+      expect(refusedKeysIn(text)).toEqual([]);
     });
   }
 });
@@ -453,9 +452,9 @@ suite("each harness's trigger-rate route", {
       const text = triggerRateEvalRemedy(
         await adapterTriggerRateRoute(adapter),
       );
-      // Guards: the Claude Code remedy is `triggerRate` from `testbud/eval`, and names no deprecated key.
+      // Guards: the Claude Code remedy is `triggerRate` from `testbud/eval`, and names no refused key.
       expect(text).toContain("triggerRate(");
-      expect(EVAL_KINDS.filter((k) => text.includes(k))).toEqual([]);
+      expect(refusedKeysIn(text)).toEqual([]);
     });
   },
   codex: (adapter) => {
@@ -463,9 +462,9 @@ suite("each harness's trigger-rate route", {
       const text = triggerRateEvalRemedy(
         await adapterTriggerRateRoute(adapter),
       );
-      // Guards: the Codex remedy is `triggerRate` from `testbud/eval`, and names no deprecated key.
+      // Guards: the Codex remedy is `triggerRate` from `testbud/eval`, and names no refused key.
       expect(text).toContain("triggerRate(");
-      expect(EVAL_KINDS.filter((k) => text.includes(k))).toEqual([]);
+      expect(refusedKeysIn(text)).toEqual([]);
     });
   },
 });

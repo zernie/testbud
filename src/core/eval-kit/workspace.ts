@@ -3,9 +3,8 @@
  * workspace copies (or why it cannot be read, each with its cure), the
  * content the lock hashes, and what a scorer reads of the agent's changes.
  *
- * The machine side is a port (`KitWorkspaceHost`): the git half of the older
- * eval shape's `WorkspaceHost` (`../workspace.ts`), plus the reads a run
- * request needs and the older shape did not. The disk one is
+ * The machine side is a port (`KitWorkspaceHost`): the git half of
+ * `WorkspaceHost` (`../workspace.ts`), plus the reads a run request needs. The disk one is
  * `src/host/kit-workspace.io.ts`; the run port's use of it is
  * `src/eval-kit-workspace.ts`.
  */

@@ -22,8 +22,7 @@
  *
  * WHY A DEFAULT MODEL: selection is competitive, and a weaker model
  * under-selects, so the battery runs on Sonnet unless the eval names a model
- * (`model` written after the spread), the default the older
- * `measureSelectionMatrix` had.
+ * (`model` written after the spread).
  *
  * Missing evidence never becomes a number: a run whose firing the adapter
  * cannot observe is "cannot tell" in every cell it would have filled.

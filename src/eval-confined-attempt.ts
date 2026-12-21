@@ -23,7 +23,7 @@ const shQuote = (s: string): string => "'" + s.replaceAll("'", "'\\''") + "'";
 /** Names the sandbox sets itself: the host's values would point outside it. */
 const SANDBOX_OWNS = new Set(["TMPDIR", "TMP", "TEMP"]);
 
-/** What a confined runner needs from `./eval.ts`. */
+/** What a confined runner needs from its caller. */
 export interface ConfinedRunnerParts {
   /** The agent binary, found on the run's PATH inside the sandbox. */
   readonly binary: string;
@@ -202,22 +202,5 @@ export function confinedShellRequest(
     timeoutMs: at.timeoutMs,
     writable: { kind: "throwaway", dirs: [at.cwd, ...writable] },
     baseEnv: "built",
-  };
-}
-
-/**
- * `ctx.sh` of a confined trial: trimmed stdout, also on a non-zero exit (a
- * linter exits 2 and still prints its findings), as the host `sh` returns it.
- * A sandbox that did not start throws: an empty answer would score as a
- * command that printed nothing.
- */
-export function confinedShell(at: ShellPlace): (command: string) => string {
-  return (command) => {
-    const r = at.ex.confiner.runSync(confinedShellRequest(command, at));
-    if (!r.launched)
-      throw new Error(
-        `ctx.sh: the sandbox did not start \`${command}\`: ${r.stderr}`,
-      );
-    return r.stdout.trim();
   };
 }

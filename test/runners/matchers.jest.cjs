@@ -9,20 +9,10 @@
  *
  *   npm run test:jest
  */
-const { compare, assertImproves } = require("testbud/eval");
 const { check, assertChecks } = require("testbud");
 const checksCases = require("./checks-cases.cjs");
 // Matchers are registered by the `testbud/jest` entry via setupFilesAfterEnv
 // (jest.config.cjs) — this file asserts that wiring works end-to-end.
-
-const report = {
-  name: "demo",
-  trials: 6,
-  arms: {
-    vanilla: { runs: 6, metrics: { caught: 0 }, stats: {} },
-    gated: { runs: 6, metrics: { caught: 0.5 }, stats: {} },
-  },
-};
 
 const result = {
   exitCode: 0,
@@ -37,8 +27,6 @@ const result = {
 test("testbudMatchers register and work under jest", () => {
   expect(result).toHaveCreated("DONE");
   expect(result).not.toHaveCreated("MISSING");
-  expect(report).toBeatBaseline("vanilla", "gated", "caught");
-  expect(report).not.toBeatBaseline("vanilla", "gated", "caught", 0.9);
 });
 
 test("the check veneer (toPass / toPassAll) works under jest", () => {
@@ -62,12 +50,6 @@ test("the check veneer (toPass / toPassAll) works under jest", () => {
 });
 
 test("plain helpers work under jest", () => {
-  expect(compare(report, "vanilla", "gated").caught.gap).toBe(0.5);
-  assertImproves(report, {
-    baseline: "vanilla",
-    arm: "gated",
-    metric: "caught",
-  });
   assertChecks(result, [
     check.writes({ include: ["DONE"], none: ["MISSING"] }),
   ]);

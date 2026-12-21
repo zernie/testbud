@@ -8,7 +8,7 @@
  *   production workflow on it yet. See docs/evals.md § Experimental.
  * ─────────────────────────────────────────────────────────────────────────────
  *
- * WHAT THIS IS. The free tiers (`runHook`, `measureTriggerRate`, `runEval`)
+ * WHAT THIS IS. The other tiers (`runHook`, `runHarnessTest`, `testbud eval`)
  * cover a skill's OUTPUT and its side-effect SAFETY (did it call / not call a
  * tool, write / not write a file) with no container. What they do NOT do is let
  * a skill actually PERFORM a side effect against a real service and verify the
@@ -198,7 +198,7 @@ export interface ContainerRuntime {
  * fails to start, the ones already up are torn down before the error propagates,
  * so a partial failure never leaks a container.
  *
- * A Docker-backed `ContainerRuntime` and the `runEval` wiring are
+ * A Docker-backed `ContainerRuntime` and the eval wiring are
  * the next increment — until then this is the primitive you compose by hand:
  * start → point the task at `session.endpoints` and declare the session as
  * `experimental_services` → run → read `session.handles` in the scorer →
@@ -238,7 +238,7 @@ export async function experimental_startServices(
 /**
  * Run `fn` with the declared services up, disposing them afterwards — even if
  * `fn` throws. The scope-guard form of {@link experimental_startServices}: it
- * removes the manual `try/finally` so a `runEval` call can be
+ * removes the manual `try/finally` so an eval run can be
  * wrapped in one line and its containers are always cleaned up.
  *
  * ⚠️ Read the SAFETY note in this module's header first — the container is the

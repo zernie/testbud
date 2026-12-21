@@ -18,7 +18,6 @@ import {
   inEvalLoad,
   inTestbudRunner,
   outsideRunnerRefusal,
-  refuseCommandOutsideRunner,
   refuseOutsideRunner,
   withEvalLoad,
   withTestbudRunner,
@@ -145,15 +144,19 @@ test("the refusal names the call, the cost and the way out", () => {
   assert.match(m, /defineEval/); // the shape that fixes it
   assert.match(m, /assert\(report\)/); // where the result is read
   // Guards: both refusals teach the current shape, never a deprecated key.
-  assert.deepEqual(olderKeysTaught(m), []);
-  assert.deepEqual(olderKeysTaught(outsideRunnerRefusal("x")), []);
+  assert.deepEqual(refusedKeysTaught(m), []);
+  assert.deepEqual(refusedKeysTaught(outsideRunnerRefusal("x")), []);
 });
 
-/** The older shape's measurement keys (the app's `EVAL_KINDS`, which core
+/** Keys `defineEval` refuses (the app's `UNREAD_KEYS`, which core
  *  may not import) a text writes as an object key. */
-const OLDER_KEYS = ["runEval", "measureTriggerRate", "measureSelectionMatrix"];
-function olderKeysTaught(text: string): readonly string[] {
-  return OLDER_KEYS.filter((k) => new RegExp(`\\b${k}\\s*:`).test(text));
+const REFUSED_KEYS = [
+  "runEval",
+  "measureTriggerRate",
+  "measureSelectionMatrix",
+];
+function refusedKeysTaught(text: string): readonly string[] {
+  return REFUSED_KEYS.filter((k) => new RegExp(`\\b${k}\\s*:`).test(text));
 }
 
 // --- the product, not just the unit -----------------------------------------
@@ -242,20 +245,4 @@ test("the wiring test FIRES on a commented-out call (the mutation that once pass
   writeFileSync(dead, `function d() { /* refuseOutsideRunner("x"); */ }\n`);
   assert.equal(callsTo(live, "refuseOutsideRunner").length, 1);
   assert.equal(callsTo(dead, "refuseOutsideRunner").length, 0);
-});
-
-test("a regression case's commands run only inside a runner, never while an eval file loads", () => {
-  // Guards: the user's build and tests never run on import or outside a runner.
-  assert.throws(() => {
-    refuseCommandOutsideRunner("the build");
-  }, /refused to run the build: outside a testbud runner/);
-  const whileLoading = (): void => {
-    assert.throws(() => {
-      refuseCommandOutsideRunner("the build");
-    }, /while an eval file was being IMPORTED/);
-  };
-  withTestbudRunner("eval-cli", () => {
-    refuseCommandOutsideRunner("the build"); // does not throw
-    withEvalLoad(whileLoading);
-  });
 });

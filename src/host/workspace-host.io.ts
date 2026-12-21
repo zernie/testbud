@@ -3,16 +3,13 @@
  * from its three halves: the template and base record (`./repo-copy.io.ts`),
  * the installs (`./installs.io.ts`) and the link check (`./link-probe.io.ts`).
  * `src/entries/eval.ts` wires it into `paid_runEval`, inside {@link evalHost}:
- * the workspace plus the halves a regression case reads, and the engine
- * fingerprint its lock is keyed by (`./eval-engine.io.ts`).
+ * the workspace plus the container and the sandbox.
  */
 import { realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { EvalHost } from "../core/eval-host.js";
 import type { WorkspaceHost } from "../core/workspace.js";
-import { caseWorldHost } from "./case-world.io.js";
 import { containerHost } from "./container.io.js";
-import { engineHost } from "./eval-engine.io.js";
 import { evalSandboxHost } from "./eval-sandbox.io.js";
 import {
   copyInstalls,
@@ -22,7 +19,6 @@ import {
   treeBytes,
 } from "./installs.io.js";
 import { linksOutside } from "./link-probe.io.js";
-import { regressionCaseHost } from "./regression-case.io.js";
 import {
   buildTemplate,
   cloneTemplate,
@@ -57,9 +53,6 @@ export const repoCopyHost: WorkspaceHost = {
 /** Every machine port `paid_runEval` reads, as one value. */
 export const evalHost: EvalHost = {
   ...repoCopyHost,
-  ...regressionCaseHost,
-  ...caseWorldHost,
-  ...engineHost,
   container: containerHost,
   sandbox: evalSandboxHost,
 };

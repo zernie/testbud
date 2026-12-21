@@ -1,14 +1,14 @@
 /**
  * `claudeRunLoss` (`./eval-run-loss.ts`): why a Claude Code run was lost, read
  * from a stream line's own fields, never from what the agent read; and the
- * retry predicate `isRateLimited` that `runEval` reads agrees with it. The
+ * retry predicate `isRateLimited` that the trial pool reads agrees with it. The
  * `result` lines are trimmed from Claude Code 2.1.332 runs against a local
  * server answering each status.
  */
 import { describe, expect, it } from "vitest";
 
 import type { RunOut } from "./core/eval-driver.js";
-import { claudeRunLoss, isRateLimited } from "./eval-run-loss.js";
+import { claudeRunLoss } from "./eval-run-loss.js";
 
 const line = (o: object): string => JSON.stringify(o);
 const result = (fields: object): string =>
@@ -159,13 +159,5 @@ describe("claudeRunLoss", () => {
     expect(claudeRunLoss({ code: 1, stdout: RESULT_429 })?.why).toContain(
       "status 429",
     );
-  });
-});
-
-describe("isRateLimited", () => {
-  it.each(ROWS)("agrees with the verdict on %s", (_name, out, kind) => {
-    // Guards: the retry loop and the named cause read one detector, so a run
-    // retried as limited is the run the eval stops on.
-    expect(isRateLimited(out)).toBe(kind === "rate-limited");
   });
 });

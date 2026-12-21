@@ -5,17 +5,12 @@
  * that asserts on a notice passes its own recording `notify` instead.
  */
 import type { EvalHost } from "./core/eval-host.js";
-import type { Metrics } from "./core/eval-aggregate.js";
 import type { LossReader } from "./core/run-loss.js";
 import type { Notice, Notify } from "./core/notice.js";
 import {
   CLAUDE_READER,
   measureTriggerRateSpec,
-  runEvalReporting,
-  runEvalSpec,
   type AgentRunner,
-  type EvalReport,
-  type EvalSpec,
   type TriggerRateReport,
   type TriggerRateSpec,
 } from "./eval.js";
@@ -26,7 +21,6 @@ import {
 } from "./eval-process.js";
 import { processFacts } from "./host/process-facts.io.js";
 import { terminalPrinter } from "./host/terminal.io.js";
-import { diskView } from "./host/disk-view.io.js";
 
 /** This test process, as a root would read it now. */
 export function testProc(): EvalProcess {
@@ -35,14 +29,13 @@ export function testProc(): EvalProcess {
 
 /**
  * `runDefinition`'s options as a root wires them for a test: no trials
- * override, no host, the disk view, the terminal without annotations, and
+ * override, no host, the terminal without annotations, and
  * this process.
  */
 export function testRunOptions() {
   return {
     trials: undefined,
     host: undefined,
-    viewOf: diskView,
     print: terminalPrinter("none"),
     proc: testProc(),
   } as const;
@@ -62,24 +55,6 @@ export function recording(): {
 } {
   const seen: Notice[] = [];
   return { notify: (n) => seen.push(n) && undefined, seen };
-}
-
-/** `runEvalSpec` wired for a test. */
-export function runEvalWith<M extends Metrics>(
-  given: EvalSpec<M>,
-  runner: AgentRunner,
-  host?: EvalHost,
-): Promise<EvalReport> {
-  return runEvalSpec(given, runner, { ...testContext(), host });
-}
-
-/** `runEvalReporting` wired for a test. */
-export function runEvalReportingWith<M extends Metrics>(
-  spec: EvalSpec<M>,
-  runner: AgentRunner,
-  host?: EvalHost,
-): Promise<EvalReport> {
-  return runEvalReporting(spec, runner, { ...testContext(), host });
 }
 
 /** What a trigger-rate test may set; the built-in reader and the harness it names otherwise. */

@@ -3,7 +3,7 @@
  * a loose `<name>/SKILL.md` dir packaged into a throwaway plugin, either one
  * with its skill bodies stubbed, or merged with an install set
  * (`resolveSkillInstall`); and what a plugin dir installs (`pluginSkills`).
- * Shared by the older eval shapes (`./eval.ts`), the audit's trigger tier and
+ * Shared by the audit's trigger tier (`./eval.ts`) and
  * the eval kit (`./eval-kit-tree.ts`, `./eval-kit-inputs.ts`).
  */
 import {
@@ -244,8 +244,7 @@ export function packageInstallSet(opts: {
 // ---------------------------------------------------------------------------
 // The install source — the ONE place that decides what `--plugin-dir` receives.
 //
-// Every runner that installs skills (runEval via an EvalArm — the one arm of a
-// spec with no `arms` included — and measureTriggerRate via its spec) accepts the same two fields —
+// Every runner that installs skills accepts the same two fields —
 // `pluginDir` (a complete plugin, used as-is or re-packaged with stubbed bodies)
 // and `skillsDir` (a loose `<name>/SKILL.md` dir, packaged into a throwaway
 // plugin) — and they all resolve through `resolveSkillInstall`. Before this
@@ -289,7 +288,7 @@ function installNamespace(src: SkillSource): string | undefined {
  * bodies (frontmatter kept) into a throwaway; `installSet` merges competitor
  * skills in (the whole-harness tier, `measureTriggerRate` only). Exactly one of
  * `pluginDir` / `skillsDir` may be set; neither resolves to nothing installed —
- * the caller decides whether that is legal (an arm: yes; a trigger run: no).
+ * the caller decides whether that is legal (a run request: yes; a trigger run: no).
  */
 export function resolveSkillInstall(
   src: SkillSource,

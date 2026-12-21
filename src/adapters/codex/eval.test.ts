@@ -23,7 +23,7 @@ import {
   codexSkillFired,
   codexRunError,
   installCodexSkills,
-  paid_codexEvalDriver,
+  codexEvalDriver,
   CODEX_TRIGGER_RATE_EXPERIMENTAL,
   codexLiveDriver,
   codexEvalRunner,
@@ -77,11 +77,11 @@ const SKILL = [
 test("a Codex run reports no served model, in both parses, naming Codex", () => {
   for (const stdout of [PLAIN, TOOL, SKILL, ""]) {
     const out = { code: 0, stdout };
-    const plain = paid_codexEvalDriver.parse(out).experimental_servedModel;
+    const plain = codexEvalDriver.parse(out).experimental_servedModel;
     // Guards (P0): Codex prints no model id, so its runs are unreported, never "served what was asked".
     assert.equal(plain?.state, "unreported");
     assert.deepEqual(
-      readModelRun(paid_codexEvalDriver.parse, out, "codex")
+      readModelRun(codexEvalDriver.parse, out, "codex")
         .experimental_servedModel,
       plain,
     );
@@ -91,7 +91,7 @@ test("a Codex run reports no served model, in both parses, naming Codex", () => 
 
 test("the plain parse's result decodes through the parser port, as a wrapping adapter returns it", () => {
   for (const stdout of [PLAIN, TOOL, SKILL]) {
-    const plain = paid_codexEvalDriver.parse({ code: 0, stdout });
+    const plain = codexEvalDriver.parse({ code: 0, stdout });
     // Guards (P0): an adapter that wraps the built-in parser never loses its runs as parse-failed.
     const run = reportedModelRun({ ...plain }, "codex");
     assert.deepEqual(run.toolCalls, plain.toolCalls);
@@ -187,20 +187,20 @@ test("installCodexSkills materializes a plugin's skills into <cwd>/.agents/skill
   }
 });
 
-test("paid_codexEvalDriver wires the codex parser + rate-limit detector", () => {
-  assert.equal(paid_codexEvalDriver.runError, codexRunError);
-  assert.equal(typeof paid_codexEvalDriver.runner, "function");
+test("codexEvalDriver wires the codex parser + rate-limit detector", () => {
+  assert.equal(codexEvalDriver.runError, codexRunError);
+  assert.equal(typeof codexEvalDriver.runner, "function");
   const out = { code: 0, stdout: SKILL };
   // Guards: the engine reads the driver's run through the parser that says
   // what Codex did not report.
   assert.deepEqual(
-    readModelRun(paid_codexEvalDriver.parse, out, "codex"),
+    readModelRun(codexEvalDriver.parse, out, "codex"),
     parseCodexEvalRun(out),
   );
 });
 
-test("paid_codexEvalDriver.parse returns the plain numbers a wrapping adapter reads", () => {
-  const plain = paid_codexEvalDriver.parse({ code: 0, stdout: SKILL });
+test("codexEvalDriver.parse returns the plain numbers a wrapping adapter reads", () => {
+  const plain = codexEvalDriver.parse({ code: 0, stdout: SKILL });
   // Guards: the public read keeps the shape it had before `Reported`, so an
   // adapter doing arithmetic on it gets numbers, never NaN.
   assert.equal(plain.turns, 2);
@@ -214,24 +214,18 @@ test("paid_codexEvalDriver.parse returns the plain numbers a wrapping adapter re
   });
   assert.equal(plain.costObserved, false);
   assert.equal(
-    paid_codexEvalDriver.parse({ code: 0, stdout: "" }).usage.inputTokens,
+    codexEvalDriver.parse({ code: 0, stdout: "" }).usage.inputTokens,
     0,
   );
 });
 
-test("paid_codexEvalDriver flags trigger-rate EXPERIMENTAL (Codex-only, not supported)", () => {
-  assert.equal(paid_codexEvalDriver.harness, "codex");
+test("codexEvalDriver flags trigger-rate EXPERIMENTAL (Codex-only, not supported)", () => {
+  assert.equal(codexEvalDriver.harness, "codex");
   // The caveat is present and explains the no-skill-event heuristic (both failure
   // directions), so the number never reads as a validated measurement.
-  assert.equal(
-    paid_codexEvalDriver.experimental,
-    CODEX_TRIGGER_RATE_EXPERIMENTAL,
-  );
-  assert.match(paid_codexEvalDriver.experimental ?? "", /experimental/i);
-  assert.match(
-    paid_codexEvalDriver.experimental ?? "",
-    /SKILL\.md|skill-selection/,
-  );
+  assert.equal(codexEvalDriver.experimental, CODEX_TRIGGER_RATE_EXPERIMENTAL);
+  assert.match(codexEvalDriver.experimental ?? "", /experimental/i);
+  assert.match(codexEvalDriver.experimental ?? "", /SKILL\.md|skill-selection/);
 });
 
 test("parseCodexEvalRun is tolerant + returns the Claude-shaped contract", () => {

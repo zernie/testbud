@@ -8,7 +8,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { CannotTellError } from "./core/cannot-tell-error.js";
-import { erroredInReport } from "./core/eval-report-failures.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -20,9 +19,6 @@ import {
   buildSelectionReport,
   measurePluginSelectionWith,
   measurePluginSelection,
-  measureSelectionMatrix,
-  measureSelectionMatrixWith,
-  assertNoCollision,
   formatSelectionReport,
   isGateDescription,
   detectGateSkills,
@@ -71,14 +67,6 @@ const fakeSelection = (
   >
 ): ReturnType<typeof measurePluginSelectionWith> =>
   measurePluginSelectionWith(view, prompts, probe, {
-    sandbox: FAKE_OFF,
-    proc: testProc(),
-    ...o,
-  });
-const fakeMatrix = (
-  ...[view, probe, o]: Loose<Parameters<typeof measureSelectionMatrixWith>>
-): ReturnType<typeof measureSelectionMatrixWith> =>
-  measureSelectionMatrixWith(view, probe, {
     sandbox: FAKE_OFF,
     proc: testProc(),
     ...o,
@@ -492,66 +480,6 @@ sharedSuite(
   },
 );
 
-test("measureSelectionMatrix delegates + reports n/a off Claude Code (no model)", async () => {
-  // The real wrapper: derives prompts, then hands off to measurePluginSelection,
-  // which short-circuits to unavailable on a non-Claude harness (no binary needed).
-  const dir = plugin();
-  // The deprecated NAME path, kept one release for the public options type.
-  const r = await measureSelectionMatrix(diskView(dir), {
-    harness: "codex",
-    proc: testProc(),
-  });
-  assert.equal(r.available, false);
-  assert.match(r.note ?? "", /skill-selection event/);
-  cleanupTmpDir(dir);
-});
-
-test("measureSelectionMatrixWith auto-derives prompts from descriptions (no --prompts)", async () => {
-  // No prompt set supplied: the matrix derives recall prompts from each skill's
-  // description. foo's prompts name "foo", baz's name "baz", so the multiProbe
-  // (fires the skill named in the task) gives a clean diagonal — recall, no collision.
-  const dir = plugin();
-  const r = await fakeMatrix(diskView(dir), multiProbe);
-  assert.ok(r.available);
-  assert.ok(r.n > 0); // it actually ran (prompts were derived)
-  const byName = Object.fromEntries(r.perSkill.map((s) => [s.skill, s]));
-  assert.equal(byName.foo.recall, 1);
-  assert.equal(byName.foo.collisionRate, 0);
-  assert.equal(r.collisionRate, 0);
-  cleanupTmpDir(dir);
-});
-
-test("a selection matrix counts its lost runs, and its gate judges none of it", async () => {
-  // Every run whose prompt names baz exits non-zero: it is lost, never a row.
-  const lossy: EventFiringDriver = {
-    ...multiProbe,
-    evalDriver: {
-      runner: (a) =>
-        a.task.includes("baz")
-          ? Promise.resolve({ code: 1, stdout: "" })
-          : multiRunner(a),
-      parse: parseClaudeRun,
-    },
-  };
-  const dir = plugin();
-  const r = await fakeSelection(
-    diskView(dir),
-    {
-      foo: { prompts: ["just the foo", "the foo alone"] },
-      baz: { prompts: ["only the baz here", "baz alone"] },
-    },
-    lossy,
-  );
-  cleanupTmpDir(dir);
-  // Guards (P0): the lost runs are counted, never dropped in silence.
-  assert.equal(r.errored, 2);
-  assert.equal(r.n, 2);
-  // Guards (P0): the gate over a matrix with lost runs is "cannot tell".
-  assert.throws(() => {
-    assertNoCollision(r);
-  }, CannotTellError);
-});
-
 /** A probe whose first `k` runs `m-1` serves and later ones `m-2` (or none when unreported). */
 function fallbackProbe(k: number, report = true) {
   const started: string[] = [];
@@ -579,22 +507,6 @@ const FALLBACK_PROMPTS = {
   baz: { prompts: ["only the baz here", "baz alone"] },
 };
 
-test("a model substitution stops the selection matrix, and its report says why", async () => {
-  const { probe, started } = fallbackProbe(1);
-  const dir = plugin();
-  const r = await fakeSelection(diskView(dir), FALLBACK_PROMPTS, probe);
-  cleanupTmpDir(dir);
-  // Guards (P0): no trial starts after the one another model answered.
-  assert.equal(started.length, 2);
-  // Guards (P0): the matrix is incomplete, naming the substitution, and its
-  // gate judges none of it.
-  assert.equal(r.experimental_stopped?.notRun, 2);
-  assert.match(erroredInReport(r) ?? "", /2 run\(s\) never started.*m-2/s);
-  assert.throws(() => {
-    assertNoCollision(r);
-  }, CannotTellError);
-});
-
 test("an unreported served model never stops the selection matrix", async () => {
   const { probe, started } = fallbackProbe(1, false);
   const dir = plugin();
@@ -603,73 +515,6 @@ test("an unreported served model never stops the selection matrix", async () => 
   // Guards: a harness that reports no served model (Codex) runs every trial.
   assert.equal(started.length, 4);
   assert.equal(r.experimental_stopped, undefined);
-});
-
-test("assertNoCollision passes a clean matrix, fails a hijack (naming the collider)", () => {
-  const clean = buildSelectionReport(
-    ["foo", "baz"],
-    [
-      { intended: "foo", firedBare: ["foo"] },
-      { intended: "baz", firedBare: ["baz"] },
-    ],
-  );
-  assert.doesNotThrow(() => {
-    assertNoCollision(clean);
-  });
-
-  // foo's prompt fired baz too → foo.collisionRate 1, plugin rate 0.5.
-  const collided = buildSelectionReport(
-    ["foo", "baz"],
-    [
-      { intended: "foo", firedBare: ["foo", "baz"] },
-      { intended: "baz", firedBare: ["baz"] },
-    ],
-  );
-  // default (no opts) demands ZERO collision → throws naming foo + baz.
-  assert.throws(() => {
-    assertNoCollision(collided);
-  }, /foo = 1\.00.*top collider: baz/s);
-  // a tolerance that admits it passes; a per-skill cap below it still fails.
-  assert.doesNotThrow(() => {
-    assertNoCollision(collided, { maxOffDiagonal: 1 });
-  });
-  assert.throws(() => {
-    assertNoCollision(collided, { maxOffDiagonal: 0.5 });
-  }, /foo = 1\.00/);
-});
-
-test("assertNoCollision: maxPluginCollision gates the plugin-wide rate alone", () => {
-  const collided = buildSelectionReport(
-    ["foo", "baz"],
-    [
-      { intended: "foo", firedBare: ["foo", "baz"] },
-      { intended: "baz", firedBare: ["baz"] },
-    ],
-  );
-  // Only the plugin cap given → per-skill zero is NOT also demanded.
-  assert.doesNotThrow(() => {
-    assertNoCollision(collided, { maxPluginCollision: 0.6 });
-  });
-  assert.throws(() => {
-    assertNoCollision(collided, { maxPluginCollision: 0.4 });
-  }, /plugin collision rate/);
-});
-
-test("assertNoCollision throws on a green that tested nothing", () => {
-  assert.throws(() => {
-    assertNoCollision({
-      available: false,
-      skills: [],
-      matrix: [],
-      perSkill: [],
-      collisionRate: 0,
-      n: 0,
-      note: "needs the claude CLI + model auth",
-    });
-  }, /unavailable/);
-  assert.throws(() => {
-    assertNoCollision(buildSelectionReport(["foo", "baz"], []));
-  }, /measured nothing/);
 });
 
 // ─── Enforcement-gate detection (adversarial-gate eval, step 1) ───────────────
@@ -954,19 +799,6 @@ sharedSuite(
         cleanupTmpDir(dir);
       }
     });
-
-    test("measureSelectionMatrixWith derives prompts from the adapter's skills", async () => {
-      const dir = harnessRepo(adapter);
-      try {
-        const r = await fakeMatrix(diskView(dir), multiProbe, {
-          adapter,
-        });
-        // Guards: prompts derived from no skills leave the matrix empty.
-        assert.ok(r.n > 0);
-      } finally {
-        cleanupTmpDir(dir);
-      }
-    });
   },
 );
 
@@ -1050,33 +882,6 @@ async function triggerRefusal(adapter: HarnessAdapter): Promise<void> {
   }
 }
 
-/** The selection matrix: refused on a runner passed in, run on the named opt-out. */
-async function selectionRefusal(adapter: HarnessAdapter): Promise<void> {
-  const dir = harnessRepo(adapter);
-  try {
-    const c = counting(multiRunner);
-    const view = diskView(dir);
-    const refused = await measureSelectionMatrixWith(view, c.probe, {
-      adapter,
-      proc: testProc(),
-    });
-    // Guards: with no opt-out no run starts, and the report says why.
-    assert.equal(c.calls(), 0);
-    assert.equal(refused.available, false);
-    assert.match(refused.note ?? "", PASSED_IN);
-    const ran = await measureSelectionMatrixWith(view, c.probe, {
-      adapter,
-      sandbox: FAKE_OFF,
-      proc: testProc(),
-    });
-    // Guards: the named opt-out runs the matrix.
-    assert.ok(c.calls() > 0);
-    assert.equal(ran.available, true);
-  } finally {
-    cleanupTmpDir(dir);
-  }
-}
-
 /** The gate attacks: refused on a runner passed in, run on the named opt-out. */
 async function gateRefusal(adapter: HarnessAdapter): Promise<void> {
   const c = counting(gateDriver(() => "refused").runner);
@@ -1109,7 +914,6 @@ sharedSuite(
   "a runner passed in is refused unless the caller opts out",
   (adapter) => {
     test("the trigger rate", () => triggerRefusal(adapter));
-    test("the selection matrix", () => selectionRefusal(adapter));
     test("the gate attacks", () => gateRefusal(adapter));
   },
 );

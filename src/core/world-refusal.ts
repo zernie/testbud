@@ -14,8 +14,6 @@
  * @public
  */
 export type WorkspaceRefusal =
-  | { readonly kind: "workspace-with-repo-project" }
-  | { readonly kind: "cache-not-supported-with-workspace" }
   | {
       readonly kind: "harness-not-driven";
       readonly declared: readonly string[];
@@ -102,10 +100,6 @@ export function describeWorkspaceRefusal(r: WorkspaceRefusal): string {
 /** The refusals the eval workspace raised before the harness-test world joined it. */
 function describeEvalRefusal(r: WorkspaceRefusal): string {
   switch (r.kind) {
-    case "workspace-with-repo-project":
-      return "experimental_workspace is set and an arm's project is a `{ dir }` copy: a trial's world is the workspace, so an arm's project must be `{ files }`, written over it";
-    case "cache-not-supported-with-workspace":
-      return 'experimental_workspace needs cache: "off" (a replayed trial has no git tree to score)';
     case "harness-not-driven":
       return `the workspace declares ${r.declared.join(", ")} in .testbudrc.json; paid_runEval drives ${r.driven} only`;
     case "ref-not-a-commit":

@@ -1,6 +1,6 @@
 /**
  * Codex EVAL-tier transport — the runner + trace parser that
- * `measureTriggerRate`/`runEval` dispatch to via the `ModelOutputParser` seam.
+ * the eval tier dispatches to via the `ModelOutputParser` seam.
  *
  * SCHEMA: CONFIRMED against real `codex exec --json` (codex-cli 0.139.0, ChatGPT
  * auth). The stream is the thread/item model:
@@ -194,7 +194,7 @@ export function parseCodexEvalRun(out: { stdout: string }): ReportedModelRun {
   };
 }
 
-/** What `paid_codexEvalDriver.parse` returns (`./eval-plain.ts`); the engine reads {@link parseCodexEvalRun}. */
+/** What `codexEvalDriver.parse` returns (`./eval-plain.ts`); the engine reads {@link parseCodexEvalRun}. */
 export const parseCodexEvalRunPlain = withReportedRead(
   (out: Readonly<RunOut>) =>
     plainCodexRun(parseCodexEvalRun(out), parseLines(out.stdout)),
@@ -285,8 +285,7 @@ export function refuseCodexEffort(effort: string | number | undefined): void {
 /**
  * The Codex eval-tier `AgentRunner`: install the run's skills into `.agents/skills`
  * (Codex's discovery path, vs Claude's `--plugin-dir`), then drive a real
- * `codex exec --json` turn. The seam `measureTriggerRate(spec, { evalDriver:
- * paid_codexEvalDriver })` dispatches through.
+ * `codex exec --json` turn. The seam the eval tier dispatches through.
  */
 export function codexEvalAgentRunner(args: AgentRunArgs): Promise<RunOut> {
   refuseCodexEffort(args.effort);
@@ -318,17 +317,10 @@ export const CODEX_TRIGGER_RATE_EXPERIMENTAL =
   "`testbud audit` is fully supported on Codex.";
 
 /**
- * The Codex eval driver — pass to `measureTriggerRate(spec, { evalDriver:
- * paid_codexEvalDriver })` to run a trigger-rate eval natively on `codex exec`. Pair
- * the spec's `fired` with `codexSkillFired` (Codex has no Skill-tool event).
- *
- * @deprecated Only the older eval shape takes a driver. Run a cases/task/score/report
- * eval on Codex with `paid_runEval(def, { adapter: codexAdapter })` or
- * `testbud eval --harness=codex`.
- * Removed in the major that removes the older eval shape.
- * @public
+ * The Codex eval driver: runs natively on `codex exec`. Its firing read is
+ * `codexSkillFired` (Codex has no Skill-tool event).
  */
-export const paid_codexEvalDriver: BuiltInEvalDriver = {
+export const codexEvalDriver: BuiltInEvalDriver = {
   runner: codexEvalAgentRunner,
   parse: parseCodexEvalRunPlain,
   runError: codexRunError,
@@ -351,7 +343,7 @@ export const paid_codexEvalDriver: BuiltInEvalDriver = {
  * @public
  */
 export const codexLiveDriver: HarnessLiveDriver = {
-  evalDriver: paid_codexEvalDriver,
+  evalDriver: codexEvalDriver,
   // 🔴 ANSWERED WITHOUT TOUCHING THE MACHINE, and that is a CONSTRAINT of the
   // caller rather than a property of this harness. `access` is read on the
   // AUDIT path, before `decideExecute` and `resolveExecution` have established
@@ -393,11 +385,6 @@ export const codexLiveDriver: HarnessLiveDriver = {
   // `<name>/SKILL.md` matched by its path, never by what the body says. So a
   // stubbed skill is listed exactly as the real one and fires the same way.
   installsStubs: true,
-  // The driver an eval file of the older shape passes to drive this harness.
-  evalDriverExport: {
-    name: "paid_codexEvalDriver",
-    from: "testbud/harness/codex",
-  },
   runDefaults: codexRunDefaults,
   // Tokens only: a `maxCostUsd` cap could count nothing here.
   costUsd: { kind: "unreported", why: NO_USD },

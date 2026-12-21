@@ -7,8 +7,8 @@
  * environment variable it declares changes; and it still REPLAYS when nothing
  * it reads changed — the project moved to another path, only `assert` was
  * edited, or an env var it never declared changed. Enumerating `process.env`
- * never writes the machine's variable names into the lock. Model-free: the
- * eval drives a fake `evalDriver`.
+ * never writes the machine's variable names into the lock. Model-free: a fake
+ * agent binary stands first on PATH.
  *
  * One `--update` records the lock; each case copies that project, plants one
  * change, and runs `--check` on the copy, so every check also runs at a path
@@ -18,6 +18,7 @@ import { afterAll, beforeAll, describe, it } from "vitest";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   cpSync,
   mkdirSync,
   mkdtempSync,
@@ -28,12 +29,16 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import * as Schema from "effect/Schema";
 
+import { adapterForInstructionFile } from "./adapter-registry.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
 
 const DIST = resolve(import.meta.dirname, "..", "dist");
+
+/** The harness whose binary {@link fakeAgent} stands in for. */
+const HARNESS = adapterForInstructionFile("CLAUDE.md")?.name ?? "";
 
 function run(
   args: string,
@@ -64,24 +69,23 @@ const PRELUDE =
   `writeSync(log, "ran\\n");\n` +
   `closeSync(log);\n`;
 
-/** The fired check: imports, a package through another, a data file, an optional file, env. */
-const FIRED =
-  `(trace) => {\n` +
+/** The score: imports, a package through another, a data file, an optional file, env. */
+const SCORE =
+  `(run) => {\n` +
   `    const data = JSON.parse(readFileSync(new URL(DATA, import.meta.url), "utf8"));\n` +
   `    let local = {};\n` +
   `    try { local = JSON.parse(readFileSync(new URL("./override.json", import.meta.url), "utf8")); } catch {}\n` +
   `    execFileSync(process.execPath, ["-e", ""], { env: { ...process.env, X: "1" } });\n` +
   `    const loose = process.env.THRESHOLD !== "strict";\n` +
   `    const other = process.env.OTHER_KNOB ?? "";\n` +
-  `    return data.fire && !local.off && cfg.fire && label === "A" && depValue === 1 && viaOther === 1 && loose && other.length >= 0 && trace !== undefined;\n` +
+  `    return data.fire && !local.off && cfg.fire && label === "A" && depValue === 1 && viaOther === 1 && loose && other.length >= 0 && run.output === "ok" ? 1 : 0;\n` +
   `  }`;
 
-const DEFAULT_ASSERT = `if (r.n < 1) throw new Error("no runs");`;
+const DEFAULT_ASSERT = `r.rate.atLeast(1)`;
 
 interface EvalShape {
   readonly assertBody?: string;
   readonly data?: string;
-  readonly lockExtra?: string;
 }
 
 function evalFile(shape: EvalShape = {}): string {
@@ -91,30 +95,25 @@ function evalFile(shape: EvalShape = {}): string {
     `import { createRequire } from "node:module";\n` +
     `import { tmpdir } from "node:os";\n` +
     `import { join } from "node:path";\n` +
-    `import { defineEval } from ${JSON.stringify(join(DIST, "entries/index.js"))};\n` +
-    `import { parseClaudeRun } from ${JSON.stringify(join(DIST, "eval.js"))};\n` +
+    `import { defineEval, stat } from ${JSON.stringify(join(DIST, "entries/eval.js"))};\n` +
     `import { label } from "./lib/helper.mjs";\n` +
     `import { depValue } from "dep";\n` +
     `import { viaOther } from "other";\n` +
     `import cfg from "#cfg";\n` +
     PRELUDE +
     `const DATA = ${JSON.stringify(shape.data ?? "./data.json")};\n` +
-    `const fake = () => Promise.resolve({ code: 0, stdout: JSON.stringify({ type: "result", result: "ok", num_turns: 1 }) });\n` +
+    `const rate = stat({ id: "t:rate" }, (xs) => xs.filter((x) => x.value === 1).length / xs.length);\n` +
     `export default defineEval({\n` +
-    `  measureTriggerRate: {\n` +
-    `    name: "tracked",\n` +
-    `    skillsDir: new URL("./skills", import.meta.url).pathname,\n` +
-    `    prompts: ["task A"],\n` +
-    `    minPrompts: 1,\n` +
-    `    fired: ${FIRED},\n` +
-    `    trials: 1,\n` +
-    `    model: "claude-sonnet-4-6-20260101",\n` +
-    `    spacingSec: 0,\n` +
-    `    sandbox: { dangerouslyUnsandboxed: "a fake evalDriver" },\n` +
-    `    lock: { env: ["THRESHOLD"]${shape.lockExtra ?? ""} },\n` +
-    `  },\n` +
-    `  evalDriver: { runner: fake, parse: parseClaudeRun },\n` +
-    `  assert: (r) => { ${shape.assertBody ?? DEFAULT_ASSERT} },\n` +
+    `  name: "tracked",\n` +
+    `  cases: () => [{ prompt: "task A" }],\n` +
+    `  trials: 1,\n` +
+    `  task: (c) => ({ prompt: c.prompt }),\n` +
+    `  score: ${SCORE},\n` +
+    `  report: (s, i) => ({ rate: rate(s, i) }),\n` +
+    `  model: "claude-sonnet-4-6-20260101",\n` +
+    `  env: { kind: "local", inherit: "all", reason: "a fake agent binary" },\n` +
+    `  lock: { env: ["THRESHOLD"] },\n` +
+    `  assert: (r) => ${shape.assertBody ?? DEFAULT_ASSERT},\n` +
     `});\n`
   );
 }
@@ -149,8 +148,8 @@ function writeProject(dir: string, shape: EvalShape = {}): void {
     }),
   );
   write(
-    join(dir, "skills", "greet", "SKILL.md"),
-    "---\nname: greet\ndescription: greets the user\n---\nhi\n",
+    join(dir, ".testbudrc.json"),
+    JSON.stringify({ harnesses: { [HARNESS]: {} } }),
   );
   write(join(dir, "lib", "helper.mjs"), `export const label = "A";\n`);
   write(join(dir, "cfg-a.mjs"), `export default { fire: true };\n`);
@@ -172,7 +171,7 @@ function writeProject(dir: string, shape: EvalShape = {}): void {
 }
 
 /** The env every run starts from: the declared var set, the undeclared one unset. */
-const ENV = {
+const ENV: Record<string, string | undefined> = {
   THRESHOLD: "loose",
   OTHER_KNOB: undefined,
   TESTBUD_EVAL_LOCK: undefined,
@@ -183,6 +182,17 @@ const LOCK = join(".testbud", "eval-locks", "tracked.lock.json");
 let root = "";
 let recorded = "";
 let copies = 0;
+
+/** An agent binary that answers "ok" and calls no model, first on PATH. */
+function fakeAgent(dir: string): void {
+  write(
+    join(dir, "claude"),
+    `#!/bin/sh\ncase "$1" in --version) echo "9.9.9"; exit 0;; esac\n` +
+      `echo '{"type":"result","result":"ok","num_turns":1}'\n`,
+  );
+  chmodSync(join(dir, "claude"), 0o755);
+  ENV["PATH"] = `${dir}${delimiter}${process.env["PATH"] ?? ""}`;
+}
 
 /** A copy of `from` at a new path, with `plant` applied. */
 function copyOf(from: string, plant: (dir: string) => void): string {
@@ -342,6 +352,7 @@ const STALE: readonly {
 
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "testbud-lock-tracking-"));
+  fakeAgent(join(root, "bin"));
   recorded = join(root, "recorded");
   writeProject(recorded);
   const up = await run("eval --update x.eval.mjs", recorded, ENV);
@@ -363,13 +374,13 @@ describe("eval lock: replays when nothing it reads changed", () => {
     const r = await checkAfter((dir) => {
       writeFileSync(
         join(dir, "x.eval.mjs"),
-        evalFile({ assertBody: `if (r.n < 2) throw new Error("want two");` }),
+        evalFile({ assertBody: `r.rate.atMost(0.5)` }),
       );
     });
     // Guards: assert re-runs on the replayed report, so its edit is not an input.
-    // The new threshold fails the replayed report — proof it replayed, not re-ran.
+    // The new claim fails the replayed report — proof it replayed, not re-ran.
     assert.equal(r.exitCode, 1, r.out);
-    assert.ok(r.out.includes("want two"), r.out);
+    assert.ok(r.out.includes("at most 0.5"), r.out);
     assert.ok(!r.out.includes("STALE"), r.out);
   });
 
@@ -433,20 +444,6 @@ describe("eval lock: what lands in the committed file", () => {
     // `file:` URL is keyed from the project so another checkout replays it.
     for (const abs of new Set([recorded, realpathSync(recorded)]))
       assert.ok(!text.includes(abs), `${abs} in:\n${text}`);
-  });
-
-  it("is recorded by a spec's own `lock.mode: update` under plain `testbud eval`", async () => {
-    const dir = copyOf(recorded, (d) => {
-      rmSync(join(d, ".testbud"), { recursive: true });
-      writeFileSync(
-        join(d, "x.eval.mjs"),
-        evalFile({ lockExtra: `, mode: "update"` }),
-      );
-    });
-    const r = await run("eval x.eval.mjs", dir, ENV);
-    // Guards: the public `mode` option records a tracked lock, not a refusal.
-    assert.equal(r.exitCode, 0, r.stdout + r.stderr);
-    assert.ok(lockAt(dir).tracked !== undefined);
   });
 });
 

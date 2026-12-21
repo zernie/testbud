@@ -34,34 +34,6 @@ export interface Interval {
   readonly n: number;
 }
 
-/**
- * Where an arm stands against its baseline on one metric.
- *
- * @deprecated Part of the older eval shape; gate in the `assert` of a cases/task/score/report eval, on its report's `Stat`s.
- * Removed in the major that removes the older eval shape.
- * @public
- */
-export type Verdict =
-  /** A 0/1 metric: `better`/`worse` only when the two intervals are disjoint. */
-  | {
-      readonly kind: "better" | "worse" | "no-signal";
-      readonly test: "wilson";
-      readonly arm: Interval;
-      readonly baseline: Interval;
-    }
-  /** Any other metric: `better`/`worse` when Welch's p-value is below α. */
-  | {
-      readonly kind: "better" | "worse" | "no-signal";
-      readonly test: "welch";
-      readonly delta: number;
-      readonly pValue: number;
-    }
-  /** Nothing to compare: an arm has no trials, or never reported the metric. */
-  | {
-      readonly kind: "unmeasured";
-      readonly why: "no-trials" | "metric-missing";
-    };
-
 // Acklam's rational approximation to the inverse standard normal CDF
 // (relative error < 1.2e-9), split at the tails.
 const A = [
@@ -118,71 +90,4 @@ export function wilson(k: number, n: number, alpha = 0.05): Interval {
     k,
     n,
   });
-}
-
-/** A 0/1 metric's tally for one arm: successes out of trials. */
-export interface Tally {
-  readonly k: number;
-  readonly n: number;
-}
-
-/**
- * The verdict for an arm against its baseline on a 0/1 metric: `better` or
- * `worse` only when the two Wilson intervals are disjoint, else `no-signal`.
- */
-export function proportionVerdict(
-  arm: Tally,
-  baseline: Tally,
-  alpha = 0.05,
-): Verdict {
-  if (arm.n === 0 || baseline.n === 0) {
-    return { kind: "unmeasured", why: "no-trials" };
-  }
-  const a = wilson(arm.k, arm.n, alpha);
-  const b = wilson(baseline.k, baseline.n, alpha);
-  const intervals = { test: "wilson", arm: a, baseline: b } as const;
-  if (a.lo > b.hi) return { kind: "better", ...intervals };
-  if (a.hi < b.lo) return { kind: "worse", ...intervals };
-  return { kind: "no-signal", ...intervals };
-}
-
-const FLIPPED = {
-  better: "worse",
-  worse: "better",
-  "no-signal": "no-signal",
-} as const;
-
-/**
- * The verdict for a metric where LOWER is better (cost, turns, latency): the
- * same test and numbers, with `better` and `worse` swapped. Both tests decide
- * on `arm − baseline > 0`, which reads a cheaper arm as a loss unless the
- * caller says which way the metric points.
- */
-export function flipVerdict(v: Verdict): Verdict {
-  return v.kind === "unmeasured" ? v : { ...v, kind: FLIPPED[v.kind] };
-}
-
-const pct = (x: number): string => x.toFixed(2);
-const tally = (i: Interval): string => `${String(i.k)}/${String(i.n)}`;
-const range = (i: Interval): string => `${pct(i.lo)}-${pct(i.hi)}`;
-const LABEL = {
-  better: "BETTER",
-  worse: "WORSE",
-  "no-signal": "NO SIGNAL",
-} as const;
-
-/** The verdict's leading word, as `describeVerdict` prints it. */
-export function verdictLabel(v: Verdict): string {
-  return v.kind === "unmeasured" ? "UNMEASURED" : LABEL[v.kind];
-}
-
-/** One line a person reads: the verdict and the numbers it rests on. */
-export function describeVerdict(v: Verdict): string {
-  if (v.kind === "unmeasured") return `${verdictLabel(v)} (${v.why})`;
-  const why =
-    v.test === "wilson"
-      ? `${tally(v.arm)} vs ${tally(v.baseline)}; likely ranges ${range(v.arm)} vs ${range(v.baseline)}, Wilson`
-      : `difference ${v.delta.toFixed(3)}, p=${v.pValue.toFixed(3)}, Welch`;
-  const hint = v.kind === "no-signal" ? "; run more trials" : "";
-  return `${verdictLabel(v)} (${why})${hint}`;
 }

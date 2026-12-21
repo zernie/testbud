@@ -1,8 +1,6 @@
 /**
  * The eval spec boundary for `env` — parsed ONCE, before any trial, into a
- * {@link NormalizedRunEnv}. The deprecated `inherit`/`ephemeral` spellings are
- * turned into their `local` forms here, with one warning naming the new
- * spelling, so no code past this point can branch on them.
+ * {@link RunEnv}.
  *
  * An eval file is often plain JavaScript, so no type checks its literal. A
  * spec with no `env` (which used to inherit your HOME and environment by
@@ -20,13 +18,7 @@ import {
 } from "./container-schema.js";
 import { ownFields } from "./own-fields.js";
 import { refuse } from "./eval-spec-parse.js";
-import {
-  normalizeRunEnv,
-  planHome,
-  runHome,
-  type NormalizedRunEnv,
-  type RunEnv,
-} from "./run-env.js";
+import { planHome, runHome, type RunEnv } from "./run-env.js";
 
 const LOCAL_ALL = 'env: { kind: "local", inherit: "all", reason: "…" }';
 const LOCAL_NONE = 'env: { kind: "local", inherit: "none" }';
@@ -57,8 +49,6 @@ const runEnv = z.discriminatedUnion("kind", [
     home: homeSeed.optional(),
     ...containerOptionFields,
   }),
-  z.strictObject({ kind: z.literal("inherit"), reason }),
-  z.strictObject({ kind: z.literal("ephemeral"), home: homeSeed.optional() }),
 ]);
 
 function envRequiredMessage(caller: string): string {
@@ -91,8 +81,7 @@ const SHAPE_RULES: readonly {
   readonly message: string;
 }[] = [
   {
-    applies: (raw) =>
-      (raw.kind === "inherit" || isLocal(raw, "all")) && "home" in raw,
+    applies: (raw) => isLocal(raw, "all") && "home" in raw,
     message:
       "env.home: `home` exists only on a throwaway HOME: seeding would write into your real HOME. " +
       'Use env: { kind: "local", inherit: "none", home: … } or env: { kind: "docker", home: … }.',
@@ -127,7 +116,7 @@ function shapeRefusal(raw: unknown, caller: string): string | undefined {
 
 /** Why a throwaway HOME's seed is refused, or undefined when it is fine or there is none. */
 function seedRefusal(
-  env: NormalizedRunEnv,
+  env: RunEnv,
   caller: string,
   keepHomeFiles: readonly string[],
 ): string | undefined {
@@ -137,27 +126,6 @@ function seedRefusal(
   return Result.isFailure(plan)
     ? `${caller}: env.home.files: ${plan.failure}`
     : undefined;
-}
-
-/** The warning a deprecated spelling prints, naming the new one; undefined for a current one. */
-function deprecationOf(env: RunEnv, caller: string): string | undefined {
-  switch (env.kind) {
-    case "inherit":
-      return `${caller}: env: { kind: "inherit" } is deprecated — write ${LOCAL_ALL}. The run and its lock stay the same.`;
-    case "ephemeral":
-      return `${caller}: env: { kind: "ephemeral" } is deprecated — write ${LOCAL_NONE} (a \`home\` stays as it is). The run and its lock stay the same.`;
-    case "local":
-    case "docker":
-      return undefined;
-  }
-}
-
-/** A parsed `env`: its current spelling, and the warning to print once when the spec used an old one. */
-export interface ParsedRunEnv {
-  readonly env: NormalizedRunEnv;
-  /** The kind the spec wrote, so a report echoes an old spelling as it was written. */
-  readonly written: RunEnv["kind"];
-  readonly deprecation: string | undefined;
 }
 
 /**
@@ -172,7 +140,7 @@ export function parseRunEnv(
   given: unknown,
   caller: string,
   keepHomeFiles: readonly string[],
-): ParsedRunEnv {
+): RunEnv {
   // First, before any rule reads a field: an `inherit` or `reason` a
   // prototype carries is not the spec's choice.
   const raw = ownFields(given);
@@ -181,12 +149,7 @@ export function parseRunEnv(
   if (shape !== undefined) throw new Error(shape);
   const parsed = runEnv.safeParse(raw);
   if (!parsed.success) refuse(caller, "env", parsed.error);
-  const env = normalizeRunEnv(parsed.data);
-  const seed = seedRefusal(env, caller, keepHomeFiles);
+  const seed = seedRefusal(parsed.data, caller, keepHomeFiles);
   if (seed !== undefined) throw new Error(seed);
-  return {
-    env,
-    written: parsed.data.kind,
-    deprecation: deprecationOf(parsed.data, caller),
-  };
+  return parsed.data;
 }

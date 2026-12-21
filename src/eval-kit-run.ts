@@ -55,7 +55,7 @@ export interface KitWiring extends EvalContext {
  * gated pass from a file that checked nothing.
  */
 export interface KitVerdict {
-  readonly outcome: EvalOutcome<unknown>;
+  readonly outcome: EvalOutcome;
   readonly lines: readonly string[];
   readonly checks: number;
   /** What it prints to stderr: a cap it could not hold, runs whose context went unchecked. */

@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HEADROOM_TASKS } from "./headroom-tasks.mjs";
 
-// A minimal eval-ctx over a real temp dir (file + sh, like the real RunContext).
+// A minimal eval-ctx over a real temp dir (file + sh, as a measurement reads one).
 function ctxFor(dir) {
   return {
     file: (p) => {

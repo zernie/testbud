@@ -10,10 +10,10 @@ import assert from "node:assert/strict";
 import { withoutHooks } from "./eval-hook-cut.js";
 
 describe("withoutHooks", () => {
-  const file = (assertBody: string, fired = "true"): string =>
+  const file = (assertBody: string, scored = "true"): string =>
     `import { defineEval } from "testbud/eval";\n` +
     `export default defineEval({\n` +
-    `  measureTriggerRate: { fired: () => ${fired} },\n` +
+    `  score: () => ${scored},\n` +
     `  assert: (r) => { ${assertBody} },\n` +
     `  "skipIf": () => false,\n` +
     `});\n`;

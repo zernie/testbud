@@ -10,13 +10,13 @@
  * Three properties, and each would have FAILED on every one of these files
  * before this change:
  *
- *   1. no `await` in the module body — the five paid runners all return
+ *   1. no `await` in the module body — the paid runners all return
  *      promises, so a module that awaits nothing cannot have run one;
  *   2. no import of a paid runner at all — after the migration the paid subpath
  *      is not part of an eval file's vocabulary;
- *   3. a `defineEval({…})` default export declaring EXACTLY ONE form: one
- *      measurement key, or the six-concept shape (a spread battery, or
- *      `cases`, `task`, `score` and `report` written out).
+ *   3. a `defineEval({…})` default export declaring the six-concept shape (a
+ *      spread battery, or `cases`, `task`, `score` and `report` written out)
+ *      and no key `defineEval` refuses.
  *
  * None is the whole property alone. (1) without (2) would pass a file that
  * called a runner and dropped the promise; (2) without (1) would pass a file
@@ -30,15 +30,11 @@ import { readFileSync } from "node:fs";
 import { globSync } from "glob";
 import ts from "typescript";
 
-import { EVAL_KINDS } from "./eval-define.js";
+import { UNREAD_KEYS } from "./eval-migration.js";
 
-/** The runners that spend. An eval file must not name any of them. */
-const PAID = [
-  "runEval",
-  "measureTriggerRate",
-  "measureSelectionMatrix",
-  "judge",
-] as const;
+/** Does a name spend? The public runner says so itself; the inner ones are named. */
+const isPaid = (name: string): boolean =>
+  name.startsWith("paid_") || name === "measureTriggerRate" || name === "judge";
 
 function parse(file: string, src: string): ts.SourceFile {
   return ts.createSourceFile(file, src, ts.ScriptTarget.ES2022, true);
@@ -107,19 +103,13 @@ export function defaultExportsDefineEval(sf: ts.SourceFile): boolean {
   return defineEvalArg(sf) !== null;
 }
 
-/**
- * The measurement keys a `defineEval({…})` literal declares. Pure.
- *
- * Catching "exactly one" HERE and not only at run time is the point: a typo'd
- * `measureTrigerRate:` is a file the runner would call "declares nothing" — a
- * correct verdict, delivered at the moment somebody is trying to spend money.
- */
-export function declaredKeys(sf: ts.SourceFile): string[] {
+/** The keys a `defineEval({…})` literal declares that it is refused for. Pure. */
+export function refusedKeys(sf: ts.SourceFile): string[] {
+  const refused: ReadonlySet<string> = new Set(UNREAD_KEYS);
   const arg = defineEvalArg(sf);
-  if (arg === null) return [];
-  return arg.properties
+  return (arg?.properties ?? [])
     .map((pr) => pr.name?.getText().replace(/^["']|["']$/g, "") ?? "")
-    .filter((n) => (KINDS as readonly string[]).includes(n));
+    .filter((n) => refused.has(n));
 }
 
 /** The batteries a six-concept eval spreads in, as `testbud/eval` exports them. */
@@ -134,9 +124,9 @@ const BATTERY_NAMES: ReadonlySet<string> = new Set(BATTERIES);
 const SIX_CONCEPT = ["cases", "task", "score", "report"] as const;
 
 /**
- * The forms a `defineEval({…})` literal declares: each measurement key it
+ * The forms a `defineEval({…})` literal declares: each refused key it
  * names, plus `"six-concept"` when it spreads a battery or spells out all of
- * cases, task, score and report. Pure. A correct file declares exactly one.
+ * cases, task, score and report. Pure. A correct file declares `"six-concept"` alone.
  */
 export function declaredForms(sf: ts.SourceFile): string[] {
   const arg = defineEvalArg(sf);
@@ -152,17 +142,10 @@ export function declaredForms(sf: ts.SourceFile): string[] {
   );
   const spelledOut = SIX_CONCEPT.every((k) => names.includes(k));
   return [
-    ...declaredKeys(sf),
+    ...refusedKeys(sf),
     ...(spreadsBattery || spelledOut ? ["six-concept"] : []),
   ];
 }
-
-/** The three measurements, mirrored from `EVAL_KINDS` (asserted below). */
-const KINDS = [
-  "runEval",
-  "measureTriggerRate",
-  "measureSelectionMatrix",
-] as const;
 
 const FILES = globSync("**/*.eval.{mjs,cjs,js,mts,cts,ts}", {
   ignore: ["node_modules/**", "dist/**"],
@@ -188,13 +171,11 @@ describe("every eval file in this repo describes its eval", () => {
       `${f}: the module body awaits — importing this file does work`,
     );
     assert.deepEqual(
-      declaredForms(sf).length,
-      1,
-      `${f}: must declare EXACTLY one form (found ${JSON.stringify(declaredForms(sf))})`,
+      declaredForms(sf),
+      ["six-concept"],
+      `${f}: must declare the six-concept form alone (found ${JSON.stringify(declaredForms(sf))})`,
     );
-    const paid = importedNames(sf).filter((n) =>
-      (PAID as readonly string[]).includes(n),
-    );
+    const paid = importedNames(sf).filter(isPaid);
     assert.deepEqual(
       paid,
       [],
@@ -222,7 +203,7 @@ describe("the gate fires on the shape it replaced", () => {
     // the entire point of moving the work into them.
     const good = parse(
       "x.eval.mjs",
-      `export default defineEval({ runEval: {}, assert: async (r) => { await check(r); } });\n`,
+      `export default defineEval({ ...abTest({}), assert: async (r) => { await check(r); } });\n`,
     );
     assert.deepEqual(topLevelAwaits(good), []);
   });
@@ -234,16 +215,16 @@ describe("the gate fires on the shape it replaced", () => {
           "x.eval.mjs",
           `import { measureTriggerRate, formatTriggerRateReport } from "../../dist/eval.js";\n`,
         ),
-      ).filter((n) => (PAID as readonly string[]).includes(n)),
+      ).filter(isPaid),
       ["measureTriggerRate"],
     );
     assert.deepEqual(
       importedNames(
         parse(
           "x.eval.mjs",
-          `import { check } from "testbud";\nimport { defineEval, assertRates } from "testbud/eval";\n`,
+          `import { check } from "testbud";\nimport { defineEval, triggerRate } from "testbud/eval";\n`,
         ),
-      ).filter((n) => (PAID as readonly string[]).includes(n)),
+      ).filter(isPaid),
       [],
     );
   });
@@ -253,49 +234,38 @@ describe("the gate fires on the shape it replaced", () => {
       defaultExportsDefineEval(
         parse(
           "x.eval.mjs",
-          `const r = await runEval({});\nexport default r;\n`,
+          `const r = await paid_runEval({});\nexport default r;\n`,
         ),
       ),
       false,
     );
     assert.equal(
       defaultExportsDefineEval(
-        parse("x.eval.mjs", `export default defineEval({ runEval: {} });\n`),
+        parse("x.eval.mjs", `export default defineEval({ ...abTest({}) });\n`),
       ),
       true,
     );
   });
 });
 
-test("the key list here mirrors the one the runner reads", () => {
-  // Two lists of the same five names is how a sixth measurement gets declared,
-  // shipped, and silently never checked.
-  assert.deepEqual([...KINDS].sort(), [...EVAL_KINDS].sort());
-});
-
-test("the exactly-one check fires on a typo and on a double declaration", () => {
-  const one = parse(
-    "x.eval.mjs",
-    `export default defineEval({ runEval: {} });\n`,
-  );
-  assert.deepEqual(declaredKeys(one), ["runEval"]);
-  // A typo is not a measurement — the file would declare nothing.
-  const typo = parse(
-    "x.eval.mjs",
-    `export default defineEval({ measureTrigerRate: {} });\n`,
-  );
-  assert.deepEqual(declaredKeys(typo), []);
-  const two = parse(
+test("a refused key is caught in either module form, and a typo is not a key", () => {
+  // Guards: an eval file of this repo never ships a key `testbud eval` refuses.
+  const old = parse(
     "x.eval.mjs",
     `export default defineEval({ measureTriggerRate: {}, runEval: {} });\n`,
   );
-  assert.deepEqual(declaredKeys(two), ["measureTriggerRate", "runEval"]);
+  assert.deepEqual(refusedKeys(old), ["measureTriggerRate", "runEval"]);
   // `module.exports = defineEval({…})` — the .cjs spelling — is seen too.
   const cjs = parse(
     "x.eval.cjs",
     `module.exports = defineEval({ measureTriggerRate: {} });\n`,
   );
-  assert.deepEqual(declaredKeys(cjs), ["measureTriggerRate"]);
+  assert.deepEqual(refusedKeys(cjs), ["measureTriggerRate"]);
+  const typo = parse(
+    "x.eval.mjs",
+    `export default defineEval({ measureTrigerRate: {} });\n`,
+  );
+  assert.deepEqual(declaredForms(typo), []);
 });
 
 test("the exactly-one-form check accepts the six-concept shape and refuses a mix", () => {
@@ -329,7 +299,7 @@ test("the exactly-one-form check accepts the six-concept shape and refuses a mix
     ),
     [],
   );
-  // Guards: an old key beside a battery is two forms, not one.
+  // Guards: a refused key beside a battery is still seen.
   assert.deepEqual(
     declaredForms(
       parse(

@@ -3,8 +3,7 @@
  * strictly, and its decision for one before-a-tool-call event, which fails
  * CLOSED. A list it cannot read, an entry it cannot read whole, or an event
  * that names no tool denies the call: letting it run would run a tool the eval
- * promised to deny. The older env path (`interceptHookDecision`) stays as it
- * was, failing open.
+ * promised to deny.
  *
  * This module is on a hook's path (`hook-runtime intercept-tool <list-file>`,
  * once per tool call), so it parses by hand rather than load Effect, as the
@@ -94,8 +93,7 @@ function interceptOf(item: unknown): ToolIntercept | undefined {
 }
 
 /**
- * The list file's intercepts, or why it is not one. Strict, unlike the env
- * path's `parseIntercepts`: an entry it cannot read whole makes the whole list
+ * The list file's intercepts, or why it is not one. Strict: an entry it cannot read whole makes the whole list
  * unreadable, since skipping it would let the call it names run. Pure.
  */
 export function parseInterceptList(

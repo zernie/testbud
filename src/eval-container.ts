@@ -1,5 +1,5 @@
 /**
- * `env: { kind: "docker" }` for `runEval` (testbud#599): deciding a
+ * `env: { kind: "docker" }` for an eval (testbud#599): deciding a
  * run can be a container run, and the machine checks before its first trial.
  * Each ATTEMPT then runs in a fresh container that is stopped before the
  * attempt is scored, so a process the agent started cannot write into the
@@ -19,9 +19,10 @@
  * pass.
  *
  * Everything here is pure or takes its effects as arguments; the spawn, the
- * temp dirs and the `--version` read stay in `./eval.ts`, and Docker stays in
+ * temp dirs and the `--version` read stay in `./eval-probe-place.ts`, and Docker stays in
  * the machine adapter behind the `ContainerHost` port (`./core/container.ts`).
  */
+// TODO(#1343): no eval reaches the container half yet; `probePlan` refuses a docker env.
 import { omit } from "remeda";
 
 import type {
@@ -34,13 +35,8 @@ import type {
 import type { UnconfinedWhy } from "./core/confinement.js";
 import type { EnvRouteFacts } from "./core/env-route-facts.js";
 import { AUTO_SANDBOX, type ParsedSandbox } from "./core/script-options.js";
-import { expectsSandbox } from "./core/sandbox-route.js";
-import type { EngineFingerprint, EvalHost } from "./core/eval-host.js";
-import type {
-  DockerRunEnv,
-  LocalRunEnv,
-  NormalizedRunEnv,
-} from "./core/run-env.js";
+import type { EvalHost } from "./core/eval-host.js";
+import type { DockerRunEnv, LocalRunEnv, RunEnv } from "./core/run-env.js";
 import type {
   ContainerImageDeclaration,
   HarnessRuntime,
@@ -90,8 +86,6 @@ export type ExecutionPlan =
       /** The harness binary (`agentBinary`), named in the refusals. */
       readonly binary: string;
       readonly port: ContainerHost;
-      /** Which testbud the image carries: the engine the build fingerprinted. */
-      readonly engine: EngineFingerprint;
     };
 
 /** The container half of {@link ExecutionPlan}. */
@@ -109,8 +103,6 @@ export type TrialExecution =
       readonly kind: "container";
       readonly plan: ContainerPlan;
       readonly recipe: HarnessImageRecipe;
-      /** Where `ctx.sh` runs: the host, or nowhere under TESTBUD_EXPECT_SANDBOX=1. */
-      readonly checkShell: "host" | "refused";
     };
 
 const noImage = (harness: string): string =>
@@ -128,7 +120,7 @@ const NO_ADAPTER =
  * {@link ContainerRefusalError} naming which is missing.
  */
 export function planExecution(
-  env: NormalizedRunEnv,
+  env: RunEnv,
   runtime: Pick<
     HarnessRuntime,
     | "name"
@@ -156,7 +148,7 @@ export function planExecution(
 }
 
 const SANDBOX_IN_CONTAINER =
-  'runEval: `sandbox` sets the sandbox of a run on this machine (env: { kind: "local" }); ' +
+  'defineEval: `sandbox` sets the sandbox of a run on this machine (env: { kind: "local" }); ' +
   "a docker env already runs each attempt in a container. Remove `sandbox`, then re-run.";
 
 function hostPlan(
@@ -202,8 +194,7 @@ function containerPlan(
   if (image === undefined)
     throw new ContainerRefusalError(noImage(runtime.name));
   const port = host?.container;
-  if (host === undefined || port === undefined)
-    throw new ContainerRefusalError(NO_ADAPTER);
+  if (port === undefined) throw new ContainerRefusalError(NO_ADAPTER);
   return {
     kind: "container",
     options,
@@ -211,7 +202,6 @@ function containerPlan(
     homeFiles: runtime.runEnv?.keepHomeFiles ?? [],
     binary: runtime.agentBinary,
     port,
-    engine: host.engineFingerprint(),
   };
 }
 
@@ -296,12 +286,8 @@ export async function readyExecution(
   } finally {
     probe.dispose();
   }
-  return { kind: "container", plan, recipe, checkShell: shellOf(machine) };
+  return { kind: "container", plan, recipe };
 }
-
-/** Where a container trial's `ctx.sh` may run, on this machine's promise. */
-const shellOf = (m: ReadyMachine): "host" | "refused" =>
-  expectsSandbox(m.env) ? "refused" : "host";
 
 /**
  * A container run's login file must outlive the run as well: its HOME is

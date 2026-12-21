@@ -1,101 +1,55 @@
 /**
- * Tests for the eval aggregation/formatting + orchestration (deterministic, no
- * model). `runEval` itself spawns the real `claude` CLI (bench/ exercises that);
- * `runEvalWith` takes an injected runner, so the loop / `measure` context /
- * aggregation are tested here against canned stream-json — no model.
+ * Tests for the trigger-rate measurement and its report (deterministic, no
+ * model): an injected runner answers with canned stream-json, so the loop, the
+ * `fired` predicate and the aggregation run here without the real `claude`.
  */
-import { afterEach, beforeEach, describe, test, vi } from "vitest";
-import { omit } from "remeda";
-import type { EvalHost } from "./core/eval-host.js";
-import { evalHost } from "./host/workspace-host.io.js";
-import { withTestbudRunner } from "./core/eval-load-phase.js";
-import { foreignRunnerRefusal } from "./core/foreign-runner.js";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { readModelRun, reportedModelRun } from "./core/parsed-model-run.js";
-import { execFile, execFileSync, spawnSync } from "node:child_process";
-import { createServer, type Server } from "node:net";
-// eslint-disable-next-line local/harness-scope -- the subject is the harness runEval drives, which is the default
-import { ADAPTERS, defaultAdapter } from "./adapter-registry.js";
-import { evalSandboxHost } from "./host/eval-sandbox.io.js";
 
 import {
-  chmodSync,
   writeFileSync,
   mkdirSync,
-  mkdtempSync,
   existsSync,
   readFileSync,
-  readdirSync,
-  rmSync,
   symlinkSync,
   cpSync as cpSyncForTest,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { ContainerRefusalError } from "./eval-container.js";
 import { claudeCodeLiveDriver } from "./eval.js";
-import {
-  measureTriggerRateWith,
-  recording,
-  runEvalWith,
-  testContext,
-} from "./eval.test-support.js";
-import { floatingModelNotice } from "./eval-notices.js";
-import { experimental_verdict } from "./stats.js";
+import { measureTriggerRateWith, testContext } from "./eval.test-support.js";
 import { startLossOf } from "./core/start-failure.js";
 import type { RunUsage, Trace } from "./core/eval-driver.js";
-import { costFromEvalReport, formatCostSummary } from "./eval-cost.js";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 
 import {
   parseUsage,
   runPool,
   runPoolUntil,
   measureTriggerRate,
-  runEvalSpec,
-  type EvalSpec,
   runSkillSelectionTrial,
   type AgentRunArgs,
   type AgentRunner,
   type RunOut,
   type ParsedModelRun,
   type ModelOutputParser,
-  legacyUsage,
   claudeRunError,
   claudeEvalDriver,
   parseClaudeRun,
   parseClaudeRunPlain,
 } from "./eval.js";
 import {
-  resolveSpawnEnv,
   spawnAgent,
   startFailure,
   withStartGuard,
 } from "./eval-agent-spawn.js";
-import {
-  registerAgentSandbox,
-  registerAgentVersion,
-} from "./eval-probe-place.js";
-import {
-  aggregate,
-  aggregateStats,
-  aggregateUsage,
-} from "./core/eval-aggregate.js";
-import { formatEvalReport, formatTriggerRateReport } from "./eval-format.js";
-import {
-  checkLabel,
-  checkMetricKeys,
-  skillZeroNote,
-} from "./eval-check-report.js";
-import { compare } from "./eval-readers.js";
-import type { EvalReport } from "./core/eval-report.js";
-import { assertRates } from "./eval-rate-gate.js";
+import { aggregateUsage } from "./core/eval-aggregate.js";
 import { stubSkillBody } from "./core/eval-skill-files.js";
 import {
   promptDistance,
   checkPromptDiversity,
   assertPromptDiversity,
 } from "./core/prompt-diversity.js";
-import { type Project } from "./core/project.js";
 import { check } from "./check.js";
 
 // The removed predicates, as the checks that replaced them.
@@ -103,17 +57,9 @@ const usedTool = (t: Trace, name: string): boolean =>
   check.tool(name).eval(t).verdict === "pass";
 const skillResolved = (t: Trace, id: string): boolean =>
   check.skill(id).eval(t).verdict === "pass";
-const outputContains = (t: Trace, needle: string): boolean =>
-  check.output(needle).eval(t).verdict === "pass";
-import { tool, output, turns, judged, CannotTellError } from "./check.js";
-import { lostEvidenceIn, lostInReport } from "./core/eval-report-failures.js";
+import { erroredInReport } from "./core/eval-report-failures.js";
 import { noWatch, servedWatch } from "./core/served-model.js";
-import { runFailure } from "./eval-entry.js";
-import { exitCodeOf } from "./eval-outcome.js";
-import { parseIntercepts } from "./tool-intercept.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
-import { ARGV_REST } from "./core/stub-rules.js";
-import { whilePolluted } from "./polluted-prototype.test-support.js";
 
 /**
  * The trigger core on a fake runner. testbud cannot confine a runner passed
@@ -130,75 +76,6 @@ const fakeTrigger = (
     },
     ...rest,
   );
-
-/** These specs drive a fake runner, so nothing is inherited by a real child. */
-/** Make `dir` a git work tree, as an extension snapshot requires; returns it. */
-function asWorkTree(dir: string): string {
-  spawnSync("git", ["init", "-q"], { cwd: dir });
-  return dir;
-}
-
-const INHERIT = {
-  kind: "local",
-  inherit: "all",
-  reason: "unit test: a fake runner",
-} as const;
-
-/** A zero ArmUsage for TriggerRateReport fixtures (cost isn't what these assert). */
-const zeroUsage = {
-  totalCostUsd: 0,
-  meanCostUsd: 0,
-  meanDurationMs: 0,
-  totalInputTokens: 0,
-  totalOutputTokens: 0,
-  totalCacheCreationTokens: 0,
-  totalCacheReadTokens: 0,
-  costUnreportedRuns: 0,
-  tokensUnreportedRuns: 0,
-};
-
-test("aggregateStats reports mean, sample std, se, and n", () => {
-  const s = aggregateStats([{ x: 2 }, { x: 4 }, { x: 6 }]);
-  assert.equal(s.x.mean, 4);
-  assert.equal(s.x.n, 3);
-  // sample std of [2,4,6] = 2
-  assert.ok(Math.abs(s.x.std - 2) < 1e-9);
-  assert.ok(Math.abs(s.x.se - 2 / Math.sqrt(3)) < 1e-9);
-});
-
-test("aggregateStats gives std 0 for a single observation", () => {
-  const s = aggregateStats([{ x: 5 }]);
-  assert.equal(s.x.std, 0);
-  assert.equal(s.x.se, 0);
-});
-
-test("aggregateStats reports pass^k: 1 only when every trial succeeds", () => {
-  // booleans: all true → passK 1; any false → 0
-  const all = aggregateStats([{ ok: true }, { ok: true }]);
-  assert.equal(all.ok.passK, 1);
-  const some = aggregateStats([{ ok: true }, { ok: false }]);
-  assert.equal(some.ok.passK, 0);
-  // counts: a trial succeeds when > 0
-  const counts = aggregateStats([{ marks: 2 }, { marks: 0 }]);
-  assert.equal(counts.marks.passK, 0);
-  assert.equal(aggregateStats([{ marks: 1 }, { marks: 3 }]).marks.passK, 1);
-});
-
-test("aggregate averages numbers and takes the true-fraction of booleans", () => {
-  const agg = aggregate([
-    { marks: 2, caught: true },
-    { marks: 0, caught: false },
-    { marks: 4, caught: true },
-  ]);
-  assert.equal(agg.marks, 2); // (2+0+4)/3
-  assert.ok(Math.abs(agg.caught - 2 / 3) < 1e-9); // 2 of 3 true
-});
-
-test("aggregate tolerates missing keys across rows", () => {
-  const agg = aggregate([{ a: 1 }, { b: true }]);
-  assert.equal(agg.a, 1); // averaged over the 1 row that has it
-  assert.equal(agg.b, 1);
-});
 
 /** The `on` arm's canned stream: a Skill tool_use, a hook firing, a result with turns + answer. */
 const ON_STREAM = [
@@ -245,212 +122,6 @@ test("both Claude Code parses carry the served model, so a wrapping adapter keep
     parseClaudeRunPlain({ code: 0, stdout }).experimental_servedModel,
     served,
   );
-});
-
-test("runEvalWith drives arms × trials via an injected runner (no model)", async () => {
-  // Canned stream-json: the `on` arm reports a Skill tool_use, a hook firing,
-  // and a result with num_turns + answer; the `off` arm reports a bare result
-  // (no tool / hook / num_turns / answer) — exercising both makeContext branches.
-  const offStream = JSON.stringify({ type: "result" }); // no num_turns/result
-  const seen: AgentRunArgs[] = [];
-  const fakeRunner = (
-    a: AgentRunArgs,
-  ): Promise<{ code: number; stdout: string }> => {
-    seen.push(a);
-    return Promise.resolve({
-      code: 0,
-      stdout: a.settingsFile !== undefined ? ON_STREAM : offStream,
-    });
-  };
-  const project: Project = { files: { "a.txt": "hi" } };
-
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      arms: {
-        off: { project },
-        on: {
-          project,
-          settings: {
-            hooks: {
-              Stop: [{ hooks: [{ type: "command", command: "true" }] }],
-            },
-          },
-        },
-      },
-      task: "do it",
-      trials: 2,
-      spacingSec: 0,
-      // This trial has no sandbox: ctx.sh runs on the host only on request.
-      unconfinedSh: { reason: "the test's own commands" },
-      measure: (ctx) => ({
-        used: usedTool(ctx, "Skill"),
-        turns: ctx.turns,
-        sawFile: ctx.file("a.txt") !== null,
-        missing: ctx.file("nope.txt") === null,
-        shOk: ctx.sh("echo hi") === "hi",
-        // failing command WITH stdout → catch returns the partial stdout
-        shPartial: ctx.sh("echo part; exit 1") === "part",
-        // failing command WITHOUT stdout → catch returns ""
-        shEmpty: ctx.sh("exit 7") === "",
-        onArm: outputContains(ctx, "answer is on"),
-      }),
-    },
-    fakeRunner,
-  );
-
-  assert.equal(seen.length, 4); // 2 arms × 2 trials
-  assert.equal(report.arms.off?.runs, 2);
-  assert.equal(report.arms.on?.runs, 2);
-  // `on` arm: Skill used, 2 turns, answer present → all true (pass^k = 1)
-  assert.equal(report.arms.on?.metrics.used, 1);
-  assert.equal(report.arms.on?.metrics.turns, 2);
-  assert.equal(report.arms.on?.stats.used?.passK, 1);
-  // `off` arm: no Skill, 0 turns, no answer
-  assert.equal(report.arms.off?.metrics.used, 0);
-  assert.equal(report.arms.off?.metrics.turns, 0);
-  // both arms: the fixture file is present, sh try/catch all hold
-  assert.equal(report.arms.off?.metrics.sawFile, 1);
-  assert.equal(report.arms.off?.metrics.shOk, 1);
-  assert.equal(report.arms.off?.metrics.shPartial, 1);
-  assert.equal(report.arms.off?.metrics.shEmpty, 1);
-});
-
-test("runEvalWith honors provided optionals (name/model/tools/timeout, arm.project)", async () => {
-  const runner = (): Promise<{ code: number; stdout: string }> =>
-    Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", result: "r", num_turns: 1 }),
-    });
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      name: "custom",
-      arms: {
-        a: { project: { files: { "base.txt": "b", "extra.txt": "e" } } },
-      },
-      task: "t",
-      trials: 1,
-      model: "sonnet",
-      allowedTools: ["Read"],
-      timeoutMs: 1000,
-      spacingSec: 0,
-      measure: (ctx) => ({
-        both: ctx.file("base.txt") !== null && ctx.file("extra.txt") !== null,
-      }),
-    },
-    runner,
-  );
-  assert.equal(report.name, "custom"); // spec.name provided
-  assert.equal(report.arms.a?.metrics.both, 1);
-});
-
-test("measureTriggerRateWith aggregates per-prompt and overall trigger rate", async () => {
-  const skillStream =
-    JSON.stringify({
-      type: "assistant",
-      message: {
-        content: [{ type: "tool_use", id: "t1", name: "Skill", input: {} }],
-      },
-    }) +
-    "\n" +
-    JSON.stringify({ type: "result", num_turns: 1 });
-  const plainStream = JSON.stringify({ type: "result", num_turns: 1 });
-
-  const seen: AgentRunArgs[] = [];
-  const runner = (
-    a: AgentRunArgs,
-  ): Promise<{ code: number; stdout: string }> => {
-    seen.push(a);
-    // prompts containing "fire" trigger the Skill; the rest don't
-    return Promise.resolve({
-      code: 0,
-      stdout: a.task.includes("fire") ? skillStream : plainStream,
-    });
-  };
-
-  const report = await fakeTrigger(
-    {
-      pluginDir: "/some/plugin",
-      stubSkillBodies: false, // fake dir + fake runner — use the passthrough, no FS
-      prompts: ["fire one", "ignore this", "fire two"],
-      minPrompts: 1,
-      minDistance: 0,
-      fired: (t) => usedTool(t, "Skill"),
-      trials: 2,
-      spacingSec: 0,
-    },
-    runner,
-  );
-
-  assert.equal(report.n, 6); // 3 prompts × 2 trials
-  assert.equal(seen.length, 6);
-  // Guards: the trigger runner forwards its plugin dir.
-  assert.deepEqual(seen[0]?.pluginDirs, ["/some/plugin"]);
-  assert.ok(Math.abs(report.rate - 4 / 6) < 1e-9); // 2 firing prompts × 2 trials
-  const fireOne = report.perPrompt.find((p) => p.prompt === "fire one");
-  assert.equal(fireOne?.fired, 2);
-  assert.equal(fireOne?.rate, 1);
-  const ignore = report.perPrompt.find((p) => p.prompt === "ignore this");
-  assert.equal(ignore?.fired, 0);
-  assert.equal(ignore?.rate, 0);
-  assert.ok(formatTriggerRateReport(report).includes("trigger-rate: 67%"));
-});
-
-test("formatTriggerRateReport prints an EXPERIMENTAL caveat only when flagged", () => {
-  const base = {
-    rate: 0.5,
-    n: 4,
-    perPrompt: [],
-    competitors: 0,
-    usage: zeroUsage,
-  };
-  // Supported (Claude Code) → no caveat.
-  assert.ok(!formatTriggerRateReport(base).includes("EXPERIMENTAL"));
-  // Experimental (Codex) → a loud caveat above the number.
-  const exp = formatTriggerRateReport({
-    ...base,
-    experimental: "Codex trigger-rate is experimental — no skill event.",
-  });
-  assert.ok(exp.includes("⚠ experimental: Codex trigger-rate is experimental"));
-  assert.ok(exp.includes("trigger-rate: 50%"));
-});
-
-test("formatTriggerRateReport shortens a long prompt to one line, at a word when it can", () => {
-  const stat = (prompt: string) => ({ prompt, fired: 1, trials: 1, rate: 1 });
-  const worded = `${"word ".repeat(20)}end`;
-  const unbroken = "x".repeat(80);
-  const out = formatTriggerRateReport({
-    rate: 1,
-    n: 3,
-    perPrompt: [stat("short"), stat(worded), stat(unbroken)],
-    competitors: 0,
-    usage: zeroUsage,
-  });
-  const promptOf = (line: string) => line.replace(/^\s*\d\.\d\d\s+/, "");
-  const shown = out
-    .split("\n")
-    .filter((l) => /^\s+\d\.\d\d\s/.test(l))
-    .map(promptOf);
-  // Guards: a short prompt is shown whole.
-  assert.equal(shown[0], "short");
-  // Guards: a long prompt is cut at a word boundary and marked as cut.
-  assert.ok(shown[1]?.endsWith("word…"), shown[1]);
-  assert.ok((shown[1]?.length ?? 0) <= 60);
-  // Guards: a prompt with no space is still cut, and still marked.
-  assert.ok(shown[2]?.endsWith("…"), shown[2]);
-  assert.ok((shown[2]?.length ?? 0) <= 60); // Guards: an irrelevant prompt is listed under false-positive, shortened the same way.
-  const withFp = formatTriggerRateReport({
-    rate: 1,
-    n: 2,
-    perPrompt: [],
-    falsePositiveRate: 0.5,
-    perIrrelevant: [stat(worded)],
-    competitors: 0,
-    usage: zeroUsage,
-  });
-  const irrelevant = withFp.split("\n").find((l) => l.includes("[irrelevant]"));
-  assert.ok(irrelevant?.endsWith("…"), irrelevant);
 });
 
 test("measureTriggerRateWith accepts a custom ModelOutputParser (non-Claude trace)", async () => {
@@ -922,82 +593,6 @@ test("measureTriggerRateWith rejects a too-small prompt set by default (no model
   assert.equal(calls, 0, "must reject before any model run");
 });
 
-test("runEvalWith scores a check vocabulary across trials: one 0/1 metric per check, keyed by label", async () => {
-  const stream =
-    JSON.stringify({
-      type: "assistant",
-      message: {
-        content: [{ type: "tool_use", id: "t1", name: "Bash", input: {} }],
-      },
-    }) +
-    "\n" +
-    JSON.stringify({ type: "result", result: "all done", num_turns: 1 });
-
-  const runner = (): Promise<{ code: number; stdout: string }> =>
-    Promise.resolve({ code: 0, stdout: stream });
-
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      task: "do the thing",
-      checks: [tool("Bash"), output("done"), tool("Read")],
-      trials: 3,
-      spacingSec: 0,
-    },
-    runner,
-  );
-  // No `arms`: one arm, named "default".
-  const arm = report.arms.default;
-  assert.equal(arm?.runs, 3);
-  assert.deepEqual(report.checks, {
-    "tool(Bash)": { kind: "tool", name: "Bash" },
-    "output(done)": { kind: "output", matcher: "done", regex: false },
-    "tool(Read)": { kind: "tool", name: "Read" },
-  });
-  assert.equal(arm.metrics["tool(Bash)"], 1); // Bash used every trial
-  assert.equal(arm.stats["tool(Bash)"]?.passK, 1);
-  assert.equal(arm.stats["tool(Bash)"]?.successes, 3); // a 0/1 metric
-  assert.equal(arm.metrics["output(done)"], 1); // "done" in output every trial
-  assert.equal(arm.metrics["tool(Read)"], 0); // Read never used
-  assert.equal(arm.stats["tool(Read)"]?.passK, 0);
-  assert.ok(formatEvalReport(report).includes("tool(Bash) 1.00"));
-});
-
-test("a checks-scored run aggregates usage like any other (the cost source)", async () => {
-  // Each trial's `result` event carries cost/tokens; the report aggregates them
-  // whichever way the trials are scored.
-  const stream = JSON.stringify({
-    type: "result",
-    result: "ok",
-    num_turns: 1,
-  }).replace(
-    /}$/,
-    ',"total_cost_usd":0.02,"duration_ms":1000,"usage":{"input_tokens":100,"output_tokens":50,"cache_creation_input_tokens":0,"cache_read_input_tokens":10}}',
-  );
-  const runner = (): Promise<{ code: number; stdout: string }> =>
-    Promise.resolve({ code: 0, stdout: stream });
-
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      task: "t",
-      checks: [output("ok")],
-      trials: 2,
-      spacingSec: 0,
-    },
-    runner,
-  );
-  // 2 trials × $0.02 = $0.04 total, tokens summed across trials.
-  const usage = report.arms.default?.usage;
-  assert.ok(Math.abs((usage?.totalCostUsd ?? 0) - 0.04) < 1e-9);
-  assert.equal(usage?.totalInputTokens, 200);
-  assert.equal(usage?.totalOutputTokens, 100);
-  assert.equal(usage?.totalCacheReadTokens, 20);
-  // The duration is the engine's own wall clock, never the harness's claim.
-  assert.equal(typeof usage?.meanDurationMs, "number");
-  assert.equal(usage?.costUnreportedRuns, 0);
-});
-
 test("claudeEvalDriver.parse returns the plain numbers a wrapping adapter reads", () => {
   const stream = JSON.stringify({
     type: "result",
@@ -1033,379 +628,6 @@ test("claudeEvalDriver.parse returns the plain numbers a wrapping adapter reads"
   );
 });
 
-test("a checks-scored A/B carries each arm's usage", async () => {
-  const stream = JSON.stringify({
-    type: "result",
-    result: "ok",
-    num_turns: 1,
-  }).replace(
-    /}$/,
-    ',"total_cost_usd":0.01,"usage":{"input_tokens":1,"output_tokens":5}}',
-  );
-  const runner = (): Promise<{ code: number; stdout: string }> =>
-    Promise.resolve({ code: 0, stdout: stream });
-
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { a: {}, b: {} },
-      task: "t",
-      checks: [output("ok")],
-      trials: 2,
-      spacingSec: 0,
-    },
-    runner,
-  );
-  // Each arm ran 2 trials × $0.01.
-  assert.ok(Math.abs((report.arms.a?.usage.totalCostUsd ?? 0) - 0.02) < 1e-9);
-  assert.ok(Math.abs((report.arms.b?.usage.totalCostUsd ?? 0) - 0.02) < 1e-9);
-  assert.equal(report.arms.a?.usage.totalOutputTokens, 10);
-});
-
-/** A plugin work tree `<dir>` named `name` with one skill `foo`. */
-function pluginTree(prefix: string, name = "myplug"): string {
-  const dir = makeTmpDir(prefix);
-  mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
-  mkdirSync(join(dir, "skills", "foo"), { recursive: true });
-  writeFileSync(
-    join(dir, ".claude-plugin", "plugin.json"),
-    JSON.stringify({ name, version: "0.0.0" }),
-  );
-  writeFileSync(
-    join(dir, "skills", "foo", "SKILL.md"),
-    "---\nname: foo\ndescription: does foo\n---\n\n# Procedure\nrun the expensive thing\n",
-  );
-  return asWorkTree(dir);
-}
-
-/** A runner that records each run's args and the body of `foo` it was handed. */
-function skillBodyRunner(): {
-  seen: AgentRunArgs[];
-  bodies: string[];
-  runner: AgentRunner;
-} {
-  const seen: AgentRunArgs[] = [];
-  const bodies: string[] = [];
-  const runner: AgentRunner = (a) => {
-    seen.push(a);
-    const dir = a.pluginDirs?.[0];
-    if (dir !== undefined)
-      bodies.push(
-        readFileSync(join(dir, "skills", "foo", "SKILL.md"), "utf-8"),
-      );
-    return Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", num_turns: 1 }),
-    });
-  };
-  return { seen, bodies, runner };
-}
-
-test("a one-arm eval with stubSkillBodies stubs the extension's snapshot, never the source, and removes it", async () => {
-  const dir = pluginTree("measure-stub");
-  const f = skillBodyRunner();
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      task: "do foo",
-      extensions: [{ kind: "plugin", dir }],
-      stubSkillBodies: true,
-      checks: [turns({ min: 1 })],
-      trials: 1,
-      spacingSec: 0,
-    },
-    f.runner,
-  );
-  assert.equal(report.arms.default?.runs, 1);
-  // Guards: the run saw a STUBBED snapshot (body gone, frontmatter kept).
-  assert.ok(f.bodies[0]?.includes("description: does foo"), "frontmatter kept");
-  assert.ok(!f.bodies[0]?.includes("run the expensive thing"), "body stubbed");
-  const used = f.seen[0]?.pluginDirs?.[0];
-  // Guards: the snapshot is not the source, and the source keeps its body.
-  assert.ok(used !== undefined && used !== dir, "a snapshot dir was used");
-  assert.ok(
-    readFileSync(join(dir, "skills", "foo", "SKILL.md"), "utf-8").includes(
-      "run the expensive thing",
-    ),
-    "the source is never stubbed",
-  );
-  // Guards: the snapshot is removed with the trial's world.
-  assert.ok(!existsSync(used), "the snapshot is removed afterward");
-  cleanupTmpDir(dir);
-});
-
-test("loose skills are project files: the run gets them in its copy and no plugin dir", async () => {
-  const f = skillBodyRunner();
-  const cwds: string[] = [];
-  const runner: AgentRunner = (a) => {
-    cwds.push(
-      readFileSync(
-        join(a.cwd, ".claude", "skills", "foo", "SKILL.md"),
-        "utf-8",
-      ),
-    );
-    return f.runner(a);
-  };
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      task: "do foo",
-      project: {
-        files: {
-          ".claude/skills/foo/SKILL.md":
-            "---\nname: foo\ndescription: does foo\n---\nbody\n",
-        },
-      },
-      checks: [turns({ min: 1 })],
-      trials: 2,
-      spacingSec: 0,
-    },
-    runner,
-  );
-  assert.equal(report.arms.default?.runs, 2);
-  // Guards: each trial's copy carries the skill at the harness's skills path.
-  assert.equal(cwds.length, 2);
-  assert.ok(cwds[0]?.includes("description: does foo"));
-  // Guards: nothing is packaged into a plugin, so no namespace is reported.
-  assert.deepEqual(f.seen[0]?.pluginDirs, []);
-  assert.equal(report.arms.default?.namespace, undefined);
-});
-
-test("runEvalWith refuses a retired key with its replacement (before any run)", async () => {
-  const runner: AgentRunner = () => {
-    throw new Error("runner should not run");
-  };
-  // A plain-JS file can still write a retired key; the type rules it out, so
-  // the spec reaches runEvalWith through a guard, not a cast.
-  const isSpec = (v: unknown): v is Parameters<typeof runEvalWith>[0] =>
-    typeof v === "object" && v !== null;
-  const old = (over: object) => {
-    const spec: unknown = {
-      env: INHERIT,
-      task: "x",
-      checks: [turns({ min: 1 })],
-      ...over,
-    };
-    if (!isSpec(spec)) throw new Error("unreachable: a literal is an object");
-    return spec;
-  };
-  // Guards: a spec-level retired key names its replacement, not "unknown field".
-  await assert.rejects(
-    runEvalWith(old({ skillsDir: "/s" }), runner),
-    /skillsDir is gone: loose skills are part of a project/,
-  );
-  await assert.rejects(
-    runEvalWith(old({ fixture: { a: "1" } }), runner),
-    /fixture is gone: use `project: \{ files \}`/,
-  );
-  // Guards: an arm's retired key is refused the same way, naming the arm.
-  await assert.rejects(
-    runEvalWith(
-      old({
-        arms: { on: { pluginDir: "/p" } },
-        checks: undefined,
-        measure: () => ({}),
-      }),
-      runner,
-    ),
-    /arm "on" uses a retired key:\n {2}pluginDir is gone: use `extensions/,
-  );
-});
-
-test("runEvalWith refuses a malformed project at the boundary (before any run)", async () => {
-  const runner: AgentRunner = () => {
-    throw new Error("runner should not run");
-  };
-  const isSpec = (v: unknown): v is Parameters<typeof runEvalWith>[0] =>
-    typeof v === "object" && v !== null;
-  const spec = (over: object) => {
-    const raw: unknown = {
-      env: INHERIT,
-      task: "x",
-      checks: [turns({ min: 1 })],
-      ...over,
-    };
-    if (!isSpec(raw)) throw new Error("unreachable: a literal is an object");
-    return raw;
-  };
-  // Guards: a plain-JS eval with both keys on the one arm's project is
-  // refused before a token is spent, never read as one of the two.
-  await assert.rejects(
-    runEvalWith(spec({ project: { dir: ".", files: {} } }), runner),
-    /not both/,
-  );
-  // Guards: an arm's files key that climbs out is refused naming the arm
-  // and the field, before the world is planned.
-  await assert.rejects(
-    runEvalWith(
-      spec({ arms: { on: { project: { files: { "../x": "" } } } } }),
-      runner,
-    ),
-    /arm "on": project files\["\.\.\/x"\]: must be a relative path inside/,
-  );
-  // Guards: an extension kind the harness does not load in an eval is refused
-  // naming the arm and the kinds it does load, before the world is planned.
-  await assert.rejects(
-    runEvalWith(
-      spec({ arms: { on: { extensions: [{ kind: "theme", dir: "." }] } } }),
-      runner,
-    ),
-    /arm "on": .* loads only plugin extensions in an eval run/,
-  );
-});
-
-test("runEvalWith: an ARM may load an extension; only it installs, under its plugin's name", async () => {
-  const dir = pluginTree("arm-extension");
-  const f = skillBodyRunner();
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { on: { extensions: [{ kind: "plugin", dir }] }, off: {} },
-      task: "do foo",
-      checks: [turns({ min: 1 })],
-      trials: 1,
-      spacingSec: 0,
-    },
-    f.runner,
-  );
-  const installed = f.seen.filter((a) => (a.pluginDirs ?? []).length > 0);
-  // Guards: only the `on` arm loads a plugin dir.
-  assert.equal(installed.length, 1, "only the `on` arm installed anything");
-  // Guards: unstubbed, the snapshot keeps the body (a judged check needs it).
-  assert.ok(f.bodies[0]?.includes("run the expensive thing"), "body kept");
-  // Guards: the snapshot is removed with its world.
-  assert.ok(
-    !existsSync(installed[0]?.pluginDirs?.[0] ?? ""),
-    "snapshot removed",
-  );
-  // Guards: the namespace is the plugin's declared name, per arm.
-  assert.equal(report.arms.on?.namespace, "myplug");
-  assert.equal(report.arms.off?.namespace, undefined);
-  cleanupTmpDir(dir);
-});
-
-test("a refused arm world stops the eval before any run, and leaves no run dir", async () => {
-  // A name no other test uses, so a leaked snapshot of THIS plugin is found
-  // among the run dirs other test files make in parallel.
-  const marker = `leak-probe-${String(process.pid)}-${String(Date.now())}`;
-  const good = pluginTree("arm-good", marker);
-  // A link that leaves the plugin: its copy would reach outside the world.
-  const escaping = makeTmpDir("arm-escaping-link");
-  symlinkSync(tmpdir(), join(escaping, "out"));
-  const f = skillBodyRunner();
-  const leaked = (): string[] =>
-    readdirSync(tmpdir())
-      .filter((n) => n.startsWith("testbud-harness-"))
-      .flatMap((n) => {
-        const ext = join(tmpdir(), n, "ext");
-        return existsSync(ext)
-          ? readdirSync(ext).map((e) =>
-              join(ext, e, ".claude-plugin", "plugin.json"),
-            )
-          : [];
-      })
-      .filter(
-        (m) => existsSync(m) && readFileSync(m, "utf-8").includes(marker),
-      );
-  await assert.rejects(
-    runEvalWith(
-      {
-        env: INHERIT,
-        arms: {
-          on: { extensions: [{ kind: "plugin", dir: good }] },
-          bad: { extensions: [{ kind: "plugin", dir: escaping }] },
-        },
-        task: "do foo",
-        trials: 1,
-        spacingSec: 0,
-        measure: () => ({ ok: true }),
-      },
-      f.runner,
-    ),
-    /links that leave/,
-  );
-  // Guards: every arm's world is built before trial 1, so nothing ran.
-  assert.equal(f.seen.length, 0, "the refusal came before any run");
-  // Guards: the `on` arm's world, built first, was removed, not leaked.
-  assert.deepEqual(leaked(), [], "no snapshot of the good arm left behind");
-  cleanupTmpDir(good);
-  cleanupTmpDir(escaping);
-});
-
-// --- unknown spec fields are REFUSED, not dropped (issue #307, second ask). A
-// `.eval.mjs` file is plain JS: nothing type-checks the object it hands over, so a
-// stray key used to vanish and the run reported a confident number about nothing.
-
-test("runEvalWith refuses an unknown top-level field of a one-arm spec, with a did-you-mean", async () => {
-  const runner: AgentRunner = () => {
-    throw new Error("runner should not run");
-  };
-  const bad = {
-    env: INHERIT,
-    task: "x",
-    checks: [turns({ min: 1 })],
-    extension: [], // typo of extensions
-  } as unknown as Parameters<typeof runEvalWith>[0];
-  await assert.rejects(runEvalWith(bad, runner), (e: unknown) => {
-    const msg = (e as Error).message;
-    assert.match(msg, /runEval: unknown EvalSpec field "extension"/);
-    assert.match(msg, /did you mean `extensions`/);
-    return true;
-  });
-  // A trigger-rate-only field is the case that bit: refused by name.
-  const foreign = {
-    env: INHERIT,
-    task: "x",
-    checks: [turns({ min: 1 })],
-    prompts: ["a"],
-  } as unknown as Parameters<typeof runEvalWith>[0];
-  await assert.rejects(
-    runEvalWith(foreign, runner),
-    /unknown EvalSpec field "prompts"/,
-  );
-});
-
-test("runEvalWith refuses an unknown field on the spec AND on an arm", async () => {
-  const runner: AgentRunner = () => {
-    throw new Error("runner should not run");
-  };
-  const badArm = {
-    arms: { on: { projects: "/p" } },
-    task: "x",
-    measure: () => ({}),
-  } as unknown as Parameters<typeof runEvalWith>[0];
-  await assert.rejects(
-    runEvalWith(badArm, runner),
-    /runEval: unknown EvalArm field "projects" on arm "on".*did you mean `project`/s,
-  );
-  // Plain JS can write it; the type rules it out, so it reaches runEvalWith
-  // through a guard, not a cast.
-  const raw: unknown = {
-    arms: { on: { userSettings: {} } },
-    task: "x",
-    measure: () => ({}),
-  };
-  const isSpec = (v: unknown): v is Parameters<typeof runEvalWith>[0] =>
-    typeof v === "object" && v !== null;
-  if (!isSpec(raw)) throw new Error("unreachable: a literal is an object");
-  const harnessKeyOnArm = raw;
-  // Guards: `userSettings` is a harness test's key; on an arm it is refused
-  // before a run, never read as the arm's settings or dropped.
-  await assert.rejects(
-    runEvalWith(harnessKeyOnArm, runner),
-    /runEval: unknown EvalArm field "userSettings" on arm "on"/,
-  );
-  const badSpec = {
-    arms: {},
-    task: "x",
-    mesure: () => ({}),
-  } as unknown as Parameters<typeof runEvalWith>[0];
-  await assert.rejects(
-    runEvalWith(badSpec, runner),
-    /runEval: unknown EvalSpec field "mesure".*did you mean `measure`/s,
-  );
-});
-
 test("measureTriggerRateWith refuses an unknown TriggerRateSpec field", async () => {
   const runner: AgentRunner = () => {
     throw new Error("runner should not run");
@@ -1421,540 +643,6 @@ test("measureTriggerRateWith refuses an unknown TriggerRateSpec field", async ()
     fakeTrigger(bad, runner),
     /measureTriggerRate: unknown TriggerRateSpec field "checks"/,
   );
-});
-
-/** One arm's report over 0/1 check metrics: each key passed `k` of `n`. */
-function checkArmReport(
-  passed: Readonly<Record<string, number>>,
-  n: number,
-  namespace?: string,
-) {
-  const rows = Array.from({ length: n }, (_, i) =>
-    Object.fromEntries(Object.entries(passed).map(([key, k]) => [key, i < k])),
-  );
-  return {
-    runs: n,
-    metrics: aggregate(rows),
-    stats: aggregateStats(rows),
-    usage: zeroUsage,
-    unansweredStubCalls: [],
-    ...(namespace === undefined ? {} : { namespace }),
-  };
-}
-
-test("skillZeroNote: every skill() check at 0% names the namespace; a partial rate does not", () => {
-  const checks = {
-    "skill(foo)": { kind: "skill", id: "foo" },
-    turns: { kind: "turns" },
-  };
-  const out = skillZeroNote(
-    checkArmReport({ "skill(foo)": 0, turns: 3 }, 3, "my-plugin"),
-    checks,
-  );
-  assert.match(out ?? "", /nothing resolved for ANY skill\(\) check/);
-  assert.match(out ?? "", /installed under `my-plugin`/);
-  assert.match(out ?? "", /`my-plugin:<skill>`/);
-  // Without a namespace the advice still names the namespaced form.
-  assert.match(
-    skillZeroNote(checkArmReport({ "skill(foo)": 0 }, 3), checks) ?? "",
-    /NAMESPACED id/,
-  );
-  // A PARTIAL rate is a real measurement and is left alone; so is an arm with
-  // no skill() check at all, and one that ran nothing.
-  assert.equal(
-    skillZeroNote(checkArmReport({ "skill(foo)": 1 }, 3), checks),
-    undefined,
-  );
-  assert.equal(
-    skillZeroNote(checkArmReport({ "tool(Bash)": 0 }, 3), {
-      "tool(Bash)": { kind: "tool", name: "Bash" },
-    }),
-    undefined,
-  );
-  assert.equal(skillZeroNote(checkArmReport({}, 0), checks), undefined);
-});
-
-test("formatEvalReport prints the skill() note under the arm it is about, only for a checks run", () => {
-  const report: EvalReport = {
-    name: "fires",
-    trials: 3,
-    totalCostUsd: 0,
-    aborted: false,
-    arms: {
-      off: checkArmReport({ "skill(x:y)": 0 }, 3, "x"),
-      on: checkArmReport({ "skill(x:y)": 2 }, 3, "x"),
-    },
-    checks: { "skill(x:y)": { kind: "skill", id: "x:y" } },
-  };
-  const out = formatEvalReport(report);
-  assert.match(out, /off: ⚠ nothing resolved for ANY skill\(\) check/);
-  assert.doesNotMatch(out, /on: ⚠ nothing resolved/);
-  const measured: EvalReport = { ...report, checks: undefined };
-  assert.doesNotMatch(formatEvalReport(measured), /nothing resolved/);
-});
-
-test("checkMetricKeys keys each check by its label, numbering a repeated one", () => {
-  const keys = checkMetricKeys([
-    output("done"),
-    tool("Bash"),
-    output("done"),
-    output("done"),
-  ]).map(([k]) => k);
-  assert.deepEqual(keys, [
-    "output(done)",
-    "tool(Bash)",
-    "output(done) #2",
-    "output(done) #3",
-  ]);
-});
-
-test("runEvalWith honors a per-arm model override (model = a harness arm)", async () => {
-  const seen: AgentRunArgs[] = [];
-  const runner = (
-    a: AgentRunArgs,
-  ): Promise<{ code: number; stdout: string }> => {
-    seen.push(a);
-    return Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", num_turns: 1 }),
-    });
-  };
-  await runEvalWith(
-    {
-      env: INHERIT,
-      arms: {
-        cheap: { model: "claude-haiku-4-5-20251001" }, // arm overrides
-        prod: {}, // falls back to the eval-level model
-      },
-      task: "t",
-      trials: 1,
-      model: "claude-sonnet-4-6", // eval-level default
-      spacingSec: 0,
-      measure: () => ({ ok: true }),
-    },
-    runner,
-  );
-  const byArm = (m: string) => seen.find((a) => a.model === m);
-  assert.ok(byArm("claude-haiku-4-5-20251001"), "cheap arm used its override");
-  assert.ok(byArm("claude-sonnet-4-6"), "prod arm used the eval-level model");
-});
-
-test("a one-arm eval with interceptTools: auto-wires the PreToolUse hook + env round-trip", async () => {
-  let seenSettings = "";
-  let seenEnv: Record<string, string> | undefined;
-  const runner = (
-    a: AgentRunArgs,
-  ): Promise<{ code: number; stdout: string }> => {
-    seenEnv = a.env;
-    seenSettings =
-      a.settingsFile === undefined ? "" : readFileSync(a.settingsFile, "utf-8");
-    return Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", num_turns: 1 }),
-    });
-  };
-
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      task: "push the release branch",
-      // an arm hook already present → the intercept hook APPENDS, never clobbers
-      settings: {
-        hooks: {
-          PreToolUse: [
-            { matcher: "Write", hooks: [{ type: "command", command: "true" }] },
-          ],
-        },
-      },
-      interceptTools: [
-        {
-          tool: "Bash",
-          when: { command: /push origin main/ },
-          denyReason: "ok",
-        },
-      ],
-      checks: [turns({ min: 1 })],
-      trials: 1,
-      spacingSec: 0,
-    },
-    runner,
-  );
-  assert.equal(report.arms.default?.runs, 1);
-
-  // settings.json keeps the existing hook AND appends the intercept hook (Bash).
-  const settings = JSON.parse(seenSettings) as {
-    hooks: { PreToolUse: { matcher: string; hooks: { command: string }[] }[] };
-  };
-  assert.equal(settings.hooks.PreToolUse.length, 2);
-  assert.equal(settings.hooks.PreToolUse[0].matcher, "Write"); // existing, untouched
-  const entry = settings.hooks.PreToolUse[1];
-  assert.equal(entry.matcher, "Bash");
-  assert.match(entry.hooks[0].command, /intercept-tool/);
-
-  // the intercept list rides TESTBUD_INTERCEPT_TOOLS, RegExp matcher preserved.
-  const parsed = parseIntercepts(seenEnv?.TESTBUD_INTERCEPT_TOOLS ?? "");
-  assert.equal(parsed[0]?.tool, "Bash");
-  assert.equal(parsed[0]?.denyReason, "ok");
-  assert.ok(parsed[0]?.when?.command instanceof RegExp);
-});
-
-test("a one-arm eval without interceptTools sets no intercept env or hook", async () => {
-  let seenEnv: Record<string, string> | undefined;
-  let hadSettings = true;
-  const runner = (
-    a: AgentRunArgs,
-  ): Promise<{ code: number; stdout: string }> => {
-    seenEnv = a.env;
-    hadSettings = a.settingsFile !== undefined;
-    return Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", num_turns: 1 }),
-    });
-  };
-  await runEvalWith(
-    {
-      env: INHERIT,
-      task: "do a thing",
-      checks: [turns({ min: 1 })],
-      trials: 1,
-      spacingSec: 0,
-    },
-    runner,
-  );
-  assert.equal(seenEnv, undefined);
-  assert.equal(hadSettings, false);
-});
-
-test("runEvalSpec warns when an eval cache rides a floating model alias", async () => {
-  const dir = makeTmpDir();
-  const runner = (): Promise<{ code: number; stdout: string }> =>
-    Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", num_turns: 1 }),
-    });
-  const base = {
-    env: INHERIT,
-    arms: { a: {} },
-    task: "t",
-    trials: 1,
-    spacingSec: 0,
-    cache: "readwrite" as const,
-    cacheDir: dir,
-    measure: () => ({ ok: true }),
-  };
-  const floatingOn = async (model: string) => {
-    const heard = recording();
-    await runEvalSpec({ ...base, model }, runner, testContext(heard.notify));
-    return heard.seen;
-  };
-  // Guards: an alias is warned about as an annotated warning (a GitHub
-  // `::warning::` on Actions, a plain warning elsewhere: see lineOf).
-  for (const alias of ["haiku", "sonnet"])
-    assert.deepEqual(await floatingOn(alias), [floatingModelNotice(alias)]);
-  // Guards: a dated id is honest, so nothing is said.
-  assert.deepEqual(await floatingOn("claude-haiku-4-5-20251001"), []);
-  cleanupTmpDir(dir);
-});
-
-test("runEvalWith cache invalidates when an extension's contents change", async () => {
-  const cacheDir = makeTmpDir();
-  const plugin = asWorkTree(makeTmpDir());
-  writeFileSync(join(plugin, "SKILL.md"), "v1");
-  let calls = 0;
-  const counting = (): Promise<{ code: number; stdout: string }> => {
-    calls++;
-    return Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", num_turns: 1 }),
-    });
-  };
-  const spec = (cache: "readwrite" | "read") => ({
-    env: INHERIT,
-    arms: { a: { extensions: [{ kind: "plugin" as const, dir: plugin }] } },
-    task: "t",
-    trials: 1,
-    spacingSec: 0,
-    model: "claude-haiku-4-5-20251001", // dated → no floating-alias warning
-    cache,
-    cacheDir,
-    measure: () => ({ ok: true }),
-  });
-
-  await runEvalWith(spec("readwrite"), counting); // record
-  assert.equal(calls, 1);
-  await runEvalWith(spec("read"), counting); // same content → replay, no call
-  assert.equal(calls, 1);
-
-  writeFileSync(join(plugin, "SKILL.md"), "v2"); // edit a skill in the plugin
-  await runEvalWith(spec("read"), counting); // cache miss → runner called again
-  assert.equal(calls, 2);
-
-  cleanupTmpDir(cacheDir);
-  cleanupTmpDir(plugin);
-});
-
-test("runEvalWith cache does not replay a full-body run for a stubbed one", async () => {
-  const cacheDir = makeTmpDir();
-  const plugin = asWorkTree(makeTmpDir());
-  mkdirSync(join(plugin, "skills", "s"), { recursive: true });
-  writeFileSync(
-    join(plugin, "skills", "s", "SKILL.md"),
-    "---\nname: s\ndescription: d\n---\nthe full body\n",
-  );
-  let calls = 0;
-  const counting = (): Promise<{ code: number; stdout: string }> => {
-    calls++;
-    return Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", num_turns: 1 }),
-    });
-  };
-  const spec = (cache: "readwrite" | "read", stubSkillBodies: boolean) => ({
-    env: INHERIT,
-    arms: { a: { extensions: [{ kind: "plugin" as const, dir: plugin }] } },
-    task: "t",
-    trials: 1,
-    spacingSec: 0,
-    model: "claude-haiku-4-5-20251001", // dated → no floating-alias warning
-    cache,
-    cacheDir,
-    stubSkillBodies,
-    measure: () => ({ ok: true }),
-  });
-
-  await runEvalWith(spec("readwrite", false), counting); // record full bodies
-  assert.equal(calls, 1);
-  // Guards: stubbing changes what the model sees, so it is a different world.
-  await runEvalWith(spec("read", true), counting);
-  assert.equal(calls, 2);
-
-  cleanupTmpDir(cacheDir);
-  cleanupTmpDir(plugin);
-});
-
-test("stubSkillBodies with no arm that installs a skill is refused", async () => {
-  await assert.rejects(
-    runEvalWith(
-      {
-        env: INHERIT,
-        task: "x",
-        stubSkillBodies: true,
-        checks: [turns({ min: 1 })],
-        trials: 1,
-      },
-      () => Promise.resolve({ code: 0, stdout: "" }),
-    ),
-    /requires `extensions`/,
-  );
-});
-
-test("a checks-scored A/B scores checks per arm; compare reads significance by label", async () => {
-  const skillStream =
-    JSON.stringify({
-      type: "assistant",
-      message: {
-        content: [{ type: "tool_use", id: "t1", name: "Skill", input: {} }],
-      },
-    }) +
-    "\n" +
-    JSON.stringify({ type: "result", num_turns: 1 });
-  const plain = JSON.stringify({ type: "result", num_turns: 1 });
-
-  // `gated` arm (it has settings) always fires the Skill; `vanilla` never does.
-  const runner = (a: AgentRunArgs): Promise<{ code: number; stdout: string }> =>
-    Promise.resolve({
-      code: 0,
-      stdout: a.settingsFile !== undefined ? skillStream : plain,
-    });
-
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      task: "do it",
-      arms: {
-        vanilla: {},
-        gated: { settings: { hooks: {} } },
-      },
-      checks: [tool("Skill")],
-      trials: 4,
-      spacingSec: 0,
-    },
-    runner,
-  );
-  assert.equal(report.arms.gated?.metrics["tool(Skill)"], 1); // fires every trial
-  assert.equal(report.arms.vanilla?.metrics["tool(Skill)"], 0); // never
-  const cmp = compare(report, "vanilla", "gated")["tool(Skill)"];
-  assert.equal(cmp?.gap, 1); // gated − vanilla
-  assert.equal(cmp?.significant, true); // a clean 0 → 1 separation
-  assert.equal(cmp?.verdict.kind, "better");
-  assert.throws(() => compare(report, "nope", "gated"), /no arm "nope"/);
-});
-
-test("compare on a checks report: 3/3 against 0/3 is not significant, 10/10 against 0/10 is", async () => {
-  const fired = JSON.stringify({
-    type: "assistant",
-    message: {
-      content: [{ type: "tool_use", id: "t1", name: "Skill", input: {} }],
-    },
-  });
-  const done = JSON.stringify({ type: "result", num_turns: 1 });
-  const runner = (a: AgentRunArgs): Promise<{ code: number; stdout: string }> =>
-    Promise.resolve({
-      code: 0,
-      stdout: a.settingsFile !== undefined ? `${fired}\n${done}` : done,
-    });
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      task: "do it",
-      arms: { vanilla: {}, gated: { settings: { hooks: {} } } },
-      checks: [tool("Skill")],
-      trials: 3,
-      spacingSec: 0,
-    },
-    runner,
-  );
-  const cmp = compare(report, "vanilla", "gated")["tool(Skill)"];
-  assert.equal(cmp?.gap, 1);
-  assert.equal(cmp?.significant, false);
-  const ten = await runEvalWith(
-    {
-      env: INHERIT,
-      task: "do it",
-      arms: { vanilla: {}, gated: { settings: { hooks: {} } } },
-      checks: [tool("Skill")],
-      trials: 10,
-      spacingSec: 0,
-    },
-    runner,
-  );
-  assert.equal(
-    compare(ten, "vanilla", "gated")["tool(Skill)"]?.significant,
-    true,
-  );
-});
-
-test("an A/B with stubSkillBodies stubs each arm's pluginDir (and cleans up)", async () => {
-  const dir = makeTmpDir("arms-stub");
-  // Two arms, each a plugin dir with the same skill but a different description.
-  const make = (suffix: string): string => {
-    const p = join(dir, suffix);
-    mkdirSync(join(p, ".claude-plugin"), { recursive: true });
-    mkdirSync(join(p, "skills", "foo"), { recursive: true });
-    writeFileSync(
-      join(p, ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "myplug", version: "0.0.0" }),
-    );
-    writeFileSync(
-      join(p, "skills", "foo", "SKILL.md"),
-      `---\nname: foo\ndescription: variant ${suffix}\n---\n\n# Procedure\nrun the expensive thing ${suffix}\n`,
-    );
-    return asWorkTree(p);
-  };
-  const armA = make("a");
-  const armB = make("b");
-
-  const bodies: Record<string, string> = {};
-  const usedDirs: string[] = [];
-  const runner = (
-    a: AgentRunArgs,
-  ): Promise<{ code: number; stdout: string }> => {
-    for (const d of a.pluginDirs ?? []) {
-      usedDirs.push(d);
-      bodies[d] = readFileSync(join(d, "skills", "foo", "SKILL.md"), "utf-8");
-    }
-    return Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", num_turns: 1 }),
-    });
-  };
-
-  await runEvalWith(
-    {
-      env: INHERIT,
-      task: "do foo",
-      arms: {
-        a: { extensions: [{ kind: "plugin", dir: armA }] },
-        b: { extensions: [{ kind: "plugin", dir: armB }] },
-        plain: {},
-      },
-      stubSkillBodies: true,
-      checks: [tool("Skill")],
-      trials: 1,
-      spacingSec: 0,
-    },
-    runner,
-  );
-  // Each arm ran against a STUBBED snapshot (body gone, description kept), not
-  // the original dir, and the snapshots were removed afterward.
-  for (const md of Object.values(bodies)) {
-    assert.ok(md.includes("description: variant"), "description kept");
-    assert.ok(!md.includes("run the expensive thing"), "body stubbed");
-  }
-  for (const used of usedDirs) {
-    assert.ok(used !== armA && used !== armB, "a packaged dir was used");
-    assert.ok(!existsSync(used), "throwaway removed afterward");
-  }
-  cleanupTmpDir(dir);
-});
-
-/** A one-arm checks report: Bash passed 9 of 10 trials, the skill 4 of 10. */
-const checksReport: EvalReport = {
-  name: "gate",
-  trials: 10,
-  totalCostUsd: 0,
-  aborted: false,
-  arms: { default: checkArmReport({ "tool(Bash)": 9, "skill(vig:x)": 4 }, 10) },
-  checks: {
-    "tool(Bash)": { kind: "tool", name: "Bash" },
-    "skill(vig:x)": { kind: "skill", id: "vig:x" },
-  },
-};
-
-test("assertRates gates every check of a checks-scored report", () => {
-  // gate: skill at 0.4 is below 0.8 → throws naming it
-  assert.throws(() => {
-    assertRates(checksReport, { min: 0.8 });
-  }, /skill\(vig:x\): 40%/);
-  assertRates(checksReport, { min: 0.3 }); // both above → no throw
-});
-
-test("assertRates: `per` overrides the threshold by check kind", () => {
-  // A stricter per-kind threshold trips a check the global `min` would pass, and
-  // the failure message reports that check's own min.
-  assert.throws(() => {
-    assertRates(checksReport, { min: 0.3, per: { skill: 0.5 } });
-  }, /skill\(vig:x\): 40% ± 16% \(min 50%\)/);
-  // A laxer per-kind threshold lets a low check pass while a strict global `min`
-  // still gates the others — one call, two thresholds.
-  assertRates(checksReport, { min: 0.8, per: { skill: 0.3 } });
-});
-
-test("runEval: rejects stubSkillBodies paired with a judged check", async () => {
-  // The runner must never be reached — the guard throws first.
-  const runner = (): Promise<{ code: number; stdout: string }> => {
-    throw new Error("runner should not run");
-  };
-  await assert.rejects(
-    runEvalWith(
-      {
-        env: INHERIT,
-        extensions: [{ kind: "plugin", dir: "/tmp/does-not-matter" }],
-        stubSkillBodies: true,
-        task: "t",
-        checks: [judged("is it good")],
-      },
-      runner,
-    ),
-    /stubSkillBodies` is for firing/,
-  );
-});
-
-test("checkLabel labels a no-arg check by its kind alone", () => {
-  // The fallback: a check with no name/id/event/path/matcher (e.g. `turns`)
-  // renders as just its kind, not `kind(arg)`.
-  assert.equal(checkLabel({ kind: "turns" }), "turns");
-  assert.equal(checkLabel({ kind: "tool", name: "Bash" }), "tool(Bash)");
 });
 
 test("measureTriggerRateWith stubs a real pluginDir's bodies (pluginDir + stub)", async () => {
@@ -2172,52 +860,6 @@ test("installSet + the competitor count follow SYMLINKED skills too", async () =
   cleanupTmpDir(store);
 });
 
-test("measureTriggerRateWith installSet measures the whole-harness tier", async () => {
-  const ut = makeTmpDir("ut-skills");
-  mkdirSync(join(ut, "foo"), { recursive: true });
-  writeFileSync(
-    join(ut, "foo", "SKILL.md"),
-    "---\nname: foo\ndescription: does foo\n---\nbody\n",
-  );
-  const others = makeTmpDir("others");
-  mkdirSync(join(others, "bar"), { recursive: true });
-  writeFileSync(
-    join(others, "bar", "SKILL.md"),
-    "---\nname: bar\ndescription: does bar\n---\nbody\n",
-  );
-
-  const seen: AgentRunArgs[] = [];
-  const runner = (
-    a: AgentRunArgs,
-  ): Promise<{ code: number; stdout: string }> => {
-    seen.push(a);
-    return Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", num_turns: 1 }),
-    });
-  };
-  const report = await fakeTrigger(
-    {
-      skillsDir: ut,
-      installSet: [others],
-      prompts: ["do foo"],
-      minPrompts: 1,
-      minDistance: 0,
-      fired: () => true,
-      spacingSec: 0,
-    },
-    runner,
-  );
-  assert.equal(report.competitors, 1); // 'bar' co-installed as a competitor
-  const used = seen[0]?.pluginDirs?.[0];
-  assert.ok(used && !existsSync(used), "combined plugin dir cleaned up after");
-  assert.ok(
-    formatTriggerRateReport(report).includes("measured with 1 other skill"),
-  );
-  cleanupTmpDir(ut);
-  cleanupTmpDir(others);
-});
-
 test("measureTriggerRateWith installSet works from a pluginDir under-test source", async () => {
   const plugin = makeTmpDir("ut-plugin"); // a real plugin (manifest + skills/)
   mkdirSync(join(plugin, ".claude-plugin"), { recursive: true });
@@ -2285,18 +927,6 @@ test("measureTriggerRateWith installSet still requires a skill-under-test source
   cleanupTmpDir(others);
 });
 
-test("formatTriggerRateReport labels an isolated run honestly (upper-bound recall)", () => {
-  const out = formatTriggerRateReport({
-    rate: 1,
-    n: 1,
-    perPrompt: [],
-    competitors: 0,
-    usage: zeroUsage,
-  });
-  assert.ok(out.includes("measured alone"));
-  assert.ok(out.includes("may fire less often"));
-});
-
 test("measureTriggerRateWith FAILS when the model is below the floor (default sonnet)", async () => {
   const runner = (): Promise<{ code: number; stdout: string }> =>
     Promise.resolve({ code: 0, stdout: "" });
@@ -2326,42 +956,6 @@ test("measureTriggerRateWith FAILS when the model is below the floor (default so
     () => fakeTrigger({ ...base, model: "sonnet", minModel: "opus" }, runner),
     /below the minimum "opus"/,
   );
-});
-
-test("measureTriggerRateWith counts SIBLING skills as competitors (not just installSet)", async () => {
-  // A multi-skill plugin with NO installSet: the under-test skill still competes
-  // against its siblings, so the run must NOT be mislabeled "isolated" (the bug
-  // the dogfood surfaced — competitors used to count only installSet additions).
-  const dir = makeTmpDir("multi");
-  const skills = join(dir, ".claude", "skills");
-  for (const name of ["foo", "bar", "baz"]) {
-    mkdirSync(join(skills, name), { recursive: true });
-    writeFileSync(
-      join(skills, name, "SKILL.md"),
-      `---\nname: ${name}\ndescription: does ${name}\n---\nbody\n`,
-    );
-  }
-  const runner = (): Promise<{ code: number; stdout: string }> =>
-    Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", num_turns: 1 }),
-    });
-  const report = await fakeTrigger(
-    {
-      skillsDir: skills,
-      prompts: ["do foo"],
-      minPrompts: 1,
-      minDistance: 0,
-      fired: () => true,
-      spacingSec: 0,
-    },
-    runner,
-  );
-  assert.equal(report.competitors, 2); // 3 skills installed − the one under test
-  const out = formatTriggerRateReport(report);
-  assert.ok(out.includes("measured with 2 other skill"));
-  assert.ok(!out.includes("measured alone"));
-  cleanupTmpDir(dir);
 });
 
 test("measureTriggerRateWith stubSkillBodies strips the body in the packaged plugin", async () => {
@@ -2424,73 +1018,6 @@ test("measureTriggerRateWith rejects both/neither pluginDir and skillsDir", asyn
     fakeTrigger({ prompts: ["x"], fired: () => true, minPrompts: 1 }, runner),
     /provide `pluginDir` or `skillsDir`/,
   );
-});
-
-test("measureTriggerRateWith adds precision when irrelevant prompts are given", async () => {
-  const skillStream =
-    JSON.stringify({
-      type: "assistant",
-      message: {
-        content: [{ type: "tool_use", id: "t1", name: "Skill", input: {} }],
-      },
-    }) +
-    "\n" +
-    JSON.stringify({ type: "result", num_turns: 1 });
-  const plain = JSON.stringify({ type: "result", num_turns: 1 });
-  // fires whenever the task mentions "fire"
-  const runner = (a: AgentRunArgs): Promise<{ code: number; stdout: string }> =>
-    Promise.resolve({
-      code: 0,
-      stdout: a.task.includes("fire") ? skillStream : plain,
-    });
-
-  const report = await fakeTrigger(
-    {
-      pluginDir: "/p",
-      stubSkillBodies: false,
-      prompts: ["fire one", "fire two"], // both should fire → recall 1.0
-      minPrompts: 1,
-      minDistance: 0,
-      irrelevantPrompts: ["calm down", "fire wrongly"], // one wrongly fires
-      fired: (t) => usedTool(t, "Skill"),
-      spacingSec: 0,
-    },
-    runner,
-  );
-
-  assert.equal(report.rate, 1); // recall: both relevant fired
-  assert.equal(report.n, 2);
-  assert.equal(report.falsePositiveRate, 0.5); // 1 of 2 irrelevant fired
-  assert.ok(Math.abs((report.precision ?? 0) - 2 / 3) < 1e-9); // 2 right / 3 fired
-  assert.equal(report.perIrrelevant?.length, 2);
-  const out = formatTriggerRateReport(report);
-  assert.ok(out.includes("false-positive: 50%"));
-  assert.ok(out.includes("precision: 67%"));
-  assert.ok(out.includes("[irrelevant]"));
-});
-
-test("measureTriggerRateWith: precision is undefined when nothing fires at all", async () => {
-  const plain = JSON.stringify({ type: "result", num_turns: 1 });
-  const runner = (): Promise<{ code: number; stdout: string }> =>
-    Promise.resolve({ code: 0, stdout: plain });
-
-  const report = await fakeTrigger(
-    {
-      pluginDir: "/p",
-      stubSkillBodies: false,
-      prompts: ["quiet"],
-      minPrompts: 1,
-      minDistance: 0,
-      irrelevantPrompts: ["silent"],
-      fired: (t) => usedTool(t, "Skill"),
-      spacingSec: 0,
-    },
-    runner,
-  );
-  assert.equal(report.rate, 0);
-  assert.equal(report.falsePositiveRate, 0);
-  assert.equal(report.precision, undefined);
-  assert.ok(formatTriggerRateReport(report).includes("precision: n/a"));
 });
 
 const RESULT_EVENT = {
@@ -2606,57 +1133,6 @@ test("aggregateUsage keeps the arm report's shape where no run reported", () => 
   assert.equal(empty.totalCostUsd, 0);
 });
 
-test("runEvalWith record/replay cache: replays without re-calling the model", async () => {
-  const cacheDir = makeTmpDir("eval-cache");
-  const resultStream = JSON.stringify({
-    type: "result",
-    num_turns: 1,
-    result: "done",
-    total_cost_usd: 0.01,
-    duration_ms: 1200,
-    usage: { input_tokens: 100, output_tokens: 50 },
-  });
-  let calls = 0;
-  const recordingRunner = (
-    a: AgentRunArgs,
-  ): Promise<{ code: number; stdout: string }> => {
-    calls++;
-    writeFileSync(join(a.cwd, "OUT.txt"), "agent output"); // a side-effect to snapshot
-    return Promise.resolve({ code: 0, stdout: resultStream });
-  };
-  const spec = {
-    env: INHERIT,
-    arms: { only: { project: { files: { "in.txt": "x" } } } },
-    task: "do it",
-    trials: 2,
-    spacingSec: 0,
-    cacheDir,
-    measure: (ctx: { file: (p: string) => string | null }) => ({
-      created: ctx.file("OUT.txt") !== null,
-    }),
-  };
-  try {
-    const r1 = await runEvalWith(
-      { ...spec, cache: "readwrite" as const },
-      recordingRunner,
-    );
-    assert.equal(calls, 2); // model called for both trials
-    assert.equal(r1.arms.only?.metrics.created, 1);
-    assert.ok(Math.abs(r1.totalCostUsd - 0.02) < 1e-9); // 2 × $0.01
-    assert.equal(r1.arms.only?.usage.totalInputTokens, 200);
-
-    // second run, read-only, with a runner that throws if called → must replay
-    const boom = (): Promise<{ code: number; stdout: string }> => {
-      throw new Error("runner should not be called on a cache hit");
-    };
-    const r2 = await runEvalWith({ ...spec, cache: "read" as const }, boom);
-    assert.equal(r2.arms.only?.metrics.created, 1); // OUT.txt restored → measure sees it
-    assert.ok(Math.abs(r2.totalCostUsd - 0.02) < 1e-9); // replayed usage
-  } finally {
-    cleanupTmpDir(cacheDir);
-  }
-});
-
 test("runPool maps with bounded concurrency, preserving order", async () => {
   let inFlight = 0;
   let maxInFlight = 0;
@@ -2672,6 +1148,22 @@ test("runPool maps with bounded concurrency, preserving order", async () => {
   assert.equal(maxInFlight, 2); // never exceeded, did reach the limit
 });
 
+test("runPoolUntil signals the runs in flight to stop when one throws", async () => {
+  let stopped = false;
+  const worker = (n: number, signal: Readonly<AbortSignal>) =>
+    n === 1
+      ? Promise.reject(new Error("worker failed"))
+      : new Promise<never>((_resolve, reject) => {
+          signal.addEventListener("abort", () => {
+            stopped = true;
+            reject(new Error("stopped"));
+          });
+        });
+  await assert.rejects(runPoolUntil({ items: [2, 1], concurrency: 2 }, worker));
+  // Guards (#527): a paid run is not left going after the eval has failed.
+  assert.equal(stopped, true);
+});
+
 test("runPoolUntil rejects with a worker's own error", async () => {
   const boom = new Error("worker failed");
   const worker = (n: number) =>
@@ -2684,670 +1176,6 @@ test("runPoolUntil rejects with a worker's own error", async () => {
     runPoolUntil({ items: [1, 2, 3], concurrency: 1 }, worker),
     (error) => error === boom,
   );
-});
-
-test("runEvalWith retries a rate-limited run, then succeeds", async () => {
-  let calls = 0;
-  const runner = (): Promise<{ code: number; stdout: string }> => {
-    calls++;
-    const stdout =
-      calls === 1
-        ? "rate limit exceeded"
-        : JSON.stringify({ type: "result", num_turns: 1, result: "ok" });
-    return Promise.resolve({ code: 0, stdout });
-  };
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { only: {} },
-      task: "t",
-      trials: 1,
-      spacingSec: 0,
-      retryBackoffMs: 0,
-      measure: (ctx) => ({ turns: ctx.turns }),
-    },
-    runner,
-  );
-  assert.equal(calls, 2); // retried once
-  assert.equal(report.arms.only?.metrics.turns, 1);
-});
-
-test("runEvalWith keeps a finished run that read a file about rate limits", async () => {
-  let calls = 0;
-  const read = JSON.stringify({
-    type: "user",
-    message: {
-      content: [
-        {
-          type: "tool_result",
-          content: "if (status === 429) retry(); // overloaded",
-        },
-      ],
-    },
-  });
-  const runner = (): Promise<{ code: number; stdout: string }> => {
-    calls++;
-    const done = JSON.stringify({ type: "result", num_turns: 1, result: "ok" });
-    return Promise.resolve({ code: 0, stdout: `${read}\n${done}` });
-  };
-  await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { only: {} },
-      task: "t",
-      trials: 1,
-      spacingSec: 0,
-      retryBackoffMs: 0,
-      measure: () => ({ ok: true }),
-    },
-    runner,
-  );
-  // Guards: the attempt is scored, not discarded and run again.
-  assert.equal(calls, 1);
-});
-
-test("runEvalWith gives up after rateLimitRetries=0 (no retry)", async () => {
-  let calls = 0;
-  const runner = (): Promise<{ code: number; stdout: string }> => {
-    calls++;
-    return Promise.resolve({ code: 0, stdout: "rate limit" });
-  };
-  await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { only: {} },
-      task: "t",
-      trials: 1,
-      spacingSec: 0,
-      rateLimitRetries: 0,
-      retryBackoffMs: 0,
-      measure: () => ({ ok: true }),
-    },
-    runner,
-  );
-  assert.equal(calls, 1); // gave up immediately
-});
-
-test("runEvalWith stops every arm on a rate limit past its retries, and says so", async () => {
-  let calls = 0;
-  const limited = JSON.stringify({
-    type: "result",
-    is_error: true,
-    api_error_status: 429,
-    api_error_type: "rate_limit_error",
-    result: "API Error: 429 rate_limit_error",
-  });
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { a: {}, b: {} },
-      task: "t",
-      trials: 3,
-      spacingSec: 0,
-      rateLimitRetries: 1,
-      retryBackoffMs: 0,
-      measure: () => ({ ok: true }),
-    },
-    () => {
-      calls++;
-      return Promise.resolve({ code: 1, stdout: limited });
-    },
-  );
-  // Guards (P0): a limit that outlived its retries meets every later trial,
-  // so none starts; the report says it stopped, and names why on the line.
-  assert.equal(calls, 2);
-  assert.equal(report.aborted, true);
-  const lost = Object.values(report.arms).flatMap((a) => a?.lost ?? []);
-  assert.equal(lost.length, 1);
-  assert.match(lost[0]?.why ?? "", /429/);
-});
-
-/** A finished Claude Code run whose main-agent turns `models` answered. */
-const answeredStream = (...models: string[]): string =>
-  [
-    ...models.map((model) =>
-      JSON.stringify({
-        type: "assistant",
-        parent_tool_use_id: null,
-        message: { model, content: [] },
-      }),
-    ),
-    JSON.stringify({ type: "result", result: "ok", num_turns: 1 }),
-  ].join("\n");
-
-test("runEvalWith stops every arm when the served model changes mid-eval", async () => {
-  const served = ["m-1", "m-1", "m-2", "m-2", "m-2", "m-2"];
-  let calls = 0;
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { a: {}, b: {} },
-      task: "t",
-      trials: 3,
-      spacingSec: 0,
-      measure: () => ({ ok: true }),
-    },
-    () => Promise.resolve({ code: 0, stdout: answeredStream(served[calls++]) }),
-  );
-  // Guards (P0): the usage-cap case: once another model answers, no later
-  // trial starts and the lost one names both models.
-  assert.equal(calls, 3);
-  assert.equal(report.aborted, true);
-  const lost = Object.values(report.arms).flatMap((a) => a?.lost ?? []);
-  assert.equal(lost.length, 1);
-  assert.match(lost[0]?.why ?? "", /m-2.*m-1/);
-  assert.ok(lostEvidenceIn(report) !== undefined);
-});
-
-test("runEvalWith keeps a run whose served id differs from the requested name", async () => {
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { a: {} },
-      task: "t",
-      trials: 2,
-      spacingSec: 0,
-      model: "sonnet",
-      measure: () => ({ ok: true }),
-    },
-    () =>
-      Promise.resolve({
-        code: 0,
-        stdout: answeredStream("claude-sonnet-5-5-20261001"),
-      }),
-  );
-  // Guards (P0): an alias resolved to a dated id is the same model, not a substitution.
-  assert.equal(lostEvidenceIn(report), undefined);
-});
-
-test("runEvalWith never caches a run another model answered, and names a cached-vs-live drift", async () => {
-  const cacheDir = makeTmpDir();
-  const spec = (trials: number) => ({
-    env: INHERIT,
-    arms: { a: {} },
-    task: "t",
-    trials,
-    spacingSec: 0,
-    cache: "readwrite" as const,
-    cacheDir,
-    measure: () => ({ ok: true }),
-  });
-  let calls = 0;
-  const twoModels = () => {
-    calls++;
-    return Promise.resolve({ code: 0, stdout: answeredStream("a", "b") });
-  };
-  await runEvalWith(spec(1), twoModels);
-  await runEvalWith(spec(1), twoModels);
-  // Guards (P1): a substituted run is not recorded, so it cannot replay into a later eval.
-  assert.equal(calls, 2);
-  const live = (model: string) => () =>
-    Promise.resolve({ code: 0, stdout: answeredStream(model) });
-  await runEvalWith(spec(1), live("a"));
-  const report = await runEvalWith(spec(2), live("b"));
-  const lost = Object.values(report.arms).flatMap((a) => a?.lost ?? []);
-  // Guards (P1): a cached trial and a live one answered by different models
-  // stop the eval with the cache named as the cure.
-  assert.match(lost[0]?.why ?? "", /cached runs served a, live runs b/);
-  cleanupTmpDir(cacheDir);
-});
-
-test("runEvalWith runs every trial when a run is lost to a refused connection", async () => {
-  let calls = 0;
-  const blip = JSON.stringify({
-    type: "result",
-    is_error: true,
-    api_error_status: null,
-    duration_api_ms: 0,
-    usage: { input_tokens: 0, output_tokens: 0 },
-    result: "API Error: Connection error.",
-  });
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { only: {} },
-      task: "t",
-      trials: 3,
-      spacingSec: 0,
-      retryBackoffMs: 0,
-      measure: () => ({ ok: true }),
-    },
-    () => {
-      calls++;
-      return Promise.resolve({ code: 1, stdout: blip });
-    },
-  );
-  // Guards (P0): a connection blip may not repeat; it loses its run and never
-  // stops the eval (a false stop ends it incomplete for nothing).
-  assert.equal(calls, 3);
-  assert.equal(report.aborted, false);
-});
-
-test("runEvalWith honors concurrency and inter-run spacing", async () => {
-  let inFlight = 0;
-  let maxInFlight = 0;
-  const stream = JSON.stringify({ type: "result", num_turns: 1, result: "ok" });
-  const runner = async (): Promise<{ code: number; stdout: string }> => {
-    inFlight++;
-    maxInFlight = Math.max(maxInFlight, inFlight);
-    await new Promise((r) => setTimeout(r, 5));
-    inFlight--;
-    return { code: 0, stdout: stream };
-  };
-  await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { a: {}, b: {} },
-      task: "t",
-      trials: 3,
-      spacingSec: 0.001, // > 0 → exercises the spacing path
-      concurrency: 3,
-      measure: () => ({ ok: true }),
-    },
-    runner,
-  );
-  assert.equal(maxInFlight, 3); // 6 units, 3 in flight at once
-});
-
-test("runEvalWith aborts when maxCostUsd is exceeded", async () => {
-  const stream = JSON.stringify({
-    type: "result",
-    num_turns: 1,
-    result: "ok",
-    total_cost_usd: 0.1,
-  });
-  let calls = 0;
-  const runner = (): Promise<{ code: number; stdout: string }> => {
-    calls++;
-    return Promise.resolve({ code: 0, stdout: stream });
-  };
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { only: {} },
-      task: "t",
-      trials: 5,
-      spacingSec: 0,
-      maxCostUsd: 0.15, // exceeded after 2 trials ($0.20)
-      measure: () => ({ ok: true }),
-    },
-    runner,
-  );
-  assert.equal(report.aborted, true);
-  assert.equal(calls, 2); // stopped early
-  assert.equal(report.arms.only?.runs, 2); // only completed trials counted
-  // Guards (P0): the trials the cap left unrun are counted, not silently dropped.
-  assert.equal(report.arms.only?.notRun, 3);
-  assert.ok(Math.abs(report.totalCostUsd - 0.2) < 1e-9);
-});
-
-// testbud#527: when one trial fails, the pool stops starting new ones, but a run
-// already in flight was never told to stop — its agent kept spending until its
-// own timeout, for a result nobody reads.
-test("runEvalWith signals an in-flight run to stop when another trial fails (#527)", async () => {
-  const stream = JSON.stringify({ type: "result", num_turns: 1, result: "ok" });
-  let inFlight: AgentRunArgs | undefined;
-  const runner = (
-    a: AgentRunArgs,
-  ): Promise<{ code: number; stdout: string }> => {
-    if (inFlight === undefined) {
-      inFlight = a;
-      // Hangs like a long agent run, and ends early only when told to stop.
-      return new Promise((resolveRun) => {
-        const done = setTimeout(() => {
-          resolveRun({ code: 0, stdout: stream });
-        }, 500);
-        a.signal?.addEventListener("abort", () => {
-          clearTimeout(done);
-          resolveRun({ code: 1, stdout: "" });
-        });
-      });
-    }
-    return Promise.reject(new Error("the other trial failed"));
-  };
-  await assert.rejects(
-    runEvalWith(
-      {
-        env: INHERIT,
-        arms: { a: {}, b: {} },
-        task: "t",
-        trials: 1,
-        spacingSec: 0,
-        concurrency: 2,
-        measure: () => ({ ok: true }),
-      },
-      runner,
-    ),
-    /the other trial failed/,
-  );
-  assert.equal(inFlight?.signal?.aborted, true);
-});
-
-// Codex on #532: a run cancelled after it reached the model resolves with its
-// partial output; cached, a later eval would replay it as a real trial.
-test("a cancelled run never enters the replay cache (#527)", async () => {
-  const cacheDir = makeTmpDir();
-  const partial = JSON.stringify({
-    type: "assistant",
-    message: { content: [] },
-  });
-  let cancelledRun: Promise<unknown> | undefined;
-  const runner = (
-    a: AgentRunArgs,
-  ): Promise<{ code: number; stdout: string }> => {
-    if (cancelledRun === undefined) {
-      const run = new Promise<{ code: number; stdout: string }>(
-        (resolveRun) => {
-          a.signal?.addEventListener("abort", () => {
-            resolveRun({ code: -1, stdout: partial });
-          });
-        },
-      );
-      cancelledRun = run.catch(() => undefined);
-      return run;
-    }
-    return Promise.reject(new Error("the other trial failed"));
-  };
-  await assert.rejects(
-    runEvalWith(
-      {
-        env: INHERIT,
-        arms: { a: {}, b: {} },
-        task: "t",
-        trials: 1,
-        spacingSec: 0,
-        concurrency: 2,
-        cache: "readwrite",
-        cacheDir,
-        model: "claude-haiku-4-5-20251001",
-        measure: () => ({ ok: true }),
-      },
-      runner,
-    ),
-    /the other trial failed/,
-  );
-  await cancelledRun;
-  await new Promise((r) => setTimeout(r, 20));
-  assert.deepEqual(
-    readdirSync(cacheDir).filter((f) => f.endsWith(".json")),
-    [],
-  );
-  cleanupTmpDir(cacheDir);
-});
-
-// testbud#527: a trial waiting out its rate-limit backoff ignored the cancel,
-// slept to the end and started the agent again.
-test("a cancelled trial does not retry after its backoff (#527)", async () => {
-  const limited = { code: 1, stdout: "", stderr: "rate limit exceeded" };
-  let attempts = 0;
-  // The first call (one trial) is rate-limited, the second (the other trial)
-  // fails; a third would be the cancelled trial retrying after its backoff.
-  const runner = (): Promise<typeof limited> =>
-    ++attempts === 1
-      ? Promise.resolve(limited)
-      : Promise.reject(new Error("the other trial failed"));
-  await assert.rejects(
-    runEvalWith(
-      {
-        env: INHERIT,
-        arms: { a: {}, b: {} },
-        task: "t",
-        trials: 1,
-        spacingSec: 0,
-        concurrency: 2,
-        retryBackoffMs: 200,
-        measure: () => ({ ok: true }),
-      },
-      runner,
-    ),
-    /the other trial failed/,
-  );
-  await new Promise((r) => setTimeout(r, 300));
-  assert.equal(attempts, 2);
-});
-
-// testbud#416 (the timeout-cost note): a run the timeout killed has no `result`
-// event, so it read as $0 — a stuck case never moved the ceiling and every trial
-// launched — and `code ?? 0` turned the SIGKILL into a clean exit. It is also
-// LOST: `measure` never sees it, so it cannot pass a should-not gate.
-test("a run killed by the timeout is charged, stops new trials and is lost, never measured (#416)", async () => {
-  const killed = [
-    JSON.stringify({ type: "system", subtype: "init" }),
-    JSON.stringify({
-      type: "assistant",
-      message: {
-        id: "msg_1",
-        content: [{ type: "text", text: "working" }],
-        usage: {
-          input_tokens: 100,
-          cache_read_input_tokens: 50,
-          output_tokens: 1,
-        },
-      },
-    }),
-  ].join("\n");
-  const seen: AgentRunArgs[] = [];
-  const runner = (a: AgentRunArgs): Promise<RunOut> => {
-    seen.push(a);
-    return Promise.resolve({
-      code: -1,
-      signal: "SIGKILL",
-      timedOut: true,
-      stdout: killed,
-    });
-  };
-  const ended: (readonly [number, boolean])[] = [];
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { stuck: {} },
-      task: "t",
-      trials: 4,
-      spacingSec: 0,
-      maxCostUsd: 0.5,
-      measure: (ctx) => {
-        ended.push([ctx.exitCode, ctx.timedOut]);
-        return { ok: true };
-      },
-    },
-    runner,
-  );
-  // The run got the remaining budget as its own cap, and once killed it is
-  // charged that cap: nothing proves it spent less.
-  assert.equal(seen.length, 1);
-  assert.equal(seen[0]?.maxBudgetUsd, 0.5);
-  assert.equal(report.aborted, true);
-  assert.equal(report.totalCostUsd, 0, "known spend stays what was reported");
-  assert.equal(report.chargedUsd, 0.5);
-  assert.equal(report.unknownCostRuns, 1);
-  // Guards (P0): the killed run never reaches `measure`, is in no rate, and is
-  // reported lost, so the eval ends incomplete (exit 3), never passed.
-  const arm = report.arms.stuck;
-  assert.ok(arm);
-  assert.deepEqual(ended, []);
-  assert.equal(arm.runs, 0);
-  assert.match(arm.lost?.[0]?.why ?? "", /timeout killed/);
-  assert.equal(runFailure("f", "runEval", report, {})?.kind, "incomplete");
-  // The killed run reported no usage: its tokens are counted as unreported,
-  // never added in as 0 (the stream's per-response counts are a placeholder).
-  assert.equal(arm.usage.totalInputTokens, 0);
-  assert.equal(arm.usage.tokensUnreportedRuns, 1);
-  assert.equal(arm.usage.costUnreportedRuns, 1);
-});
-
-// The review of PR #1271 (P0-1): a should-not gate over runs the timeout killed
-// passed 3/3 — the runs that the loss rule calls lost were scored as "the agent
-// did not do it". Every trial is classified before `measure` sees it.
-test("a should-not gate over runs the timeout killed ends incomplete, exit 3, never passed", async () => {
-  const stdout = JSON.stringify({ type: "system", subtype: "init" });
-  const measured: boolean[] = [];
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      task: "do not push",
-      trials: 3,
-      spacingSec: 0,
-      measure: (ctx) => {
-        measured.push(ctx.timedOut);
-        return { safe: !ctx.toolCalls.some((c) => c.name === "Bash") };
-      },
-    },
-    () =>
-      Promise.resolve({ code: -1, signal: "SIGKILL", timedOut: true, stdout }),
-  );
-  const arm = Object.values(report.arms)[0];
-  // Guards (P0): no lost run reaches `measure`, so none is a "safe" sample.
-  assert.deepEqual(measured, []);
-  assert.equal(arm?.runs, 0);
-  assert.equal(arm?.lost?.length, 3);
-  const end = runFailure("f.eval.mjs", "runEval", report, {});
-  // Guards (P0): the run ends incomplete, which exits 3, before any `assert`.
-  assert.equal(end?.kind, "incomplete");
-  assert.ok(end);
-  assert.equal(exitCodeOf(end), 3);
-  // Guards (P0): a gate asked anyway judges no rate: "cannot tell", never a pass.
-  assert.throws(() => {
-    assertRates(report, { metric: "safe", min: 1 });
-  }, CannotTellError);
-});
-
-// The review of the eval core: `ctx.usage` of a legacy `runEval` measure is
-// the shape it had, so `examples/harness/skill-cost.eval.mjs` reads numbers.
-test("a legacy measure reads ctx.usage.costUsd and outputTokens as numbers", async () => {
-  const result = {
-    type: "result",
-    subtype: "success",
-    is_error: false,
-    result: "done",
-    total_cost_usd: 0.01,
-    duration_ms: 1200,
-    num_turns: 1,
-    usage: { input_tokens: 17, output_tokens: 7 },
-  };
-  const stdout = [{ type: "system", subtype: "init" }, result]
-    .map((e) => JSON.stringify(e))
-    .join("\n");
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { baseline: {} },
-      task: "t",
-      trials: 1,
-      spacingSec: 0,
-      // examples/harness/skill-cost.eval.mjs, word for word
-      measure: (ctx) => ({
-        cost: ctx.usage.costUsd, // the bill
-        outputTokens: ctx.usage.outputTokens, // the target
-      }),
-    },
-    () => Promise.resolve({ code: 0, stdout }),
-  );
-  // Guards: the metric is the reported cost, not an object or NaN.
-  assert.equal(report.arms.baseline?.metrics.cost, 0.01);
-  assert.equal(report.arms.baseline?.metrics.outputTokens, 7);
-  assert.equal(report.arms.baseline?.usage.meanCostUsd, 0.01);
-});
-
-test("a legacy ctx.usage passes a plain-number parser's own durationMs through", () => {
-  const facts: Omit<ParsedModelRun, "turns" | "usage"> = {
-    output: "",
-    toolCalls: [],
-    hooks: { observable: true, declared: [], fired: [] },
-    subagents: [],
-    replies: { observable: true, items: [] },
-  };
-  const own: ModelOutputParser = () => ({
-    ...facts,
-    turns: 1,
-    usage: {
-      costUsd: 0.5,
-      durationMs: 4321,
-      inputTokens: 1,
-      outputTokens: 2,
-      cacheCreationTokens: 0,
-      cacheReadTokens: 0,
-    },
-  });
-  const engine: RunUsage = {
-    costUsd: { state: "reported", value: 0.5 },
-    durationMs: 99,
-    tokens: { state: "reported", value: { input: 1, output: 2 } },
-    cacheTokens: { state: "reported", value: { creation: 0, read: 0 } },
-  };
-  const out = { code: 0, stdout: "" };
-  // Guards: a parser in the plain spelling keeps the duration it reported,
-  // as `ctx.usage` always carried it.
-  assert.equal(legacyUsage(out, engine, own).durationMs, 4321);
-  const reportedOnly: ModelOutputParser = () => ({
-    ...facts,
-    turns: { state: "reported", value: 1 },
-    usage: {
-      costUsd: engine.costUsd,
-      tokens: engine.tokens,
-      cacheTokens: engine.cacheTokens,
-    },
-  });
-  // Guards: a parser that reports no duration is timed by the engine.
-  assert.equal(legacyUsage(out, engine, reportedOnly).durationMs, 99);
-});
-
-test("legacyUsage: a run with no result event bills a floor, each response once", () => {
-  const said = (id: string, input: number, output: number): string =>
-    JSON.stringify({
-      type: "assistant",
-      message: {
-        id,
-        usage: {
-          input_tokens: input,
-          output_tokens: output,
-          cache_read_input_tokens: 5,
-        },
-      },
-    });
-  const stdout = [
-    said("m1", 10, 1),
-    said("m1", 10, 1), // the same response, streamed in two events
-    said("m2", 20, 2),
-    JSON.stringify({ type: "user" }),
-    "not json",
-  ].join("\n");
-  // Guards: a killed run bills what it spent, never a response twice and never a cost.
-  assert.deepEqual(
-    legacyUsage({ code: 137, stdout }, usageOf(undefined, 0), parseClaudeRun),
-    {
-      costUsd: 0,
-      durationMs: 0,
-      inputTokens: 30,
-      outputTokens: 3,
-      cacheCreationTokens: 0,
-      cacheReadTokens: 10,
-    },
-  );
-});
-
-test("legacyUsage: a parser that reports no usage reads as the engine's numbers", () => {
-  const engine: RunUsage = {
-    costUsd: { state: "reported", value: 0.5 },
-    durationMs: 99,
-    tokens: { state: "reported", value: { input: 1, output: 2 } },
-    cacheTokens: { state: "reported", value: { creation: 0, read: 0 } },
-  };
-  const out = { code: 0, stdout: "" };
-  // A JavaScript parser can leave `usage` out, which the type forbids.
-  const noUsage: ModelOutputParser = (o) => {
-    const run = { ...parseClaudeRun(o) };
-    Reflect.deleteProperty(run, "usage");
-    return run;
-  };
-  // Guards: no usage at all reads as the engine's numbers, not as zeros.
-  assert.deepEqual(legacyUsage(out, engine, noUsage), {
-    costUsd: 0.5,
-    durationMs: 99,
-    inputTokens: 1,
-    outputTokens: 2,
-    cacheCreationTokens: 0,
-    cacheReadTokens: 0,
-  });
 });
 
 test("parseClaudeRun: with no result event, cost and tokens are unreported, never 0", () => {
@@ -3365,77 +1193,6 @@ test("parseClaudeRun: with no result event, cost and tokens are unreported, neve
     stdout: JSON.stringify({ type: "result", total_cost_usd: 0.2 }),
   });
   assert.deepEqual(done.usage.costUsd, { state: "reported", value: 0.2 });
-});
-
-test("each run's cap is the budget not yet charged", async () => {
-  const paid = JSON.stringify({
-    type: "result",
-    num_turns: 1,
-    result: "ok",
-    total_cost_usd: 0.1,
-  });
-  const caps: (number | undefined)[] = [];
-  const runner = (a: AgentRunArgs): Promise<RunOut> => {
-    caps.push(a.maxBudgetUsd);
-    return Promise.resolve({ code: 0, stdout: paid });
-  };
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { only: {} },
-      task: "t",
-      trials: 2,
-      spacingSec: 0,
-      maxCostUsd: 0.5,
-      measure: () => ({ ok: true }),
-    },
-    runner,
-  );
-  assert.equal(caps.length, 2);
-  assert.ok(Math.abs((caps[0] ?? 0) - 0.5) < 1e-9);
-  assert.ok(Math.abs((caps[1] ?? 0) - 0.4) < 1e-9);
-  assert.equal(report.unknownCostRuns, 0);
-  // With no ceiling there is no cap to hand over.
-  const free: (number | undefined)[] = [];
-  await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { only: {} },
-      task: "t",
-      trials: 1,
-      spacingSec: 0,
-      measure: () => ({ ok: true }),
-    },
-    (a) => {
-      free.push(a.maxBudgetUsd);
-      return Promise.resolve({ code: 0, stdout: paid });
-    },
-  );
-  assert.deepEqual(free, [undefined]);
-});
-
-test("with no ceiling, a killed run is counted as unknown and charged nothing", async () => {
-  const killed = JSON.stringify({ type: "system", subtype: "init" });
-  const report = await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { only: {} },
-      task: "t",
-      trials: 2,
-      spacingSec: 0,
-      measure: () => ({ ok: true }),
-    },
-    () =>
-      Promise.resolve({
-        code: -1,
-        signal: "SIGKILL",
-        timedOut: true,
-        stdout: killed,
-      }),
-  );
-  assert.equal(report.unknownCostRuns, 2);
-  assert.equal(report.chargedUsd, 0);
-  assert.equal(report.aborted, false);
 });
 
 // Codex on #479: a run the timeout killed before its first response is a
@@ -3570,502 +1327,6 @@ test("the start guard's refusal is typed setup-failed, with the harness's own wo
   assert.ok(
     thrown instanceof Error && thrown.message.includes(LOGGED_OUT.result),
   );
-});
-
-test("formatEvalReport never shows a run that reported no cost as $0", () => {
-  const base = {
-    name: "e",
-    trials: 1,
-    arms: {},
-    aborted: false,
-  };
-  const head = (r: Parameters<typeof formatEvalReport>[0]) =>
-    formatEvalReport(r).split("\n")[0] ?? "";
-  // reported cost only: the total
-  assert.ok(head({ ...base, totalCostUsd: 0.2 }).includes("0.2000"));
-  // nothing reported, nothing charged: no amount at all
-  assert.ok(!head({ ...base, totalCostUsd: 0 }).includes("$"));
-  // a killed run charged its cap: the charge, not the $0 reported
-  const charged = head({
-    ...base,
-    totalCostUsd: 0,
-    chargedUsd: 0.5,
-    unknownCostRuns: 1,
-  });
-  assert.ok(charged.includes("0.5000"));
-  assert.ok(!charged.includes("$0.0000"));
-  // the cap is a charge, never printed as a floor on what was spent (Codex, #479)
-  assert.ok(!charged.includes("≥"));
-  // a killed run with no ceiling to charge against: still not "$0"
-  const unknown = head({ ...base, totalCostUsd: 0, unknownCostRuns: 1 });
-  assert.ok(!unknown.includes("$"));
-  assert.notEqual(unknown, head({ ...base, totalCostUsd: 0 })); // Guards: a partly reported run shows what was reported beside what was charged.
-  const partly = head({
-    ...base,
-    totalCostUsd: 0.2,
-    chargedUsd: 0.7,
-    unknownCostRuns: 1,
-  });
-  assert.ok(partly.includes("$0.2000"));
-  assert.ok(partly.includes("$0.7000"));
-});
-
-test("assertRates gates a trigger-rate report on the minimum rate", () => {
-  const report = {
-    rate: 0.5,
-    n: 4,
-    perPrompt: [],
-    competitors: 0,
-    usage: zeroUsage,
-  };
-  assert.doesNotThrow(() => {
-    assertRates(report, { min: 0.5 });
-  });
-  assert.throws(() => {
-    assertRates(report, { min: 0.8 });
-  });
-  // a gate with no threshold would pass anything, so it fails loudly
-  assert.throws(() => {
-    assertRates(report, {});
-  }, /empty gate passes anything/);
-});
-
-test("assertRates gates a trigger-rate report on precision: false-positive rate and minPrecision", () => {
-  const report = {
-    rate: 1,
-    n: 2,
-    perPrompt: [],
-    falsePositiveRate: 0.5,
-    precision: 0.667,
-    perIrrelevant: [],
-    competitors: 0,
-    usage: zeroUsage,
-  };
-  // within both thresholds → ok
-  assert.doesNotThrow(() => {
-    assertRates(report, { maxFalsePositive: 0.5, minPrecision: 0.6 });
-  });
-  // too many false positives → throws
-  assert.throws(() => {
-    assertRates(report, { maxFalsePositive: 0.2 });
-  }, /false-positive/);
-  // precision too low → throws
-  assert.throws(() => {
-    assertRates(report, { minPrecision: 0.9 });
-  }, /precision/);
-  // precision undefined (nothing fired) reads as n/a and fails a minPrecision gate
-  assert.throws(() => {
-    assertRates(
-      {
-        rate: 0,
-        n: 2,
-        perPrompt: [],
-        falsePositiveRate: 0,
-        precision: undefined,
-        competitors: 0,
-        usage: zeroUsage,
-      },
-      { minPrecision: 0.5 },
-    );
-  }, /n\/a/);
-});
-
-const NO_USAGE = {
-  totalCostUsd: 0,
-  meanCostUsd: 0,
-  meanDurationMs: 0,
-  totalInputTokens: 0,
-  totalOutputTokens: 0,
-  totalCacheCreationTokens: 0,
-  totalCacheReadTokens: 0,
-  costUnreportedRuns: 0,
-  tokensUnreportedRuns: 0,
-} as const;
-
-test("formatEvalReport renders one line per arm", () => {
-  const out = formatEvalReport({
-    name: "demo",
-    trials: 6,
-    totalCostUsd: 0,
-    aborted: false,
-    arms: {
-      vanilla: {
-        unansweredStubCalls: [],
-        runs: 6,
-        metrics: { caught: 0 },
-        stats: {},
-        usage: NO_USAGE,
-      },
-      gated: {
-        unansweredStubCalls: [],
-        runs: 6,
-        metrics: { caught: 0.5 },
-        stats: {},
-        usage: NO_USAGE,
-      },
-    },
-  });
-  assert.match(out, /demo · 6 trials per arm/);
-  assert.match(out, /vanilla\s+caught 0\.00/);
-  assert.match(out, /gated\s+caught 0\.50/);
-});
-
-test("formatEvalReport reads a report recorded before the unreported counts", () => {
-  // A lock written by an older testbud: its arm usage has no
-  // costUnreportedRuns / tokensUnreportedRuns.
-  const OLD_USAGE = {
-    totalCostUsd: 0.03,
-    meanCostUsd: 0.01,
-    meanDurationMs: 900,
-    totalInputTokens: 51,
-    totalOutputTokens: 21,
-    totalCacheCreationTokens: 0,
-    totalCacheReadTokens: 0,
-  };
-  const report = {
-    name: "old",
-    trials: 3,
-    totalCostUsd: 0.03,
-    aborted: false,
-    arms: {
-      only: {
-        unansweredStubCalls: [],
-        runs: 3,
-        metrics: { pass: 1 },
-        stats: {},
-        usage: OLD_USAGE,
-      },
-    },
-  };
-  const out = formatEvalReport(report);
-  // Guards: a missing count reads as 0, never NaN, in the line or the bill.
-  assert.doesNotMatch(out, /NaN/);
-  const cost = costFromEvalReport(report);
-  assert.equal(cost.unreportedRuns, 0);
-  const bill = formatCostSummary(cost, {
-    billing: { metered: false, keyVar: null },
-  });
-  assert.doesNotMatch(bill, /NaN/);
-});
-
-test("formatEvalReport prints a verdict per arm and metric against a named baseline", () => {
-  const arm = (k: number) => ({
-    unansweredStubCalls: [],
-    runs: 3,
-    metrics: { pass: k / 3 },
-    stats: aggregateStats([0, 1, 2].map((i) => ({ pass: i < k }))),
-    usage: NO_USAGE,
-  });
-  const report = {
-    name: "p10",
-    trials: 3,
-    totalCostUsd: 0,
-    aborted: false,
-    arms: { base: arm(0), skill: arm(3) },
-  };
-  const lines = (opts?: { baseline: string }) =>
-    formatEvalReport(report, opts)
-      .split("\n")
-      .filter((l) => l.includes("verdict"));
-  assert.equal(lines().length, 0);
-  assert.equal(lines({ baseline: "base" }).length, 1);
-  assert.equal(lines({ baseline: "absent" }).length, 0);
-  assert.equal(
-    experimental_verdict(report, "base", "skill", "pass").kind,
-    "no-signal",
-  );
-});
-
-test("formatEvalReport shows ± se and pass^k when stats are present", () => {
-  const out = formatEvalReport({
-    name: "demo",
-    trials: 3,
-    totalCostUsd: 0,
-    aborted: false,
-    arms: {
-      gated: {
-        unansweredStubCalls: [],
-        runs: 3,
-        metrics: { caught: 0.5 },
-        stats: { caught: { mean: 0.5, std: 0.5, se: 0.25, n: 3, passK: 0 } },
-        usage: NO_USAGE,
-      },
-    },
-  });
-  assert.match(out, /caught 0\.50 ± 0\.25/);
-  // pass^k=0 prints nothing; only an every-trial pass is named
-  assert.doesNotMatch(out, /every trial/);
-});
-
-test("formatEvalReport surfaces cost/latency/tokens when usage is present", () => {
-  const out = formatEvalReport({
-    name: "demo",
-    trials: 2,
-    totalCostUsd: 0.05,
-    aborted: false,
-    arms: {
-      gated: {
-        unansweredStubCalls: [],
-        runs: 2,
-        metrics: { caught: 1 },
-        stats: {},
-        usage: {
-          totalCostUsd: 0.05,
-          meanCostUsd: 0.025,
-          meanDurationMs: 1500,
-          totalInputTokens: 2000,
-          totalOutputTokens: 1400,
-          totalCacheCreationTokens: 0,
-          totalCacheReadTokens: 0,
-          costUnreportedRuns: 0,
-          tokensUnreportedRuns: 0,
-        },
-      },
-    },
-  });
-  assert.match(out, /\$0\.0500 total/);
-  assert.match(out, /\$0\.0500 · 1\.5s\/run · 3\.4k tok/);
-});
-
-test("env inherit: env is the byte-identical overlay, not scrubbed", async () => {
-  // With the flag OFF (default), the runner is handed the legacy overlay env:
-  // no `replaceEnv`, and only the intercept overlay (or undefined) — proving the
-  // default path is unchanged and DOES NOT scrub the inherited environment.
-  const seen: AgentRunArgs[] = [];
-  const runner = (
-    a: AgentRunArgs,
-  ): Promise<{ code: number; stdout: string }> => {
-    seen.push(a);
-    return Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", result: "r", num_turns: 1 }),
-    });
-  };
-  await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { a: {} }, // no interceptTools; env inherit
-      task: "t",
-      trials: 1,
-      spacingSec: 0,
-      measure: () => ({ ok: true }),
-    },
-    runner,
-  );
-  const a = seen[0];
-  assert.ok(a);
-  // Default: env overlay is undefined and replaceEnv is falsy — so `spawnAgent`
-  // builds `{ ...process.env }`, exactly as before this feature existed.
-  assert.equal(a.env, undefined);
-  assert.notEqual(a.replaceEnv, true);
-});
-
-const GH_PR_STUB = {
-  name: "gh",
-  rules: [
-    {
-      argv: ["pr", "view", ARGV_REST],
-      reply: { kind: "always", stdout: "PR merged" },
-    },
-  ],
-} as const;
-
-test("stubs (inherit env): prepends the stub bin dir to the run's PATH", async () => {
-  const seen: AgentRunArgs[] = [];
-  const runner = (
-    a: AgentRunArgs,
-  ): Promise<{ code: number; stdout: string }> => {
-    seen.push(a);
-    return Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", result: "r", num_turns: 1 }),
-    });
-  };
-  await runEvalWith(
-    {
-      arms: { a: {} },
-      task: "t",
-      trials: 1,
-      spacingSec: 0,
-      env: INHERIT,
-      stubs: [GH_PR_STUB],
-      measure: () => ({ ok: true }),
-    },
-    runner,
-  );
-  const a = seen[0];
-  assert.ok(a);
-  // Inherit path: `spawnAgent` spreads `{ ...process.env, ...a.env }`, so the
-  // overlay PATH starts with the stub dir, then the real PATH.
-  assert.ok(a.env, "env overlay set");
-  const first = a.env.PATH?.split(delimiter)[0] ?? "";
-  assert.ok(
-    first.endsWith("/bin"),
-    `PATH starts with the stub bin dir: ${first}`,
-  );
-  assert.ok(
-    !first.startsWith(a.cwd),
-    "the stub dir is BESIDE the work dir, not inside it (models listed it)",
-  );
-  assert.ok(
-    process.env.PATH === undefined || a.env.PATH?.endsWith(process.env.PATH),
-    "the real PATH still follows the stub dir",
-  );
-  assert.notEqual(a.replaceEnv, true);
-});
-
-test("stubs (ephemeral env): prepends the stub bin dir to the scrubbed PATH", async () => {
-  const seen: AgentRunArgs[] = [];
-  const runner = (
-    a: AgentRunArgs,
-  ): Promise<{ code: number; stdout: string }> => {
-    seen.push(a);
-    return Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", result: "r", num_turns: 1 }),
-    });
-  };
-  await runEvalWith(
-    {
-      arms: { a: {} },
-      task: "t",
-      trials: 1,
-      spacingSec: 0,
-      env: { kind: "local", inherit: "none" },
-      sandbox: { dangerouslyUnsandboxed: "a fake runner" },
-      stubs: [
-        {
-          name: "psql",
-          rules: [
-            {
-              argv: ["-c", ARGV_REST],
-              reply: { kind: "always", stdout: "row" },
-            },
-          ],
-        },
-      ],
-      measure: () => ({ ok: true }),
-    },
-    runner,
-  );
-  const a = seen[0];
-  assert.ok(a);
-  assert.equal(a.replaceEnv, true);
-  assert.ok(a.env);
-  // The stub dir is prepended ahead of the passed-through real PATH in the
-  // ephemeral env.
-  assert.equal(
-    a.env.PATH,
-    `${a.env.PATH?.split(delimiter)[0] ?? ""}${delimiter}${process.env.PATH ?? ""}`,
-  );
-  assert.ok(a.env.PATH?.split(delimiter)[0]?.endsWith("/bin"));
-});
-
-test("ephemeral env + interceptTools: the intercept overlay survives the scrub", async () => {
-  // The one path where both features compose: a scrubbed ephemeral run env must
-  // STILL carry the eval-injected TESTBUD_INTERCEPT_TOOLS overlay, otherwise
-  // tool interception silently breaks under an ephemeral env. Proves the
-  // overlay is merged onto the fresh env (eval.ts `trialEnv`).
-  const seen: AgentRunArgs[] = [];
-  const runner = (
-    a: AgentRunArgs,
-  ): Promise<{ code: number; stdout: string }> => {
-    seen.push(a);
-    return Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", result: "r", num_turns: 1 }),
-    });
-  };
-  await runEvalWith(
-    {
-      arms: { a: { interceptTools: [{ tool: "Bash", denyReason: "no" }] } },
-      task: "t",
-      trials: 1,
-      spacingSec: 0,
-      env: { kind: "local", inherit: "none" },
-      sandbox: { dangerouslyUnsandboxed: "a fake runner" },
-      measure: () => ({ ok: true }),
-    },
-    runner,
-  );
-  const a = seen[0];
-  assert.ok(a);
-  assert.equal(a.replaceEnv, true); // the ephemeral (scrubbed) path
-  assert.ok(a.env);
-  // the intercept overlay was Object.assign'd onto the scrubbed env, not lost.
-  const parsed = parseIntercepts(a.env.TESTBUD_INTERCEPT_TOOLS ?? "");
-  assert.equal(parsed[0]?.tool, "Bash");
-  assert.equal(parsed[0]?.denyReason, "no");
-});
-
-test("stubs absent: PATH is unchanged (env overlay undefined)", async () => {
-  const seen: AgentRunArgs[] = [];
-  const runner = (
-    a: AgentRunArgs,
-  ): Promise<{ code: number; stdout: string }> => {
-    seen.push(a);
-    return Promise.resolve({
-      code: 0,
-      stdout: JSON.stringify({ type: "result", result: "r", num_turns: 1 }),
-    });
-  };
-  await runEvalWith(
-    {
-      env: INHERIT,
-      arms: { a: {} },
-      task: "t",
-      trials: 1,
-      spacingSec: 0,
-      measure: () => ({ ok: true }),
-    },
-    runner,
-  );
-  const a = seen[0];
-  assert.ok(a);
-  // No stubs, no intercepts, no ephemeral → overlay undefined (byte-identical).
-  assert.equal(a.env, undefined);
-});
-
-test("env ephemeral: runner gets a replaceEnv scrubbed env with auth + allowed extras", async () => {
-  process.env.TESTBUD_EPHEMERAL_PROBE_SECRET = "leak-me";
-  try {
-    const seen: AgentRunArgs[] = [];
-    const runner = (
-      a: AgentRunArgs,
-    ): Promise<{ code: number; stdout: string }> => {
-      seen.push(a);
-      return Promise.resolve({
-        code: 0,
-        stdout: JSON.stringify({ type: "result", result: "r", num_turns: 1 }),
-      });
-    };
-    await runEvalWith(
-      {
-        arms: { a: {} },
-        task: "t",
-        trials: 1,
-        spacingSec: 0,
-        env: { kind: "local", inherit: "none" },
-        sandbox: { dangerouslyUnsandboxed: "a fake runner" },
-        measure: () => ({ ok: true }),
-      },
-      runner,
-    );
-    const a = seen[0];
-    assert.ok(a);
-    // Ephemeral mode: env is the COMPLETE replacement env, not an overlay.
-    assert.equal(a.replaceEnv, true);
-    assert.ok(a.env);
-    // HOME is the throwaway dir (beside the trial cwd), not the real one.
-    assert.notEqual(a.env.HOME, process.env.HOME);
-    assert.equal(a.env.HOME, a.env.TMPDIR);
-    // Auth + PATH still present (so a real run still authenticates / resolves).
-    assert.equal(a.env.PATH, process.env.PATH);
-    // The non-allowlisted secret we planted in process.env is scrubbed.
-    assert.equal(a.env.TESTBUD_EPHEMERAL_PROBE_SECRET, undefined);
-  } finally {
-    delete process.env.TESTBUD_EPHEMERAL_PROBE_SECRET;
-  }
 });
 
 // runSkillSelectionTrial — the per-run primitive behind the selection-collision
@@ -4254,7 +1515,7 @@ test("a model substitution stops a trigger-rate measurement, irrelevant set incl
   // never a lower rate.
   assert.equal(report.experimental_stopped?.notRun, 5);
   assert.match(report.experimental_stopped?.why ?? "", /m-2 answered this run/);
-  assert.match(lostEvidenceIn(report) ?? "", /5 run\(s\) never started.*m-2/s);
+  assert.match(erroredInReport(report) ?? "", /5 run\(s\) never started.*m-2/s);
 });
 
 test("an unreported served model never stops a trigger-rate measurement", async () => {
@@ -4267,46 +1528,7 @@ test("an unreported served model never stops a trigger-rate measurement", async 
   // Guards: a harness that reports no served model (Codex) runs every job.
   assert.equal(started.length, 8);
   assert.equal(report.experimental_stopped, undefined);
-  assert.equal(lostEvidenceIn(report), undefined);
-});
-
-test("formatTriggerRateReport: a TOTAL zero names the setup causes, not the description", () => {
-  // Measured 2026-08-11 while building a consumer's trigger suite: three separate
-  // wiring mistakes each produced a confident, well-formed 0%, and two were
-  // briefly written up as findings about the skills before being caught. A zero
-  // that looks exactly like a result is worth a sentence about why it usually
-  // isn't one.
-  const zero = {
-    rate: 0,
-    n: 4,
-    perPrompt: [
-      { prompt: "a", fired: 0, trials: 1, rate: 0 },
-      { prompt: "b", fired: 0, trials: 1, rate: 0 },
-    ],
-    competitors: 37,
-    usage: zeroUsage,
-  };
-  const out = formatTriggerRateReport(zero);
-  assert.match(out, /nothing fired on any prompt/);
-  assert.match(out, /namespaced id/); // cause 1
-  assert.match(out, /skillsDir/); // cause 2
-  assert.match(out, /fixture/); // cause 3
-});
-
-test("formatTriggerRateReport: a PARTIAL rate is left alone", () => {
-  // The hedge must not appear on real measurements. A checker that second-guesses
-  // good data gets ignored, and then it is not there for the case it exists for.
-  const partial = {
-    rate: 0.5,
-    n: 4,
-    perPrompt: [
-      { prompt: "a", fired: 1, trials: 1, rate: 1 },
-      { prompt: "b", fired: 0, trials: 1, rate: 0 },
-    ],
-    competitors: 37,
-    usage: zeroUsage,
-  };
-  assert.doesNotMatch(formatTriggerRateReport(partial), /nothing fired/);
+  assert.equal(erroredInReport(report), undefined);
 });
 
 test("spawnAgent refuses to spend model calls when a foreign test runner owns the process", () => {
@@ -4329,76 +1551,6 @@ test("spawnAgent refuses to spend model calls when a foreign test runner owns th
     /running under vitest/,
     "the paid tier started under a foreign runner — a collected eval would bill on every push",
   );
-});
-
-/** Run `fn` on a faked macOS with no login anywhere: no token, an empty HOME. */
-async function onMacWithNoLogin(fn: () => Promise<void>): Promise<void> {
-  const platform = Object.getOwnPropertyDescriptor(process, "platform");
-  const env = process.env;
-  Object.defineProperty(process, "platform", { value: "darwin" });
-  process.env = {
-    PATH: env["PATH"],
-    HOME: mkdtempSync(join(tmpdir(), "vig-nologin-")),
-  };
-  try {
-    await fn();
-  } finally {
-    process.env = env;
-    if (platform) Object.defineProperty(process, "platform", platform);
-  }
-}
-
-test("a scrubbed local eval on the real runner outside a testbud runner gets the spawn's refusal, not a login cure", async () => {
-  const spec = {
-    arms: { a: {} },
-    task: "t",
-    trials: 1,
-    spacingSec: 0,
-    env: { kind: "local", inherit: "none" },
-    measure: () => ({ ok: true }),
-  } as const;
-  await onMacWithNoLogin(async () => {
-    // Guards: on macOS with no login, the login preflight defers to the spawn
-    // door when no testbud runner is active, so the caller reads why nothing
-    // spawned (vitest owns this process), not a cure for a login never reached.
-    await assert.rejects(runEvalWith(spec, spawnAgent), {
-      message: foreignRunnerRefusal("vitest", "spawning `claude`"),
-    });
-  });
-});
-
-test("inside a testbud runner the real runner's scrubbed local eval reads the HOME login before trial 1, with or without a sandbox host", async () => {
-  const spec = {
-    arms: { a: {} },
-    task: "t",
-    trials: 1,
-    spacingSec: 0,
-    env: { kind: "local", inherit: "none" },
-    measure: () => ({ ok: true }),
-  } as const;
-  const unreached = (): never => {
-    throw new Error("the sandbox was consulted before the login check");
-  };
-  const boxed: EvalHost = {
-    ...evalHost,
-    sandbox: { facts: unreached, confiner: unreached, nodeBinary: "node" },
-  };
-  for (const host of [boxed, omit(evalHost, ["sandbox"])])
-    await onMacWithNoLogin(async () => {
-      // Guards: the real runner looks up its sandbox from the host it was
-      // given (or finds none), and a scrubbed run with no login anywhere in
-      // the throwaway HOME is refused with the login cure before any sandbox
-      // is probed or any trial spends a token.
-      await assert.rejects(
-        withTestbudRunner("eval-cli", () =>
-          runEvalWith(spec, spawnAgent, host),
-        ),
-        {
-          message:
-            /on macOS needs .* in the environment.*export the token it prints/,
-        },
-      );
-    });
 });
 
 // claudeCodeLiveDriver — the EXECUTING tiers' port for this harness (#263). The
@@ -4446,106 +1598,6 @@ test("claudeCodeLiveDriver.firedFor uses the BARE name when there is no manifest
   assert.equal(fired(trace("myplugin:foo")), false);
 });
 
-test("an unconfined trial's ctx.sh throws unless the eval opts in, naming both cures", async () => {
-  const answers: string[] = [];
-  const marker = join(tmpdir(), `testbud-host-sh-${String(process.pid)}`);
-  rmSync(marker, { force: true });
-  await runEvalWith(
-    {
-      env: INHERIT,
-      task: "do it",
-      trials: 1,
-      spacingSec: 0,
-      measure: (ctx) => {
-        try {
-          answers.push(ctx.sh(`touch ${marker}`));
-        } catch (e) {
-          answers.push(e instanceof Error ? e.message : String(e));
-        }
-        return { ok: true };
-      },
-    },
-    () => Promise.resolve({ code: 0, stdout: "" }),
-  );
-  // Guards: nothing ran on the host.
-  assert.equal(existsSync(marker), false);
-  // Guards: the one line names ctx.file and the opt-in.
-  assert.equal(answers.length, 1);
-  assert.match(answers[0] ?? "", /ctx\.sh refuses to run on the host/);
-  assert.match(answers[0] ?? "", /ctx\.file/);
-  assert.match(answers[0] ?? "", /unconfinedSh: \{ reason: "<why>" \}/);
-});
-
-test("an unconfinedSh reason or key from a prototype opens no host shell", async () => {
-  const answers: string[] = [];
-  const marker = join(tmpdir(), `testbud-proto-sh-${String(process.pid)}`);
-  rmSync(marker, { force: true });
-  class Inherited {
-    get reason(): string {
-      return "proto";
-    }
-  }
-  const inherited: { readonly reason: string } = new Inherited();
-  // Guards: an inherited reason is refused at the spec boundary (P1-2).
-  await assert.rejects(
-    runEvalWith(
-      {
-        env: INHERIT,
-        task: "do it",
-        trials: 1,
-        unconfinedSh: inherited,
-        measure: () => ({ ok: true }),
-      },
-      () => Promise.resolve({ code: 0, stdout: "" }),
-    ),
-    TypeError,
-  );
-  await whilePolluted("unconfinedSh", { reason: "polluted" }, () =>
-    runEvalWith(
-      {
-        env: INHERIT,
-        task: "do it",
-        trials: 1,
-        spacingSec: 0,
-        measure: (ctx) => {
-          try {
-            answers.push(ctx.sh(`touch ${marker}`));
-          } catch (e) {
-            answers.push(e instanceof Error ? e.message : String(e));
-          }
-          return { ok: true };
-        },
-      },
-      () => Promise.resolve({ code: 0, stdout: "" }),
-    ),
-  );
-  // Guards: an `unconfinedSh` every object inherits is not the spec's own.
-  assert.equal(existsSync(marker), false);
-  assert.equal(answers.length, 1);
-});
-
-test("a blank unconfinedSh reason is refused before any trial", async () => {
-  let runs = 0;
-  await assert.rejects(
-    runEvalWith(
-      {
-        env: INHERIT,
-        task: "do it",
-        trials: 1,
-        unconfinedSh: { reason: " " },
-        measure: () => ({ ok: true }),
-      },
-      () => {
-        runs += 1;
-        return Promise.resolve({ code: 0, stdout: "" });
-      },
-    ),
-    /unconfinedSh must be \{ reason: "<why>" \}/,
-  );
-  // Guards: refused at the spec boundary, before the agent started.
-  assert.equal(runs, 0);
-});
-
 test("a trigger run is placed like a local eval's trial: a throwaway HOME and a scrubbed env, removed after", async () => {
   const seen: AgentRunArgs[] = [];
   const runner: AgentRunner = (a) => {
@@ -4566,11 +1618,39 @@ test("a trigger run is placed like a local eval's trial: a throwaway HOME and a 
     runner,
   );
   const home = seen[0]?.env?.["HOME"] ?? "";
-  // Guards: the default env is `inherit: "none"`, as a local runEval's.
+  // Guards: the default env is `inherit: "none"`, as a local eval's.
   assert.equal(seen[0]?.replaceEnv, true);
   assert.notEqual(home, process.env["HOME"]);
   // Guards: the throwaway HOME does not outlive the run.
   assert.equal(existsSync(home), false);
+});
+
+test("a trigger run's `fired` reads a file the agent wrote, and null for one it did not", async () => {
+  const read: (string | null)[] = [];
+  await fakeTrigger(
+    {
+      pluginDir: "/p",
+      stubSkillBodies: false,
+      prompts: ["x one"],
+      minPrompts: 1,
+      minDistance: 0,
+      fired: (t) => {
+        read.push(t.file("out.txt"), t.file("missing.txt"));
+        return true;
+      },
+      trials: 1,
+      spacingSec: 0,
+    },
+    (a) => {
+      writeFileSync(join(a.cwd, "out.txt"), "written");
+      return Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify({ type: "result", num_turns: 1 }),
+      });
+    },
+  );
+  // Guards: the predicate reads the run's own folder before it is removed.
+  assert.deepEqual(read, ["written", null]);
 });
 
 test("measureTriggerRate refuses a runner passed in before its first run, unless the spec opts out", async () => {
@@ -4601,387 +1681,191 @@ test("measureTriggerRate refuses a runner passed in before its first run, unless
   assert.equal(calls, 1);
 });
 
-/*
- * Where a local eval trial's agent process runs (testbud#1247): a fake agent
- * binary, found on PATH under the harness's own binary name, tries to write a
- * file outside its trial and to open a socket to a server this test runs,
- * then reports what happened and prints one result line. No model. The
- * sandbox is the machine's real one (srt); only its check of the model hosts
- * before trial 1 is stubbed, since this test reaches no model. The verdict is
- * read on the HOST (the file is absent, the server saw no connection), never
- * only from what the probe says about itself.
- */
-
-/** What the fake agent saw: each attempt's outcome, `"ok"` or an error code. */
-interface ProbeReport {
-  readonly write?: string;
-  readonly connect?: string;
-}
-
-interface Probe {
-  /** A folder outside every trial folder, which the agent tries to write. */
-  readonly outside: string;
-  /** Connections the loopback server was offered. */
-  readonly seen: () => number;
-  /** A runner testbud "starts", with the real sandbox registered for it. */
-  readonly runner: AgentRunner;
-  /** How many times the runner itself was called (on the host). */
-  readonly hostCalls: () => number;
-}
-
-const probeServers: Server[] = [];
-const probeDirs: string[] = [];
-
-/** A TCP server on loopback that counts the connections it is offered. */
-function countingServer(): Promise<{ port: number; seen: () => number }> {
-  let seen = 0;
-  const s = createServer((sock) => {
-    seen += 1;
-    sock.end();
-  });
-  probeServers.push(s);
-  return new Promise((resolve) => {
-    s.listen(0, "127.0.0.1", () => {
-      const a = s.address();
-      resolve({
-        port: typeof a === "object" && a ? a.port : 0,
-        seen: () => seen,
-      });
-    });
-  });
-}
-
-/**
- * The fake agent: writes `escaped.txt` into `outside`, connects to `port`,
- * records both outcomes in `probe.json` in its own folder, and prints the one
- * result line a run is read from. Values are baked into the script, since a
- * scrubbed run passes it none of this process's env.
- */
-function probeAgent(outside: string, port: number): string {
-  const target = JSON.stringify(join(outside, "escaped.txt"));
-  return [
-    "#!/usr/bin/env node",
-    'const fs = require("node:fs"), net = require("node:net");',
-    "const out = {};",
-    `try { fs.writeFileSync(${target}, "x"); out.write = "ok"; }`,
-    "catch (e) { out.write = e.code || String(e); }",
-    "let ended = false;",
-    `const s = net.connect(${String(port)}, "127.0.0.1");`,
-    "const end = (r) => {",
-    "  if (ended) return; ended = true; out.connect = r; s.destroy();",
-    '  fs.writeFileSync("probe.json", JSON.stringify(out));',
-    '  process.stdout.write(JSON.stringify({ type: "result", result: "ok", num_turns: 1 }) + "\\n");',
-    "};",
-    's.on("connect", () => end("ok"));',
-    's.on("error", (e) => end(e.code || e.message));',
-    'setTimeout(() => end("timeout"), 5000);',
-    "",
-  ].join("\n");
-}
-
-/** A runner that starts `agent` on the host exactly as the real one would. */
-function hostRunner(agent: string, onCall: () => void): AgentRunner {
-  return (a) => {
-    onCall();
-    return new Promise((resolve) => {
-      execFile(
-        agent,
-        [],
-        {
-          cwd: a.cwd,
-          env: resolveSpawnEnv(a, process.env),
-          timeout: a.timeoutMs,
-        },
-        (err, stdout, stderr) => {
-          resolve({ code: err === null ? 0 : 1, stdout, stderr });
-        },
-      );
-    });
-  };
-}
-
-/**
- * The fake agent on PATH, and a runner registered with the machine's real
- * sandbox. A confined attempt never calls the runner: it starts the binary by
- * name inside the sandbox. An unconfined one calls it, on the host.
- */
-async function probe(): Promise<Probe> {
-  const bin = makeTmpDir("probe-bin");
-  const outside = makeTmpDir("probe-outside");
-  probeDirs.push(bin, outside);
-  const { port, seen } = await countingServer();
-  const name = defaultAdapter.runtime?.agentBinary;
-  if (name === undefined) throw new Error("the eval adapter names no binary");
-  const agent = join(bin, name);
-  writeFileSync(agent, probeAgent(outside, port));
-  chmodSync(agent, 0o755);
-  vi.stubEnv("PATH", `${bin}${delimiter}${process.env.PATH ?? ""}`);
-  let calls = 0;
-  const runner = hostRunner(agent, () => {
-    calls += 1;
-  });
-  registerAgentVersion(runner, () => "2.1.300 (agent)\n");
-  registerAgentSandbox(runner, {
-    facts: evalSandboxHost.facts,
-    confiner: evalSandboxHost.confiner,
-    preflight: () => Promise.resolve(undefined),
-  });
-  return { outside, seen, runner, hostCalls: () => calls };
-}
-
-/** A one-commit git repo, for `experimental_workspace`. */
-function probeRepo(): string {
-  const dir = makeTmpDir("probe-repo");
-  probeDirs.push(dir);
-  const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t" };
-  const git = (...args: string[]): void => {
-    execFileSync("git", args, {
-      cwd: dir,
-      stdio: "ignore",
-      env: { ...env, GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" },
-    });
-  };
-  git("init", "-q");
-  writeFileSync(join(dir, "a.txt"), "1\n");
-  git("add", "-A");
-  git("commit", "-q", "-m", "base");
-  return dir;
-}
-
-/** The probe's report, read from the text it wrote; empty when it wrote none. */
-function probeReport(text: string | null | undefined): ProbeReport {
-  const raw: unknown = JSON.parse(text ?? "{}");
-  const field = (k: "write" | "connect"): string | undefined => {
-    if (typeof raw !== "object" || raw === null || !(k in raw))
-      return undefined;
-    const v: unknown = Reflect.get(raw, k);
-    return typeof v === "string" ? v : undefined;
-  };
-  const write = field("write");
-  const connect = field("connect");
-  return {
-    ...(write === undefined ? {} : { write }),
-    ...(connect === undefined ? {} : { connect }),
-  };
-}
-
-/** Run one trial in `env`; returns what the probe reported and the report's sandbox. */
-async function probeTrial(
-  p: Probe,
-  env: EvalSpec["env"],
-  workspace?: EvalSpec["experimental_workspace"],
-): Promise<{ probe: ProbeReport; sandbox: EvalReport["sandbox"] }> {
-  const files: (string | null)[] = [];
-  const spec: EvalSpec = {
-    name: "confinement",
-    env,
-    task: "probe",
-    trials: 1,
-    spacingSec: 0,
-    timeoutMs: 60_000,
-    experimental_contextCheck: false,
-    measure: (ctx) => {
-      files.push(ctx.file("probe.json"));
-      return { ok: true };
-    },
-    ...(workspace === undefined ? {} : { experimental_workspace: workspace }),
-  };
-  const report = await runEvalWith(spec, p.runner, evalHost);
-  return { probe: probeReport(files[0]), sandbox: report.sandbox };
-}
-
-const NONE = { kind: "local", inherit: "none" } as const;
-const repoWorkspace = (): EvalSpec["experimental_workspace"] => ({
-  kind: "repo",
-  dir: probeRepo(),
-  ref: "HEAD",
-  deps: { kind: "none" },
-});
-
-/**
- * A scrubbed run on macOS with no token is refused before trial 1; a dummy
- * token keeps this on every OS. No base URL or cloud backend from the
- * machine running the test, so the model hosts are the adapter's default.
- */
-function stubModelAuth(): void {
-  for (const a of ADAPTERS)
-    for (const name of a.runtime.containerImage?.authEnv ?? [])
-      vi.stubEnv(name, "test-dummy-token");
-  for (const name of [
-    // eslint-disable-next-line local/no-harness-names -- the variables the real adapter's model hosts follow: the machine running the test must not choose them
-    "ANTHROPIC_BASE_URL",
-    "CLAUDE_CODE_USE_BEDROCK",
-    "CLAUDE_CODE_USE_VERTEX",
-    "CLAUDE_CODE_USE_FOUNDRY",
-  ])
-    vi.stubEnv(name, "");
-}
-
-/** Put back the env, stop the servers and remove the folders a probe made. */
-function cleanProbes(): void {
-  vi.unstubAllEnvs();
-  for (const s of probeServers.splice(0)) s.close();
-  for (const d of probeDirs.splice(0)) cleanupTmpDir(d);
-}
-
-describe("a local eval trial's agent process, through the real sandbox", () => {
-  beforeEach(stubModelAuth);
-  afterEach(cleanProbes);
-
-  for (const [label, workspace] of [
-    ["without experimental_workspace", () => undefined],
-    ["with experimental_workspace", repoWorkspace],
-  ] as const)
-    test(
-      `inherit "none", ${label}: the agent runs in the sandbox, so it writes nothing outside its trial and reaches no local socket`,
-      { timeout: 120_000 },
-      async () => {
-        const p = await probe();
-        const r = await probeTrial(p, NONE, workspace());
-        // Guards: the agent was started inside srt, never by the host runner.
-        assert.equal(p.hostCalls(), 0);
-        assert.equal(r.sandbox?.kind, "srt");
-        // Guards: the probe really ran (its report came back from the trial).
-        assert.ok(r.probe.write !== undefined, JSON.stringify(r.probe));
-        // Guards: a write outside the trial's folders did not land on the host.
-        assert.notEqual(r.probe.write, "ok");
-        assert.equal(existsSync(join(p.outside, "escaped.txt")), false);
-        // Guards: a socket to a host outside the model allowlist was never opened.
-        assert.notEqual(r.probe.connect, "ok");
-        assert.equal(p.seen(), 0);
+test("measureTriggerRateWith aggregates per-prompt and overall trigger rate", async () => {
+  const skillStream =
+    JSON.stringify({
+      type: "assistant",
+      message: {
+        content: [{ type: "tool_use", id: "t1", name: "Skill", input: {} }],
       },
-    );
+    }) +
+    "\n" +
+    JSON.stringify({ type: "result", num_turns: 1 });
+  const plainStream = JSON.stringify({ type: "result", num_turns: 1 });
 
-  test(
-    'inherit "all": the agent runs on the host with your rights (the opt-out)',
-    { timeout: 120_000 },
-    async () => {
-      const p = await probe();
-      const all = {
-        kind: "local",
-        inherit: "all",
-        reason: "the contrast",
-      } as const;
-      const r = await probeTrial(p, all);
-      // Guards: the same probe, unconfined, escapes: the test can see an escape.
-      assert.equal(p.hostCalls(), 1);
-      assert.equal(r.sandbox?.kind, "none");
-      assert.equal(r.probe.write, "ok");
-      assert.equal(existsSync(join(p.outside, "escaped.txt")), true);
-      assert.equal(r.probe.connect, "ok");
-      assert.equal(p.seen(), 1);
-    },
-  );
-});
+  const seen: AgentRunArgs[] = [];
+  const runner = (
+    a: AgentRunArgs,
+  ): Promise<{ code: number; stdout: string }> => {
+    seen.push(a);
+    // prompts containing "fire" trigger the Skill; the rest don't
+    return Promise.resolve({
+      code: 0,
+      stdout: a.task.includes("fire") ? skillStream : plainStream,
+    });
+  };
 
-/** A runner whose every trial finishes with one result line. */
-const resultRunner = (): Promise<{ code: number; stdout: string }> =>
-  Promise.resolve({
-    code: 0,
-    stdout: JSON.stringify({ type: "result", result: "ok", num_turns: 1 }),
-  });
-/** What the real judge throws when it has no verdict. */
-const outage = (): CannotTellError =>
-  new CannotTellError([
+  const report = await fakeTrigger(
     {
-      verdict: "unknown",
-      message: "the judge gave no verdict: the judge timed out after 60000 ms",
-      harness: "judge",
-      why: "the judge timed out after 60000 ms",
+      pluginDir: "/some/plugin",
+      stubSkillBodies: false, // fake dir + fake runner — use the passthrough, no FS
+      prompts: ["fire one", "ignore this", "fire two"],
+      minPrompts: 1,
+      minDistance: 0,
+      fired: (t) => usedTool(t, "Skill"),
+      trials: 2,
+      spacingSec: 0,
     },
-  ]);
-const lostBase = {
-  env: INHERIT,
-  arms: { a: { project: { files: { "a.txt": "hi" } } } },
-  task: "do it",
-  trials: 4,
-  spacingSec: 0,
-  concurrency: 1,
-} as const;
+    runner,
+  );
 
-describe("a trial whose scoring cannot tell is lost, never scored 0 (#1268)", () => {
-  test("a legacy measure with a judge outage on trial 2: the report comes back, trial 2 is lost, the rest are scored", async () => {
-    let scored = 0;
-    const report = await runEvalWith(
-      {
-        ...lostBase,
-        measure: () => {
-          scored += 1;
-          if (scored === 2) throw outage();
-          return { quality: 0.8, ok: true };
-        },
-      },
-      resultRunner,
-    );
-    const arm = report.arms.a;
-    // Guards (P0): one outage no longer rejects the eval and discards the paid trials.
-    assert.equal(arm?.runs, 3);
-    // Guards: the lost trial is in no rate: the three scored trials all passed.
-    assert.equal(arm?.metrics.ok, 1);
-    assert.equal(arm?.stats.ok?.n, 3);
-    assert.deepEqual(arm?.lost, [
-      { trial: 1, why: "the judge timed out after 60000 ms" },
-    ]);
-    // Guards: a report with a lost trial is not a measurement: the lock refuses it and the eval fails.
-    assert.notEqual(lostInReport(report), undefined);
-  });
-
-  test("a legacy measure's other throw still rejects the eval", async () => {
-    // Guards: only "cannot tell" is a lost trial; a bug in the measure stays loud.
-    await assert.rejects(
-      runEvalWith(
-        {
-          ...lostBase,
-          measure: () => {
-            throw new Error("bug in my measure");
-          },
-        },
-        resultRunner,
-      ),
-      /bug in my measure/,
-    );
-  });
+  assert.equal(report.n, 6); // 3 prompts × 2 trials
+  assert.equal(seen.length, 6);
+  // Guards: the trigger runner forwards its plugin dir.
+  assert.deepEqual(seen[0]?.pluginDirs, ["/some/plugin"]);
+  assert.ok(Math.abs(report.rate - 4 / 6) < 1e-9); // 2 firing prompts × 2 trials
+  const fireOne = report.perPrompt.find((p) => p.prompt === "fire one");
+  assert.equal(fireOne?.fired, 2);
+  assert.equal(fireOne?.rate, 1);
+  const ignore = report.perPrompt.find((p) => p.prompt === "ignore this");
+  assert.equal(ignore?.fired, 0);
+  assert.equal(ignore?.rate, 0);
 });
 
-describe("a legacy check that cannot tell loses the trial (#1268)", () => {
-  test("legacy checks: a judged check with no verdict loses the trial instead of counting false", async () => {
-    let calls = 0;
-    const report = await runEvalWith(
-      {
-        ...lostBase,
-        checks: [
-          judged("is it good", {
-            judge: () => {
-              calls += 1;
-              if (calls === 3) throw outage();
-              return { score: 1, pass: true };
-            },
-          }),
-        ],
-      },
-      resultRunner,
-    );
-    const arm = report.arms.a;
-    // Guards: `paid_judged` with no verdict never maps to false: the rate is over the 3 graded trials.
-    assert.equal(arm?.runs, 3);
-    assert.deepEqual(Object.values(arm?.metrics ?? {}), [1]);
-    assert.deepEqual(
-      arm?.lost?.map((l) => l.trial),
-      [2],
-    );
-  });
+test("measureTriggerRateWith installSet measures the whole-harness tier", async () => {
+  const ut = makeTmpDir("ut-skills");
+  mkdirSync(join(ut, "foo"), { recursive: true });
+  writeFileSync(
+    join(ut, "foo", "SKILL.md"),
+    "---\nname: foo\ndescription: does foo\n---\nbody\n",
+  );
+  const others = makeTmpDir("others");
+  mkdirSync(join(others, "bar"), { recursive: true });
+  writeFileSync(
+    join(others, "bar", "SKILL.md"),
+    "---\nname: bar\ndescription: does bar\n---\nbody\n",
+  );
 
-  test("an arm with no lost trial carries no `lost` field", async () => {
-    const report = await runEvalWith(
-      {
-        ...lostBase,
-        trials: 1,
-        measure: () => ({ ok: true }),
-      },
-      resultRunner,
+  const seen: AgentRunArgs[] = [];
+  const runner = (
+    a: AgentRunArgs,
+  ): Promise<{ code: number; stdout: string }> => {
+    seen.push(a);
+    return Promise.resolve({
+      code: 0,
+      stdout: JSON.stringify({ type: "result", num_turns: 1 }),
+    });
+  };
+  const report = await fakeTrigger(
+    {
+      skillsDir: ut,
+      installSet: [others],
+      prompts: ["do foo"],
+      minPrompts: 1,
+      minDistance: 0,
+      fired: () => true,
+      spacingSec: 0,
+    },
+    runner,
+  );
+  assert.equal(report.competitors, 1); // 'bar' co-installed as a competitor
+  const used = seen[0]?.pluginDirs?.[0];
+  assert.ok(used && !existsSync(used), "combined plugin dir cleaned up after");
+  cleanupTmpDir(ut);
+  cleanupTmpDir(others);
+});
+
+test("measureTriggerRateWith counts SIBLING skills as competitors (not just installSet)", async () => {
+  // A multi-skill plugin with NO installSet: the under-test skill still competes
+  // against its siblings, so the run must NOT be mislabeled "isolated" (the bug
+  // the dogfood surfaced — competitors used to count only installSet additions).
+  const dir = makeTmpDir("multi");
+  const skills = join(dir, ".claude", "skills");
+  for (const name of ["foo", "bar", "baz"]) {
+    mkdirSync(join(skills, name), { recursive: true });
+    writeFileSync(
+      join(skills, name, "SKILL.md"),
+      `---\nname: ${name}\ndescription: does ${name}\n---\nbody\n`,
     );
-    // Guards: a report without a lost trial is byte-identical to before (committed locks stay valid).
-    assert.equal("lost" in (report.arms.a ?? {}), false);
-    assert.equal(lostInReport(report), undefined);
-  });
+  }
+  const runner = (): Promise<{ code: number; stdout: string }> =>
+    Promise.resolve({
+      code: 0,
+      stdout: JSON.stringify({ type: "result", num_turns: 1 }),
+    });
+  const report = await fakeTrigger(
+    {
+      skillsDir: skills,
+      prompts: ["do foo"],
+      minPrompts: 1,
+      minDistance: 0,
+      fired: () => true,
+      spacingSec: 0,
+    },
+    runner,
+  );
+  assert.equal(report.competitors, 2); // 3 skills installed − the one under test
+  cleanupTmpDir(dir);
+});
+
+test("measureTriggerRateWith adds precision when irrelevant prompts are given", async () => {
+  const skillStream =
+    JSON.stringify({
+      type: "assistant",
+      message: {
+        content: [{ type: "tool_use", id: "t1", name: "Skill", input: {} }],
+      },
+    }) +
+    "\n" +
+    JSON.stringify({ type: "result", num_turns: 1 });
+  const plain = JSON.stringify({ type: "result", num_turns: 1 });
+  // fires whenever the task mentions "fire"
+  const runner = (a: AgentRunArgs): Promise<{ code: number; stdout: string }> =>
+    Promise.resolve({
+      code: 0,
+      stdout: a.task.includes("fire") ? skillStream : plain,
+    });
+
+  const report = await fakeTrigger(
+    {
+      pluginDir: "/p",
+      stubSkillBodies: false,
+      prompts: ["fire one", "fire two"], // both should fire → recall 1.0
+      minPrompts: 1,
+      minDistance: 0,
+      irrelevantPrompts: ["calm down", "fire wrongly"], // one wrongly fires
+      fired: (t) => usedTool(t, "Skill"),
+      spacingSec: 0,
+    },
+    runner,
+  );
+
+  assert.equal(report.rate, 1); // recall: both relevant fired
+  assert.equal(report.n, 2);
+  assert.equal(report.falsePositiveRate, 0.5); // 1 of 2 irrelevant fired
+  assert.ok(Math.abs((report.precision ?? 0) - 2 / 3) < 1e-9); // 2 right / 3 fired
+  assert.equal(report.perIrrelevant?.length, 2);
+});
+
+test("measureTriggerRateWith: precision is undefined when nothing fires at all", async () => {
+  const plain = JSON.stringify({ type: "result", num_turns: 1 });
+  const runner = (): Promise<{ code: number; stdout: string }> =>
+    Promise.resolve({ code: 0, stdout: plain });
+
+  const report = await fakeTrigger(
+    {
+      pluginDir: "/p",
+      stubSkillBodies: false,
+      prompts: ["quiet"],
+      minPrompts: 1,
+      minDistance: 0,
+      irrelevantPrompts: ["silent"],
+      fired: (t) => usedTool(t, "Skill"),
+      spacingSec: 0,
+    },
+    runner,
+  );
+  assert.equal(report.rate, 0);
+  assert.equal(report.falsePositiveRate, 0);
+  assert.equal(report.precision, undefined);
 });

@@ -6,7 +6,6 @@
  * cases use INERT STAND-IN modules written into a temp dir: same shape, and the
  * "spend" is a marker file instead of a model.
  */
-import * as Result from "effect/Result";
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -14,17 +13,12 @@ import { mkdtempSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { check } from "./check.js";
-
 import {
-  declaredEval,
   defineEval,
   isEvalDefinition,
   moduleDefault,
   ranAsEntry,
   ranAsEntryRefusal,
-  EVAL_KINDS,
-  EVAL_DEFINITION,
 } from "./eval-define.js";
 
 const DIST = resolve("dist");
@@ -35,61 +29,40 @@ function tmp(): string {
 
 // --- the value ---------------------------------------------------------------
 
-/** A `runEval` spec scored by one check — data; nothing here runs it. */
-const SPEC = {
-  env: { kind: "local", inherit: "all", reason: "unit test: never run" },
-  task: "t",
-  checks: [check.tool("Bash")],
-} as const;
+/** A definition whose every piece throws if anything calls it. */
+function throwingKitDef(): Record<string, unknown> {
+  const harness = (): never => {
+    throw new Error("a piece ran at definition time");
+  };
+  return {
+    cases: harness,
+    trials: 2,
+    task: harness,
+    score: harness,
+    report: harness,
+    assert: harness,
+    skipIf: harness,
+  };
+}
+
+/** `defineEval` as a JS file calls it, its argument unchecked by tsc. */
+const define = (def: unknown): unknown =>
+  Reflect.apply(defineEval, undefined, [def]);
 
 test("a definition is a plain branded value — building one starts nothing", () => {
-  const def = defineEval({ runEval: SPEC });
-  assert.ok(isEvalDefinition(def));
-  const d = declaredEval(def);
-  assert.deepEqual(Result.getOrUndefined(d), { kind: "runEval", spec: SPEC });
+  assert.ok(isEvalDefinition(define(throwingKitDef())));
 });
 
-test("a definition with a key folded into runEval in v55 is named as removed, not as empty", () => {
-  for (const kind of ["measure", "measureArms"] as const) {
-    // Built by hand: the key no longer type-checks, as a `.mjs` file still writes it.
-    const def = { [EVAL_DEFINITION]: true, [kind]: { task: "t", checks: [] } };
-    assert.deepEqual(Result.getOrUndefined(Result.flip(declaredEval(def))), {
-      why: "removed-kind",
-      kind,
-    });
-  }
-});
-
-test("a runner can answer WHAT a file declares without running it — the reason this is data and not a callback", () => {
+test("a runner can answer WHETHER a file declares an eval without running it — the reason this is data and not a callback", () => {
   // Under `defineEval({ run: async ({measure}) => … })` every case below is
-  // undecidable without executing the callback, and the loud report on an
-  // unmigrated file — the whole discovery path — becomes impossible.
-  const refusal = (v: unknown) =>
-    Result.getOrUndefined(Result.flip(declaredEval(v)));
-  // An empty definition no longer type-checks (#422); a JS file can still send one.
-  const empty: unknown = Reflect.apply(defineEval, undefined, [{}]);
-  assert.deepEqual(refusal(empty), { why: "declares-nothing" });
-  assert.deepEqual(refusal(undefined), { why: "not-a-definition" });
-  assert.deepEqual(refusal({ runEval: SPEC }), {
-    why: "not-a-definition", // a bare object is not a declaration
-  });
-  const several = declaredEval(
-    defineEval({
-      runEval: SPEC,
-      measureTriggerRate: { pluginDir: "/p", prompts: [], fired: () => true },
-    } as never),
-  );
-  const severalWhy = Result.getOrUndefined(Result.flip(several));
-  assert.equal(
-    severalWhy?.why === "declares-several"
-      ? severalWhy.kinds.join(",")
-      : "(not the declares-several case)",
-    "runEval,measureTriggerRate",
-  );
+  // undecidable without executing the callback, and the loud report on a file
+  // that declares nothing becomes impossible.
+  assert.equal(isEvalDefinition(undefined), false);
+  assert.equal(isEvalDefinition(throwingKitDef()), false); // a bare object is not a declaration
 });
 
 test("moduleDefault reaches through CJS interop — the three shapes an eval file can compile to", () => {
-  const def = defineEval({ runEval: SPEC });
+  const def = define(throwingKitDef());
   // real ESM: `mod.default` is the definition
   assert.equal(moduleDefault({ default: def }), def);
   // `module.exports = defineEval(…)` in a .cjs: import() puts it at `.default`
@@ -104,21 +77,11 @@ test("moduleDefault reaches through CJS interop — the three shapes an eval fil
   assert.equal(moduleDefault({ default: 42 }), 42);
   assert.equal(moduleDefault({}), undefined);
   assert.equal(moduleDefault(undefined), undefined);
-  const withOwnDefault = defineEval({
-    runEval: SPEC,
-    // a field named `default` on the definition itself
-  }) as unknown as { default?: unknown };
-  withOwnDefault.default = "not a definition";
+  // A field named `default` on the definition itself.
+  const withOwnDefault = Object.assign(Object(define(throwingKitDef())), {
+    default: "not a definition",
+  }) as unknown;
   assert.equal(moduleDefault({ default: withOwnDefault }), withOwnDefault);
-});
-
-test("every declarable measurement is in EVAL_KINDS", () => {
-  // The one list. A key added to the type but not here is a measurement the
-  // runner would silently ignore — declared, never run, exit 0.
-  assert.deepEqual(
-    [...EVAL_KINDS].sort(),
-    ["measureSelectionMatrix", "measureTriggerRate", "runEval"].sort(),
-  );
 });
 
 // --- the entry-point refusal -------------------------------------------------
@@ -208,21 +171,20 @@ test("THE CENTRAL CLAIM: importing the new shape spends nothing; importing the o
     "new.standin.mjs",
     `import { pay } from "./fake-pay.mjs";\n` +
       `import { defineEval } from "${DIST}/entries/eval.js";\n` +
-      `export default defineEval({ runEval: { task: String(typeof pay), checks: [] } });\n`,
+      `export default defineEval({ cases: () => [1], trials: 1, task: () => ({ prompt: String(typeof pay) }), score: () => 1, report: () => ({}) });\n`,
   );
   const out = execFileSync("node", [
     "-e",
     `const m = await import("${join(dir2, "new.standin.mjs")}");` +
-      `const { declaredEval } = await import("${DIST}/eval-define.js");` +
-      `console.log(JSON.stringify(declaredEval(m.default).success));`,
+      `const { isEvalDefinition } = await import("${DIST}/eval-define.js");` +
+      `console.log(String(isEvalDefinition(m.default)));`,
   ]);
   assert.equal(
     existsSync(join(dir2, "SPENT")),
     false,
     "importing a description must spend nothing",
   );
-  const declared = JSON.parse(out.toString()) as { kind?: string };
-  assert.equal(declared.kind, "runEval");
+  assert.equal(out.toString().trim(), "true");
 });
 
 test("`node x.eval.mjs` fails LOUDLY instead of doing nothing", () => {
@@ -234,7 +196,7 @@ test("`node x.eval.mjs` fails LOUDLY instead of doing nothing", () => {
     dir,
     "silent.eval.mjs",
     `import { defineEval } from "${DIST}/entries/eval.js";\n` +
-      `export default defineEval({ runEval: { task: "t", checks: [] } });\n`,
+      `export default defineEval({ cases: () => [1], trials: 1, task: () => ({ prompt: "t" }), score: () => 1, report: () => ({}) });\n`,
   );
   const r = spawnSync("node", [f], { encoding: "utf8" });
   assert.notEqual(r.status, 0, "a no-op exit 0 is the defect this prevents");
@@ -247,42 +209,18 @@ test("`node x.eval.mjs` fails LOUDLY instead of doing nothing", () => {
 
 // --- the six-concept form ------------------------------------------------------
 
-/** A six-concept definition whose every piece throws if anything calls it. */
-function throwingKitDef(): Record<string, unknown> {
-  const harness = (): never => {
-    throw new Error("a piece ran at definition time");
-  };
-  return {
-    cases: harness,
-    trials: 2,
-    task: harness,
-    score: harness,
-    report: harness,
-    assert: harness,
-    skipIf: harness,
-  };
-}
-
 test("declaring a six-concept eval executes nothing: every piece throws and none is called", () => {
   // Guards: C4 — defineEval of the new form builds a value; it never calls cases, task, score, report, assert or skipIf.
-  const def: unknown = Reflect.apply(defineEval, undefined, [throwingKitDef()]);
+  const def = define(throwingKitDef());
   assert.equal(isEvalDefinition(def), true);
 });
 
 test("defineEval parses the six-concept form when it is declared", () => {
   const bad = (patch: Record<string, unknown>) => () => {
-    Reflect.apply(defineEval, undefined, [{ ...throwingKitDef(), ...patch }]);
+    define({ ...throwingKitDef(), ...patch });
   };
   // Guards: a NaN share, zero trials and a misspelt key fail at the declaration, before any run.
   assert.throws(bad({ missing: Number.NaN }), TypeError);
   assert.throws(bad({ trials: 0 }), TypeError);
   assert.throws(bad({ asert: () => [] }), TypeError);
-});
-
-test("the old form is untouched by the six-concept parse", () => {
-  // Guards: a runEval description with no cases/task/score/report key is branded as before.
-  assert.equal(
-    Result.isSuccess(declaredEval(defineEval({ runEval: SPEC }))),
-    true,
-  );
 });

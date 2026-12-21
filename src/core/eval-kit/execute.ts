@@ -340,8 +340,7 @@ const slotsOf = <C>(plan: Plan<C>): readonly Planned<C>[] =>
 /**
  * {@link execute} as one Effect. Interrupting it (a timeout, a caller's
  * cancel) fires the signal of every run in flight, through the port to its
- * runner, which kills the agent: a run nobody will read stops spending. The
- * cancellation `runPool` gives the older shape (#527), on this one.
+ * runner, which kills the agent: a run nobody will read stops spending. (#527)
  */
 export const executing =
   <C, V, R>(def: EvalDef<C, V, R>, port: RunPort, plan: Plan<C>) =>

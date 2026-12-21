@@ -9,7 +9,6 @@ import {
   totalTokens,
   costFromRun,
   costFromArm,
-  costFromEvalReport,
   sumCosts,
   detectBilling,
   recordSessionCost,
@@ -73,13 +72,6 @@ describe("cost snapshots", () => {
     const s = sumCosts([costFromRun(run), costFromRun(run)]);
     expect(s.costUsd).toBeCloseTo(0.84);
     expect(s.outputTokens).toBe(3600);
-  });
-
-  it("sums a whole EvalReport's arms", () => {
-    const report = {
-      arms: { baseline: { usage: arm }, skill: { usage: arm } },
-    } as unknown as Parameters<typeof costFromEvalReport>[0];
-    expect(costFromEvalReport(report).costUsd).toBeCloseTo(0.84);
   });
 });
 
@@ -198,5 +190,17 @@ describe("emitCostSummary", () => {
       out: (s) => lines.push(s),
     });
     expect(lines.join("\n")).toMatch(/reported no cost or tokens/);
+  });
+});
+
+describe("costFromArm", () => {
+  it("reads a report recorded before the unreported counts existed as none", () => {
+    const older = {
+      ...arm,
+      costUnreportedRuns: undefined,
+      tokensUnreportedRuns: undefined,
+    };
+    // Guards: an older lock replays with a whole total, never a NaN.
+    expect(costFromArm(older).unreportedRuns).toBe(0);
   });
 });

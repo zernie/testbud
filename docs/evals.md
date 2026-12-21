@@ -266,9 +266,14 @@ Three consequences worth knowing up front:
 - **`trials` comes from the eval**, and `testbud eval --trials=N` overrides it.
   No eval file reads `process.argv` or `TESTBUD_TRIALS`.
 
+<!-- This passage describes the deprecated eval keys as deprecated. -->
+<!-- vale Testbud.OlderEvalKeys = NO -->
+
 Coming from an eval file that declares `runEval`, `measureTriggerRate` or
 `measureSelectionMatrix`, or one that ran itself? The steps are in
 [Migrating an eval](api/migrating.md#migrating-an-eval-to-cases-task-score-and-report).
+
+<!-- vale Testbud.OlderEvalKeys = YES -->
 
 A bare `testbud eval` (no target) discovers every `*.eval.*` file in the tree,
 and each eval runs the **real model on your subscription**, so it **asks before

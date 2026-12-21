@@ -435,7 +435,7 @@ THIS REPO IS PUBLIC (open-source on GitHub) — every file in it, including this
 
 ## safety-matrix-stays-true
 
-`docs/safety.md` has one matrix: each entry point (a hook test, the guardrail battery, a harness test, each kind of eval, `ctx.sh`, `measureTriggerRate`, the audit) against each harm (deleting or editing files, reading secrets, local sockets, network, processes that outlive the run, CPU and memory), plus what happens on a machine with no sandbox. Users decide what to run, and where, from that table, so a cell that is wrong is a safety bug.
+`docs/safety.md` has one matrix: each entry point (a hook test, the guardrail battery, a harness test, each kind of eval (a trigger-rate eval among them), `ctx.sh`, the audit) against each harm (deleting or editing files, reading secrets, local sockets, network, processes that outlive the run, CPU and memory), plus what happens on a machine with no sandbox. Users decide what to run, and where, from that table, so a cell that is wrong is a safety bug.
 
 **What triggers it.** Any change to the route (`src/core/sandbox-route.ts`), to an entry point's refusal or opt-out (`src/core/sandbox-texts.ts`, `src/harness-route.ts`, `src/eval*.ts`, `src/core/runtime.ts`), to the srt policy, or to a new way of starting code. The PR that changes the behaviour changes the cell, and the "Where the sandbox works" table when a platform's answer moves.
 
@@ -447,13 +447,13 @@ By default, the API never runs code the agent wrote, or a stranger's code, on th
 
 **What it covers today.**
 
-| Surface                                                              | Default                                                                    | Named opt-in                                                                      |
-| -------------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `ctx.sh` in an eval's checks                                         | runs only inside a confined trial; throws on the host and beside `docker`  | `unconfinedSh: { reason }` on the eval                                            |
-| a local eval (`inherit: "none"`)                                     | refused without a sandbox, or when the adapter cannot name its model hosts | `sandbox: { dangerouslyUnsandboxed: "<why>" }`, or `inherit: "all"` with a reason |
-| `writable` on a confined run                                         | refuses a credential folder or a harness login folder                      | none: give a directory outside it                                                 |
-| a runner passed in to `runEval` or `measureTriggerRate`              | refused: testbud does not start that agent, so it cannot confine it        | `sandbox: { dangerouslyUnsandboxed: "<why>" }`, or `inherit: "all"` with a reason |
-| Codex evals                                                          | refused: `codex exec` runs with its own sandbox off                        | `TESTBUD_UNCONFINED_CODEX_EVAL="<why>"` and `sandbox: { dangerouslyUnsandboxed }` |
-| `measureTriggerRate`, the selection matrix, the audit's skill checks | placed as a local eval: in the sandbox, refused without one                | as a local eval; the audit never opts out                                         |
+| Surface                                                                         | Default                                                                    | Named opt-in                                                                      |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `ctx.sh` in an eval's checks                                                    | runs only inside a confined trial; throws on the host and beside `docker`  | `unconfinedSh: { reason }` on the eval                                            |
+| a local eval (`inherit: "none"`)                                                | refused without a sandbox, or when the adapter cannot name its model hosts | `sandbox: { dangerouslyUnsandboxed: "<why>" }`, or `inherit: "all"` with a reason |
+| `writable` on a confined run                                                    | refuses a credential folder or a harness login folder                      | none: give a directory outside it                                                 |
+| a runner passed in to `runEval` or the deprecated trigger-rate key              | refused: testbud does not start that agent, so it cannot confine it        | `sandbox: { dangerouslyUnsandboxed: "<why>" }`, or `inherit: "all"` with a reason |
+| Codex evals                                                                     | refused: `codex exec` runs with its own sandbox off                        | `TESTBUD_UNCONFINED_CODEX_EVAL="<why>"` and `sandbox: { dangerouslyUnsandboxed }` |
+| the deprecated trigger-rate and selection-matrix keys, the audit's skill checks | placed as a local eval: in the sandbox, refused without one                | as a local eval; the audit never opts out                                         |
 
 **The floor and the goal.** A runtime throw with one line naming the fix is the floor. The goal is a type that cannot express the unsafe call, so it does not compile (as `purity: "pure"` beside `Bash` does not). An opt-in is named for the one check it lifts and carries a reason, never a generic `force`. `TESTBUD_EXPECT_SANDBOX=1` may turn a default unconfined run into a refusal, but never turns an opt-in the user wrote into one, except where the opt-in only exists because the code cannot be confined (a Codex eval, `ctx.sh` beside `docker`).

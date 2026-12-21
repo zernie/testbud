@@ -112,7 +112,7 @@ battery is experimental: its report's shape may change.
 - It's the behavioral confirmation of the deterministic
   [`description-overlap`](../rules/description-overlap.md) lint rule: the rule says
   "these two look confusable," the matrix says "they collide X% of the time."
-- The older `defineEval({ measureSelectionMatrix })` key, its prompts derived
+- The older selection-matrix key of `defineEval`, its prompts derived
   from the descriptions, and `assertNoCollision` still work and are
   `@deprecated`: [migrating](migrating.md#migrating-an-eval-to-cases-task-score-and-report).
 
@@ -167,7 +167,7 @@ experimental_agent({
 ### Skill selection
 
 - `assertNoCollision` (deprecated: claims over `experimental_selectionMatrix` on `testbud/eval`): throw when a skill's prompts are taken by a sibling above a ceiling, or when nothing was measured.
-- `SelectionMatrixOptions`: options of the deprecated `measureSelectionMatrix` eval key (with `pluginDir`), including curated `prompts`.
+- `SelectionMatrixOptions`: options of the deprecated selection-matrix eval key (with `pluginDir`), including curated `prompts`.
 - `TriggerPromptSet`: the curated `prompts`: bare skill name to its `SkillPrompts`.
 - `SkillPrompts`: one skill's `prompts` that should fire it and `irrelevant` prompts that should not.
 - `SelectionOptions`: model, trials, concurrency and effort, shared with the audit's trigger tier.

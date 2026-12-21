@@ -1,3 +1,5 @@
 # Synced by `vale sync` and the pinned Vale binary: downloaded, never committed.
-/styles/
+# `styles/Testbud/` is this repo's own style, committed beside them.
+/styles/*
+!/styles/Testbud/
 /bin/

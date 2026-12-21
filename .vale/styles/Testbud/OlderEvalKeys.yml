@@ -1,0 +1,21 @@
+# The older eval shape's measurement keys, deprecated since the eval contract
+# froze (`EvalMeasurements` in src/eval-define.ts). A user doc that names one
+# teaches a shape testbud is retiring: write `triggerRate(...)` or
+# `experimental_selectionMatrix(...)` from `testbud/eval` instead.
+#
+# Exempt by glob in .vale.ini: the pages whose subject IS the older shape.
+# Elsewhere, a passage that describes the key as deprecated, or Codex's only
+# route until testbud#1331, turns the rule off around itself with
+# `<!-- vale Testbud.OlderEvalKeys = NO -->` ... `= YES -->` and a comment
+# beside it saying why.
+#
+# `scope: raw`, because the keys appear in code spans and blocks, which Vale
+# skips in its default scopes.
+extends: existence
+message: "'%s' is a deprecated eval key: spread triggerRate(...) or experimental_selectionMatrix(...) from testbud/eval into defineEval."
+level: error
+scope: raw
+nonword: true
+tokens:
+  - \bmeasureTriggerRate\b
+  - \bmeasureSelectionMatrix\b

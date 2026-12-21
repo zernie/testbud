@@ -173,9 +173,16 @@ The object is checked when `defineEval` is called: a bad `trials` or `missing`,
 a part that is not a function, a key it does not know, an `env` or `sandbox`
 in no spelling above, and a `lock.env` name that reads as a secret
 (`ANTHROPIC_API_KEY`, `GH_TOKEN`) throw a `TypeError` there, naming the field
-and the fix. The older measurement keys (`runEval`, `measureTriggerRate`,
+and the fix.
+
+<!-- This passage describes the deprecated eval keys as deprecated. -->
+<!-- vale Testbud.OlderEvalKeys = NO -->
+
+The older measurement keys (`runEval`, `measureTriggerRate`,
 `measureSelectionMatrix`) are still accepted, one per file, instead of these
 parts: [the older shape](#the-older-shape-deprecated).
+
+<!-- vale Testbud.OlderEvalKeys = YES -->
 
 ### `RunRequest` and `Run`
 
@@ -347,6 +354,9 @@ A statistic built with `stat()` refuses anything that is not the engine's
 
 ## The older shape (deprecated)
 
+<!-- This passage describes the deprecated eval keys as deprecated. -->
+<!-- vale Testbud.OlderEvalKeys = NO -->
+
 An eval can still declare one measurement key, `runEval`, `measureTriggerRate`
 or `measureSelectionMatrix`, and gate its report with the readers `compare`,
 `assertImproves`, `assertRates` and `assertNoRegression`. The keys and the four readers keep working, are marked `@deprecated`, and are
@@ -355,3 +365,5 @@ deleted in the major that removes the older eval shape. Their options, `experime
 types are on [the older shape's page](eval-legacy.md), with
 [what leaves and what replaces it](eval-legacy.md#what-leaves-with-the-older-shape). Moving a file over:
 [migrating an eval](migrating.md#migrating-an-eval-to-cases-task-score-and-report).
+
+<!-- vale Testbud.OlderEvalKeys = YES -->

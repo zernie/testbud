@@ -107,7 +107,7 @@ imported from:
 | an eval's parts: `cases`, `task`, `score`, `report`, `assert` | [`testbud/eval`](eval.md#defineeval-fields)                                   |
 | `triggerRate` and `abTest` options                            | [`testbud/eval`](eval.md#triggerrate-options)                                 |
 | statistics, claims and missing runs                           | [`testbud/eval`](eval.md#stat-and-the-claims)                                 |
-| the older `runEval` / `measureTriggerRate` shape (deprecated) | [the older shape](eval-legacy.md)                                             |
+| the older eval shape (deprecated)                             | [the older shape](eval-legacy.md)                                             |
 | the selection-collision matrix (experimental)                 | [`testbud/eval`](eval.md#experimental_selectionmatrix-options)                |
 
 ## Imports &amp; harness selection

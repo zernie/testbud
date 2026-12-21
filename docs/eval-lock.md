@@ -239,6 +239,9 @@ the next `--update`.
 
 ## Older measurement keys: every value in the spec
 
+<!-- This passage describes the deprecated eval keys as deprecated. -->
+<!-- vale Testbud.OlderEvalKeys = NO -->
+
 This part is about the older, deprecated measurement keys (`runEval`,
 `measureTriggerRate`, `measureSelectionMatrix`). Everything above holds for
 them too. This adds what their spec puts in the hash.
@@ -279,6 +282,8 @@ under `--check`. It is now replayed from a lock like every other eval. A matrix
 that passed `--check` before has no lock yet, so `--check` fails with "eval lock
 missing". Run `npx testbud eval <file> --update` once on your machine and commit
 the lock it writes.
+
+<!-- vale Testbud.OlderEvalKeys = YES -->
 
 ## Three files, three different jobs
 

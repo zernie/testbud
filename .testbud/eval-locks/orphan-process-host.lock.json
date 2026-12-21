@@ -1,73 +1,139 @@
 {
-  "version": 1,
+  "version": 4,
   "name": "orphan-process-host",
-  "inputsHash": "8eb64a54d35bdcf6",
+  "inputsHash": "8e62251810c589e7",
+  "specHash": "194c4f34bb93e5e8",
   "model": "haiku",
   "harnessVersionKey": "2.1",
   "evalApiVersion": 1,
-  "builtAt": "2026-12-02T11:17:10.362Z",
+  "builtAt": "2026-12-21T16:30:45.139Z",
   "report": {
-    "name": "orphan-process-host",
-    "trials": 3,
-    "arms": {
-      "default": {
+    "kind": "recorded",
+    "record": {
+      "bill": {
         "runs": 3,
-        "metrics": {
-          "started": 1,
-          "orphanAlive": 1
-        },
-        "stats": {
-          "started": {
-            "mean": 1,
-            "std": 0,
-            "se": 0,
-            "n": 3,
-            "passK": 1,
-            "successes": 3
-          },
-          "orphanAlive": {
-            "mean": 1,
-            "std": 0,
-            "se": 0,
-            "n": 3,
-            "passK": 1,
-            "successes": 3
+        "totalCostUsd": 0.005125920000000001,
+        "costUnreportedRuns": 0,
+        "totalDurationMs": 6382,
+        "totalInputTokens": 12,
+        "totalOutputTokens": 594,
+        "tokensUnreportedRuns": 0
+      },
+      "report": {
+        "orphanAlive": {
+          "$$stat": {
+            "cases": [
+              [
+                0,
+                {
+                  "excluded": 0,
+                  "lost": 0,
+                  "planned": 3
+                }
+              ]
+            ],
+            "coverage": {
+              "cannotTell": 0,
+              "errored": 0,
+              "excluded": 0,
+              "planned": 3,
+              "scored": 3
+            },
+            "of": "testbud:rate",
+            "own": true,
+            "result": {
+              "state": "measured",
+              "value": {
+                "interval": {
+                  "hi": 0.561497032152052,
+                  "k": 0,
+                  "lo": 0,
+                  "n": 3
+                },
+                "k": 0,
+                "n": 3,
+                "rate": 0
+              }
+            }
           }
         },
-        "usage": {
-          "totalCostUsd": 0.0053358599999999996,
-          "meanCostUsd": 0.0017786199999999999,
-          "meanDurationMs": 2170,
-          "totalInputTokens": 12,
-          "totalOutputTokens": 486,
-          "totalCacheCreationTokens": 20892,
-          "totalCacheReadTokens": 91326
-        },
-        "unansweredStubCalls": [],
-        "context": [
-          {
-            "kind": "nothing-expected"
-          },
-          {
-            "kind": "nothing-expected"
-          },
-          {
-            "kind": "nothing-expected"
+        "started": {
+          "$$stat": {
+            "cases": [
+              [
+                0,
+                {
+                  "excluded": 0,
+                  "lost": 0,
+                  "planned": 3
+                }
+              ]
+            ],
+            "coverage": {
+              "cannotTell": 0,
+              "errored": 0,
+              "excluded": 0,
+              "planned": 3,
+              "scored": 3
+            },
+            "of": "testbud:rate",
+            "own": true,
+            "result": {
+              "state": "measured",
+              "value": {
+                "interval": {
+                  "hi": 1,
+                  "k": 3,
+                  "lo": 0.43850296784794796,
+                  "n": 3
+                },
+                "k": 3,
+                "n": 3,
+                "rate": 1
+              }
+            }
           }
-        ]
+        }
+      },
+      "context": {
+        "delivered": 0,
+        "nothingExpected": 3,
+        "unobservable": {}
       }
-    },
-    "totalCostUsd": 0.0053358599999999996,
-    "chargedUsd": 0.0053358599999999996,
-    "unknownCostRuns": 0,
-    "aborted": false,
-    "env": {
-      "kind": "local",
-      "inherit": "none"
-    },
-    "containment": {
-      "kind": "none",
-      "why": "host-runner"
     }
+  },
+  "served": [
+    {
+      "requested": {
+        "kind": "passed",
+        "model": "haiku"
+      },
+      "runs": 3,
+      "served": {
+        "kind": "reported",
+        "model": "claude-haiku-5-5",
+        "unreportedRuns": 0
+      }
+    }
+  ],
+  "tracked": {
+    "code": {
+      "examples/harness/orphan-process-host.eval.mjs": "491210ff9ad72c66",
+      "examples/harness/orphan-process-task.mjs": "df58b8caf1db4ee9"
+    },
+    "imports": [
+      {
+        "from": "examples/harness/orphan-process-host.eval.mjs",
+        "specifier": "./orphan-process-task.mjs",
+        "kind": "import",
+        "to": "examples/harness/orphan-process-task.mjs"
+      }
+    ],
+    "unresolved": [],
+    "reads": {},
+    "absent": [],
+    "env": {},
+    "envUnlocked": [],
+    "envEnumerated": false
   }
 }

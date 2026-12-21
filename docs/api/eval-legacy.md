@@ -34,6 +34,7 @@ equivalent today: keep the older shape for that eval until one ships.
 | `interceptTools`                                                 | `RunRequest.interceptTools`                                                                                                                                                                                       |
 | `experimental_workspace`                                         | `RunRequest.experimental_workspace`, and `run.experimental_changes()` for the diff                                                                                                                                |
 | `experimental_regressionCases`, `experimental_contextCheck`      | no replacement yet                                                                                                                                                                                                |
+| `runEval` arms from `experimental_outputStyleArms`               | the same call: it returns `abTest` arms, `baseline: "without"`, `treatment: "with"`                                                                                                                               |
 | `toBeatBaseline` (the vitest / jest matcher)                     | `abTest`'s `report.deltas` in `assert`                                                                                                                                                                            |
 
 ## Typical tasks
@@ -185,8 +186,9 @@ compare(report, "off", "on", { lowerIsBetter: ["cost", "turns"] }); // verdicts 
 
 ### Test an output style
 
-`experimental_outputStyleArms` builds the with and without arms from the style
-file. See [checking output styles](../checking/output-styles.md).
+`experimental_outputStyleArms` returns `abTest` arms (`AbArm`s), not this
+shape's `EvalArm`s: an output-style eval is written with `abTest`. See
+[checking output styles](../checking/output-styles.md#eval-tier-does-a-real-model-follow-it).
 
 ## Reference
 
@@ -694,7 +696,6 @@ needs enough trials to support the floor.
 - `paid_judge`: grade one output against a rubric with a model, synchronously; throws `CannotTellError` when the judge gives no verdict.
 - `paid_judged`: a check that grades the output against a rubric; takes an injectable judge that costs nothing. No verdict reads `unknown`, never `fail`.
 - `paid_claudeEvalDriver`: the Claude Code transport the runners use by default, for passing explicitly.
-- `experimental_outputStyleArms`: build the with and without arms of an output-style eval from the style file.
 
 ### Readers (free, never call a model)
 
@@ -721,4 +722,4 @@ needs enough trials to support the floor.
 - `RateBound`: `"point"` (the default, `k/n`) or `"lower"` (the 95% Wilson lower bound).
 - `ArmRateGate`: `RateGate` for one arm of an eval report — one `metric`, or every check with per-kind minimums (`per`).
 - `TriggerRateGate`: thresholds for a trigger-rate report (`min`, `minPrecision`, `maxFalsePositive`, and `bound` for `min`). `minPrecision` and `maxFalsePositive` fail when no irrelevant prompt was measured (none declared, or every run errored), instead of reading the missing rate as 0%.
-- `OutputStyleArms`: the `with` and `without` arms that `experimental_outputStyleArms` returns.
+- `OutputStyleArms`: a `with` and a `without` `EvalArm`. Nothing returns it: `experimental_outputStyleArms` returns `abTest` arms.

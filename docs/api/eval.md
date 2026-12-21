@@ -151,8 +151,10 @@ if (outcome.kind !== "passed") throw new Error(`greet-fires: ${outcome.kind}`);
 
 ### Test an output style
 
-`experimental_outputStyleArms` builds the with and without arms from the style
-file. See [checking output styles](../checking/output-styles.md).
+`experimental_outputStyleArms` builds the `with` and `without` arms from the
+style file, as `abTest` takes them (`AbArm`s):
+`abTest({ arms: await experimental_outputStyleArms(path), baseline: "without", treatment: "with", … })`.
+A complete example: [checking output styles](../checking/output-styles.md#eval-tier-does-a-real-model-follow-it).
 
 ## Reference
 
@@ -451,7 +453,7 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - `paid_judge` (deprecated): grade one output against a rubric with a model, synchronously. In a `defineEval` eval, score with `paid_judged` from [`testbud/eval/score`](eval-score.md) instead (or `ctx.judge` in your own scorer): it judges through the engine, billed and held inside `maxCostUsd`. When the judge gives no verdict (it timed out, could not start, exited with an error or answered with no score), it throws `CannotTellError` with a `why` naming the cause. It never returns a 0 for an outage. Inside a scorer that throw makes the run a lost run, counted against `missing`, like `ctx.cannotTell(why)`.
 - `paid_judged` (deprecated here): a check that grades the output against a rubric, for the older `runEval` shape. The scorer of the same name on [`testbud/eval/score`](eval-score.md) replaces it. It takes an injectable judge that costs nothing. A judge with no verdict makes the check `unknown`, never `fail`.
 - `paid_claudeEvalDriver` (deprecated): the Claude Code transport the older runners use by default. Only the older shape takes a driver; pick the harness with `{ adapter }` instead.
-- `experimental_outputStyleArms`: build the with and without arms of an output-style eval from the style file.
+- `experimental_outputStyleArms`: build the `with` and `without` arms of an output-style eval from the style file, as `abTest` arms (`{ with: AbArm; without: AbArm }`).
 
 ### Types
 
@@ -465,7 +467,7 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - The values: `RateValue`, `MetricValue`, `MeanValue`, `UsageValue`, `AbDeltaValue`, `Better`.
 - The batteries: `TriggerRateOptions`, `TriggerCase`, `TriggerRequest`, `TriggerReport`, `TriggerWithFprReport`, `AbTestOptions`, `AbArm`, `ArmedCase`, `AbReport`, `Field`, `SelectionMatrixInput`, `SelectionCase`, `SelectionMatrixReport`.
 - A piece's options: `PieceMeta`, `PieceLabel`, `ParsedMeta`, `WithMeta`, `KeyData`, `KeySchema`, `KeyResult`, `KeyIssue`.
-- `EvalOutcome`, `JudgeOptions`, `JudgeResult`, `OutputStyleArms`, and the deprecated `AnyReport` (the older shape's reports).
+- `EvalOutcome`, `JudgeOptions`, `JudgeResult`, and the deprecated `AnyReport` (the older shape's reports) and `OutputStyleArms` (the older shape's arm pair, which nothing returns now).
 - Skill ids: `SkillId` (this project's skill ids), `SkillIdOf` (the generated union, or `string` before `generate types` has run), `Register` (the interface `generate types` fills), `LiteralSkill` (one literal id is checked against them).
 - The older shape's readers and gates, all deprecated, described on [its page](eval-legacy.md): `ArmComparison`, `ArmRateGate`, `BaselineFile`, `DiffOptions`, `ImprovesGate`, `Interval`, `PowerGate`, `RateBound`, `RateGate`, `RegressionGate`, `TriggerDiff`, `TriggerRateGate`, `Verdict`.
 

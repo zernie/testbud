@@ -344,7 +344,10 @@ export interface EvalParts<C, V, R> {
 }
 
 // @beta
-export function experimental_outputStyleArms(path: string): Promise<OutputStyleArms>;
+export function experimental_outputStyleArms(path: string): Promise<{
+    readonly with: AbArm;
+    readonly without: AbArm;
+}>;
 
 // @beta
 export function experimental_selectionMatrix<const S extends string>(o: SelectionMatrixInput<S>): EvalParts<SelectionCase, readonly string[], SelectionMatrixReport<S>>;
@@ -478,7 +481,7 @@ export interface MetricValue {
     readonly successes?: number;
 }
 
-// @public
+// @public @deprecated
 export interface OutputStyleArms {
     // Warning: (ae-forgotten-export) The symbol "EvalArm" needs to be exported by the entry point eval.d.ts
     readonly with: EvalArm;

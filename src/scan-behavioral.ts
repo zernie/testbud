@@ -46,10 +46,12 @@ import {
   placedConfinedRunner,
   placedRunner,
   probePlan,
+  probeRuntimeOf,
   readyProbe,
   type ConfinedAgentRunner,
   type ProbeAt,
   type ProbePlace,
+  type ProbeRuntime,
   sandboxCanStart,
 } from "./eval-probe-place.js";
 import { EVAL_RUNTIME } from "./eval-agent-spawn.js";
@@ -538,7 +540,7 @@ const DEFAULT_RUN_MS = 240000;
 async function placedOrRefused(
   runner: AgentRunner,
   spec: { readonly env?: unknown; readonly sandbox?: unknown },
-  at: ProbeAt,
+  at: ProbeAt & { readonly runtime: ProbeRuntime },
 ): Promise<
   { readonly kind: "placed"; readonly runner: AgentRunner } | Refused
 > {
@@ -558,11 +560,11 @@ interface Refused {
 async function placeOrRefuse(
   runner: AgentRunner,
   spec: { readonly env?: unknown; readonly sandbox?: unknown },
-  at: ProbeAt,
+  at: ProbeAt & { readonly runtime: ProbeRuntime },
 ): Promise<{ readonly kind: "placed"; readonly place: ProbePlace } | Refused> {
   try {
     const place = await readyProbe(
-      probePlan(spec, "measure", EVAL_RUNTIME),
+      probePlan(spec, "measure", at.runtime),
       runner,
       at,
     );
@@ -592,7 +594,9 @@ export async function confinedOrRefused(
 > {
   if (!sandboxCanStart(runner))
     return { kind: "refused", why: SANDBOX_CANNOT_START };
-  const p = await placeOrRefuse(runner, {}, at);
+  // Claude Code only: the sandbox starts testbud's own runner alone
+  // (`sandboxCanStart`), and that runner drives Claude Code (testbud#1172).
+  const p = await placeOrRefuse(runner, {}, { ...at, runtime: EVAL_RUNTIME });
   if (p.kind === "refused") return p;
   const { execution } = p.place;
   return execution.kind === "confined"
@@ -851,6 +855,7 @@ export async function measurePluginSelectionWith(
   }
   const concurrency = Math.max(1, opts.concurrency ?? 1);
   const placed = await placedOrRefused(probe.evalDriver.runner, opts, {
+    runtime: probeRuntimeOf(adapterFor(opts)),
     host: opts.host,
     proc: opts.proc,
     budgetMs: Math.ceil(jobs.length / concurrency) * DEFAULT_RUN_MS,
@@ -1472,6 +1477,7 @@ export async function measureGateAdversarialWith(
     deps.driver.runner,
     { sandbox: opts.sandbox },
     {
+      runtime: probeRuntimeOf(adapterFor(opts)),
       host: deps.host,
       proc: deps.proc,
       budgetMs:

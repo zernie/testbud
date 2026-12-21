@@ -53,6 +53,7 @@ import { appendObservation } from "./observe.js";
 import {
   defaultAdapter,
   defaultHarnessTestAdapter,
+  getAdapter,
   type DefaultTestAdapter,
 } from "./adapter-registry.js";
 import {
@@ -201,6 +202,7 @@ import {
   machineFor,
   placedRunner,
   probePlan,
+  probeRuntimeOf,
   readyOrDeferred,
   readyProbe,
 } from "./eval-probe-place.js";
@@ -1497,6 +1499,8 @@ async function executeTrial(
         ? { [INTERCEPT_TOOLS_ENV]: serializeIntercepts(intercepts) }
         : undefined;
     const run = await trialEnv(spec.env, {
+      // The older runEval drives Claude Code alone (#325): its login is the one kept.
+      runtime: EVAL_RUNTIME,
       home,
       overlay,
       stubBin: stubDir?.binDir,
@@ -1621,7 +1625,7 @@ async function executeTrial(
     // computed above (#626). The credential copy goes first, so it is gone
     // even when the rest of the run dir stays behind.
     removeTrees([
-      ...credentialCopies(home),
+      ...credentialCopies(home, EVAL_RUNTIME),
       world.runDir,
       stubDir?.root,
       baseDir,
@@ -3455,7 +3459,13 @@ export async function measureTriggerRateSpec(
     type: "TriggerRateSpec",
   });
   // Where each run goes, parsed before a token is spent; readied below.
-  const placing = probePlan(spec, "measureTriggerRate", EVAL_RUNTIME);
+  // Planned with the driven harness's runtime, so each run gets its login and
+  // no other's; a harness no registered adapter names keeps none.
+  const placing = probePlan(
+    spec,
+    "measureTriggerRate",
+    probeRuntimeOf(getAdapter(harness) ?? { name: harness }),
+  );
   // Tell the CLI runner this script exercised the harness (see check-count.ts).
   recordCheck();
   // Deterministic gate FIRST — before spending a token (or packaging a skillsDir).

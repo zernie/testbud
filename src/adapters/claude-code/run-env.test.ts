@@ -50,17 +50,26 @@ const parentEnv = {
 const identityNames = Object.keys(PARENT_IDENTITY);
 
 test("ephemeral env: the child gets none of the parent session's identity", () => {
-  const env = ephemeralRunEnv(parentEnv, { home: "/tmp/h" });
+  const env = ephemeralRunEnv(parentEnv, {
+    home: "/tmp/h",
+    runtime: claudeCodeRuntime,
+  });
   for (const k of identityNames) assert.equal(env[k], undefined, k);
 });
 
 test("ephemeral env: the auth Claude Code needs still reaches the child", () => {
-  const env = ephemeralRunEnv(parentEnv, { home: "/tmp/h" });
+  const env = ephemeralRunEnv(parentEnv, {
+    home: "/tmp/h",
+    runtime: claudeCodeRuntime,
+  });
   for (const [k, v] of Object.entries(AUTH)) assert.equal(env[k], v, k);
 });
 
 test("ephemeral env: CLAUDE_CONFIG_DIR is dropped — it would point the child back at the real config", () => {
-  const env = ephemeralRunEnv(parentEnv, { home: "/tmp/h" });
+  const env = ephemeralRunEnv(parentEnv, {
+    home: "/tmp/h",
+    runtime: claudeCodeRuntime,
+  });
   assert.equal(env.CLAUDE_CONFIG_DIR, undefined);
   assert.equal(env.HOME, "/tmp/h");
 });
@@ -68,6 +77,7 @@ test("ephemeral env: CLAUDE_CONFIG_DIR is dropped — it would point the child b
 test("ephemeral env: an eval-injected name cannot smuggle identity back in", () => {
   const env = ephemeralRunEnv(parentEnv, {
     home: "/tmp/h",
+    runtime: claudeCodeRuntime,
     allow: ["CLAUDE_CODE_SESSION_ID"],
   });
   assert.equal(env.CLAUDE_CODE_SESSION_ID, undefined);

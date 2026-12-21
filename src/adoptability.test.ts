@@ -457,6 +457,7 @@ describe("the draft's runner is a confined one, by type", () => {
       env: { kind: "local", inherit: "all", reason: "type test" },
       execution: { kind: "host", why: { kind: "opted-out", reason: "test" } },
       parentEnv: {},
+      runtime: { name: "type-test", agentBinary: "type-test" },
     };
     const types = (): void => {
       // @ts-expect-error a host or external runner is not a confined one

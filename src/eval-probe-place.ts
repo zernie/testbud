@@ -23,6 +23,7 @@ import { parseEvalSandbox } from "./core/eval-sandbox.js";
 import { ownFields } from "./core/own-fields.js";
 import { parseRunEnv } from "./core/run-env-parse.js";
 import { keptHomePaths, type LocalRunEnv } from "./core/run-env.js";
+import type { HarnessRuntime } from "./core/runtime.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
 import {
   buildAgentArgs,
@@ -111,7 +112,11 @@ function guarded(run: AgentRunner): AgentRunner {
   return withEffortGuard(withStartGuard(run));
 }
 
-/** How a sandboxed attempt starts the agent and reads its result. */
+/**
+ * How a sandboxed attempt starts the agent and reads its result. Claude Code
+ * only: the sandbox starts testbud's own runner alone (`sandboxCanStart`),
+ * and that runner drives Claude Code (testbud#1172).
+ */
 const CONFINED_PARTS = {
   binary: EVAL_RUNTIME.agentBinary,
   argv: buildAgentArgs,
@@ -185,6 +190,8 @@ export function machineFor(
  */
 export interface ProbePlace {
   readonly env: LocalRunEnv;
+  /** The runtime of the harness whose agent runs: each run gets its login, no other. */
+  readonly runtime: ProbeRuntime;
   readonly execution: TrialExecution;
   /** This process's env, as the root read it: what a run's own env is built from. */
   readonly parentEnv: HostEnv;
@@ -194,12 +201,25 @@ export interface ProbePlace {
 export interface ProbePlan {
   readonly env: LocalRunEnv;
   readonly plan: ExecutionPlan;
+  /** The runtime it was planned with, carried to every run placed there. */
+  readonly runtime: ProbeRuntime;
 }
 
 const PROBE_ENV = { kind: "local", inherit: "none" } as const;
 
 /** The slice of a harness's runtime that plans where its runs go and how a scrubbed run logs in. */
 export type ProbeRuntime = Parameters<typeof planExecution>[1];
+
+/**
+ * The runtime a measurement of `harness`'s agent is planned with: its own,
+ * or, for a harness that declares none, one that keeps no login at all, never
+ * another harness's.
+ */
+export const probeRuntimeOf = (harness: {
+  readonly name: string;
+  readonly runtime?: ProbeRuntime;
+}): ProbeRuntime =>
+  harness.runtime ?? { name: harness.name, agentBinary: harness.name };
 
 /**
  * Parse a measurement's `env` (default `PROBE_ENV`) and `sandbox` before a
@@ -222,7 +242,7 @@ export function probePlan(
       `${caller}: env: { kind: "docker" } is not supported here. Use env: { kind: "local", inherit: "none" } (the default), which runs in the sandbox.`,
     );
   const sandbox = parseEvalSandbox(spec.sandbox, caller);
-  return { env, plan: planExecution(env, runtime, { sandbox }) };
+  return { env, plan: planExecution(env, runtime, { sandbox }), runtime };
 }
 
 /** Where a measurement is readied: the machine's sandbox port, its time budget, and the process it runs in. */
@@ -242,6 +262,7 @@ export async function readyProbe(
     machineFor(runner, { ...at, probeMounts: NO_PROBE_MOUNTS });
   return {
     env: p.env,
+    runtime: p.runtime,
     parentEnv: at.proc.env,
     execution: await readyOrDeferred(p.plan, runner, machine),
   };
@@ -296,6 +317,7 @@ export function placedRunner(
     const home = join(runDir, "home");
     try {
       const env = await localTrialEnv(place.env, {
+        runtime: place.runtime,
         home,
         overlay: extras.overlay,
         stubBin: extras.stubBin,
@@ -306,7 +328,7 @@ export function placedRunner(
       return await run({ ...a, env: env.env, replaceEnv: env.replaceEnv });
     } finally {
       // The credential copy goes first, so it is gone even if the rest stays.
-      removeTrees([...credentialCopies(home), runDir]);
+      removeTrees([...credentialCopies(home, place.runtime), runDir]);
     }
   };
 }
@@ -349,9 +371,12 @@ export function sandboxCanStart(runner: AgentRunner): boolean {
   return runner === spawnAgent || AGENT_SANDBOXES.has(runner);
 }
 
-/** The login files a throwaway HOME may hold, by path. */
-export const credentialCopies = (home: string): readonly string[] =>
-  keptHomePaths(EVAL_RUNTIME.runEnv?.keepHomeFiles ?? []).map((rel) =>
+/** The login files a throwaway HOME of `runtime`'s harness may hold, by path. */
+export const credentialCopies = (
+  home: string,
+  runtime: Pick<HarnessRuntime, "runEnv">,
+): readonly string[] =>
+  keptHomePaths(runtime.runEnv?.keepHomeFiles ?? []).map((rel) =>
     join(home, rel),
   );
 

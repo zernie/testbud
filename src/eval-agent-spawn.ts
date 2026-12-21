@@ -441,16 +441,23 @@ export function harnessVersion(): string {
  * @param opts.allow  extra var NAMES to pass through (e.g. the `TESTBUD_*` keys
  *   the eval already injects). Layered ON TOP of the harness's `keep`; a
  *   session-identity name is dropped even when listed here.
+ * @param opts.runtime  the runtime of the harness whose agent runs: its
+ *   `runEnv` names the auth it keeps and the identity it drops. Required, so
+ *   no run falls back to another harness's login.
  */
 export function ephemeralRunEnv(
   base: NodeJS.ProcessEnv | Record<string, string | undefined>,
-  opts: { home: string; allow?: readonly string[] },
+  opts: {
+    home: string;
+    allow?: readonly string[];
+    runtime: Pick<HarnessRuntime, "runEnv">;
+  },
 ): Record<string, string> {
   // A fresh object: the trial layers its overlay and stub PATH onto it.
   return {
     ...scrubbedRunEnv(base, {
       home: opts.home,
-      policy: EVAL_RUNTIME.runEnv,
+      policy: opts.runtime.runEnv,
       allow: opts.allow,
     }),
   };
@@ -473,13 +480,13 @@ export async function seedEphemeralHome(
   throwawayHome: string,
   realHome: string,
   seed: {
-    /** HOME-relative files to copy; the harness's kept files by default. */
-    readonly keep?: readonly KeptHomeFile[];
+    /** HOME-relative files to copy: the kept files of the harness whose agent runs. */
+    readonly keep: readonly KeptHomeFile[];
     /** Now, in ms: a sanitiser leaves out a login that has expired. */
     readonly nowMs?: number;
-  } = {},
+  },
 ): Promise<void> {
-  const keep = seed.keep ?? EVAL_RUNTIME.runEnv?.keepHomeFiles ?? [];
+  const { keep } = seed;
   const nowMs = seed.nowMs ?? Date.now();
   await Promise.all(
     keep.map((file) =>
@@ -543,6 +550,8 @@ export interface TrialEnv {
  * `inherit: "all"` run overlays and a throwaway HOME's allowlist reads.
  */
 export interface TrialEnvAt {
+  /** The runtime of the harness whose agent runs: which login it keeps. */
+  readonly runtime: Pick<HarnessRuntime, "runEnv">;
   readonly home: string;
   readonly overlay: Readonly<Record<string, string>> | undefined;
   readonly stubBin: string | undefined;
@@ -593,18 +602,21 @@ function withStubs(stubBin: string, path: string | undefined): string {
  */
 export async function throwawayEnv(
   seed: HomeSeed | undefined,
-  { home, overlay, parentEnv }: TrialEnvAt,
+  { home, overlay, parentEnv, runtime }: TrialEnvAt,
 ): Promise<Readonly<Record<string, string>>> {
   // The seed was validated at the spec boundary (`parseRunEnv`): every
   // path HOME-relative, inside HOME, and not the harness's auth file.
   materializeHome(home, seed?.files ?? {});
   // Carry the harness's own auth FILE (local OAuth) into the fresh HOME —
   // env-var/host-brokered auth is covered by ephemeralRunEnv's allowlist.
-  await seedEphemeralHome(home, parentEnv.HOME ?? homedir());
+  await seedEphemeralHome(home, parentEnv.HOME ?? homedir(), {
+    keep: runtime.runEnv?.keepHomeFiles ?? [],
+  });
   return {
     ...ephemeralRunEnv(parentEnv, {
       home,
       allow: overlay ? Object.keys(overlay) : [],
+      runtime,
     }),
     ...overlay,
   };

@@ -29,6 +29,7 @@ import {
   ephemeralRunEnv,
   seedEphemeralHome,
   resolveSpawnEnv,
+  EVAL_RUNTIME,
   closedRun,
   buildAgentArgs,
 } from "./eval-agent-spawn.js";
@@ -220,7 +221,7 @@ test("ephemeralRunEnv sets a fresh HOME/TMPDIR and passes the auth allowlist", (
       ANTHROPIC_AUTH_TOKEN: "oauth-tok",
       CLAUDE_CONFIG_DIR: "/Users/real/.claude",
     },
-    { home: "/tmp/ephemeral-home" },
+    { home: "/tmp/ephemeral-home", runtime: EVAL_RUNTIME },
   );
   // Fresh HOME + TMPDIR, NOT the real ones.
   assert.equal(env.HOME, "/tmp/ephemeral-home");
@@ -254,7 +255,7 @@ test("ephemeralRunEnv DROPS git/ssh/aws-secret and other non-allowlisted vars", 
       NPM_TOKEN: "npm_secret",
       SOME_RANDOM_SECRET: "x",
     },
-    { home: "/tmp/h" },
+    { home: "/tmp/h", runtime: EVAL_RUNTIME },
   );
   // Auth + runtime kept...
   assert.equal(env.PATH, "/bin");
@@ -282,7 +283,11 @@ test("ephemeralRunEnv keeps the opts.allow extras (e.g. TESTBUD_*)", () => {
       TESTBUD_OTHER: "y",
       NOT_ALLOWED: "z",
     },
-    { home: "/tmp/h", allow: ["TESTBUD_INTERCEPT_TOOLS", "TESTBUD_OTHER"] },
+    {
+      home: "/tmp/h",
+      allow: ["TESTBUD_INTERCEPT_TOOLS", "TESTBUD_OTHER"],
+      runtime: EVAL_RUNTIME,
+    },
   );
   assert.equal(env.TESTBUD_INTERCEPT_TOOLS, "Bash");
   assert.equal(env.TESTBUD_OTHER, "y");
@@ -293,11 +298,14 @@ test("ephemeralRunEnv keeps the opts.allow extras (e.g. TESTBUD_*)", () => {
 test("ephemeralRunEnv ignores undefined values in the base env", () => {
   const env = ephemeralRunEnv(
     { PATH: "/bin", ANTHROPIC_API_KEY: undefined },
-    { home: "/tmp/h" },
+    { home: "/tmp/h", runtime: EVAL_RUNTIME },
   );
   assert.equal(env.PATH, "/bin");
   assert.equal("ANTHROPIC_API_KEY" in env, false);
 });
+
+/** The default runtime's kept login files: what its throwaway HOME is seeded with. */
+const KEEP = EVAL_RUNTIME.runEnv?.keepHomeFiles ?? [];
 
 // eslint-disable-next-line local/no-harness-names -- the default runtime's login file, the one seedEphemeralHome copies
 const AUTH_REL = join(".claude", ".credentials.json");
@@ -325,7 +333,7 @@ test("seedEphemeralHome copies the auth login into the fresh HOME without its re
       LOGIN(Date.now() + 3_600_000),
     );
 
-    await seedEphemeralHome(fakeHome, realHome);
+    await seedEphemeralHome(fakeHome, realHome, { keep: KEEP });
 
     const dest = join(fakeHome, ".claude", ".credentials.json");
     const copied = readFileSync(dest, "utf-8");
@@ -348,7 +356,7 @@ test("seedEphemeralHome leaves out a login that has expired", async () => {
   try {
     mkdirSync(join(realHome, AUTH_REL, ".."), { recursive: true });
     writeFileSync(join(realHome, AUTH_REL), LOGIN(1));
-    await seedEphemeralHome(fakeHome, realHome, { nowMs: 10 });
+    await seedEphemeralHome(fakeHome, realHome, { keep: KEEP, nowMs: 10 });
     // Guards: an expired login is not copied (the run fails at its first
     // request, and the check before trial 1 refused it with the cure).
     assert.equal(existsSync(join(fakeHome, AUTH_REL)), false);
@@ -393,7 +401,7 @@ test("seedEphemeralHome skips silently when the credential file is absent", asyn
   const realHome = makeTmpDir(); // no .claude/.credentials.json
   const fakeHome = makeTmpDir();
   try {
-    await seedEphemeralHome(fakeHome, realHome); // must not throw
+    await seedEphemeralHome(fakeHome, realHome, { keep: KEEP }); // must not throw
     assert.equal(
       existsSync(join(fakeHome, ".claude", ".credentials.json")),
       false,
@@ -418,7 +426,7 @@ test("seedEphemeralHome does NOT carry .gitconfig/.ssh even when present", async
     mkdirSync(join(realHome, ".ssh"), { recursive: true });
     writeFileSync(join(realHome, ".ssh", "id_rsa"), "PRIVATE KEY");
 
-    await seedEphemeralHome(fakeHome, realHome);
+    await seedEphemeralHome(fakeHome, realHome, { keep: KEEP });
 
     assert.equal(
       existsSync(join(fakeHome, ".claude", ".credentials.json")),
@@ -462,7 +470,10 @@ test("resolveSpawnEnv: a REAL subprocess honours the scrub (secret gone, HOME re
       HOME: realHome,
       VIG_PROBE_SECRET: "leak-me",
     };
-    const scrubbed = ephemeralRunEnv(base, { home: throwaway });
+    const scrubbed = ephemeralRunEnv(base, {
+      home: throwaway,
+      runtime: EVAL_RUNTIME,
+    });
     const env = resolveSpawnEnv({ env: scrubbed, replaceEnv: true }, base);
     // A real node child reports what it can actually see with that env.
     const probe =

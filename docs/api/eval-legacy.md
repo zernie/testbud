@@ -603,7 +603,7 @@ const { gained, lost, both, neither } = compare(before, after);
 
 A prompt only one run measured is left out. Where firing is inferred rather than
 observed (Codex), a `gained`/`lost` entry can be inference noise; see
-[Is a cheaper model a valid floor?](../harness-testing.md#is-a-cheaper-model-a-valid-floor).
+[Is a cheaper model a valid floor?](../eval-measurements.md#is-a-cheaper-model-a-valid-floor).
 
 **Why 0/1 metrics are not t-tested.** When every trial agrees — 3 of 3 against
 0 of 3 — both arms have zero spread, and a t-test has nothing to divide by. Read

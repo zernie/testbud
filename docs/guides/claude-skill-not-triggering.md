@@ -25,7 +25,7 @@ A static check can say a description is usable, not that it fires.
 
 ## How do I measure whether a skill fires?
 
-Run a trigger-rate eval: prompts that should reach the skill, repeated on a real model through your own `claude` CLI and Claude subscription. The eval behind testbud's [`skill-trigger-rate.eval.mjs`](../../examples/harness/skill-trigger-rate.eval.mjs), trimmed, with the [`triggerRate`](../harness-testing.md#eval-measure-a-skill-fires-triggerrate) battery:
+Run a trigger-rate eval: prompts that should reach the skill, repeated on a real model through your own `claude` CLI and Claude subscription. The eval behind testbud's [`skill-trigger-rate.eval.mjs`](../../examples/harness/skill-trigger-rate.eval.mjs), trimmed, with the [`triggerRate`](../eval-measurements.md#triggerrate-does-a-skill-fire) battery:
 
 ```js
 import { fileURLToPath } from "node:url";
@@ -51,6 +51,6 @@ Run it with `npx testbud eval <file>`. The example file's committed lock (2026-0
 
 It stubs skill bodies, so it measures the choice, not the work. Each run starts in an empty directory. It runs on `sonnet` by default; a cheaper model is not a safe floor (on 2026-08-11, 3 of 84 prompts fired on haiku and not on sonnet).
 
-Every prompt at 0%? The skill id must be `<plugin>:<skill>` and the plugin path must hold a manifest ([details](../harness-testing.md#when-it-reports-0-on-everything-suspect-the-wiring-first)). In a terminal, `npx testbud audit` can measure every model-invocable skill at once, after asking.
+Every prompt at 0%? The skill id must be `<plugin>:<skill>` and the plugin path must hold a manifest ([details](../eval-measurements.md#when-every-number-reads-0-suspect-the-wiring-first)). In a terminal, `npx testbud audit` can measure every model-invocable skill at once, after asking.
 
 **Related:** [How to test Claude skills](how-to-test-claude-skills.md) · [Checking skills](../checking/skills.md)

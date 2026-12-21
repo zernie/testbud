@@ -92,7 +92,7 @@ Not in the new shape yet, so these stay on the older one for now:
 ### An eval file that ran itself (v57)
 
 A file that called a runner at the top level fails with a message naming
-[Eval files describe their eval](../harness-testing.md#eval-files-describe-their-eval).
+[Eval files describe their eval](../evals.md#eval-files-describe-their-eval).
 Take the runner call out of the module body and make the file a description:
 
 ```js

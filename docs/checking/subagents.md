@@ -67,7 +67,7 @@ rail is not live-armed: 🟡 in
 subagent through `Task`, then runs the checks over what the **subagent** did,
 not only that `Task` fired. It is a check of the older `runEval` shape and moves
 to the new eval shape later.
-→ [`abTest`](../harness-testing.md#eval-measure-a-change-moves-behaviour-abtest),
+→ [`abTest`](../eval-measurements.md#abtest-does-a-change-move-a-metric),
 [Evals](../evals.md)
 
 Runnable: [`subagent.eval.mjs`](../../examples/harness/subagent.eval.mjs)

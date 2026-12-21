@@ -110,7 +110,7 @@ export default defineEval({
 });
 ```
 
-→ [`abTest`](../harness-testing.md#eval-measure-a-change-moves-behaviour-abtest),
+→ [`abTest`](../eval-measurements.md#abtest-does-a-change-move-a-metric),
 [Evals](../evals.md)
 
 ## On Codex

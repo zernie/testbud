@@ -13,8 +13,8 @@
 | `session-start` (SessionStart)               | hook      | R1     | run it; assert it injects the "You have superpowers" preamble (fallback when ref absent)| ✓ `vendor-coverage.test.ts`         |
 | `session-start` w/ resolved skill            | hook      | R2     | reconstruct a complete plugin root; assert the REAL `using-superpowers` body is embedded| ✓ `vendor-coverage.test.ts`         |
 | `find-polluter.sh` (debugging tool)          | skill aux | R2     | shell out to `npm test` per file; stub `npm` on PATH; assert the bisection runs to end  | ✓ `vendor-coverage.test.ts`         |
-| `test-driven-development` skill (description) | skill     | R1-MG  | `measureTriggerRate`: fires "before writing implementation code", quiet otherwise       | model-gated (description present ✓) |
-| `systematic-debugging` skill (description)    | skill     | R1-MG  | `measureTriggerRate`: fires on "any bug / test failure", quiet otherwise                 | model-gated (description present ✓) |
+| `test-driven-development` skill (description) | skill     | R1-MG  | `triggerRate`: fires "before writing implementation code", quiet otherwise       | model-gated (description present ✓) |
+| `systematic-debugging` skill (description)    | skill     | R1-MG  | `triggerRate`: fires on "any bug / test failure", quiet otherwise                 | model-gated (description present ✓) |
 | TDD / debugging skill *behavior* (prose)      | skill     | R1-MG  | judged: does following the prose change the agent's output toward test-first / root-cause| model-gated                         |
 | `using-superpowers` skill                     | skill     | —      | absent in the slice (the known dangling ref) — surfaced by `loadPlugin` warnings         | ✓ flagged by `vendor.test.ts`       |
 | `loadPlugin` invariants                       | structure | R1     | layout parses, `${CLAUDE_PLUGIN_ROOT}` resolves, the one dangling ref flagged (no more)  | ✓ `vendor.test.ts`                  |

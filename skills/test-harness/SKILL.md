@@ -17,15 +17,15 @@ tier only when the question actually requires a real model.
 
 Match what you're testing to the cheapest tier that can answer it:
 
-| What you're testing                                                                                                                    | Tier              | Cost                                             | API                                                                                                             |
-| -------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| "Does this hook block/allow event X?" — pure hook logic, **every** event type (incl. Edit/Write, PreCompact, SessionEnd, SubagentStop) | **Unit**          | free, milliseconds, no `claude`                  | `runHook`                                                                                                       |
-| "Is the hook actually **wired into** the assembled plugin and does it fire in a real session?"                                         | **Deterministic** | free, no API key (real `claude` + scripted mock) | `runHarnessTest` + `scriptModel`                                                                                |
-| "Did the injected context (a SessionStart hook, a `/command`) actually **reach the model**?"                                           | **Deterministic** | free, no API key                                 | `runHarnessTest` → `trace.modelRequests` / `check.received`                                                     |
-| "Does this skill's **description trigger** when it should (recall) **and stay quiet** when it shouldn't (precision)?"                  | **Eval**          | **paid** (real model)                            | `...triggerRate({ plugin, skill, prompts, irrelevant })` → `r.rate.atLeast(…)`, `r.falsePositiveRate.atMost(…)` |
-| "Can I measure triggering on a **cheaper model** and trust it as a floor?"                                                             | **Eval**          | **paid** (two runs)                              | `compare(weak, strong)` (from `testbud/eval`, older report shape) → `.lost`                                     |
-| "Is this exact skill's **output any good**?" — absolute quality, no on/off baseline (the default for testing one skill)                | **Eval**          | **paid** (real model)                            | `defineEval` with `score: paid_judged(rubric)` → `r.rate.atLeast(…)`                                            |
-| "Does this harness change **move what the agent does**, _relative_ to off?" — A/B lift, regression, signal vs noise                    | **Eval**          | **paid** (real model)                            | `...abTest({ arms, baseline, treatment, better })` → `r.deltas.<field>.equals("better", …)`                     |
+| What you're testing                                                                                                                    | Tier              | Cost                                             | API                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| "Does this hook block/allow event X?" — pure hook logic, **every** event type (incl. Edit/Write, PreCompact, SessionEnd, SubagentStop) | **Unit**          | free, milliseconds, no `claude`                  | `runHook`                                                                                                                      |
+| "Is the hook actually **wired into** the assembled plugin and does it fire in a real session?"                                         | **Deterministic** | free, no API key (real `claude` + scripted mock) | `runHarnessTest` + `scriptModel`                                                                                               |
+| "Did the injected context (a SessionStart hook, a `/command`) actually **reach the model**?"                                           | **Deterministic** | free, no API key                                 | `runHarnessTest` → `trace.modelRequests` / `check.received`                                                                    |
+| "Does this skill's **description trigger** when it should (recall) **and stay quiet** when it shouldn't (precision)?"                  | **Eval**          | **paid** (real model)                            | `...triggerRate({ plugin, skill, prompts, irrelevant })` → `r.rate.atLeast(…)`, `r.falsePositiveRate.atMost(…)`                |
+| "Can I measure triggering on a **cheaper model** and trust it as a floor?"                                                             | **Eval**          | **paid** (two arms)                              | `...abTest({ arms: { strong, cheap } })`, arms differing in `model` → `r.arms.strong.f.with(r.arms.cheap.f).atMost(margin, …)` |
+| "Is this exact skill's **output any good**?" — absolute quality, no on/off baseline (the default for testing one skill)                | **Eval**          | **paid** (real model)                            | `defineEval` with `score: paid_judged(rubric)` → `r.rate.atLeast(…)`                                                           |
+| "Does this harness change **move what the agent does**, _relative_ to off?" — A/B lift, regression, signal vs noise                    | **Eval**          | **paid** (real model)                            | `...abTest({ arms, baseline, treatment, better })` → `r.deltas.<field>.equals("better", …)`                                    |
 
 Most harness questions — block/allow, wired-in, context-landed — never need a
 model. Only "does the model trigger / behave differently" needs the eval tier.
@@ -41,13 +41,16 @@ prompt about a file that isn't there is one the model is right to decline. Rule 
 before reporting it. (A partial rate is a real number — don't second-guess it.)
 
 **Don't tune against a cheaper model until you've checked it's actually a floor.**
-Run the same prompts on both and `compare(weak, strong)` (from `testbud/eval`;
-it reads the older trigger-rate report and moves to the new eval shape later):
-each prompt in `lost` fired on the weak model but NOT the strong one, which means the weak model is not a
-lower bound but a _different router_. Prompts in `gained` (fired only on the strong model)
-are expected and are not a failure. Measured once (21 skills, 84 prompts, haiku
-vs sonnet): **3 weak-only, and one skill higher on haiku** — so containment is
-not established, which is why the floor stays.
+Run the same cases as two `abTest` arms that differ only in `model`, the
+stronger one as the baseline, and claim the cheaper arm trails it by at most a
+margin you state (the recipe: [the cheaper-model floor](../../docs/evals.md#is-a-cheaper-model-good-enough-the-floor)).
+That gates the rate. It does not list WHICH prompts fired only on the weak
+model: a prompt that fires on the weak model but NOT the strong one means the
+weak model is not a lower bound but a _different router_, and the per-prompt
+diff that names those prompts has no form in the current eval shape yet.
+Measured once (21 skills, 84 prompts, haiku vs sonnet): **3 weak-only, and one
+skill higher on haiku** — so containment is not established, which is why the
+floor stays.
 
 If the unit and deterministic tiers can both answer it, **prefer unit**: it's
 faster and reaches events the deterministic mock can't drive.

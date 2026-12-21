@@ -13,9 +13,9 @@
 | `keyword-detector` (UserPromptSubmit) | hook          | R1     | pipe a prompt; assert routing context injected on a keyword, nothing on a plain prompt   | ✓ `vendor-coverage.test.ts` (2)      |
 | `keyword-detector` egress / fs        | hook          | R1     | confine + record: phones home to nothing, writes only `.omc/`                            | ✓ `run-hook.test.ts` (bwrap-gated)   |
 | `session-start` (SessionStart)        | hook          | R1     | run it; assert it reaches ONLY the npm registry for its update check                     | ✓ `run-hook.test.ts` (egress-gated)  |
-| `ask` skill (description)             | skill         | R1-MG  | `measureTriggerRate`: fires on advisor-routing prompts, quiet otherwise (recall+prec.)   | model-gated (description present ✓)  |
+| `ask` skill (description)             | skill         | R1-MG  | `triggerRate`: fires on advisor-routing prompts, quiet otherwise (recall+prec.)   | model-gated (description present ✓)  |
 | `ask` skill (behavior)                | skill         | R2-MG  | model runs `omc ask`; stub `omc` on PATH, assert artifact path consumed                  | model-gated (R2 helper proven elsew.)|
-| `verify` skill (description)          | skill         | R1-MG  | `measureTriggerRate`: fires on "make sure it works" prompts                              | model-gated (description present ✓)  |
+| `verify` skill (description)          | skill         | R1-MG  | `triggerRate`: fires on "make sure it works" prompts                              | model-gated (description present ✓)  |
 | `verify` skill (behavior)             | skill         | R2-MG  | model runs a test runner; stub the runner on PATH, assert it reports pass/fail evidence  | model-gated                          |
 | `code-reviewer` agent                 | agent         | R1     | tool-contract: declares `disallowedTools: Write, Edit` — assert Write/Edit blocked       | covered by agent-runtime patterns    |
 | `code-reviewer`/`critic` (review)     | agent         | R1-MG  | does the review FIRE on dispatch + find planted defects (judged)                         | model-gated                          |

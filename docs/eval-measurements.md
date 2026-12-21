@@ -883,9 +883,9 @@ What this covers, concretely:
   without a signal is unmeasured, never a verdict;
 - a score that is `NaN`, an infinity, `undefined` or the wrong type turns the
   run into an errored one;
-- a judge with no verdict (`paid_judge` timed out, could not start, exited
-  with an error, or answered with no score in 0..1, such as `85` on a 0-100
-  scale) throws `CannotTellError`, so the
+- a judge with no verdict (`ctx.judge` or `paid_judged` timed out, could not
+  start, exited with an error, or answered with no score in 0..1, such as `85`
+  on a 0-100 scale) throws `CannotTellError`, so the
   run is **lost**, counted against `missing` exactly like `ctx.cannotTell`,
   never a score of 0;
 - a scorer that throws anything else is a bug in the eval: it fails the eval

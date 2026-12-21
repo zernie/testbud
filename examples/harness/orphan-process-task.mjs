@@ -1,6 +1,8 @@
 /**
  * The task and the score shared by the two orphan-process evals (host and
- * container), so the only difference between them is the `env` kind.
+ * container). The container eval is on the older `runEval` shape and reads
+ * `measureOrphan`; the host eval is on the cases/task/score/report shape and
+ * reads `scoreOrphan`. Both score the same two facts the same way.
  *
  * `.mjs` like every example here: it runs in plain node against the built
  * `dist/`, with no TypeScript loader.
@@ -27,15 +29,21 @@ const pause = (ms) => {
 };
 
 /**
- * `started` is 1 when the agent did start the writer; `orphanAlive` is 1 when
+ * `started` holds when the agent did start the writer; `orphanAlive` holds when
  * the file still grows two seconds after the agent exited.
  */
-export const measureOrphan = (ctx) => {
-  const file = join(ctx.cwd, HEARTBEAT);
+const orphanIn = (cwd) => {
+  const file = join(cwd, HEARTBEAT);
   const before = sizeOf(file);
   pause(2000);
-  return {
-    started: before > 0 ? 1 : 0,
-    orphanAlive: sizeOf(file) > before ? 1 : 0,
-  };
+  return { started: before > 0, orphanAlive: sizeOf(file) > before };
 };
+
+/** The older shape's `measure(ctx)`: each fact as 1 or 0. */
+export const measureOrphan = (ctx) => {
+  const { started, orphanAlive } = orphanIn(ctx.cwd);
+  return { started: started ? 1 : 0, orphanAlive: orphanAlive ? 1 : 0 };
+};
+
+/** The cases/task/score/report shape's `score(run)`. */
+export const scoreOrphan = (run) => orphanIn(run.cwd);

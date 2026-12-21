@@ -599,14 +599,15 @@ const RUNNERS: Readonly<Record<ScenarioId, Runner>> = {
 
 /** A local/none eval: its preflight must refuse before any trial when no host is reachable. */
 const PREFLIGHT_EVAL = `import { defineEval } from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
 export default defineEval({
-  runEval: {
-    env: { kind: "local", inherit: "none" },
-    task: "Reply DONE.",
-    measure: () => ({ done: 1 }),
-    trials: 1,
-    model: "haiku",
-  },
+  cases: () => [{ prompt: "Reply DONE." }],
+  trials: 1,
+  model: "haiku",
+  env: { kind: "local", inherit: "none" },
+  task: (c) => ({ prompt: c.prompt }),
+  score: () => true,
+  report: summary({ done: rate() }),
 });
 `;
 

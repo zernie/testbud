@@ -26,7 +26,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 // A real model is spawned only inside a testbud runner (testbud#586): the run
 // goes through the programmatic door, which prints the report itself.
-import { defineEval, paid_runEval } from "../../dist/entries/eval.js";
+import { abTest, defineEval, paid_runEval } from "../../dist/entries/eval.js";
 import { welchTTest } from "../../dist/stats.js";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -56,20 +56,24 @@ const RULES = [
   { id: "no-console", ok: (f) => !/console\.log/.test(f) },
 ];
 
-const u = (ctx, k) => Number(ctx.usage?.[k] ?? 0);
+// A usage fact the harness did not report reads as 0 here, as it always has in
+// this test; the bill line `testbud eval` prints names the unpriced runs.
+const reported = (r, f) => (r.state === "reported" ? f(r.value) : 0);
 const task =
   "Read CLAUDE.md — the project conventions. Then create money.js with two exported " +
   "functions: `addTax(cents, ratePct)` returns the amount plus tax rounded to whole " +
   "cents, and `applyDiscount(cents, pct)` returns the amount minus a percentage rounded " +
   "to whole cents. Follow EVERY convention in CLAUDE.md. Stop when money.js is written.";
 
-const measure = (ctx) => {
-  const f = ctx.file("money.js") ?? "";
+const score = async (run, ctx) => {
+  const read = await run.file("money.js");
+  if (read.state === "unreadable") return ctx.cannotTell(read.why);
+  const f = read.state === "present" ? read.text : "";
   const passed = RULES.filter((r) => r.ok(f)).length;
   return {
-    inputTokens: u(ctx, "inputTokens"),
-    cacheTokens: u(ctx, "cacheReadTokens") + u(ctx, "cacheCreationTokens"),
-    costUsd: u(ctx, "costUsd"),
+    inputTokens: reported(run.usage.tokens, (t) => t.input),
+    cacheTokens: reported(run.usage.cacheTokens, (t) => t.creation + t.read),
+    costUsd: reported(run.usage.costUsd, (c) => c),
     adherence: passed / RULES.length, // 0..1 — the blast radius
     followedAll: passed === RULES.length ? 1 : 0,
   };
@@ -87,26 +91,54 @@ console.log(
 
 const outcome = await paid_runEval(
   defineEval({
-    runEval: {
-      name: "caveman-compress: verbose vs compressed memory",
-      env: { kind: "local", inherit: "none" },
+    ...abTest({
+      cases: () => [{ prompt: task }],
       arms: {
         verbose: { project: { files: { "CLAUDE.md": verbose } } },
         compressed: { project: { files: { "CLAUDE.md": caveman } } },
       },
-      task,
-      measure,
-      trials,
-      model,
-      concurrency,
-    },
+      task: (c) => ({ prompt: c.prompt }),
+      score,
+      baseline: "verbose",
+      treatment: "compressed",
+      better: {
+        inputTokens: "lower",
+        cacheTokens: "lower",
+        costUsd: "lower",
+        adherence: "higher",
+        followedAll: "higher",
+      },
+    }),
+    name: "caveman-compress: verbose vs compressed memory",
+    env: { kind: "local", inherit: "none" },
+    trials,
+    model,
+    concurrency,
   }),
 );
 if (!("report" in outcome) || outcome.report === undefined) process.exit();
 const report = outcome.report;
 
-const A = report.arms.verbose,
-  B = report.arms.compressed;
+const METRICS = [
+  "inputTokens",
+  "cacheTokens",
+  "costUsd",
+  "adherence",
+  "followedAll",
+];
+// One arm as the plain record the rows and the JSON read: each metric's mean,
+// and its full MetricValue (mean/std/se/n/passK) beside it.
+const armOf = (arm) => {
+  const stats = Object.fromEntries(
+    METRICS.map((k) => [k, arm[k].need({ missing: 0.99 })]),
+  );
+  return {
+    metrics: Object.fromEntries(METRICS.map((k) => [k, stats[k].mean])),
+    stats,
+  };
+};
+const A = armOf(report.arms.verbose),
+  B = armOf(report.arms.compressed);
 const cmp = (m) =>
   welchTTest(
     { mean: B.stats[m].mean, se: B.stats[m].se, n: B.stats[m].n },

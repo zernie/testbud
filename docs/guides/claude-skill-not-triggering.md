@@ -47,7 +47,7 @@ export default defineEval({
 });
 ```
 
-Run it with `npx testbud eval <file>`. The example file's committed lock (2026-09-09, `sonnet`, 3 trials per prompt) reads 25 fires in 30 runs: eight prompts fired every time, and the `paginate()` prompt never did. That file stays on the older eval shape, the one its lock was recorded from.
+Run it with `npx testbud eval <file>`. The example file's committed lock (2026-09-09, `sonnet`, 3 trials per prompt) reads 25 fires in 30 runs: eight prompts fired every time, and the `paginate()` prompt never did. That lock was recorded from the file's older eval shape, so the next run with `--update` re-measures it.
 
 It stubs skill bodies, so it measures the choice, not the work. Each run starts in an empty directory. It runs on `sonnet` by default; a cheaper model is not a safe floor (on 2026-08-11, 3 of 84 prompts fired on haiku and not on sonnet).
 

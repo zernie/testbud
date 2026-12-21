@@ -843,8 +843,8 @@ tests:
 [`examples/harness/from-promptfoo.eval.mjs`](../examples/harness/from-promptfoo.eval.mjs)):
 
 ```javascript
-// free: a description cannot spend. paid_judge calls a model when a run is scored.
-import { aggregator, defineEval, paid_judge } from "testbud/eval";
+// free: a description cannot spend. ctx.judge calls a model when a run is scored.
+import { aggregator, defineEval } from "testbud/eval";
 import { rate, summary } from "testbud/eval/score";
 
 // One rate per field of the record score.
@@ -873,17 +873,19 @@ export default defineEval({
   trials: 5,
   model: "sonnet",
   task: (c) => ({ prompt: c.prompt, project: { files: c.files } }),
-  score: (run, ctx) => {
+  score: async (run, ctx) => {
     const cost = run.usage.costUsd;
     // a harness that reported no cost is "cannot tell", never a free run
     if (cost.state !== "reported") return ctx.cannotTell(cost.why);
+    // promptfoo: llm-rubric. A judge with no verdict makes the run cannot tell.
+    const judged = await ctx.judge({
+      output: run.output,
+      rubric: "A single, accurate one-sentence summary",
+      threshold: 0.7,
+    });
     return {
       invoice: /invoice/i.test(run.output), // promptfoo: icontains "invoice"
-      summary: paid_judge({
-        output: run.output,
-        rubric: "A single, accurate one-sentence summary",
-        threshold: 0.7,
-      }).pass, // promptfoo: llm-rubric
+      summary: judged.pass,
       cheap: cost.value <= 0.01, // promptfoo: cost threshold
     };
   },

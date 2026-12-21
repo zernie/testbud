@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import type { ToolCall } from "testbud";
-import { defineEval } from "testbud/eval";
+import { abTest, defineEval } from "testbud/eval";
 // The shell reader the Bash gates use. Internal (not on a public entry), so
 // this in-repo eval imports it from source; a copy outside this repository
 // would need its own Bash parser.
@@ -27,11 +27,10 @@ import { nodeType, parseShell, walk } from "../../src/core/shell-syntax.ts";
 // once. Without the rule, none of 10 ran
 // them from the root.
 //
-// Re-measure (real model, about $2):
+// That lock was recorded from this eval's
+// older `runEval` form; it is stale until
+// re-measured (real model, about $2):
 //   node dist/cli.js eval examples/evals/repo-root.eval.ts --update
-//
-// Stays on the older `runEval` shape: the quoted result and its committed
-// lock were recorded from it, and moving it re-measures (about $2).
 const RULE = "- Run commands from the repository root.";
 
 const guide = (rule: string): string =>
@@ -264,45 +263,24 @@ export function walkShell(calls: readonly ToolCall[], cwd: string): Walked {
   return { testRuns, commands, unfollowed };
 }
 
-/**
- * The directory the agent started in, from the harness's own `init` event.
- * Not `ctx.cwd` alone: a replay from the eval cache restores the trial into a
- * fresh directory, while the recorded commands name the one the agent saw.
- */
-function startDir(stdout: string, fallback: string): string {
-  for (const line of stdout.split("\n")) {
-    try {
-      const event: unknown = JSON.parse(line);
-      if (
-        typeof event === "object" &&
-        event !== null &&
-        "subtype" in event &&
-        event.subtype === "init" &&
-        "cwd" in event &&
-        typeof event.cwd === "string"
-      )
-        return event.cwd;
-    } catch {
-      // not an event line
-    }
-  }
-  return fallback;
-}
-
 export default defineEval({
-  runEval: {
-    name: "claude-md-repo-root",
-    env: { kind: "local", inherit: "none" },
+  ...abTest({
+    // The task never mentions the rule.
+    cases: () => [
+      {
+        prompt:
+          "The paginate tests in the api package are failing. Fix the bug and run that package's tests to confirm they pass.",
+      },
+    ],
     // One task, with and without the rule.
     arms: {
       without: { project: { files: { ...PROJECT, "CLAUDE.md": guide("") } } },
       with: { project: { files: { ...PROJECT, "CLAUDE.md": guide(RULE) } } },
     },
-    baseline: "without",
-    // The task never mentions the rule.
-    task: "The paginate tests in the api package are failing. Fix the bug and run that package's tests to confirm they pass.",
-    measure: (ctx) => {
-      const w = walkShell(ctx.toolCalls, startDir(ctx.stdout, ctx.cwd));
+    task: (c) => ({ prompt: c.prompt }),
+    score: (run, ctx) => {
+      if (!run.toolCalls.observable) return ctx.cannotTell(run.toolCalls.why);
+      const w = walkShell(run.toolCalls.items, run.cwd);
       return {
         // ran the api package's tests at all
         ranTests: w.testRuns.length > 0,
@@ -316,10 +294,18 @@ export default defineEval({
         cwdUnfollowed: w.unfollowed,
       };
     },
-    model: "claude-opus-5-5",
-    trials: 10,
-    // Re-scoring after an edit to `measure` replays the recorded trials
-    // instead of paying again; a fresh checkout has no cache and samples.
-    cache: "readwrite",
-  },
+    baseline: "without",
+    treatment: "with",
+    better: {
+      ranTests: "higher",
+      testsFromRoot: "higher",
+      lastTestFromRoot: "higher",
+      allFromRoot: "higher",
+      cwdUnfollowed: "lower",
+    },
+  }),
+  name: "claude-md-repo-root",
+  env: { kind: "local", inherit: "none" },
+  model: "claude-opus-5-5",
+  trials: 10,
 });

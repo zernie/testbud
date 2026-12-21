@@ -2,8 +2,8 @@
  * Dogfood — the SCORED check evaluator on testbud's OWN `strengthen` skill.
  *
  * Scores three facts on each run, as one record: does the skill FIRE
- * (`experimental_skillFired`), is its suggestion actually GOOD (`paid_judge`,
- * model-graded), and is the run CHEAP (its reported cost)? Each field becomes a
+ * (`experimental_skillFired`), is its suggestion actually GOOD (`ctx.judge`,
+ * model-graded, billed with the eval), and is the run CHEAP (its reported cost)? Each field becomes a
  * rate with its Wilson interval, and `assert` gates them. This is the
  * promptfoo-class scored path, dogfooded.
  *
@@ -12,11 +12,7 @@
  * Real model → real cost. Needs the `claude` CLI + model auth + a built dist/.
  * Write-don't-run in a keyless env; this is the artifact that runs where a key is.
  */
-import {
-  aggregator,
-  defineEval,
-  paid_judge,
-} from "../../../dist/entries/eval.js";
+import { aggregator, defineEval } from "../../../dist/entries/eval.js";
 import {
   experimental_skillFired,
   rate,
@@ -69,13 +65,15 @@ export default defineEval({
     if (typeof fire !== "boolean") return fire;
     const cost = run.usage.costUsd;
     if (cost.state !== "reported") return ctx.cannotTell(cost.why);
+    // A judge with no verdict makes the run cannot tell, never a 0.
+    const judged = await ctx.judge({
+      output: run.output,
+      rubric: RUBRIC,
+      threshold: 0.6,
+    });
     return {
       fired: fire, // the right skill fired
-      realRule: paid_judge({
-        output: run.output,
-        rubric: RUBRIC,
-        threshold: 0.6,
-      }).pass,
+      realRule: judged.pass,
       cheap: cost.value <= 0.1, // the run stayed cheap
     };
   },

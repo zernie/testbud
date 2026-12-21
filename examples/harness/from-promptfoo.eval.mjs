@@ -18,13 +18,14 @@
  *   npx testbud eval examples/harness/from-promptfoo.mjs   # needs claude + model auth
  *
  * Real model → real work (but $0 beyond your subscription, apiKeySource "none").
- * External users import from the package: `defineEval`, `aggregator` and
- * `paid_judge` from `"testbud/eval"`, `rate` and `summary` from
- * `"testbud/eval/score"`.
+ * External users import from the package: `defineEval` and `aggregator` from
+ * `"testbud/eval"`, `rate` and `summary` from `"testbud/eval/score"`. The
+ * llm-rubric is `ctx.judge`, the scorer's own judge: billed with the eval and
+ * held inside `maxCostUsd`.
  *
  *   npx testbud eval examples/harness/from-promptfoo.eval.mjs
  */
-import { aggregator, defineEval, paid_judge } from "../../dist/entries/eval.js";
+import { aggregator, defineEval } from "../../dist/entries/eval.js";
 import { rate, summary } from "../../dist/entries/eval/score.js";
 
 // One rate per field of the record score.
@@ -56,17 +57,19 @@ export default defineEval({
   trials: 5,
   model: "sonnet",
   task: (c) => ({ prompt: c.prompt, project: { files: c.files } }),
-  score: (run, ctx) => {
+  score: async (run, ctx) => {
     const cost = run.usage.costUsd;
     // a harness that reported no cost is "cannot tell", never a free run
     if (cost.state !== "reported") return ctx.cannotTell(cost.why);
+    // promptfoo: llm-rubric. A judge with no verdict makes the run cannot tell.
+    const judged = await ctx.judge({
+      output: run.output,
+      rubric: "A single, accurate one-sentence summary",
+      threshold: 0.7,
+    });
     return {
       invoice: /invoice/i.test(run.output), // promptfoo: icontains "invoice"
-      summary: paid_judge({
-        output: run.output,
-        rubric: "A single, accurate one-sentence summary",
-        threshold: 0.7,
-      }).pass, // promptfoo: llm-rubric
+      summary: judged.pass,
       cheap: cost.value <= 0.01, // promptfoo: cost threshold
     };
   },

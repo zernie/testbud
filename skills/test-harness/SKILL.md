@@ -156,7 +156,7 @@ a non-blocking reminder.)
 Why it's cheap: `--check` only hashes inputs (skill text, prompts, model). A
 **threshold** change in the test re-uses the saved numbers (no model); only an
 **input** change needs a fresh `--update`. Full mechanics:
-[`docs/eval-measurements.md`](../../docs/eval-measurements.md#locks-and---check).
+[`docs/eval-lock.md`](../../docs/eval-lock.md).
 
 ## When the user didn't say what to test
 

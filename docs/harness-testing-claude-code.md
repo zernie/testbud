@@ -460,7 +460,7 @@ records, the three network modes (deny-all / `recordEgress` / allowlisted
 ## Keeping eval results fresh + the nudge (Claude Code)
 
 The eval lock itself is the same on every harness — see the [agnostic
-guide](eval-measurements.md#locks-and---check). This section is
+guide](eval-lock.md). This section is
 just **how the reminder reaches the agent on Claude Code**: it works, today.
 
 testbud's plugin ships a **PostToolUse nudge hook**. When the agent edits a

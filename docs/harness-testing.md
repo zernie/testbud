@@ -87,7 +87,8 @@ and judge the rate, never one run.
 This page covers tests. Evals have their own two pages:
 [Evals](evals.md), the guide (why, your first trigger-rate and A/B eval, CI),
 and [What an eval can measure](eval-measurements.md), the reference (the
-batteries, your own scorers, the claims, the lock).
+batteries, your own scorers, the claims), plus [The eval lock](eval-lock.md)
+for how CI checks a result.
 
 ## What's covered today
 
@@ -606,7 +607,7 @@ before the first file runs; anywhere else it prints the commands and installs no
 
 Evals are not on this axis: they run on your machine, and CI only verifies
 their committed results with no model
-([Locks and `--check`](eval-measurements.md#locks-and---check)).
+([The eval lock](eval-lock.md)).
 
 ### What is intentionally not unit-tested
 

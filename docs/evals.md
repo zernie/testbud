@@ -9,8 +9,9 @@
 > `claude plugin eval` does not load.
 >
 > This page is the guide: why, your first evals, and how they fit CI. Every
-> option, battery, scorer and claim, and how the lock works, is in the
-> reference: [What an eval can measure](eval-measurements.md).
+> option, battery, scorer and claim is in the reference,
+> [What an eval can measure](eval-measurements.md), and how CI checks a result
+> is on [The eval lock](eval-lock.md).
 
 > **No warranty.** An eval lets a real model run tools on your machine. testbud
 > is provided as is ([MIT licence](../LICENSE)), and its sandbox is best effort,
@@ -104,7 +105,7 @@ An eval needs a real model, so it runs on your machine and CI never runs it.
 **lock**, and CI runs `npx testbud eval --check`, which verifies with no model
 and no login that the committed result still matches what the eval measures.
 How the lock works, what makes it stale and how to set up the CI job:
-[Locks and `--check`](eval-measurements.md#locks-and---check).
+[The eval lock](eval-lock.md).
 
 ## Does a skill fire? Start with `triggerRate`
 
@@ -748,6 +749,7 @@ To A/B a skill against no-skill, spread `abTest` with `arms: { baseline: {}, ski
 ## See also
 
 - [Coming from promptfoo](#coming-from-promptfoo): move your existing skill evals onto the subscription, check by check.
-- [What an eval can measure](eval-measurements.md): the reference, the batteries, your own scorers and statistics, the claims, and the lock.
+- [What an eval can measure](eval-measurements.md): the reference, the batteries, your own scorers and statistics, the claims.
+- [The eval lock](eval-lock.md): how CI checks a committed eval result with no model.
 - [Testing your harness](harness-testing.md): the deterministic tiers (no model) under this one.
 - [Linting your instruction files](lint.md): the lint layer, the free pre-filter to measurement.

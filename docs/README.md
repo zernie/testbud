@@ -29,7 +29,8 @@ Grade first, set up when you like what you see.
 ## Eval
 
 - [`evals.md`](evals.md): the eval guide: why A/B a skill, plugin, model, or rule change on real coding tasks, what it measures (cost, task passed, code still works), your first trigger-rate and A/B eval, eval files, where a trial runs, and how evals fit CI.
-- [`eval-measurements.md`](eval-measurements.md): the eval reference: the six parts of an eval, the two batteries (trigger rate, A/B), writing your own scorer and statistic with the public pieces, the claims in `assert`, what testbud promises about missing runs, what is not possible, and the lock (the one place it is explained, with the eval CI job).
+- [`eval-measurements.md`](eval-measurements.md): the eval reference: the six parts of an eval, the two batteries (trigger rate, A/B), writing your own scorer and statistic with the public pieces, the claims in `assert`, what testbud promises about missing runs, and what is not possible.
+- [`eval-lock.md`](eval-lock.md): the eval lock, the one place it is explained: what `--update` records and `--check` verifies with no model, what replays and what goes stale, the eval CI job, what the lock tracks (imports, files read, the served model, the context check) and the three artifacts an eval leaves (ledger, cache, lock).
 
 ## Check one part of your harness
 

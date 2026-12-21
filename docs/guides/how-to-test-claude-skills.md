@@ -63,4 +63,4 @@ Examples: [Checking skills](../checking/skills.md#3-eval-real-model). A trigger-
 
 ## What should run on every commit?
 
-`npx testbud lint` and `npx testbud test`. When a description or prompt changes, run `npx testbud eval <file> --update` locally and commit the lock. In CI, `npx testbud eval --check` verifies it with no model or key and fails if a prompt, the skill or the eval's options changed ([locks](../eval-measurements.md#locks-and---check)). `npx testbud init` sets this up ([what it writes](../install.md#what-init-writes)).
+`npx testbud lint` and `npx testbud test`. When a description or prompt changes, run `npx testbud eval <file> --update` locally and commit the lock. In CI, `npx testbud eval --check` verifies it with no model or key and fails if a prompt, the skill or the eval's options changed ([locks](../eval-lock.md)). `npx testbud init` sets this up ([what it writes](../install.md#what-init-writes)).

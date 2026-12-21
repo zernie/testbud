@@ -365,18 +365,19 @@ deduced, so a report can say the rate was not observed directly.
 A scorer gets the finished `Run` and a context with the case, the trial and
 `cannotTell(why)`.
 
-| Field                    | What it holds                                                                                                            |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `output`                 | the agent's final text                                                                                                   |
-| `replies`                | every reply, as the harness reported them                                                                                |
-| `toolCalls`              | `{ observable: true, items }`, or `{ observable: false, why }` when none was captured                                    |
-| `skills`                 | `{ observable: true, fired }`, or `{ observable: false, why }` on a blind harness                                        |
-| `turns`                  | `{ state: "reported", value }`, or `{ state: "unreported", why }`                                                        |
-| `usage`                  | `costUsd` and `tokens` (each reported or not, never a fake 0) and `durationMs`                                           |
-| `cwd`                    | the run's working directory                                                                                              |
-| `file(path)`             | a Promise of a file in the final tree: `present` with its `text`, `absent`, or `unreadable` with `why`                   |
-| `sh(command)`            | a Promise: runs a command in the final tree, inside the trial's sandbox                                                  |
-| `experimental_stubCalls` | each call the request's `experimental_stubs` answered, in order, or `{ observable: false, why }` when it stubbed nothing |
+| Field                    | What it holds                                                                                                                                                                    |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `output`                 | the agent's final text                                                                                                                                                           |
+| `replies`                | every reply, as the harness reported them                                                                                                                                        |
+| `toolCalls`              | `{ observable: true, items }`, or `{ observable: false, why }` when none was captured                                                                                            |
+| `skills`                 | `{ observable: true, fired }`, or `{ observable: false, why }` on a blind harness                                                                                                |
+| `turns`                  | `{ state: "reported", value }`, or `{ state: "unreported", why }`                                                                                                                |
+| `usage`                  | `costUsd` and `tokens` (each reported or not, never a fake 0) and `durationMs`                                                                                                   |
+| `cwd`                    | the run's working directory                                                                                                                                                      |
+| `file(path)`             | a Promise of a file in the final tree: `present` with its `text`, `absent`, or `unreadable` with `why`                                                                           |
+| `sh(command)`            | a Promise: runs a command in the final tree, inside the trial's sandbox                                                                                                          |
+| `experimental_stubCalls` | each call the request's `experimental_stubs` answered, in order, or `{ observable: false, why }` when it stubbed nothing                                                         |
+| `experimental_changes()` | a Promise of the files the agent added, modified or deleted in the request's `experimental_workspace` copy, computed when called; `{ observable: false, why }` with no workspace |
 
 Only a run that completed reaches a scorer: one the timeout killed, one that
 crashed and one whose turn the harness marked failed are dropped as `errored`

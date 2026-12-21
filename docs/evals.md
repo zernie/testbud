@@ -40,6 +40,7 @@ It does that by running the thing under test on both sides of an A/B and reading
 - [Where a trial runs: `env`](#where-a-trial-runs-env)
 - [Ending every process an attempt started: `docker`](#ending-every-process-an-attempt-started-docker)
 - [Stubbing a CLI the agent calls: `experimental_stub`](#stubbing-a-cli-the-agent-calls-experimental_stub)
+- [Starting the agent in your own repository: `experimental_workspace`](#starting-the-agent-in-your-own-repository-experimental_workspace)
 - [The ecosystem benchmark: what works vs hype](#the-ecosystem-benchmark-what-works-vs-hype)
 - [Experimental: real side-effect testing](#experimental-real-side-effect-testing)
 - [Coming from promptfoo](#coming-from-promptfoo)
@@ -474,6 +475,48 @@ The older, deprecated `runEval` shape ([its reference](api/eval-legacy.md)) take
 ```
 
 <!-- vale Testbud.OlderEvalKeys = YES -->
+
+## Starting the agent in your own repository: `experimental_workspace`
+
+> ⚠️ **Experimental**, see [what `experimental_` means](experimental.md).
+
+A task on a real codebase needs the codebase. A request's `experimental_workspace` starts the agent in a copy of a commit of a git repository on this machine, and a scorer reads what the agent changed with `run.experimental_changes()`:
+
+```typescript
+import { defineEval } from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
+
+export default defineEval({
+  name: "fixes-the-parser",
+  cases: () => [{ prompt: "Fix the failing test in src/parse.test.ts" }],
+  trials: 5,
+  task: (c) => ({
+    prompt: c.prompt,
+    experimental_workspace: { dir: ".", ref: "v1.4.0", deps: "node-modules" },
+  }),
+  score: async (run, ctx) => {
+    const changes = await run.experimental_changes();
+    if (!changes.observable) return ctx.cannotTell(changes.why);
+    return changes.items.some((c) => c.path === "src/parse.ts");
+  },
+  report: summary({ editedTheParser: rate() }),
+});
+```
+
+What each run gets, and why:
+
+- **A copy of the commit, not your checkout.** Only the files the commit stores, plus `patch` when you give one: no untracked or ignored file, so a `.env` in your checkout never reaches the agent. `project: { files }` beside it writes those files over the copy.
+- **Its own installs.** With `deps: "node-modules"` every `node_modules` of your checkout is copied byte for byte into the run, never linked: a test runner writes into `node_modules` in place, and a shared file would be a write into yours.
+- **The agent's changes, on demand.** `run.experimental_changes()` lists each file the agent added, modified or deleted, against the tree it started in (the commit plus your `project` files). The diff runs only when a scorer awaits it, so an eval that never reads it pays nothing for it.
+- **The sandbox.** The copy sits inside the trial's throwaway folder, so the agent works on it confined, as in any local eval ([what the sandbox blocks](safety.md#evals)).
+
+**The lock hashes the content.** `testbud eval --check` hashes the commit's tree, `patch` and `deps`, never the name in `ref`, so it reads the same in any clone that holds the commit. A CI checkout fetches one commit by default: a `ref` it does not hold is refused with the fix (`fetch-depth: 0` on actions/checkout, or `git fetch --unshallow`). With no `ref`, the copy is the checked-out commit, and a work tree with an uncommitted change is refused, since the run would leave the change out.
+
+**Refused before any run**, each with a line saying what to change: a `project` directory beside it, a link in the copy that leads out of it, a temp disk that cannot hold two copies, a repository whose `.testbudrc.json` names only other harnesses, and a harness that does not run a workspace copy: Claude Code runs it, Codex refuses it for now, and so does a third-party adapter that declares nothing.
+
+### The older shape's `experimental_workspace` (deprecated)
+
+The older, deprecated `runEval` shape takes a `RepoWorkspace` as `runEval.experimental_workspace`, with `deps: { kind: "node-modules" }` and a diff base the scorer reads through `ctx.experimental_workspace` ([its reference](api/eval-legacy.md#run-the-trials-in-your-own-repository-experimental_workspace)). It does not confine the agent and cannot be cached. Move it to a request's `experimental_workspace`.
 
 ## The ecosystem benchmark: what works vs hype
 

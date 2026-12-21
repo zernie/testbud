@@ -189,11 +189,12 @@ parts: [the older shape](#the-older-shape-deprecated).
 A `task` returns a `RunRequest`: `prompt` (required), `plugin` (a plugin dir,
 or a list of them), `skillsDir`, `project` (a directory, or
 `{ files: { path: text } }`), `settings`, `model`, `effort`, `tools`,
-`stubSkillBodies`, `timeoutMs`, `interceptTools`, `experimental_stubs`. A key outside that list is
+`stubSkillBodies`, `timeoutMs`, `interceptTools`, `experimental_stubs`,
+`experimental_workspace`. A key outside that list is
 refused before any run, and so is a request that could not run as written: a
 blank `prompt`, a `timeoutMs` of 0 or less, `plugin` beside `skillsDir`, an
-empty `plugin` list, and `stubSkillBodies` with neither `plugin` nor
-`skillsDir` to stub.
+empty `plugin` list, `stubSkillBodies` with neither `plugin` nor
+`skillsDir` to stub, and `experimental_workspace` beside a `project` directory.
 
 `interceptTools` is a list of `ToolIntercept`s: `tool` (a tool name),
 `when` (optional; each key is a tool-input field, matched by a string, a
@@ -248,6 +249,56 @@ whose shell commands do not get the run's `PATH` (Codex: testbud starts
 declares nothing. An `abTest` arm may name `experimental_stubs`, with `RegExp`
 tokens in its rules. The stubs run inside the trial's sandbox, like the agent.
 
+`experimental_workspace` (experimental) starts the agent in a copy of a commit
+of a git repository on this machine instead of an empty tree. It is a
+`RunWorkspace`: `dir` (a directory inside the work tree; the whole repository
+is copied), `ref` (optional: a SHA, a tag or a branch), `patch` (optional: a
+`git diff --binary` applied to the copy) and `deps` (`"node-modules"` copies
+each `node_modules` of your checkout byte for byte; `"none"`, the default,
+copies none). The copy holds the commit's stored files only, never an
+untracked or ignored one, so a `.env` in your checkout never reaches it. A
+`project: { files }` beside it writes those files over the copy.
+
+A scorer reads what the agent changed with `await run.experimental_changes()`:
+a list of `RunChange`s (`path`, and `kind`: `added`, `modified` or `deleted`)
+against the tree the agent started in, the commit plus your `project` files.
+The diff is computed only when a scorer calls it, so an eval that never reads
+it pays no git work. A run with no workspace has no list (`observable: false`),
+never an empty one:
+
+```ts
+import { defineEval } from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
+
+export default defineEval({
+  name: "fixes-the-parser",
+  cases: () => [{ prompt: "Fix the failing test in src/parse.test.ts" }],
+  trials: 5,
+  task: (c) => ({
+    prompt: c.prompt,
+    experimental_workspace: { dir: ".", ref: "v1.4.0", deps: "node-modules" },
+  }),
+  score: async (run, ctx) => {
+    const changes = await run.experimental_changes();
+    if (!changes.observable) return ctx.cannotTell(changes.why);
+    return changes.items.some((c) => c.path === "src/parse.ts");
+  },
+  report: summary({ editedTheParser: rate() }),
+});
+```
+
+The lock hashes what is copied (the commit's tree, `patch` and `deps`), never
+the name of `ref`, so `testbud eval --check` reads the same hash in any clone
+that holds the commit. With no `ref` it copies the checked-out commit, and a
+work tree with an uncommitted change is refused, since the change would be
+left out. A `ref` the clone does not hold is refused with the fetch to make:
+a CI checkout fetches one commit by default, so give actions/checkout
+`fetch-depth: 0`, or leave out `ref`. Also refused before any run: a link in
+the copy that leaves it, a temp disk that cannot hold two copies, a repository
+whose `.testbudrc.json` names only other harnesses, and a harness that does not
+run a workspace copy (Codex, for now, and a third-party adapter that declares
+nothing). The agent works on the copy inside the trial's sandbox.
+
 `model`, `effort`, `tools` and `settings` are the harness's own vocabulary,
 passed as written. Where the harness takes no such value from testbud (Codex
 picks its own model and tools, and reads only its own config), naming one is
@@ -260,7 +311,9 @@ observable or not, with the reason), `turns` and `usage` (each `Reported`: a
 value, or the reason the harness gave none, never a fake 0), `cwd`,
 `file(path)` (a `RunFile`: `present` with its text, `absent`, or `unreadable`
 with the reason), `experimental_stubCalls` (the calls its stubs answered, or
-not observable when the request stubbed nothing) and `sh(command)`, which returns a `ShResult`:
+not observable when the request stubbed nothing), `experimental_changes()`
+(what the agent changed in its workspace copy, read when awaited) and
+`sh(command)`, which returns a `ShResult`:
 `exited` with `exitCode` and `stdout`, or `timed-out`, `killed`, `not-started`.
 The table with every field: [what a run carries](../eval-measurements.md#what-a-run-carries).
 
@@ -396,7 +449,7 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - The description: `EvalDef`, every field `defineEval` takes, and `EvalEnv`, the `env` an eval runs in (more kinds may be added, so a `switch` keeps a `default`).
 - The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`, and `EvalCapability`, what a piece's `requires` names: `"skillFiring"`, `"skillFiringInferred"`, or an adapter's own `<vendor>:<name>`.
 - Sealed outputs: `Run`, `Sample`, `Samples`, `Stat`, `ScoreContext`, `ReduceInput`, `InputReader`, the values, the reports and `JudgeResult` cannot be written as a literal, so a minor release may add a field to them. A test builds one with the doubles in `testbud/eval/testing` ([eval-score.md](eval-score.md)). See [STABILITY.md](../../STABILITY.md#outputs-that-may-gain-fields).
-- The run: `Run`, `RunRequest`, `ToolIntercept` (one entry of a request's `interceptTools`), `ShResult`, `RunFile`, `AgentText`. The stub types a request's `experimental_stubs` holds (`ToolStub`, `StubCall`) are on the root, `testbud`.
+- The run: `Run`, `RunRequest`, `ToolIntercept` (one entry of a request's `interceptTools`), `RunWorkspace` (a request's `experimental_workspace`), `RunChange` (one entry of `run.experimental_changes()`), `ShResult`, `RunFile`, `AgentText`. The stub types a request's `experimental_stubs` holds (`ToolStub`, `StubCall`) are on the root, `testbud`.
 - The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `stub-unanswered`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
 - The verdict: `Stat`, `Joint`, `Claim`, `Claims`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).

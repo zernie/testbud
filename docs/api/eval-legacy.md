@@ -17,21 +17,22 @@ Each row is a part of the older shape and what replaces it in the
 cases/task/score/report form. "No replacement yet" means the form has no
 equivalent today: keep the older shape for that eval until one ships.
 
-| Older shape                                                                           | Replacement                                                          |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `runEval` with `arms`                                                                 | `abTest({ arms, field })`, its verdicts in `report.deltas`           |
-| `measureTriggerRate`                                                                  | `triggerRate({ plugin, skill, prompts, irrelevant })`                |
-| `measureSelectionMatrix`                                                              | `experimental_selectionMatrix({ plugin, prompts })`                  |
-| `compare`, `assertImproves`, `assertRates`, `assertNoRegression`                      | claims in `assert` over the report's `Stat`s                         |
-| `evalDriver: paid_claudeEvalDriver` / `paid_codexEvalDriver`                          | `testbud eval --harness=<name>`, or `paid_runEval(def, { adapter })` |
-| `env: { kind: "local", … }`                                                           | `env` on the definition (local only)                                 |
-| `env: { kind: "inherit" }` / `{ kind: "ephemeral" }`                                  | `env: { kind: "local", inherit: "all" \| "none", … }`                |
-| `cache`, `cacheDir`                                                                   | the eval lock: `testbud eval --check` replays a recorded run         |
-| `env: { kind: "docker" }`                                                             | no replacement yet                                                   |
-| `stubs`                                                                               | `RunRequest.experimental_stubs`                                      |
-| `interceptTools`                                                                      | `RunRequest.interceptTools`                                          |
-| `experimental_workspace`, `experimental_regressionCases`, `experimental_contextCheck` | no replacement yet                                                   |
-| `toBeatBaseline` (the vitest / jest matcher)                                          | `abTest`'s `report.deltas` in `assert`                               |
+| Older shape                                                      | Replacement                                                                        |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `runEval` with `arms`                                            | `abTest({ arms, field })`, its verdicts in `report.deltas`                         |
+| `measureTriggerRate`                                             | `triggerRate({ plugin, skill, prompts, irrelevant })`                              |
+| `measureSelectionMatrix`                                         | `experimental_selectionMatrix({ plugin, prompts })`                                |
+| `compare`, `assertImproves`, `assertRates`, `assertNoRegression` | claims in `assert` over the report's `Stat`s                                       |
+| `evalDriver: paid_claudeEvalDriver` / `paid_codexEvalDriver`     | `testbud eval --harness=<name>`, or `paid_runEval(def, { adapter })`               |
+| `env: { kind: "local", … }`                                      | `env` on the definition (local only)                                               |
+| `env: { kind: "inherit" }` / `{ kind: "ephemeral" }`             | `env: { kind: "local", inherit: "all" \| "none", … }`                              |
+| `cache`, `cacheDir`                                              | the eval lock: `testbud eval --check` replays a recorded run                       |
+| `env: { kind: "docker" }`                                        | no replacement yet                                                                 |
+| `stubs`                                                          | `RunRequest.experimental_stubs`                                                    |
+| `interceptTools`                                                 | `RunRequest.interceptTools`                                                        |
+| `experimental_workspace`                                         | `RunRequest.experimental_workspace`, and `run.experimental_changes()` for the diff |
+| `experimental_regressionCases`, `experimental_contextCheck`      | no replacement yet                                                                 |
+| `toBeatBaseline` (the vitest / jest matcher)                     | `abTest`'s `report.deltas` in `assert`                                             |
 
 ## Typical tasks
 
@@ -346,6 +347,12 @@ request channel is read there yet. `experimental_contextCheck: false` turns the
 check off.
 
 ### Run the trials in your own repository: `experimental_workspace`
+
+**Deprecated:** a request's `experimental_workspace` replaces it, with the copy
+inside the trial's sandbox and the diff read by `run.experimental_changes()`
+([the request fields](eval.md#runrequest-and-run)). The two differ: the new
+field takes `deps: "node-modules"` (not `{ kind }`), refuses uncommitted work
+when no `ref` is named, and hashes the copied content into the eval lock.
 
 A `{ files }` project is a handful of files you write by hand, and `{ dir: "." }`
 copies your working tree. To measure your harness on a commit of your own

@@ -26,6 +26,7 @@ import {
 } from "node:fs";
 import { basename, join, relative, resolve, dirname } from "node:path";
 
+import { SKIP_DIRS } from "./dir-hash.js";
 import { sha256short, type SHA256Hash } from "./core/hash.js";
 import {
   EVAL_CACHE_DIR,
@@ -128,7 +129,6 @@ export interface CacheRecord {
 }
 
 const MAX_SNAPSHOT_FILE_BYTES = 1024 * 1024;
-const SKIP_DIRS = new Set(["node_modules", ".git"]);
 
 /**
  * Canonicalize a value so the key is stable regardless of object key order —
@@ -273,33 +273,4 @@ export function restoreDir(cwd: string, files: Record<string, string>): void {
     mkdirSync(dirname(full), { recursive: true });
     writeFileSync(full, content);
   }
-}
-
-/**
- * Content digest of a directory: a lexicographically-sorted list of
- * `relativePath:contentHash` for every file, hashed to one value. Editing,
- * adding, removing, or moving any file changes the digest. It hashes file
- * CONTENT (not mtime — CI checkouts reset mtimes, the classic stale-cache
- * anti-pattern) and includes the relative path (so a rename invalidates and two
- * files can't swap contents undetected). A flat sorted list, NOT a Merkle tree —
- * sufficient at plugin-dir scale; the tree's incremental-recompute payoff isn't
- * worth the complexity here (cf. Bazel/Turborepo hash content per file).
- */
-export function hashDir(dir: string): SHA256Hash {
-  const root = resolve(dir);
-  const parts: string[] = [];
-  const walk = (d: string): void => {
-    for (const entry of readdirSync(d).sort()) {
-      if (SKIP_DIRS.has(entry)) continue;
-      const full = join(d, entry);
-      const st = statSync(full);
-      if (st.isDirectory()) walk(full);
-      else if (st.isFile())
-        parts.push(
-          `${relative(root, full)}:${sha256short(readFileSync(full))}`,
-        );
-    }
-  };
-  walk(root);
-  return sha256short(parts.join("\n"));
 }

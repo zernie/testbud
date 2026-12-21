@@ -16,6 +16,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { type AgentRunArgs, type AgentRunner, type RunOut } from "./eval.js";
 import {
   buildAgentArgs,
   resolveSpawnEnv,
@@ -23,10 +24,7 @@ import {
   effortRejection,
   withEffortGuard,
   EFFORT_ENV_VAR,
-  type AgentRunArgs,
-  type AgentRunner,
-  type RunOut,
-} from "./eval.js";
+} from "./eval-agent-spawn.js";
 import { runEvalWith } from "./eval.test-support.js";
 import { cacheKey } from "./eval-cache.js";
 import { evalInputsHash, readLock } from "./eval-lock.js";

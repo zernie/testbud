@@ -32,7 +32,7 @@ import {
   resolveSkillInstall,
   type ResolvedInstall,
   type SkillSource,
-} from "./eval.js";
+} from "./eval-skill-install.js";
 
 /** Names the eval in a refusal: the author wrote `defineEval`. */
 export const KIT_CALLER = "defineEval";

@@ -28,17 +28,12 @@ import type { PluginLayout } from "./core/layout.js";
 import type { HarnessDialect } from "./core/dialect.js";
 import {
   measureTriggerRate,
-  placedConfinedRunner,
-  placedRunner,
-  probePlan,
-  readyProbe,
   poolStop,
   runPool,
   runPoolUntil,
   runSkillSelectionTrial,
   selectionTrialStep,
   stopField,
-  stubbedPluginDir,
   type AgentRunner,
   type PoolRun,
   type PoolSlot,
@@ -46,11 +41,18 @@ import {
   type TriggerRateReport,
   type TriggerRateSpec,
   type EvalDriver,
+} from "./eval.js";
+import {
+  placedConfinedRunner,
+  placedRunner,
+  probePlan,
+  readyProbe,
   type ConfinedAgentRunner,
   type ProbeAt,
   type ProbePlace,
   sandboxCanStart,
-} from "./eval.js";
+} from "./eval-probe-place.js";
+import { stubbedPluginDir } from "./eval-skill-install.js";
 import type { EvalContext, EvalProcess } from "./eval-process.js";
 import type { RunOut } from "./core/eval-driver.js";
 import type { EvalHost } from "./core/eval-host.js";

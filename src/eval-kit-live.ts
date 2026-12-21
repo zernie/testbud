@@ -58,17 +58,15 @@ import {
   shOf,
   type KitRunMachine,
 } from "./eval-kit-tree.js";
+import { parsedRun, timedRun } from "./eval-timed-run.js";
+import type { FinishedTimed, TimedOut } from "./eval-timed-run.js";
 import {
-  parsedRun,
   placedRunner,
   probePlan,
   readyProbe,
-  timedRun,
-  type FinishedTimed,
   type ProbeAt,
   type ProbePlace,
-  type TimedOut,
-} from "./eval.js";
+} from "./eval-probe-place.js";
 
 export type { KitRunMachine } from "./eval-kit-tree.js";
 

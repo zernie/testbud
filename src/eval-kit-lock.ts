@@ -27,7 +27,7 @@ import {
   type ContextTally,
   type LockEntry,
 } from "./core/eval-kit/record.js";
-import { resolveLock, withEvalLock } from "./eval.js";
+import { resolveLock, withEvalLock } from "./eval-lock-run.js";
 import type { EvalContext, EvalProcess } from "./eval-process.js";
 import {
   COVERED,

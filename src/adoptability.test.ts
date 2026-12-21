@@ -38,14 +38,13 @@ import {
   type DraftReader,
   type Drafter,
 } from "./adoptability.js";
+import { type AgentRunner, type EvalDriver } from "./eval.js";
 import {
   placedConfinedRunner,
   registerAgentSandbox,
   registerAgentVersion,
-  type AgentRunner,
-  type EvalDriver,
   type ProbePlace,
-} from "./eval.js";
+} from "./eval-probe-place.js";
 import type { MachineSandbox } from "./eval-host-ready.js";
 import type {
   ConfineRequest,

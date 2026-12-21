@@ -26,7 +26,7 @@ import {
   type SpecRefusal,
 } from "./core/spec-encode.js";
 import { EvalSpecRefusalError } from "./core/regression-case-entries.js";
-import { hashDir } from "./eval-cache.js";
+import { hashDir } from "./dir-hash.js";
 import type { EvalArm, EvalSpec, TriggerRateSpec } from "./eval.js";
 import type { SelectionMatrixSpec } from "./eval-define.js";
 import type { EvalLock, LockDecision } from "./eval-lock.js";

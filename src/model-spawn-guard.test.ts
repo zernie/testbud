@@ -140,7 +140,7 @@ test("…and the four money doors are each present and guarded", () => {
   // Named explicitly, so removing a guard fails HERE with the file that lost it
   // rather than only through the generic scan.
   for (const [path, what] of [
-    ["src/eval.ts", "spawning `claude`"],
+    ["src/eval-agent-spawn.ts", "spawning `claude`"],
     ["src/adapters/codex/eval.ts", "driving `codex exec`"],
     ["src/judge.ts", "grading with `claude`"],
     ["src/scan-behavioral.ts", "deriving an adversarial prompt"],

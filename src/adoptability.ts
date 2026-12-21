@@ -24,13 +24,8 @@ import {
   validateDirRef,
 } from "./core/compile.js";
 import { assertNever } from "./core/hash.js";
-import type {
-  AgentRunArgs,
-  ConfinedAgentRunner,
-  EvalDriver,
-  ProbeAt,
-  RunOut,
-} from "./eval.js";
+import type { AgentRunArgs, EvalDriver, RunOut } from "./eval.js";
+import type { ConfinedAgentRunner, ProbeAt } from "./eval-probe-place.js";
 import { confinedOrRefused } from "./scan-behavioral.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
 import { classifyRun, noEval, type LossReader } from "./core/run-loss.js";

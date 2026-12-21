@@ -21,7 +21,8 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { resolveSpawnEnv, type AgentRunArgs } from "./eval.js";
+import { type AgentRunArgs } from "./eval.js";
+import { resolveSpawnEnv } from "./eval-agent-spawn.js";
 import { runEvalReportingWith, runEvalWith } from "./eval.test-support.js";
 import { formatEvalReport } from "./eval-format.js";
 import { unansweredInReport } from "./core/eval-report-failures.js";

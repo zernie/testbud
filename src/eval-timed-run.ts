@@ -1,0 +1,59 @@
+/**
+ * One real-model run, timed and read: the engine's wall clock around a
+ * runner call (`timedRun`), and the parse every scorer reads once the loss
+ * rule found the run finished (`parsedRun`). Shared by the older eval shapes
+ * (`./eval.ts`) and the eval kit's live runs (`./eval-kit-live.ts`).
+ */
+import type {
+  AgentRunArgs,
+  AgentRunner,
+  ReportedModelRun,
+  RunOut,
+} from "./core/eval-driver.js";
+import type { FinishedOut } from "./core/run-loss.js";
+import { probeTrace } from "./coverage-probe.js";
+
+/** A run's output and the engine's own wall clock around it. */
+export interface TimedOut {
+  readonly out: RunOut;
+  readonly wallMs: number;
+}
+
+/**
+ * A timed run the loss rule read as finished (`classifyRun`): what a scorer
+ * reads, with the parse the loss rule made, so the parser runs once.
+ */
+export interface FinishedTimed {
+  readonly out: FinishedOut;
+  readonly wallMs: number;
+  readonly parsed: ReportedModelRun;
+}
+
+/** Call the runner and time it: the duration every harness has. */
+export async function timedRun(
+  runner: AgentRunner,
+  args: AgentRunArgs,
+): Promise<TimedOut> {
+  const start = performance.now();
+  const out = await runner(args);
+  return { out, wallMs: Math.round(performance.now() - start) };
+}
+
+/**
+ * A real-model run's parse, read once by the loss rule (`classifyRun`, which
+ * decodes and normalises it): every reader past here takes `ReportedModelRun`.
+ * The one place every real-model trial's trace is read — `runEval`,
+ * `measureTriggerRate`, the selection runs and the six-concept eval's run port
+ * all pass through here — so the attribution is derived once, from what FIRED.
+ * A trigger-rate run installs competing skills on purpose (`installSet`);
+ * crediting the install set would credit a skill for LOSING selection. See
+ * coverage-probe.ts.
+ */
+export function parsedRun(run: FinishedTimed): ReportedModelRun {
+  const p = run.parsed;
+  probeTrace({
+    toolCalls: p.toolCalls,
+    hooks: p.hooks.observable ? p.hooks.fired : [],
+  });
+  return p;
+}

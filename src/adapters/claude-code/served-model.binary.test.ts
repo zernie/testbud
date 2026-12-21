@@ -22,13 +22,12 @@ import * as Schema from "effect/Schema";
 import { describe, expect } from "vitest";
 
 import { lostEvidenceIn } from "../../core/eval-report-failures.js";
+import { type AgentRunArgs, type RunOut } from "../../eval.js";
 import {
   buildAgentArgs,
   closedRun,
   resolveSpawnEnv,
-  type AgentRunArgs,
-  type RunOut,
-} from "../../eval.js";
+} from "../../eval-agent-spawn.js";
 import { runEvalWith } from "../../eval.test-support.js";
 import { startMock } from "../../mock-model.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";

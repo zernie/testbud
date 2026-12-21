@@ -6,7 +6,8 @@
  */
 import { spawnSync } from "node:child_process";
 
-import { resolveSpawnEnv, type AgentRunArgs, type EvalSpec } from "./eval.js";
+import { type AgentRunArgs, type EvalSpec } from "./eval.js";
+import { resolveSpawnEnv } from "./eval-agent-spawn.js";
 import { experimental_stub } from "./stub.js";
 import { normalizeRunEnv } from "./core/run-env.js";
 

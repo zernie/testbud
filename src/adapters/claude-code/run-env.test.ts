@@ -14,7 +14,7 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { z } from "zod";
 
-import { ephemeralRunEnv, resolveSpawnEnv } from "../../eval.js";
+import { ephemeralRunEnv, resolveSpawnEnv } from "../../eval-agent-spawn.js";
 import { claudeCodeRuntime } from "./runtime.js";
 import { keptHomePaths } from "../../core/run-env.js";
 

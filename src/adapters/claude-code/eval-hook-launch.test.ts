@@ -11,7 +11,10 @@ import type { RunOut } from "../../core/eval-driver.js";
 import { lostInReport } from "../../core/eval-report-failures.js";
 import type { RunEnv } from "../../core/run-env.js";
 import type { ConfineResult, Confiner } from "../../core/confine.js";
-import { registerAgentSandbox, registerAgentVersion } from "../../eval.js";
+import {
+  registerAgentSandbox,
+  registerAgentVersion,
+} from "../../eval-probe-place.js";
 import { runEvalWith } from "../../eval.test-support.js";
 import { evalHost } from "../../host/workspace-host.io.js";
 import { claudeCodeAdapter } from "./adapter.js";

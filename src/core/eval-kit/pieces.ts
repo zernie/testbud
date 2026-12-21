@@ -243,6 +243,7 @@ export function onCase<V, In, C, D>(
           trial: ctx.trial,
           case: f(ctx.case),
           cannotTell: (why) => ctx.cannotTell(why),
+          judge: (o) => ctx.judge(o),
         }),
       ),
   );

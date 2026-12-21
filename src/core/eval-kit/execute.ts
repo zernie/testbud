@@ -6,7 +6,7 @@
  * `errored`, with the reason; a run a stop never started (the budget, or an
  * earlier loss every later run would meet) is `not-run`; a scorer that answered
  * "cannot tell" (`ctx.cannotTell`, or a thrown `CannotTellError`: a judge
- * with no verdict) is `cannot-tell`. Those are lost runs, and a `not-run` one
+ * with no verdict) is `cannot-tell` (`./scored.ts`). Those are lost runs, and a `not-run` one
  * is never inside the declared `missing` share (`./engine.ts`). A scorer that threw
  * anything else is `broken`: a bug in the eval, which fails it outright and
  * is never absorbed by `missing`; no run starts after one (`halted`), since
@@ -23,14 +23,15 @@ import type {
   RunDefaults,
 } from "../live-driver.js";
 import { unreported } from "../reported.js";
-import { cannotTell, isCannotTell } from "./cannot-tell.js";
-import { CannotTellError, cannotTellWhy } from "../cannot-tell-error.js";
+import { cannotTell } from "./cannot-tell.js";
 import type { EvalDef, ScoreContext } from "./def.js";
 import type { Plan } from "./plan.js";
 import type { Run, RunRequest } from "./run.js";
 import type { RunLoss } from "./samples.js";
 import { rememberWorldLoss, worldStop } from "./world-stop.js";
 import { settle, take, type Hold } from "./budget.js";
+import { contextJudge, judgeSpend, type JudgePort } from "./judge.js";
+import { agentOf, scoredOrThrown } from "./scored.js";
 
 /** What one run may spend: its share of the budget neither charged nor held by a run in flight. */
 export interface RunLimits {
@@ -62,6 +63,11 @@ export interface RunPort {
    * before anything spends. Absent: there is nothing to ready.
    */
   begin?(runs: number): Promise<void>;
+  /**
+   * Run one judge turn and read it (`ctx.judge`). Absent: this port runs no
+   * judge, and `ctx.judge` is refused by name at its first call.
+   */
+  readonly judge?: JudgePort;
   run<T>(
     request: RunRequest,
     use: (run: Run) => Promise<T>,
@@ -76,6 +82,8 @@ interface Slot {
 
 interface Base extends Slot {
   readonly usage: RunUsage;
+  /** What its scorer's judge calls reported spending; absent when none ran. */
+  readonly judgeCostUsd?: number;
   /** The agent's own strings of this run (the report's provenance rule). */
   readonly agent: readonly string[];
 }
@@ -158,44 +166,34 @@ export function silentUsage(harness: string, durationMs: number): RunUsage {
   };
 }
 
-const agentOf = (run: Run): readonly string[] => [
-  run.output,
-  ...(run.replies.observable ? run.replies.items : []),
-];
-
+/** Score `at.run` while it is live: its outcome, and what its judge calls spent. */
 async function scoreRun<C, V, R>(
   def: EvalDef<C, V, R>,
-  run: Run,
-  at: Slot & { readonly c: C },
+  env: Env,
+  at: Slot & { readonly c: C; readonly run: Run },
 ): Promise<Outcome> {
-  const base = {
+  const tab = {};
+  const judging = { ...env, def, judge: env.port.judge };
+  const ctx = seal<ScoreContext<C>>({
+    case: at.c,
+    trial: at.trial,
+    cannotTell,
+    judge: contextJudge(judging, tab),
+  });
+  const ended = await scoredOrThrown(() => def.score(at.run, ctx));
+  const judged = judgeSpend(tab);
+  return {
     index: at.index,
     trial: at.trial,
-    usage: run.usage,
-    agent: agentOf(run),
+    usage: at.run.usage,
+    agent: agentOf(at.run),
+    ...(judged === undefined ? {} : { judgeCostUsd: judged }),
+    ...ended,
   };
-  try {
-    const v: unknown = await def.score(
-      run,
-      seal<ScoreContext<C>>({ case: at.c, trial: at.trial, cannotTell }),
-    );
-    return isCannotTell(v)
-      ? { ...base, kind: "cannot-tell", why: v.why }
-      : { ...base, kind: "scored", value: v };
-  } catch (e) {
-    return { ...base, ...thrown(e) };
-  }
 }
 
-/** A scorer's throw: "cannot tell" is a lost run, anything else a bug in the eval. */
-const thrown = (
-  e: unknown,
-): { readonly kind: "cannot-tell" | "broken"; readonly why: string } =>
-  e instanceof CannotTellError
-    ? { kind: "cannot-tell", why: cannotTellWhy(e) }
-    : { kind: "broken", why: `the scorer threw: ${message(e)}` };
-
 interface Env {
+  readonly harness: string;
   readonly port: RunPort;
   /** This call's budget, keyed by this object. */
   readonly ledger: object;
@@ -238,13 +236,24 @@ interface Planned<C> extends Slot {
   readonly request: RunRequest;
 }
 
-/** Run `at` under its share of the budget, and score it while it is live. */
+/**
+ * Run `at` under its share of the budget, and score it while it is live. The
+ * finished run is charged before its scorer runs, so a judge call there takes
+ * its share of what the run did not spend.
+ */
 const scoredRun = <C, V, R>(
   def: EvalDef<C, V, R>,
-  port: RunPort,
+  env: Env,
   at: Planned<C> & { readonly hold: Hold },
 ): Promise<Outcome> =>
-  port.run(at.request, (run) => scoreRun(def, run, at), limitsOf(at.hold));
+  env.port.run(
+    at.request,
+    (run) => {
+      settle(env.ledger, at.hold, { kind: "finished", usage: run.usage });
+      return scoreRun(def, env, { ...at, run });
+    },
+    limitsOf(at.hold),
+  );
 
 /** A run that threw: lost, billed what it reported, else `silent`. */
 const lostOutcome = (at: Slot, e: unknown, silent: RunUsage): Errored =>
@@ -290,7 +299,7 @@ async function startedRun<C, V, R>(
     );
   const started = performance.now();
   try {
-    const o = await scoredRun(def, env.port, { ...at, hold: h });
+    const o = await scoredRun(def, env, { ...at, hold: h });
     return settle(env.ledger, h, o);
   } catch (e) {
     const silent = silentUsage(env.port.harness, performance.now() - started);
@@ -317,7 +326,7 @@ export async function execute<C, V, R>(
   plan: Plan<C>,
 ): Promise<readonly Outcome[]> {
   const slots = slotsOf(plan);
-  const env = { port, ledger: {}, runs: slots.length };
+  const env = { harness: port.harness, port, ledger: {}, runs: slots.length };
   return runEffect(({ Effect }) =>
     Effect.forEach(slots, (at) => Effect.promise(() => runOne(def, env, at)), {
       concurrency: def.concurrency ?? 1,

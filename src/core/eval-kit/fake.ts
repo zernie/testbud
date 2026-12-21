@@ -12,6 +12,8 @@ import { seal } from "../future.js";
 import { unreported } from "../reported.js";
 import { cannotTell } from "./cannot-tell.js";
 import type { ScoreContext } from "./def.js";
+import type { JudgeOptions, JudgeResult } from "../judge-result.js";
+import { JudgeUnavailableError } from "./judge.js";
 import type { RunUsage } from "../eval-driver.js";
 import { awaitOnly, finishedRun, type Run } from "./run.js";
 import type { InputReader, Sample } from "./samples.js";
@@ -113,17 +115,46 @@ export function fakeIo(input: FakeIoInput = {}): InputReader {
 }
 
 /**
- * The context a scorer gets beside the run, for a unit test: the case, the
- * trial, and the engine's own `cannotTell`, so `isCannotTell` recognises
- * what the scorer returns.
- *
- * @param c - the case the run belongs to
- * @param trial - the trial's index, default 0
+ * What {@link fakeContext} answers with in place of the engine: the judge a
+ * scorer's `ctx.judge` calls.
  *
  * @public
  */
-export const fakeContext = <C>(c: C, trial = 0): ScoreContext<C> =>
-  seal<ScoreContext<C>>({ case: c, trial, cannotTell });
+export interface FakeContextStubs {
+  /** Answers `ctx.judge`; build its verdict with `fakeJudgeResult`. Absent: `ctx.judge` throws. */
+  readonly judge?: (o: JudgeOptions) => JudgeResult | Promise<JudgeResult>;
+}
+
+const NO_JUDGE_STUB =
+  "fakeContext was given no judge: pass one, fakeContext(c, 0, { judge: () => fakeJudgeResult({ score: 1, pass: true }) })";
+
+/**
+ * The context a scorer gets beside the run, for a unit test: the case, the
+ * trial, the engine's own `cannotTell`, so `isCannotTell` recognises what the
+ * scorer returns, and the judge stub a scorer that grades calls. Without one,
+ * `ctx.judge` throws `JudgeUnavailableError`, so no test calls a model.
+ *
+ * @param c - the case the run belongs to
+ * @param trial - the trial's index, default 0
+ * @param stubs - what answers in place of the engine, default none
+ *
+ * @public
+ */
+export const fakeContext = <C>(
+  c: C,
+  trial = 0,
+  stubs: FakeContextStubs = {},
+): ScoreContext<C> =>
+  seal<ScoreContext<C>>({
+    case: c,
+    trial,
+    cannotTell,
+    judge: async (o) => {
+      if (stubs.judge === undefined)
+        throw new JudgeUnavailableError(NO_JUDGE_STUB);
+      return stubs.judge(o);
+    },
+  });
 
 /**
  * What {@link fakeSample} takes: the case and the scorer's value, and, when

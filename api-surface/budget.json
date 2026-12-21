@@ -44,16 +44,16 @@
     "./eval/testing": {
       "ceiling": 6,
       "grandfathered": [],
-      "unnameable": 8,
+      "unnameable": 9,
       "raise": {
         "from": 4,
         "to": 6,
         "reason": "fakeSample and fakeJudgeResult: Sample and JudgeResult are sealed outputs now, so no literal of them compiles, and a user's test of a statistic or of code reading a verdict builds one with these, as it builds a Run with fakeRun"
       },
       "unnameableRaise": {
-        "from": 6,
-        "to": 8,
-        "reason": "fakeSample and fakeJudgeResult return Sample and JudgeResult, and FakeSampleInput takes a RunUsage, which the ./eval and root entries own; a name may be exported from one entry only"
+        "from": 8,
+        "to": 9,
+        "reason": "fakeContext's judge stub (FakeContextStubs) takes JudgeOptions, which the ./eval entry owns beside ScoreContext.judge; before it, fakeSample and fakeJudgeResult return Sample and JudgeResult, and FakeSampleInput takes a RunUsage, which the ./eval and root entries own; a name may be exported from one entry only"
       }
     },
     "./rule-proof": {

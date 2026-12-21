@@ -126,6 +126,7 @@ export interface Bill {
     readonly "~unconstructible": never;
     // (undocumented)
     readonly costUnreportedRuns: number;
+    readonly judgeCostUsd?: number;
     // (undocumented)
     readonly runs: number;
     // (undocumented)
@@ -735,6 +736,7 @@ export interface ScoreContext<C> {
     cannotTell(why: string): CannotTell;
     // (undocumented)
     readonly case: C;
+    judge(o: JudgeOptions): Promise<JudgeResult>;
     // (undocumented)
     readonly trial: number;
 }

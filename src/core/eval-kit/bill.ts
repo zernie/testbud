@@ -25,6 +25,11 @@ export interface Bill {
   readonly totalInputTokens: number;
   readonly totalOutputTokens: number;
   readonly tokensUnreportedRuns: number;
+  /**
+   * What the judge calls of `ctx.judge` reported spending, beside the runs'
+   * `totalCostUsd`; absent when no scorer called one.
+   */
+  readonly judgeCostUsd?: number;
 }
 
 declare const billBrand: unique symbol;
@@ -49,8 +54,14 @@ const brand = (b: Unsealed<Bill>): UsageSummary => {
   return frozen as UsageSummary;
 };
 
-/** The bill of these runs' usage. */
-export function billOf(usages: readonly RunUsage[]): UsageSummary {
+/**
+ * The bill of these runs' usage, and of the judge calls their scorers made:
+ * each entry of `judged` is one run's judge spend.
+ */
+export function billOf(
+  usages: readonly RunUsage[],
+  judged: readonly number[] = [],
+): UsageSummary {
   const cost = totalReported(
     usages.map((u) => u.costUsd),
     (v) => v,
@@ -66,6 +77,9 @@ export function billOf(usages: readonly RunUsage[]): UsageSummary {
     totalInputTokens: input.total,
     totalOutputTokens: output.total,
     tokensUnreportedRuns: input.unreported,
+    ...(judged.length === 0
+      ? {}
+      : { judgeCostUsd: judged.reduce((a, usd) => a + usd, 0) }),
   });
 }
 

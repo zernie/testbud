@@ -80,6 +80,8 @@ const KitRecordSchema = Schema.Struct({
     totalInputTokens: Schema.Number,
     totalOutputTokens: Schema.Number,
     tokensUnreportedRuns: Schema.Number,
+    /** Absent in a lock whose eval called no judge, or written before judges were billed. */
+    judgeCostUsd: Schema.optional(Schema.Number),
   }),
   /** The report, each statistic marked `$stat`, escaped as every key is (see {@link restoredReport}). */
   report: Schema.Unknown,

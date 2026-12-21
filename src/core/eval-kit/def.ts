@@ -11,6 +11,7 @@
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import type { CannotTell, Scored } from "./cannot-tell.js";
+import type { JudgeOptions, JudgeResult } from "../judge-result.js";
 import type { Claims, GateView } from "./gate-types.js";
 import type { SandboxOption } from "../confinement.js";
 import { SandboxOptionSchema } from "../script-options.js";
@@ -31,6 +32,15 @@ export interface ScoreContext<C> {
   readonly trial: number;
   /** The run left no evidence for this score. */
   cannotTell(why: string): CannotTell;
+  /**
+   * Grade `o.output` against `o.rubric` with a model, on the eval's harness:
+   * placed as a run is, no tool approved, its cost on the bill
+   * (`judgeCostUsd`) and inside `maxCostUsd`. A judge with no verdict throws
+   * `CannotTellError` (the run is lost, never scored 0); where no judge can run
+   * it throws `JudgeUnavailableError` at the first call. `paid_judged` is the
+   * scorer built on it.
+   */
+  judge(o: JudgeOptions): Promise<JudgeResult>;
 }
 
 /**

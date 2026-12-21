@@ -20,36 +20,21 @@
  * not the judging platform. Needs the `claude` CLI + model auth.
  */
 import { seal } from "./core/future.js";
-import type { JudgeResult } from "./core/judge-result.js";
+import type {
+  JudgeOptions,
+  JudgeReading,
+  JudgeResult,
+} from "./core/judge-result.js";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { CannotTellError } from "./core/cannot-tell-error.js";
 import { refuseUnderForeignRunner } from "./core/foreign-runner.js";
 import { refuseOutsideRunner } from "./core/eval-load-phase.js";
 
-export type { JudgeResult } from "./core/judge-result.js";
-
-/**
- * What `paid_judge` grades: the text, the rubric, and the pass threshold.
- *
- * @public
- */
-export interface JudgeOptions {
-  /** The text to grade. */
-  readonly output: string;
-  /** The grading rubric — describe what earns a high vs low score. */
-  readonly rubric: string;
-  /** Model alias. Default "haiku" (cheap; judging is a simple call). */
-  readonly model?: string;
-  /** pass = score ≥ threshold. Default 0.5. */
-  readonly threshold?: number;
-  /** Per-call timeout ms. Default 60000. */
-  readonly timeoutMs?: number;
-}
-
-/** What one judge call came to: a verdict, or why there is none. */
-export type JudgeReading =
-  | { readonly kind: "verdict"; readonly result: JudgeResult }
-  | { readonly kind: "no-verdict"; readonly why: string };
+export type {
+  JudgeOptions,
+  JudgeReading,
+  JudgeResult,
+} from "./core/judge-result.js";
 
 /** The one process call `judge` makes; injectable so the mapping is unit-tested. */
 export type JudgeSpawn = (
@@ -83,7 +68,7 @@ function firstJsonObject(s: string): Readonly<Record<string, unknown>> | null {
 }
 
 /** The prompt that asks the model for `{score, reason}` and nothing else. */
-const promptOf = (opts: JudgeOptions): string =>
+export const judgePrompt = (opts: JudgeOptions): string =>
   "You are a strict grader. Score the OUTPUT against the RUBRIC. " +
   'Respond with ONLY a JSON object: {"score": <number 0..1>, "reason": "<one line>"}.\n\n' +
   `RUBRIC:\n${opts.rubric}\n\nOUTPUT:\n${opts.output}`;
@@ -117,7 +102,7 @@ export function judgeWith(spawn: JudgeSpawn, opts: JudgeOptions): JudgeResult {
   const timeoutMs = opts.timeoutMs ?? 60000;
   const args = [
     "-p",
-    promptOf(opts),
+    judgePrompt(opts),
     "--model",
     opts.model ?? "haiku",
     "--output-format",

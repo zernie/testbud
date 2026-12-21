@@ -24,6 +24,7 @@ import {
 } from "./core/eval-kit/execute.js";
 import { finishedRun, type Run, type RunRequest } from "./core/eval-kit/run.js";
 import { servicesRefusal } from "./core/eval-sandbox.js";
+import { judgeMembers } from "./eval-kit-judge.js";
 import {
   firingFacts,
   liveCapabilities,
@@ -326,10 +327,11 @@ const PLACES = new WeakMap<RunPort, Promise<ProbePlace>>();
  */
 export function liveRunPort(given: LivePortOptions): RunPort {
   const o = withParsedDefaults(given);
+  const placeOf = () => PLACES.get(port) ?? readyPlace(o, 1);
   const port: RunPort = {
     harness: o.harness,
     defaults: o.defaults,
-    capabilities: liveCapabilities(o.live),
+    ...judgeMembers(o, placeOf, liveCapabilities(o.live)),
     ...(o.live.costUsd === undefined ? {} : { costUsd: o.live.costUsd }),
     async begin(runs) {
       const place = readyPlace(o, runs);
@@ -337,7 +339,7 @@ export function liveRunPort(given: LivePortOptions): RunPort {
       await place;
     },
     async run(request, use, limits = {}) {
-      const place = await (PLACES.get(port) ?? readyPlace(o, 1));
+      const place = await placeOf();
       const check = scopeOf(o.served, request.model);
       return runOnce(o, { place, request, limits, check }, use);
     },

@@ -23,7 +23,12 @@ import { paidUsage } from "./core/eval-kit/fake-run.test-support.js";
 import { unreported } from "./core/reported.js";
 import { detectBilling, KEY_VARS } from "./eval-cost.js";
 import { evalProcessOf } from "./eval-process.js";
-import { budgetWarning, kitVerdict, meteredWarning } from "./eval-kit-run.js";
+import {
+  budgetWarning,
+  inheritNote,
+  kitVerdict,
+  meteredWarning,
+} from "./eval-kit-run.js";
 import { exitCodeOf, INCOMPLETE_EXIT_CODE } from "./eval-outcome.js";
 
 test("a six-concept outcome counts each claim its gate judged as a check", () => {
@@ -68,6 +73,23 @@ test("meteredWarning: names the key and the whole spend, and stays silent when n
   // Guards: a replay paid nothing, whatever this machine's environment holds (#647).
   const replay = { ...ran, replayed: true } as const;
   assert.deepEqual(meteredWarning(keyed, keep, replay), []);
+});
+
+test("inheritNote: only a run on the real HOME says so", () => {
+  const bill = billOf([paidUsage(1)]);
+  const ran = { kind: "passed", bill, claims: 1, report: {} } as const;
+  const own = {
+    kind: "local",
+    inherit: "all",
+    reason: "needs my MCP",
+  } as const;
+  assert.deepEqual(inheritNote({}, ran), []);
+  assert.deepEqual(
+    inheritNote({ env: { kind: "local", inherit: "none" } }, ran),
+    [],
+  );
+  // Guards: a replay touched no HOME.
+  assert.deepEqual(inheritNote({ env: own }, { ...ran, replayed: true }), []);
 });
 
 test("an incomplete eval reads as its own outcome and exit code, never as a failed claim", () => {
@@ -260,5 +282,27 @@ sharedSuite("the six-concept eval's metered-key warning", (base) => {
     const seen = await meteredNotices(adapter, { [key]: "k" });
     assert.equal(seen.length, handed ? 1 : 0, seen.join("\n"));
     assert.deepEqual(await meteredNotices(adapter, {}), []);
+  });
+});
+
+sharedSuite("the six-concept eval's real-HOME note", (base) => {
+  test("a run on the real HOME prints its reason", async () => {
+    const heard = recording();
+    const adapter = await silentWith(base, undefined);
+    const def = omit(withInstructions(adapter), ["sandbox"]);
+    const reason = "needs my own MCP server";
+    await runDefinition(
+      { ...def, env: { kind: "local", inherit: "all", reason } },
+      {
+        label: "evals/home.eval.mjs",
+        ...testRunOptions(),
+        print: { say: () => undefined, notify: heard.notify },
+        adapter,
+        machine: evalKitMachine,
+      },
+    );
+    const said = heard.seen.map((n) => n.text).join("\n");
+    // Guards: a number measured on one person's HOME never prints bare.
+    assert.ok(said.includes(reason), said);
   });
 });

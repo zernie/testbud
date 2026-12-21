@@ -104,7 +104,7 @@ const caveatsTo = (
   });
 };
 
-/** What a kit run prints to stderr: a metered key, a cap it could not hold, then the context note. */
+/** What a kit run prints to stderr: its real HOME, a metered key, a cap it could not hold, then the context note. */
 const warningsOf = (
   w: KitWiring,
   {
@@ -117,6 +117,7 @@ const warningsOf = (
     readonly run: KitRun;
   },
 ): readonly string[] => [
+  ...inheritNote(def, outcome),
   ...meteredWarning(w.proc.billing, w.adapter?.runtime?.runEnv?.keep, outcome),
   ...budgetWarning(def.maxCostUsd, outcome),
   ...run.context.notes(),
@@ -174,6 +175,20 @@ export function budgetWarning(
   return [
     `⚠ maxCostUsd ${String(maxCostUsd)}: ${String(n)} run(s) reported no cost, so the cap did not count them and the spend may be above it`,
   ];
+}
+
+/**
+ * The note that the runs used the author's real HOME and environment, and the
+ * reason the eval gives: such a number measures one machine. None for a
+ * replay, which started no run. Pure.
+ */
+export function inheritNote(
+  { env }: Pick<EvalDef<unknown, unknown, unknown>, "env">,
+  outcome: KitOutcome<unknown>,
+): readonly string[] {
+  if (env?.kind !== "local" || env.inherit !== "all") return [];
+  if (!("bill" in outcome) || "replayed" in outcome) return [];
+  return [`  env: inherited your HOME and environment — ${env.reason}`];
 }
 
 /**

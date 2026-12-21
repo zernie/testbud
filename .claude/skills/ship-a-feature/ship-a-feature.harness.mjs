@@ -32,7 +32,7 @@ import {
   claudeAvailable,
   claudeCodeAdapter,
 } from "testbud/harness/claude-code";
-import { packageSkillsDir } from "../../../dist/eval.js";
+import { packageSkillsDir } from "../../../dist/eval-skill-install.js";
 import {
   existsSync,
   mkdirSync,

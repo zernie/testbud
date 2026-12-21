@@ -40,6 +40,7 @@
  */
 import { basename } from "node:path";
 import { isKitDef, parseDef, type EvalDef } from "./core/eval-kit/def.js";
+import { refuseUnreadKey } from "./eval-migration.js";
 import { isEvalScript } from "./source-kinds.js";
 
 /**
@@ -170,6 +171,7 @@ export function defineEval<C, V, R>(
   const argv1 = process.argv[1];
   if (argv1 !== undefined && ranAsEntry(argv1))
     throw new Error(ranAsEntryRefusal(argv1));
+  refuseUnreadKey(def);
   if (isKitDef(def)) parseDef(def);
   return { ...def, [EVAL_DEFINITION]: true };
 }

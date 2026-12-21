@@ -8,7 +8,9 @@
  *
  *   1. `main` only: enters the runner and imports the file in its LOAD PHASE,
  *      so a top-level runner call in the file throws with a migration message
- *      instead of quietly billing (`core/eval-load-phase.ts`);
+ *      instead of quietly billing (`core/eval-load-phase.ts`), and a file
+ *      written for an earlier testbud is refused in one line
+ *      (`./eval-migration.ts`);
  *   2. reads the description — a pure function of a value, so "this is not a
  *      description" is answered before a cent is spent;
  *   3. hands it to the engine (`./eval-kit-run.ts`), which honours `skipIf`
@@ -26,6 +28,7 @@ import { withLockTracking, type LockTracking } from "./core/eval-tracked.js";
 import type { EvalHost } from "./core/eval-host.js";
 import { isEvalDefinition, moduleDefault } from "./eval-define.js";
 import { notADescriptionMessage, refusalText } from "./eval-entry.js";
+import { loadRefusal, unreadKeyWhy } from "./eval-migration.js";
 import { recordUngated } from "./check-count.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
@@ -99,6 +102,10 @@ async function runParsed(
 ): Promise<EvalOutcome> {
   if (!isEvalDefinition(exported))
     return notADescription("no `export default defineEval({…})` found.", o);
+  // `defineEval` refused it where it was written; another installed copy of
+  // the package, of an earlier version, builds it without a word.
+  const unread = unreadKeyWhy(exported);
+  if (unread !== undefined) return refused(o, `✗ ${o.label}: ${unread}`);
   return isKitForm(exported)
     ? runKit(exported, o)
     : notADescription(
@@ -144,6 +151,29 @@ function refused(o: Says, message: string): EvalOutcome<never> {
   return warned(o, { kind: "refused", message });
 }
 
+/** What importing an eval file gave: its module, or the one line that refuses it. */
+type Loaded =
+  | { readonly kind: "module"; readonly module: unknown }
+  | { readonly kind: "refused"; readonly why: string };
+
+/**
+ * Import `file` in the load phase, where no model may be spawned. Only a file
+ * written for an earlier testbud is refused here; every other error is the
+ * file's own, and is thrown as Node raised it.
+ */
+async function load(file: string): Promise<Loaded> {
+  try {
+    const module: unknown = await withEvalLoad(
+      () => import(pathToFileURL(resolve(file)).href),
+    );
+    return { kind: "module", module };
+  } catch (err) {
+    const why = loadRefusal(err);
+    if (why === undefined) throw err;
+    return { kind: "refused", why };
+  }
+}
+
 /**
  * What `testbud eval` does with one file: import it inside the runner (its
  * module body in the load phase, where no model may be spawned), run the
@@ -167,11 +197,11 @@ export async function main(
   const { tracking, readProcess, ...run } = o;
   return withLockTracking(tracking(file), () =>
     withTestbudRunner("eval-cli", async () => {
-      const module: unknown = await withEvalLoad(
-        () => import(pathToFileURL(resolve(file)).href),
-      );
+      const loaded = await load(file);
+      if (loaded.kind === "refused")
+        return exitCodeOf(refused(run, `✗ ${file}: ${loaded.why}`));
       return exitCodeOf(
-        await runDefinition(moduleDefault(module), {
+        await runDefinition(moduleDefault(loaded.module), {
           ...run,
           proc: readProcess(),
           label: file,

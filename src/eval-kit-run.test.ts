@@ -21,7 +21,9 @@ import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { billOf } from "./core/eval-kit/bill.js";
 import { paidUsage } from "./core/eval-kit/fake-run.test-support.js";
 import { unreported } from "./core/reported.js";
-import { budgetWarning, kitVerdict } from "./eval-kit-run.js";
+import { detectBilling, KEY_VARS } from "./eval-cost.js";
+import { evalProcessOf } from "./eval-process.js";
+import { budgetWarning, kitVerdict, meteredWarning } from "./eval-kit-run.js";
 import { exitCodeOf, INCOMPLETE_EXIT_CODE } from "./eval-outcome.js";
 
 test("a six-concept outcome counts each claim its gate judged as a check", () => {
@@ -47,6 +49,25 @@ test("budgetWarning: a cap over runs that reported no cost says so, once", () =>
   assert.deepEqual(budgetWarning(1, { ...ran, replayed: true }), []);
   const paid = { ...ran, bill: billOf([paidUsage(0.5)]) };
   assert.deepEqual(budgetWarning(1, paid), []);
+});
+
+test("meteredWarning: names the key and the whole spend, and stays silent when nothing was metered", () => {
+  const bill = billOf([paidUsage(0.5)], [0.25]);
+  const ran = { kind: "passed", bill, claims: 1, report: {} } as const;
+  const keyed = detectBilling({ ANTHROPIC_API_KEY: "k" });
+  const keep = [...KEY_VARS];
+  // Guards: the judge's calls are billed to the key too.
+  const said = meteredWarning(keyed, keep, ran).join();
+  assert.match(said, /ANTHROPIC_API_KEY.*\$0\.75/);
+  const silent = billOf([{ ...paidUsage(0), costUsd: unreported("h", "no") }]);
+  // Guards: an unreported cost never reads as $0 paid.
+  const unpriced = meteredWarning(keyed, keep, { ...ran, bill: silent }).join();
+  assert.match(unpriced, /ANTHROPIC_API_KEY/);
+  assert.doesNotMatch(unpriced, /\$0/);
+  assert.deepEqual(meteredWarning(detectBilling({}), keep, ran), []);
+  // Guards: a replay paid nothing, whatever this machine's environment holds (#647).
+  const replay = { ...ran, replayed: true } as const;
+  assert.deepEqual(meteredWarning(keyed, keep, replay), []);
 });
 
 test("an incomplete eval reads as its own outcome and exit code, never as a failed claim", () => {
@@ -206,5 +227,38 @@ sharedSuite("the six-concept eval's inferred-firing caveat", (base) => {
     const seen = await caveatsOf(await firingAs(base, { kind: "event" }));
     // Guards: silent on correct, before the caveat above.
     assert.deepEqual(seen, []);
+  });
+});
+
+/** The notices of one run of `adapter` started with `env`, naming a metered key. */
+async function meteredNotices(
+  adapter: HarnessAdapter,
+  env: Readonly<Record<string, string>>,
+): Promise<readonly string[]> {
+  const heard = recording();
+  const options = testRunOptions();
+  await runDefinition(withInstructions(adapter), {
+    label: "evals/metered.eval.mjs",
+    ...options,
+    proc: evalProcessOf({ ...options.proc, env }),
+    print: { say: () => undefined, notify: heard.notify },
+    adapter,
+    machine: evalKitMachine,
+  });
+  return heard.seen.flatMap((n) =>
+    n.text.includes("METERED") ? [n.text] : [],
+  );
+}
+
+sharedSuite("the six-concept eval's metered-key warning", (base) => {
+  test("printed exactly when the harness hands the key to its runs", async () => {
+    const [key] = KEY_VARS;
+    const adapter = await silentWith(base, undefined);
+    const handed = base.runtime?.runEnv?.keep.includes(key) === true;
+    // Guards: a paid eval is never silent about per-token billing, and a key
+    // the harness never passes on is not blamed for a bill.
+    const seen = await meteredNotices(adapter, { [key]: "k" });
+    assert.equal(seen.length, handed ? 1 : 0, seen.join("\n"));
+    assert.deepEqual(await meteredNotices(adapter, {}), []);
   });
 });

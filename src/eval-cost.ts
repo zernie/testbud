@@ -162,6 +162,23 @@ function fmtK(n: number): string {
 }
 
 /**
+ * The warning that runs were paid per token through `keyVar`, and how not to.
+ * `costUsd` is undefined when no run reported one: the sum is then left out,
+ * never printed as $0.
+ */
+export function meteredText(
+  keyVar: string,
+  costUsd: number | undefined,
+): string {
+  const paid =
+    costUsd === undefined ? "" : ` — you paid ~${fmtUsd(costUsd)} this run`;
+  return (
+    `  ⚠ Billed to: METERED API (${keyVar} is set)${paid}.\n` +
+    `     Run it free on your Claude subscription: unset ${keyVar}, then \`claude login\`.`
+  );
+}
+
+/**
  * The human-readable cost block for a run. Shows tokens + API-equivalent `$`, the
  * billed-to line (a LOUD warning + an actionable fix when metered, a green ✅ when
  * on the subscription), and the session tally when it exceeds this run.
@@ -182,10 +199,8 @@ export function formatCostSummary(
       : []),
   );
   if (opts.billing.metered) {
-    const v = opts.billing.keyVar ?? "ANTHROPIC_API_KEY";
     lines.push(
-      `  ⚠ Billed to: METERED API (${v} is set) — you paid ~${fmtUsd(c.costUsd)} this run.`,
-      `     Run it free on your Claude subscription: unset ${v}, then \`claude login\`.`,
+      meteredText(opts.billing.keyVar ?? "ANTHROPIC_API_KEY", c.costUsd),
     );
   } else {
     lines.push(`  Billed to: your Claude subscription — $0 metered ✅`);

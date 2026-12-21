@@ -72,6 +72,11 @@ These make the lock stale, so `--check` fails until you run `--update`:
   `…_PASSWORD`) is refused: the lock stores a hash of the value, and a short
   value can be guessed from it.
 
+A value the lock cannot hash is refused before the first run, naming where it
+is: `NaN` and `Infinity`, a `Map`, `Set`, `Date` or other class instance, a
+value that contains itself, and a value that reads differently each time (a
+getter, a clock).
+
 An eval file with no committed lock fails `--check` too.
 
 ## Run it in CI
@@ -239,76 +244,24 @@ the version. A lock recorded before tracking existed still replays, with a note
 on every `--check` saying an edit to the eval's code would not be caught until
 the next `--update`.
 
-## Older measurement keys: every value in the spec
+## Two files, two different jobs
 
-<!-- This passage describes the deprecated eval keys as deprecated. -->
-<!-- vale Testbud.OlderEvalKeys = NO -->
+An eval leaves up to two artifacts behind, and they are easy to confuse.
 
-This part is about the older, deprecated measurement keys (`runEval`,
-`measureTriggerRate`, `measureSelectionMatrix`). Everything above holds for
-them too. This adds what their spec puts in the hash.
-
-The lock hashes every value the spec holds, not only the skill text and the
-prompts, so `--check` goes stale when any of them moves. That includes a value
-your eval file computes when it runs, such as a `fired` check whose skill id
-comes from an environment variable: the file's bytes stay the same, the value
-does not.
-
-| In the hash                                                                        | Left out, so a change replays                                              |
-| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `fired` and `checks`, with their arguments (`check.skill("x:a")` is not `"x:b"`)   | sample size and pacing: `trials`, `concurrency`, `timeoutMs`, `spacingSec` |
-| `task`, `prompts`, `settings`, `fixture`, `allowedTools`, `model`, `effort`, `env` | the `sandbox`: where the runs execute, not what they measure               |
-| the plugin, skills and project files, by their content                             | the lock's own settings, and an `inherit: "all"` env's `reason`            |
-
-A function in place of a check (`fired: (t) => …`) is hashed as "a function":
-its body is your code, which the lock tracks with the eval file (below).
-
-**A value the lock cannot hash is refused** before the first model call,
-naming where it is, for example `spec.arms.run.settings.limit: NaN is not a
-finite number`. That covers `NaN` and `Infinity`, a `Map`, `Set`, `Date` or
-other class instance, a value that contains itself, and a value that reads
-differently each time it is read (a getter, a clock). JSON would write each
-of them as something else, and two different specs would get the same lock.
-
-**The older `measureSelectionMatrix` key has a lock too.** Its spec has no `name`, so the
-lock is keyed by the eval file that declares it: `testbud eval <file>
---update` records it and `--check` replays it, like the other two
-measurements. Run any other way, `--check` refuses it rather than start the
-harness.
-
-A lock recorded before the spec values were hashed still replays, with a note
-on every `--check`, until the next `--update`.
-
-**Upgrading a selection matrix.** `measureSelectionMatrix` used to run live
-under `--check`. It is now replayed from a lock like every other eval. A matrix
-that passed `--check` before has no lock yet, so `--check` fails with "eval lock
-missing". Run `npx testbud eval <file> --update` once on your machine and commit
-the lock it writes.
-
-<!-- vale Testbud.OlderEvalKeys = YES -->
-
-## Three files, three different jobs
-
-An eval leaves up to three artifacts behind, and they are easy to confuse.
-
-| Artifact                     | What question does it answer?                                  | Where                                  | Who writes it                        | Committed?                           |
-| ---------------------------- | -------------------------------------------------------------- | -------------------------------------- | ------------------------------------ | ------------------------------------ |
-| **Ledger** (flight recorder) | "what did my harness actually do, locally, over time?"         | `.testbud/runs.jsonl`                  | every run, automatically             | ❌ local only, testbud ignores it    |
-| **Cache**                    | "can I re-score this eval without paying for the model again?" | `.testbud/eval-cache/`                 | `cache: "readwrite"` on an eval spec | ❌ local only, testbud ignores it    |
-| **Lock**                     | "do my committed numbers still match my current inputs?"       | `.testbud/eval-locks/<name>.lock.json` | `testbud eval --update`              | ✅ **yes, this is the one CI reads** |
+| Artifact                     | What question does it answer?                            | Where                                  | Who writes it           | Committed?                           |
+| ---------------------------- | -------------------------------------------------------- | -------------------------------------- | ----------------------- | ------------------------------------ |
+| **Ledger** (flight recorder) | "what did my harness actually do, locally, over time?"   | `.testbud/runs.jsonl`                  | every run               | ❌ local only, testbud ignores it    |
+| **Lock**                     | "do my committed numbers still match my current inputs?" | `.testbud/eval-locks/<name>.lock.json` | `testbud eval --update` | ✅ **yes, this is the one CI reads** |
 
 **The lock is the only one that leaves your machine.** Run a hundred evals and
-commit no lock, and CI can verify nothing: the ledger and the cache are both
-gitignored by design, testbud keeps them in `.testbud/.gitignore` itself, so
-there is nothing to add to yours. `testbud audit` says so out loud when it finds
-eval runs in the ledger and no committed lock.
+commit no lock, and CI can verify nothing: the ledger is gitignored by design,
+testbud keeps it in `.testbud/.gitignore` itself, so there is nothing to add to
+yours. `testbud audit` says so out loud when it finds eval runs in the ledger and
+no committed lock.
 
-The one design difference worth knowing: **the cache keys on the harness binary
-version and the lock deliberately does not.** The cache's key is strict because
-replaying a recorded model call under a different `claude` build would not be an
-honest replay. The lock's key is loose on purpose, CI pins one `claude` version
-and your laptop has another, so folding that in would fail `--check` on every PR
-without any input having changed.
+The lock's key leaves out the harness binary's version on purpose: CI pins one
+`claude` version and your laptop has another, so folding that in would fail
+`--check` on every PR without any input having changed.
 
 **How the agent gets reminded** is a hook that injects the nudge as
 `additionalContext` (Claude Code and Codex both honor it). On Codex the edit nudge

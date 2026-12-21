@@ -17,13 +17,12 @@ Without the entries, register by hand with `expect.extend(testbudMatchers)` (`te
 
 ## The matchers
 
-| Matcher          | Asserts                                                                          | Over                      |
-| ---------------- | -------------------------------------------------------------------------------- | ------------------------- |
-| `toPass`         | one [check](testbud.md#the-members-of-check) holds, with its own failure message | any result                |
-| `toPassAll`      | every check in a list holds                                                      | any result                |
-| `toHaveCreated`  | a file was created in the run's work directory                                   | a `runHarnessTest` result |
-| `toBlock`        | the hook blocked                                                                 | a `runHook` result        |
-| `toBeatBaseline` | an arm beats a baseline arm on a metric by more than a margin                    | an eval report            |
+| Matcher         | Asserts                                                                          | Over                      |
+| --------------- | -------------------------------------------------------------------------------- | ------------------------- |
+| `toPass`        | one [check](testbud.md#the-members-of-check) holds, with its own failure message | any result                |
+| `toPassAll`     | every check in a list holds                                                      | any result                |
+| `toHaveCreated` | a file was created in the run's work directory                                   | a `runHarnessTest` result |
+| `toBlock`       | the hook blocked                                                                 | a `runHook` result        |
 
 `toPass` covers the whole check vocabulary, so reach for it first; the others are shorthands.
 
@@ -48,15 +47,8 @@ test("the guard blocks --no-verify", () => {
 });
 ```
 
-`toBeatBaseline(baseline, arm, metric, by?)` takes the arm names and the metric name from an eval report, and fails when the difference is not greater than `by` (default 0):
-
-```ts
-expect(report).toBeatBaseline("vanilla", "gated", "caught");
-```
-
-It reads the report of the older, deprecated `runEval` shape
-([its reference](eval-legacy.md)). An eval built with `abTest` gates the same
-question in its own `assert`, on `report.deltas`
+To gate that one arm beats another, use `abTest` and claim over
+`report.deltas` in the eval's `assert`
 ([`testbud/eval`](eval.md#prove-a-change-beats-the-baseline)).
 
 The full list of checks is on [the `testbud` page](testbud.md); the typed matcher signatures are in the [API reference](https://zernie.github.io/testbud/api/).

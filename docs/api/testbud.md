@@ -157,8 +157,8 @@ assertChecks(r, [
 assertChecks(hookResult, [check.hook("PreToolUse", { blocked: true })]); // exit 2 / decision:"block" / permissionDecision:"deny"
 ```
 
-Want a boolean instead of a throw — in a `measure`, say? A check's verdict is
-`check.skill("demo:greet").eval(trace).pass`; `fired:` takes the check itself.
+Want a boolean instead of a throw? A check's verdict is
+`check.skill("demo:greet").eval(trace).pass`.
 
 What a hook or script run did beyond its decision is a check too:
 `check.delivered()` (its text REACHED the model, not just stderr — see
@@ -222,9 +222,8 @@ from `testbud` (type `check.` and the editor lists them; the table is under
 your own. A model-graded rubric is not a check: it calls a model, so it is the
 scorer `paid_judged` on [`testbud/eval/score`](eval-score.md).
 
-A check also scores runs in the older `runEval` eval shape
-([its reference](eval-legacy.md)). The new eval shape scores a `Run` with your
-own `score` function ([what a run carries](../eval-measurements.md#what-a-run-carries)).
+An eval scores a `Run` with its own `score` function
+([what a run carries](../eval-measurements.md#what-a-run-carries)).
 
 ## Every export
 
@@ -276,18 +275,11 @@ Names in `code` are the exact export names. Every name below is exported from `t
 | `check.turns({ min, max, matching? })`                 | the agent took N turns (with `matching`: N replies matched)                               | Trace                     |
 | `check.writes({ include, none })`                      | a file is / is not at each exact path in the work dir                                     | Trace or confined run     |
 | `check.experimental_agentResult(expect, contract?)`    | the output ends with a result block on the `"ok"` / `"err"` track, or meets a predicate   | Trace                     |
-| `paid_judged(rubric, {…})` (deprecated)                | a model grades the output ≥ `min` (LLM rubric); score with the `testbud/eval/score` form  | Trace (eval)              |
 | `check.cost({ maxUsd })` / `check.latency({ maxMs })`  | the run stayed under budget                                                               | run usage (eval)          |
 | `check.tokens({ max, maxInput, maxOutput, maxCache })` | each given token class stayed under its cap (total, fresh input, output, prompt cache)    | run usage (eval)          |
 | `check.delivered()`                                    | the hook's text reached the model (not just stderr)                                       | `runHook` result          |
 | `check.egress({ only: [...] })` / `({ none: true })`   | every egress attempt went to an allowed host; `none` = no egress at all                   | confined run              |
 | `check.writes({ only, none, include })`                | every write is in `only`; none in `none`; each of `include` written (fails if unrecorded) | confined run              |
-
-### Declare an eval
-
-| Name         | What it is                                                                                                                                                                                                                                   |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `defineEval` | **Deprecated here:** import it from [`testbud/eval`](eval.md), its one home. Declares what an eval file measures: `cases`, `trials`, `task`, `score`, `report` and `assert`. The older measurement keys are on [their page](eval-legacy.md). |
 
 ### Typed results, emit channel (experimental)
 
@@ -301,50 +293,43 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 
 ### Types: results of a run
 
-| Type                  | What it describes                                                                                                                                              |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ScriptRunResult`     | What `runScript` returns.                                                                                                                                      |
-| `EgressAttempt`       | One network egress attempt a confined run made and the sandbox blocked, in `ScriptRunResult.egress`.                                                           |
-| `MatcherOutput`       | What each matcher in `testbudMatchers` returns: `pass` and `message`, the pair `expect.extend` reads.                                                          |
-| `HookRunResult`       | What `runHook` returns: a script result plus decision, `verdict`, delivery.                                                                                    |
-| `HookVerdict`         | How to read a hook run: `blocked`, `allowed`, `timed-out`, or `inconclusive` (a confined deny the hook also gave a harmless canary).                           |
-| `Confinement`         | The sandbox a run actually had, in `ScriptRunResult.confinement`: confined (its profile, env, writable dirs, network) or unconfined and why.                   |
-| `Termination`         | How the process ended, in `ScriptRunResult.termination`: exited, signalled, or timed out.                                                                      |
-| `SandboxOption`       | The `sandbox` option: `"auto"`, `"strict"`, `{ external: what }` or `{ dangerouslyUnsandboxed: why }`, the same for every runner.                              |
-| `Writable`            | Which directories a confined run may write, in `Confinement`.                                                                                                  |
-| `ConfineNetwork`      | What a confined run may reach, in `Confinement`: nothing, nothing but recorded, listed hosts, or the harness test's mock answering as the model's host.        |
-| `CaBundle`            | In the `mock-model` network: where the run's CA certificate is written, and the CA files it already trusted that go first.                                     |
-| `UnconfinedWhy`       | Why a run went without a sandbox: opted out, or the sandbox is unavailable here (`model-hosts-unknown` is only read back from an older report).                |
-| `Missing`             | One reason the sandbox cannot run on this machine, in `UnconfinedWhy`.                                                                                         |
-| `SandboxTool`         | A program the sandbox needs on Linux (`bwrap`, `socat`, `bash`, `which`, `ripgrep`), named in a `Missing` of kind `packages`.                                  |
-| `NonEmpty`            | A list that holds at least one item.                                                                                                                           |
-| `HarnessTestResult`   | What `runHarnessTest` returns; a `Trace` that owns its temp directory.                                                                                         |
-| `Trace`               | The record of one agent run: tool calls, hooks, skills, output, turns.                                                                                         |
-| `SubagentTrace`       | The part of a trace belonging to one subagent.                                                                                                                 |
-| `ToolCall`            | One tool call with its input and result.                                                                                                                       |
-| `HookFire`            | One hook invocation seen in a run.                                                                                                                             |
-| `SkillFire`           | One skill activation.                                                                                                                                          |
-| `SkillFacts`          | Which skills fired, or why the harness cannot tell.                                                                                                            |
-| `ModelRequest`        | What the harness sent to the scripted model.                                                                                                                   |
-| `ModelTurn`           | One scripted model turn: text, or a tool call.                                                                                                                 |
-| `TextTurn`            | A model turn that only replies with text.                                                                                                                      |
-| `ToolTurn`            | A model turn that calls a tool with an input.                                                                                                                  |
-| `Facts`               | A list the harness reports (`observable: true`), or why it cannot (`observable: false`).                                                                       |
-| `HookFacts`           | The declared and fired hooks of a run, or why the harness cannot report them.                                                                                  |
-| `DeclaredHook`        | One hook the run's settings or extensions declare: its event and source.                                                                                       |
-| `HookExit`            | A fired hook's exit code, or a note that the harness did not report it.                                                                                        |
-| `LoadFacts`           | What the harness loaded: agents, plugins, skills, each a `Facts`.                                                                                              |
-| `HarnessTestSubject`  | What was under test: the project and extension digests of the run.                                                                                             |
-| `LoadedExtension`     | One extension as loaded: kind, directory and digest.                                                                                                           |
-| `ContextEvidence`     | Whether expected context files reached the model's first request.                                                                                              |
-| `UnobservableWhy`     | Why context delivery could not be observed.                                                                                                                    |
-| `RunContext`          | What an eval `measure` or check callback receives for each trial.                                                                                              |
-| `RepoWorkspace`       | A commit of your own repo as every trial's world ([`experimental_workspace`](eval-legacy.md#run-the-trials-in-your-own-repository-experimental_workspace)).    |
-| `TrialWorkspaceView`  | A workspace trial's tree from before the agent ran, for diffing its edits (same section).                                                                      |
-| `RegressionCaseEntry` | One fix of your own repo as a scored case ([`experimental_regressionCases`](eval-legacy.md#measure-the-agent-on-your-own-fixes-experimental_regressioncases)). |
-| `RegressionCaseSpec`  | The fields of a case besides its `id` (same section).                                                                                                          |
-| `CaseResult`          | One case in the report: its commits, paths, controls and each arm's result (same section).                                                                     |
-| `CaseArmResult`       | One arm on one case: `solved`, `scored`, `unscored`, and `notRun` when a stop left trials unstarted (same section).                                            |
+| Type                 | What it describes                                                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ScriptRunResult`    | What `runScript` returns.                                                                                                                               |
+| `EgressAttempt`      | One network egress attempt a confined run made and the sandbox blocked, in `ScriptRunResult.egress`.                                                    |
+| `MatcherOutput`      | What each matcher in `testbudMatchers` returns: `pass` and `message`, the pair `expect.extend` reads.                                                   |
+| `HookRunResult`      | What `runHook` returns: a script result plus decision, `verdict`, delivery.                                                                             |
+| `HookVerdict`        | How to read a hook run: `blocked`, `allowed`, `timed-out`, or `inconclusive` (a confined deny the hook also gave a harmless canary).                    |
+| `Confinement`        | The sandbox a run actually had, in `ScriptRunResult.confinement`: confined (its profile, env, writable dirs, network) or unconfined and why.            |
+| `Termination`        | How the process ended, in `ScriptRunResult.termination`: exited, signalled, or timed out.                                                               |
+| `SandboxOption`      | The `sandbox` option: `"auto"`, `"strict"`, `{ external: what }` or `{ dangerouslyUnsandboxed: why }`, the same for every runner.                       |
+| `Writable`           | Which directories a confined run may write, in `Confinement`.                                                                                           |
+| `ConfineNetwork`     | What a confined run may reach, in `Confinement`: nothing, nothing but recorded, listed hosts, or the harness test's mock answering as the model's host. |
+| `CaBundle`           | In the `mock-model` network: where the run's CA certificate is written, and the CA files it already trusted that go first.                              |
+| `UnconfinedWhy`      | Why a run went without a sandbox: opted out, or the sandbox is unavailable here (`model-hosts-unknown` is only read back from an older report).         |
+| `Missing`            | One reason the sandbox cannot run on this machine, in `UnconfinedWhy`.                                                                                  |
+| `SandboxTool`        | A program the sandbox needs on Linux (`bwrap`, `socat`, `bash`, `which`, `ripgrep`), named in a `Missing` of kind `packages`.                           |
+| `NonEmpty`           | A list that holds at least one item.                                                                                                                    |
+| `HarnessTestResult`  | What `runHarnessTest` returns; a `Trace` that owns its temp directory.                                                                                  |
+| `Trace`              | The record of one agent run: tool calls, hooks, skills, output, turns.                                                                                  |
+| `SubagentTrace`      | The part of a trace belonging to one subagent.                                                                                                          |
+| `ToolCall`           | One tool call with its input and result.                                                                                                                |
+| `HookFire`           | One hook invocation seen in a run.                                                                                                                      |
+| `SkillFire`          | One skill activation.                                                                                                                                   |
+| `SkillFacts`         | Which skills fired, or why the harness cannot tell.                                                                                                     |
+| `ModelRequest`       | What the harness sent to the scripted model.                                                                                                            |
+| `ModelTurn`          | One scripted model turn: text, or a tool call.                                                                                                          |
+| `TextTurn`           | A model turn that only replies with text.                                                                                                               |
+| `ToolTurn`           | A model turn that calls a tool with an input.                                                                                                           |
+| `Facts`              | A list the harness reports (`observable: true`), or why it cannot (`observable: false`).                                                                |
+| `HookFacts`          | The declared and fired hooks of a run, or why the harness cannot report them.                                                                           |
+| `DeclaredHook`       | One hook the run's settings or extensions declare: its event and source.                                                                                |
+| `HookExit`           | A fired hook's exit code, or a note that the harness did not report it.                                                                                 |
+| `LoadFacts`          | What the harness loaded: agents, plugins, skills, each a `Facts`.                                                                                       |
+| `HarnessTestSubject` | What was under test: the project and extension digests of the run.                                                                                      |
+| `LoadedExtension`    | One extension as loaded: kind, directory and digest.                                                                                                    |
+| `ContextEvidence`    | Whether expected context files reached the model's first request.                                                                                       |
+| `UnobservableWhy`    | Why context delivery could not be observed.                                                                                                             |
 
 ### Types: inputs and options
 
@@ -362,8 +347,6 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 | `RunHookOptions`       | Options of `runHook`.                                                                  |
 | `HookInput`            | The event object piped to a hook.                                                      |
 | `HookOutput`           | The JSON a hook may print.                                                             |
-| `RunEnv`               | Where an eval trial runs: on your machine (inheriting all or none), or in Docker.      |
-| `DockerRunEnv`         | The container kind of `RunEnv`: a throwaway HOME plus container options.               |
 | `HomeSeed`             | Files seeded into a throwaway HOME.                                                    |
 | `HomeFiles`            | Path-to-contents map used by `HomeSeed`.                                               |
 | `SkillContract`        | What `readSkillContract` returns: ready checks built from the skill's frontmatter.     |
@@ -416,39 +399,13 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 
 ### Types: evals
 
-| Type                     | What it describes                                                                                |
-| ------------------------ | ------------------------------------------------------------------------------------------------ |
-| `EvalDefinition`         | What `defineEval` returns.                                                                       |
-| `KitEvalInput`           | What `defineEval` accepts in the six-concept form: `cases`, `task`, `score`, `report`, `assert`. |
-| `KitEvalDefinition`      | What `defineEval` returns for the six-concept form, which `testbud eval` and `paid_runEval` run. |
-| `AnyEvalDefinitionInput` | What `defineEval` accepts: one measurement key, which types `assert`.                            |
-| `EvalDefinitionInput`    | One measurement and its hooks, for a chosen measurement key.                                     |
-| `EvalHooks`              | `skipIf` and the report assertion of an eval file.                                               |
-| `EvalKind`               | The three measurement keys.                                                                      |
-| `EvalMeasurements`       | The measurement shapes an eval file may declare.                                                 |
-| `EvalReports`            | The report type each measurement produces.                                                       |
-| `SelectionMatrixSpec`    | Input of the selection-matrix measurement.                                                       |
-| `EvalSpec`               | One task over trials: `arms` or one, `checks` or `measure`.                                      |
-| `EvalArm`                | One arm of an A/B.                                                                               |
-| `ArmSettingsField`       | `EvalArm.settings`: open on one harness, refused over two.                                       |
-| `ToolIntercept`          | Deprecated entry of `EvalSpec.interceptTools`. Now `RunRequest.interceptTools` (`testbud/eval`). |
-| `CacheMode`              | `EvalSpec.cache`: `"off"`, `"read"` or `"readwrite"`.                                            |
-| `EvalLockOptions`        | `EvalSpec.lock`: the lock mode, directory and behaviour epoch, each falling back to the CLI's.   |
-| `LockMode`               | `EvalLockOptions.mode`: `"off"`, `"check"` (CI) or `"update"` (local).                           |
-| `ContainerOptions`       | The container settings an eval may pass: image, limits, network, tmpfs.                          |
-| `TriggerRateSpec`        | Whether a skill's description fires, over a prompt set.                                          |
-| `Metrics`                | The metric record an eval callback returns.                                                      |
-| `EvalReport`             | The report of `paid_runEval` (eval key `runEval`), however it was scored.                        |
-| `ArmReport`              | Per-arm figures inside a report. Its `notRun` counts trials a stop never started.                |
-| `ArmUsage`               | Cost and token totals of an arm.                                                                 |
-| `EvalUsage`              | Cost, duration and token counts of one `runEval` run (`ctx.usage`).                              |
-| `RunUsage`               | What one run spent, each count `Reported`: the kit's `Run.usage`.                                |
-| `MetricStat`             | Mean, spread and sample size of one metric.                                                      |
-| `TriggerRateReport`      | Recall and precision of a skill description.                                                     |
-| `PromptTriggerStat`      | How often one prompt fired the skill.                                                            |
-| `ServedTally`            | A report's `experimental_served`: which model served its runs, or why that is mixed. Beta.       |
-| `ServedGroup`            | One requested model, its run count, and the model that served them. Beta.                        |
-| `ServedRequested`        | The model a group asked for: `passed` with its id, or `harness-picks`. Beta.                     |
-| `ServedState`            | What served a group: `reported` with the model id, or `unreported` with why. Beta.               |
-
-These are the older eval shape's reports. Their deprecated readers (`compare`, `assertRates`, `assertImproves`, `assertNoRegression`) are on [the older shape's page](eval-legacy.md); a [`testbud/eval`](eval.md) eval gates in `assert` instead.
+| Type                | What it describes                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------ |
+| `KitEvalInput`      | What `defineEval` (`testbud/eval`) accepts: `cases`, `task`, `score`, `report`, `assert`.  |
+| `KitEvalDefinition` | What `defineEval` returns; `testbud eval` and `paid_runEval` run it.                       |
+| `EvalUsage`         | Cost, duration and token counts of one eval run.                                           |
+| `RunUsage`          | What one run spent, each count `Reported`: the kit's `Run.usage`.                          |
+| `ServedTally`       | A report's `experimental_served`: which model served its runs, or why that is mixed. Beta. |
+| `ServedGroup`       | One requested model, its run count, and the model that served them. Beta.                  |
+| `ServedRequested`   | The model a group asked for: `passed` with its id, or `harness-picks`. Beta.               |
+| `ServedState`       | What served a group: `reported` with the model id, or `unreported` with why. Beta.         |

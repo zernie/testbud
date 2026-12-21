@@ -52,15 +52,11 @@ export default defineEval({
 });
 ```
 
-The older, deprecated `runEval` shape takes the same stubs as `stubs`
-([its reference](eval-legacy.md)). Move them to a request's
-`experimental_stubs`.
-
 ### Check how often a stub was called
 
 `experimental_stub.called` takes a `StubCalledBounds` (`min`, `max`, `contains`)
 as its third argument and counts answered calls only. It reads a run's
-`experimental_stubCalls` or an older trace's `stubCalls`; one that stubbed
+`experimental_stubCalls`; one that stubbed
 nothing fails the check rather than count zero.
 
 ### Run a disposable service

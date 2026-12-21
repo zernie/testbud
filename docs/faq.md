@@ -78,7 +78,6 @@ The only thing that needs a model is a real-model **eval**. That runs on **your 
 **Node 22.12 or newer** (`engines.node` is `>=22.12.0`). Node 20 reached end of life on 2026-04-30 and is not supported from the release that dropped it. Run `npx testbud` on a newer Node, or pin an older testbud if you cannot upgrade.
 
 - Linux and macOS are both tested in CI.
-- A container eval (`env: { kind: "docker" }`, in the older `runEval` shape) needs **Node 22.22 or newer**, because testcontainers does. Testbud tells you so before the first trial. See [evals](evals.md).
 
 ## Does it work on a non-JavaScript repo (Python, Rust, Go…)?
 

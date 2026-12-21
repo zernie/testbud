@@ -102,4 +102,3 @@ try {
 - `CodexTurn`: one scripted turn: its `text`, or a `tool` and its `input`.
 - `CodexRequest`: one request the mock received: `prompt`, `model` and `toolNames`.
 - `CodexMockHandle`: the running mock: `url`, `port`, `requests` and `close`. The scripted calls Codex answered, with their results, are the run's `toolCalls`.
-- `paid_codexEvalDriver` (deprecated): the eval-tier driver of the older eval shape; it drives a real `codex exec --json` turn (a model call, hence `paid_`) and carries the experimental caveat. Pass it as `evalDriver`. A cases/task/score/report eval picks Codex with `testbud eval --harness=codex` or `paid_runEval(def, { adapter: codexAdapter })` instead.

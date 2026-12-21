@@ -4250,7 +4250,7 @@
   },
   "src/core/spec-encode.ts": {
     "local/no-hand-rolled-guard": {
-      "count": 5
+      "count": 4
     }
   },
   "src/core/spec-host-format.ts": {

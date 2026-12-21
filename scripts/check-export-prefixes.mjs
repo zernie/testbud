@@ -77,6 +77,8 @@ export const SURFACES = [
       "abTest",
       "triggerRate",
       "experimental_selectionMatrix",
+      // Marks a directory in a piece's key; it runs nothing.
+      "experimental_keyDir",
     ],
   },
 ];

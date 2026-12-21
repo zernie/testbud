@@ -344,6 +344,9 @@ export interface EvalParts<C, V, R> {
 }
 
 // @beta
+export const experimental_keyDir: (path: string) => KeyDir;
+
+// @beta
 export function experimental_outputStyleArms(path: string): Promise<{
     readonly with: AbArm;
     readonly without: AbArm;
@@ -418,6 +421,11 @@ export interface JudgeResult {
 // @public
 export type KeyData = string | number | boolean | null | undefined | readonly KeyData[] | {
     readonly [k: string]: KeyData;
+};
+
+// @beta
+export type KeyDir = {
+    readonly "~dir": string;
 };
 
 // @public

@@ -397,6 +397,7 @@ export type { OutputStyleArms } from "../output-style-arms.js";
 export { defineEval } from "../eval-define.js";
 export { scorer, aggregator } from "../core/eval-kit/def.js";
 export { stat } from "../core/eval-kit/stat-build.js";
+export { experimental_keyDir } from "../core/eval-kit/piece.js";
 export type {
   AgentText,
   RunFile,
@@ -420,6 +421,7 @@ export type { Coverage } from "../core/eval-kit/stat-store.js";
 export type { EvalParts } from "../core/eval-kit/pieces.js";
 export type {
   KeyData,
+  KeyDir,
   KeySchema,
   PieceLabel,
   PieceMeta,

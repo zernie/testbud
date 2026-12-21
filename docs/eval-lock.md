@@ -57,7 +57,9 @@ These make the lock stale, so `--check` fails until you run `--update`:
 - the skill, plugin or project files the eval loads, by content;
 - a case, a prompt, the `task`, `settings` or checks, and a piece's options. A
   piece's `key` is how its options reach the lock: put every option your piece
-  reads into it;
+  reads into it, and a directory as `experimental_keyDir(path)`, which the lock
+  reads by content (a plain path string is text, so another checkout is
+  stale);
 - a value on the definition that steers a run: `model`, `effort`,
   `maxCostUsd`, `env`, `sandbox`, `unconfinedSh`, a request's `timeoutMs`;
 - the eval file itself (except its `assert` and `skipIf`), the code it imports

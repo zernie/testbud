@@ -218,8 +218,8 @@ export const KIT_PLAN_LOCK_SPEC = v.struct({
   requests: v.list(KIT_REQUEST),
   trials: v.number(),
   missing: v.number(),
-  /** Each piece's id and parsed options (`meta.key`): data, refused by path otherwise. */
-  pieces: v.data(),
+  /** Each piece's id and parsed options (`meta.key`): data, a marked directory by content, refused by path otherwise. */
+  pieces: v.keyData(),
 });
 
 /** The plan as {@link KIT_PLAN_LOCK_SPEC} reads it: a project dir is named as one. */

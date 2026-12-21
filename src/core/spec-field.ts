@@ -31,6 +31,12 @@ export type SpecField =
   | { readonly kind: "data" }
   /** A directory path, encoded by its content hash ({@link SpecIO.dirHash}). */
   | { readonly kind: "dir" }
+  /**
+   * A piece's key: plain data as `data` reads it, where an object whose one
+   * field is {@link KEY_DIR} names a directory, encoded by its content as
+   * `dir` encodes one, so a key holds no machine path.
+   */
+  | { readonly kind: "keyData" }
   /** A run's workspace, encoded by the content it copies ({@link SpecIO.workspaceHash}). */
   | { readonly kind: "workspace" }
   /** A check (`src/check.ts`), encoded by its `toJSON`. */
@@ -49,6 +55,12 @@ export type SpecField =
       readonly fields: Readonly<Record<string, SpecField>>;
     }
   | { readonly kind: "omit"; readonly why: OmitReason };
+
+/**
+ * The one field of a directory in a piece's key (`{ "~dir": path }`): the
+ * `~` keeps it off any option name a schema would declare.
+ */
+export const KEY_DIR = "~dir";
 
 /** A declaration for every key of `T`, so a new field cannot go undeclared. */
 export type FieldsOf<T> = { readonly [K in keyof T]-?: SpecField };
@@ -106,6 +118,7 @@ export const vocab = {
   bool: (): SpecField => ({ kind: "bool" }),
   data: (): SpecField => ({ kind: "data" }),
   dir: (): SpecField => ({ kind: "dir" }),
+  keyData: (): SpecField => ({ kind: "keyData" }),
   workspace: (): SpecField => ({ kind: "workspace" }),
   check: (): SpecField => ({ kind: "check" }),
   predicate: (): SpecField => ({ kind: "predicate" }),

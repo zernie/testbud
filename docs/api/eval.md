@@ -511,7 +511,7 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).
 - The values: `RateValue`, `MetricValue`, `MeanValue`, `UsageValue`, `AbDeltaValue`, `Better`.
 - The batteries: `TriggerRateOptions`, `TriggerCase`, `TriggerRequest`, `TriggerReport`, `TriggerWithFprReport`, `AbTestOptions`, `AbArm`, `ArmedCase`, `AbReport`, `Field`, `SelectionMatrixInput`, `SelectionCase`, `SelectionMatrixReport`.
-- A piece's options: `PieceMeta`, `PieceLabel`, `ParsedMeta`, `WithMeta`, `KeyData`, `KeySchema`, `KeyResult`, `KeyIssue`.
+- A piece's options: `PieceMeta`, `PieceLabel`, `ParsedMeta`, `WithMeta`, `KeyData`, `KeySchema`, `KeyResult`, `KeyIssue`, and `KeyDir`, what `experimental_keyDir(path)` returns: a directory in a key, which the lock hashes by content rather than by path.
 - `EvalOutcome`, `JudgeOptions`, `JudgeResult`, and the deprecated `AnyReport` (the older shape's reports) and `OutputStyleArms` (the older shape's arm pair, which nothing returns now).
 - Skill ids: `SkillId` (this project's skill ids), `SkillIdOf` (the generated union, or `string` before `generate types` has run), `Register` (the interface `generate types` fills), `LiteralSkill` (one literal id is checked against them).
 - The older shape's readers and gates, all deprecated, described on [its page](eval-legacy.md): `ArmComparison`, `ArmRateGate`, `BaselineFile`, `DiffOptions`, `ImprovesGate`, `Interval`, `PowerGate`, `RateBound`, `RateGate`, `RegressionGate`, `TriggerDiff`, `TriggerRateGate`, `Verdict`.

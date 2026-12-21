@@ -578,7 +578,10 @@ with `stat()` from the scored runs. If your piece takes options, hand the engine
 a `key` (the options as data) and a `schema` (any
 [Standard Schema](https://standardschema.dev) validator: Effect, Valibot,
 ArkType). The key goes into the lock, and the schema checks the options when
-you build the piece, before any run.
+you build the piece, before any run. A directory option goes into the key as
+`experimental_keyDir(path)` (from `testbud/eval`): the lock reads that
+directory by its content, as it reads a request's `plugin`, so the same plugin
+in another checkout keys the same lock.
 
 ```ts
 import { Schema } from "effect";

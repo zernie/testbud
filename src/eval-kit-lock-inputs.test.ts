@@ -410,25 +410,67 @@ describe("the lock inputs testbud owns", () => {
   });
 });
 
+/** Two checkouts of one plugin: the same content, different absolute paths. */
+const CHECKOUTS = ["/home/alice/repo", "/home/runner/work/repo"] as const;
+
+/** The lock hash of the eval `parts(checkout)` builds, every dir of one content. */
+const hashInCheckout =
+  (parts: (checkout: string) => object) =>
+  (checkout: string): string =>
+    lockedSpecHash({
+      ...kitLockedSpecOf(definition(parts(checkout))),
+      io: { ...FIXED_IO, dirHash: () => "dir:content" },
+    });
+
+/** Each battery whose options name a plugin dir, built in one checkout. */
+const PLUGIN_BATTERIES = {
+  triggerRate: (checkout: string) =>
+    triggerRate({
+      plugin: `${checkout}/test/dogfood/plugin`,
+      skill: "greet",
+      prompts: ["say hi"],
+    }),
+  abTest: (checkout: string) =>
+    abTest({
+      cases: () => [{ q: "review it" }],
+      task: (c) => ({ prompt: c.q }),
+      score: scorer({ id: "fixture:ab" }, () => ({ solved: true })),
+      arms: {
+        base: {},
+        reviewer: { plugin: `${checkout}/test/dogfood/plugin` },
+      },
+      baseline: "base",
+      treatment: "reviewer",
+      better: { solved: "higher" },
+    }),
+  selectionMatrix: (checkout: string) =>
+    experimental_selectionMatrix({
+      plugin: `${checkout}/test/dogfood/plugin`,
+      prompts: { greet: ["say hi"], other: ["say bye"] },
+    }),
+} as const;
+
 describe("a lock key", () => {
-  it("hold no machine path: one plugin in two checkouts keys one lock", () => {
-    // Two checkouts of one plugin: the same content, different absolute paths.
-    const sameContent: SpecIO = { ...FIXED_IO, dirHash: () => "dir:content" };
-    const hashIn = (checkout: string) =>
-      lockedSpecHash({
-        ...kitLockedSpecOf(
-          definition(
-            triggerRate({
-              plugin: `${checkout}/test/dogfood/plugin`,
-              skill: "greet",
-              prompts: ["say hi"],
-            }),
-          ),
-        ),
-        io: sameContent,
-      });
-    // Guards (P1): a lock recorded on one machine is stale on every other (CI
-    // included) when a piece's key holds the plugin's absolute path.
-    expect(hashIn("/home/alice/repo")).toBe(hashIn("/home/runner/work/repo"));
-  });
+  it.each(Object.entries(PLUGIN_BATTERIES))(
+    "of %s holds no machine path: one plugin in two checkouts keys one lock",
+    (_name, parts) => {
+      const hashIn = hashInCheckout(parts);
+      // Guards (P1): a lock recorded on one machine is stale on every other
+      // (CI included) when a piece's key holds the plugin's absolute path.
+      expect(hashIn(CHECKOUTS[0])).toBe(hashIn(CHECKOUTS[1]));
+    },
+  );
+
+  it.each(Object.entries(PLUGIN_BATTERIES))(
+    "of %s moves with the plugin's content",
+    (_name, parts) => {
+      const at = (content: string) =>
+        lockedSpecHash({
+          ...kitLockedSpecOf(definition(parts(CHECKOUTS[0]))),
+          io: { ...FIXED_IO, dirHash: () => `dir:${content}` },
+        });
+      // Guards: silent on a path is not blind to content: another plugin is another lock.
+      expect(at("one")).not.toBe(at("two"));
+    },
+  );
 });

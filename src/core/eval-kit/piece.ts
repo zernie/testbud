@@ -13,6 +13,7 @@
  * cannot have. Pure, apart from the freeze.
  */
 import type { EvalCapability } from "../live-driver.js";
+import { KEY_DIR } from "../spec-field.js";
 
 /**
  * A Standard Schema v1 issue, the part a builder reads.
@@ -60,6 +61,30 @@ export type KeyData =
   | undefined
   | readonly KeyData[]
   | { readonly [k: string]: KeyData };
+
+/**
+ * A directory in a piece's key, made by {@link experimental_keyDir}.
+ *
+ * @beta
+ */
+// Spelled out for the public type; the constructor's `[KEY_DIR]` fails tsc if the two drift.
+export type KeyDir = { readonly "~dir": string };
+
+/**
+ * A directory as a piece's key holds it: the eval lock hashes it by its
+ * CONTENT, as it hashes a request's `plugin`, so one plugin in two checkouts
+ * keys one lock. A path written into a key as a plain string is text: it
+ * moves the lock on every machine whose checkout sits elsewhere.
+ *
+ * @param path - the directory, as the piece's own code reads it
+ *
+ * @experimental The marker's spelling (`{ "~dir": path }`) has met the
+ * built-in batteries only; it may change.
+ *
+ * @beta
+ */
+export const experimental_keyDir = (path: string): KeyDir =>
+  Object.freeze({ [KEY_DIR]: path });
 
 /**
  * What every piece carries: a label and the capabilities it needs.

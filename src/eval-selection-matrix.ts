@@ -34,6 +34,8 @@ import * as Schema from "effect/Schema";
 import { aggregator, scorer, type Scorer } from "./core/eval-kit/def.js";
 import type { EvalParts } from "./core/eval-kit/pieces.js";
 import type { Run, RunRequest } from "./core/eval-kit/run.js";
+import { experimental_keyDir } from "./core/eval-kit/piece.js";
+import { KEY_DIR } from "./core/spec-field.js";
 import type {
   InputReader,
   ReduceInput,
@@ -145,8 +147,17 @@ const Options = Schema.Struct({
   tools: Schema.optional(Schema.Array(Schema.String)),
 });
 type Parsed = Schema.Schema.Type<typeof Options>;
-/** The same schema for the report piece's key, so its data is parsed data. */
-const OptionsStandard = Schema.toStandardSchemaV1(Options);
+/**
+ * The same schema for the report piece's key, so its data is parsed data; the
+ * key holds the plugin as a marked directory (`experimental_keyDir`), hashed
+ * by content.
+ */
+const KeyStandard = Schema.toStandardSchemaV1(
+  Schema.Struct({
+    ...Options.fields,
+    plugin: Schema.Struct({ [KEY_DIR]: Schema.String }),
+  }),
+);
 /** The scorer's key: the check it runs for each skill it is written for. */
 const RowsStandard = Schema.toStandardSchemaV1(
   Schema.Struct({
@@ -355,7 +366,11 @@ export function experimental_selectionMatrix(
     task: taskOf(o),
     score: firedIn(o),
     report: aggregator<readonly string[], SelectionMatrixReport, SelectionCase>(
-      { id: "testbud:selectionMatrix", key: copy, schema: OptionsStandard },
+      {
+        id: "testbud:selectionMatrix",
+        key: { ...copy, plugin: experimental_keyDir(copy.plugin) },
+        schema: KeyStandard,
+      },
       reportOf(o),
     ),
     defaultModel: DEFAULT_MODEL,

@@ -63,15 +63,19 @@ rail is not live-armed: 🟡 in
 
 ## 3. Eval: real model
 
-`check.subagent(name, [checks])` scores a task that should dispatch the
-subagent through `Task`, then runs the checks over what the **subagent** did,
-not only that `Task` fired. It is a check of the older `runEval` shape and moves
-to the new eval shape later.
-→ [`abTest`](../eval-measurements.md#abtest-does-a-change-move-a-metric),
+A scorer reads `run.experimental_subagents`: each subagent the run started,
+with its `name`, the tool calls it made itself and the text it returned. So an
+eval scores what the **subagent** did, not only that the agent started one, and
+a `result()` contract's `testbud:ok` block is read from the subagent's return.
+On Codex the list is not observable yet, never an empty one.
+→ [Reading subagents](../api/eval.md#runrequest-and-run),
+[`abTest`](../eval-measurements.md#abtest-does-a-change-move-a-metric),
 [Evals](../evals.md)
 
 Runnable: [`subagent.eval.mjs`](../../examples/harness/subagent.eval.mjs)
-(`check.subagent("code-reviewer", [check.tool("Read")])` on a vendored plugin).
+(the `code-reviewer` subagent of a vendored plugin ran and read the file), and
+[`reviewer-ab.eval.mjs`](../../examples/harness/dogfood/reviewer-ab.eval.mjs)
+(an `abTest` of the same reviewer with and without a `result()` contract).
 
 ## On Codex
 

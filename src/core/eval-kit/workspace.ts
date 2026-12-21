@@ -48,10 +48,16 @@ export interface KitWorkspaceHost extends Pick<
 > {
   /** Whether the repository at `top` holds only part of its history. */
   readonly isShallow: (top: string) => boolean;
-  /** The work tree's uncommitted changes and untracked files (not ignored ones). */
-  readonly dirtyPaths: (top: string) => readonly string[];
-  /** The tree id of commit `sha`. */
-  readonly commitTree: (top: string, sha: string) => string;
+  /**
+   * The work tree's uncommitted changes and untracked files (not ignored
+   * ones), none under a `skip` dir (absolute paths).
+   */
+  readonly dirtyPaths: (top: string, skip: Skip) => readonly string[];
+  /**
+   * The tree id commit `sha` would have with each `skip` dir (absolute paths)
+   * left out: its own tree id when it holds none of them.
+   */
+  readonly commitTree: (top: string, sha: string, skip: Skip) => string;
   /**
    * A base record in the empty dir `at.gitDir`: the template's tree with
    * `at.files` (paths relative to the run's dir) written over it. Made when a
@@ -65,6 +71,13 @@ export interface KitWorkspaceHost extends Pick<
     },
   ) => TrialBase;
 }
+
+/**
+ * Dirs in a workspace's repository that are never its content (absolute
+ * paths): the eval's own lock dir, which `--update` writes into the repository
+ * the workspace reads, so neither writing nor committing a lock moves it.
+ */
+export type Skip = readonly string[];
 
 /** Why a workspace's commit cannot be read. */
 export type SourceRefusal =
@@ -100,8 +113,9 @@ type SourceHost = Pick<
 function commitOf(
   host: SourceHost,
   top: string,
-  ref: string | undefined,
+  at: { readonly ref: string | undefined; readonly skip: Skip },
 ): Readonly<Result.Result<string, SourceRefusal>> {
+  const { ref } = at;
   const sha = host.resolveCommit(top, ref ?? "HEAD");
   if (sha === undefined) {
     const shallow = host.isShallow(top);
@@ -112,7 +126,7 @@ function commitOf(
       shallow,
     });
   }
-  const paths = ref === undefined ? host.dirtyPaths(top) : [];
+  const paths = ref === undefined ? host.dirtyPaths(top, at.skip) : [];
   return paths.length > 0
     ? Result.fail({ kind: "uncommitted", top, paths })
     : Result.succeed(sha);
@@ -121,19 +135,21 @@ function commitOf(
 /**
  * The commit `ws` copies, or why it cannot be read: a dir in no work tree, a
  * ref this clone does not hold, or (with no ref) a work tree whose
- * uncommitted changes the copy would silently leave out.
+ * uncommitted changes the copy would silently leave out. Nothing under a
+ * `skip` dir counts, as a change or as content.
  */
 export function workspaceSource(
   host: SourceHost,
   ws: Pick<RunWorkspace, "dir" | "ref">,
+  skip: Skip,
 ): Readonly<Result.Result<WorkspaceSource, SourceRefusal>> {
   const top = host.workTreeTop(ws.dir);
   if (top === undefined)
     return Result.fail({ kind: "not-a-work-tree", dir: ws.dir });
-  return Result.map(commitOf(host, top, ws.ref), (sha) => ({
+  return Result.map(commitOf(host, top, { ref: ws.ref, skip }), (sha) => ({
     top,
     sha,
-    tree: host.commitTree(top, sha),
+    tree: host.commitTree(top, sha, skip),
   }));
 }
 
@@ -172,9 +188,10 @@ export class WorkspaceSourceError extends Error {
 export function sourceOrThrow(
   host: SourceHost,
   ws: Pick<RunWorkspace, "dir" | "ref">,
+  skip: Skip,
 ): WorkspaceSource {
   return Result.getOrThrowWith(
-    workspaceSource(host, ws),
+    workspaceSource(host, ws, skip),
     (r) => new WorkspaceSourceError(r),
   );
 }
@@ -190,13 +207,17 @@ export const workspaceDigest = (
   sha256short(JSON.stringify([source.tree, ws.patch ?? "", ws.deps ?? "none"]));
 
 /**
- * The lock's hash of a request's `experimental_workspace`, read off `host`;
- * throws why its commit cannot be read (a shallow clone without it,
- * uncommitted changes with no ref), with the fix.
+ * The lock's hash of a request's `experimental_workspace`, read off `host`
+ * with the lock's own dir in `skip`; throws why its commit cannot be read (a
+ * shallow clone without it, uncommitted changes with no ref), with the fix.
  */
-export function workspaceHashOn(host: SourceHost, raw: unknown): string {
+export function workspaceHashOn(
+  host: SourceHost,
+  raw: unknown,
+  skip: Skip,
+): string {
   const ws = Schema.decodeUnknownSync(RunWorkspaceSchema)(raw);
-  return workspaceDigest(sourceOrThrow(host, ws), ws);
+  return workspaceDigest(sourceOrThrow(host, ws, skip), ws);
 }
 
 const KIND: Readonly<Record<TouchedRow["status"], RunChange["kind"]>> = {

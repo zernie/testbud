@@ -30,6 +30,7 @@ import {
   changesOf,
   sourceOrThrow,
   type KitWorkspaceHost,
+  type Skip,
 } from "./core/eval-kit/workspace.js";
 import { WorkspaceRefusalError, type RepoTemplate } from "./core/workspace.js";
 import {
@@ -38,6 +39,8 @@ import {
   refuseOutsideLinks,
 } from "./eval-workspace.js";
 import { KIT_CALLER } from "./eval-kit-tree.js";
+import { kitLockDir } from "./eval-kit-lock.js";
+import type { EvalProcess } from "./eval-process.js";
 
 /** The commit a workspace copies, and the installs copied beside it: read once per port. */
 interface Source {
@@ -49,6 +52,8 @@ interface Source {
 /** Where a port's workspaces come from: its harness, what it declares, its machine. */
 export interface WorkspaceAt {
   readonly harness: string;
+  /** Dirs the source never counts: the eval's own lock dir. */
+  readonly skip: Skip;
   readonly defaults: Pick<RunDefaults, "experimental_workspace">;
   readonly host: KitWorkspaceHost | undefined;
   /** The sources this port has read, by workspace. */
@@ -76,6 +81,8 @@ const SOURCES = new WeakMap<object, Map<string, Source>>();
 /** The port a run's workspace is laid by: its harness, what it declares, its machine. */
 export interface WorkspacePort {
   readonly harness: string;
+  /** The process the runs start from: its cwd places the eval's lock. */
+  readonly proc: Pick<EvalProcess, "cwd">;
   readonly defaults: WorkspaceAt["defaults"];
   readonly machine: {
     readonly workspace: KitWorkspaceHost | undefined;
@@ -86,6 +93,7 @@ export interface WorkspacePort {
 /** Where `port`'s workspaces come from. */
 export const workspaceAtOn = (port: WorkspacePort): WorkspaceAt => ({
   harness: port.harness,
+  skip: [kitLockDir(port.proc)],
   defaults: port.defaults,
   host: port.machine.workspace,
   sources: kept(SOURCES, port, () => new Map<string, Source>()),
@@ -133,7 +141,7 @@ function sourceOf(
 ): Source {
   const key = JSON.stringify([ws.dir, ws.ref ?? null, ws.deps ?? "none"]);
   return kept(at.sources, key, () => {
-    const { top, sha } = sourceOrThrow(host, ws);
+    const { top, sha } = sourceOrThrow(host, ws, at.skip);
     asKit(() => {
       refuseForeignTop(host, top, { sha, driven: at.harness });
     });

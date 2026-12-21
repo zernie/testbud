@@ -91,7 +91,7 @@ function shallowClone(dir: string): string {
 /** The refusal a hash throws, or undefined when it hashed. */
 function refusalOf(raw: unknown): SourceRefusal | undefined {
   try {
-    workspaceHashOn(host, raw);
+    workspaceHashOn(host, raw, []);
     return undefined;
   } catch (e) {
     if (e instanceof WorkspaceSourceError) return e.refusal;
@@ -103,31 +103,31 @@ describe("the lock's hash of a workspace", () => {
   it("is the content: a SHA and a branch naming one commit hash alike", () => {
     const { dir, old } = twoCommits();
     // Guards: the hash names what is copied, never the spelling of ref.
-    expect(workspaceHashOn(host, { dir, ref: old })).toBe(
-      workspaceHashOn(host, { dir, ref: "at-old" }),
+    expect(workspaceHashOn(host, { dir, ref: old }, [])).toBe(
+      workspaceHashOn(host, { dir, ref: "at-old" }, []),
     );
     // Guards: a different commit is a different hash.
-    expect(workspaceHashOn(host, { dir, ref: old })).not.toBe(
-      workspaceHashOn(host, { dir }),
+    expect(workspaceHashOn(host, { dir, ref: old }, [])).not.toBe(
+      workspaceHashOn(host, { dir }, []),
     );
   });
 
   it("reads the same in a depth-1 clone as in the full repository", () => {
     const { dir, head } = twoCommits();
     const shallow = shallowClone(dir);
-    const full = workspaceHashOn(host, { dir, ref: head });
+    const full = workspaceHashOn(host, { dir, ref: head }, []);
     // Guards (P1): `--check` in a default CI checkout reads the hash `--update` wrote.
-    expect(workspaceHashOn(host, { dir: shallow })).toBe(full);
-    expect(workspaceHashOn(host, { dir: shallow, ref: "HEAD" })).toBe(full);
-    expect(workspaceHashOn(host, { dir: shallow, ref: head })).toBe(full);
+    expect(workspaceHashOn(host, { dir: shallow }, [])).toBe(full);
+    expect(workspaceHashOn(host, { dir: shallow, ref: "HEAD" }, [])).toBe(full);
+    expect(workspaceHashOn(host, { dir: shallow, ref: head }, [])).toBe(full);
   });
 
   it("moves with the patch and the deps kind", () => {
     const { dir } = twoCommits();
     const hashes = [
-      workspaceHashOn(host, { dir }),
-      workspaceHashOn(host, { dir, patch: "x" }),
-      workspaceHashOn(host, { dir, deps: "node-modules" }),
+      workspaceHashOn(host, { dir }, []),
+      workspaceHashOn(host, { dir, patch: "x" }, []),
+      workspaceHashOn(host, { dir, deps: "node-modules" }, []),
     ];
     // Guards: each part of what is copied moves the lock.
     expect(new Set(hashes).size).toBe(hashes.length);
@@ -145,7 +145,7 @@ describe("a workspace the lock cannot read", () => {
     });
     // Guards: the message carries the cure a CI author applies (that setting
     // is the contract: it is what the user types into their workflow).
-    expect(() => workspaceHashOn(host, { dir: shallow, ref: old })).toThrow(
+    expect(() => workspaceHashOn(host, { dir: shallow, ref: old }, [])).toThrow(
       "fetch-depth: 0",
     );
   });
@@ -190,6 +190,49 @@ describe("a workspace the lock cannot read", () => {
     expect(refusalOf({ dir: tmp("ws-plain") })).toMatchObject({
       kind: "not-a-work-tree",
     });
+  });
+});
+
+describe("a workspace whose repository holds the eval's own lock", () => {
+  it("reads alike before the lock is written, while it is uncommitted, and once it is committed", () => {
+    const { dir } = twoCommits();
+    const locks = join(dir, ".testbud", "eval-locks");
+    const hash = () => workspaceHashOn(host, { dir }, [locks]);
+    const recorded = hash();
+    write(dir, ".testbud/eval-locks/e.lock.json", "{}\n");
+    // Guards (P1): `--update` writes the lock into the repository it reads;
+    // that write is not an uncommitted change of the workspace.
+    expect(hash()).toBe(recorded);
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "lock");
+    // Guards (P1): committing the lock leaves the workspace's content as it
+    // was, so `--check` reads the recorded hash, never a stale one.
+    expect(hash()).toBe(recorded);
+    expect(workspaceHashOn(host, { dir, ref: "HEAD" }, [locks])).toBe(recorded);
+  });
+
+  it("still counts every other file, the lock's neighbours included", () => {
+    const { dir } = twoCommits();
+    const locks = join(dir, ".testbud", "eval-locks");
+    const hash = () => workspaceHashOn(host, { dir }, [locks]);
+    write(dir, ".testbud/hooks/h.ts", "x\n");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "hook");
+    const withHook = hash();
+    write(dir, ".testbud/eval-locks/e.lock.json", "{}\n");
+    write(dir, ".testbud/hooks/g.ts", "y\n");
+    // Guards: only the lock dir is left out; a file beside it is uncommitted work.
+    expect(() => hash()).toThrow(/\.testbud\/hooks\/g\.ts/);
+    unlinkSync(join(dir, ".testbud/hooks/g.ts"));
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "lock");
+    // Guards: the commit's tree without the lock dir is the tree before it,
+    // with the dir that holds both kept.
+    expect(hash()).toBe(withHook);
+    write(dir, "a.txt", "three\n");
+    git(dir, "commit", "-q", "-am", "edit");
+    // Guards: the workspace's own content still moves the hash.
+    expect(hash()).not.toBe(withHook);
   });
 });
 

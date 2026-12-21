@@ -43,13 +43,13 @@ const set = (over: Partial<TouchedSet>): TouchedSet => ({
 describe("workspaceSource", () => {
   it("reads the commit a ref names, with its tree", () => {
     // Guards: silent on correct, before any refusal below.
-    expect(workspaceSource(REPO, { dir: "/repo/sub", ref: "abc" })).toEqual(
+    expect(workspaceSource(REPO, { dir: "/repo/sub", ref: "abc" }, [])).toEqual(
       Result.succeed({ top: "/repo", sha: "abc", tree: "t1" }),
     );
   });
 
   it("never resolves a missing ref to another commit", () => {
-    const r = workspaceSource(REPO, { dir: "/repo", ref: "old" });
+    const r = workspaceSource(REPO, { dir: "/repo", ref: "old" }, []);
     // Guards (P1): a ref the clone lacks is a refusal that says the clone is shallow.
     expect(Result.isFailure(r) ? r.failure : undefined).toMatchObject({
       kind: "ref-not-found",
@@ -61,12 +61,14 @@ describe("workspaceSource", () => {
   it("asks for uncommitted work only when no ref names the commit", () => {
     const dirty = { ...REPO, dirtyPaths: () => ["x.ts"] };
     // Guards: with no ref the copy would silently drop `x.ts`, so it is refused.
-    expect(Result.isFailure(workspaceSource(dirty, { dir: "/repo" }))).toBe(
+    expect(Result.isFailure(workspaceSource(dirty, { dir: "/repo" }, []))).toBe(
       true,
     );
     // Guards: a named ref copies that commit whatever the work tree holds.
     expect(
-      Result.isSuccess(workspaceSource(dirty, { dir: "/repo", ref: "abc" })),
+      Result.isSuccess(
+        workspaceSource(dirty, { dir: "/repo", ref: "abc" }, []),
+      ),
     ).toBe(true);
   });
 });

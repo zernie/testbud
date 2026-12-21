@@ -305,7 +305,8 @@ The lock hashes what is copied (the commit's tree, `patch` and `deps`), never
 the name of `ref`, so `testbud eval --check` reads the same hash in any clone
 that holds the commit. With no `ref` it copies the checked-out commit, and a
 work tree with an uncommitted change is refused, since the change would be
-left out. A `ref` the clone does not hold is refused with the fetch to make:
+left out. The eval's lock dir is not the workspace's: writing or committing
+the lock moves nothing. A `ref` the clone does not hold is refused with the fetch to make:
 a CI checkout fetches one commit by default, so give actions/checkout
 `fetch-depth: 0`, or leave out `ref`. Also refused before any run: a link in
 the copy that leaves it, a temp disk that cannot hold two copies, a repository

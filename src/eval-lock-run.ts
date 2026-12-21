@@ -62,6 +62,12 @@ export interface ResolvedLock {
   readonly env: readonly string[];
 }
 
+/** Where a lock lives: the dir it names, else the default under the eval's cwd. */
+export const lockDirOf = (
+  over: Pick<EvalLockOptions, "dir"> | undefined,
+  proc: Pick<EvalProcess, "cwd">,
+): string => over?.dir ?? resolve(proc.cwd, DEFAULT_LOCK_DIR);
+
 /**
  * The lock settings of a run: `over` where the spec or a test sets them, else
  * what the root read off the process (`TESTBUD_EVAL_LOCK`, the API epoch, the
@@ -73,7 +79,7 @@ export function resolveLock(
 ): ResolvedLock {
   return {
     mode: over?.mode ?? proc.lockMode,
-    dir: over?.dir ?? resolve(proc.cwd, DEFAULT_LOCK_DIR),
+    dir: lockDirOf(over, proc),
     evalApiVersion: over?.evalApiVersion ?? proc.evalApiVersion,
     env: declaredEnvOf(over?.env),
   };

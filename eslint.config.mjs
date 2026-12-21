@@ -29,7 +29,6 @@ import {
 } from "./eslint-rules/fence-names.mjs";
 import { ZOD_GRANDFATHERED } from "./eslint-rules/zod-grandfathered.mjs";
 import { ASYNC_SPAWN_GRANDFATHERED } from "./eslint-rules/async-spawn-grandfathered.mjs";
-import { OLDER_EVAL_SHAPE } from "./eslint-rules/older-eval-shape.mjs";
 import {
   APP_LIBRARIES,
   AS_UNKNOWN_AS,
@@ -786,11 +785,6 @@ export default [
       "local/experimental-name": "error",
       "local/growth-promise": ["error", { open: OPEN_UNIONS }],
       ...tseslint.configs["strict-type-checked"]?.rules,
-      // The older eval shape: deprecated for users, still run by testbud itself.
-      "@typescript-eslint/no-deprecated": [
-        "error",
-        { allow: OLDER_EVAL_SHAPE },
-      ],
       // TypeScript handles these better than ESLint
       "no-undef": "off",
       "no-unused-vars": "off",

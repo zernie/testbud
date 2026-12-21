@@ -27,34 +27,22 @@ their exit codes. Most of the churn is in the library API underneath it.
     compile with the CLI (`testbud compile`). (`testbud/linting`, a strict subset
     of this door, was removed in v50.)
   - `testbud` (the package root) — the free harness-test + check vocabulary
-    and the report types. Its copy of `defineEval` is deprecated: import it from
-    `testbud/eval`.
+    and the report types. `defineEval` is on `testbud/eval`.
     **`*.eval.*` FILE SHAPE IS A CONTRACT** and it changed in a major release —
     an eval file DESCRIBES its eval, it does not run one; see
     [eval files describe their eval](docs/evals.md#eval-files-describe-their-eval)
-    for the migration.
-  - `testbud/eval` — the measurement API. Stable: `defineEval` in its
-    cases/task/score/report form, the builders `scorer`, `aggregator` and
+    for the shape. A file with a key `defineEval` does not read, or an import
+    testbud no longer has, is refused with exit `1` and a line naming it
+    ([migration](docs/api/migrating.md#migrating-to-v76)).
+  - `testbud/eval` — the measurement API. Stable: `defineEval`, the builders `scorer`, `aggregator` and
     `stat`, the batteries `triggerRate` and `abTest`, the runners
     `paid_runEval` (which takes the description and, with `{ adapter }`, the
-    harness it runs on), `paid_judge` and `paid_judged`, and the types they
+    harness it runs on), and the types they
     speak (`Run`, `RunRequest`, `Stat`, `EvalOutcome`, …). Each battery may
     set a default model (`defaultModel`): `triggerRate` and
     `experimental_selectionMatrix` measure on Sonnet, everything else on the
     harness's default; the eval's own `model`, and a task's request, win.
-    **Deprecated, removed in the major that removes the older eval shape:** the
-    `runEval` / `measureTriggerRate` / `measureSelectionMatrix` keys and the
-    `defineEval` / `paid_runEval` overloads that take them, the report readers
-    (`compare`, `assertRates`, `assertImproves`, `assertNoRegression`) and
-    their gate types, `AnyReport`, the drivers `paid_claudeEvalDriver` and
-    `paid_codexEvalDriver`, and the older shape's types on the root
-    ([what leaves, and what replaces it](docs/api/eval-legacy.md#what-leaves-with-the-older-shape)).
-    `assertTriggerRate` folded into `assertRates` and `readBaseline` /
-    `writeBaseline` into `assertNoRegression`'s `baseline` option in v52 (see the
-    [migration table](docs/api/migrating.md#migrating-to-v52)); the two
-    checks-scored runners folded into `paid_runEval` in v55
-    ([migration](docs/api/migrating.md#migrating-to-v55)); a model spawns only inside
-    a testbud runner since v57 ([migration](docs/api/migrating.md#migrating-to-v57)).
+    A model spawns only inside a testbud runner since v57 ([migration](docs/api/migrating.md#migrating-to-v57)).
   - `testbud/eval/score` and `testbud/eval/testing` — the scorers, statistics
     and combinators an eval reduces its runs with, and `runReport` to test them
     on recorded runs ([the page](docs/api/eval-score.md)).
@@ -76,7 +64,7 @@ their exit codes. Most of the churn is in the library API underneath it.
     text turns and scripted shell calls through `runHarnessTest`, with `tools`,
     `extensions` and per-reply checks refused by name
     ([what the probes cover](docs/harnesses.md#what-the-codex-probes-cover)).
-    Codex support is experimental: confined runs and `runEval` have no Codex parity,
+    Codex support is experimental: confined runs and evals have no Codex parity,
     and some gaps are silent ([every known gap](docs/harnesses.md#every-known-gap-on-codex)).
   - `testbud/harness/kit` — the adapter-authoring kit. This is a **deliberate
     extension point**: third-party harness adapters are an intended use, so the
@@ -191,11 +179,11 @@ the fourth is guidance.
 2. **One name, one entry.** A value or type name is exported by exactly one
    entry of `package.json` `exports`. The one exception is a copy left at an
    old door and tagged `@deprecated` on its own declaration (a tag on a bare
-   re-export reaches no editor), such as `defineEval` on the root. A test over
+   re-export reaches no editor). A test over
    every entry's exports fails on any other duplicate.
 3. **`paid_` marks the last name you write before money is spent:** a call that
    spends, or a value that spends when a free, unprefixed evaluator reads it
-   (`paid_runEval`, `paid_judge`, `paid_judged`). Every runtime export of
+   (`paid_runEval`, `paid_judged`). Every runtime export of
    `testbud/eval` either carries it or is on a closed list of free names, which
    a build-time check holds.
 4. **The word says what the name does** (guidance, no check):
@@ -313,7 +301,7 @@ merges only with `function` declarations (`experimental_skill` is a `const`).
   no model, so it is not behind the paid `testbud/eval` door, though it does have
   real side effects), the per-invocation tool stub (`experimental_stub` with
   `.rest` and `.called` — on `testbud/fixtures`; the rule shapes it builds, `ToolStub` and
-  friends, are plain data and the `EvalSpec.stubs` field takes a literal of the
+  friends, are plain data and the `experimental_stubs` field of a run takes a literal of the
   same shape), the emit channel (`experimental_emitTool`, … — on `testbud`), the
   compiled-hook entry points (`testbud/hook`), and the spec builders
   `experimental_skill` / `experimental_agent` (`testbud/spec`).

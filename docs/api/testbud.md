@@ -219,8 +219,8 @@ regression baselines fall out for free.
 **The vocabulary** — every check is a member of the one callable `check` object
 from `testbud` (type `check.` and the editor lists them; the table is under
 [the members of `check`](#the-members-of-check)), and `check(name, fn)` names
-your own. The exception is `paid_judged`, which calls a model and so lives on
-[`testbud/eval`](eval.md).
+your own. A model-graded rubric is not a check: it calls a model, so it is the
+scorer `paid_judged` on [`testbud/eval/score`](eval-score.md).
 
 A check also scores runs in the older `runEval` eval shape
 ([its reference](eval-legacy.md)). The new eval shape scores a `Run` with your
@@ -276,7 +276,7 @@ Names in `code` are the exact export names. Every name below is exported from `t
 | `check.turns({ min, max, matching? })`                 | the agent took N turns (with `matching`: N replies matched)                               | Trace                     |
 | `check.writes({ include, none })`                      | a file is / is not at each exact path in the work dir                                     | Trace or confined run     |
 | `check.experimental_agentResult(expect, contract?)`    | the output ends with a result block on the `"ok"` / `"err"` track, or meets a predicate   | Trace                     |
-| `paid_judged(rubric, {…})`                             | a model grades the output ≥ `min` (LLM rubric)                                            | Trace (eval)              |
+| `paid_judged(rubric, {…})` (deprecated)                | a model grades the output ≥ `min` (LLM rubric); score with the `testbud/eval/score` form  | Trace (eval)              |
 | `check.cost({ maxUsd })` / `check.latency({ maxMs })`  | the run stayed under budget                                                               | run usage (eval)          |
 | `check.tokens({ max, maxInput, maxOutput, maxCache })` | each given token class stayed under its cap (total, fresh input, output, prompt cache)    | run usage (eval)          |
 | `check.delivered()`                                    | the hook's text reached the model (not just stderr)                                       | `runHook` result          |

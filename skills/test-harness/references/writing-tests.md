@@ -51,7 +51,7 @@ assertChecks(r, [
 ]);
 ```
 
-**Eval — absolute (a `score` that calls `paid_judge`)** — testing _one_ skill, the usual case:
+**Eval — absolute (a `score` that calls `ctx.judge`)** — testing _one_ skill, the usual case:
 score its output directly against a rubric. No on/off baseline — this is the
 "is it any good?" oracle (what promptfoo/DeepEval lead with), and the right
 default when there's nothing to compare against:
@@ -60,7 +60,7 @@ An eval file **describes** its eval — it must never run one at the top level,
 because importing such a file spends real money. Write `<name>.eval.mjs`:
 
 ```ts
-import { defineEval, paid_judge } from "testbud/eval";
+import { defineEval } from "testbud/eval";
 import { experimental_skillFired, rate, summary } from "testbud/eval/score";
 
 const skillFired = experimental_skillFired("my-plugin:my-skill");
@@ -76,9 +76,11 @@ export default defineEval({
     // skills fire is "cannot tell" (not a boolean), never "did not fire"
     const fire = await skillFired(run, ctx);
     if (typeof fire !== "boolean") return fire;
-    // paid_judge bills one model call (haiku by default) per run it grades;
-    // a judge with no verdict throws, so the run is lost, never scored 0
-    const judged = paid_judge({
+    // ctx.judge bills one judge turn (the harness's default model) per run it
+    // grades, held inside maxCostUsd; no verdict is "cannot tell", never 0.
+    // A score that is only the rubric is `paid_judged(rubric)` from
+    // testbud/eval/score.
+    const judged = await ctx.judge({
       output: run.output,
       rubric: "the answer correctly does X and avoids Y",
     });

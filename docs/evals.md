@@ -628,17 +628,17 @@ against the harness loaded the way a user installs it. See
 Each promptfoo `assert` entry maps to one field of the record your `score`
 returns for a run:
 
-| promptfoo `assert.type` | field of the score                                | Notes                                                |
-| ----------------------- | ------------------------------------------------- | ---------------------------------------------------- |
-| `contains`              | `run.output.includes("substring")`                |                                                      |
-| `icontains`             | `/substring/i.test(run.output)`                   | Case-insensitive → a regex.                          |
-| `regex`                 | `/pattern/.test(run.output)`                      |                                                      |
-| `equals`                | `run.output.trim() === "exact"`                   |                                                      |
-| `llm-rubric`            | `paid_judge({ output: run.output, rubric }).pass` | Model-graded, on the sub. `threshold` carries over.  |
-| `cost`                  | `run.usage.costUsd` (reported, or cannot tell)    | testbud reads the real `total_cost_usd`.             |
-| `latency`               | `run.usage.durationMs <= maxMs`                   |                                                      |
-| `javascript` / `python` | your own code in `score`                          | Not auto-portable: read `run.file()` / `run.output`. |
-| `similar` (embeddings)  | n/a                                               | No direct equivalent. Use `paid_judge`.              |
+| promptfoo `assert.type` | field of the score                                       | Notes                                                                                          |
+| ----------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `contains`              | `run.output.includes("substring")`                       |                                                                                                |
+| `icontains`             | `/substring/i.test(run.output)`                          | Case-insensitive → a regex.                                                                    |
+| `regex`                 | `/pattern/.test(run.output)`                             |                                                                                                |
+| `equals`                | `run.output.trim() === "exact"`                          |                                                                                                |
+| `llm-rubric`            | `(await ctx.judge({ output: run.output, rubric })).pass` | Model-graded, on the sub. `threshold` carries over. As the whole score: `paid_judged(rubric)`. |
+| `cost`                  | `run.usage.costUsd` (reported, or cannot tell)           | testbud reads the real `total_cost_usd`.                                                       |
+| `latency`               | `run.usage.durationMs <= maxMs`                          |                                                                                                |
+| `javascript` / `python` | your own code in `score`                                 | Not auto-portable: read `run.file()` / `run.output`.                                           |
+| `similar` (embeddings)  | n/a                                                      | No direct equivalent. Use `ctx.judge`.                                                         |
 
 ℹ️ testbud won't silently pretend to convert what it can't. Anything not in the
 table above stays a **deliberate manual step**, not a false green, the same

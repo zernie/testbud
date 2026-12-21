@@ -200,6 +200,7 @@ const SCORE_EXPORTS: {
     ),
   },
   onCase: { score: score.onCase(score.cost(), (d: { readonly c: 0 }) => d.c) },
+  paid_judged: { score: score.paid_judged("lists the steps in order") },
   passes: { notAPiece: "keyed by its check: one fixture per check.* below" },
   rate: { report: score.rate() },
   summary: { report: score.summary({ solved: score.rate() }) },
@@ -348,6 +349,24 @@ describe("the lock inputs testbud owns", () => {
     // replay as checked runs: each policy keys its own lock.
     expect(new Set(hashes).size).toBe(hashes.length);
     expect(hashOf(BASE, undefined, { ...on })).toBe(hashes[0]);
+  });
+
+  it("move with paid_judged's rubric, threshold and model", () => {
+    const judgedHash = (...args: Parameters<typeof score.paid_judged>) =>
+      hashOf(pieceDef({ score: score.paid_judged(...args) }), undefined);
+    const hashes = [
+      judgedHash("lists the steps in order"),
+      judgedHash("lists the steps in any order"),
+      judgedHash("lists the steps in order", { threshold: 0.8 }),
+      judgedHash("lists the steps in order", { model: "opus" }),
+    ];
+    // Guards (P1): a verdict given against one rubric, bar or judge never
+    // replays as the verdict of another: each keys its own lock.
+    expect(new Set(hashes).size).toBe(hashes.length);
+    // Guards: the default threshold is the one a caller who names it gets.
+    expect(judgedHash("lists the steps in order", { threshold: 0.5 })).toBe(
+      hashes[0],
+    );
   });
 
   it("cover every export of testbud/eval/score and every check member", () => {

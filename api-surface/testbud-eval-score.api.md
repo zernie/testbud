@@ -41,7 +41,16 @@ export const experimental_skillFired: <C = unknown>(id: string) => Scorer<boolea
 export function groupBy<V, R, C, const K extends string>(key: (c: C) => K, groups: readonly K[], agg: Aggregator<V, R, C>): Aggregator<V, Readonly<Partial<Record<K, R>>>, C>;
 
 // @public
+export interface JudgedOptions {
+    readonly model?: string;
+    readonly threshold?: number;
+}
+
+// @public
 export function onCase<V, In, C, D>(s: Scorer<V, C, In>, f: (d: D) => C): Scorer<V, D, In>;
+
+// @public
+export const paid_judged: <C = unknown>(rubric: string, options?: JudgedOptions) => Scorer<boolean, C, Pick<Run, "output">>;
 
 // @public
 export interface PassCheck<T> {

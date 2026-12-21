@@ -32,8 +32,13 @@
       }
     },
     "./eval/score": {
-      "ceiling": 13,
+      "ceiling": 14,
       "grandfathered": [],
+      "raise": {
+        "from": 13,
+        "to": 14,
+        "reason": "paid_judged moves here from ./eval, where its older Check form stays only as a @deprecated copy: a scorer has one home, beside the other built-in scorers"
+      },
       "unnameable": 15,
       "unnameableRaise": {
         "from": 14,

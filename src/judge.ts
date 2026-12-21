@@ -79,6 +79,10 @@ export const judgePrompt = (opts: JudgeOptions): string =>
  * `measure`). Throws {@link CannotTellError} when the judge gives no verdict,
  * so the run is lost rather than scored 0.
  *
+ * @deprecated Score with `paid_judged(rubric, { threshold, model })` from
+ * `testbud/eval/score` in a `defineEval` eval: it judges through the engine,
+ * placed like the eval's runs, its cost billed and held inside `maxCostUsd`.
+ *
  * @public
  */
 export function judge(opts: JudgeOptions): JudgeResult {

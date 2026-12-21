@@ -490,13 +490,13 @@ export interface OutputStyleArms {
 // @public @deprecated
 export const paid_claudeEvalDriver: BuiltInEvalDriver;
 
-// @public
+// @public @deprecated
 export function paid_judge(opts: JudgeOptions): JudgeResult;
 
 // Warning: (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point eval.d.ts
 // Warning: (ae-forgotten-export) The symbol "Trace" needs to be exported by the entry point eval.d.ts
 //
-// @public
+// @public @deprecated
 export function paid_judged(rubric: string, opts?: {
     min?: number;
     judge?: JudgeFn;
@@ -961,7 +961,7 @@ export type WithMeta<F> = F & {
 
 // Warnings were encountered during analysis:
 //
-// src/check.ts:1476:25 - (ae-forgotten-export) The symbol "JudgeFn" needs to be exported by the entry point eval.d.ts
+// src/check.ts:1480:25 - (ae-forgotten-export) The symbol "JudgeFn" needs to be exported by the entry point eval.d.ts
 // src/entries/eval.ts:156:5 - (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point eval.d.ts
 
 // (No @packageDocumentation comment for this package)

@@ -6,7 +6,9 @@ model run.
 **For:** anyone writing or reading an eval's scoring: which skill fired, what a
 run cost, how often a check passed, whether a change moved a metric.
 
-Nothing here runs a model or spends money. It reads runs that already happened.
+Nothing here runs a model or spends money, except `paid_judged`, which asks a
+model to grade each run's reply. Everything else reads runs that already
+happened.
 
 ## Why a statistic can say "cannot tell"
 
@@ -26,22 +28,23 @@ it. So every piece here keeps the gap visible:
 
 ## What is in `testbud/eval/score`
 
-| Kind       | Name                           | What it gives                                                                                                      |
-| ---------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| scorer     | `experimental_skillFired(id)`  | whether skill `id` fired without an error (an errored call is `false`); cannot tell where firing is not observable |
-| scorer     | `whichSkill()`                 | the first skill that fired, `null` when none did; cannot tell where firing is not observable                       |
-| scorer     | `cost()`                       | the run's reported cost in USD; cannot tell when the harness reported none                                         |
-| scorer     | `passes(check)`                | a check as a boolean: pass is `true`, fail is `false`, unknown is cannot tell                                      |
-| statistic  | `rate()`                       | the share of `true` scores, with its Wilson interval                                                               |
-| statistic  | `abDelta(arm, options)`        | where a treatment arm stands against a baseline arm, only when the test finds a signal                             |
-| statistic  | `usage()`                      | mean cost and mean duration over the scored runs, each its own `Stat`                                              |
-| combinator | `summary({ ... })`             | several statistics under your names, as one report record                                                          |
-| combinator | `where(keep, stat)`            | a statistic over only the cases `keep` accepts                                                                     |
-| combinator | `groupBy(label, groups, stat)` | one statistic per group; a group with no run is unmeasured, never left out                                         |
-| combinator | `onCase(scorer, f)`            | a scorer re-keyed onto a wider case (an A/B wraps each case with its arm)                                          |
-| combinator | `cross(cases, variants)`       | every case once per variant: an A/B is this                                                                        |
-| test       | `wilson(k, n, alpha?)`         | the Wilson score interval for `k` successes in `n` trials                                                          |
-| test       | `welch(a, b)`                  | Welch's t-test between two samples (at least 2 values each, not all equal on both sides)                           |
+| Kind       | Name                           | What it gives                                                                                                         |
+| ---------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| scorer     | `experimental_skillFired(id)`  | whether skill `id` fired without an error (an errored call is `false`); cannot tell where firing is not observable    |
+| scorer     | `whichSkill()`                 | the first skill that fired, `null` when none did; cannot tell where firing is not observable                          |
+| scorer     | `cost()`                       | the run's reported cost in USD; cannot tell when the harness reported none                                            |
+| scorer     | `passes(check)`                | a check as a boolean: pass is `true`, fail is `false`, unknown is cannot tell                                         |
+| scorer     | `paid_judged(rubric, opts?)`   | whether a model judges the run's reply to meet `rubric`, or cannot tell when the judge gives no verdict. Spends money |
+| statistic  | `rate()`                       | the share of `true` scores, with its Wilson interval                                                                  |
+| statistic  | `abDelta(arm, options)`        | where a treatment arm stands against a baseline arm, only when the test finds a signal                                |
+| statistic  | `usage()`                      | mean cost and mean duration over the scored runs, each its own `Stat`                                                 |
+| combinator | `summary({ ... })`             | several statistics under your names, as one report record                                                             |
+| combinator | `where(keep, stat)`            | a statistic over only the cases `keep` accepts                                                                        |
+| combinator | `groupBy(label, groups, stat)` | one statistic per group; a group with no run is unmeasured, never left out                                            |
+| combinator | `onCase(scorer, f)`            | a scorer re-keyed onto a wider case (an A/B wraps each case with its arm)                                             |
+| combinator | `cross(cases, variants)`       | every case once per variant: an A/B is this                                                                           |
+| test       | `wilson(k, n, alpha?)`         | the Wilson score interval for `k` successes in `n` trials                                                             |
+| test       | `welch(a, b)`                  | Welch's t-test between two samples (at least 2 values each, not all equal on both sides)                              |
 
 ### When `abDelta` gives a verdict
 
@@ -60,6 +63,52 @@ improvement only because you say so. Its options are checked when you build it:
 an arm compared with itself, an `alpha` outside (0, 1) or an option it does not
 know throws a `TypeError` at once, not after a paid run. Coverage is counted per
 arm, so a loss in one arm cannot hide in the pooled count.
+
+### When a model grades the reply: `paid_judged`
+
+Use `paid_judged` when "good" can only be said in words: "lists the steps in
+order", "refuses politely". A fact a run records (a tool call, a file, a skill)
+is a free check with `passes(check.*)` instead.
+
+```ts
+import { defineEval } from "testbud/eval";
+import { paid_judged, rate, summary } from "testbud/eval/score";
+
+export default defineEval({
+  cases: () => [{ q: "how do I rotate a key?" }],
+  trials: 5,
+  maxCostUsd: 2,
+  task: (c) => ({ prompt: c.q }),
+  score: paid_judged("lists the steps in order", { threshold: 0.7 }),
+  report: summary({ ordered: rate() }),
+});
+```
+
+Its options are `JudgedOptions`: `threshold`, the score in [0, 1] a reply needs
+to pass (0.5 when omitted), and `model`, the judge's model (the harness's
+default when omitted). A blank rubric or model, or a threshold outside [0, 1],
+throws when you build it.
+
+What one judgement costs and where it runs:
+
+- **one judge turn per scored run**, on the eval's own harness, placed like its
+  runs (a throwaway home, a scrubbed environment, the sandbox), with no tool
+  approved;
+- **billed and capped**: the bill shows it as `judgeCostUsd`, it counts against
+  `maxCostUsd`, and each turn is capped at its share of what is left before it
+  starts;
+- **cannot tell, never 0**, when the judge gives no verdict: it timed out, its
+  reply had no score, or the budget was already spent;
+- **refused before any run** on a harness that picks its own tools (Codex), since
+  a judge turn there cannot run with no tool approved.
+
+The rubric, the threshold and the model are part of the eval's lock: change any
+of them and `--check` asks for a new recording instead of replaying verdicts
+given against the old ones.
+
+Your own scorer can grade the same way with `ctx.judge({ output, rubric })`: it
+returns the verdict (`score`, `pass`, `reason`) and has the same cost, cap and
+cannot-tell rules. It throws on a harness that cannot run a judge.
 
 ## Test a statistic without a model run
 
@@ -116,7 +165,9 @@ compile: `Run` gains fields in minor releases, and `fakeRun` gives each a
 default.
 Its argument type is `FakeRunInput`: any `Run` field, with `output` as a
 plain string. `fakeContext(case)` is the context a scorer gets beside the
-run, and `fakeIo({ plugin, skills, skillIds, files })` (a `FakeIoInput`) is
+run; its `ctx.judge` throws, so a unit test never calls a model, unless you
+pass a judge stub as `fakeContext(case, trial, { judge })` (a
+`FakeContextStubs`). And `fakeIo({ plugin, skills, skillIds, files })` (a `FakeIoInput`) is
 the declared inputs your `cases(io)` and `task(case, io)` read.
 
 ```ts
@@ -143,5 +194,18 @@ The same goes for the other outputs testbud hands you. `fakeSample` takes a
 `FakeSampleInput` (the case and the value, and `index`, `trial` or `usage` when
 the test is about them) and is one scored run, for a test of your own
 statistic with `runReport`. `fakeJudgeResult` takes a `FakeJudgeInput`
-(`score`, `pass`, and an optional `reason`) and is a verdict `paid_judge` could
-return, for a test of code that reads one.
+(`score`, `pass`, and an optional `reason`) and is a verdict `ctx.judge` could
+return, for a stub or a test of code that reads one:
+
+```ts
+import { paid_judged } from "testbud/eval/score";
+import { fakeContext, fakeJudgeResult, fakeRun } from "testbud/eval/testing";
+
+const ctx = fakeContext({}, 0, {
+  judge: () => fakeJudgeResult({ score: 0.9, pass: true }),
+});
+await paid_judged("lists the steps in order")(
+  fakeRun({ output: "1. 2." }),
+  ctx,
+); // true
+```

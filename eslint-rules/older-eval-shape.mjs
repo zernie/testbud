@@ -28,6 +28,7 @@ export const OLDER_EVAL_SHAPE = [
       "TriggerRateReport",
     ],
   },
+  { from: "file", path: "src/check.ts", name: ["judged"] },
   { from: "file", path: "src/core/evidence.ts", name: ["Verdict"] },
   {
     from: "file",
@@ -113,6 +114,7 @@ export const OLDER_EVAL_SHAPE = [
   },
   { from: "file", path: "src/harness-assert.ts", name: ["toBeatBaseline"] },
   { from: "file", path: "src/jest.ts", name: ["toBeatBaseline"] },
+  { from: "file", path: "src/judge.ts", name: ["judge"] },
   { from: "file", path: "src/tool-intercept.ts", name: ["ToolIntercept"] },
   { from: "file", path: "src/vitest.mts", name: ["toBeatBaseline"] },
 ];

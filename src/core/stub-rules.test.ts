@@ -25,7 +25,6 @@ import {
   parseStubLog,
   priorAnswers,
   stubLogLine,
-  unansweredMessage,
   type StubCall,
   type ToolStub,
 } from "./stub-rules.js";
@@ -236,7 +235,7 @@ test("parseStubLog reads the JSONL the stub processes append, ignoring blank lin
   assert.throws(() => parseStubLog("{not json\n"), /stub log line 1/);
 });
 
-// --- the author-facing diagnostic -------------------------------------------
+// --- a pattern, printed -----------------------------------------------------
 
 test("describePattern prints tokens, RegExps and rest the way a rule is written", () => {
   assert.equal(
@@ -247,28 +246,4 @@ test("describePattern prints tokens, RegExps and rest the way a rule is written"
     describePattern(GH.rules[0].argv),
     '["issue", "create", experimental_stub.rest]',
   );
-});
-
-test("unansweredMessage names each argv, the rules tried, and a per-command rule to add — never a catch-all", () => {
-  const calls: StubCall[] = [
-    { tool: "gh", argv: ["auth", "status"], outcome: { kind: "no-rule" } },
-    { tool: "gh", argv: ["auth", "status"], outcome: { kind: "no-rule" } },
-    {
-      tool: "gh",
-      argv: FOOTER_READ,
-      outcome: { kind: "answered", rule: 1, answer: 0 },
-    },
-    { tool: "git", argv: ["push"], outcome: { kind: "exhausted", rule: 0 } },
-  ];
-  const msg = unansweredMessage(calls, [GH]) ?? "";
-  assert.match(msg, /3 stub call\(s\) went unanswered/);
-  assert.match(msg, /gh \["auth","status"\] ×2 — no rule matches/);
-  assert.match(msg, /#1 \["issue", "create", experimental_stub\.rest\]/);
-  assert.match(msg, /git \["push"\] — rule #1 has no answer left/);
-  assert.match(
-    msg,
-    /\{ argv: \["auth", "status"\], reply: \{ kind: "always", stdout: "…" \} \}/,
-  );
-  assert.doesNotMatch(msg, /argv: \[experimental_stub\.rest\]/);
-  assert.equal(unansweredMessage(calls.slice(2, 3), [GH]), undefined);
 });

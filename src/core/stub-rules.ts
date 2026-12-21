@@ -411,7 +411,7 @@ export function parseStubLog(jsonl: string): readonly StubCall[] {
   });
 }
 
-// --- the author-facing diagnostic ---------------------------------------------
+// --- a pattern, printed --------------------------------------------------------
 
 function showToken(t: ArgvToken | ArgvRest): string {
   if (typeof t === "string") return JSON.stringify(t);
@@ -422,67 +422,6 @@ function showToken(t: ArgvToken | ArgvRest): string {
 /** A pattern the way a rule is written: `["issue", "create", experimental_stub.rest]`. */
 export function describePattern(p: readonly (ArgvToken | ArgvRest)[]): string {
   return `[${p.map(showToken).join(", ")}]`;
-}
-
-const whyUnanswered = (o: StubOutcome): string =>
-  o.kind === "exhausted"
-    ? `rule #${String(o.rule + 1)} has no answer left (its inOrder answers ran out)`
-    : "no rule matches";
-
-/** The miss whose argv nobody recorded: what happened, and why it cannot name the command. */
-function describeUnlogged(c: StubCall, n: number): string {
-  const times = n > 1 ? ` ×${String(n)}` : "";
-  return (
-    `  ${c.tool}${times}: the stub printed its unsupported-invocation line but could not log the call — ` +
-    `is the stub directory writable from the agent's shell? The argv is unknown, so no rule is suggested; ` +
-    `run once outside the confinement to see which command it was.`
-  );
-}
-
-/** One unanswered argv, `n` times: why, the rules it was tried against, the rule to add. */
-function describeMiss(
-  c: StubCall,
-  n: number,
-  stubs: readonly ToolStub[],
-): string {
-  if (c.outcome.kind === "unlogged") return describeUnlogged(c, n);
-  const times = n > 1 ? ` ×${String(n)}` : "";
-  const rules = (stubs.find((s) => s.name === c.tool)?.rules ?? []).map(
-    (r, i) => `\n      #${String(i + 1)} ${describePattern(r.argv)}`,
-  );
-  const tried =
-    rules.length === 0 ? "" : `; the rules for ${c.tool} are:${rules.join("")}`;
-  return (
-    `  ${c.tool} ${JSON.stringify(c.argv)}${times} — ${whyUnanswered(c.outcome)}${tried}\n` +
-    `    add: { argv: ${describePattern(c.argv)}, reply: { kind: "always", stdout: "…" } }`
-  );
-}
-
-/**
- * The failure message for a run with unanswered calls, addressed to the AUTHOR
- * (the model only ever sees a neutral one-liner). Each distinct argv once, with
- * a count; the rules it was tried against; and a rule for that exact command to
- * add. It never suggests a catch-all: answering everything is the defect this
- * exists to stop. `undefined` when every call was answered.
- */
-export function unansweredMessage(
-  calls: readonly StubCall[],
-  stubs: readonly ToolStub[],
-): string | undefined {
-  const missed = calls.filter((c) => isUnanswered(c.outcome));
-  if (missed.length === 0) return undefined;
-  const keyOf = (c: StubCall): string =>
-    `${c.tool}\u0000${JSON.stringify(c.argv)}\u0000${c.outcome.kind}`;
-  const distinct = [...new Map(missed.map((c) => [keyOf(c), c])).values()];
-  const lines = distinct.map((c) =>
-    describeMiss(c, missed.filter((m) => keyOf(m) === keyOf(c)).length, stubs),
-  );
-  return (
-    `${String(missed.length)} stub call(s) went unanswered — the agent ran a command no rule scripts, ` +
-    `so the trial measured an answer nobody wrote:\n${lines.join("\n")}\n` +
-    `  Add a rule for each command the agent really runs, with the answer the real tool gives ` +
-    `(record it once; do not invent it). A rule that answers every argv would hide this again.`
-  );
 }
 
 // --- one invocation, end to end (the stub process runs this) ------------------
@@ -497,8 +436,8 @@ export const UNANSWERED_EXIT_CODE = 97;
  * What an unanswered call prints to stderr — the only thing the MODEL sees. One
  * fixed line: no argv, no rules, no "add a rule". Instructions here would tell
  * the model it is in a test and what the author will do, and the rest of the
- * trial would measure a reaction to that. The diagnostic goes to the author,
- * from the log, through {@link unansweredMessage}.
+ * trial would measure a reaction to that. The author learns of the call from
+ * the log.
  */
 export function unsupportedLine(name: string): string {
   return `${name}: unsupported invocation (testbud stub)\n`;

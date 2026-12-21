@@ -334,6 +334,58 @@ sharedSuite("a six-concept description through runDefinition", (adapter) => {
   kitStaleCases(adapter);
 });
 
+// --- what is refused before any run -------------------------------------------
+
+test.each([
+  ["a plain object", { cases: () => [] }, /no `export default defineEval/],
+  ["an empty description", { [EVAL_DEFINITION]: true }, /it is empty/],
+])("%s is refused, naming the file", async (_what, value, why) => {
+  const outcome = await runAs(value, "old.eval.mjs");
+  const message = outcome.kind === "refused" ? outcome.message : "";
+  // Guards: a file that declares no measurement is never a green run, and the
+  // line names the file and what it lacks.
+  assert.notEqual(exitCodeOf(outcome), 0);
+  assert.match(message, /old\.eval\.mjs/);
+  assert.match(message, why);
+});
+
+test("a caller's own words replace the refusal for a non-description", async () => {
+  const outcome = await runAs({}, "old.eval.mjs", {
+    notADescription: (why) => `the door says: ${why}`,
+  });
+  // Guards: a door that is not a file says so in its own words, with the why.
+  assert.match(
+    outcome.kind === "refused" ? outcome.message : "",
+    /^the door says: .*defineEval/,
+  );
+});
+
+sharedSuite("a spec refused before any trial", (adapter) => {
+  it("is refused with the refusal's own words, and no run starts", async () => {
+    await inScratchRepo("update", async () => {
+      const seen: AgentRunArgs[] = [];
+      // A workspace in a folder git does not track: nothing can be copied.
+      const plain = mkdtempSync(join(tmpdir(), "tb-not-git-"));
+      const experimental_workspace = { dir: plain };
+      const outcome = await kitLocked(adapter)(
+        kitDefinition({
+          task: () => ({ prompt: "p", experimental_workspace }),
+        }),
+        seen,
+      );
+      rmSync(plain, { recursive: true, force: true });
+      // Guards (P0): a refusal is one line naming what to change, not a
+      // failed run with a stack, and nothing is paid for.
+      assert.equal(outcome.kind, "refused");
+      const message = outcome.kind === "refused" ? outcome.message : "";
+      assert.match(message, /evals\/kit\.eval\.mjs: /);
+      assert.match(message, /experimental_workspace/);
+      assert.doesNotMatch(message, /\n {4}at /);
+      assert.equal(seen.length, 0);
+    });
+  });
+});
+
 // --- `--check` never starts the harness (testbud#1239) ------------------------
 
 /**

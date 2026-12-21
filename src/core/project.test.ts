@@ -13,6 +13,8 @@ import { planHarnessWorld } from "./harness-world.js";
 import {
   projectSchema,
   projectShapes,
+  projectSource,
+  relPath,
   type DirProject,
   type FilesProject,
   type Project,
@@ -122,4 +124,32 @@ test("a { files } project parses and plans as a fixture", () => {
   const r = planOf({ files: { "b.txt": "y" } });
   const project = r.kind === "plan" ? r.plan.project : undefined;
   assert.deepEqual(project, { kind: "fixture", files: [["b.txt", "y"]] });
+});
+
+test("relPath takes only a path that stays inside, spelled the same everywhere", () => {
+  // Guards: an empty path, a backslash and a NUL byte never name a file in the
+  // copy; a trailing separator does not make a second name for one folder.
+  for (const raw of ["", "a\\b", "a\0b", ".", "a/.."])
+    assert.equal(relPath(raw), undefined, JSON.stringify(raw));
+  assert.equal(relPath("a/b/"), "a/b");
+});
+
+test("a refused project names the field and the entry at fault", () => {
+  // Guards: the author reads which value to change, not "invalid input".
+  assert.match(messageOf({ dir: 1 }), /^dir: .*git work tree/);
+  assert.match(
+    messageOf({ dir: ".", includeIgnored: ["ok", 3] }),
+    /^includeIgnored\[1\]: /,
+  );
+  assert.match(messageOf({ files: { "../x": "" } }), /^files\["\.\.\/x"\]: /);
+  assert.match(messageOf({ dir: ".", overlay: { "a.txt": 1 } }), /overlay\["a/);
+  assert.match(messageOf({ dir: ".", overlay: { a: 1 } }), /^overlay\.a: /);
+  assert.match(messageOf({ files: 3 }), /^files: maps each path/);
+  assert.match(messageOf({ dir: ".", x: 1 }), /^Unrecognized key: "x"/);
+});
+
+test("a ref reaches the planner", () => {
+  // Guards: a run asked for a commit never gets the working tree instead.
+  const source = projectSource({ dir: ".", ref: "v1" });
+  assert.equal(source.kind === "repo" ? source.ref : undefined, "v1");
 });

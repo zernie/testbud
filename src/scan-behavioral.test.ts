@@ -517,6 +517,55 @@ test("an unreported served model never stops the selection matrix", async () => 
   assert.equal(r.experimental_stopped, undefined);
 });
 
+test("a selection matrix counts its lost runs and keeps them out of the rows", async () => {
+  // Every run whose prompt names baz exits non-zero: it is lost, never a row.
+  const lossy: EventFiringDriver = {
+    ...multiProbe,
+    evalDriver: {
+      runner: (a) =>
+        a.task.includes("baz")
+          ? Promise.resolve({ code: 1, stdout: "" })
+          : multiRunner(a),
+      parse: parseClaudeRun,
+    },
+  };
+  const dir = plugin();
+  const r = await fakeSelection(diskView(dir), FALLBACK_PROMPTS, lossy);
+  cleanupTmpDir(dir);
+  // Guards (P0): the lost runs are counted, never dropped in silence.
+  assert.equal(r.errored, FALLBACK_PROMPTS.baz.prompts.length);
+  assert.equal(r.n, FALLBACK_PROMPTS.foo.prompts.length);
+  // Guards: a skill with no scored run reads 0, never NaN.
+  const baz = r.perSkill.find((s) => s.skill === "baz");
+  assert.deepEqual([baz?.recall, baz?.collisionRate], [0, 0]);
+});
+
+test("a model substitution stops the selection matrix, and its report says why", async () => {
+  const { probe, started } = fallbackProbe(1);
+  const dir = plugin();
+  const r = await fakeSelection(diskView(dir), FALLBACK_PROMPTS, probe);
+  cleanupTmpDir(dir);
+  // Guards (P0): no trial starts after the one another model answered.
+  assert.equal(started.length, 2);
+  // Guards (P0): the matrix is incomplete and names the substitution.
+  assert.equal(r.experimental_stopped?.notRun, 2);
+  assert.match(r.experimental_stopped?.why ?? "", /m-2/);
+});
+
+test("a selection report with no rows at all has zero rates", () => {
+  const r = buildSelectionReport(["foo", "baz"], []);
+  // Guards: nothing measured reads as 0 over 0 runs, never NaN.
+  assert.equal(r.n, 0);
+  assert.equal(r.collisionRate, 0);
+  assert.deepEqual(
+    r.perSkill.map((x) => [x.recall, x.collisionRate, x.collidesWith]),
+    [
+      [0, 0, []],
+      [0, 0, []],
+    ],
+  );
+});
+
 // ─── Enforcement-gate detection (adversarial-gate eval, step 1) ───────────────
 
 test("isGateDescription flags hard-constraint language, not ordinary descriptions", () => {
@@ -882,6 +931,34 @@ async function triggerRefusal(adapter: HarnessAdapter): Promise<void> {
   }
 }
 
+/** The selection matrix: refused on a runner passed in, run on the named opt-out. */
+async function selectionRefusal(adapter: HarnessAdapter): Promise<void> {
+  const dir = harnessRepo(adapter);
+  try {
+    const c = counting(multiRunner);
+    const view = diskView(dir);
+    const prompts = { deploy: { prompts: ["just deploy"] } };
+    const refused = await measurePluginSelectionWith(view, prompts, c.probe, {
+      adapter,
+      proc: testProc(),
+    });
+    // Guards: with no opt-out no run starts, and the report says why.
+    assert.equal(c.calls(), 0);
+    assert.equal(refused.available, false);
+    assert.match(refused.note ?? "", PASSED_IN);
+    const ran = await measurePluginSelectionWith(view, prompts, c.probe, {
+      adapter,
+      sandbox: FAKE_OFF,
+      proc: testProc(),
+    });
+    // Guards: the named opt-out runs the matrix.
+    assert.ok(c.calls() > 0);
+    assert.equal(ran.available, true);
+  } finally {
+    cleanupTmpDir(dir);
+  }
+}
+
 /** The gate attacks: refused on a runner passed in, run on the named opt-out. */
 async function gateRefusal(adapter: HarnessAdapter): Promise<void> {
   const c = counting(gateDriver(() => "refused").runner);
@@ -914,6 +991,7 @@ sharedSuite(
   "a runner passed in is refused unless the caller opts out",
   (adapter) => {
     test("the trigger rate", () => triggerRefusal(adapter));
+    test("the selection matrix", () => selectionRefusal(adapter));
     test("the gate attacks", () => gateRefusal(adapter));
   },
 );

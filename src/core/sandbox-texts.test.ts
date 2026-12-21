@@ -8,6 +8,7 @@ import {
   sandboxLines,
 } from "./sandbox-texts.js";
 
+type Confined = Extract<Confinement, { readonly kind: "confined" }>;
 type Unconfined = Extract<Confinement, { readonly kind: "unconfined" }>;
 const unconfined = (why: Unconfined["why"]): Unconfined => ({
   kind: "unconfined",
@@ -37,4 +38,23 @@ it("an external sandbox nothing here confirms gets a second line saying so", () 
   expect(external(false)).toContain(EXTERNAL_UNCONFIRMED_LINE);
   // Guards: a confirmed one is not doubted.
   expect(external(true)).not.toContain(EXTERNAL_UNCONFIRMED_LINE);
+});
+
+it("a confined run names the hosts it may reach, and says none when there are none", () => {
+  const line = (network: Confined["network"]) =>
+    evalSandboxLine({
+      kind: "confined",
+      profile: "isolated",
+      env: "built",
+      writable: { kind: "scratch-only", startDir: "/s" },
+      network,
+      processes: "contained",
+    });
+  // Guards: the report shows every host a run could send data to.
+  expect(
+    line({ kind: "allow", hosts: ["api.example.test", "b.test"] }),
+  ).toMatch(/srt.*egress allowed: api\.example\.test, b\.test$/);
+  // Guards: no egress and an empty allowlist both read "none", never blank.
+  expect(line({ kind: "none" })).toMatch(/egress allowed: none$/);
+  expect(line({ kind: "allow", hosts: [] })).toMatch(/egress allowed: none$/);
 });

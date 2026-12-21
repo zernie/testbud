@@ -1,4 +1,11 @@
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -102,4 +109,36 @@ describe("what a trial expects, without the binary", () => {
     });
     capture.dispose();
   });
+});
+
+it("a checked trial reads its own request, attempt by attempt, and leaves none behind", () => {
+  const capture = startContextCapture({
+    runtime: claudeCodeRuntime,
+    world: { "CLAUDE.md": "Always answer X." },
+    enabled: true,
+  });
+  const [dir = ""] = capture.dirs;
+  const sent = (system: string): void => {
+    writeFileSync(
+      join(dir, "r.request.json"),
+      JSON.stringify({ tools: [{ name: "Bash" }], system }),
+    );
+  };
+  try {
+    // Guards: the run is told to write where the check reads.
+    expect(Object.values(capture.env)).toContain(`file:${dir}`);
+    sent("Always answer X.");
+    expect(capture.finish().kind).toBe("delivered");
+    capture.reset();
+    // Guards: a retried attempt never passes on the last attempt's request.
+    expect(readdirSync(dir)).toEqual([]);
+    sent("something else");
+    expect(capture.finish().kind).toBe("missing");
+  } finally {
+    capture.dispose();
+  }
+  // Guards (P0): the prompt and the project's code never outlive the trial.
+  expect(existsSync(dir)).toBe(false);
+  // Guards: a second dispose is safe.
+  capture.dispose();
 });

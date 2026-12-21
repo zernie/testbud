@@ -173,3 +173,14 @@ it("a spec value the lock cannot hash is refused before the first run", async ()
   // Guards: a value that would hash the same whatever it holds never keys a lock.
   expect(at.seen.runs).toBe(0);
 });
+
+it("an update whose runs two models served writes no lock and says why", async () => {
+  const at = lockAt();
+  const why = "runs served by acme-1 and acme-2";
+  await expect(
+    at.run("update", { served: () => ({ kind: "mixed", why }) }),
+  ).resolves.toEqual(REPORT);
+  // Guards (P0): numbers averaged over two models are never committed.
+  expect(readLock(at.dir, NAME)).toBeNull();
+  expect(JSON.stringify(at.seen.notices)).toContain(why);
+});

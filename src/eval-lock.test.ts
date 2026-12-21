@@ -311,6 +311,14 @@ test("diffReportNumbers walks numeric leaves by path (works across report shapes
   );
 });
 
+test("a value the new report lacks is not a move, and a rise is marked as one", () => {
+  const deltas = diffReportNumbers({ rate: 0.5, dropped: 1 }, { rate: 0.75 });
+  // Guards: a metric that was removed is never printed as moved to nothing.
+  assert.deepEqual(deltas, [{ path: "rate", before: 0.5, after: 0.75 }]);
+  // Guards: the reviewer reads the direction of a move off the mark.
+  assert.match(formatLockUpdate("e", deltas, false), /▲ rate/);
+});
+
 test("diffReportNumbers: identical reports yield no deltas", () => {
   const r = { rate: 0.9, arms: { run: { metrics: { ok: 1 } } } };
   assert.deepEqual(diffReportNumbers(r, structuredClone(r)), []);

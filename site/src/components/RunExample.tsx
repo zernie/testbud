@@ -9,7 +9,7 @@ export interface Run {
   readonly output: string;
 }
 
-/** The tokens the CLI paints in a terminal (src/eval-format.ts), in the same tones. */
+/** The tokens the CLI paints in a terminal, in the same tones. */
 const TONE: Readonly<Record<string, string>> = {
   BETTER: "t-ok",
   "✓": "t-ok",

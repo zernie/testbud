@@ -8,7 +8,9 @@ v76 removes the older eval shape: an eval file that declares one measurement key
 (`runEval`, `measureTriggerRate` or `measureSelectionMatrix`), its report
 readers (`assertRates`, `compare`, `assertImproves`, `assertNoRegression`,
 `assertNoCollision`), `toBeatBaseline`, the eval drivers, `defineEval` on
-`testbud` and `paid_judged` on `testbud/eval`. An eval file that still uses them
+`testbud`, and `paid_judge` and `paid_judged` on `testbud/eval` (grade with
+`paid_judged` from [`testbud/eval/score`](eval-score.md), or `ctx.judge` in your
+own scorer). An adapter's `evalDriverExport` is gone with them: delete it. An eval file that still uses them
 is refused, and the message names the missing import or key. Rewrite it with the
 table in [Old to new, one construct at a time](#old-to-new-one-construct-at-a-time).
 The sections for earlier versions show the shape as it was then.

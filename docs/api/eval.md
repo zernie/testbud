@@ -496,7 +496,6 @@ A statistic built with `stat()` refuses anything that is not the engine's
 ### Runners (can spend money)
 
 - `paid_runEval`: run an eval description from a script, exactly as `testbud eval` runs a file. `paid_runEval(def, { adapter })` runs it on another harness (`codexAdapter` from `testbud/harness/codex`), the choice `testbud eval --harness=` makes. Without it the runs drive Claude Code. Returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "incomplete" | "skipped" | "refused" }`. Never throws on a failed run. It sets `process.exitCode` as `testbud eval` would. More kinds may be added, so a `switch` over `kind` keeps a `default`.
-- `paid_judge` (deprecated): grade one output against a rubric with a model, synchronously. In a `defineEval` eval, score with `paid_judged` from [`testbud/eval/score`](eval-score.md) instead (or `ctx.judge` in your own scorer): it judges through the engine, billed and held inside `maxCostUsd`. When the judge gives no verdict (it timed out, could not start, exited with an error or answered with no score), it throws `CannotTellError` with a `why` naming the cause. It never returns a 0 for an outage. Inside a scorer that throw makes the run a lost run, counted against `missing`, like `ctx.cannotTell(why)`.
 - `experimental_outputStyleArms`: build the `with` and `without` arms of an output-style eval from the style file, as `abTest` arms (`{ with: AbArm; without: AbArm }`).
 
 ### Types

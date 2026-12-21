@@ -13,6 +13,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  probePluginTriggers,
   probePluginTriggersWith,
   firingWasMeasured,
   formatBehavioralReport,
@@ -40,7 +41,7 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { diskView } from "./host/disk-view.io.js";
-import { testContext, testProc } from "./eval.test-support.js";
+import { recording, testContext, testProc } from "./eval.test-support.js";
 
 /**
  * The measurement cores on a fake runner. testbud cannot confine a runner
@@ -1112,6 +1113,128 @@ sharedSuite(
     test("the gate attacks", () => gateRefusal(adapter));
   },
 );
+
+/**
+ * `adapter` with its live driver faked: `myplugin:foo` stands for whichever
+ * skill was asked about, and `available` for the harness binary.
+ */
+function withFakeLive(
+  adapter: HarnessAdapter,
+  o: { readonly available: boolean; readonly started: string[] },
+): HarnessAdapter {
+  if (!adapter.harnessTesting)
+    throw new Error(`${adapter.name} has no live driver to fake`);
+  const live: EventFiringDriver = {
+    ...fakeLiveBase,
+    firedFor: () => (t) =>
+      check.skill("myplugin:foo").eval(t).verdict === "pass",
+    evalDriver: {
+      harness: adapter.name,
+      runner: (a) => {
+        o.started.push(a.task);
+        return fakeRunner(a);
+      },
+      parse: parseClaudeRun,
+      experimental: "the driver's own caveat",
+    },
+    installsStubs: false,
+  };
+  return {
+    ...adapter,
+    liveDriver: () => Promise.resolve(live),
+    harnessTestDriver: async () => ({
+      ...(await adapter.harnessTestDriver()),
+      available: () => o.available,
+    }),
+  };
+}
+
+const AUDIT_PROMPTS = {
+  deploy: {
+    prompts: ["fire one", "fire two", "a miss", "fire four"],
+    irrelevant: ["fire wrongly", "calm beta"],
+  },
+};
+
+sharedSuite("probePluginTriggers: the path audit takes", (adapter) => {
+  test("measures through the adapter's own live driver", async () => {
+    const dir = harnessRepo(adapter);
+    const started: string[] = [];
+    const { notify, seen } = recording();
+    try {
+      const report = await probePluginTriggers(diskView(dir), AUDIT_PROMPTS, {
+        ...testContext(notify),
+        adapter: withFakeLive(adapter, { available: true, started }),
+        sandbox: FAKE_OFF,
+        minPrompts: 1,
+        minDistance: 0,
+        spacingSec: 0,
+      });
+      // Guards: the numbers audit prints come from the runs, and the driver's
+      // caveat reaches both the report and the terminal.
+      assert.deepEqual(
+        report.results.find((r) => r.skill === "deploy"),
+        {
+          skill: "deploy",
+          measured: true,
+          recall: 0.75,
+          precision: 0.75,
+          falsePositiveRate: 0.5,
+          n: 4,
+        },
+      );
+      assert.equal(started.length, 6);
+      assert.equal(report.experimental, "the driver's own caveat");
+      assert.ok(
+        seen.some((n) => JSON.stringify(n).includes("the driver's own caveat")),
+      );
+    } finally {
+      cleanupTmpDir(dir);
+    }
+  });
+});
+
+sharedSuite("probePluginTriggers: when nothing may run", (adapter) => {
+  test("starts no run when the harness binary is missing", async () => {
+    const dir = harnessRepo(adapter);
+    const started: string[] = [];
+    try {
+      const report = await probePluginTriggers(diskView(dir), AUDIT_PROMPTS, {
+        ...testContext(),
+        adapter: withFakeLive(adapter, { available: false, started }),
+        sandbox: FAKE_OFF,
+      });
+      // Guards: "unavailable" is reported as such, never as a measured 0%.
+      assert.deepEqual(report, { available: false, results: [] });
+      assert.deepEqual(started, []);
+    } finally {
+      cleanupTmpDir(dir);
+    }
+  });
+
+  test("starts no run when the runner cannot be confined and nobody opted out", async () => {
+    const dir = harnessRepo(adapter);
+    const started: string[] = [];
+    try {
+      const report = await probePluginTriggers(diskView(dir), AUDIT_PROMPTS, {
+        ...testContext(),
+        adapter: withFakeLive(adapter, { available: true, started }),
+        minPrompts: 1,
+        minDistance: 0,
+        spacingSec: 0,
+      });
+      // Guards: a refused probe is unmeasured, with the refusal as its note.
+      assert.equal(firingWasMeasured(report), false);
+      assert.match(
+        report.results.find((r) => r.skill === "deploy")?.note ?? "",
+        PASSED_IN,
+      );
+      assert.deepEqual(started, []);
+    } finally {
+      cleanupTmpDir(dir);
+    }
+  });
+});
 
 test("firingWasMeasured: only a run that measured a skill counts", () => {
   const refused: BehavioralReport = {

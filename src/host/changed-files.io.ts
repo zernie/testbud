@@ -3,7 +3,9 @@
  * and the file reads the import closure needs. The decision is pure and lives
  * in `src/core/test-selection.ts`.
  */
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { ts } from "../core/typescript-lazy.js";
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync, statSync } from "node:fs";
@@ -49,17 +51,46 @@ export const nodeSourceHost: SourceHost = {
     ts.sys.readDirectory(...args),
 };
 
-function git(cwd: string, args: readonly string[]): string | undefined {
-  try {
-    return execFileSync("git", args, {
-      cwd,
-      encoding: "utf-8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-  } catch {
-    return undefined;
-  }
+/** Room for any path list; Node's default of 1 MiB is a diff of ~7,000 files. */
+const MAX_BUFFER = 1024 * 1024 * 1024;
+
+const GitError = Schema.Struct({
+  code: Schema.optional(Schema.String),
+  signal: Schema.optional(Schema.NullOr(Schema.String)),
+  status: Schema.optional(Schema.NullOr(Schema.Number)),
+  stderr: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+/** Why a git call threw: how it ended, and git's own `fatal:` or first line. */
+function gitFailure(error: unknown): string {
+  const read = Schema.decodeUnknownOption(GitError)(error);
+  if (Option.isNone(read)) return String(error);
+  const { code, signal, status, stderr } = read.value;
+  const lines = (stderr ?? "").split("\n").filter((l) => l.trim() !== "");
+  const said = lines.find((l) => l.startsWith("fatal:")) ?? lines.at(0);
+  const ended = code ?? signal ?? `exit ${String(status)}`;
+  return said === undefined ? ended : `${ended}: ${said}`;
 }
+
+function runGit(
+  cwd: string,
+  args: readonly string[],
+): Readonly<Result.Result<string, string>> {
+  return Result.try({
+    try: () =>
+      execFileSync("git", args, {
+        cwd,
+        encoding: "utf-8",
+        stdio: ["ignore", "pipe", "pipe"],
+        maxBuffer: MAX_BUFFER,
+      }),
+    catch: gitFailure,
+  });
+}
+
+/** For a probe, where failing is an answer ("no such commit"). */
+const git = (cwd: string, args: readonly string[]): string | undefined =>
+  Result.getOrUndefined(runGit(cwd, args));
 
 /** `ref` as a commit, its merge-base with HEAD when the clone has one. */
 function baseOf(
@@ -79,19 +110,27 @@ function baseOf(
     : { base: mergeBase, via: "merge-base" };
 }
 
-/** Root-relative paths: the diff to the working tree, plus untracked files. */
-function changedPaths(
+/**
+ * Root-relative paths: the diff to the working tree, plus untracked files. Both
+ * listings must succeed: a dropped one would skip tests that should run.
+ */
+const changedPaths = (
   root: string,
   base: string,
-): readonly string[] | undefined {
-  const diff = git(root, ["diff", "--name-only", "--no-renames", "-z", base]);
-  if (diff === undefined) return undefined;
-  const untracked =
-    git(root, ["ls-files", "--others", "--exclude-standard", "-z"]) ?? "";
-  return [...new Set([...diff.split("\0"), ...untracked.split("\0")])].filter(
-    (p) => p !== "",
-  );
-}
+): Readonly<Result.Result<readonly string[], string>> =>
+  Result.gen(function* () {
+    const diff = yield* Result.mapError(
+      runGit(root, ["diff", "--name-only", "--no-renames", "-z", base]),
+      (why) => `git diff against ${base} failed: ${why}`,
+    );
+    const untracked = yield* Result.mapError(
+      runGit(root, ["ls-files", "--others", "--exclude-standard", "-z"]),
+      (why) => `git ls-files --others failed: ${why}`,
+    );
+    return [...new Set([...diff.split("\0"), ...untracked.split("\0")])].filter(
+      (p) => p !== "",
+    );
+  });
 
 /**
  * Files changed between `ref`'s merge-base with HEAD and the WORKING TREE:
@@ -105,30 +144,27 @@ export function changedSince(
   cwd: string,
   ref: string,
 ): Readonly<ChangedResult> {
-  const root = git(cwd, ["rev-parse", "--show-toplevel"])?.trim();
-  if (root === undefined) {
-    return Result.fail(
-      `--changed=${ref}: ${cwd} is not inside a git repository`,
+  const found = Result.gen(function* () {
+    const top = yield* Result.mapError(
+      runGit(cwd, ["rev-parse", "--show-toplevel"]),
+      (why) => `no git repository to read at ${cwd}: ${why}`,
     );
-  }
-  const found = baseOf(cwd, ref);
-  if (found === undefined) {
-    const hint = `In a shallow clone, fetch it first (git fetch origin ${ref}).`;
-    return Result.fail(`--changed=${ref}: unknown ref. ${hint}`);
-  }
-  const paths = changedPaths(root, found.base);
-  if (paths === undefined) {
-    return Result.fail(
-      `--changed=${ref}: git diff against ${found.base} failed`,
-    );
-  }
-  const real = realpathSync(cwd);
-  const rel = (p: string): string => posixRelative(real, join(root, p));
-  return Result.succeed({
-    ...found,
-    files: paths.map(rel).sort(),
-    workflowsGlob: `${rel(".github/workflows")}/**`,
+    const root = top.trim();
+    const base = baseOf(cwd, ref);
+    if (base === undefined) {
+      const hint = `In a shallow clone, fetch it first (git fetch origin ${ref}).`;
+      return yield* Result.fail(`unknown ref. ${hint}`);
+    }
+    const paths = yield* changedPaths(root, base.base);
+    const real = realpathSync(cwd);
+    const rel = (p: string): string => posixRelative(real, join(root, p));
+    return {
+      ...base,
+      files: paths.map(rel).sort(),
+      workflowsGlob: `${rel(".github/workflows")}/**`,
+    };
   });
+  return Result.mapError(found, (why) => `--changed=${ref}: ${why}`);
 }
 
 // ---------------------------------------------------------------------------

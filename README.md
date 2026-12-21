@@ -28,7 +28,7 @@
 <h1 align="center">testbud</h1>
 
 <p align="center">
-  <strong>Lint your CLAUDE.md. Test your skills, subagents and hooks.</strong><br>
+  <strong>Tests for your Claude Code setup: check CLAUDE.md references, test skills, subagents and hooks.</strong><br>
   For Claude Code. Codex support is in progress.
 </p>
 

@@ -26,11 +26,6 @@ import { nodeType, parseShell, walk } from "../../src/core/shell-syntax.ts";
 // them from inside the package at least
 // once. Without the rule, none of 10 ran
 // them from the root.
-//
-// That lock was recorded from this eval's
-// older `runEval` form; it is stale until
-// re-measured (real model, about $2):
-//   node dist/cli.js eval examples/evals/repo-root.eval.ts --update
 const RULE = "- Run commands from the repository root.";
 
 const guide = (rule: string): string =>

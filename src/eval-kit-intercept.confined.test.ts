@@ -153,7 +153,7 @@ sharedSuite("a request's interceptTools inside the sandbox", (adapter) => {
       expect(run.calls).toEqual([]);
       const block = String(adapter.hookProtocol?.blockExitCode);
       expect(run.delivered).toEqual([
-        // Guards (P0): inside the sandbox the hook reaches node, cli.js and its list, and denies by exit code and bytes.
+        // Guards (P0): inside the sandbox the hook reaches node, the CLI entry and its list, and denies by exit code and bytes.
         { what: "push", launched: true, exitCode: block, said: true },
         // Guards: a call the `when` does not match runs, inside the sandbox too.
         { what: "ls", launched: true, exitCode: "0", said: false },

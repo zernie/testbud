@@ -27,7 +27,7 @@ import { spawnSync } from "node:child_process";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 
 // __dirname is src/ when vitest resolves the .ts source → ".." is the repo root.
-const EVAL = resolve(import.meta.dirname, "..", "dist", "eval.js");
+const EVAL = resolve(import.meta.dirname, "..", "dist", "eval-agent-spawn.js");
 const FOREIGN_RUNNER = resolve(
   import.meta.dirname,
   "..",

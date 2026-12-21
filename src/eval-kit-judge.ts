@@ -2,7 +2,7 @@
  * The LIVE RUN PORT's judge (`ctx.judge`, `./core/eval-kit/judge.ts`): one
  * judge turn on the eval's own harness, through the same runner and parser
  * its runs use, placed where they go (a throwaway HOME, a scrubbed env, the
- * sandbox), in an empty tree of its own with no tool approved, awaited rather
+ * sandbox), in an empty tree of its own with no tool at all, awaited rather
  * than blocking the event loop. Its reply is read by the one judge reader
  * (`readJudgeReply`), and its cost is what the harness reported, never 0.
  *
@@ -141,8 +141,10 @@ async function judgeTurn(
     task: judgePrompt(t.o),
     cwd: t.cwd,
     model: t.model,
-    // None approved: the judge grades the text it was handed, and reads nothing.
+    // No tool at all and no edit accepted: the judge reads untrusted agent
+    // output, so a prompt injection in it finds nothing to call.
     tools: [],
+    experimental_noTools: true,
     timeoutMs,
     ...(cap === undefined ? {} : { maxBudgetUsd: cap }),
   });

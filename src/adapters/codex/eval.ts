@@ -398,6 +398,10 @@ export const codexLiveDriver: HarnessLiveDriver = {
   costUsd: { kind: "unreported", why: NO_USD },
 };
 
+/** Why a run with no tool cannot go through `codex exec`. */
+export const CODEX_NO_TOOLS =
+  "codex exec picks its own tools and has no way to run a turn with none, so a run that sets experimental_noTools is refused";
+
 /**
  * Spawn real `codex exec --json` for the eval tier (real model, the user's codex
  * auth — NOT the mock). CONFIRMED flags (codex 0.139.0): `--json` for the event
@@ -411,7 +415,11 @@ export function codexEvalRunner(args: {
   task: string;
   cwd: string;
   timeoutMs: number;
+  experimental_noTools?: true;
 }): RunOut {
+  // `codex exec` cannot run a turn with no tool, so a run that needs none is
+  // refused here rather than run with every tool and the sandbox bypassed.
+  if (args.experimental_noTools === true) throw new Error(CODEX_NO_TOOLS);
   // The DOCUMENTED alternative to the default Claude runner, and the one the
   // untested-skill nudge now recommends — so it is exactly as able to be
   // collected by a stray `npx vitest run`, and exactly as expensive.

@@ -47,6 +47,7 @@ export interface AgentRunArgs {
     readonly cwd: string;
     readonly effort?: string | number;
     readonly env?: Record<string, string>;
+    readonly experimental_noTools?: true;
     readonly maxBudgetUsd?: number;
     // (undocumented)
     readonly model: string;

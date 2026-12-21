@@ -26,6 +26,8 @@ import {
   paid_codexEvalDriver,
   CODEX_TRIGGER_RATE_EXPERIMENTAL,
   codexLiveDriver,
+  codexEvalRunner,
+  CODEX_NO_TOOLS,
 } from "./eval.js";
 import { readModelRun, reportedModelRun } from "../../core/parsed-model-run.js";
 import {
@@ -346,4 +348,19 @@ test("a triggerRate request on Codex reaches the port and installs the stub into
   assert.ok(stub.includes("trigger-test stub"));
   assert.ok(!stub.includes("Step 1"));
   rmSync(repo, { recursive: true, force: true });
+});
+
+test("the codex eval runner refuses a run with no tool before it spawns anything", () => {
+  // Guards (P0): `codex exec` picks its own tools with the sandbox bypassed, so
+  // a judge turn (experimental_noTools) run there would have every tool.
+  assert.throws(
+    () =>
+      codexEvalRunner({
+        task: "t",
+        cwd: "/nonexistent",
+        timeoutMs: 1,
+        experimental_noTools: true,
+      }),
+    { message: CODEX_NO_TOOLS },
+  );
 });

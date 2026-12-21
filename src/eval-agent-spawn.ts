@@ -187,10 +187,34 @@ export function buildAgentArgs(a: AgentRunArgs): string[] {
     ...(a.maxBudgetUsd !== undefined
       ? ["--max-budget-usd", String(a.maxBudgetUsd)]
       : []),
-    "--permission-mode",
-    "acceptEdits",
+    ...permissionFlags(a),
     ...(a.pluginDirs ?? []).flatMap((d) => ["--plugin-dir", resolve(d)]),
     ...(a.settingsFile === undefined ? [] : ["--settings", a.settingsFile]),
+  ];
+}
+
+/**
+ * A run with no tool (`experimental_noTools`, the judge turn): no built-in
+ * tool exists, no MCP server but the built-in ones loads, and any call left
+ * is denied rather than accepted.
+ */
+const NO_TOOL_FLAGS: readonly string[] = [
+  "--permission-mode",
+  "dontAsk",
+  "--tools",
+  "",
+  // eslint-disable-next-line local/no-rule-ids -- a Claude Code CLI flag that contains the words of a rule id, not the rule
+  "--strict-mcp-config",
+];
+
+/** What the run may do with tools: none at all, or the eval's edit-accepting mode and its allowlist. Pure. */
+function permissionFlags(
+  a: Pick<AgentRunArgs, "tools" | "experimental_noTools">,
+): readonly string[] {
+  if (a.experimental_noTools === true) return NO_TOOL_FLAGS;
+  return [
+    "--permission-mode",
+    "acceptEdits",
     // A permission allowlist: an empty one approves nothing, so the flag is
     // left out (a bare `--allowedTools` exits before any model turn).
     ...(a.tools.length === 0 ? [] : ["--allowedTools", ...a.tools]),

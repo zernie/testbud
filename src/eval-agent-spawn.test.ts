@@ -130,6 +130,34 @@ test("buildAgentArgs hands the per-run cap to the CLI only when there is one", (
   assert.equal(buildAgentArgs(base).includes("--max-budget-usd"), false);
 });
 
+test("buildAgentArgs: a no-tool run (the judge turn) has no tool, no MCP server of its own and no edit-accepting mode", () => {
+  const base = {
+    task: "t",
+    cwd: "/tmp/x",
+    model: "haiku",
+    tools: ["Read", "Edit"],
+    timeoutMs: 1000,
+  };
+  const args = buildAgentArgs({ ...base, experimental_noTools: true });
+  const after = (flag: string): string[] =>
+    args.flatMap((v, i) => (v === flag ? [args[i + 1] ?? ""] : []));
+  // Guards (P0): `--tools ""` is Claude Code's "no built-in tool exists", stronger than an empty allowlist.
+  assert.deepEqual(after("--tools"), [""]);
+  // Guards (P0): the eval's acceptEdits would let an injected instruction edit the tree; dontAsk denies.
+  assert.deepEqual(after("--permission-mode"), ["dontAsk"]);
+  assert.equal(args.includes("acceptEdits"), false);
+  // Guards: no MCP server from any config file joins the turn.
+  // eslint-disable-next-line local/no-rule-ids -- a Claude Code CLI flag that contains the words of a rule id, not the rule
+  assert.equal(args.includes("--strict-mcp-config"), true);
+  // Guards: a tool list beside the flag approves nothing.
+  assert.equal(args.includes("--allowedTools"), false);
+  // Guards: an ordinary run keeps its edit-accepting mode and its allowlist.
+  const plain = buildAgentArgs(base);
+  assert.equal(plain.includes("--tools"), false);
+  assert.equal(plain[plain.indexOf("--permission-mode") + 1], "acceptEdits");
+  assert.equal(plain.includes("--allowedTools"), true);
+});
+
 // The claude CLI flag, spelled out: the test pins the contract with the CLI,
 // not testbud' own constant.
 // eslint-disable-next-line local/no-rule-ids -- a Claude Code CLI flag that contains the words of a rule id, not the rule

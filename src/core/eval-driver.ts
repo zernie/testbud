@@ -222,6 +222,18 @@ export interface AgentRunArgs {
   readonly effort?: string | number;
   readonly tools: readonly string[];
   /**
+   * When true, the run has no tool at all and accepts no edit: on Claude Code,
+   * `--tools ""`, `--strict-mcp-config` and `--permission-mode dontAsk` in place
+   * of the eval's `acceptEdits`, and `tools` is ignored. An empty `tools` alone
+   * only approves nothing in advance; the tools still exist, and the eval's
+   * edit-accepting mode still lets the agent edit. Set by the judge turn, which
+   * reads untrusted agent output. A runner that cannot remove every tool must
+   * refuse a run that sets it rather than run with tools.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_noTools?: true;
+  /**
    * A settings file the run reads as its flag layer (`claude --settings`), or
    * absent for none. Written beside the trial's copies, never into a HOME.
    */

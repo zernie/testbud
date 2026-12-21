@@ -28,6 +28,7 @@ import { text } from "node:stream/consumers";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { SrtLauncher } from "../core/srt-launch.js";
+import { abortOf } from "./abort.io.js";
 
 /** One srt process to start: node runs `argv` (srt's CLI and its arguments). */
 export interface SrtSpawn {
@@ -180,30 +181,44 @@ function exited(
   });
 }
 
-/** Resolves `true` when `ms` passes first, `false` when `done` settles first. */
-async function outlasts(done: Promise<unknown>, ms: number): Promise<boolean> {
-  const ac = new AbortController();
-  const timer = delay(ms, true, { signal: ac.signal }).catch(() => false);
-  const first = await Promise.race([done.then(() => false), timer]);
-  ac.abort();
-  return first;
+/** Race the child, its deadline and cancellation, releasing both listeners on every exit. */
+async function stopReason(
+  closed: Promise<unknown>,
+  ms: number,
+  signal?: Readonly<AbortSignal>,
+): Promise<"closed" | "aborted" | "timeout"> {
+  const abort = abortOf(signal);
+  const timer = new AbortController();
+  return Promise.race([
+    closed.then(() => "closed" as const),
+    abort.aborted.then(() => "aborted" as const),
+    delay(ms, "timeout" as const, { signal: timer.signal }),
+  ]).finally(() => {
+    timer.abort();
+    abort.unlisten();
+  });
 }
 
-/** SIGTERM after the timeout, SIGKILL after the grace; `true` when the timeout fired. */
-async function enforceTimeout(
+/** Stop the same tree for either cause. Only the deadline counts as a timeout. */
+async function enforceStop(
   child: Readonly<ChildProcess>,
   closed: Promise<unknown>,
-  s: SrtSpawn,
+  s: SrtSpawn & { readonly cancellation?: Readonly<AbortSignal> },
 ): Promise<boolean> {
-  if (!(await outlasts(closed, s.timeoutMs))) return false;
+  const first = await stopReason(closed, s.timeoutMs, s.cancellation);
+  if (first === "closed") return false;
   child.kill("SIGTERM");
   killJobGroup(s);
-  if (await outlasts(closed, KILL_GRACE_MS)) child.kill("SIGKILL");
-  return true;
+  if ((await stopReason(closed, KILL_GRACE_MS)) === "timeout")
+    child.kill("SIGKILL");
+  return first === "timeout";
 }
 
 /** Run srt without blocking the event loop, so a server in this process keeps answering. */
-export async function spawnSrt(s: SrtSpawn): Promise<SrtSpawnResult> {
+export async function spawnSrt(
+  s: SrtSpawn,
+  cancellation?: Readonly<AbortSignal>,
+): Promise<SrtSpawnResult> {
   const child = spawn(process.execPath, [...s.argv], {
     cwd: s.cwd,
     env: s.env,
@@ -215,7 +230,7 @@ export async function spawnSrt(s: SrtSpawn): Promise<SrtSpawnResult> {
     text(child.stdout),
     text(child.stderr),
     closed,
-    enforceTimeout(child, closed, s),
+    enforceStop(child, closed, { ...s, cancellation }),
   ]).finally(release);
   return { status, signal, stdout, stderr, timedOut };
 }

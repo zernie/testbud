@@ -96,6 +96,28 @@ describe.skipIf(where.kind !== "found")(
       expect(await until(() => alive(secs) === 0, 1000)).toBe(true);
     });
 
+    test("aborting a running sandbox stops its tree without a timeout", async () => {
+      const secs = uniqueSleep();
+      const run = runOf(hangingHook(secs), 15_000);
+      const controller = new AbortController();
+      const result = runSrt(run, controller.signal);
+      try {
+        const ready = await until(
+          () => existsSync(join(run.startDir, "ready")),
+          5000,
+        );
+        expect(ready, "the confined hook never started").toBe(true);
+        const cancelled = Date.now();
+        controller.abort();
+        expect(await result).toMatchObject({ launched: true, timedOut: false });
+        expect(Date.now() - cancelled).toBeLessThan(5000);
+        expect(await until(() => alive(secs) === 0, 1000)).toBe(true);
+      } finally {
+        controller.abort();
+        reap(secs);
+      }
+    });
+
     test("a run that ends in time is not timed out", async () => {
       const r = await runSrt(runOf("exit 2", 30_000));
       expect(r).toMatchObject({ launched: true, status: 2, timedOut: false });

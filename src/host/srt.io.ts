@@ -227,9 +227,12 @@ export function runSrtSync(run: SrtRun): SrtRunResult {
  * Run `command` confined under srt without blocking the event loop, so a
  * server in this process (the harness tier's mock model) keeps answering.
  */
-export async function runSrt(run: SrtRun): Promise<SrtRunResult> {
+export async function runSrt(
+  run: SrtRun,
+  signal?: Readonly<AbortSignal>,
+): Promise<SrtRunResult> {
   const scratch = prepareScratch(run);
-  const res = await spawnSrt(srtSpawnOf(run, scratch));
+  const res = await spawnSrt(srtSpawnOf(run, scratch), signal);
   return { launched: existsSync(scratch.marker), ...res };
 }
 

@@ -37,6 +37,7 @@ import {
   type ChildRun,
 } from "../core/child-run.js";
 import { runEffect } from "../core/effect-run.js";
+import { abortOf } from "./abort.io.js";
 import { stopOnSignal } from "./srt-launch.io.js";
 
 /** The signal testbud's timer sends: the one a child cannot catch. */
@@ -233,34 +234,6 @@ const exitOf = (child: Readonly<Child>): Promise<void> =>
       resolve();
     });
   });
-
-/** A promise of `signal`'s abort, at once when it already fired, and how to stop listening. */
-function abortOf(signal: Readonly<AbortSignal> | undefined): {
-  readonly aborted: Promise<void>;
-  readonly unlisten: () => void;
-} {
-  if (signal === undefined)
-    return { aborted: new Promise(() => undefined), unlisten: () => undefined };
-  // Aborting `done` removes the listener, whether or not the signal fired.
-  const done = new AbortController();
-  const aborted = new Promise<void>((resolve) => {
-    if (signal.aborted) resolve();
-    else
-      signal.addEventListener(
-        "abort",
-        () => {
-          resolve();
-        },
-        { once: true, signal: done.signal },
-      );
-  });
-  return {
-    aborted,
-    unlisten: () => {
-      done.abort();
-    },
-  };
-}
 
 /**
  * The text a stream gave before it ended, broke or was cut, never a

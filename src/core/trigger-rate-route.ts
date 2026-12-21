@@ -27,8 +27,8 @@ import type { HarnessLiveDriver } from "./live-driver.js";
  * runs: spread `triggerRate(...)` into `defineEval`.
  *
  * `older-shape` — it cannot, and its adapter names its driver export: the older
- * `measureTriggerRate` key with that driver is the route that runs until
- * `triggerRate` can measure over real bodies (testbud#1331).
+ * `measureTriggerRate` key with that driver, which runs over real bodies, is
+ * the route that runs.
  *
  * `none` — no trigger-rate eval runs on this harness; `why` says which fact is
  * missing.
@@ -40,9 +40,6 @@ export type TriggerRateRoute =
       readonly driver: NonNullable<HarnessLiveDriver["evalDriverExport"]>;
     }
   | { readonly kind: "none"; readonly why: string };
-
-/** The issue that tracks `triggerRate` on a harness that installs real skill bodies. */
-export const TRIGGER_RATE_REAL_BODIES_ISSUE = "testbud#1331";
 
 /**
  * The trigger-rate route of a harness, from its live driver, or `null` for a
@@ -61,7 +58,7 @@ export function triggerRateRoute(
   return live.evalDriverExport === undefined
     ? {
         kind: "none",
-        why: `the ${harness} harness installs the real skill bodies, \`triggerRate\` measures over stubs (${TRIGGER_RATE_REAL_BODIES_ISSUE}), and its adapter names no eval driver export for the older shape`,
+        why: `the ${harness} harness installs the real skill bodies, \`triggerRate\` measures over stubs, and its adapter names no eval driver export for the older shape`,
       }
     : { kind: "older-shape", driver: live.evalDriverExport };
 }
@@ -110,7 +107,7 @@ export function triggerRateEvalRemedy(route: TriggerRateRoute): string {
         `\`defineEval({ measureTriggerRate: spec, evalDriver: ${route.driver.name} })\`, ` +
         `\`${route.driver.name}\` from \`${route.driver.from}\`: this harness ` +
         "installs the real skill bodies, and `triggerRate` measures over " +
-        `stubs, so the older shape is its route until ${TRIGGER_RATE_REAL_BODIES_ISSUE}`
+        "stubs, so the older shape is its route"
       );
     case "none":
       return `no trigger-rate eval runs here yet: ${route.why}`;

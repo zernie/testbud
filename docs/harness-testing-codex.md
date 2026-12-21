@@ -161,21 +161,16 @@ drives real `codex exec` against it.
 
 ## What maps, and what doesn't
 
-<!-- Codex's only trigger-rate route until testbud#1331. -->
-<!-- vale Testbud.OlderEvalKeys = NO -->
-
-| Surface               | Codex                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Instructions          | `AGENTS.md` (plain markdown) — Lint compiles + verifies it; CC output byte-identical                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Skills                | minimal `SKILL.md` (`name`/`description`, via `dialect.skillFrontmatterKeys`)                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Deterministic harness | ✅ `runHarnessTest(codexAdapter, spec)` against real `codex exec` (keyless)                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| Hook veto             | ✅ same wire level as CC — block via exit 2                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| Plugin/MCP manifest   | TOML (`config.toml` + `[mcp_servers]`), read format-aware by the loader                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Subagents             | ⛔ **deliberate non-goal** — a Codex subagent is a TOML concurrency table, not a contract                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Evals                 | ✅ a cases/task/score/report eval runs on Codex (`testbud eval --harness=codex`, or `paid_runEval(def, { adapter: codexAdapter })`); the older, deprecated `runEval` key does not.                                                                                                                                                                                                                                                                                                                                            |
-| Trigger-rate          | 🧪 **EXPERIMENTAL — the number can be wrong** (Codex has no skill-selection event, so "did it fire?" is inferred from a `SKILL.md` read). Wired (`audit --harness=codex`, and the older, deprecated `measureTriggerRate` with `evalDriver: paid_codexEvalDriver`; the `triggerRate` battery stubs skill bodies, which Codex does not install, so it is not usable here yet: testbud#1331) and it prints a loud caveat, but do **not** treat the number as a measurement. See [below](#trigger-rate-on-codex-is-experimental). |
-
-<!-- vale Testbud.OlderEvalKeys = YES -->
+| Surface               | Codex                                                                                                                                                                                                                                                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Instructions          | `AGENTS.md` (plain markdown) — Lint compiles + verifies it; CC output byte-identical                                                                                                                                                                                                                                                                                                        |
+| Skills                | minimal `SKILL.md` (`name`/`description`, via `dialect.skillFrontmatterKeys`)                                                                                                                                                                                                                                                                                                               |
+| Deterministic harness | ✅ `runHarnessTest(codexAdapter, spec)` against real `codex exec` (keyless)                                                                                                                                                                                                                                                                                                                 |
+| Hook veto             | ✅ same wire level as CC — block via exit 2                                                                                                                                                                                                                                                                                                                                                 |
+| Plugin/MCP manifest   | TOML (`config.toml` + `[mcp_servers]`), read format-aware by the loader                                                                                                                                                                                                                                                                                                                     |
+| Subagents             | ⛔ **deliberate non-goal** — a Codex subagent is a TOML concurrency table, not a contract                                                                                                                                                                                                                                                                                                   |
+| Evals                 | ✅ a cases/task/score/report eval runs on Codex (`testbud eval --harness=codex`, or `paid_runEval(def, { adapter: codexAdapter })`); the older, deprecated `runEval` key does not.                                                                                                                                                                                                          |
+| Trigger-rate          | 🧪 **EXPERIMENTAL — the number can be wrong** (Codex has no skill-selection event, so "did it fire?" is inferred from a `SKILL.md` read). Wired (`audit --harness=codex`, and `defineEval({ ...triggerRate({ plugin: ".agents", ... }) })` run with `testbud eval --harness=codex`), but do **not** treat the number as a measurement. See [below](#trigger-rate-on-codex-is-experimental). |
 
 **Subagents are a boundary, not a gap.** A Codex subagent is an `[agents.<name>]`
 TOML concurrency table (`max_threads` / `max_depth`), not a tool-contract file —
@@ -221,20 +216,15 @@ Because the number can be off either way, presenting it as a measurement would
 violate testbud's whole precision premise (_a wrong number is worse than no
 number_). So we don't. Concretely:
 
-<!-- Codex's only trigger-rate route until testbud#1331. -->
-<!-- vale Testbud.OlderEvalKeys = NO -->
-
-- `paid_codexEvalDriver.experimental` carries the caveat; `measureTriggerRate` **warns
-  on stderr** and stamps `report.experimental`, and `testbud eval` / `testbud audit` print a loud `⚠ EXPERIMENTAL` line above the numbers.
-  So `testbud audit --harness=codex`'s behavioral column always says so.
+- `testbud audit --harness=codex` prints a loud `⚠ EXPERIMENTAL` line above
+  its behavioral column. Each run of a `triggerRate` eval carries the caveat on
+  its skills (`run.skills.inferred`).
 - It is **refused by default**: `codex exec` runs with Codex's own sandbox
   bypassed and outside testbud's sandbox. On a machine you can throw away, set
   `TESTBUD_UNCONFINED_CODEX_EVAL="<why>"` and put `sandbox: { dangerouslyUnsandboxed: "<why>" }`
-  in the spec to run it ([Safety](safety.md)).
+  in the eval to run it ([Safety](safety.md)).
 - Treat any Codex trigger-rate as **directional only**, and pair it with a judged
   check rather than gating on the rate.
-
-<!-- vale Testbud.OlderEvalKeys = YES -->
 
 **What would promote it to supported:** a **live run that measures the oracle's
 own accuracy** — drive real `codex exec --json` over skills with known

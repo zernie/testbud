@@ -195,7 +195,7 @@
           "notMeasured": true,
           "findings": [
             "2 surfaces never measured with a real model",
-            "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` with `defineEval({ measureTriggerRate: spec, evalDriver: paid_codexEvalDriver })`, `paid_codexEvalDriver` from `testbud/harness/codex`: this harness installs the real skill bodies, and `triggerRate` measures over stubs, so the older shape is its route until testbud#1331"
+            "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` that spreads `triggerRate({ plugin, skill, prompts, irrelevant })` from `testbud/eval` into `defineEval` (`irrelevant` measures the precision side)"
           ]
         }
       ],

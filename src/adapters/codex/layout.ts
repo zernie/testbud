@@ -38,12 +38,10 @@
  * gap is a monorepo subpackage keeping its own `.agents/skills`; point testbud
  * at that subdirectory to audit it.
  *
- * ⚠️ `installCodexSkills` (`./eval.ts`) still writes the eval tier's skills to
- * `<cwd>/.codex/skills/`, and its comment claims that path was validated live
- * against the binary (`eval.test.ts` carries a captured transcript reading
- * `/tmp/cxreal/.codex/skills/…`). That is MEASURED evidence for an older Codex
- * and it contradicts the page above; it is deliberately left alone until someone
- * re-measures against the current binary. Do not "align" it from the docs alone.
+ * `installCodexSkills` (`./eval.ts`) writes the eval tier's skills to
+ * `<cwd>/.agents/skills/`, this skill root. The captured transcript in
+ * `eval.test.ts` reads `/tmp/cxreal/.codex/skills/…` because it was recorded on
+ * an older Codex; firing is matched on `<name>/SKILL.md`, so it holds on both.
  *
  * Other findings from the prototype (see research/codex-prototype-findings.md):
  * - Codex has no separate JSON *manifest* — `config.toml` carries everything; we

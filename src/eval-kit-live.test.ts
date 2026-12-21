@@ -459,24 +459,29 @@ const startCases = (adapter: HarnessAdapter): void => {
 sharedSuite("live run port: a run that never reached the model", startCases);
 
 const refusalCases = (adapter: HarnessAdapter): void => {
-  it("refuses stubbed skill bodies on a harness that installs the real ones", async () => {
-    if (!adapter.harnessTesting) throw new Error("not a live adapter");
-    const live = await adapter.liveDriver();
-    const plugin = makeTmpDir("kit-plugin");
-    mkdirSync(join(plugin, "skills", "greet"), { recursive: true });
-    writeFileSync(
-      join(plugin, "skills", "greet", "SKILL.md"),
-      "---\nname: greet\ndescription: Greets.\n---\nbody\n",
-    );
-    const port = await portOf(adapter, silent);
-    const outcome = seen(
+  /** What a stubbed request on `adapter` comes to, with `live` patched by `patch`. */
+  const stubbed = async (patch: { readonly installsStubs?: boolean } = {}) => {
+    const live = await liveOf(adapter);
+    const evalDriver = { ...live.evalDriver, runner: silent };
+    const patched = { ...live, evalDriver, ...patch };
+    const port = await portOf(adapter, silent, { live: patched });
+    return seen(
       port,
-      { prompt: "p", plugin, stubSkillBodies: true },
+      { prompt: "p", plugin: greetPlugin(), stubSkillBodies: true },
       () => "ran",
     );
-    // Guards: a request the harness cannot honour is refused, never run as something else.
-    if (live.installsStubs) await expect(outcome).resolves.toBe("ran");
-    else await expect(outcome).rejects.toThrow();
+  };
+
+  it("refuses stubbed skill bodies on a third-party driver that installs the real ones", async () => {
+    // Guards: a request the driver cannot honour is refused, never run as something else.
+    await expect(stubbed({ installsStubs: false })).rejects.toThrow(
+      /installs the real skill bodies/,
+    );
+  });
+
+  it("runs stubbed skill bodies on the harness's own driver", async () => {
+    // Guards: every built-in driver installs stubs, so a trigger-rate request runs on each harness.
+    await expect(stubbed()).resolves.toBe("ran");
   });
 
   it("refuses a docker env before any run", async () => {

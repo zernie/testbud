@@ -721,19 +721,14 @@ sandbox: srt (isolated), egress allowed: api.anthropic.com
 sandbox: none (bedrock on a VM)
 ```
 
-<!-- Codex's only trigger-rate route until testbud#1331. -->
-<!-- vale Testbud.OlderEvalKeys = NO -->
-
-`runEval` always drives Claude Code. Codex runs at the eval tier through
-`measureTriggerRate` with the Codex driver and through a six-concept eval
-(`cases`, `task`, `score`, `report`) run with `testbud eval --harness=codex`.
-Neither path uses the sandbox (#1078), so a Codex eval is refused or opted out
+`runEval` always drives Claude Code. Codex runs at the eval tier through a
+six-concept eval (`cases`, `task`, `score`, `report`, a `triggerRate` eval
+included) run with `testbud eval --harness=codex`, and through the older eval
+shape with the Codex driver. Neither path uses the sandbox (#1078), so a Codex eval is refused or opted out
 by name, never confined: `codex exec` starts in a throwaway working folder with your
 real HOME and your whole environment as it is, and with
 `--dangerously-bypass-approvals-and-sandbox`, so Codex's own sandbox and
 approval prompts are off too. So testbud refuses it by default:
-
-<!-- vale Testbud.OlderEvalKeys = YES -->
 
 ```text
 testbud: refusing to run a Codex eval: `codex exec` runs with Codex's own sandbox off and outside srt, so every command the model chooses runs with your rights on this machine. Fix: run the eval on Claude Code, or, on a machine you can throw away, set TESTBUD_UNCONFINED_CODEX_EVAL="<why>"

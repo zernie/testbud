@@ -44,43 +44,42 @@ console.log(r.output.includes("HELLO_CODEX"), r.modelRequests.length);
 
 A cases/task/score/report eval runs on Codex with `testbud eval --harness=codex`,
 or from a script with `paid_runEval(def, { adapter: codexAdapter })`. The
-`triggerRate` battery is not usable there yet: it stubs skill bodies, and Codex
-installs the real ones, so its runs are refused (testbud#1331 tracks it). The example below therefore
-stays on the older, deprecated shape, which passes the driver as `evalDriver`
-([its reference](eval-legacy.md)); the report is stamped experimental and a
-warning is printed.
+`triggerRate` battery runs there too. A Codex repo keeps its skills at
+`.agents/skills/<name>/SKILL.md`, so the eval names `.agents` as its `plugin`,
+and the skill by its bare name. Each run installs the skills with stub bodies:
+Codex lists a skill from its frontmatter alone, and a fire is a read of its
+`SKILL.md`, so the body never changes what is measured.
+
+The number is experimental on Codex: Codex has no skill-selection event, so
+firing is inferred from a `SKILL.md` read
+([why that can be wrong](../harness-testing-codex.md#trigger-rate-on-codex-is-experimental)).
 
 It is **refused by default**: `codex exec` runs with Codex's own sandbox bypassed, and testbud has no
 sandbox for it yet, so every command the model chooses would run with your rights. On a machine you
 can throw away, it takes two opt-ins: `TESTBUD_UNCONFINED_CODEX_EVAL="<why>"` in the environment, and
-`sandbox: { dangerouslyUnsandboxed: "<why>" }` in the spec, because testbud does not start `codex` itself.
+`sandbox: { dangerouslyUnsandboxed: "<why>" }` in the eval, because testbud does not start `codex` itself.
 `TESTBUD_EXPECT_SANDBOX=1` still refuses. See [Safety](../safety.md).
-
-<!-- Codex's only trigger-rate route until testbud#1331. -->
-<!-- vale Testbud.OlderEvalKeys = NO -->
 
 <!-- testbud:check -->
 
 ```ts
-import { check, type TriggerRateReport } from "testbud";
-import { defineEval, assertRates } from "testbud/eval";
-import { paid_codexEvalDriver } from "testbud/harness/codex";
+import { defineEval, triggerRate } from "testbud/eval";
 
 export default defineEval({
-  measureTriggerRate: {
-    skillsDir: ".agents/skills",
-    prompts: ["...tasks the skill should handle..."],
-    irrelevantPrompts: ["...unrelated tasks..."],
-    fired: check.skill("greet"),
-    trials: 2,
-    sandbox: { dangerouslyUnsandboxed: "a VM I throw away" },
-  },
-  evalDriver: paid_codexEvalDriver,
-  assert: (report: TriggerRateReport) => assertRates(report, { min: 0.5 }),
+  ...triggerRate({
+    plugin: ".agents",
+    skill: "greet",
+    prompts: ["say hi to the team", "greet the new hire"],
+    irrelevant: ["sum 2 and 3"],
+  }),
+  name: "greet-fires-on-codex",
+  trials: 2,
+  sandbox: { dangerouslyUnsandboxed: "a VM I throw away" },
+  assert: (r) => r.rate.atLeast(0.5, (v) => v.interval.lo),
 });
 ```
 
-<!-- vale Testbud.OlderEvalKeys = YES -->
+Run it from the repo root with `testbud eval --harness=codex`.
 
 ### Drive the Responses mock directly
 

@@ -5,7 +5,6 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  TRIGGER_RATE_REAL_BODIES_ISSUE,
   triggerRateApi,
   triggerRateEvalRemedy,
   triggerRateRoute,
@@ -35,8 +34,8 @@ describe("triggerRateRoute", () => {
     // Guards: the remedy names the driver export and where it is imported from.
     expect(text).toContain(driver.name);
     expect(text).toContain(driver.from);
-    // Guards: the older key is never offered without the issue that retires it.
-    expect(text).toContain(TRIGGER_RATE_REAL_BODIES_ISSUE);
+    // Guards: the remedy says why the current battery is not the route here.
+    expect(text).toMatch(/real skill bodies/);
     expect(triggerRateApi(route)).toContain(driver.name);
   });
 

@@ -278,7 +278,7 @@ export function refuseCodexEffort(effort: string | number | undefined): void {
 
 /* v8 ignore start -- real codex subprocess; validated against the binary, not the unit gate */
 /**
- * The Codex eval-tier `AgentRunner`: install the run's skills into `.codex/skills`
+ * The Codex eval-tier `AgentRunner`: install the run's skills into `.agents/skills`
  * (Codex's discovery path, vs Claude's `--plugin-dir`), then drive a real
  * `codex exec --json` turn. The seam `measureTriggerRate(spec, { evalDriver:
  * paid_codexEvalDriver })` dispatches through.
@@ -383,12 +383,12 @@ export const codexLiveDriver: HarnessLiveDriver = {
     (skill) =>
     (t): boolean =>
       codexSkillFired(t, skill),
-  // A MEASURED LIMITATION, not a capability: stubbing a Claude-shaped plugin
-  // for Codex is unvalidated, so the real skills are installed and firing is
-  // detected regardless of body.
-  installsStubs: false,
-  // So a trigger-rate remedy names this driver: without stubs, the older eval
-  // shape with it is the route that runs here (testbud#1331).
+  // Stub bodies measure the same thing here as the real ones: Codex lists a
+  // skill from its frontmatter alone, and a fire is a read of
+  // `<name>/SKILL.md` matched by its path, never by what the body says. So a
+  // stubbed skill is listed exactly as the real one and fires the same way.
+  installsStubs: true,
+  // The driver an eval file of the older shape passes to drive this harness.
   evalDriverExport: {
     name: "paid_codexEvalDriver",
     from: "testbud/harness/codex",

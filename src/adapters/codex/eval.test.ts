@@ -29,10 +29,17 @@ import {
 } from "./eval.js";
 import { readModelRun, reportedModelRun } from "../../core/parsed-model-run.js";
 import {
-  TRIGGER_RATE_REAL_BODIES_ISSUE,
   triggerRateEvalRemedy,
   triggerRateRoute,
 } from "../../core/trigger-rate-route.js";
+import type { AgentRunArgs, RunOut } from "../../core/eval-driver.js";
+import { readFrontmatter } from "../../core/frontmatter-read.js";
+import { servedLedger } from "../../core/served-model.js";
+import { triggerRate } from "../../eval-trigger-rate.js";
+import { kitInputReader } from "../../eval-kit-inputs.js";
+import { liveRunPort } from "../../eval-kit-live.js";
+import { testProc } from "../../eval.test-support.js";
+import { evalKitMachine } from "../../host/eval-kit-machine.io.js";
 
 // Real plain turn.
 const PLAIN = [
@@ -270,13 +277,73 @@ test("Codex model access is the user's own subscription, whatever the environmen
   }
 });
 
-test("codexLiveDriver: the trigger-rate remedy names Codex's own driver for the older shape", () => {
+test("codexLiveDriver: the trigger-rate route is the current battery", () => {
   const route = triggerRateRoute(codexLiveDriver, "codex");
-  // Guards: Codex installs real skill bodies, so `triggerRate` cannot run here and the route is the older shape.
-  assert.equal(route.kind, "older-shape");
+  // Guards: Codex installs stub skill bodies, so `triggerRate` runs here.
+  assert.equal(route.kind, "current");
   const text = triggerRateEvalRemedy(route);
-  // Guards: the remedy names the driver export a Codex eval file imports, and the issue that retires the older shape.
-  assert.ok(text.includes("paid_codexEvalDriver"));
-  assert.ok(text.includes("testbud/harness/codex"));
-  assert.ok(text.includes(TRIGGER_RATE_REAL_BODIES_ISSUE));
+  // Guards: the remedy names `triggerRate`, never the deprecated key.
+  assert.ok(text.includes("triggerRate("));
+  assert.ok(!text.includes("measureTriggerRate"));
+});
+
+/**
+ * The Codex runner's install step, then no model: a free run that keeps the
+ * `greet` SKILL.md it installed into the run's `.agents/skills`.
+ */
+const installOnlyRunner =
+  (installed: string[]) =>
+  (a: AgentRunArgs): Promise<RunOut> => {
+    (a.pluginDirs ?? []).forEach((d) => installCodexSkills(d, a.cwd));
+    const at = join(a.cwd, ".agents", "skills", "greet", "SKILL.md");
+    installed.push(readFileSync(at, "utf-8"));
+    return Promise.resolve({ code: 0, stdout: "" });
+  };
+
+test("a triggerRate request on Codex reaches the port and installs the stub into the run's .agents/skills", async () => {
+  // A Codex repo keeps its skills at `.agents/skills/<name>/SKILL.md`, so the
+  // plugin a Codex eval names is the `.agents` dir.
+  const repo = mkdtempSync(join(tmpdir(), "codex-trigger-"));
+  const skill = join(repo, ".agents", "skills", "greet", "SKILL.md");
+  mkdirSync(join(skill, ".."), { recursive: true });
+  writeFileSync(
+    skill,
+    "---\nname: greet\ndescription: Greets the user.\n---\n\nStep 1: run the expensive thing\n",
+  );
+  const plugin = join(repo, ".agents");
+  const io = kitInputReader(evalKitMachine, codexLiveDriver);
+  // Guards: `plugin: ".agents"` resolves the repo's skills, spelled as they fire on Codex.
+  assert.deepEqual(io.skillIds(plugin), ["greet"]);
+  const parts = triggerRate({ plugin, skill: "greet", prompts: ["say hi"] });
+  const request = parts.task({ set: "relevant", prompt: "say hi" }, io);
+  const installed: string[] = [];
+  const port = liveRunPort({
+    harness: "codex",
+    live: {
+      ...codexLiveDriver,
+      evalDriver: {
+        ...codexLiveDriver.evalDriver,
+        runner: installOnlyRunner(installed),
+      },
+    },
+    place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
+    host: undefined,
+    proc: testProc(),
+    machine: evalKitMachine,
+    declaredHooks: () => [],
+    served: servedLedger(),
+  });
+  await port.begin?.(1);
+  await port.run(request, () => Promise.resolve(undefined));
+  // Guards: the stubbed request runs on Codex instead of being refused.
+  assert.equal(installed.length, 1);
+  const [stub] = installed;
+  // Guards: the run lists the skill from the same frontmatter, and its body is the stub.
+  assert.deepEqual(
+    readFrontmatter(stub).data,
+    readFrontmatter(readFileSync(skill, "utf-8")).data,
+  );
+  assert.ok(stub.includes("trigger-test stub"));
+  assert.ok(!stub.includes("Step 1"));
+  rmSync(repo, { recursive: true, force: true });
 });

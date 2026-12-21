@@ -631,6 +631,7 @@ export interface Run {
 // @public
 export interface RunChange {
     readonly "~unconstructible": never;
+    readonly ignored: boolean;
     readonly kind: "added" | "modified" | "deleted";
     readonly path: AgentText;
 }

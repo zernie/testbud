@@ -289,8 +289,8 @@ describe("touchedPaths on trees only the agent made", () => {
   });
 });
 
-describe("ignoredNewFiles", () => {
-  it("counts ignored entries the agent added, not the ones present at the base", () => {
+describe("ignoredNew", () => {
+  it("lists ignored entries the agent added, not the ones present at the base", () => {
     const src = sourceRepo({
       ".gitignore": "out/\n*.log\n",
       "src/a.ts": "a\n",
@@ -299,22 +299,22 @@ describe("ignoredNewFiles", () => {
       write(cwd, "out/old.js", "old\n");
     });
     // Guards: silent on correct — an ignored dir already there before the agent is not a new file.
-    expect(touchedPaths(trial.view, trial.cwd).ignoredNewFiles).toBe(0);
+    expect(touchedPaths(trial.view, trial.cwd).ignoredNew).toEqual([]);
     write(trial.cwd, "src/debug.log", "x\n");
     write(trial.cwd, "src/b.ts", "b\n");
     const set = touchedPaths(trial.view, trial.cwd);
-    // Guards: a new ignored file is never scored, so it must be counted, and a new tracked file must not be.
-    expect(set.ignoredNewFiles).toBe(1);
+    // Guards: a new ignored file is listed by its path, and a new tracked file is not.
+    expect(set.ignoredNew).toEqual(["src/debug.log"]);
     expect(set.rows.map((r) => r.path)).toEqual(["src/b.ts"]);
   });
 
-  it("counts every ignored entry when the base has no ignored record", () => {
+  it("lists every ignored entry when the base has no ignored record", () => {
     const src = sourceRepo({ ".gitignore": "*.log\n", "src/a.ts": "a\n" });
     const trial = startTrial(src);
     write(trial.cwd, "a.log", "x\n");
     rmSync(join(trial.view.gitDir, "testbud-ignored-at-base"));
-    // Guards: a missing record fails toward a larger count, never a silent zero.
-    expect(touchedPaths(trial.view, trial.cwd).ignoredNewFiles).toBe(1);
+    // Guards: a missing record fails toward a longer list, never a silent empty one.
+    expect(touchedPaths(trial.view, trial.cwd).ignoredNew).toEqual(["a.log"]);
   });
 
   it("a rename out of a directory shows the deleted path as its own row", () => {

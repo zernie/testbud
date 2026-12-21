@@ -36,7 +36,7 @@ const row = (path: string, status: TouchedRow["status"]): TouchedRow => ({
 const set = (over: Partial<TouchedSet>): TouchedSet => ({
   rows: [],
   unstaged: { kind: "none" },
-  ignoredNewFiles: 0,
+  ignoredNew: [],
   ...over,
 });
 
@@ -87,8 +87,8 @@ describe("changesOf", () => {
     expect(facts).toEqual({
       observable: true,
       items: [
-        { path: "a.ts", kind: "modified" },
-        { path: "link", kind: "modified" },
+        { path: "a.ts", kind: "modified", ignored: false },
+        { path: "link", kind: "modified", ignored: false },
       ],
     });
   });

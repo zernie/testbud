@@ -212,8 +212,9 @@ const under = (path: string, roots: readonly string[]): boolean =>
 
 /**
  * What a scorer reads of a touched set: each changed path the agent made,
- * none under `hidden` (what the harness and the installs put there), or no
- * list when git could not stage it whole.
+ * the ones `.gitignore` hides included and marked, none under `hidden` (what
+ * the harness and the installs put there), or no list when git could not
+ * stage it whole.
  */
 export function changesOf(
   set: TouchedSet,
@@ -225,10 +226,11 @@ export function changesOf(
       harness: at.harness,
       why: `git could not list every change the agent made (${set.unstaged.kind === "paths" ? shown(set.unstaged.paths) : set.unstaged.detail}): a nested repository left without a commit`,
     };
-  const items = set.rows
-    .filter((row) => !under(row.path, at.hidden))
-    .map((row) =>
-      seal<RunChange>({ path: agentText(row.path), kind: KIND[row.status] }),
-    );
+  const change = (path: string, kind: RunChange["kind"], ignored: boolean) =>
+    seal<RunChange>({ path: agentText(path), kind, ignored });
+  const items = [
+    ...set.rows.map((row) => change(row.path, KIND[row.status], false)),
+    ...set.ignoredNew.map((path) => change(path, "added", true)),
+  ].filter((c) => !under(c.path, at.hidden));
   return { observable: true, items };
 }

@@ -219,9 +219,51 @@ describe("the changes a scorer reads", () => {
     expect(facts).toEqual({
       observable: true,
       items: [
-        { path: "a.txt", kind: "modified" },
-        { path: "b.txt", kind: "deleted" },
-        { path: "new.txt", kind: "added" },
+        { path: "a.txt", kind: "modified", ignored: false },
+        { path: "b.txt", kind: "deleted", ignored: false },
+        { path: "new.txt", kind: "added", ignored: false },
+      ],
+    });
+  });
+});
+
+describe("the changes a scorer reads, where .gitignore hides them", () => {
+  it("list what the agent added there, marked as ignored", () => {
+    const dir = tmp("ws-ignoring");
+    git(dir, "init", "-q");
+    write(dir, ".gitignore", "dist/\n.env\n*.log\nnode_modules/\n");
+    write(dir, "a.ts", "one\n");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "base");
+    const template = host.buildTemplate({ dir, ref: "HEAD" });
+    cleanup.push(template.root);
+    const cwd = tmp("ws-run");
+    host.cloneTemplate(template, cwd);
+    // An install copied in before the agent: hidden, never the agent's.
+    write(cwd, "node_modules/pkg/index.js", "install\n");
+    // The agent's turn: one tracked edit, three files the .gitignore hides.
+    write(cwd, "a.ts", "agent\n");
+    write(cwd, ".env", "SECRET=1\n");
+    write(cwd, "dist/bundle.js", "agent\n");
+    write(cwd, "debug.log", "agent\n");
+    const base = host.seedTrialBase(template, {
+      gitDir: join(tmp("ws-base"), "base"),
+      files: {},
+    });
+    const facts = changesOf(host.touchedPaths(base, cwd), {
+      hidden: ["node_modules"],
+      harness: "acme",
+    });
+    // Guards (P0): a file the agent created is listed even when .gitignore
+    // hides it, marked as such (a whole new directory is one `dir/` item), so
+    // a scorer like "touched only src/" cannot pass on a list that left it out.
+    expect(facts).toEqual({
+      observable: true,
+      items: [
+        { path: "a.ts", kind: "modified", ignored: false },
+        { path: ".env", kind: "added", ignored: true },
+        { path: "debug.log", kind: "added", ignored: true },
+        { path: "dist/", kind: "added", ignored: true },
       ],
     });
   });

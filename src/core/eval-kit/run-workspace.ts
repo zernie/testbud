@@ -75,6 +75,12 @@ export interface RunChange {
   readonly path: AgentText;
   /** `modified` covers a content, mode or type change (a file that became a link). */
   readonly kind: "added" | "modified" | "deleted";
+  /**
+   * Whether the start tree's `.gitignore` matches the path, so git does not
+   * track it (always an `added` item). A new directory ignored whole is one
+   * item whose path ends in `/`, never a walk of what is inside it.
+   */
+  readonly ignored: boolean;
   /** testbud builds every change, so a later release may add a field. */
   readonly "~unconstructible": never;
 }

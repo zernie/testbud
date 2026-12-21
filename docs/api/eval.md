@@ -271,8 +271,11 @@ untracked or ignored one, so a `.env` in your checkout never reaches it. A
 `project: { files }` beside it writes those files over the copy.
 
 A scorer reads what the agent changed with `await run.experimental_changes()`:
-a list of `RunChange`s (`path`, and `kind`: `added`, `modified` or `deleted`)
-against the tree the agent started in, the commit plus your `project` files.
+a list of `RunChange`s (`path`; `kind`: `added`, `modified` or `deleted`; and
+`ignored`) against the tree the agent started in, the commit plus your
+`project` files. A file the agent created where the commit's `.gitignore`
+hides it is listed too, as `added` with `ignored: true`; a new directory
+ignored whole is one item whose path ends in `/`.
 The diff is computed only when a scorer calls it, so an eval that never reads
 it pays no git work. A run with no workspace has no list (`observable: false`),
 never an empty one:

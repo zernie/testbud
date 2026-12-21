@@ -112,7 +112,7 @@ async function scoreVerdict(
   },
 ): Promise<TreeOutcome> {
   const { verdict } = at;
-  const ignoredNewFiles = at.touched.ignoredNewFiles;
+  const ignoredNewFiles = at.touched.ignoredNew.length;
   switch (verdict.kind) {
     case "integrity":
       return verdict;

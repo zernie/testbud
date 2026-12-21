@@ -31,7 +31,7 @@ const set = (
 ): TouchedSet => ({
   rows,
   unstaged,
-  ignoredNewFiles: 0,
+  ignoredNew: [],
 });
 
 describe("carryVerdict", () => {

@@ -102,8 +102,8 @@ sharedSuite(
           expect(read.changes).toEqual({
             observable: true,
             items: [
-              { path: "a.txt", kind: "modified" },
-              { path: "new.txt", kind: "added" },
+              { path: "a.txt", kind: "modified", ignored: false },
+              { path: "new.txt", kind: "added", ignored: false },
             ],
           });
         } finally {

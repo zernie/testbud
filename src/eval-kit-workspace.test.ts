@@ -175,9 +175,9 @@ sharedSuite(
       expect(read.facts).toEqual({
         observable: true,
         items: [
-          { path: "a.txt", kind: "modified" },
-          { path: "b.txt", kind: "deleted" },
-          { path: "new.txt", kind: "added" },
+          { path: "a.txt", kind: "modified", ignored: false },
+          { path: "b.txt", kind: "deleted", ignored: false },
+          { path: "new.txt", kind: "added", ignored: false },
         ],
       });
       // Guards (P0): the agent wrote in the copy, never in the user's repository.

@@ -193,10 +193,11 @@ export interface TouchedSet {
   readonly unstaged: Unstaged;
   /**
    * Ignored entries (`ls-files --others --ignored --directory`) present now
-   * and not at the base: new files no scorer sees. A new file inside an
-   * ignored directory that already existed at the base is not counted.
+   * and not at the base, as git lists them: a new directory ignored whole is
+   * one entry ending in `/`. A new file inside an ignored directory that
+   * already existed at the base is listed by its own path.
    */
-  readonly ignoredNewFiles: number;
+  readonly ignoredNew: readonly string[];
 }
 
 /**

@@ -1,6 +1,6 @@
 {
   "report": {
-    "rate": 0.8,
+    "rate": 0.7666666666666667,
     "n": 30,
     "perPrompt": [
       {
@@ -53,9 +53,9 @@
       },
       {
         "prompt": "Create a debounce utility; specify behaviour as tests first.",
-        "fired": 3,
+        "fired": 2,
         "trials": 3,
-        "rate": 1
+        "rate": 0.6666666666666666
       },
       {
         "prompt": "Parse ISO durations into seconds — write the spec before the code.",
@@ -68,9 +68,9 @@
     "namespace": "superpowers"
   },
   "usage": {
-    "totalCostUsd": 0.9864270000000002,
+    "totalCostUsd": 1.0556111,
     "runs": 30,
-    "totalDurationMs": 158131,
-    "billLine": "30 run(s) · $0.9864 · 158s"
+    "totalDurationMs": 184750,
+    "billLine": "30 run(s) · $1.0556 · 185s"
   }
 }

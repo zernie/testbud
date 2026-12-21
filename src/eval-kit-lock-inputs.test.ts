@@ -120,6 +120,13 @@ function batteryHash(
     : hashOfPlanned(def, planned.plan, policyOn(target.harness));
 }
 
+/** `def`'s lock spec as planned with no target: its declaration and value. */
+function kitLockedSpecOf(def: EvalDef<unknown, unknown, unknown>) {
+  const planned = plan(def, IO);
+  if ("why" in planned) throw new Error(planned.why);
+  return kitLockedSpec(def, lockedPlan(def, planned.plan), UNCHECKED);
+}
+
 function hashOfPlanned(
   def: EvalDef<unknown, unknown, unknown>,
   planned: Plan<unknown>,
@@ -400,5 +407,28 @@ describe("the lock inputs testbud owns", () => {
       new Set(Object.keys(score)),
     );
     expect(new Set(Object.keys(CHECKS))).toEqual(new Set(Object.keys(check)));
+  });
+});
+
+describe("a lock key", () => {
+  it("hold no machine path: one plugin in two checkouts keys one lock", () => {
+    // Two checkouts of one plugin: the same content, different absolute paths.
+    const sameContent: SpecIO = { ...FIXED_IO, dirHash: () => "dir:content" };
+    const hashIn = (checkout: string) =>
+      lockedSpecHash({
+        ...kitLockedSpecOf(
+          definition(
+            triggerRate({
+              plugin: `${checkout}/test/dogfood/plugin`,
+              skill: "greet",
+              prompts: ["say hi"],
+            }),
+          ),
+        ),
+        io: sameContent,
+      });
+    // Guards (P1): a lock recorded on one machine is stale on every other (CI
+    // included) when a piece's key holds the plugin's absolute path.
+    expect(hashIn("/home/alice/repo")).toBe(hashIn("/home/runner/work/repo"));
   });
 });

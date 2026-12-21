@@ -2,27 +2,25 @@
   "version": 4,
   "name": "superpowers-tdd-trigger-rate",
   "inputsHash": "8288772a8176d228",
-  "specHash": "938fa1f38dfa65e7",
+  "specHash": "d2c01b96d1108985",
   "model": "sonnet",
   "harnessVersionKey": "2.1",
   "evalApiVersion": 1,
-  "builtAt": "2026-12-21T17:09:34.249Z",
+  "builtAt": "2026-12-21T17:40:10.090Z",
   "report": {
     "kind": "recorded",
     "record": {
       "bill": {
         "runs": 30,
-        "totalCostUsd": 0.9864270000000002,
+        "totalCostUsd": 1.0556111,
         "costUnreportedRuns": 0,
-        "totalDurationMs": 158131,
-        "totalInputTokens": 176,
-        "totalOutputTokens": 16518,
+        "totalDurationMs": 184750,
+        "totalInputTokens": 182,
+        "totalOutputTokens": 21012,
         "tokensUnreportedRuns": 0
       },
       "report": {
-        "competitors": [
-          "superpowers:systematic-debugging"
-        ],
+        "competitors": ["superpowers:systematic-debugging"],
         "falsePositiveRate": {
           "$$stat": {
             "cases": [],
@@ -390,14 +388,14 @@
                   "state": "measured",
                   "value": {
                     "interval": {
-                      "hi": 1,
-                      "k": 3,
-                      "lo": 0.43850296784794796,
+                      "hi": 0.9385080553510952,
+                      "k": 2,
+                      "lo": 0.20765960059822075,
                       "n": 3
                     },
-                    "k": 3,
+                    "k": 2,
                     "n": 3,
-                    "rate": 1
+                    "rate": 0.6666666666666666
                   }
                 }
               }
@@ -640,14 +638,14 @@
               "state": "measured",
               "value": {
                 "interval": {
-                  "hi": 0.904948928283732,
-                  "k": 24,
-                  "lo": 0.626943035714534,
+                  "hi": 0.8820761186204488,
+                  "k": 23,
+                  "lo": 0.5907167382668989,
                   "n": 30
                 },
-                "k": 24,
+                "k": 23,
                 "n": 30,
-                "rate": 0.8
+                "rate": 0.7666666666666667
               }
             }
           }
@@ -749,7 +747,7 @@
               "result": {
                 "state": "measured",
                 "value": {
-                  "mean": 0.032880900000000005,
+                  "mean": 0.035187036666666664,
                   "n": 30
                 }
               }
@@ -851,7 +849,7 @@
               "result": {
                 "state": "measured",
                 "value": {
-                  "mean": 5271.033333333334,
+                  "mean": 6158.333333333333,
                   "n": 30
                 }
               }

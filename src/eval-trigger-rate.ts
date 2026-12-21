@@ -27,6 +27,7 @@
  */
 import { seal } from "./core/future.js";
 import * as Schema from "effect/Schema";
+import * as R from "remeda";
 import { aggregator, type Aggregator } from "./core/eval-kit/def.js";
 import { frozenCopy } from "./core/eval-kit/piece.js";
 import { experimental_skillFired } from "./core/eval-kit/scorers.js";
@@ -198,17 +199,27 @@ const noRepeat = Schema.makeFilter(
       : `the prompt ${JSON.stringify(dup)} is listed twice: a prompt counts once, on one side (it cannot both fire and not fire)`;
   },
 );
-/** Every option, parsed when `triggerRate(...)` is called. */
-const Options = Schema.Struct({
-  plugin: Schema.String,
+/** Every option but the plugin dir: what the report piece's lock key holds. */
+const KeyFields = {
   skill: Schema.String,
   prompts: Prompts,
   irrelevant: Schema.optional(Prompts),
   tools: Schema.optional(Schema.Array(Schema.String)),
-}).check(noRepeat);
+};
+/** Every option, parsed when `triggerRate(...)` is called. */
+const Options = Schema.Struct({ plugin: Schema.String, ...KeyFields }).check(
+  noRepeat,
+);
 type Parsed = Schema.Schema.Type<typeof Options>;
-/** The same schema for the report piece's key, so its data is parsed data. */
-const OptionsStandard = Schema.toStandardSchemaV1(Options);
+/**
+ * The report piece's key, so its data is parsed data. The plugin dir is not
+ * in it: a key is hashed as text, so an absolute path would make a lock
+ * recorded in one checkout stale in every other. The lock hashes the plugin
+ * by its content instead, in each request `task` builds.
+ */
+const ReportKeyStandard = Schema.toStandardSchemaV1(
+  Schema.Struct(KeyFields).check(noRepeat),
+);
 
 const decode = Schema.decodeUnknownSync(Options);
 /**
@@ -368,7 +379,11 @@ export function triggerRate(
     // its own model ignores it.
     defaultModel: "sonnet",
     report: aggregator<boolean, TriggerWithFprReport, TriggerCase>(
-      { id: "testbud:triggerRate", key: raw, schema: OptionsStandard },
+      {
+        id: "testbud:triggerRate",
+        key: R.omit(o, ["plugin"]),
+        schema: ReportKeyStandard,
+      },
       reportOf(o),
     ),
   };

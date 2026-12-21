@@ -73,21 +73,21 @@
   "batteries": {
     "claude-code": {
       "plain": "88e75b356bb49c6c",
-      "triggerRate": "2c9fe970c373b57a",
-      "triggerRateWithIrrelevant": "1912ca3511911528",
+      "triggerRate": "f1fa6a4290f6b037",
+      "triggerRateWithIrrelevant": "d23b1f46e12b403f",
       "abTest": "4bb93300f2f3b13a",
       "experimental_selectionMatrix": "27a92e3772e17636"
     },
     "codex": {
       "plain": "b6125316421d1a69",
-      "triggerRate": "52f4e97180a6b0cc",
+      "triggerRate": "44255c520c1b8345",
       "triggerRateWithIrrelevant": null,
       "abTest": "4426c8962c1d9a7c",
       "experimental_selectionMatrix": "06ebea56edfbde60"
     },
     "(undeclared)": {
       "plain": "b6125316421d1a69",
-      "triggerRate": "52f4e97180a6b0cc",
+      "triggerRate": "44255c520c1b8345",
       "triggerRateWithIrrelevant": null,
       "abTest": "4426c8962c1d9a7c",
       "experimental_selectionMatrix": "06ebea56edfbde60"

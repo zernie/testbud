@@ -54,6 +54,7 @@ import {
 } from "./command-facts.js";
 import { refuseUnconfinedCodexEval } from "./eval-gate.io.js";
 import { plainCodexRun } from "./eval-plain.js";
+import { refuseCodexPluginParts } from "./plugin-parts.io.js";
 import { codexRunDefaults } from "./run-defaults.js";
 
 /** A line of `codex exec --json` output. */
@@ -284,6 +285,7 @@ export function refuseCodexEffort(effort: string | number | undefined): void {
  */
 export function codexEvalAgentRunner(args: AgentRunArgs): Promise<RunOut> {
   refuseCodexEffort(args.effort);
+  refuseCodexPluginParts(args.pluginDirs ?? []);
   (args.pluginDirs ?? []).forEach((dir) => installCodexSkills(dir, args.cwd));
   return Promise.resolve(
     codexEvalRunner({

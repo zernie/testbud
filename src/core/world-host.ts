@@ -40,6 +40,12 @@ export interface WorldHost {
   readonly reader: (dir: string) => FileRead;
   /** The reads the hook inventory makes, on the disk. */
   readonly hookReads: (dir: string) => HookReads;
+  /**
+   * The files under `dir` as path → text, the world the instruction check
+   * reads (no `.git`, no `node_modules`, no link followed; a file over 256 KB
+   * listed with no text).
+   */
+  readonly textFiles: (dir: string) => Readonly<Record<string, string>>;
   /** Copy the planned project into `dest` and digest it. */
   // eslint-disable-next-line functional/prefer-immutable-types -- effect/Result is a library class instance; its shape is not ours to freeze.
   readonly copyProject: (project: PlannedProject, dest: string) => CopyResult;

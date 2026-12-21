@@ -9,15 +9,21 @@ import { evalModel, resolveRequest } from "./resolve.js";
 
 const PASSED: RunDefaults = {
   model: { kind: "passed", model: "harness-default" },
-  tools: ["T"],
+  tools: { kind: "passed", tools: ["T"] },
+  settings: { kind: "passed" },
   timeoutMs: 10,
 };
 
 const PICKS: RunDefaults = {
   model: { kind: "harness-picks", why: "its config names one" },
-  tools: [],
+  tools: { kind: "harness-picks", why: "its config names the tools" },
+  settings: { kind: "harness-picks", why: "it reads its own config" },
   timeoutMs: 20,
 };
+
+/** A kind from a later release: no value holds it, so the test forges one. */
+// eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the arm's whole point is that the type refuses this value.
+const LATER: never = { kind: "~future" } as never;
 
 const resolved = (
   request: Parameters<typeof resolveRequest>[0],
@@ -76,6 +82,43 @@ describe("resolveRequest", () => {
       expect("why" in r && r.why).toMatch(/its config names one/);
     },
   );
+});
+
+describe("resolveRequest on a harness that picks", () => {
+  it.each([
+    ["tools", { tools: [] }, /^tools \[\]: .*its config names the tools/],
+    ["settings", { settings: { a: 1 } }, /^settings .*reads its own config/],
+  ])(
+    "refuses %s a request names where the harness picks its own",
+    (_field, req, why) => {
+      const r = resolved({ prompt: "p", ...req }, {}, PICKS);
+      // Guards: an empty tool list on a harness with no per-run list passed silently and the lock recorded it.
+      expect("why" in r && r.why).toMatch(why);
+    },
+  );
+
+  it("fills no tools where the harness picks them, so the lock records none", () => {
+    const r = resolved({ prompt: "p" }, {}, PICKS);
+    // Guards: a lock on such a harness never claims a tool list the run did not get.
+    expect("tools" in r).toBe(false);
+  });
+
+  it("keeps settings where the harness takes them", () => {
+    // Guards: a harness that passes settings is not refused them.
+    expect(resolved({ prompt: "p", settings: { a: 1 } }, {})).toMatchObject({
+      settings: { a: 1 },
+    });
+  });
+
+  it("throws on a defaults kind from a later release", () => {
+    // Guards: an unknown kind is never read as one of today's.
+    expect(() =>
+      resolved({ prompt: "p" }, {}, { ...PASSED, tools: LATER }),
+    ).toThrow(/later release/);
+    expect(() => evalModel({}, { ...PASSED, model: LATER })).toThrow(
+      /later release/,
+    );
+  });
 });
 
 describe("evalModel", () => {

@@ -15,6 +15,7 @@
  *
  * Pure.
  */
+import { seal } from "../future.js";
 import * as Schema from "effect/Schema";
 import { fromKeys, mapValues } from "remeda";
 import {
@@ -31,7 +32,9 @@ import {
   type PieceMeta,
 } from "./piece.js";
 import type { RunRequest } from "./run.js";
+import { syncOnly } from "./sync-only.js";
 import type { Samples, InputReader } from "./samples.js";
+import type { EvalCapability } from "../live-driver.js";
 
 /**
  * Everything an eval is but its gate: what a battery returns and an author
@@ -65,7 +68,7 @@ export const Derived = Schema.toStandardSchemaV1(Schema.Unknown);
  */
 type Piece = {
   readonly meta?: { readonly id?: string; readonly key?: unknown } & {
-    readonly requires?: readonly string[];
+    readonly requires?: readonly EvalCapability[];
   };
 } & ((...args: never) => unknown);
 
@@ -160,6 +163,16 @@ export function summary(
 // ---------------------------------------------------------------- scorers
 
 /**
+ * What a {@link PassCheck} decided: pass, fail, or "cannot tell" with the
+ * reason.
+ *
+ * @public
+ */
+export type PassVerdict =
+  | { readonly verdict: "pass" | "fail" }
+  | { readonly verdict: "unknown"; readonly why: string };
+
+/**
  * A per-run check as `passes` reads it: the shape of `testbud`'s `check.*`,
  * and the capabilities it needs.
  *
@@ -171,16 +184,15 @@ export interface PassCheck<T> {
   /**
    * Capabilities the eval's harness must offer, or the eval is refused
    * before any run: `"skillFiring"` (which skill fired, read off a selection
-   * event) or `"skillFiringInferred"` (whether it fired, possibly deduced).
-   * More may be added in a minor release.
+   * event), `"skillFiringInferred"` (whether it fired, possibly deduced), or
+   * a `<vendor>:<name>` ({@link EvalCapability}).
    */
-  readonly requires?: readonly string[];
-  /** Pass, fail, or "cannot tell" (`unknown`) with the reason. */
-  readonly eval: (
-    target: T,
-  ) =>
-    | { readonly verdict: "pass" | "fail" }
-    | { readonly verdict: "unknown"; readonly why: string };
+  readonly requires?: readonly EvalCapability[];
+  /**
+   * Pass, fail, or "cannot tell" (`unknown`) with the reason; a check that
+   * reads the run's files or shell returns it as a promise.
+   */
+  readonly eval: (target: T) => PassVerdict | Promise<PassVerdict>;
   /** The check as data: the scorer's lock key. */
   toJSON(): unknown;
 }
@@ -201,8 +213,8 @@ export function passes<T, C = unknown>(c: PassCheck<T>): Scorer<boolean, C, T> {
       requires: c.requires ?? [],
       schema: Derived,
     },
-    (run: T, ctx) => {
-      const r = c.eval(run);
+    async (run: T, ctx) => {
+      const r = await c.eval(run);
       return r.verdict === "unknown"
         ? ctx.cannotTell(r.why)
         : r.verdict === "pass";
@@ -225,11 +237,14 @@ export function onCase<V, In, C, D>(
   return scorer(
     fold("testbud:onCase", { s }),
     (run: In, ctx: ScoreContext<D>) =>
-      s(run, {
-        trial: ctx.trial,
-        case: f(ctx.case),
-        cannotTell: (why) => ctx.cannotTell(why),
-      }),
+      s(
+        run,
+        seal<ScoreContext<C>>({
+          trial: ctx.trial,
+          case: f(ctx.case),
+          cannotTell: (why) => ctx.cannotTell(why),
+        }),
+      ),
   );
 }
 
@@ -248,7 +263,9 @@ export function cross<C, const A extends string>(
   variants: readonly A[],
 ): (io: InputReader) => readonly { readonly case: C; readonly arm: A }[] {
   return (io) =>
-    cases(io).flatMap((c) => variants.map((arm) => ({ case: c, arm })));
+    syncOnly(cases(io), "cases").flatMap((c) =>
+      variants.map((arm) => ({ case: c, arm })),
+    );
 }
 
 // ---------------------------------------------------------------- aggregators

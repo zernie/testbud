@@ -2,6 +2,7 @@
  * The report rule at run time (a number outside a Stat, the agent's own text)
  * and at the type level (`Lockable`, `NotAny`, `Encodable`).
  */
+import { seal } from "../future.js";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { billOf } from "./bill.js";
 import { cannotTell } from "./cannot-tell.js";
@@ -14,14 +15,19 @@ import {
   type NotAny,
 } from "./report-rule.js";
 import type { AgentText } from "./run.js";
-import { makeSamples } from "./samples.js";
+import { makeSamples, type ReduceInput } from "./samples.js";
 import { stat } from "./stat-build.js";
 import type { Stat } from "./stat.js";
 
-const info = { trials: 1, usage: billOf([]), io: fakeIo(), cannotTell };
+const info = seal<ReduceInput>({
+  trials: 1,
+  usage: billOf([]),
+  io: fakeIo(),
+  cannotTell,
+});
 const one = stat<number, number>({ id: "t:one" }, () => 1)(
   makeSamples(
-    [{ case: {}, index: 0, trial: 0, value: 1, usage: paidUsage(0.01) }],
+    [seal({ case: {}, index: 0, trial: 0, value: 1, usage: paidUsage(0.01) })],
     [],
     {},
   ),

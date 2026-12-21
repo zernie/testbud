@@ -6,6 +6,7 @@
  *
  * Pure.
  */
+import { type Unsealed } from "../future.js";
 import type { RunUsage } from "../eval-driver.js";
 import { totalReported } from "../reported.js";
 
@@ -15,6 +16,7 @@ import { totalReported } from "../reported.js";
  * @public
  */
 export interface Bill {
+  readonly "~unconstructible": never;
   readonly runs: number;
   readonly totalCostUsd: number;
   readonly costUnreportedRuns: number;
@@ -40,7 +42,7 @@ const BILLS = new WeakSet();
 export const isBill = (x: unknown): boolean =>
   typeof x === "object" && x !== null && BILLS.has(x);
 
-const brand = (b: Bill): UsageSummary => {
+const brand = (b: Unsealed<Bill>): UsageSummary => {
   const frozen = Object.freeze(b);
   BILLS.add(frozen);
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the brand is minted here only, beside its registration.
@@ -68,4 +70,5 @@ export function billOf(usages: readonly RunUsage[]): UsageSummary {
 }
 
 /** A bill the eval lock recorded, as the engine's own. */
-export const restoredBill = (b: Bill): UsageSummary => brand({ ...b });
+export const restoredBill = (b: Unsealed<Bill>): UsageSummary =>
+  brand({ ...b });

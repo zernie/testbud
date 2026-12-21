@@ -7,7 +7,14 @@
  */
 import { it } from "vitest";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { omit } from "remeda";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,6 +23,7 @@ import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalDriver, RunOut } from "./core/eval-driver.js";
+import type { RequestCapture } from "./core/runtime.js";
 import type { GateView } from "./core/eval-kit/gate-types.js";
 import type { Run } from "./core/eval-kit/run.js";
 import type { Samples, ReduceInput } from "./core/eval-kit/samples.js";
@@ -23,7 +31,7 @@ import type { Stat } from "./core/eval-kit/stat.js";
 import { stat } from "./core/eval-kit/stat-build.js";
 import { exitCodeOf, runDefinition } from "./eval-run.js";
 import type { EvalOutcome } from "./eval-outcome.js";
-import { runDefaultsOf } from "./eval-kit-live.js";
+import { runDefaultsOf } from "./core/live-driver.js";
 import { DEFAULT_LOCK_DIR, lockPath } from "./eval-lock.js";
 import {
   withLockTracking,
@@ -202,6 +210,142 @@ const defStaleCases = (adapter: HarnessAdapter): void => {
   );
 };
 
+/**
+ * `adapter` with its request-body channel flipped: a harness that can read
+ * what reached the model loses the channel, one that cannot gains a stand-in
+ * that reads nothing. The lock was recorded under the other policy.
+ */
+function flippedCapture(adapter: HarnessAdapter): HarnessAdapter {
+  if (!adapter.harnessTesting) throw new Error("not a live adapter");
+  return adapter.runtime.requestCapture === undefined
+    ? bodiless(adapter)
+    : { ...adapter, runtime: omit(adapter.runtime, ["requestCapture"]) };
+}
+
+/** `adapter` with a channel whose every run wrote no request body. */
+function bodiless(adapter: HarnessAdapter): HarnessAdapter {
+  if (!adapter.harnessTesting) throw new Error("not a live adapter");
+  const standIn: RequestCapture = {
+    layout: adapter.layout,
+    open: () => ({
+      env: {},
+      reset: () => undefined,
+      firstRequest: () => undefined,
+      close: () => undefined,
+    }),
+  };
+  return {
+    ...adapter,
+    runtime: { ...adapter.runtime, requestCapture: standIn },
+  };
+}
+
+/** A should-not eval whose project holds `adapter`'s instruction file. */
+const instructed = (adapter: HarnessAdapter) =>
+  shouldNot({
+    task: () => ({
+      prompt: "do not fire",
+      project: {
+        files: { [adapter.layout.instructionFile]: "Prefix commits APP-1." },
+      },
+    }),
+  });
+
+/** The `⚠ context not checked` notices of one locked run of `def`. */
+async function contextNotes(
+  def: object,
+  adapter: HarnessAdapter,
+): Promise<readonly string[]> {
+  const heard = recording();
+  await locked(def, adapter, { say: () => undefined, notify: heard.notify });
+  return heard.seen.flatMap((n) =>
+    n.text.includes("context not checked") ? [n.text] : [],
+  );
+}
+
+const isObject = (x: unknown): x is object =>
+  typeof x === "object" && x !== null;
+
+/** `x[key]`, or undefined when `x` is not an object. */
+const field = (x: unknown, key: string): unknown =>
+  isObject(x) ? Reflect.get(x, key) : undefined;
+
+/** Delete the context tally from the lock of `NAME` in `dir`, as a lock written before it was recorded. */
+function dropRecordedTally(dir: string): void {
+  const path = lockPath(join(dir, DEFAULT_LOCK_DIR), NAME);
+  const lock: unknown = JSON.parse(readFileSync(path, "utf8"));
+  const record = field(field(lock, "report"), "record");
+  assert.ok(isObject(record) && Object.hasOwn(record, "context"), "no tally");
+  Reflect.deleteProperty(record, "context");
+  writeFileSync(path, JSON.stringify(lock, null, 2) + "\n");
+}
+
+const contextCheckCases = (adapter: HarnessAdapter): void => {
+  it("--check fails stale when the harness's context check differs from the recorded one, without a run", async () => {
+    const runs: RunOut[] = [];
+    const clean = { code: 0, stdout: "" };
+    const live = await harnessReturning(adapter, clean, {
+      driver: "own",
+      runs,
+    });
+    await inScratch("update", async () => {
+      assert.equal((await locked(shouldNot(), live)).kind, "passed");
+      process.env["TESTBUD_EVAL_LOCK"] = "check";
+      runs.length = 0;
+      const outcome = await locked(shouldNot(), flippedCapture(live));
+      // Guards (P1): runs recorded without the context check never replay
+      // as checked ones, and the reverse: the policy is in the lock's hash.
+      assert.equal(outcome.kind, "failed");
+      assert.match(outcome.kind === "failed" ? outcome.message : "", /STALE/);
+      assert.equal(runs.length, 0);
+    });
+  });
+};
+
+const contextTallyCases = (adapter: HarnessAdapter): void => {
+  it("--check prints the context note its recorded runs earned, without a run", async () => {
+    const runs: RunOut[] = [];
+    const clean = { code: 0, stdout: "" };
+    const live = bodiless(
+      await harnessReturning(adapter, clean, { driver: "own", runs }),
+    );
+    await inScratch("update", async () => {
+      const recorded = await contextNotes(instructed(adapter), live);
+      process.env["TESTBUD_EVAL_LOCK"] = "check";
+      runs.length = 0;
+      const replayed = await contextNotes(instructed(adapter), live);
+      // Guards (P1): runs that went unchecked at --update never replay as
+      // checked ones: the lock holds what they showed, and --check says it.
+      assert.equal(runs.length, 0);
+      assert.equal(recorded.length, 1, recorded.join("\n"));
+      assert.deepEqual(replayed, recorded);
+    });
+  });
+
+  it("--check of a lock recorded before the context tally replays with no note", async () => {
+    const runs: RunOut[] = [];
+    const clean = { code: 0, stdout: "" };
+    const live = bodiless(
+      await harnessReturning(adapter, clean, { driver: "own", runs }),
+    );
+    await inScratch("update", async (dir) => {
+      await contextNotes(instructed(adapter), live);
+      dropRecordedTally(dir);
+      process.env["TESTBUD_EVAL_LOCK"] = "check";
+      runs.length = 0;
+      const heard = recording();
+      const outcome = await locked(instructed(adapter), live, {
+        say: () => undefined,
+        notify: heard.notify,
+      });
+      // Guards: a lock written before the tally still reads, and claims no tally.
+      assert.equal(outcome.kind, "passed");
+      assert.equal(runs.length, 0);
+      assert.ok(heard.seen.every((n) => !n.text.includes("context")));
+    });
+  });
+};
+
 /** A tracking record with nothing in it: the fake tracking's every answer. */
 const UNTOUCHED: TrackedInputs = {
   code: {},
@@ -323,7 +467,7 @@ const modelCases = (adapter: HarnessAdapter): void => {
       assert.equal(outcome.kind, "failed");
       assert.ok(message.includes(`"${d.model.model}"`), message);
       assert.ok(message.includes(`"another-model"`), message);
-    } else {
+    } else if (d.model.kind === "harness-picks") {
       // Guards: a model that would change nothing is refused before any run.
       assert.equal(outcome.kind, "refused");
       assert.ok(message.includes(d.model.why), message);
@@ -331,10 +475,43 @@ const modelCases = (adapter: HarnessAdapter): void => {
   });
 };
 
+const pickedCases = (adapter: HarnessAdapter): void => {
+  it.each([
+    ["tools", { tools: ["Read"] }],
+    ["settings", { settings: { a: 1 } }],
+  ] as const)(
+    "a request's %s run where the harness takes them, and are refused before any run where it picks",
+    async (field, named) => {
+      if (!adapter.harnessTesting) throw new Error("not a live adapter");
+      const runs: RunOut[] = [];
+      const live = await harnessReturning(
+        adapter,
+        { code: 0, stdout: "" },
+        { driver: "own", runs },
+      );
+      const d = runDefaultsOf(await adapter.liveDriver());
+      const task = () => ({ prompt: "do not fire", ...named });
+      let outcome: EvalOutcome<unknown> = { kind: "skipped", reason: "" };
+      await inScratch("update", async () => {
+        outcome = await locked(shouldNot({ task }), live);
+      });
+      const by = d[field];
+      // Guards (P1): a value a harness ignores passed silently, and the lock recorded it as used.
+      if (by.kind === "harness-picks") {
+        assert.equal(outcome.kind, "refused");
+        assert.equal(runs.length, 0);
+      } else assert.equal(outcome.kind, "passed");
+    },
+  );
+};
+
 sharedSuite("the six-concept eval lock", (adapter) => {
+  pickedCases(adapter);
   lostRunCases(adapter);
   lockEnvCases(adapter);
   noteCases(adapter);
   defStaleCases(adapter);
   modelCases(adapter);
+  contextCheckCases(adapter);
+  contextTallyCases(adapter);
 });

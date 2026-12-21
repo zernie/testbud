@@ -24,6 +24,18 @@ export interface FakeIoInput {
     readonly skills?: readonly string[];
 }
 
+// @public
+export interface FakeJudgeInput {
+    readonly pass: boolean;
+    readonly reason?: string;
+    readonly score: number;
+}
+
+// Warning: (ae-forgotten-export) The symbol "JudgeResult" needs to be exported by the entry point testing.d.ts
+//
+// @public
+export const fakeJudgeResult: (input: FakeJudgeInput) => JudgeResult;
+
 // Warning: (ae-forgotten-export) The symbol "Run" needs to be exported by the entry point testing.d.ts
 //
 // @public
@@ -34,8 +46,22 @@ export type FakeRunInput = Partial<Omit<Run, "output">> & {
     readonly output?: string;
 };
 
-// Warning: (ae-forgotten-export) The symbol "Aggregator" needs to be exported by the entry point testing.d.ts
 // Warning: (ae-forgotten-export) The symbol "Sample" needs to be exported by the entry point testing.d.ts
+//
+// @public
+export const fakeSample: <C, V>(input: FakeSampleInput<C, V>) => Sample<C, V>;
+
+// @public
+export interface FakeSampleInput<C, V> {
+    readonly case: C;
+    readonly index?: number;
+    readonly trial?: number;
+    // Warning: (ae-forgotten-export) The symbol "RunUsage" needs to be exported by the entry point testing.d.ts
+    readonly usage?: RunUsage;
+    readonly value: V;
+}
+
+// Warning: (ae-forgotten-export) The symbol "Aggregator" needs to be exported by the entry point testing.d.ts
 // Warning: (ae-forgotten-export) The symbol "Dropped" needs to be exported by the entry point testing.d.ts
 //
 // @public

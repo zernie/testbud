@@ -29,7 +29,7 @@ export {
   summary,
   where,
 } from "../../core/eval-kit/pieces.js";
-export type { PassCheck } from "../../core/eval-kit/pieces.js";
+export type { PassCheck, PassVerdict } from "../../core/eval-kit/pieces.js";
 export {
   cost,
   experimental_skillFired,

@@ -12,6 +12,7 @@ import type { RunUsage } from "../eval-driver.js";
 import type { Facts, SkillFacts, ToolCall } from "../harness-driver.js";
 import type { ConfineResult } from "../confine.js";
 import type { Reported } from "../reported.js";
+import { seal } from "../future.js";
 import * as Schema from "effect/Schema";
 
 declare const agentBrand: unique symbol;
@@ -136,8 +137,9 @@ export interface RunRequest {
 /**
  * What `run.sh` saw. Only a command that RAN has an exit code: "could not run"
  * and "ran and failed" are separate states, never one empty string. New
- * states may be added in a minor release, so a `switch` over `state` keeps a
- * `default` branch.
+ * states may be added in a minor release. Its `~future` arm, which no value
+ * holds, stands for them: a `switch` without a `default` branch does not
+ * compile.
  *
  * @public
  */
@@ -149,19 +151,22 @@ export type ShResult =
     }
   | { readonly state: "timed-out"; readonly afterMs: number }
   | { readonly state: "killed"; readonly signal: string }
-  | { readonly state: "not-started"; readonly why: string };
+  | { readonly state: "not-started"; readonly why: string }
+  | { readonly state: "~future"; readonly "~unconstructible": never };
 
 /**
  * What `run.file` read: the file's text, no file there, or a file it could
  * not read (a directory, no permission). Narrow on `state`; new states may be
- * added in a minor release, so a `switch` over it keeps a `default` branch.
+ * added in a minor release. Its `~future` arm, which no value holds, stands
+ * for them: a `switch` without a `default` branch does not compile.
  *
  * @public
  */
 export type RunFile =
   | { readonly state: "present"; readonly text: AgentText }
   | { readonly state: "absent" }
-  | { readonly state: "unreadable"; readonly why: string };
+  | { readonly state: "unreadable"; readonly why: string }
+  | { readonly state: "~future"; readonly "~unconstructible": never };
 
 /**
  * What one finished run carries. Only a run that COMPLETED reaches a scorer
@@ -173,6 +178,7 @@ export type RunFile =
  * @public
  */
 export interface Run {
+  readonly "~unconstructible": never;
   /** The tools the agent called, or why the harness captured none (a run that was not streamed). */
   readonly toolCalls: Facts<ToolCall>;
   readonly output: AgentText;
@@ -182,10 +188,49 @@ export interface Run {
   readonly skills: SkillFacts;
   readonly cwd: string;
   readonly usage: RunUsage;
-  /** A file in the final tree, as {@link RunFile} says. */
-  file(path: string): RunFile;
-  /** A command in the final tree, inside the trial's sandbox. */
-  sh(command: string): ShResult;
+  /**
+   * A file in the final tree, as {@link RunFile} says. Await it: reading
+   * `state` off the promise itself throws, so a JavaScript scorer that forgot
+   * `await` fails by name instead of reading `undefined`.
+   */
+  file(path: string): Promise<RunFile>;
+  /**
+   * A command in the final tree, inside the trial's sandbox. Await it: it
+   * runs without blocking other trials, and reading `state` off the promise
+   * itself throws. A scorer that tests the promise itself
+   * (`run.sh(x) ? 1 : 0`) is not caught: a Promise is always truthy.
+   */
+  sh(command: string): Promise<ShResult>;
+}
+
+/** The fields a `RunFile` or `ShResult` may carry: each throws on the promise. */
+const RESULT_FIELDS = [
+  "state",
+  "text",
+  "why",
+  "exitCode",
+  "stdout",
+  "afterMs",
+  "signal",
+] as const;
+
+/** Why reading a result's field off `method`'s promise throws. */
+export const unawaitedRefusal = (method: string): string =>
+  `${method} returns a Promise: await it`;
+
+/**
+ * `p`, whose result fields throw when read off the promise itself: the JS
+ * scorer that wrote `run.sh(x).state` without `await` fails by name.
+ */
+export function awaitOnly<T>(p: Promise<T>, method: string): Promise<T> {
+  const refuse = (): never => {
+    throw new TypeError(unawaitedRefusal(method));
+  };
+  // eslint-disable-next-line functional/immutable-data -- the promise is the value handed out; only getters that refuse are added to it.
+  return Object.defineProperties(
+    p,
+    Object.fromEntries(RESULT_FIELDS.map((f) => [f, { get: refuse }])),
+  );
 }
 
 /** A sandboxed command's outcome as `run.sh` reports it. */
@@ -233,3 +278,13 @@ function exitedOrKilled(
     };
   return { state: "killed", signal: signal ?? "unknown signal" };
 }
+
+/**
+ * A finished run, from its fields and the agent's reply as plain text: how
+ * testbud builds the sealed `Run` a scorer reads.
+ */
+export const finishedRun = (
+  fields: Omit<Run, "output" | "~unconstructible"> & {
+    readonly output: string;
+  },
+): Run => seal<Run>({ ...fields, output: agentText(fields.output) });

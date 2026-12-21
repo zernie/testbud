@@ -139,11 +139,14 @@ export const lossScope = (cause: RunLoss): LossScope =>
 /**
  * Each cause's reach: a new kind does not compile until it says. Only a fact
  * every run shares reaches the eval; `parse-failed` stays at one run, since a
- * parser may throw on one odd output of a harness it reads otherwise.
+ * parser may throw on one odd output of a harness it reads otherwise. A kind
+ * from a later release (`~future`, which no value of this one holds) stops
+ * the eval: the widest reach, so no unknown loss keeps spending.
  */
 const LOSS_SCOPE: { readonly [K in RunLoss["kind"]]: LossScope } = {
   "hook-not-launched": "case",
   "hook-launch-unknown": "case",
+  "instructions-missing": "case",
   "not-started": "eval",
   "setup-failed": "eval",
   "rate-limited": "eval",
@@ -156,6 +159,7 @@ const LOSS_SCOPE: { readonly [K in RunLoss["kind"]]: LossScope } = {
   "over-budget": "run",
   "run-failed": "run",
   "not-evidence": "run",
+  "~future": "eval",
 };
 
 /** A failed spawn's reach, by what its code says. */

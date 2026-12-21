@@ -17,10 +17,12 @@ import {
   silentUsage,
 } from "./fake-run.test-support.js";
 import { abDelta, type AbDeltaValue } from "./ab-delta.js";
+import { fakeRun as liveLikeRun } from "./fake.js";
 import { recordOfEntry } from "./record.js";
 import type { Run, RunRequest } from "./run.js";
 import type { Samples, ReduceInput } from "./samples.js";
 import { stat } from "./stat-build.js";
+import { syncOnly } from "./sync-only.js";
 import type { Stat } from "./stat.js";
 
 interface Case {
@@ -208,6 +210,32 @@ describe("runKitEval and a scorer that throws", () => {
   });
 });
 
+describe("runKitEval after a scorer bug", () => {
+  it("stops at the first scorer bug: no further run starts", async () => {
+    // A JavaScript scorer written before run.file returned a Promise.
+    const unawaited = (r: Run): number => {
+      const read: unknown = r.file("a");
+      return Reflect.get(Object(read), "state") === "present" ? 1 : 0;
+    };
+    const { port, outcome } = run(
+      def({
+        cases: () => [{ n: 0 }, { n: 1 }, { n: 2 }],
+        trials: 3,
+        score: unawaited,
+      }),
+      // The public fake: its run.file refuses a field read off the promise, as a live run's does.
+      () => liveLikeRun({ output: "yes" }),
+    );
+    const o = await outcome;
+    // Guards (P1): a scorer bug fails the eval whatever later runs show, so
+    // none of them starts: the bug costs one run, not the whole eval.
+    expect(o.kind).toBe("failed");
+    expect(o.kind === "failed" && o.why).toContain("await");
+    expect(port.ran).toHaveLength(1);
+    expect(o.kind === "failed" && o.bill.runs).toBe(1);
+  });
+});
+
 describe("the bill", () => {
   it("counts unreported cost as unreported, never as 0", async () => {
     const { outcome } = run(def(), (request) =>
@@ -339,6 +367,18 @@ describe("before any run", () => {
     );
     // Guards: a bad request is refused at plan time, before anything spends.
     expect((await outcome).kind).toBe("refused");
+    expect(port.ran).toHaveLength(0);
+  });
+
+  it("refuses a piece that met a promise, and runs nothing", async () => {
+    const cases = (): readonly Case[] => {
+      syncOnly(Promise.resolve([]), "cases");
+      return [];
+    };
+    const { port, outcome } = run(def({ cases }));
+    const o = await outcome;
+    // Guards: an async cases inside a battery escaped the plan as a throw.
+    expect(o.kind === "refused" && o.why).toMatch(/cases returned a Promise/);
     expect(port.ran).toHaveLength(0);
   });
 });

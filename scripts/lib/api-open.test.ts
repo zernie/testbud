@@ -205,16 +205,104 @@ describe("open unions: what passes", () => {
   });
 });
 
+const FUTURE =
+  '{ readonly kind: "~future"; readonly "~unconstructible": never }';
+const FUTURE_LITERAL = '("~future" & { readonly "~unconstructible": never })';
+/** Two local environments and the sentinel: the shape of an open `env`. */
+const ENV_ARMS =
+  '{ readonly kind: "local"; readonly inherit: "none" } | { readonly kind: "local"; readonly inherit: "all"; readonly reason: string }';
+const ENV = alias(`${ENV_ARMS} | ${FUTURE}`);
+const envWith = (arm: string): string =>
+  alias(`${ENV_ARMS} | ${arm} | ${FUTURE}`);
+
+describe("open unions under the ~future sentinel", () => {
+  it("passes an arm that carries only a fresh value of the sentinel's tag", () => {
+    // Guards: a new kind need not carry a property only the old kinds have
+    // (a container environment has no `inherit`), since every reader that
+    // compiles already has a `default` branch.
+    expect(
+      diff(ENV, envWith('{ readonly kind: "docker"; readonly image: string }')),
+    ).toEqual([]);
+    expect(
+      diff(ENV, alias(`${FUTURE} | ${ENV_ARMS} | { readonly kind: "vm" }`)),
+    ).toEqual([]);
+  });
+
+  it("passes the same for a `state` tag and for a union of strings", () => {
+    const state = (extra: string) =>
+      alias(
+        `{ readonly state: "a" } | ${extra}{ readonly state: "~future"; readonly "~unconstructible": never }`,
+      );
+    expect(
+      diff(state(""), state('{ readonly state: "b"; readonly n: number } | ')),
+    ).toEqual([]);
+    const lits = (extra: string) =>
+      alias(`"a" | "b" | ${extra}${FUTURE_LITERAL}`);
+    expect(diff(lits(""), lits('"c" | '))).toEqual([]);
+  });
+
+  it("fails an added arm whose tag is reused, missing, optional, not a string, or ~future", () => {
+    // Guards: under the sentinel the tag is the one fact judged; each of these
+    // lets a reader's narrowing on it pick the wrong arm.
+    for (const arm of [
+      '{ readonly kind: "local"; readonly x: 1 }',
+      "{ readonly image: string }",
+      '{ readonly kind?: "docker" }',
+      "{ readonly kind: 1 }",
+      '{ readonly kind: "~future" }',
+      "string",
+    ])
+      expect(kinds(diff(ENV, envWith(arm))), arm).toEqual(["L:changed"]);
+    const lits = (extra: string) => alias(`"a" | ${extra}${FUTURE_LITERAL}`);
+    expect(kinds(diff(lits(""), lits('"a" | ')))).toEqual(["L:changed"]);
+    expect(kinds(diff(lits(""), lits("1 | ")))).toEqual(["L:changed"]);
+  });
+
+  it("fails a head that drops the sentinel, and a base arm changed beside it", () => {
+    // Guards: the sentinel is what keeps every reader's `default`; losing it,
+    // or retyping a kind readers already handle, is a change.
+    expect(kinds(diff(ENV, alias(ENV_ARMS)))).toEqual(["L:changed"]);
+    const retyped = alias(
+      `{ readonly kind: "local"; readonly inherit: "none" } | { readonly kind: "local"; readonly inherit: "all"; readonly reason: number } | ${FUTURE}`,
+    );
+    expect(kinds(diff(ENV, retyped))).toEqual(["L:changed"]);
+  });
+
+  it("fails an arm that only looks like a sentinel", () => {
+    // Guards: an arm a reader can build is no sentinel, so the base is judged
+    // by the stricter rule and a tag-only arm fails it.
+    const fake = (extra: string) =>
+      alias(
+        `${ENV_ARMS} | ${extra}{ readonly kind: "~future"; readonly "~unconstructible"?: never }`,
+      );
+    expect(
+      kinds(diff(fake(""), fake('{ readonly kind: "docker" } | '))),
+    ).toEqual(["L:changed"]);
+  });
+});
+
 describe("openRegistryProblems", () => {
   const head = new Map([
     [
       "x.api.md",
-      report(`${LOSS}\n\n// @public\nexport interface I { readonly a: 1 }`),
+      report(
+        `${ENV}\n\n// @public\nexport type S = "a" | ${FUTURE_LITERAL};\n\n// @public\nexport type N = ${LOSS_ARMS};\n\n// @public\nexport interface I { readonly a: 1 }`,
+      ),
     ],
   ]);
 
-  it("is silent when every listed name is a stable type alias", () => {
-    expect(openRegistryProblems(head, LISTED)).toEqual([]);
+  it("is silent when every listed name is a stable type alias with the sentinel", () => {
+    expect(openRegistryProblems(head, { "x.api.md": ["L", "S"] })).toEqual([]);
+  });
+
+  it("refuses a listed alias with no ~future arm, naming the arm to add", () => {
+    // Guards: without the sentinel, a reader's exhaustive switch compiles
+    // today and breaks on the release that adds a kind.
+    const [problem, ...rest] = openRegistryProblems(head, {
+      "x.api.md": ["N"],
+    });
+    expect(rest).toEqual([]);
+    expect(problem).toContain("~future");
   });
 
   it("refuses a listed name that is missing, an interface, or in no report", () => {

@@ -46,7 +46,7 @@ const fixed = (evidence: ContextEvidence): TrialContextCapture => ({
  * dir) is `world`. `enabled: false` is the spec's `experimental_contextCheck`.
  */
 export function startContextCapture(opts: {
-  readonly runtime: HarnessRuntime;
+  readonly runtime: Pick<HarnessRuntime, "requestCapture">;
   readonly world: Readonly<Record<string, string>>;
   readonly enabled: boolean;
 }): TrialContextCapture {

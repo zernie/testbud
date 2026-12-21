@@ -96,9 +96,12 @@ describe("parseDef", () => {
 
 describe("parseDef: env", () => {
   it("the written-out env is the type its schema decodes", () => {
-    // Guards: the public env type and the schema that parses it cannot drift.
+    // Guards: the public env type, less the arm no one can build, and the schema that parses it cannot drift.
     expectTypeOf<
-      NonNullable<EvalDef<unknown, unknown, unknown>["env"]>
+      Exclude<
+        NonNullable<EvalDef<unknown, unknown, unknown>["env"]>,
+        { readonly kind: "~future" }
+      >
     >().toEqualTypeOf<typeof KitEnvSchema.Type>();
   });
 

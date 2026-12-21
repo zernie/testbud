@@ -554,6 +554,13 @@ file, or one that holds one (such as `~` itself or `~/.claude`), is refused
 when the option is read, with a line naming the store. That check looks under
 `$HOME` only.
 
+**The request-body folder of an eval run.** On Claude Code, an eval run's
+context check needs the request the harness sent the model, so testbud makes
+a folder for it in the system temp folder (`testbud-requests-*`) and the
+confined run may write there. testbud reads the first request from it after
+the run and deletes it, so the prompt it holds never outlives the run. A
+harness whose adapter cannot read its requests (Codex) gets no such folder.
+
 **The shared `/tmp/claude` folder** that the sandbox makes writable by default
 is denied: each run gets its own `TMPDIR` in scratch, so one run cannot leave a
 file for the next to read.

@@ -45,19 +45,23 @@ export function onCase<V, In, C, D>(s: Scorer<V, C, In>, f: (d: D) => C): Scorer
 
 // @public
 export interface PassCheck<T> {
-    readonly eval: (target: T) => {
-        readonly verdict: "pass" | "fail";
-    } | {
-        readonly verdict: "unknown";
-        readonly why: string;
-    };
+    readonly eval: (target: T) => PassVerdict | Promise<PassVerdict>;
     readonly kind: string;
-    readonly requires?: readonly string[];
+    // Warning: (ae-forgotten-export) The symbol "EvalCapability" needs to be exported by the entry point score.d.ts
+    readonly requires?: readonly EvalCapability[];
     toJSON(): unknown;
 }
 
 // @public
 export function passes<T, C = unknown>(c: PassCheck<T>): Scorer<boolean, C, T>;
+
+// @public
+export type PassVerdict = {
+    readonly verdict: "pass" | "fail";
+} | {
+    readonly verdict: "unknown";
+    readonly why: string;
+};
 
 // Warning: (ae-forgotten-export) The symbol "RateValue" needs to be exported by the entry point score.d.ts
 //
@@ -102,7 +106,7 @@ export function wilson(k: number, n: number, alpha?: number): Interval;
 
 // Warnings were encountered during analysis:
 //
-// src/core/eval-kit/pieces.ts:144:43 - (ae-forgotten-export) The symbol "Piece" needs to be exported by the entry point score.d.ts
+// src/core/eval-kit/pieces.ts:147:43 - (ae-forgotten-export) The symbol "Piece" needs to be exported by the entry point score.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -21,6 +21,7 @@
  */
 import type { EvalDriver, Trace } from "./eval-driver.js";
 import type { SkillFacts } from "./harness-driver.js";
+import { futureArm } from "./future.js";
 
 /**
  * Whether a REAL model is reachable for the executing tiers, and on whose bill.
@@ -66,14 +67,16 @@ export type ModelAccess =
  * The same fact as `EvalDriver.experimental` (a public field, kept for
  * compatibility); `adapter-contract.test.ts` asserts the two agree.
  *
- * New kinds may be added in a minor release, so a `switch` over `kind` keeps a
- * `default` branch.
+ * New kinds may be added in a minor release. Its `~future` arm, which no value
+ * holds, stands for them: a `switch` without a `default` branch does not
+ * compile.
  *
  * @public
  */
 export type SkillFiringSignal =
   | { readonly kind: "event" }
-  | { readonly kind: "inferred"; readonly caveat: string };
+  | { readonly kind: "inferred"; readonly caveat: string }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
  * The executing tiers' driver for one harness.
@@ -133,9 +136,9 @@ export interface HarnessLiveDriver {
   readonly installsStubs: boolean;
   /**
    * What a run of this harness gets when neither its request nor its eval
-   * names it: the model, the tools and the timeout. Absent: the values the
-   * six-concept eval passed before adapters declared their own (see
-   * {@link RunDefaults}).
+   * names it: the model, the tools, the settings and the timeout. Absent:
+   * testbud names no model and no tools (the harness picks both), passes a
+   * request's settings, and gives a run 240 seconds (see {@link RunDefaults}).
    */
   readonly runDefaults?: RunDefaults;
   /**
@@ -143,8 +146,7 @@ export interface HarnessLiveDriver {
    * `unreported` with the reason. An eval's `maxCostUsd` on a harness that
    * reports no cost is refused before any run, since the cap could count
    * nothing. Absent: not known before a run, and the cap holds over what the
-   * runs report. New kinds may be added in a minor release, so a `switch`
-   * over `kind` keeps a `default`.
+   * runs report.
    */
   readonly costUsd?:
     | { readonly kind: "reported" }
@@ -162,14 +164,16 @@ export interface HarnessLiveDriver {
  * that names a model is refused before any run, since the name would change
  * nothing; `why` is the sentence that refusal prints.
  *
- * New kinds may be added in a minor release; a `switch` over `kind` keeps a
- * `default`.
+ * New kinds may be added in a minor release. Its `~future` arm, which no value
+ * holds, stands for them: a `switch` without a `default` branch does not
+ * compile.
  *
  * @public
  */
 export type RunModelDefault =
   | { readonly kind: "passed"; readonly model: string }
-  | { readonly kind: "harness-picks"; readonly why: string };
+  | { readonly kind: "harness-picks"; readonly why: string }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
  * What a run gets when neither its request nor its eval names it. The adapter
@@ -181,33 +185,119 @@ export type RunModelDefault =
 export interface RunDefaults {
   readonly model: RunModelDefault;
   /** The tools a run may use when its request names none. */
-  readonly tools: readonly string[];
+  readonly tools: RunToolsDefault;
+  /** Whether a request's `settings` reach the harness. */
+  readonly settings: RunSettingsDefault;
   /** How long a run may go before it is killed and lost, in milliseconds. */
   readonly timeoutMs: number;
 }
 
 /**
- * The capabilities an eval piece may require (`requires` on a scorer or an
- * aggregator), as a live driver offers them. Derived from its ports, never
- * declared beside them, so the two cannot disagree:
+ * What a run gets on an adapter that declares no `runDefaults`: testbud names
+ * no model and no tools, since any name it chose would be one harness's
+ * vocabulary; the harness picks both. Every built-in adapter declares its own.
+ */
+export const UNDECLARED_RUN_DEFAULTS: RunDefaults = {
+  model: {
+    kind: "harness-picks",
+    why: "its adapter declares no run defaults, so testbud names no model",
+  },
+  tools: {
+    kind: "harness-picks",
+    why: "its adapter declares no run defaults, so testbud names no tools",
+  },
+  settings: { kind: "passed" },
+  timeoutMs: 240_000,
+};
+
+/** What `live` fills a request with. */
+export const runDefaultsOf = (
+  live: Pick<HarnessLiveDriver, "runDefaults">,
+): RunDefaults => live.runDefaults ?? UNDECLARED_RUN_DEFAULTS;
+
+/**
+ * The tools a run may use when its request names none.
+ *
+ * `passed` — the harness is told this tool list.
+ *
+ * `harness-picks` — the harness takes no tool list from testbud and uses what
+ * its own configuration allows. Its runner gets an empty `tools` and must
+ * ignore it, the lock records no list, and a request that names tools is
+ * refused before any run, since the list would change nothing; `why` is the
+ * sentence that refusal prints.
+ *
+ * New kinds may be added in a minor release. Its `~future` arm, which no value
+ * holds, stands for them: a `switch` without a `default` branch does not
+ * compile.
+ *
+ * @public
+ */
+export type RunToolsDefault =
+  | { readonly kind: "passed"; readonly tools: readonly string[] }
+  | { readonly kind: "harness-picks"; readonly why: string }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
+
+/**
+ * Whether a request's `settings` reach the harness.
+ *
+ * `passed` — the runner gets them as a settings file.
+ *
+ * `harness-picks` — the harness reads only its own configuration, so a
+ * request that names settings is refused before any run; `why` is the
+ * sentence that refusal prints.
+ *
+ * New kinds may be added in a minor release. Its `~future` arm, which no value
+ * holds, stands for them: a `switch` without a `default` branch does not
+ * compile.
+ *
+ * @public
+ */
+export type RunSettingsDefault =
+  | { readonly kind: "passed" }
+  | { readonly kind: "harness-picks"; readonly why: string }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
+
+/**
+ * A capability an eval piece may require (`requires` on a scorer, an
+ * aggregator or a check):
  *
  * - `skillFiring` — WHICH skill fired, read off a discrete selection event
  *   (`firing.kind === "event"`). The selection matrix requires it.
  * - `skillFiringInferred` — whether a skill fired, possibly deduced from
  *   something else the model did (`firing` of either kind). Every harness that
  *   offers `skillFiring` offers this too.
+ * - `<vendor>:<name>` — a capability named by whoever defines it, the way a
+ *   third-party piece is named `<pkg>:<x>`: testbud's own names get no
+ *   spelling a third party cannot use. A harness that does not offer it
+ *   refuses the piece.
  *
  * A piece that requires a capability its harness does not offer is refused
- * before any run. More capabilities may be added in a minor release.
+ * before any run. New capabilities may be added in a minor release. The
+ * `~future` arm, which no value holds, stands for them: a `switch` without a
+ * `default` branch does not compile.
+ *
+ * @public
+ */
+export type EvalCapability =
+  | "skillFiring"
+  | "skillFiringInferred"
+  | `${string}:${string}`
+  | ("~future" & { readonly "~unconstructible": never });
+
+/**
+ * The capabilities a live driver offers, derived from its ports, never
+ * declared beside them, so the two cannot disagree ({@link EvalCapability}).
  */
 export function liveCapabilities(
   live: Pick<HarnessLiveDriver, "firing">,
-): readonly string[] {
+): readonly EvalCapability[] {
   switch (live.firing.kind) {
     case "event":
       return ["skillFiring", "skillFiringInferred"];
     case "inferred":
       return ["skillFiringInferred"];
+    case "~future":
+      return futureArm(live.firing);
   }
 }
 

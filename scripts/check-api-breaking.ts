@@ -11,6 +11,12 @@
  * asked of the release's own parser (`judge` in `check-pr-title.ts`), so the gate
  * and semantic-release cannot disagree about a `!`.
  *
+ * It also guards `api-surface/lock-inputs.json`: a value testbud hashes into
+ * every eval lock that moved is breaking too (`lockInputChanges`). And it
+ * refuses (exit 2) an output testbud only hands out that is not sealed and not
+ * listed in `api-surface/unsealed.json` (`sealProblems`): a sealed output may
+ * gain a required member in a minor release.
+ *
  * Usage: node scripts/check-api-breaking.ts --base <ref> [--title "<pr title>"]
  * Exit: 0 no breaking change (or a breaking title), 1 a breaking change, 2 usage or git.
  */
@@ -22,9 +28,12 @@ import { Schema } from "effect";
 import {
   breakingChanges,
   formatFinding,
+  LOCK_INPUTS,
+  lockInputChanges,
   openRegistryProblems,
 } from "./lib/api-breaking.ts";
 import type { OpenRegistry } from "./lib/api-open.ts";
+import { sealProblems, type UnsealedList } from "./lib/api-sealed.ts";
 import { analyzerOptions, judge } from "./check-pr-title.ts";
 
 const DIR = "api-surface";
@@ -82,6 +91,42 @@ function openAt(commit: string): OpenRegistry {
 }
 
 /**
+ * `api-surface/unsealed.json`: the outputs left unsealed, each with why
+ * (`scripts/lib/api-sealed.ts`). Read from the working tree: it is exact, so
+ * an entry is a reviewed line in the diff, never a way past the gate.
+ */
+const UnsealedFile = Schema.Struct({
+  $comment: Schema.String,
+  unsealed: Schema.Record(
+    Schema.String,
+    Schema.Record(Schema.String, Schema.String),
+  ),
+});
+
+function unsealedOnDisk(root: string): UnsealedList {
+  const path = join(root, DIR, "unsealed.json");
+  return existsSync(path)
+    ? Schema.decodeUnknownSync(UnsealedFile)(
+        JSON.parse(readFileSync(path, "utf8")),
+      ).unsealed
+    : {};
+}
+
+/** `api-surface/lock-inputs.json` at a commit, parsed, or undefined where it has none. */
+function lockInputsAt(commit: string): unknown {
+  const names = git("ls-tree", "--name-only", `${commit}:${DIR}`).split("\n");
+  return names.includes(LOCK_INPUTS)
+    ? JSON.parse(git("show", `${commit}:${DIR}/${LOCK_INPUTS}`))
+    : undefined;
+}
+
+/** `api-surface/lock-inputs.json` in the working tree, parsed, or undefined. */
+function lockInputsOnDisk(root: string): unknown {
+  const path = join(root, DIR, LOCK_INPUTS);
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined;
+}
+
+/**
  * Does this title cut a major when it lands on main? An empty title is no pull
  * request (a push to main). The release options are this repository's own.
  */
@@ -112,10 +157,19 @@ async function main(): Promise<number> {
   }
   const head = reportsOnDisk(process.cwd());
   const open = { base: openAt(mergeBase), head: openOnDisk(process.cwd()) };
-  const problems = openRegistryProblems(head, open.head);
+  const problems = [
+    ...openRegistryProblems(head, open.head),
+    ...sealProblems(head, unsealedOnDisk(process.cwd())),
+  ];
   for (const p of problems) console.error(`✗ api-breaking: ${p}`);
   if (problems.length > 0) return 2;
-  const findings = breakingChanges(reportsAt(mergeBase), head, open);
+  const findings = [
+    ...breakingChanges(reportsAt(mergeBase), head, open),
+    ...lockInputChanges(
+      lockInputsAt(mergeBase),
+      lockInputsOnDisk(process.cwd()),
+    ),
+  ];
   const at = `${values.base} (${mergeBase.slice(0, 7)})`;
   if (findings.length === 0) {
     console.log(

@@ -5,6 +5,7 @@
  * past the types, so a test can plant what the types forbid (an array for
  * Samples, a key with no schema) without a type assertion.
  */
+import { seal } from "../future.js";
 import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
 import { cannotTell } from "./cannot-tell.js";
@@ -53,24 +54,22 @@ export const USAGE: RunUsage = {
 };
 
 /** One scored run of case `{ index }`. */
-export const at = <V>(
-  index: number,
-  value: V,
-  trial = 0,
-): Sample<unknown, V> => ({
-  case: { index },
-  index,
-  trial,
-  value,
-  usage: USAGE,
-});
+export const at = <V>(index: number, value: V, trial = 0): Sample<unknown, V> =>
+  seal({
+    case: { index },
+    index,
+    trial,
+    value,
+    usage: USAGE,
+  });
 
 /** A scorer's context. */
-export const context = <C>(c: C, trial = 0): ScoreContext<C> => ({
-  case: c,
-  trial,
-  cannotTell,
-});
+export const context = <C>(c: C, trial = 0): ScoreContext<C> =>
+  seal({
+    case: c,
+    trial,
+    cannotTell,
+  });
 
 /** Scored runs of one case, one per value, indexed from `at.from`. */
 export const runs = <C, V>(
@@ -78,13 +77,15 @@ export const runs = <C, V>(
   values: readonly V[],
   at: { readonly from?: number; readonly u?: RunUsage } = {},
 ): Sample<C, V>[] =>
-  values.map((value, i) => ({
-    case: c,
-    index: (at.from ?? 0) + i,
-    trial: 0,
-    value,
-    usage: at.u ?? usageOf(0.2),
-  }));
+  values.map((value, i) =>
+    seal<Sample<C, V>>({
+      case: c,
+      index: (at.from ?? 0) + i,
+      trial: 0,
+      value,
+      usage: at.u ?? usageOf(0.2),
+    }),
+  );
 
 /** One errored planned run. */
 export const errored = <C>(c: C, index: number): Dropped<C> => ({

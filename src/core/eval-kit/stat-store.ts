@@ -13,6 +13,7 @@
  * @public
  */
 export interface CoverageCounts {
+  readonly "~unconstructible": never;
   readonly planned: number;
   readonly scored: number;
   readonly errored: number;
@@ -27,6 +28,7 @@ export interface CoverageCounts {
  * @public
  */
 export interface Coverage extends CoverageCounts {
+  readonly "~unconstructible": never;
   readonly strata?: Readonly<Record<string, CoverageCounts>>;
 }
 

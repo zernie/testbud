@@ -2,6 +2,7 @@
  * A six-concept eval's DECLARED INPUTS, read off the machine its runs use: a
  * plugin's skills as an install reads them, and a file the eval names.
  */
+import { seal } from "./core/future.js";
 import { resolve } from "node:path";
 
 import type { KitRunMachine } from "./core/eval-kit/machine.js";
@@ -18,7 +19,7 @@ export function kitInputReader(
   machine: KitRunMachine,
   live: Pick<HarnessLiveDriver, "skillId">,
 ): InputReader {
-  return {
+  return seal<InputReader>({
     skillNames: (pluginDir) => pluginSkills(resolve(pluginDir)).skills,
     pluginName: (pluginDir) => pluginSkills(resolve(pluginDir)).namespace,
     skillIds: (pluginDir) => {
@@ -33,5 +34,5 @@ export function kitInputReader(
       const why = read.state === "absent" ? "no file" : read.why;
       throw new Error(`${KIT_CALLER}: ${JSON.stringify(path)}: ${why}`);
     },
-  };
+  });
 }

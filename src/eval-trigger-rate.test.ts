@@ -6,6 +6,7 @@
  * "did not fire". Run on both spellings a harness uses: the plugin-namespaced
  * id (`<plugin>:<skill>`) and the bare skill name.
  */
+import { seal } from "./core/future.js";
 import { describe, expect, test } from "vitest";
 
 import {
@@ -25,7 +26,9 @@ import {
   makeSamples,
   type InputReader,
   type ReduceInput,
+  type Sample,
 } from "./core/eval-kit/samples.js";
+import type { ScoreContext } from "./core/eval-kit/def.js";
 import type { SkillFacts } from "./core/harness-driver.js";
 import { evalModel, type DefFallbacks } from "./core/eval-kit/resolve.js";
 import type { RunDefaults } from "./core/live-driver.js";
@@ -37,12 +40,13 @@ interface Spelling {
   readonly greet: string;
   readonly other: string;
 }
-const reader = (ids: readonly string[]): InputReader => ({
-  skillNames: () => ["greet", "other"],
-  pluginName: () => "demo",
-  read: () => "",
-  skillIds: () => ids,
-});
+const reader = (ids: readonly string[]): InputReader =>
+  seal({
+    skillNames: () => ["greet", "other"],
+    pluginName: () => "demo",
+    read: () => "",
+    skillIds: () => ids,
+  });
 // A harness that namespaces a plugin's skill as `<plugin>:<skill>`.
 const NAMESPACED: Spelling = {
   name: "a namespaced spelling",
@@ -62,12 +66,13 @@ const SPELLINGS = [NAMESPACED, BARE] as const;
 const USAGE: RunUsage = paidUsage(0.01, 500);
 /** The plan every report here is reduced from: a claim is judged against it. */
 const ROOT = {};
-const infoOf = (io: InputReader): ReduceInput => ({
-  trials: 1,
-  usage: billOf([]),
-  io,
-  cannotTell,
-});
+const infoOf = (io: InputReader): ReduceInput =>
+  seal({
+    trials: 1,
+    usage: billOf([]),
+    io,
+    cannotTell,
+  });
 /** A run in which `fired` fired, or one whose firing the adapter cannot observe. */
 const runWith = (skills: SkillFacts): Run => ({ ...fakeRun(""), skills });
 const fired = (...ids: string[]): Run =>
@@ -80,7 +85,8 @@ const UNOBSERVABLE = runWith({
   harness: "h",
   why: "the run was not streamed",
 });
-const ctx = (c: TriggerCase) => ({ case: c, trial: 0, cannotTell });
+const ctx = (c: TriggerCase): ScoreContext<TriggerCase> =>
+  seal({ case: c, trial: 0, cannotTell });
 /** A statistic's state as its JSON form reports it: measured, partial or unmeasured. */
 const stateOf = (s: unknown): unknown => {
   const json: unknown = JSON.parse(JSON.stringify(s) ?? "null");
@@ -109,7 +115,15 @@ async function measured<R>(
   );
   const scored = runs.flatMap(({ c, index, value }) =>
     typeof value === "boolean"
-      ? [{ case: c, index, trial: 0, value, usage: USAGE }]
+      ? [
+          seal<Sample<TriggerCase, boolean>>({
+            case: c,
+            index,
+            trial: 0,
+            value,
+            usage: USAGE,
+          }),
+        ]
       : [],
   );
   const dropped = runs.flatMap(({ c, index, value }) =>
@@ -223,13 +237,13 @@ describe.each(SPELLINGS)("on $name", (h) => {
     const parts = triggerRate({ ...valid(h), skill: `${h.greet}x` });
     const s = makeSamples<TriggerCase, boolean>(
       [
-        {
+        seal({
           case: { set: "irrelevant", prompt: "y" },
           index: 0,
           trial: 0,
           value: false,
           usage: USAGE,
-        },
+        }),
       ],
       [],
       ROOT,
@@ -327,7 +341,8 @@ test("the battery measures on Sonnet, and the eval's own model wins in either sp
   const parts = triggerRate(valid(NAMESPACED));
   const passed: RunDefaults = {
     model: { kind: "passed", model: "harness-default" },
-    tools: [],
+    tools: { kind: "passed", tools: [] },
+    settings: { kind: "passed" },
     timeoutMs: 1,
   };
   const at = (def: DefFallbacks) => evalModel(def, passed);

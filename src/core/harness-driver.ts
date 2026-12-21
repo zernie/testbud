@@ -137,7 +137,7 @@ export const firedOk = (fired: readonly SkillFire[], id: string): boolean =>
  *   says what is missing (a run that was not streamed, a harness tier that
  *   captures no commands).
  *
- * The two arms are fixed; fields may be added to either in a minor release.
+ * The two arms are fixed.
  *
  * @public
  */
@@ -214,7 +214,7 @@ export interface DeclaredHook {
  *   says what is missing.
  *
  * `declared` is on both arms: what the copy registers, whatever was seen.
- * The two arms are fixed; fields may be added to either in a minor release.
+ * The two arms are fixed.
  *
  * @public
  */
@@ -233,8 +233,7 @@ export type HookFacts =
 
 /**
  * One observable-or-not fact. An older binary that lacks one field makes THAT
- * field unobservable, never an empty list. The two arms are fixed; fields may
- * be added to either in a minor release.
+ * field unobservable, never an empty list. The two arms are fixed.
  *
  * @public
  */

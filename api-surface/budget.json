@@ -34,21 +34,26 @@
     "./eval/score": {
       "ceiling": 13,
       "grandfathered": [],
-      "unnameable": 14
+      "unnameable": 15,
+      "unnameableRaise": {
+        "from": 14,
+        "to": 15,
+        "reason": "PassCheck.requires names EvalCapability, the capability vocabulary the ./eval entry owns beside PieceLabel.requires; a name may be exported from one entry only"
+      }
     },
     "./eval/testing": {
-      "ceiling": 4,
+      "ceiling": 6,
       "grandfathered": [],
-      "unnameable": 6,
+      "unnameable": 8,
       "raise": {
-        "from": 1,
-        "to": 4,
-        "reason": "fakeRun, fakeContext and fakeIo: the doubles a user unit-tests a scorer, cases and task with, so a test does not spell a Run literal that a field added in a minor release would break"
+        "from": 4,
+        "to": 6,
+        "reason": "fakeSample and fakeJudgeResult: Sample and JudgeResult are sealed outputs now, so no literal of them compiles, and a user's test of a statistic or of code reading a verdict builds one with these, as it builds a Run with fakeRun"
       },
       "unnameableRaise": {
-        "from": 3,
-        "to": 6,
-        "reason": "fakeRun, fakeContext and fakeIo return Run, ScoreContext and InputReader, which the ./eval entry owns; a name may be exported from one entry only"
+        "from": 6,
+        "to": 8,
+        "reason": "fakeSample and fakeJudgeResult return Sample and JudgeResult, and FakeSampleInput takes a RunUsage, which the ./eval and root entries own; a name may be exported from one entry only"
       }
     },
     "./rule-proof": {

@@ -117,7 +117,7 @@ export default defineEval({
   cases: () => [{ prompt: "Write hello.txt containing 'hi'" }],
   trials: 3,
   task: (c) => ({ prompt: c.prompt }),
-  score: (run) => run.file("hello.txt").state === "present",
+  score: async (run) => (await run.file("hello.txt")).state === "present",
   report: summary({ wrote: rate() }),
   assert: (r) => r.wrote.atLeast(0.6, (v) => v.rate),
 });

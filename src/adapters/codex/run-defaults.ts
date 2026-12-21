@@ -1,8 +1,9 @@
 /**
  * What a Codex run gets when neither its request nor its eval names it
- * (`HarnessLiveDriver.runDefaults`). `codexEvalRunner` passes no `-m` and no
- * tool list: Codex runs on the model and tools its own config names, so a
- * model an eval names is refused rather than silently ignored.
+ * (`HarnessLiveDriver.runDefaults`). `codexEvalRunner` passes no `-m`, no
+ * tool list and no settings: Codex runs on the model, tools and config its own
+ * config names, so a model, tools or settings an eval names are refused before
+ * any run rather than silently ignored.
  */
 import type { RunDefaults } from "../../entries/harness/kit.js";
 
@@ -12,6 +13,13 @@ export const codexRunDefaults: RunDefaults = {
     kind: "harness-picks",
     why: "`codex exec` runs on the model its own config names, and testbud passes none",
   },
-  tools: [],
+  tools: {
+    kind: "harness-picks",
+    why: "`codex exec` has no per-run tool list: it runs every tool its own config allows",
+  },
+  settings: {
+    kind: "harness-picks",
+    why: "`codex exec` reads only its own config, and a request's settings are another harness's vocabulary",
+  },
   timeoutMs: 240_000,
 };

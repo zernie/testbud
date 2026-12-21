@@ -65,7 +65,9 @@ export default defineEval({
       on: { project: "fixtures/sum", plugin: "." },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: (run) => ({ tested: run.file("sum.test.js").state === "present" }),
+    score: async (run) => ({
+      tested: (await run.file("sum.test.js")).state === "present",
+    }),
     baseline: "off",
     treatment: "on",
     better: { tested: "higher" },
@@ -151,9 +153,9 @@ The fields are the type `EvalDef`.
 
 | Field             | Required | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `cases`           | yes      | `(io) => C[]`: the inputs, one per case                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `cases`           | yes      | `(io) => C[]`: the inputs, one per case, each plain data: strings, finite numbers, booleans, `null`, regular expressions, and lists and records of them. The type takes any case; a case holding anything else (a function, a `Date`, a `Map`, a bigint) is refused by its path when the eval is planned, before any run. Synchronous: a returned Promise is refused before any run; load data with a top-level `await` in the eval file               |
 | `trials`          | yes      | runs per case, a whole number of at least 1; `testbud eval --trials=N` overrides it                                                                                                                                                                                                                                                                                                                                                                    |
-| `task`            | yes      | `(c, io) => RunRequest`: the request for one run of a case                                                                                                                                                                                                                                                                                                                                                                                             |
+| `task`            | yes      | `(c, io) => RunRequest`: the request for one run of a case. Synchronous, like `cases`                                                                                                                                                                                                                                                                                                                                                                  |
 | `score`           | yes      | a `Scorer`: one finished `Run` to one value, or cannot tell                                                                                                                                                                                                                                                                                                                                                                                            |
 | `report`          | yes      | an `Aggregator`: the engine's `Samples` to the report                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `assert`          |          | `(report) => Claim \| [Claim, ...Claim[]]`: what must hold                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -184,6 +186,13 @@ or a list of them), `skillsDir`, `project` (a directory, or
 run, and so is a request that could not run as written: a blank `prompt`, a
 `timeoutMs` of 0 or less, `plugin` beside `skillsDir`, an empty `plugin` list,
 and `stubSkillBodies` with neither `plugin` nor `skillsDir` to stub.
+
+`model`, `effort`, `tools` and `settings` are the harness's own vocabulary,
+passed as written. Where the harness takes no such value from testbud (Codex
+picks its own model and tools, and reads only its own config), naming one is
+refused before any run, and the lock records nothing for it. What every field
+means on each harness is in
+[the harness guide](../harnesses.md#what-an-eval-request-means-on-each-harness).
 
 A scorer reads a `Run`: `output`, `replies`, `toolCalls` and `skills` (each
 observable or not, with the reason), `turns` and `usage` (each `Reported`: a
@@ -314,7 +323,7 @@ A statistic built with `stat()` refuses anything that is not the engine's
 
 ### Runners (can spend money)
 
-- `paid_runEval`: run an eval description from a script, exactly as `testbud eval` runs a file. `paid_runEval(def, { adapter })` runs it on another harness (`codexAdapter` from `testbud/harness/codex`), the choice `testbud eval --harness=` makes; without it the runs drive Claude Code. Returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "incomplete" | "skipped" | "refused" }`. Never throws on a failed run. It sets `process.exitCode` as `testbud eval` would. More kinds may be added, so a `switch` over `kind` keeps a `default`.
+- `paid_runEval`: run an eval description from a script, exactly as `testbud eval` runs a file. `paid_runEval(def, { adapter })` runs it on another harness (`codexAdapter` from `testbud/harness/codex`), the choice `testbud eval --harness=` makes. Without it the runs drive Claude Code. Returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "incomplete" | "skipped" | "refused" }`. Never throws on a failed run. It sets `process.exitCode` as `testbud eval` would. More kinds may be added, so a `switch` over `kind` keeps a `default`.
 - `paid_judge`: grade one output against a rubric with a model, synchronously. When the judge gives no verdict (it timed out, could not start, exited with an error or answered with no score), it throws `CannotTellError` with a `why` naming the cause. It never returns a 0 for an outage. Inside a scorer that throw makes the run a lost run, counted against `missing`, like `ctx.cannotTell(why)`.
 - `paid_judged`: a check that grades the output against a rubric, for the older `runEval` shape. It takes an injectable judge that costs nothing. A judge with no verdict makes the check `unknown`, never `fail`.
 - `paid_claudeEvalDriver` (deprecated): the Claude Code transport the older runners use by default. Only the older shape takes a driver; pick the harness with `{ adapter }` instead.
@@ -322,10 +331,11 @@ A statistic built with `stat()` refuses anything that is not the engine's
 
 ### Types
 
-- The description: `EvalDef`, every field `defineEval` takes.
-- The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`.
+- The description: `EvalDef`, every field `defineEval` takes, and `EvalEnv`, the `env` an eval runs in (more kinds may be added, so a `switch` keeps a `default`).
+- The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`, and `EvalCapability`, what a piece's `requires` names: `"skillFiring"`, `"skillFiringInferred"`, or an adapter's own `<vendor>:<name>`.
+- Sealed outputs: `Run`, `Sample`, `Samples`, `Stat`, `ScoreContext`, `ReduceInput`, `InputReader`, the values, the reports and `JudgeResult` cannot be written as a literal, so a minor release may add a field to them. A test builds one with the doubles in `testbud/eval/testing` ([eval-score.md](eval-score.md)). See [STABILITY.md](../../STABILITY.md#outputs-that-may-gain-fields).
 - The run: `Run`, `RunRequest`, `ShResult`, `RunFile`, `AgentText`.
-- The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
+- The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
 - The verdict: `Stat`, `Joint`, `Claim`, `Claims`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).
 - The values: `RateValue`, `MetricValue`, `MeanValue`, `UsageValue`, `AbDeltaValue`, `Better`.

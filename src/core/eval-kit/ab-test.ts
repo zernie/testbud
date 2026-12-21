@@ -18,12 +18,14 @@
  *
  * Pure.
  */
+import { seal } from "../future.js";
 import * as Schema from "effect/Schema";
 import { fromKeys, omit } from "remeda";
 import { abDelta, type AbDeltaValue, type Better } from "./ab-delta.js";
 import { aggregator, type Aggregator, type Scorer } from "./def.js";
 import { frozenCopy, isKeyData, type KeyData } from "./piece.js";
 import { cross, Derived, onCase, type EvalParts } from "./pieces.js";
+import { syncOnly } from "./sync-only.js";
 import { RunRequestSchema, type RunRequest } from "./run.js";
 import type { Samples, InputReader, ReduceInput } from "./samples.js";
 import { stat } from "./stat-build.js";
@@ -38,7 +40,9 @@ import {
 } from "./statistics.js";
 
 /**
- * One case under one arm: what the A/B's `cases` yield and its report groups by.
+ * One case under one arm: what the A/B's `cases` yield and its report groups
+ * by. Data a user may write too, as a test of their own scorer over these
+ * cases does, so it is not sealed.
  *
  * @public
  */
@@ -72,6 +76,7 @@ export type Field<V> = keyof V & string;
  * @public
  */
 export interface AbReport<V, A extends string> {
+  readonly "~unconstructible": never;
   /** Each arm's statistics, field by field. */
   readonly arms: Readonly<
     Partial<Record<A, Readonly<Partial<Record<Field<V>, Stat<MetricValue>>>>>>
@@ -242,13 +247,13 @@ function abReport<
   const delta = deltaOf<V, A, C>(p);
   return (s, info) => {
     const of = (a: A) => s.where((c) => c.arm === a);
-    return {
+    return seal<AbReport<V, A>>({
       arms: fromKeys(p.names, (a) =>
         fromKeys(p.fields, (f) => field(f, stats())(of(a), info)),
       ),
       deltas: fromKeys(p.fields, (f) => delta(f)(s, info)),
       usage: fromKeys(p.names, (a) => usage<ArmedCase<C, A>>()(of(a), info)),
-    };
+    });
   };
 }
 
@@ -303,7 +308,10 @@ export function abTest<
   const plan = planOf<V, A>(o, p);
   return {
     cases: cross(cases, plan.names),
-    task: (c, io) => ({ ...task(c.case, io), ...p.arms[c.arm] }),
+    task: (c, io) => ({
+      ...syncOnly(task(c.case, io), "task"),
+      ...p.arms[c.arm],
+    }),
     score: onCase(score, (d: ArmedCase<C, A>) => d.case),
     report: aggregator(
       { id: "testbud:abTest", key: keyOfOptions(data), schema: Derived },

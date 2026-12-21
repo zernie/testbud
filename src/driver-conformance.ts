@@ -13,6 +13,8 @@
  * - `observeHooks` never invents a fire from a run that printed nothing, and
  *   carries the declared hooks through;
  * - `declaredExtensions` finds nothing undelivered in an empty project;
+ * - the live driver's `runDefaults` is in the shape the kit reads
+ *   (`./core/run-defaults-parse.ts`), never a crash on the first eval;
  * - the live driver's `evalDriver.parse` decodes and invents nothing from a
  *   run that printed nothing (`./parser-conformance.ts`);
  * - the six-concept eval's run port over that driver hands the scorer the
@@ -37,6 +39,7 @@ import { liveRunPort } from "./eval-kit-live.js";
 import type { EvalProcess } from "./eval-process.js";
 import { memoryMachine } from "./eval-kit-tree.js";
 import { noWatch } from "./core/served-model.js";
+import { runDefaultsVerdict } from "./core/run-defaults-parse.js";
 
 type Testable = Extract<HarnessAdapter, { readonly harnessTesting: true }>;
 
@@ -121,14 +124,15 @@ function extensionProblems(driver: HarnessTestDriver): readonly string[] {
 }
 
 /** What the scorer saw of a silent run, as problems. */
-function silentRunProblems(run: Run): readonly string[] {
+async function silentRunProblems(run: Run): Promise<readonly string[]> {
   const facts = {
     "usage.costUsd": run.usage.costUsd,
     "usage.tokens": run.usage.tokens,
     "usage.cacheTokens": run.usage.cacheTokens,
     turns: run.turns,
   };
-  const read = run.file("conformance.txt");
+  const read = await run.file("conformance.txt");
+  const sh = await run.sh("true");
   const wrote = read.state === "present" && read.text === "written";
   return [
     ...Object.entries(facts)
@@ -140,7 +144,7 @@ function silentRunProblems(run: Run): readonly string[] {
     ...(wrote
       ? []
       : ["run port: run.file did not read the file the agent wrote"]),
-    ...(run.sh("true").state === "not-started"
+    ...(sh.state === "not-started"
       ? []
       : ["run port: run.sh ran on the host without unconfinedSh"]),
   ];
@@ -190,9 +194,7 @@ async function kitPortProblems(at: PortAt): Promise<readonly string[]> {
   const port = conformancePort(at, writingRunner(machine), machine);
   await port.begin?.(1);
   return port
-    .run({ prompt: "conformance" }, (run) =>
-      Promise.resolve(silentRunProblems(run)),
-    )
+    .run({ prompt: "conformance" }, silentRunProblems)
     .catch(lostCleanRun);
 }
 
@@ -268,12 +270,17 @@ async function lostRunProblems(at: PortAt): Promise<readonly string[]> {
 }
 
 /**
- * What the driver's parser gets wrong, then what the run port does with a
+ * Run defaults the kit cannot read, then what the driver's parser gets
+ * wrong, then what the run port does with a
  * silent, a crashed and a killed run. A result the port does not describe
  * loses every run as parse-failed, so the run port's checks would only repeat
  * it.
  */
 async function parsingProblems(at: PortAt): Promise<readonly string[]> {
+  const defaults = runDefaultsVerdict(at.harness, at.live.runDefaults);
+  // The run port refuses defaults it cannot read before any run, so its
+  // checks would only repeat this one.
+  if (defaults.kind === "refused") return [defaults.why];
   const parser = parserVerdict(at.live.evalDriver);
   if (parser.kind === "undecodable") return [parser.problem];
   return [

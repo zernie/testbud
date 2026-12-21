@@ -1,20 +1,30 @@
 /**
- * Test doubles for an eval's own pieces: a finished `Run` for a scorer, and
- * an `InputReader` for `cases` and `task`, so a user unit-tests what they
- * wrote without a model run and without a literal of every field. A field
- * added to `Run` in a minor release gets its default here, so a test built
- * on `fakeRun` keeps compiling.
+ * Test doubles for an eval's own pieces: a finished `Run` for a scorer, an
+ * `InputReader` for `cases` and `task`, and a `Sample` for a report, so a user
+ * unit-tests what they wrote without a model run. `Run`, `Sample` and the
+ * other outputs are sealed (no literal of them compiles), so these are the
+ * only way to build one; a member added in a minor release gets its default
+ * here, and a test built on them keeps compiling.
  *
  * Pure.
  */
+import { seal } from "../future.js";
 import { unreported } from "../reported.js";
 import { cannotTell } from "./cannot-tell.js";
 import type { ScoreContext } from "./def.js";
-import { agentText, type Run } from "./run.js";
-import type { InputReader } from "./samples.js";
+import type { RunUsage } from "../eval-driver.js";
+import { awaitOnly, finishedRun, type Run } from "./run.js";
+import type { InputReader, Sample } from "./samples.js";
 
 const FAKE = "fakeRun";
 const SILENT = "a fake run reports nothing it was not given";
+
+const silentUsage = (): RunUsage => ({
+  costUsd: unreported(FAKE, SILENT),
+  tokens: unreported(FAKE, SILENT),
+  cacheTokens: unreported(FAKE, SILENT),
+  durationMs: 0,
+});
 
 /**
  * What {@link fakeRun} takes: any field of a `Run`, with `output` as a plain
@@ -38,23 +48,25 @@ export type FakeRunInput = Partial<Omit<Run, "output">> & {
  */
 export function fakeRun(partial: FakeRunInput = {}): Run {
   const output = partial.output ?? "";
-  return {
+  return finishedRun({
     toolCalls: { observable: true, items: [] },
     replies: { observable: true, items: output === "" ? [] : [output] },
     turns: unreported(FAKE, SILENT),
     skills: { observable: true, fired: [] },
     cwd: "/fake-run",
-    usage: {
-      costUsd: unreported(FAKE, SILENT),
-      tokens: unreported(FAKE, SILENT),
-      cacheTokens: unreported(FAKE, SILENT),
-      durationMs: 0,
-    },
-    file: () => ({ state: "absent" }),
-    sh: () => ({ state: "not-started", why: "a fake run has no shell" }),
+    usage: silentUsage(),
+    file: () => awaitOnly(Promise.resolve({ state: "absent" }), "run.file"),
+    sh: () =>
+      awaitOnly(
+        Promise.resolve({
+          state: "not-started",
+          why: "a fake run has no shell",
+        }),
+        "run.sh",
+      ),
     ...partial,
-    output: agentText(output),
-  };
+    output,
+  });
 }
 
 /**
@@ -87,7 +99,7 @@ export interface FakeIoInput {
 export function fakeIo(input: FakeIoInput = {}): InputReader {
   const skills = input.skills ?? [];
   const files = input.files ?? {};
-  return {
+  return seal<InputReader>({
     skillNames: () => skills,
     pluginName: () => input.plugin ?? "plugin",
     skillIds: () => input.skillIds ?? skills,
@@ -97,7 +109,7 @@ export function fakeIo(input: FakeIoInput = {}): InputReader {
         throw new Error(`fakeIo: no file at ${JSON.stringify(path)}`);
       return text;
     },
-  };
+  });
 }
 
 /**
@@ -110,8 +122,40 @@ export function fakeIo(input: FakeIoInput = {}): InputReader {
  *
  * @public
  */
-export const fakeContext = <C>(c: C, trial = 0): ScoreContext<C> => ({
-  case: c,
-  trial,
-  cannotTell,
-});
+export const fakeContext = <C>(c: C, trial = 0): ScoreContext<C> =>
+  seal<ScoreContext<C>>({ case: c, trial, cannotTell });
+
+/**
+ * What {@link fakeSample} takes: the case and the scorer's value, and, when
+ * the test is about them, the run's place in the plan and its usage.
+ *
+ * @public
+ */
+export interface FakeSampleInput<C, V> {
+  /** The case the run belongs to. */
+  readonly case: C;
+  /** What the scorer gave for the run. */
+  readonly value: V;
+  /** The case's index in the plan. Default 0. */
+  readonly index?: number;
+  /** The trial's index. Default 0. */
+  readonly trial?: number;
+  /** What the run reported spending. Default: nothing reported, 0 ms. */
+  readonly usage?: RunUsage;
+}
+
+/**
+ * One scored run, for a unit test of an aggregator (with `runReport`): the
+ * case, the value its scorer gave, and the defaults for the rest.
+ *
+ * @param input - the case, the value, and any field the test is about
+ *
+ * @public
+ */
+export const fakeSample = <C, V>(input: FakeSampleInput<C, V>): Sample<C, V> =>
+  seal<Sample<C, V>>({
+    index: 0,
+    trial: 0,
+    usage: silentUsage(),
+    ...input,
+  });

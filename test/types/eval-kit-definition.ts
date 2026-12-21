@@ -8,7 +8,7 @@
  * Compiled with `tsc --noEmit` (npm run test:types); never executed.
  * `// @ts-expect-error` marks must-NOT-compile cases.
  */
-import { defineEval, paid_runEval } from "../../dist/entries/eval.js";
+import { abTest, defineEval, paid_runEval } from "../../dist/entries/eval.js";
 import { stat } from "../../dist/core/eval-kit/stat-build.js";
 
 const rate = stat<number, number, { readonly want: string }>(
@@ -66,4 +66,78 @@ defineEval({
     rate: rate(s, i),
   }),
   assert: (r) => r.rate.atLeast(0.9),
+});
+
+// Guards: any case type that can hold plain data compiles. The lock hashes
+// every case, and the plan refuses a value it cannot hash (a function, a Date,
+// a Map, a bigint) by its path before any run (plan.test.ts), so the type
+// rejects nothing valid: an interface, a regular expression, an optional field,
+// a recursive JSON type, a record of unknowns, an unknown field, and a case
+// type a generic helper passes through.
+interface Prompted {
+  readonly prompt: string;
+  readonly tags?: readonly string[];
+  readonly match: RegExp;
+  readonly deep: { readonly n: number; readonly ok: boolean | null };
+}
+declare const prompted: readonly Prompted[];
+defineEval({
+  cases: () => prompted,
+  trials: 1,
+  task: (c) => ({ prompt: c.prompt }),
+  score: () => 1,
+  report: () => ({}),
+});
+defineEval({
+  cases: () => ["a", "b"],
+  trials: 1,
+  task: (c) => ({ prompt: c }),
+  score: () => 1,
+  report: () => ({}),
+});
+type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly Json[]
+  | { readonly [k: string]: Json };
+interface Expecting {
+  readonly prompt: string;
+  readonly expected: Json;
+  readonly meta: Record<string, unknown>;
+  readonly extra: unknown;
+}
+declare const expecting: readonly Expecting[];
+defineEval({
+  cases: () => expecting,
+  trials: 1,
+  task: (c) => ({ prompt: c.prompt }),
+  score: () => 1,
+  report: () => ({}),
+});
+export function promptsEval<C extends { readonly p: string }>(
+  cases: readonly C[],
+) {
+  return defineEval({
+    cases: () => cases,
+    trials: 1,
+    task: (c) => ({ prompt: c.p }),
+    score: () => 1,
+    report: () => ({}),
+  });
+}
+
+// Guards: a battery's armed cases infer through defineEval (abTest).
+defineEval({
+  ...abTest({
+    cases: () => [{ q: "fix it" }],
+    task: (c) => ({ prompt: c.q }),
+    score: () => ({ solved: true }),
+    arms: { base: {}, tuned: { effort: "high" } },
+    baseline: "base",
+    treatment: "tuned",
+    better: { solved: "higher" },
+  }),
+  trials: 1,
 });

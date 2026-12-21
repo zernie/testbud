@@ -20,6 +20,7 @@ import { servedLedger, type ServedLedger } from "./core/served-model.js";
 import type { EvalOutcome } from "./eval-outcome.js";
 import { recordCheck } from "./check-count.js";
 import type { EvalContext } from "./eval-process.js";
+import { driverCaveat } from "./eval-notices.js";
 
 /**
  * Whether `x` is written in the six-concept form. The engine parses it at its
@@ -83,11 +84,24 @@ export async function runKitForm(
     w.trials === undefined ? def : { ...def, trials: w.trials },
     { port: run.port, io: run.io, lock },
   );
+  // Above the report: a number whose firing was inferred never prints bare.
+  caveatsTo(w.notify, w.adapter.name, run.caveats());
   const verdict = kitVerdict(outcome, w.label);
   // Each claim the gate judged is a check the file made.
   recordCheck(verdict.checks);
   return { ...verdict, warnings: warningsOf(def, outcome, run) };
 }
+
+/** Each caveat of `harness`'s runs, said once. */
+const caveatsTo = (
+  notify: KitWiring["notify"],
+  harness: string,
+  caveats: readonly string[],
+): void => {
+  caveats.forEach((c) => {
+    notify(driverCaveat(harness, c));
+  });
+};
 
 /** What a kit run prints to stderr: a cap it could not hold, then the context note. */
 const warningsOf = (

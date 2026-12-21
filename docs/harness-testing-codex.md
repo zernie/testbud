@@ -217,7 +217,8 @@ violate testbud's whole precision premise (_a wrong number is worse than no
 number_). So we don't. Concretely:
 
 - `testbud audit --harness=codex` prints a loud `⚠ EXPERIMENTAL` line above
-  its behavioral column. Each run of a `triggerRate` eval carries the caveat on
+  its behavioral column. `testbud eval` prints the same `⚠ EXPERIMENTAL` line
+  once above a `triggerRate` eval's report, and each run carries the caveat on
   its skills (`run.skills.inferred`).
 - It is **refused by default**: `codex exec` runs with Codex's own sandbox
   bypassed and outside testbud's sandbox. On a machine you can throw away, set

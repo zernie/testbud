@@ -528,7 +528,7 @@
           "notMeasured": true,
           "findings": [
             "4 surfaces never measured with a real model",
-            "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)"
+            "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` that spreads `triggerRate({ plugin, skill, prompts, irrelevant })` from `testbud/eval` into `defineEval` (`irrelevant` measures the precision side)"
           ]
         }
       ],

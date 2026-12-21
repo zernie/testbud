@@ -12,7 +12,9 @@ import { join } from "node:path";
 import * as Result from "effect/Result";
 
 import type { RunRequest } from "./core/eval-kit/run.js";
+import { ARGV_REST } from "./core/stub-rules.js";
 import {
+  DISK_SPEC_IO,
   EVAL_SPEC_LOCK,
   KIT_PLAN_LOCK_SPEC,
   kitLockValue,
@@ -26,7 +28,10 @@ import { readLock, SERVED_LOCK_VERSION } from "./eval-lock.js";
 import { skill } from "./check.js";
 
 const MODEL = "claude-sonnet-4-6-20260101";
-const IO = { dirHash: (p: string) => `dir:${p}` };
+const IO = {
+  dirHash: (p: string) => `dir:${p}`,
+  workspaceHash: (ws: unknown) => `ws:${JSON.stringify(ws)}`,
+};
 
 /** The spec hash of `value` under `field`, or the refusal's path. */
 function hashOf(field: SpecField, value: unknown): string {
@@ -336,5 +341,147 @@ describe("a six-concept request's plugin dirs", () => {
       two === planHash({ prompt: "p", plugin: "./a" }),
       two === planHash({ prompt: "p", plugin: ["./b", "./a"] }),
     ]).toEqual([false, false]);
+  });
+});
+
+describe("a six-concept request's interceptTools", () => {
+  const planHash = (request: RunRequest): string =>
+    hashOf(
+      KIT_PLAN_LOCK_SPEC,
+      kitLockValue({
+        plan: { cases: [{}], requests: [request], trials: 1 },
+        missing: 0,
+        pieces: {
+          score: { id: null, key: null },
+          report: { id: null, key: null },
+        },
+      }),
+    );
+  const BASE: RunRequest = { prompt: "p", tools: ["Read"], settings: { a: 1 } };
+
+  test("a request without it hashes as it did before the field existed", () => {
+    // Guards (P1): adding the field moved no lock a user already recorded. The
+    // literal is this request's hash before `interceptTools` was a field; the
+    // hash IS the contract here (a lock file on disk).
+    expect(planHash(BASE)).toBe("d024db00a609345f");
+  });
+
+  test("the intercepts are values: each one, and a pattern's flags, move the hash", () => {
+    const push = (when: RegExp): RunRequest => ({
+      ...BASE,
+      interceptTools: [{ tool: "Bash", when: { command: when } }],
+    });
+    const hashes = [
+      planHash(BASE),
+      planHash(push(/git push/)),
+      planHash(push(/git push/i)),
+      planHash({ ...BASE, interceptTools: [{ tool: "Bash" }] }),
+    ];
+    // Guards: a changed intercept goes stale, and a RegExp is hashed, never refused.
+    expect(hashes.filter((h) => h.startsWith("refused"))).toEqual([]);
+    expect(new Set(hashes).size).toBe(hashes.length);
+  });
+});
+
+describe("a six-concept request's experimental_stubs", () => {
+  const planHash = (request: RunRequest): string =>
+    hashOf(
+      KIT_PLAN_LOCK_SPEC,
+      kitLockValue({
+        plan: { cases: [{}], requests: [request], trials: 1 },
+        missing: 0,
+        pieces: {
+          score: { id: null, key: null },
+          report: { id: null, key: null },
+        },
+      }),
+    );
+  const BASE: RunRequest = { prompt: "p", tools: ["Read"], settings: { a: 1 } };
+  const gh = (pr: RegExp, stdout: string): RunRequest => ({
+    ...BASE,
+    experimental_stubs: [
+      {
+        name: "gh",
+        rules: [{ argv: [pr, ARGV_REST], reply: { kind: "always", stdout } }],
+      },
+    ],
+  });
+
+  test("a request without it hashes as it did before the field existed", () => {
+    // Guards (P1): adding the field moved no lock a user already recorded. The
+    // literal is this request's hash before `experimental_stubs` was a field;
+    // the hash IS the contract here (a lock file on disk).
+    expect(planHash(BASE)).toBe("d024db00a609345f");
+  });
+
+  test("the stubs are values: a rule's pattern, its flags and its answer move the hash", () => {
+    const hashes = [
+      planHash(BASE),
+      planHash(gh(/^pr$/u, "a")),
+      planHash(gh(/^pr$/iu, "a")),
+      planHash(gh(/^pr$/u, "b")),
+    ];
+    // Guards: a changed stub goes stale, and a RegExp is hashed, never refused.
+    expect(hashes.filter((h) => h.startsWith("refused"))).toEqual([]);
+    expect(new Set(hashes).size).toBe(hashes.length);
+  });
+});
+
+describe("a six-concept request's experimental_workspace", () => {
+  const planHash = (request: RunRequest): string =>
+    hashOf(
+      KIT_PLAN_LOCK_SPEC,
+      kitLockValue({
+        plan: { cases: [{}], requests: [request], trials: 1 },
+        missing: 0,
+        pieces: {
+          score: { id: null, key: null },
+          report: { id: null, key: null },
+        },
+      }),
+    );
+  const BASE: RunRequest = { prompt: "p", tools: ["Read"], settings: { a: 1 } };
+
+  test("a request without it hashes as it did before the field existed", () => {
+    // Guards (P1): adding the field moved no lock a user already recorded. The
+    // literal is this request's hash before `experimental_workspace` was a
+    // field; the hash IS the contract here (a lock file on disk).
+    expect(planHash(BASE)).toBe("d024db00a609345f");
+  });
+
+  test("the workspace is hashed by what the machine reads of it", () => {
+    const hashes = [
+      planHash(BASE),
+      planHash({ ...BASE, experimental_workspace: { dir: "." } }),
+      planHash({ ...BASE, experimental_workspace: { dir: ".", ref: "v1" } }),
+    ];
+    // Guards: a workspace reaches the hash through the machine's reader (here a
+    // stand-in that sees each value), never refused and never left out.
+    expect(hashes.filter((h) => h.startsWith("refused"))).toEqual([]);
+    expect(new Set(hashes).size).toBe(hashes.length);
+  });
+
+  test("a reader that cannot read it refuses the lock at the field", () => {
+    const refused = Result.match(
+      specHashOf(
+        KIT_PLAN_LOCK_SPEC,
+        kitLockValue({
+          plan: {
+            cases: [{}],
+            requests: [{ ...BASE, experimental_workspace: { dir: "." } }],
+            trials: 1,
+          },
+          missing: 0,
+          pieces: {
+            score: { id: null, key: null },
+            report: { id: null, key: null },
+          },
+        }),
+        DISK_SPEC_IO,
+      ),
+      { onSuccess: () => "", onFailure: (r) => r.path },
+    );
+    // Guards (P1): a lock never hashes a workspace it could not read.
+    expect(refused).toContain("experimental_workspace");
   });
 });

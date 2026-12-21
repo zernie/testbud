@@ -26,13 +26,14 @@ import {
   type SpecRefusal,
 } from "./core/spec-encode.js";
 import { EvalSpecRefusalError } from "./core/regression-case-entries.js";
-import { hashDir } from "./eval-cache.js";
+import { hashDir } from "./dir-hash.js";
 import type { EvalArm, EvalSpec, TriggerRateSpec } from "./eval.js";
 import type { SelectionMatrixSpec } from "./eval-define.js";
 import type { EvalLock, LockDecision } from "./eval-lock.js";
 import type { SkillPrompts } from "./scan-behavioral.js";
 import * as R from "remeda";
 import { pluginsOf, type RunRequest } from "./core/eval-kit/run.js";
+import { dirsOnlyIO } from "./core/spec-field.js";
 import type { LockedPlan } from "./core/eval-kit/engine.js";
 
 export const KNOB = v.omit("knob");
@@ -166,6 +167,12 @@ const KIT_REQUEST_FIELDS = {
   stubSkillBodies: v.optional(v.bool()),
   // How long a run may go before it is killed and lost: a tighter one loses runs a looser one scores.
   timeoutMs: v.optional(v.number()),
+  // Which calls are denied changes what the run does; a `when` RegExp hashes by source and flags.
+  interceptTools: v.optional(v.data()),
+  // A stub's answers are what the agent reads back; a RegExp token hashes by source and flags.
+  experimental_stubs: v.optional(v.data()),
+  // By the content it copies (tree, patch, deps), so `--check` reads it in any clone holding the commit.
+  experimental_workspace: v.optional(v.workspace()),
 } satisfies FieldsOf<RunRequest>;
 
 /**
@@ -211,8 +218,8 @@ export const KIT_PLAN_LOCK_SPEC = v.struct({
   requests: v.list(KIT_REQUEST),
   trials: v.number(),
   missing: v.number(),
-  /** Each piece's id and parsed options (`meta.key`): data, refused by path otherwise. */
-  pieces: v.data(),
+  /** Each piece's id and parsed options (`meta.key`): data, a marked directory by content, refused by path otherwise. */
+  pieces: v.keyData(),
 });
 
 /** The plan as {@link KIT_PLAN_LOCK_SPEC} reads it: a project dir is named as one. */
@@ -227,8 +234,8 @@ export function kitLockValue(planned: LockedPlan): unknown {
   };
 }
 
-/** A directory by its content, on this machine's disk. */
-export const DISK_SPEC_IO: SpecIO = { dirHash: (path) => hashDir(path) };
+/** A directory by its content, on this machine's disk; a workspace is refused. */
+export const DISK_SPEC_IO: SpecIO = dirsOnlyIO(hashDir, "a spec");
 
 /** A spec, with the declaration it is read through. */
 export interface LockedSpec {

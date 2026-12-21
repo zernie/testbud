@@ -9,11 +9,11 @@
 import { afterEach, beforeEach, test, vi } from "vitest";
 import assert from "node:assert/strict";
 
+import { type EvalSpec } from "./eval.js";
 import {
   registerAgentSandbox,
   registerAgentVersion,
-  type EvalSpec,
-} from "./eval.js";
+} from "./eval-probe-place.js";
 import { runEvalReportingWith, runEvalWith } from "./eval.test-support.js";
 import { HOST_CONTAINMENT_LINE } from "./eval-container-attempt.js";
 import type { MachineSandbox } from "./eval-host-ready.js";

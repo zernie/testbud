@@ -38,6 +38,10 @@
  * fact as "asked and got zero". Pure over the `ScanReport`, so it's fully testable.
  */
 import {
+  triggerRateEvalRemedy,
+  type TriggerRateRoute,
+} from "./core/trigger-rate-route.js";
+import {
   gradeFor,
   CONFIDENT_BREAKAGE_CAP,
   computeIntegrityScore,
@@ -224,10 +228,18 @@ function unscored(
 // audit-only — untested surfaces are advisory (shown, never scored into overall).
 const W_UNTESTED = 3;
 
-/** The command that answers the firing question — named, not alluded to. */
-const MEASURE_FIRING_COMMAND =
-  "run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` " +
-  "(`export default defineEval({ measureTriggerRate: … })`, testbud)";
+/**
+ * The command that answers the firing question — named, not alluded to. The
+ * eval it names is the harness's trigger-rate route (`triggerRateEvalRemedy`),
+ * never a literal here; a caller that resolved no route gets the interactive
+ * half only, rather than another harness's API.
+ */
+function measureFiringCommand(route: TriggerRateRoute | undefined): string {
+  const measure = "run `npx testbud audit` interactively to measure";
+  return route === undefined
+    ? measure
+    : `${measure}, or ${triggerRateEvalRemedy(route)}`;
+}
 
 export interface AuditScoreOptions {
   /**
@@ -239,6 +251,12 @@ export interface AuditScoreOptions {
    * did not earn. Default false — the honest default for a pure read.
    */
   readonly firingMeasured?: boolean;
+  /**
+   * The audited harness's trigger-rate route (`adapterTriggerRateRoute`), which
+   * the `Evaluated` ring names as the eval to add. Absent: the ring names only
+   * the interactive measurement.
+   */
+  readonly triggerRateRoute?: TriggerRateRoute;
 }
 
 /** The rows a ring charged, as finding lines, the largest count first. */
@@ -678,7 +696,8 @@ function tested(r: ScanReport): CategoryScore {
  *
  * `null` WITHOUT `notMeasured` is the ordinary n/a: no surface to evaluate at all.
  */
-function evaluated(r: ScanReport, firingMeasured: boolean): CategoryScore {
+function evaluated(r: ScanReport, opts: AuditScoreOptions): CategoryScore {
+  const firingMeasured = opts.firingMeasured === true;
   const evaluable = r.evaluable ?? 0;
   if (evaluable === 0) {
     return {
@@ -704,7 +723,10 @@ function evaluated(r: ScanReport, firingMeasured: boolean): CategoryScore {
       weight: 1,
       advisory: true,
       notMeasured: true,
-      findings: [gap, `not measured: ${MEASURE_FIRING_COMMAND}`],
+      findings: [
+        gap,
+        `not measured: ${measureFiringCommand(opts.triggerRateRoute)}`,
+      ],
     };
   }
   // A straight coverage percentage, so the zero state is a LITERAL 0 — "the
@@ -811,7 +833,7 @@ export function auditScore(
       notApplicable(structure(report)),
       safety(report),
       tested(report),
-      evaluated(report, opts.firingMeasured === true),
+      evaluated(report, opts),
     ]);
   const categories: CategoryScore[] = [
     truthfulness(report),
@@ -819,7 +841,7 @@ export function auditScore(
     structure(report),
     safety(report),
     tested(report),
-    evaluated(report, opts.firingMeasured === true),
+    evaluated(report, opts),
   ];
   // The headline is the SUMMED model (the shared integrity score), NOT the average
   // of the rings — averaging would let a real problem in one category be diluted

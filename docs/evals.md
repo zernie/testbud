@@ -36,10 +36,12 @@ It does that by running the thing under test on both sides of an A/B and reading
 - [Evals in CI: the committed lock](#evals-in-ci-the-committed-lock)
 - [Does a skill fire? Start with `triggerRate`](#does-a-skill-fire-start-with-triggerrate)
 - [Worked example](#worked-example)
+- [Comparing arms and the cheaper-model floor](#comparing-arms-and-the-cheaper-model-floor)
 - [Eval files describe their eval](#eval-files-describe-their-eval)
 - [Where a trial runs: `env`](#where-a-trial-runs-env)
 - [Ending every process an attempt started: `docker`](#ending-every-process-an-attempt-started-docker)
 - [Stubbing a CLI the agent calls: `experimental_stub`](#stubbing-a-cli-the-agent-calls-experimental_stub)
+- [Starting the agent in your own repository: `experimental_workspace`](#starting-the-agent-in-your-own-repository-experimental_workspace)
 - [The ecosystem benchmark: what works vs hype](#the-ecosystem-benchmark-what-works-vs-hype)
 - [Experimental: real side-effect testing](#experimental-real-side-effect-testing)
 - [Coming from promptfoo](#coming-from-promptfoo)
@@ -224,6 +226,130 @@ An arm is a set of request fields: any field of the request `task` returns but `
 - **`project`**: `{ files: { … } }` (files you write) or a directory such as `"."` (your working tree). Drop a `SKILL.md` or config into the files: the clean A/B-able shape for an injectable skill.
 - **`plugin`**: a plugin directory loaded natively, so its skills and hooks register the real way. Use this for "plugin on vs off."
 
+## Comparing arms and the cheaper-model floor
+
+Two questions an `abTest` answers without any extra API. Both read the report
+that `abTest` already builds, and both replace a `compare(...)` call from the
+[older shape](api/eval-legacy.md#what-leaves-with-the-older-shape).
+
+### Compare two arms of one eval
+
+`r.deltas.<field>` is the comparison: the treatment arm against the baseline
+arm, one entry per scored field. Its verdict is `better` or `worse` only when
+the test finds a signal, and a claim over it reads that verdict, the size of the
+gap, or both:
+
+<!-- testbud:check -->
+
+```ts
+import { abTest, defineEval } from "testbud/eval";
+
+export default defineEval({
+  ...abTest({
+    cases: () => [{ prompt: "Add a unit test for sum() in sum.test.js" }],
+    arms: {
+      off: { project: "fixtures/sum" },
+      on: { project: "fixtures/sum", plugin: "." },
+    },
+    task: (c) => ({ prompt: c.prompt }),
+    score: async (run) => ({
+      tested: (await run.file("sum.test.js")).state === "present",
+    }),
+    baseline: "off",
+    treatment: "on",
+    better: { tested: "higher" },
+  }),
+  name: "plugin-adds-tests",
+  trials: 10,
+  assert: (r) => [
+    // the old compare(...).verdict
+    r.deltas.tested.equals("better", (v) => v.verdict),
+    // the old gap: treatment minus baseline, in the field's own unit
+    r.deltas.tested.atLeast(0.2, (v) => v.delta),
+  ],
+});
+```
+
+The old call's output maps as follows:
+
+| Old `compare(report, base, arm)` | New, in `assert`                                      |
+| -------------------------------- | ----------------------------------------------------- |
+| `gap`                            | `r.deltas.<field>.atLeast(min, (v) => v.delta)`       |
+| `verdict.kind === "better"`      | `r.deltas.<field>.equals("better", (v) => v.verdict)` |
+| `lowerIsBetter: ["cost"]`        | `better: { cost: "lower" }` on the `abTest`           |
+| an arm's own number              | `r.arms.<arm>.<field>.atLeast(min, (v) => v.mean)`    |
+
+`v.delta` is always treatment minus baseline, whichever way `better` points,
+so for a field where lower is better the gap you want is negative: read it with
+`atMost(-0.5, (v) => v.delta)`.
+
+A delta with no signal is unmeasured, so every claim over it is unknown and the
+eval ends incomplete (exit `3`), never failed. That is the answer "the trials
+cannot tell these arms apart": raise `trials`. A claim over `r.arms.<arm>.<field>`
+needs no signal, because it reads one arm alone.
+
+### Is a cheaper model good enough? The floor
+
+Two arms that differ only in `model`, with the stronger one as the baseline.
+Score the one thing you must not lose, then claim that the cheaper arm falls
+short of the stronger one by no more than a margin you state:
+
+<!-- testbud:check -->
+
+```ts
+import { abTest, defineEval } from "testbud/eval";
+import type { MetricValue } from "testbud/eval";
+
+export default defineEval({
+  ...abTest({
+    cases: () => [{ prompt: "Add a unit test for sum() in sum.test.js" }],
+    arms: {
+      strong: { model: "sonnet", project: "fixtures/sum" },
+      cheap: { model: "haiku", project: "fixtures/sum" },
+    },
+    task: (c) => ({ prompt: c.prompt }),
+    score: async (run) => ({
+      tested: (await run.file("sum.test.js")).state === "present",
+    }),
+    baseline: "strong",
+    treatment: "cheap",
+    better: { tested: "higher" },
+  }),
+  name: "haiku-is-enough",
+  trials: 20,
+  assert: (r) =>
+    // the cheaper arm may trail by at most 10 points of pass rate
+    r.arms.strong.tested
+      .with(r.arms.cheap.tested)
+      .atMost(
+        0.1,
+        (strong: MetricValue, cheap: MetricValue) => strong.mean - cheap.mean,
+      ),
+});
+```
+
+Read it as: "the stronger arm's pass rate minus the cheaper arm's is at most
+0.1". It holds when the cheaper arm matches the stronger one, beats it, or
+trails inside the margin.
+
+- **The margin is yours to state.** `0.1` is ten points of pass rate for a
+  boolean score. For a number, state it in that number's unit.
+- **It judges the means, not a test.** The claim compares two point estimates,
+  so a small `trials` lets a real gap slip under the margin. The claim never
+  reads the delta's verdict, because "no signal" would make it unknown, and a
+  floor wants a verdict in exactly that case. Pick `trials` so that a gap of
+  your margin shows: a pass rate near 1.0 needs at least 20 per arm.
+- **Run both claims when you want both.** Add
+  `r.deltas.tested.equals("better", (v) => v.verdict)` to ask whether the cheaper
+  arm is _better_. It stays unknown until the test finds a signal.
+- **Pair it with cost.** `r.usage.cheap.cost.atMost(...)` shows what the floor
+  saves, as in [Gate a cost or a duration](api/eval.md#gate-a-cost-or-a-duration).
+- **A skill's firing is a different floor.** Whether a skill fires can differ
+  between models, so measure it directly with `triggerRate`, not through this
+  recipe ([Is a cheaper model a valid floor?](eval-measurements.md#is-a-cheaper-model-a-valid-floor)).
+- **Codex picks its own model.** Naming `model` on an arm is refused there, so
+  this recipe runs on Claude Code ([what works on Codex](harnesses.md#what-works-on-codex)).
+
 ## Eval files describe their eval
 
 A `*.harness.mjs` is a **program**: it is free, so running it is the point. A
@@ -266,9 +392,14 @@ Three consequences worth knowing up front:
 - **`trials` comes from the eval**, and `testbud eval --trials=N` overrides it.
   No eval file reads `process.argv` or `TESTBUD_TRIALS`.
 
+<!-- This passage describes the deprecated eval keys as deprecated. -->
+<!-- vale Testbud.OlderEvalKeys = NO -->
+
 Coming from an eval file that declares `runEval`, `measureTriggerRate` or
 `measureSelectionMatrix`, or one that ran itself? The steps are in
 [Migrating an eval](api/migrating.md#migrating-an-eval-to-cases-task-score-and-report).
+
+<!-- vale Testbud.OlderEvalKeys = YES -->
 
 A bare `testbud eval` (no target) discovers every `*.eval.*` file in the tree,
 and each eval runs the **real model on your subscription**, so it **asks before
@@ -397,10 +528,11 @@ Before trial 1, the preflight check asks from inside a container whether it can 
 
 > ⚠️ **Experimental**, see [what `experimental_` means](experimental.md).
 
-A skill that files an issue runs `gh issue create`. A status script it runs calls `gh api repos/…/issues`. Put a stub for `gh` first on the run's `PATH` and both get a recorded answer instead of the real service. A stub answers **per invocation**, by rules over the argv tokens. `stubs` is an option of the older, deprecated `runEval` shape ([its reference](api/eval-legacy.md)) and has no equivalent in the cases/task/score/report shape yet, so this example stays on the older shape:
+A skill that files an issue runs `gh issue create`. A status script it runs calls `gh api repos/…/issues`. Put a stub for `gh` first on the run's `PATH` and both get a recorded answer instead of the real service. A stub answers **per invocation**, by rules over the argv tokens. A request names its stubs in `experimental_stubs`:
 
 ```typescript
 import { defineEval } from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
 import { experimental_stub } from "testbud/fixtures";
 
 const { rest } = experimental_stub;
@@ -416,26 +548,24 @@ const gh = experimental_stub("gh", [
     reply: { kind: "always", stdout: "[]" },
   },
 ]);
+const filed = experimental_stub.called("gh", ["issue", "create", rest], {
+  contains: ["o/r"],
+});
 
 export default defineEval({
-  runEval: {
-    env: { kind: "local", inherit: "none" },
-    stubs: [gh],
-    arms: {
-      baseline: { project: { files: {} } },
-      skill: {
-        project: { files: {} },
-        extensions: [{ kind: "plugin", dir: "./my-plugin" }],
-      },
-    },
-    task: "File this as an issue: init breaks in a Yarn PnP repo.",
-    measure: (ctx) => ({
-      // the precondition, measured: did this trial create an issue at all?
-      filed: experimental_stub
-        .called("gh", ["issue", "create", rest], { contains: ["o/r"] })
-        .eval(ctx).pass,
-    }),
-  },
+  name: "files-the-issue",
+  cases: () => [
+    { prompt: "File this as an issue: init breaks in a Yarn PnP repo." },
+  ],
+  trials: 5,
+  task: (c) => ({
+    prompt: c.prompt,
+    plugin: "./my-plugin",
+    experimental_stubs: [gh],
+  }),
+  // the precondition, measured: did this run create an issue at all?
+  score: (run) => filed.eval(run).verdict === "pass",
+  report: summary({ filed: rate() }),
 });
 ```
 
@@ -446,7 +576,20 @@ How a rule matches:
 - **`contains`** lists tokens that must appear after the prefix, in any order: for flags a model writes either way (`--repo o/r` or `-R o/r`).
 - **First match wins.** `always` gives every matching call the same answer; `inOrder` gives call _k_ the _k_-th answer, counted from the call log. **Calls that run at the same time can race on that count:** a script that fires several `gh api …` under `Promise.all` can hand the same answer to two of them, and the exhaustion that should have fired one call later does not. Use `inOrder` for callers that go one after another. For parallel callers write one `always` rule per argv (the endpoint differs, so each rule has its own answer and nothing is counted).
 
-**An invocation no rule answers fails the eval.** The agent sees one neutral line on stderr and a non-zero exit (97). No new trials start, the report lists the call (`unansweredStubCalls`), `testbud eval` exits 2 even if your `assert` checks nothing, and `--update` writes no lock. The eval file itself exits 78, its own code, so the runner prints "unanswered stub call(s) in <file>, not a usage error" and not the usage error that shares the 2. `runEval` prints the calls once, to stderr, when it returns, also when you call it directly, without `testbud eval`. Read `unansweredStubCalls` yourself if you need the calls in code. The message names the argv and the rule to add:
+**An invocation no rule answers loses the run.** The agent sees one neutral line on stderr and a non-zero exit (97), and the run is lost as `stub-unanswered`, never scored: it measured an answer nobody wrote. It counts against `missing` like any lost run, and the line names the argv. Why a miss fails instead of printing a default: a stub that printed one issue URL for every argv also answered a status script's `gh api …` read with that URL, the script failed to parse it, and a model that read the stub stopped trusting it. A default answer is an observation nobody made.
+
+Every call is recorded in `run.experimental_stubCalls`, including calls a script makes itself, which never appear as a tool call. The record is a file in the stub directory (under the system temp dir, outside the run's project), appended to by the stub process. testbud makes that directory writable inside the trial's sandbox. A call whose append fails still does not answer, and the run counts, as unanswered, every occurrence of that exact neutral line in the agent's tool results beyond what the log holds. A script that swallows the stub's stderr where the log cannot be written is not seen.
+
+It fails closed: a harness whose shell commands do not get the run's `PATH` refuses a request with stubs before any run. Codex does, because testbud starts `codex exec` with its own environment. So does a third-party adapter that declares nothing.
+
+`experimental_stub.called` counts **answered** calls only: a create that came back as the miss line filed nothing, so it is not counted. It reads a run's `experimental_stubCalls` and the older shape's `ctx.stubCalls` alike; a run that stubbed nothing has no log, and the check fails rather than count zero. Write the answers from the real tool (run it once and copy the output). An invented output looks plausible and is not what the tool says. A stub shadows `PATH` only: a tool called by absolute path, or a library call instead of a binary, is not stubbed.
+
+### The older shape's `stubs` (deprecated)
+
+<!-- This passage describes the deprecated eval keys as deprecated. -->
+<!-- vale Testbud.OlderEvalKeys = NO -->
+
+The older, deprecated `runEval` shape ([its reference](api/eval-legacy.md)) takes the same stubs as `runEval.stubs: [gh]`, and its `measure` reads `ctx.stubCalls`. Move them to a request's `experimental_stubs`. In the older shape, **an invocation no rule answers fails the eval**: no new trials start, the report lists the call (`unansweredStubCalls`), `testbud eval` exits 2 even if your `assert` checks nothing, and `--update` writes no lock. The eval file itself exits 78, its own code, so the runner prints "unanswered stub call(s) in <file>, not a usage error" and not the usage error that shares the 2. `runEval` prints the calls once, to stderr, when it returns, also when you call it directly, without `testbud eval`. The message names the argv and the rule to add:
 
 ```text
 1 stub call(s) went unanswered — the agent ran a command no rule scripts, so the trial measured an answer nobody wrote:
@@ -456,11 +599,49 @@ How a rule matches:
     add: { argv: ["auth", "status"], reply: { kind: "always", stdout: "…" } }
 ```
 
-Why a miss fails instead of printing a default: a stub that printed one issue URL for every argv also answered a status script's `gh api …` read with that URL, the script failed to parse it, and a model that read the stub stopped trusting it. A default answer is an observation nobody made.
+<!-- vale Testbud.OlderEvalKeys = YES -->
 
-Every call is recorded in `ctx.stubCalls`, including calls a script makes itself, which never appear as a tool call. The record is a file in the stub directory (under the system temp dir, beside the run's working dir), appended to by the stub process, so **that directory must be writable from the agent's shell**. When the append fails the stub does not answer: the agent gets the same neutral line and exit 97 as for a miss, never a testbud error. The run also counts, as unanswered, every occurrence of that exact neutral line in the agent's tool results beyond what the log holds, so a shell that can write nowhere outside its working dir (a sandboxed arm) still fails the run. The message says the argv is unknown and asks whether the stub directory is writable. That covers a call whose miss line reaches a tool result. A script that swallows the stub's stderr inside a confined shell is not seen.
+## Starting the agent in your own repository: `experimental_workspace`
 
-`experimental_stub.called` counts **answered** calls only: a create that came back as the miss line filed nothing, so it is not counted (the message says how many matching calls went unanswered, and the run fails on them anyway). `ctx.stubCalls` lists every recorded call, answered or not. Write the answers from the real tool (run it once and copy the output). An invented output looks plausible and is not what the tool says. A stub shadows `PATH` only: a tool called by absolute path, or a library call instead of a binary, is not stubbed.
+> ⚠️ **Experimental**, see [what `experimental_` means](experimental.md).
+
+A task on a real codebase needs the codebase. A request's `experimental_workspace` starts the agent in a copy of a commit of a git repository on this machine, and a scorer reads what the agent changed with `run.experimental_changes()`:
+
+```typescript
+import { defineEval } from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
+
+export default defineEval({
+  name: "fixes-the-parser",
+  cases: () => [{ prompt: "Fix the failing test in src/parse.test.ts" }],
+  trials: 5,
+  task: (c) => ({
+    prompt: c.prompt,
+    experimental_workspace: { dir: ".", ref: "v1.4.0", deps: "node-modules" },
+  }),
+  score: async (run, ctx) => {
+    const changes = await run.experimental_changes();
+    if (!changes.observable) return ctx.cannotTell(changes.why);
+    return changes.items.some((c) => c.path === "src/parse.ts");
+  },
+  report: summary({ editedTheParser: rate() }),
+});
+```
+
+What each run gets, and why:
+
+- **A copy of the commit, not your checkout.** Only the files the commit stores, plus `patch` when you give one: no untracked or ignored file, so a `.env` in your checkout never reaches the agent. `project: { files }` beside it writes those files over the copy.
+- **Its own installs.** With `deps: "node-modules"` every `node_modules` of your checkout is copied byte for byte into the run, never linked: a test runner writes into `node_modules` in place, and a shared file would be a write into yours.
+- **The agent's changes, on demand.** `run.experimental_changes()` lists each file the agent added, modified or deleted, against the tree it started in (the commit plus your `project` files). A file it created where the commit's `.gitignore` hides it (a `.env`, a build output) is listed too, as `added` with `ignored: true`, so "touched only `src/`" cannot pass on a list that left it out. A new directory ignored whole is one item whose path ends in `/`. The diff runs only when a scorer awaits it, so an eval that never reads it pays nothing for it.
+- **The sandbox.** The copy sits inside the trial's throwaway folder, so the agent works on it confined, as in any local eval ([what the sandbox blocks](safety.md#evals)).
+
+**The lock hashes the content.** `testbud eval --check` hashes the commit's tree, `patch` and `deps`, never the name in `ref`, so it reads the same in any clone that holds the commit. A CI checkout fetches one commit by default: a `ref` it does not hold is refused with the fix (`fetch-depth: 0` on actions/checkout, or `git fetch --unshallow`). With no `ref`, the copy is the checked-out commit, and a work tree with an uncommitted change is refused, since the run would leave the change out. The eval's own lock dir (`.testbud/eval-locks/`) is never part of the workspace: the lock `--update` writes there is not an uncommitted change, and committing it does not move the hash, so the same repository can hold the eval, its workspace and its lock.
+
+**Refused before any run**, each with a line saying what to change: a `project` directory beside it, a link in the copy that leads out of it, a temp disk that cannot hold two copies, a repository whose `.testbudrc.json` names only other harnesses, and a harness that does not run a workspace copy: Claude Code runs it, Codex refuses it for now, and so does a third-party adapter that declares nothing.
+
+### The older shape's `experimental_workspace` (deprecated)
+
+The older, deprecated `runEval` shape takes a `RepoWorkspace` as `runEval.experimental_workspace`, with `deps: { kind: "node-modules" }` and a diff base the scorer reads through `ctx.experimental_workspace` ([its reference](api/eval-legacy.md#run-the-trials-in-your-own-repository-experimental_workspace)). It does not confine the agent and cannot be cached. Move it to a request's `experimental_workspace`.
 
 ## The ecosystem benchmark: what works vs hype
 
@@ -623,17 +804,17 @@ against the harness loaded the way a user installs it. See
 Each promptfoo `assert` entry maps to one field of the record your `score`
 returns for a run:
 
-| promptfoo `assert.type` | field of the score                                | Notes                                                |
-| ----------------------- | ------------------------------------------------- | ---------------------------------------------------- |
-| `contains`              | `run.output.includes("substring")`                |                                                      |
-| `icontains`             | `/substring/i.test(run.output)`                   | Case-insensitive → a regex.                          |
-| `regex`                 | `/pattern/.test(run.output)`                      |                                                      |
-| `equals`                | `run.output.trim() === "exact"`                   |                                                      |
-| `llm-rubric`            | `paid_judge({ output: run.output, rubric }).pass` | Model-graded, on the sub. `threshold` carries over.  |
-| `cost`                  | `run.usage.costUsd` (reported, or cannot tell)    | testbud reads the real `total_cost_usd`.             |
-| `latency`               | `run.usage.durationMs <= maxMs`                   |                                                      |
-| `javascript` / `python` | your own code in `score`                          | Not auto-portable: read `run.file()` / `run.output`. |
-| `similar` (embeddings)  | n/a                                               | No direct equivalent. Use `paid_judge`.              |
+| promptfoo `assert.type` | field of the score                                       | Notes                                                                                          |
+| ----------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `contains`              | `run.output.includes("substring")`                       |                                                                                                |
+| `icontains`             | `/substring/i.test(run.output)`                          | Case-insensitive → a regex.                                                                    |
+| `regex`                 | `/pattern/.test(run.output)`                             |                                                                                                |
+| `equals`                | `run.output.trim() === "exact"`                          |                                                                                                |
+| `llm-rubric`            | `(await ctx.judge({ output: run.output, rubric })).pass` | Model-graded, on the sub. `threshold` carries over. As the whole score: `paid_judged(rubric)`. |
+| `cost`                  | `run.usage.costUsd` (reported, or cannot tell)           | testbud reads the real `total_cost_usd`.                                                       |
+| `latency`               | `run.usage.durationMs <= maxMs`                          |                                                                                                |
+| `javascript` / `python` | your own code in `score`                                 | Not auto-portable: read `run.file()` / `run.output`.                                           |
+| `similar` (embeddings)  | n/a                                                      | No direct equivalent. Use `ctx.judge`.                                                         |
 
 ℹ️ testbud won't silently pretend to convert what it can't. Anything not in the
 table above stays a **deliberate manual step**, not a false green, the same
@@ -662,8 +843,8 @@ tests:
 [`examples/harness/from-promptfoo.eval.mjs`](../examples/harness/from-promptfoo.eval.mjs)):
 
 ```javascript
-// free: a description cannot spend. paid_judge calls a model when a run is scored.
-import { aggregator, defineEval, paid_judge } from "testbud/eval";
+// free: a description cannot spend. ctx.judge calls a model when a run is scored.
+import { aggregator, defineEval } from "testbud/eval";
 import { rate, summary } from "testbud/eval/score";
 
 // One rate per field of the record score.
@@ -692,17 +873,19 @@ export default defineEval({
   trials: 5,
   model: "sonnet",
   task: (c) => ({ prompt: c.prompt, project: { files: c.files } }),
-  score: (run, ctx) => {
+  score: async (run, ctx) => {
     const cost = run.usage.costUsd;
     // a harness that reported no cost is "cannot tell", never a free run
     if (cost.state !== "reported") return ctx.cannotTell(cost.why);
+    // promptfoo: llm-rubric. A judge with no verdict makes the run cannot tell.
+    const judged = await ctx.judge({
+      output: run.output,
+      rubric: "A single, accurate one-sentence summary",
+      threshold: 0.7,
+    });
     return {
       invoice: /invoice/i.test(run.output), // promptfoo: icontains "invoice"
-      summary: paid_judge({
-        output: run.output,
-        rubric: "A single, accurate one-sentence summary",
-        threshold: 0.7,
-      }).pass, // promptfoo: llm-rubric
+      summary: judged.pass,
       cheap: cost.value <= 0.01, // promptfoo: cost threshold
     };
   },
@@ -744,7 +927,7 @@ To A/B a skill against no-skill, spread `abTest` with `arms: { baseline: {}, ski
 - [`oh-my-claudecode-eval.eval.mjs`](../examples/harness/oh-my-claudecode-eval.eval.mjs), does a skill's description _fire_? (`triggerRate`)
 - [`skill-outcome.eval.mjs`](../examples/harness/skill-outcome.eval.mjs), does a skill change the agent's output?
 - [`skill-cost.eval.mjs`](../examples/harness/skill-cost.eval.mjs), the [worked example](#worked-example): bill, target and blast radius.
-- [`orphan-process.eval.mjs`](../examples/harness/orphan-process.eval.mjs), is a background process the agent started gone before the attempt is scored? (`env: { kind: "docker" }`, needs Docker. [why](#ending-every-process-an-attempt-started-docker)). Its twin [`orphan-process-host.eval.mjs`](../examples/harness/orphan-process-host.eval.mjs) runs the same task on the host and scores the orphan as alive.
+- [`orphan-process.eval.mjs`](../examples/harness/orphan-process.eval.mjs), is a background process the agent started gone before the attempt is scored? (`env: { kind: "docker" }`, needs Docker. [why](#ending-every-process-an-attempt-started-docker)). Its twin [`orphan-process-host.eval.mjs`](../examples/harness/orphan-process-host.eval.mjs) runs the same task on the host, in the sandbox: on Linux the sandbox ends the orphan too, and on macOS, which has no process namespace, it can outlive the trial.
 
 ## See also
 

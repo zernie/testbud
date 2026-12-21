@@ -107,14 +107,14 @@ than pass on nothing.
 ## Eval tier: does a real model follow it?
 
 A style is not chosen by the model, so there is no trigger rate to measure
-(`triggerRate` does not apply). Compare runs with and without the style,
-and check every reply of each run. `experimental_outputStyleArms` builds arms
-for the older, deprecated `runEval` shape and has no equivalent in the
-cases/task/score/report shape yet, so this eval stays on the older shape.
+(`triggerRate` does not apply). Compare runs with and without the style with
+`abTest`, and score every reply of each run. `experimental_outputStyleArms`
+builds the two arms, `with` and `without`, as `abTest` takes them:
+
+<!-- testbud:check -->
 
 ```ts
-import { check } from "testbud";
-import { defineEval, experimental_outputStyleArms } from "testbud/eval";
+import { abTest, defineEval, experimental_outputStyleArms } from "testbud/eval";
 
 // Free: one run with the scripted model proves the style reaches the model,
 // then the arms are built from the FILE — no name typed by hand.
@@ -124,18 +124,27 @@ const arms = await experimental_outputStyleArms(
 
 // Paid: a real model, both arms — run by `npx testbud eval <file>`.
 export default defineEval({
-  runEval: {
-    env: { kind: "local", inherit: "none" },
+  ...abTest({
+    cases: () => [{ prompt: "summarise README.md" }],
     arms,
-    task: "summarise README.md",
-    checks: [
-      check.turns({ matching: /\*\*Status\*\*/, max: 1 }), // one block per user message
-      check.output(/\*\*Status\*\*(?:\n- [^\n]*)+\s*$/), // …and the message ends with it
-    ],
-    trials: 10,
-  },
+    task: (c) => ({ prompt: c.prompt }),
+    score: (run) => ({
+      // the reply ends with the status block
+      footer: /\*\*Status\*\*(?:\n- [^\n]*)+\s*$/.test(run.output),
+    }),
+    baseline: "without",
+    treatment: "with",
+    better: { footer: "higher" },
+  }),
+  name: "status-footer",
+  trials: 10,
+  assert: (r) => r.deltas.footer.equals("better", (v) => v.verdict),
 });
 ```
+
+The arms are plain request fields, so they spread beside arms of your own:
+`arms: { ...arms, cheap: { ...arms.with, model: "haiku" } }` adds the style on
+a cheaper model.
 
 `experimental_outputStyleArms` throws before the first paid trial when the harness has no
 output styles, cannot tell the style's name, or the style does not reach the
@@ -158,14 +167,15 @@ Do not use the `output_style` field of Claude Code's `init` stream event as
 proof that a style loaded: measured on 2.1.291, it repeats the setting even
 when no style by that name exists.
 
-For a rule with no checkable shape, add `paid_judged` to `checks`, and gate the
-rates with the older shape's `assertRates`. This tier calls a real model and costs money; run it on purpose,
+For a rule with no checkable shape, score with `paid_judged` from
+[`testbud/eval/score`](../api/eval-score.md). This tier calls a real model and costs money; run it on purpose,
 not on every push.
 
-Pick the check by what the rule counts. `check.output(m, { eachReply: true })` is for a rule
-about every reply ("answer in English"); `check.turns({ matching: m, max })` is for a rule about the user's message
-as a whole ("one status block per message"), because a Stop hook can make one
-message two replies.
+Pick what the score reads by what the rule counts. `run.replies` is for a rule
+about every reply ("answer in English"). `run.output` is the last reply only.
+A rule about the user's message as a whole ("one status block per message")
+counts over all of `run.replies`, because a Stop hook can make one message two
+replies.
 
 **Run on Claude Code 2.1.291, `sonnet`, 3 trials per arm, 2026-10-06**, with
 the status-block style from the example:
@@ -181,9 +191,8 @@ its first reply, as the rule says, and the reply the hook forced came after it,
 so the reader sees the block in the middle of the message. `output` shows only
 the second reply and would have reported "no block".
 
-Still open: **one prompt per comparison** (`task`), while a style rule usually
-needs a varied set of prompts to say anything. Run the comparison once per
-prompt.
+A style rule usually needs a varied set of prompts to say anything: give
+`cases` one entry per prompt, and every case runs under both arms.
 
 ## Per harness
 

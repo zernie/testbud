@@ -17,13 +17,12 @@ Depth: [stubbing a CLI and disposable services](../evals.md#stubbing-a-cli-the-a
 
 ### Stub a CLI the agent calls
 
-A stub answers per invocation, by rules over the argv. A call no rule answers
-fails the eval. `stubs` is an option of the older, deprecated `runEval` shape
-([its reference](eval-legacy.md)) and has no equivalent in the
-cases/task/score/report shape yet, so this example stays on the older shape.
+A stub answers per invocation, by rules over the argv. A request names its
+stubs in `experimental_stubs`, and a call no rule answers loses that run.
 
 ```ts
 import { defineEval } from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
 import { experimental_stub } from "testbud/fixtures";
 
 const { rest } = experimental_stub;
@@ -33,32 +32,36 @@ const gh = experimental_stub("gh", [
     reply: { kind: "always", stdout: "https://github.com/o/r/issues/9001\n" },
   },
 ]);
+const filed = experimental_stub.called("gh", ["issue", "create", rest], {
+  contains: ["o/r"],
+});
 
 export default defineEval({
-  runEval: {
-    env: { kind: "local", inherit: "none" },
-    stubs: [gh],
-    arms: {
-      baseline: { project: { files: {} } },
-      skill: {
-        project: { files: {} },
-        extensions: [{ kind: "plugin", dir: "./my-plugin" }],
-      },
-    },
-    task: "File this as an issue: init breaks in a Yarn PnP repo.",
-    measure: (ctx) => ({
-      filed: experimental_stub
-        .called("gh", ["issue", "create", rest], { contains: ["o/r"] })
-        .eval(ctx).pass,
-    }),
-  },
+  name: "files-the-issue",
+  cases: () => [
+    { prompt: "File this as an issue: init breaks in a Yarn PnP repo." },
+  ],
+  trials: 5,
+  task: (c) => ({
+    prompt: c.prompt,
+    plugin: "./my-plugin",
+    experimental_stubs: [gh],
+  }),
+  score: (run) => filed.eval(run).verdict === "pass",
+  report: summary({ filed: rate() }),
 });
 ```
+
+The older, deprecated `runEval` shape takes the same stubs as `stubs`
+([its reference](eval-legacy.md)). Move them to a request's
+`experimental_stubs`.
 
 ### Check how often a stub was called
 
 `experimental_stub.called` takes a `StubCalledBounds` (`min`, `max`, `contains`)
-as its third argument and counts answered calls only.
+as its third argument and counts answered calls only. It reads a run's
+`experimental_stubCalls` or an older trace's `stubCalls`; one that stubbed
+nothing fails the check rather than count zero.
 
 ### Run a disposable service
 

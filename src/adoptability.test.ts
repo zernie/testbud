@@ -38,14 +38,13 @@ import {
   type DraftReader,
   type Drafter,
 } from "./adoptability.js";
+import { type AgentRunner, type EvalDriver } from "./eval.js";
 import {
   placedConfinedRunner,
   registerAgentSandbox,
   registerAgentVersion,
-  type AgentRunner,
-  type EvalDriver,
   type ProbePlace,
-} from "./eval.js";
+} from "./eval-probe-place.js";
 import type { MachineSandbox } from "./eval-host-ready.js";
 import type {
   ConfineRequest,
@@ -458,6 +457,7 @@ describe("the draft's runner is a confined one, by type", () => {
       env: { kind: "local", inherit: "all", reason: "type test" },
       execution: { kind: "host", why: { kind: "opted-out", reason: "test" } },
       parentEnv: {},
+      runtime: { name: "type-test", agentBinary: "type-test" },
     };
     const types = (): void => {
       // @ts-expect-error a host or external runner is not a confined one

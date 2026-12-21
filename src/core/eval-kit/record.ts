@@ -33,7 +33,7 @@ import {
   vocab,
   type SpecIO,
 } from "../spec-encode.js";
-import { refusalAt } from "../spec-field.js";
+import { noDiskIO, refusalAt } from "../spec-field.js";
 import { unescapedKey } from "../spec-key.js";
 import { restoredBill, type UsageSummary } from "./bill.js";
 import type { KitOutcome } from "./outcome.js";
@@ -80,6 +80,8 @@ const KitRecordSchema = Schema.Struct({
     totalInputTokens: Schema.Number,
     totalOutputTokens: Schema.Number,
     tokensUnreportedRuns: Schema.Number,
+    /** Absent in a lock whose eval called no judge, or written before judges were billed. */
+    judgeCostUsd: Schema.optional(Schema.Number),
   }),
   /** The report, each statistic marked `$stat`, escaped as every key is (see {@link restoredReport}). */
   report: Schema.Unknown,
@@ -101,11 +103,7 @@ export type LockEntry =
   | { readonly kind: "unrecorded"; readonly why: string };
 
 /** A report holds no directory: none is ever read while encoding it. */
-const NO_DIRS: SpecIO = {
-  dirHash: (path) => {
-    throw new Error(`a report names no directory to hash (${path})`);
-  },
-};
+const NO_DIRS: SpecIO = noDiskIO("a report");
 
 const STAT_KEY = "$stat";
 

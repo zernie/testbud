@@ -1,0 +1,30 @@
+/**
+ * What the Codex run defaults declare is a fact about how testbud spawns
+ * `codex exec`, so each refusal here is pinned to that fact: while the runner
+ * takes no environment of the run, a stub directory on the run's PATH is never
+ * found, and the request must be refused rather than run against the real
+ * tools. A runner that starts forwarding the run's env breaks the type check
+ * below, and only then may the declaration change (after a probe shows Codex's
+ * shell inherits that PATH).
+ */
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { codexEvalRunner } from "./eval.js";
+import { codexRunDefaults } from "./run-defaults.js";
+
+describe("the Codex run defaults", () => {
+  it("refuse experimental_stubs while the Codex runner takes no run environment", () => {
+    // Guards (P1): the runner's input has no env, so the run's PATH never reaches codex.
+    expectTypeOf<Parameters<typeof codexEvalRunner>[0]>().not.toHaveProperty(
+      "env",
+    );
+    // Guards (P1): so stubs are refused, never laid where codex cannot see them.
+    expect(codexRunDefaults.experimental_stubs?.kind).toBe("refused");
+  });
+
+  it("refuse a workspace copy, saying why", () => {
+    // Guards: a request with experimental_workspace on Codex is refused before any run, with a reason.
+    const how = codexRunDefaults.experimental_workspace;
+    expect(how?.kind).toBe("refused");
+    expect(how?.kind === "refused" && how.why.trim() !== "").toBe(true);
+  });
+});

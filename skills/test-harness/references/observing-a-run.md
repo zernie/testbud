@@ -18,7 +18,7 @@ anything; every one of them ships today.
 | Did it stay inside the `allowed-tools` its own frontmatter declares?    | `readSkillContract(dir).surface` — builds that check FROM the declaration                                                                                                                                   |
 | What files did the run write?                                           | `filesWritten` · `check.writes({ include: [path] })` / `check.writes({ none: [path] })` · `r.file(path)`                                                                                                    |
 | Did it write **only** where it was supposed to?                         | `check.writes({ only: [...] })` / `check.writes({ none: [p] })` — needs `{ sandbox: "auto" }`                                                                                                               |
-| Run a tool call but **don't let it execute** — capture the args instead | the `interceptTools` option of the older `runEval` shape ([eval-legacy](../../../docs/api/eval-legacy.md); not in `defineEval({ cases, task })` yet)                                                        |
+| Run a tool call but **don't let it execute** — capture the args instead | `interceptTools` on the request a `task` returns ([eval](../../../docs/api/eval.md#runrequest-and-run)); the call still lands in `run.toolCalls`                                                            |
 | Let a CLI the agent (or its script) calls **answer** — `gh`, `psql`     | `stubs: [experimental_stub(name, rules)]` (from `testbud/fixtures`) on the older `runEval` shape; read `ctx.stubCalls`, check with `experimental_stub.called(...)` — an argv no rule answers fails the eval |
 | Did a subagent do it, and which one?                                    | `check.subagent(name, [...])` · `SubagentTrace`                                                                                                                                                             |
 | Was it an MCP tool?                                                     | `check.mcp(server, toolName)`                                                                                                                                                                               |
@@ -26,7 +26,7 @@ anything; every one of them ships today.
 
 `interceptTools` is the one worth knowing about, because it is not obvious it
 exists: it denies a tool its **real execution** via an auto-wired `PreToolUse`
-hook while still recording the call and its arguments into the trace. That is
+hook while still recording the call and its arguments in `run.toolCalls`. That is
 how you test a skill that would otherwise mutate a real external service — a
 calendar, an upload — without mocking anything yourself.
 

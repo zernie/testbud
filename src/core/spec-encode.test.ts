@@ -16,11 +16,14 @@ import {
   type SpecIO,
   type SpecRefusal,
 } from "./spec-encode.js";
-import { refusalAt, SPEC_ROOT } from "./spec-field.js";
+import { KEY_DIR, refusalAt, SPEC_ROOT } from "./spec-field.js";
 
 const NO_DIRS: SpecIO = {
   dirHash: (p) => {
     throw new Error(`no directory expected, got ${p}`);
+  },
+  workspaceHash: () => {
+    throw new Error("no workspace expected");
   },
 };
 
@@ -167,6 +170,7 @@ describe("refuses a check or a directory it cannot read, naming the path", () =>
 
   test("a directory that cannot be hashed", () => {
     const io: SpecIO = {
+      ...NO_DIRS,
       dirHash: () => {
         throw new Error("ENOENT: no such directory");
       },
@@ -209,7 +213,7 @@ describe("encodes each value so two different values never hash alike", () => {
 
   test("a directory by the hash its port gives", () => {
     const f = v.struct({ plugin: v.dir() });
-    const io = (h: string): SpecIO => ({ dirHash: () => h });
+    const io = (h: string): SpecIO => ({ ...NO_DIRS, dirHash: () => h });
     expect(encoded(f, { plugin: "./p" }, io("abc"))).toEqual({
       plugin: { $dir: "abc" },
     });
@@ -226,7 +230,7 @@ describe("encodes each value so two different values never hash alike", () => {
 describe("a key of the caller's own never reads as a tag the encoder writes", () => {
   test("a plain object spelled like a tag the encoder writes is not that tag", () => {
     const f = v.struct({ m: v.data() });
-    const io: SpecIO = { dirHash: () => "abc" };
+    const io: SpecIO = { ...NO_DIRS, dirHash: () => "abc" };
     // Guards: a caller's `{ $regexp: [...] }` is data, never the RegExp it spells.
     expect(hash(f, { m: { $regexp: ["^a", "i"] } })).not.toBe(
       hash(f, { m: /^a/i }),
@@ -240,6 +244,40 @@ describe("a key of the caller's own never reads as a tag the encoder writes", ()
     );
     // Guards: the escape is one-to-one, so `$x` and `$$x` stay two values.
     expect(hash(f, { m: { $x: 1 } })).not.toBe(hash(f, { m: { $$x: 1 } }));
+  });
+});
+
+describe("a piece's key", () => {
+  const key = v.struct({ k: v.keyData() });
+  const marked = (path: string) => ({ k: { opts: [{ [KEY_DIR]: path }] } });
+
+  test("reads a marked directory by its content, as a dir field reads one", () => {
+    const io = (h: string): SpecIO => ({ ...NO_DIRS, dirHash: () => h });
+    // Guards (P1): one plugin in two checkouts keys one lock.
+    expect(hash(key, marked("/home/alice/p"), io("same"))).toBe(
+      hash(key, marked("/home/runner/p"), io("same")),
+    );
+    // Guards: other content is another lock.
+    expect(hash(key, marked("/p"), io("one"))).not.toBe(
+      hash(key, marked("/p"), io("two")),
+    );
+    // Guards: the encoding is the dir field's, so the two agree on one directory.
+    expect(encoded(key, { k: { [KEY_DIR]: "/p" } }, io("h"))).toEqual(
+      encoded(v.struct({ k: v.dir() }), { k: "/p" }, io("h")),
+    );
+  });
+
+  test("is plain data where nothing is marked, and refuses a marker with no path", () => {
+    // Guards: a key with no marker hashes as data does, so no recorded lock moves.
+    expect(hash(key, { k: { a: [1, "x"] } })).toBe(
+      hash(v.struct({ k: v.data() }), { k: { a: [1, "x"] } }),
+    );
+    // Guards: a marker beside another field is data, never a directory.
+    expect(() => hash(key, { k: { [KEY_DIR]: "/p", b: 1 } })).not.toThrow();
+    // Guards: a marker that names no path is refused at its path.
+    expect(refusedAt(key, { k: { [KEY_DIR]: 5 } })).toBe(
+      `spec.k["${KEY_DIR}"]`,
+    );
   });
 });
 

@@ -62,9 +62,12 @@ export type { OnDemandFileLimit } from "../../core/on-demand-limits.js";
 export type {
   ModelAccess,
   RunDefaults,
+  RunInterceptDefault,
   RunModelDefault,
   RunSettingsDefault,
+  RunStubsDefault,
   RunToolsDefault,
+  RunWorkspaceDefault,
   SkillFiringSignal,
 } from "../../core/live-driver.js";
 export type { VersionCheck } from "../../core/version-check.js";

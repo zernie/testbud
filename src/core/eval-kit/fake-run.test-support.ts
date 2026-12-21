@@ -6,7 +6,7 @@
 import { seal } from "../future.js";
 import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
-import type { RunPort } from "./execute.js";
+import type { RunCall, RunPort } from "./execute.js";
 import { agentText, type Run, type RunRequest } from "./run.js";
 import type { InputReader } from "./samples.js";
 
@@ -39,11 +39,33 @@ export function fakeRun(
     skills: { observable: true, fired: [] },
     cwd: "/fake",
     usage,
+    experimental_stubCalls: {
+      observable: false,
+      harness: "fake",
+      why: "the fake stubs no command",
+    },
+    experimental_subagents: {
+      observable: false,
+      harness: "fake",
+      why: "the fake starts no subagent",
+    },
+    experimental_changes: () =>
+      Promise.resolve({
+        observable: false,
+        harness: "fake",
+        why: "the fake has no workspace",
+      }),
     file: () => Promise.resolve({ state: "absent" }),
     sh: () =>
       Promise.resolve({ state: "not-started", why: "the fake has no shell" }),
   });
 }
+
+/** How a test calls a run port: no budget cap, and a signal nothing fires. */
+export const uncancelled = (): RunCall => ({
+  limits: {},
+  signal: new AbortController().signal,
+});
 
 /** A port that answers each request with `answer(request)`; it records what it ran. */
 export function fakePort(

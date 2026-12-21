@@ -13,6 +13,7 @@
  * cannot have. Pure, apart from the freeze.
  */
 import type { EvalCapability } from "../live-driver.js";
+import { KEY_DIR } from "../spec-field.js";
 
 /**
  * A Standard Schema v1 issue, the part a builder reads.
@@ -60,6 +61,30 @@ export type KeyData =
   | undefined
   | readonly KeyData[]
   | { readonly [k: string]: KeyData };
+
+/**
+ * A directory in a piece's key, made by {@link experimental_keyDir}.
+ *
+ * @beta
+ */
+// Spelled out for the public type; the constructor's `[KEY_DIR]` fails tsc if the two drift.
+export type KeyDir = { readonly "~dir": string };
+
+/**
+ * A directory as a piece's key holds it: the eval lock hashes it by its
+ * CONTENT, as it hashes a request's `plugin`, so one plugin in two checkouts
+ * keys one lock. A path written into a key as a plain string is text: it
+ * moves the lock on every machine whose checkout sits elsewhere.
+ *
+ * @param path - the directory, as the piece's own code reads it
+ *
+ * @experimental The marker's spelling (`{ "~dir": path }`) has met the
+ * built-in batteries only; it may change.
+ *
+ * @beta
+ */
+export const experimental_keyDir = (path: string): KeyDir =>
+  Object.freeze({ [KEY_DIR]: path });
 
 /**
  * What every piece carries: a label and the capabilities it needs.
@@ -122,6 +147,21 @@ const childrenOf = (x: object): readonly unknown[] | undefined => {
   return isPlain(x) ? Object.values(x) : undefined;
 };
 
+/**
+ * `x` with each RegExp, at any depth, written as the lock encoder writes one
+ * (`{ $regexp: [source, flags] }`, `../spec-encode.ts`), so a key that holds a
+ * pattern is data and hashes as the same pattern in a request does. Pure.
+ */
+export function regExpsAsData(x: unknown, depth = 0): unknown {
+  if (x instanceof RegExp) return { $regexp: [x.source, x.flags] };
+  if (typeof x !== "object" || x === null || depth > 16) return x;
+  if (Array.isArray(x)) return x.map((v) => regExpsAsData(v, depth + 1));
+  if (!isPlain(x)) return x;
+  return Object.fromEntries(
+    Object.entries(x).map(([k, v]) => [k, regExpsAsData(v, depth + 1)]),
+  );
+}
+
 /** Whether `x` is lock-key data: scalars, lists and plain records of them. */
 export function isKeyData(x: unknown, depth = 0): x is KeyData {
   if (isScalar(x)) return true;
@@ -132,11 +172,13 @@ export function isKeyData(x: unknown, depth = 0): x is KeyData {
 
 /**
  * A frozen deep COPY of plain data, made every time (an already-frozen object
- * too: `Object.freeze` is shallow). A function, a class instance or a RegExp is
- * not lock data and is returned as it is.
+ * too: `Object.freeze` is shallow). A RegExp is copied and frozen, so the
+ * caller's `lastIndex` is never shared. A function or a class instance is not
+ * lock data and is returned as it is.
  */
 export const frozenCopy = (x: unknown): unknown => {
   if (Array.isArray(x)) return Object.freeze(x.map(frozenCopy));
+  if (x instanceof RegExp) return Object.freeze(new RegExp(x.source, x.flags));
   if (typeof x !== "object" || x === null || !isPlain(x)) return x;
   return Object.freeze(
     Object.fromEntries(Object.entries(x).map(([k, v]) => [k, frozenCopy(v)])),

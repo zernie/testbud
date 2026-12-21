@@ -217,12 +217,12 @@ function ignoredNew(
   base: TrialBase,
   shadow: readonly string[],
   cwd: string,
-): number {
+): readonly string[] {
   const file = join(base.gitDir, IGNORED_AT_BASE);
   const before = new Set(
     existsSync(file) ? readFileSync(file, "utf-8").split("\0") : [],
   );
-  return ignoredEntries(shadow, cwd).filter((p) => !before.has(p)).length;
+  return ignoredEntries(shadow, cwd).filter((p) => !before.has(p));
 }
 
 /**
@@ -305,7 +305,7 @@ export function touchedPaths(base: TrialBase, cwd: string): TouchedSet {
   return {
     rows: parseRawDiff(raw),
     unstaged,
-    ignoredNewFiles: ignoredNew(base, shadow, cwd),
+    ignoredNew: ignoredNew(base, shadow, cwd),
   };
 }
 

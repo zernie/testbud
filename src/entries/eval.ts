@@ -353,23 +353,24 @@ export type { BaselineFile, DiffOptions } from "../eval-baseline.js";
 export type { Verdict, Interval } from "../core/evidence.js";
 
 // --- building the arms: free, so unprefixed ---
-// The with/without arms of an output-style eval, for `paid_runEval`. Free:
-// the one run it makes to prove the style reaches the model uses the scripted
-// model. Its only reader is someone about to run that eval, so it shares this
-// door with the runner it feeds.
-import {
-  outputStyleArmsWith,
-  type OutputStyleArms,
-} from "../output-style-arms.js";
+// The with/without arms of an output-style eval, for `abTest`. Free: the one
+// run it makes to prove the style reaches the model uses the scripted model.
+// Its only reader is someone about to run that eval, so it shares this door
+// with the battery it feeds.
+import { outputStyleArmsWith } from "../output-style-arms.js";
+import type { AbArm } from "../core/eval-kit/ab-test.js";
 import { defaultAdapter } from "../adapter-registry.js";
 import { worldHost } from "../host/world-host.io.js";
 
 /**
  * Build the with/without arms for the style at `path` (a file in the shape the
- * harness loads, e.g. a Claude Code `.md` style), for the harness the paid tier
- * drives. Spends nothing: the one run it makes uses the scripted model. Throws,
- * before any eval, when the harness has no output styles, cannot tell the
- * style's name, or the style does not reach the model.
+ * harness loads, e.g. a Claude Code `.md` style), as `abTest` takes its arms:
+ * `abTest({ arms: await experimental_outputStyleArms(path), baseline: "without", treatment: "with", … })`.
+ * `with` holds the style file in `project.files` and selects it in `settings`;
+ * `without` holds no file and switches every style off, including one the user
+ * set for all projects. Spends nothing: the one run it makes uses the scripted
+ * model. Throws, before any eval, when the harness has no output styles,
+ * cannot tell the style's name, or the style does not reach the model.
  *
  * @experimental One real-model run behind it; how arms are built may change
  * once a style can be authored as a compiled spec with its checks attached.
@@ -378,9 +379,10 @@ import { worldHost } from "../host/world-host.io.js";
  */
 export function experimental_outputStyleArms(
   path: string,
-): Promise<OutputStyleArms> {
+): Promise<{ readonly with: AbArm; readonly without: AbArm }> {
   return outputStyleArmsWith(path, defaultAdapter, worldHost);
 }
+// eslint-disable-next-line @typescript-eslint/no-deprecated -- kept so an existing import of the type keeps compiling until the older eval shape goes
 export type { OutputStyleArms } from "../output-style-arms.js";
 
 // --- the eval kit: describe an eval as cases, a task, a scorer and a report ---
@@ -395,12 +397,17 @@ export type { OutputStyleArms } from "../output-style-arms.js";
 export { defineEval } from "../eval-define.js";
 export { scorer, aggregator } from "../core/eval-kit/def.js";
 export { stat } from "../core/eval-kit/stat-build.js";
+export { experimental_keyDir } from "../core/eval-kit/piece.js";
 export type {
   AgentText,
   RunFile,
   Run,
+  RunChange,
+  RunSubagent,
   RunRequest,
+  RunWorkspace,
   ShResult,
+  ToolIntercept,
 } from "../core/eval-kit/run.js";
 export type {
   Aggregator,
@@ -414,6 +421,7 @@ export type { Coverage } from "../core/eval-kit/stat-store.js";
 export type { EvalParts } from "../core/eval-kit/pieces.js";
 export type {
   KeyData,
+  KeyDir,
   KeySchema,
   PieceLabel,
   PieceMeta,

@@ -53,7 +53,10 @@ const MOVED =
   "release says every lock needs a re-record";
 
 /** A directory hashes as its path: the fixtures pin testbud's encoding, not a disk. */
-const FIXED_IO: SpecIO = { dirHash: (path) => `dir:${path}` };
+const FIXED_IO: SpecIO = {
+  dirHash: (path) => `dir:${path}`,
+  workspaceHash: (ws) => `ws:${JSON.stringify(ws)}`,
+};
 
 const IO = fakeIo({ plugin: "fixture", skills: ["greet", "other"] });
 
@@ -115,6 +118,13 @@ function batteryHash(
   return "why" in planned
     ? null
     : hashOfPlanned(def, planned.plan, policyOn(target.harness));
+}
+
+/** `def`'s lock spec as planned with no target: its declaration and value. */
+function kitLockedSpecOf(def: EvalDef<unknown, unknown, unknown>) {
+  const planned = plan(def, IO);
+  if ("why" in planned) throw new Error(planned.why);
+  return kitLockedSpec(def, lockedPlan(def, planned.plan), UNCHECKED);
 }
 
 function hashOfPlanned(
@@ -200,6 +210,7 @@ const SCORE_EXPORTS: {
     ),
   },
   onCase: { score: score.onCase(score.cost(), (d: { readonly c: 0 }) => d.c) },
+  paid_judged: { score: score.paid_judged("lists the steps in order") },
   passes: { notAPiece: "keyed by its check: one fixture per check.* below" },
   rate: { report: score.rate() },
   summary: { report: score.summary({ solved: score.rate() }) },
@@ -294,11 +305,32 @@ function batteryHashes(
   );
 }
 
+/**
+ * The run defaults a lock is resolved with. How a harness denies a tool call
+ * (`experimental_interceptTools`), whether it can answer a stubbed command
+ * (`experimental_stubs`) and whether it starts its agent in a workspace copy
+ * (`experimental_workspace`) are left out: each only refuses a request or
+ * lets it run, and is hashed into no lock, which the battery hashes below pin.
+ */
+const lockedDefaults = ({
+  experimental_interceptTools: _deny,
+  experimental_stubs: _stubs,
+  experimental_workspace: _workspace,
+  ...hashed
+}: RunDefaults): Omit<
+  RunDefaults,
+  | "experimental_interceptTools"
+  | "experimental_stubs"
+  | "experimental_workspace"
+> => hashed;
+
 /** What testbud contributes to a lock, as the file records it. */
 async function lockInputs(): Promise<unknown> {
   const defaults = await runDefaults();
   return {
-    runDefaults: defaults,
+    runDefaults: Object.fromEntries(
+      Object.entries(defaults).map(([h, d]) => [h, lockedDefaults(d)]),
+    ),
     batteryDefaultModels: Object.fromEntries(
       Object.entries(BATTERIES).map(([name, def]) => [
         name,
@@ -350,6 +382,24 @@ describe("the lock inputs testbud owns", () => {
     expect(hashOf(BASE, undefined, { ...on })).toBe(hashes[0]);
   });
 
+  it("move with paid_judged's rubric, threshold and model", () => {
+    const judgedHash = (...args: Parameters<typeof score.paid_judged>) =>
+      hashOf(pieceDef({ score: score.paid_judged(...args) }), undefined);
+    const hashes = [
+      judgedHash("lists the steps in order"),
+      judgedHash("lists the steps in any order"),
+      judgedHash("lists the steps in order", { threshold: 0.8 }),
+      judgedHash("lists the steps in order", { model: "opus" }),
+    ];
+    // Guards (P1): a verdict given against one rubric, bar or judge never
+    // replays as the verdict of another: each keys its own lock.
+    expect(new Set(hashes).size).toBe(hashes.length);
+    // Guards: the default threshold is the one a caller who names it gets.
+    expect(judgedHash("lists the steps in order", { threshold: 0.5 })).toBe(
+      hashes[0],
+    );
+  });
+
   it("cover every export of testbud/eval/score and every check member", () => {
     // Guards: the fixture lists are derived from the exports, so a piece or
     // a check added later is pinned from its first release.
@@ -358,4 +408,69 @@ describe("the lock inputs testbud owns", () => {
     );
     expect(new Set(Object.keys(CHECKS))).toEqual(new Set(Object.keys(check)));
   });
+});
+
+/** Two checkouts of one plugin: the same content, different absolute paths. */
+const CHECKOUTS = ["/home/alice/repo", "/home/runner/work/repo"] as const;
+
+/** The lock hash of the eval `parts(checkout)` builds, every dir of one content. */
+const hashInCheckout =
+  (parts: (checkout: string) => object) =>
+  (checkout: string): string =>
+    lockedSpecHash({
+      ...kitLockedSpecOf(definition(parts(checkout))),
+      io: { ...FIXED_IO, dirHash: () => "dir:content" },
+    });
+
+/** Each battery whose options name a plugin dir, built in one checkout. */
+const PLUGIN_BATTERIES = {
+  triggerRate: (checkout: string) =>
+    triggerRate({
+      plugin: `${checkout}/test/dogfood/plugin`,
+      skill: "greet",
+      prompts: ["say hi"],
+    }),
+  abTest: (checkout: string) =>
+    abTest({
+      cases: () => [{ q: "review it" }],
+      task: (c) => ({ prompt: c.q }),
+      score: scorer({ id: "fixture:ab" }, () => ({ solved: true })),
+      arms: {
+        base: {},
+        reviewer: { plugin: `${checkout}/test/dogfood/plugin` },
+      },
+      baseline: "base",
+      treatment: "reviewer",
+      better: { solved: "higher" },
+    }),
+  selectionMatrix: (checkout: string) =>
+    experimental_selectionMatrix({
+      plugin: `${checkout}/test/dogfood/plugin`,
+      prompts: { greet: ["say hi"], other: ["say bye"] },
+    }),
+} as const;
+
+describe("a lock key", () => {
+  it.each(Object.entries(PLUGIN_BATTERIES))(
+    "of %s holds no machine path: one plugin in two checkouts keys one lock",
+    (_name, parts) => {
+      const hashIn = hashInCheckout(parts);
+      // Guards (P1): a lock recorded on one machine is stale on every other
+      // (CI included) when a piece's key holds the plugin's absolute path.
+      expect(hashIn(CHECKOUTS[0])).toBe(hashIn(CHECKOUTS[1]));
+    },
+  );
+
+  it.each(Object.entries(PLUGIN_BATTERIES))(
+    "of %s moves with the plugin's content",
+    (_name, parts) => {
+      const at = (content: string) =>
+        lockedSpecHash({
+          ...kitLockedSpecOf(definition(parts(CHECKOUTS[0]))),
+          io: { ...FIXED_IO, dirHash: () => `dir:${content}` },
+        });
+      // Guards: silent on a path is not blind to content: another plugin is another lock.
+      expect(at("one")).not.toBe(at("two"));
+    },
+  );
 });

@@ -171,7 +171,7 @@ function olderKeysTaught(text: string): readonly string[] {
 // in the syntax tree cannot be a comment.
 
 const DOORS = [
-  ["src/eval.ts", "spawning `claude`"],
+  ["src/eval-agent-spawn.ts", "spawning `claude`"],
   ["src/judge.ts", "grading with `claude`"],
   ["src/scan-behavioral.ts", "deriving an adversarial prompt with `claude`"],
   ["src/adapters/codex/eval.ts", "driving `codex exec`"],

@@ -4,7 +4,7 @@
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { writeFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
+import { writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -13,7 +13,6 @@ import {
   writeCache,
   snapshotDir,
   restoreDir,
-  hashDir,
   CACHE_FORMAT_VERSION,
   type CacheKeyInput,
 } from "./eval-cache.js";
@@ -170,33 +169,6 @@ test("cacheKey keys on each extension's digest (a --plugin-dir's contents)", () 
 
 test("CACHE_FORMAT_VERSION is a salted integer", () => {
   assert.equal(typeof CACHE_FORMAT_VERSION, "number");
-});
-
-test("hashDir digests content, sensitive to edit/add, path-aware, skips junk dirs", () => {
-  const dir = makeTmpDir("plugin");
-  mkdirSync(join(dir, "skills", "foo"), { recursive: true });
-  writeFileSync(join(dir, "skills", "foo", "SKILL.md"), "body");
-  const h1 = hashDir(dir);
-  assert.equal(hashDir(dir), h1); // stable: same content → same hash
-
-  writeFileSync(join(dir, "skills", "foo", "SKILL.md"), "body changed");
-  const h2 = hashDir(dir);
-  assert.notEqual(h1, h2); // edit → different
-
-  writeFileSync(join(dir, "skills", "foo", "extra.md"), "x");
-  assert.notEqual(h2, hashDir(dir)); // add → different
-
-  // node_modules / .git are skipped — adding one doesn't change the digest
-  const h3 = hashDir(dir);
-  mkdirSync(join(dir, "node_modules"), { recursive: true });
-  writeFileSync(join(dir, "node_modules", "junk.js"), "lots");
-  assert.equal(hashDir(dir), h3);
-
-  // path-aware: same content at a different path → different digest
-  writeFileSync(join(dir, "skills", "foo", "renamed.md"), "x");
-  rmSync(join(dir, "skills", "foo", "extra.md"));
-  assert.notEqual(hashDir(dir), h3);
-  cleanupTmpDir(dir);
 });
 
 test("readCache returns null on a miss but THROWS on a corrupt record", () => {

@@ -73,24 +73,24 @@
   "batteries": {
     "claude-code": {
       "plain": "88e75b356bb49c6c",
-      "triggerRate": "2c9fe970c373b57a",
-      "triggerRateWithIrrelevant": "1912ca3511911528",
+      "triggerRate": "f1fa6a4290f6b037",
+      "triggerRateWithIrrelevant": "d23b1f46e12b403f",
       "abTest": "4bb93300f2f3b13a",
-      "experimental_selectionMatrix": "27a92e3772e17636"
+      "experimental_selectionMatrix": "b3f3f6b7bf029089"
     },
     "codex": {
       "plain": "b6125316421d1a69",
-      "triggerRate": "52f4e97180a6b0cc",
+      "triggerRate": "44255c520c1b8345",
       "triggerRateWithIrrelevant": null,
       "abTest": "4426c8962c1d9a7c",
-      "experimental_selectionMatrix": "06ebea56edfbde60"
+      "experimental_selectionMatrix": "0688586390438916"
     },
     "(undeclared)": {
       "plain": "b6125316421d1a69",
-      "triggerRate": "52f4e97180a6b0cc",
+      "triggerRate": "44255c520c1b8345",
       "triggerRateWithIrrelevant": null,
       "abTest": "4426c8962c1d9a7c",
-      "experimental_selectionMatrix": "06ebea56edfbde60"
+      "experimental_selectionMatrix": "0688586390438916"
     }
   },
   "pieces": {
@@ -99,6 +99,7 @@
     "score.experimental_skillFired": "fc28b91821ebac73",
     "score.groupBy": "dc43bf11ebd2ab03",
     "score.onCase": "038541640024ee84",
+    "score.paid_judged": "2e55ffa0543f5172",
     "score.rate": "f34f11a8fc5d78ec",
     "score.summary": "937c4e3aeda58548",
     "score.usage": "032f7f8c61633b9f",

@@ -22,9 +22,12 @@
  * Note: this example delivers the arm difference by telling the agent to read a
  * working-dir SKILL.md — the simplest illustration for a prose-only skill. To
  * test a *real installed plugin* (so the model activates the skill by its
- * description, not because we told it to read a file), give the arm
- * `plugin: "/path/to/a/whole/plugin"` instead — that installs it natively via
- * `claude --plugin-dir`. See the coverage matrix in docs/harness-testing.md.
+ * description, not because we told it to read a file), give the arm a plugin
+ * dir resolved from this file, e.g.
+ * `plugin: fileURLToPath(new URL("./my-plugin", import.meta.url))` — that
+ * installs it natively via `claude --plugin-dir`. The eval lock reads that dir
+ * by its content, not its path, so one checkout and another key one lock. See
+ * the coverage matrix in docs/harness-testing.md.
  */
 import { abTest, defineEval } from "../../dist/entries/eval.js";
 

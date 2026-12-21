@@ -84,8 +84,7 @@ risk, and effort.
 Owns test infra; evaluates the testing story specifically.
 
 - Does the **Test** pillar speak to them — `runHook`, `runHarnessTest`,
-  `measureTriggerRate`, significance/regression gating — or is it all about
-  linting?
+  `triggerRate`, `abTest` significance gating — or is it all about linting?
 - Is the deterministic-vs-real-model split clear (what runs in CI free vs. what
   needs a model)?
 - Would they trust it next to promptfoo/DeepEval, and is the comparison honest?

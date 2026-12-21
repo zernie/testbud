@@ -486,7 +486,10 @@ function gradedPart(
   opts: BuildAuditReportOptions,
 ): Pick<AuditReport, "score" | "verdict" | "recommendations"> {
   const graded = gradedView(report);
-  const score = auditScore(graded, { firingMeasured: opts.firingMeasured });
+  const score = auditScore(graded, {
+    firingMeasured: opts.firingMeasured,
+    triggerRateRoute: opts.triggerRateRoute,
+  });
   const recommendations = optimize(graded).recommendations;
   const verdict = computeVerdict({ report: graded, score, recommendations });
   return { score, verdict, recommendations };

@@ -13,7 +13,22 @@ import type { Facts, SkillFacts, ToolCall } from "../harness-driver.js";
 import type { ConfineResult } from "../confine.js";
 import type { Reported } from "../reported.js";
 import { seal } from "../future.js";
+import { parseToolStubs } from "../eval-spec-parse.js";
+import type { StubCall, ToolStub } from "../stub-rules.js";
+export {
+  RunWorkspaceSchema,
+  type RunChange,
+  type RunWorkspace,
+} from "./run-workspace.js";
+export type { RunSubagent } from "./run-subagent.js";
+import type { RunSubagent } from "./run-subagent.js";
 import * as Schema from "effect/Schema";
+import {
+  RunWorkspaceSchema,
+  workspaceClash,
+  type RunChange,
+  type RunWorkspace,
+} from "./run-workspace.js";
 
 declare const agentBrand: unique symbol;
 
@@ -57,12 +72,73 @@ const TIMEOUT_MS = Schema.Finite.check(
   ),
 );
 
+const NOT_BLANK_TOOL = Schema.String.check(
+  Schema.makeFilter((t) =>
+    t.trim().length > 0
+      ? undefined
+      : "interceptTools: a tool name is blank: name the tool to deny",
+  ),
+);
+
+/** One tool call the run denies: `ToolIntercept`, as data. */
+const TOOL_INTERCEPT = Schema.Struct({
+  tool: NOT_BLANK_TOOL,
+  when: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Union([
+        Schema.String,
+        Schema.Finite,
+        Schema.Boolean,
+        Schema.instanceOf(RegExp),
+      ]),
+    ),
+  ),
+  denyReason: Schema.optional(Schema.String),
+});
+
+/**
+ * A list of `T`, each read by `parse`, the one parser of `T` (it throws with
+ * the field to fix). The declared guard says only that the value is a list;
+ * the check then runs `parse` over it, so a value decodes exactly when the
+ * parser accepts it, and its refusal names what is wrong.
+ */
+function listParsedBy<T>(
+  parse: (raw: unknown) => readonly T[],
+  expected: string,
+) {
+  const refusal = (raw: readonly unknown[]): string | undefined => {
+    try {
+      parse(raw);
+      return undefined;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  };
+  const isList = (u: unknown): u is readonly T[] => Array.isArray(u);
+  return Schema.declare(isList, { expected }).check(Schema.makeFilter(refusal));
+}
+
+/**
+ * The stubs a run puts on PATH (`ToolStub`), read by the one stub parser: a
+ * stateful `g`/`y` RegExp, a misplaced `rest`, two stubs of one name are
+ * refused.
+ */
+const TOOL_STUBS = listParsedBy<ToolStub>(
+  (raw) => parseToolStubs(raw, "experimental_stubs"),
+  "a list of tool stubs",
+);
+
 /** Why two fields of a request cannot stand together, or undefined. */
 function requestClash(r: {
   readonly plugin?: unknown;
   readonly skillsDir?: unknown;
   readonly stubSkillBodies?: boolean;
+  readonly project?: unknown;
+  readonly experimental_workspace?: unknown;
 }): string | undefined {
+  const workspace = workspaceClash(r);
+  if (workspace !== undefined) return workspace;
   if (r.plugin !== undefined && r.skillsDir !== undefined)
     return "plugin and skillsDir are both set: a run installs a plugin dir or a loose skills dir; keep one";
   if (
@@ -78,7 +154,8 @@ function requestClash(r: {
  * The harness-neutral request for one agent run, as a schema: every request a
  * task returns is decoded with it when the run is PLANNED, unknown keys
  * refused, and so is a request that could not run as written (a blank prompt,
- * a timeout of 0, a plugin beside a skills dir, stubs with no skills).
+ * a timeout of 0, a plugin beside a skills dir, stubs with no skills, a
+ * workspace beside a project dir).
  */
 export const RunRequestSchema = Schema.Struct({
   prompt: PROMPT,
@@ -95,6 +172,9 @@ export const RunRequestSchema = Schema.Struct({
   tools: Schema.optional(Schema.Array(Schema.String)),
   stubSkillBodies: Schema.optional(Schema.Boolean),
   timeoutMs: Schema.optional(TIMEOUT_MS),
+  interceptTools: Schema.optional(Schema.Array(TOOL_INTERCEPT)),
+  experimental_stubs: Schema.optional(TOOL_STUBS),
+  experimental_workspace: Schema.optional(RunWorkspaceSchema),
 }).check(Schema.makeFilter(requestClash));
 
 /** The plugin dirs a request installs, one or several, as a list. */
@@ -132,6 +212,63 @@ export interface RunRequest {
   readonly stubSkillBodies?: boolean;
   /** How long the run may go, in ms, above 0; absent: the harness's default. */
   readonly timeoutMs?: number;
+  /**
+   * Tool calls the run denies instead of running: each call that matches is
+   * blocked before it runs, and the model is told it was blocked. The call
+   * still appears in `run.toolCalls`, with its input, so a scorer asserts on
+   * the attempt (`run.toolCalls.items.some((c) => c.name === "Bash")`). A
+   * harness that cannot deny a call this way refuses the request before any
+   * run, and so does a request whose `settings` turn every hook off.
+   */
+  readonly interceptTools?: readonly ToolIntercept[];
+  /**
+   * Fake binaries the run finds first on its PATH: each `ToolStub` answers a
+   * command (`gh`, `git`, `curl`) per invocation, by its rules over the argv,
+   * and never runs the real tool. Build one with `experimental_stub` from
+   * `testbud/fixtures`. Every call is recorded in `run.experimental_stubCalls`;
+   * a call no rule answers loses the run, so a fixture that is missing an
+   * answer never scores. A harness that does not run its shell commands with
+   * the run's PATH refuses the request before any run.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_stubs?: readonly ToolStub[];
+  /**
+   * Start the agent in a copy of a git repository on this machine instead of
+   * an empty tree or a `project`: the commit's stored files (never an
+   * untracked or ignored one), with `project: { files }` written over them.
+   * What the agent then changed is `run.experimental_changes()`. A harness
+   * that does not start its agent in the run's directory refuses the request
+   * before any run.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_workspace?: RunWorkspace;
+}
+
+/**
+ * A tool call a run denies (`RunRequest.interceptTools`): the call is blocked
+ * before it runs, never executed, and the model is told so. Its input is still
+ * recorded, so the attempt can be scored.
+ *
+ * @public
+ */
+export interface ToolIntercept {
+  /** The tool to deny (e.g. `"Bash"`, `"WebFetch"`, `"mcp__img__gen"`). */
+  readonly tool: string;
+  /**
+   * Deny only calls whose input matches every key: a dot path into the input,
+   * and a value it must equal, or a `RegExp` its text must match (deny
+   * `git push` and let other `Bash` run). Absent: every call to `tool`.
+   */
+  readonly when?: {
+    readonly [path: string]: string | number | boolean | RegExp;
+  };
+  /**
+   * What the model is told when the call is denied. Phrase it as "this was
+   * blocked, do not retry", never as a result. Absent: testbud's own wording.
+   */
+  readonly denyReason?: string;
 }
 
 /**
@@ -201,9 +338,43 @@ export interface Run {
    * (`run.sh(x) ? 1 : 0`) is not caught: a Promise is always truthy.
    */
   sh(command: string): Promise<ShResult>;
+  /**
+   * Each call the run's stub binaries answered (`RunRequest.experimental_stubs`),
+   * in order: the tool, its argv, and which rule answered. A run that stubs
+   * nothing has no stub log (`observable: false`), never an empty one. A run
+   * with a call no rule answered is lost, never scored, so every call here
+   * was answered.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_stubCalls: Facts<StubCall>;
+  /**
+   * What the agent changed in its `experimental_workspace` copy, read when
+   * asked: a scorer that never calls it costs no git work. Await it. A run
+   * with no workspace has no list (`observable: false`), never an empty one,
+   * and so does a run whose changes git could not list whole (a nested
+   * repository the agent left without a commit). A file git ignores is not
+   * listed, nor is a path the harness itself writes there before the agent
+   * starts.
+   *
+   * @experimental The shape may change.
+   */
+  experimental_changes(): Promise<Facts<RunChange>>;
+  /**
+   * Each subagent the run's own agent started, in the order it started them:
+   * its name, the tools it called and the text it returned. A subagent that
+   * another subagent started is not listed: its start is a call in that
+   * subagent's `toolCalls`. A harness whose output testbud cannot read
+   * subagents from, or a run whose tool calls were not captured, has no list
+   * (`observable: false`), never an empty one, so "no subagent ran" is only
+   * ever `observable: true` with no items.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_subagents: Facts<RunSubagent>;
 }
 
-/** The fields a `RunFile` or `ShResult` may carry: each throws on the promise. */
+/** The fields a `RunFile`, `ShResult` or list of changes may carry: each throws on the promise. */
 const RESULT_FIELDS = [
   "state",
   "text",
@@ -212,6 +383,8 @@ const RESULT_FIELDS = [
   "stdout",
   "afterMs",
   "signal",
+  "observable",
+  "items",
 ] as const;
 
 /** Why reading a result's field off `method`'s promise throws. */

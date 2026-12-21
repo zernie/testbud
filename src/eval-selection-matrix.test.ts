@@ -38,7 +38,7 @@ import {
   type ReduceInput,
   type Sample,
 } from "./core/eval-kit/samples.js";
-import type { ScoreContext } from "./core/eval-kit/def.js";
+import { fakeContext } from "./core/eval-kit/fake.js";
 import type { SkillFacts } from "./core/harness-driver.js";
 
 /** One harness's view of the same plugin: its skills as each fires there. */
@@ -123,10 +123,7 @@ async function measured<R>(
     parts.cases(io).map(async (c, index) => ({
       c,
       index,
-      value: await parts.score(
-        runOf(c),
-        seal<ScoreContext<SelectionCase>>({ case: c, trial: 0, cannotTell }),
-      ),
+      value: await parts.score(runOf(c), fakeContext(c)),
     })),
   );
   const usage = paidUsage(0.01, 500);

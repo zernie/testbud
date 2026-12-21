@@ -405,7 +405,7 @@ test("a repo that targets Codex is not credited for a Claude Code hook", () => {
 
 // 🔴 Reproduced 2026-08-12, the round after the layout fix above. `--harness=` is
 // a SHARED flag (`cli-flag-check.ts`) and `resolveHarnessSelection` ranks it ABOVE
-// config and auto-detection — but `resolveRecords` called `harnessLayoutFor(cwd,
+// config and auto-detection — but `resolveRecords` called `harnessAdapterFor(cwd,
 // loadConfig())` and never handed it the flag, so the one input whose whole job is
 // to override the other two was dropped exactly where the override matters. Same
 // silent empty set as before: probes matched against another layout's surfaces

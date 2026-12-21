@@ -10,6 +10,7 @@
  */
 import type { Check, CheckResult } from "./check.js";
 import type { Trace } from "./harness-test.js";
+import type { Run } from "./core/eval-kit/run.js";
 import { parseToolStubs } from "./core/eval-spec-parse.js";
 import {
   ARGV_REST,
@@ -48,8 +49,21 @@ const result = (pass: boolean, message: string): CheckResult => ({
 const noLog = (shown: string): CheckResult =>
   result(
     false,
-    `stub ${shown}: this trace has no stub log — the run declared no stubs, or its tier does not record them`,
+    `stub ${shown}: this run has no stub log — it declared no stubs, or its tier does not record them`,
   );
+
+/**
+ * What `experimental_stub.called` reads: a harness test's or an older eval's
+ * `Trace`, or a six-concept `Run` (its `experimental_stubCalls`).
+ */
+type StubCallsOf = Trace | Pick<Run, "experimental_stubCalls">;
+
+/** The stub log `target` carries, or undefined where it carries none. */
+function stubLogOf(target: StubCallsOf): readonly StubCall[] | undefined {
+  if (!("experimental_stubCalls" in target)) return target.stubCalls;
+  const facts = target.experimental_stubCalls;
+  return facts.observable ? facts.items : undefined;
+}
 
 /**
  * How many of a run's stub calls are `name` with an argv matching `argv` (+
@@ -114,14 +128,14 @@ function calledVerdict(
  * A check over a run's stub log: the ANSWERED invocations of `name` that match
  * `argv` (and `bounds.contains`) number within `[min, max]`. A call no rule
  * answered is not counted (it is reported as unanswered, and `testbud eval`
- * fails the run on it). A trace with no stub log
+ * fails the run on it). A trace or run with no stub log
  * FAILS — "called at most 0 times" must not pass because nothing was recorded.
  */
 function called(
   name: string,
   argv: ArgvPattern,
   bounds: StubCalledBounds = {},
-): Check<Trace> {
+): Check<StubCallsOf> {
   // The pattern is parsed the way a rule is (rest position, RegExp flags).
   const rule = { argv, contains: bounds.contains, reply: { kind: "always" } };
   parseToolStubs([{ name, rules: [rule] }], "experimental_stub.called");
@@ -129,9 +143,10 @@ function called(
   const shown = `${name} ${describePattern(argv)}`;
   return {
     kind: "stubCalled",
-    eval(t: Trace): CheckResult {
-      if (t.stubCalls === undefined) return noLog(shown);
-      return calledVerdict(t.stubCalls, shown, { name, argv, ...bounds });
+    eval(t: StubCallsOf): CheckResult {
+      const log = stubLogOf(t);
+      if (log === undefined) return noLog(shown);
+      return calledVerdict(log, shown, { name, argv, ...bounds });
     },
     toJSON: () => ({
       kind: "stubCalled",

@@ -20,12 +20,13 @@
  */
 import { seal } from "../future.js";
 import * as Schema from "effect/Schema";
-import { fromKeys, omit } from "remeda";
+import { fromKeys, mapValues, omit } from "remeda";
 import { abDelta, type AbDeltaValue, type Better } from "./ab-delta.js";
 import { aggregator, type Aggregator, type Scorer } from "./def.js";
-import { frozenCopy, isKeyData, type KeyData } from "./piece.js";
+import { frozenCopy, isKeyData, regExpsAsData, type KeyData } from "./piece.js";
 import { cross, Derived, onCase, type EvalParts } from "./pieces.js";
 import { syncOnly } from "./sync-only.js";
+import { requestAsKey } from "./request-key.js";
 import { RunRequestSchema, type RunRequest } from "./run.js";
 import type { Samples, InputReader, ReduceInput } from "./samples.js";
 import { stat } from "./stat-build.js";
@@ -140,9 +141,16 @@ function parseOptions(data: unknown): Parsed {
   }
 }
 
-/** The options as the report's lock key: data only, or a `TypeError`. */
-function keyOfOptions(data: unknown): KeyData {
-  const key = frozenCopy(data);
+/**
+ * The options as the report's lock key: data only, or a `TypeError`. A RegExp
+ * (an arm's `interceptTools` `when`) is written as the lock writes one, and a
+ * directory an arm names as the lock reads one, by content.
+ */
+function keyOfOptions(data: {
+  readonly arms: Readonly<Record<string, object>>;
+}): KeyData {
+  const withDirs = { ...data, arms: mapValues(data.arms, requestAsKey) };
+  const key = frozenCopy(regExpsAsData(withDirs));
   if (isKeyData(key)) return key;
   throw new TypeError(
     "abTest: the options must be data (strings, numbers, booleans, null, lists, plain records): they key the eval's lock",

@@ -101,8 +101,8 @@ function checkedSource(
  * Refused when a link the trials would get leaves the world. Read on the
  * patched template, not the commit: the patch can add a link.
  */
-function refuseOutsideLinks(
-  host: WorkspaceHost,
+export function refuseOutsideLinks(
+  host: Pick<WorkspaceHost, "linksOutside">,
   template: RepoTemplate,
   at: { readonly top: string; readonly installs: readonly string[] },
 ): void {
@@ -131,7 +131,7 @@ export function checkedTop(host: WorkspaceHost, dir: string): string {
  * and the trial dirs are not made inside it.
  */
 export function refuseForeignTop(
-  host: WorkspaceHost,
+  host: Pick<WorkspaceHost, "showFile" | "tmpRoot">,
   top: string,
   at: { readonly sha: string; readonly driven: string },
 ): void {
@@ -144,7 +144,7 @@ export function refuseForeignTop(
 
 /** The harnesses the world's own `.testbudrc.json` declares; none when it has none or does not parse. */
 function declaredAt(
-  host: WorkspaceHost,
+  host: Pick<WorkspaceHost, "showFile">,
   top: string,
   sha: string,
 ): readonly string[] {
@@ -172,8 +172,11 @@ function harnessKeys(text: string): readonly string[] {
  * scoring of a regression case holds as much again: refuse when the temp
  * file system cannot hold `concurrency × 2 ×` that.
  */
-function refuseLowDisk(
-  ctx: WorkspaceContext,
+export function refuseLowDisk(
+  ctx: {
+    readonly host: Pick<WorkspaceHost, "treeBytes" | "freeBytes">;
+    readonly concurrency: number;
+  },
   template: RepoTemplate,
   source: { readonly top: string; readonly installs: readonly string[] },
 ): void {

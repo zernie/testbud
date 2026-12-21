@@ -57,7 +57,9 @@ These make the lock stale, so `--check` fails until you run `--update`:
 - the skill, plugin or project files the eval loads, by content;
 - a case, a prompt, the `task`, `settings` or checks, and a piece's options. A
   piece's `key` is how its options reach the lock: put every option your piece
-  reads into it;
+  reads into it, and a directory as `experimental_keyDir(path)`, which the lock
+  reads by content (a plain path string is text, so another checkout is
+  stale);
 - a value on the definition that steers a run: `model`, `effort`,
   `maxCostUsd`, `env`, `sandbox`, `unconfinedSh`, a request's `timeoutMs`;
 - the eval file itself (except its `assert` and `skipIf`), the code it imports
@@ -239,6 +241,9 @@ the next `--update`.
 
 ## Older measurement keys: every value in the spec
 
+<!-- This passage describes the deprecated eval keys as deprecated. -->
+<!-- vale Testbud.OlderEvalKeys = NO -->
+
 This part is about the older, deprecated measurement keys (`runEval`,
 `measureTriggerRate`, `measureSelectionMatrix`). Everything above holds for
 them too. This adds what their spec puts in the hash.
@@ -279,6 +284,8 @@ under `--check`. It is now replayed from a lock like every other eval. A matrix
 that passed `--check` before has no lock yet, so `--check` fails with "eval lock
 missing". Run `npx testbud eval <file> --update` once on your machine and commit
 the lock it writes.
+
+<!-- vale Testbud.OlderEvalKeys = YES -->
 
 ## Three files, three different jobs
 

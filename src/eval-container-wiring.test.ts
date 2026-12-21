@@ -11,11 +11,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import {
-  registerAgentVersion,
-  type EvalSpec,
-  type RunContext,
-} from "./eval.js";
+import { type EvalSpec, type RunContext } from "./eval.js";
+import { registerAgentVersion } from "./eval-probe-place.js";
 import { runEvalReportingWith, runEvalWith } from "./eval.test-support.js";
 import { ContainerRefusalError } from "./eval-container.js";
 import { HOST_CONTAINMENT_LINE } from "./eval-container-attempt.js";

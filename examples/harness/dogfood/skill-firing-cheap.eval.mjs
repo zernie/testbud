@@ -2,7 +2,7 @@
  * Dogfood — the CHEAP firing-only path: `experimental_skillFired` + `stubSkillBodies`.
  *
  * The sibling `skill-quality.eval.mjs` keeps each skill BODY because it grades
- * the suggestion (`paid_judge`) — quality needs the body to run. This eval asks the
+ * the suggestion (`ctx.judge`) — quality needs the body to run. This eval asks the
  * narrower, far cheaper question: does the `strengthen` skill reliably FIRE on a
  * strengthen request? Firing is a property of the frontmatter (name +
  * description), decided BEFORE the body loads — so `stubSkillBodies: true`
@@ -12,7 +12,7 @@
  * Measured on this repo's real skill: firing is identical (rate 1 either way),
  * but the stubbed run finished in ~49s vs ~889s full-body — an ~18x saving for
  * the SAME verdict. Stub when you're checking firing; DON'T stub when a
- * `paid_judge`/quality score needs the body (there'd be nothing to grade).
+ * judged quality score needs the body (there'd be nothing to grade).
  *
  *   npx testbud eval examples/harness/dogfood/skill-firing-cheap.eval.mjs
  *

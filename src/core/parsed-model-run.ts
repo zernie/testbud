@@ -215,6 +215,9 @@ export function reportedModelRun(
       : { toolCallsNotCaptured: p.toolCallsNotCaptured }),
     hooks: hooksOf(p.hooks, harness),
     subagents: p.subagents,
+    ...(p.subagentsNotCaptured === undefined
+      ? {}
+      : { subagentsNotCaptured: p.subagentsNotCaptured }),
     replies: repliesOf(p.replies, harness),
     ...(p.skills === undefined ? {} : { skills: p.skills }),
     ...(p.experimental_servedModel === undefined

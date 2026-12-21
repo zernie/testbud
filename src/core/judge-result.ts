@@ -7,6 +7,32 @@
 import { seal } from "./future.js";
 
 /**
+ * What a judge grades: the text, the rubric, and the pass threshold.
+ *
+ * @public
+ */
+export interface JudgeOptions {
+  /** The text to grade. */
+  readonly output: string;
+  /** The grading rubric — describe what earns a high vs low score. */
+  readonly rubric: string;
+  /**
+   * Model alias. `paid_judge` defaults to "haiku"; a judge inside an eval
+   * (`ctx.judge`) defaults to the model the eval's harness runs.
+   */
+  readonly model?: string;
+  /** pass = score ≥ threshold. Default 0.5. */
+  readonly threshold?: number;
+  /** Per-call timeout ms. Default 60000. */
+  readonly timeoutMs?: number;
+}
+
+/** What one judge call came to: a verdict, or why there is none. */
+export type JudgeReading =
+  | { readonly kind: "verdict"; readonly result: JudgeResult }
+  | { readonly kind: "no-verdict"; readonly why: string };
+
+/**
  * The verdict `paid_judge` returns: a score in [0, 1], whether it cleared the
  * threshold, and the model's one-line reason. Only ever a real verdict: a
  * judge that gave none throws `CannotTellError` instead. Fields may be added

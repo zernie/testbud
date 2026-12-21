@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 import type { KitRunMachine } from "./core/eval-kit/machine.js";
 import type { InputReader } from "./core/eval-kit/samples.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
-import { pluginSkills } from "./eval.js";
+import { pluginSkills } from "./eval-skill-install.js";
 import { KIT_CALLER } from "./eval-kit-tree.js";
 
 /**

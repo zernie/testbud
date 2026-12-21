@@ -1,6 +1,7 @@
 /**
  * The two arms of a paid output-style eval — the style on, the style off — built
  * from the style FILE, after one free run has shown the style reaches the model.
+ * They are `abTest` arms (`AbArm`): request fields an arm may set.
  *
  * Three silent failures this closes. A hand-typed arm name that misses the
  * style's name loads no style and raises no error, so the "with" arm is the
@@ -14,14 +15,17 @@
  * caller's environment beyond the OS essentials.
  */
 import type { HarnessAdapter } from "./core/adapter.js";
+import type { AbArm } from "./core/eval-kit/ab-test.js";
 import type { WorldHost } from "./core/world-host.js";
 import type { EvalArm } from "./eval.js";
 import { outputStyleFixture, runHarnessTestOn } from "./harness-test.js";
 
 /**
- * The style on and the style off, ready for `defineEval({ runEval: { arms, checks } })`.
- * Each arm's project is `{ files }`: the style file alone, or nothing.
+ * The style on and the style off, in the older eval shape's arm type.
  *
+ * @deprecated `experimental_outputStyleArms` returns `abTest` arms
+ * (`{ with: AbArm; without: AbArm }`) and nothing returns this type. Removed in
+ * the major that removes the older eval shape.
  * @public
  */
 export interface OutputStyleArms {
@@ -29,6 +33,16 @@ export interface OutputStyleArms {
   readonly with: EvalArm;
   /** Every style switched off, including one the user set for all projects. */
   readonly without: EvalArm;
+}
+
+/**
+ * The style on (`with`: the style file in `project.files`, selected in
+ * `settings`) and every style off (`without`: no files, the harness's
+ * select-none settings), as `abTest` takes its arms.
+ */
+export interface StyleArms {
+  readonly with: AbArm;
+  readonly without: AbArm;
 }
 
 /**
@@ -41,7 +55,7 @@ export async function outputStyleArmsWith(
   path: string,
   adapter: HarnessAdapter,
   host: WorldHost,
-): Promise<OutputStyleArms> {
+): Promise<StyleArms> {
   // Every harness-test run has a throwaway HOME: this run happens on every
   // import of an eval file (even `testbud eval --check`), so it must not read
   // the machine's user config or run as the session that imported it.
@@ -52,6 +66,15 @@ export async function outputStyleArmsWith(
     model: [{ text: "ok" }],
   });
   preflight.cleanup();
+  return styleArms(path, adapter);
+}
+
+/**
+ * The arms alone, without the free run that proves delivery: what the paid
+ * tier gets once that run has passed. Reads the style file; throws when the
+ * harness has no output styles or cannot place the style.
+ */
+export function styleArms(path: string, adapter: HarnessAdapter): StyleArms {
   const { files, settings } = outputStyleFixture(path, adapter);
   const none = adapter.layout.outputStyles?.selectNone ?? {};
   const selected = settingsRecord(settings);

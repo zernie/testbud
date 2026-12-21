@@ -131,3 +131,36 @@ describe("decodeParserOutput: the served model", () => {
     expect(() => decodeParserOutput(noReplies)).not.toThrow();
   });
 });
+
+describe("decodeParserOutput: a subagent gap", () => {
+  const gap = { why: "the harness's output names no subagent" };
+  const sub = { name: "reviewer", toolCalls: [], output: "" };
+
+  it("takes a gap with no subagents, and subagents with no gap", () => {
+    // Guards: each half of the port's subagent fact decodes on its own.
+    expect(
+      decodeParserOutput({ ...valid, subagentsNotCaptured: gap }),
+    ).toMatchObject({ subagentsNotCaptured: gap });
+    expect(decodeParserOutput({ ...valid, subagents: [sub] })).toMatchObject({
+      subagents: [sub],
+    });
+  });
+
+  it("refuses subagents beside a gap, naming the field", () => {
+    // Guards (P1): a parser cannot say both "these ran" and "cannot tell".
+    expect(() =>
+      decodeParserOutput({
+        ...valid,
+        subagents: [sub],
+        subagentsNotCaptured: gap,
+      }),
+    ).toThrow(/subagentsNotCaptured/);
+  });
+
+  it("refuses a malformed gap, naming the field", () => {
+    // Guards: a gap with no reason is no gap a scorer can print.
+    expect(() =>
+      decodeParserOutput({ ...valid, subagentsNotCaptured: "none" }),
+    ).toThrow(/subagentsNotCaptured/);
+  });
+});

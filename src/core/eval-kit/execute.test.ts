@@ -4,8 +4,9 @@
  * `maxCostUsd`, whichever way a run ends.
  */
 import { describe, expect, it } from "vitest";
+import { runEffect } from "../effect-run.js";
 import type { EvalDef } from "./def.js";
-import { execute, LostRun, type RunPort } from "./execute.js";
+import { execute, executing, LostRun, type RunPort } from "./execute.js";
 import { fakeRun, paidUsage, silentUsage } from "./fake-run.test-support.js";
 import type { Plan } from "./plan.js";
 
@@ -45,9 +46,9 @@ function overlappingPort(
     harness: "fake",
     caps,
     peak: () => peak,
-    async run(_request, use, limits) {
+    async run(_request, use, call) {
       const i = next++;
-      const cap = limits?.maxBudgetUsd ?? Infinity;
+      const cap = call.limits.maxBudgetUsd ?? Infinity;
       caps.push(cap);
       held.add(i);
       peak = Math.max(
@@ -112,8 +113,8 @@ describe("execute under maxCostUsd with runs in flight at once", () => {
     let i = 0;
     const port: RunPort = {
       harness: "fake",
-      async run(_request, use, limits) {
-        caps.push(limits?.maxBudgetUsd ?? Infinity);
+      async run(_request, use, call) {
+        caps.push(call.limits.maxBudgetUsd ?? Infinity);
         if (i++ === 0) throw new LostRun("killed", silentUsage());
         return use(fakeRun("yes", paidUsage(0.25)));
       },
@@ -229,8 +230,8 @@ describe("a loss every later run would meet stops the eval", () => {
     const caps: number[] = [];
     const port: RunPort = {
       harness: "fake",
-      run(_request, _use, limits) {
-        caps.push(limits?.maxBudgetUsd ?? Infinity);
+      run(_request, _use, call) {
+        caps.push(call.limits.maxBudgetUsd ?? Infinity);
         return Promise.reject(
           new LostRun("429", paidUsage(0), { kind: "rate-limited" }),
         );
@@ -261,5 +262,108 @@ describe("a loss that reaches less than the eval", () => {
     await execute(def({ cases: () => [null, null] }), port, twoCases);
     // Guards (P0): a loss that might not repeat never stops another run.
     expect(started).toHaveLength(6);
+  });
+});
+
+/** Resolves once `signal` fires. */
+const fired = (signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    signal.addEventListener(
+      "abort",
+      () => {
+        resolve();
+      },
+      { once: true },
+    );
+  });
+
+/**
+ * A port whose runs start, then wait for their signal: once it fires a run
+ * either rejects as cancelled (`cancels`) or, ignoring the kill, finishes as
+ * the cancel arrives and hands its run to `use`. It records every signal it
+ * was handed and how each run's promise settled.
+ */
+function waitingPort(end: "cancels" | "finishes") {
+  const signals: AbortSignal[] = [];
+  const settled: Promise<unknown>[] = [];
+  const port: RunPort = {
+    harness: "fake",
+    run(_request, use, call) {
+      signals.push(call.signal);
+      const p = fired(call.signal).then(() => {
+        if (end === "cancels") throw new Error("cancelled");
+        return use(fakeRun("partial"));
+      });
+      settled.push(
+        p.then(
+          () => "resolved",
+          (e: unknown) => e,
+        ),
+      );
+      return p;
+    },
+  };
+  return { port, signals, settled };
+}
+
+/** `def`, counting the runs its scorer was handed. */
+function counted(patch: Partial<EvalDef<null, number, unknown>> = {}) {
+  const scored: unknown[] = [];
+  const d = def({
+    ...patch,
+    score: (run) => {
+      scored.push(run);
+      return 1;
+    },
+  });
+  return { d, scored };
+}
+
+/** Resolves once `port` started `n` runs. */
+async function started(signals: readonly AbortSignal[], n: number) {
+  while (signals.length < n) await tick();
+}
+
+/** `program`, interrupted once both of its runs started. */
+const interruptedOnce =
+  (program: ReturnType<typeof executing>, signals: readonly AbortSignal[]) =>
+  (fx: Readonly<typeof import("effect")>) =>
+    fx.Effect.gen(function* () {
+      const fiber = yield* fx.Effect.forkChild(program(fx));
+      yield* fx.Effect.promise(() => started(signals, 2));
+      yield* fx.Fiber.interrupt(fiber);
+    });
+
+describe("interrupting the eval cancels each run in flight (#1335)", () => {
+  it("fires the signal of every run in flight, and no cancelled run is scored", async () => {
+    const { port, signals, settled } = waitingPort("cancels");
+    const { d, scored } = counted({ concurrency: 2 });
+    await runEffect(interruptedOnce(executing(d, port, plan(2)), signals));
+    // Guards (P0): an interrupted eval fires each in-flight run's signal, so
+    // the port's runner stops the agent instead of letting it spend.
+    expect(signals.map((s) => s.aborted)).toEqual([true, true]);
+    const ends = await Promise.all(settled);
+    // Guards: each run ended as cancelled, never as a finished trial.
+    expect(ends.map((e) => (e instanceof Error ? e.message : e))).toEqual([
+      "cancelled",
+      "cancelled",
+    ]);
+    expect(scored).toEqual([]);
+  });
+
+  it("on a timeout, a run that finished as the cancel arrived is never handed to its scorer", async () => {
+    const { port, signals, settled } = waitingPort("finishes");
+    const { d, scored } = counted();
+    const program = executing(d, port, plan(1));
+    const out = await runEffect((fx) =>
+      fx.Effect.timeoutOption(program(fx), "10 millis"),
+    );
+    expect(out._tag).toBe("None");
+    expect(signals.map((s) => s.aborted)).toEqual([true]);
+    const [end] = await Promise.all(settled);
+    // Guards (P0): a cancelled run's partial output is never scored, so no
+    // judge spends on it and it never counts as a trial.
+    expect(end instanceof Error ? end.message : end).toBe("trial cancelled");
+    expect(scored).toEqual([]);
   });
 });

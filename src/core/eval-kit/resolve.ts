@@ -78,7 +78,98 @@ function refusal(n: Named, harness: string): string | undefined {
   return `${n.field} ${JSON.stringify(n.named)}: the ${harness} harness picks its own ${n.field} (${n.by.why}), so naming ${n.field} would change nothing: remove it`;
 }
 
-/** Why `request` names a field the harness on `on` picks for itself, or undefined. */
+/** The intercept refusal when the adapter declares nothing about intercepts. */
+const UNDECLARED_INTERCEPT =
+  "its adapter declares no way to deny a tool call (`runDefaults.experimental_interceptTools`)";
+
+/** The settings key of `hooksOff` that `settings` turns on, or undefined. Pure. */
+const hooksTurnedOff = (
+  settings: RunRequest["settings"],
+  hooksOff: readonly string[],
+): string | undefined =>
+  hooksOff.find((key) => settings !== undefined && settings[key] === true);
+
+/**
+ * Why the harness on `on` cannot deny the calls `request` intercepts, or
+ * undefined. Fails closed: an adapter that declares nothing refuses them,
+ * since a request that runs with them unenforced runs the very tool it
+ * promised to deny.
+ */
+export function interceptRefusal(
+  request: Pick<RunRequest, "interceptTools" | "settings">,
+  on: ResolveTarget,
+): string | undefined {
+  if (request.interceptTools === undefined) return undefined;
+  const lead = `interceptTools: the ${on.harness} harness cannot deny a tool call here`;
+  const how = on.defaults.experimental_interceptTools;
+  if (how === undefined) return `${lead}: ${UNDECLARED_INTERCEPT}`;
+  switch (how.kind) {
+    case "refused":
+      return `${lead}: ${how.why}`;
+    case "settings-hook":
+      return settingsHookRefusal(request.settings, how.hooksOff, on);
+  }
+}
+
+/**
+ * Why the harness on `on` cannot answer the commands `request` stubs, or
+ * undefined. Fails closed: an adapter that declares nothing refuses them,
+ * since a request that runs without its stubs runs the real tool.
+ */
+export function stubsRefusal(
+  request: Pick<RunRequest, "experimental_stubs">,
+  on: ResolveTarget,
+): string | undefined {
+  if (request.experimental_stubs === undefined) return undefined;
+  const lead = `experimental_stubs: the ${on.harness} harness cannot answer a stubbed command here`;
+  const how = on.defaults.experimental_stubs;
+  if (how === undefined)
+    return `${lead}: its adapter declares no way to (\`runDefaults.experimental_stubs\`)`;
+  switch (how.kind) {
+    case "refused":
+      return `${lead}: ${how.why}`;
+    case "path-stubs":
+      return undefined;
+  }
+}
+
+/**
+ * Why the harness on `on` cannot start the agent in `request`'s workspace
+ * copy, or undefined. Fails closed: an adapter that declares nothing refuses
+ * it, since a run whose agent starts elsewhere measures another tree.
+ */
+export function workspaceRefusal(
+  request: Pick<RunRequest, "experimental_workspace">,
+  on: ResolveTarget,
+): string | undefined {
+  if (request.experimental_workspace === undefined) return undefined;
+  const lead = `experimental_workspace: the ${on.harness} harness cannot start its agent in a workspace copy here`;
+  const how = on.defaults.experimental_workspace;
+  if (how === undefined)
+    return `${lead}: its adapter declares no way to (\`runDefaults.experimental_workspace\`)`;
+  switch (how.kind) {
+    case "refused":
+      return `${lead}: ${how.why}`;
+    case "in-cwd":
+      return undefined;
+  }
+}
+
+/** Why a deny hook in the run's settings would not run on `on`, or undefined. */
+function settingsHookRefusal(
+  settings: RunRequest["settings"],
+  hooksOff: readonly string[],
+  on: ResolveTarget,
+): string | undefined {
+  if (on.defaults.settings.kind !== "passed")
+    return `interceptTools: the ${on.harness} harness denies a call with a hook in the run's settings, and it takes no settings from testbud`;
+  const off = hooksTurnedOff(settings, hooksOff);
+  return off === undefined
+    ? undefined
+    : `interceptTools beside settings.${off}: true: that setting stops every hook, the deny hook included, so each intercepted tool would run: drop one of the two`;
+}
+
+/** Why `request` names a field the harness on `on` picks for itself or cannot take, or undefined. */
 function pickedRefusal(
   request: RunRequest,
   def: DefFallbacks,
@@ -90,7 +181,12 @@ function pickedRefusal(
     { field: "tools", named: request.tools, by: defaults.tools },
     { field: "settings", named: request.settings, by: defaults.settings },
   ];
-  return named.map((n) => refusal(n, on.harness)).find((w) => w !== undefined);
+  return (
+    named.map((n) => refusal(n, on.harness)).find((w) => w !== undefined) ??
+    interceptRefusal(request, on) ??
+    stubsRefusal(request, on) ??
+    workspaceRefusal(request, on)
+  );
 }
 
 /** `request` as it will run on `on`, or why it cannot. */

@@ -7,7 +7,14 @@
 // Warning: (ae-forgotten-export) The symbol "ScoreContext" needs to be exported by the entry point testing.d.ts
 //
 // @public
-export const fakeContext: <C>(c: C, trial?: number) => ScoreContext<C>;
+export const fakeContext: <C>(c: C, trial?: number, stubs?: FakeContextStubs) => ScoreContext<C>;
+
+// @public
+export interface FakeContextStubs {
+    // Warning: (ae-forgotten-export) The symbol "JudgeOptions" needs to be exported by the entry point testing.d.ts
+    // Warning: (ae-forgotten-export) The symbol "JudgeResult" needs to be exported by the entry point testing.d.ts
+    readonly judge?: (o: JudgeOptions) => JudgeResult | Promise<JudgeResult>;
+}
 
 // Warning: (ae-forgotten-export) The symbol "InputReader" needs to be exported by the entry point testing.d.ts
 //
@@ -31,8 +38,6 @@ export interface FakeJudgeInput {
     readonly score: number;
 }
 
-// Warning: (ae-forgotten-export) The symbol "JudgeResult" needs to be exported by the entry point testing.d.ts
-//
 // @public
 export const fakeJudgeResult: (input: FakeJudgeInput) => JudgeResult;
 

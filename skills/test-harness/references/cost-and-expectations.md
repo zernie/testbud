@@ -17,7 +17,7 @@ surface sorts into one of three buckets:
 - **B — Model-gated, on your subscription** (real model, **no metered API**): does a
   skill's description **fire** (`triggerRate`, recall + precision) **and**
   does its guidance actually **produce good output** (score it directly: a
-  `score` that calls `paid_judge(rubric)`, claimed with `r.rate.atLeast(…)` — the
+  `score` of `paid_judged(rubric)`, claimed with `r.rate.atLeast(…)` — the
   absolute oracle; use an `abTest` on-vs-off only when you need the _relative_
   lift). This is
   the half a **prose / guidance skill** lives in —

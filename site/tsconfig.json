@@ -36,6 +36,9 @@
     "vite.config.ts",
     "vite.aliases.ts",
     "scripts/guide-pages.ts",
-    "scripts/gen-guide-pages.ts"
+    "scripts/gen-guide-pages.ts",
+    "scripts/eval-lock-view.ts",
+    "scripts/gen-eval-fixture.ts",
+    "scripts/check-eval-lock-view.ts"
   ]
 }

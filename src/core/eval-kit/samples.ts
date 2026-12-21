@@ -96,6 +96,10 @@ export type DropReason =
  *   instructions. Checked on every run of a harness whose adapter can read
  *   what it sent; on one that cannot, the run is scored unchecked. Every
  *   other trial of the same case is then not started.
+ * - `stub-unanswered`: it completed, and the agent ran a command its
+ *   request stubs (`experimental_stubs`) that no rule answered: the agent read
+ *   a miss, so the run measured a fixture with a hole. `tool` names the
+ *   command. Only that run is lost: a later trial may run another command.
  *
  * New kinds may be added in a minor release. Its `~future` arm, which no value
  * holds, stands for them: a `switch` without a `default` branch does not
@@ -124,6 +128,7 @@ export type RunLoss =
   | { readonly kind: "rate-limited" }
   | { readonly kind: "model-substituted" }
   | { readonly kind: "instructions-missing"; readonly files: readonly string[] }
+  | { readonly kind: "stub-unanswered"; readonly tool: string }
   | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**

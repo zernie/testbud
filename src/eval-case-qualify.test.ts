@@ -317,7 +317,7 @@ describe("qualifyCase: faults", () => {
       touchedPaths: () => ({
         rows: [],
         unstaged: { kind: "unknown", detail: "x" },
-        ignoredNewFiles: 0,
+        ignoredNew: [],
       }),
     });
     await expect(qualify(host, r)).rejects.toThrow(Error);

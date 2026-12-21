@@ -135,6 +135,21 @@ export interface HarnessLiveDriver {
    */
   readonly installsStubs: boolean;
   /**
+   * The public export an eval file imports to drive THIS harness: its name and
+   * the module it comes from, e.g. `paid_codexEvalDriver` from
+   * `testbud/harness/codex`. It is the object {@link evalDriver} already is,
+   * named as a user's file spells it, which no runtime value can recover.
+   *
+   * Read where a remedy must name this harness's driver: a harness that cannot
+   * install stub skill bodies (`installsStubs: false`) cannot run the current
+   * trigger-rate battery, and its route is the older eval shape with this
+   * driver. Absent: no route is named, and the remedy says so.
+   */
+  readonly evalDriverExport?: {
+    readonly name: string;
+    readonly from: string;
+  };
+  /**
    * What a run of this harness gets when neither its request nor its eval
    * names it: the model, the tools, the settings and the timeout. Absent:
    * testbud names no model and no tools (the harness picks both), passes a
@@ -190,7 +205,96 @@ export interface RunDefaults {
   readonly settings: RunSettingsDefault;
   /** How long a run may go before it is killed and lost, in milliseconds. */
   readonly timeoutMs: number;
+  /**
+   * How a request's `interceptTools` reach the harness. Absent: a request
+   * that names any is refused before any run, since nothing would deny them.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_interceptTools?: RunInterceptDefault;
+  /**
+   * How a request's `experimental_stubs` reach the harness. Absent: a request
+   * that names any is refused before any run, since nothing would put them
+   * where the agent's commands find them.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_stubs?: RunStubsDefault;
+  /**
+   * Whether a request's `experimental_workspace` reaches the agent. Absent: a
+   * request that names one is refused before any run, since nothing says the
+   * agent starts in the copy.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_workspace?: RunWorkspaceDefault;
 }
+
+/**
+ * Whether a request's `experimental_workspace` reaches the harness: whether
+ * its agent starts in the run's directory, where testbud lays the copy.
+ *
+ * `in-cwd` — the harness starts its agent in the directory testbud hands its
+ * runner (`AgentRunArgs.cwd`). `laidPaths` are the paths, relative to it,
+ * the harness itself writes there before the agent starts (a skill root it
+ * installs into): a change under one is the harness's, so it is not listed
+ * in `run.experimental_changes()`.
+ *
+ * `refused` — the agent starts elsewhere, so a request that names a
+ * workspace is refused before any run; `why` is the sentence that refusal
+ * prints.
+ *
+ * @experimental The shape may change.
+ * @beta
+ */
+export type RunWorkspaceDefault =
+  | { readonly kind: "in-cwd"; readonly laidPaths: readonly string[] }
+  | { readonly kind: "refused"; readonly why: string };
+
+/**
+ * How a request's `experimental_stubs` reach the harness: whether the shell
+ * commands the agent runs find testbud's stub binaries.
+ *
+ * `path-stubs` — the harness runs its shell commands with the PATH of the
+ * process testbud starts, so a stub directory first on the run's PATH
+ * (`AgentRunArgs.env`) answers each stubbed command.
+ *
+ * `refused` — the harness's commands do not get the run's PATH, so a request
+ * that names `experimental_stubs` is refused before any run; `why` is the
+ * sentence that refusal prints.
+ *
+ * @experimental The shape may change.
+ * @beta
+ */
+export type RunStubsDefault =
+  | { readonly kind: "path-stubs" }
+  | { readonly kind: "refused"; readonly why: string };
+
+/**
+ * How a request's `interceptTools` reach the harness: how testbud denies the
+ * tool calls they name.
+ *
+ * `settings-hook` — the run's settings file registers testbud's deny hook on
+ * `event` (the harness's before-a-tool-call event), written in the harness's
+ * own shape by its `HookProtocol`; the harness runs it before each matching
+ * call and blocks the call on its deny. Needs `settings: { kind: "passed" }`.
+ * A request whose `settings` set any key of `hooksOff` to `true` is refused,
+ * since the harness would then run no hook at all.
+ *
+ * `refused` — the harness cannot deny a call this way, so a request that
+ * names `interceptTools` is refused before any run; `why` is the sentence
+ * that refusal prints.
+ *
+ * @experimental The shape may change.
+ * @beta
+ */
+export type RunInterceptDefault =
+  | {
+      readonly kind: "settings-hook";
+      readonly event: string;
+      readonly hooksOff: readonly string[];
+    }
+  | { readonly kind: "refused"; readonly why: string };
 
 /**
  * What a run gets on an adapter that declares no `runDefaults`: testbud names

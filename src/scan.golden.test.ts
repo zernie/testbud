@@ -44,6 +44,10 @@ import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "./core/test-utils.js";
 import { configFor } from "./core/config-schema.js";
 import { loadConfig } from "./core/validate.js";
 import type { HarnessAdapter } from "./core/adapter.js";
+import {
+  adapterTriggerRateRoute,
+  type TriggerRateRoute,
+} from "./core/trigger-rate-route.js";
 import { compileAgent, compileSkill } from "./core/compile.js";
 import { experimental_agent, experimental_skill } from "./core/spec.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
@@ -430,6 +434,8 @@ function goldenText(row: Row, mode: Mode): string {
     audit: buildAuditReport(shown(report), {
       harness: row.h.name,
       testbudVersion: VERSION,
+      // The route the CLI's audit resolves off the same adapter.
+      triggerRateRoute: routeOf(row.h),
     }),
   };
   const json = JSON.stringify(value, null, 2).split(row.abs).join("<ROOT>");
@@ -494,7 +500,17 @@ const EXPECTED_FILES = ROWS.flatMap((row) =>
   row.c.modes.map((m) => fileOf(row, m)),
 ).sort(byText);
 
+/** Each harness's trigger-rate route, resolved once before the cases run. */
+const ROUTES = new Map<string, TriggerRateRoute>();
+function routeOf(h: HarnessAdapter): TriggerRateRoute {
+  const route = ROUTES.get(h.name);
+  if (route === undefined) throw new Error(`no route resolved for ${h.name}`);
+  return route;
+}
+
 beforeAll(async () => {
+  for (const h of ADAPTERS)
+    ROUTES.set(h.name, await adapterTriggerRateRoute(h));
   if (UPDATE) rmSync(GOLDEN_DIR, { recursive: true, force: true });
   mkdirSync(GOLDEN_DIR, { recursive: true });
   for (const row of ROWS) {

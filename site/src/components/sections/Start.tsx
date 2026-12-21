@@ -2,14 +2,9 @@ import { CommandBlock } from "@/components/CommandBlock";
 import { Section } from "@/components/Section";
 import lock from "./__fixtures__/tdd-trigger-rate.json";
 
-// Cost line format: formatCostSummary in src/eval-cost.ts. The numbers are from
-// the committed trigger-rate lock (see Evals.tsx), not typed here.
-const u = lock.report.usage;
-const TOKENS =
-  u.totalInputTokens +
-  u.totalOutputTokens +
-  u.totalCacheCreationTokens +
-  u.totalCacheReadTokens;
+// The example cost line is the CLI's own `billLine` over the committed
+// trigger-rate lock's bill (see Evals.tsx), computed when the view is written.
+const u = lock.usage;
 
 const code = "font-mono text-[13px]";
 
@@ -52,15 +47,9 @@ export function Start() {
               Evals run on your own Claude subscription, through your{" "}
               <code className={code}>claude</code> CLI. Each run prints what it
               cost, like{" "}
-              <code className={`${code} break-words`}>
-                Spent: {TOKENS.toLocaleString("en-US")} tokens … ~$
-                {u.totalCostUsd.toFixed(2)} API-equivalent
-              </code>
-              ,{" "}
-              <code className={code}>
-                Billed to: your Claude subscription — $0 metered
-              </code>
-              . These numbers come from a real run of 30 prompts.
+              <code className={`${code} break-words`}>{u.billLine}</code>. Runs
+              are billed to your Claude subscription, $0 metered, unless an API
+              key is set. These numbers come from a real run of 30 prompts.
             </p>
           </details>
           <details className="mb-2.5">

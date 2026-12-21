@@ -108,6 +108,27 @@ describe("breakingChanges: what passes", () => {
     ).toEqual([]);
   });
 
+  it("reads a const of function type as a signature: an appended optional parameter passes, a required one fails", () => {
+    const f = "// @public\nexport const f: <C>(c: C, trial?: number) => C;";
+    // Guards: an arrow-typed const grows like a function declaration, so adding an optional parameter is additive.
+    expect(
+      diff(f, f.replace("trial?: number", "trial?: number, s?: string")),
+    ).toEqual([]);
+    // Guards: a required parameter appended still breaks every existing call.
+    expect(
+      kinds(diff(f, f.replace("trial?: number", "trial?: number, s: string"))),
+    ).toEqual(["f:signature-changed"]);
+    // Guards: a const that is not a function keeps the plain text comparison.
+    expect(
+      kinds(
+        diff(
+          "// @public\nexport const n: number;",
+          "// @public\nexport const n: number | undefined;",
+        ),
+      ),
+    ).toEqual(["n:changed"]);
+  });
+
   it("passes removing a @deprecated or @beta member of a stable interface", () => {
     // Guards: member-level tags exempt the member, not the whole declaration.
     const base = OPTS.replace(

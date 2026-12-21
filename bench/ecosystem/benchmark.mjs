@@ -29,11 +29,12 @@
  * + a final leaderboard + a JSON dump under bench/ecosystem/results/ (the held
  * data; no report is published from here — the writeup is a separate, gated step).
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 // A real model is spawned only inside a testbud runner (testbud#586): each run
 // goes through the programmatic door, which prints its report itself.
-import { defineEval, paid_runEval } from "../../dist/entries/eval.js";
+import { abTest, defineEval, paid_runEval } from "../../dist/entries/eval.js";
 import { CODING_TASKS } from "../corpus/coding-tasks.mjs";
 import { selectSkills } from "./skills.mjs";
 
@@ -72,8 +73,44 @@ if (SKILLS.length === 0) {
   process.exit(1);
 }
 
-// usage fields are optional per harness/model; default missing to 0.
-const u = (ctx, k) => Number(ctx.usage?.[k] ?? 0);
+// A usage fact the harness did not report reads as 0 here, as it always has in
+// this benchmark; the bill line `testbud eval` prints names the unpriced runs.
+const reported = (r, f) => (r.state === "reported" ? f(r.value) : 0);
+const usageOf = (run) => ({
+  inputTokens: reported(run.usage.tokens, (t) => t.input),
+  outputTokens: reported(run.usage.tokens, (t) => t.output),
+  cacheTokens: reported(run.usage.cacheTokens, (t) => t.creation + t.read),
+  costUsd: reported(run.usage.costUsd, (c) => c), // the honest bill (cache ~0.1×, output 1×)
+});
+// The corpus oracles read `ctx.file(name)` synchronously; give them the run's
+// directory as that reader.
+const fileReader = (cwd) => ({
+  file: (name) => {
+    try {
+      return readFileSync(join(cwd, name), "utf8");
+    } catch {
+      return undefined;
+    }
+  },
+});
+const METRICS = [
+  "inputTokens",
+  "outputTokens",
+  "cacheTokens",
+  "costUsd",
+  "correct",
+];
+// One arm's metrics as the plain record the tables and the JSON read: each
+// metric's mean, and its full MetricValue (mean/std/se/n/passK) beside it.
+const armOf = (arm) => {
+  const stats = Object.fromEntries(
+    METRICS.map((k) => [k, arm[k].need({ missing: 0.99 })]),
+  );
+  return {
+    metrics: Object.fromEntries(METRICS.map((k) => [k, stats[k].mean])),
+    stats,
+  };
+};
 const pct = (from, to) => (from > 0 ? ((from - to) / from) * 100 : 0);
 const whole = (m) => m.inputTokens + m.outputTokens + m.cacheTokens;
 
@@ -129,55 +166,67 @@ for (const skill of SKILLS) {
   const taskRows = [];
 
   for (const t of TASKS) {
-    let report;
+    let base, skl;
     try {
       const outcome = await paid_runEval(
         defineEval({
-          runEval: {
-            name: `ecosystem: ${skill.id}/${t.name}`,
-            env: { kind: "local", inherit: "none" },
+          ...abTest({
+            cases: () => [{ prompt: t.task }],
             arms: {
               // both arms get the task seed
               baseline: { project: { files: { ...t.files } } }, // task only
               skill: {
-                // + files in the project OR a plugin extension (--plugin-dir)
+                // + files in the project OR a plugin (--plugin-dir)
                 project: { files: { ...t.files, ...skill.arm.files } },
-                extensions: skill.arm.extensions,
+                ...(skill.arm.extensions === undefined
+                  ? {}
+                  : { plugin: skill.arm.extensions.map((e) => e.dir) }),
               },
             },
-            task: t.task,
-            measure: (ctx) => ({
-              inputTokens: u(ctx, "inputTokens"),
-              outputTokens: u(ctx, "outputTokens"),
-              cacheTokens:
-                u(ctx, "cacheReadTokens") + u(ctx, "cacheCreationTokens"),
-              costUsd: u(ctx, "costUsd"), // the honest bill (cache ~0.1×, output 1×)
-              correct: t.check(ctx),
+            task: (c) => ({ prompt: c.prompt }),
+            score: (run) => ({
+              ...usageOf(run),
+              correct: t.check(fileReader(run.cwd)),
             }),
-            trials,
-            model,
-            concurrency,
-          },
+            baseline: "baseline",
+            treatment: "skill",
+            better: {
+              inputTokens: "lower",
+              outputTokens: "lower",
+              cacheTokens: "lower",
+              costUsd: "lower",
+              correct: "higher",
+            },
+          }),
+          name: `ecosystem: ${skill.id}/${t.name}`,
+          env: { kind: "local", inherit: "none" },
+          trials,
+          model,
+          concurrency,
         }),
       );
       if (!("report" in outcome) || outcome.report === undefined)
         throw new Error(
           `${outcome.kind}: ${outcome.message ?? outcome.reason}`,
         );
-      report = outcome.report;
+      // A metric with no scored run throws here, and the task row reads ERROR.
+      base = armOf(outcome.report.arms.baseline);
+      skl = armOf(outcome.report.arms.skill);
     } catch (e) {
       console.log(`    ${t.name.padEnd(15)} ERROR: ${e.message}`);
       continue;
     }
-    runningCost += report.totalCostUsd;
-    const b = report.arms.baseline.metrics;
-    const s = report.arms.skill.metrics;
+    runningCost +=
+      base.metrics.costUsd * base.stats.costUsd.n +
+      skl.metrics.costUsd * skl.stats.costUsd.n;
+    const b = base.metrics;
+    const s = skl.metrics;
     // Per-metric mean/std/se/n/passK from the harness — the CONFIDENCE the means
-    // alone hide. We persist the full MetricStat records so the archived JSON is
+    // alone hide. We persist the full MetricValue records so the archived JSON is
     // "readily shareable with the article details": a reader can put an error bar
     // on every number and see whether an A/B gap clears the noise floor.
-    const bStats = report.arms.baseline.stats ?? {};
-    const sStats = report.arms.skill.stats ?? {};
+    const bStats = base.stats;
+    const sStats = skl.stats;
     const se = (stats, k) => Number(stats?.[k]?.se ?? 0);
 
     const outCut = pct(b.outputTokens, s.outputTokens);

@@ -22,4 +22,16 @@ export const codexRunDefaults: RunDefaults = {
     why: "`codex exec` reads only its own config, and a request's settings are another harness's vocabulary",
   },
   timeoutMs: 240_000,
+  experimental_interceptTools: {
+    kind: "refused",
+    why: "`codex exec` reads only its own config, so the deny hook testbud writes for a run never runs there",
+  },
+  experimental_stubs: {
+    kind: "refused",
+    why: "testbud starts `codex exec` with its own environment, not the run's, so a stub directory on the run's PATH would never be found",
+  },
+  experimental_workspace: {
+    kind: "refused",
+    why: "a workspace copy is not supported on Codex yet",
+  },
 };

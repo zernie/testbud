@@ -251,6 +251,7 @@ async function runPlanned<C, V, R>(
   // A run a scorer bug kept from starting spent nothing and is not on the bill.
   const bill = billOf(
     all.flatMap((o) => (o.kind === "halted" ? [] : [o.usage])),
+    all.flatMap((o) => (o.judgeCostUsd === undefined ? [] : [o.judgeCostUsd])),
   );
   const checked = soundOf(all);
   if ("why" in checked)

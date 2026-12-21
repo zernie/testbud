@@ -28,57 +28,17 @@ import { worldHost } from "./host/world-host.io.js";
 import { classifyRun, emptyWorld } from "./core/run-loss.js";
 import { noWatch } from "./core/served-model.js";
 import { claudeRunError, parseClaudeRun } from "./eval.js";
+import {
+  SUBAGENT_RETURN,
+  subagentStream,
+} from "./subagent-stream.test-support.js";
 
 test("parseSubagents recovers a subagent's nested tool calls by parent_tool_use_id", () => {
   // Verified against real claude output: the dispatch tool is named "Agent"
   // (not "Task"), its input carries subagent_type, and the subagent's events are
   // tagged with parent_tool_use_id = the dispatch id. (No claude needed — pure
   // parse.) The parser matches on subagent_type, not the tool name.
-  const stream = [
-    JSON.stringify({
-      type: "assistant",
-      message: {
-        content: [
-          {
-            type: "tool_use",
-            id: "t1",
-            name: "Agent", // the real subagent-dispatch tool name
-            input: {
-              description: "review",
-              prompt: "review app.js",
-              subagent_type: "reviewer",
-            },
-          },
-        ],
-      },
-    }),
-    JSON.stringify({
-      type: "assistant",
-      parent_tool_use_id: "t1",
-      message: {
-        content: [{ type: "tool_use", id: "s1", name: "Read", input: {} }],
-      },
-    }),
-    JSON.stringify({
-      type: "user",
-      parent_tool_use_id: "t1",
-      message: {
-        content: [
-          { type: "tool_result", tool_use_id: "s1", content: "file body" },
-        ],
-      },
-    }),
-    JSON.stringify({
-      type: "assistant",
-      parent_tool_use_id: "t1",
-      message: {
-        content: [{ type: "tool_use", id: "s2", name: "Bash", input: {} }],
-      },
-    }),
-    JSON.stringify({ type: "result", num_turns: 2 }),
-  ].join("\n");
-
-  const subs = parseSubagents(stream);
+  const subs = parseSubagents(subagentStream());
   assert.equal(subs.length, 1);
   assert.equal(subs[0].name, "reviewer");
   assert.deepEqual(
@@ -86,6 +46,8 @@ test("parseSubagents recovers a subagent's nested tool calls by parent_tool_use_
     ["Read", "Bash"],
   );
   assert.equal(subs[0].toolCalls[0].resultText, "file body");
+  // The dispatch's top-level tool_result is the subagent's return.
+  assert.equal(subs[0].output, SUBAGENT_RETURN);
   // No subagents in a plain stream.
   assert.deepEqual(parseSubagents('{"type":"result"}'), []);
 });

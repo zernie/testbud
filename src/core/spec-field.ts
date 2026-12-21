@@ -31,6 +31,14 @@ export type SpecField =
   | { readonly kind: "data" }
   /** A directory path, encoded by its content hash ({@link SpecIO.dirHash}). */
   | { readonly kind: "dir" }
+  /**
+   * A piece's key: plain data as `data` reads it, where an object whose one
+   * field is {@link KEY_DIR} names a directory, encoded by its content as
+   * `dir` encodes one, so a key holds no machine path.
+   */
+  | { readonly kind: "keyData" }
+  /** A run's workspace, encoded by the content it copies ({@link SpecIO.workspaceHash}). */
+  | { readonly kind: "workspace" }
   /** A check (`src/check.ts`), encoded by its `toJSON`. */
   | { readonly kind: "check" }
   /** A check, or a function standing in for one. */
@@ -48,6 +56,12 @@ export type SpecField =
     }
   | { readonly kind: "omit"; readonly why: OmitReason };
 
+/**
+ * The one field of a directory in a piece's key (`{ "~dir": path }`): the
+ * `~` keeps it off any option name a schema would declare.
+ */
+export const KEY_DIR = "~dir";
+
 /** A declaration for every key of `T`, so a new field cannot go undeclared. */
 export type FieldsOf<T> = { readonly [K in keyof T]-?: SpecField };
 
@@ -60,10 +74,35 @@ export type Json =
   | readonly Json[]
   | { readonly [key: string]: Json };
 
-/** The machine side of the encoder: a directory's content hash. */
+/** The machine side of the encoder: a directory's content hash, and a workspace's. */
 export interface SpecIO {
   readonly dirHash: (path: string) => string;
+  /**
+   * The content a run's workspace copies (its commit's tree, its patch, its
+   * deps), hashed; throws why it cannot be read (a commit this clone lacks).
+   */
+  readonly workspaceHash: (workspace: unknown) => string;
 }
+
+/**
+ * A {@link SpecIO} that hashes directories with `dirHash` and refuses a
+ * workspace: a value of `what` names none.
+ */
+export const dirsOnlyIO = (
+  dirHash: (path: string) => string,
+  what: string,
+): SpecIO => ({
+  dirHash,
+  workspaceHash: () => {
+    throw new Error(`${what} names no workspace to hash`);
+  },
+});
+
+/** A {@link SpecIO} for a value that names no directory and no workspace. */
+export const noDiskIO = (what: string): SpecIO =>
+  dirsOnlyIO((path) => {
+    throw new Error(`${what} names no directory to hash (${path})`);
+  }, what);
 
 /** A value the encoder cannot encode faithfully, and where it sits. */
 export interface SpecRefusal {
@@ -79,6 +118,8 @@ export const vocab = {
   bool: (): SpecField => ({ kind: "bool" }),
   data: (): SpecField => ({ kind: "data" }),
   dir: (): SpecField => ({ kind: "dir" }),
+  keyData: (): SpecField => ({ kind: "keyData" }),
+  workspace: (): SpecField => ({ kind: "workspace" }),
   check: (): SpecField => ({ kind: "check" }),
   predicate: (): SpecField => ({ kind: "predicate" }),
   code: (): SpecField => ({ kind: "code" }),

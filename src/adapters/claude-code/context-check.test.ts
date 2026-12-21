@@ -16,14 +16,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
+import { type AgentRunner, type EvalReport, type RunOut } from "../../eval.js";
 import {
   buildAgentArgs,
   closedRun,
   resolveSpawnEnv,
-  type AgentRunner,
-  type EvalReport,
-  type RunOut,
-} from "../../eval.js";
+} from "../../eval-agent-spawn.js";
 import { runEvalReportingWith, runEvalWith } from "../../eval.test-support.js";
 import { contextInReport } from "../../core/eval-report-failures.js";
 import { formatEvalReport } from "../../eval-format.js";

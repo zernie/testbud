@@ -13,9 +13,9 @@
 | `ui-visual-validator` agent (contract)| agent     | R1     | tool-contract: NO `tools:` line → inherits ALL (the footgun) — surface it             | ✓ `vendor-coverage.test.ts` (scan)     |
 | `ui-visual-validator` rail            | agent     | R1     | parse the (missing) contract; the rail honestly reports no restriction; a spec adds it| ✓ `agent-runtime.test.ts`              |
 | `ui-visual-validator` behavior        | agent     | R3     | screenshot analysis / visual regression — needs a REAL browser + rendered page        | R3 — out of cheap scope                |
-| `screen-reader-testing` skill (desc.) | skill     | R1-MG  | `measureTriggerRate`: fires on screen-reader / assistive-tech prompts                  | model-gated (description present ✓)    |
+| `screen-reader-testing` skill (desc.) | skill     | R1-MG  | `triggerRate`: fires on screen-reader / assistive-tech prompts                  | model-gated (description present ✓)    |
 | `screen-reader-testing` behavior      | skill     | R3     | actual VoiceOver / NVDA / JAWS output — needs a real assistive-tech runtime            | R3 — out of cheap scope                |
-| `wcag-audit-patterns` skill (desc.)   | skill     | R1-MG  | `measureTriggerRate`: fires on "audit this for accessibility" prompts                  | model-gated (description present ✓)    |
+| `wcag-audit-patterns` skill (desc.)   | skill     | R1-MG  | `triggerRate`: fires on "audit this for accessibility" prompts                  | model-gated (description present ✓)    |
 | `wcag-audit-patterns` behavior        | skill     | R3     | run an automated a11y scanner (axe) against a real rendered DOM                         | R3 — out of cheap scope                |
 | `accessibility-audit` command         | command   | R1-MG  | does the slash-command prompt drive a real audit (judged)                              | flagged by scan / model-gated          |
 | plugin structure (skills/agents/cmd)  | structure | R1     | scan: skills have descriptions, agent contract surfaced, command counted               | ✓ `vendor-coverage.test.ts`            |

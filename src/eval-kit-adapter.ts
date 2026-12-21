@@ -7,6 +7,7 @@
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
 import type { RunPort } from "./core/eval-kit/execute.js";
+import type { Run } from "./core/eval-kit/run.js";
 import type { InputReader } from "./core/eval-kit/samples.js";
 import { projectHooks } from "./hook-inventory.js";
 import { kitInputReader } from "./eval-kit-inputs.js";
@@ -30,6 +31,44 @@ export interface KitRun {
   readonly contextCheck: ContextCheckPolicy;
   /** What the runs showed of their context: the eval's one note. */
   readonly context: ContextLedger;
+  /** Each caveat a run's skill facts carried: firing that was inferred, not observed. */
+  readonly caveats: () => readonly string[];
+}
+
+/**
+ * `port`, telling `seen` each run it starts before the scorer reads it, and
+ * nothing else changed.
+ */
+const watched = (port: RunPort, seen: (run: Run) => void): RunPort => ({
+  ...port,
+  run: (request, use, call) =>
+    port.run(
+      request,
+      (run) => {
+        seen(run);
+        return use(run);
+      },
+      call,
+    ),
+});
+
+/** The caveat `run`'s skill facts carry when its firing was inferred. Pure. */
+const firingCaveat = (run: Pick<Run, "skills">): string | undefined =>
+  run.skills.observable ? run.skills.inferred?.caveat : undefined;
+
+/** Each distinct caveat a ledger was shown, in the order first seen. */
+const CAVEATS = new WeakMap<object, readonly string[]>();
+
+/** `port` with the caveat of each run it starts kept, once each. */
+function caveatsOf(port: RunPort): Pick<KitRun, "port" | "caveats"> {
+  const key = {};
+  const caveats = () => CAVEATS.get(key) ?? [];
+  const seen = (run: Run) => {
+    const caveat = firingCaveat(run);
+    if (caveat !== undefined && !caveats().includes(caveat))
+      CAVEATS.set(key, [...caveats(), caveat]);
+  };
+  return { port: watched(port, seen), caveats };
 }
 
 /**
@@ -48,13 +87,10 @@ export async function kitRun<C, V, R>(
   const live = await adapter.liveDriver();
   const capture = adapter.runtime.requestCapture;
   const context = contextLedger();
+  const at = { ...wiring, live, requestCapture: capture, context };
+  const port = livePortOf(adapter, def, at);
   return {
-    port: livePortOf(adapter, def, {
-      ...wiring,
-      live,
-      requestCapture: capture,
-      context,
-    }),
+    ...caveatsOf(port),
     io: kitInputReader(wiring.machine, live),
     contextCheck: contextCheckPolicy(capture),
     context,
@@ -63,12 +99,15 @@ export async function kitRun<C, V, R>(
 
 /** The live run port of `def` on `adapter`, with the hooks a laid project registers. */
 const livePortOf = <C, V, R>(
-  adapter: HarnessAdapter,
+  adapter: Extract<HarnessAdapter, { readonly harnessTesting: true }>,
   def: EvalDef<C, V, R>,
-  wiring: Omit<LivePortOptions, "harness" | "place" | "declaredHooks">,
+  wiring: Omit<
+    LivePortOptions,
+    "harness" | "runtime" | "place" | "declaredHooks"
+  >,
 ): RunPort =>
   liveRunPort({
-    harness: adapter.name,
+    runtime: adapter.runtime,
     place: { env: def.env, sandbox: def.sandbox },
     ...(def.unconfinedSh === undefined
       ? {}
@@ -76,5 +115,6 @@ const livePortOf = <C, V, R>(
     services: def.experimental_services?.endpoints,
     declaredHooks: (dir) =>
       projectHooks(dir, adapter.layout, wiring.machine.hookReads(dir)).declared,
+    ...(adapter.shellHooks ? { hookProtocol: adapter.hookProtocol } : {}),
     ...wiring,
   });

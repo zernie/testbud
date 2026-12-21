@@ -19,6 +19,7 @@ export {
   fakeSample,
 } from "../../core/eval-kit/fake.js";
 export type {
+  FakeContextStubs,
   FakeIoInput,
   FakeRunInput,
   FakeSampleInput,

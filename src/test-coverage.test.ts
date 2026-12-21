@@ -46,6 +46,10 @@ import { interpreterArgs } from "./adapters/claude-code/run-scripts.js";
 import { frameAt, type RepoPath } from "./core/frame.js";
 import { diskView } from "./host/disk-view.io.js";
 import { mapView } from "./core/map-view.js";
+import {
+  triggerRateRoute,
+  type TriggerRateRoute,
+} from "./core/trigger-rate-route.js";
 
 /** Coverage over a file map, as the browser scan reads it: a snapshot named "repo". */
 function inMap(
@@ -853,17 +857,40 @@ test("an EMPTY colocated file still counts — the known, reported hole", () => 
 // hands off to the `test-harness` skill rather than restating "write a test".
 // ---------------------------------------------------------------------------
 
-test("skillTestNudge: an untested skill gets a nudge that names the test-harness skill", () => {
+/**
+ * The two kinds of trigger-rate route a harness has, with a stand-in driver
+ * export. Which harness has which is pinned beside each live driver
+ * (the live drivers' own tests); here the nudge only has to name
+ * the route it is handed.
+ */
+const STUB_DRIVER = { name: "paid_stubEvalDriver", from: "stub-harness/eval" };
+const ccRoute = (): Promise<TriggerRateRoute> =>
+  Promise.resolve(triggerRateRoute({ installsStubs: true }, "stub"));
+const olderRoute = (): Promise<TriggerRateRoute> =>
+  Promise.resolve(
+    triggerRateRoute(
+      { installsStubs: false, evalDriverExport: STUB_DRIVER },
+      "stub",
+    ),
+  );
+
+test("skillTestNudge: an untested skill gets a nudge that names the test-harness skill", async () => {
   const dir = makeTmpDir("nudge-untested");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
-  const msg = skillTestNudge(diskView(dir), at(dir, "skills/foo/SKILL.md"), {
-    layout: claudeCodeLayout,
-    basePath: dir,
-  });
+  const msg = await skillTestNudge(
+    diskView(dir),
+    at(dir, "skills/foo/SKILL.md"),
+    {
+      layout: claudeCodeLayout,
+      basePath: dir,
+      triggerRoute: ccRoute,
+    },
+  );
   assert.ok(msg, "an untested skill must produce a nudge");
   // The load-bearing property: it points at the vocabulary, not at the duty.
   assert.match(msg, /test-harness/);
-  assert.match(msg, /measureTriggerRate/);
+  // Guards: the tier list names the harness's trigger-rate API, the current one on Claude Code.
+  assert.match(msg, /`triggerRate`/);
   // …and it tells the agent where to put the result.
   assert.match(msg, /skills\/foo\/foo\.eval\.mjs/);
   // A nudge must never read as a gate.
@@ -871,33 +898,34 @@ test("skillTestNudge: an untested skill gets a nudge that names the test-harness
   cleanupTmpDir(dir);
 });
 
-test("skillTestNudge: a harness-covered skill is nudged about FIRING, not about tests", () => {
+test("skillTestNudge: a harness-covered skill is nudged about FIRING, not about tests", async () => {
   // The case an edit to a SKILL.md usually IS: the description (= the trigger
   // surface) changed, and a deterministic harness structurally cannot tell you
   // whether it still fires.
   const dir = makeTmpDir("nudge-uneval");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   write(dir, "skills/foo/foo.harness.mjs", "// testbud:covers skills/foo\n");
-  const msg = skillTestNudge(diskView(dir), at(dir, "skills/foo/SKILL.md"), {
-    layout: claudeCodeLayout,
-    basePath: dir,
-  });
+  const msg = await skillTestNudge(
+    diskView(dir),
+    at(dir, "skills/foo/SKILL.md"),
+    {
+      layout: claudeCodeLayout,
+      basePath: dir,
+      triggerRoute: ccRoute,
+    },
+  );
   assert.ok(msg, "covered-but-never-evaluated must still nudge");
   assert.match(msg, /FIRES/);
-  assert.match(msg, /measureTriggerRate/);
+  // Guards: on a harness that installs stubs the remedy is the current battery, spread into defineEval.
+  assert.match(msg, /triggerRate\(/);
   // It must NOT claim the surface is untested — it isn't.
   assert.doesNotMatch(msg, /no test or eval covers it/);
-  // 🔴 …and it must name the DRIVER argument. The nudge is layout-aware, so it
-  // reaches repos targeting a harness other than the eval tier's default, and a
-  // bare `measureTriggerRate(spec)` falls back to that default driver — it does
-  // not fail, it measures a DIFFERENT harness and reports a number. A remedy that
-  // silently answers about someone else's harness is worse than no remedy.
-  assert.match(msg, /evalDriver/);
-  assert.match(msg, /DEFAULT harness/);
+  // Guards: `testbud eval` runs the eval on the repo's own harness, so the current route names no driver.
+  assert.doesNotMatch(msg, /evalDriver/);
   cleanupTmpDir(dir);
 });
 
-test("skillTestNudge: the firing remedy is runnable on a NON-default harness too", () => {
+test("skillTestNudge: the firing remedy is runnable on a NON-default harness too", async () => {
   // The half that pins the reason. Same repo shape, Codex layout: the surfaces
   // live under `.agents/skills/`, the nudge finds them (that is what
   // layout-awareness bought), and the remedy it prints must be one this repo can
@@ -908,46 +936,50 @@ test("skillTestNudge: the firing remedy is runnable on a NON-default harness too
   const dir = makeTmpDir("nudge-uneval-codex");
   write(dir, ".agents/skills/foo/SKILL.md", skill("foo"));
   write(dir, ".agents/skills/foo/foo.harness.mjs", "// deterministic only\n");
-  const msg = skillTestNudge(
+  const msg = await skillTestNudge(
     diskView(dir),
     at(dir, ".agents/skills/foo/SKILL.md"),
     {
       basePath: dir,
       layout: codexLayout,
+      triggerRoute: olderRoute,
     },
   );
   assert.ok(msg, "a Codex repo's skill must still be nudged about firing");
   assert.match(msg, /FIRES/);
-  // Runnable: `defineEval({ measureTriggerRate: spec, evalDriver: paid_codexEvalDriver })`,
-  // the driver exported from `testbud/harness/codex`, so the tier IS reachable here — what the old
-  // wording omitted was the argument that points it at THIS harness.
-  assert.match(msg, /evalDriver/);
+  // Runnable: a harness that cannot install the stub bodies `triggerRate`
+  // measures over is handed the older shape with its own driver export.
+  // Guards: the nudge prints the route it is handed, naming that harness's driver and where it is imported from.
+  assert.ok(msg.includes(`evalDriver: ${STUB_DRIVER.name}`));
+  assert.ok(msg.includes(STUB_DRIVER.from));
   cleanupTmpDir(dir);
 });
 
-test("skillTestNudge: silent when the surface is covered on both tiers", () => {
+test("skillTestNudge: silent when the surface is covered on both tiers", async () => {
   const dir = makeTmpDir("nudge-covered");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   write(dir, "skills/foo/foo.harness.mjs", "// testbud:covers skills/foo\n");
   write(dir, "skills/foo/foo.eval.mjs", "// testbud:covers skills/foo\n");
   assert.equal(
-    skillTestNudge(diskView(dir), at(dir, "skills/foo/SKILL.md"), {
+    await skillTestNudge(diskView(dir), at(dir, "skills/foo/SKILL.md"), {
       layout: claudeCodeLayout,
       basePath: dir,
+      triggerRoute: ccRoute,
     }),
     null,
   );
   cleanupTmpDir(dir);
 });
 
-test("skillTestNudge: silent for a file that is not a surface, and for another skill's edit", () => {
+test("skillTestNudge: silent for a file that is not a surface, and for another skill's edit", async () => {
   const dir = makeTmpDir("nudge-other");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   write(dir, "README.md", "# not a surface\n");
   assert.equal(
-    skillTestNudge(diskView(dir), at(dir, "README.md"), {
+    await skillTestNudge(diskView(dir), at(dir, "README.md"), {
       layout: claudeCodeLayout,
       basePath: dir,
+      triggerRoute: ccRoute,
     }),
     null,
   );
@@ -955,12 +987,13 @@ test("skillTestNudge: silent for a file that is not a surface, and for another s
   // This used to assert the opposite: a suffix match let an edit to
   // `plugins/p/skills/foo/SKILL.md` report the root `skills/foo`'s coverage.
   assert.equal(
-    skillTestNudge(
+    await skillTestNudge(
       diskView(dir),
       frameAt(dir).repo("/abs/repo/skills/foo/SKILL.md"),
       {
         layout: claudeCodeLayout,
         basePath: dir,
+        triggerRoute: ccRoute,
       },
     ),
     null,
@@ -968,34 +1001,34 @@ test("skillTestNudge: silent for a file that is not a surface, and for another s
   cleanupTmpDir(dir);
 });
 
-test("skillTestNudge: a harness-covered AGENT is nudged about its CONTRACT, not about firing", () => {
+test("skillTestNudge: a harness-covered AGENT is nudged about its CONTRACT, not about firing", async () => {
   // 🔴 The reported defect. `skillTestNudge` disables only hooks, so an agent
   // reaches the never-evaluated branch exactly as a skill does — and it used to
   // be handed the SKILL's sentence: that its description must "FIRE", remedied
-  // by `measureTriggerRate`. Both halves of that are wrong for an agent. It is
+  // by the trigger-rate runner. Both halves of that are wrong for an agent. It is
   // dispatched BY NAME through `Task`; firing is not its question. And the tool
   // named cannot address it at all — measured 2026-08-12, no model spent:
   //
   //   packageSkillsDir(<agents dir>)                  → THREW "No <name>/SKILL.md
   //                                                      skills found under …"
-  //   measureTriggerRateWith({ pluginDir: <agents-    → rate = 0 | competitors = 0
-  //     only plugin> }, fakeRunner)
+  //   <the older trigger-rate runner>({ pluginDir:   → rate = 0 | competitors = 0
+  //     <agents-only plugin> }, fakeRunner)
   //
-  // The plugin form does not fail: it reports a NUMBER for a surface it never
-  // installed, which is the same "worse than an error" the sibling driver note
-  // exists for.
+  // That plugin form did not fail: it reported a NUMBER for a surface it never
+  // installed. The current `triggerRate` refuses a name that is not a skill.
   const dir = makeTmpDir("nudge-agent-uneval");
   write(dir, "agents/bar.md", skill("bar"));
   write(dir, "agents/bar.harness.mjs", "// deterministic only\n");
-  const msg = skillTestNudge(diskView(dir), at(dir, "agents/bar.md"), {
+  const msg = await skillTestNudge(diskView(dir), at(dir, "agents/bar.md"), {
     layout: claudeCodeLayout,
     basePath: dir,
+    triggerRoute: ccRoute,
   });
   assert.ok(msg, "covered-but-never-evaluated must still nudge an agent");
   // What it must NOT say — the skill's question, and the tool that cannot run.
   assert.doesNotMatch(msg, /actually FIRES/);
   assert.doesNotMatch(msg, /irrelevantPrompts/);
-  assert.doesNotMatch(msg, /measureTriggerRate\(spec/);
+  assert.doesNotMatch(msg, /triggerRate\(\{/);
   // …and what it must say instead: the real-model tier, with the assertions the
   // repo's own subagent guidance names (docs/rules/untested-subagent.md).
   assert.match(msg, /runEval/);
@@ -1003,9 +1036,8 @@ test("skillTestNudge: a harness-covered AGENT is nudged about its CONTRACT, not 
   assert.match(msg, /check\.tool\(name, \{ max: 0 \}\)/);
   assert.match(msg, /assertAgentOk/);
   // ⚠️ It must not invent an argument the function does not take: `runEval`
-  // hard-wires `spawnAgent`, and `runEvalWith` is not
-  // exported from `testbud/eval` — only a `measureTriggerRate` eval has that seam.
-  // Suggesting `runEval(spec, { evalDriver })` would be this finding's own class
+  // hard-wires `spawnAgent`, and `runEvalWith` is not exported from
+  // `testbud/eval`. Suggesting `runEval(spec, { evalDriver })` would be this finding's own class
   // of defect (a remedy that does not apply), so the honest limit is stated.
   assert.doesNotMatch(msg, /runEval\(spec, \{ evalDriver/);
   assert.match(msg, /no public dispatch/);
@@ -1013,57 +1045,64 @@ test("skillTestNudge: a harness-covered AGENT is nudged about its CONTRACT, not 
   cleanupTmpDir(dir);
 });
 
-test("skillTestNudge: the SKILL sentence is untouched — the fix is a branch, not a rewrite", () => {
+test("skillTestNudge: the SKILL sentence is untouched — the fix is a branch, not a rewrite", async () => {
   // The quiet half of the branch. A skill in the same position keeps every word
   // the two sibling tests pin, so the per-kind split cannot be mistaken for a
   // regression of the skill remedy.
   const dir = makeTmpDir("nudge-skill-uneval-still");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   write(dir, "skills/foo/foo.harness.mjs", "// deterministic only\n");
-  const msg = skillTestNudge(diskView(dir), at(dir, "skills/foo/SKILL.md"), {
-    layout: claudeCodeLayout,
-    basePath: dir,
-  });
+  const msg = await skillTestNudge(
+    diskView(dir),
+    at(dir, "skills/foo/SKILL.md"),
+    {
+      layout: claudeCodeLayout,
+      basePath: dir,
+      triggerRoute: ccRoute,
+    },
+  );
   assert.ok(msg);
   assert.match(msg, /actually FIRES/);
-  assert.match(msg, /defineEval\(\{ measureTriggerRate: spec, evalDriver \}\)/);
+  assert.match(msg, /triggerRate\(\{ plugin, skill, prompts, irrelevant \}\)/);
   // …and it does NOT acquire the agent's vocabulary.
   assert.doesNotMatch(msg, /assertAgentOk/);
   cleanupTmpDir(dir);
 });
 
-test("evalTierQuestion: total over SurfaceKind — a hook has no eval-tier question", () => {
+test("evalTierQuestion: total over SurfaceKind — a hook has no eval-tier question", async () => {
   // The exhaustiveness guarantee, asserted at the only place it is observable.
   // `skillTestNudge` scans with `hooks: false`, so this arm is unreachable
   // through it; without a direct test a hook would inherit whatever the last
   // branch happened to return, which is how the agent got the skill's sentence.
-  assert.equal(evalTierQuestion("hook"), null);
+  assert.equal(evalTierQuestion("hook", await ccRoute()), null);
   // The two that DO have one are distinct texts, not the same string twice.
-  const forSkill = evalTierQuestion("skill");
-  const forAgent = evalTierQuestion("agent");
+  const forSkill = evalTierQuestion("skill", await ccRoute());
+  const forAgent = evalTierQuestion("agent", await ccRoute());
   assert.ok(forSkill && forAgent);
   assert.notEqual(forSkill, forAgent);
   assert.match(forSkill, /FIRES/);
   assert.match(forAgent, /tool contract/);
 });
 
-test("skillTestNudge: an agent surface is covered too, and a broken scan is silent", () => {
+test("skillTestNudge: an agent surface is covered too, and a broken scan is silent", async () => {
   const dir = makeTmpDir("nudge-agent");
   write(dir, "agents/bar.md", skill("bar"));
-  const msg = skillTestNudge(diskView(dir), at(dir, "agents/bar.md"), {
+  const msg = await skillTestNudge(diskView(dir), at(dir, "agents/bar.md"), {
     layout: claudeCodeLayout,
     basePath: dir,
+    triggerRoute: ccRoute,
   });
   assert.ok(msg);
   assert.match(msg, /bar\.harness\.mjs/); // agents suggest a harness, not an eval
   // A nonexistent base must not throw out of a PostToolUse hook.
   assert.equal(
-    skillTestNudge(
+    await skillTestNudge(
       diskView(join(dir, "nope")),
       at(dir, "skills/foo/SKILL.md"),
       {
         layout: claudeCodeLayout,
         basePath: join(dir, "nope"),
+        triggerRoute: ccRoute,
       },
     ),
     null,

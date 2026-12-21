@@ -18,7 +18,7 @@ import {
   vocab,
   type SpecIO,
 } from "../spec-encode.js";
-import { refusalAt } from "../spec-field.js";
+import { noDiskIO, refusalAt } from "../spec-field.js";
 import type {
   EvalCapability,
   HarnessLiveDriver,
@@ -77,11 +77,7 @@ export function skillNotLoaded(
 }
 
 /** Cases are plain data: no directory is ever read while encoding one. */
-const NO_DIRS: SpecIO = {
-  dirHash: (path) => {
-    throw new Error(`a case names no directory to hash (${path})`);
-  },
-};
+const NO_DIRS: SpecIO = noDiskIO("a case");
 
 const CASES = vocab.list(vocab.data());
 
@@ -179,6 +175,31 @@ const unscorable = <C, V, R>(
   missingCapability(def, target) ??
   uncountedCap(def, target);
 
+/**
+ * Why a request intercepts tools, stubs commands or names a workspace on a
+ * port that declares no run defaults, or undefined. Such a port runs requests
+ * as written, and nothing there would deny the calls, answer the commands or
+ * start the agent in the copy, so they are refused rather than run (fail
+ * closed).
+ */
+function unresolvedIntercepts(
+  requests: readonly RunRequest[],
+): { readonly why: string } | undefined {
+  if (requests.some((r) => r.experimental_workspace !== undefined))
+    return {
+      why: "experimental_workspace: this run port declares no run defaults, so nothing says its agent starts in the workspace copy: the request is refused rather than run in another tree",
+    };
+  if (requests.some((r) => r.interceptTools !== undefined))
+    return {
+      why: "interceptTools: this run port declares no run defaults, so nothing says how it would deny a tool call: the request is refused rather than run with the calls allowed",
+    };
+  if (requests.some((r) => r.experimental_stubs !== undefined))
+    return {
+      why: "experimental_stubs: this run port declares no run defaults, so nothing says how its commands would find the stubs: the request is refused rather than run against the real tools",
+    };
+  return undefined;
+}
+
 /** The requests as they will run on `target`, or why one cannot. */
 function resolvedOn<C, V, R>(
   requests: readonly RunRequest[],
@@ -186,7 +207,8 @@ function resolvedOn<C, V, R>(
   target: PlanTarget | undefined,
 ): { readonly requests: readonly RunRequest[] } | { readonly why: string } {
   const defaults = target?.defaults;
-  if (target === undefined || defaults === undefined) return { requests };
+  if (target === undefined || defaults === undefined)
+    return unresolvedIntercepts(requests) ?? { requests };
   const on = { harness: target.harness, defaults };
   const resolved = requests.map((r) => resolveRequest(r, def, on));
   const bad = resolved.find((r) => "why" in r);

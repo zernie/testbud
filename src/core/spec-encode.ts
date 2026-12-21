@@ -18,8 +18,10 @@ import * as Result from "effect/Result";
 import * as R from "remeda";
 
 import { sha256short, type SHA256Hash } from "./hash.js";
+import { KEY_DIR } from "./spec-field.js";
 import type { Json, SpecField, SpecIO, SpecRefusal } from "./spec-field.js";
 import { escapedKey, segment } from "./spec-key.js";
+import { same } from "./spec-same.js";
 
 export {
   specRefusalText,
@@ -127,21 +129,30 @@ const finite = (n: number, at: At): Encoded =>
         `${String(n)} is not a finite number (JSON writes it as null)`,
       );
 
-/** Plain data, any depth. */
-function data(value: unknown, at: At): Encoded {
-  if (value === null || typeof value === "string" || typeof value === "boolean")
-    return Result.succeed(value);
-  if (typeof value === "number") return finite(value, at);
-  if (!isObject(value))
-    return refuse(at, `${shown(value)} is not data a lock can hash`);
-  return objectData(value, at);
-}
+/** Plain data, any depth, each object's and list's items read by `each`. */
+const plainData =
+  (each: Each): Each =>
+  (value, at) => {
+    if (
+      value === null ||
+      typeof value === "string" ||
+      typeof value === "boolean"
+    )
+      return Result.succeed(value);
+    if (typeof value === "number") return finite(value, at);
+    if (!isObject(value))
+      return refuse(at, `${shown(value)} is not data a lock can hash`);
+    return objectData(value, at, each);
+  };
 
-function objectData(value: object, at: At): Encoded {
+/** Plain data, any depth. */
+const data: Each = (value, at) => plainData(data)(value, at);
+
+function objectData(value: object, at: At, each: Each): Encoded {
   if (at.above.includes(value))
     return refuse(at, "a cycle: this value contains itself");
   const inner = { ...at, above: [...at.above, value] };
-  if (Array.isArray(value)) return items(value, inner, data);
+  if (Array.isArray(value)) return items(value, inner, each);
   if (value instanceof RegExp)
     return Result.succeed({ $regexp: [value.source, value.flags] });
   if (!isPlain(value))
@@ -149,8 +160,21 @@ function objectData(value: object, at: At): Encoded {
       at,
       `a ${value.constructor.name} instance, which JSON cannot hold faithfully`,
     );
-  return fields(value, inner, data);
+  return fields(value, inner, each);
 }
+
+/** Whether `value` is a plain object whose one own field is {@link KEY_DIR}. */
+const isKeyDir = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  isObject(value) &&
+  isPlain(value) &&
+  Object.keys(value).length === 1 &&
+  Object.hasOwn(value, KEY_DIR);
+
+/** A piece's key: data, where a {@link KEY_DIR} object is a directory by content. */
+const keyData: Each = (value, at) =>
+  isKeyDir(value)
+    ? dirOf(value[KEY_DIR], child(at, KEY_DIR))
+    : plainData(keyData)(value, at);
 
 /** A check, by what its `toJSON` says, so its arguments are in the hash. */
 function checkOf(value: unknown, at: At): Encoded {
@@ -172,11 +196,14 @@ function harnessOf(value: unknown, at: At): Encoded {
     : refuse(at, `expected a harness adapter, got ${shown(value)}`);
 }
 
+/** What the machine hashed by content, as `{ [key]: hash }`, or why it threw. */
+const hashedBy = (at: At, key: string, hash: () => unknown): Encoded =>
+  Result.map(attempt(hash, at), (h) => ({ [key]: String(h) }));
+
 function dirOf(value: unknown, at: At): Encoded {
   if (typeof value !== "string")
     return refuse(at, `expected a directory path, got ${shown(value)}`);
-  const hashed = attempt(() => at.io.dirHash(value), at);
-  return Result.map(hashed, (h) => ({ $dir: String(h) }));
+  return hashedBy(at, "$dir", () => at.io.dirHash(value));
 }
 
 /** `value` as it is when `ok`, else a refusal saying what was expected. */
@@ -198,6 +225,9 @@ const SCALARS: Readonly<Record<Scalar, Each>> = {
   bool: (v, at) => when(typeof v === "boolean", v === true, "a boolean")(v, at),
   data,
   dir: dirOf,
+  keyData,
+  workspace: (v, at) =>
+    hashedBy(at, "$workspace", () => at.io.workspaceHash(v)),
   check: checkOf,
   predicate: (v, at) =>
     typeof v === "function"
@@ -263,32 +293,6 @@ function encode(field: SpecField, value: unknown, at: At): Encoded {
     default:
       return SCALARS[field.kind](value, at);
   }
-}
-
-/** Where two encodings of one spec first differ. */
-function firstDiff(a: unknown, b: unknown, path: string): string {
-  const keys =
-    isObject(a) && isObject(b)
-      ? R.unique([...Object.keys(a), ...Object.keys(b)])
-      : [];
-  const at = (o: unknown, k: string): unknown =>
-    isObject(o) ? Reflect.get(o, k) : undefined;
-  const key = keys.find(
-    (k) => JSON.stringify(at(a, k)) !== JSON.stringify(at(b, k)),
-  );
-  if (key === undefined) return path;
-  const seg = Array.isArray(a) ? segment(Number(key)) : segment(key);
-  return firstDiff(at(a, key), at(b, key), path + seg);
-}
-
-/** `first`, or a refusal at the first path where `second` differs from it. */
-function same(first: Json, second: Json): Encoded {
-  return JSON.stringify(first) === JSON.stringify(second)
-    ? Result.succeed(first)
-    : Result.fail({
-        path: firstDiff(first, second, "spec"),
-        why: "reads differently each time (a getter, a clock or a random value), so no lock could match it",
-      });
 }
 
 /**

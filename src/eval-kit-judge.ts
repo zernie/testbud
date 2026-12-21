@@ -1,0 +1,190 @@
+/**
+ * The LIVE RUN PORT's judge (`ctx.judge`, `./core/eval-kit/judge.ts`): one
+ * judge turn on the eval's own harness, through the same runner and parser
+ * its runs use, placed where they go (a throwaway HOME, a scrubbed env, the
+ * sandbox), in an empty tree of its own with no tool at all, awaited rather
+ * than blocking the event loop. Its reply is read by the one judge reader
+ * (`readJudgeReply`), and its cost is what the harness reported, never 0.
+ *
+ * A harness that picks its own tools cannot run a turn with none approved, so
+ * its port refuses `ctx.judge` by name and offers no judge capability: a piece
+ * that requires one is refused at plan, before any run spends.
+ */
+import { join } from "node:path";
+
+import type { AgentRunner, RunOut } from "./core/eval-driver.js";
+import type { RunPort } from "./core/eval-kit/execute.js";
+import {
+  JUDGE_CAPABILITY,
+  JudgeUnavailableError,
+  type JudgeCall,
+  type JudgeLimits,
+  type JudgePort,
+} from "./core/eval-kit/judge.js";
+import type { JudgeOptions, JudgeReading } from "./core/judge-result.js";
+import { futureArm } from "./core/future.js";
+import type {
+  EvalCapability,
+  HarnessLiveDriver,
+  RunDefaults,
+} from "./core/live-driver.js";
+import { placedRunner, type ProbePlace } from "./eval-probe-place.js";
+import { readModelRun } from "./core/parsed-model-run.js";
+import { unreported } from "./core/reported.js";
+import type { KitRunMachine } from "./eval-kit-tree.js";
+import { timedRun } from "./eval-timed-run.js";
+import { judgePrompt, readJudgeReply } from "./judge.js";
+
+/** Where a judge turn runs: the eval's harness, its eval driver, and a machine for its tree. */
+export interface JudgeAt {
+  readonly harness: string;
+  readonly defaults: RunDefaults;
+  readonly live: {
+    readonly evalDriver: Pick<
+      HarnessLiveDriver["evalDriver"],
+      "runner" | "parse"
+    >;
+  };
+  readonly machine: KitRunMachine;
+}
+
+/** Where the eval's runs go, readied once for the port. */
+type PlaceOf = () => Promise<ProbePlace>;
+
+/** A judge call's timeout when it names none, in milliseconds. */
+const JUDGE_TIMEOUT_MS = 60_000;
+
+/** Why `harness` cannot run a judge turn, or undefined. Pure. */
+export function judgeRefusal(
+  defaults: Pick<RunDefaults, "tools">,
+  harness: string,
+): string | undefined {
+  const tools = defaults.tools;
+  switch (tools.kind) {
+    case "passed":
+      return undefined;
+    case "harness-picks":
+      return `the ${harness} harness picks its own tools (${tools.why}), so a judge turn there cannot run with no tool approved`;
+    case "~future":
+      return futureArm(tools);
+  }
+}
+
+/** The model a judge turn asks for, or why `o.model` cannot apply. Pure. */
+function judgeModel(
+  o: Pick<JudgeOptions, "model">,
+  at: Pick<JudgeAt, "defaults" | "harness">,
+): string {
+  const m = at.defaults.model;
+  switch (m.kind) {
+    case "passed":
+      return o.model ?? m.model;
+    case "harness-picks":
+      if (o.model === undefined) return "";
+      throw new JudgeUnavailableError(
+        `model ${JSON.stringify(o.model)}: the ${at.harness} harness picks its own model (${m.why}), so naming one would change nothing: remove it`,
+      );
+    case "~future":
+      return futureArm(m);
+  }
+}
+
+/**
+ * What a live port offers for judging on `at`'s harness: the judge
+ * capability beside the ones its runs offer, where a judge turn can run, and
+ * the judge itself, which refuses by name where one cannot.
+ */
+export const judgeMembers = (
+  at: JudgeAt,
+  place: PlaceOf,
+  observed: readonly EvalCapability[],
+): Pick<RunPort, "capabilities" | "judge"> => ({
+  capabilities:
+    judgeRefusal(at.defaults, at.harness) === undefined
+      ? [...observed, JUDGE_CAPABILITY]
+      : observed,
+  judge: liveJudge(at, place),
+});
+
+/** The port's judge on `at`'s harness: a turn of its own, read, and billed. */
+const liveJudge =
+  (at: JudgeAt, place: PlaceOf): JudgePort =>
+  async (o, limits, signal) => {
+    const refused = judgeRefusal(at.defaults, at.harness);
+    if (refused !== undefined) throw new JudgeUnavailableError(refused);
+    const model = judgeModel(o, at);
+    const runner = placedRunner(await place(), at.live.evalDriver.runner);
+    const base = at.machine.tree();
+    try {
+      const cwd = join(base, "judge");
+      at.machine.makeDir(cwd);
+      return await judgeTurn(at, runner, { o, model, cwd, limits, signal });
+    } finally {
+      at.machine.remove([base]);
+    }
+  };
+
+/** One judge turn in `cwd`, and what it came to. */
+async function judgeTurn(
+  at: JudgeAt,
+  runner: AgentRunner,
+  t: {
+    readonly o: JudgeOptions;
+    readonly model: string;
+    readonly cwd: string;
+    readonly limits: JudgeLimits;
+    readonly signal: AbortSignal;
+  },
+): Promise<JudgeCall> {
+  const cap = t.limits.maxBudgetUsd;
+  const timeoutMs = t.o.timeoutMs ?? JUDGE_TIMEOUT_MS;
+  const { out } = await timedRun(runner, {
+    task: judgePrompt(t.o),
+    cwd: t.cwd,
+    model: t.model,
+    // No tool at all and no edit accepted: the judge reads untrusted agent
+    // output, so a prompt injection in it finds nothing to call.
+    tools: [],
+    experimental_noTools: true,
+    timeoutMs,
+    ...(cap === undefined ? {} : { maxBudgetUsd: cap }),
+    signal: t.signal,
+  });
+  return callOf(at, out, { timeoutMs, threshold: t.o.threshold ?? 0.5 });
+}
+
+/** What a finished judge turn came to: a timeout is no verdict, else its reply read. */
+function callOf(
+  at: Pick<JudgeAt, "live" | "harness">,
+  out: Readonly<RunOut>,
+  t: { readonly timeoutMs: number; readonly threshold: number },
+): JudgeCall {
+  const read = readOut(at, out);
+  const reading: JudgeReading =
+    out.timedOut === true
+      ? {
+          kind: "no-verdict",
+          why: `the judge timed out after ${String(t.timeoutMs)} ms`,
+        }
+      : readJudgeReply(read.output, t.threshold);
+  return { reading, costUsd: read.costUsd };
+}
+
+/** The judge turn's reply text and cost, as its harness's parser reads them. */
+function readOut(
+  at: Pick<JudgeAt, "live" | "harness">,
+  out: Readonly<RunOut>,
+): Pick<JudgeCall, "costUsd"> & { readonly output: string } {
+  try {
+    const run = readModelRun(at.live.evalDriver.parse, out, at.harness);
+    return { output: run.output, costUsd: run.usage.costUsd };
+  } catch {
+    return {
+      output: "",
+      costUsd: unreported(
+        at.harness,
+        "its parser could not read the judge turn",
+      ),
+    };
+  }
+}

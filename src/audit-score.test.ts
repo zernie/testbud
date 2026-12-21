@@ -12,6 +12,10 @@
  */
 import { describe, it, expect } from "vitest";
 import {
+  triggerRateEvalRemedy,
+  type TriggerRateRoute,
+} from "./core/trigger-rate-route.js";
+import {
   auditScore,
   categoryScoreLabel,
   formatAuditScore,
@@ -407,11 +411,34 @@ describe("auditScore", () => {
     );
     expect(e?.findings.some((f) => f.startsWith("not measured:"))).toBe(true);
     expect(e?.findings.some((f) => f.includes("npx testbud audit"))).toBe(true);
-    expect(e?.findings.some((f) => f.includes("measureTriggerRate"))).toBe(
-      true,
-    );
     // And it still NAMES the gap in skills-whose-firing terms.
     expect(e?.findings[0]).toBe("2 surfaces never measured with a real model");
+  });
+
+  it("Evaluated names the audited harness's trigger-rate route, and no other harness's", () => {
+    const report = makeReport({ evaluable: 2, unevaluated: 2 });
+    const routes: readonly TriggerRateRoute[] = [
+      { kind: "current" },
+      {
+        kind: "older-shape",
+        driver: { name: "paid_fakeEvalDriver", from: "fake/eval" },
+      },
+    ];
+    for (const route of routes) {
+      const e = cat(
+        auditScore(report, { triggerRateRoute: route }),
+        "Evaluated",
+      );
+      // Guards: the ring's remedy is the route's own sentence, the one source every remedy reads.
+      expect(e?.findings).toContain(
+        `not measured: run \`npx testbud audit\` interactively to measure, or ${triggerRateEvalRemedy(route)}`,
+      );
+    }
+    // Guards: with no route resolved, the ring names no eval API at all (never a default harness's).
+    const bare = cat(auditScore(report), "Evaluated");
+    expect(bare?.findings.some((f) => /defineEval|triggerRate/.test(f))).toBe(
+      false,
+    );
   });
 
   it("Evaluated is a real number as soon as ANY eval exists — the read doesn't have to run", () => {

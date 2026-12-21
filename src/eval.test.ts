@@ -6,7 +6,6 @@
  */
 import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import { omit } from "remeda";
-import type { Termination } from "./core/confinement.js";
 import type { EvalHost } from "./core/eval-host.js";
 import { evalHost } from "./host/workspace-host.io.js";
 import { withTestbudRunner } from "./core/eval-load-phase.js";
@@ -29,8 +28,6 @@ import {
   readdirSync,
   rmSync,
   symlinkSync,
-  lstatSync,
-  statSync,
   cpSync as cpSyncForTest,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -44,7 +41,6 @@ import {
 } from "./eval.test-support.js";
 import { floatingModelNotice } from "./eval-notices.js";
 import { experimental_verdict } from "./stats.js";
-import { lossScope } from "./core/run-loss.js";
 import { startLossOf } from "./core/start-failure.js";
 import type { RunUsage, Trace } from "./core/eval-driver.js";
 import { costFromEvalReport, formatCostSummary } from "./eval-cost.js";
@@ -54,39 +50,31 @@ import {
   parseUsage,
   runPool,
   runPoolUntil,
-  runOutOfChild,
-  refuseCancelled,
   measureTriggerRate,
   runEvalSpec,
-  registerAgentSandbox,
-  registerAgentVersion,
   type EvalSpec,
-  packageSkillsDir,
-  packageInstallSet,
-  stubbedPluginDir,
-  isDatedModel,
-  modelTier,
-  belowModelFloor,
   runSkillSelectionTrial,
-  ephemeralRunEnv,
-  seedEphemeralHome,
-  resolveSpawnEnv,
   type AgentRunArgs,
   type AgentRunner,
   type RunOut,
   type ParsedModelRun,
   type ModelOutputParser,
   legacyUsage,
-  spawnAgent,
-  closedRun,
-  startFailure,
-  withStartGuard,
   claudeRunError,
   claudeEvalDriver,
-  buildAgentArgs,
   parseClaudeRun,
   parseClaudeRunPlain,
 } from "./eval.js";
+import {
+  resolveSpawnEnv,
+  spawnAgent,
+  startFailure,
+  withStartGuard,
+} from "./eval-agent-spawn.js";
+import {
+  registerAgentSandbox,
+  registerAgentVersion,
+} from "./eval-probe-place.js";
 import {
   aggregate,
   aggregateStats,
@@ -1637,13 +1625,6 @@ test("a one-arm eval without interceptTools sets no intercept env or hook", asyn
   assert.equal(hadSettings, false);
 });
 
-test("isDatedModel(): dated id is honest, floating alias is not", () => {
-  assert.equal(isDatedModel("claude-haiku-4-5-20251001"), true);
-  assert.equal(isDatedModel("claude-3-5-sonnet-20241022"), true);
-  assert.equal(isDatedModel("haiku"), false);
-  assert.equal(isDatedModel("claude-sonnet-4-6"), false); // version, not a date
-});
-
 test("runEvalSpec warns when an eval cache rides a floating model alias", async () => {
   const dir = makeTmpDir();
   const runner = (): Promise<{ code: number; stdout: string }> =>
@@ -1976,88 +1957,6 @@ test("checkLabel labels a no-arg check by its kind alone", () => {
   assert.equal(checkLabel({ kind: "tool", name: "Bash" }), "tool(Bash)");
 });
 
-test("packageSkillsDir throws when the skills dir does not exist", () => {
-  assert.throws(
-    () => packageSkillsDir("/no/such/skills/dir"),
-    /skillsDir not found/,
-  );
-});
-
-test("packageSkillsDir follows a SYMLINKED skill directory (npm-linked skills)", () => {
-  // 🔴 THE REGRESSION THIS PINS. `Dirent.isDirectory()` describes the ENTRY, not its
-  // target: for a symlink to a directory it is FALSE. Skipping on it dropped symlinked
-  // skills from the temp install SILENTLY — the run then fired nothing on any prompt
-  // and reported 0% recall, which reads as a finding about the skill's description
-  // rather than about the packaging. A symlinked skills tree is the ordinary shape
-  // when skills ship as an npm package and are linked into `.claude/skills/`.
-  const dir = makeTmpDir("symlinked-skill");
-  const real = join(dir, "package", "beta");
-  mkdirSync(real, { recursive: true });
-  writeFileSync(
-    join(real, "SKILL.md"),
-    "---\nname: beta\ndescription: linked from a package\n---\n\n# Procedure\nrun it\n",
-  );
-  const skills = join(dir, "skills");
-  mkdirSync(join(skills, "alpha"), { recursive: true });
-  writeFileSync(
-    join(skills, "alpha", "SKILL.md"),
-    "---\nname: alpha\ndescription: a real directory\n---\n\n# Procedure\nrun it\n",
-  );
-  // The linked one, exactly as `npm`/a consumer would leave it: a RELATIVE link.
-  symlinkSync(join("..", "package", "beta"), join(skills, "beta"));
-  // A DANGLING link must not throw and must not count — statSync on it raises.
-  symlinkSync(join("..", "package", "gone"), join(skills, "ghost"));
-
-  const pkg = packageSkillsDir(skills);
-  // Both skills present: the real directory AND the symlinked one.
-  assert.ok(
-    existsSync(join(pkg, "skills", "alpha", "SKILL.md")),
-    "real dir missing",
-  );
-  assert.ok(
-    existsSync(join(pkg, "skills", "beta", "SKILL.md")),
-    "SYMLINKED skill missing — Dirent.isDirectory() answered about the link",
-  );
-  // The dangling link is simply not a skill, and it did not blow up the packaging.
-  assert.ok(
-    !existsSync(join(pkg, "skills", "ghost")),
-    "dangling link was packaged",
-  );
-  // Content travelled, not just the name.
-  assert.ok(
-    readFileSync(join(pkg, "skills", "beta", "SKILL.md"), "utf-8").includes(
-      "linked from a package",
-    ),
-  );
-  rmSync(pkg, { recursive: true, force: true });
-  cleanupTmpDir(dir);
-});
-
-test("stubbedPluginDir falls back to .claude/skills and tolerates a missing manifest", () => {
-  const dir = makeTmpDir("stubbed-fallback");
-  // No .claude-plugin/plugin.json (pluginName → undefined) and skills under
-  // .claude/skills/ (skillsDirOf's fallback branch), not skills/.
-  const skills = join(dir, ".claude", "skills", "foo");
-  mkdirSync(skills, { recursive: true });
-  writeFileSync(
-    join(skills, "SKILL.md"),
-    "---\nname: foo\ndescription: does foo\n---\n\n# Procedure\nrun it\n",
-  );
-  // A stray NON-directory entry at the skills root — packageSkillsDir skips it.
-  writeFileSync(join(dir, ".claude", "skills", "README.md"), "not a skill\n");
-  const pkg = stubbedPluginDir(dir);
-  const md = readFileSync(join(pkg, "skills", "foo", "SKILL.md"), "utf-8");
-  assert.ok(md.includes("description: does foo")); // frontmatter kept
-  assert.ok(!md.includes("run it")); // body stubbed
-  // pluginName returned undefined → packageSkillsDir's default name.
-  const manifest = JSON.parse(
-    readFileSync(join(pkg, ".claude-plugin", "plugin.json"), "utf-8"),
-  ) as { name: string };
-  assert.equal(manifest.name, "testbud-loose-skills");
-  rmSync(pkg, { recursive: true, force: true });
-  cleanupTmpDir(dir);
-});
-
 test("measureTriggerRateWith stubs a real pluginDir's bodies (pluginDir + stub)", async () => {
   const dir = makeTmpDir("trigger-plugindir-stub");
   mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
@@ -2105,33 +2004,6 @@ test("measureTriggerRateWith stubs a real pluginDir's bodies (pluginDir + stub)"
   cleanupTmpDir(dir);
 });
 
-test("packageSkillsDir builds a --plugin-dir from loose .claude/skills", () => {
-  const dir = makeTmpDir("pkg-skills");
-  const skills = join(dir, ".claude", "skills");
-  mkdirSync(join(skills, "foo", "references"), { recursive: true });
-  writeFileSync(
-    join(skills, "foo", "SKILL.md"),
-    "---\nname: foo\ndescription: does foo\n---\nbody\n",
-  );
-  writeFileSync(join(skills, "foo", "references", "extra.md"), "ref\n");
-  // a non-skill dir (no SKILL.md) is skipped
-  mkdirSync(join(skills, "notaskill"), { recursive: true });
-
-  const pluginDir = packageSkillsDir(skills);
-  assert.ok(existsSync(join(pluginDir, ".claude-plugin", "plugin.json")));
-  assert.ok(existsSync(join(pluginDir, "skills", "foo", "SKILL.md")));
-  // recursive copy brings references/ along
-  assert.ok(
-    existsSync(join(pluginDir, "skills", "foo", "references", "extra.md")),
-  );
-  assert.ok(!existsSync(join(pluginDir, "skills", "notaskill")));
-  const manifest = JSON.parse(
-    readFileSync(join(pluginDir, ".claude-plugin", "plugin.json"), "utf-8"),
-  ) as { name: string };
-  assert.ok(manifest.name.length > 0);
-  cleanupTmpDir(dir);
-});
-
 test("stubSkillBody keeps frontmatter, drops the body", () => {
   const out = stubSkillBody(
     "---\nname: foo\ndescription: does foo\ndisable-model-invocation: false\n---\n\n# Big procedure\nStep 1: read files\nStep 2: run commands\n",
@@ -2143,37 +2015,6 @@ test("stubSkillBody keeps frontmatter, drops the body", () => {
   assert.ok(out.includes("trigger-test stub"));
   // No frontmatter → still produces a stub (no crash).
   assert.ok(stubSkillBody("just a body, no frontmatter").includes("stub"));
-});
-
-test("packageSkillsDir { stub } writes frontmatter-only skills (no body, no references)", () => {
-  const dir = makeTmpDir("pkg-stub");
-  const skills = join(dir, "skills");
-  mkdirSync(join(skills, "foo", "references"), { recursive: true });
-  writeFileSync(
-    join(skills, "foo", "SKILL.md"),
-    "---\nname: foo\ndescription: does foo\n---\n\n# Procedure\nrun the whole thing\n",
-  );
-  writeFileSync(join(skills, "foo", "references", "big.md"), "x".repeat(5000));
-
-  const pkg = packageSkillsDir(skills, { stub: true, name: "testbud" });
-  const md = readFileSync(join(pkg, "skills", "foo", "SKILL.md"), "utf-8");
-  assert.ok(md.includes("description: does foo")); // trigger surface kept
-  assert.ok(!md.includes("run the whole thing")); // body stripped
-  // references/ are not copied in stub mode (the body won't run).
-  assert.ok(!existsSync(join(pkg, "skills", "foo", "references")));
-  // plugin name preserved so `<name>:<skill>` still matches.
-  const manifest = JSON.parse(
-    readFileSync(join(pkg, ".claude-plugin", "plugin.json"), "utf-8"),
-  ) as { name: string };
-  assert.equal(manifest.name, "testbud");
-  cleanupTmpDir(dir);
-});
-
-test("packageSkillsDir throws when the dir has no <name>/SKILL.md", () => {
-  const dir = makeTmpDir("pkg-empty");
-  mkdirSync(join(dir, "skills"), { recursive: true });
-  assert.throws(() => packageSkillsDir(join(dir, "skills")), /No .*SKILL\.md/);
-  cleanupTmpDir(dir);
 });
 
 test("measureTriggerRateWith accepts skillsDir, packaging it into a plugin dir", async () => {
@@ -2331,129 +2172,6 @@ test("installSet + the competitor count follow SYMLINKED skills too", async () =
   cleanupTmpDir(store);
 });
 
-test("packageInstallSet merges under-test + competitors (under-test wins a collision)", () => {
-  const base = makeTmpDir("under-test"); // loose skills dir of the skill under test
-  mkdirSync(join(base, "mine"), { recursive: true });
-  writeFileSync(
-    join(base, "mine", "SKILL.md"),
-    "---\nname: mine\ndescription: D\n---\nUNDERTEST\n",
-  );
-  mkdirSync(join(base, "dup"), { recursive: true }); // collides with a competitor
-  writeFileSync(
-    join(base, "dup", "SKILL.md"),
-    "---\nname: dup\ndescription: mine\n---\nMINE\n",
-  );
-
-  const comp = makeTmpDir("competitor"); // a plugin-shaped competitor (skills/)
-  const compSkills = join(comp, "skills");
-  mkdirSync(join(compSkills, "rival"), { recursive: true });
-  writeFileSync(
-    join(compSkills, "rival", "SKILL.md"),
-    "---\nname: rival\ndescription: R\n---\nRIVAL\n",
-  );
-  mkdirSync(join(compSkills, "dup"), { recursive: true });
-  writeFileSync(
-    join(compSkills, "dup", "SKILL.md"),
-    "---\nname: dup\ndescription: theirs\n---\nTHEIRS\n",
-  );
-  // junk the merge must skip: a stray file (non-dir) and a dir with no SKILL.md
-  writeFileSync(join(compSkills, "notes.txt"), "not a skill");
-  mkdirSync(join(compSkills, "empty"), { recursive: true });
-
-  const comp2 = makeTmpDir("competitor2"); // a .claude/skills-shaped competitor
-  const cc = join(comp2, ".claude", "skills");
-  mkdirSync(join(cc, "extra"), { recursive: true });
-  writeFileSync(
-    join(cc, "extra", "SKILL.md"),
-    "---\nname: extra\ndescription: E\n---\nEXTRA\n",
-  );
-
-  const { dir, added } = packageInstallSet({
-    underTestSrc: base,
-    name: "testbud",
-    installSet: [comp, comp2],
-    stub: false,
-  });
-  // 'rival' (skills/) + 'extra' (.claude/skills/) added; 'dup' collided → not counted
-  assert.equal(added, 2);
-  assert.ok(existsSync(join(dir, "skills", "extra", "SKILL.md")));
-  // named for the under-test plugin so `<name>:<skill>` ids still match `fired`
-  const manifest = JSON.parse(
-    readFileSync(join(dir, ".claude-plugin", "plugin.json"), "utf-8"),
-  ) as { name: string };
-  assert.equal(manifest.name, "testbud");
-  assert.ok(existsSync(join(dir, "skills", "mine", "SKILL.md")));
-  assert.ok(existsSync(join(dir, "skills", "rival", "SKILL.md")));
-  // the under-test 'dup' won the collision (its body, not the competitor's)
-  assert.match(
-    readFileSync(join(dir, "skills", "dup", "SKILL.md"), "utf-8"),
-    /MINE/,
-  );
-  rmSync(dir, { recursive: true, force: true });
-  cleanupTmpDir(base);
-  cleanupTmpDir(comp);
-  cleanupTmpDir(comp2);
-});
-
-test("packageInstallSet throws (and cleans up) on a missing installSet source", () => {
-  const ut = makeTmpDir("ut-ok");
-  mkdirSync(join(ut, "mine"), { recursive: true });
-  writeFileSync(
-    join(ut, "mine", "SKILL.md"),
-    "---\nname: mine\ndescription: D\n---\nbody\n",
-  );
-  assert.throws(
-    () =>
-      packageInstallSet({
-        underTestSrc: ut,
-        name: "n",
-        installSet: ["/no/such/install/source"],
-        stub: false,
-      }),
-    /installSet source not found/,
-  );
-  cleanupTmpDir(ut);
-});
-
-test("packageInstallSet stubs bodies and throws on an empty under-test source", () => {
-  const empty = makeTmpDir("ut-empty"); // no <name>/SKILL.md
-  const comp = makeTmpDir("comp2");
-  mkdirSync(join(comp, "x"), { recursive: true });
-  writeFileSync(
-    join(comp, "x", "SKILL.md"),
-    "---\nname: x\ndescription: X\n---\nbody\n",
-  );
-  assert.throws(
-    () =>
-      packageInstallSet({
-        underTestSrc: empty,
-        name: "n",
-        installSet: [comp],
-        stub: false,
-      }),
-    /skill-under-test/,
-  );
-
-  const ut = makeTmpDir("ut2");
-  mkdirSync(join(ut, "mine"), { recursive: true });
-  writeFileSync(
-    join(ut, "mine", "SKILL.md"),
-    "---\nname: mine\ndescription: D\n---\nSECRET BODY\n",
-  );
-  const { dir } = packageInstallSet({
-    underTestSrc: ut,
-    name: "n",
-    installSet: [comp],
-    stub: true,
-  });
-  const md = readFileSync(join(dir, "skills", "mine", "SKILL.md"), "utf-8");
-  assert.ok(md.includes("description: D") && !md.includes("SECRET BODY"));
-  rmSync(dir, { recursive: true, force: true });
-  cleanupTmpDir(empty);
-  cleanupTmpDir(comp);
-  cleanupTmpDir(ut);
-});
-
 test("measureTriggerRateWith installSet measures the whole-harness tier", async () => {
   const ut = makeTmpDir("ut-skills");
   mkdirSync(join(ut, "foo"), { recursive: true });
@@ -2577,22 +2295,6 @@ test("formatTriggerRateReport labels an isolated run honestly (upper-bound recal
   });
   assert.ok(out.includes("measured alone"));
   assert.ok(out.includes("may fire less often"));
-});
-
-test("modelTier ranks by family; belowModelFloor is fail-open on unknowns", () => {
-  assert.equal(modelTier("haiku"), 1);
-  assert.equal(modelTier("claude-haiku-4-5-20251001"), 1);
-  assert.equal(modelTier("sonnet"), 2);
-  assert.equal(modelTier("claude-sonnet-4-6"), 2);
-  assert.equal(modelTier("opus"), 3);
-  assert.equal(modelTier("some-future-model"), null); // unrankable
-  // below
-  assert.equal(belowModelFloor("haiku", "sonnet"), true);
-  // equal / above / unknown → never "below" (fail-open)
-  assert.equal(belowModelFloor("sonnet", "sonnet"), false);
-  assert.equal(belowModelFloor("opus", "sonnet"), false);
-  assert.equal(belowModelFloor("mystery", "sonnet"), false);
-  assert.equal(belowModelFloor("haiku", "mystery"), false);
 });
 
 test("measureTriggerRateWith FAILS when the model is below the floor (default sonnet)", async () => {
@@ -3404,75 +3106,6 @@ test("a cancelled trial does not retry after its backoff (#527)", async () => {
   assert.equal(attempts, 2);
 });
 
-test("refuseCancelled throws only for a run whose signal fired (#527)", () => {
-  assert.throws(() => {
-    refuseCancelled(AbortSignal.abort());
-  }, /trial cancelled/);
-  refuseCancelled(new AbortController().signal);
-  refuseCancelled(undefined);
-});
-
-// The built-in runner's half of #527 and #1285: `runChild` kills the agent's
-// group on the signal or the deadline; this is how its result reads as a run.
-test("runOutOfChild: an exit keeps its code; a kill is -1 and names its signal; only the deadline is a timeout", () => {
-  const ran = (termination: Termination) =>
-    runOutOfChild({ kind: "ran", termination, stdout: "o", stderr: "e" });
-  // Guards (#416): a run a signal ended is never a clean exit 0.
-  assert.deepEqual(ran({ kind: "exited", code: 3 }), {
-    code: 3,
-    stdout: "o",
-    stderr: "e",
-  });
-  // Guards (#527): a cancelled run is not a timeout, so it is not charged its cap.
-  assert.deepEqual(ran({ kind: "signalled", signal: "SIGKILL" }), {
-    code: -1,
-    stdout: "o",
-    stderr: "e",
-    signal: "SIGKILL",
-  });
-  assert.deepEqual(ran({ kind: "timed-out", afterMs: 5 }), {
-    code: -1,
-    stdout: "o",
-    stderr: "e",
-    signal: "SIGKILL",
-    timedOut: true,
-  });
-});
-
-test("runOutOfChild: an agent binary that never started throws with its path and code, never an exit", () => {
-  assert.throws(
-    () =>
-      runOutOfChild({
-        kind: "not-started",
-        binary: "/no/claude",
-        code: "ENOENT",
-        message: "spawn /no/claude ENOENT",
-      }),
-    /the agent binary \/no\/claude could not start \(ENOENT\)/,
-  );
-});
-
-test("runOutOfChild: a spawn that failed carries its code, so its reach is the code's", () => {
-  const scopes = ["ENOENT", "EACCES", "E2BIG", "EAGAIN"].map((code) => {
-    try {
-      runOutOfChild({
-        kind: "not-started",
-        binary: "/no/claude",
-        code,
-        message: `spawn /no/claude ${code}`,
-      });
-      return "returned";
-    } catch (e) {
-      const loss = startLossOf(e);
-      return loss === undefined ? "untyped" : lossScope(loss);
-    }
-  });
-  // Guards (P0): a missing or unrunnable binary stops the eval, one case's
-  // prompt too long to pass stops its case, a passing resource limit stops
-  // nothing else.
-  assert.deepEqual(scopes, ["eval", "eval", "case", "run"]);
-});
-
 // testbud#416 (the timeout-cost note): a run the timeout killed has no `result`
 // event, so it read as $0 — a stuck case never moved the ceiling and every trial
 // launched — and `code ?? 0` turned the SIGKILL into a clean exit. It is also
@@ -3715,88 +3348,6 @@ test("legacyUsage: a parser that reports no usage reads as the engine's numbers"
     cacheCreationTokens: 0,
     cacheReadTokens: 0,
   });
-});
-
-test("closedRun: a signal is not a clean exit, and the timeout is named", () => {
-  const killed = closedRun({
-    code: null,
-    signal: "SIGKILL",
-    timedOut: true,
-    stdout: "",
-    stderr: "",
-  });
-  assert.equal(killed.code, -1);
-  assert.equal(killed.signal, "SIGKILL");
-  assert.equal(killed.timedOut, true);
-  const exited = closedRun({
-    code: 0,
-    signal: null,
-    timedOut: false,
-    stdout: "",
-    stderr: "",
-  });
-  assert.equal(exited.code, 0);
-  assert.equal(exited.signal, undefined);
-  assert.equal(exited.timedOut, undefined);
-});
-
-test("buildAgentArgs hands the per-run cap to the CLI only when there is one", () => {
-  const base = {
-    task: "t",
-    cwd: "/tmp/x",
-    model: "haiku",
-    tools: [],
-    timeoutMs: 1000,
-  };
-  const args = buildAgentArgs({ ...base, maxBudgetUsd: 0.25 });
-  assert.equal(args[args.indexOf("--max-budget-usd") + 1], "0.25");
-  assert.equal(buildAgentArgs(base).includes("--max-budget-usd"), false);
-});
-
-// The claude CLI flag, spelled out: the test pins the contract with the CLI,
-// not testbud' own constant.
-// eslint-disable-next-line local/no-rule-ids -- a Claude Code CLI flag that contains the words of a rule id, not the rule
-const HOOK_EVENTS_FLAG_LITERAL = "--include-hook-events";
-
-test("buildAgentArgs asks claude for hook events, so trace.hooks is not empty by omission", () => {
-  const args = buildAgentArgs({
-    task: "t",
-    cwd: "/tmp/x",
-    model: "haiku",
-    tools: [],
-    timeoutMs: 1000,
-  });
-  // Guards: without the flag the stream carries no hook_response events, so
-  // every eval trial reports `hooks: []` whatever its hooks did (#770).
-  assert.equal(args.includes(HOOK_EVENTS_FLAG_LITERAL), true);
-});
-
-test("buildAgentArgs loads each extension dir and the settings file beside the copy", () => {
-  const args = buildAgentArgs({
-    task: "t",
-    cwd: "/tmp/x",
-    model: "haiku",
-    tools: [],
-    timeoutMs: 1000,
-    pluginDirs: ["/run/ext/0", "/run/ext/1"],
-    settingsFile: "/run/settings.json",
-  });
-  const after = (flag: string): string[] =>
-    args.flatMap((v, i) => (v === flag ? [args[i + 1] ?? ""] : []));
-  // Guards: one --plugin-dir per extension, none dropped.
-  assert.deepEqual(after("--plugin-dir"), ["/run/ext/0", "/run/ext/1"]);
-  // Guards: the settings file is passed by its own path, not the copy's.
-  assert.deepEqual(after("--settings"), ["/run/settings.json"]);
-  // Guards: no extension and no settings: neither flag.
-  const bare = buildAgentArgs({
-    task: "t",
-    cwd: "/tmp/x",
-    model: "haiku",
-    tools: [],
-    timeoutMs: 1000,
-  });
-  assert.equal(bare.includes("--plugin-dir"), false);
-  assert.equal(bare.includes("--settings"), false);
 });
 
 test("parseClaudeRun: with no result event, cost and tokens are unreported, never 0", () => {
@@ -4276,234 +3827,6 @@ test("formatEvalReport surfaces cost/latency/tokens when usage is present", () =
   assert.match(out, /\$0\.0500 · 1\.5s\/run · 3\.4k tok/);
 });
 
-// --- ephemeral run environment (opt-in, default OFF) -----------------------
-
-test("ephemeralRunEnv sets a fresh HOME/TMPDIR and passes the auth allowlist", () => {
-  const env = ephemeralRunEnv(
-    {
-      HOME: "/Users/real",
-      TMPDIR: "/var/real-tmp",
-      PATH: "/usr/bin:/bin",
-      LANG: "en_US.UTF-8",
-      LC_ALL: "en_US.UTF-8",
-      TERM: "xterm",
-      ANTHROPIC_API_KEY: "sk-real",
-      ANTHROPIC_BASE_URL: "https://api.anthropic.com",
-      ANTHROPIC_AUTH_TOKEN: "oauth-tok",
-      CLAUDE_CONFIG_DIR: "/Users/real/.claude",
-    },
-    { home: "/tmp/ephemeral-home" },
-  );
-  // Fresh HOME + TMPDIR, NOT the real ones.
-  assert.equal(env.HOME, "/tmp/ephemeral-home");
-  assert.equal(env.TMPDIR, "/tmp/ephemeral-home");
-  // Runtime essentials survive.
-  assert.equal(env.PATH, "/usr/bin:/bin");
-  assert.equal(env.LANG, "en_US.UTF-8");
-  assert.equal(env.LC_ALL, "en_US.UTF-8"); // LC_* prefix
-  assert.equal(env.TERM, "xterm");
-  // Auth survives — the real `claude` CLI must still authenticate.
-  assert.equal(env.ANTHROPIC_API_KEY, "sk-real");
-  assert.equal(env.ANTHROPIC_BASE_URL, "https://api.anthropic.com");
-  assert.equal(env.ANTHROPIC_AUTH_TOKEN, "oauth-tok");
-  // Not auth: it points the child at the REAL config dir, which the throwaway
-  // HOME exists to hide. The harness declares its auth by name, not by prefix.
-  assert.equal(env.CLAUDE_CONFIG_DIR, undefined);
-});
-
-test("ephemeralRunEnv DROPS git/ssh/aws-secret and other non-allowlisted vars", () => {
-  const env = ephemeralRunEnv(
-    {
-      PATH: "/bin",
-      ANTHROPIC_API_KEY: "sk-real",
-      // Secret-shaped / escape-the-CWD vars that must NOT leak into a run.
-      GIT_AUTHOR_NAME: "real",
-      GIT_SSH_COMMAND: "ssh -i ~/.ssh/id_rsa",
-      GH_TOKEN: "ghp_secret",
-      SSH_AUTH_SOCK: "/run/ssh-agent.sock",
-      AWS_ACCESS_KEY_ID: "AKIA...",
-      AWS_SECRET_ACCESS_KEY: "secret",
-      NPM_TOKEN: "npm_secret",
-      SOME_RANDOM_SECRET: "x",
-    },
-    { home: "/tmp/h" },
-  );
-  // Auth + runtime kept...
-  assert.equal(env.PATH, "/bin");
-  assert.equal(env.ANTHROPIC_API_KEY, "sk-real");
-  // ...everything secret-shaped dropped.
-  for (const k of [
-    "GIT_AUTHOR_NAME",
-    "GIT_SSH_COMMAND",
-    "GH_TOKEN",
-    "SSH_AUTH_SOCK",
-    "AWS_ACCESS_KEY_ID",
-    "AWS_SECRET_ACCESS_KEY",
-    "NPM_TOKEN",
-    "SOME_RANDOM_SECRET",
-  ]) {
-    assert.equal(env[k], undefined, `${k} must be dropped`);
-  }
-});
-
-test("ephemeralRunEnv keeps the opts.allow extras (e.g. TESTBUD_*)", () => {
-  const env = ephemeralRunEnv(
-    {
-      PATH: "/bin",
-      TESTBUD_INTERCEPT_TOOLS: "Bash",
-      TESTBUD_OTHER: "y",
-      NOT_ALLOWED: "z",
-    },
-    { home: "/tmp/h", allow: ["TESTBUD_INTERCEPT_TOOLS", "TESTBUD_OTHER"] },
-  );
-  assert.equal(env.TESTBUD_INTERCEPT_TOOLS, "Bash");
-  assert.equal(env.TESTBUD_OTHER, "y");
-  // An extra NOT in the allow list is still dropped.
-  assert.equal(env.NOT_ALLOWED, undefined);
-});
-
-test("ephemeralRunEnv ignores undefined values in the base env", () => {
-  const env = ephemeralRunEnv(
-    { PATH: "/bin", ANTHROPIC_API_KEY: undefined },
-    { home: "/tmp/h" },
-  );
-  assert.equal(env.PATH, "/bin");
-  assert.equal("ANTHROPIC_API_KEY" in env, false);
-});
-
-// eslint-disable-next-line local/no-harness-names -- the default runtime's login file, the one seedEphemeralHome copies
-const AUTH_REL = join(".claude", ".credentials.json");
-
-/** A login file in the harness's format, with obviously fake values. */
-const LOGIN = (expiresAt: number): string =>
-  JSON.stringify({
-    claudeAiOauth: {
-      accessToken: "fake-access",
-      refreshToken: "fake-refresh",
-      expiresAt,
-      scopes: ["user:inference"],
-    },
-    mcpOAuth: { other: "fake-other" },
-  });
-
-test("seedEphemeralHome copies the auth login into the fresh HOME without its refresh token", async () => {
-  const realHome = makeTmpDir();
-  const fakeHome = makeTmpDir();
-  try {
-    // Lay down a credential file under the real HOME (parent dir nested).
-    mkdirSync(join(realHome, ".claude"), { recursive: true });
-    writeFileSync(
-      join(realHome, ".claude", ".credentials.json"),
-      LOGIN(Date.now() + 3_600_000),
-    );
-
-    await seedEphemeralHome(fakeHome, realHome);
-
-    const dest = join(fakeHome, ".claude", ".credentials.json");
-    const copied = readFileSync(dest, "utf-8");
-    // Guards: the run can use the access token ...
-    assert.ok(copied.includes("fake-access"));
-    // Guards: ... but never mint new ones, or reach the other logins.
-    assert.ok(!copied.includes("fake-refresh"));
-    assert.ok(!copied.includes("fake-other"));
-    // Guards: the copy is the owner's alone.
-    assert.equal(statSync(dest).mode & 0o777, 0o600);
-  } finally {
-    cleanupTmpDir(realHome);
-    cleanupTmpDir(fakeHome);
-  }
-});
-
-test("seedEphemeralHome leaves out a login that has expired", async () => {
-  const realHome = makeTmpDir();
-  const fakeHome = makeTmpDir();
-  try {
-    mkdirSync(join(realHome, AUTH_REL, ".."), { recursive: true });
-    writeFileSync(join(realHome, AUTH_REL), LOGIN(1));
-    await seedEphemeralHome(fakeHome, realHome, { nowMs: 10 });
-    // Guards: an expired login is not copied (the run fails at its first
-    // request, and the check before trial 1 refused it with the cure).
-    assert.equal(existsSync(join(fakeHome, AUTH_REL)), false);
-  } finally {
-    cleanupTmpDir(realHome);
-    cleanupTmpDir(fakeHome);
-  }
-});
-
-test("seedEphemeralHome copies the DATA of a symlinked credential, never the link", async () => {
-  // Guards: a credential kept as a symlink (dotfiles, a secret manager) must not
-  // be recreated as a link in the throwaway HOME, or the run writes through it
-  // into the real file.
-  const realHome = makeTmpDir();
-  const fakeHome = makeTmpDir();
-  const vault = makeTmpDir();
-  try {
-    writeFileSync(join(vault, "creds.json"), "{tok:1}");
-    mkdirSync(join(realHome, ".agent"), { recursive: true });
-    symlinkSync(
-      join(vault, "creds.json"),
-      join(realHome, ".agent", "creds.json"),
-    );
-
-    await seedEphemeralHome(fakeHome, realHome, {
-      keep: [".agent/creds.json"],
-    });
-
-    const dest = join(fakeHome, ".agent", "creds.json");
-    assert.equal(lstatSync(dest).isSymbolicLink(), false);
-    assert.equal(readFileSync(dest, "utf-8"), "{tok:1}");
-    writeFileSync(dest, "overwritten by the run");
-    assert.equal(readFileSync(join(vault, "creds.json"), "utf-8"), "{tok:1}");
-  } finally {
-    cleanupTmpDir(realHome);
-    cleanupTmpDir(fakeHome);
-    cleanupTmpDir(vault);
-  }
-});
-
-test("seedEphemeralHome skips silently when the credential file is absent", async () => {
-  const realHome = makeTmpDir(); // no .claude/.credentials.json
-  const fakeHome = makeTmpDir();
-  try {
-    await seedEphemeralHome(fakeHome, realHome); // must not throw
-    assert.equal(
-      existsSync(join(fakeHome, ".claude", ".credentials.json")),
-      false,
-    );
-  } finally {
-    cleanupTmpDir(realHome);
-    cleanupTmpDir(fakeHome);
-  }
-});
-
-test("seedEphemeralHome does NOT carry .gitconfig/.ssh even when present", async () => {
-  const realHome = makeTmpDir();
-  const fakeHome = makeTmpDir();
-  try {
-    // The credential is carried; the secret-shaped files must NOT be.
-    mkdirSync(join(realHome, ".claude"), { recursive: true });
-    writeFileSync(
-      join(realHome, ".claude", ".credentials.json"),
-      LOGIN(Date.now() + 3_600_000),
-    );
-    writeFileSync(join(realHome, ".gitconfig"), "[user] name = real");
-    mkdirSync(join(realHome, ".ssh"), { recursive: true });
-    writeFileSync(join(realHome, ".ssh", "id_rsa"), "PRIVATE KEY");
-
-    await seedEphemeralHome(fakeHome, realHome);
-
-    assert.equal(
-      existsSync(join(fakeHome, ".claude", ".credentials.json")),
-      true,
-    );
-    assert.equal(existsSync(join(fakeHome, ".gitconfig")), false);
-    assert.equal(existsSync(join(fakeHome, ".ssh", "id_rsa")), false);
-  } finally {
-    cleanupTmpDir(realHome);
-    cleanupTmpDir(fakeHome);
-  }
-});
-
 test("env inherit: env is the byte-identical overlay, not scrubbed", async () => {
   // With the flag OFF (default), the runner is handed the legacy overlay env:
   // no `replaceEnv`, and only the intercept overlay (or undefined) — proving the
@@ -4742,68 +4065,6 @@ test("env ephemeral: runner gets a replaceEnv scrubbed env with auth + allowed e
     assert.equal(a.env.TESTBUD_EPHEMERAL_PROBE_SECRET, undefined);
   } finally {
     delete process.env.TESTBUD_EPHEMERAL_PROBE_SECRET;
-  }
-});
-
-// The security-critical env resolution behind an ephemeral env — the one line that
-// actually drops the host environment — lives in `resolveSpawnEnv` (extracted
-// from the v8-ignored real-spawn path so it's testable). These two tests pin the
-// DECISION (pure) and the BEHAVIOUR (a real child honours the scrub).
-test("resolveSpawnEnv: replaceEnv replaces (drops base), default overlays", () => {
-  const base = { SECRET: "leak", PATH: "/bin", HOME: "/real" };
-  // replaceEnv → EXACTLY the scrubbed env; the base (incl. SECRET) is dropped.
-  const scrubbed = { PATH: "/bin", HOME: "/tmp/throwaway" };
-  assert.deepEqual(resolveSpawnEnv({ env: scrubbed, replaceEnv: true }, base), {
-    PATH: "/bin",
-    HOME: "/tmp/throwaway",
-  });
-  // default (overlay) → base merged under the overlay (the pre-ephemeral path).
-  const overlay = resolveSpawnEnv({ env: { X: "1" }, replaceEnv: false }, base);
-  assert.equal(overlay.SECRET, "leak");
-  assert.equal(overlay.X, "1");
-});
-
-test("resolveSpawnEnv: a REAL subprocess honours the scrub (secret gone, HOME redirected, ~/.ssh unreachable)", () => {
-  const realHome = mkdtempSync(join(tmpdir(), "vig-realhome-"));
-  const throwaway = mkdtempSync(join(tmpdir(), "vig-throwaway-"));
-  try {
-    // Plant a secret in the 'real' env and a private key under the real HOME.
-    mkdirSync(join(realHome, ".ssh"), { recursive: true });
-    writeFileSync(join(realHome, ".ssh", "id_rsa"), "PRIVATE-KEY");
-    const base = {
-      ...process.env,
-      HOME: realHome,
-      VIG_PROBE_SECRET: "leak-me",
-    };
-    const scrubbed = ephemeralRunEnv(base, { home: throwaway });
-    const env = resolveSpawnEnv({ env: scrubbed, replaceEnv: true }, base);
-    // A real node child reports what it can actually see with that env.
-    const probe =
-      "const fs=require('fs'),p=require('path');" +
-      "process.stdout.write(JSON.stringify({" +
-      "secret: process.env.VIG_PROBE_SECRET ?? null," +
-      "home: process.env.HOME," +
-      "sshReadable: fs.existsSync(p.join(process.env.HOME||'','.ssh','id_rsa'))" +
-      "}))";
-    const out = spawnSync(process.execPath, ["-e", probe], {
-      env,
-      encoding: "utf8",
-    });
-    const seen = JSON.parse(out.stdout) as {
-      secret: string | null;
-      home: string;
-      sshReadable: boolean;
-    };
-    assert.equal(seen.secret, null, "planted secret must be scrubbed");
-    assert.equal(seen.home, throwaway, "HOME must be the throwaway dir");
-    assert.equal(
-      seen.sshReadable,
-      false,
-      "HOME redirection must make the real ~/.ssh unreachable",
-    );
-  } finally {
-    rmSync(realHome, { recursive: true, force: true });
-    rmSync(throwaway, { recursive: true, force: true });
   }
 });
 

@@ -310,13 +310,34 @@ function signatureCompatible(
   );
 }
 
-const isSignature = (n: ts.Node): n is ts.Node & SignatureLike =>
+const isDeclaredSignature = (n: ts.Node): n is ts.Node & SignatureLike =>
   ts.isFunctionDeclaration(n) ||
   ts.isMethodSignature(n) ||
   ts.isMethodDeclaration(n) ||
   ts.isConstructorDeclaration(n) ||
   ts.isConstructSignatureDeclaration(n) ||
   ts.isCallSignatureDeclaration(n);
+
+/**
+ * The signature a node declares: its own, or the function type of a lone
+ * `const` (`export const f: (a: A, b?: B) => R`, how API Extractor prints an
+ * exported arrow function), which a caller calls exactly like a function.
+ */
+function signatureOf(n: ts.Node): SignatureLike | undefined {
+  if (isDeclaredSignature(n)) return n;
+  if (!ts.isVariableStatement(n)) return undefined;
+  const list = n.declarationList;
+  const [only, ...rest] = list.declarations;
+  const constant = (list.flags & ts.NodeFlags.Const) !== 0;
+  return constant &&
+    rest.length === 0 &&
+    only?.type &&
+    ts.isFunctionTypeNode(only.type)
+    ? only.type
+    : undefined;
+}
+
+const isSignature = (n: ts.Node): boolean => signatureOf(n) !== undefined;
 
 /**
  * One base node against one head node of the same name: the same text, a
@@ -330,8 +351,9 @@ function nodeCompatible(
   hs: ts.SourceFile,
 ): boolean {
   if (print(b, bs) === print(h, hs)) return true;
-  if (isSignature(b) && isSignature(h))
-    return signatureCompatible(b, bs, h, hs);
+  const bSig = signatureOf(b);
+  const hSig = signatureOf(h);
+  if (bSig && hSig) return signatureCompatible(bSig, bs, hSig, hs);
   return (
     ts.isTypeAliasDeclaration(b) &&
     ts.isTypeAliasDeclaration(h) &&

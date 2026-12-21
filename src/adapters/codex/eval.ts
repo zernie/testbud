@@ -114,6 +114,8 @@ const NO_USD =
 const NO_CACHE_WRITES =
   "`codex exec --json` reports cached input reads, never cache writes";
 const NO_TURN = "the run printed no `turn.completed` event";
+const NO_SUBAGENTS =
+  "testbud does not read subagents from `codex exec --json` output yet";
 const NO_MODEL_ID =
   "`codex exec --json` prints no model id, so which model served the run cannot be read";
 
@@ -184,6 +186,9 @@ export function parseCodexEvalRun(out: { stdout: string }): ReportedModelRun {
       why: "the eval tier runs `codex exec --json`, which prints no hook status lines; observe hooks on the harness tier",
     },
     subagents: [],
+    // testbud reads no subagent from `codex exec --json` yet, so the list is
+    // "cannot tell", never "none ran".
+    subagentsNotCaptured: { why: NO_SUBAGENTS },
     experimental_servedModel: unreportedHere(NO_MODEL_ID),
     usage: metered === undefined ? SILENT_USAGE : usageFrom(metered),
   };
@@ -278,7 +283,7 @@ export function refuseCodexEffort(effort: string | number | undefined): void {
 
 /* v8 ignore start -- real codex subprocess; validated against the binary, not the unit gate */
 /**
- * The Codex eval-tier `AgentRunner`: install the run's skills into `.codex/skills`
+ * The Codex eval-tier `AgentRunner`: install the run's skills into `.agents/skills`
  * (Codex's discovery path, vs Claude's `--plugin-dir`), then drive a real
  * `codex exec --json` turn. The seam `measureTriggerRate(spec, { evalDriver:
  * paid_codexEvalDriver })` dispatches through.
@@ -383,14 +388,24 @@ export const codexLiveDriver: HarnessLiveDriver = {
     (skill) =>
     (t): boolean =>
       codexSkillFired(t, skill),
-  // A MEASURED LIMITATION, not a capability: stubbing a Claude-shaped plugin
-  // for Codex is unvalidated, so the real skills are installed and firing is
-  // detected regardless of body.
-  installsStubs: false,
+  // Stub bodies measure the same thing here as the real ones: Codex lists a
+  // skill from its frontmatter alone, and a fire is a read of
+  // `<name>/SKILL.md` matched by its path, never by what the body says. So a
+  // stubbed skill is listed exactly as the real one and fires the same way.
+  installsStubs: true,
+  // The driver an eval file of the older shape passes to drive this harness.
+  evalDriverExport: {
+    name: "paid_codexEvalDriver",
+    from: "testbud/harness/codex",
+  },
   runDefaults: codexRunDefaults,
   // Tokens only: a `maxCostUsd` cap could count nothing here.
   costUsd: { kind: "unreported", why: NO_USD },
 };
+
+/** Why a run with no tool cannot go through `codex exec`. */
+export const CODEX_NO_TOOLS =
+  "codex exec picks its own tools and has no way to run a turn with none, so a run that sets experimental_noTools is refused";
 
 /**
  * Spawn real `codex exec --json` for the eval tier (real model, the user's codex
@@ -405,7 +420,11 @@ export function codexEvalRunner(args: {
   task: string;
   cwd: string;
   timeoutMs: number;
+  experimental_noTools?: true;
 }): RunOut {
+  // `codex exec` cannot run a turn with no tool, so a run that needs none is
+  // refused here rather than run with every tool and the sandbox bypassed.
+  if (args.experimental_noTools === true) throw new Error(CODEX_NO_TOOLS);
   // The DOCUMENTED alternative to the default Claude runner, and the one the
   // untested-skill nudge now recommends — so it is exactly as able to be
   // collected by a stray `npx vitest run`, and exactly as expensive.

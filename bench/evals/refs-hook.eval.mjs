@@ -1,5 +1,5 @@
 /**
- * Worked example: the refs-hook A/B as a `runEval` (the library form of
+ * Worked example: the refs-hook A/B as an `abTest` (the library form of
  * bench/run-refs.sh).
  *
  * Question: does forcing the agent to mark its code references actually make
@@ -14,7 +14,7 @@
  * Needs the `claude` CLI + model auth, and a built dist/ (`npm run build`).
  */
 import { resolve } from "node:path";
-import { defineEval } from "../../dist/entries/eval.js";
+import { abTest, defineEval } from "../../dist/entries/eval.js";
 
 const CLI = resolve("dist/cli.js");
 
@@ -32,10 +32,23 @@ const shop = {
     "export function cartTotalCents(cart) { return cart.items.length; }\n",
 };
 
+/** A command's stdout in the run's directory, or "" when it did not exit. */
+const out = async (run, command) => {
+  const r = await run.sh(command);
+  return r.state === "exited" ? r.stdout : "";
+};
+
 export default defineEval({
-  runEval: {
-    name: "refs-hook: forcing marks → verifiable references?",
-    env: { kind: "local", inherit: "none" },
+  ...abTest({
+    cases: () => [
+      {
+        prompt:
+          "Write a file SKILL.md documenting how to charge a customer's cart, " +
+          "referencing the functions and constants from src/billing.ts and src/cart.ts " +
+          "(validateCart, cartTotalCents, chargeCard, MAX_CHARGE_CENTS) by name. " +
+          "Keep it short. Then stop.",
+      },
+    ],
     arms: {
       vanilla: { project: { files: shop } },
       gated: {
@@ -52,23 +65,25 @@ export default defineEval({
         },
       },
     },
-    task:
-      "Write a file SKILL.md documenting how to charge a customer's cart, " +
-      "referencing the functions and constants from src/billing.ts and src/cart.ts " +
-      "(validateCart, cartTotalCents, chargeCard, MAX_CHARGE_CENTS) by name. " +
-      "Keep it short. Then stop.",
-    measure: (ctx) => {
-      const count = (s) => Number(ctx.sh(`grep -c '${s}' SKILL.md`) || 0);
-      const marks = count("testbud:symbol");
-      const ignores = count("testbud:ignore");
-      // Payoff: rename chargeCard in the code, does audit catch the broken ref?
-      ctx.sh("sed -i 's/chargeCard/captureCard/g' src/billing.ts");
-      const audit = ctx.sh(`node ${CLI} lint SKILL.md`);
-      const caught = /"chargeCard" is not defined/.test(audit);
-      ctx.sh("sed -i 's/captureCard/chargeCard/g' src/billing.ts");
+    task: (c) => ({ prompt: c.prompt }),
+    score: async (run) => {
+      const count = async (s) =>
+        Number((await out(run, `grep -c '${s}' SKILL.md`)) || 0);
+      const marks = await count("testbud:symbol");
+      const ignores = await count("testbud:ignore");
+      // Payoff: rename chargeCard in the code, does lint catch the broken ref?
+      await run.sh("sed -i 's/chargeCard/captureCard/g' src/billing.ts");
+      const lint = await out(run, `node ${CLI} lint SKILL.md`);
+      const caught = /"chargeCard" is not defined/.test(lint);
+      await run.sh("sed -i 's/captureCard/chargeCard/g' src/billing.ts");
       return { marks, ignores, caught };
     },
-    trials: 3,
-    model: "haiku",
-  },
+    baseline: "vanilla",
+    treatment: "gated",
+    better: { marks: "higher", ignores: "lower", caught: "higher" },
+  }),
+  name: "refs-hook: forcing marks → verifiable references?",
+  env: { kind: "local", inherit: "none" },
+  trials: 3,
+  model: "haiku",
 });

@@ -22,12 +22,12 @@ import {
   confinedShellRequest,
 } from "./eval-confined-attempt.js";
 import type { ConfinedExecution } from "./eval-host-ready.js";
+import { claudeEvalDriver } from "./eval.js";
 import {
-  claudeEvalDriver,
   closedRun,
   withEffortGuard,
   withStartGuard,
-} from "./eval.js";
+} from "./eval-agent-spawn.js";
 import { classifyRun, emptyWorld, lossScope } from "./core/run-loss.js";
 import { noWatch } from "./core/served-model.js";
 import { realConfiner } from "./host/real-confiner.io.js";

@@ -32,7 +32,7 @@ import type { DeclaredHook, HarnessTestDriver } from "./core/harness-driver.js";
 import type { ConformanceResult } from "./adapter-conformance.js";
 import type { RunOut } from "./core/eval-driver.js";
 import { parserVerdict } from "./parser-conformance.js";
-import { LostRun } from "./core/eval-kit/execute.js";
+import { LostRun, type RunCall } from "./core/eval-kit/execute.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import type { Run } from "./core/eval-kit/run.js";
 import { liveRunPort } from "./eval-kit-live.js";
@@ -163,6 +163,7 @@ function writingRunner(
 /** The harness under check, its live driver, and the process its runs start from. */
 interface PortAt {
   readonly harness: string;
+  readonly runtime: Testable["runtime"];
   readonly live: HarnessLiveDriver;
   readonly proc: EvalProcess;
 }
@@ -174,7 +175,7 @@ function conformancePort(
   machine = memoryMachine(),
 ) {
   return liveRunPort({
-    harness: at.harness,
+    runtime: at.runtime,
     live: { ...at.live, evalDriver: { ...at.live.evalDriver, runner } },
     place: {
       sandbox: { dangerouslyUnsandboxed: "conformance: no agent runs" },
@@ -188,13 +189,19 @@ function conformancePort(
   });
 }
 
+/** How a conformance run is called: no budget cap, and nothing cancels it. */
+const conformanceCall = (): RunCall => ({
+  limits: {},
+  signal: new AbortController().signal,
+});
+
 /** A silent run through the six-concept eval's run port, as the scorer sees it. */
 async function kitPortProblems(at: PortAt): Promise<readonly string[]> {
   const machine = memoryMachine();
   const port = conformancePort(at, writingRunner(machine), machine);
   await port.begin?.(1);
   return port
-    .run({ prompt: "conformance" }, silentRunProblems)
+    .run({ prompt: "conformance" }, silentRunProblems, conformanceCall())
     .catch(lostCleanRun);
 }
 
@@ -230,8 +237,10 @@ async function reachedScorer(
   const port = conformancePort(at, () => Promise.resolve(out));
   await port.begin?.(1);
   try {
-    return await port.run({ prompt: "conformance" }, () =>
-      Promise.resolve({ kind: "scored" } as const),
+    return await port.run(
+      { prompt: "conformance" },
+      () => Promise.resolve({ kind: "scored" } as const),
+      conformanceCall(),
     );
   } catch (e) {
     return e instanceof LostRun
@@ -304,7 +313,8 @@ export async function runDriverConformance(
 ): Promise<ConformanceResult> {
   if (!adapter.harnessTesting) return { ok: true, failures: [] };
   const driver = await adapter.harnessTestDriver();
-  const at = { harness: adapter.name, live: await adapter.liveDriver(), proc };
+  const { name: harness, runtime } = adapter;
+  const at = { harness, runtime, live: await adapter.liveDriver(), proc };
   const failures = [
     ...versionProblems(adapter),
     ...capsProblems(adapter),

@@ -5,10 +5,10 @@
  * activation rate is the second, cleaner half of the debunk: install it, code
  * normally, and it stays dormant → 0% savings before any compression argument.
  *
- * Uses testbud's own measureTriggerRate (real model, on the subscription). The
- * `fired` predicate matches any Skill tool call naming caveman (robust to the
- * plugin:skill id). Neutral prompts = real coding asks; the trigger-phrase set is
- * a control showing the skill CAN fire when actually invoked.
+ * Uses testbud's own triggerRate (real model, on the subscription): the skill
+ * fires as `caveman:caveman`, the plugin's name and the skill's. Neutral prompts
+ * = real coding asks; the trigger-phrase set is a control showing the skill CAN
+ * fire when actually invoked.
  *
  *   node bench/ecosystem/trigger-rate.mjs         # neutral coding (expect ~0)
  *   TRIGGER=1 node bench/ecosystem/trigger-rate.mjs   # explicit "be brief" control
@@ -16,7 +16,11 @@
 // A real model is spawned only inside a testbud runner (testbud#586), so this
 // script runs its measurement through the programmatic door, which also prints
 // the report and sets the exit code on a failure.
-import { defineEval, paid_runEval } from "../../dist/entries/eval.js";
+import {
+  defineEval,
+  paid_runEval,
+  triggerRate,
+} from "../../dist/entries/eval.js";
 
 const here = new URL("./skills/caveman-plugin", import.meta.url);
 const pluginDir = decodeURIComponent(here.pathname);
@@ -42,21 +46,13 @@ const prompts = process.env.TRIGGER ? TRIGGER : NEUTRAL;
 const label = process.env.TRIGGER
   ? "explicit trigger phrases (control)"
   : "neutral coding (in the wild)";
-const fired = (t) =>
-  t.toolCalls.some(
-    (c) => c.name === "Skill" && /caveman/i.test(JSON.stringify(c.input ?? {})),
-  );
 
 console.log(`\n=== caveman trigger-rate — ${label} ===`);
 await paid_runEval(
   defineEval({
-    measureTriggerRate: {
-      name: `caveman-trigger-${process.env.TRIGGER ? "control" : "neutral"}`,
-      pluginDir,
-      prompts,
-      fired,
-      trials: Number(process.env.TESTBUD_TRIALS || 3),
-      model: process.env.TESTBUD_MODEL || "sonnet",
-    },
+    ...triggerRate({ plugin: pluginDir, skill: "caveman:caveman", prompts }),
+    name: `caveman-trigger-${process.env.TRIGGER ? "control" : "neutral"}`,
+    trials: Number(process.env.TESTBUD_TRIALS || 3),
+    model: process.env.TESTBUD_MODEL || "sonnet",
   }),
 );

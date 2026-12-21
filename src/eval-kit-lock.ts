@@ -23,11 +23,16 @@ import type {
 } from "./core/eval-kit/engine.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
 import {
+  workspaceHashOn,
+  type KitWorkspaceHost,
+} from "./core/eval-kit/workspace.js";
+import type { SpecIO } from "./core/spec-field.js";
+import {
   recordOfEntry,
   type ContextTally,
   type LockEntry,
 } from "./core/eval-kit/record.js";
-import { resolveLock, withEvalLock } from "./eval.js";
+import { lockDirOf, resolveLock, withEvalLock } from "./eval-lock-run.js";
 import type { EvalContext, EvalProcess } from "./eval-process.js";
 import {
   COVERED,
@@ -61,6 +66,8 @@ export interface KitLockKey {
    * data beside the report, never in the hash, and `--check` hands it back.
    */
   readonly context: Pick<ContextLedger, "tally" | "replayed">;
+  /** What reads a request's workspace repository; none refuses one. */
+  readonly workspaces: KitWorkspaceHost | undefined;
 }
 
 /**
@@ -144,33 +151,63 @@ const UNNAMED =
 const isObject = (x: unknown): x is object =>
   typeof x === "object" && x !== null;
 
+/**
+ * Where a six-concept eval's lock lives: it names no dir of its own, so the
+ * default under the eval's cwd. A run's workspace leaves it out
+ * (`src/eval-kit-workspace.ts`), as the lock's hash of one does.
+ */
+export const kitLockDir = (proc: Pick<EvalProcess, "cwd">): string =>
+  lockDirOf(undefined, proc);
+
 /** The lock's mode and directory as the root read them, with the eval's declared `env`. */
 const lockOf = (def: KitLockKey["def"], proc: EvalProcess) =>
   resolveLock(
-    def.lock?.env === undefined ? undefined : { env: def.lock.env },
+    {
+      dir: kitLockDir(proc),
+      ...(def.lock?.env === undefined ? {} : { env: def.lock.env }),
+    },
     proc,
   );
+
+/**
+ * Directories and workspaces by their content, on this machine's disk:
+ * `workspaces` reads a run request's repository (none refuses one), leaving
+ * out `lockDir`, which the lock writes into that repository.
+ */
+export const diskSpecIO = (
+  workspaces: KitWorkspaceHost | undefined,
+  lockDir: string,
+): SpecIO =>
+  workspaces === undefined
+    ? DISK_SPEC_IO
+    : {
+        ...DISK_SPEC_IO,
+        workspaceHash: (raw) => workspaceHashOn(workspaces, raw, [lockDir]),
+      };
 
 /** The `withEvalLock` arguments for `key` and `planned`. */
 const lockArgs = (
   key: KitLockKey,
   planned: LockedPlan,
   { notify, proc }: EvalContext,
-) => ({
-  name: key.name,
-  unnamed: UNNAMED,
-  inputs: { measurement: "eval-kit", harness: key.harness },
-  spec: {
-    ...kitLockedSpec(key.def, planned, key.contextCheck),
-    io: DISK_SPEC_IO,
-  },
-  model: key.model,
-  effort: key.def.effort,
-  lock: lockOf(key.def, proc),
-  refuse: (e: LockEntry) => (e.kind === "unrecorded" ? e.why : undefined),
-  served: key.served,
-  notify,
-});
+) => {
+  const lock = lockOf(key.def, proc);
+  return {
+    name: key.name,
+    unnamed: UNNAMED,
+    inputs: { measurement: "eval-kit", harness: key.harness },
+    spec: {
+      ...kitLockedSpec(key.def, planned, key.contextCheck),
+      io: diskSpecIO(key.workspaces, lock.dir),
+    },
+    model: key.model,
+    effort: key.def.effort,
+    lock,
+    refuse: (e: LockEntry) => (e.kind === "unrecorded" ? e.why : undefined),
+    served: key.served,
+    notify,
+  };
+};
 
 /** `entry` with what its runs showed of their context, when it is recorded. Pure. */
 const withContext = (entry: LockEntry, context: ContextTally): LockEntry =>

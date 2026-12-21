@@ -751,7 +751,8 @@ describe("audit → a skill without a spec is not offered for adoption (#1161)",
     assert.ok(!r.stdout.includes("--target=skills/deploy/SKILL.md"), r.stdout);
     // The small behavioral "do your skills fire?" nudge.
     assert.match(r.stdout, /actually fire/);
-    assert.match(r.stdout, /measureTriggerRate/);
+    // Guards: the nudge names the trigger-rate route an eval file can copy.
+    assert.match(r.stdout, /triggerRate\(\{/);
   });
 
   it("--json lists no skill among the adoptable surfaces", async () => {

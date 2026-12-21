@@ -38,36 +38,22 @@
  * Real model → real cost + statistical, not deterministic. For fast, free,
  * deterministic checks of hook *logic*, see `harness-test.ts`.
  */
-import { refuseUnderForeignRunner } from "./core/foreign-runner.js";
-import {
-  CONTAINER_MARKER_FILES,
-  envRouteFacts,
-} from "./core/env-route-facts.js";
-import {
-  inTestbudRunner,
-  refuseOutsideRunner,
-} from "./core/eval-load-phase.js";
 import { execSync } from "node:child_process";
-import type { ChildRun } from "./core/child-run.js";
 import {
   mkdirSync,
   writeFileSync,
   readFileSync,
   readdirSync,
   existsSync,
-  statSync,
-  copyFileSync,
-  cpSync,
   rmSync,
 } from "node:fs";
-import type { Dirent } from "node:fs";
-import { homedir } from "node:os";
-import { resolve, join, dirname, delimiter } from "node:path";
+import { resolve, join, dirname } from "node:path";
 
 import { appendObservation } from "./observe.js";
 import {
   defaultAdapter,
   defaultHarnessTestAdapter,
+  getAdapter,
   type DefaultTestAdapter,
 } from "./adapter-registry.js";
 import {
@@ -90,19 +76,13 @@ import {
   type Refused,
 } from "./core/harness-test-spec.js";
 import { refuseUndeliverableSettings } from "./core/eval-arm-settings.js";
+import { refuseCancelled } from "./core/cancelled.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { PlannedProject } from "./core/harness-world.js";
 import type { CopyResult } from "./core/world-host.js";
 import * as Result from "effect/Result";
-import { claudeCodeRuntime } from "./adapters/claude-code/runtime.js";
-import type { HarnessRuntime } from "./core/runtime.js";
 import {
-  keptHomeCopy,
   keptHomePaths,
-  scrubbedRunEnv,
-  withoutSessionIdentity,
-  type HomeFiles,
-  type HomeSeed,
   type LocalRunEnv,
   type NormalizedRunEnv,
   type RunEnv,
@@ -117,39 +97,24 @@ import type { EvalContext, EvalProcess } from "./eval-process.js";
 import {
   driverCaveat,
   floatingModelNotice,
-  lockNote,
   lockWarning,
   logLine,
-  replayNotices,
   reportNotices,
 } from "./eval-notices.js";
-import type { HarnessLiveDriver } from "./core/live-driver.js";
-import {
-  hasModelAccess,
-  isMeteredAccess,
-  CLAUDE_CODE_ACCESS_FIX,
-} from "./adapters/claude-code/model-access.js";
 import type {
   AgentRunArgs,
   AgentRunner,
-  BuiltInEvalDriver,
   EvalDriver,
   EvalUsage,
   ModelOutputParser,
-  PlainParsedModelRun,
-  ReportedModelRun,
   RunOut,
   RunUsage,
 } from "./core/eval-driver.js";
-import {
-  billedUsageOf,
-  experimental_withReportedRead as withReportedRead,
-} from "./core/parsed-model-run.js";
+import { billedUsageOf } from "./core/parsed-model-run.js";
 import {
   classifyRun,
   emptyWorld,
   lossScope,
-  type FinishedOut,
   type LossCause,
   type LossReader,
   type RunWorld,
@@ -168,17 +133,9 @@ import {
   servedIn,
   servedRuns,
   tallyServed,
-  type ServedGroup,
   type ServedRun,
-  type ServedTally,
 } from "./core/served-tally.js";
-import { servedUpdateLines } from "./eval-lock-served.js";
-import {
-  reported,
-  reportedNumber,
-  unreported,
-  type Reported,
-} from "./core/reported.js";
+import type { Reported } from "./core/reported.js";
 // The executing tiers' shared shapes moved to core so a core PORT
 // (`HarnessLiveDriver`) can reference them — the core may not import this
 // module. Re-exported here unchanged, so `testbud/eval` and every existing
@@ -213,64 +170,64 @@ export type {
   PromptTriggerStat,
   TriggerRateReport,
 } from "./core/eval-report.js";
-import {
-  parseToolCalls,
-  parseResultEvent,
-  streamHookFacts,
-  HOOK_EVENTS_FLAG,
-  replyFacts,
-  parseSubagents,
-  reachedModel,
-  servedModelOf,
-  streamSkillFacts,
-  toolCallGap,
-  type ToolCall,
-  type Trace,
-} from "./harness-test.js";
+import { parseResultEvent, type ToolCall, type Trace } from "./harness-test.js";
 import {
   cacheKey,
   readCache,
   writeCache,
   snapshotDir,
   restoreDir,
-  hashDir,
   type CacheMode,
 } from "./eval-cache.js";
-import { EVAL_CACHE_DIR, TESTBUD_DIR } from "./local-files.js";
+import { hashDir } from "./dir-hash.js";
 import {
-  evalInputsHash,
-  buildLock,
-  readLock,
-  writeLock,
-  decideLock,
-  diffReportNumbers,
-  formatLockUpdate,
-  DEFAULT_LOCK_DIR,
-  type LockMode,
-  type EvalLock,
-  type EvalLockOptions,
-} from "./eval-lock.js";
+  EVAL_RUNTIME,
+  harnessVersion,
+  localTrialEnv,
+  spawnAgent,
+  startFailure,
+  throwawayEnv,
+  type TrialEnv,
+  type TrialEnvAt,
+} from "./eval-agent-spawn.js";
+import { belowModelFloor, isDatedModel } from "./core/model-id.js";
+import {
+  resolveLock,
+  withEvalLock,
+  type ResolvedLock,
+} from "./eval-lock-run.js";
+import {
+  attemptRunner,
+  credentialCopies,
+  machineFor,
+  placedRunner,
+  probePlan,
+  probeRuntimeOf,
+  readyOrDeferred,
+  readyProbe,
+} from "./eval-probe-place.js";
+import {
+  isSkillDirEntry,
+  LOOSE_SKILLS_NAMESPACE,
+  pluginName,
+  pluginSkills,
+  resolveSkillInstall,
+} from "./eval-skill-install.js";
+import {
+  parsedRun,
+  timedRun,
+  type FinishedTimed,
+  type TimedOut,
+} from "./eval-timed-run.js";
+import { EVAL_CACHE_DIR, TESTBUD_DIR } from "./local-files.js";
+import type { EvalLockOptions } from "./eval-lock.js";
 import {
   DISK_SPEC_IO,
   EVAL_SPEC_LOCK,
-  lockedSpecHash,
-  staleOnSpec,
   TRIGGER_RATE_LOCK_SPEC,
-  type LockedSpec,
 } from "./eval-spec-lock.js";
-import {
-  declaredEnvOf,
-  staleOnDrift,
-  trackedDrift,
-} from "./eval-lock-tracked.js";
-import {
-  currentLockTracking,
-  type LockTracking,
-  type TrackedInputs,
-} from "./core/eval-tracked.js";
 import type { Check } from "./check.js";
 import { recordCheck } from "./check-count.js";
-import { probeTrace } from "./coverage-probe.js";
 import {
   type ToolIntercept,
   buildInterceptSettings,
@@ -290,29 +247,16 @@ import { parseRunEnv } from "./core/run-env-parse.js";
 import { ownFields } from "./core/own-fields.js";
 import {
   planExecution,
-  readyExecution,
   type ReadyMachine,
   type ExecutionPlan,
   type TrialExecution,
 } from "./eval-container.js";
-import type {
-  ConfinedExecution,
-  MachineSandbox,
-  MachineSandboxSlot,
-} from "./eval-host-ready.js";
-import {
-  confinedPreflight,
-  confinedRunner,
-  confinedShell,
-} from "./eval-confined-attempt.js";
+import { confinedShell } from "./eval-confined-attempt.js";
 import { parseEvalSandbox } from "./core/eval-sandbox.js";
-import { ContainerRefusalError } from "./eval-refusal.js";
 import { hostShRefusal } from "./core/sandbox-texts.js";
 import type { SandboxOption } from "./core/confinement.js";
-import type { KeptHomeFile } from "./core/runtime.js";
 import {
   attemptMounts,
-  containerRunner,
   containmentOf,
   executionCacheView,
   executionLockView,
@@ -321,6 +265,7 @@ import {
   sandboxReportOf,
 } from "./eval-container-attempt.js";
 import type { Mount } from "./core/container.js";
+import { TESTBUD_CLI_PLACES } from "./eval-kit-intercept.js";
 import { uniqueBy } from "remeda";
 import type { RepoWorkspace, TrialWorkspaceView } from "./core/workspace.js";
 import {
@@ -331,14 +276,26 @@ import {
   type PreparedWorkspace,
 } from "./eval-workspace.js";
 import { z } from "zod";
-import {
-  claudeResultOf,
-  claudeRunLoss,
-  isRateLimited,
-  resultErrorWhy,
-} from "./eval-run-loss.js";
-import { StartFailure } from "./core/start-failure.js";
+import { claudeRunLoss, isRateLimited } from "./eval-run-loss.js";
 export { claudeRunLoss, isRateLimited };
+import {
+  claudeEvalDriver,
+  claudeRunError,
+  legacyUsageFrom,
+  parseClaudeRun,
+  parseClaudeRunPlain,
+  streamUsage,
+  whichSkillsFired,
+} from "./eval-claude-driver.js";
+export {
+  claudeCodeLiveDriver,
+  claudeEvalDriver,
+  claudeRunError,
+  parseClaudeRun,
+  parseClaudeRunPlain,
+  parseUsage,
+  whichSkillsFired,
+} from "./eval-claude-driver.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
 import type { ContextEvidence } from "./core/context-evidence.js";
 import { startContextCapture } from "./eval-context.js";
@@ -378,15 +335,6 @@ import {
   type TrialScore,
 } from "./eval-cases.js";
 import { casesLock, type CasesLock } from "./eval-cases-lock.js";
-
-/**
- * The harness the eval tier spawns. ONE binding on purpose: the paid tier is
- * still wired to the Claude Code runner rather than chosen through the adapter's
- * eval driver (#325), and every fact this file needs about that harness — its
- * binary, its version key, which env a child may inherit — is read off this
- * runtime's port fields, never spelled here.
- */
-const EVAL_RUNTIME: HarnessRuntime = claudeCodeRuntime;
 
 /**
  * The adapter the eval runtime drives today (#325): an arm's `extensions` are
@@ -830,237 +778,6 @@ function writeFiles(cwd: string, files: Record<string, string>): void {
 }
 
 /**
- * Resolve the environment a trial's subprocess actually runs with — the
- * SECURITY-CRITICAL decision behind `env: { kind: "local", inherit: "none" }`. When `replaceEnv` is set, the
- * scrubbed `env` is the COMPLETE environment, so the real `$HOME` and inherited
- * secrets are DROPPED; otherwise `env` is an overlay on `base`. In BOTH, the
- * harness's declared session identity (`runEnv.sessionIdentity`) is removed: a
- * run started from inside a live session must not run as that session, scrubbed
- * or not. Extracted from the `v8 ignore`d `spawnAgent` so the one line that
- * enforces the scrub is both unit- and behaviourally-tested — a regression to an
- * always-merge would otherwise silently defeat ephemerality and leak the host
- * environment into an untrusted, model-driven run.
- */
-export function resolveSpawnEnv(
-  a: Pick<AgentRunArgs, "env" | "replaceEnv" | "effort">,
-  base: Readonly<NodeJS.ProcessEnv>,
-): NodeJS.ProcessEnv {
-  const resolved = a.replaceEnv ? (a.env ?? {}) : { ...base, ...a.env };
-  return pinEffortEnv(
-    withoutSessionIdentity(resolved, EVAL_RUNTIME.runEnv),
-    a.effort,
-  );
-}
-
-/**
- * The env var name the harness reads for the reasoning budget. It sits ABOVE the
- * `--effort` flag in the CLI's own precedence chain, so passing the flag alone
- * does NOT pin the level.
- */
-export const EFFORT_ENV_VAR = "CLAUDE_CODE_EFFORT_LEVEL";
-
-/**
- * Pin the effort the run actually gets, so the recorded effort is the effort
- * that ran.
- *
- * WHY THIS EXISTS AND WHY IT IS NOT OPTIONAL. Effort has THREE inputs — the
- * `--effort` flag, the `effortLevel` settings key, and `CLAUDE_CODE_EFFORT_LEVEL`
- * — and the env var wins over the flag. The default (inherited) spawn env
- * carries the caller's whole environment, so an ambient
- * `CLAUDE_CODE_EFFORT_LEVEL=max` in the author's shell reaches the run unless
- * something removes it. Without this pin,
- * hashing effort into the lock would make the lock CONFIDENTLY WRONG: it would
- * record `low` over a run that executed at `max` — the exact defect the feature
- * exists to prevent, reintroduced by the fix for it.
- *
- * Both directions matter, so both are handled:
- *  - effort DECLARED  → set the var, overriding whatever the shell had.
- *  - effort OMITTED   → DELETE an inherited var, so "omit" means the harness
- *                       default rather than "whatever this machine happened to
- *                       export". An omitted effort must not be a hidden input.
- */
-export function pinEffortEnv(
-  env: NodeJS.ProcessEnv,
-  effort: string | number | undefined,
-): NodeJS.ProcessEnv {
-  // Rebuilt WITHOUT the key rather than deleting or assigning `undefined`:
-  // omission has to be provable here, and whether a spawn drops an
-  // `undefined`-valued env entry is a Node-version detail we should not lean on.
-  const { [EFFORT_ENV_VAR]: _inherited, ...rest } = env;
-  return effort === undefined
-    ? rest
-    : { ...rest, [EFFORT_ENV_VAR]: String(effort) };
-}
-
-/**
- * The harness's own rejection of an `--effort` value, or null. Pure.
- *
- * The CLI does NOT fail on a bad level — it prints this to stderr and silently
- * runs at its default. That silent substitution is precisely the bug class this
- * feature addresses (a number produced by a configuration nobody asked for), so
- * a rejected value must never become a sample. Matched on the binary's own
- * wording: the CLI prints no structure for it.
- */
-export function effortRejection(out: RunOut): string | null {
-  const text = `${out.stderr ?? ""}\n${out.stdout}`;
-  const m = /Unknown --effort value[^\n]*/.exec(text);
-  return m ? m[0].trim() : null;
-}
-
-/**
- * Wrap a runner so a run the harness rejected on `--effort` FAILS LOUDLY.
- *
- * Applied ONCE, around the real runner, rather than as a guard repeated at each
- * of the five `runner(...)` call sites — a guard per call site is the shape that
- * left four of five compilers unprotected in #173.
- *
- * It THROWS rather than counting the trial as `runError`. A `runError` trial is
- * dropped from the denominator, which is right for a transient (a rate limit) and
- * wrong here: an unusable effort value is deterministic and repeatable, so every
- * trial fails it and the run would report a rate computed over ZERO samples. A
- * configuration mistake should stop the run and name itself.
- */
-export function withEffortGuard(runner: AgentRunner): AgentRunner {
-  // 🔴 DELIBERATELY NOT `async`. An `async` wrapper turns the wrapped runner's
-  // SYNCHRONOUS throws into rejected promises, and the real runner refuses
-  // synchronously on purpose — `refuseUnderForeignRunner` / `refuseOutsideRunner`
-  // stop a paid eval from billing when a foreign test runner collects it. Making
-  // this `async` silently downgraded those refusals from "throws at the call" to
-  // "returns a promise that rejects", which `assert.throws` cannot see and an
-  // un-awaited caller would not notice. Caught by the full suite, not by the
-  // targeted one; pinned below by `withEffortGuard preserves a SYNCHRONOUS throw`.
-  return (a) => {
-    const pending = runner(a);
-    return pending.then((out) => {
-      const rejection = effortRejection(out);
-      if (rejection !== null) {
-        throw new StartFailure(
-          `the harness rejected effort ${JSON.stringify(a.effort)}: ${rejection}`,
-          { kind: "setup-failed" },
-        );
-      }
-      return out;
-    });
-  };
-}
-
-/**
- * Build the real runner's argv. Pure and exported so the FLAGS are provable —
- * `spawnAgentRaw` is `v8 ignore`d (it spawns a subprocess), so an argv assembled
- * inline there could not be asserted at all. Mirrors `buildCodexArgs`.
- */
-export function buildAgentArgs(a: AgentRunArgs): string[] {
-  return [
-    "-p",
-    a.task,
-    // stream-json (+ --verbose, required with -p) so the per-turn tool_use
-    // events survive into `ctx.toolCalls` — the unified Trace, same as the
-    // harness tier. The terminal `result` event still carries num_turns/output.
-    "--output-format",
-    "stream-json",
-    "--verbose",
-    // Each hook's `hook_response` in the stream, so `trace.hooks` records what
-    // the hooks did rather than [] by omission (#770).
-    HOOK_EVENTS_FLAG,
-    "--model",
-    a.model,
-    ...(a.effort !== undefined ? ["--effort", String(a.effort)] : []),
-    // The run's own share of `maxCostUsd`: past it the CLI ends the turn and
-    // still reports `total_cost_usd`, which a run killed by the timeout cannot.
-    ...(a.maxBudgetUsd !== undefined
-      ? ["--max-budget-usd", String(a.maxBudgetUsd)]
-      : []),
-    "--permission-mode",
-    "acceptEdits",
-    ...(a.pluginDirs ?? []).flatMap((d) => ["--plugin-dir", resolve(d)]),
-    ...(a.settingsFile === undefined ? [] : ["--settings", a.settingsFile]),
-    // A permission allowlist: an empty one approves nothing, so the flag is
-    // left out (a bare `--allowedTools` exits before any model turn).
-    ...(a.tools.length === 0 ? [] : ["--allowedTools", ...a.tools]),
-  ];
-}
-
-/**
- * Why a run never reached the model for a cause every run shares, or null.
- * A run that exited non-zero with no `assistant` event and no `result` event
- * asked the model nothing (the CLI refused its command line or its
- * configuration), and scored as a trial it reads as a miss on every check
- * that needs output and a pass on every bound it cannot break.
- *
- * A `result` event does not prove the model was asked (testbud#645): logged
- * out, Claude Code exits 0 with a result that is an error, 0 ms of API time
- * and 0 tokens (`claudeRunLoss` reads it as `setup-failed`). A prompt a
- * `UserPromptSubmit` hook blocked also has 0 ms and 0 tokens, but no error,
- * and stays a scored outcome (measured on 2.1.332).
- *
- * NOT a start failure, each lost as one run (`classifyRun`): a run a signal
- * ended or the timeout killed (it may have been killed for a reason of its
- * own, an OOM kill), a refused connection (`api_error_status: null`) and a
- * 5xx, which may not repeat, and a rate limit, which the retry loop handles.
- * A run the runner says never started is named by the classifier too.
- */
-export function startFailure(out: Readonly<RunOut>): string | null {
-  if (out.experimental_notStarted !== undefined) return null;
-  const verdict = claudeRunLoss(out);
-  if (claudeResultOf(out) !== undefined)
-    return verdict?.kind === "setup-failed" ? verdict.why : null;
-  return verdict === null ? exitedBeforeModel(out) : null;
-}
-
-/** Why a run that printed no `result` never reached the model, or null. Pure. */
-function exitedBeforeModel(out: Readonly<RunOut>): string | null {
-  // A signal ended it (a JavaScript runner may say so with null or -1, or
-  // name the signal beside a code), or it exited 0: neither is a refused
-  // command line.
-  if (typeof out.code !== "number" || out.code <= 0 || out.signal != null)
-    return null;
-  // The timeout killed it, possibly while its first request was in flight. That
-  // is a charged, LOST trial (testbud#416: never scored, `classifyRun`), not a
-  // command that never started, so it does not stop the eval here.
-  if (out.timedOut === true) return null;
-  if (reachedModel(out.stdout)) return null;
-  const said = (out.stderr ?? "").trim().split("\n").slice(-5).join("\n");
-  return `the harness exited ${String(out.code)} before calling the model: ${said || "(no stderr)"}`;
-}
-
-/**
- * Wrap a runner so a run that never reached the model for a cause every run
- * shares THROWS instead of being scored, the same choice, for the same
- * reason, as {@link withEffortGuard}: every trial would fail it. The throw is
- * a `StartFailure` naming `setup-failed`, so the six-concept eval stops with
- * the cause. Not `async`, for the reason that guard gives.
- */
-export function withStartGuard(runner: AgentRunner): AgentRunner {
-  return (a) =>
-    runner(a).then((out) => {
-      const failure = startFailure(out);
-      if (failure !== null)
-        throw new StartFailure(failure, { kind: "setup-failed" });
-      return out;
-    });
-}
-
-/**
- * Why a Claude Code run errored, or null for one that is evidence. The
- * driver's older `runError`, as Codex's `codexRunError` is for Codex: a run
- * the timeout killed, a `result` the harness marked `is_error` (a 429, a
- * 5xx, a refused request), or a non-zero exit with no `result` at all. Each
- * reads as "the skill did not fire, cost $0" when scored, so a should-not
- * gate would pass on nothing. A run that printed no `result` and exited 0
- * stays evidence. The run-loss rule reads `claudeRunLoss`, its successor,
- * which names the cause. Pure.
- */
-export function claudeRunError(out: Readonly<RunOut>): string | null {
-  if (out.timedOut === true)
-    return "the timeout killed the run before it reported a result";
-  const result = claudeResultOf(out);
-  if (result !== undefined) return resultErrorWhy(result);
-  return out.code === 0
-    ? null
-    : `the harness exited ${String(out.code)} with no result`;
-}
-
-/**
  * Claude Code's run reader: its parser, and its own reasons a run is lost
  * beside the ones every run has. One object, so the loss rule and the scorer
  * read the same parse.
@@ -1072,15 +789,6 @@ export const CLAUDE_READER: LossReader & { readonly harness: string } = {
   harness: EVAL_RUNTIME.name,
 };
 
-/**
- * The real `claude`-spawning runner (composition root). Exported so other
- * real-model entries (e.g. the `audit` trigger tier) bind the same runner.
- *
- * The effort guard is composed in HERE, at the single definition, rather than at
- * each of the places that bind this runner — so every consumer, including ones
- * not yet written, is covered by construction. Guarding each call site instead is
- * the shape that left four of five compilers unprotected in #173.
- */
 /**
  * How each real runner tells a regression-case run whether its agent binary
  * is there. An injected runner (a test's fake) has none and is not probed.
@@ -1095,90 +803,6 @@ export function registerAgentProbe(
   AGENT_PROBES.set(runner, probe);
 }
 
-export const spawnAgent: AgentRunner = withEffortGuard(
-  withStartGuard(spawnAgentRaw),
-);
-
-// Moves with #552: this subprocess (resolveSpawnEnv … runOutOfChild) spells
-// the `claude` CLI and belongs in src/adapters/claude-code/; the pipeline below
-// needs only the AgentRunner port.
-/* v8 ignore start -- real claude subprocess; exercised by bench/, not the unit gate */
-/**
- * The unguarded spawn itself; wrapped by {@link spawnAgent}, never bound raw.
- * The host's `runChild` starts it: past the deadline or on an abort it kills
- * the child's whole group and cuts the pipes a grandchild still holds, so the
- * trial ends (testbud#1285). Not `async`: the two refusals throw at the call,
- * before any promise exists.
- */
-function spawnAgentRaw(a: AgentRunArgs): Promise<RunOut> {
-  refuseUnderForeignRunner("spawning `claude`");
-  refuseOutsideRunner("spawning `claude`");
-  return worldHost
-    .runChild({
-      binary: EVAL_RUNTIME.agentBinary,
-      args: buildAgentArgs(a),
-      cwd: a.cwd,
-      // The security-critical env resolution (overlay vs. scrubbed replacement)
-      // lives in the tested `resolveSpawnEnv` seam above, not inline here.
-      env: definedEnv(resolveSpawnEnv(a, worldHost.env())),
-      timeoutMs: a.timeoutMs,
-      ...(a.signal === undefined ? {} : { signal: a.signal }),
-    })
-    .then(runOutOfChild);
-}
-/* v8 ignore stop */
-
-/**
- * The {@link RunOut} of a finished child process. A process a signal ended has
- * no exit code: it reads as -1 with the signal named, never as 0 — `code ?? 0`
- * once turned every run the timeout killed into a clean exit (testbud#416).
- */
-export function closedRun(c: {
-  readonly code: number | null;
-  readonly signal: string | null;
-  readonly timedOut: boolean;
-  readonly stdout: string;
-  readonly stderr: string;
-}): Readonly<RunOut> {
-  return {
-    code: c.code ?? -1,
-    stdout: c.stdout,
-    stderr: c.stderr,
-    ...(c.signal === null ? {} : { signal: c.signal }),
-    ...(c.timedOut ? { timedOut: true } : {}),
-  };
-}
-
-/**
- * The {@link RunOut} of an agent run the host's `runChild` started. A run
- * that never started has no output to score: it throws a `StartFailure`
- * naming the binary and the spawn's code, whose reach the code decides
- * (`lossScope`: a missing binary stops the eval, an argument list too long
- * for one case's prompt stops that case).
- */
-export function runOutOfChild(run: ChildRun): Readonly<RunOut> {
-  if (run.kind === "not-started")
-    throw new StartFailure(
-      `the agent binary ${run.binary} could not start (${run.code}): ${run.message}`,
-      { kind: "not-started", code: run.code },
-    );
-  const { termination: t, stdout, stderr } = run;
-  const ended = { stdout, stderr, timedOut: false };
-  switch (t.kind) {
-    case "exited":
-      return closedRun({ ...ended, code: t.code, signal: null });
-    case "signalled":
-      return closedRun({ ...ended, code: null, signal: t.signal });
-    case "timed-out":
-      // runChild's deadline kill is SIGKILL.
-      return closedRun({
-        ...ended,
-        code: null,
-        signal: "SIGKILL",
-        timedOut: true,
-      });
-  }
-}
 /* v8 ignore start -- the rest of the real-model runtime, as above */
 
 /**
@@ -1199,116 +823,6 @@ export async function runEval<M extends Metrics>(
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((r) => setTimeout(r, ms));
-
-/** Why a run with no `result` event (one the timeout killed) reports nothing. */
-const NO_RESULT = "the run ended without a result event";
-
-/** Two numeric fields of one record, under new names, reported only when both are numbers. */
-function reportedPair<K extends string>(
-  record: Readonly<Record<string, unknown>>,
-  fields: Readonly<Record<K, string>>,
-  why: string,
-): Reported<Readonly<Record<K, number>>> {
-  const entries = Object.entries<string>(fields).map(
-    ([name, key]) => [name, record[key]] as const,
-  );
-  return entries.every(([, v]) => typeof v === "number")
-    ? reported(Object.fromEntries(entries) as Record<K, number>)
-    : unreported(EVAL_RUNTIME.name, why);
-}
-
-/** The `result` event's `usage` keys behind each reported pair. */
-const TOKEN_FIELDS = { input: "input_tokens", output: "output_tokens" };
-const CACHE_FIELDS = {
-  creation: "cache_creation_input_tokens",
-  read: "cache_read_input_tokens",
-};
-
-/**
- * What a run spent, read from its `result` event. A field the event lacks is
- * `unreported`, and a run with no `result` event reports nothing: its cost is
- * unknown, never $0.
- */
-function usageFrom(
-  result: Record<string, unknown> | null,
-): Omit<RunUsage, "durationMs"> {
-  const usage = isRecord(result?.usage) ? result.usage : {};
-  const why = (text: string): string =>
-    result === null ? NO_RESULT : `the result event carries no ${text}`;
-  return {
-    costUsd: reportedNumber(
-      result?.total_cost_usd,
-      EVAL_RUNTIME.name,
-      why("total_cost_usd"),
-    ),
-    tokens: reportedPair(usage, TOKEN_FIELDS, why("token counts")),
-    cacheTokens: reportedPair(usage, CACHE_FIELDS, why("cache token counts")),
-  };
-}
-
-/** Parse per-run cost and tokens from a stream — pure, model-free. */
-export function parseUsage(stdout: string): Omit<RunUsage, "durationMs"> {
-  return usageFrom(parseResultEvent(stdout));
-}
-
-/** `runEval`'s `ctx.usage` from a Claude Code `result` event (0 when absent). */
-function legacyUsageFrom(result: Readonly<Record<string, unknown>>): EvalUsage {
-  const num = (v: unknown): number => (typeof v === "number" ? v : 0);
-  const usage = isRecord(result.usage) ? result.usage : {};
-  return {
-    costUsd: num(result.total_cost_usd),
-    durationMs: num(result.duration_ms),
-    inputTokens: num(usage.input_tokens),
-    outputTokens: num(usage.output_tokens),
-    cacheCreationTokens: num(usage.cache_creation_input_tokens),
-    cacheReadTokens: num(usage.cache_read_input_tokens),
-  };
-}
-
-/** An `assistant` event's message id and usage, or null for any other line. */
-function assistantUsage(
-  line: string,
-): readonly [string, Readonly<Record<string, unknown>>] | null {
-  try {
-    const evt: unknown = JSON.parse(line);
-    if (!isRecord(evt) || evt.type !== "assistant" || !isRecord(evt.message))
-      return null;
-    const { id, usage } = evt.message;
-    return typeof id === "string" && isRecord(usage) ? [id, usage] : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * What a run with no `result` event had spent, read from its `assistant`
- * events: a FLOOR, not a measurement. Each API response is counted once (the
- * events of one response share its message id). Input and cache tokens are
- * exact; `output_tokens` is the count at `message_start`, a placeholder far
- * below the real one, and no USD is reported at all — Claude Code's cost
- * tracking docs say the same of this recovery path.
- */
-function streamUsage(stdout: string): EvalUsage {
-  const byId = Object.fromEntries(
-    stdout
-      .split("\n")
-      .map(assistantUsage)
-      .filter((e) => e !== null),
-  );
-  const sum = (key: string): number =>
-    Object.values(byId).reduce(
-      (acc, u) => acc + (typeof u[key] === "number" ? u[key] : 0),
-      0,
-    );
-  return {
-    costUsd: 0,
-    durationMs: 0,
-    inputTokens: sum("input_tokens"),
-    outputTokens: sum("output_tokens"),
-    cacheCreationTokens: sum("cache_creation_input_tokens"),
-    cacheReadTokens: sum("cache_read_input_tokens"),
-  };
-}
 
 /** A reported value, or 0 for one the harness did not report: the old shape's reading. */
 const orZero = <T>(r: Reported<T>, zero: T): T =>
@@ -1360,82 +874,6 @@ export function legacyUsage(
 }
 
 /**
- * Parse Claude Code's stream-json stdout into the common trace fields.
- *
- * @public
- */
-export function parseClaudeRun(out: RunOut): ReportedModelRun {
-  const result = parseResultEvent(out.stdout);
-  const toolCalls = parseToolCalls(out.stdout);
-  return {
-    turns: reportedNumber(
-      result?.num_turns,
-      EVAL_RUNTIME.name,
-      result === null ? NO_RESULT : "the result event carries no num_turns",
-    ),
-    output: typeof result?.result === "string" ? result.result : "",
-    toolCalls,
-    ...toolCallGap(out.stdout),
-    skills: streamSkillFacts(out.stdout, toolCalls),
-    hooks: streamHookFacts(out.stdout),
-    subagents: parseSubagents(out.stdout),
-    replies: replyFacts(out.stdout),
-    experimental_servedModel: servedModelOf(out.stdout),
-    usage: usageFrom(result),
-  };
-}
-
-/**
- * Claude Code's stream-json in the plain-number spelling: what
- * `paid_claudeEvalDriver.parse` returns, field for field as it always did
- * (`turns` and every count 0 when the run reported none, `costObserved`
- * false when it reported no cost), so an adapter that wraps it keeps reading
- * numbers. testbud's own engine reads the run through {@link parseClaudeRun},
- * which says what was not reported.
- */
-export const parseClaudeRunPlain = withReportedRead(
-  (out: RunOut): PlainParsedModelRun => {
-    const result = parseResultEvent(out.stdout);
-    const run = parseClaudeRun(out);
-    return {
-      output: run.output,
-      toolCalls: run.toolCalls,
-      ...(run.toolCallsNotCaptured === undefined
-        ? {}
-        : { toolCallsNotCaptured: run.toolCallsNotCaptured }),
-      ...(run.skills === undefined ? {} : { skills: run.skills }),
-      hooks: run.hooks,
-      subagents: run.subagents,
-      replies: run.replies,
-      ...(run.experimental_servedModel === undefined
-        ? {}
-        : { experimental_servedModel: run.experimental_servedModel }),
-      turns: typeof result?.num_turns === "number" ? result.num_turns : 0,
-      usage:
-        result === null ? streamUsage(out.stdout) : legacyUsageFrom(result),
-      costObserved: typeof result?.total_cost_usd === "number",
-    };
-  },
-  parseClaudeRun,
-);
-
-/** A run's output and the engine's own wall clock around it. */
-export interface TimedOut {
-  readonly out: RunOut;
-  readonly wallMs: number;
-}
-
-/**
- * A timed run the loss rule read as finished (`classifyRun`): what a scorer
- * reads, with the parse the loss rule made, so the parser runs once.
- */
-export interface FinishedTimed {
-  readonly out: FinishedOut;
-  readonly wallMs: number;
-  readonly parsed: ReportedModelRun;
-}
-
-/**
  * Classify a timed run once (`classifyRun`): finished, with the timed run a
  * scorer may read, or lost, with why. Every real-model path of the older
  * eval shapes asks this before it builds a context, so a lost run never
@@ -1472,37 +910,8 @@ export function billedUsage(
   };
 }
 
-/** Call the runner and time it: the duration every harness has. */
-export async function timedRun(
-  runner: AgentRunner,
-  args: AgentRunArgs,
-): Promise<TimedOut> {
-  const start = performance.now();
-  const out = await runner(args);
-  return { out, wallMs: Math.round(performance.now() - start) };
-}
-
 /** The harness an `unreported` fact names when the caller did not say which. */
 const PARSER_HARNESS = "the eval driver's parser";
-
-/**
- * A real-model run's parse, read once by the loss rule (`classifyRun`, which
- * decodes and normalises it): every reader past here takes `ReportedModelRun`.
- * The one place every real-model trial's trace is read — `runEval`,
- * `measureTriggerRate`, the selection runs and the six-concept eval's run port
- * all pass through here — so the attribution is derived once, from what FIRED.
- * A trigger-rate run installs competing skills on purpose (`installSet`);
- * crediting the install set would credit a skill for LOSING selection. See
- * coverage-probe.ts.
- */
-export function parsedRun(run: FinishedTimed): ReportedModelRun {
-  const p = run.parsed;
-  probeTrace({
-    toolCalls: p.toolCalls,
-    hooks: p.hooks.observable ? p.hooks.fired : [],
-  });
-  return p;
-}
 
 function makeContext(
   cwd: string,
@@ -1630,26 +1039,6 @@ const CONTAINER_SH_REFUSED =
   "ctx.sh: a container trial's check runs on the host, outside the container, and " +
   "TESTBUD_EXPECT_SANDBOX=1 promises that nothing the agent wrote runs unconfined. " +
   "Read the files with ctx.file, or unset TESTBUD_EXPECT_SANDBOX for this run";
-
-/**
- * The set of skills that RESOLVED (the `Skill` tool fired without error) in a run,
- * by their namespaced id (e.g. `superpowers:test-driven-development`). The
- * multi-skill generalization of {@link check.skill}: where a trigger-rate run
- * asks "did skill X fire?", a SELECTION-collision run asks "which skills fired?" —
- * so a single pass over the plugin's prompts reveals whether one skill's prompt
- * wrongly activates a SIBLING (the behavioral confirmation of the deterministic
- * `description-overlap` proxy). Errored Skill calls are excluded, like
- * `check.skill`.
- */
-export function whichSkillsFired(trace: Trace): string[] {
-  const ids = new Set<string>();
-  for (const c of trace.toolCalls) {
-    if (c.name !== "Skill" || c.isError) continue;
-    const id = (c.input as { skill?: string } | undefined)?.skill;
-    if (typeof id === "string" && id.length > 0) ids.add(id);
-  }
-  return [...ids];
-}
 
 /** One selection-trial outcome: which skills fired (namespaced ids), or errored. */
 export interface SelectionTrialResult {
@@ -1859,36 +1248,15 @@ type CachedTrial = TrialObservations &
 /** A run with nothing to record: a cache hit, or a cache that is off. */
 const NOTHING_TO_KEEP = (): void => undefined;
 
-/**
- * Throw for a run whose signal fired. A cancelled run's output is partial:
- * replayed later it would count as a real trial, so it is neither recorded nor
- * returned to be scored (#527). The retry's interruption already stops most
- * cancelled runs; this covers one that finished as the cancel arrived.
- */
-export function refuseCancelled(
-  signal: Readonly<AbortSignal> | undefined,
-): void {
-  if (signal?.aborted === true) throw new Error("trial cancelled");
-}
-
 /** What a trial observed besides its output: stub calls and context evidence. */
 interface TrialObservations {
   readonly stubCalls: readonly StubCall[] | undefined;
   readonly context: ContextEvidence;
 }
 
-/**
- * The `testbud hook-runtime intercept-tool` command, as an absolute `node <cli> …`
- * invocation — the eval runs in a throwaway cwd where `npx testbud` wouldn't
- * resolve, so the auto-wired PreToolUse hook must point at this CLI's own `cli.js`
- * (resolved from `__dirname`, the same way `run-hook.ts`/`sandbox.ts` locate their
- * entries).
- */
-const INTERCEPT_TOOL_HOOK_CLI =
-  [
-    join(import.meta.dirname, "cli.js"),
-    join(import.meta.dirname, "..", "dist", "cli.js"),
-  ].find((p) => existsSync(p)) ?? join(import.meta.dirname, "cli.js");
+/** This package's `cli.js` on the host (`TESTBUD_CLI_PLACES`). */
+const HOST_TESTBUD_CLI =
+  TESTBUD_CLI_PLACES.find((p) => existsSync(p)) ?? TESTBUD_CLI_PLACES[0];
 /**
  * How the intercept hook and a stub shim reach testbud on the host: this node
  * (`node`, the root's `execPath`) and `cli.js`, since `npx testbud` does not
@@ -1898,84 +1266,12 @@ const INTERCEPT_TOOL_HOOK_CLI =
  */
 const stubLauncher = (node: string): { node: string; cli: string } => ({
   node,
-  cli: INTERCEPT_TOOL_HOOK_CLI,
+  cli: HOST_TESTBUD_CLI,
 });
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === "object";
 }
-
-/**
- * A model id is "dated" (honestly pinned) when it ends in an 8-digit date stamp,
- * e.g. `claude-haiku-4-5-20251001`. A floating alias (`haiku`, `sonnet`, or even
- * `claude-sonnet-4-6` with no date) can change underneath you — so a cached or
- * baselined result pinned to it can silently hide model drift. See
- * `research/eval-architecture.md` (honest model pinning).
- */
-export function isDatedModel(model: string): boolean {
-  return /\d{8}$/.test(model);
-}
-
-/**
- * Capability tier of a model by FAMILY: haiku=1 < sonnet=2 < opus=3 (version is
- * ignored, so `claude-sonnet-4-6` and a dated Sonnet rank equal). An unrecognized
- * family returns `null` — unrankable, so the floor never blocks a model we can't
- * judge (fail-open on ranking). Used by the model floor; aliases and full/dated
- * ids both work.
- */
-export function modelTier(id: string): number | null {
-  const s = id.toLowerCase();
-  if (s.includes("haiku")) return 1;
-  if (s.includes("sonnet")) return 2;
-  if (s.includes("opus")) return 3;
-  return null;
-}
-
-/**
- * Is `model` a weaker tier than `floor`? Both must be rankable (see
- * {@link modelTier}); an unrankable model/floor is never "below" (fail-open).
- */
-export function belowModelFloor(model: string, floor: string): boolean {
-  const m = modelTier(model);
-  const f = modelTier(floor);
-  return m !== null && f !== null && m < f;
-}
-
-// Moves with #552: the harness version is a Claude Code fact, like the spawn above.
-/* v8 ignore start -- spawns the real harness binary; memoized, cache-path only */
-let cachedRawVersion: string | undefined;
-/**
- * `claude --version` as printed, memoized (one spawn per process); "unknown"
- * when the binary is absent. A container image installs this exact version.
- */
-function rawHarnessVersion(): string {
-  if (cachedRawVersion === undefined) {
-    try {
-      cachedRawVersion = execSync(`${EVAL_RUNTIME.agentBinary} --version`, {
-        encoding: "utf-8",
-        stdio: ["ignore", "pipe", "ignore"],
-      });
-    } catch {
-      cachedRawVersion = "unknown";
-    }
-  }
-  return cachedRawVersion;
-}
-
-/**
- * The harness binary version, reduced to its behaviorally-significant token by
- * the runtime port's {@link HarnessRuntime.versionKey} — so a Claude Code
- * **minor/major** upgrade (new system prompt / tool defs) invalidates a stale
- * replay while patches don't churn it. The reduction is per-harness (CC →
- * `major.minor`, Codex → `""`) and lives on the adapter, not here. Resolved only
- * on the cache path, "unknown" if the binary isn't found (then it doesn't
- * partition the key).
- */
-function harnessVersion(): string {
-  const raw = rawHarnessVersion();
-  return raw === "unknown" ? "unknown" : EVAL_RUNTIME.versionKey(raw);
-}
-/* v8 ignore stop */
 
 /* v8 ignore start -- probes the real binary; a test registers its own probe */
 registerAgentProbe(spawnAgent, () =>
@@ -1984,40 +1280,6 @@ registerAgentProbe(spawnAgent, () =>
     : { kind: "found" },
 );
 /* v8 ignore stop */
-
-/**
- * The raw `--version` output of each real runner's binary — what a container
- * image installs the same version of. An injected runner (a test's fake) has
- * none unless it registers one, and a container run then refuses to start.
- */
-const AGENT_VERSIONS = new WeakMap<AgentRunner, () => string>();
-
-/** Give `runner` the raw version of the binary it drives. */
-export function registerAgentVersion(
-  runner: AgentRunner,
-  version: () => string,
-): void {
-  AGENT_VERSIONS.set(runner, version);
-}
-
-/* v8 ignore start -- the real binary's version; a test registers its own */
-registerAgentVersion(spawnAgent, rawHarnessVersion);
-/* v8 ignore stop */
-
-/**
- * A sandbox a test gives the runner it registers. testbud's own runner gets
- * the machine's from the host port (`ownSandbox`); a runner passed in starts
- * its own agent, so it has none and its runs say so.
- */
-const AGENT_SANDBOXES = new WeakMap<AgentRunner, MachineSandbox>();
-
-/** Give `runner` the sandbox its attempts run in (a test registers a fake). */
-export function registerAgentSandbox(
-  runner: AgentRunner,
-  sandbox: MachineSandbox,
-): void {
-  AGENT_SANDBOXES.set(runner, sandbox);
-}
 
 /**
  * Merge the tool-intercept PreToolUse hook into an arm's resolved settings
@@ -2044,116 +1306,6 @@ function withInterceptToolHook(
       PreToolUse: [...basePre, ...intercept.hooks.PreToolUse],
     },
   };
-}
-
-/**
- * Build an **ephemeral run environment** for a model-driven run: a NEW env object
- * with a *fresh* `HOME` (and `TMPDIR`) pointed at the throwaway `opts.home`, the
- * OS essentials (`PATH`, `LANG`, `LC_*`, `TERM`), the harness's OWN auth, and
- * nothing else. Pure — no fs, no spawn.
- *
- * The rationale is "fresh HOME + only the harness credential injected, **not** a
- * blanket wipe": running a model-driven skill/agent is itself a side effect (the
- * *model*, not the author, chose the actions), so it should not be able to read
- * the real `~/.gitconfig` / `~/.ssh` / `~/.aws` or write to the real `~`. But the
- * real CLI must still AUTHENTICATE, so the auth names the harness declares
- * (`runtime.runEnv.keep`) are re-injected, and the parent session's identity
- * (`runtime.runEnv.sessionIdentity`) never is. Which names those are is the
- * adapter's fact, not this file's: see `RunEnvPolicy` in `core/runtime.ts`.
- * Because this needs no kernel features, it is the cross-platform
- * STATE-protection floor (lands on macOS immediately), orthogonal to the Linux
- * HOST confinement in `src/sandbox.ts` (srt).
- *
- * Notably it does NOT pass through `GIT_*`, `GH_TOKEN`, `SSH_*`, `AWS_*` access
- * keys, a config-dir override, or any other undeclared variable — those are
- * exactly what an ephemeral run must not see. A too-narrow `keep` breaks auth
- * loudly (the run fails to start); a too-broad one leaks silently, which is why
- * it is an allowlist and not a prefix.
- *
- * @param base  the source environment to filter (this process's, read at a root).
- * @param opts  where the run lives and what else passes through.
- * @param opts.home  the throwaway dir to set as `HOME`/`TMPDIR`.
- * @param opts.allow  extra var NAMES to pass through (e.g. the `TESTBUD_*` keys
- *   the eval already injects). Layered ON TOP of the harness's `keep`; a
- *   session-identity name is dropped even when listed here.
- */
-export function ephemeralRunEnv(
-  base: NodeJS.ProcessEnv | Record<string, string | undefined>,
-  opts: { home: string; allow?: readonly string[] },
-): Record<string, string> {
-  // A fresh object: the trial layers its overlay and stub PATH onto it.
-  return {
-    ...scrubbedRunEnv(base, {
-      home: opts.home,
-      policy: EVAL_RUNTIME.runEnv,
-      allow: opts.allow,
-    }),
-  };
-}
-
-/**
- * Seed the throwaway HOME with the harness's own auth FILE(s) — best-effort;
- * covers local file-based OAuth; the env-var/host-brokered path is covered by
- * `ephemeralRunEnv`. The files are the runtime's declared `keepHomeFiles`.
- *
- * COPIES (never symlinks) each path from `realHome` into `throwawayHome`,
- * creating parent dirs as needed; a symlink would let the model-driven run write
- * back to the real credential file, defeating ephemerality. A path that doesn't
- * exist in the real HOME is skipped silently (that user auths via env-var / host
- * broker instead). A file with a sanitiser gets the sanitised copy (owner-only),
- * and none when the sanitiser refuses it: the check before trial 1 already
- * refused a run whose only login that was. Pure fs — no env, no spawn.
- */
-export async function seedEphemeralHome(
-  throwawayHome: string,
-  realHome: string,
-  seed: {
-    /** HOME-relative files to copy; the harness's kept files by default. */
-    readonly keep?: readonly KeptHomeFile[];
-    /** Now, in ms: a sanitiser leaves out a login that has expired. */
-    readonly nowMs?: number;
-  } = {},
-): Promise<void> {
-  const keep = seed.keep ?? EVAL_RUNTIME.runEnv?.keepHomeFiles ?? [];
-  const nowMs = seed.nowMs ?? Date.now();
-  await Promise.all(
-    keep.map((file) =>
-      seedOne(file, { from: realHome, to: throwawayHome }, nowMs),
-    ),
-  );
-}
-
-async function seedOne(
-  file: KeptHomeFile,
-  homes: { readonly from: string; readonly to: string },
-  nowMs: number,
-): Promise<void> {
-  const [rel = ""] = keptHomePaths([file]);
-  const src = join(homes.from, rel);
-  if (!existsSync(src)) return; // env-var / host-brokered auth covers this.
-  const dest = join(homes.to, rel);
-  mkdirSync(dirname(dest), { recursive: true });
-  // The DATA, never a link: `cpSync` recreates a symlinked credential
-  // (dotfiles, a secret manager) as a link, and the run would write through
-  // it into the real file. `copyFileSync` always copies the contents.
-  if (typeof file === "string") copyFileSync(src, dest);
-  else await seedSanitized(file, { src, dest }, nowMs);
-}
-
-/** The sanitised copy of `file`, owner-only; none when its sanitiser refuses it. */
-async function seedSanitized(
-  file: KeptHomeFile,
-  at: { readonly src: string; readonly dest: string },
-  nowMs: number,
-): Promise<void> {
-  // The budget is the run's, checked before trial 1; here only a file that
-  // expired since is left out.
-  const copy = await keptHomeCopy(file, readFileSync(at.src, "utf-8"), {
-    nowMs,
-    budgetMs: 0,
-  });
-  if (copy.kind === "copy")
-    writeFileSync(at.dest, copy.contents, { mode: 0o600 });
 }
 
 /**
@@ -2219,22 +1371,6 @@ function localReportView(env: LocalRunEnv): EvalReport["env"] {
   }
 }
 
-/** Write a seed's files under a throwaway HOME, parents created. Effects only. */
-function materializeHome(home: string, files: HomeFiles): void {
-  Object.entries(files).forEach(([path, contents]) => {
-    const dest = join(home, path);
-    mkdirSync(dirname(dest), { recursive: true });
-    writeFileSync(dest, contents);
-  });
-}
-
-/** What a trial's subprocess runs with, and the stub-free view of it for the cache key. */
-interface TrialEnv {
-  readonly env: Record<string, string> | undefined;
-  readonly replaceEnv: boolean;
-  readonly keyEnv: Record<string, string> | undefined;
-}
-
 /**
  * Build a trial's environment from the spec's run environment.
  * `inherit: "none"` and `docker`: a throwaway HOME (`home`, a directory BESIDE
@@ -2262,79 +1398,6 @@ async function trialEnv(
     case "local":
       return localTrialEnv(runEnv, at);
   }
-}
-
-/**
- * Where a trial's env is laid: its throwaway HOME, the eval's overlay, the
- * stub bin dir, and this process's env (read at a root), which an
- * `inherit: "all"` run overlays and a throwaway HOME's allowlist reads.
- */
-interface TrialEnvAt {
-  readonly home: string;
-  readonly overlay: Readonly<Record<string, string>> | undefined;
-  readonly stubBin: string | undefined;
-  readonly parentEnv: HostEnv;
-}
-
-/** An environment, as a root read it. */
-type HostEnv = Readonly<Record<string, string | undefined>>;
-
-async function localTrialEnv(
-  runEnv: LocalRunEnv,
-  at: TrialEnvAt,
-): Promise<TrialEnv> {
-  const { overlay, stubBin } = at;
-  switch (runEnv.inherit) {
-    case "none": {
-      const base = await throwawayEnv(runEnv.home, at);
-      const env =
-        stubBin === undefined
-          ? base
-          : { ...base, PATH: withStubs(stubBin, base.PATH) };
-      return { env, replaceEnv: true, keyEnv: base };
-    }
-    case "all":
-      // `spawnAgent` spreads this process's env under `env`, so a stub PATH
-      // is set in the overlay as the stub dir prepended over its PATH.
-      return {
-        env:
-          stubBin === undefined
-            ? overlay
-            : { ...overlay, PATH: withStubs(stubBin, at.parentEnv.PATH) },
-        replaceEnv: false,
-        keyEnv: overlay,
-      };
-  }
-}
-
-/** `path` with the stub bin dir first. */
-function withStubs(stubBin: string, path: string | undefined): string {
-  return path === undefined || path === ""
-    ? stubBin
-    : `${stubBin}${delimiter}${path}`;
-}
-
-/**
- * Lay a throwaway HOME (the seed, then the harness's own auth file) and return
- * the scrubbed env that points at it, the overlay allowlisted through.
- */
-async function throwawayEnv(
-  seed: HomeSeed | undefined,
-  { home, overlay, parentEnv }: TrialEnvAt,
-): Promise<Readonly<Record<string, string>>> {
-  // The seed was validated at the spec boundary (`parseRunEnv`): every
-  // path HOME-relative, inside HOME, and not the harness's auth file.
-  materializeHome(home, seed?.files ?? {});
-  // Carry the harness's own auth FILE (local OAuth) into the fresh HOME —
-  // env-var/host-brokered auth is covered by ephemeralRunEnv's allowlist.
-  await seedEphemeralHome(home, parentEnv.HOME ?? homedir());
-  return {
-    ...ephemeralRunEnv(parentEnv, {
-      home,
-      allow: overlay ? Object.keys(overlay) : [],
-    }),
-    ...overlay,
-  };
 }
 
 /**
@@ -2436,6 +1499,8 @@ async function executeTrial(
         ? { [INTERCEPT_TOOLS_ENV]: serializeIntercepts(intercepts) }
         : undefined;
     const run = await trialEnv(spec.env, {
+      // The older runEval drives Claude Code alone (#325): its login is the one kept.
+      runtime: EVAL_RUNTIME,
       home,
       overlay,
       stubBin: stubDir?.binDir,
@@ -2560,7 +1625,7 @@ async function executeTrial(
     // computed above (#626). The credential copy goes first, so it is gone
     // even when the rest of the run dir stays behind.
     removeTrees([
-      ...credentialCopies(home),
+      ...credentialCopies(home, EVAL_RUNTIME),
       world.runDir,
       stubDir?.root,
       baseDir,
@@ -3103,325 +2168,6 @@ const scoredOf = (done: readonly DoneResult[]): readonly DoneResult[] =>
  * (pass a fake returning canned stream-json). `runEval` is this with the real
  * agent runner.
  */
-// ---------------------------------------------------------------------------
-// The eval LOCK seam (see src/eval-lock.ts) — wraps a named eval's run so
-// `--check` replays the committed report (no model) and `--update` records it.
-// ---------------------------------------------------------------------------
-
-/** Resolved lock settings for a run: mode (CLI/env) + where + the behavior epoch. */
-export interface ResolvedLock {
-  readonly mode: LockMode;
-  readonly dir: string;
-  readonly evalApiVersion: number;
-  /** The env variable names the spec declares (`lock.env`), sorted. */
-  readonly env: readonly string[];
-}
-
-/**
- * The lock settings of a run: `over` where the spec or a test sets them, else
- * what the root read off the process (`TESTBUD_EVAL_LOCK`, the API epoch, the
- * working directory).
- */
-export function resolveLock(
-  over: EvalLockOptions | undefined,
-  proc: Pick<EvalProcess, "lockMode" | "evalApiVersion" | "cwd">,
-): ResolvedLock {
-  return {
-    mode: over?.mode ?? proc.lockMode,
-    dir: over?.dir ?? resolve(proc.cwd, DEFAULT_LOCK_DIR),
-    evalApiVersion: over?.evalApiVersion ?? proc.evalApiVersion,
-    env: declaredEnvOf(over?.env),
-  };
-}
-
-/** A replayed lock's report, after notifying what the lock cannot see. */
-function replayLock(
-  name: string,
-  existing: EvalLock | null,
-  report: unknown,
-  notify: Notify,
-): unknown {
-  if (existing) replayNotices(name, existing).forEach(notify);
-  return report;
-}
-
-/** How `--update` records what the result depends on: through `tracking`, or not, and why. */
-type Recording =
-  | { readonly kind: "tracked"; readonly tracking: LockTracking }
-  | { readonly kind: "untracked"; readonly why: string };
-
-const NOT_UNDER_TESTBUD_EVAL =
-  "recorded without tracking the eval's code (it did not run under " +
-  "`testbud eval`): an edit to its code or a file it reads will replay this result.";
-
-/**
- * How `--update` records, decided BEFORE the first paid run: a lock that
- * cannot name the code it depends on is refused, or written untracked with
- * the reason, never written over a tracked one.
- */
-function recordingOf(
-  mode: LockMode,
-  tracking: LockTracking | undefined,
-  existing: EvalLock | null,
-): Recording {
-  if (tracking === undefined)
-    return untracked(mode, NOT_UNDER_TESTBUD_EVAL, existing);
-  const ready = tracking.readiness();
-  switch (ready.kind) {
-    case "refused":
-      throw new Error(`eval lock mode "${mode}": ${ready.why}`);
-    case "ready":
-      return { kind: "tracked", tracking };
-    case "untracked":
-      return untracked(mode, ready.why, existing);
-  }
-}
-
-/**
- * An untracked recording, refused over a tracked lock: it would write version
- * 1 over it, and every later `--check` would replay it with only a warning.
- */
-function untracked(
-  mode: LockMode,
-  why: string,
-  existing: EvalLock | null,
-): Recording {
-  if (existing?.tracked !== undefined)
-    throw new Error(
-      `eval lock mode "${mode}": the committed lock tracks the eval's code, ` +
-        `reads and env, and this run cannot record them, so it would overwrite ` +
-        `it with a lock that tracks nothing (${why}). Record it with \`testbud eval --update\`.`,
-    );
-  return { kind: "untracked", why };
-}
-
-/** `--update`'s tracked inputs, recorded after the run, with their notes notified. */
-function recordTracked(
-  name: string,
-  recording: Recording,
-  at: { readonly env: readonly string[]; readonly notify: Notify },
-): TrackedInputs | undefined {
-  if (recording.kind === "untracked") {
-    at.notify(lockWarning(`eval lock "${name}" ${recording.why}`));
-    return undefined;
-  }
-  const recorded = recording.tracking.record(at.env);
-  recorded.notes.forEach((n) => {
-    at.notify(lockWarning(`eval lock "${name}": ${n}`));
-  });
-  return recorded.tracked;
-}
-
-/** What `--check` says to an eval with no lock name: `unnamed`, or the spec's `name`. */
-function unnamedInCheck(unnamed: string | undefined): string {
-  return (
-    unnamed ??
-    `testbud eval --check: an unnamed eval cannot run in CI — it has no ` +
-      `committed lock to replay, and running it would call the model. Add a ` +
-      `\`name\` to the spec to gate it, or exclude it from the --check run.`
-  );
-}
-
-/**
- * Run a named eval through the lock. `off` → just `produce()`. `check` → replay a
- * matching committed lock (NO model call) or throw "stale". `update` → `produce()`,
- * write the lock, print the human-facing delta. The model is driven ONLY on the
- * run path — never on a clean `check`, which is what keeps the CI gate binary-free.
- * A lock-on run with no `name` is a LOUD skip (the lock needs a name to key the file).
- */
-/** Why `--check` stopped, with the migration hint when there was no lock at all. */
-const staleText = (
-  reason: string,
-  existing: EvalLock | null,
-  missing: string | undefined,
-): string =>
-  existing === null && missing !== undefined ? `${reason} ${missing}` : reason;
-
-/** Warn about an undated model alias; a harness that picks its own model has none. */
-const warnIfFloating = (model: string | undefined, notify: Notify): void => {
-  if (model !== undefined && !isDatedModel(model))
-    notify(floatingModelNotice(model));
-};
-
-/**
- * The stale line's model sentence, when the model the lock was recorded on is
- * not the one the eval now runs on: both models, and the two ways out. Empty
- * when they match or either side names none (a harness that picks its own).
- */
-function modelMoved(
-  recorded: string | undefined,
-  now: string | undefined,
-): string {
-  if (recorded === undefined || now === undefined || recorded === now)
-    return "";
-  return (
-    ` The lock was recorded on model "${recorded}" and the eval now runs on "${now}": ` +
-    `re-record it with \`testbud eval --update\`, or set \`model: "${recorded}"\` ` +
-    `to keep measuring on the recorded model.`
-  );
-}
-
-/** Write `built` over `existing`, notifying what moved and which models served it. */
-function writeRecorded(
-  dir: string,
-  built: EvalLock,
-  at: { readonly existing: EvalLock | null; readonly notify: Notify },
-): void {
-  const { existing } = at;
-  const deltas = existing
-    ? diffReportNumbers(existing.report, built.report)
-    : [];
-  writeLock(dir, built);
-  const update = formatLockUpdate(built.name, deltas, existing === null);
-  const served = servedUpdateLines(
-    built.name,
-    built.served ?? [],
-    existing?.served,
-  );
-  at.notify(lockNote([update, ...served].join("\n")));
-}
-
-/** Whether a produced report may be recorded, and which models served it. */
-type Recordable =
-  | { readonly kind: "refused"; readonly why: string }
-  | { readonly kind: "record"; readonly groups: readonly ServedGroup[] };
-
-/**
- * A report is recorded unless its producer refuses it or two models served
- * the runs of one request (a `mixed` tally). Pure.
- */
-function recordable(
-  refusal: string | undefined,
-  served: ServedTally,
-): Recordable {
-  if (refusal !== undefined) return { kind: "refused", why: refusal };
-  return served.kind === "mixed"
-    ? { kind: "refused", why: served.why }
-    : { kind: "record", groups: served.groups };
-}
-
-export async function withEvalLock<R>(
-  args: {
-    readonly name: string | undefined;
-    /** What `--check` says to an eval with no `name`; the spec's `name` by default. */
-    readonly unnamed?: string;
-    readonly inputs: unknown;
-    /**
-     * The spec as the caller wrote it, with its declaration: every value that
-     * is not a knob is hashed into the lock's `specHash`, and one the encoder
-     * cannot hash is refused before the first run.
-     */
-    readonly spec: LockedSpec;
-    /** The model the runs use, or undefined where the harness picks its own. */
-    readonly model: string | undefined;
-    readonly effort?: string | number;
-    readonly lock: ResolvedLock;
-    /**
-     * A reason this report must NOT be recorded, or undefined. A lock is a
-     * claim that the committed numbers are a measurement; a report built on a
-     * stub call nobody scripted is not one, so `--update` writes nothing.
-     */
-    readonly refuse?: (report: R) => string | undefined;
-    /**
-     * Which model served the report's runs: recorded in the lock, and a
-     * `mixed` tally writes none. Required, so no measurement records a lock
-     * without saying which model it measured.
-     */
-    readonly served: (report: R) => ServedTally;
-    /** Appended when `--check` finds no lock: how an eval that never had one migrates. */
-    readonly missing?: string;
-    /** Where each lock notice goes, as it arises: before a stale lock throws, too. */
-    readonly notify: Notify;
-  },
-  produce: () => Promise<R>,
-): Promise<R> {
-  const { lock, notify } = args;
-  if (lock.mode === "off") return produce();
-  if (!args.name) {
-    // An unnamed eval can't be keyed to a lock. In `check` (the CI gate) running
-    // it would call the model — violating the no-model-in-CI contract and failing
-    // for missing auth — so FAIL LOUDLY instead of silently hitting the model.
-    // `update` (local, model available) keeps producing: the eval just isn't gated.
-    if (lock.mode === "check") {
-      throw new Error(unnamedInCheck(args.unnamed));
-    }
-    notify(
-      lockWarning(
-        `testbud eval --${lock.mode}: skipped the lock for an unnamed eval — set ` +
-          `\`name\` on the spec to enable the staleness gate for it.`,
-      ),
-    );
-    return produce();
-  }
-  warnIfFloating(args.model, notify);
-  // OVERLAP, DELIBERATE — do not delete this as dead. Effort reaches the hash
-  // twice: here (the CHOKEPOINT every seam passes through, so a future seam that
-  // forgets to fold effort into its own `inputs` is still covered) and inside
-  // each seam's `inputs` (which alone can see a PER-ARM override this line
-  // cannot). Measured 2026-09-01: removing either one alone leaves the suite
-  // green; removing BOTH fails `changing effort makes a committed lock STALE`.
-  // That is two populations covered, not one line duplicated.
-  const inputsHash = evalInputsHash({
-    model: args.model,
-    effort: args.effort,
-    evalApiVersion: lock.evalApiVersion,
-    inputs: args.inputs,
-  });
-  // Refused here, before the lock is read or a run starts.
-  const specHash = lockedSpecHash(args.spec);
-  const existing = readLock(lock.dir, args.name);
-  const tracking = currentLockTracking();
-  const decision = staleOnDrift(
-    staleOnSpec(
-      decideLock(lock.mode, args.name, inputsHash, existing),
-      args.name,
-      {
-        existing,
-        specHash,
-      },
-    ),
-    args.name,
-    () => trackedDrift(existing, tracking, lock.env),
-  );
-  if (decision.kind === "stale")
-    throw new Error(
-      staleText(decision.reason, existing, args.missing) +
-        modelMoved(existing?.model, args.model),
-    );
-  if (decision.kind === "replay")
-    return replayLock(args.name, existing, decision.report, notify) as R;
-  const recording = recordingOf(lock.mode, tracking, existing);
-  const report = await produce();
-  const verdict = recordable(args.refuse?.(report), args.served(report));
-  if (verdict.kind === "refused") {
-    notify(
-      lockWarning(
-        `testbud eval --${lock.mode}: the lock for "${args.name}" was NOT written — ${verdict.why}`,
-      ),
-    );
-    return report;
-  }
-  const tracked = recordTracked(args.name, recording, {
-    env: lock.env,
-    notify,
-  });
-  const builtLock = buildLock({
-    name: args.name,
-    inputsHash,
-    specHash,
-    model: args.model,
-    effort: args.effort,
-    harnessVersionKey: harnessVersion(),
-    evalApiVersion: lock.evalApiVersion,
-    builtAt: new Date().toISOString(),
-    report,
-    tracked,
-    served: verdict.groups,
-  });
-  writeRecorded(lock.dir, builtLock, { existing, notify });
-  return report;
-}
-
 /**
  * Resolve each arm's model-affecting inputs into a canonical object for the lock
  * hash — WITHOUT running the model. Each arm's world is named by its digests
@@ -3865,86 +2611,6 @@ function armNamespace(arm: EvalArm): string | undefined {
     : (pluginName(only.dir) ?? LOOSE_SKILLS_NAMESPACE);
 }
 
-/**
- * One attempt's runner: the injected one on the host; on a container run, one
- * `ContainerHost.run` per call, under the same guards the real spawn has.
- */
-function attemptRunner(
-  ex: TrialExecution,
-  runner: AgentRunner,
-  mounts: readonly Mount[] | undefined,
-): AgentRunner {
-  switch (ex.kind) {
-    case "host":
-      return runner;
-    case "confined":
-      return guarded(confinedRunner(ex, mounts ?? [], CONFINED_PARTS));
-    case "container":
-      return guarded(containerRunner(ex, mounts ?? [], CONTAINER_PARTS));
-  }
-}
-
-/** A runner testbud starts, under the same guards the real spawn has. */
-function guarded(run: AgentRunner): AgentRunner {
-  return withEffortGuard(withStartGuard(run));
-}
-
-/** An attempt's complete env, its unset entries dropped. */
-function spawnEnvOf(a: AgentRunArgs): Readonly<Record<string, string>> {
-  return definedEnv(resolveSpawnEnv(a, worldHost.env()));
-}
-
-/** How a sandboxed attempt starts the agent and reads its result. */
-const CONFINED_PARTS = {
-  binary: EVAL_RUNTIME.agentBinary,
-  argv: buildAgentArgs,
-  env: spawnEnvOf,
-  closed: closedRun,
-};
-
-/** How a container attempt starts the agent and reads its hooks. */
-const CONTAINER_PARTS = {
-  argv: buildAgentArgs,
-  env: spawnEnvOf,
-};
-
-/** An env with its unset entries dropped: what a container is started with. */
-function definedEnv(
-  env: Readonly<NodeJS.ProcessEnv>,
-): Readonly<Record<string, string>> {
-  return Object.fromEntries(
-    Object.entries(env).filter(
-      (e): e is [string, string] => e[1] !== undefined,
-    ),
-  );
-}
-
-/**
- * What the container preflight asks of this machine: the binary's version (the
- * runner's own), the platform and env, and directories of the kinds trial 1
- * mounts, so a mount the engine refuses fails before any trial.
- */
-/**
- * The real runner refuses at its spawn door outside a testbud runner, so a
- * host run there skips the login check: the caller reads that refusal, not a
- * cure for a login the run would never have reached.
- */
-function readyOrDeferred(
-  plan: ExecutionPlan,
-  runner: AgentRunner,
-  machine: () => ReadyMachine,
-): Promise<TrialExecution> {
-  if (plan.kind === "host" && runner === spawnAgent && !inTestbudRunner())
-    return Promise.resolve({ kind: "host", why: DEFERRED });
-  return readyExecution(plan, machine());
-}
-
-/** Outside a testbud runner the real runner refuses before it starts anything. */
-const DEFERRED = {
-  kind: "opted-out",
-  reason: "outside a testbud runner the agent is never started",
-} as const;
-
 function readyMachine(spec: ParsedEvalSpec, runner: AgentRunner): ReadyMachine {
   return machineFor(runner, {
     host: spec.host,
@@ -3952,234 +2618,6 @@ function readyMachine(spec: ParsedEvalSpec, runner: AgentRunner): ReadyMachine {
     budgetMs: runBudgetMs(spec),
     probeMounts: () => probeMounts(spec),
   });
-}
-
-/** This machine, as readiness reads it for `runner`. */
-function machineFor(
-  runner: AgentRunner,
-  at: Pick<ReadyMachine, "budgetMs" | "probeMounts"> & {
-    readonly host: EvalHost | undefined;
-    readonly proc: Pick<EvalProcess, "platform" | "env">;
-  },
-): ReadyMachine {
-  const { platform, env } = at.proc;
-  return {
-    rawVersion: AGENT_VERSIONS.get(runner),
-    platform,
-    env,
-    envFacts: envRouteFacts(
-      env,
-      CONTAINER_MARKER_FILES.filter((p) => existsSync(p)),
-    ),
-    readHomeFile: (rel) => readHomeFile(join(homedir(), rel)),
-    nowMs: Date.now(),
-    budgetMs: at.budgetMs,
-    sandbox: sandboxSlot(runner, at.host),
-    probeMounts: at.probeMounts,
-  };
-}
-
-/**
- * Where a measurement's agent runs (`measureTriggerRate`, the selection
- * matrix, the audit's gate attacks), decided as a local `runEval` decides it:
- * by default a throwaway HOME and a scrubbed env, in the sandbox, and refused
- * where there is none. The spec's `inherit: "all"` or a `sandbox` opt-out
- * (`{ dangerouslyUnsandboxed }`, `{ external }`) runs it without the sandbox.
- */
-export interface ProbePlace {
-  readonly env: LocalRunEnv;
-  readonly execution: TrialExecution;
-  /** This process's env, as the root read it: what a run's own env is built from. */
-  readonly parentEnv: HostEnv;
-}
-
-/** A measurement's `env` and `sandbox`, parsed at the boundary. */
-export interface ProbePlan {
-  readonly env: LocalRunEnv;
-  readonly plan: ExecutionPlan;
-}
-
-const PROBE_ENV = { kind: "local", inherit: "none" } as const;
-
-/** Parse a measurement's `env` (default `PROBE_ENV`) and `sandbox` before a token is spent. */
-export function probePlan(
-  given: { readonly env?: unknown; readonly sandbox?: unknown },
-  caller: string,
-): ProbePlan {
-  const spec = ownFields(given);
-  const { env } = parseRunEnv(
-    spec.env ?? PROBE_ENV,
-    caller,
-    keptHomePaths(EVAL_RUNTIME.runEnv?.keepHomeFiles ?? []),
-  );
-  if (env.kind !== "local")
-    throw new ContainerRefusalError(
-      `${caller}: env: { kind: "docker" } is not supported here. Use env: { kind: "local", inherit: "none" } (the default), which runs in the sandbox.`,
-    );
-  const sandbox = parseEvalSandbox(spec.sandbox, caller);
-  return { env, plan: planExecution(env, EVAL_RUNTIME, { sandbox }) };
-}
-
-/** Where a measurement is readied: the machine's sandbox port, its time budget, and the process it runs in. */
-export interface ProbeAt {
-  readonly host: EvalHost | undefined;
-  readonly budgetMs: number;
-  readonly proc: EvalProcess;
-}
-
-/** Ready a measurement's place before its first run; a refusal throws. */
-export async function readyProbe(
-  p: ProbePlan,
-  runner: AgentRunner,
-  at: ProbeAt,
-): Promise<ProbePlace> {
-  const machine = (): ReadyMachine =>
-    machineFor(runner, { ...at, probeMounts: NO_PROBE_MOUNTS });
-  return {
-    env: p.env,
-    parentEnv: at.proc.env,
-    execution: await readyOrDeferred(p.plan, runner, machine),
-  };
-}
-
-/** A host plan never probes container mounts. */
-/* v8 ignore start -- probePlan refuses every docker env, so readiness never asks a probe for mounts */
-const NO_PROBE_MOUNTS = (): ReturnType<ReadyMachine["probeMounts"]> => ({
-  mounts: [],
-  dispose: () => undefined,
-});
-/* v8 ignore stop */
-
-/**
- * What a placed run may write (its cwd, its own dir and each of `extraRw`)
- * and read (its plugins).
- */
-const placedMounts = (
-  a: AgentRunArgs,
-  runDir: string,
-  extraRw: readonly string[],
-): readonly Mount[] => [
-  { path: a.cwd, mode: "rw" },
-  { path: runDir, mode: "rw" },
-  ...extraRw.map((path) => ({ path, mode: "rw" }) as const),
-  ...(a.pluginDirs ?? []).map((path) => ({ path, mode: "ro" }) as const),
-];
-
-/**
- * What one placed run adds to its place: env on top of the trial env, and
- * the host directories it writes besides its cwd (a request-body channel).
- */
-export interface PlacedExtras {
-  readonly overlay?: Readonly<Record<string, string>>;
-  readonly rwDirs?: readonly string[];
-}
-
-/**
- * `runner`, placed: each call gets its own throwaway HOME (for `inherit:
- * "none"`), the env that points at it, and the sandbox when the place has
- * one, writing only its cwd and that HOME.
- */
-export function placedRunner(
-  place: ProbePlace,
-  runner: AgentRunner,
-  extras: PlacedExtras = {},
-): AgentRunner {
-  return async (a) => {
-    const runDir = makeTmpDir("probe-home");
-    const home = join(runDir, "home");
-    try {
-      const env = await localTrialEnv(place.env, {
-        home,
-        overlay: extras.overlay,
-        stubBin: undefined,
-        parentEnv: place.parentEnv,
-      });
-      const mounts = placedMounts(a, runDir, extras.rwDirs ?? []);
-      const run = attemptRunner(place.execution, runner, mounts);
-      return await run({ ...a, env: env.env, replaceEnv: env.replaceEnv });
-    } finally {
-      // The credential copy goes first, so it is gone even if the rest stays.
-      removeTrees([...credentialCopies(home), runDir]);
-    }
-  };
-}
-
-/** Marks a runner {@link placedConfinedRunner} built; only it can mint one. */
-const CONFINED_RUNNER: unique symbol = Symbol("testbud.confined-runner");
-
-/**
- * A runner whose every call starts the agent in the sandbox: built only from
- * a `confined` execution by {@link placedConfinedRunner}, so a host,
- * opted-out or `external` place cannot produce one.
- */
-export type ConfinedAgentRunner = AgentRunner & {
-  readonly [CONFINED_RUNNER]: true;
-};
-
-/** A measurement's place whose execution is the sandbox. */
-export interface ConfinedProbePlace extends ProbePlace {
-  readonly execution: ConfinedExecution;
-}
-
-/** `runner`, placed in the sandbox (as {@link placedRunner}), and branded so. */
-export function placedConfinedRunner(
-  place: ConfinedProbePlace,
-  runner: AgentRunner,
-): ConfinedAgentRunner {
-  const placed = placedRunner(place, runner);
-  return Object.assign((a: AgentRunArgs) => placed(a), {
-    [CONFINED_RUNNER]: true as const,
-  });
-}
-
-/**
- * Whether the sandbox can start `runner`'s agent. A confined attempt never
- * calls the runner: it starts the agent binary testbud drives itself, so only
- * testbud's own runner (or a test's stand-in with a registered sandbox) can
- * run there. A runner passed in, such as another harness's, starts its own.
- */
-export function sandboxCanStart(runner: AgentRunner): boolean {
-  return runner === spawnAgent || AGENT_SANDBOXES.has(runner);
-}
-
-/** The login files a throwaway HOME may hold, by path. */
-const credentialCopies = (home: string): readonly string[] =>
-  keptHomePaths(EVAL_RUNTIME.runEnv?.keepHomeFiles ?? []).map((rel) =>
-    join(home, rel),
-  );
-
-/**
- * Where the runner's sandbox comes from: one a test registered, the machine's
- * port for the runner testbud starts, none for a runner passed in, and none
- * for testbud's runner when no root wired the port (routed as no sandbox,
- * so "strict" and TESTBUD_EXPECT_SANDBOX refuse).
- */
-function sandboxSlot(
-  runner: AgentRunner,
-  host: EvalHost | undefined,
-): MachineSandboxSlot {
-  const registered = AGENT_SANDBOXES.get(runner);
-  if (registered !== undefined) return { kind: "port", port: registered };
-  if (runner !== spawnAgent) return { kind: "passed-in" };
-  const box = host?.sandbox;
-  if (box === undefined) return { kind: "unwired" };
-  return {
-    kind: "port",
-    port: {
-      facts: box.facts,
-      confiner: box.confiner,
-      preflight: confinedPreflight(box.nodeBinary),
-    },
-  };
-}
-
-/** A login file's text, or undefined when there is none to read. */
-function readHomeFile(path: string): string | undefined {
-  try {
-    return readFileSync(path, "utf-8");
-  } catch {
-    return undefined;
-  }
 }
 
 /**
@@ -4720,421 +3158,9 @@ export interface TriggerRateSpec {
   readonly sandbox?: SandboxOption;
 }
 
-/**
- * The default (Claude Code) eval driver: real `claude` + stream-json parsing.
- *
- * This lives at the COMPOSITION ROOT (`src/eval.ts`) on purpose, not in
- * `src/adapters/claude-code/` — it is NOT a boundary leak. Claude Code is the
- * wired DEFAULT (`measureTriggerRate`/`runEval` fall back to it), so `eval.ts`
- * must reference it directly; wiring the default is precisely a composition
- * root's job. `paid_codexEvalDriver` lives in its adapter dir instead because Codex
- * is caller-INJECTED (never a default), so `eval.ts` never imports it. Relocating
- * this into the adapter would make `eval.ts → adapters/claude-code → eval.ts` a
- * circular import (the shared `EvalDriver`/`ModelOutputParser` types live here).
- * The asymmetry reflects default-vs-injected, not a hexagonal violation.
- *
- * @deprecated Only the older eval shape takes a driver. Run a cases/task/score/report
- * eval with `paid_runEval(def)` or `testbud eval`, which drive Claude Code.
- * Removed in the major that removes the older eval shape.
- * @public
- */
-export const claudeEvalDriver: BuiltInEvalDriver = {
-  runner: spawnAgent,
-  parse: parseClaudeRunPlain,
-  runError: claudeRunError,
-  experimental_runLoss: claudeRunLoss,
-  harness: "claude-code",
-};
-
-/** Claude Code namespaces a plugin's skill as `<plugin>:<skill>`; a loose skill keeps its bare name. */
-function namespacedSkillId(
-  skill: string,
-  plugin: { readonly name: string | null },
-): string {
-  return plugin.name ? `${plugin.name}:${skill}` : skill;
-}
-
-/**
- * The Claude Code {@link HarnessLiveDriver} — the EXECUTING tiers' side of the
- * adapter, reached through `claudeCodeAdapter.liveDriver()`.
- *
- * It lives HERE, at the composition root, for exactly the reason
- * `claudeEvalDriver` above does: it is assembled from the wired default runner
- * and `whichSkillsFired`, and moving it into `src/adapters/claude-code/` would
- * make `eval.ts → adapters/claude-code → eval.ts` a cycle. The adapter reaches
- * it through a dynamic `import()`, so nothing pays for this graph until an
- * executing tier actually runs.
- */
-export const claudeCodeLiveDriver: HarnessLiveDriver = {
-  evalDriver: claudeEvalDriver,
-  // Env-only, and never a spent token: deciding whether to OFFER a measurement
-  // must not cost one. The three arms are what the consent prompt words
-  // differently — a key bills per token, a session is $0 metered, and neither
-  // present means the tier is skipped with `fix` printed.
-  access: (env) =>
-    isMeteredAccess(env)
-      ? { kind: "metered" }
-      : hasModelAccess(env)
-        ? { kind: "subscription" }
-        : { kind: "none", fix: CLAUDE_CODE_ACCESS_FIX },
-  // A discrete `Skill` tool_use in the trace says WHICH skill was selected, so
-  // the selection-collision matrix and the adversarial gate can run here.
-  firing: { kind: "event" },
-  // Claude Code namespaces a plugin's skill as `<plugin>:<skill>`; the manifest
-  // name is handed in by the domain, which read it off the layout.
-  skillId: namespacedSkillId,
-  firedFor:
-    (skill, plugin) =>
-    (t): boolean =>
-      whichSkillsFired(t).includes(namespacedSkillId(skill, plugin)),
-  // The probe may rebuild the plugin to skills-only stubs: this is the harness
-  // whose plugin shape testbud packages, so a stubbed rebuild is validated.
-  installsStubs: true,
-  // `claude` takes `--model`; haiku is the cheapest model that runs a task,
-  // and a battery that measures selection sets its own (`defaultModel`).
-  runDefaults: {
-    model: { kind: "passed", model: "haiku" },
-    tools: {
-      kind: "passed",
-      tools: ["Read", "Edit", "Write", "Bash", "Skill"],
-    },
-    settings: { kind: "passed" },
-    timeoutMs: 240_000,
-  },
-  // `claude -p --output-format stream-json` ends with `total_cost_usd`.
-  costUsd: { kind: "reported" },
-};
-
-/**
- * Is this directory entry a skill DIRECTORY — following a symlink to one?
- *
- * 🔴 `Dirent.isDirectory()` describes the ENTRY, not its target: for a symlink
- * pointing at a directory it is FALSE. Skipping on it therefore skips symlinked
- * skills entirely, and the failure is silent and misreads as a finding — the skill
- * never enters the temp install, so nothing fires on any prompt and the run reports
- * 0% recall plus a competing-skill count short by however many were linked. The
- * tool then says "usually SETUP, not the description", which is true and useless,
- * because the setup it means is its own.
- *
- * A symlinked skills tree is not exotic: it is what a consumer gets when skills are
- * distributed as an npm package and linked into `.claude/skills/`, which is exactly
- * how a package publishes them.
- *
- * `statSync` follows the link, so it answers about the TARGET. A dangling link
- * throws, and that is not-a-skill-dir — the same answer the `SKILL.md` check
- * downstream would give it, one step earlier and without an exception escaping.
- */
-function isSkillDirEntry(parent: string, entry: Dirent): boolean {
-  if (entry.isDirectory()) return true;
-  if (!entry.isSymbolicLink()) return false;
-  try {
-    return statSync(join(parent, entry.name)).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Package loose `<skillsDir>/<name>/SKILL.md` skills into a throwaway plugin dir
- * that `claude --plugin-dir` accepts — so repo-local skills (e.g. `.claude/skills`)
- * can be trigger-tested without hand-rolling a `plugin.json`. Writes a minimal
- * `.claude-plugin/plugin.json` and copies each `<name>/` (recursively, so
- * `references/` etc. come along) under `skills/<name>/`. Returns the temp plugin
- * dir; the caller removes it (`measureTriggerRate` does). Throws if the directory
- * is missing or holds no `<name>/SKILL.md`.
- */
-export function packageSkillsDir(
-  skillsDir: string,
-  opts: { name?: string; stub?: boolean } = {},
-): string {
-  const abs = resolve(skillsDir);
-  if (!existsSync(abs))
-    throw new Error(`skillsDir not found: ${skillsDir} (resolved ${abs})`);
-  const root = makeTmpDir("skills");
-  mkdirSync(join(root, ".claude-plugin"), { recursive: true });
-  writeFileSync(
-    join(root, ".claude-plugin", "plugin.json"),
-    JSON.stringify(
-      { name: opts.name ?? LOOSE_SKILLS_NAMESPACE, version: "0.0.0" },
-      null,
-      2,
-    ),
-  );
-  const skillsOut = join(root, "skills");
-  mkdirSync(skillsOut, { recursive: true });
-  let copied = 0;
-  for (const entry of readdirSync(abs, { withFileTypes: true })) {
-    if (!isSkillDirEntry(abs, entry)) continue;
-    const srcSkill = join(abs, entry.name, "SKILL.md");
-    if (!existsSync(srcSkill)) continue;
-    const destDir = join(skillsOut, entry.name);
-    if (opts.stub) {
-      // Frontmatter-only: keep the trigger surface (name + description), drop the
-      // body so a selected skill stops instead of running its procedure.
-      mkdirSync(destDir, { recursive: true });
-      writeFileSync(
-        join(destDir, "SKILL.md"),
-        stubSkillBody(readFileSync(srcSkill, "utf-8")),
-      );
-    } else {
-      cpSync(join(abs, entry.name), destDir, { recursive: true });
-    }
-    copied++;
-  }
-  if (copied === 0) {
-    rmSync(root, { recursive: true, force: true });
-    throw new Error(`No <name>/SKILL.md skills found under ${skillsDir}`);
-  }
-  return root;
-}
-
-/** The skills directory inside a plugin (`skills/` or `.claude/skills/`). */
-function skillsDirOf(pluginDir: string): string {
-  const direct = join(pluginDir, "skills");
-  if (existsSync(direct)) return direct;
-  return join(pluginDir, ".claude", "skills");
-}
-
-/** A plugin's declared name (from `.claude-plugin/plugin.json`), for the skill
- * id the `fired` predicate matches (`<name>:<skill>`). */
-function pluginName(pluginDir: string): string | undefined {
-  const manifest = join(pluginDir, ".claude-plugin", "plugin.json");
-  try {
-    return (JSON.parse(readFileSync(manifest, "utf-8")) as { name?: string })
-      .name;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Build a throwaway plugin dir mirroring `pluginDir`'s skills with their BODIES
- * stripped (frontmatter kept) — the trigger surface a description/firing check
- * needs, without paying to run each skill's procedure. Keeps the original plugin
- * NAME so `<name>:<skill>` ids still match. The caller removes the returned dir.
- * See {@link stubSkillBody} for why the body is irrelevant to selection.
- */
-export function stubbedPluginDir(pluginDir: string): string {
-  return packageSkillsDir(skillsDirOf(pluginDir), {
-    stub: true,
-    name: pluginName(pluginDir),
-  });
-}
-
-/**
- * Resolve the effective `--plugin-dir` for a trigger run: a caller's `pluginDir`
- * as-is, or a throwaway package built from a loose `skillsDir`. Exactly one must
- * be set. `packaged` is present only when testbud built it, so the caller knows
- * to remove it afterward.
- */
-/** The dir holding `<name>/SKILL.md` for a source that may be a plugin (`skills/`
- *  or `.claude/skills/`) or already a loose skills dir. */
-function collectSkillsSource(dir: string): string {
-  const abs = resolve(dir);
-  const pluginSkills = join(abs, "skills");
-  if (existsSync(pluginSkills)) return pluginSkills;
-  const ccSkills = join(abs, ".claude", "skills");
-  if (existsSync(ccSkills)) return ccSkills;
-  return abs;
-}
-
-/**
- * Copy each `<name>/SKILL.md` skill from `src` into `skillsOut` (stubbing the body
- * when asked); skip a skill whose name is already `present` so the under-test
- * skill wins a collision. Returns how many were newly copied.
- */
-function copySkillsInto(
-  src: string,
-  skillsOut: string,
-  stub: boolean,
-  present: Set<string>,
-): number {
-  const abs = resolve(src);
-  if (!existsSync(abs))
-    throw new Error(`installSet source not found: ${src} (resolved ${abs})`);
-  let copied = 0;
-  for (const entry of readdirSync(abs, { withFileTypes: true })) {
-    if (!isSkillDirEntry(abs, entry) || present.has(entry.name)) continue;
-    const srcSkill = join(abs, entry.name, "SKILL.md");
-    if (!existsSync(srcSkill)) continue;
-    const destDir = join(skillsOut, entry.name);
-    if (stub) {
-      mkdirSync(destDir, { recursive: true });
-      writeFileSync(
-        join(destDir, "SKILL.md"),
-        stubSkillBody(readFileSync(srcSkill, "utf-8")),
-      );
-    } else {
-      cpSync(join(abs, entry.name), destDir, { recursive: true });
-    }
-    present.add(entry.name);
-    copied++;
-  }
-  return copied;
-}
-
-/**
- * Build a combined plugin: the under-test skills PLUS every `installSet` source's
- * skills, so the skill-under-test competes for selection as in the real harness.
- * Named after the under-test plugin so `<name>:<skill>` ids still match; the
- * under-test skills win a name collision. Returns the dir + `added` = how many
- * installSet skills were merged in (excludes collisions). The report's
- * `competitors` is derived separately from the FULL pool (see `countSkills`), so
- * sibling skills already in the under-test source count too. Caller removes the
- * dir. Pure (filesystem only).
- */
-export function packageInstallSet(opts: {
-  underTestSrc: string;
-  name: string;
-  installSet: readonly string[];
-  stub: boolean;
-}): { dir: string; added: number } {
-  const root = makeTmpDir("harness");
-  try {
-    mkdirSync(join(root, ".claude-plugin"), { recursive: true });
-    writeFileSync(
-      join(root, ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: opts.name, version: "0.0.0" }, null, 2),
-    );
-    const skillsOut = join(root, "skills");
-    mkdirSync(skillsOut, { recursive: true });
-    const present = new Set<string>();
-    const underTest = copySkillsInto(
-      opts.underTestSrc,
-      skillsOut,
-      opts.stub,
-      present,
-    );
-    if (underTest === 0)
-      throw new Error(
-        `No <name>/SKILL.md skills under the skill-under-test source ${opts.underTestSrc}`,
-      );
-    let added = 0;
-    for (const src of opts.installSet)
-      added += copySkillsInto(
-        collectSkillsSource(src),
-        skillsOut,
-        opts.stub,
-        present,
-      );
-    return { dir: root, added };
-  } catch (e) {
-    rmSync(root, { recursive: true, force: true }); // don't leak the temp dir
-    throw e;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// The install source — the ONE place that decides what `--plugin-dir` receives.
-//
-// Every runner that installs skills (runEval via an EvalArm — the one arm of a
-// spec with no `arms` included — and measureTriggerRate via its spec) accepts the same two fields —
-// `pluginDir` (a complete plugin, used as-is or re-packaged with stubbed bodies)
-// and `skillsDir` (a loose `<name>/SKILL.md` dir, packaged into a throwaway
-// plugin) — and they all resolve through `resolveSkillInstall`. Before this
-// existed each runner re-derived the rule for itself, and the one written last
-// was the only one that knew about loose dirs (issue #307).
-// ---------------------------------------------------------------------------
-
-/** The plugin name a packaged loose skills dir installs under. */
-const LOOSE_SKILLS_NAMESPACE = "testbud-loose-skills";
-
-/** Where the skills come from: a complete plugin, or a loose skills dir. */
-export interface SkillSource {
-  readonly pluginDir?: string;
-  readonly skillsDir?: string;
-}
-
-/** A source resolved to something `--plugin-dir` accepts. */
-export interface ResolvedInstall {
-  /** The dir to install; undefined when the source names nothing. */
-  readonly pluginDir?: string;
-  /** Set iff testbud BUILT `pluginDir` and the caller must remove it. */
-  readonly packaged?: string;
-  /** The `<namespace>` in the `<namespace>:<skill>` ids the install reports. */
-  readonly namespace?: string;
-}
-
-/**
- * The plugin namespace a source's skills install under — the `<plugin>` half of
- * the `<plugin>:<skill>` id `skill()` / `check.skill` match. A loose dir gets
- * the packager's name; a plugin its declared name, falling back to the same
- * synthetic one when its manifest has none. Pure (reads the manifest only).
- */
-function installNamespace(src: SkillSource): string | undefined {
-  if (src.skillsDir) return LOOSE_SKILLS_NAMESPACE;
-  if (src.pluginDir) return pluginName(src.pluginDir) ?? LOOSE_SKILLS_NAMESPACE;
-  return undefined;
-}
-
-/**
- * Resolve a {@link SkillSource} to a concrete plugin dir. `stub` strips skill
- * bodies (frontmatter kept) into a throwaway; `installSet` merges competitor
- * skills in (the whole-harness tier, `measureTriggerRate` only). Exactly one of
- * `pluginDir` / `skillsDir` may be set; neither resolves to nothing installed —
- * the caller decides whether that is legal (an arm: yes; a trigger run: no).
- */
-export function resolveSkillInstall(
-  src: SkillSource,
-  opts: { caller: string; stub: boolean; installSet?: readonly string[] },
-): ResolvedInstall {
-  if (src.pluginDir && src.skillsDir)
-    throw new Error(
-      `${opts.caller}: set \`pluginDir\` OR \`skillsDir\`, not both.`,
-    );
-  const namespace = installNamespace(src);
-  if (namespace === undefined) return {};
-  const installSet = opts.installSet ?? [];
-  if (installSet.length > 0) {
-    // Whole-harness tier: merge the under-test skills with the install set so
-    // selection is competitive (the realistic, differentiated measurement).
-    const { dir } = packageInstallSet({
-      underTestSrc: src.skillsDir ?? skillsDirOf(src.pluginDir as string),
-      name: namespace,
-      installSet,
-      stub: opts.stub,
-    });
-    return { pluginDir: dir, packaged: dir, namespace };
-  }
-  if (src.skillsDir) {
-    const dir = packageSkillsDir(src.skillsDir, { stub: opts.stub });
-    return { pluginDir: dir, packaged: dir, namespace };
-  }
-  // A real plugin: as-is, or re-packaged from its skills/ with bodies stripped —
-  // keeping the original plugin NAME so `<name>:<skill>` still matches.
-  const pluginDir = src.pluginDir as string;
-  if (!opts.stub) return { pluginDir, namespace };
-  const dir = stubbedPluginDir(pluginDir);
-  return { pluginDir: dir, packaged: dir, namespace };
-}
-
 /** Number of `<name>/SKILL.md` skills installed in a plugin — the selection pool. */
 function countSkills(pluginDir: string): number {
   return pluginSkills(pluginDir).skills.length;
-}
-
-/**
- * What a plugin dir installs, read as an install reads it: the namespace its
- * skill ids carry and the names of its `<name>/SKILL.md` skills.
- */
-export function pluginSkills(pluginDir: string): {
-  readonly namespace: string;
-  readonly skills: readonly string[];
-} {
-  const dir = skillsDirOf(pluginDir);
-  const skills = existsSync(dir)
-    ? readdirSync(dir, { withFileTypes: true })
-        .filter(
-          (e) =>
-            isSkillDirEntry(dir, e) &&
-            existsSync(join(dir, e.name, "SKILL.md")),
-        )
-        .map((e) => e.name)
-    : [];
-  return {
-    namespace: pluginName(pluginDir) ?? LOOSE_SKILLS_NAMESPACE,
-    skills,
-  };
 }
 
 function resolveTriggerPluginDir(spec: TriggerRateSpec): {
@@ -5433,7 +3459,13 @@ export async function measureTriggerRateSpec(
     type: "TriggerRateSpec",
   });
   // Where each run goes, parsed before a token is spent; readied below.
-  const placing = probePlan(spec, "measureTriggerRate");
+  // Planned with the driven harness's runtime, so each run gets its login and
+  // no other's; a harness no registered adapter names keeps none.
+  const placing = probePlan(
+    spec,
+    "measureTriggerRate",
+    probeRuntimeOf(getAdapter(harness) ?? { name: harness }),
+  );
   // Tell the CLI runner this script exercised the harness (see check-count.ts).
   recordCheck();
   // Deterministic gate FIRST — before spending a token (or packaging a skillsDir).

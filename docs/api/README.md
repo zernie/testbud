@@ -107,7 +107,7 @@ imported from:
 | an eval's parts: `cases`, `task`, `score`, `report`, `assert` | [`testbud/eval`](eval.md#defineeval-fields)                                   |
 | `triggerRate` and `abTest` options                            | [`testbud/eval`](eval.md#triggerrate-options)                                 |
 | statistics, claims and missing runs                           | [`testbud/eval`](eval.md#stat-and-the-claims)                                 |
-| the older `runEval` / `measureTriggerRate` shape (deprecated) | [the older shape](eval-legacy.md)                                             |
+| the older eval shape (deprecated)                             | [the older shape](eval-legacy.md)                                             |
 | the selection-collision matrix (experimental)                 | [`testbud/eval`](eval.md#experimental_selectionmatrix-options)                |
 
 ## Imports &amp; harness selection
@@ -131,7 +131,7 @@ runner config (`vitest --project integration`), the way `@playwright/test` does.
 warns once, at the top of the file; the name warns at every call site, which is
 where the money is spent. Same device the package already uses for
 `experimental_` on every call site. ⚠️ The prefix overstates slightly —
-`paid_judged(rubric, { judge: myFn })` runs your function and bills nothing.
+the deprecated `paid_judged(rubric, { judge: myFn })` runs your function and bills nothing.
 Only the DEFAULT path calls a model. `metered_` would be exact but reads a beat slower, and a warning
 that isn't absorbed at a glance isn't a warning. Types are **not** prefixed: a
 type cannot be called, so it cannot bill.

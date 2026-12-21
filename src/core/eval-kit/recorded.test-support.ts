@@ -8,9 +8,9 @@
 import { seal } from "../future.js";
 import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
-import { cannotTell } from "./cannot-tell.js";
 import { judgeClaim, type Claim } from "./claim.js";
 import type { ScoreContext } from "./def.js";
+import { fakeContext } from "./fake.js";
 import type { K3 } from "./evidence.js";
 import type { Dropped, Sample } from "./samples.js";
 
@@ -65,11 +65,7 @@ export const at = <V>(index: number, value: V, trial = 0): Sample<unknown, V> =>
 
 /** A scorer's context. */
 export const context = <C>(c: C, trial = 0): ScoreContext<C> =>
-  seal({
-    case: c,
-    trial,
-    cannotTell,
-  });
+  fakeContext(c, trial);
 
 /** Scored runs of one case, one per value, indexed from `at.from`. */
 export const runs = <C, V>(

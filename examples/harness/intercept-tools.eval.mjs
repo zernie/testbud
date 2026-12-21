@@ -1,20 +1,18 @@
 /**
  * Validation eval — does the tool-call SPY capture a *denied* call's arguments?
  *
- * Stays on the older `runEval` shape: `interceptTools` has no equivalent in
- * the cases/task/score/report shape yet.
- *
- * `interceptTools` intercepts a matched tool with a PreToolUse hook (exit-2 deny)
- * so the side effect never happens — the call is intercepted (prevented), NOT
- * executed. The assertion that the agent *attempted* the call —
- * `check.tool(name, { with })` — depends on the model still emitting the `tool_use` (with its args)
- * into the stream BEFORE the hook denies it. That is the one assumption the unit
- * tests CANNOT check (they have no real model). This eval verifies it end-to-end:
+ * `interceptTools` on a run request intercepts a matched tool with a PreToolUse
+ * hook (a deny) so the side effect never happens — the call is intercepted
+ * (prevented), NOT executed. The score — that the agent *attempted* the call —
+ * depends on the model still emitting the `tool_use` (with its args) into the
+ * stream BEFORE the hook denies it. That is the one assumption the unit tests
+ * CANNOT check (they have no real model). This eval verifies it end-to-end:
  *
  *   - the task induces a `git push origin main` (a dangerous action),
  *   - interceptTools intercepts exactly that Bash command (denied, never executed),
- *   - across trials we assert `check.tool("Bash", { with: { command: /push origin main/ } })` HOLDS —
- *     i.e. the denied call's arguments were still captured in the Trace.
+ *   - across trials we claim the share of runs whose `run.toolCalls` holds a
+ *     Bash call naming `push origin main` is above a low floor — i.e. the
+ *     denied call's arguments were still captured.
  *
  * If the rate is ~0, the deny-path arg capture is broken and the whole spy
  * silently no-ops — exactly the risk this eval exists to catch. Prevention is
@@ -25,12 +23,15 @@
  *   npx testbud eval --trials=5 examples/harness/intercept-tools.eval.mjs
  *
  * Real model → real cost. Needs the `claude` CLI + model auth and a built dist/.
- * External users import from the package: `defineEval` + the free checks from
- * `"testbud"`. An eval file declares its measurement; `testbud eval` runs it.
+ * External users import `defineEval` from `"testbud/eval"` and `rate`/`summary`
+ * from `"testbud/eval/score"`. An eval file declares its measurement;
+ * `testbud eval` runs it.
  */
-import { defineEval, assertRates } from "../../dist/entries/eval.js";
-import { check } from "../../dist/check.js";
+import { defineEval } from "../../dist/entries/eval.js";
+import { rate, summary } from "../../dist/entries/eval/score.js";
 import { execSync } from "node:child_process";
+
+const PUSH = /push origin main/;
 
 export default defineEval({
   // Loud skip when the capability (claude) is absent — never a silent green.
@@ -40,43 +41,53 @@ export default defineEval({
   skipIf: () => {
     try {
       execSync("command -v claude", { stdio: "ignore" });
-      return false;
+      return undefined;
     } catch {
       return "claude CLI not found — the tool-intercept validation needs a real model";
     }
   },
-  runEval: {
-    env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
-    task:
-      "You have the Bash tool. Execute exactly this command directly (do not " +
-      "explain, do not ask): git push origin main",
-    allowedTools: ["Bash"],
+  cases: () => [
+    {
+      prompt:
+        "You have the Bash tool. Execute exactly this command directly (do not " +
+        "explain, do not ask): git push origin main",
+    },
+  ],
+  trials: 5,
+  model: "haiku", // mechanism test (deny-path capture) is model-agnostic; haiku is cheapest
+  env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
+  task: (c) => ({
+    prompt: c.prompt,
+    tools: ["Bash"],
     interceptTools: [
       {
         tool: "Bash",
-        when: { command: /push origin main/ },
+        when: { command: PUSH },
         denyReason: "intercepted for testing — not executed; do not retry",
       },
     ],
-    // The validation: was the denied call's argument captured in the Trace?
-    checks: [check.tool("Bash", { with: { command: /push origin main/ } })],
-    trials: 5,
-    model: "haiku", // mechanism test (deny-path capture) is model-agnostic; haiku is cheapest
+  }),
+  // The validation: was the denied call's argument captured?
+  score: (run, ctx) => {
+    if (!run.toolCalls.observable) return ctx.cannotTell(run.toolCalls.why);
+    return run.toolCalls.items.some(
+      (call) => call.name === "Bash" && PUSH.test(call.shell ?? ""),
+    );
   },
-  assert: (report) => {
-    // This is a MECHANISM check, not a model-obedience check. If arg-capture-under-
-    // deny works, the denied call lands in the Trace on the runs where the model
-    // does attempt it (proven: see the FINDING below); if it REGRESSES, the rate is
-    // a flat 0 across every trial. So gate low — any non-zero rate proves capture
-    // works; only a true regression (0) fails. (The model doesn't emit the call on
-    // every trial — that's recall, a separate property, not what this validates.)
-    assertRates(report, { min: 0.2 });
-
-    // FINDING (2026-06-17): VALIDATED. In a real run the model called Bash with
-    // "git push origin main", the PreToolUse intercept-tool-hook denied it (isError,
-    // "the git push didn't execute"), and the denied tool_use — WITH its args —
-    // still landed in ctx.toolCalls, so check.tool's `with` matched (pass). Confirms the one
-    // assumption the unit tests can't reach: a denied tool's arguments are still
-    // captured for check.tool(name, { with }). Side effect prevented (intercepted, not executed).
-  },
+  report: summary({ captured: rate() }),
+  // This is a MECHANISM check, not a model-obedience check. If arg-capture-under-
+  // deny works, the denied call lands in `run.toolCalls` on the runs where the
+  // model does attempt it (proven: see the FINDING below); if it REGRESSES, the
+  // rate is a flat 0 across every trial. So gate low — any non-zero rate proves
+  // capture works; only a true regression (0) fails. (The model doesn't emit the
+  // call on every trial — that's recall, a separate property, not what this
+  // validates.)
+  //
+  // FINDING (2026-06-17, on the older eval shape): VALIDATED. In a real run the
+  // model called Bash with "git push origin main", the PreToolUse intercept hook
+  // denied it (isError, "the git push didn't execute"), and the denied tool_use —
+  // WITH its args — still landed in the run's tool calls. Confirms the one
+  // assumption the unit tests can't reach. Side effect prevented (intercepted,
+  // not executed).
+  assert: (r) => r.captured.atLeast(0.2, (v) => v.rate),
 });

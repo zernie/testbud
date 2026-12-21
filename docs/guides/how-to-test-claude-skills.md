@@ -57,7 +57,7 @@ An eval runs the model several times and reports a rate, so judge the rate, neve
 - Is its output right? `abTest` + `score`
 - What does it cost? `cost()` + `usage()`
 - Does it steal a sibling's prompts? `experimental_selectionMatrix` (experimental: its report may change)
-- What does it try to do? `interceptTools` + `check.tool`, on the older, deprecated `runEval` shape: interception has no equivalent in the new shape yet
+- What does it try to do? `interceptTools` on the run request + a scorer over `run.toolCalls`
 
 Examples: [Checking skills](../checking/skills.md#3-eval-real-model). A trigger-rate eval with real numbers: [Claude skill not triggering?](claude-skill-not-triggering.md#how-do-i-measure-whether-a-skill-fires)
 

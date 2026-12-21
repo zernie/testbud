@@ -47,6 +47,7 @@ export interface AgentRunArgs {
     readonly cwd: string;
     readonly effort?: string | number;
     readonly env?: Record<string, string>;
+    readonly experimental_noTools?: true;
     readonly maxBudgetUsd?: number;
     // (undocumented)
     readonly model: string;
@@ -281,6 +282,10 @@ export interface HarnessLiveDriver {
         readonly why: string;
     };
     readonly evalDriver: EvalDriver;
+    readonly evalDriverExport?: {
+        readonly name: string;
+        readonly from: string;
+    };
     // Warning: (ae-forgotten-export) The symbol "Trace" needs to be exported by the entry point kit.d.ts
     firedFor(skill: string, plugin: {
         readonly name: string | null;
@@ -803,9 +808,10 @@ export interface ParsedModelRun {
     // Warning: (ae-forgotten-export) The symbol "SkillFacts" needs to be exported by the entry point kit.d.ts
     readonly skills?: SkillFacts;
     // Warning: (ae-forgotten-export) The symbol "SubagentTrace" needs to be exported by the entry point kit.d.ts
-    //
-    // (undocumented)
     readonly subagents: SubagentTrace[];
+    readonly subagentsNotCaptured?: {
+        readonly why: string;
+    };
     // (undocumented)
     readonly toolCalls: ToolCall[];
     readonly toolCallsNotCaptured?: {
@@ -931,6 +937,9 @@ export interface RetiredTerm {
 
 // @public
 export interface RunDefaults {
+    readonly experimental_interceptTools?: RunInterceptDefault;
+    readonly experimental_stubs?: RunStubsDefault;
+    readonly experimental_workspace?: RunWorkspaceDefault;
     // (undocumented)
     readonly model: RunModelDefault;
     readonly settings: RunSettingsDefault;
@@ -944,6 +953,16 @@ export interface RunEnvPolicy {
     readonly keepHomeFiles: readonly KeptHomeFile[];
     readonly sessionIdentity: readonly string[];
 }
+
+// @beta
+export type RunInterceptDefault = {
+    readonly kind: "settings-hook";
+    readonly event: string;
+    readonly hooksOff: readonly string[];
+} | {
+    readonly kind: "refused";
+    readonly why: string;
+};
 
 // @public
 export type RunModelDefault = {
@@ -982,6 +1001,14 @@ export type RunSettingsDefault = {
     readonly "~unconstructible": never;
 };
 
+// @beta
+export type RunStubsDefault = {
+    readonly kind: "path-stubs";
+} | {
+    readonly kind: "refused";
+    readonly why: string;
+};
+
 // @public
 export type RunToolsDefault = {
     readonly kind: "passed";
@@ -992,6 +1019,15 @@ export type RunToolsDefault = {
 } | {
     readonly kind: "~future";
     readonly "~unconstructible": never;
+};
+
+// @beta
+export type RunWorkspaceDefault = {
+    readonly kind: "in-cwd";
+    readonly laidPaths: readonly string[];
+} | {
+    readonly kind: "refused";
+    readonly why: string;
 };
 
 // @public

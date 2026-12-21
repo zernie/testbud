@@ -1,13 +1,16 @@
 /**
  * Tests for `src/eval-kit-run.ts`: how a six-concept outcome reads as a run's,
  * the checks it counts, the line that says a cost cap was not held, and the
- * note that says its runs' context was not checked.
+ * note that says its runs' context was not checked, and the caveat on runs
+ * whose skill firing was inferred.
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { omit } from "remeda";
 
 import type { HarnessAdapter } from "./core/adapter.js";
+import type { SkillFiringSignal } from "./core/live-driver.js";
+import type { Notice } from "./core/notice.js";
 import type { RequestCapture } from "./core/runtime.js";
 import { EVAL_DEFINITION } from "./eval-define.js";
 import { runDefinition } from "./eval-run.js";
@@ -143,6 +146,65 @@ sharedSuite("the six-concept eval's context note", (base) => {
       await silentWith(base, channelSending(base, RULE)),
     );
     // Guards: silent on correct, before the note above.
+    assert.deepEqual(seen, []);
+  });
+});
+
+/**
+ * `base` with every run a clean exit whose skills the parser observed, and
+ * its firing signal set to `firing`.
+ */
+async function firingAs(
+  base: HarnessAdapter,
+  firing: SkillFiringSignal,
+): Promise<HarnessAdapter> {
+  const silent = await silentWith(base, undefined);
+  if (!silent.harnessTesting) throw new Error("not a live adapter");
+  const live = await silent.liveDriver();
+  const parse: typeof live.evalDriver.parse = (out) => ({
+    ...live.evalDriver.parse(out),
+    skills: { observable: true, fired: [] },
+  });
+  return {
+    ...silent,
+    liveDriver: () =>
+      Promise.resolve({
+        ...live,
+        firing,
+        evalDriver: { ...live.evalDriver, parse },
+      }),
+  };
+}
+
+const INFERRED = "firing was read off a file read";
+
+/** The caveat notices of one two-run eval on `adapter`. */
+async function caveatsOf(adapter: HarnessAdapter): Promise<readonly Notice[]> {
+  const heard = recording();
+  await runDefinition(withInstructions(adapter), {
+    label: "evals/firing.eval.mjs",
+    ...testRunOptions(),
+    print: { say: () => undefined, notify: heard.notify },
+    adapter,
+    machine: evalKitMachine,
+  });
+  return heard.seen.filter((n) => n.kind === "caveat");
+}
+
+sharedSuite("the six-concept eval's inferred-firing caveat", (base) => {
+  test("printed once when the runs' firing was inferred", async () => {
+    const seen = await caveatsOf(
+      await firingAs(base, { kind: "inferred", caveat: INFERRED }),
+    );
+    // Guards: a number whose firing was deduced never prints bare, and two
+    // runs carrying the same caveat say it once.
+    assert.equal(seen.length, 1, JSON.stringify(seen));
+    assert.ok(seen[0]?.text.includes(INFERRED), seen[0]?.text);
+  });
+
+  test("nothing when the runs' firing was an event", async () => {
+    const seen = await caveatsOf(await firingAs(base, { kind: "event" }));
+    // Guards: silent on correct, before the caveat above.
     assert.deepEqual(seen, []);
   });
 });

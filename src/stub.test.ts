@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { experimental_stub } from "./stub.js";
 import type { Trace } from "./harness-test.js";
 import type { StubCall } from "./core/stub-rules.js";
+import { fakeRun } from "./core/eval-kit/fake.js";
 
 const { rest } = experimental_stub;
 
@@ -106,6 +107,21 @@ test(".called on a trace with NO stub log fails — 'max: 0' must not pass becau
   const r = never.eval(trace(undefined));
   assert.equal(r.verdict, "fail");
   assert.match(r.message, /no stub log/);
+});
+
+test(".called reads a six-concept run's experimental_stubCalls the way it reads a trace's log", () => {
+  const created = experimental_stub.called("gh", ["issue", "create", rest]);
+  const never = experimental_stub.called("gh", ["issue", "create", rest], {
+    max: 0,
+  });
+  const run = (calls: readonly StubCall[]) =>
+    fakeRun({ experimental_stubCalls: { observable: true, items: calls } });
+  // Guards: the same verdict on a run as on a trace with the same calls.
+  assert.equal(created.eval(run([READ, CREATE])).verdict, "pass");
+  assert.equal(created.eval(run([READ])).verdict, "fail");
+  assert.equal(never.eval(run([READ])).verdict, "pass");
+  // Guards (P1): a run that stubbed nothing has no log, and 'max: 0' must not pass on it.
+  assert.equal(never.eval(fakeRun()).verdict, "fail");
 });
 
 test(".called serialises for reports", () => {

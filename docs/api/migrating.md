@@ -71,7 +71,7 @@ export default defineEval({
 | `name` inside the measurement spec                                               | `name` on `defineEval`                                                                                                                          |
 | `measure: (ctx) => ({ ok: ctx.file("a") !== null })`                             | `score: async (run) => ({ ok: (await run.file("a")).state === "present" })`                                                                     |
 | `checks: [check.skill(id)]` with no `arms`                                       | `score: experimental_skillFired(id)`, `report: summary({ rate: rate() })`                                                                       |
-| `checks: [paid_judged(rubric)]`                                                  | `score: (run) => paid_judge({ output: run.output, rubric }).pass`, `report: summary({ rate: rate() })`                                          |
+| `checks: [paid_judged(rubric)]`                                                  | `score: paid_judged(rubric)` from `testbud/eval/score`, `report: summary({ rate: rate() })`                                                     |
 | `ctx.usage` and a cost gate                                                      | `score: cost()`, `report: usage()`, `assert: (r) => r.cost.atMost(0.05, (v) => v.mean)`                                                         |
 | `assertRates(report, { min: 0.8 })`                                              | `r.rate.atLeast(0.8, (v) => v.rate)`; `(v) => v.interval.lo` is the `bound: "lower"` form                                                       |
 | `assertRates(report, { maxFalsePositive: 0.1 })`                                 | `r.falsePositiveRate.atMost(0.1, (v) => v.rate)`                                                                                                |
@@ -85,9 +85,10 @@ export default defineEval({
 
 Not in the new shape yet, so these stay on the older one for now:
 `compare(weak, strong)`,
-`assertNoRegression` and baseline files, and the `runEval` options
-`interceptTools`, `stubs`, `cache`, `experimental_workspace` and
-`experimental_regressionCases`.
+`assertNoRegression` and baseline files, and the `runEval` options `stubs`,
+`cache`, `experimental_workspace` and `experimental_regressionCases`. The
+`runEval` option `interceptTools` moves to the request a `task` returns
+([`RunRequest`](eval.md#runrequest-and-run)).
 
 ### An eval file that ran itself (v57)
 

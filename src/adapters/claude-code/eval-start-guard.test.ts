@@ -13,14 +13,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
-  buildAgentArgs,
   runPool,
-  startFailure,
-  withStartGuard,
   type AgentRunArgs,
   type RunContext,
   type RunOut,
 } from "../../eval.js";
+import {
+  buildAgentArgs,
+  startFailure,
+  withStartGuard,
+} from "../../eval-agent-spawn.js";
 import { runEvalWith } from "../../eval.test-support.js";
 import { buildClaudeArgs } from "../../harness-test.js";
 

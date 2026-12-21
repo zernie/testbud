@@ -29,6 +29,7 @@ import {
   type Sample,
 } from "./core/eval-kit/samples.js";
 import type { ScoreContext } from "./core/eval-kit/def.js";
+import { fakeContext } from "./core/eval-kit/fake.js";
 import type { SkillFacts } from "./core/harness-driver.js";
 import { evalModel, type DefFallbacks } from "./core/eval-kit/resolve.js";
 import type { RunDefaults } from "./core/live-driver.js";
@@ -85,8 +86,7 @@ const UNOBSERVABLE = runWith({
   harness: "h",
   why: "the run was not streamed",
 });
-const ctx = (c: TriggerCase): ScoreContext<TriggerCase> =>
-  seal({ case: c, trial: 0, cannotTell });
+const ctx = (c: TriggerCase): ScoreContext<TriggerCase> => fakeContext(c);
 /** A statistic's state as its JSON form reports it: measured, partial or unmeasured. */
 const stateOf = (s: unknown): unknown => {
   const json: unknown = JSON.parse(JSON.stringify(s) ?? "null");

@@ -1,0 +1,75 @@
+/**
+ * What the live run port (`./eval-kit-live.ts`) is built from: the options a
+ * root hands it, and the same options with the adapter's run defaults read
+ * once, at the boundary.
+ */
+import type { HarnessLiveDriver, RunDefaults } from "./core/live-driver.js";
+import { parsedRunDefaults } from "./core/run-defaults-parse.js";
+import type { NoWatch, ServedLedger } from "./core/served-model.js";
+import type { DeclaredHook } from "./core/harness-driver.js";
+import type { ContextLedger } from "./eval-kit-context.js";
+import type { RequestCapture } from "./core/runtime.js";
+import type { KitRunMachine } from "./eval-kit-tree.js";
+import type { DenyHookWriter } from "./eval-kit-intercept.js";
+import type { ProbeAt, ProbeRuntime } from "./eval-probe-place.js";
+
+/**
+ * What `liveRunPort` needs: the harness, its driver, and where its runs
+ * go; the machine's sandbox port (`host`) and the process the runs start from
+ * (`proc`) as the root read them.
+ */
+export interface LivePortOptions extends Pick<ProbeAt, "host" | "proc"> {
+  /**
+   * The harness's runtime, which plans where its runs go and how a scrubbed
+   * run logs in; its `name` is the harness name, for what it did not report.
+   */
+  readonly runtime: ProbeRuntime;
+  readonly live: Pick<
+    HarnessLiveDriver,
+    "evalDriver" | "installsStubs" | "runDefaults" | "firing" | "costUsd"
+  >;
+  /** The eval's own `env` and `sandbox`, parsed as a measurement's are. */
+  readonly place: { readonly env?: unknown; readonly sandbox?: unknown };
+  /** The eval's `unconfinedSh`: `run.sh` may run on the host where there is no sandbox. */
+  readonly unconfinedSh?: { readonly reason: string };
+  /** The `host:port` of each service the eval declares (`experimental_services`); none when absent. */
+  readonly services?: readonly string[];
+  /** The machine each run's tree lives on. */
+  readonly machine: KitRunMachine;
+  /**
+   * How to read the request the harness sent the model: what the context
+   * check reads (`./eval-kit-context.ts`). Absent: runs are not checked.
+   */
+  readonly requestCapture?: RequestCapture;
+  /** Where each finished run's context evidence goes; absent: nowhere. */
+  readonly context?: Pick<ContextLedger, "record">;
+  /** The hooks a laid project registers: what `classifyRun` checks a run against. */
+  readonly declaredHooks: (projectDir: string) => readonly DeclaredHook[];
+  /** The eval's memory of which model served its runs, or why it has none. */
+  readonly served: ServedLedger | NoWatch;
+  /** How the harness writes a hook: absent, a request's `interceptTools` is refused. */
+  readonly hookProtocol?: DenyHookWriter;
+}
+
+/** The port's options with its adapter's run defaults, read once. */
+export interface ParsedPortOptions extends LivePortOptions {
+  /** The harness name: `runtime.name`, the one source. */
+  readonly harness: string;
+  readonly defaults: RunDefaults;
+}
+
+/**
+ * `o` with its adapter's run defaults read once, here at the boundary: an
+ * older or malformed shape is refused by the adapter's name before any run
+ * (`./core/run-defaults-parse.ts`), and every later read trusts the value.
+ * They sit beside the driver, never in a copy of it: a third party's driver
+ * may be a class instance, whose members a spread would lose.
+ */
+export function withParsedDefaults(o: LivePortOptions): ParsedPortOptions {
+  const harness = o.runtime.name;
+  return {
+    ...o,
+    harness,
+    defaults: parsedRunDefaults(harness, o.live.runDefaults),
+  };
+}

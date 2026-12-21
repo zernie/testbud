@@ -27,6 +27,12 @@ const Why = Schema.String.check(
   ),
 );
 
+/** A string that is not blank, or `what` is the refusal. */
+const notBlank = (what: string) =>
+  Schema.String.check(
+    Schema.makeFilter((x) => (x.trim().length > 0 ? undefined : what)),
+  );
+
 const picks = Schema.Struct({
   kind: Schema.Literal("harness-picks"),
   why: Why,
@@ -48,6 +54,40 @@ const RunDefaultsSchema = Schema.Struct({
     Schema.Struct({ kind: Schema.Literal("passed") }),
     picks,
   ]),
+  experimental_interceptTools: Schema.optional(
+    Schema.Union([
+      Schema.Struct({
+        kind: Schema.Literal("settings-hook"),
+        event: notBlank("an intercept `event` must not be blank"),
+        hooksOff: Schema.Array(Schema.String),
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("refused"),
+        why: notBlank("a refused `why` must not be blank"),
+      }),
+    ]),
+  ),
+  experimental_stubs: Schema.optional(
+    Schema.Union([
+      Schema.Struct({ kind: Schema.Literal("path-stubs") }),
+      Schema.Struct({
+        kind: Schema.Literal("refused"),
+        why: notBlank("a refused `why` must not be blank"),
+      }),
+    ]),
+  ),
+  experimental_workspace: Schema.optional(
+    Schema.Union([
+      Schema.Struct({
+        kind: Schema.Literal("in-cwd"),
+        laidPaths: Schema.Array(notBlank("a laid path must not be blank")),
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("refused"),
+        why: notBlank("a refused `why` must not be blank"),
+      }),
+    ]),
+  ),
   timeoutMs: Schema.Number.check(
     Schema.makeFilter((n) =>
       Number.isFinite(n) && n > 0

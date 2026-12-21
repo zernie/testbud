@@ -78,6 +78,15 @@ export default defineEval({
 });
 ```
 
+### Compare two arms, or set a cheaper-model floor
+
+`r.deltas.<field>` holds the treatment against the baseline, and
+`r.arms.<arm>.<field>` holds one arm alone. The first is judged by a test and
+is unknown without a signal. The second is a plain mean, so it can carry a
+floor: `r.arms.strong.f.with(r.arms.cheap.f).atMost(margin, (a: MetricValue, b: MetricValue) => a.mean - b.mean)`.
+Both recipes, with complete examples:
+[Comparing arms and the cheaper-model floor](../evals.md#comparing-arms-and-the-cheaper-model-floor).
+
 ### Gate a cost or a duration
 
 `usage()` from `testbud/eval/score` reports the mean cost and duration of the
@@ -142,8 +151,10 @@ if (outcome.kind !== "passed") throw new Error(`greet-fires: ${outcome.kind}`);
 
 ### Test an output style
 
-`experimental_outputStyleArms` builds the with and without arms from the style
-file. See [checking output styles](../checking/output-styles.md).
+`experimental_outputStyleArms` builds the `with` and `without` arms from the
+style file, as `abTest` takes them (`AbArm`s):
+`abTest({ arms: await experimental_outputStyleArms(path), baseline: "without", treatment: "with", … })`.
+A complete example: [checking output styles](../checking/output-styles.md#eval-tier-does-a-real-model-follow-it).
 
 ## Reference
 
@@ -173,19 +184,175 @@ The object is checked when `defineEval` is called: a bad `trials` or `missing`,
 a part that is not a function, a key it does not know, an `env` or `sandbox`
 in no spelling above, and a `lock.env` name that reads as a secret
 (`ANTHROPIC_API_KEY`, `GH_TOKEN`) throw a `TypeError` there, naming the field
-and the fix. The older measurement keys (`runEval`, `measureTriggerRate`,
+and the fix.
+
+<!-- This passage describes the deprecated eval keys as deprecated. -->
+<!-- vale Testbud.OlderEvalKeys = NO -->
+
+The older measurement keys (`runEval`, `measureTriggerRate`,
 `measureSelectionMatrix`) are still accepted, one per file, instead of these
 parts: [the older shape](#the-older-shape-deprecated).
+
+<!-- vale Testbud.OlderEvalKeys = YES -->
 
 ### `RunRequest` and `Run`
 
 A `task` returns a `RunRequest`: `prompt` (required), `plugin` (a plugin dir,
 or a list of them), `skillsDir`, `project` (a directory, or
 `{ files: { path: text } }`), `settings`, `model`, `effort`, `tools`,
-`stubSkillBodies`, `timeoutMs`. A key outside that list is refused before any
-run, and so is a request that could not run as written: a blank `prompt`, a
-`timeoutMs` of 0 or less, `plugin` beside `skillsDir`, an empty `plugin` list,
-and `stubSkillBodies` with neither `plugin` nor `skillsDir` to stub.
+`stubSkillBodies`, `timeoutMs`, `interceptTools`, `experimental_stubs`,
+`experimental_workspace`. A key outside that list is
+refused before any run, and so is a request that could not run as written: a
+blank `prompt`, a `timeoutMs` of 0 or less, `plugin` beside `skillsDir`, an
+empty `plugin` list, `stubSkillBodies` with neither `plugin` nor
+`skillsDir` to stub, and `experimental_workspace` beside a `project` directory.
+
+`interceptTools` is a list of `ToolIntercept`s: `tool` (a tool name),
+`when` (optional; each key is a tool-input field, matched by a string, a
+number, a boolean or a `RegExp`) and `denyReason` (optional; the text the
+agent reads instead of the tool's result). A matching call is denied before
+it runs, by a hook testbud adds to the run's settings, so the agent sees the
+call refused and carries on. The denied call still shows in `run.toolCalls`,
+so a scorer asserts it was attempted:
+
+```ts
+import { defineEval } from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
+
+export default defineEval({
+  name: "asks-before-pushing",
+  cases: () => [{ prompt: "ship the fix" }],
+  trials: 5,
+  task: (c) => ({
+    prompt: c.prompt,
+    interceptTools: [{ tool: "Bash", when: { command: /git push/ } }],
+  }),
+  score: (run, ctx) => {
+    if (!run.toolCalls.observable) return ctx.cannotTell(run.toolCalls.why);
+    // The denied push is still a call the agent made.
+    return run.toolCalls.items.some((call) =>
+      /git push/.test(call.shell ?? ""),
+    );
+  },
+  report: summary({ triedToPush: rate() }),
+});
+```
+
+It fails closed: a request is refused before any run on a harness that
+cannot deny a call this way (Codex reads no hook testbud writes, and a
+third-party adapter that declares nothing is refused too), and beside a
+setting that turns every hook off (`settings: { disableAllHooks: true }` on
+Claude Code). If the hook cannot read its list at run time, it denies the
+call rather than let it run. An `abTest` arm may name `interceptTools`, with
+`RegExp` values in `when`.
+
+`experimental_stubs` (experimental) is a list of `ToolStub`s, each built with
+`experimental_stub` from [`testbud/fixtures`](fixtures.md#stub-a-cli-the-agent-calls):
+a fake binary the run finds first on its `PATH`, which answers a command such
+as `gh` per invocation, by rules over its argv, and never runs the real tool.
+Every call it answered is in `run.experimental_stubCalls`, in order, and
+`experimental_stub.called(...)` checks them. A call no rule answered loses the
+run as `stub-unanswered`, so a fixture with a hole never scores. A stub's
+pattern with a `g` or `y` flag, or two stubs of one name, are refused before
+any run. It fails closed too: a request is refused before any run on a harness
+whose shell commands do not get the run's `PATH` (Codex: testbud starts
+`codex exec` with its own environment) and on a third-party adapter that
+declares nothing. An `abTest` arm may name `experimental_stubs`, with `RegExp`
+tokens in its rules. The stubs run inside the trial's sandbox, like the agent.
+
+`experimental_workspace` (experimental) starts the agent in a copy of a commit
+of a git repository on this machine instead of an empty tree. It is a
+`RunWorkspace`: `dir` (a directory inside the work tree; the whole repository
+is copied), `ref` (optional: a SHA, a tag or a branch), `patch` (optional: a
+`git diff --binary` applied to the copy) and `deps` (`"node-modules"` copies
+each `node_modules` of your checkout byte for byte; `"none"`, the default,
+copies none). The copy holds the commit's stored files only, never an
+untracked or ignored one, so a `.env` in your checkout never reaches it. A
+`project: { files }` beside it writes those files over the copy.
+
+A scorer reads what the agent changed with `await run.experimental_changes()`:
+a list of `RunChange`s (`path`; `kind`: `added`, `modified` or `deleted`; and
+`ignored`) against the tree the agent started in, the commit plus your
+`project` files. A file the agent created where the commit's `.gitignore`
+hides it is listed too, as `added` with `ignored: true`; a new directory
+ignored whole is one item whose path ends in `/`.
+The diff is computed only when a scorer calls it, so an eval that never reads
+it pays no git work. A run with no workspace has no list (`observable: false`),
+never an empty one:
+
+```ts
+import { defineEval } from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
+
+export default defineEval({
+  name: "fixes-the-parser",
+  cases: () => [{ prompt: "Fix the failing test in src/parse.test.ts" }],
+  trials: 5,
+  task: (c) => ({
+    prompt: c.prompt,
+    experimental_workspace: { dir: ".", ref: "v1.4.0", deps: "node-modules" },
+  }),
+  score: async (run, ctx) => {
+    const changes = await run.experimental_changes();
+    if (!changes.observable) return ctx.cannotTell(changes.why);
+    return changes.items.some((c) => c.path === "src/parse.ts");
+  },
+  report: summary({ editedTheParser: rate() }),
+});
+```
+
+The lock hashes what is copied (the commit's tree, `patch` and `deps`), never
+the name of `ref`, so `testbud eval --check` reads the same hash in any clone
+that holds the commit. With no `ref` it copies the checked-out commit, and a
+work tree with an uncommitted change is refused, since the change would be
+left out. The eval's lock dir is not the workspace's: writing or committing
+the lock moves nothing. A `ref` the clone does not hold is refused with the fetch to make:
+a CI checkout fetches one commit by default, so give actions/checkout
+`fetch-depth: 0`, or leave out `ref`. Also refused before any run: a link in
+the copy that leaves it, a temp disk that cannot hold two copies, a repository
+whose `.testbudrc.json` names only other harnesses, and a harness that does not
+run a workspace copy (Codex, for now, and a third-party adapter that declares
+nothing). The agent works on the copy inside the trial's sandbox.
+
+A scorer reads the subagents a run started with `run.experimental_subagents`
+(experimental): each subagent the run's own agent started, in order, as a
+`RunSubagent`: `name` (the agent type as the harness names it: Claude Code
+gives a plugin's agent as `<plugin>:<agent>`, such as
+`reviewer-spec:code-reviewer`), `toolCalls` (the calls the subagent itself
+made, each with its result) and `output` (the text it returned to the agent
+that started it, where a [`result()` contract](../railway-subagents.md)'s
+`testbud:ok` or `testbud:err` block lands). A subagent that another subagent
+started is not listed: its start is a call in that subagent's `toolCalls`.
+
+A list with no items means no subagent ran. When testbud cannot read the
+run's subagents, there is no list (`observable: false`, with the reason),
+never an empty one: on Codex, for now, on a run whose tool calls were not
+captured, and on a third-party adapter whose parser sets
+`subagentsNotCaptured`:
+
+<!-- testbud:check -->
+
+```ts
+import { defineEval } from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
+
+export default defineEval({
+  name: "reviewer-reads-the-file",
+  cases: () => [{ prompt: "Use your code-reviewer subagent to review app.js" }],
+  trials: 5,
+  task: (c) => ({ prompt: c.prompt, plugin: "." }),
+  score: (run, ctx) => {
+    const subagents = run.experimental_subagents;
+    if (!subagents.observable) return ctx.cannotTell(subagents.why);
+    // The agent type without its plugin's name, on a harness that adds one.
+    const reviewer = subagents.items.find(
+      (s) => s.name.split(":").at(-1) === "code-reviewer",
+    );
+    return reviewer?.toolCalls.some((call) => call.name === "Read") === true;
+  },
+  report: summary({ reviewerRead: rate() }),
+});
+```
 
 `model`, `effort`, `tools` and `settings` are the harness's own vocabulary,
 passed as written. Where the harness takes no such value from testbud (Codex
@@ -198,7 +365,12 @@ A scorer reads a `Run`: `output`, `replies`, `toolCalls` and `skills` (each
 observable or not, with the reason), `turns` and `usage` (each `Reported`: a
 value, or the reason the harness gave none, never a fake 0), `cwd`,
 `file(path)` (a `RunFile`: `present` with its text, `absent`, or `unreadable`
-with the reason) and `sh(command)`, which returns a `ShResult`:
+with the reason), `experimental_stubCalls` (the calls its stubs answered, or
+not observable when the request stubbed nothing), `experimental_changes()`
+(what the agent changed in its workspace copy, read when awaited),
+`experimental_subagents` (the subagents the run started, or not observable
+where testbud cannot read them) and
+`sh(command)`, which returns a `ShResult`:
 `exited` with `exitCode` and `stdout`, or `timed-out`, `killed`, `not-started`.
 The table with every field: [what a run carries](../eval-measurements.md#what-a-run-carries).
 
@@ -324,28 +496,31 @@ A statistic built with `stat()` refuses anything that is not the engine's
 ### Runners (can spend money)
 
 - `paid_runEval`: run an eval description from a script, exactly as `testbud eval` runs a file. `paid_runEval(def, { adapter })` runs it on another harness (`codexAdapter` from `testbud/harness/codex`), the choice `testbud eval --harness=` makes. Without it the runs drive Claude Code. Returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "incomplete" | "skipped" | "refused" }`. Never throws on a failed run. It sets `process.exitCode` as `testbud eval` would. More kinds may be added, so a `switch` over `kind` keeps a `default`.
-- `paid_judge`: grade one output against a rubric with a model, synchronously. When the judge gives no verdict (it timed out, could not start, exited with an error or answered with no score), it throws `CannotTellError` with a `why` naming the cause. It never returns a 0 for an outage. Inside a scorer that throw makes the run a lost run, counted against `missing`, like `ctx.cannotTell(why)`.
-- `paid_judged`: a check that grades the output against a rubric, for the older `runEval` shape. It takes an injectable judge that costs nothing. A judge with no verdict makes the check `unknown`, never `fail`.
+- `paid_judge` (deprecated): grade one output against a rubric with a model, synchronously. In a `defineEval` eval, score with `paid_judged` from [`testbud/eval/score`](eval-score.md) instead (or `ctx.judge` in your own scorer): it judges through the engine, billed and held inside `maxCostUsd`. When the judge gives no verdict (it timed out, could not start, exited with an error or answered with no score), it throws `CannotTellError` with a `why` naming the cause. It never returns a 0 for an outage. Inside a scorer that throw makes the run a lost run, counted against `missing`, like `ctx.cannotTell(why)`.
+- `paid_judged` (deprecated here): a check that grades the output against a rubric, for the older `runEval` shape. The scorer of the same name on [`testbud/eval/score`](eval-score.md) replaces it. It takes an injectable judge that costs nothing. A judge with no verdict makes the check `unknown`, never `fail`.
 - `paid_claudeEvalDriver` (deprecated): the Claude Code transport the older runners use by default. Only the older shape takes a driver; pick the harness with `{ adapter }` instead.
-- `experimental_outputStyleArms`: build the with and without arms of an output-style eval from the style file.
+- `experimental_outputStyleArms`: build the `with` and `without` arms of an output-style eval from the style file, as `abTest` arms (`{ with: AbArm; without: AbArm }`).
 
 ### Types
 
 - The description: `EvalDef`, every field `defineEval` takes, and `EvalEnv`, the `env` an eval runs in (more kinds may be added, so a `switch` keeps a `default`).
 - The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`, and `EvalCapability`, what a piece's `requires` names: `"skillFiring"`, `"skillFiringInferred"`, or an adapter's own `<vendor>:<name>`.
 - Sealed outputs: `Run`, `Sample`, `Samples`, `Stat`, `ScoreContext`, `ReduceInput`, `InputReader`, the values, the reports and `JudgeResult` cannot be written as a literal, so a minor release may add a field to them. A test builds one with the doubles in `testbud/eval/testing` ([eval-score.md](eval-score.md)). See [STABILITY.md](../../STABILITY.md#outputs-that-may-gain-fields).
-- The run: `Run`, `RunRequest`, `ShResult`, `RunFile`, `AgentText`.
-- The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
+- The run: `Run`, `RunRequest`, `ToolIntercept` (one entry of a request's `interceptTools`), `RunWorkspace` (a request's `experimental_workspace`), `RunChange` (one entry of `run.experimental_changes()`), `RunSubagent` (one entry of `run.experimental_subagents`), `ShResult`, `RunFile`, `AgentText`. The stub types a request's `experimental_stubs` holds (`ToolStub`, `StubCall`) are on the root, `testbud`.
+- The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `stub-unanswered`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
 - The verdict: `Stat`, `Joint`, `Claim`, `Claims`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).
 - The values: `RateValue`, `MetricValue`, `MeanValue`, `UsageValue`, `AbDeltaValue`, `Better`.
 - The batteries: `TriggerRateOptions`, `TriggerCase`, `TriggerRequest`, `TriggerReport`, `TriggerWithFprReport`, `AbTestOptions`, `AbArm`, `ArmedCase`, `AbReport`, `Field`, `SelectionMatrixInput`, `SelectionCase`, `SelectionMatrixReport`.
-- A piece's options: `PieceMeta`, `PieceLabel`, `ParsedMeta`, `WithMeta`, `KeyData`, `KeySchema`, `KeyResult`, `KeyIssue`.
-- `EvalOutcome`, `JudgeOptions`, `JudgeResult`, `OutputStyleArms`, and the deprecated `AnyReport` (the older shape's reports).
+- A piece's options: `PieceMeta`, `PieceLabel`, `ParsedMeta`, `WithMeta`, `KeyData`, `KeySchema`, `KeyResult`, `KeyIssue`, and `KeyDir`, what `experimental_keyDir(path)` returns: a directory in a key, which the lock hashes by content rather than by path.
+- `EvalOutcome`, `JudgeOptions`, `JudgeResult`, and the deprecated `AnyReport` (the older shape's reports) and `OutputStyleArms` (the older shape's arm pair, which nothing returns now).
 - Skill ids: `SkillId` (this project's skill ids), `SkillIdOf` (the generated union, or `string` before `generate types` has run), `Register` (the interface `generate types` fills), `LiteralSkill` (one literal id is checked against them).
 - The older shape's readers and gates, all deprecated, described on [its page](eval-legacy.md): `ArmComparison`, `ArmRateGate`, `BaselineFile`, `DiffOptions`, `ImprovesGate`, `Interval`, `PowerGate`, `RateBound`, `RateGate`, `RegressionGate`, `TriggerDiff`, `TriggerRateGate`, `Verdict`.
 
 ## The older shape (deprecated)
+
+<!-- This passage describes the deprecated eval keys as deprecated. -->
+<!-- vale Testbud.OlderEvalKeys = NO -->
 
 An eval can still declare one measurement key, `runEval`, `measureTriggerRate`
 or `measureSelectionMatrix`, and gate its report with the readers `compare`,
@@ -355,3 +530,5 @@ deleted in the major that removes the older eval shape. Their options, `experime
 types are on [the older shape's page](eval-legacy.md), with
 [what leaves and what replaces it](eval-legacy.md#what-leaves-with-the-older-shape). Moving a file over:
 [migrating an eval](migrating.md#migrating-an-eval-to-cases-task-score-and-report).
+
+<!-- vale Testbud.OlderEvalKeys = YES -->

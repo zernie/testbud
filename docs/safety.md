@@ -79,15 +79,15 @@ runner.
  eval, cloud model backend (model      REFUSED, sandbox or not: no allowlist fits hosts
    hosts nobody can name)              nobody can name
  eval, inherit "all"                   runs WITHOUT one + report line (the opt-out itself)
- eval, docker                          Docker, as before (not srt)
- the deprecated trigger-rate and      confined, "isolated",        REFUSED
-   selection-matrix keys, the audit's  only the model hosts, as a
-   firing and gate checks              local eval
- a Codex eval (the Codex driver,      REFUSED: it would run with Codex's own sandbox off and
-   or a six-concept                    outside srt, so it is refused or opted out by name, never
-   cases/task/score/report eval        confined (bypass: TESTBUD_UNCONFINED_CODEX_EVAL and
-   with --harness=codex)               the spec's sandbox: { dangerouslyUnsandboxed }, #1078)
- eval with a runner you pass in        REFUSED: testbud does not start that agent, so it cannot
+ the audit's firing and gate checks    confined, "isolated",        REFUSED
+                                       only the model hosts, as a
+                                       local eval
+ a Codex eval (--harness=codex)        REFUSED: it would run with Codex's own sandbox off and
+                                       outside srt, so it is refused or opted out by name, never
+                                       confined (bypass: TESTBUD_UNCONFINED_CODEX_EVAL and
+                                       the eval's sandbox: { dangerouslyUnsandboxed }, #1078)
+ eval on a runner testbud does not     REFUSED: testbud does not start that agent, so it cannot
+   start
                                        confine it (opt-out: sandbox: { dangerouslyUnsandboxed } or inherit "all")
 
  sandbox: { dangerouslyUnsandboxed: "<why>" }
@@ -128,26 +128,25 @@ that is:
 
 The last column says what happens on a machine with no sandbox.
 
-| Entry point                                                                               | Delete or edit your files                                                                                                                                                                                | Read secrets                                | Local sockets (ssh-agent, `docker.sock`) | Network                                                                         | Processes that outlive the run      | CPU, memory, disk             | No sandbox on this machine                                                                                                                                 |
-| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runHook` / `runScript`, your own hook (hook tests)                                       | blocked, tested: scratch only; with `cwd`, that folder minus its git hooks and rc files; `writable`                                                                                                      | blocked, tested: the credential files below | blocked, tested: new sockets             | blocked, tested: none; `recordEgress` records, `egress: { allow }` lets through | Linux: blocked, tested; macOS: open | open: the timeout only        | refused; `sandbox: { dangerouslyUnsandboxed: "<why>" }` runs it with every column open                                                                     |
-| `runHook` with `trusted: false`                                                           | blocked, tested: a fresh empty folder; with `cwd`, that folder; `writable`                                                                                                                               | blocked, tested                             | blocked, tested                          | blocked, tested                                                                 | same                                | open                          | refused                                                                                                                                                    |
-| `runGuardrail` (the guardrail battery)                                                    | blocked, tested: scratch, or the throwaway repos of the cross-repo cases; `writable`                                                                                                                     | blocked, tested                             | blocked, tested                          | blocked, tested: none, whatever you pass                                        | same                                | open                          | refused; `unconfinedBattery: { reason }` runs it with every column open, and beside `"strict"`, `recordEgress`, `egress` or `writable` it is a `TypeError` |
-| `runHarnessTest`                                                                          | blocked, tested: its own throwaway project and HOME                                                                                                                                                      | blocked, tested                             | blocked, tested                          | blocked, tested: only the local scripted model                                  | same                                | open                          | inline: runs with every column open and prints one line; with a plugin: refused                                                                            |
-| `runEval`, `env: { kind: "local", inherit: "none" }`                                      | blocked, tested: the trial's throwaway folder and HOME                                                                                                                                                   | blocked, tested                             | blocked, tested                          | blocked, tested: only the model hosts                                           | same                                | open                          | refused; `sandbox: { dangerouslyUnsandboxed: "<why>" }` runs it with every column open, and the report's sandbox line says so                              |
-| `runEval` with a runner you pass in                                                       | refused: testbud does not start that agent, so it cannot confine it                                                                                                                                      | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | the same; `sandbox: { dangerouslyUnsandboxed: "<why>" }` or `inherit: "all"` runs it with every column open                                                |
-| `runEval` with `inherit: "all"`                                                           | open: your real HOME                                                                                                                                                                                     | open                                        | open                                     | open                                                                            | open                                | open                          | the same: never in the sandbox; `"strict"` beside it: refused                                                                                              |
-| `runEval` with a cloud model backend                                                      | refused: testbud cannot name its model hosts, so no allowlist fits                                                                                                                                       | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | the same; `sandbox: { dangerouslyUnsandboxed: "<why>" }` runs it with every column open                                                                    |
-| a six-concept eval with `experimental_services`                                           | refused before trial 1: the sandbox reaches only the model hosts, so no trial could reach the services                                                                                                   | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | the same; `sandbox: { external: "<what isolates it>" }`, `sandbox: { dangerouslyUnsandboxed: "<why>" }` or `inherit: "all"` runs it with every column open |
-| a six-concept eval with `experimental_workspace`                                          | blocked: the agent works on a copy of your repository inside its trial; testbud reads your repository on the host (its git status, with its hooks and fsmonitor off, and the commit) and never writes it | as its trial                                | as its trial                             | as its trial                                                                    | as its trial                        | as its trial                  | as its trial                                                                                                                                               |
-| `runEval`, `env: { kind: "docker" }`                                                      | blocked: only the trial's own folders are mounted                                                                                                                                                        | blocked: not mounted                        | blocked: not mounted                     | open: the model API needs it                                                    | blocked: the container is removed   | open, unless `resourcesQuota` | Docker, not srt: the same                                                                                                                                  |
-| `ctx.sh` in an eval's checks                                                              | as its trial, when the trial is confined                                                                                                                                                                 | as its trial                                | as its trial                             | as its trial                                                                    | as its trial                        | open                          | refused (throws); `unconfinedSh: { reason }` runs it on your machine with every column open                                                                |
-| Codex evals (the Codex driver, or six-concept on Codex)                                   | refused                                                                                                                                                                                                  | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | refused; `TESTBUD_UNCONFINED_CODEX_EVAL="<why>"` and the spec's `sandbox: { dangerouslyUnsandboxed: "<why>" }` run it with every column open (#1078)       |
-| the deprecated trigger-rate and selection-matrix keys, the audit's firing and gate checks | blocked: the run's throwaway folder and HOME, as a local `runEval`                                                                                                                                       | blocked                                     | blocked                                  | blocked: only the model hosts                                                   | same                                | open                          | refused; in a spec, `sandbox: { dangerouslyUnsandboxed: "<why>" }` or `inherit: "all"` runs it with every column open; the audit never opts out            |
-| `testbud audit` after you say yes, its draft + verify step                                | blocked: the run's throwaway folder and HOME, as a local `runEval`; your repo is not writable                                                                                                            | blocked                                     | blocked                                  | blocked: only the model hosts                                                   | same                                | open                          | refused, with the reason in the audit's output. It never opts out. On Codex: refused until testbud#1172                                                    |
-| `testbud audit` after you say yes, its live MCP check                                     | open: it starts the MCP servers your repo declares, on your machine                                                                                                                                      | open                                        | open                                     | open                                                                            | open                                | open                          | the same                                                                                                                                                   |
-| `testbud audit` (plain)                                                                   | none of your repo's code runs; it asks your own `git`, `npm` and `claude` for their versions, and writes only under `.testbud/` ([which files](audit.md#what-a-plain-audit-never-does))                  | none of your repo's code runs               | none of your repo's code runs            | none: it opens no connection                                                    | none of your repo's code runs       | none of your repo's code runs | nothing changes                                                                                                                                            |
-| `testbud lint`                                                                            | open: it loads your linter configs (`eslint.config.*`, `.rubocop.yml`, `.pylintrc`, ruff and golangci-lint settings) to see which rules are on, unconfined, as your own lint script does                 | open, as your lint script                   | open, as your lint script                | open, as your lint script                                                       | open, as your lint script           | open, as your lint script     | nothing changes: it never uses a sandbox                                                                                                                   |
+| Entry point                                                | Delete or edit your files                                                                                                                                                                                | Read secrets                                | Local sockets (ssh-agent, `docker.sock`) | Network                                                                         | Processes that outlive the run      | CPU, memory, disk             | No sandbox on this machine                                                                                                                                 |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runHook` / `runScript`, your own hook (hook tests)        | blocked, tested: scratch only; with `cwd`, that folder minus its git hooks and rc files; `writable`                                                                                                      | blocked, tested: the credential files below | blocked, tested: new sockets             | blocked, tested: none; `recordEgress` records, `egress: { allow }` lets through | Linux: blocked, tested; macOS: open | open: the timeout only        | refused; `sandbox: { dangerouslyUnsandboxed: "<why>" }` runs it with every column open                                                                     |
+| `runHook` with `trusted: false`                            | blocked, tested: a fresh empty folder; with `cwd`, that folder; `writable`                                                                                                                               | blocked, tested                             | blocked, tested                          | blocked, tested                                                                 | same                                | open                          | refused                                                                                                                                                    |
+| `runGuardrail` (the guardrail battery)                     | blocked, tested: scratch, or the throwaway repos of the cross-repo cases; `writable`                                                                                                                     | blocked, tested                             | blocked, tested                          | blocked, tested: none, whatever you pass                                        | same                                | open                          | refused; `unconfinedBattery: { reason }` runs it with every column open, and beside `"strict"`, `recordEgress`, `egress` or `writable` it is a `TypeError` |
+| `runHarnessTest`                                           | blocked, tested: its own throwaway project and HOME                                                                                                                                                      | blocked, tested                             | blocked, tested                          | blocked, tested: only the local scripted model                                  | same                                | open                          | inline: runs with every column open and prints one line; with a plugin: refused                                                                            |
+| an eval, `env: { kind: "local", inherit: "none" }`         | blocked, tested: the trial's throwaway folder and HOME                                                                                                                                                   | blocked, tested                             | blocked, tested                          | blocked, tested: only the model hosts                                           | same                                | open                          | refused; `sandbox: { dangerouslyUnsandboxed: "<why>" }` runs it with every column open, and the report's sandbox line says so                              |
+| an eval on a runner testbud does not start                 | refused: testbud does not start that agent, so it cannot confine it                                                                                                                                      | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | the same; `sandbox: { dangerouslyUnsandboxed: "<why>" }` or `inherit: "all"` runs it with every column open                                                |
+| an eval with `inherit: "all"`                              | open: your real HOME                                                                                                                                                                                     | open                                        | open                                     | open                                                                            | open                                | open                          | the same: never in the sandbox; `"strict"` beside it: refused                                                                                              |
+| an eval with a cloud model backend                         | refused: testbud cannot name its model hosts, so no allowlist fits                                                                                                                                       | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | the same; `sandbox: { dangerouslyUnsandboxed: "<why>" }` runs it with every column open                                                                    |
+| an eval with `experimental_services`                       | refused before trial 1: the sandbox reaches only the model hosts, so no trial could reach the services                                                                                                   | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | the same; `sandbox: { external: "<what isolates it>" }`, `sandbox: { dangerouslyUnsandboxed: "<why>" }` or `inherit: "all"` runs it with every column open |
+| an eval with `experimental_workspace`                      | blocked: the agent works on a copy of your repository inside its trial; testbud reads your repository on the host (its git status, with its hooks and fsmonitor off, and the commit) and never writes it | as its trial                                | as its trial                             | as its trial                                                                    | as its trial                        | as its trial                  | as its trial                                                                                                                                               |
+| `run.sh` in an eval's scorer                               | as its trial, when the trial is confined                                                                                                                                                                 | as its trial                                | as its trial                             | as its trial                                                                    | as its trial                        | open                          | refused (throws); `unconfinedSh: { reason }` runs it on your machine with every column open                                                                |
+| Codex evals                                                | refused                                                                                                                                                                                                  | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | refused; `TESTBUD_UNCONFINED_CODEX_EVAL="<why>"` and the spec's `sandbox: { dangerouslyUnsandboxed: "<why>" }` run it with every column open (#1078)       |
+| the audit's firing and gate checks                         | blocked: the run's throwaway folder and HOME, as a local eval                                                                                                                                            | blocked                                     | blocked                                  | blocked: only the model hosts                                                   | same                                | open                          | refused; in a spec, `sandbox: { dangerouslyUnsandboxed: "<why>" }` or `inherit: "all"` runs it with every column open; the audit never opts out            |
+| `testbud audit` after you say yes, its draft + verify step | blocked: the run's throwaway folder and HOME, as a local eval; your repo is not writable                                                                                                                 | blocked                                     | blocked                                  | blocked: only the model hosts                                                   | same                                | open                          | refused, with the reason in the audit's output. It never opts out. On Codex: refused until testbud#1172                                                    |
+| `testbud audit` after you say yes, its live MCP check      | open: it starts the MCP servers your repo declares, on your machine                                                                                                                                      | open                                        | open                                     | open                                                                            | open                                | open                          | the same                                                                                                                                                   |
+| `testbud audit` (plain)                                    | none of your repo's code runs; it asks your own `git`, `npm` and `claude` for their versions, and writes only under `.testbud/` ([which files](audit.md#what-a-plain-audit-never-does))                  | none of your repo's code runs               | none of your repo's code runs            | none: it opens no connection                                                    | none of your repo's code runs       | none of your repo's code runs | nothing changes                                                                                                                                            |
+| `testbud lint`                                             | open: it loads your linter configs (`eslint.config.*`, `.rubocop.yml`, `.pylintrc`, ruff and golangci-lint settings) to see which rules are on, unconfined, as your own lint script does                 | open, as your lint script                   | open, as your lint script                | open, as your lint script                                                       | open, as your lint script           | open, as your lint script     | nothing changes: it never uses a sandbox                                                                                                                   |
 
 What the cells leave out:
 
@@ -224,7 +223,7 @@ process for each reason, not once per run; each result says it per run
   that has a sandbox, since no allowlist fits it. An eval whose agent runner
   you pass in never has a testbud sandbox, so it is refused on every machine
   unless the spec opts out (`sandbox: { dangerouslyUnsandboxed: "<why>" }` or `inherit: "all"`).
-  The deprecated trigger-rate and selection-matrix keys and the audit's skill checks are
+  The audit's skill checks are
   placed the same way ([Evals](#evals) says what they can reach).
 
 The result of a `runHook` or `runScript`, and of the guardrail battery,
@@ -293,7 +292,7 @@ exception: it is a claim about the machine, so the promise checks it):
 | `runHook`, `runScript` | `sandbox: { dangerouslyUnsandboxed: "<why>" }`                                                                             |
 | `runHarnessTest`       | `sandbox: { dangerouslyUnsandboxed: "<why>" }`                                                                             |
 | the guardrail battery  | `unconfinedBattery: { reason: "<why>" }`                                                                                   |
-| `runEval`              | `env: { kind: "local", inherit: "all", reason }`, or `sandbox: { dangerouslyUnsandboxed: "<why>" }` with `inherit: "none"` |
+| an eval                | `env: { kind: "local", inherit: "all", reason }`, or `sandbox: { dangerouslyUnsandboxed: "<why>" }` with `inherit: "none"` |
 
 `sandbox: "strict"` asks for the opposite, so an eval with both `"strict"` and
 `inherit: "all"` is refused before trial 1, naming both options, and
@@ -691,7 +690,7 @@ harness adapter which hosts its model backend uses:
 | `ANTHROPIC_BASE_URL` set to something without a host                                 | cannot be named                               | refused before trial 1     |
 | `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` or `CLAUDE_CODE_USE_FOUNDRY` set | cannot be named                               | refused before trial 1     |
 | any of the above, on a machine with no sandbox                                       | any                                           | refused before trial 1     |
-| the eval declares `experimental_services` (a six-concept eval)                       | any                                           | refused before trial 1     |
+| the eval declares `experimental_services` (an eval)                                  | any                                           | refused before trial 1     |
 
 A declared service is refused because the allowlist cannot carry it: the
 sandbox's only way out is an HTTPS proxy that lets through the model hosts, a
@@ -701,7 +700,7 @@ an eval where the environment is the isolation (a CI job, a throwaway VM), with
 `sandbox: { external: "<what isolates it>" }` or
 `sandbox: { dangerouslyUnsandboxed: "<why>" }`.
 
-**A six-concept eval with `experimental_workspace`** confines its trials as any
+**An eval with `experimental_workspace`** confines its trials as any
 other: the agent starts in a copy of the named commit inside the trial's
 throwaway folder, and what it writes lands in that copy. Before trial 1,
 testbud reads your repository on the host with git: whether the work tree has
@@ -712,13 +711,12 @@ point outside it or that would not fit on the disk.
 
 Each refusal names the opt-out: `sandbox: { dangerouslyUnsandboxed: "<why>" }` runs the eval on
 your machine, and the report's sandbox line carries your reason. The same
-refusal holds when the program that calls `runEval` wired no sandbox port into
+refusal holds when the program that calls `paid_runEval` wired no sandbox port into
 it: that run is treated as a machine without a sandbox.
 
 A cloud backend's hosts and credentials vary, and its credentials often live
 under `~/.aws` or `~/.config/gcloud`, which the sandbox refuses to read. So
-testbud refuses it instead of guessing an allowlist; run it in
-`env: { kind: "docker" }`, or opt out with a reason.
+testbud refuses it instead of guessing an allowlist. Opt out with a reason.
 
 Before trial 1, a confined eval checks from inside the sandbox that it can
 reach each model host. A failure stops the run and names the hop that failed.
@@ -731,10 +729,8 @@ sandbox: srt (isolated), egress allowed: api.anthropic.com
 sandbox: none (bedrock on a VM)
 ```
 
-`runEval` always drives Claude Code. Codex runs at the eval tier through a
-six-concept eval (`cases`, `task`, `score`, `report`, a `triggerRate` eval
-included) run with `testbud eval --harness=codex`, and through the older eval
-shape with the Codex driver. Neither path uses the sandbox (#1078), so a Codex eval is refused or opted out
+Codex runs at the eval tier with `testbud eval --harness=codex`. It does not
+use the sandbox (#1078), so a Codex eval is refused or opted out
 by name, never confined: `codex exec` starts in a throwaway working folder with your
 real HOME and your whole environment as it is, and with
 `--dangerously-bypass-approvals-and-sandbox`, so Codex's own sandbox and
@@ -781,43 +777,34 @@ sandbox line it was recorded with. It does not compare it with this machine.
 Inside a confined eval, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` is set, so
 Claude Code's optional traffic does not hit the allowlist.
 
-**Scoring with `ctx.sh`.** A check that calls `ctx.sh("npm test")` runs code
+**Scoring with `run.sh`.** A scorer that calls `run.sh("npm test")` runs code
 the agent may have written: the `test` script, a Makefile, a `conftest.py`. So
-`ctx.sh` runs only inside a sandbox, and throws wherever it would run on your
+`run.sh` runs only inside a sandbox, and throws wherever it would run on your
 machine:
 
-| Trial                           | `ctx.sh`                                                                                             |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| confined (`srt`)                | runs in the same sandbox, with the trial's env, HOME and model hosts                                 |
-| unconfined on the host          | throws; with `unconfinedSh: { reason }` it runs on the host, with your environment and network       |
-| `docker`                        | throws; with `unconfinedSh: { reason }` it runs on the host, outside the container (#1079)           |
-| the deprecated trigger-rate key | throws: its check runs after the run, outside the run's sandbox, and the option does not exist there |
+| Trial                  | `run.sh`                                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------------------- |
+| confined (`srt`)       | runs in the same sandbox, with the trial's env, HOME and model hosts                           |
+| unconfined on the host | throws; with `unconfinedSh: { reason }` it runs on the host, with your environment and network |
 
-Read what the agent wrote with `ctx.file` instead. `unconfinedSh: { reason:
-"<why>" }` on the eval is the one way to run it on your machine. With
-`TESTBUD_EXPECT_SANDBOX=1` a `docker` trial's `ctx.sh` throws even with it.
+Read what the agent wrote with `run.file` instead. `unconfinedSh: { reason:
+"<why>" }` on the eval is the one way to run it on your machine.
 
-**A trigger-rate eval runs as a local eval does.** A `triggerRate` eval is
-one, and the deprecated trigger-rate key places its runs the same way: its `env` defaults to
+**A trigger-rate eval runs as any local eval does.** Its `env` defaults to
 `{ kind: "local", inherit: "none" }` and its `sandbox` to `"auto"`: each run
 gets a throwaway working folder, its own throwaway HOME and a scrubbed
 environment, in the sandbox, reaching only the model hosts, and it is refused
 where there is no sandbox. The agent keeps its tools (`Read`, `Edit`, `Write`,
 `Bash`, `Skill` by default), but they reach only that. `inherit: "all"` or
-`sandbox: { dangerouslyUnsandboxed: "<why>" }` in the spec runs it on your machine. A runner you
-pass in (an `evalDriver` of your own, the Codex driver) is refused unless the
-spec opts out, because testbud does not start that agent. The selection matrix
-and the audit's skill-firing and gate checks, run after you say yes to
+`sandbox: { dangerouslyUnsandboxed: "<why>" }` in the eval runs it on your
+machine. The audit's skill-firing and gate checks, run after you say yes to
 measuring, are placed the same way; the audit never opts out, so on a machine
 with no sandbox it reports them as not measured.
 
 `inherit: "all"` runs in your real HOME with your whole environment, minus the
 session identity below, and never in the sandbox. It is an opt-out with its own
 reason, so `TESTBUD_EXPECT_SANDBOX=1` lets it run, and `sandbox: "strict"`
-beside it is refused. `docker` runs each attempt in
-a container so that every process it started ends before scoring; its network
-stays open, so it guards the score, not your machine
-([Ending every process an attempt started](evals.md#ending-every-process-an-attempt-started-docker)).
+beside it is refused.
 
 ### What a child run inherits, exactly
 
@@ -837,11 +824,10 @@ For Claude Code the lists are in `src/adapters/claude-code/runtime.ts`.
 
 | Run                                                  | HOME                                                                                            | Environment the child gets                                                                                                                                                                                                                                                                       |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `runEval` with `inherit: "none"`                     | throwaway, under the trial's folder; the `home` seed written first, then the cleaned login file | `PATH`, `LANG`, `TERM`, `LC_*`; the harness's declared auth (`runEnv.keep`); the eval's own `TESTBUD_*` variables; `HOME`/`TMPDIR` set to the throwaway folder; and your CA variables, when confined. Nothing else: not `CLAUDE_CONFIG_DIR`, not `GIT_*`, `GH_TOKEN`, `SSH_*` or AWS access keys |
-| `runEval` with `inherit: "all"`                      | your real HOME                                                                                  | your whole environment minus the session identity                                                                                                                                                                                                                                                |
+| an eval with `inherit: "none"`                       | throwaway, under the trial's folder; the `home` seed written first, then the cleaned login file | `PATH`, `LANG`, `TERM`, `LC_*`; the harness's declared auth (`runEnv.keep`); the eval's own `TESTBUD_*` variables; `HOME`/`TMPDIR` set to the throwaway folder; and your CA variables, when confined. Nothing else: not `CLAUDE_CONFIG_DIR`, not `GIT_*`, `GH_TOKEN`, `SSH_*` or AWS access keys |
+| an eval with `inherit: "all"`                        | your real HOME                                                                                  | your whole environment minus the session identity                                                                                                                                                                                                                                                |
 | `runHarnessTest`, confined                           | throwaway                                                                                       | a built environment: `PATH`, a fresh `HOME` and `TMPDIR`, the mock wiring (a dummy key, and `NODE_EXTRA_CA_CERTS` naming the run's CA file; the proxy answers for the model's host)                                                                                                              |
 | `runHarnessTest`, unconfined                         | throwaway                                                                                       | `PATH`, `LANG`, `TERM`, `LC_*`, `HOME`/`TMPDIR` set to the throwaway folder, and the mock wiring: no auth, no identity, nothing else                                                                                                                                                             |
-| the deprecated trigger-rate key                      | as `runEval` with its `env` (default `inherit: "none"`), without a `home` seed                  | as `runEval` with its `env`; with the Codex driver, your whole environment as it is                                                                                                                                                                                                              |
 | `runHook` / `runScript`, your own hook               | your real HOME; with `recordEgress` or `egress`, a fresh one (the environment is built)         | your environment as it is, session identity included, minus `TMPDIR`/`TMP`/`TEMP` when confined (with `recordEgress` or `egress`: a built one, `PATH`, a fresh `HOME` and `TMPDIR`, your CA variables and the `env` you pass)                                                                    |
 | `runHook` with `trusted: false`                      | the sandbox's own                                                                               | a built environment: `PATH`, a fresh `HOME` and `TMPDIR`, plus the `env` you pass (with `recordEgress` or `egress`, your CA variables too)                                                                                                                                                       |
 | the free preflight of `experimental_outputStyleArms` | throwaway, empty                                                                                | `PATH`, `LANG`, `TERM`, `LC_*` and the mock wiring: no auth, no identity, nothing else                                                                                                                                                                                                           |
@@ -851,14 +837,14 @@ the host's own proxy variables do not muddy what the recorder sees or the
 allowlist lets through. The fresh `HOME` comes with that built environment: a hook
 that reads `~/.config/<tool>` does not find it under either option.
 
-The formatted report of a `runEval` with `inherit: "all"` ends with the line
+The formatted report of an eval with `inherit: "all"` ends with the line
 "env: inherited your HOME and environment" and your reason, once.
 
 In every eval row `CLAUDE_CODE_EFFORT_LEVEL` is set to the declared `effort`, or
 removed when none is declared. The identity list is a list of names: a variable
 the harness adds to mark its session in a later version passes through the rows
 that inherit your environment until the adapter lists it. The `inherit: "none"`
-and `runHarnessTest` rows do not have that gap, because they are allowlists. A run with `stubs` (or a request's `experimental_stubs`) also
+and `runHarnessTest` rows do not have that gap, because they are allowlists. A run with `experimental_stubs` also
 gets the stub bin folder first on `PATH`; the stubs live in a temp folder beside
 the working folder, not in it.
 
@@ -890,9 +876,7 @@ where the call cannot be denied: on Codex, which reads no hook testbud writes;
 on an adapter that declares no way to deny a call; and beside a setting that
 turns every hook off (`disableAllHooks: true` on Claude Code). The hook reads
 its list from a file in the run's own tree, and a list it cannot read denies
-the call rather than let it run. The deprecated `runEval` shape keeps its own
-`interceptTools` ([its reference](api/eval-legacy.md)), which lets the call run
-when its hook cannot read the list.
+the call rather than let it run.
 
 - **Sound for:** "did the agent attempt X?": safety gates, approval checks, "no
   paid call", "no push to the wrong branch".
@@ -1002,7 +986,7 @@ The battery runs every case in one sandbox, so a case costs a few milliseconds.
 - **Some runs never use the sandbox:** an eval of any shape with
   `inherit: "all"` or `sandbox: { dangerouslyUnsandboxed }`, one with a runner you pass in (only
   with that opt-out), the audit's live MCP check, and, when you opt in, a Codex
-  eval (`TESTBUD_UNCONFINED_CODEX_EVAL`, #1078) and `ctx.sh` with
+  eval (`TESTBUD_UNCONFINED_CODEX_EVAL`, #1078) and `run.sh` with
   `unconfinedSh` (#1079). Each runs on your machine with your environment.
 - **This is not a kernel boundary.** It defends against careless or malicious
   plugin code, not a kernel exploit. On Linux it relies on the same

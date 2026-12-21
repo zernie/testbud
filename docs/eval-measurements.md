@@ -290,6 +290,9 @@ export default defineEval({
   `alpha` for a number (two arms that each repeat one value have no variance,
   so no signal). Without a signal the delta is unmeasured, the claim over
   it is unknown, and the eval ends incomplete (exit `3`): raise `trials`.
+  A boolean field gets no t-test, so that a few trials cannot decide it: 3 of 3
+  against 0 of 3 is still no signal (the Wilson interval of 3 of 3 reaches down
+  to about 0.44), and it takes about 10 of 10 against 0 of 10 to separate.
 - Cost is not a scored field, so a run whose harness reported no cost loses only
   `r.usage.<arm>.cost`, never the pass rate beside it.
 - An arm against itself, a `baseline` that names no arm, an arm field that is
@@ -298,13 +301,7 @@ export default defineEval({
 
 An A/B answers "does it move behaviour against off?". To judge one skill with
 no on/off variant, do not force an A/B: score its output with your own scorer
-and gate the `rate()` ([build your own](#build-your-own)). To score the agent on
-bugs you already fixed, `experimental_regressionCases` rebuilds your repository
-as it was before each fix and scores every trial with the fix's own tests, in
-the older `runEval` shape
-([reference](api/eval-legacy.md#measure-the-agent-on-your-own-fixes-experimental_regressioncases)),
-which runs on Claude Code only
-([what works on Codex](harnesses.md#what-works-on-codex)).
+and gate the `rate()` ([build your own](#build-your-own)).
 
 ## Build your own
 
@@ -338,6 +335,9 @@ export default defineEval({
   assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
 });
 ```
+
+`stubSkillBodies` removes each skill's body, so use it to measure firing only,
+never beside a score of how good the output is.
 
 `experimental_skillFired(id)` reads `run.skills`, which says whether the harness
 can see skills fire at all. A run where the skill was called but the call

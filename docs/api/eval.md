@@ -186,15 +186,6 @@ in no spelling above, and a `lock.env` name that reads as a secret
 (`ANTHROPIC_API_KEY`, `GH_TOKEN`) throw a `TypeError` there, naming the field
 and the fix.
 
-<!-- This passage describes the deprecated eval keys as deprecated. -->
-<!-- vale Testbud.OlderEvalKeys = NO -->
-
-The older measurement keys (`runEval`, `measureTriggerRate`,
-`measureSelectionMatrix`) are still accepted, one per file, instead of these
-parts: [the older shape](#the-older-shape-deprecated).
-
-<!-- vale Testbud.OlderEvalKeys = YES -->
-
 ### `RunRequest` and `Run`
 
 A `task` returns a `RunRequest`: `prompt` (required), `plugin` (a plugin dir,
@@ -206,6 +197,15 @@ refused before any run, and so is a request that could not run as written: a
 blank `prompt`, a `timeoutMs` of 0 or less, `plugin` beside `skillsDir`, an
 empty `plugin` list, `stubSkillBodies` with neither `plugin` nor
 `skillsDir` to stub, and `experimental_workspace` beside a `project` directory.
+
+- **`effort`** sets `CLAUDE_CODE_EFFORT_LEVEL` for the run. With none set,
+  testbud removes an inherited one, so your shell's level never leaks into an
+  eval. An unknown level fails the run loudly. Codex refuses `effort` before
+  any run.
+- **`skillsDir`** installs a folder of loose skills under the namespace
+  `testbud-loose-skills`, so a skill's id is `testbud-loose-skills:<skill>`.
+- **`project`** as a directory in a git work tree is copied as git sees it:
+  an ignored file is left out.
 
 `interceptTools` is a list of `ToolIntercept`s: `tool` (a tool name),
 `when` (optional; each key is a tool-input field, matched by a string, a
@@ -485,7 +485,7 @@ A statistic built with `stat()` refuses anything that is not the engine's
 
 ### Describing an eval (free)
 
-- `defineEval`: declare the eval a file default-exports. The copy on the root, `testbud`, is deprecated: import it from here.
+- `defineEval`: declare the eval a file default-exports.
 - `triggerRate`: the trigger-rate battery.
 - `abTest`: the A/B battery.
 - `experimental_selectionMatrix`: the selection-matrix battery: which of a plugin's skills takes another's prompts.
@@ -497,8 +497,6 @@ A statistic built with `stat()` refuses anything that is not the engine's
 
 - `paid_runEval`: run an eval description from a script, exactly as `testbud eval` runs a file. `paid_runEval(def, { adapter })` runs it on another harness (`codexAdapter` from `testbud/harness/codex`), the choice `testbud eval --harness=` makes. Without it the runs drive Claude Code. Returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "incomplete" | "skipped" | "refused" }`. Never throws on a failed run. It sets `process.exitCode` as `testbud eval` would. More kinds may be added, so a `switch` over `kind` keeps a `default`.
 - `paid_judge` (deprecated): grade one output against a rubric with a model, synchronously. In a `defineEval` eval, score with `paid_judged` from [`testbud/eval/score`](eval-score.md) instead (or `ctx.judge` in your own scorer): it judges through the engine, billed and held inside `maxCostUsd`. When the judge gives no verdict (it timed out, could not start, exited with an error or answered with no score), it throws `CannotTellError` with a `why` naming the cause. It never returns a 0 for an outage. Inside a scorer that throw makes the run a lost run, counted against `missing`, like `ctx.cannotTell(why)`.
-- `paid_judged` (deprecated here): a check that grades the output against a rubric, for the older `runEval` shape. The scorer of the same name on [`testbud/eval/score`](eval-score.md) replaces it. It takes an injectable judge that costs nothing. A judge with no verdict makes the check `unknown`, never `fail`.
-- `paid_claudeEvalDriver` (deprecated): the Claude Code transport the older runners use by default. Only the older shape takes a driver; pick the harness with `{ adapter }` instead.
 - `experimental_outputStyleArms`: build the `with` and `without` arms of an output-style eval from the style file, as `abTest` arms (`{ with: AbArm; without: AbArm }`).
 
 ### Types
@@ -510,25 +508,8 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `stub-unanswered`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
 - The verdict: `Stat`, `Joint`, `Claim`, `Claims`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).
-- The values: `RateValue`, `MetricValue`, `MeanValue`, `UsageValue`, `AbDeltaValue`, `Better`.
+- The values: `RateValue`, `MetricValue`, `MeanValue`, `UsageValue`, `AbDeltaValue`, `Better`, `Interval`.
 - The batteries: `TriggerRateOptions`, `TriggerCase`, `TriggerRequest`, `TriggerReport`, `TriggerWithFprReport`, `AbTestOptions`, `AbArm`, `ArmedCase`, `AbReport`, `Field`, `SelectionMatrixInput`, `SelectionCase`, `SelectionMatrixReport`.
 - A piece's options: `PieceMeta`, `PieceLabel`, `ParsedMeta`, `WithMeta`, `KeyData`, `KeySchema`, `KeyResult`, `KeyIssue`, and `KeyDir`, what `experimental_keyDir(path)` returns: a directory in a key, which the lock hashes by content rather than by path.
-- `EvalOutcome`, `JudgeOptions`, `JudgeResult`, and the deprecated `AnyReport` (the older shape's reports) and `OutputStyleArms` (the older shape's arm pair, which nothing returns now).
+- `EvalOutcome`, `JudgeOptions`, `JudgeResult`.
 - Skill ids: `SkillId` (this project's skill ids), `SkillIdOf` (the generated union, or `string` before `generate types` has run), `Register` (the interface `generate types` fills), `LiteralSkill` (one literal id is checked against them).
-- The older shape's readers and gates, all deprecated, described on [its page](eval-legacy.md): `ArmComparison`, `ArmRateGate`, `BaselineFile`, `DiffOptions`, `ImprovesGate`, `Interval`, `PowerGate`, `RateBound`, `RateGate`, `RegressionGate`, `TriggerDiff`, `TriggerRateGate`, `Verdict`.
-
-## The older shape (deprecated)
-
-<!-- This passage describes the deprecated eval keys as deprecated. -->
-<!-- vale Testbud.OlderEvalKeys = NO -->
-
-An eval can still declare one measurement key, `runEval`, `measureTriggerRate`
-or `measureSelectionMatrix`, and gate its report with the readers `compare`,
-`assertImproves`, `assertRates` and `assertNoRegression`. The keys and the four readers keep working, are marked `@deprecated`, and are
-deleted in the major that removes the older eval shape. Their options, `experimental_workspace`,
-`experimental_regressionCases`, the significance and regression gates and their
-types are on [the older shape's page](eval-legacy.md), with
-[what leaves and what replaces it](eval-legacy.md#what-leaves-with-the-older-shape). Moving a file over:
-[migrating an eval](migrating.md#migrating-an-eval-to-cases-task-score-and-report).
-
-<!-- vale Testbud.OlderEvalKeys = YES -->

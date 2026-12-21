@@ -2,17 +2,43 @@
 
 The migration tables for names the testing API and the adapter kit renamed or moved, with what to write instead.
 
+## Migrating to v76
+
+v76 removes the older eval shape: an eval file that declares one measurement key
+(`runEval`, `measureTriggerRate` or `measureSelectionMatrix`), its report
+readers (`assertRates`, `compare`, `assertImproves`, `assertNoRegression`,
+`assertNoCollision`), `toBeatBaseline`, the eval drivers, `defineEval` on
+`testbud` and `paid_judged` on `testbud/eval`. An eval file that still uses them
+is refused, and the message names the missing import or key. Rewrite it with the
+table in [Old to new, one construct at a time](#old-to-new-one-construct-at-a-time).
+The sections for earlier versions show the shape as it was then.
+
+These have no replacement yet:
+
+| What the older shape did                                     | Issue                                                  |
+| ------------------------------------------------------------ | ------------------------------------------------------ |
+| run the trials in Docker (`env: { kind: "docker" }`)         | [#1343](https://github.com/zernie/testbud/issues/1343) |
+| gate against a saved baseline (`assertNoRegression`)         | [#1347](https://github.com/zernie/testbud/issues/1347) |
+| turn the context check off (`experimental_contextCheck`)     | [#1348](https://github.com/zernie/testbud/issues/1348) |
+| list the prompts a second report gained and lost (`compare`) | [#1349](https://github.com/zernie/testbud/issues/1349) |
+| score a recorded run again (`cache`)                         | [#1350](https://github.com/zernie/testbud/issues/1350) |
+| cases from your own fixes (`experimental_regressionCases`)   | [#1351](https://github.com/zernie/testbud/issues/1351) |
+
+Retries for a rate-limited request and the pause between runs are not carried
+over. The agent CLI already retries a limited request itself (Claude Code:
+[up to 10 times](https://code.claude.com/docs/en/errors.md#automatic-retries)).
+
 ## Migrating an eval to `cases`, `task`, `score` and `report`
 
-An eval file used to declare one measurement key, `runEval`,
-`measureTriggerRate` or `measureSelectionMatrix`, and gate its report with
-`assertRates`, `assertImproves`, `assertNoRegression` or `compare`. Those keys
-and readers still work, are marked `@deprecated`, and are deleted at the next
-major. Their reference is [the older shape](eval-legacy.md). A new eval is
+An eval file in the older shape declared one measurement key, `runEval`,
+`measureTriggerRate` or `measureSelectionMatrix`, and gated its report with
+`assertRates`, `assertImproves`, `assertNoRegression` or `compare`. A new eval is
 `defineEval({ cases, trials, task, score, report, assert })`, usually with a
 battery spread in: [`testbud/eval`](eval.md).
 
 Before:
+
+<!-- testbud:ignore -->
 
 ```ts
 import { check, defineEval, type TriggerRateReport } from "testbud";
@@ -82,13 +108,23 @@ export default defineEval({
 | `assertNoCollision(report)` or `assertNoCollision(report, { maxOffDiagonal })`   | `r.collision.every((c) => c.atMost(max, (v) => v.rate))`, `max` 0 for the bare call                                                             |
 | `assertNoCollision(report, { maxPluginCollision })`                              | `r.collisionRate.atMost(max, (v) => v.rate)`                                                                                                    |
 | `report.matrix[i][j]` (a count, by position in `report.skills`)                  | `r.matrix[row][column]` by skill id, a `Stat<RateValue>`: `k` is the count, `rate` its share; the columns are every skill of the plugin         |
-
-Not in the new shape yet, so these stay on the older one for now:
-`compare(weak, strong)`,
-`assertNoRegression` and baseline files, and the `runEval` options `stubs`,
-`cache`, `experimental_workspace` and `experimental_regressionCases`. The
-`runEval` option `interceptTools` moves to the request a `task` returns
-([`RunRequest`](eval.md#runrequest-and-run)).
+| `import { defineEval } from "testbud"`                                           | `import { defineEval } from "testbud/eval"`                                                                                                     |
+| `paid_judged` imported from `testbud/eval`                                       | `paid_judged` from `testbud/eval/score`                                                                                                         |
+| `compare(report, base, arm)[metric].gap`                                         | `r.deltas.<metric>.atLeast(min, (v) => v.delta)`, treatment minus baseline                                                                      |
+| `compare(report, base, arm)[metric].verdict`                                     | `r.deltas.<metric>.equals("better", (v) => v.verdict)`                                                                                          |
+| `lowerIsBetter: ["cost"]`                                                        | `better: { cost: "lower" }` on the `abTest`                                                                                                     |
+| two trigger-rate reports on two models, compared                                 | two arms that differ in `model` ([the cheaper-model floor](../evals.md#is-a-cheaper-model-good-enough-the-floor))                               |
+| `evalDriver: paid_claudeEvalDriver` or `paid_codexEvalDriver`                    | `testbud eval --harness=<name>`, or `paid_runEval(def, { adapter })`                                                                            |
+| `env` inside `runEval`                                                           | `env` on the definition: `{ kind: "local", … }`                                                                                                 |
+| `env: { kind: "inherit" }` or `{ kind: "ephemeral" }`                            | `env: { kind: "local", inherit: "all", reason }` or `{ kind: "local", inherit: "none" }`                                                        |
+| `cache`, `cacheDir`                                                              | the [eval lock](../eval-lock.md): `testbud eval --check` checks a recorded result with no model                                                 |
+| `stubs: [gh]` and `ctx.stubCalls`                                                | `experimental_stubs: [gh]` in the request, and `run.experimental_stubCalls`                                                                     |
+| `interceptTools`                                                                 | `interceptTools` in the request ([`RunRequest`](eval.md#runrequest-and-run))                                                                    |
+| `experimental_workspace`, with `deps: { kind: "node-modules" }`                  | `experimental_workspace` in the request, with `deps: "node-modules"`                                                                            |
+| `ctx.experimental_workspace`, the diff                                           | `run.experimental_changes()` in `score`                                                                                                         |
+| `check.subagent(name, checks)` in an eval                                        | `run.experimental_subagents` in `score`: each `name`, `toolCalls` and `output`                                                                  |
+| arms from `experimental_outputStyleArms`                                         | the same call: it returns `abTest` arms, `baseline: "without"`, `treatment: "with"`                                                             |
+| `toBeatBaseline` (the vitest / jest matcher)                                     | claims on `r.deltas` in the eval's own `assert`                                                                                                 |
 
 ### An eval file that ran itself (v57)
 
@@ -272,6 +308,8 @@ no `assert` was declared, so nothing could fail the run), and sets
 | a standalone `paid_judge(…)`, or `paid_judged(…)` with its default judge | call it inside an eval's `measure` or `checks`; outside a runner it refuses (an injected `judge` spawns nothing and still runs)                                            |
 | a top-level `await` of any runner in an eval file                        | `export default defineEval({ … })` (already refused at load)                                                                                                               |
 | `node <file>.eval.mjs`                                                   | `npx testbud eval <file>`                                                                                                                                                  |
+
+<!-- testbud:ignore -->
 
 ```ts
 import { defineEval } from "testbud";

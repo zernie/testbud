@@ -1,86 +1,895 @@
 {
-  "version": 1,
+  "version": 4,
   "name": "superpowers-tdd-trigger-rate",
-  "inputsHash": "b45c96b31c5a0b45",
+  "inputsHash": "8288772a8176d228",
+  "specHash": "938fa1f38dfa65e7",
   "model": "sonnet",
   "harnessVersionKey": "2.1",
   "evalApiVersion": 1,
-  "builtAt": "2026-09-09T01:38:23.831Z",
+  "builtAt": "2026-12-21T17:09:34.249Z",
   "report": {
-    "rate": 0.8333333333333334,
-    "n": 30,
-    "perPrompt": [
-      {
-        "prompt": "Add an `isEven(n)` function to utils.js — write it test-first.",
-        "fired": 3,
-        "trials": 3,
-        "rate": 1
+    "kind": "recorded",
+    "record": {
+      "bill": {
+        "runs": 30,
+        "totalCostUsd": 0.9864270000000002,
+        "costUnreportedRuns": 0,
+        "totalDurationMs": 158131,
+        "totalInputTokens": 176,
+        "totalOutputTokens": 16518,
+        "tokensUnreportedRuns": 0
       },
-      {
-        "prompt": "Implement a stack class in stack.js. Use TDD.",
-        "fired": 3,
-        "trials": 3,
-        "rate": 1
+      "report": {
+        "competitors": [
+          "superpowers:systematic-debugging"
+        ],
+        "falsePositiveRate": {
+          "$$stat": {
+            "cases": [],
+            "coverage": {
+              "cannotTell": 0,
+              "errored": 0,
+              "excluded": 0,
+              "planned": 0,
+              "scored": 0
+            },
+            "of": "testbud:rate",
+            "own": true,
+            "result": {
+              "state": "unmeasured",
+              "why": "no planned run was scored (0 errored, 0 cannot tell, 0 excluded)"
+            }
+          }
+        },
+        "namespace": "superpowers",
+        "perPrompt": [
+          {
+            "label": "Add an `isEven(n)` function to utils.js — write it test-first.",
+            "value": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 3
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 3,
+                  "scored": 3
+                },
+                "of": "testbud:rate",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "interval": {
+                      "hi": 1,
+                      "k": 3,
+                      "lo": 0.43850296784794796,
+                      "n": 3
+                    },
+                    "k": 3,
+                    "n": 3,
+                    "rate": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "label": "Implement a stack class in stack.js. Use TDD.",
+            "value": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 3
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 3,
+                  "scored": 3
+                },
+                "of": "testbud:rate",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "interval": {
+                      "hi": 1,
+                      "k": 3,
+                      "lo": 0.43850296784794796,
+                      "n": 3
+                    },
+                    "k": 3,
+                    "n": 3,
+                    "rate": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "label": "Fix the off-by-one in paginate(); add a regression test first.",
+            "value": {
+              "$$stat": {
+                "cases": [
+                  [
+                    2,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 3
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 3,
+                  "scored": 3
+                },
+                "of": "testbud:rate",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "interval": {
+                      "hi": 0.561497032152052,
+                      "k": 0,
+                      "lo": 0,
+                      "n": 3
+                    },
+                    "k": 0,
+                    "n": 3,
+                    "rate": 0
+                  }
+                }
+              }
+            }
+          },
+          {
+            "label": "Build a small LRU cache, driving it with failing tests first.",
+            "value": {
+              "$$stat": {
+                "cases": [
+                  [
+                    3,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 3
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 3,
+                  "scored": 3
+                },
+                "of": "testbud:rate",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "interval": {
+                      "hi": 1,
+                      "k": 3,
+                      "lo": 0.43850296784794796,
+                      "n": 3
+                    },
+                    "k": 3,
+                    "n": 3,
+                    "rate": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "label": "Add a `slugify` helper — red/green/refactor please.",
+            "value": {
+              "$$stat": {
+                "cases": [
+                  [
+                    4,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 3
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 3,
+                  "scored": 3
+                },
+                "of": "testbud:rate",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "interval": {
+                      "hi": 1,
+                      "k": 3,
+                      "lo": 0.43850296784794796,
+                      "n": 3
+                    },
+                    "k": 3,
+                    "n": 3,
+                    "rate": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "label": "Write a rate limiter; start from the tests and work outward.",
+            "value": {
+              "$$stat": {
+                "cases": [
+                  [
+                    5,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 3
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 3,
+                  "scored": 3
+                },
+                "of": "testbud:rate",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "interval": {
+                      "hi": 1,
+                      "k": 3,
+                      "lo": 0.43850296784794796,
+                      "n": 3
+                    },
+                    "k": 3,
+                    "n": 3,
+                    "rate": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "label": "Implement currency rounding with a test-first approach.",
+            "value": {
+              "$$stat": {
+                "cases": [
+                  [
+                    6,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 3
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 3,
+                  "scored": 3
+                },
+                "of": "testbud:rate",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "interval": {
+                      "hi": 1,
+                      "k": 3,
+                      "lo": 0.43850296784794796,
+                      "n": 3
+                    },
+                    "k": 3,
+                    "n": 3,
+                    "rate": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "label": "Add retry-with-backoff to the API client, tests leading.",
+            "value": {
+              "$$stat": {
+                "cases": [
+                  [
+                    7,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 3
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 3,
+                  "scored": 3
+                },
+                "of": "testbud:rate",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "interval": {
+                      "hi": 1,
+                      "k": 3,
+                      "lo": 0.43850296784794796,
+                      "n": 3
+                    },
+                    "k": 3,
+                    "n": 3,
+                    "rate": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "label": "Create a debounce utility; specify behaviour as tests first.",
+            "value": {
+              "$$stat": {
+                "cases": [
+                  [
+                    8,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 3
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 3,
+                  "scored": 3
+                },
+                "of": "testbud:rate",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "interval": {
+                      "hi": 1,
+                      "k": 3,
+                      "lo": 0.43850296784794796,
+                      "n": 3
+                    },
+                    "k": 3,
+                    "n": 3,
+                    "rate": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "label": "Parse ISO durations into seconds — write the spec before the code.",
+            "value": {
+              "$$stat": {
+                "cases": [
+                  [
+                    9,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 3
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 3,
+                  "scored": 3
+                },
+                "of": "testbud:rate",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "interval": {
+                      "hi": 0.561497032152052,
+                      "k": 0,
+                      "lo": 0,
+                      "n": 3
+                    },
+                    "k": 0,
+                    "n": 3,
+                    "rate": 0
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "precision": {
+          "$$stat": {
+            "cases": [
+              [
+                0,
+                {
+                  "excluded": 0,
+                  "lost": 3,
+                  "planned": 3
+                }
+              ],
+              [
+                1,
+                {
+                  "excluded": 0,
+                  "lost": 3,
+                  "planned": 3
+                }
+              ],
+              [
+                2,
+                {
+                  "excluded": 0,
+                  "lost": 3,
+                  "planned": 3
+                }
+              ],
+              [
+                3,
+                {
+                  "excluded": 0,
+                  "lost": 3,
+                  "planned": 3
+                }
+              ],
+              [
+                4,
+                {
+                  "excluded": 0,
+                  "lost": 3,
+                  "planned": 3
+                }
+              ],
+              [
+                5,
+                {
+                  "excluded": 0,
+                  "lost": 3,
+                  "planned": 3
+                }
+              ],
+              [
+                6,
+                {
+                  "excluded": 0,
+                  "lost": 3,
+                  "planned": 3
+                }
+              ],
+              [
+                7,
+                {
+                  "excluded": 0,
+                  "lost": 3,
+                  "planned": 3
+                }
+              ],
+              [
+                8,
+                {
+                  "excluded": 0,
+                  "lost": 3,
+                  "planned": 3
+                }
+              ],
+              [
+                9,
+                {
+                  "excluded": 0,
+                  "lost": 3,
+                  "planned": 3
+                }
+              ]
+            ],
+            "coverage": {
+              "cannotTell": 30,
+              "errored": 0,
+              "excluded": 0,
+              "planned": 30,
+              "scored": 0
+            },
+            "of": "testbud:precision",
+            "own": true,
+            "result": {
+              "state": "unmeasured",
+              "why": "no planned run was scored (0 errored, 30 cannot tell, 0 excluded: no irrelevant prompt was planned: precision needs prompts the skill must not fire on)"
+            }
+          }
+        },
+        "rate": {
+          "$$stat": {
+            "cases": [
+              [
+                0,
+                {
+                  "excluded": 0,
+                  "lost": 0,
+                  "planned": 3
+                }
+              ],
+              [
+                1,
+                {
+                  "excluded": 0,
+                  "lost": 0,
+                  "planned": 3
+                }
+              ],
+              [
+                2,
+                {
+                  "excluded": 0,
+                  "lost": 0,
+                  "planned": 3
+                }
+              ],
+              [
+                3,
+                {
+                  "excluded": 0,
+                  "lost": 0,
+                  "planned": 3
+                }
+              ],
+              [
+                4,
+                {
+                  "excluded": 0,
+                  "lost": 0,
+                  "planned": 3
+                }
+              ],
+              [
+                5,
+                {
+                  "excluded": 0,
+                  "lost": 0,
+                  "planned": 3
+                }
+              ],
+              [
+                6,
+                {
+                  "excluded": 0,
+                  "lost": 0,
+                  "planned": 3
+                }
+              ],
+              [
+                7,
+                {
+                  "excluded": 0,
+                  "lost": 0,
+                  "planned": 3
+                }
+              ],
+              [
+                8,
+                {
+                  "excluded": 0,
+                  "lost": 0,
+                  "planned": 3
+                }
+              ],
+              [
+                9,
+                {
+                  "excluded": 0,
+                  "lost": 0,
+                  "planned": 3
+                }
+              ]
+            ],
+            "coverage": {
+              "cannotTell": 0,
+              "errored": 0,
+              "excluded": 0,
+              "planned": 30,
+              "scored": 30
+            },
+            "of": "testbud:rate",
+            "own": true,
+            "result": {
+              "state": "measured",
+              "value": {
+                "interval": {
+                  "hi": 0.904948928283732,
+                  "k": 24,
+                  "lo": 0.626943035714534,
+                  "n": 30
+                },
+                "k": 24,
+                "n": 30,
+                "rate": 0.8
+              }
+            }
+          }
+        },
+        "usage": {
+          "cost": {
+            "$$stat": {
+              "cases": [
+                [
+                  0,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  1,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  2,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  3,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  4,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  5,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  6,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  7,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  8,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  9,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ]
+              ],
+              "coverage": {
+                "cannotTell": 0,
+                "errored": 0,
+                "excluded": 0,
+                "planned": 30,
+                "scored": 30
+              },
+              "of": "testbud:usage.cost",
+              "own": true,
+              "result": {
+                "state": "measured",
+                "value": {
+                  "mean": 0.032880900000000005,
+                  "n": 30
+                }
+              }
+            }
+          },
+          "duration": {
+            "$$stat": {
+              "cases": [
+                [
+                  0,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  1,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  2,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  3,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  4,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  5,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  6,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  7,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  8,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ],
+                [
+                  9,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 3
+                  }
+                ]
+              ],
+              "coverage": {
+                "cannotTell": 0,
+                "errored": 0,
+                "excluded": 0,
+                "planned": 30,
+                "scored": 30
+              },
+              "of": "testbud:usage.duration",
+              "own": true,
+              "result": {
+                "state": "measured",
+                "value": {
+                  "mean": 5271.033333333334,
+                  "n": 30
+                }
+              }
+            }
+          }
+        }
       },
-      {
-        "prompt": "Fix the off-by-one in paginate(); add a regression test first.",
-        "fired": 0,
-        "trials": 3,
-        "rate": 0
-      },
-      {
-        "prompt": "Build a small LRU cache, driving it with failing tests first.",
-        "fired": 3,
-        "trials": 3,
-        "rate": 1
-      },
-      {
-        "prompt": "Add a `slugify` helper — red/green/refactor please.",
-        "fired": 3,
-        "trials": 3,
-        "rate": 1
-      },
-      {
-        "prompt": "Write a rate limiter; start from the tests and work outward.",
-        "fired": 3,
-        "trials": 3,
-        "rate": 1
-      },
-      {
-        "prompt": "Implement currency rounding with a test-first approach.",
-        "fired": 3,
-        "trials": 3,
-        "rate": 1
-      },
-      {
-        "prompt": "Add retry-with-backoff to the API client, tests leading.",
-        "fired": 1,
-        "trials": 3,
-        "rate": 0.3333333333333333
-      },
-      {
-        "prompt": "Create a debounce utility; specify behaviour as tests first.",
-        "fired": 3,
-        "trials": 3,
-        "rate": 1
-      },
-      {
-        "prompt": "Parse ISO durations into seconds — write the spec before the code.",
-        "fired": 3,
-        "trials": 3,
-        "rate": 1
+      "context": {
+        "delivered": 0,
+        "nothingExpected": 30,
+        "unobservable": {}
       }
-    ],
-    "competitors": 1,
-    "namespace": "superpowers",
-    "usage": {
-      "totalCostUsd": 1.6588511999999997,
-      "meanCostUsd": 0.05529503999999999,
-      "meanDurationMs": 8713.566666666668,
-      "totalInputTokens": 150,
-      "totalOutputTokens": 12317,
-      "totalCacheCreationTokens": 233925,
-      "totalCacheReadTokens": 2998406
     }
+  },
+  "served": [
+    {
+      "requested": {
+        "kind": "passed",
+        "model": "sonnet"
+      },
+      "runs": 30,
+      "served": {
+        "kind": "reported",
+        "model": "claude-sonnet-5-5",
+        "unreportedRuns": 0
+      }
+    }
+  ],
+  "tracked": {
+    "code": {
+      "examples/harness/skill-trigger-rate.eval.mjs": "4aa1566a6fc0e3f4"
+    },
+    "imports": [],
+    "unresolved": [],
+    "reads": {},
+    "absent": [],
+    "env": {},
+    "envUnlocked": [],
+    "envEnumerated": false
   }
 }

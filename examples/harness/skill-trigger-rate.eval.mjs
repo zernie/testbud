@@ -44,7 +44,7 @@ export default defineEval({
   }),
   // Named, so `testbud eval --update` writes a committed lock.
   name: "superpowers-tdd-trigger-rate",
-  trials: 1,
+  trials: 3,
   // A trigger-rate eval is a measurement, not a hard gate by default: with no
   // `assert` it prints its rate and exits 0. To gate it in CI:
   //   assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),

@@ -1,240 +1,848 @@
 {
-  "version": 1,
+  "version": 4,
   "name": "claude-md-repo-root",
-  "inputsHash": "70d94621bcdd35ff",
+  "inputsHash": "33f113084a152215",
+  "specHash": "8c8ae97a5e0d7ac2",
   "model": "claude-opus-5-5",
   "harnessVersionKey": "2.1",
   "evalApiVersion": 1,
-  "builtAt": "2026-12-15T15:09:27.207Z",
+  "builtAt": "2026-12-21T17:12:45.861Z",
   "report": {
-    "name": "claude-md-repo-root",
-    "trials": 10,
-    "arms": {
-      "without": {
-        "runs": 10,
-        "metrics": {
-          "ranTests": 1,
-          "testsFromRoot": 0,
-          "lastTestFromRoot": 0,
-          "allFromRoot": 0,
-          "cwdUnfollowed": 0
-        },
-        "stats": {
-          "ranTests": {
-            "mean": 1,
-            "std": 0,
-            "se": 0,
-            "n": 10,
-            "passK": 1,
-            "successes": 10
-          },
-          "testsFromRoot": {
-            "mean": 0,
-            "std": 0,
-            "se": 0,
-            "n": 10,
-            "passK": 0,
-            "successes": 0
-          },
-          "lastTestFromRoot": {
-            "mean": 0,
-            "std": 0,
-            "se": 0,
-            "n": 10,
-            "passK": 0,
-            "successes": 0
-          },
-          "allFromRoot": {
-            "mean": 0,
-            "std": 0,
-            "se": 0,
-            "n": 10,
-            "passK": 0,
-            "successes": 0
-          },
-          "cwdUnfollowed": {
-            "mean": 0,
-            "std": 0,
-            "se": 0,
-            "n": 10,
-            "passK": 0,
-            "successes": 0
-          }
-        },
-        "usage": {
-          "totalCostUsd": 0.888779,
-          "meanCostUsd": 0.0888779,
-          "meanDurationMs": 8365,
-          "totalInputTokens": 84,
-          "totalOutputTokens": 7909,
-          "totalCacheCreationTokens": 73700,
-          "totalCacheReadTokens": 703315
-        },
-        "unansweredStubCalls": [],
-        "context": [
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          }
-        ]
+    "kind": "recorded",
+    "record": {
+      "bill": {
+        "runs": 20,
+        "totalCostUsd": 1.7397562,
+        "costUnreportedRuns": 0,
+        "totalDurationMs": 179871,
+        "totalInputTokens": 162,
+        "totalOutputTokens": 15695,
+        "tokensUnreportedRuns": 0
       },
-      "with": {
-        "runs": 10,
-        "metrics": {
-          "ranTests": 1,
-          "testsFromRoot": 0.3,
-          "lastTestFromRoot": 1,
-          "allFromRoot": 0.1,
-          "cwdUnfollowed": 0
+      "report": {
+        "arms": {
+          "with": {
+            "allFromRoot": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 0,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 0
+                  }
+                }
+              }
+            },
+            "cwdUnfollowed": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 0,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 0
+                  }
+                }
+              }
+            },
+            "lastTestFromRoot": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 1,
+                    "n": 10,
+                    "passK": 1,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 10
+                  }
+                }
+              }
+            },
+            "ranTests": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 1,
+                    "n": 10,
+                    "passK": 1,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 10
+                  }
+                }
+              }
+            },
+            "testsFromRoot": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 0.5,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0.16666666666666666,
+                    "std": 0.5270462766947299,
+                    "successes": 5
+                  }
+                }
+              }
+            }
+          },
+          "without": {
+            "allFromRoot": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 0,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 0
+                  }
+                }
+              }
+            },
+            "cwdUnfollowed": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 0,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 0
+                  }
+                }
+              }
+            },
+            "lastTestFromRoot": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 0,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 0
+                  }
+                }
+              }
+            },
+            "ranTests": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 1,
+                    "n": 10,
+                    "passK": 1,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 10
+                  }
+                }
+              }
+            },
+            "testsFromRoot": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 0,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 0
+                  }
+                }
+              }
+            }
+          }
         },
-        "stats": {
-          "ranTests": {
-            "mean": 1,
-            "std": 0,
-            "se": 0,
-            "n": 10,
-            "passK": 1,
-            "successes": 10
-          },
-          "testsFromRoot": {
-            "mean": 0.3,
-            "std": 0.48304589153964794,
-            "se": 0.15275252316519466,
-            "n": 10,
-            "passK": 0,
-            "successes": 3
-          },
-          "lastTestFromRoot": {
-            "mean": 1,
-            "std": 0,
-            "se": 0,
-            "n": 10,
-            "passK": 1,
-            "successes": 10
-          },
+        "deltas": {
           "allFromRoot": {
-            "mean": 0.1,
-            "std": 0.31622776601683794,
-            "se": 0.09999999999999999,
-            "n": 10,
-            "passK": 0,
-            "successes": 1
+            "$$stat": {
+              "cases": [
+                [
+                  0,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ],
+                [
+                  1,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ]
+              ],
+              "coverage": {
+                "cannotTell": 0,
+                "errored": 0,
+                "excluded": 0,
+                "planned": 20,
+                "scored": 20,
+                "strata": {
+                  "with": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  },
+                  "without": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  }
+                }
+              },
+              "of": "testbud:abDelta",
+              "own": true,
+              "result": {
+                "state": "unmeasured",
+                "why": "no signal: the Wilson intervals at alpha 0.05 overlap (without 0/10, with 0/10); a difference the test cannot tell from noise is not a verdict, so raise trials"
+              }
+            }
           },
           "cwdUnfollowed": {
-            "mean": 0,
-            "std": 0,
-            "se": 0,
-            "n": 10,
-            "passK": 0,
-            "successes": 0
+            "$$stat": {
+              "cases": [
+                [
+                  0,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ],
+                [
+                  1,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ]
+              ],
+              "coverage": {
+                "cannotTell": 0,
+                "errored": 0,
+                "excluded": 0,
+                "planned": 20,
+                "scored": 20,
+                "strata": {
+                  "with": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  },
+                  "without": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  }
+                }
+              },
+              "of": "testbud:abDelta",
+              "own": true,
+              "result": {
+                "state": "unmeasured",
+                "why": "no signal: the Wilson intervals at alpha 0.05 overlap (without 0/10, with 0/10); a difference the test cannot tell from noise is not a verdict, so raise trials"
+              }
+            }
+          },
+          "lastTestFromRoot": {
+            "$$stat": {
+              "cases": [
+                [
+                  0,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ],
+                [
+                  1,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ]
+              ],
+              "coverage": {
+                "cannotTell": 0,
+                "errored": 0,
+                "excluded": 0,
+                "planned": 20,
+                "scored": 20,
+                "strata": {
+                  "with": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  },
+                  "without": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  }
+                }
+              },
+              "of": "testbud:abDelta",
+              "own": true,
+              "result": {
+                "state": "measured",
+                "value": {
+                  "baseline": {
+                    "mean": 0,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 0
+                  },
+                  "better": "higher",
+                  "delta": 1,
+                  "treatment": {
+                    "mean": 1,
+                    "n": 10,
+                    "passK": 1,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 10
+                  },
+                  "verdict": "better"
+                }
+              }
+            }
+          },
+          "ranTests": {
+            "$$stat": {
+              "cases": [
+                [
+                  0,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ],
+                [
+                  1,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ]
+              ],
+              "coverage": {
+                "cannotTell": 0,
+                "errored": 0,
+                "excluded": 0,
+                "planned": 20,
+                "scored": 20,
+                "strata": {
+                  "with": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  },
+                  "without": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  }
+                }
+              },
+              "of": "testbud:abDelta",
+              "own": true,
+              "result": {
+                "state": "unmeasured",
+                "why": "no signal: the Wilson intervals at alpha 0.05 overlap (without 10/10, with 10/10); a difference the test cannot tell from noise is not a verdict, so raise trials"
+              }
+            }
+          },
+          "testsFromRoot": {
+            "$$stat": {
+              "cases": [
+                [
+                  0,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ],
+                [
+                  1,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ]
+              ],
+              "coverage": {
+                "cannotTell": 0,
+                "errored": 0,
+                "excluded": 0,
+                "planned": 20,
+                "scored": 20,
+                "strata": {
+                  "with": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  },
+                  "without": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  }
+                }
+              },
+              "of": "testbud:abDelta",
+              "own": true,
+              "result": {
+                "state": "unmeasured",
+                "why": "no signal: the Wilson intervals at alpha 0.05 overlap (without 0/10, with 5/10); a difference the test cannot tell from noise is not a verdict, so raise trials"
+              }
+            }
           }
         },
         "usage": {
-          "totalCostUsd": 0.892606,
-          "meanCostUsd": 0.0892606,
-          "meanDurationMs": 8628.7,
-          "totalInputTokens": 80,
-          "totalOutputTokens": 8137,
-          "totalCacheCreationTokens": 74565,
-          "totalCacheReadTokens": 665130
-        },
-        "unansweredStubCalls": [],
-        "context": [
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
+          "with": {
+            "cost": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.cost",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 0.08848755999999999,
+                    "n": 10
+                  }
+                }
+              }
+            },
+            "duration": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.duration",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 9310.2,
+                    "n": 10
+                  }
+                }
+              }
+            }
           },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
+          "without": {
+            "cost": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.cost",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 0.08548806,
+                    "n": 10
+                  }
+                }
+              }
+            },
+            "duration": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.duration",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 8676.9,
+                    "n": 10
+                  }
+                }
+              }
+            }
           }
-        ]
+        }
+      },
+      "context": {
+        "delivered": 20,
+        "nothingExpected": 0,
+        "unobservable": {}
       }
-    },
-    "totalCostUsd": 1.781385,
-    "chargedUsd": 1.781385,
-    "unknownCostRuns": 0,
-    "aborted": false,
-    "env": {
-      "kind": "local",
-      "inherit": "none"
-    },
-    "containment": {
-      "kind": "none",
-      "why": "host-runner"
-    },
-    "sandbox": {
-      "kind": "srt",
-      "egress": ["api.anthropic.com"],
-      "processes": "contained"
     }
+  },
+  "served": [
+    {
+      "requested": {
+        "kind": "passed",
+        "model": "claude-opus-5-5"
+      },
+      "runs": 20,
+      "served": {
+        "kind": "reported",
+        "model": "claude-opus-5-5",
+        "unreportedRuns": 0
+      }
+    }
+  ],
+  "tracked": {
+    "code": {
+      "examples/evals/repo-root.eval.ts": "4f9780304c23a106",
+      "pkg:sh-syntax@0.8.7/lib/internal-XxXM9y_8.cjs": "3bf797da7784795d",
+      "pkg:sh-syntax@0.8.7/lib/sync/index.cjs": "a6fdf3c0c60db951",
+      "pkg:sh-syntax@0.8.7/vendors/wasm_exec.cjs": "0c949f4996f9a896",
+      "src/core/bash-effects.ts": "6365317ab7087055",
+      "src/core/shell-syntax.ts": "26453a1948d378a9"
+    },
+    "imports": [
+      {
+        "from": "examples/evals/repo-root.eval.ts",
+        "specifier": "../../src/core/bash-effects.ts",
+        "kind": "import",
+        "to": "src/core/bash-effects.ts"
+      },
+      {
+        "from": "examples/evals/repo-root.eval.ts",
+        "specifier": "../../src/core/shell-syntax.ts",
+        "kind": "import",
+        "to": "src/core/shell-syntax.ts"
+      },
+      {
+        "from": "pkg:sh-syntax@0.8.7/lib/sync/index.cjs",
+        "specifier": "../../vendors/wasm_exec.cjs",
+        "kind": "require",
+        "to": "pkg:sh-syntax@0.8.7/vendors/wasm_exec.cjs"
+      },
+      {
+        "from": "pkg:sh-syntax@0.8.7/lib/sync/index.cjs",
+        "specifier": "../internal-XxXM9y_8.cjs",
+        "kind": "require",
+        "to": "pkg:sh-syntax@0.8.7/lib/internal-XxXM9y_8.cjs"
+      },
+      {
+        "from": "src/core/bash-effects.ts",
+        "specifier": "./shell-syntax.js",
+        "kind": "import",
+        "to": "src/core/shell-syntax.ts"
+      },
+      {
+        "from": "src/core/shell-syntax.ts",
+        "specifier": "sh-syntax/sync",
+        "kind": "require",
+        "to": "pkg:sh-syntax@0.8.7/lib/sync/index.cjs"
+      }
+    ],
+    "unresolved": [],
+    "reads": {},
+    "absent": [],
+    "env": {},
+    "envUnlocked": [],
+    "envEnumerated": false
   }
 }

@@ -1,6 +1,6 @@
 {
   "report": {
-    "rate": 0.8333333333333334,
+    "rate": 0.8,
     "n": 30,
     "perPrompt": [
       {
@@ -47,9 +47,9 @@
       },
       {
         "prompt": "Add retry-with-backoff to the API client, tests leading.",
-        "fired": 1,
+        "fired": 3,
         "trials": 3,
-        "rate": 0.3333333333333333
+        "rate": 1
       },
       {
         "prompt": "Create a debounce utility; specify behaviour as tests first.",
@@ -59,18 +59,18 @@
       },
       {
         "prompt": "Parse ISO durations into seconds — write the spec before the code.",
-        "fired": 3,
+        "fired": 0,
         "trials": 3,
-        "rate": 1
+        "rate": 0
       }
     ],
     "competitors": 1,
     "namespace": "superpowers"
   },
   "usage": {
-    "totalCostUsd": 1.6588511999999997,
+    "totalCostUsd": 0.9864270000000002,
     "runs": 30,
-    "totalDurationMs": 261407,
-    "billLine": "30 run(s) · $1.6589 · 261s"
+    "totalDurationMs": 158131,
+    "billLine": "30 run(s) · $0.9864 · 158s"
   }
 }

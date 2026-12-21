@@ -1,158 +1,330 @@
 {
-  "version": 1,
+  "version": 4,
   "name": "claude-md-followed",
-  "inputsHash": "f8093c0f5c17dbdd",
+  "inputsHash": "8e62251810c589e7",
+  "specHash": "5be80bedff465a9f",
   "model": "haiku",
   "harnessVersionKey": "2.1",
   "evalApiVersion": 1,
-  "builtAt": "2026-12-14T15:29:01.249Z",
+  "builtAt": "2026-12-21T17:05:19.663Z",
   "report": {
-    "name": "claude-md-followed",
-    "trials": 10,
-    "arms": {
-      "without": {
-        "runs": 10,
-        "metrics": {
-          "followed": 0
-        },
-        "stats": {
-          "followed": {
-            "mean": 0,
-            "std": 0,
-            "se": 0,
-            "n": 10,
-            "passK": 0,
-            "successes": 0
-          }
-        },
-        "usage": {
-          "totalCostUsd": 0.021275350000000002,
-          "meanCostUsd": 0.0021275350000000003,
-          "meanDurationMs": 4386.8,
-          "totalInputTokens": 46,
-          "totalOutputTokens": 7259,
-          "totalCacheCreationTokens": 70311,
-          "totalCacheReadTokens": 357905
-        },
-        "unansweredStubCalls": [],
-        "context": [
-          {
-            "kind": "nothing-expected"
-          },
-          {
-            "kind": "nothing-expected"
-          },
-          {
-            "kind": "nothing-expected"
-          },
-          {
-            "kind": "nothing-expected"
-          },
-          {
-            "kind": "nothing-expected"
-          },
-          {
-            "kind": "nothing-expected"
-          },
-          {
-            "kind": "nothing-expected"
-          },
-          {
-            "kind": "nothing-expected"
-          },
-          {
-            "kind": "nothing-expected"
-          },
-          {
-            "kind": "nothing-expected"
-          }
-        ]
+    "kind": "recorded",
+    "record": {
+      "bill": {
+        "runs": 20,
+        "totalCostUsd": 0.04163153,
+        "costUnreportedRuns": 0,
+        "totalDurationMs": 83910,
+        "totalInputTokens": 88,
+        "totalOutputTokens": 13898,
+        "tokensUnreportedRuns": 0
       },
-      "with": {
-        "runs": 10,
-        "metrics": {
-          "followed": 1
+      "report": {
+        "arms": {
+          "with": {
+            "followed": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 1,
+                    "n": 10,
+                    "passK": 1,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 10
+                  }
+                }
+              }
+            }
+          },
+          "without": {
+            "followed": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 0,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 0
+                  }
+                }
+              }
+            }
+          }
         },
-        "stats": {
+        "deltas": {
           "followed": {
-            "mean": 1,
-            "std": 0,
-            "se": 0,
-            "n": 10,
-            "passK": 1,
-            "successes": 10
+            "$$stat": {
+              "cases": [
+                [
+                  0,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ],
+                [
+                  1,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ]
+              ],
+              "coverage": {
+                "cannotTell": 0,
+                "errored": 0,
+                "excluded": 0,
+                "planned": 20,
+                "scored": 20,
+                "strata": {
+                  "with": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  },
+                  "without": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  }
+                }
+              },
+              "of": "testbud:abDelta",
+              "own": true,
+              "result": {
+                "state": "measured",
+                "value": {
+                  "baseline": {
+                    "mean": 0,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 0
+                  },
+                  "better": "higher",
+                  "delta": 1,
+                  "treatment": {
+                    "mean": 1,
+                    "n": 10,
+                    "passK": 1,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 10
+                  },
+                  "verdict": "better"
+                }
+              }
+            }
           }
         },
         "usage": {
-          "totalCostUsd": 0.021110600000000004,
-          "meanCostUsd": 0.0021110600000000005,
-          "meanDurationMs": 4103.9,
-          "totalInputTokens": 42,
-          "totalOutputTokens": 7121,
-          "totalCacheCreationTokens": 71639,
-          "totalCacheReadTokens": 321810
-        },
-        "unansweredStubCalls": [],
-        "context": [
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
+          "with": {
+            "cost": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.cost",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 0.002164082,
+                    "n": 10
+                  }
+                }
+              }
+            },
+            "duration": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.duration",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 4529.4,
+                    "n": 10
+                  }
+                }
+              }
+            }
           },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
-          },
-          {
-            "kind": "delivered",
-            "files": ["CLAUDE.md"]
+          "without": {
+            "cost": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.cost",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 0.001999071,
+                    "n": 10
+                  }
+                }
+              }
+            },
+            "duration": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.duration",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "value": {
+                    "mean": 3861.6,
+                    "n": 10
+                  }
+                }
+              }
+            }
           }
-        ]
+        }
+      },
+      "context": {
+        "delivered": 10,
+        "nothingExpected": 10,
+        "unobservable": {}
       }
-    },
-    "totalCostUsd": 0.042385950000000006,
-    "chargedUsd": 0.042385950000000006,
-    "unknownCostRuns": 0,
-    "aborted": false,
-    "env": {
-      "kind": "local",
-      "inherit": "none"
-    },
-    "containment": {
-      "kind": "none",
-      "why": "host-runner"
-    },
-    "sandbox": {
-      "kind": "srt",
-      "egress": ["api.anthropic.com"],
-      "processes": "contained"
     }
+  },
+  "served": [
+    {
+      "requested": {
+        "kind": "passed",
+        "model": "haiku"
+      },
+      "runs": 20,
+      "served": {
+        "kind": "reported",
+        "model": "claude-haiku-5-5",
+        "unreportedRuns": 0
+      }
+    }
+  ],
+  "tracked": {
+    "code": {
+      "site/src/snippets/claude-md.eval.ts": "a69fa86450c73ba9"
+    },
+    "imports": [],
+    "unresolved": [],
+    "reads": {},
+    "absent": [],
+    "env": {},
+    "envUnlocked": [],
+    "envEnumerated": false
   }
 }

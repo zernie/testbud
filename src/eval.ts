@@ -3455,7 +3455,7 @@ export async function measureTriggerRateSpec(
     type: "TriggerRateSpec",
   });
   // Where each run goes, parsed before a token is spent; readied below.
-  const placing = probePlan(spec, "measureTriggerRate");
+  const placing = probePlan(spec, "measureTriggerRate", EVAL_RUNTIME);
   // Tell the CLI runner this script exercised the harness (see check-count.ts).
   recordCheck();
   // Deterministic gate FIRST — before spending a token (or packaging a skillsDir).

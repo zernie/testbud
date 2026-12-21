@@ -38,6 +38,7 @@ import type { AgentRunArgs, RunOut } from "../../core/eval-driver.js";
 import { readFrontmatter } from "../../core/frontmatter-read.js";
 import { servedLedger } from "../../core/served-model.js";
 import { triggerRate } from "../../eval-trigger-rate.js";
+import { codexRuntime } from "./runtime.js";
 import { kitInputReader } from "../../eval-kit-inputs.js";
 import { liveRunPort } from "../../eval-kit-live.js";
 import { testProc } from "../../eval.test-support.js";
@@ -325,7 +326,7 @@ test("a triggerRate request on Codex reaches the port and installs the stub into
   const request = parts.task({ set: "relevant", prompt: "say hi" }, io);
   const installed: string[] = [];
   const port = liveRunPort({
-    harness: "codex",
+    runtime: codexRuntime,
     live: {
       ...codexLiveDriver,
       evalDriver: {

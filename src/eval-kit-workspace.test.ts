@@ -102,7 +102,7 @@ async function portOn(
       ? live.runDefaults
       : at.declare(live.runDefaults);
   return liveRunPort({
-    harness: adapter.name,
+    runtime: adapter.runtime,
     live: { ...live, runDefaults, evalDriver: { ...live.evalDriver, runner } },
     place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
     host: undefined,

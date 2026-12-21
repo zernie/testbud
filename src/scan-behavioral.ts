@@ -52,6 +52,7 @@ import {
   type ProbePlace,
   sandboxCanStart,
 } from "./eval-probe-place.js";
+import { EVAL_RUNTIME } from "./eval-agent-spawn.js";
 import { stubbedPluginDir } from "./eval-skill-install.js";
 import type { EvalContext, EvalProcess } from "./eval-process.js";
 import type { RunOut } from "./core/eval-driver.js";
@@ -560,7 +561,11 @@ async function placeOrRefuse(
   at: ProbeAt,
 ): Promise<{ readonly kind: "placed"; readonly place: ProbePlace } | Refused> {
   try {
-    const place = await readyProbe(probePlan(spec, "measure"), runner, at);
+    const place = await readyProbe(
+      probePlan(spec, "measure", EVAL_RUNTIME),
+      runner,
+      at,
+    );
     return { kind: "placed", place };
   } catch (e) {
     if (e instanceof ContainerRefusalError)

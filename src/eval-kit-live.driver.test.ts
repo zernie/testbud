@@ -40,9 +40,12 @@ function classDriver(live: Live, runner: EvalDriver["runner"]): Live {
 }
 
 /** The port of `adapter` over `live`. */
-const portOver = (adapter: HarnessAdapter, live: Live) =>
+const portOver = (
+  adapter: Extract<HarnessAdapter, { readonly harnessTesting: true }>,
+  live: Live,
+) =>
   liveRunPort({
-    harness: adapter.name,
+    runtime: adapter.runtime,
     live,
     place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
     host: undefined,

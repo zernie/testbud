@@ -35,7 +35,7 @@ async function portWith(
     hooks,
   });
   return liveRunPort({
-    harness: adapter.name,
+    runtime: adapter.runtime,
     live: {
       ...live,
       evalDriver: { ...live.evalDriver, runner: silent, parse },
@@ -124,7 +124,7 @@ const parseFailedCase = (adapter: HarnessAdapter): void => {
       throw new Error("unreadable stream");
     };
     const port = liveRunPort({
-      harness: adapter.name,
+      runtime: adapter.runtime,
       live: {
         ...live,
         evalDriver: { ...live.evalDriver, runner: silent, parse },

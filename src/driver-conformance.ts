@@ -163,6 +163,7 @@ function writingRunner(
 /** The harness under check, its live driver, and the process its runs start from. */
 interface PortAt {
   readonly harness: string;
+  readonly runtime: Testable["runtime"];
   readonly live: HarnessLiveDriver;
   readonly proc: EvalProcess;
 }
@@ -174,7 +175,7 @@ function conformancePort(
   machine = memoryMachine(),
 ) {
   return liveRunPort({
-    harness: at.harness,
+    runtime: at.runtime,
     live: { ...at.live, evalDriver: { ...at.live.evalDriver, runner } },
     place: {
       sandbox: { dangerouslyUnsandboxed: "conformance: no agent runs" },
@@ -312,7 +313,8 @@ export async function runDriverConformance(
 ): Promise<ConformanceResult> {
   if (!adapter.harnessTesting) return { ok: true, failures: [] };
   const driver = await adapter.harnessTestDriver();
-  const at = { harness: adapter.name, live: await adapter.liveDriver(), proc };
+  const { name: harness, runtime } = adapter;
+  const at = { harness, runtime, live: await adapter.liveDriver(), proc };
   const failures = [
     ...versionProblems(adapter),
     ...capsProblems(adapter),

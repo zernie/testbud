@@ -162,7 +162,7 @@ async function portOn(
   if (!adapter.harnessTesting) throw new Error("not a live adapter");
   const live = await adapter.liveDriver();
   const port = liveRunPort({
-    harness: adapter.name,
+    runtime: adapter.runtime,
     live: { ...live, evalDriver: { ...live.evalDriver, runner } },
     place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
     host: undefined,
@@ -230,7 +230,7 @@ sharedSuite("a request's interceptTools on the live run port", (adapter) => {
 it("refuses a run whose adapter declares no intercepts even when the port is asked directly (fake third-party driver)", async () => {
   const calls: AgentRunArgs[] = [];
   const port = liveRunPort({
-    harness: "acme",
+    runtime: { name: "acme", agentBinary: "acme" },
     live: {
       firing: { kind: "event" },
       installsStubs: false,

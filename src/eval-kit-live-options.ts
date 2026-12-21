@@ -11,7 +11,7 @@ import type { ContextLedger } from "./eval-kit-context.js";
 import type { RequestCapture } from "./core/runtime.js";
 import type { KitRunMachine } from "./eval-kit-tree.js";
 import type { DenyHookWriter } from "./eval-kit-intercept.js";
-import type { ProbeAt } from "./eval-probe-place.js";
+import type { ProbeAt, ProbeRuntime } from "./eval-probe-place.js";
 
 /**
  * What `liveRunPort` needs: the harness, its driver, and where its runs
@@ -19,8 +19,11 @@ import type { ProbeAt } from "./eval-probe-place.js";
  * (`proc`) as the root read them.
  */
 export interface LivePortOptions extends Pick<ProbeAt, "host" | "proc"> {
-  /** The harness name, for what it did not report. */
-  readonly harness: string;
+  /**
+   * The harness's runtime, which plans where its runs go and how a scrubbed
+   * run logs in; its `name` is the harness name, for what it did not report.
+   */
+  readonly runtime: ProbeRuntime;
   readonly live: Pick<
     HarnessLiveDriver,
     "evalDriver" | "installsStubs" | "runDefaults" | "firing" | "costUsd"
@@ -50,6 +53,8 @@ export interface LivePortOptions extends Pick<ProbeAt, "host" | "proc"> {
 
 /** The port's options with its adapter's run defaults, read once. */
 export interface ParsedPortOptions extends LivePortOptions {
+  /** The harness name: `runtime.name`, the one source. */
+  readonly harness: string;
   readonly defaults: RunDefaults;
 }
 
@@ -61,5 +66,10 @@ export interface ParsedPortOptions extends LivePortOptions {
  * may be a class instance, whose members a spread would lose.
  */
 export function withParsedDefaults(o: LivePortOptions): ParsedPortOptions {
-  return { ...o, defaults: parsedRunDefaults(o.harness, o.live.runDefaults) };
+  const harness = o.runtime.name;
+  return {
+    ...o,
+    harness,
+    defaults: parsedRunDefaults(harness, o.live.runDefaults),
+  };
 }

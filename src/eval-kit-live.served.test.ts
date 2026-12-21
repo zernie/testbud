@@ -32,7 +32,7 @@ async function portServing(adapter: HarnessAdapter, ids: readonly string[]) {
     },
   });
   const port = liveRunPort({
-    harness: adapter.name,
+    runtime: adapter.runtime,
     live: {
       ...live,
       evalDriver: { ...live.evalDriver, runner: silent, parse },

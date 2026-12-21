@@ -18,6 +18,7 @@ import type { RouteFacts } from "./core/sandbox-route.js";
 import { registerAgentSandbox } from "./eval-probe-place.js";
 import { kitRun } from "./eval-kit-adapter.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
+import { withModelHosts } from "./eval-kit-confined.test-support.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { servedLedger } from "./core/served-model.js";
 import { testProc } from "./eval.test-support.js";
@@ -78,7 +79,8 @@ const serviceEval = (over: Partial<Def> = {}): Def => ({
 });
 
 /** `def` through `kitRun` on `adapter`, its runner replaced: the port and the outcome. */
-async function kitOf(adapter: HarnessAdapter, runner: Runner, def: Def) {
+async function kitOf(given: HarnessAdapter, runner: Runner, def: Def) {
+  const adapter = withModelHosts(given);
   if (!adapter.harnessTesting) throw new Error("not a live adapter");
   const live = await adapter.liveDriver();
   const evalDriver = { ...live.evalDriver, runner };

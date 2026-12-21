@@ -48,7 +48,7 @@ async function judgingPort(adapter: HarnessAdapter) {
     },
   });
   const port = liveRunPort({
-    harness: adapter.name,
+    runtime: adapter.runtime,
     live: { ...live, evalDriver: { ...live.evalDriver, runner, parse } },
     place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
     host: undefined,

@@ -291,7 +291,7 @@ async function readyPlace(
   o: ParsedPortOptions,
   runs: number,
 ): Promise<ProbePlace> {
-  const plan = probePlan(o.place, KIT_CALLER);
+  const plan = probePlan(o.place, KIT_CALLER, o.runtime);
   const place = await readyProbe(plan, o.live.evalDriver.runner, {
     host: o.host,
     budgetMs: Math.max(1, runs) * o.defaults.timeoutMs,

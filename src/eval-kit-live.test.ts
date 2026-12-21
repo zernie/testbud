@@ -47,7 +47,7 @@ async function portOf(
   if (!adapter.harnessTesting) throw new Error("not a live adapter");
   const live = await adapter.liveDriver();
   return liveRunPort({
-    harness: adapter.name,
+    runtime: adapter.runtime,
     live: { ...live, evalDriver: { ...live.evalDriver, runner } },
     place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
     host: undefined,

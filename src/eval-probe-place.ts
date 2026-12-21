@@ -198,16 +198,23 @@ export interface ProbePlan {
 
 const PROBE_ENV = { kind: "local", inherit: "none" } as const;
 
-/** Parse a measurement's `env` (default `PROBE_ENV`) and `sandbox` before a token is spent. */
+/** The slice of a harness's runtime that plans where its runs go and how a scrubbed run logs in. */
+export type ProbeRuntime = Parameters<typeof planExecution>[1];
+
+/**
+ * Parse a measurement's `env` (default `PROBE_ENV`) and `sandbox` before a
+ * token is spent, planned with the runtime of the harness whose agent runs.
+ */
 export function probePlan(
   given: { readonly env?: unknown; readonly sandbox?: unknown },
   caller: string,
+  runtime: ProbeRuntime,
 ): ProbePlan {
   const spec = ownFields(given);
   const { env } = parseRunEnv(
     spec.env ?? PROBE_ENV,
     caller,
-    keptHomePaths(EVAL_RUNTIME.runEnv?.keepHomeFiles ?? []),
+    keptHomePaths(runtime.runEnv?.keepHomeFiles ?? []),
   );
   // TODO(#1343): run env: { kind: "docker" } here through src/eval-container.ts.
   if (env.kind !== "local")
@@ -215,7 +222,7 @@ export function probePlan(
       `${caller}: env: { kind: "docker" } is not supported here. Use env: { kind: "local", inherit: "none" } (the default), which runs in the sandbox.`,
     );
   const sandbox = parseEvalSandbox(spec.sandbox, caller);
-  return { env, plan: planExecution(env, EVAL_RUNTIME, { sandbox }) };
+  return { env, plan: planExecution(env, runtime, { sandbox }) };
 }
 
 /** Where a measurement is readied: the machine's sandbox port, its time budget, and the process it runs in. */

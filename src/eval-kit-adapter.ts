@@ -99,12 +99,15 @@ export async function kitRun<C, V, R>(
 
 /** The live run port of `def` on `adapter`, with the hooks a laid project registers. */
 const livePortOf = <C, V, R>(
-  adapter: HarnessAdapter,
+  adapter: Extract<HarnessAdapter, { readonly harnessTesting: true }>,
   def: EvalDef<C, V, R>,
-  wiring: Omit<LivePortOptions, "harness" | "place" | "declaredHooks">,
+  wiring: Omit<
+    LivePortOptions,
+    "harness" | "runtime" | "place" | "declaredHooks"
+  >,
 ): RunPort =>
   liveRunPort({
-    harness: adapter.name,
+    runtime: adapter.runtime,
     place: { env: def.env, sandbox: def.sandbox },
     ...(def.unconfinedSh === undefined
       ? {}

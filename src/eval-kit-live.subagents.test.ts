@@ -43,7 +43,7 @@ async function readOf(adapter: HarnessAdapter, stdout: string): Promise<Read> {
   if (!adapter.harnessTesting) throw new Error("not a live adapter");
   const live = printing(await adapter.liveDriver(), stdout);
   const port = liveRunPort({
-    harness: adapter.name,
+    runtime: adapter.runtime,
     live,
     place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
     host: undefined,

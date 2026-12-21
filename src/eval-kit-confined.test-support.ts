@@ -61,15 +61,27 @@ export function boxedRunner(confiner: Usable) {
   return { run, calls };
 }
 
+/**
+ * `adapter` with model hosts to confine to when its runtime names none, so a
+ * test of confined delivery reaches the sandbox on a harness that declares no
+ * hosts (whose default sandbox is otherwise refused before any run).
+ */
+export function withModelHosts<A extends HarnessAdapter>(adapter: A): A {
+  if (adapter.runtime?.modelEgress !== undefined) return adapter;
+  const modelEgress = () => ({ kind: "hosts", hosts: ["model.test"] }) as const;
+  return { ...adapter, runtime: { ...adapter.runtime, modelEgress } };
+}
+
 /** `adapter`'s live run port, placed as an eval places it by default (no `sandbox` key). */
 export async function confinedPortOn(
-  adapter: HarnessAdapter,
+  given: HarnessAdapter,
   runner: (a: AgentRunArgs) => Promise<RunOut>,
 ) {
+  const adapter = withModelHosts(given);
   if (!adapter.harnessTesting) throw new Error("not a live adapter");
   const live = await adapter.liveDriver();
   const port = liveRunPort({
-    harness: adapter.name,
+    runtime: adapter.runtime,
     live: { ...live, evalDriver: { ...live.evalDriver, runner } },
     place: {},
     host: undefined,

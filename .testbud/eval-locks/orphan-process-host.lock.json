@@ -6,17 +6,17 @@
   "model": "haiku",
   "harnessVersionKey": "2.1",
   "evalApiVersion": 1,
-  "builtAt": "2026-12-21T16:30:45.139Z",
+  "builtAt": "2026-12-21T23:04:10.716Z",
   "report": {
     "kind": "recorded",
     "record": {
       "bill": {
         "runs": 3,
-        "totalCostUsd": 0.005125920000000001,
+        "totalCostUsd": 0.00504451,
         "costUnreportedRuns": 0,
-        "totalDurationMs": 6382,
+        "totalDurationMs": 5856,
         "totalInputTokens": 12,
-        "totalOutputTokens": 594,
+        "totalOutputTokens": 478,
         "tokensUnreportedRuns": 0
       },
       "report": {
@@ -118,8 +118,8 @@
   ],
   "tracked": {
     "code": {
-      "examples/harness/orphan-process-host.eval.mjs": "491210ff9ad72c66",
-      "examples/harness/orphan-process-task.mjs": "df58b8caf1db4ee9"
+      "examples/harness/orphan-process-host.eval.mjs": "ffeeca832b9de51d",
+      "examples/harness/orphan-process-task.mjs": "a4ff7aea338be751"
     },
     "imports": [
       {

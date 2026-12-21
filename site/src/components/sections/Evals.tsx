@@ -1,18 +1,17 @@
-import { formatTriggerRateReport } from "@engine/eval-format";
 import { Section, SectionLink } from "@/components/Section";
 import { TierBody } from "@/components/TierBody";
 import type { Run } from "@/components/RunExample";
 import skillEval from "@/snippets/skill.eval.ts?raw";
 import skillLock from "./__fixtures__/tdd-trigger-rate.json";
+import { triggerRateText } from "./triggerRateText";
 
 const DOCS = "https://github.com/zernie/testbud/blob/main/docs";
 
 const EVAL: Run = {
   code: skillEval,
   cmd: "npx testbud eval tdd.eval.ts",
-  // The CLI's own `formatTriggerRateReport` over the committed lock
-  // (`testbud eval --update`), every prompt row as printed.
-  output: formatTriggerRateReport(skillLock.report),
+  // The committed lock's report (`testbud eval --update`), every prompt row.
+  output: triggerRateText(skillLock.report),
 };
 
 /** What an eval measures today: runnable examples under examples/harness/. */

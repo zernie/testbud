@@ -19,10 +19,11 @@
     "check:aliases": "tsx scripts/check-engine-aliases.ts",
     "check:docpaths": "tsx scripts/check-doc-paths.ts",
     "check:copy": "tsx scripts/check-copy.ts",
-    "pretest:browser": "npm run check:aliases && npm run check:demos && npm run check:copy && node scripts/gen-eval-fixture.mjs",
+    "pretest:browser": "npm run check:aliases && npm run check:demos && npm run check:copy && tsx scripts/gen-eval-fixture.ts && npm run check:evallock",
     "bake:demos": "tsx scripts/bake-demos.ts",
     "check:demos": "tsx scripts/bake-demos.ts --check",
-    "gen:evalfixture": "node scripts/gen-eval-fixture.mjs"
+    "gen:evalfixture": "tsx scripts/gen-eval-fixture.ts",
+    "check:evallock": "tsx scripts/check-eval-lock-view.ts"
   },
   "dependencies": {
     "@testbud/report-view": "*",

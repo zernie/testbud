@@ -3,13 +3,10 @@ import { Section } from "@/components/Section";
 import lock from "./__fixtures__/tdd-trigger-rate.json";
 
 // Cost line format: formatCostSummary in src/eval-cost.ts. The numbers are from
-// the committed trigger-rate lock (see Evals.tsx), not typed here.
-const u = lock.report.usage;
-const TOKENS =
-  u.totalInputTokens +
-  u.totalOutputTokens +
-  u.totalCacheCreationTokens +
-  u.totalCacheReadTokens;
+// the committed trigger-rate lock (see Evals.tsx), not typed here; the lock's
+// bill records input and output tokens, so the total is those two.
+const u = lock.usage;
+const TOKENS = u.totalInputTokens + u.totalOutputTokens;
 
 const code = "font-mono text-[13px]";
 

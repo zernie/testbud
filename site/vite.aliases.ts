@@ -42,9 +42,6 @@ import { fileURLToPath } from "node:url";
  * (`dist/core/spec.js`), and one exception is all a wildcard needs to be wrong.
  */
 export const ENGINE_MODULES = [
-  // The CLI's eval printers: the #evals section prints each committed eval
-  // lock the way `testbud eval` printed it, not through a hand-kept mirror.
-  "eval-format",
   "scan-files",
   "audit-report",
   // `core/spec` joined on 2026-09-08, when `linters.browser.test.ts` started

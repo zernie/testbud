@@ -17,22 +17,24 @@ Each row is a part of the older shape and what replaces it in the
 cases/task/score/report form. "No replacement yet" means the form has no
 equivalent today: keep the older shape for that eval until one ships.
 
-| Older shape                                                      | Replacement                                                                        |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `runEval` with `arms`                                            | `abTest({ arms, field })`, its verdicts in `report.deltas`                         |
-| `measureTriggerRate`                                             | `triggerRate({ plugin, skill, prompts, irrelevant })`                              |
-| `measureSelectionMatrix`                                         | `experimental_selectionMatrix({ plugin, prompts })`                                |
-| `compare`, `assertImproves`, `assertRates`, `assertNoRegression` | claims in `assert` over the report's `Stat`s                                       |
-| `evalDriver: paid_claudeEvalDriver` / `paid_codexEvalDriver`     | `testbud eval --harness=<name>`, or `paid_runEval(def, { adapter })`               |
-| `env: { kind: "local", … }`                                      | `env` on the definition (local only)                                               |
-| `env: { kind: "inherit" }` / `{ kind: "ephemeral" }`             | `env: { kind: "local", inherit: "all" \| "none", … }`                              |
-| `cache`, `cacheDir`                                              | the eval lock: `testbud eval --check` replays a recorded run                       |
-| `env: { kind: "docker" }`                                        | no replacement yet                                                                 |
-| `stubs`                                                          | `RunRequest.experimental_stubs`                                                    |
-| `interceptTools`                                                 | `RunRequest.interceptTools`                                                        |
-| `experimental_workspace`                                         | `RunRequest.experimental_workspace`, and `run.experimental_changes()` for the diff |
-| `experimental_regressionCases`, `experimental_contextCheck`      | no replacement yet                                                                 |
-| `toBeatBaseline` (the vitest / jest matcher)                     | `abTest`'s `report.deltas` in `assert`                                             |
+| Older shape                                                      | Replacement                                                                                                                                                                                                       |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runEval` with `arms`                                            | `abTest({ arms, field })`, its verdicts in `report.deltas`                                                                                                                                                        |
+| `measureTriggerRate`                                             | `triggerRate({ plugin, skill, prompts, irrelevant })`                                                                                                                                                             |
+| `measureSelectionMatrix`                                         | `experimental_selectionMatrix({ plugin, prompts })`                                                                                                                                                               |
+| `compare(report, base, arm)`, `lowerIsBetter`                    | `r.deltas.<field>` in `assert`, and `better` on the `abTest` ([arm comparison](../evals.md#compare-two-arms-of-one-eval))                                                                                         |
+| `compare(weak, strong)` on two trigger-rate reports              | the per-prompt gained and lost diff has no replacement yet. For "is a cheaper model good enough", two arms differing in `model` ([the cheaper-model floor](../evals.md#is-a-cheaper-model-good-enough-the-floor)) |
+| `compare`, `assertImproves`, `assertRates`, `assertNoRegression` | claims in `assert` over the report's `Stat`s                                                                                                                                                                      |
+| `evalDriver: paid_claudeEvalDriver` / `paid_codexEvalDriver`     | `testbud eval --harness=<name>`, or `paid_runEval(def, { adapter })`                                                                                                                                              |
+| `env: { kind: "local", … }`                                      | `env` on the definition (local only)                                                                                                                                                                              |
+| `env: { kind: "inherit" }` / `{ kind: "ephemeral" }`             | `env: { kind: "local", inherit: "all" \| "none", … }`                                                                                                                                                             |
+| `cache`, `cacheDir`                                              | the eval lock: `testbud eval --check` replays a recorded run                                                                                                                                                      |
+| `env: { kind: "docker" }`                                        | no replacement yet                                                                                                                                                                                                |
+| `stubs`                                                          | `RunRequest.experimental_stubs`                                                                                                                                                                                   |
+| `interceptTools`                                                 | `RunRequest.interceptTools`                                                                                                                                                                                       |
+| `experimental_workspace`                                         | `RunRequest.experimental_workspace`, and `run.experimental_changes()` for the diff                                                                                                                                |
+| `experimental_regressionCases`, `experimental_contextCheck`      | no replacement yet                                                                                                                                                                                                |
+| `toBeatBaseline` (the vitest / jest matcher)                     | `abTest`'s `report.deltas` in `assert`                                                                                                                                                                            |
 
 ## Typical tasks
 

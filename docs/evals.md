@@ -36,6 +36,7 @@ It does that by running the thing under test on both sides of an A/B and reading
 - [Evals in CI: the committed lock](#evals-in-ci-the-committed-lock)
 - [Does a skill fire? Start with `triggerRate`](#does-a-skill-fire-start-with-triggerrate)
 - [Worked example](#worked-example)
+- [Comparing arms and the cheaper-model floor](#comparing-arms-and-the-cheaper-model-floor)
 - [Eval files describe their eval](#eval-files-describe-their-eval)
 - [Where a trial runs: `env`](#where-a-trial-runs-env)
 - [Ending every process an attempt started: `docker`](#ending-every-process-an-attempt-started-docker)
@@ -224,6 +225,130 @@ An arm is a set of request fields: any field of the request `task` returns but `
 
 - **`project`**: `{ files: { … } }` (files you write) or a directory such as `"."` (your working tree). Drop a `SKILL.md` or config into the files: the clean A/B-able shape for an injectable skill.
 - **`plugin`**: a plugin directory loaded natively, so its skills and hooks register the real way. Use this for "plugin on vs off."
+
+## Comparing arms and the cheaper-model floor
+
+Two questions an `abTest` answers without any extra API. Both read the report
+that `abTest` already builds, and both replace a `compare(...)` call from the
+[older shape](api/eval-legacy.md#what-leaves-with-the-older-shape).
+
+### Compare two arms of one eval
+
+`r.deltas.<field>` is the comparison: the treatment arm against the baseline
+arm, one entry per scored field. Its verdict is `better` or `worse` only when
+the test finds a signal, and a claim over it reads that verdict, the size of the
+gap, or both:
+
+<!-- testbud:check -->
+
+```ts
+import { abTest, defineEval } from "testbud/eval";
+
+export default defineEval({
+  ...abTest({
+    cases: () => [{ prompt: "Add a unit test for sum() in sum.test.js" }],
+    arms: {
+      off: { project: "fixtures/sum" },
+      on: { project: "fixtures/sum", plugin: "." },
+    },
+    task: (c) => ({ prompt: c.prompt }),
+    score: async (run) => ({
+      tested: (await run.file("sum.test.js")).state === "present",
+    }),
+    baseline: "off",
+    treatment: "on",
+    better: { tested: "higher" },
+  }),
+  name: "plugin-adds-tests",
+  trials: 10,
+  assert: (r) => [
+    // the old compare(...).verdict
+    r.deltas.tested.equals("better", (v) => v.verdict),
+    // the old gap: treatment minus baseline, in the field's own unit
+    r.deltas.tested.atLeast(0.2, (v) => v.delta),
+  ],
+});
+```
+
+The old call's output maps as follows:
+
+| Old `compare(report, base, arm)` | New, in `assert`                                      |
+| -------------------------------- | ----------------------------------------------------- |
+| `gap`                            | `r.deltas.<field>.atLeast(min, (v) => v.delta)`       |
+| `verdict.kind === "better"`      | `r.deltas.<field>.equals("better", (v) => v.verdict)` |
+| `lowerIsBetter: ["cost"]`        | `better: { cost: "lower" }` on the `abTest`           |
+| an arm's own number              | `r.arms.<arm>.<field>.atLeast(min, (v) => v.mean)`    |
+
+`v.delta` is always treatment minus baseline, whichever way `better` points,
+so for a field where lower is better the gap you want is negative: read it with
+`atMost(-0.5, (v) => v.delta)`.
+
+A delta with no signal is unmeasured, so every claim over it is unknown and the
+eval ends incomplete (exit `3`), never failed. That is the answer "the trials
+cannot tell these arms apart": raise `trials`. A claim over `r.arms.<arm>.<field>`
+needs no signal, because it reads one arm alone.
+
+### Is a cheaper model good enough? The floor
+
+Two arms that differ only in `model`, with the stronger one as the baseline.
+Score the one thing you must not lose, then claim that the cheaper arm falls
+short of the stronger one by no more than a margin you state:
+
+<!-- testbud:check -->
+
+```ts
+import { abTest, defineEval } from "testbud/eval";
+import type { MetricValue } from "testbud/eval";
+
+export default defineEval({
+  ...abTest({
+    cases: () => [{ prompt: "Add a unit test for sum() in sum.test.js" }],
+    arms: {
+      strong: { model: "sonnet", project: "fixtures/sum" },
+      cheap: { model: "haiku", project: "fixtures/sum" },
+    },
+    task: (c) => ({ prompt: c.prompt }),
+    score: async (run) => ({
+      tested: (await run.file("sum.test.js")).state === "present",
+    }),
+    baseline: "strong",
+    treatment: "cheap",
+    better: { tested: "higher" },
+  }),
+  name: "haiku-is-enough",
+  trials: 20,
+  assert: (r) =>
+    // the cheaper arm may trail by at most 10 points of pass rate
+    r.arms.strong.tested
+      .with(r.arms.cheap.tested)
+      .atMost(
+        0.1,
+        (strong: MetricValue, cheap: MetricValue) => strong.mean - cheap.mean,
+      ),
+});
+```
+
+Read it as: "the stronger arm's pass rate minus the cheaper arm's is at most
+0.1". It holds when the cheaper arm matches the stronger one, beats it, or
+trails inside the margin.
+
+- **The margin is yours to state.** `0.1` is ten points of pass rate for a
+  boolean score. For a number, state it in that number's unit.
+- **It judges the means, not a test.** The claim compares two point estimates,
+  so a small `trials` lets a real gap slip under the margin. The claim never
+  reads the delta's verdict, because "no signal" would make it unknown, and a
+  floor wants a verdict in exactly that case. Pick `trials` so that a gap of
+  your margin shows: a pass rate near 1.0 needs at least 20 per arm.
+- **Run both claims when you want both.** Add
+  `r.deltas.tested.equals("better", (v) => v.verdict)` to ask whether the cheaper
+  arm is _better_. It stays unknown until the test finds a signal.
+- **Pair it with cost.** `r.usage.cheap.cost.atMost(...)` shows what the floor
+  saves, as in [Gate a cost or a duration](api/eval.md#gate-a-cost-or-a-duration).
+- **A skill's firing is a different floor.** Whether a skill fires can differ
+  between models, so measure it directly with `triggerRate`, not through this
+  recipe ([Is a cheaper model a valid floor?](eval-measurements.md#is-a-cheaper-model-a-valid-floor)).
+- **Codex picks its own model.** Naming `model` on an arm is refused there, so
+  this recipe runs on Claude Code ([what works on Codex](harnesses.md#what-works-on-codex)).
 
 ## Eval files describe their eval
 

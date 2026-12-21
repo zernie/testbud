@@ -239,6 +239,11 @@ import {
 } from "./scan-trigger-suggest.js";
 import type { ModelAccess } from "./core/live-driver.js";
 import {
+  adapterTriggerRateRoute,
+  triggerRateEvalRemedy,
+  type TriggerRateRoute,
+} from "./core/trigger-rate-route.js";
+import {
   buildInstallReader,
   declaresTestbudDependency,
 } from "./core/install-reader.js";
@@ -353,11 +358,7 @@ import {
   type MigrateLine,
 } from "./core/migrate.js";
 import { nodeMigrateDisk } from "./host/migrate-disk.io.js";
-import {
-  skillsHome,
-  type PluginLayout,
-  type SurfaceDirs,
-} from "./core/layout.js";
+import { skillsHome, type SurfaceDirs } from "./core/layout.js";
 import type { HarnessSelection, NeedsChoice } from "./adapter-registry.js";
 import type { HarnessEvidence } from "./core/harness-evidence.js";
 import {
@@ -5047,13 +5048,18 @@ function formatAdoptableNudge(instructions: readonly string[]): string {
 const NUDGE_LIST_CAP = 10;
 
 /** A small, terse behavioral nudge — the deterministic read can't tell whether a
- * skill actually FIRES. "" when there are no model-invocable skills. */
-function formatTriggerNudge(triggerableSkills: number): string {
+ * skill actually FIRES. "" when there are no model-invocable skills. The eval it
+ * names is the harness's trigger-rate route, the same source the `Evaluated`
+ * ring reads. */
+function formatTriggerNudge(
+  triggerableSkills: number,
+  route: TriggerRateRoute,
+): string {
   if (triggerableSkills <= 0) return "";
   const n = triggerableSkills;
   return (
     `ℹ Do your ${String(n)} skill${n === 1 ? "" : "s"} actually fire? The deterministic read can't tell; ` +
-    `run \`audit\` interactively to measure, or add a \`*.eval.mjs\` spreading \`triggerRate\` (testbud).`
+    `run \`audit\` interactively to measure, or ${triggerRateEvalRemedy(route)}.`
   );
 }
 
@@ -8027,7 +8033,7 @@ function checkIntegrityForFiles(
 }
 
 /**
- * The layout of the harness this repo actually targets — `--harness=`/config/
+ * The adapter (and so the layout) of the harness this repo actually targets — `--harness=`/config/
  * auto-detect, the SAME precedence `lint`, `compile` and `audit` use.
  *
  * 🔴 ONE RESOLVER, BECAUSE THE OTHER CALLERS DEFAULTED. `lint` threads
@@ -8044,11 +8050,11 @@ function checkIntegrityForFiles(
  * typed it, but these callers are a hook and a post-run recorder, and neither may
  * turn a bad config key into a failed edit or a red test run.
  */
-function harnessLayoutFor(
+function harnessAdapterFor(
   root: string,
   config: TestbudConfig | undefined,
   flag?: string,
-): PluginLayout {
+): HarnessAdapter {
   try {
     // EXEMPT from #1025's refusal: a hook and a post-run recorder may not
     // start failing on an `AGENTS.md`-only repository, so where no harness can
@@ -8058,9 +8064,9 @@ function harnessLayoutFor(
       flag,
       configHarness: declaredHarnessNames(config?.harnesses),
     });
-    return (selectedAdapter(sel) ?? detectAdapter(root)).layout;
+    return selectedAdapter(sel) ?? detectAdapter(root);
   } catch {
-    return defaultAdapter.layout;
+    return defaultAdapter;
   }
 }
 
@@ -9989,7 +9995,7 @@ function resolveRecords(
   }
 
   const recordsConfig = loadConfig();
-  const layout = harnessLayoutFor(cwd, recordsConfig, harnessFlag);
+  const layout = harnessAdapterFor(cwd, recordsConfig, harnessFlag).layout;
   // The repo-wide `exclude` only — the per-rule severities/include stay out
   // of record resolution on purpose (a run's probes must map to a surface
   // whether or not the untested-* rule for its kind is on).
@@ -11162,7 +11168,7 @@ export async function handleHookRuntime(
       await refsHookCommand();
       return;
     case "eval-lock-nudge":
-      evalLockNudgeHookCommand();
+      await evalLockNudgeHookCommand();
       return;
     case "effect-enter":
       setEffectActive(runtimeRoot());
@@ -11228,11 +11234,15 @@ function actionHookCommand(): void {
  * `eval --check` in CI). Both CC and Codex deliver these as `additionalContext`
  * on `PostToolUse` (confirmed — see docs/harness-testing-codex.md).
  */
-function evalLockNudgeHookCommand(): void {
+async function evalLockNudgeHookCommand(): Promise<void> {
   const raw = hookStdin();
   const file = editedFile(raw);
   if (!file) return;
-  const nudge = evalLockEditNudge(file, runtimeRoot(eventRoot(raw)), "warn");
+  const nudge = await evalLockEditNudge(
+    file,
+    runtimeRoot(eventRoot(raw)),
+    "warn",
+  );
   if (nudge.kind !== "context") return;
   process.stdout.write(contextJson("PostToolUse", nudge.text));
 }
@@ -11258,11 +11268,11 @@ function editedFile(raw: string): string {
  * post-edit answer. `onInvalid` is the config policy: a hook RAIL warns, the
  * entry refuses (its own failure exits 1 with one line, behind `|| true`).
  */
-export function evalLockEditNudge(
+export async function evalLockEditNudge(
   file: string,
   cwd: string,
   onInvalid: "warn" | "throw",
-): EditNudge {
+): Promise<EditNudge> {
   const target = relative(cwd, resolve(cwd, file)) || file;
   // 🔴 THE SAME CONFIG `testbud lint` READS. This used to pass `basePath` alone,
   // so a repo that had switched `untested-skill` off, or pointed `include` at
@@ -11291,7 +11301,8 @@ export function evalLockEditNudge(
   // reported that very skill as untested. A hook that contradicts the linter by
   // omission is worse than no hook: nobody is looking for the message that never
   // came.
-  const layout = harnessLayoutFor(cwd, config);
+  const adapter = harnessAdapterFor(cwd, config);
+  const layout = adapter.layout;
   // Two nudges, one entry, most-urgent first. The lock reminder is SELF-GATING:
   // silent until a lock is committed — so a repo that has never written a test
   // heard nothing at all, while a repo that already tests got reminded. That is
@@ -11322,13 +11333,16 @@ export function evalLockEditNudge(
     nudgeRules.severityAt("untested-skill", frame.repo(edited)) !== false;
   const msg =
     (untestedHere
-      ? skillTestNudge(diskView(cwd), frame.repo(edited), {
+      ? await skillTestNudge(diskView(cwd), frame.repo(edited), {
           ...options,
           basePath: home,
           root: cwd,
           layout,
           excludes,
           canRunTypeScript: canRunTypeScript(detectNodeCaps(home)),
+          // The same harness's trigger-rate route, resolved only if a
+          // reminder prints: it loads the adapter's live driver.
+          triggerRoute: () => adapterTriggerRateRoute(adapter),
         })
       : undefined) ?? evalLockNudge(target, resolve(cwd, DEFAULT_LOCK_DIR));
   return msg ? { kind: "context", text: msg } : NO_NUDGE;
@@ -12832,11 +12846,12 @@ async function runVerb(argv: readonly string[]): Promise<void> {
       // The layout is passed rather than defaulted: `inspectMarketplace` reads
       // `dirname(layout.manifestPath)`, which is a different directory per
       // harness, and it used to fall back to the Claude Code layout inside the
-      // harness-agnostic detector. `harnessLayoutFor` is the same resolution
+      // harness-agnostic detector. `harnessAdapterFor` is the same resolution
       // the audit itself uses a few lines down.
       const marketLayout =
         dirs.length === 1
-          ? harnessLayoutFor(resolve(dirs[0]), config, harnessFlagFrom(args))
+          ? harnessAdapterFor(resolve(dirs[0]), config, harnessFlagFrom(args))
+              .layout
           : null;
       const market =
         marketLayout === null
@@ -13078,6 +13093,9 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // four sites below, and the two hard-coded "authenticate the `claude` CLI"
         // strings that printed whatever harness was driving.
         const modelAccess = await modelAccessFor(adapter);
+        // The harness's trigger-rate route, which the `Evaluated` ring and the
+        // firing nudge both name: one source, read off the adapter.
+        const triggerRoute = await adapterTriggerRateRoute(adapter);
         // The machine's sandbox, for a repo with something that runs in it.
         // The reads (PATH, /proc/sys, container markers) execute nothing; what
         // they cannot decide needs a probe, which runs only on the consent.
@@ -13141,6 +13159,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
               excludes,
             ),
             firingMeasured,
+            triggerRateRoute: triggerRoute,
           });
         const readReport = reportFor(false);
         const sc = readReport.score;
@@ -13249,7 +13268,10 @@ async function runVerb(argv: readonly string[]): Promise<void> {
           if (adoptNudge) console.log("\n" + adoptNudge);
           // A small behavioral nudge — the deterministic read can't tell whether
           // skills actually FIRE; point at the interactive measure + the API.
-          const fireNudge = formatTriggerNudge(surfaces.triggerableSkills);
+          const fireNudge = formatTriggerNudge(
+            surfaces.triggerableSkills,
+            triggerRoute,
+          );
           if (fireNudge) console.log("\n" + fireNudge);
         }
         // ONE read-vs-run decision for the EXECUTING checks (live MCP + skill

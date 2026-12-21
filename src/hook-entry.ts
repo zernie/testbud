@@ -263,7 +263,7 @@ async function postEditNudge(
   return mergeNudges(
     await guarded("refs", refs, () => cli.refsEditNudge(file, root, "throw")),
     await guarded("eval-lock-nudge", reminders, () =>
-      Promise.resolve(cli.evalLockEditNudge(file, root, "throw")),
+      cli.evalLockEditNudge(file, root, "throw"),
     ),
   );
 }

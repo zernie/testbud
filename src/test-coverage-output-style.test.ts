@@ -151,9 +151,10 @@ describe("a map view agrees with the disk", () => {
 
 describe("the real-model question for a style", () => {
   it("is whether a model follows it, not whether it fires", () => {
-    expect(evalTierQuestion("output-style")).toMatch(/follows/);
-    expect(evalTierQuestion("output-style")).toMatch(
-      /NOT `measureTriggerRate`/,
+    const route = { kind: "current" } as const;
+    expect(evalTierQuestion("output-style", route)).toMatch(/follows/);
+    expect(evalTierQuestion("output-style", route)).toMatch(
+      /NOT a trigger-rate eval/,
     );
   });
 });

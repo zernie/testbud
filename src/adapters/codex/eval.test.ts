@@ -28,6 +28,11 @@ import {
   codexLiveDriver,
 } from "./eval.js";
 import { readModelRun, reportedModelRun } from "../../core/parsed-model-run.js";
+import {
+  TRIGGER_RATE_REAL_BODIES_ISSUE,
+  triggerRateEvalRemedy,
+  triggerRateRoute,
+} from "../../core/trigger-rate-route.js";
 
 // Real plain turn.
 const PLAIN = [
@@ -263,4 +268,15 @@ test("Codex model access is the user's own subscription, whatever the environmen
     // consent prompt into a metered bill, and an empty env stays reachable.
     assert.deepEqual(codexLiveDriver.access(env), { kind: "subscription" });
   }
+});
+
+test("codexLiveDriver: the trigger-rate remedy names Codex's own driver for the older shape", () => {
+  const route = triggerRateRoute(codexLiveDriver, "codex");
+  // Guards: Codex installs real skill bodies, so `triggerRate` cannot run here and the route is the older shape.
+  assert.equal(route.kind, "older-shape");
+  const text = triggerRateEvalRemedy(route);
+  // Guards: the remedy names the driver export a Codex eval file imports, and the issue that retires the older shape.
+  assert.ok(text.includes("paid_codexEvalDriver"));
+  assert.ok(text.includes("testbud/harness/codex"));
+  assert.ok(text.includes(TRIGGER_RATE_REAL_BODIES_ISSUE));
 });

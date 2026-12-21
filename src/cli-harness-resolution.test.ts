@@ -89,8 +89,8 @@ test("every layout-taking detector call in cli.ts passes a layout (2026-08-12 sw
         /\blayout\b/,
         `${fn}(${args.trim().slice(0, 60)}…) omits \`layout\` — it silently scans ` +
           "every repo as Claude Code and finds nothing in a Codex one, and an empty " +
-          "scan does not fail, it just goes quiet. Pass `harnessLayoutFor(root, " +
-          "config)`, or `adapter.layout` where one is already resolved.",
+          "scan does not fail, it just goes quiet. Pass `harnessAdapterFor(root, " +
+          "config).layout`, or `adapter.layout` where one is already resolved.",
       );
     }
   }

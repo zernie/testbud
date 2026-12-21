@@ -4790,6 +4790,7 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
   // The probe may rebuild the plugin to skills-only stubs: this is the harness
   // whose plugin shape testbud packages, so a stubbed rebuild is validated.
   installsStubs: true,
+  evalDriverExport: { name: "paid_claudeEvalDriver", from: "testbud/eval" },
   // `claude` takes `--model`; haiku is the cheapest model that runs a task,
   // and a battery that measures selection sets its own (`defaultModel`).
   runDefaults: {

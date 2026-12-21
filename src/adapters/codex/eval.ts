@@ -387,6 +387,12 @@ export const codexLiveDriver: HarnessLiveDriver = {
   // for Codex is unvalidated, so the real skills are installed and firing is
   // detected regardless of body.
   installsStubs: false,
+  // So a trigger-rate remedy names this driver: without stubs, the older eval
+  // shape with it is the route that runs here (testbud#1331).
+  evalDriverExport: {
+    name: "paid_codexEvalDriver",
+    from: "testbud/harness/codex",
+  },
   runDefaults: codexRunDefaults,
   // Tokens only: a `maxCostUsd` cap could count nothing here.
   costUsd: { kind: "unreported", why: NO_USD },

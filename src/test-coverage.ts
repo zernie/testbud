@@ -66,6 +66,11 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { testFileExt } from "./core/test-file-ext.js";
 import { assertNever } from "./core/assert-never.js";
 import {
+  triggerRateApi,
+  triggerRateEvalRemedy,
+  type TriggerRateRoute,
+} from "./core/trigger-rate-route.js";
+import {
   hookDiskOf,
   type FileView,
   type HookReads,
@@ -1054,6 +1059,11 @@ export function coverageEvidenceCounts(report: UntestedReport): EvidenceCounts {
   return countEvidence(report.decisions);
 }
 
+/** {@link skillTestNudge}'s options: the scan's, and the harness's trigger-rate route. */
+export interface SkillTestNudgeOptions extends TestCoverageOptions {
+  readonly triggerRoute: () => Promise<TriggerRateRoute>;
+}
+
 /**
  * The edit-time half of `untested-skill` — the nudge a PostToolUse hook delivers
  * when the agent has just edited a skill/agent surface.
@@ -1077,12 +1087,17 @@ export function coverageEvidenceCounts(report: UntestedReport): EvidenceCounts {
  *
  * Returns `null` when the edited file isn't a skill/agent surface, or when it is
  * covered on both tiers. Never throws — a nudge must not disrupt an edit.
+ *
+ * `options.triggerRoute` resolves the edited harness's trigger-rate route
+ * (`adapterTriggerRateRoute`). A thunk, because resolving it loads the adapter's
+ * live driver, and a hook on every edit pays that only when a nudge prints.
  */
-export function skillTestNudge(
+export async function skillTestNudge(
   view: FileView,
   filePath: RepoPath,
-  options: TestCoverageOptions,
-): string | null {
+  options: SkillTestNudgeOptions,
+): Promise<string | null> {
+  const { triggerRoute } = options;
   let report: UntestedReport;
   try {
     report = findUntestedSurfaces(view, { ...options, hooks: false });
@@ -1104,7 +1119,8 @@ export function skillTestNudge(
       `still does what it claims: no test or eval covers it.\n` +
       `Don't hand-roll a runner: the \`test-harness\` skill carries the ` +
       `tier→API table (runHook · runHarnessTest+scriptModel · ` +
-      `measureTriggerRate · runEval with checks or judged) and picks the cheapest ` +
+      `${triggerRateApi(await triggerRoute())} · runEval with checks or judged) ` +
+      `and picks the cheapest ` +
       `tier that can answer your question. Start there, then add e.g. ` +
       `${suggestedTestPath(untested, report.testExt)}.\n` +
       `This is a reminder, not a block.`
@@ -1113,7 +1129,9 @@ export function skillTestNudge(
   // Covered by SOMETHING, but never evaluated. WHAT the eval tier measures is a
   // property of the surface, not one sentence — see `evalTierQuestion`.
   const unevaluated = report.evals.untested.find(isTarget);
-  const question = unevaluated ? evalTierQuestion(unevaluated.kind) : null;
+  const question = unevaluated
+    ? evalTierQuestion(unevaluated.kind, await triggerRoute())
+    : null;
   if (unevaluated && question)
     return (
       `testbud: you edited ${unevaluated.path}. ${question}\n` +
@@ -1129,24 +1147,24 @@ export function skillTestNudge(
  *
  * 🔴 THE REMEDY USED TO BE ONE SENTENCE, AND IT WAS THE SKILL'S. Every
  * never-evaluated surface was told its "description must FIRE" and pointed at
- * `measureTriggerRate`. An agent reaches that branch as readily as a skill —
+ * the trigger-rate runner. An agent reaches that branch as readily as a skill —
  * `skillTestNudge` disables only hooks — and for an agent the sentence is false
- * twice over: firing is not the agent's eval-tier question, and
- * `measureTriggerRate` cannot address an agent at all.
+ * twice over: firing is not the agent's eval-tier question, and the trigger-rate
+ * battery cannot address an agent at all.
  *
- * MEASURED 2026-08-12, no model spent, against this build:
+ * MEASURED 2026-08-12, no model spent, against the older runner this pointed at
+ * then:
  *
  * ```
  * packageSkillsDir("<repo>/agents")           → THREW: No <name>/SKILL.md skills
  *                                                found under <repo>/agents
- * measureTriggerRate({ pluginDir: <an         → rate = 0 | competitors = 0
- *   agents-only plugin> }) with a fake evalDriver
+ * <the older trigger-rate runner>({ pluginDir: → rate = 0 | competitors = 0
+ *   <an agents-only plugin> }) with a fake evalDriver
  * ```
  *
- * The loose-skills form throws; the plugin form returns a NUMBER for a surface
- * it never installed. That is the same failure the driver-argument note one
- * branch up already calls out — worse than an error, because it looks like a
- * measurement — and following the old wording produced it.
+ * The current battery, `triggerRate`, reads the same `<name>/SKILL.md` skills
+ * and refuses a skill id the plugin does not have before any run, so an agent's
+ * name is refused rather than measured as 0.
  *
  * ## Why this is keyed on `kind`, and what happens to a fourth one
  *
@@ -1160,29 +1178,31 @@ export function skillTestNudge(
  * kind does not silently inherit the skill's sentence, it fails to COMPILE until
  * someone writes what the eval tier measures for it. If the trigger tier ever
  * grows an agent installer, this table is the single place that changes.
+ *
+ * `route` is the edited harness's trigger-rate route: the skill's remedy names
+ * the eval that runs THERE, which is the adapter's fact, not this module's.
  */
-export function evalTierQuestion(kind: SurfaceKind): string | null {
+export function evalTierQuestion(
+  kind: SurfaceKind,
+  route: TriggerRateRoute,
+): string | null {
   switch (kind) {
     case "skill":
       // An edit to a SKILL.md is usually an edit to the description — i.e. to
       // the trigger surface itself.
       //
-      // 🔴 THE REMEDY NAMES THE DRIVER ARGUMENT, because a bare
-      // `measureTriggerRate` is not this repo's measurement. The nudge is
-      // layout-aware, so it reaches repos targeting a harness other than the
-      // eval tier's default — and a `measureTriggerRate` eval falls back to that
-      // DEFAULT driver. Following the old wording there did not fail: it
-      // measured a different harness's trigger rate and reported it as a number.
+      // 🔴 THE REMEDY IS THE HARNESS'S ROUTE, because the nudge is
+      // layout-aware and reaches repos on every harness. `testbud eval` runs a
+      // `triggerRate` eval on the repo's own harness, but only a harness that
+      // installs stub skill bodies can run it; on one that cannot, the route
+      // names that harness's driver for the older shape. A literal here once
+      // named one harness's API to all of them.
       return (
         `A deterministic test covers it, but nothing has ever measured whether ` +
         `its description actually FIRES, and a harness structurally cannot ` +
         `tell you that.\n` +
-        `See the \`test-harness\` skill for which tier answers it ` +
-        `(\`measureTriggerRate\`, plus \`irrelevantPrompts\` for the precision ` +
-        `side). Pass your harness's driver: ` +
-        `\`defineEval({ measureTriggerRate: spec, evalDriver })\`, because a bare one runs ` +
-        `the eval tier's DEFAULT harness, which may not be the one this repo ` +
-        `targets.`
+        `See the \`test-harness\` skill for which tier answers it, then ` +
+        `${triggerRateEvalRemedy(route)}.`
       );
     case "agent":
       // An agent is dispatched BY NAME through `Task` and carries a tool
@@ -1191,18 +1211,17 @@ export function evalTierQuestion(kind: SurfaceKind): string | null {
       // covers it drove a scripted model, which cannot answer that.
       //
       // ⚠️ It does NOT offer `{ evalDriver }` here, and that is checked rather
-      // than assumed: `runEval` hard-wires
-      // `spawnAgent` and takes no driver —
-      // a `measureTriggerRate` eval is the only description with that seam. Suggesting
-      // an argument the function does not take is this finding's own defect.
+      // than assumed: `runEval` hard-wires `spawnAgent` and takes no driver.
+      // Suggesting an argument the function does not take is this finding's
+      // own defect.
       return (
         `A deterministic test covers it, but that test drove a SCRIPTED model. ` +
         `Nothing has measured whether a REAL model, handed this agent's prompt, ` +
         `stays inside its tool contract and returns the result it promises.\n` +
-        `NOT \`measureTriggerRate\`: it installs \`<name>/SKILL.md\` skills and ` +
-        `decides "fired" by skill SELECTION, so it cannot address an agent: ` +
-        `pointed at an agents-only plugin it reports rate 0.0 over 0 ` +
-        `competitors instead of failing (measured).\n` +
+        `NOT a trigger-rate eval (\`triggerRate\`): it installs ` +
+        `\`<name>/SKILL.md\` skills and decides "fired" by skill SELECTION, ` +
+        `so it cannot address an agent, and refuses an agent's name before ` +
+        `any run.\n` +
         `See the \`test-harness\` skill: run the real-model tier (\`runEval\` ` +
         `scored by \`checks\`) and keep the assertions your deterministic test already ` +
         `makes: \`check.subagent(name, [...])\` for the nested trace, \`check.tool(name, { max: 0 })\` for ` +
@@ -1222,7 +1241,7 @@ export function evalTierQuestion(kind: SurfaceKind): string | null {
         `See the \`test-harness\` skill: compare runs with and without the style ` +
         `(\`runEval\` with two \`arms\`), check the output with deterministic checks where the ` +
         `rule has a checkable shape and \`judged\` where it does not, and gate ` +
-        `with \`assertRates\`. NOT \`measureTriggerRate\`: a style is not ` +
+        `with \`assertRates\`. NOT a trigger-rate eval (\`triggerRate\`): a style is not ` +
         `selected by the model, so there is no trigger to measure.`
       );
     case "hook":

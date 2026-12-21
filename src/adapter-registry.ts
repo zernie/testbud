@@ -204,7 +204,7 @@ export function detectAdapterResult(root: string): DetectResult {
  *
  * ⚠️ LEGACY, KEPT FOR CALLERS THAT NEVER GRADE AND NEVER WRITE CONFIG: the hook
  * runtime (`src/hook-runtime.ts`, via {@link resolveAdapter}), the records
- * recorder and the edit nudge (`harnessLayoutFor` in `src/cli-main.ts`), and
+ * recorder and the edit nudge (`harnessAdapterFor` in `src/cli-main.ts`), and
  * the leaderboard (`src/leaderboard.ts`). A hook may not start refusing on a
  * repository that only has an `AGENTS.md`, so they keep this guess for now
  * (#1025). Everything that grades or writes goes through

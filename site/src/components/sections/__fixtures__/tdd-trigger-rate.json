@@ -69,7 +69,8 @@
   },
   "usage": {
     "totalCostUsd": 1.6588511999999997,
-    "totalInputTokens": 150,
-    "totalOutputTokens": 12317
+    "runs": 30,
+    "totalDurationMs": 261407,
+    "billLine": "30 run(s) · $1.6589 · 261s"
   }
 }

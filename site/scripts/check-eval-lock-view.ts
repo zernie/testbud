@@ -34,10 +34,10 @@ expect(
 );
 expect("one row per prompt with its fires", fired === "3,3,0,3,3,3,3,1,3,3");
 expect(
-  "the bill's tokens and cost reach the view",
-  view.usage.totalInputTokens === 150 &&
-    view.usage.totalOutputTokens === 12317 &&
-    view.usage.totalCostUsd > 1.6,
+  "the bill reaches the view as the CLI prints it",
+  view.usage.runs === 30 &&
+    view.usage.totalCostUsd > 1.6 &&
+    /^30 run\(s\) · \$1\.6589 · \d+s$/.test(view.usage.billLine),
 );
 expect(
   "one other skill was installed",

@@ -17,7 +17,9 @@
  */
 import * as Schema from "effect/Schema";
 import { readLock } from "../../dist/eval-lock.js";
+import { billLine } from "../../dist/eval-kit-run.js";
 import {
+  billOfRecord,
   recordOfEntry,
   restoredReport,
 } from "../../dist/core/eval-kit/record.js";
@@ -58,11 +60,13 @@ export interface TriggerLockView {
     readonly competitors: number;
     readonly namespace: string;
   };
-  /** The recorded bill: what the runs spent as the harness reported it. */
+  /** The recorded bill: the cost and what it spent. */
   readonly usage: {
     readonly totalCostUsd: number;
-    readonly totalInputTokens: number;
-    readonly totalOutputTokens: number;
+    readonly runs: number;
+    readonly totalDurationMs: number;
+    /** The CLI's own line for this bill (`billLine`), as a run prints it. */
+    readonly billLine: string;
   };
 }
 
@@ -93,8 +97,9 @@ export function triggerLockView(dir: string, name: string): TriggerLockView {
       },
       usage: {
         totalCostUsd: record.bill.totalCostUsd,
-        totalInputTokens: record.bill.totalInputTokens,
-        totalOutputTokens: record.bill.totalOutputTokens,
+        runs: record.bill.runs,
+        totalDurationMs: record.bill.totalDurationMs,
+        billLine: billLine(billOfRecord(record)),
       },
     };
   } catch (e) {

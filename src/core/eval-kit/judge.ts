@@ -44,11 +44,14 @@ export interface JudgeLimits {
 
 /**
  * The port's judge: run one judge turn and read it. Absent on a port that
- * cannot run one; the engine refuses `ctx.judge` there by name.
+ * cannot run one; the engine refuses `ctx.judge` there by name. `signal` is
+ * the graded run's (`RunCall.signal`): when it fires the turn is stopped, as
+ * the run is.
  */
 export type JudgePort = (
   o: JudgeOptions,
   limits: JudgeLimits,
+  signal: Readonly<AbortSignal>,
 ) => Promise<JudgeCall>;
 
 /**
@@ -108,11 +111,15 @@ const charged = (tab: object, usd: number): void => {
 };
 
 /**
- * `ctx.judge` for the run keyed by `tab`: reserve the judge's share of the
- * budget, call the port, charge what it reported, and read the verdict.
+ * `ctx.judge` for the run keyed by `at.tab`: reserve the judge's share of the
+ * budget, call the port, charge what it reported, and read the verdict. The
+ * turn gets the run's `signal`, so cancelling the run stops its judge too.
  */
 export const contextJudge =
-  (env: JudgeEnv, tab: object) =>
+  (
+    env: JudgeEnv,
+    { tab, signal }: { readonly tab: object; readonly signal: AbortSignal },
+  ) =>
   async (o: JudgeOptions): Promise<JudgeResult> => {
     const port = env.judge;
     if (port === undefined)
@@ -123,7 +130,7 @@ export const contextJudge =
         reading: { kind: "no-verdict", why: hold.why },
         costUsd: { state: "reported", value: 0 },
       });
-    const call = await port(o, limitsOf(hold)).catch((e: unknown) => {
+    const call = await port(o, limitsOf(hold), signal).catch((e: unknown) => {
       settleJudge(env.ledger, hold, { kind: "errored", costUsd: undefined });
       throw e;
     });

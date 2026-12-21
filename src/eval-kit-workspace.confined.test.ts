@@ -26,6 +26,7 @@ import {
 } from "./eval-kit-confined.test-support.js";
 import { committedRepo } from "./eval-kit-workspace.test-support.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 
 /** What the agent's shell printed inside the sandbox: its dir, then a committed file. */
 const AGENT_TURN = "pwd; cat b.txt; echo agent > a.txt; echo new > new.txt";
@@ -61,10 +62,14 @@ async function confinedRun(adapter: HarnessAdapter, dir: string) {
     prompt: "fix the bug",
     experimental_workspace: { dir },
   };
-  const done = port.run(request, async (run) => ({
-    cwd: run.cwd,
-    changes: await run.experimental_changes(),
-  }));
+  const done = port.run(
+    request,
+    async (run) => ({
+      cwd: run.cwd,
+      changes: await run.experimental_changes(),
+    }),
+    uncancelled(),
+  );
   return { ...seen, calls: runner.calls, done };
 }
 

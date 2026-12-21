@@ -35,6 +35,7 @@ import { testbudCliOn } from "./eval-kit-intercept.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { readStubCalls } from "./tool-stub.js";
+import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 
 const REQUEST: RunRequest = {
   prompt: "list the open pull requests",
@@ -106,7 +107,7 @@ async function confinedRun(adapter: HarnessAdapter) {
   const seen: Seen = { ran: [], logged: [], asked: [] };
   const runner = boxedRunner(shellDrivingConfiner(usableConfiner(), seen));
   const { port } = await confinedPortOn(adapter, runner.run);
-  const done = port.run(REQUEST, () => Promise.resolve());
+  const done = port.run(REQUEST, () => Promise.resolve(), uncancelled());
   return { ...seen, calls: runner.calls, done };
 }
 

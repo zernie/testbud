@@ -129,6 +129,29 @@ describe("ctx.judge through the run port", () => {
   });
 });
 
+describe("ctx.judge under cancellation", () => {
+  it("hands the judge turn the signal of the run it grades, so cancelling the run stops its judge (#1335)", async () => {
+    const runs: AbortSignal[] = [];
+    const judged: AbortSignal[] = [];
+    const port: RunPort = {
+      harness: "fake",
+      run(_request, use, call) {
+        runs.push(call.signal);
+        return use(fakeRun("the plan"));
+      },
+      judge: (_o, _limits, signal) => {
+        judged.push(signal);
+        return Promise.resolve(graded(0.9));
+      },
+    };
+    await execute(def({ trials: 2 }), port, plan(2));
+    // Guards (P0): each judge turn stops with the run it grades, never on
+    // its own clock: the same signal, run by run.
+    expect(judged).toHaveLength(2);
+    expect(judged.map((s, i) => s === runs[i])).toEqual([true, true]);
+  });
+});
+
 describe("the judge under maxCostUsd", () => {
   it("reserves the judge's share before it runs, inside the ceiling", async () => {
     const port = judgingPort(() => graded(0.9, 0.05), 0.3);

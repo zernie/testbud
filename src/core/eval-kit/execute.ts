@@ -14,6 +14,7 @@
  * usage, so the bill counts what it spent.
  */
 import { seal } from "../future.js";
+import { refuseCancelled } from "../cancelled.js";
 import { runEffect } from "../effect-run.js";
 import * as R from "remeda";
 import type { RunUsage } from "../eval-driver.js";
@@ -37,6 +38,18 @@ import { agentOf, scoredOrThrown } from "./scored.js";
 export interface RunLimits {
   /** The run's own cost cap; the harness ends a turn that would cross it. */
   readonly maxBudgetUsd?: number;
+}
+
+/** How the engine calls one run: what it may spend, and when nobody will read it. */
+export interface RunCall {
+  readonly limits: RunLimits;
+  /**
+   * Fires when the eval is interrupted and this run's outcome will never be
+   * read. The port hands it to its runner (`AgentRunArgs.signal`), which stops
+   * the agent: a run nobody reads still spends. Required, so no port call can
+   * leave a run uncancellable.
+   */
+  readonly signal: AbortSignal;
 }
 
 /** Runs a request and hands the finished run to `use` while it is still live. */
@@ -71,7 +84,7 @@ export interface RunPort {
   run<T>(
     request: RunRequest,
     use: (run: Run) => Promise<T>,
-    limits?: RunLimits,
+    call: RunCall,
   ): Promise<T>;
 }
 
@@ -170,7 +183,7 @@ export function silentUsage(harness: string, durationMs: number): RunUsage {
 async function scoreRun<C, V, R>(
   def: EvalDef<C, V, R>,
   env: Env,
-  at: Slot & { readonly c: C; readonly run: Run },
+  at: Called<C> & { readonly run: Run },
 ): Promise<Outcome> {
   const tab = {};
   const judging = { ...env, def, judge: env.port.judge };
@@ -178,7 +191,7 @@ async function scoreRun<C, V, R>(
     case: at.c,
     trial: at.trial,
     cannotTell,
-    judge: contextJudge(judging, tab),
+    judge: contextJudge(judging, { tab, signal: at.signal }),
   });
   const ended = await scoredOrThrown(() => def.score(at.run, ctx));
   const judged = judgeSpend(tab);
@@ -236,23 +249,28 @@ interface Planned<C> extends Slot {
   readonly request: RunRequest;
 }
 
+/** A planned run, and the signal that fires when the eval no longer needs it. */
+type Called<C> = Planned<C> & { readonly signal: AbortSignal };
+
 /**
  * Run `at` under its share of the budget, and score it while it is live. The
  * finished run is charged before its scorer runs, so a judge call there takes
- * its share of what the run did not spend.
+ * its share of what the run did not spend. A run whose signal fired is never
+ * scored (`refuseCancelled`).
  */
 const scoredRun = <C, V, R>(
   def: EvalDef<C, V, R>,
   env: Env,
-  at: Planned<C> & { readonly hold: Hold },
+  at: Called<C> & { readonly hold: Hold },
 ): Promise<Outcome> =>
   env.port.run(
     at.request,
     (run) => {
+      refuseCancelled(at.signal);
       settle(env.ledger, at.hold, { kind: "finished", usage: run.usage });
       return scoreRun(def, env, { ...at, run });
     },
-    limitsOf(at.hold),
+    { limits: limitsOf(at.hold), signal: at.signal },
   );
 
 /** A run that threw: lost, billed what it reported, else `silent`. */
@@ -276,7 +294,7 @@ const lostOutcome = (at: Slot, e: unknown, silent: RunUsage): Errored =>
 async function runOne<C, V, R>(
   def: EvalDef<C, V, R>,
   env: Env,
-  at: Planned<C>,
+  at: Called<C>,
 ): Promise<Outcome> {
   const bug = BUGS.get(env.ledger);
   if (bug !== undefined) return halted(at, bug, env.port.harness);
@@ -288,7 +306,7 @@ async function runOne<C, V, R>(
 async function startedRun<C, V, R>(
   def: EvalDef<C, V, R>,
   env: Env,
-  at: Planned<C>,
+  at: Called<C>,
 ): Promise<Outcome> {
   const h = take(def, env);
   if (h.kind === "stopped")
@@ -319,17 +337,34 @@ const slotsOf = <C>(plan: Plan<C>): readonly Planned<C>[] =>
     })),
   );
 
+/**
+ * {@link execute} as one Effect. Interrupting it (a timeout, a caller's
+ * cancel) fires the signal of every run in flight, through the port to its
+ * runner, which kills the agent: a run nobody will read stops spending. The
+ * cancellation `runPool` gives the older shape (#527), on this one.
+ */
+export const executing =
+  <C, V, R>(def: EvalDef<C, V, R>, port: RunPort, plan: Plan<C>) =>
+  (
+    fx: Readonly<typeof import("effect")>,
+  ): Readonly<import("effect").Effect.Effect<readonly Outcome[], unknown>> => {
+    const slots = slotsOf(plan);
+    const env = { harness: port.harness, port, ledger: {}, runs: slots.length };
+    // The thunk must NAME its parameter: Effect passes the AbortSignal only
+    // to a callback that declares one.
+    const one = (at: Planned<C>) =>
+      fx.Effect.tryPromise({
+        try: (signal) => runOne(def, env, { ...at, signal }),
+        catch: (error) => error,
+      });
+    return fx.Effect.forEach(slots, one, { concurrency: def.concurrency ?? 1 });
+  };
+
 /** Every planned run of `plan`, scored, in plan order. */
 export async function execute<C, V, R>(
   def: EvalDef<C, V, R>,
   port: RunPort,
   plan: Plan<C>,
 ): Promise<readonly Outcome[]> {
-  const slots = slotsOf(plan);
-  const env = { harness: port.harness, port, ledger: {}, runs: slots.length };
-  return runEffect(({ Effect }) =>
-    Effect.forEach(slots, (at) => Effect.promise(() => runOne(def, env, at)), {
-      concurrency: def.concurrency ?? 1,
-    }),
-  );
+  return runEffect(executing(def, port, plan));
 }

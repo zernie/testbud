@@ -75,6 +75,7 @@ import {
   type Refused,
 } from "./core/harness-test-spec.js";
 import { refuseUndeliverableSettings } from "./core/eval-arm-settings.js";
+import { refuseCancelled } from "./core/cancelled.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { PlannedProject } from "./core/harness-world.js";
 import type { CopyResult } from "./core/world-host.js";
@@ -1244,18 +1245,6 @@ type CachedTrial = TrialObservations &
 
 /** A run with nothing to record: a cache hit, or a cache that is off. */
 const NOTHING_TO_KEEP = (): void => undefined;
-
-/**
- * Throw for a run whose signal fired. A cancelled run's output is partial:
- * replayed later it would count as a real trial, so it is neither recorded nor
- * returned to be scored (#527). The retry's interruption already stops most
- * cancelled runs; this covers one that finished as the cancel arrived.
- */
-export function refuseCancelled(
-  signal: Readonly<AbortSignal> | undefined,
-): void {
-  if (signal?.aborted === true) throw new Error("trial cancelled");
-}
 
 /** What a trial observed besides its output: stub calls and context evidence. */
 interface TrialObservations {

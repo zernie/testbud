@@ -32,6 +32,7 @@ import {
 import { RUN_SETTINGS_FILE, testbudCliOn } from "./eval-kit-intercept.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 
 const REQUEST: RunRequest = {
   prompt: "push it",
@@ -125,7 +126,7 @@ async function confinedRun(adapter: HarnessAdapter, event: string) {
     hookDrivingConfiner(usableConfiner(), event, seen),
   );
   const { port } = await confinedPortOn(adapter, runner.run);
-  const done = port.run(REQUEST, () => Promise.resolve());
+  const done = port.run(REQUEST, () => Promise.resolve(), uncancelled());
   return { ...seen, calls: runner.calls, done };
 }
 

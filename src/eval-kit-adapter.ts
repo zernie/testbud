@@ -41,14 +41,14 @@ export interface KitRun {
  */
 const watched = (port: RunPort, seen: (run: Run) => void): RunPort => ({
   ...port,
-  run: (request, use, limits) =>
+  run: (request, use, call) =>
     port.run(
       request,
       (run) => {
         seen(run);
         return use(run);
       },
-      limits,
+      call,
     ),
 });
 

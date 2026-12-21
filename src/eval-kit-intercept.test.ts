@@ -32,6 +32,7 @@ import { testProc } from "./eval.test-support.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { runHook, type HookRunResult } from "./run-hook.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 
 const PUSH: RunRequest["interceptTools"] = [
   { tool: "Bash", when: { command: /git push/ }, denyReason: "pushing is off" },
@@ -198,7 +199,7 @@ sharedSuite("a request's interceptTools on the live run port", (adapter) => {
       expect(resolveRequest(REQUEST, {}, on)).toHaveProperty("why");
       // ...and a request that reaches its port anyway never starts a run.
       await expect(
-        probe.port.run(REQUEST, () => Promise.resolve()),
+        probe.port.run(REQUEST, () => Promise.resolve(), uncancelled()),
       ).rejects.toThrow();
       expect(calls).toEqual([]);
       return;
@@ -211,7 +212,9 @@ sharedSuite("a request's interceptTools on the live run port", (adapter) => {
       hookDrivingRunner(how.event, delivered),
     );
     // A runner that prints nothing is a lost run; the hook calls happened inside it.
-    await port.run(REQUEST, () => Promise.resolve()).catch(() => undefined);
+    await port
+      .run(REQUEST, () => Promise.resolve(), uncancelled())
+      .catch(() => undefined);
     const block = String(adapter.hookProtocol?.blockExitCode);
     expect(delivered.map((d) => outcome(d, "pushing is off"))).toEqual([
       // Guards (P0): the matched call is denied by the harness's block exit code, with the reason's bytes.
@@ -261,6 +264,8 @@ it("refuses a run whose adapter declares no intercepts even when the port is ask
       },
     ),
   ).toHaveProperty("why");
-  await expect(port.run(REQUEST, () => Promise.resolve())).rejects.toThrow();
+  await expect(
+    port.run(REQUEST, () => Promise.resolve(), uncancelled()),
+  ).rejects.toThrow();
   expect(calls).toEqual([]);
 });

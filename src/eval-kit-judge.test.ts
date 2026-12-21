@@ -24,6 +24,7 @@ import { liveRunPort } from "./eval-kit-live.js";
 import { testProc } from "./eval.test-support.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 
 const REPLY = JSON.stringify({ score: 0.9, reason: "ordered" });
 
@@ -68,8 +69,13 @@ sharedSuite("the live run port's judge", (adapter) => {
     const { port, calls, defaults } = await judgingPort(adapter);
     const judge = port.judge;
     if (judge === undefined) throw new Error("the live port has no judge");
+    const { signal } = uncancelled();
     const ask = () =>
-      judge({ output: "the plan", rubric: "ordered" }, { maxBudgetUsd: 0.1 });
+      judge(
+        { output: "the plan", rubric: "ordered" },
+        { maxBudgetUsd: 0.1 },
+        signal,
+      );
     if (defaults.tools.kind !== "passed") {
       // Guards (P1): a piece that needs a judge is refused at plan here, never mid-eval.
       expect(port.capabilities ?? []).not.toContain(JUDGE_CAPABILITY);
@@ -90,5 +96,7 @@ sharedSuite("the live run port's judge", (adapter) => {
     expect(calls[0]?.experimental_noTools).toBe(true);
     expect(calls[0]?.maxBudgetUsd).toBe(0.1);
     expect(calls[0]?.task).toContain("the plan");
+    // Guards (P0): the turn's runner gets the graded run's signal, so cancelling the run stops its judge (#1335).
+    expect(calls[0]?.signal).toBe(signal);
   });
 });

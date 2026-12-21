@@ -109,7 +109,7 @@ export const judgeMembers = (
 /** The port's judge on `at`'s harness: a turn of its own, read, and billed. */
 const liveJudge =
   (at: JudgeAt, place: PlaceOf): JudgePort =>
-  async (o, limits) => {
+  async (o, limits, signal) => {
     const refused = judgeRefusal(at.defaults, at.harness);
     if (refused !== undefined) throw new JudgeUnavailableError(refused);
     const model = judgeModel(o, at);
@@ -118,7 +118,7 @@ const liveJudge =
     try {
       const cwd = join(base, "judge");
       at.machine.makeDir(cwd);
-      return await judgeTurn(at, runner, { o, model, cwd, limits });
+      return await judgeTurn(at, runner, { o, model, cwd, limits, signal });
     } finally {
       at.machine.remove([base]);
     }
@@ -133,6 +133,7 @@ async function judgeTurn(
     readonly model: string;
     readonly cwd: string;
     readonly limits: JudgeLimits;
+    readonly signal: AbortSignal;
   },
 ): Promise<JudgeCall> {
   const cap = t.limits.maxBudgetUsd;
@@ -147,6 +148,7 @@ async function judgeTurn(
     experimental_noTools: true,
     timeoutMs,
     ...(cap === undefined ? {} : { maxBudgetUsd: cap }),
+    signal: t.signal,
   });
   return callOf(at, out, { timeoutMs, threshold: t.o.threshold ?? 0.5 });
 }

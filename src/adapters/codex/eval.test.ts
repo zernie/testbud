@@ -42,6 +42,7 @@ import { kitInputReader } from "../../eval-kit-inputs.js";
 import { liveRunPort } from "../../eval-kit-live.js";
 import { testProc } from "../../eval.test-support.js";
 import { evalKitMachine } from "../../host/eval-kit-machine.io.js";
+import { uncancelled } from "../../core/eval-kit/fake-run.test-support.js";
 
 // Real plain turn.
 const PLAIN = [
@@ -336,7 +337,7 @@ test("a triggerRate request on Codex reaches the port and installs the stub into
     served: servedLedger(),
   });
   await port.begin?.(1);
-  await port.run(request, () => Promise.resolve(undefined));
+  await port.run(request, () => Promise.resolve(undefined), uncancelled());
   // Guards: the stubbed request runs on Codex instead of being refused.
   assert.equal(installed.length, 1);
   const [stub] = installed;

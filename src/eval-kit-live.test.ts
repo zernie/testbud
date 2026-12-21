@@ -20,7 +20,7 @@ import type {
 import { scorer } from "./core/eval-kit/def.js";
 import { LostRun, type RunPort } from "./core/eval-kit/execute.js";
 import type { EvalCapability } from "./core/live-driver.js";
-import { fakeIo } from "./core/eval-kit/fake-run.test-support.js";
+import { fakeIo, uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 import { plan } from "./core/eval-kit/plan.js";
 import type { Run, RunRequest } from "./core/eval-kit/run.js";
 import { makeTmpDir } from "./core/tmp-root.js";
@@ -68,7 +68,7 @@ async function seen<T>(
   read: (run: Run) => T,
 ): Promise<T> {
   await port.begin?.(1);
-  return port.run(request, (run) => Promise.resolve(read(run)));
+  return port.run(request, (run) => Promise.resolve(read(run)), uncancelled());
 }
 
 const reportCases = (adapter: HarnessAdapter): void => {

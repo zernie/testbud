@@ -50,7 +50,6 @@ import {
   parseUsage,
   runPool,
   runPoolUntil,
-  refuseCancelled,
   measureTriggerRate,
   runEvalSpec,
   type EvalSpec,
@@ -3105,14 +3104,6 @@ test("a cancelled trial does not retry after its backoff (#527)", async () => {
   );
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(attempts, 2);
-});
-
-test("refuseCancelled throws only for a run whose signal fired (#527)", () => {
-  assert.throws(() => {
-    refuseCancelled(AbortSignal.abort());
-  }, /trial cancelled/);
-  refuseCancelled(new AbortController().signal);
-  refuseCancelled(undefined);
 });
 
 // testbud#416 (the timeout-cost note): a run the timeout killed has no `result`

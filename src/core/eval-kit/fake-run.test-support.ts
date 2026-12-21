@@ -6,7 +6,7 @@
 import { seal } from "../future.js";
 import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
-import type { RunPort } from "./execute.js";
+import type { RunCall, RunPort } from "./execute.js";
 import { agentText, type Run, type RunRequest } from "./run.js";
 import type { InputReader } from "./samples.js";
 
@@ -55,6 +55,12 @@ export function fakeRun(
       Promise.resolve({ state: "not-started", why: "the fake has no shell" }),
   });
 }
+
+/** How a test calls a run port: no budget cap, and a signal nothing fires. */
+export const uncancelled = (): RunCall => ({
+  limits: {},
+  signal: new AbortController().signal,
+});
 
 /** A port that answers each request with `answer(request)`; it records what it ran. */
 export function fakePort(

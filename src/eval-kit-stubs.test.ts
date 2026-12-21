@@ -35,6 +35,7 @@ import {
 import { testProc } from "./eval.test-support.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 
 const GH: NonNullable<RunRequest["experimental_stubs"]> = [
   {
@@ -166,15 +167,17 @@ sharedSuite(
         expect(resolveRequest(ASK, {}, on)).toHaveProperty("why");
         // ...and a request that reaches its port anyway never starts a run.
         await expect(
-          answered.port.run(ASK, () => Promise.resolve()),
+          answered.port.run(ASK, () => Promise.resolve(), uncancelled()),
         ).rejects.toThrow();
         expect(ran).toEqual([]);
         return;
       }
       // The shim execs this package's built CLI: `npm run build` makes it.
       expect(existsSync(testbudCliOn(evalKitMachine))).toBe(true);
-      const calls = await answered.port.run(ASK, (run) =>
-        Promise.resolve(run.experimental_stubCalls),
+      const calls = await answered.port.run(
+        ASK,
+        (run) => Promise.resolve(run.experimental_stubCalls),
+        uncancelled(),
       );
       // Guards (P0): the agent's `gh` is the stub, and the run reports what it answered.
       expect(calls).toEqual({
@@ -189,7 +192,7 @@ sharedSuite(
       });
       const missed = await portOn(adapter, shellRunner("gh repo delete", ran));
       const lost = await missed.port
-        .run(ASK, () => Promise.resolve("scored"))
+        .run(ASK, () => Promise.resolve("scored"), uncancelled())
         .catch((e: unknown) => e);
       // Guards (P0): a call no rule answered is a lost run, never a scored one.
       expect(lost).toBeInstanceOf(LostRun);

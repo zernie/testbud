@@ -27,6 +27,7 @@ import { testProc } from "./eval.test-support.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { kitWorkspaceHost } from "./host/kit-workspace.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 
 const drops: (() => void)[] = [];
 afterEach(() => {
@@ -157,10 +158,14 @@ sharedSuite(
       const seen: Seen[] = [];
       const { host, calls } = countingHost();
       const port = await portOn(adapter, agent(seen), { workspace: host });
-      const read = await port.run(ask(dir), async (run) => ({
-        cwd: run.cwd,
-        facts: await changes(run),
-      }));
+      const read = await port.run(
+        ask(dir),
+        async (run) => ({
+          cwd: run.cwd,
+          facts: await changes(run),
+        }),
+        uncancelled(),
+      );
       // Guards (P0): the agent's dir is the copy: the commit's files and the request's over them.
       expect(seen).toEqual([
         { cwd: read.cwd, b: "bee\n", laid: "the request wrote me\n" },
@@ -188,13 +193,14 @@ sharedSuite(
       const dir = repo();
       const { host, calls } = countingHost();
       const port = await portOn(adapter, agent([]), { workspace: host });
-      await port.run(ask(dir), () => Promise.resolve("scored"));
+      await port.run(ask(dir), () => Promise.resolve("scored"), uncancelled());
       // Guards (P1): `experimental_changes` is lazy: an unread list costs no diff.
       expect([calls.seeded, calls.listed]).toEqual([0, 0]);
-      await port.run(ask(dir), async (run) => [
-        await changes(run),
-        await changes(run),
-      ]);
+      await port.run(
+        ask(dir),
+        async (run) => [await changes(run), await changes(run)],
+        uncancelled(),
+      );
       // Guards: a second read is the first one's answer, not a second diff.
       expect([calls.seeded, calls.listed]).toEqual([1, 1]);
     });
@@ -231,7 +237,7 @@ async function refusedRun(
   const seen: Seen[] = [];
   const port = await portOn(adapter, agent(seen), at);
   const error: unknown = await port
-    .run(ask(dir), () => Promise.resolve())
+    .run(ask(dir), () => Promise.resolve(), uncancelled())
     .catch((err: unknown) => err);
   return { error, started: seen.length > 0 };
 }
@@ -283,7 +289,7 @@ sharedSuite(
     it("has no list of changes for a run that names no workspace", async () => {
       const idle = () => Promise.resolve({ code: 0, stdout: "" });
       const port = await portOn(adapter, idle, { workspace: kitWorkspaceHost });
-      const facts = await port.run({ prompt: "p" }, changes);
+      const facts = await port.run({ prompt: "p" }, changes, uncancelled());
       // Guards: no workspace is no list, never an empty one a scorer reads as "changed nothing".
       expect(facts.observable).toBe(false);
     });

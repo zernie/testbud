@@ -15,6 +15,7 @@ import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { servedLedger } from "./core/served-model.js";
 import { testProc } from "./eval.test-support.js";
+import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 
 const silent = (): Promise<RunOut> => Promise.resolve({ code: 0, stdout: "" });
 
@@ -53,7 +54,7 @@ const outcome = (
   model = "m",
 ): Promise<unknown> =>
   port
-    .run({ prompt: "p", model }, () => Promise.resolve("scored"))
+    .run({ prompt: "p", model }, () => Promise.resolve("scored"), uncancelled())
     .catch((e: unknown) => e);
 
 const servedCases = (adapter: HarnessAdapter): void => {

@@ -15,6 +15,7 @@ import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { noWatch } from "./core/served-model.js";
 import { testProc } from "./eval.test-support.js";
+import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 
 /** A run the hook rule reads alone: no eval watches its served model. */
 const ALONE = noWatch("a unit test's one run");
@@ -52,7 +53,7 @@ async function portWith(
 async function lostTo(port: Awaited<ReturnType<typeof portWith>>) {
   await port.begin?.(1);
   return port
-    .run({ prompt: "p" }, () => Promise.resolve("scored"))
+    .run({ prompt: "p" }, () => Promise.resolve("scored"), uncancelled())
     .catch((e: unknown) => e);
 }
 

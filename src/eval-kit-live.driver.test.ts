@@ -13,6 +13,7 @@ import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { servedLedger } from "./core/served-model.js";
 import { testProc } from "./eval.test-support.js";
+import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 
 type Live = LivePortOptions["live"];
 
@@ -62,7 +63,11 @@ sharedSuite("the live run port over a class-built driver", (adapter) => {
     };
     const port = portOver(adapter, classDriver(live, runner));
     await port.begin?.(1);
-    await port.run({ prompt: "hi" }, () => Promise.resolve(undefined));
+    await port.run(
+      { prompt: "hi" },
+      () => Promise.resolve(undefined),
+      uncancelled(),
+    );
     // Guards: a third-party driver's prototype members are read, never lost
     // to a copy of it.
     expect(tasks).toEqual(["hi"]);

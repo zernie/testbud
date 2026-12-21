@@ -19,7 +19,7 @@ import { join } from "node:path";
 import {
   LostRun,
   silentUsage,
-  type RunLimits,
+  type RunCall,
   type RunPort,
 } from "./core/eval-kit/execute.js";
 import { finishedRun, type Run, type RunRequest } from "./core/eval-kit/run.js";
@@ -79,8 +79,8 @@ interface Slot {
   readonly settingsFile: string | undefined;
   /** Each plugin dir the run installs. */
   readonly pluginDirs: readonly string[];
-  /** What the run may spend. */
-  readonly limits: RunLimits;
+  /** What the run may spend, and the signal that stops its agent when the eval no longer needs it. */
+  readonly call: RunCall;
   /** The run's place in its eval (one port per eval): its first served model. */
   readonly check: ServedScope;
   /** The context check of this run: the env and directory its channel needs. */
@@ -102,8 +102,7 @@ function started(
   request: RunRequest,
   at: Slot,
 ): Promise<TimedOut> {
-  const d = o.defaults;
-  const cap = at.limits.maxBudgetUsd;
+  const cap = at.call.limits.maxBudgetUsd;
   const channel = runChannel(at.context, at.stubs);
   return timedRun(placedRunner(at.place, o.live.evalDriver.runner, channel), {
     task: request.prompt,
@@ -113,8 +112,9 @@ function started(
     tools: request.tools ?? [],
     ...(at.settingsFile === undefined ? {} : { settingsFile: at.settingsFile }),
     ...(at.pluginDirs.length === 0 ? {} : { pluginDirs: at.pluginDirs }),
-    timeoutMs: request.timeoutMs ?? d.timeoutMs,
+    timeoutMs: request.timeoutMs ?? o.defaults.timeoutMs,
     ...(cap === undefined ? {} : { maxBudgetUsd: cap }),
+    signal: at.call.signal,
   });
 }
 
@@ -246,7 +246,7 @@ function laidOut(
  */
 const runOnce = <T>(
   o: ParsedPortOptions,
-  at: Pick<Slot, "place" | "limits" | "check"> & {
+  at: Pick<Slot, "place" | "call" | "check"> & {
     readonly request: RunRequest;
   },
   use: (run: Run) => Promise<T>,
@@ -260,7 +260,7 @@ const runOnce = <T>(
 /** {@link runOnce}, its stubs laid and its workspace ready. */
 async function runLaid<T>(
   o: ParsedPortOptions,
-  at: Pick<Slot, "place" | "limits" | "check" | "stubs"> & {
+  at: Pick<Slot, "place" | "call" | "check" | "stubs"> & {
     readonly request: RunRequest;
     readonly lay: LayWorkspace;
   },
@@ -326,10 +326,10 @@ export function liveRunPort(given: LivePortOptions): RunPort {
       PLACES.set(port, place);
       await place;
     },
-    async run(request, use, limits = {}) {
+    async run(request, use, call) {
       const place = await placeOf();
       const check = scopeOf(o.served, request.model);
-      return runOnce(o, { place, request, limits, check }, use);
+      return runOnce(o, { place, request, call, check }, use);
     },
   };
   return port;

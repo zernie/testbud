@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import {
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -25,6 +26,7 @@ import {
   cloneTemplate,
   recordTrialBase,
   touchedPaths,
+  workTreeTop,
 } from "./repo-copy.io.js";
 import { ShadowUnhealthyError, type RepoTemplate } from "../core/workspace.js";
 
@@ -477,5 +479,18 @@ describe("buildTemplate writes the commit's stored bytes", () => {
         refusal: { kind: "filtered-content-in-commit", paths: ["big.bin"] },
       }),
     );
+  });
+});
+
+describe("workTreeTop", () => {
+  it("is the top of a work tree, and nothing for a folder git does not hold", () => {
+    const dir = makeTmpDir("wt-top");
+    cleanup.push(dir);
+    // Guards: a folder that is missing or no work tree is answered, not thrown on.
+    expect(workTreeTop(join(dir, "missing"))).toBeUndefined();
+    expect(workTreeTop(dir)).toBeUndefined();
+    git(dir, "init", "-q");
+    mkdirSync(join(dir, "sub"));
+    expect(workTreeTop(join(dir, "sub"))).toBe(realpathSync(dir));
   });
 });

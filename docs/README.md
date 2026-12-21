@@ -24,12 +24,13 @@ Grade first, set up when you like what you see.
 
 ## Test
 
-- [`harness-testing.md`](harness-testing.md): task-first how-to: when a check is a test and when it is an eval, then pick what you want to test (hook / safety-hook battery / wiring / skill firing / behaviour) and the tier that answers it, with a copy-paste first test and CI.
+- [`harness-testing.md`](harness-testing.md): tests only, no model: when a check is a test and when it is an eval, then pick what you want to test (script / hook / safety-hook battery / wiring / subagent outcome / side-effect boundary) and the tier that answers it, with a copy-paste first test and test CI.
 
 ## Eval
 
-- [`evals.md`](evals.md): A/B a skill, plugin, model, or rule change on real coding tasks: what it measures (cost, task passed, code still works), a worked example, and why it's affordable on your subscription.
-- [`eval-measurements.md`](eval-measurements.md): what an eval can measure: the six parts of an eval, the two batteries (trigger rate, A/B), writing your own scorer and statistic with the public pieces, the claims in `assert`, what testbud promises about missing runs, what is not possible, and the lock.
+- [`evals.md`](evals.md): the eval guide: why A/B a skill, plugin, model, or rule change on real coding tasks, what it measures (cost, task passed, code still works), your first trigger-rate and A/B eval, eval files, where a trial runs, and how evals fit CI.
+- [`eval-measurements.md`](eval-measurements.md): the eval reference: the six parts of an eval, the two batteries (trigger rate, A/B), writing your own scorer and statistic with the public pieces, the claims in `assert`, what testbud promises about missing runs, and what is not possible.
+- [`eval-lock.md`](eval-lock.md): the eval lock, the one place it is explained: what `--update` records and `--check` verifies with no model, what replays and what goes stale, the eval CI job, what the lock tracks (imports, files read, the served model, the context check) and the three artifacts an eval leaves (ledger, cache, lock).
 
 ## Check one part of your harness
 

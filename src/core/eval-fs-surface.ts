@@ -3,7 +3,7 @@
  * records as a read of the path in their first argument, and why every other
  * function `fs` and `fs/promises` export is left alone. `src/eval-code-recorder.test.ts`
  * fails when Node exports a function on neither list, so an unhooked read
- * cannot slip past the lock, and `docs/harness-testing.md` names the
+ * cannot slip past the lock, and `docs/eval-lock.md` names the
  * excluded list. No imports: the recorder loads it before testbud.
  */
 

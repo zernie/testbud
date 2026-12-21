@@ -7,6 +7,11 @@
 > (`claude plugin eval`, `@vercel/agent-eval`). Here an arm can be your harness
 > as it ships, the project's own `CLAUDE.md`, hooks and settings, which
 > `claude plugin eval` does not load.
+>
+> This page is the guide: why, your first evals, and how they fit CI. Every
+> option, battery, scorer and claim is in the reference,
+> [What an eval can measure](eval-measurements.md), and how CI checks a result
+> is on [The eval lock](eval-lock.md).
 
 > **No warranty.** An eval lets a real model run tools on your machine. testbud
 > is provided as is ([MIT licence](../LICENSE)), and its sandbox is best effort,
@@ -29,13 +34,16 @@ It does that by running the thing under test on both sides of an A/B and reading
 - [The metric triple: bill, target, blast radius](#the-metric-triple-bill-target-blast-radius)
 - [Why you can afford to run it](#why-you-can-afford-to-run-it)
 - [Evals in CI: the committed lock](#evals-in-ci-the-committed-lock)
+- [Does a skill fire? Start with `triggerRate`](#does-a-skill-fire-start-with-triggerrate)
 - [Worked example](#worked-example)
+- [Eval files describe their eval](#eval-files-describe-their-eval)
 - [Where a trial runs: `env`](#where-a-trial-runs-env)
 - [Ending every process an attempt started: `docker`](#ending-every-process-an-attempt-started-docker)
 - [Stubbing a CLI the agent calls: `experimental_stub`](#stubbing-a-cli-the-agent-calls-experimental_stub)
 - [The ecosystem benchmark: what works vs hype](#the-ecosystem-benchmark-what-works-vs-hype)
 - [Experimental: real side-effect testing](#experimental-real-side-effect-testing)
 - [Coming from promptfoo](#coming-from-promptfoo)
+- [Runnable examples](#runnable-examples)
 - [See also](#see-also)
 
 ## The unit: an A/B on the same real task
@@ -92,22 +100,25 @@ The numbers also live on the report: `r.usage` for a `triggerRate` eval, `r.usag
 
 ## Evals in CI: the committed lock
 
-An eval needs a real model, so it runs on your machine. CI never runs it. CI checks that the result you committed still matches what the eval measured.
+An eval needs a real model, so it runs on your machine and CI never runs it.
+`npx testbud eval <file> --update` records the result to a small committed
+**lock**, and CI runs `npx testbud eval --check`, which verifies with no model
+and no login that the committed result still matches what the eval measures.
+How the lock works, what makes it stale and how to set up the CI job:
+[The eval lock](eval-lock.md).
 
-**What you commit.** `npx testbud eval <file> --update` runs the eval and writes its result to `.testbud/eval-locks/<eval name>.lock.json`: a hash of the eval's inputs, the model, and the recorded report. Commit it. The diff shows the numbers moving (`recall: 0.90 → 0.65`), and that diff is what a reviewer reads.
+## Does a skill fire? Start with `triggerRate`
 
-**What CI checks, with no model.** `npx testbud eval --check` hashes the inputs again and compares them with the lock. It needs no login, no API key and no `claude` binary. The same inputs replay the saved report, and your eval's own `assert` judges it. The workflow `init` writes runs it as `npx testbud eval --check --min=0`, so a repository with no eval file stays green.
+A skill's value starts with its description activating on the right task, and
+only a real model decides that. `triggerRate` sends prompts that should reach
+the skill (recall) and prompts that should not (precision), and reports the rate
+with its interval across trials. It stubs skill bodies, so it measures the
+choice, not the work, and it is the cheapest first eval for a skill. The file,
+its options and what to do when every number reads 0:
+[`triggerRate`](eval-measurements.md#triggerrate-does-a-skill-fire).
 
-**What makes a lock stale**, so `--check` fails:
-
-- the skill, plugin or project files the eval loads, by content;
-- the eval's `task`, `prompts`, `settings`, `model`, `effort` or checks;
-- the eval file itself (except its `assert` and `skipIf`), the code it imports and the files its code reads;
-- an environment variable you list in `lock: { env: [...] }`.
-
-These replay without a model call: a changed threshold in `assert`, the trial count, and a new `claude` version. An eval file with no committed lock fails too.
-
-**How to refresh it.** Run `npx testbud eval <file> --update` again on your machine and commit the new lock. Once a lock is committed, testbud's `post-edit` hook reminds the agent to do this after it edits a `SKILL.md` or an eval file. It never blocks the edit. The full list of what is tracked is in [Keep eval results fresh in CI](harness-testing.md#keep-eval-results-fresh-in-ci-the-lock).
+When the question is the **lift** a change buys rather than whether a skill is
+picked, run an A/B, as below.
 
 ## Worked example
 
@@ -212,6 +223,57 @@ An arm is a set of request fields: any field of the request `task` returns but `
 
 - **`project`**: `{ files: { … } }` (files you write) or a directory such as `"."` (your working tree). Drop a `SKILL.md` or config into the files: the clean A/B-able shape for an injectable skill.
 - **`plugin`**: a plugin directory loaded natively, so its skills and hooks register the real way. Use this for "plugin on vs off."
+
+## Eval files describe their eval
+
+A `*.harness.mjs` is a **program**: it is free, so running it is the point. A
+`*.eval.mjs` is a **description**: it spends real money, so it must not be able
+to run itself.
+
+```ts
+import { defineEval, triggerRate } from "testbud/eval";
+
+export default defineEval({
+  ...triggerRate({ plugin: ".", skill: "me:greet", prompts: ["say hi"] }),
+  name: "greet-fires",
+  trials: 3,
+  assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
+});
+```
+
+The file's default export is the eval: `cases`, `task`, `score` and `report`
+(from a battery, or written by hand), `trials`, and an `assert` that returns
+the claims the report must satisfy. Optional fields include `name` (it names the
+lock), `skipIf()` (returns a reason to skip: a loud `⊘ SKIPPED`, never a silent
+green), `missing`, `maxCostUsd` and `sandbox`
+([every field](eval-measurements.md#what-an-eval-is)). `testbud eval` runs the
+eval, prints the report, fails a run that executed zero trials, and then judges
+your claims.
+
+**Why not just call the runner at the top of the file?** Because in ESM `import`
+IS execution, so the cheapest imaginable question, "does this file even parse?"
+spends money when asked with `import()`. That happened here, and was paid for.
+No guard can close it: under `node -e 'import(f)'` there is no `process.argv[1]`,
+so nothing distinguishes it from a legitimate runner doing the same import. A
+description has nothing to run, which is a different kind of answer.
+
+Three consequences worth knowing up front:
+
+- **`node x.eval.ts` fails loudly** and tells you to run `testbud eval`. It
+  does not quietly do nothing, which would be the same defect in a new place.
+  To run an eval from a script on purpose, call `paid_runEval`.
+- **`node --check x.eval.mjs`** is the free syntax check. It never executes.
+- **`trials` comes from the eval**, and `testbud eval --trials=N` overrides it.
+  No eval file reads `process.argv` or `TESTBUD_TRIALS`.
+
+Coming from an eval file that declares `runEval`, `measureTriggerRate` or
+`measureSelectionMatrix`, or one that ran itself? The steps are in
+[Migrating an eval](api/migrating.md#migrating-an-eval-to-cases-task-score-and-report).
+
+A bare `testbud eval` (no target) discovers every `*.eval.*` file in the tree,
+and each eval runs the **real model on your subscription**, so it **asks before
+fanning out**: name the eval(s), pass `--all`, or answer the terminal prompt.
+Headless with none of those, it refuses (exit 2) rather than spend quota.
 
 ## Where a trial runs: `env`
 
@@ -663,7 +725,7 @@ Like promptfoo's YAML, the file is a **description**: `npx testbud eval
 summary.eval.mjs` runs it. Unlike a JS file that calls the runner at the top
 level, importing it cannot spend anything.
 
-To A/B a skill against no-skill, spread `abTest` with `arms: { baseline: {}, skill: { plugin: "./skills/my-skill" } }`, `baseline: "baseline"`, `treatment: "skill"` and a `better` direction per field, then claim `r.deltas.<field>.equals("better", (v) => v.verdict)` ([`abTest`](harness-testing.md#eval-measure-a-change-moves-behaviour-abtest)).
+To A/B a skill against no-skill, spread `abTest` with `arms: { baseline: {}, skill: { plugin: "./skills/my-skill" } }`, `baseline: "baseline"`, `treatment: "skill"` and a `better` direction per field, then claim `r.deltas.<field>.equals("better", (v) => v.verdict)` ([`abTest`](eval-measurements.md#abtest-does-a-change-move-a-metric)).
 
 ### What moves cleanly, and what doesn't yet
 
@@ -677,8 +739,17 @@ To A/B a skill against no-skill, spread `abTest` with `arms: { baseline: {}, ski
 | Skills with **real side effects** (write to a DB, etc.) | 🧪 testbud has an **experimental** tier that runs the skill against a disposable container and checks the real result, [R3](#experimental-real-side-effect-testing). promptfoo has **no equivalent** (it grades the model's text. It never runs a real side effect), so this is a capability you _gain_, not lose. |
 | `javascript`/`python` assertions                        | ✍️ Manual, port the logic into your own `score` function.                                                                                                                                                                                                                                                          |
 
+## Runnable examples
+
+- [`oh-my-claudecode-eval.eval.mjs`](../examples/harness/oh-my-claudecode-eval.eval.mjs), does a skill's description _fire_? (`triggerRate`)
+- [`skill-outcome.eval.mjs`](../examples/harness/skill-outcome.eval.mjs), does a skill change the agent's output?
+- [`skill-cost.eval.mjs`](../examples/harness/skill-cost.eval.mjs), the [worked example](#worked-example): bill, target and blast radius.
+- [`orphan-process.eval.mjs`](../examples/harness/orphan-process.eval.mjs), is a background process the agent started gone before the attempt is scored? (`env: { kind: "docker" }`, needs Docker. [why](#ending-every-process-an-attempt-started-docker)). Its twin [`orphan-process-host.eval.mjs`](../examples/harness/orphan-process-host.eval.mjs) runs the same task on the host and scores the orphan as alive.
+
 ## See also
 
 - [Coming from promptfoo](#coming-from-promptfoo): move your existing skill evals onto the subscription, check by check.
+- [What an eval can measure](eval-measurements.md): the reference, the batteries, your own scorers and statistics, the claims.
+- [The eval lock](eval-lock.md): how CI checks a committed eval result with no model.
 - [Testing your harness](harness-testing.md): the deterministic tiers (no model) under this one.
 - [Linting your instruction files](lint.md): the lint layer, the free pre-filter to measurement.

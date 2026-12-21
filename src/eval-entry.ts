@@ -206,7 +206,7 @@ export function notADescriptionMessage(file: string, why: string): string {
     `      import { defineEval } from "testbud/eval";\n` +
     `      export default defineEval({ cases, task, score, report, assert: (r) => … });\n` +
     `  It must NOT run the eval in the module body — importing such a file spends real\n` +
-    `  money, which is why that shape was removed. See docs/harness-testing.md § Eval files.`
+    `  money, which is why that shape was removed. See docs/evals.md § Eval files.`
   );
 }
 

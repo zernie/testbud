@@ -16,7 +16,7 @@ For every repository:
 
 - **the dependency:** `testbud` in `devDependencies`, added with your own package manager, because the spec and the test import it (`--ci-only` writes neither, so it leaves `package.json` and the lockfile alone). A repository with no `package.json` gets a private one, and `node_modules/` in `.gitignore`;
 - **the config:** `.testbudrc.json`, which harnesses you use and which rule groups fail the build;
-- **CI:** `.github/workflows/testbud.yml`, the `lint` gate on every pull request, plus `test` and [the eval check](evals.md#evals-in-ci-the-committed-lock) when the repository has a `package.json`;
+- **CI:** `.github/workflows/testbud.yml`, the `lint` gate on every pull request, plus `test` and [the eval check](eval-lock.md) when the repository has a `package.json`;
 - **the spec and a test:** an optional typed `.spec.ts` beside your instruction file (the instruction file itself stays as it is), its generated types and schema (`.testbud/generated.d.ts`, `.testbud/schema.json`), and [a starter harness test](#the-starter-test).
 
 Then, for each harness it detects (or you name with `--harness`):

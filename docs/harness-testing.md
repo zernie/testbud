@@ -6,7 +6,7 @@ inside its tools?** Your hooks, skills, settings, and instruction file are
 built: hooks block, a skill loads and stays inside the tools it declares, a
 subagent's typed outcome validates, the assembled agent does not run the
 dangerous thing. Whether a skill _fires_ on the right prompts is a question only
-a real model can answer: that is an [eval](#eval-measure-a-skill-fires-triggerrate).
+a real model can answer: that is an [eval](evals.md).
 The [README](../README.md) has the pitch. This is the how-to.
 
 > **No warranty.** Testing a harness runs its code: your hooks, other people's
@@ -83,6 +83,12 @@ Claude never reaches for it.
 **Start with tests.** They are free and exact, so they can gate every commit.
 Add an eval when the question is about the model's choice, run it on purpose,
 and judge the rate, never one run.
+
+This page covers tests. Evals have their own two pages:
+[Evals](evals.md), the guide (why, your first trigger-rate and A/B eval, CI),
+and [What an eval can measure](eval-measurements.md), the reference (the
+batteries, your own scorers, the claims), plus [The eval lock](eval-lock.md)
+for how CI checks a result.
 
 ## What's covered today
 
@@ -184,8 +190,8 @@ Start here. Pick the row that matches your question, each links to its section.
 | my [hook](checking/hooks.md)/[skill](checking/skills.md) is **wired in** and runs when called | [`runHarnessTest`](#test-the-assembled-machine-runharnesstest)                                                           | harness CLI, no key     |
 | my **[output style](checking/output-styles.md)** loads, and what each reply printed           | [`runHarnessTest(adapter, { outputStyle })`](checking/output-styles.md#harness-tier-runharnesstestadapter--outputstyle-) | harness CLI, no key     |
 | my **[subagent](checking/subagents.md)** returned a valid typed outcome                       | [`experimental_assertAgentOk`](#assert-a-subagents-typed-outcome-railway--result)                                        | nothing, or harness CLI |
-| my **[skill](checking/skills.md) fires** on the right prompts (recall + precision), _eval_    | [`triggerRate`](#eval-measure-a-skill-fires-triggerrate)                                                                 | a real model            |
-| a change **moves the agent's behaviour** (A/B, with stats), _eval_                            | [`abTest`](#eval-measure-a-change-moves-behaviour-abtest)                                                                | a real model            |
+| my **[skill](checking/skills.md) fires** on the right prompts (recall + precision), _eval_    | [`triggerRate`](eval-measurements.md#triggerrate-does-a-skill-fire)                                                      | a real model            |
+| a change **moves the agent's behaviour** (A/B, with stats), _eval_                            | [`abTest`](eval-measurements.md#abtest-does-a-change-move-a-metric)                                                      | a real model            |
 | the **references** my [CLAUDE.md](checking/instruction-files.md) cites are real               | [`testbud lint`](lint.md)                                                                                                | nothing                 |
 
 Every row above the two marked _eval_ is **deterministic**, assert pass/fail, run on every commit,
@@ -532,453 +538,19 @@ the action impossible in the loop, the test proves the good behaviour happens (a
 is how you catch a _prose_ instruction leaking when there's no floor to lean on).
 See [Enforce vs. verify](spec-format.md#enforce-vs-verify).
 
-## Eval: measure a skill fires (`triggerRate`)
-
-> **Eval tier, needs a real model.** This is a measurement, not a test: it
-> reports a rate across trials and spends model calls (on your subscription).
-> The deterministic tiers above prove a skill is wired in. Only this proves it
-> is picked. See [Test or eval?](#test-or-eval).
-
-A skill's whole value is its description **activating on the right task**, the #1
-skill-authoring pain, and a property only a real model decides. The deterministic
-tiers prove the _wiring_. This proves the _activation_.
-
-`greet.eval.ts`, a file that **describes** the measurement; `testbud eval` runs
-it (see [Eval files describe their eval](#eval-files-describe-their-eval)):
-
-```ts
-import { defineEval, triggerRate } from "testbud/eval";
-
-export default defineEval({
-  ...triggerRate({
-    plugin: ".",
-    skill: "my-plugin:greet", // the skill as it fires: plugin, colon, skill
-    prompts: ["say hi to the team", "greet the new hire"], // recall
-    irrelevant: ["sum 2 and 3"], // precision
-  }),
-  name: "greet-fires",
-  trials: 5,
-  // the report is printed for you; this is the part only you can write.
-  assert: (r) => [
-    r.rate.atLeast(0.6, (v) => v.interval.lo),
-    r.falsePositiveRate.atMost(0.1, (v) => v.rate),
-  ],
-});
-```
-
-```bash
-npx testbud eval greet.eval.ts   # 3 prompts × 5 trials = 15 runs
-```
-
-`prompts` measures **recall** (does it fire when it should); `irrelevant`
-adds **precision** (a too-broad description that hijacks unrelated work fails too).
-Bodies are stubbed by default (firing is a frontmatter property, decided before
-the body loads), so a run is much cheaper, and the options are checked before
-the first run: an empty prompt list, a prompt listed twice and a skill id that
-names no skill of the plugin are refused with the fix. It runs on the realistic
-selector model (`sonnet`). The batteries, the pieces they are made of and every
-option are in [What an eval can measure](eval-measurements.md#the-batteries).
-
-> **Whole plugin at once:** `testbud audit <plugin>` measures recall / precision
-> for every model-invocable skill (auto-generated probes) and prints it as the
-> behavioral column of the audit report (interactive). For automation call this directly.
-> Same engine, batch front-end.
-
-### When it reports 0% on everything, suspect the wiring first
-
-A total zero looks exactly like a result: the run executed, the report is
-well-formed, every line reads `0.00`, and it is usually a setup mistake. The
-three causes, in the order they bite:
-
-1. **the skill id**, `check.skill` matches the **namespaced** id
-   (`<plugin>:<skill>`). A bare name never matches, which is why `triggerRate`
-   refuses one and lists the plugin's skills;
-2. **the `plugin` path**, it must point at a directory with a plugin manifest
-   (a loose `.claude/skills` directory goes in `skillsDir` of your own `task`);
-3. **the project**, a run starts in an **empty** cwd, so a prompt about a file
-   that does not exist is one the model is right to decline.
-
-A skill the harness cannot observe firing is not a 0%: the report reads it as
-**unmeasured**, and a claim over it fails the eval instead of passing it
-([the promise](eval-measurements.md#what-testbud-promises-about-missing-runs)).
-A _partial_ rate is left alone: it is a real measurement, and a tool that hedges
-on good data gets ignored.
-
-### Is a cheaper model a valid floor?
-
-The obvious economy is to measure on the weakest model, if a description fires
-there it fires on a stronger one, the way you test against the oldest supported
-runtime. That holds only if
-
-```
-fires on the weak model  =>  fires on the strong one
-```
-
-and that is not obvious, because selection is **routing**, not raw capability: a
-stronger model can legitimately route elsewhere, doing the work itself or picking
-a more specific sibling.
-
-**Measured 2026-08-11, it does not hold.** 21 skills × 4 prompts, one trial
-each, whole-harness against 37 competing skills: of 84 shared prompts, **3 fired
-on haiku and not on sonnet**, and one skill scored **haiku 1.00 against sonnet
-0.75**. That is enough to reject the argument, it needs containment to hold, not
-to usually hold, and not enough to claim it breaks often. Hence the `sonnet`
-floor. To compare two models, run the same eval twice with `model` set
-differently and read each `perPrompt` row of the report. The same comparison
-answers "which prompts did my description edit break?": run before and after and
-look for rows that fell. Keep the two directions apart:
-
-- **weak-only**, fired on the weak model, not the strong one. Each is a
-  **counterexample**: the weak model is not a floor, it is a different router.
-- **strong-only**, fired on the strong model only. **Expected, not a failure.**
-  This is the under-selection the `sonnet` floor exists for.
-
-⚠️ At one trial per prompt each cell is one observation, so one weak-only
-prompt is noise rather than a counterexample. And where firing is **inferred**
-rather than observed, Codex emits no skill-selection event, which is why its
-trigger-rate is flagged experimental, the comparison inherits that uncertainty
-and can manufacture counterexamples out of it.
-
-## Eval: measure a change moves behaviour (`abTest`)
-
-> **Eval tier, needs a real model**, like the section above. See
-> [Test or eval?](#test-or-eval).
-
-When the question is the **lift** a change buys, does this hook/skill/rule
-actually change what the agent does?, run an A/B. `abTest` drives the real model
-`trials` times per case and arm and compares one score between the baseline and
-the treatment, so you can tell a real gap from sampling noise. You say which
-arm is which and which way is better for each scored field:
-
-```ts
-import { abTest, defineEval } from "testbud/eval";
-
-declare const refsHook: unknown; // your PostToolUse hook entry
-const files = { "src/billing.ts": "export function chargeCard() {}" };
-
-export default defineEval({
-  ...abTest({
-    cases: () => [
-      { prompt: "Document chargeCard in SKILL.md, referencing it by name." },
-    ],
-    arms: {
-      vanilla: { project: { files } },
-      gated: {
-        project: { files },
-        settings: { hooks: { PostToolUse: [refsHook] } },
-      },
-    },
-    task: (c) => ({ prompt: c.prompt }),
-    score: async (run, ctx) => {
-      const read = await run.file("SKILL.md");
-      if (read.state === "unreadable") return ctx.cannotTell(read.why);
-      return {
-        marked:
-          read.state === "present" && read.text.includes("testbud:symbol"),
-      };
-    },
-    baseline: "vanilla",
-    treatment: "gated",
-    better: { marked: "higher" },
-  }),
-  name: "refs-hook-marks-symbols",
-  trials: 6,
-  assert: (r) => r.deltas.marked.equals("better", (v) => v.verdict),
-});
-```
-
-A delta's verdict is `better` or `worse`, and only when the test finds a
-signal: disjoint Wilson intervals for a boolean score, Welch's t-test for a
-number. Without a signal the delta is unmeasured and the claim over it is
-unknown, so the eval ends incomplete (exit `3`): raise `trials`. Each arm's mean cost and duration
-are in the report (`r.usage.vanilla.cost`).
-
-> **Testing _one_ skill with no on/off variant?** Don't force an A/B: score the
-> output directly with your own scorer and gate its `rate()`. That's the right
-> oracle for "is this skill any good?". A/B is for "does it _move_ behaviour vs
-> off?". Both are in [What an eval can measure](eval-measurements.md).
-
-> **Scoring the agent on bugs you already fixed?** `experimental_regressionCases`
-> rebuilds your repo as it was before each fix and scores every trial with the
-> fix's own tests, in the older `runEval` shape:
-> [reference](api/eval-legacy.md#measure-the-agent-on-your-own-fixes-experimental_regressioncases).
-
-> **Note:** the older `runEval` shape runs on Claude Code only
-> ([what works on Codex](harnesses.md#what-works-on-codex)). On Codex, skill
-> firing is inferred rather than observed, so read a trigger rate there with
-> that in mind.
-
-## Keep eval results fresh in CI (the lock)
-
-Real-model evals run on your subscription, so they run **on your machine, never in
-CI**. That leaves one classic bug: you tweak a skill, forget to re-run the eval,
-and ship stale numbers. The **eval lock** catches it, a small committed file that
-CI checks **with no model and no API key**.
-
-You mostly won't touch this by hand. The `test-harness` skill records the lock
-when it runs an eval, and a hook reminds the agent to refresh it after an edit.
-Here's the whole loop:
-
-```
-  YOU / the test-harness skill            CI  (no model, no key)
-  ────────────────────────────            ─────────────────────
-  run the eval  ─────────────┐
-                             ▼
-            testbud eval --update           testbud eval --check
-            writes the lock file  ──commit──►  re-hashes the inputs
-            (.testbud/eval-locks/)                    │
-                                          same inputs? ├─ yes ─► ✅ pass (replays)
-                                                       └─ no ──► ❌ "stale, re-run --update"
-```
-
-What each command does:
-
-| Command                 | Runs where   | Needs a model?    | Does                                                   |
-| ----------------------- | ------------ | ----------------- | ------------------------------------------------------ |
-| `testbud eval --update` | your machine | ✅ yes (your sub) | records the result to a committed lock                 |
-| `testbud eval --check`  | CI           | ❌ no             | verifies the committed result still matches the inputs |
-
-It's the `npm ci` / `cargo-insta` pattern. `--check` hashes the eval's inputs
-(skill text, prompts, model) and fails if they changed without a re-run. You review
-the committed diff, `recall: 0.90 → 0.65` is the quality gate.
-
-Two things keep it low-noise:
-
-- ✅ **Change a threshold** in your test → valid replay, no model call. Your own
-  `assert` claims re-run against the saved results.
-- ❌ **Change an input** (skill text, prompts) → stale → re-run `--update`.
-
-ℹ️ **Honest scope:** the lock proves "your saved numbers match your current
-inputs," not "they reflect today's model." Re-run `--update` when you want fresh
-numbers. In CI it's `command: eval-check`. It fails until you commit your first lock
-(there is nothing to verify before that). `testbud init` scaffolds the job as
-`npx testbud eval --check --min=0`, so a repo with no eval file yet stays green and
-the first eval file turns it red until its lock is committed.
-
-### Every value in the spec
-
-This part is about the older, deprecated measurement keys (`runEval`,
-`measureTriggerRate`, `measureSelectionMatrix`). What the lock of a
-cases/task/score/report eval tracks is in
-[Locks and `--check`](eval-measurements.md#locks-and---check).
-
-The lock hashes every value the spec holds, not only the skill text and the
-prompts, so `--check` goes stale when any of them moves. That includes a value
-your eval file computes when it runs, such as a `fired` check whose skill id
-comes from an environment variable: the file's bytes stay the same, the value
-does not.
-
-| In the hash                                                                        | Left out, so a change replays                                              |
-| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `fired` and `checks`, with their arguments (`check.skill("x:a")` is not `"x:b"`)   | sample size and pacing: `trials`, `concurrency`, `timeoutMs`, `spacingSec` |
-| `task`, `prompts`, `settings`, `fixture`, `allowedTools`, `model`, `effort`, `env` | the `sandbox`: where the runs execute, not what they measure               |
-| the plugin, skills and project files, by their content                             | the lock's own settings, and an `inherit: "all"` env's `reason`            |
-
-A function in place of a check (`fired: (t) => …`) is hashed as "a function":
-its body is your code, which the lock tracks with the eval file (below).
-
-**A value the lock cannot hash is refused** before the first model call,
-naming where it is, for example `spec.arms.run.settings.limit: NaN is not a
-finite number`. That covers `NaN` and `Infinity`, a `Map`, `Set`, `Date` or
-other class instance, a value that contains itself, and a value that reads
-differently each time it is read (a getter, a clock). JSON would write each
-of them as something else, and two different specs would get the same lock.
-
-**The older `measureSelectionMatrix` key has a lock too.** Its spec has no `name`, so the
-lock is keyed by the eval file that declares it: `testbud eval <file>
---update` records it and `--check` replays it, like the other two
-measurements. Run any other way, `--check` refuses it rather than start the
-harness.
-
-A lock recorded before the spec values were hashed still replays, with a note
-on every `--check`, until the next `--update`.
-
-### Which model served the runs
-
-The lock records which model answered the runs, one entry per model the eval
-asked for: the model the harness named, and how many runs named it. It is an
-output of the runs, so it is never hashed: a different served model never makes
-a lock stale.
-
-```
-$ npx testbud eval --update
-eval lock "greet-fires": which model served the runs:
-  requested "sonnet" → served claude-sonnet-5-5
-  served model moved under "sonnet": claude-sonnet-5-4 → claude-sonnet-5-5
-```
-
-- `--update` prints that line for each requested model, and a `moved` line
-  when the served model differs from the lock it replaces, so the diff you
-  review says the numbers came from another model.
-- `--check` prints the line when the served model is spelled unlike the
-  request, such as an alias answered by its dated snapshot, or a usage cap
-  that switched the model before the eval's first run. It informs and never
-  fails.
-- A model that changes **during** the eval is a lost run
-  ([`model-substituted`](eval-measurements.md#what-a-run-carries)) and
-  stops it. A report whose runs name two served models under one request is
-  incomplete and writes no lock.
-- A harness that names no model (Codex) records "no reported model" with why.
-- A lock recorded before testbud recorded the served model still replays,
-  with a note on every `--check`, until the next `--update`.
-
-### What the lock tracks besides the spec
-
-`testbud eval --update` also records what the eval's own code depends on, so
-`--check` goes stale when any of it changes, not only the skill and prompts:
-
-| Tracked input                         | What counts                                                                                     | Stale on `--check` when                                    |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| **The eval file**                     | its bytes, except the `assert` and `skipIf` of `defineEval({ … })`                              | any other edit, a comment included                         |
-| **Code it imports**                   | every module the eval file reaches, your own files and packages, and how each import resolved   | a file's bytes change, or an import now resolves elsewhere |
-| **Files its code reads**              | files in the repository that the eval's code read, opened, checked or copied while it ran       | a file's bytes change, or it is gone                       |
-| **Files its code looked for**         | a file the eval's code read, `stat`-ed or `existsSync`-ed and found absent (an `override.json`) | the file appears                                           |
-| **Imports that failed**               | an optional `import` or `require` in a `try` that did not resolve when recorded                 | it resolves                                                |
-| **Environment variables you declare** | the names in `lock: { env: ["THRESHOLD"] }` on the eval spec, by a hash of their value          | a value changes, set or unset included                     |
-
-**How an import is checked.** The lock records each import as the importing
-file, the specifier and the file it resolved to. A package is named by name and
-version, never by its path. `--check` resolves each import again, from where
-the importing file is now, the way Node does. So these all go stale: a package
-hoisted or nested differently, a new nearer `node_modules`, and an edit to an
-`imports`, `exports` or `main` field, or to a tsconfig path an import used
-(a TypeScript eval run through `tsx`).
-
-**Where keys start.** Keys are paths from the top of the git repository, so a
-file in a sibling folder of a monorepo is tracked, and a checkout at another
-path, a pnpm layout or another Node version replays the same lock. An import by
-absolute path or `file:` URL is stored from the same root, so no path of your
-machine lands in the lock. Outside git,
-keys start at the nearest folder with a `package.json`. Record and check the
-lock the same way: a lock recorded inside git and checked outside it goes stale.
-
-What it does not lock, and says so:
-
-- ⚠️ **An environment variable your code reads but does not declare.** A change
-  to it still replays. Every `--update` and `--check` prints its name.
-  Declare it in `lock.env` to lock it. Never declare a secret: a hash of a short
-  value can be guessed.
-- ⚠️ **The whole environment, passed on.** A spread of `process.env`, or a child
-  process started with it, does not count as reading each variable, so the
-  machine's variable names never reach the lock. `--update` notes it once.
-- ⚠️ **A file git ignores** (a `.env`, say) is read but not tracked, so its
-  contents never reach a committed lock. `--update` names it. So is a file git
-  cannot answer for, such as one inside a submodule: it stays out of the lock
-  rather than risk an ignored file's hash getting in.
-- ⚠️ **A file outside the repository** is read but not tracked: it has no key
-  that holds on another machine. `--update` names it.
-
-What it cannot see at all:
-
-- **Reads from a child process, a worker or native code.**
-- **A directory listing**: which names a directory holds is not tracked, so a
-  new file a glob would pick up does not make the lock stale. A `stat` of a
-  directory tracks only that it is one.
-- **Code deep in a call chain.** A read counts as the eval's when the eval's
-  code is within the 40 innermost stack frames.
-- **A `require` that only a custom loader hook resolves.** `--check` resolves
-  a `require` with Node's own resolver, so such an import reads as stale.
-
-**Which `fs` calls count.** Every function `node:fs` and `node:fs/promises`
-export is either recorded as a read of the path it is given or left out for
-one of these reasons. A test fails when Node adds a function on neither list.
-
-- Recorded: `readFile`, `createReadStream`, `openAsBlob`, `open` with a read
-  flag, `existsSync`, `exists`, `access`, `stat`, `lstat`, `realpath`,
-  `readlink`, and the source of `copyFile` and `cp` (each file under a copied
-  folder), in their `Sync` and promise forms.
-- Writes, which are not inputs: `appendFile`, `appendFileSync`, `chmod`,
-  `chmodSync`, `chown`, `chownSync`, `createWriteStream`, `lchmod`, `lchmodSync`, `lchown`,
-  `lchownSync`, `link`, `linkSync`, `lutimes`, `lutimesSync`, `mkdir`,
-  `mkdirSync`, `mkdtemp`, `mkdtempSync`, `rename`, `renameSync`, `rm`,
-  `rmSync`, `rmdir`, `rmdirSync`, `symlink`, `symlinkSync`, `truncate`,
-  `truncateSync`, `unlink`, `unlinkSync`, `utimes`, `utimesSync`, `writeFile`,
-  `writeFileSync`, and `open` with a write flag.
-- Calls on an open file descriptor, whose `open` is recorded: `close`,
-  `closeSync`, `fchmod`, `fchmodSync`, `fchown`, `fchownSync`, `fdatasync`,
-  `fdatasyncSync`, `fstat`, `fstatSync`, `fsync`, `fsyncSync`, `ftruncate`,
-  `ftruncateSync`, `futimes`, `futimesSync`, `read`, `readSync`, `readv`,
-  `readvSync`, `write`, `writeSync`, `writev`, `writevSync`.
-- Directory listings, see above: `glob`, `globSync`, `opendir`, `opendirSync`,
-  `readdir`, `readdirSync`.
-- Watchers, which read nothing: `watch`, `watchFile`, `unwatchFile`.
-- File-system totals, not a file: `statfs`, `statfsSync`.
-- Classes and an internal helper, not calls on a path: `Dir`, `Dirent`,
-  `FileReadStream`, `FileWriteStream`, `ReadStream`, `Stats`, `WriteStream`,
-  `_toUnixTimestamp`.
-
-Two ways a lock goes stale without a real change, both toward re-running, never
-toward a wrong replay:
-
-- An `assert` defined outside the `defineEval({ … })` call (passed in as
-  `assert,` or by a spread) is not cut out of the eval file, so an edit to it
-  reads as a change.
-- `--check` must run under `testbud eval`, which starts each eval with Node's
-  `--experimental-import-meta-resolve`. Under another runner `--check` reports
-  the lock as stale and names `testbud eval --check` as the fix.
-
-`--update` outside `testbud eval` refuses to overwrite a lock that tracks
-these inputs, before the first model call, rather than replace it with one
-that tracks nothing.
-
-`--update` needs Node 22.15 or newer, which can report every module an eval
-imports. On Node 22.12 to 22.14 it refuses before the first model call, naming
-the version. A lock recorded before tracking existed still replays, with a note
-on every `--check` saying an edit to the eval's code would not be caught until
-the next `--update`.
-
-### Three files, three different jobs
-
-An eval leaves up to three artifacts behind and they are easy to confuse, the
-product's own author could not tell the lock from the cache, which is what
-prompted this table.
-
-| Artifact                     | What question does it answer?                                  | Where                                  | Who writes it                        | Committed?                           |
-| ---------------------------- | -------------------------------------------------------------- | -------------------------------------- | ------------------------------------ | ------------------------------------ |
-| **Ledger** (flight recorder) | "what did my harness actually do, locally, over time?"         | `.testbud/runs.jsonl`                  | every run, automatically             | ❌ local only, testbud ignores it    |
-| **Cache**                    | "can I re-score this eval without paying for the model again?" | `.testbud/eval-cache/`                 | `cache: "readwrite"` on an eval spec | ❌ local only, testbud ignores it    |
-| **Lock**                     | "do my committed numbers still match my current inputs?"       | `.testbud/eval-locks/<name>.lock.json` | `testbud eval --update`              | ✅ **yes, this is the one CI reads** |
-
-**The lock is the only one that leaves your machine.** Run a hundred evals and
-commit no lock, and CI can verify nothing: the ledger and the cache are both
-gitignored by design, testbud keeps them in `.testbud/.gitignore` itself, so
-there is nothing to add to yours. `testbud audit` says so out loud when it finds
-eval runs in the ledger and no committed lock.
-
-The one design difference worth knowing: **the cache keys on the harness binary
-version and the lock deliberately does not.** The cache's key is strict because
-replaying a recorded model call under a different `claude` build would not be an
-honest replay. The lock's key is loose on purpose, CI pins one `claude` version
-and your laptop has another, so folding that in would fail `--check` on every PR
-without any input having changed.
-
-**How the agent gets reminded** is a hook that injects the nudge as
-`additionalContext` (Claude Code and Codex both honor it). On Codex the edit nudge
-is silent today, because `apply_patch` carries no file path
-([every Codex gap](harnesses.md#every-known-gap-on-codex)). See the per-harness guides:
-[Claude Code](harness-testing-claude-code.md#keeping-eval-results-fresh--the-nudge-claude-code)
-· [Codex](harness-testing-codex.md#keeping-eval-results-fresh--the-nudge-codex).
-
-## Advanced
-
-These ride on the eval tier, reach for them when the basic measure isn't enough.
-Each has its full API on the [`testbud/eval` page](api/eval.md).
-
-- **Significance**, `abTest` gives each scored field a verdict (`better` or `worse`) only when the gap clears the computed noise floor: disjoint Wilson intervals for a 0/1 metric, Welch's t-test for any other. No signal reads as unmeasured: raise `trials`. [Reference](eval-measurements.md#abtest-does-a-change-move-a-metric).
-- **Cost / concurrency**, `concurrency`, `maxCostUsd` and `missing` on the eval, and `usage()` in the report for the mean cost and duration of the scored runs.
-- **Your own measurement**, a scorer, a statistic or a whole battery, built from the same public pieces the built-in batteries use: [build your own](eval-measurements.md#build-your-own).
-
 ## Run it in CI
 
 Two surfaces, both dogfooded in this repo's own [`ci.yml`](../.github/workflows/ci.yml):
 
 **The CLI** discovers and runs scripts, no runner needed, name them
-`*.harness.mjs` / `*.eval.mjs` (JS **or** TS):
+`*.harness.mjs` (JS **or** TS):
 
 ```bash
 testbud test            # *.harness.mjs — deterministic, no key (runs in CI free)
-testbud eval --trials=6 # *.eval.mjs — real model, on a keyed job only
 ```
+
+Eval files (`*.eval.mjs`) run with `testbud eval`, on your machine, never in CI:
+[Eval files describe their eval](evals.md#eval-files-describe-their-eval).
 
 ### Which job runs which tier
 
@@ -994,51 +566,7 @@ CI runs **every tier except evals**, each where it is cheapest, so a fast unit f
 
 Keep the model-free tiers (unit, reference, deterministic) on every push and PR so feedback is fast and free. Isolate the slow or privileged tiers (real-egress e2e) in their own jobs. And run the paid **eval** tier on demand, not on every commit: its non-determinism and cost make it a release or regression gate, not a per-push check. The per-tier `npm run test:unit | test:integration | test:e2e` scripts exist for exactly this split (see [`vitest.config.ts`](../vitest.config.ts)).
 
-### Eval files describe their eval
-
-A `*.harness.mjs` is a **program**: it is free, so running it is the point. A
-`*.eval.mjs` is a **description**: it spends real money, so it must not be able
-to run itself.
-
-```ts
-import { defineEval, triggerRate } from "testbud/eval";
-
-export default defineEval({
-  ...triggerRate({ plugin: ".", skill: "me:greet", prompts: ["say hi"] }),
-  name: "greet-fires",
-  trials: 3,
-  assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
-});
-```
-
-The file's default export is the eval: `cases`, `task`, `score` and `report`
-(from a battery, or written by hand), `trials`, and an `assert` that returns
-the claims the report must satisfy. Optional fields include `name` (it names the
-lock), `skipIf()` (returns a reason to skip: a loud `⊘ SKIPPED`, never a silent
-green), `missing`, `maxCostUsd` and `sandbox`
-([every field](eval-measurements.md#what-an-eval-is)). `testbud eval` runs the
-eval, prints the report, fails a run that executed zero trials, and then judges
-your claims.
-
-**Why not just call the runner at the top of the file?** Because in ESM `import`
-IS execution, so the cheapest imaginable question, "does this file even parse?"
-spends money when asked with `import()`. That happened here, and was paid for.
-No guard can close it: under `node -e 'import(f)'` there is no `process.argv[1]`,
-so nothing distinguishes it from a legitimate runner doing the same import. A
-description has nothing to run, which is a different kind of answer.
-
-Three consequences worth knowing up front:
-
-- **`node x.eval.ts` fails loudly** and tells you to run `testbud eval`. It
-  does not quietly do nothing, which would be the same defect in a new place.
-  To run an eval from a script on purpose, call `paid_runEval`.
-- **`node --check x.eval.mjs`** is the free syntax check. It never executes.
-- **`trials` comes from the eval**, and `testbud eval --trials=N` overrides it.
-  No eval file reads `process.argv` or `TESTBUD_TRIALS`.
-
-Coming from an eval file that declares `runEval`, `measureTriggerRate` or
-`measureSelectionMatrix`, or one that ran itself? The steps are in
-[Migrating an eval](api/migrating.md#migrating-an-eval-to-cases-task-score-and-report).
+### Skips and empty files are loud
 
 A skip is **loud** (`⊘ SKIPPED`, tallied separately), never a silent green. Pass
 `--no-skip` in a job that asserts the capability is present. For a machine
@@ -1060,6 +588,8 @@ other way, `recordCheck()` from `testbud` reports those. It is **not** a
 failure, it never turns a build red, and a script that doesn't import
 `testbud` cannot report at all, so it stays a plain pass.
 
+### The GitHub Action
+
 **In CI, use the testbud Action with `command: test`**, which runs `testbud test` in your
 repo (after `npm ci`, with the `claude` CLI installed when the runner has none):
 
@@ -1075,11 +605,9 @@ testbud. On a GitHub-hosted Linux runner, `testbud test` installs `bubblewrap` a
 before the first file runs; anywhere else it prints the commands and installs nothing
 ([Safety: CI](safety.md#ci)).
 
-The **eval** axis is separate: real-model evals run **locally on your
-subscription** (`testbud eval --update`), not on every PR. What CI runs is the
-deterministic [staleness gate](#keep-eval-results-fresh-in-ci-the-lock):
-`testbud eval --check` (or `command: eval-check`), which verifies your committed
-eval results with no model.
+Evals are not on this axis: they run on your machine, and CI only verifies
+their committed results with no model
+([The eval lock](eval-lock.md)).
 
 ### What is intentionally not unit-tested
 
@@ -1089,7 +617,7 @@ Only the real-`claude` subprocess is out of the unit gate: `runHarnessTest`, `ju
 
 `testbud test` / `testbud eval` accept scripts in **either language**: the glob is `*.harness.*` / `*.eval.*` over `.mjs` `.cjs` `.js` `.mts` `.cts` `.ts` (`src/adapters/claude-code/run-scripts.ts`). Discovery is name-only and scoped to those infixes, **never `*.test.*` / `*.spec.*`**, so it does not pick up your vitest / jest / Playwright files (and it ignores `node_modules` and `dist`). A JavaScript harness file runs as a plain `node <file>` (an eval file only through `testbud eval`). A TypeScript file runs through **`tsx`** when it is installed, else **Node's native type stripping** (Node >= 22.6), with an actionable error if neither is available.
 
-A bare `testbud eval` (no target) discovers the whole tree, and each eval runs the **real model on your subscription**, so it **asks before fanning out**: name the eval(s), pass `--all`, or answer the terminal prompt. Headless with none of those, it refuses (exit 2) rather than spend quota. `testbud test` is free and deterministic and always runs. The deterministic API also folds into an existing vitest / jest suite (`testbud/vitest` and `testbud/jest` matchers): the CLI is the zero-dep floor, not a required second runner, and `eval` stays its own surface (real-model, statistical).
+`testbud test` is free and deterministic and always runs (a bare `testbud eval` asks first: [why](evals.md#eval-files-describe-their-eval)). The deterministic API also folds into an existing vitest / jest suite (`testbud/vitest` and `testbud/jest` matchers): the CLI is the zero-dep floor, not a required second runner, and `eval` stays its own surface (real-model, statistical).
 
 The **API itself is fully TypeScript** (`src/*.ts`, shipped with `.d.ts`). The whole unit suite and the type smokes in [`test/types/`](../test/types/) are TypeScript, so the project dogfoods the typed path, and those smokes are a typed worked example of the matcher types. The canonical examples under `examples/harness/` stay **`.mjs` on purpose**: they are the lowest-common-denominator demos, which must run with nothing but Node (no `tsx`, no loader, no build) so a copy-paste into any repo just works. Your own scripts are under no such constraint.
 
@@ -1111,14 +639,13 @@ paying for a real model only at the eval tier.
 
 ## Runnable examples
 
+The eval examples are on [Evals](evals.md#runnable-examples).
+
 - [`hook-unit.harness.mjs`](../examples/harness/hook-unit.harness.mjs), `runHook`, no harness CLI (the cheap base).
 - [`policy-gate.harness.mjs`](../examples/harness/policy-gate.harness.mjs), a PreToolUse Bash gate + SessionStart setup, deterministic.
 - [`plugin-cohesion.harness.mjs`](../examples/harness/plugin-cohesion.harness.mjs), load a whole plugin, assert multiple hooks fire together.
 - [`railway-result.harness.mjs`](../examples/harness/railway-result.harness.mjs), assert a subagent's typed outcome (`experimental_assertAgentOk`/`Err`/`Result`), deterministic, no key.
 - [`effect-boundary.harness.mjs`](../examples/harness/effect-boundary.harness.mjs), assert a unit stayed inside its declared write surface (`check.writes` / `check.tool(…, { max: 0 })`), deterministic, no key.
-- [`oh-my-claudecode-eval.eval.mjs`](../examples/harness/oh-my-claudecode-eval.eval.mjs), does a skill's description _fire_? (`triggerRate`)
-- [`skill-outcome.eval.mjs`](../examples/harness/skill-outcome.eval.mjs), does a skill change the agent's output?
-- [`orphan-process.eval.mjs`](../examples/harness/orphan-process.eval.mjs), is a background process the agent started gone before the attempt is scored? (`env: { kind: "docker" }`, needs Docker. [why](evals.md#ending-every-process-an-attempt-started-docker)). Its twin [`orphan-process-host.eval.mjs`](../examples/harness/orphan-process-host.eval.mjs) runs the same task on the host and scores the orphan as alive.
 
 ## Per-harness guides
 

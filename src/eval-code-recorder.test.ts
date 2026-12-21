@@ -1,7 +1,7 @@
 /**
  * The recorder's reach over `node:fs`: every function `fs` and `fs/promises`
  * export is either recorded as a read of its path or on the one excluded list
- * with its reason, and that list is the one `docs/harness-testing.md` shows.
+ * with its reason, and that list is the one `docs/eval-lock.md` shows.
  * A function a newer Node adds fails here until it is classified, so an
  * unhooked read cannot replay a stale lock unnoticed.
  *
@@ -20,7 +20,7 @@ import * as Schema from "effect/Schema";
 import { RECORDED_FS, UNRECORDED_FS } from "./core/eval-fs-surface.js";
 
 const DIST = resolve(import.meta.dirname, "..", "dist");
-const DOCS = resolve(import.meta.dirname, "..", "docs", "harness-testing.md");
+const DOCS = resolve(import.meta.dirname, "..", "docs", "eval-lock.md");
 
 /** The function-valued own names of a module object. */
 function functionsOf(holder: object): readonly string[] {
@@ -115,7 +115,7 @@ describe("the recorder", () => {
   });
 });
 
-describe("docs/harness-testing.md", () => {
+describe("docs/eval-lock.md", () => {
   it("names every excluded function", () => {
     const docs = readFileSync(DOCS, "utf8");
     const unnamed = [...excluded].filter((n) => !docs.includes(`\`${n}\``));

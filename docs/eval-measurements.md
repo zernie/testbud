@@ -6,6 +6,7 @@
 > - **I want a number for my skill.** Start with the [batteries](#the-batteries): trigger rate first.
 > - **Can I measure X?** [What is possible and what is not](#what-is-possible-and-what-is-not).
 > - **How do I measure something new?** [Build your own](#build-your-own).
+> - **How does CI catch a stale result?** [The eval lock](eval-lock.md).
 >
 > `defineEval`, the batteries and the kit's builders come from `testbud/eval`,
 > the built-in pieces from `testbud/eval/score`, and the test helper from
@@ -61,7 +62,7 @@ Four words recur below:
 - A **claim** is one statement about a statistic, such as "the lower bound of
   the rate is at least 0.6". `assert` returns claims and the engine judges them.
 - A **lock** is a committed file that lets CI tell, with no model, whether a
-  result is stale ([how](#locks-and---check)).
+  result is stale ([how](eval-lock.md)).
 
 What else the eval object takes:
 
@@ -156,22 +157,59 @@ The options are checked when you call `triggerRate(...)`, before any run: no
 prompt, an empty `irrelevant` list, a blank prompt, a prompt listed twice and
 an option it does not know (`irelevant`) throw a `TypeError` with the fix.
 
-**When every number reads 0, suspect the wiring first.** A run starts in an
-empty working directory, so a prompt about a file that does not exist is one the
-model is right to decline. Check the `skill` id and the `plugin` path first. A
-skill that fires on no prompt at all is a real result. A skill the harness
-cannot observe is not: its runs read as unmeasured, never as 0%
-([why](#what-testbud-promises-about-missing-runs)).
+**Every skill of a plugin at once.** `testbud audit <plugin>`, run at a
+terminal, measures recall and precision for every model-invocable skill with
+generated prompts and prints them in the audit report. It is the same engine
+with a batch front end; for automation, write the `triggerRate` eval.
 
-**A cheaper model is not a valid floor.** Selection is routing, not raw
-capability, so a stronger model can route elsewhere. Measured on 2026-08-11 over
-21 skills × 4 prompts, one trial each, against 37 competing skills: of 84 shared
-prompts, 3 fired on haiku and not on sonnet, and one skill scored 1.00 on haiku
-against 0.75 on sonnet. That is enough to reject "fires on the weak model, so it
-fires on the strong one", and too little to say how often it breaks. The default
-model is `sonnet`. To compare two models, run the same eval with `model` set
-differently and read each `perPrompt` row. One trial per prompt is one
-observation, so one difference is noise.
+#### When every number reads 0, suspect the wiring first
+
+A total zero looks exactly like a result: the run executed, the report is
+well-formed, every line reads `0.00`, and it is usually a setup mistake. The
+three causes, in the order they bite:
+
+1. **The `skill` id.** It must be the namespaced id (`<plugin>:<skill>`). A
+   bare name never matches, which is why `triggerRate` refuses one and lists the
+   plugin's skills.
+2. **The `plugin` path.** It must point at a directory with a plugin manifest.
+   A loose `.claude/skills` directory goes in `skillsDir` of your own `task`.
+3. **The project.** A run starts in an empty working directory, so a prompt
+   about a file that does not exist is one the model is right to decline.
+
+A skill that fires on no prompt at all is a real result. A skill the harness
+cannot observe is not: its runs read as unmeasured, never as 0%, and a claim
+over it fails the eval instead of passing it
+([why](#what-testbud-promises-about-missing-runs)). A _partial_ rate is left
+alone: it is a real measurement.
+
+#### Is a cheaper model a valid floor?
+
+The obvious economy is to measure on the weakest model, the way you test
+against the oldest supported runtime. That holds only if "fires on the weak
+model" implies "fires on the strong one", and selection is routing, not raw
+capability: a stronger model can route elsewhere, doing the work itself or
+picking a more specific sibling.
+
+Measured on 2026-08-11 over 21 skills × 4 prompts, one trial each, against 37
+competing skills: of 84 shared prompts, 3 fired on haiku and not on sonnet, and
+one skill scored 1.00 on haiku against 0.75 on sonnet. That is enough to reject
+the argument, which needs the implication to always hold, and too little to say
+how often it breaks. The default model is `sonnet`.
+
+To compare two models, run the same eval with `model` set differently and read
+each `perPrompt` row. The same comparison answers "which prompts did my
+description edit break?": run before and after and look for rows that fell.
+Keep the two directions apart:
+
+- **weak-only**, fired on the weak model and not the strong one: a
+  counterexample, so the weak model is a different router, not a floor;
+- **strong-only**, fired on the strong model only: expected, not a failure.
+  It is the under-selection the `sonnet` default exists for.
+
+One trial per prompt is one observation, so one difference is noise. Where
+firing is inferred rather than observed (Codex emits no skill-selection event,
+which is why its trigger rate is experimental), the comparison inherits that
+uncertainty and can manufacture counterexamples.
 
 Swapping one part is a spread override. This keeps the battery's cases and
 report and scores a different fact:
@@ -257,6 +295,16 @@ export default defineEval({
 - An arm against itself, a `baseline` that names no arm, an arm field that is
   not a request field (`modle`), an `alpha` outside (0, 1) and an unknown option
   throw a `TypeError` when `abTest(...)` is called.
+
+An A/B answers "does it move behaviour against off?". To judge one skill with
+no on/off variant, do not force an A/B: score its output with your own scorer
+and gate the `rate()` ([build your own](#build-your-own)). To score the agent on
+bugs you already fixed, `experimental_regressionCases` rebuilds your repository
+as it was before each fix and scores every trial with the fix's own tests, in
+the older `runEval` shape
+([reference](api/eval-legacy.md#measure-the-agent-on-your-own-fixes-experimental_regressioncases)),
+which runs on Claude Code only
+([what works on Codex](harnesses.md#what-works-on-codex)).
 
 ## Build your own
 
@@ -360,7 +408,7 @@ One cause says the run was answered by a model other than the one the eval was m
 testbud compares the served ids with each other, never with the model you
 asked for: an alias answered by its dated snapshot is the same model spelled
 twice. A switch made before the eval's first run is not a substitution; the
-lock shows it ([which model served the runs](harness-testing.md#which-model-served-the-runs)).
+lock shows it ([which model served the runs](eval-lock.md#which-model-served-the-runs)).
 A harness whose output names no model (Codex) cannot report one.
 
 ### The context check
@@ -381,17 +429,9 @@ no request body is scored too: "could not see" never reads as "missing".
 Either way the eval prints one `⚠ context not checked` line on stderr, saying
 why and for how many runs.
 
-Every eval lock records the check it ran under: whether the check was on,
-and whether the harness could check. A lock recorded under another one (before
-testbud had the check, or on a harness that gained or lost it) is stale at
-`--check`.
-
-The lock also records what the runs showed: how many carried their
-instruction files, how many expected none, and how many could not be checked,
-and why. `--check` prints the same `⚠ context not checked` line the recording
-printed, so runs that were never checked are never replayed as checked ones.
-A lock written before testbud recorded this holds no count, and its replay
-prints no line.
+Every eval lock records the check its runs ran under and what they showed,
+and `--check` replays both
+([the context check in the lock](eval-lock.md#the-context-check-the-runs-ran-under)).
 
 Some causes would repeat on every later run, so testbud does not start those
 runs: they would only spend, and fail the same way.
@@ -905,37 +945,7 @@ skipped claim fails the gate.
 
 ## Locks and `--check`
 
-Real-model evals run on your machine, never in CI. The **lock** is how CI still
-catches a stale result: a small committed file in `.testbud/eval-locks/` that
-`testbud eval --check` verifies with no model and no key. The lock is named by
-the eval's `name`, or else by the eval file that declares it.
-
-```bash
-npx testbud eval --update   # your machine: run the eval, record the lock
-npx testbud eval --check    # CI: re-hash the inputs, replay the gate
-```
-
-`--check` judges your current `assert` against the recorded statistics, so
-**changing a bar in `assert` is a valid replay with no model call**, while
-changing a case, a prompt, a skill or a piece's options is stale and needs
-`--update`. Edit the bar inside `defineEval({ … })`: a threshold kept in a
-constant or another module is code the lock tracks, so changing it is stale. A piece's
-`key` is how its options reach the lock: put every option your piece reads into
-it. A value on the definition that steers a run (`model`, `effort`,
-`maxCostUsd`, `env`, `sandbox`, `unconfinedSh`, a request's `timeoutMs`) is
-stale too. If `task` or `score` reads an environment variable, name it in
-`lock: { env: ["MY_VAR"] }` so a changed value is stale rather than replayed.
-A name that reads as a secret (`…_KEY`, `…_TOKEN`, `…_SECRET`, `…_PASSWORD`)
-is refused: the lock stores a hash of the value, and a short value can be
-guessed from it.
-
-**Upgrading a selection matrix.** `measureSelectionMatrix` used to run live
-under `--check`. It is now replayed from a lock like every other eval. A matrix
-that passed `--check` before has no lock yet, so `--check` fails with "eval lock
-missing". Run `npx testbud eval <file> --update` once on your machine and commit
-the lock it writes.
-
-The lock proves your saved numbers match your current inputs, not that they
-reflect today's model. Re-run `--update` when you want fresh numbers. What the
-lock tracks besides the eval file, what it cannot see and how CI runs it:
-[Keep eval results fresh in CI](harness-testing.md#keep-eval-results-fresh-in-ci-the-lock).
+A committed lock lets CI tell, with no model, whether a recorded result is
+stale: `testbud eval --update` writes it on your machine and
+`testbud eval --check` verifies it in CI. How it works, what makes it stale and
+how to set up the CI job: [The eval lock](eval-lock.md).

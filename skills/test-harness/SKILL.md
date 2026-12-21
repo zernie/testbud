@@ -156,7 +156,7 @@ a non-blocking reminder.)
 Why it's cheap: `--check` only hashes inputs (skill text, prompts, model). A
 **threshold** change in the test re-uses the saved numbers (no model); only an
 **input** change needs a fresh `--update`. Full mechanics:
-[`docs/harness-testing.md`](../../docs/harness-testing.md#keep-eval-results-fresh-in-ci-the-lock).
+[`docs/eval-lock.md`](../../docs/eval-lock.md).
 
 ## When the user didn't say what to test
 
@@ -175,4 +175,6 @@ test can't fully answer their question.
 
 The full guide — every tier, testing skills for real, "fired ≠ landed", the
 safe-by-default sandbox, the coverage matrix, and how it compares to promptfoo —
-is in [`docs/harness-testing.md`](../../docs/harness-testing.md).
+is in [`docs/harness-testing.md`](../../docs/harness-testing.md). Evals have their
+own guide, [`docs/evals.md`](../../docs/evals.md), and reference,
+[`docs/eval-measurements.md`](../../docs/eval-measurements.md).

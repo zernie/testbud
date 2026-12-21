@@ -97,7 +97,7 @@ still fails on every pull request.
 
 ## Check eval results aren't stale (no model)
 
-This job runs `testbud eval --check`, which verifies the committed eval results against the current inputs with no model call: [how the lock works](harness-testing.md#keep-eval-results-fresh-in-ci-the-lock). It **fails** until you commit your first lock (`testbud eval --update`), because a pass would mean nothing was checked. Set `min: "0"` to stay green until the first eval file exists (the job `testbud init` scaffolds is a plain `npx testbud eval --check --min=0` step for the same reason).
+This job runs `testbud eval --check`, which verifies the committed eval results against the current inputs with no model call: [how the lock works](eval-lock.md). It **fails** until you commit your first lock (`testbud eval --update`), because a pass would mean nothing was checked. Set `min: "0"` to stay green until the first eval file exists (the job `testbud init` scaffolds is a plain `npx testbud eval --check --min=0` step for the same reason).
 
 ```yaml
 - uses: zernie/testbud@v1

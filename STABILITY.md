@@ -31,7 +31,7 @@ their exit codes. Most of the churn is in the library API underneath it.
     `testbud/eval`.
     **`*.eval.*` FILE SHAPE IS A CONTRACT** and it changed in a major release —
     an eval file DESCRIBES its eval, it does not run one; see
-    [eval files describe their eval](docs/harness-testing.md#eval-files-describe-their-eval)
+    [eval files describe their eval](docs/evals.md#eval-files-describe-their-eval)
     for the migration.
   - `testbud/eval` — the measurement API. Stable: `defineEval` in its
     cases/task/score/report form, the builders `scorer`, `aggregator` and

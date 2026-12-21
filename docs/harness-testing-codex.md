@@ -239,7 +239,7 @@ regressed the keyless mock; real eval turns need auth + egress).
 so a Codex run reports none: the eval lock records "no reported model" with
 why, and a model that changes during the eval cannot be caught on Codex. On
 Claude Code it stops the eval, as
-[which model served the runs](harness-testing.md#which-model-served-the-runs)
+[which model served the runs](eval-lock.md#which-model-served-the-runs)
 explains.
 
 ## Authenticating Codex (for the eval tier)
@@ -284,7 +284,7 @@ event schema can shift between releases; validated against `codex-cli` 0.141.0).
 
 The eval lock works on Codex exactly as on Claude Code — `--check` just hashes your
 eval's inputs, so it needs no harness binary. See the [agnostic
-guide](harness-testing.md#keep-eval-results-fresh-in-ci-the-lock) for how it works.
+guide](eval-lock.md) for how it works.
 
 What's different on Codex is **how the reminder reaches the agent.** Here's the
 honest status of each channel:

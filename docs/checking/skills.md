@@ -132,7 +132,7 @@ first question to ask of a skill, and there are five more:
 `triggerRate` sends prompts that should reach the skill (recall) and
 prompts that should not (precision), and reports the rate across trials. It
 stubs skill bodies, so it measures the choice, not the work.
-→ [Measure a skill fires](../harness-testing.md#eval-measure-a-skill-fires-triggerrate),
+→ [Measure a skill fires](../eval-measurements.md#triggerrate-does-a-skill-fire),
 [options](../api/eval.md#triggerrate-options)
 
 `testbud audit`, run interactively, can measure every model-invocable skill at
@@ -159,7 +159,7 @@ score: async (run, ctx) => {
 better: { followed: "higher" },
 ```
 
-→ [`abTest`](../harness-testing.md#eval-measure-a-change-moves-behaviour-abtest),
+→ [`abTest`](../eval-measurements.md#abtest-does-a-change-move-a-metric),
 [`abTest` options](../api/eval.md#abtest-options)
 
 ### What does it cost?

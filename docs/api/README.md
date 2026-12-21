@@ -118,7 +118,7 @@ imported from:
 **In a `*.eval.mjs` file the runners below are DECLARED, not called** —
 `export default defineEval({ cases, task, score, report })` — because importing a file that
 calls one spends real money. See
-[eval files describe their eval](../harness-testing.md#eval-files-describe-their-eval).
+[eval files describe their eval](../evals.md#eval-files-describe-their-eval).
 
 **The testing surface splits by reader, not by test tier.** The package root is
 the free testing surface; there is no `testbud/test` — the bare package name _is_

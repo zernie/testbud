@@ -142,7 +142,7 @@ export function evalLoadRefusal(what: string): string {
     `  Export the description instead and let \`testbud eval\` run it:\n` +
     `      import { defineEval, triggerRate } from "testbud/eval";\n` +
     `      export default defineEval({ ...triggerRate({ …what you measured… }), assert: (report) => … });\n` +
-    `  and read the report in \`assert(report)\`. See docs/harness-testing.md § Eval files.`
+    `  and read the report in \`assert(report)\`. See docs/evals.md § Eval files.`
   );
 }
 
@@ -157,7 +157,7 @@ export function outsideRunnerRefusal(what: string): string {
     `      import { defineEval, paid_runEval } from "testbud/eval";\n` +
     `      const outcome = await paid_runEval(definition); // sets process.exitCode on a failure\n` +
     `  A grader (\`paid_judge\`, \`paid_judged\`) runs inside an eval's \`measure\` or \`checks\`.\n` +
-    `  See docs/harness-testing.md § Eval files.`
+    `  See docs/evals.md § Eval files.`
   );
 }
 

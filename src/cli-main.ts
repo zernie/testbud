@@ -556,6 +556,10 @@ import {
   INTERCEPT_TOOLS_ENV,
 } from "./tool-intercept.js";
 import {
+  interceptListDecision,
+  type InterceptListRead,
+} from "./intercept-list.js";
+import {
   verifySymbolRefs,
   collectRefIssues,
   refsHookAction,
@@ -11058,24 +11062,45 @@ function agentHookCommand(): void {
   }
 }
 
+/** The intercept list file a deny hook was handed, or why it could not be read. */
+function readInterceptList(path: string): InterceptListRead {
+  try {
+    return { kind: "read", text: readFileSync(path, "utf-8") };
+  } catch (e) {
+    return {
+      kind: "unreadable",
+      why: `${path}: ${e instanceof Error ? e.message : String(e)}`,
+    };
+  }
+}
+
 /**
- * `testbud hook-runtime intercept-tool` — the PreToolUse interception hook for the
- * tool-call spy. Reads the intercept list from `TESTBUD_INTERCEPT_TOOLS`, decides
+ * `testbud hook-runtime intercept-tool [list-file]` — the PreToolUse interception hook for the
+ * tool-call spy. Reads the intercept list from `list-file` (a
+ * `RunRequest.interceptTools` run, fail closed: src/intercept-list.ts), else
+ * from `TESTBUD_INTERCEPT_TOOLS` (the older shape), decides
  * whether the called tool should be intercepted, and if so denies the real
  * execution (exit 2) with a block message — the call is intercepted (prevented),
  * NOT executed. Allowing (return) lets the tool run for real. The model still
  * emits the `tool_use`, so its arguments land in the Trace for
  * `check.tool(name, { with })` to assert on. See src/tool-intercept.ts.
  */
-function interceptToolHookCommand(): void {
+function interceptToolHookCommand(listFile: string | undefined): void {
   let raw = "";
   try {
     raw = readFileSync(0, "utf-8");
   } catch {
     /* no stdin */
   }
-  const intercepts = parseIntercepts(process.env[INTERCEPT_TOOLS_ENV] ?? "");
-  const decision = interceptHookDecision(raw, intercepts);
+  // With a list file (a `RunRequest.interceptTools` run) the hook fails
+  // closed; the older shape's env list keeps its fail-open reading.
+  const decision =
+    listFile === undefined
+      ? interceptHookDecision(
+          raw,
+          parseIntercepts(process.env[INTERCEPT_TOOLS_ENV] ?? ""),
+        )
+      : interceptListDecision(raw, readInterceptList(listFile));
   if (decision.intercept) {
     console.error(decision.denyReason);
     stopRun(EXIT.hookDeny);
@@ -11156,7 +11181,7 @@ export async function handleHookRuntime(
       runSkillCommand(restArgs[0]);
       return;
     case "intercept-tool":
-      interceptToolHookCommand();
+      interceptToolHookCommand(restArgs[0]);
       return;
     case "guard":
       guardHookCommand();

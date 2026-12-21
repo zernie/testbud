@@ -60,6 +60,7 @@ import {
   type KitRunMachine,
 } from "./eval-kit-tree.js";
 import { parsedRun, timedRun } from "./eval-timed-run.js";
+import { laidSettings, type DenyHookWriter } from "./eval-kit-intercept.js";
 import type { FinishedTimed, TimedOut } from "./eval-timed-run.js";
 import {
   placedRunner,
@@ -102,6 +103,8 @@ export interface LivePortOptions extends Pick<ProbeAt, "host" | "proc"> {
   readonly declaredHooks: (projectDir: string) => readonly DeclaredHook[];
   /** The eval's memory of which model served its runs, or why it has none. */
   readonly served: ServedLedger | NoWatch;
+  /** How the harness writes a hook: absent, a request's `interceptTools` is refused. */
+  readonly hookProtocol?: DenyHookWriter;
 }
 
 /** Where one run happens. */
@@ -248,10 +251,7 @@ function laidOut(
 ): Pick<Slot, "cwd" | "settingsFile"> {
   const cwd = join(base, "project");
   layProject(o.machine, request.project, cwd);
-  if (request.settings === undefined) return { cwd, settingsFile: undefined };
-  const settingsFile = join(base, "settings.json");
-  o.machine.writeFile(settingsFile, JSON.stringify(request.settings, null, 2));
-  return { cwd, settingsFile };
+  return { cwd, settingsFile: laidSettings(request, o, base) };
 }
 
 /** One request, in a tree of its own that is gone when `use` returns. */

@@ -431,7 +431,7 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 | `EvalSpec`               | One task over trials: `arms` or one, `checks` or `measure`.                                      |
 | `EvalArm`                | One arm of an A/B.                                                                               |
 | `ArmSettingsField`       | `EvalArm.settings`: open on one harness, refused over two.                                       |
-| `ToolIntercept`          | A tool an eval denies with a block message instead of running, in `EvalSpec.interceptTools`.     |
+| `ToolIntercept`          | Deprecated entry of `EvalSpec.interceptTools`. Now `RunRequest.interceptTools` (`testbud/eval`). |
 | `CacheMode`              | `EvalSpec.cache`: `"off"`, `"read"` or `"readwrite"`.                                            |
 | `EvalLockOptions`        | `EvalSpec.lock`: the lock mode, directory and behaviour epoch, each falling back to the CLI's.   |
 | `LockMode`               | `EvalLockOptions.mode`: `"off"`, `"check"` (CI) or `"update"` (local).                           |

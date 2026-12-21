@@ -682,6 +682,7 @@ export type RunLoss = {
 export interface RunRequest {
     // (undocumented)
     readonly effort?: string | number;
+    readonly interceptTools?: readonly ToolIntercept[];
     // (undocumented)
     readonly model?: string;
     readonly plugin?: string | readonly string[];
@@ -838,6 +839,15 @@ export function stat<V, T, C = unknown>(meta: PieceMeta, fn: StatFn<C, V, T>, st
 //
 // @public
 export type StatFn<C, V, T> = (scored: NonEmpty<Sample<C, V>>, from: Samples<C, V>, info: ReduceInput) => Scored<T>;
+
+// @public
+export interface ToolIntercept {
+    readonly denyReason?: string;
+    readonly tool: string;
+    readonly when?: {
+        readonly [path: string]: string | number | boolean | RegExp;
+    };
+}
 
 // @public
 export interface TriggerCase {

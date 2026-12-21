@@ -936,6 +936,7 @@ export interface RetiredTerm {
 
 // @public
 export interface RunDefaults {
+    readonly experimental_interceptTools?: RunInterceptDefault;
     // (undocumented)
     readonly model: RunModelDefault;
     readonly settings: RunSettingsDefault;
@@ -949,6 +950,16 @@ export interface RunEnvPolicy {
     readonly keepHomeFiles: readonly KeptHomeFile[];
     readonly sessionIdentity: readonly string[];
 }
+
+// @beta
+export type RunInterceptDefault = {
+    readonly kind: "settings-hook";
+    readonly event: string;
+    readonly hooksOff: readonly string[];
+} | {
+    readonly kind: "refused";
+    readonly why: string;
+};
 
 // @public
 export type RunModelDefault = {

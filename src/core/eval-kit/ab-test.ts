@@ -23,7 +23,7 @@ import * as Schema from "effect/Schema";
 import { fromKeys, omit } from "remeda";
 import { abDelta, type AbDeltaValue, type Better } from "./ab-delta.js";
 import { aggregator, type Aggregator, type Scorer } from "./def.js";
-import { frozenCopy, isKeyData, type KeyData } from "./piece.js";
+import { frozenCopy, isKeyData, regExpsAsData, type KeyData } from "./piece.js";
 import { cross, Derived, onCase, type EvalParts } from "./pieces.js";
 import { syncOnly } from "./sync-only.js";
 import { RunRequestSchema, type RunRequest } from "./run.js";
@@ -140,9 +140,12 @@ function parseOptions(data: unknown): Parsed {
   }
 }
 
-/** The options as the report's lock key: data only, or a `TypeError`. */
+/**
+ * The options as the report's lock key: data only, or a `TypeError`. A RegExp
+ * (an arm's `interceptTools` `when`) is written as the lock writes one.
+ */
 function keyOfOptions(data: unknown): KeyData {
-  const key = frozenCopy(data);
+  const key = frozenCopy(regExpsAsData(data));
   if (isKeyData(key)) return key;
   throw new TypeError(
     "abTest: the options must be data (strings, numbers, booleans, null, lists, plain records): they key the eval's lock",

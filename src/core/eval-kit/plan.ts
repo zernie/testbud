@@ -179,6 +179,20 @@ const unscorable = <C, V, R>(
   missingCapability(def, target) ??
   uncountedCap(def, target);
 
+/**
+ * Why a request intercepts tools on a port that declares no run defaults, or
+ * undefined. Such a port runs requests as written, and nothing there would
+ * deny the calls, so they are refused rather than run (fail closed).
+ */
+const unresolvedIntercepts = (
+  requests: readonly RunRequest[],
+): { readonly why: string } | undefined =>
+  requests.some((r) => r.interceptTools !== undefined)
+    ? {
+        why: "interceptTools: this run port declares no run defaults, so nothing says how it would deny a tool call: the request is refused rather than run with the calls allowed",
+      }
+    : undefined;
+
 /** The requests as they will run on `target`, or why one cannot. */
 function resolvedOn<C, V, R>(
   requests: readonly RunRequest[],
@@ -186,7 +200,8 @@ function resolvedOn<C, V, R>(
   target: PlanTarget | undefined,
 ): { readonly requests: readonly RunRequest[] } | { readonly why: string } {
   const defaults = target?.defaults;
-  if (target === undefined || defaults === undefined) return { requests };
+  if (target === undefined || defaults === undefined)
+    return unresolvedIntercepts(requests) ?? { requests };
   const on = { harness: target.harness, defaults };
   const resolved = requests.map((r) => resolveRequest(r, def, on));
   const bad = resolved.find((r) => "why" in r);

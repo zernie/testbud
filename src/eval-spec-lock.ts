@@ -166,6 +166,8 @@ const KIT_REQUEST_FIELDS = {
   stubSkillBodies: v.optional(v.bool()),
   // How long a run may go before it is killed and lost: a tighter one loses runs a looser one scores.
   timeoutMs: v.optional(v.number()),
+  // Which calls are denied changes what the run does; a `when` RegExp hashes by source and flags.
+  interceptTools: v.optional(v.data()),
 } satisfies FieldsOf<RunRequest>;
 
 /**

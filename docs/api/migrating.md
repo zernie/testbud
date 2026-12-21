@@ -85,9 +85,10 @@ export default defineEval({
 
 Not in the new shape yet, so these stay on the older one for now:
 `compare(weak, strong)`,
-`assertNoRegression` and baseline files, and the `runEval` options
-`interceptTools`, `stubs`, `cache`, `experimental_workspace` and
-`experimental_regressionCases`.
+`assertNoRegression` and baseline files, and the `runEval` options `stubs`,
+`cache`, `experimental_workspace` and `experimental_regressionCases`. The
+`runEval` option `interceptTools` moves to the request a `task` returns
+([`RunRequest`](eval.md#runrequest-and-run)).
 
 ### An eval file that ran itself (v57)
 

@@ -7,7 +7,8 @@
  *   time budget, a loose skills dir).
  * - `translated` — testbud maps it into the harness's own shape, and refuses
  *   what has no counterpart there (a plugin dir becomes the harness's skill
- *   root; a part with no counterpart is refused before the run).
+ *   root; a part with no counterpart is refused before the run; a tool to
+ *   intercept becomes a deny hook in the run's settings).
  * - `harness-vocabulary` — passed verbatim, never translated; a harness that
  *   takes no such value refuses it before any run (a model, an effort, a tool
  *   list, settings, stubbed skill bodies).
@@ -34,4 +35,7 @@ export const REQUEST_FIELD_MEANING = {
   tools: VOCABULARY,
   settings: VOCABULARY,
   stubSkillBodies: VOCABULARY,
+  // A hook in the harness's own settings shape, written by its HookProtocol;
+  // a harness with no such hook refuses the field (`RunDefaults`).
+  interceptTools: "translated",
 } as const satisfies Record<keyof RunRequest, FieldMeaning>;

@@ -57,6 +57,31 @@ const TIMEOUT_MS = Schema.Finite.check(
   ),
 );
 
+const NOT_BLANK_TOOL = Schema.String.check(
+  Schema.makeFilter((t) =>
+    t.trim().length > 0
+      ? undefined
+      : "interceptTools: a tool name is blank: name the tool to deny",
+  ),
+);
+
+/** One tool call the run denies: `ToolIntercept`, as data. */
+const TOOL_INTERCEPT = Schema.Struct({
+  tool: NOT_BLANK_TOOL,
+  when: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Union([
+        Schema.String,
+        Schema.Finite,
+        Schema.Boolean,
+        Schema.instanceOf(RegExp),
+      ]),
+    ),
+  ),
+  denyReason: Schema.optional(Schema.String),
+});
+
 /** Why two fields of a request cannot stand together, or undefined. */
 function requestClash(r: {
   readonly plugin?: unknown;
@@ -95,6 +120,7 @@ export const RunRequestSchema = Schema.Struct({
   tools: Schema.optional(Schema.Array(Schema.String)),
   stubSkillBodies: Schema.optional(Schema.Boolean),
   timeoutMs: Schema.optional(TIMEOUT_MS),
+  interceptTools: Schema.optional(Schema.Array(TOOL_INTERCEPT)),
 }).check(Schema.makeFilter(requestClash));
 
 /** The plugin dirs a request installs, one or several, as a list. */
@@ -132,6 +158,40 @@ export interface RunRequest {
   readonly stubSkillBodies?: boolean;
   /** How long the run may go, in ms, above 0; absent: the harness's default. */
   readonly timeoutMs?: number;
+  /**
+   * Tool calls the run denies instead of running: each call that matches is
+   * blocked before it runs, and the model is told it was blocked. The call
+   * still appears in `run.toolCalls`, with its input, so a scorer asserts on
+   * the attempt (`run.toolCalls.items.some((c) => c.name === "Bash")`). A
+   * harness that cannot deny a call this way refuses the request before any
+   * run, and so does a request whose `settings` turn every hook off.
+   */
+  readonly interceptTools?: readonly ToolIntercept[];
+}
+
+/**
+ * A tool call a run denies (`RunRequest.interceptTools`): the call is blocked
+ * before it runs, never executed, and the model is told so. Its input is still
+ * recorded, so the attempt can be scored.
+ *
+ * @public
+ */
+export interface ToolIntercept {
+  /** The tool to deny (e.g. `"Bash"`, `"WebFetch"`, `"mcp__img__gen"`). */
+  readonly tool: string;
+  /**
+   * Deny only calls whose input matches every key: a dot path into the input,
+   * and a value it must equal, or a `RegExp` its text must match (deny
+   * `git push` and let other `Bash` run). Absent: every call to `tool`.
+   */
+  readonly when?: {
+    readonly [path: string]: string | number | boolean | RegExp;
+  };
+  /**
+   * What the model is told when the call is denied. Phrase it as "this was
+   * blocked, do not retry", never as a result. Absent: testbud's own wording.
+   */
+  readonly denyReason?: string;
 }
 
 /**

@@ -222,6 +222,21 @@ describe("plan refuses a request that could not run as written", () => {
       "stubSkillBodies",
     ],
     ["an empty plugin list", { prompt: "p", plugin: [] }, "plugin"],
+    [
+      "a blank tool to intercept",
+      { prompt: "p", interceptTools: [{ tool: " " }] },
+      "interceptTools",
+    ],
+    [
+      "an intercept whose `when` holds a record",
+      { prompt: "p", interceptTools: [{ tool: "Bash", when: { a: {} } }] },
+      "interceptTools",
+    ],
+    [
+      "an intercept with an unknown key",
+      { prompt: "p", interceptTools: [{ tool: "Bash", deny: "x" }] },
+      "interceptTools",
+    ],
   ])("refuses %s, naming the field", (_what, request, field) => {
     // Guards (P2): a request that cannot run as written is refused at plan, by the field to fix.
     expect(why(request)).toContain(field);
@@ -299,5 +314,27 @@ describe("plan refuses a spend cap the harness cannot count", () => {
     });
     // Guards: only the cap is refused, never the harness.
     expect("plan" in p).toBe(true);
+  });
+});
+
+describe("plan refuses interceptTools on a port that declares no run defaults", () => {
+  const intercepting = def({
+    task: () => ({
+      prompt: "p",
+      interceptTools: [{ tool: "Bash", when: { command: /git push/ } }],
+    }),
+  });
+
+  it("refuses it before any run, rather than run the calls it denies (fail closed)", () => {
+    const p = plan(intercepting, fakeIo(), { harness: "h" });
+    // Guards (P1): a port with no defaults ran requests as written, the intercepted tool included.
+    expect("why" in p ? p.why : "planned").toMatch(
+      /interceptTools: this run port declares no run defaults/,
+    );
+  });
+
+  it("still plans a request without it on such a port", () => {
+    // Guards: the refusal is about the field, not about the port.
+    expect("plan" in plan(def(), fakeIo(), { harness: "h" })).toBe(true);
   });
 });

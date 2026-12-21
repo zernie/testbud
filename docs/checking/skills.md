@@ -124,7 +124,7 @@ first question to ask of a skill, and there are five more:
 | [Is its output right?](#is-its-output-right)                            | `abTest` + `score`              | [`skill-outcome.eval.mjs`](../../examples/harness/skill-outcome.eval.mjs)                                                                              |
 | [What does it cost?](#what-does-it-cost)                                | `cost()` + `usage()`            | [`skill-cost.eval.mjs`](../../examples/harness/skill-cost.eval.mjs), [`skill-compression.eval.mjs`](../../examples/harness/skill-compression.eval.mjs) |
 | [Does it steal a sibling's prompts?](#does-it-steal-a-siblings-prompts) | `experimental_selectionMatrix`  | [`skill-selection-collision.eval.mjs`](../../examples/harness/skill-selection-collision.eval.mjs)                                                      |
-| [What does it try to do?](#what-does-it-try-to-do)                      | `interceptTools` + `check.tool` | [`intercept-tools.eval.mjs`](../../examples/harness/intercept-tools.eval.mjs)                                                                          |
+| [What does it try to do?](#what-does-it-try-to-do)                      | `interceptTools` + your `score` | [`intercept-tools.eval.mjs`](../../examples/harness/intercept-tools.eval.mjs)                                                                          |
 | [Does a real side effect land?](#does-a-real-side-effect-land)          | experimental service container  | [guide](../evals.md#experimental-real-side-effect-testing)                                                                                             |
 
 ### Does it fire?
@@ -213,14 +213,19 @@ export default defineEval({
 
 ### What does it try to do?
 
-`interceptTools` denies a matched tool call, so it never runs, while the call
-and its arguments still land in the trace. `check.tool` then asserts the
-attempt: "never pushes", "never calls the paid API". `interceptTools` is an
-option of the older `runEval` shape and moves to the new one later.
+`interceptTools` on a run request denies a matched tool call, so it never
+runs, while the call and its arguments still land in `run.toolCalls`. A scorer
+then asserts the attempt: "never pushes", "never calls the paid API".
 
 ```ts
-interceptTools: [{ tool: "Bash", when: { command: /git push/ } }],
-checks: [check.tool("Bash", { with: { command: /git push/ }, max: 0 })],
+task: (c) => ({
+  prompt: c.prompt,
+  interceptTools: [{ tool: "Bash", when: { command: /git push/ } }],
+}),
+score: (run, ctx) =>
+  run.toolCalls.observable
+    ? !run.toolCalls.items.some((call) => /git push/.test(call.shell ?? ""))
+    : ctx.cannotTell(run.toolCalls.why),
 ```
 
 → [Preventing a model's side effects](../safety.md#preventing-a-models-side-effects-intercepttools)

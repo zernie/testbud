@@ -22,4 +22,8 @@ export const codexRunDefaults: RunDefaults = {
     why: "`codex exec` reads only its own config, and a request's settings are another harness's vocabulary",
   },
   timeoutMs: 240_000,
+  experimental_interceptTools: {
+    kind: "refused",
+    why: "`codex exec` reads only its own config, so the deny hook testbud writes for a run never runs there",
+  },
 };

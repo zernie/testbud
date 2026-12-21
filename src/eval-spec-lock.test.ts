@@ -338,3 +338,42 @@ describe("a six-concept request's plugin dirs", () => {
     ]).toEqual([false, false]);
   });
 });
+
+describe("a six-concept request's interceptTools", () => {
+  const planHash = (request: RunRequest): string =>
+    hashOf(
+      KIT_PLAN_LOCK_SPEC,
+      kitLockValue({
+        plan: { cases: [{}], requests: [request], trials: 1 },
+        missing: 0,
+        pieces: {
+          score: { id: null, key: null },
+          report: { id: null, key: null },
+        },
+      }),
+    );
+  const BASE: RunRequest = { prompt: "p", tools: ["Read"], settings: { a: 1 } };
+
+  test("a request without it hashes as it did before the field existed", () => {
+    // Guards (P1): adding the field moved no lock a user already recorded. The
+    // literal is this request's hash before `interceptTools` was a field; the
+    // hash IS the contract here (a lock file on disk).
+    expect(planHash(BASE)).toBe("d024db00a609345f");
+  });
+
+  test("the intercepts are values: each one, and a pattern's flags, move the hash", () => {
+    const push = (when: RegExp): RunRequest => ({
+      ...BASE,
+      interceptTools: [{ tool: "Bash", when: { command: when } }],
+    });
+    const hashes = [
+      planHash(BASE),
+      planHash(push(/git push/)),
+      planHash(push(/git push/i)),
+      planHash({ ...BASE, interceptTools: [{ tool: "Bash" }] }),
+    ];
+    // Guards: a changed intercept goes stale, and a RegExp is hashed, never refused.
+    expect(hashes.filter((h) => h.startsWith("refused"))).toEqual([]);
+    expect(new Set(hashes).size).toBe(hashes.length);
+  });
+});

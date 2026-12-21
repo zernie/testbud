@@ -401,6 +401,7 @@ export type {
   Run,
   RunRequest,
   ShResult,
+  ToolIntercept,
 } from "../core/eval-kit/run.js";
 export type {
   Aggregator,

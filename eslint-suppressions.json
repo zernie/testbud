@@ -7722,7 +7722,7 @@
       "count": 4
     },
     "functional/prefer-immutable-types": {
-      "count": 10
+      "count": 9
     },
     "max-statements": {
       "count": 1

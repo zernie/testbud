@@ -29,7 +29,7 @@ equivalent today: keep the older shape for that eval until one ships.
 | `cache`, `cacheDir`                                                                   | the eval lock: `testbud eval --check` replays a recorded run         |
 | `env: { kind: "docker" }`                                                             | no replacement yet                                                   |
 | `stubs`                                                                               | no replacement yet                                                   |
-| `interceptTools`                                                                      | no replacement yet                                                   |
+| `interceptTools`                                                                      | `RunRequest.interceptTools`                                          |
 | `experimental_workspace`, `experimental_regressionCases`, `experimental_contextCheck` | no replacement yet                                                   |
 | `toBeatBaseline` (the vitest / jest matcher)                                          | `abTest`'s `report.deltas` in `assert`                               |
 

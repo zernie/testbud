@@ -122,6 +122,21 @@ const childrenOf = (x: object): readonly unknown[] | undefined => {
   return isPlain(x) ? Object.values(x) : undefined;
 };
 
+/**
+ * `x` with each RegExp, at any depth, written as the lock encoder writes one
+ * (`{ $regexp: [source, flags] }`, `../spec-encode.ts`), so a key that holds a
+ * pattern is data and hashes as the same pattern in a request does. Pure.
+ */
+export function regExpsAsData(x: unknown, depth = 0): unknown {
+  if (x instanceof RegExp) return { $regexp: [x.source, x.flags] };
+  if (typeof x !== "object" || x === null || depth > 16) return x;
+  if (Array.isArray(x)) return x.map((v) => regExpsAsData(v, depth + 1));
+  if (!isPlain(x)) return x;
+  return Object.fromEntries(
+    Object.entries(x).map(([k, v]) => [k, regExpsAsData(v, depth + 1)]),
+  );
+}
+
 /** Whether `x` is lock-key data: scalars, lists and plain records of them. */
 export function isKeyData(x: unknown, depth = 0): x is KeyData {
   if (isScalar(x)) return true;
@@ -132,11 +147,13 @@ export function isKeyData(x: unknown, depth = 0): x is KeyData {
 
 /**
  * A frozen deep COPY of plain data, made every time (an already-frozen object
- * too: `Object.freeze` is shallow). A function, a class instance or a RegExp is
- * not lock data and is returned as it is.
+ * too: `Object.freeze` is shallow). A RegExp is copied and frozen, so the
+ * caller's `lastIndex` is never shared. A function or a class instance is not
+ * lock data and is returned as it is.
  */
 export const frozenCopy = (x: unknown): unknown => {
   if (Array.isArray(x)) return Object.freeze(x.map(frozenCopy));
+  if (x instanceof RegExp) return Object.freeze(new RegExp(x.source, x.flags));
   if (typeof x !== "object" || x === null || !isPlain(x)) return x;
   return Object.freeze(
     Object.fromEntries(Object.entries(x).map(([k, v]) => [k, frozenCopy(v)])),

@@ -39,7 +39,7 @@ export const INTERCEPT_TOOLS_ENV = "TESTBUD_INTERCEPT_TOOLS";
 /**
  * Declare a tool to intercept: deny its real execution with a block message.
  *
- * @deprecated Part of the older eval shape; no cases/task/score/report replacement yet: docs/api/eval-legacy.md lists it.
+ * @deprecated Part of the older eval shape; use `RunRequest.interceptTools` and its `ToolIntercept` from `testbud/eval`.
  * Removed in the major that removes the older eval shape.
  * @public
  */
@@ -128,8 +128,12 @@ function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function uniqueToolNames(intercepts: readonly ToolIntercept[]): string[] {
-  return [...new Set(intercepts.map((i) => i.tool))];
+/**
+ * The tool-name matcher for `tools`: each distinct name, regex-escaped, joined
+ * by `|`, so no tool but these is matched. Pure.
+ */
+export function interceptToolsMatcher(tools: readonly string[]): string {
+  return [...new Set(tools)].map(escapeRegex).join("|");
 }
 
 /**
@@ -145,7 +149,7 @@ export function buildInterceptSettings(
   opts: { command?: string } = {},
 ): InterceptSettings {
   const command = opts.command ?? "npx testbud hook-runtime intercept-tool";
-  const matcher = uniqueToolNames(intercepts).map(escapeRegex).join("|");
+  const matcher = interceptToolsMatcher(intercepts.map((i) => i.tool));
   return {
     hooks: {
       PreToolUse: [{ matcher, hooks: [{ type: "command", command }] }],

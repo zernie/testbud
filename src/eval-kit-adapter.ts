@@ -112,5 +112,6 @@ const livePortOf = <C, V, R>(
     services: def.experimental_services?.endpoints,
     declaredHooks: (dir) =>
       projectHooks(dir, adapter.layout, wiring.machine.hookReads(dir)).declared,
+    ...(adapter.shellHooks ? { hookProtocol: adapter.hookProtocol } : {}),
     ...wiring,
   });

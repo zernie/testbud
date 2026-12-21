@@ -218,6 +218,59 @@ describe("abTest accepts what an arm may set", () => {
   });
 });
 
+describe("an arm may intercept a tool by a RegExp", () => {
+  const PUSH = /git push/i;
+  const parts = () =>
+    abTest({
+      ...VALID,
+      arms: {
+        before: {},
+        after: { interceptTools: [{ tool: "Bash", when: { command: PUSH } }] },
+      },
+    });
+  /** A harness that denies a call with a hook in the run's settings. */
+  const HOOKED = {
+    harness: "h",
+    defaults: {
+      model: { kind: "passed", model: "m" },
+      tools: { kind: "passed", tools: [] },
+      settings: { kind: "passed" },
+      timeoutMs: 10,
+      experimental_interceptTools: {
+        kind: "settings-hook",
+        event: "PreToolUse",
+        hooksOff: [],
+      },
+    },
+  } as const;
+
+  test("the arm keys the lock with its pattern written as the lock writes one", () => {
+    // Guards (P1): a RegExp `when` in an arm threw "the options must be data".
+    const key = parts().report.meta?.key;
+    expect(at(at(key, "arms"), "after")).toEqual({
+      interceptTools: [
+        { tool: "Bash", when: { command: { $regexp: ["git push", "i"] } } },
+      ],
+    });
+  });
+
+  test("the arm's request carries the pattern, a frozen copy, and plans", () => {
+    const p = parts();
+    const def = Object.assign({ trials: 1 }, p);
+    const planned = plan(def, io, HOOKED);
+    // Guards: the arm reaches the run as a RegExp, so the deny hook matches by pattern.
+    if (!("plan" in planned)) throw new Error(planned.why);
+    const when = planned.plan.requests[1]?.interceptTools?.[0]?.when;
+    const pattern = when?.["command"];
+    expect(pattern).toBeInstanceOf(RegExp);
+    expect(String(pattern)).toBe(String(PUSH));
+    // Guards: frozenCopy freezes a RegExp copy, so a part never shares the caller's.
+    expect(pattern).not.toBe(PUSH);
+    expect(Object.isFrozen(pattern)).toBe(true);
+    expect(Object.isFrozen(PUSH)).toBe(false);
+  });
+});
+
 describe("every part reads a frozen copy of the parsed options", () => {
   test("editing the caller's options after the call changes no part", () => {
     const better: { tested: Better } = { tested: "higher" };

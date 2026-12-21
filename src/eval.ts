@@ -262,6 +262,7 @@ import {
   sandboxReportOf,
 } from "./eval-container-attempt.js";
 import type { Mount } from "./core/container.js";
+import { TESTBUD_CLI_PLACES } from "./eval-kit-intercept.js";
 import { uniqueBy } from "remeda";
 import type { RepoWorkspace, TrialWorkspaceView } from "./core/workspace.js";
 import {
@@ -1262,18 +1263,9 @@ interface TrialObservations {
   readonly context: ContextEvidence;
 }
 
-/**
- * The `testbud hook-runtime intercept-tool` command, as an absolute `node <cli> …`
- * invocation — the eval runs in a throwaway cwd where `npx testbud` wouldn't
- * resolve, so the auto-wired PreToolUse hook must point at this CLI's own `cli.js`
- * (resolved from `__dirname`, the same way `run-hook.ts`/`sandbox.ts` locate their
- * entries).
- */
-const INTERCEPT_TOOL_HOOK_CLI =
-  [
-    join(import.meta.dirname, "cli.js"),
-    join(import.meta.dirname, "..", "dist", "cli.js"),
-  ].find((p) => existsSync(p)) ?? join(import.meta.dirname, "cli.js");
+/** This package's `cli.js` on the host (`TESTBUD_CLI_PLACES`). */
+const HOST_TESTBUD_CLI =
+  TESTBUD_CLI_PLACES.find((p) => existsSync(p)) ?? TESTBUD_CLI_PLACES[0];
 /**
  * How the intercept hook and a stub shim reach testbud on the host: this node
  * (`node`, the root's `execPath`) and `cli.js`, since `npx testbud` does not
@@ -1283,7 +1275,7 @@ const INTERCEPT_TOOL_HOOK_CLI =
  */
 const stubLauncher = (node: string): { node: string; cli: string } => ({
   node,
-  cli: INTERCEPT_TOOL_HOOK_CLI,
+  cli: HOST_TESTBUD_CLI,
 });
 
 function isRecord(v: unknown): v is Record<string, unknown> {

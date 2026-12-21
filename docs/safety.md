@@ -856,35 +856,33 @@ the working folder, not in it.
 
 **At the eval tier the model, not you, chooses what to do.** The sandbox limits
 where its actions land; interception stops the ones you must not let run at
-all, such as a `git push` to an allowed host. `interceptTools` is an option of
-the older, deprecated `runEval` eval shape ([its reference](api/eval-legacy.md))
-and has no equivalent in the cases/task/score/report shape yet:
+all, such as a `git push` to an allowed host. `interceptTools` is a field of
+the request a `task` returns:
 
 ```ts
-import { check } from "testbud";
-import { defineEval } from "testbud/eval";
-
-export default defineEval({
-  runEval: {
-    ...spec,
-    trials: 5,
-    // The model can DECIDE to call it; it never runs.
-    interceptTools: [
-      {
-        tool: "Bash",
-        when: { command: /git push/ },
-        denyReason: "blocked in test",
-      },
-    ],
-    checks: [check.tool("Bash", { with: { command: /git push/ }, max: 0 })],
-  },
-});
+task: (c) => ({
+  prompt: c.prompt,
+  // The model can DECIDE to call it; it never runs.
+  interceptTools: [
+    { tool: "Bash", when: { command: /git push/ }, denyReason: "blocked in test" },
+  ],
+}),
 ```
 
-A `PreToolUse` hook denies the matched call. The `tool_use`, with its
-arguments, still lands in the `Trace`, so `check.tool(name, { with })` can
-assert on the attempt. The model is told the call was blocked, not that it
-succeeded.
+A hook testbud adds to the run's settings (`PreToolUse` on Claude Code)
+denies the matched call. The call, with its arguments, still lands in
+`run.toolCalls`, so a scorer can assert on the attempt
+([the reference](api/eval.md#runrequest-and-run) has a whole eval). The model
+is told the call was blocked, not that it succeeded.
+
+It fails closed. A request with `interceptTools` is refused before any run
+where the call cannot be denied: on Codex, which reads no hook testbud writes;
+on an adapter that declares no way to deny a call; and beside a setting that
+turns every hook off (`disableAllHooks: true` on Claude Code). The hook reads
+its list from a file in the run's own tree, and a list it cannot read denies
+the call rather than let it run. The deprecated `runEval` shape keeps its own
+`interceptTools` ([its reference](api/eval-legacy.md)), which lets the call run
+when its hook cannot read the list.
 
 - **Sound for:** "did the agent attempt X?": safety gates, approval checks, "no
   paid call", "no push to the wrong branch".
@@ -893,8 +891,8 @@ succeeded.
   breaks.
 
 Testing that an enforcement gate holds under a prompt that asks the agent to
-skip it is `check.tool(..., { max: 0 })` plus `check.output` in a `runEval`'s
-`checks`. The worked example is
+skip it is a scorer over `run.toolCalls` and `run.output`, as in the older
+shape's `check.tool(..., { max: 0 })` plus `check.output`. The worked example is
 [`examples/harness/dogfood/adversarial-gate.eval.mjs`](../examples/harness/dogfood/adversarial-gate.eval.mjs).
 
 ## Does testbud send my code anywhere?

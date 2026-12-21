@@ -130,3 +130,69 @@ describe("evalModel", () => {
     expect(evalModel({ model: "m" }, PICKS)).toBeUndefined();
   });
 });
+
+const PUSH = [{ tool: "Bash", when: { command: /git push/ } }] as const;
+const HOOKED: RunDefaults = {
+  ...PASSED,
+  experimental_interceptTools: {
+    kind: "settings-hook",
+    event: "Before",
+    hooksOff: ["hooksOff"],
+  },
+};
+const refused = (r: ReturnType<typeof resolved>): boolean => "why" in r;
+
+describe("interceptTools resolves only where a call can be denied", () => {
+  it("resolves where the harness writes a deny hook, and keeps the list", () => {
+    // Guards: a harness that can deny is not refused, and the list reaches the run.
+    expect(
+      resolved({ prompt: "p", interceptTools: PUSH }, {}, HOOKED),
+    ).toMatchObject({ interceptTools: PUSH });
+  });
+
+  it("refuses on a harness whose adapter declares nothing about intercepts (fail closed)", () => {
+    // Guards (P1): an adapter that says nothing ran the "intercepted" tool for real.
+    expect(refused(resolved({ prompt: "p", interceptTools: PUSH }, {}))).toBe(
+      true,
+    );
+  });
+
+  it("refuses with the harness's own reason where it declares it cannot", () => {
+    const refusing: RunDefaults = {
+      ...PASSED,
+      experimental_interceptTools: { kind: "refused", why: "no hook runs" },
+    };
+    const r = resolved({ prompt: "p", interceptTools: PUSH }, {}, refusing);
+    // Guards: a harness that cannot deny names why, before any run.
+    expect("why" in r ? r.why : "").toContain("no hook runs");
+  });
+
+  it("refuses a settings hook on a harness that takes no settings", () => {
+    const noSettings: RunDefaults = { ...HOOKED, settings: PICKS.settings };
+    // Guards (P1): a hook in settings the harness never reads denies nothing.
+    expect(
+      refused(resolved({ prompt: "p", interceptTools: PUSH }, {}, noSettings)),
+    ).toBe(true);
+  });
+});
+
+describe("interceptTools beside settings that turn every hook off", () => {
+  it("is refused, and only then", () => {
+    const off = {
+      prompt: "p",
+      interceptTools: PUSH,
+      settings: { hooksOff: true },
+    };
+    // Guards (P1): `disableAllHooks` beside interceptTools let every intercepted tool run.
+    expect(refused(resolved(off, {}, HOOKED))).toBe(true);
+    // Guards: the same key set to false, or no intercept at all, is not refused.
+    expect(
+      refused(resolved({ ...off, settings: { hooksOff: false } }, {}, HOOKED)),
+    ).toBe(false);
+    expect(
+      refused(
+        resolved({ prompt: "p", settings: { hooksOff: true } }, {}, HOOKED),
+      ),
+    ).toBe(false);
+  });
+});

@@ -205,7 +205,40 @@ export interface RunDefaults {
   readonly settings: RunSettingsDefault;
   /** How long a run may go before it is killed and lost, in milliseconds. */
   readonly timeoutMs: number;
+  /**
+   * How a request's `interceptTools` reach the harness. Absent: a request
+   * that names any is refused before any run, since nothing would deny them.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_interceptTools?: RunInterceptDefault;
 }
+
+/**
+ * How a request's `interceptTools` reach the harness: how testbud denies the
+ * tool calls they name.
+ *
+ * `settings-hook` — the run's settings file registers testbud's deny hook on
+ * `event` (the harness's before-a-tool-call event), written in the harness's
+ * own shape by its `HookProtocol`; the harness runs it before each matching
+ * call and blocks the call on its deny. Needs `settings: { kind: "passed" }`.
+ * A request whose `settings` set any key of `hooksOff` to `true` is refused,
+ * since the harness would then run no hook at all.
+ *
+ * `refused` — the harness cannot deny a call this way, so a request that
+ * names `interceptTools` is refused before any run; `why` is the sentence
+ * that refusal prints.
+ *
+ * @experimental The shape may change.
+ * @beta
+ */
+export type RunInterceptDefault =
+  | {
+      readonly kind: "settings-hook";
+      readonly event: string;
+      readonly hooksOff: readonly string[];
+    }
+  | { readonly kind: "refused"; readonly why: string };
 
 /**
  * What a run gets on an adapter that declares no `runDefaults`: testbud names

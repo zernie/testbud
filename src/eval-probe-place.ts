@@ -209,6 +209,7 @@ export function probePlan(
     caller,
     keptHomePaths(EVAL_RUNTIME.runEnv?.keepHomeFiles ?? []),
   );
+  // TODO(#1343): run env: { kind: "docker" } here through src/eval-container.ts.
   if (env.kind !== "local")
     throw new ContainerRefusalError(
       `${caller}: env: { kind: "docker" } is not supported here. Use env: { kind: "local", inherit: "none" } (the default), which runs in the sandbox.`,

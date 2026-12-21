@@ -5881,9 +5881,6 @@
     "max-lines-per-function": {
       "count": 1
     },
-    "max-statements": {
-      "count": 1
-    },
     "sonarjs/no-alphabetical-sort": {
       "count": 1
     }

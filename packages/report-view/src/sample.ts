@@ -60,7 +60,7 @@ export const SAMPLE: AuditReport = {
         notMeasured: true,
         findings: [
           "4 surfaces whose firing was never measured",
-          "not measured — run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`paid_measureTriggerRate`, testbud/eval)",
+          "not measured — run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` that spreads `triggerRate({ plugin, skill, prompts, irrelevant })` from `testbud/eval` into `defineEval`",
         ],
       },
     ],

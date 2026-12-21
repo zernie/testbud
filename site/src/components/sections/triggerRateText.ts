@@ -1,8 +1,7 @@
 /**
  * The terminal text under the Evals section: a trigger-rate report as the
  * landing page prints it, from the small view `gen-eval-fixture.ts` writes of
- * the committed lock. The page owns this text, so it does not depend on an
- * engine formatter that the older eval shape took with it.
+ * the committed lock. The page owns this text.
  */
 
 /** One prompt's row: how many of its trials fired. */
@@ -37,6 +36,6 @@ export function triggerRateText(report: TriggerText): string {
     ),
     report.competitors > 0
       ? `measured with ${String(report.competitors)} other ${others} installed`
-      : "measured alone: with other skills installed it may fire less often and misfire more (add them with `installSet`)",
+      : "measured alone: with other skills installed it may fire less often and misfire more",
   ].join("\n");
 }

@@ -22,6 +22,9 @@ const NO_DIRS: SpecIO = {
   dirHash: (p) => {
     throw new Error(`no directory expected, got ${p}`);
   },
+  workspaceHash: () => {
+    throw new Error("no workspace expected");
+  },
 };
 
 const DATA = v.struct({ settings: v.optional(v.data()) });
@@ -167,6 +170,7 @@ describe("refuses a check or a directory it cannot read, naming the path", () =>
 
   test("a directory that cannot be hashed", () => {
     const io: SpecIO = {
+      ...NO_DIRS,
       dirHash: () => {
         throw new Error("ENOENT: no such directory");
       },
@@ -209,7 +213,7 @@ describe("encodes each value so two different values never hash alike", () => {
 
   test("a directory by the hash its port gives", () => {
     const f = v.struct({ plugin: v.dir() });
-    const io = (h: string): SpecIO => ({ dirHash: () => h });
+    const io = (h: string): SpecIO => ({ ...NO_DIRS, dirHash: () => h });
     expect(encoded(f, { plugin: "./p" }, io("abc"))).toEqual({
       plugin: { $dir: "abc" },
     });
@@ -226,7 +230,7 @@ describe("encodes each value so two different values never hash alike", () => {
 describe("a key of the caller's own never reads as a tag the encoder writes", () => {
   test("a plain object spelled like a tag the encoder writes is not that tag", () => {
     const f = v.struct({ m: v.data() });
-    const io: SpecIO = { dirHash: () => "abc" };
+    const io: SpecIO = { ...NO_DIRS, dirHash: () => "abc" };
     // Guards: a caller's `{ $regexp: [...] }` is data, never the RegExp it spells.
     expect(hash(f, { m: { $regexp: ["^a", "i"] } })).not.toBe(
       hash(f, { m: /^a/i }),

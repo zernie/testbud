@@ -20,4 +20,11 @@ describe("the Codex run defaults", () => {
     // Guards (P1): so stubs are refused, never laid where codex cannot see them.
     expect(codexRunDefaults.experimental_stubs?.kind).toBe("refused");
   });
+
+  it("refuse a workspace copy, saying why", () => {
+    // Guards: a request with experimental_workspace on Codex is refused before any run, with a reason.
+    const how = codexRunDefaults.experimental_workspace;
+    expect(how?.kind).toBe("refused");
+    expect(how?.kind === "refused" && how.why.trim() !== "").toBe(true);
+  });
 });

@@ -6,6 +6,7 @@
  */
 import type { WorldHost } from "../world-host.js";
 import type { SpawnOutcome } from "./run.js";
+import type { KitWorkspaceHost } from "./workspace.js";
 
 /**
  * A file as the machine read it: its text, no file there, or a file it could
@@ -35,6 +36,8 @@ export interface KitRunMachine {
   ) => Promise<SpawnOutcome>;
   /** Copy a project directory into a run's tree; absent, a request naming one is refused. */
   readonly copyProject: WorldHost["copyProject"] | undefined;
+  /** Copy a git repository's commit into a run's tree; absent, a request naming a workspace is refused. */
+  readonly workspace: KitWorkspaceHost | undefined;
   /** The reads the hook scan makes of a laid project: which hooks it registers. */
   readonly hookReads: WorldHost["hookReads"];
   /** A laid project's files as text: what the context check expects to reach the model. */

@@ -33,6 +33,7 @@ import type { EvalLock, LockDecision } from "./eval-lock.js";
 import type { SkillPrompts } from "./scan-behavioral.js";
 import * as R from "remeda";
 import { pluginsOf, type RunRequest } from "./core/eval-kit/run.js";
+import { dirsOnlyIO } from "./core/spec-field.js";
 import type { LockedPlan } from "./core/eval-kit/engine.js";
 
 export const KNOB = v.omit("knob");
@@ -170,6 +171,8 @@ const KIT_REQUEST_FIELDS = {
   interceptTools: v.optional(v.data()),
   // A stub's answers are what the agent reads back; a RegExp token hashes by source and flags.
   experimental_stubs: v.optional(v.data()),
+  // By the content it copies (tree, patch, deps), so `--check` reads it in any clone holding the commit.
+  experimental_workspace: v.optional(v.workspace()),
 } satisfies FieldsOf<RunRequest>;
 
 /**
@@ -231,8 +234,8 @@ export function kitLockValue(planned: LockedPlan): unknown {
   };
 }
 
-/** A directory by its content, on this machine's disk. */
-export const DISK_SPEC_IO: SpecIO = { dirHash: (path) => hashDir(path) };
+/** A directory by its content, on this machine's disk; a workspace is refused. */
+export const DISK_SPEC_IO: SpecIO = dirsOnlyIO(hashDir, "a spec");
 
 /** A spec, with the declaration it is read through. */
 export interface LockedSpec {

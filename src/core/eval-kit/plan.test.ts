@@ -422,3 +422,64 @@ describe("plan refuses stubs that could not run as written, where stubs can run"
     expect(stubsWhy(request)).toContain(field);
   });
 });
+
+describe("plan refuses experimental_workspace on a port that declares no run defaults", () => {
+  const copying = def({
+    task: () => ({ prompt: "p", experimental_workspace: { dir: "." } }),
+  });
+
+  it("refuses it before any run, rather than run the agent in another tree (fail closed)", () => {
+    const p = plan(copying, fakeIo(), { harness: "h" });
+    // Guards (P1): a port with no defaults would run the agent outside the copy.
+    expect("why" in p ? p.why : "planned").toContain("experimental_workspace");
+  });
+
+  it("plans a workspace with request files on a harness that starts in the copy", () => {
+    const p = callUntyped(
+      plan,
+      {
+        ...def(),
+        task: () => ({
+          prompt: "p",
+          project: { files: { "a.txt": "x" } },
+          experimental_workspace: { dir: "." },
+        }),
+      },
+      fakeIo(),
+      {
+        harness: "h",
+        defaults: {
+          ...STUBS_ON_PATH.defaults,
+          experimental_workspace: { kind: "in-cwd", laidPaths: [] },
+        },
+      },
+    );
+    // Guards: silent on correct: `project: { files }` is the overlay, not a clash.
+    expect(typeof p === "object" && p !== null && "plan" in p).toBe(true);
+  });
+});
+
+describe("plan refuses a workspace that could not run as written", () => {
+  it.each([
+    [
+      "a workspace beside a project dir",
+      { prompt: "p", project: "./p", experimental_workspace: { dir: "." } },
+      "experimental_workspace and a project dir",
+    ],
+    [
+      "a workspace with a blank dir",
+      { prompt: "p", experimental_workspace: { dir: " " } },
+      "experimental_workspace.dir",
+    ],
+    [
+      "a workspace with an unknown deps kind",
+      { prompt: "p", experimental_workspace: { dir: ".", deps: "pnpm" } },
+      "experimental_workspace",
+    ],
+  ])("refuses %s, naming the field", (_what, request, field) => {
+    const p = callUntyped(plan, { ...def(), task: () => request }, fakeIo());
+    const why = typeof p === "object" && p !== null && "why" in p ? p.why : "";
+    // Guards: a workspace that could not run as written is refused at plan, by the field to fix.
+    expect(String(why)).toContain(field);
+  });
+});

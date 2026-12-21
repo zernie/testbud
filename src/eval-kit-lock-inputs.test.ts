@@ -53,7 +53,10 @@ const MOVED =
   "release says every lock needs a re-record";
 
 /** A directory hashes as its path: the fixtures pin testbud's encoding, not a disk. */
-const FIXED_IO: SpecIO = { dirHash: (path) => `dir:${path}` };
+const FIXED_IO: SpecIO = {
+  dirHash: (path) => `dir:${path}`,
+  workspaceHash: (ws) => `ws:${JSON.stringify(ws)}`,
+};
 
 const IO = fakeIo({ plugin: "fixture", skills: ["greet", "other"] });
 
@@ -297,17 +300,21 @@ function batteryHashes(
 
 /**
  * The run defaults a lock is resolved with. How a harness denies a tool call
- * (`experimental_interceptTools`) and whether it can answer a stubbed command
- * (`experimental_stubs`) are left out: each only refuses a request or lets it
- * run, and is hashed into no lock, which the battery hashes below pin.
+ * (`experimental_interceptTools`), whether it can answer a stubbed command
+ * (`experimental_stubs`) and whether it starts its agent in a workspace copy
+ * (`experimental_workspace`) are left out: each only refuses a request or
+ * lets it run, and is hashed into no lock, which the battery hashes below pin.
  */
 const lockedDefaults = ({
   experimental_interceptTools: _deny,
   experimental_stubs: _stubs,
+  experimental_workspace: _workspace,
   ...hashed
 }: RunDefaults): Omit<
   RunDefaults,
-  "experimental_interceptTools" | "experimental_stubs"
+  | "experimental_interceptTools"
+  | "experimental_stubs"
+  | "experimental_workspace"
 > => hashed;
 
 /** What testbud contributes to a lock, as the file records it. */

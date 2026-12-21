@@ -76,6 +76,18 @@ const RunDefaultsSchema = Schema.Struct({
       }),
     ]),
   ),
+  experimental_workspace: Schema.optional(
+    Schema.Union([
+      Schema.Struct({
+        kind: Schema.Literal("in-cwd"),
+        laidPaths: Schema.Array(notBlank("a laid path must not be blank")),
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("refused"),
+        why: notBlank("a refused `why` must not be blank"),
+      }),
+    ]),
+  ),
   timeoutMs: Schema.Number.check(
     Schema.makeFilter((n) =>
       Number.isFinite(n) && n > 0

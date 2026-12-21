@@ -60,6 +60,7 @@ import {
   type LaidStubs,
 } from "./eval-kit-stubs.js";
 import type { StubCall } from "./core/stub-rules.js";
+import { withRunWorkspace, type LayWorkspace } from "./eval-kit-workspace.js";
 import type { FinishedTimed, TimedOut } from "./eval-timed-run.js";
 import {
   placedRunner,
@@ -86,6 +87,8 @@ interface Slot {
   readonly context: TrialContextCapture;
   /** The run's stubs, first on its PATH; absent when it stubs nothing. */
   readonly stubs: LaidStubs | undefined;
+  /** What the agent changed in the run's workspace copy, read when asked. */
+  readonly changes: Run["experimental_changes"];
 }
 
 /**
@@ -149,6 +152,7 @@ function runOf(
     cwd: at.cwd,
     usage: { ...p.usage, durationMs: timed.wallMs },
     experimental_stubCalls: at.stubCalls,
+    experimental_changes: at.changes,
     file: fileIn(o.machine, at.cwd),
     sh: shOf(o.machine, at.place.execution, {
       cwd: at.cwd,
@@ -220,20 +224,25 @@ function finishedOrThrow(
   return classified;
 }
 
-/** Lay out `request`'s tree under `base`: its project and its settings file. */
+/**
+ * Lay out `request`'s tree under `base`: its workspace copy, its project
+ * (files over the copy) and its settings file.
+ */
 function laidOut(
   o: ParsedPortOptions,
   request: RunRequest,
-  base: string,
-): Pick<Slot, "cwd" | "settingsFile"> {
-  const cwd = join(base, "project");
+  at: { readonly base: string; readonly lay: LayWorkspace },
+): Pick<Slot, "cwd" | "settingsFile" | "changes"> {
+  const cwd = join(at.base, "project");
+  const changes = at.lay(cwd, at.base);
   layProject(o.machine, request.project, cwd);
-  return { cwd, settingsFile: laidSettings(request, o, base) };
+  return { cwd, changes, settingsFile: laidSettings(request, o, at.base) };
 }
 
 /**
  * One request, in a tree of its own that is gone when `use` returns. A
- * harness that cannot answer a stub refuses before anything is laid.
+ * harness that cannot answer a stub or start its agent in a workspace copy
+ * refuses before anything is laid.
  */
 const runOnce = <T>(
   o: ParsedPortOptions,
@@ -242,15 +251,18 @@ const runOnce = <T>(
   },
   use: (run: Run) => Promise<T>,
 ): Promise<T> =>
-  withLaidStubs(at.request, stubsAtOn(o), (stubs) =>
-    runLaid(o, { ...at, stubs }, use),
+  withRunWorkspace(o, at.request, (lay) =>
+    withLaidStubs(at.request, stubsAtOn(o), (stubs) =>
+      runLaid(o, { ...at, stubs, lay }, use),
+    ),
   );
 
-/** {@link runOnce}, its stubs laid. */
+/** {@link runOnce}, its stubs laid and its workspace ready. */
 async function runLaid<T>(
   o: ParsedPortOptions,
   at: Pick<Slot, "place" | "limits" | "check" | "stubs"> & {
     readonly request: RunRequest;
+    readonly lay: LayWorkspace;
   },
   use: (run: Run) => Promise<T>,
 ): Promise<T> {
@@ -258,7 +270,7 @@ async function runLaid<T>(
   const installs = installsOf(o.machine, request, o);
   const base = o.machine.tree();
   try {
-    const tree = laidOut(o, request, base);
+    const tree = laidOut(o, request, { base, lay: at.lay });
     const slot = { ...tree, ...where, pluginDirs: installedDirs(installs) };
     const machine = o.machine;
     return await withRunContext(

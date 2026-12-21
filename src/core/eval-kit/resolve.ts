@@ -133,6 +133,28 @@ export function stubsRefusal(
   }
 }
 
+/**
+ * Why the harness on `on` cannot start the agent in `request`'s workspace
+ * copy, or undefined. Fails closed: an adapter that declares nothing refuses
+ * it, since a run whose agent starts elsewhere measures another tree.
+ */
+export function workspaceRefusal(
+  request: Pick<RunRequest, "experimental_workspace">,
+  on: ResolveTarget,
+): string | undefined {
+  if (request.experimental_workspace === undefined) return undefined;
+  const lead = `experimental_workspace: the ${on.harness} harness cannot start its agent in a workspace copy here`;
+  const how = on.defaults.experimental_workspace;
+  if (how === undefined)
+    return `${lead}: its adapter declares no way to (\`runDefaults.experimental_workspace\`)`;
+  switch (how.kind) {
+    case "refused":
+      return `${lead}: ${how.why}`;
+    case "in-cwd":
+      return undefined;
+  }
+}
+
 /** Why a deny hook in the run's settings would not run on `on`, or undefined. */
 function settingsHookRefusal(
   settings: RunRequest["settings"],
@@ -162,7 +184,8 @@ function pickedRefusal(
   return (
     named.map((n) => refusal(n, on.harness)).find((w) => w !== undefined) ??
     interceptRefusal(request, on) ??
-    stubsRefusal(request, on)
+    stubsRefusal(request, on) ??
+    workspaceRefusal(request, on)
   );
 }
 

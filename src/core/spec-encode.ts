@@ -172,11 +172,14 @@ function harnessOf(value: unknown, at: At): Encoded {
     : refuse(at, `expected a harness adapter, got ${shown(value)}`);
 }
 
+/** What the machine hashed by content, as `{ [key]: hash }`, or why it threw. */
+const hashedBy = (at: At, key: string, hash: () => unknown): Encoded =>
+  Result.map(attempt(hash, at), (h) => ({ [key]: String(h) }));
+
 function dirOf(value: unknown, at: At): Encoded {
   if (typeof value !== "string")
     return refuse(at, `expected a directory path, got ${shown(value)}`);
-  const hashed = attempt(() => at.io.dirHash(value), at);
-  return Result.map(hashed, (h) => ({ $dir: String(h) }));
+  return hashedBy(at, "$dir", () => at.io.dirHash(value));
 }
 
 /** `value` as it is when `ok`, else a refusal saying what was expected. */
@@ -198,6 +201,8 @@ const SCALARS: Readonly<Record<Scalar, Each>> = {
   bool: (v, at) => when(typeof v === "boolean", v === true, "a boolean")(v, at),
   data,
   dir: dirOf,
+  workspace: (v, at) =>
+    hashedBy(at, "$workspace", () => at.io.workspaceHash(v)),
   check: checkOf,
   predicate: (v, at) =>
     typeof v === "function"

@@ -26,6 +26,12 @@ const NO_STUBS = {
   why: "a fake run stubs no command unless it is given its calls",
 } as const;
 
+const NO_WORKSPACE = {
+  observable: false,
+  harness: FAKE,
+  why: "a fake run has no workspace unless it is given its changes",
+} as const;
+
 const silentUsage = (): RunUsage => ({
   costUsd: unreported(FAKE, SILENT),
   tokens: unreported(FAKE, SILENT),
@@ -46,8 +52,8 @@ export type FakeRunInput = Partial<Omit<Run, "output">> & {
 /**
  * A finished `Run` for a unit test of a scorer: a run in which nothing
  * happened (no reply, no tool call, no skill fired, every usage fact
- * unreported, no stubs, no file, a shell that never started), with the fields you give
- * in `partial` instead.
+ * unreported, no stubs, no workspace, no file, a shell that never started),
+ * with the fields you give in `partial` instead.
  *
  * @param partial - the fields the test is about
  *
@@ -63,6 +69,8 @@ export function fakeRun(partial: FakeRunInput = {}): Run {
     cwd: "/fake-run",
     usage: silentUsage(),
     experimental_stubCalls: NO_STUBS,
+    experimental_changes: () =>
+      awaitOnly(Promise.resolve(NO_WORKSPACE), "run.experimental_changes"),
     file: () => awaitOnly(Promise.resolve({ state: "absent" }), "run.file"),
     sh: () =>
       awaitOnly(

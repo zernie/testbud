@@ -42,4 +42,7 @@ export const REQUEST_FIELD_MEANING = {
   // Shims on the run's PATH; a harness whose shell commands do not get the
   // run's PATH refuses the field (`RunDefaults`).
   experimental_stubs: "translated",
+  // The starting tree, like `project`: a harness that does not start its
+  // agent in the run's directory refuses the field (`RunDefaults`).
+  experimental_workspace: NEUTRAL,
 } as const satisfies Record<keyof RunRequest, FieldMeaning>;

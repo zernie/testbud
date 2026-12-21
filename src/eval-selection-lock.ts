@@ -20,6 +20,7 @@ import { erroredInReport } from "./core/eval-report-failures.js";
 import { servedIn } from "./core/served-tally.js";
 import type { SelectionMatrixSpec } from "./eval-define.js";
 import { SELECTION_MATRIX_LOCK_SPEC } from "./eval-spec-lock.js";
+import { dirsOnlyIO } from "./core/spec-field.js";
 import { hashDir } from "./dir-hash.js";
 import {
   measureSelectionMatrix,
@@ -76,7 +77,7 @@ const unmeasured = (report: SelectionReport): string | undefined =>
 const lockedSpec = (spec: SelectionMatrixSpec, run: SelectionLockRun) => ({
   field: SELECTION_MATRIX_LOCK_SPEC,
   value: spec,
-  io: { dirHash: (dir: string) => hashDir(run.viewOf(dir).root) },
+  io: dirsOnlyIO((dir) => hashDir(run.viewOf(dir).root), "a selection matrix"),
 });
 
 /** The matrix, measured where `run` places it: the default measurement. */

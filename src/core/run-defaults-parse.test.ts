@@ -118,3 +118,31 @@ describe("runDefaultsVerdict: whether the harness answers a stubbed command", ()
     expect(runDefaultsVerdict("acme", STUBS(how)).kind).toBe("refused");
   });
 });
+
+const WORKSPACE = (how: unknown): unknown => ({
+  ...PASSED,
+  experimental_workspace: how,
+});
+
+describe("runDefaultsVerdict: whether the harness starts its agent in a workspace copy", () => {
+  it.each([
+    ["in the run's dir", { kind: "in-cwd", laidPaths: [".agents/skills"] }],
+    ["a refusal", { kind: "refused", why: "it ignores cwd" }],
+  ])("reads %s as declared", (_, how) => {
+    const raw = WORKSPACE(how);
+    // Guards: silent on correct, before any refusal below.
+    expect(runDefaultsVerdict("acme", raw)).toEqual({
+      kind: "read",
+      defaults: raw,
+    });
+  });
+
+  it.each([
+    ["a blank laid path", { kind: "in-cwd", laidPaths: [" "] }],
+    ["no laid paths list", { kind: "in-cwd" }],
+    ["an unknown kind", { kind: "maybe" }],
+  ])("refuses %s", (_, how) => {
+    // Guards: a declaration the kit would misread is refused before any run.
+    expect(runDefaultsVerdict("acme", WORKSPACE(how)).kind).toBe("refused");
+  });
+});

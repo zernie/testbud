@@ -280,6 +280,7 @@ export function memoryMachine(): KitRunMachine {
         error: { message: "a memory machine runs nothing" },
       }),
     copyProject: undefined,
+    workspace: undefined,
     hookReads: () => memoryHookReads(files),
     textFiles: (dir) => memoryTextFiles(files, dir),
   };

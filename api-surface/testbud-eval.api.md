@@ -600,6 +600,7 @@ export interface Run {
     readonly "~unconstructible": never;
     // (undocumented)
     readonly cwd: string;
+    experimental_changes(): Promise<Facts<RunChange>>;
     // Warning: (ae-forgotten-export) The symbol "StubCall" needs to be exported by the entry point eval.d.ts
     readonly experimental_stubCalls: Facts<StubCall>;
     file(path: string): Promise<RunFile>;
@@ -621,6 +622,13 @@ export interface Run {
     //
     // (undocumented)
     readonly usage: RunUsage;
+}
+
+// @public
+export interface RunChange {
+    readonly "~unconstructible": never;
+    readonly kind: "added" | "modified" | "deleted";
+    readonly path: AgentText;
 }
 
 // @public
@@ -689,6 +697,7 @@ export interface RunRequest {
     readonly effort?: string | number;
     // Warning: (ae-forgotten-export) The symbol "ToolStub" needs to be exported by the entry point eval.d.ts
     readonly experimental_stubs?: readonly ToolStub[];
+    readonly experimental_workspace?: RunWorkspace;
     readonly interceptTools?: readonly ToolIntercept[];
     // (undocumented)
     readonly model?: string;
@@ -708,6 +717,14 @@ export interface RunRequest {
     readonly timeoutMs?: number;
     // (undocumented)
     readonly tools?: readonly string[];
+}
+
+// @public
+export interface RunWorkspace {
+    readonly deps?: "node-modules" | "none";
+    readonly dir: string;
+    readonly patch?: string;
+    readonly ref?: string;
 }
 
 // @public

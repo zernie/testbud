@@ -220,7 +220,36 @@ export interface RunDefaults {
    * @experimental The shape may change.
    */
   readonly experimental_stubs?: RunStubsDefault;
+  /**
+   * Whether a request's `experimental_workspace` reaches the agent. Absent: a
+   * request that names one is refused before any run, since nothing says the
+   * agent starts in the copy.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_workspace?: RunWorkspaceDefault;
 }
+
+/**
+ * Whether a request's `experimental_workspace` reaches the harness: whether
+ * its agent starts in the run's directory, where testbud lays the copy.
+ *
+ * `in-cwd` — the harness starts its agent in the directory testbud hands its
+ * runner (`AgentRunArgs.cwd`). `laidPaths` are the paths, relative to it,
+ * the harness itself writes there before the agent starts (a skill root it
+ * installs into): a change under one is the harness's, so it is not listed
+ * in `run.experimental_changes()`.
+ *
+ * `refused` — the agent starts elsewhere, so a request that names a
+ * workspace is refused before any run; `why` is the sentence that refusal
+ * prints.
+ *
+ * @experimental The shape may change.
+ * @beta
+ */
+export type RunWorkspaceDefault =
+  | { readonly kind: "in-cwd"; readonly laidPaths: readonly string[] }
+  | { readonly kind: "refused"; readonly why: string };
 
 /**
  * How a request's `experimental_stubs` reach the harness: whether the shell

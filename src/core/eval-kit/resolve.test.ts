@@ -236,3 +236,33 @@ describe("experimental_stubs resolves only where the run's PATH reaches its comm
     expect(refused(resolved({ prompt: "p" }, {}))).toBe(false);
   });
 });
+
+const COPY: RunRequest = { prompt: "p", experimental_workspace: { dir: "." } };
+
+describe("experimental_workspace resolves only where the agent starts in the run's dir", () => {
+  it("resolves where the harness starts its agent in the copy, and keeps it", () => {
+    const inCwd: RunDefaults = {
+      ...PASSED,
+      experimental_workspace: { kind: "in-cwd", laidPaths: [] },
+    };
+    // Guards: a harness that starts in the copy is not refused, and the workspace reaches the run.
+    expect(resolved(COPY, {}, inCwd)).toMatchObject({
+      experimental_workspace: { dir: "." },
+    });
+  });
+
+  it("refuses on a harness whose adapter declares nothing about it (fail closed)", () => {
+    // Guards (P1): an adapter that says nothing may start its agent elsewhere.
+    expect(refused(resolved(COPY, {}))).toBe(true);
+  });
+
+  it("refuses with the harness's own reason where it declares it cannot", () => {
+    const refusing: RunDefaults = {
+      ...PASSED,
+      experimental_workspace: { kind: "refused", why: "it ignores cwd" },
+    };
+    const r = resolved(COPY, {}, refusing);
+    // Guards: a harness that cannot names why, before any run.
+    expect("why" in r ? r.why : "").toContain("it ignores cwd");
+  });
+});

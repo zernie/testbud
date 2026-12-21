@@ -938,6 +938,7 @@ export interface RetiredTerm {
 export interface RunDefaults {
     readonly experimental_interceptTools?: RunInterceptDefault;
     readonly experimental_stubs?: RunStubsDefault;
+    readonly experimental_workspace?: RunWorkspaceDefault;
     // (undocumented)
     readonly model: RunModelDefault;
     readonly settings: RunSettingsDefault;
@@ -1017,6 +1018,15 @@ export type RunToolsDefault = {
 } | {
     readonly kind: "~future";
     readonly "~unconstructible": never;
+};
+
+// @beta
+export type RunWorkspaceDefault = {
+    readonly kind: "in-cwd";
+    readonly laidPaths: readonly string[];
+} | {
+    readonly kind: "refused";
+    readonly why: string;
 };
 
 // @public

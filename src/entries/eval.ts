@@ -399,7 +399,9 @@ export type {
   AgentText,
   RunFile,
   Run,
+  RunChange,
   RunRequest,
+  RunWorkspace,
   ShResult,
   ToolIntercept,
 } from "../core/eval-kit/run.js";

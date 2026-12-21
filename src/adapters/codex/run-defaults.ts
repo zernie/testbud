@@ -30,4 +30,8 @@ export const codexRunDefaults: RunDefaults = {
     kind: "refused",
     why: "testbud starts `codex exec` with its own environment, not the run's, so a stub directory on the run's PATH would never be found",
   },
+  experimental_workspace: {
+    kind: "refused",
+    why: "a workspace copy is not supported on Codex yet",
+  },
 };

@@ -345,6 +345,9 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
     // `claude` runs its Bash tool with the PATH of the process testbud
     // starts, so a stub dir first on the run's PATH answers each command.
     experimental_stubs: { kind: "path-stubs" },
+    // `claude` starts in the cwd testbud spawns it in and writes nothing
+    // there before the agent: the run's settings go beside it, by flag.
+    experimental_workspace: { kind: "in-cwd", laidPaths: [] },
   },
   // `claude -p --output-format stream-json` ends with `total_cost_usd`.
   costUsd: { kind: "reported" },

@@ -67,6 +67,7 @@ export type {
   RunSettingsDefault,
   RunStubsDefault,
   RunToolsDefault,
+  RunWorkspaceDefault,
   SkillFiringSignal,
 } from "../../core/live-driver.js";
 export type { VersionCheck } from "../../core/version-check.js";

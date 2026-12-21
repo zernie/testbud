@@ -135,6 +135,7 @@ const lockFor = (
       served: at.served.tally,
       contextCheck: at.run.contextCheck,
       context: at.run.context,
+      workspaces: w.machine?.workspace,
     },
     w,
   );

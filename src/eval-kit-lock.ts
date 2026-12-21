@@ -23,6 +23,11 @@ import type {
 } from "./core/eval-kit/engine.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
 import {
+  workspaceHashOn,
+  type KitWorkspaceHost,
+} from "./core/eval-kit/workspace.js";
+import type { SpecIO } from "./core/spec-field.js";
+import {
   recordOfEntry,
   type ContextTally,
   type LockEntry,
@@ -61,6 +66,8 @@ export interface KitLockKey {
    * data beside the report, never in the hash, and `--check` hands it back.
    */
   readonly context: Pick<ContextLedger, "tally" | "replayed">;
+  /** What reads a request's workspace repository; none refuses one. */
+  readonly workspaces: KitWorkspaceHost | undefined;
 }
 
 /**
@@ -151,6 +158,18 @@ const lockOf = (def: KitLockKey["def"], proc: EvalProcess) =>
     proc,
   );
 
+/**
+ * Directories and workspaces by their content, on this machine's disk:
+ * `workspaces` reads a run request's repository (none refuses one).
+ */
+export const diskSpecIO = (workspaces: KitWorkspaceHost | undefined): SpecIO =>
+  workspaces === undefined
+    ? DISK_SPEC_IO
+    : {
+        ...DISK_SPEC_IO,
+        workspaceHash: (raw) => workspaceHashOn(workspaces, raw),
+      };
+
 /** The `withEvalLock` arguments for `key` and `planned`. */
 const lockArgs = (
   key: KitLockKey,
@@ -162,7 +181,7 @@ const lockArgs = (
   inputs: { measurement: "eval-kit", harness: key.harness },
   spec: {
     ...kitLockedSpec(key.def, planned, key.contextCheck),
-    io: DISK_SPEC_IO,
+    io: diskSpecIO(key.workspaces),
   },
   model: key.model,
   effort: key.def.effort,

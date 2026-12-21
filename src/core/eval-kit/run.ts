@@ -15,7 +15,18 @@ import type { Reported } from "../reported.js";
 import { seal } from "../future.js";
 import { parseToolStubs } from "../eval-spec-parse.js";
 import type { StubCall, ToolStub } from "../stub-rules.js";
+export {
+  RunWorkspaceSchema,
+  type RunChange,
+  type RunWorkspace,
+} from "./run-workspace.js";
 import * as Schema from "effect/Schema";
+import {
+  RunWorkspaceSchema,
+  workspaceClash,
+  type RunChange,
+  type RunWorkspace,
+} from "./run-workspace.js";
 
 declare const agentBrand: unique symbol;
 
@@ -121,7 +132,11 @@ function requestClash(r: {
   readonly plugin?: unknown;
   readonly skillsDir?: unknown;
   readonly stubSkillBodies?: boolean;
+  readonly project?: unknown;
+  readonly experimental_workspace?: unknown;
 }): string | undefined {
+  const workspace = workspaceClash(r);
+  if (workspace !== undefined) return workspace;
   if (r.plugin !== undefined && r.skillsDir !== undefined)
     return "plugin and skillsDir are both set: a run installs a plugin dir or a loose skills dir; keep one";
   if (
@@ -137,7 +152,8 @@ function requestClash(r: {
  * The harness-neutral request for one agent run, as a schema: every request a
  * task returns is decoded with it when the run is PLANNED, unknown keys
  * refused, and so is a request that could not run as written (a blank prompt,
- * a timeout of 0, a plugin beside a skills dir, stubs with no skills).
+ * a timeout of 0, a plugin beside a skills dir, stubs with no skills, a
+ * workspace beside a project dir).
  */
 export const RunRequestSchema = Schema.Struct({
   prompt: PROMPT,
@@ -156,6 +172,7 @@ export const RunRequestSchema = Schema.Struct({
   timeoutMs: Schema.optional(TIMEOUT_MS),
   interceptTools: Schema.optional(Schema.Array(TOOL_INTERCEPT)),
   experimental_stubs: Schema.optional(TOOL_STUBS),
+  experimental_workspace: Schema.optional(RunWorkspaceSchema),
 }).check(Schema.makeFilter(requestClash));
 
 /** The plugin dirs a request installs, one or several, as a list. */
@@ -214,6 +231,17 @@ export interface RunRequest {
    * @experimental The shape may change.
    */
   readonly experimental_stubs?: readonly ToolStub[];
+  /**
+   * Start the agent in a copy of a git repository on this machine instead of
+   * an empty tree or a `project`: the commit's stored files (never an
+   * untracked or ignored one), with `project: { files }` written over them.
+   * What the agent then changed is `run.experimental_changes()`. A harness
+   * that does not start its agent in the run's directory refuses the request
+   * before any run.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_workspace?: RunWorkspace;
 }
 
 /**
@@ -318,9 +346,21 @@ export interface Run {
    * @experimental The shape may change.
    */
   readonly experimental_stubCalls: Facts<StubCall>;
+  /**
+   * What the agent changed in its `experimental_workspace` copy, read when
+   * asked: a scorer that never calls it costs no git work. Await it. A run
+   * with no workspace has no list (`observable: false`), never an empty one,
+   * and so does a run whose changes git could not list whole (a nested
+   * repository the agent left without a commit). A file git ignores is not
+   * listed, nor is a path the harness itself writes there before the agent
+   * starts.
+   *
+   * @experimental The shape may change.
+   */
+  experimental_changes(): Promise<Facts<RunChange>>;
 }
 
-/** The fields a `RunFile` or `ShResult` may carry: each throws on the promise. */
+/** The fields a `RunFile`, `ShResult` or list of changes may carry: each throws on the promise. */
 const RESULT_FIELDS = [
   "state",
   "text",
@@ -329,6 +369,8 @@ const RESULT_FIELDS = [
   "stdout",
   "afterMs",
   "signal",
+  "observable",
+  "items",
 ] as const;
 
 /** Why reading a result's field off `method`'s promise throws. */

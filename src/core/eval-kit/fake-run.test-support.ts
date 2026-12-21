@@ -44,6 +44,12 @@ export function fakeRun(
       harness: "fake",
       why: "the fake stubs no command",
     },
+    experimental_changes: () =>
+      Promise.resolve({
+        observable: false,
+        harness: "fake",
+        why: "the fake has no workspace",
+      }),
     file: () => Promise.resolve({ state: "absent" }),
     sh: () =>
       Promise.resolve({ state: "not-started", why: "the fake has no shell" }),

@@ -2,7 +2,7 @@
   "name": "testbud",
   "version": "0.0.0-semantically-released",
   "type": "module",
-  "description": "Lint your CLAUDE.md. Test your skills, subagents and hooks.",
+  "description": "Tests for your Claude Code setup: check CLAUDE.md references, test skills, subagents and hooks.",
   "keywords": [
     "claude-code",
     "codex",

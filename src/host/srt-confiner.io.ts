@@ -262,11 +262,13 @@ export function srtConfiner(deps: SrtConfinerDeps): Confiner {
         release(scope);
       }
     },
-    run: async (req) => {
+    run: async (req, signal) => {
+      if (signal?.aborted === true)
+        return { launched: false, stderr: "trial cancelled" };
       const scope = openScope(deps, req);
       const done = held(scope);
       try {
-        return finish(scope, await runSrt(scope.run));
+        return finish(scope, await runSrt(scope.run, signal));
       } finally {
         done();
       }

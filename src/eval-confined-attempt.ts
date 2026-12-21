@@ -121,12 +121,7 @@ export function confinedOut(
   });
 }
 
-/**
- * The runner of one sandboxed attempt.
- *
- * TODO(#1072): the `Confiner` port takes no abort signal, so a cancelled eval
- * waits for a running sandboxed attempt to reach its own timeout.
- */
+/** The runner of one sandboxed attempt. */
 export function confinedRunner(
   ex: ConfinedExecution,
   mounts: readonly Mount[],
@@ -134,7 +129,7 @@ export function confinedRunner(
 ): AgentRunner {
   return (a) =>
     ex.confiner
-      .run(confinedRequest(a, { ex, mounts, parts }))
+      .run(confinedRequest(a, { ex, mounts, parts }), a.signal)
       .then((r) => confinedOut(r, parts.closed));
 }
 

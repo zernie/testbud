@@ -50,7 +50,7 @@ import {
   layProject,
   shOf,
 } from "./eval-kit-tree.js";
-import { parsedRun, timedRun, toolCallFacts } from "./eval-timed-run.js";
+import { capturedFacts, parsedRun, timedRun } from "./eval-timed-run.js";
 import { laidSettings } from "./eval-kit-intercept.js";
 import {
   answeredStubCalls,
@@ -144,7 +144,7 @@ function runOf(
 ): Run {
   const p = parsedRun(timed);
   return finishedRun({
-    toolCalls: toolCallFacts(o.harness, p),
+    ...capturedFacts(o.harness, p),
     output: p.output,
     replies: p.replies,
     turns: p.turns,

@@ -15,7 +15,7 @@ import type { ScoreContext } from "./def.js";
 import type { JudgeOptions, JudgeResult } from "../judge-result.js";
 import { JudgeUnavailableError } from "./judge.js";
 import type { RunUsage } from "../eval-driver.js";
-import { awaitOnly, finishedRun, type Run } from "./run.js";
+import { awaitOnly, finishedRun, type Run, type ShResult } from "./run.js";
 import type { InputReader, Sample } from "./samples.js";
 
 const FAKE = "fakeRun";
@@ -31,6 +31,18 @@ const NO_WORKSPACE = {
   harness: FAKE,
   why: "a fake run has no workspace unless it is given its changes",
 } as const;
+
+const NO_SUBAGENTS = {
+  observable: false,
+  harness: FAKE,
+  why: "a fake run starts no subagent unless it is given its subagents",
+} as const;
+
+const noShell = (): Promise<ShResult> =>
+  awaitOnly(
+    Promise.resolve({ state: "not-started", why: "a fake run has no shell" }),
+    "run.sh",
+  );
 
 const silentUsage = (): RunUsage => ({
   costUsd: unreported(FAKE, SILENT),
@@ -52,7 +64,8 @@ export type FakeRunInput = Partial<Omit<Run, "output">> & {
 /**
  * A finished `Run` for a unit test of a scorer: a run in which nothing
  * happened (no reply, no tool call, no skill fired, every usage fact
- * unreported, no stubs, no workspace, no file, a shell that never started),
+ * unreported, no stubs, no workspace, no subagent list, no file, a shell that
+ * never started),
  * with the fields you give in `partial` instead.
  *
  * @param partial - the fields the test is about
@@ -69,17 +82,11 @@ export function fakeRun(partial: FakeRunInput = {}): Run {
     cwd: "/fake-run",
     usage: silentUsage(),
     experimental_stubCalls: NO_STUBS,
+    experimental_subagents: NO_SUBAGENTS,
     experimental_changes: () =>
       awaitOnly(Promise.resolve(NO_WORKSPACE), "run.experimental_changes"),
     file: () => awaitOnly(Promise.resolve({ state: "absent" }), "run.file"),
-    sh: () =>
-      awaitOnly(
-        Promise.resolve({
-          state: "not-started",
-          why: "a fake run has no shell",
-        }),
-        "run.sh",
-      ),
+    sh: noShell,
     ...partial,
     output,
   });

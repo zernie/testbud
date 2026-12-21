@@ -44,6 +44,11 @@ export function fakeRun(
       harness: "fake",
       why: "the fake stubs no command",
     },
+    experimental_subagents: {
+      observable: false,
+      harness: "fake",
+      why: "the fake starts no subagent",
+    },
     experimental_changes: () =>
       Promise.resolve({
         observable: false,

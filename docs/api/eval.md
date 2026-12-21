@@ -310,6 +310,46 @@ whose `.testbudrc.json` names only other harnesses, and a harness that does not
 run a workspace copy (Codex, for now, and a third-party adapter that declares
 nothing). The agent works on the copy inside the trial's sandbox.
 
+A scorer reads the subagents a run started with `run.experimental_subagents`
+(experimental): each subagent the run's own agent started, in order, as a
+`RunSubagent`: `name` (the agent type as the harness names it: Claude Code
+gives a plugin's agent as `<plugin>:<agent>`, such as
+`reviewer-spec:code-reviewer`), `toolCalls` (the calls the subagent itself
+made, each with its result) and `output` (the text it returned to the agent
+that started it, where a [`result()` contract](../railway-subagents.md)'s
+`testbud:ok` or `testbud:err` block lands). A subagent that another subagent
+started is not listed: its start is a call in that subagent's `toolCalls`.
+
+A list with no items means no subagent ran. When testbud cannot read the
+run's subagents, there is no list (`observable: false`, with the reason),
+never an empty one: on Codex, for now, on a run whose tool calls were not
+captured, and on a third-party adapter whose parser sets
+`subagentsNotCaptured`:
+
+<!-- testbud:check -->
+
+```ts
+import { defineEval } from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
+
+export default defineEval({
+  name: "reviewer-reads-the-file",
+  cases: () => [{ prompt: "Use your code-reviewer subagent to review app.js" }],
+  trials: 5,
+  task: (c) => ({ prompt: c.prompt, plugin: "." }),
+  score: (run, ctx) => {
+    const subagents = run.experimental_subagents;
+    if (!subagents.observable) return ctx.cannotTell(subagents.why);
+    // The agent type without its plugin's name, on a harness that adds one.
+    const reviewer = subagents.items.find(
+      (s) => s.name.split(":").at(-1) === "code-reviewer",
+    );
+    return reviewer?.toolCalls.some((call) => call.name === "Read") === true;
+  },
+  report: summary({ reviewerRead: rate() }),
+});
+```
+
 `model`, `effort`, `tools` and `settings` are the harness's own vocabulary,
 passed as written. Where the harness takes no such value from testbud (Codex
 picks its own model and tools, and reads only its own config), naming one is
@@ -323,7 +363,9 @@ value, or the reason the harness gave none, never a fake 0), `cwd`,
 `file(path)` (a `RunFile`: `present` with its text, `absent`, or `unreadable`
 with the reason), `experimental_stubCalls` (the calls its stubs answered, or
 not observable when the request stubbed nothing), `experimental_changes()`
-(what the agent changed in its workspace copy, read when awaited) and
+(what the agent changed in its workspace copy, read when awaited),
+`experimental_subagents` (the subagents the run started, or not observable
+where testbud cannot read them) and
 `sh(command)`, which returns a `ShResult`:
 `exited` with `exitCode` and `stdout`, or `timed-out`, `killed`, `not-started`.
 The table with every field: [what a run carries](../eval-measurements.md#what-a-run-carries).
@@ -460,7 +502,7 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - The description: `EvalDef`, every field `defineEval` takes, and `EvalEnv`, the `env` an eval runs in (more kinds may be added, so a `switch` keeps a `default`).
 - The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`, and `EvalCapability`, what a piece's `requires` names: `"skillFiring"`, `"skillFiringInferred"`, or an adapter's own `<vendor>:<name>`.
 - Sealed outputs: `Run`, `Sample`, `Samples`, `Stat`, `ScoreContext`, `ReduceInput`, `InputReader`, the values, the reports and `JudgeResult` cannot be written as a literal, so a minor release may add a field to them. A test builds one with the doubles in `testbud/eval/testing` ([eval-score.md](eval-score.md)). See [STABILITY.md](../../STABILITY.md#outputs-that-may-gain-fields).
-- The run: `Run`, `RunRequest`, `ToolIntercept` (one entry of a request's `interceptTools`), `RunWorkspace` (a request's `experimental_workspace`), `RunChange` (one entry of `run.experimental_changes()`), `ShResult`, `RunFile`, `AgentText`. The stub types a request's `experimental_stubs` holds (`ToolStub`, `StubCall`) are on the root, `testbud`.
+- The run: `Run`, `RunRequest`, `ToolIntercept` (one entry of a request's `interceptTools`), `RunWorkspace` (a request's `experimental_workspace`), `RunChange` (one entry of `run.experimental_changes()`), `RunSubagent` (one entry of `run.experimental_subagents`), `ShResult`, `RunFile`, `AgentText`. The stub types a request's `experimental_stubs` holds (`ToolStub`, `StubCall`) are on the root, `testbud`.
 - The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `stub-unanswered`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
 - The verdict: `Stat`, `Joint`, `Claim`, `Claims`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).

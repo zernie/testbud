@@ -11,8 +11,10 @@
  *
  * TWO KINDS OF FIELD, kept apart on purpose:
  *   - STRICT: `output`, `toolCalls`, `subagents`, `replies`, `skills`,
- *     `toolCallsNotCaptured`, `hooks`, `experimental_servedModel`. A value
- *     outside the published shapes fails the decode. The served model is
+ *     `toolCallsNotCaptured`, `subagentsNotCaptured`, `hooks`,
+ *     `experimental_servedModel`. A value outside the published shapes fails
+ *     the decode, and so does a subagent list beside `subagentsNotCaptured`:
+ *     a parser that cannot read subagents has none to give. The served model is
  *     strict because it is new: it has no older spelling to keep, and a
  *     malformed one read as "unreported" would hide a substitution.
  *   - LENIENT: `turns`, `usage`, `costObserved`. They decode as anything and
@@ -145,6 +147,7 @@ export const ParserOutputSchema = open({
   toolCallsNotCaptured: Schema.optional(open({ why: Schema.String })),
   hooks: Schema.Union([HookFactsSchema, Schema.Array(Schema.Unknown)]),
   subagents: Schema.mutable(Schema.Array(SubagentSchema)),
+  subagentsNotCaptured: Schema.optional(open({ why: Schema.String })),
   replies: Schema.optional(
     Schema.Union([ReplyFactsSchema, Schema.Array(Schema.String)]),
   ),
@@ -152,7 +155,13 @@ export const ParserOutputSchema = open({
   usage: Schema.optional(Schema.Unknown),
   costObserved: Schema.optional(Schema.Unknown),
   experimental_servedModel: Schema.optional(ReportedSchema(ServedModelSchema)),
-});
+}).check(
+  Schema.makeFilter((p) =>
+    p.subagentsNotCaptured !== undefined && p.subagents.length > 0
+      ? `subagentsNotCaptured is set beside ${String(p.subagents.length)} subagent(s): a parser that cannot read subagents reports none`
+      : undefined,
+  ),
+);
 
 /** A parser's result, decoded: its strict fields checked, the rest as given. */
 export type ParserOutput = typeof ParserOutputSchema.Type;

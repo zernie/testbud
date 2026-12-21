@@ -20,6 +20,8 @@ export {
   type RunChange,
   type RunWorkspace,
 } from "./run-workspace.js";
+export type { RunSubagent } from "./run-subagent.js";
+import type { RunSubagent } from "./run-subagent.js";
 import * as Schema from "effect/Schema";
 import {
   RunWorkspaceSchema,
@@ -358,6 +360,18 @@ export interface Run {
    * @experimental The shape may change.
    */
   experimental_changes(): Promise<Facts<RunChange>>;
+  /**
+   * Each subagent the run's own agent started, in the order it started them:
+   * its name, the tools it called and the text it returned. A subagent that
+   * another subagent started is not listed: its start is a call in that
+   * subagent's `toolCalls`. A harness whose output testbud cannot read
+   * subagents from, or a run whose tool calls were not captured, has no list
+   * (`observable: false`), never an empty one, so "no subagent ran" is only
+   * ever `observable: true` with no items.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_subagents: Facts<RunSubagent>;
 }
 
 /** The fields a `RunFile`, `ShResult` or list of changes may carry: each throws on the promise. */

@@ -151,3 +151,15 @@ test("a served model reaches the normalised run; one left out stays out", () => 
   const silent = reportedModelRun({ ...rest, turns: 1, usage: facts }, "h");
   expect("experimental_servedModel" in silent).toBe(false);
 });
+
+test("a parser's subagent gap reaches the normalised run; none stays none", () => {
+  const gap = { why: "the harness's output names no subagent" };
+  const run = reportedModelRun(
+    { ...rest, turns: 1, usage: facts, subagentsNotCaptured: gap },
+    "h",
+  );
+  // Guards: "cannot read subagents" survives normalisation, or it reads as "none ran".
+  expect(run.subagentsNotCaptured).toEqual(gap);
+  const silent = reportedModelRun({ ...rest, turns: 1, usage: facts }, "h");
+  expect("subagentsNotCaptured" in silent).toBe(false);
+});

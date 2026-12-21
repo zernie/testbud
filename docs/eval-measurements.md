@@ -378,6 +378,7 @@ A scorer gets the finished `Run` and a context with the case, the trial and
 | `sh(command)`            | a Promise: runs a command in the final tree, inside the trial's sandbox                                                                                                          |
 | `experimental_stubCalls` | each call the request's `experimental_stubs` answered, in order, or `{ observable: false, why }` when it stubbed nothing                                                         |
 | `experimental_changes()` | a Promise of the files the agent added, modified or deleted in the request's `experimental_workspace` copy, computed when called; `{ observable: false, why }` with no workspace |
+| `experimental_subagents` | each subagent the run's own agent started: its `name`, its own `toolCalls` and the `output` it returned; `{ observable: false, why }` where testbud cannot read subagents        |
 
 Only a run that completed reaches a scorer: one the timeout killed, one that
 crashed and one whose turn the harness marked failed are dropped as `errored`

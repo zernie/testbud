@@ -18,6 +18,9 @@ describe("fakeRun", () => {
     // Guards: no file and no shell unless the test gives them.
     expect((await run.file("any")).state).toBe("absent");
     expect((await run.sh("true")).state).toBe("not-started");
+    // Guards: no subagent list unless the test gives one, so a subagent
+    // scorer under test reads "cannot tell", not "none ran".
+    expect(run.experimental_subagents.observable).toBe(false);
     // Guards: the fake refuses an un-awaited read as a live run does.
     expect((): unknown => Reflect.get(run.file("any"), "state")).toThrow(
       "run.file returns a Promise: await it",

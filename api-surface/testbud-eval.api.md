@@ -606,6 +606,7 @@ export interface Run {
     experimental_changes(): Promise<Facts<RunChange>>;
     // Warning: (ae-forgotten-export) The symbol "StubCall" needs to be exported by the entry point eval.d.ts
     readonly experimental_stubCalls: Facts<StubCall>;
+    readonly experimental_subagents: Facts<RunSubagent>;
     file(path: string): Promise<RunFile>;
     // (undocumented)
     readonly output: AgentText;
@@ -720,6 +721,14 @@ export interface RunRequest {
     readonly timeoutMs?: number;
     // (undocumented)
     readonly tools?: readonly string[];
+}
+
+// @beta
+export interface RunSubagent {
+    readonly "~unconstructible": never;
+    readonly name: string;
+    readonly output: AgentText;
+    readonly toolCalls: readonly ToolCall[];
 }
 
 // @public

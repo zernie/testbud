@@ -114,6 +114,8 @@ const NO_USD =
 const NO_CACHE_WRITES =
   "`codex exec --json` reports cached input reads, never cache writes";
 const NO_TURN = "the run printed no `turn.completed` event";
+const NO_SUBAGENTS =
+  "testbud does not read subagents from `codex exec --json` output yet";
 const NO_MODEL_ID =
   "`codex exec --json` prints no model id, so which model served the run cannot be read";
 
@@ -184,6 +186,9 @@ export function parseCodexEvalRun(out: { stdout: string }): ReportedModelRun {
       why: "the eval tier runs `codex exec --json`, which prints no hook status lines; observe hooks on the harness tier",
     },
     subagents: [],
+    // testbud reads no subagent from `codex exec --json` yet, so the list is
+    // "cannot tell", never "none ran".
+    subagentsNotCaptured: { why: NO_SUBAGENTS },
     experimental_servedModel: unreportedHere(NO_MODEL_ID),
     usage: metered === undefined ? SILENT_USAGE : usageFrom(metered),
   };

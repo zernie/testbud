@@ -246,11 +246,15 @@ test("parseCodexEvalRun is tolerant + returns the Claude-shaped contract", () =>
     "replies",
     "skills",
     "subagents",
+    "subagentsNotCaptured",
     "toolCalls",
     "toolCallsNotCaptured",
     "turns",
     "usage",
   ]);
+  // Guards: subagents are "cannot tell" here, never an empty list read as none ran.
+  assert.deepEqual(r.subagents, []);
+  assert.equal(typeof r.subagentsNotCaptured?.why, "string");
 });
 
 // testbud#416: codex reports tokens and never USD, so a cost ceiling must not

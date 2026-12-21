@@ -343,7 +343,14 @@ export interface ParsedModelRun {
    */
   readonly toolCallsNotCaptured?: { readonly why: string };
   readonly hooks: HookFacts;
+  /** Each subagent the run's own agent started, as a nested trace. */
   readonly subagents: SubagentTrace[];
+  /**
+   * Set when this parser cannot read subagents from the harness's output:
+   * `subagents` is then empty for that reason, never because none ran, and
+   * must be empty. Absent: `subagents` is what the run started.
+   */
+  readonly subagentsNotCaptured?: { readonly why: string };
   /** Every reply, in order, as this harness can tell them apart. */
   readonly replies: Facts<string>;
   /** Which skills fired, as this harness can tell (see `SkillFacts`). */

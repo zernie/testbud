@@ -402,6 +402,7 @@ export type {
   RunFile,
   Run,
   RunChange,
+  RunSubagent,
   RunRequest,
   RunWorkspace,
   ShResult,

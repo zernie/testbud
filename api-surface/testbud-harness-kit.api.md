@@ -808,9 +808,10 @@ export interface ParsedModelRun {
     // Warning: (ae-forgotten-export) The symbol "SkillFacts" needs to be exported by the entry point kit.d.ts
     readonly skills?: SkillFacts;
     // Warning: (ae-forgotten-export) The symbol "SubagentTrace" needs to be exported by the entry point kit.d.ts
-    //
-    // (undocumented)
     readonly subagents: SubagentTrace[];
+    readonly subagentsNotCaptured?: {
+        readonly why: string;
+    };
     // (undocumented)
     readonly toolCalls: ToolCall[];
     readonly toolCallsNotCaptured?: {

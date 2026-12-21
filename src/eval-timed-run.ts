@@ -12,6 +12,10 @@ import type {
   RunOut,
 } from "./core/eval-driver.js";
 import type { FinishedOut } from "./core/run-loss.js";
+import {
+  runSubagentOf,
+  type RunSubagent,
+} from "./core/eval-kit/run-subagent.js";
 import { probeTrace } from "./coverage-probe.js";
 
 /** A run's output and the engine's own wall clock around it. */
@@ -59,11 +63,41 @@ export function parsedRun(run: FinishedTimed): ReportedModelRun {
   return p;
 }
 
+/**
+ * A parsed run's subagents as facts: the ones it started, or why the parser
+ * could read none. A run whose tool calls were not captured has no subagent
+ * either, so its gap is the subagents' gap too.
+ */
+export function subagentFacts(
+  harness: string,
+  p: ReportedModelRun,
+): Facts<RunSubagent> {
+  const gap = p.toolCallsNotCaptured ?? p.subagentsNotCaptured;
+  return gap === undefined
+    ? { observable: true, items: p.subagents.map(runSubagentOf) }
+    : { observable: false, harness, ...gap };
+}
+
 /** A parsed run's tool calls as facts: the ones it reported, or why none were captured. */
-export const toolCallFacts = (
+const toolCallFacts = (
   harness: string,
   p: ReportedModelRun,
 ): Facts<ToolCall> =>
   p.toolCallsNotCaptured === undefined
     ? { observable: true, items: p.toolCalls }
     : { observable: false, harness, ...p.toolCallsNotCaptured };
+
+/**
+ * The facts of a parsed run that hang on what its output captured: its tool
+ * calls, and the subagents it started.
+ */
+export const capturedFacts = (
+  harness: string,
+  p: ReportedModelRun,
+): {
+  readonly toolCalls: Facts<ToolCall>;
+  readonly experimental_subagents: Facts<RunSubagent>;
+} => ({
+  toolCalls: toolCallFacts(harness, p),
+  experimental_subagents: subagentFacts(harness, p),
+});

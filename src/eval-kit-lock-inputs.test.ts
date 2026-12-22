@@ -212,6 +212,8 @@ const SCORE_EXPORTS: {
       score.rate(),
     ),
   },
+  mean: { report: score.mean() },
+  median: { report: score.median() },
   onCase: { score: score.onCase(score.cost(), (d: { readonly c: 0 }) => d.c) },
   paid_judged: { score: score.paid_judged("lists the steps in order") },
   passes: { notAPiece: "keyed by its check: one fixture per check.* below" },

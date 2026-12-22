@@ -182,7 +182,8 @@ score: (run, ctx) => {
 
 For the bill alone, `score: cost()` and `report: usage()` from
 `testbud/eval/score` give the mean cost and duration
-([recipe](../eval-measurements.md#recipe-cost-and-duration)).
+([recipe](../eval-measurements.md#recipe-cost-and-duration)). With `cost()`,
+`report: median()` gives the typical run, which one expensive run does not move.
 
 ### Does it steal a sibling's prompts?
 

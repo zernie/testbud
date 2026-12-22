@@ -508,7 +508,7 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `stub-unanswered`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
 - The verdict: `Stat`, `Joint`, `Claim`, `Claims`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).
-- The values: `RateValue`, `MetricValue`, `MeanValue`, `UsageValue`, `AbDeltaValue`, `AbCases`, `Better`, `Interval`.
+- The values: `RateValue`, `MetricValue`, `MeanValue`, `MedianValue`, `UsageValue`, `AbDeltaValue`, `AbCases`, `Better`, `Interval`.
 - The batteries: `TriggerRateOptions`, `TriggerCase`, `TriggerRequest`, `TriggerReport`, `TriggerWithFprReport`, `AbTestOptions`, `AbArm`, `ArmedCase`, `AbReport`, `Field`, `SelectionMatrixInput`, `SelectionCase`, `SelectionMatrixReport`.
 - A piece's options: `PieceMeta`, `PieceLabel`, `ParsedMeta`, `WithMeta`, `KeyData`, `KeySchema`, `KeyResult`, `KeyIssue`, and `KeyDir`, what `experimental_keyDir(path)` returns: a directory in a key, which the lock hashes by content rather than by path.
 - `EvalOutcome`, `JudgeOptions`, `JudgeResult`.

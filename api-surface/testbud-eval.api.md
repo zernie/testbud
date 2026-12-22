@@ -400,9 +400,15 @@ export type LiteralSkill<S extends string> = IsOneLiteral<S> extends true ? S & 
 export interface MeanValue {
     // (undocumented)
     readonly "~unconstructible": never;
-    // (undocumented)
     readonly mean: number;
+    readonly n: number;
+}
+
+// @public
+export interface MedianValue {
     // (undocumented)
+    readonly "~unconstructible": never;
+    readonly median: number;
     readonly n: number;
 }
 

@@ -36,6 +36,8 @@ it. So every piece here keeps the gap visible:
 | scorer     | `passes(check)`                   | a check as a boolean: pass is `true`, fail is `false`, unknown is cannot tell                                         |
 | scorer     | `paid_judged(rubric, opts?)`      | whether a model judges the run's reply to meet `rubric`, or cannot tell when the judge gives no verdict. Spends money |
 | statistic  | `rate()`                          | the share of `true` scores, with its Wilson interval                                                                  |
+| statistic  | `mean()`                          | the mean of numeric scores                                                                                            |
+| statistic  | `median()`                        | the median of numeric scores: the typical run, which one very slow or expensive run does not move                     |
 | statistic  | `abDelta({ arm, case }, options)` | where a treatment arm stands against a baseline arm, case by case, only when the test finds a signal                  |
 | statistic  | `usage()`                         | mean cost and mean duration over the scored runs, each its own `Stat`                                                 |
 | combinator | `summary({ ... })`                | several statistics under your names, as one report record                                                             |

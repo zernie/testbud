@@ -610,7 +610,7 @@ their committed results with no model
 
 ### What is intentionally not unit-tested
 
-Only the real-`claude` subprocess is out of the unit gate: `runHarnessTest`, `judge()`'s model call, and the eval engine's default agent runner spawn the CLI (and, for evals, a real model). A unit test cannot drive that deterministically, but everything _around_ it is pinned. The eval **orchestration** takes an **injected runner**, so the loop, concurrency, budget, usage aggregation and significance run against canned stream-json with no model, and your own scorers and statistics run on recorded samples through `runReport` from `testbud/eval/testing`. The mock model (`src/mock-model.ts`), the loader, the parsing and the matchers are unit-tested too. End-to-end behaviour is exercised by the example suite in CI: the deterministic examples (`*.harness.mjs`) run with **no API key** (real `claude` + scripted mock model), so they are CI-affordable. The evals (`*.eval.mjs`) cost real model calls and run manually or in a keyed job.
+Only the real-`claude` subprocess is out of the unit gate: `runHarnessTest`, `judge()`'s model call, and the eval engine's default agent runner spawn the CLI (and, for evals, a real model). A unit test cannot drive that deterministically, but everything _around_ it is pinned. The eval **orchestration** takes an **injected runner**, so the loop, concurrency, budget, usage aggregation and significance run against canned stream-json with no model, and your own scorers and statistics run on recorded samples through `runReport` from `testbud/eval/testing`. The mock model (`src/mock-model.ts`), the loader, the parsing and the matchers are unit-tested too. End-to-end behaviour is exercised by the example suite in CI: the deterministic examples (`*.harness.ts`) run with **no API key** (real `claude` + scripted mock model), so they are CI-affordable. The evals (`*.eval.ts`) cost real model calls and run manually or in a keyed job.
 
 ### JavaScript or TypeScript? Both.
 
@@ -618,9 +618,9 @@ Only the real-`claude` subprocess is out of the unit gate: `runHarnessTest`, `ju
 
 `testbud test` is free and deterministic and always runs (a bare `testbud eval` asks first: [why](evals.md#eval-files-describe-their-eval)). The deterministic API also folds into an existing vitest / jest suite (`testbud/vitest` and `testbud/jest` matchers): the CLI is the zero-dep floor, not a required second runner, and `eval` stays its own surface (real-model, statistical).
 
-The **API itself is fully TypeScript** (`src/*.ts`, shipped with `.d.ts`). The whole unit suite and the type smokes in [`test/types/`](../test/types/) are TypeScript, so the project dogfoods the typed path, and those smokes are a typed worked example of the matcher types. The canonical examples under `examples/harness/` stay **`.mjs` on purpose**: they are the lowest-common-denominator demos, which must run with nothing but Node (no `tsx`, no loader, no build) so a copy-paste into any repo just works. Your own scripts are under no such constraint.
+The **API itself is fully TypeScript** (`src/*.ts`, shipped with `.d.ts`). The whole unit suite and the type smokes in [`test/types/`](../test/types/) are TypeScript, so the project dogfoods the typed path, and those smokes are a typed worked example of the matcher types. The canonical examples under `examples/harness/` are **TypeScript**, so `tsc` checks the code you copy. To run one you need `tsx` or Node >= 22.6. One stays JavaScript as proof that JavaScript works: [`skill-trigger-rate.eval.mjs`](../examples/harness/skill-trigger-rate.eval.mjs). (`orphan-process-host.eval.mjs` is JavaScript too, until its committed lock is next re-recorded.) Your own scripts can be either.
 
-- **Zero-dep CLI tier**: `.mjs` (or `.ts` if you have `tsx` / Node >= 22.6), via `testbud test`.
+- **CLI tier**: `.mjs` (nothing but Node) or `.ts` (`tsx` / Node >= 22.6), via `testbud test`.
 - **Runner tier**: `.ts`, full types via `testbud/vitest` / `testbud/jest`.
 
 ## How testbud compares
@@ -640,11 +640,11 @@ paying for a real model only at the eval tier.
 
 The eval examples are on [Evals](evals.md#runnable-examples).
 
-- [`hook-unit.harness.mjs`](../examples/harness/hook-unit.harness.mjs), `runHook`, no harness CLI (the cheap base).
-- [`policy-gate.harness.mjs`](../examples/harness/policy-gate.harness.mjs), a PreToolUse Bash gate + SessionStart setup, deterministic.
-- [`plugin-cohesion.harness.mjs`](../examples/harness/plugin-cohesion.harness.mjs), load a whole plugin, assert multiple hooks fire together.
-- [`railway-result.harness.mjs`](../examples/harness/railway-result.harness.mjs), assert a subagent's typed outcome (`experimental_assertAgentOk`/`Err`/`Result`), deterministic, no key.
-- [`effect-boundary.harness.mjs`](../examples/harness/effect-boundary.harness.mjs), assert a unit stayed inside its declared write surface (`check.writes` / `check.tool(…, { max: 0 })`), deterministic, no key.
+- [`hook-unit.harness.ts`](../examples/harness/hook-unit.harness.ts), `runHook`, no harness CLI (the cheap base).
+- [`policy-gate.harness.ts`](../examples/harness/policy-gate.harness.ts), a PreToolUse Bash gate + SessionStart setup, deterministic.
+- [`plugin-cohesion.harness.ts`](../examples/harness/plugin-cohesion.harness.ts), load a whole plugin, assert multiple hooks fire together.
+- [`railway-result.harness.ts`](../examples/harness/railway-result.harness.ts), assert a subagent's typed outcome (`experimental_assertAgentOk`/`Err`/`Result`), deterministic, no key.
+- [`effect-boundary.harness.ts`](../examples/harness/effect-boundary.harness.ts), assert a unit stayed inside its declared write surface (`check.writes` / `check.tool(…, { max: 0 })`), deterministic, no key.
 
 ## Per-harness guides
 

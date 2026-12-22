@@ -1,0 +1,72 @@
+/**
+ * Dogfood — does the contributor-only `review-docs` skill trigger (and only then)?
+ *
+ * `review-docs` lives under `.claude/skills/` (this repo's own harness, not the
+ * shipped plugin). It was authored here as an AUTO-TRIGGERING skill — "lives in
+ * .claude/skills/ so it auto-loads and triggers on 'review the readme'", replacing
+ * the explicit-only `audience-check` — and the README is this repo's front door
+ * (the `readme-brevity` / `docs-quality` rules), so "review the README" is a
+ * frequent contributor prompt that never carries the skill's name. That is the
+ * case for staying model-invocable; it is only honest if measured: fires on
+ * review / critique / grade / "get to N/5" of the README or a docs/ page, quiet on
+ * doc EDITS (tighten, fix a link, add a section), code review, the landing site's
+ * copy, and the logo.
+ *
+ * Boundary NOT asserted here: marketing copy on `site/` is a front door too, but
+ * `landing-site` claims "reviewing … marketing copy" for site/. No site-copy
+ * review prompt appears in either bank; that is an `experimental_selectionMatrix`
+ * question over the whole `.claude/skills/`.
+ *
+ *   npx testbud eval examples/harness/dogfood/review-docs.trigger.eval.ts
+ *
+ * Real model → real cost. Needs the `claude` CLI + model auth + a built dist/.
+ * Write-don't-run in a keyless env; runs where a key is. The thresholds are the
+ * template's defaults, not calibrated by a run.
+ */
+import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
+import { fileURLToPath } from "node:url";
+
+// `.claude/` read as a plugin: its skills are `.claude/skills/<name>/SKILL.md`,
+// and with no manifest they fire as `testbud-loose-skills:<name>`.
+const pluginDir = fileURLToPath(new URL("../../../.claude/", import.meta.url));
+const skill = "testbud-loose-skills:review-docs";
+
+export default defineEval({
+  ...triggerRate({
+    plugin: pluginDir,
+    skill,
+    // SHOULD fire — review / critique / grade a front-door doc as real readers (>= 10):
+    prompts: [
+      "Review the README from several reader points of view and score it.",
+      "How does the README read to a Claude Code newcomer? Grade it.",
+      "Critique docs/harness-testing.md as a skeptical senior engineer would.",
+      "Get the README to 5/5.",
+      "Does docs/compiled-hooks.md make sense to a plugin author who has never used testbud? Review it.",
+      "Score the front-door docs x/5 and give me line-level fixes.",
+      "Read the README as a decision-maker who won't run anything — what would they think?",
+      "Review docs/cli.md for how it lands with real users.",
+      "Give me a multi-persona review of the install guide.",
+      "Is the README's first screen clear to someone who lives in Cursor? Review and score it.",
+      "Critique the new docs/exclude.md page before I open the PR.",
+    ],
+    // should NOT fire — doc EDITS, code review, and other front-door work:
+    irrelevant: [
+      "Tighten the wording in docs/compiled-hooks.md, the intro paragraph is long.",
+      "Update the README badge to point at the new CI workflow.",
+      "Review this PR's diff for correctness bugs.",
+      "Refactor scan.ts so collectMcpServers is under 15 cognitive complexity.",
+      "Write the docs/rules page for the new mcp-hook-target-resolves rule.",
+      "Rewrite the headline on the landing page; it reads cryptic.",
+      "Fix the broken link in docs/harnesses.md to the adapter guide.",
+      "Add a Contents list to docs/harness-testing.md.",
+      "Regenerate the testbud logo with a darker palette.",
+      "Which docs/ files are orphans according to testbud lint?",
+      "Review the design of the ExcludeSet API before we freeze it.",
+    ],
+  }),
+  trials: 1,
+  assert: (r) => [
+    r.rate.atLeast(0.7, (v) => v.rate),
+    r.falsePositiveRate.atMost(0.2, (v) => v.rate),
+  ],
+});

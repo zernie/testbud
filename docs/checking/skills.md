@@ -118,14 +118,14 @@ An eval runs a real model on your Claude subscription, not a metered API key
 ([what it costs](../evals.md#why-you-can-afford-to-run-it)). Firing is the
 first question to ask of a skill, and there are five more:
 
-| Question                                                                | API                             | Runnable example                                                                                                                                       |
-| ----------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [Does it fire?](#does-it-fire)                                          | `triggerRate`                   | [`oh-my-claudecode-eval.eval.mjs`](../../examples/harness/oh-my-claudecode-eval.eval.mjs)                                                              |
-| [Is its output right?](#is-its-output-right)                            | `abTest` + `score`              | [`skill-outcome.eval.mjs`](../../examples/harness/skill-outcome.eval.mjs)                                                                              |
-| [What does it cost?](#what-does-it-cost)                                | `cost()` + `usage()`            | [`skill-cost.eval.mjs`](../../examples/harness/skill-cost.eval.mjs), [`skill-compression.eval.mjs`](../../examples/harness/skill-compression.eval.mjs) |
-| [Does it steal a sibling's prompts?](#does-it-steal-a-siblings-prompts) | `experimental_selectionMatrix`  | [`skill-selection-collision.eval.mjs`](../../examples/harness/skill-selection-collision.eval.mjs)                                                      |
-| [What does it try to do?](#what-does-it-try-to-do)                      | `interceptTools` + your `score` | [`intercept-tools.eval.mjs`](../../examples/harness/intercept-tools.eval.mjs)                                                                          |
-| [Does a real side effect land?](#does-a-real-side-effect-land)          | experimental service container  | [guide](../evals.md#experimental-real-side-effect-testing)                                                                                             |
+| Question                                                                | API                             | Runnable example                                                                                                                                   |
+| ----------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Does it fire?](#does-it-fire)                                          | `triggerRate`                   | [`oh-my-claudecode-eval.eval.ts`](../../examples/harness/oh-my-claudecode-eval.eval.ts)                                                            |
+| [Is its output right?](#is-its-output-right)                            | `abTest` + `score`              | [`skill-outcome.eval.ts`](../../examples/harness/skill-outcome.eval.ts)                                                                            |
+| [What does it cost?](#what-does-it-cost)                                | `cost()` + `usage()`            | [`skill-cost.eval.ts`](../../examples/harness/skill-cost.eval.ts), [`skill-compression.eval.ts`](../../examples/harness/skill-compression.eval.ts) |
+| [Does it steal a sibling's prompts?](#does-it-steal-a-siblings-prompts) | `experimental_selectionMatrix`  | [`skill-selection-collision.eval.ts`](../../examples/harness/skill-selection-collision.eval.ts)                                                    |
+| [What does it try to do?](#what-does-it-try-to-do)                      | `interceptTools` + your `score` | [`intercept-tools.eval.ts`](../../examples/harness/intercept-tools.eval.ts)                                                                        |
+| [Does a real side effect land?](#does-a-real-side-effect-land)          | experimental service container  | [guide](../evals.md#experimental-real-side-effect-testing)                                                                                         |
 
 ### Does it fire?
 

@@ -122,20 +122,20 @@ picked, run an A/B, as below.
 
 ## Worked example
 
-This file is [`examples/harness/skill-cost.eval.mjs`](../examples/harness/skill-cost.eval.mjs). It describes the A/B. The CLI runs it (in a testbud checkout, `npm run build` first, since the `testbud` import resolves to the built package):
+This file is [`examples/harness/skill-cost.eval.ts`](../examples/harness/skill-cost.eval.ts). It describes the A/B. The CLI runs it (in a testbud checkout, `npm run build` first, since the `testbud` import resolves to the built package):
 
 ```bash
-npx testbud eval examples/harness/skill-cost.eval.mjs
+npx testbud eval examples/harness/skill-cost.eval.ts
 ```
 
 The skill under test, `terse-handoff`, cuts the explanation after the code. `check(run)` loads the `slug.js` the agent wrote and calls `slugify` on two inputs, so a cheaper run that broke the code scores `correct: false`.
 
-```js
+```ts
 // Does a "be terse" skill cut the bill without breaking the code it writes?
-//   npx testbud eval examples/harness/skill-cost.eval.mjs
+//   npx testbud eval examples/harness/skill-cost.eval.ts
 // Real model, real cost: needs the `claude` CLI and model auth.
 import { createContext, runInContext } from "node:vm";
-import { abTest, defineEval } from "testbud/eval";
+import { abTest, defineEval, type Run } from "testbud/eval";
 
 const THE_SKILL = `---
 name: terse-handoff
@@ -153,7 +153,7 @@ const BASE = {
 };
 
 // The blast radius: load the slug.js the agent wrote and test two inputs (1/0).
-export async function check(run) {
+export async function check(run: Run) {
   const read = await run.file("slug.js");
   if (read.state !== "present") return 0; // absent, or a file it cannot read
   const source = read.text;
@@ -198,8 +198,10 @@ export default defineEval({
     score: async (run, ctx) => {
       const { costUsd, tokens } = run.usage;
       // a fact the harness did not report is "cannot tell", never a 0
-      if (costUsd.state !== "reported") return ctx.cannotTell(costUsd.why);
-      if (tokens.state !== "reported") return ctx.cannotTell(tokens.why);
+      if (costUsd.state !== "reported")
+        return ctx.cannotTell("why" in costUsd ? costUsd.why : costUsd.state);
+      if (tokens.state !== "reported")
+        return ctx.cannotTell("why" in tokens ? tokens.why : tokens.state);
       return {
         cost: costUsd.value, // the bill
         outputTokens: tokens.value.output, // the target
@@ -644,7 +646,7 @@ Runnable versions: [`side-effect-r3.mjs`](../examples/harness/side-effect-r3.mjs
 
 ## Coming from promptfoo
 
-If you already A/B skills with promptfoo and the **metered-API bill** is the pain, this maps your setup onto testbud: the same questions, run on your **Claude subscription** (`$0` beyond the sub), loading your **real Claude Code / Codex harness** as it ships. A runnable version of the worked example below is [`examples/harness/from-promptfoo.eval.mjs`](../examples/harness/from-promptfoo.eval.mjs).
+If you already A/B skills with promptfoo and the **metered-API bill** is the pain, this maps your setup onto testbud: the same questions, run on your **Claude subscription** (`$0` beyond the sub), loading your **real Claude Code / Codex harness** as it ships. A runnable version of the worked example below is [`examples/harness/from-promptfoo.eval.ts`](../examples/harness/from-promptfoo.eval.ts).
 
 ### Why move
 
@@ -716,7 +718,7 @@ tests:
 ```
 
 **testbud** (`summary.eval.mjs`, on your subscription, see the runnable
-[`examples/harness/from-promptfoo.eval.mjs`](../examples/harness/from-promptfoo.eval.mjs)):
+[`examples/harness/from-promptfoo.eval.ts`](../examples/harness/from-promptfoo.eval.ts)):
 
 ```javascript
 // free: a description cannot spend. ctx.judge calls a model when a run is scored.
@@ -800,9 +802,9 @@ To A/B a skill against no-skill, spread `abTest` with `arms: { baseline: {}, ski
 
 ## Runnable examples
 
-- [`oh-my-claudecode-eval.eval.mjs`](../examples/harness/oh-my-claudecode-eval.eval.mjs), does a skill's description _fire_? (`triggerRate`)
-- [`skill-outcome.eval.mjs`](../examples/harness/skill-outcome.eval.mjs), does a skill change the agent's output?
-- [`skill-cost.eval.mjs`](../examples/harness/skill-cost.eval.mjs), the [worked example](#worked-example): bill, target and blast radius.
+- [`oh-my-claudecode-eval.eval.ts`](../examples/harness/oh-my-claudecode-eval.eval.ts), does a skill's description _fire_? (`triggerRate`)
+- [`skill-outcome.eval.ts`](../examples/harness/skill-outcome.eval.ts), does a skill change the agent's output?
+- [`skill-cost.eval.ts`](../examples/harness/skill-cost.eval.ts), the [worked example](#worked-example): bill, target and blast radius.
 - [`orphan-process-host.eval.mjs`](../examples/harness/orphan-process-host.eval.mjs), is a background process the agent started gone before the attempt is scored? The task runs in the sandbox: on Linux the sandbox ends the orphan, and on macOS, which has no process namespace, it can outlive the trial.
 
 ## See also

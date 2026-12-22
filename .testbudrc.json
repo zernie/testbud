@@ -25,7 +25,7 @@
         "include": [
           "**/*.harness.{ts,mts,cts,js,mjs,cjs}",
           "**/*.eval.{ts,mts,cts,js,mjs,cjs}",
-          "examples/harness/dogfood/{surface}.trigger.eval.mjs",
+          "examples/harness/dogfood/{surface}.trigger.eval.ts",
           "src/{surface}.test.ts"
         ]
       }
@@ -36,7 +36,7 @@
         "include": [
           "**/*.harness.{ts,mts,cts,js,mjs,cjs}",
           "**/*.eval.{ts,mts,cts,js,mjs,cjs}",
-          "examples/harness/dogfood/{surface}.trigger.eval.mjs",
+          "examples/harness/dogfood/{surface}.trigger.eval.ts",
           "src/{surface}.test.ts"
         ]
       }

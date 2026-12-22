@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Refresh the vendored third-party plugin snapshots used by the dogfood tests
-# (examples/harness/real-*.harness.mjs). HUMAN-RUN, never in CI — vendoring is a
+# (examples/harness/real-*.harness.ts). HUMAN-RUN, never in CI — vendoring is a
 # deliberate, pinned act so the dogfood stays deterministic and offline.
 #
 # Usage:  bash tools/refresh-vendor.sh
 #
 # To bump a plugin: change its SHA below, run this, then update the matching
-# `../../test/dogfood/<name>@<short>` path in the real-*.harness.mjs test and commit.
+# `../../test/dogfood/<name>@<short>` path in the real-*.harness.ts test and commit.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -175,5 +175,5 @@ EOF
 
 echo "Refreshed:"
 du -sh "$VENDOR"/*
-echo "Now update the vendor paths in examples/harness/real-*.harness.mjs if the"
-echo "short SHAs changed, then: npm run build && node examples/harness/real-*.harness.mjs"
+echo "Now update the vendor paths in examples/harness/real-*.harness.ts if the"
+echo "short SHAs changed, then: npm run build && node dist/cli.js test examples/harness/real-*.harness.ts"

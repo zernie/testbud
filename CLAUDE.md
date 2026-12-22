@@ -1,4 +1,4 @@
-<!-- testbud:sha256:5620b36e17c8046a compiled from CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:144294c01bd7a17a compiled from CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -92,7 +92,7 @@ DOCS (see the doc-tiers rule):
 TESTS + FIXTURES + BENCHMARKS:
 
 - `test/` — test DATA + tier config, NOT the unit tests (those are `src/**/*.test.ts`). Holds `test/dogfood/` (SHA-pinned vendored real plugins — see the dogfood-vendoring-policy rule), `test/fixtures/` (the E2E example-project), `test/{e2e,runners,types}/`.
-- `examples/` — user-facing copy-paste `*.harness.mjs`/`*.eval.mjs` demos + compiled example specs; the CLI-fallback on-ramp.
+- `examples/` — user-facing copy-paste `*.harness.ts`/`*.eval.ts` demos + compiled example specs; the CLI-fallback on-ramp.
 - `bench/` — the real-model A/B benchmark corpus, deliberately OUTSIDE the vitest sweep (run by node, on your sub). Its free `corpus/verify*.mjs` self-checks are CI-gated.
 
 BUILD + TOOLING + GENERATED:
@@ -109,8 +109,8 @@ BUILD + TOOLING + GENERATED:
 - `npm run fmt` — Format with prettier
 - `npm run fmt:check` — Check formatting
 - `npm run lint` — Run ESLint on src/
-- `npm run test:harness` — Build + run the deterministic harness tests (`*.harness.mjs`) on the in-repo CLI — needs the claude CLI, no API key
-- `npm run test:eval` — Build + run the real-model harness evals (`*.eval.mjs`) on the in-repo CLI — needs claude + model auth
+- `npm run test:harness` — Build + run the deterministic harness tests (`*.harness.*`) on the in-repo CLI — needs the claude CLI, no API key
+- `npm run test:eval` — Build + run the real-model harness evals (`*.eval.*`) on the in-repo CLI — needs claude + model auth
 - `npm run test:vitest` — Build + run the cross-runner matcher constraints under vitest (`test/runners/*.vitest.mjs`)
 - `npm run test:jest` — Build + run the cross-runner matcher constraints under jest (`test/runners/*.jest.cjs`)
 - `npm run test:node-runner` — Build + run the shared `check.*` cases under node:test (`test/runners/checks.node-test.mjs`)

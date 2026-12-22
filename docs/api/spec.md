@@ -115,7 +115,7 @@ assertChecks(r, [
 Pass the `contract` and a wrong/missing field fails the assertion; omit it and any
 well-formed JSON block is accepted. Output that isn't a valid block is `malformed`
 (it fails) — never a silent pass. Worked example:
-[`railway-result.harness.mjs`](../../examples/harness/railway-result.harness.mjs).
+[`railway-result.harness.ts`](../../examples/harness/railway-result.harness.ts).
 
 ## Exports
 

@@ -53,7 +53,7 @@ It does that by running the thing under test on both sides of an A/B and reading
 
 The signal is the **delta** between arms, not an absolute. Absolutes drift with model and task. Deltas are comparable.
 
-This is `abTest`: arms × trials → mean ± se per field, and a delta only counts if it clears the noise floor (`r.deltas.<field>` is `better` or `worse` only then: Wilson intervals for a boolean score, Welch's t-test for a number). It is **not** a prompt eval: the unit under test is the assembled harness, which a generic YAML-configured eval runner cannot reproduce.
+This is `abTest`: arms × trials → mean ± se per field, and a delta only counts if it clears the noise floor (`r.deltas.<field>` is `better` or `worse` only then, judged [case by case](api/eval-score.md#when-abdelta-gives-a-verdict)). It is **not** a prompt eval: the unit under test is the assembled harness, which a generic YAML-configured eval runner cannot reproduce.
 
 ## The metric triple: bill, target, blast radius
 

@@ -5,6 +5,7 @@
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
+import * as R from "remeda";
 
 import { runReport } from "./run-report.js";
 import { errored, runs, times, untyped } from "./recorded.test-support.js";
@@ -15,7 +16,8 @@ const json = (s: Stat<unknown>): Readonly<Record<string, unknown>> =>
   s.toJSON();
 
 type Arm = { readonly arm: "before" | "after" };
-const arm = (c: Arm) => c.arm;
+/** Both arms ran one thing, so every run belongs to one case. */
+const by = { arm: (c: Arm) => c.arm, case: () => "all" };
 const ab = (
   before: readonly (number | boolean)[],
   after: readonly (number | boolean)[],
@@ -25,7 +27,7 @@ const ab = (
     from: before.length,
   }),
 ];
-const higher = abDelta(arm, {
+const higher = abDelta(by, {
   baseline: "before",
   treatment: "after",
   better: "higher",
@@ -46,7 +48,7 @@ test("abDelta: a clear boolean improvement is a measured 'better' (C-ab-signal)"
 });
 
 test("abDelta: 'lower is better' flips the verdict", () => {
-  const lower = abDelta(arm, {
+  const lower = abDelta(by, {
     baseline: "before",
     treatment: "after",
     better: "lower",
@@ -59,13 +61,13 @@ test("abDelta: 'lower is better' flips the verdict", () => {
   );
 });
 
-test("abDelta: one numeric run per arm is cannot-tell, never a Welch verdict (A9)", () => {
+test("abDelta: one numeric run per arm is cannot-tell, never a verdict (A9)", () => {
   const d = runReport(higher, ab([0.49], [0.5]), []);
   assert.equal(json(d).state, "unmeasured");
-  assert.throws(() => d.need(), /Welch needs at least 2 scored runs per arm/);
+  assert.throws(() => d.need(), /too few to decide at alpha 0.05/);
 });
 
-test("abDelta: overlapping intervals are no signal, so cannot-tell, not a verdict (B2, B2b)", () => {
+test("abDelta: runs too few to decide are no signal, so cannot-tell, not a verdict (B2, B2b)", () => {
   for (const [b, t] of [
     [[true], [false]],
     [times(3, true), times(3, false)],
@@ -104,11 +106,14 @@ test("abDelta: the coverage is counted per arm, so a one-sided loss is not dilut
 });
 
 test("abDelta: a third arm's runs are not this delta's plan", () => {
-  const three = abDelta((c: { arm: string }) => c.arm, {
-    baseline: "a",
-    treatment: "b",
-    better: "higher",
-  });
+  const three = abDelta(
+    { arm: (c: { arm: string }) => c.arm, case: () => "all" },
+    {
+      baseline: "a",
+      treatment: "b",
+      better: "higher",
+    },
+  );
   const d = runReport(
     three,
     [
@@ -123,7 +128,7 @@ test("abDelta: a third arm's runs are not this delta's plan", () => {
 test("abDelta parses its options when built: same arm, alpha outside (0, 1), an unknown option", () => {
   assert.throws(
     () =>
-      abDelta(arm, {
+      abDelta(by, {
         baseline: "before",
         treatment: "before",
         better: "higher",
@@ -134,7 +139,7 @@ test("abDelta parses its options when built: same arm, alpha outside (0, 1), an 
   for (const alpha of [0, 1, 1.5, Number.NaN])
     assert.throws(
       () =>
-        abDelta(arm, {
+        abDelta(by, {
           baseline: "before",
           treatment: "after",
           better: "higher",
@@ -146,7 +151,7 @@ test("abDelta parses its options when built: same arm, alpha outside (0, 1), an 
   assert.throws(
     () =>
       abDelta(
-        arm,
+        by,
         untyped({
           baseline: "before",
           treatment: "after",
@@ -159,7 +164,7 @@ test("abDelta parses its options when built: same arm, alpha outside (0, 1), an 
   assert.throws(
     () =>
       abDelta(
-        arm,
+        by,
         untyped({
           baseline: "before",
           treatment: "after",
@@ -171,7 +176,7 @@ test("abDelta parses its options when built: same arm, alpha outside (0, 1), an 
 });
 
 test("abDelta: alpha undefined builds and keeps the default 0.05 in its lock key", () => {
-  const d = abDelta(arm, {
+  const d = abDelta(by, {
     baseline: "before",
     treatment: "after",
     better: "higher",
@@ -182,11 +187,12 @@ test("abDelta: alpha undefined builds and keeps the default 0.05 in its lock key
     treatment: "after",
     better: "higher",
     alpha: 0.05,
+    test: "permute-within-case",
   });
   assert.ok(Object.isFrozen(d.meta?.key));
 });
 
-test("abDelta: numeric arms whose Welch p is not below alpha are cannot-tell, not a verdict", () => {
+test("abDelta: numeric arms no further apart than chance are cannot-tell, not a verdict", () => {
   const d = runReport(
     higher,
     ab([1, 2, 3, 4, 5], [1.5, 2.5, 3.5, 4.5, 5.5]),
@@ -194,12 +200,11 @@ test("abDelta: numeric arms whose Welch p is not below alpha are cannot-tell, no
   );
   // Guards: a mean that moved inside the noise never reads as "better".
   assert.equal(json(d).state, "unmeasured");
-  assert.throws(() => d.need(), /no signal: Welch p = /);
+  assert.throws(() => d.need(), /no signal: p = /);
 });
 
-test("abDelta: two arms that each repeat one value are cannot-tell, not a verdict", () => {
-  // Guards: turn counts 3,3 against 4,4 have no variance; Welch read p = 0
-  // and the verdict was "better" on two runs per arm.
+test("abDelta: two short arms that each repeat one value are cannot-tell, not a verdict", () => {
+  // Guards: turn counts 3,3 against 4,4 read as "better" on two runs per arm.
   for (const [b, t] of [
     [
       [4, 4],
@@ -209,9 +214,130 @@ test("abDelta: two arms that each repeat one value are cannot-tell, not a verdic
       [2, 2, 2],
       [2, 2, 2],
     ],
-  ] as const) {
-    const d = runReport(higher, ab(b, t), []);
-    assert.equal(json(d).state, "unmeasured");
-    assert.throws(() => d.need(), /no signal: zero variance/);
-  }
+  ] as const)
+    assert.throws(() => runReport(higher, ab(b, t), []).need(), /no signal/);
+});
+
+/** A run of case `k` under an arm. */
+type Ran = Arm & { readonly k: number | string };
+const byCase = abDelta(
+  { arm: (c: Ran) => c.arm, case: (c) => c.k },
+  { baseline: "before", treatment: "after", better: "higher" },
+);
+/** Samples from `[case, before scores, after scores]` rows. */
+const table = (
+  rows: readonly (readonly [
+    number | string,
+    readonly (number | boolean)[],
+    readonly (number | boolean)[],
+  ])[],
+) =>
+  rows.flatMap(([k, before, after], i) => [
+    ...runs<Ran, number | boolean>({ arm: "before", k }, before, {
+      from: 100 * i,
+    }),
+    ...runs<Ran, number | boolean>({ arm: "after", k }, after, {
+      from: 100 * i + 50,
+    }),
+  ]);
+
+test("abDelta: a small gain in every case is a verdict, though the cases differ far more", () => {
+  // Guards: pooled over the arms these runs overlap, so the gain read as noise.
+  const d = runReport(
+    byCase,
+    table([1, 50, 100, 150, 200, 250, 300].map((x) => [x, [x], [x + 1]])),
+    [],
+  ).need();
+  assert.equal(d.verdict, "better");
+  assert.equal(d.delta, 1);
+  assert.deepEqual(
+    [d.cases.better, d.cases.worse, d.cases.same, d.cases.unpaired],
+    [7, 0, 0, 0],
+  );
+});
+
+test("abDelta: the arm means, the difference and the verdict agree when runs were lost unevenly", () => {
+  // Guards: pooled means said 0.857 against 0.714 beside a delta of +0.333 and "better".
+  const easy = times(6, true);
+  const d = runReport(
+    byCase,
+    table([
+      ...R.range(0, 6).map((k) => [k, easy, [true]] as const),
+      ...R.range(6, 18).map(
+        (k) => [k, [false], [true, true, true, true, false, false]] as const,
+      ),
+    ]),
+    [],
+  ).need();
+  assert.equal(d.verdict, "better");
+  assert.ok(
+    Math.abs(d.treatment.mean - d.baseline.mean - d.delta) < 1e-9 &&
+      d.delta > 0,
+  );
+});
+
+test("abDelta: a case with no scored run in one arm is left out and counted", () => {
+  const d = runReport(
+    byCase,
+    table([
+      ["kept", times(5, 1), times(5, 2)],
+      ["lost", [900, 900], []],
+    ]),
+    [],
+  ).need();
+  assert.equal(d.cases.unpaired, 1);
+  assert.equal(d.baseline.mean, 1);
+});
+
+test("abDelta: a case that lost every run in both arms is counted too", () => {
+  // Guards: only cases with a scored run were counted, so the loss showed as 0.
+  const d = runReport(
+    byCase,
+    table(R.range(0, 6).map((k) => [k, [1], [2]] as const)),
+    [
+      errored<Ran>({ arm: "before", k: "gone" }, 900),
+      errored<Ran>({ arm: "after", k: "gone" }, 901),
+    ],
+  ).need({ missing: 0.2 });
+  assert.equal(d.cases.unpaired, 1);
+  assert.equal(d.cases.better, 6);
+});
+
+test('abDelta: 1 and "1" are two cases', () => {
+  const d = runReport(
+    byCase,
+    table([
+      [1, times(5, 1), times(5, 2)],
+      ["1", times(5, 1), times(5, 2)],
+    ]),
+    [],
+  ).need();
+  assert.equal(d.cases.better, 2);
+});
+
+test("abDelta: a case key that matches no run across the arms says so", () => {
+  const own = abDelta(
+    { arm: (c: Arm) => c.arm, case: (c) => c.arm },
+    { baseline: "before", treatment: "after", better: "higher" },
+  );
+  assert.throws(
+    () => runReport(own, ab(times(9, false), times(9, true)), []).need(),
+    /no case has a scored run in both before and after/,
+  );
+});
+
+test("abDelta refuses to be built without the case key, by type and in JavaScript", () => {
+  const options = {
+    baseline: "before",
+    treatment: "after",
+    better: "higher",
+  } as const;
+  // Guards: the arms compared as two unmatched piles. `tsc` fails if either compiles.
+  // @ts-expect-error -- the arm function alone, the older call
+  assert.throws(() => abDelta((c: Arm) => c.arm, options), /\{ arm, case \}/);
+  assert.throws(
+    // @ts-expect-error -- no case key
+    () => abDelta({ arm: (c: Arm) => c.arm }, options),
+    /\{ arm, case \}/,
+  );
 });

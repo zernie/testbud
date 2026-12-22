@@ -28,41 +28,72 @@ it. So every piece here keeps the gap visible:
 
 ## What is in `testbud/eval/score`
 
-| Kind       | Name                           | What it gives                                                                                                         |
-| ---------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| scorer     | `experimental_skillFired(id)`  | whether skill `id` fired without an error (an errored call is `false`); cannot tell where firing is not observable    |
-| scorer     | `whichSkill()`                 | the first skill that fired, `null` when none did; cannot tell where firing is not observable                          |
-| scorer     | `cost()`                       | the run's reported cost in USD; cannot tell when the harness reported none                                            |
-| scorer     | `passes(check)`                | a check as a boolean: pass is `true`, fail is `false`, unknown is cannot tell                                         |
-| scorer     | `paid_judged(rubric, opts?)`   | whether a model judges the run's reply to meet `rubric`, or cannot tell when the judge gives no verdict. Spends money |
-| statistic  | `rate()`                       | the share of `true` scores, with its Wilson interval                                                                  |
-| statistic  | `abDelta(arm, options)`        | where a treatment arm stands against a baseline arm, only when the test finds a signal                                |
-| statistic  | `usage()`                      | mean cost and mean duration over the scored runs, each its own `Stat`                                                 |
-| combinator | `summary({ ... })`             | several statistics under your names, as one report record                                                             |
-| combinator | `where(keep, stat)`            | a statistic over only the cases `keep` accepts                                                                        |
-| combinator | `groupBy(label, groups, stat)` | one statistic per group; a group with no run is unmeasured, never left out                                            |
-| combinator | `onCase(scorer, f)`            | a scorer re-keyed onto a wider case (an A/B wraps each case with its arm)                                             |
-| combinator | `cross(cases, variants)`       | every case once per variant: an A/B is this                                                                           |
-| test       | `wilson(k, n, alpha?)`         | the Wilson score interval for `k` successes in `n` trials                                                             |
-| test       | `welch(a, b)`                  | Welch's t-test between two samples (at least 2 values each, not all equal on both sides)                              |
+| Kind       | Name                              | What it gives                                                                                                         |
+| ---------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| scorer     | `experimental_skillFired(id)`     | whether skill `id` fired without an error (an errored call is `false`); cannot tell where firing is not observable    |
+| scorer     | `whichSkill()`                    | the first skill that fired, `null` when none did; cannot tell where firing is not observable                          |
+| scorer     | `cost()`                          | the run's reported cost in USD; cannot tell when the harness reported none                                            |
+| scorer     | `passes(check)`                   | a check as a boolean: pass is `true`, fail is `false`, unknown is cannot tell                                         |
+| scorer     | `paid_judged(rubric, opts?)`      | whether a model judges the run's reply to meet `rubric`, or cannot tell when the judge gives no verdict. Spends money |
+| statistic  | `rate()`                          | the share of `true` scores, with its Wilson interval                                                                  |
+| statistic  | `abDelta({ arm, case }, options)` | where a treatment arm stands against a baseline arm, case by case, only when the test finds a signal                  |
+| statistic  | `usage()`                         | mean cost and mean duration over the scored runs, each its own `Stat`                                                 |
+| combinator | `summary({ ... })`                | several statistics under your names, as one report record                                                             |
+| combinator | `where(keep, stat)`               | a statistic over only the cases `keep` accepts                                                                        |
+| combinator | `groupBy(label, groups, stat)`    | one statistic per group; a group with no run is unmeasured, never left out                                            |
+| combinator | `onCase(scorer, f)`               | a scorer re-keyed onto a wider case (an A/B wraps each case with its arm)                                             |
+| combinator | `cross(cases, variants)`          | every case once per variant: an A/B is this                                                                           |
+| test       | `wilson(k, n, alpha?)`            | the Wilson score interval for `k` successes in `n` trials                                                             |
+| test       | `welch(a, b)`                     | Welch's t-test between two samples (at least 2 values each, not all equal on both sides)                              |
 
 ### When `abDelta` gives a verdict
 
 Its options are `AbDeltaOptions`: the `baseline` and `treatment` arms, which direction is `better`, and the significance level `alpha` (0.05 when omitted). What each run scores for it is a `Score`: a number, or a boolean counted as 1 or 0. The check `passes` takes has the type `PassCheck`, the shape of any `check.*` from `testbud`; its `eval` answers a `PassVerdict` (pass, fail, or cannot tell with the reason), directly or through a Promise when it reads the run's files or shell.
 
-`abDelta` answers `"better"` or `"worse"` only when the two arms differ beyond
-noise; otherwise it is cannot tell. The test follows the score's type:
+Its first argument, `AbDeltaBy`, says how runs are matched: `arm` names a case's
+arm, and `case` names what both arms ran. `abTest` fills in both. Over your own
+`cross` cases it is `{ arm: (c) => c.arm, case: (c) => c.caseIndex }`; when the
+arms ran one thing only, `case` is a constant (`() => "all"`).
 
-- boolean scores: the arms' Wilson intervals at `alpha` must not overlap;
-- numeric scores: Welch's p-value must be below `alpha`, with at least two
-  scored runs per arm (one run has no variance) and some variance between them:
-  two arms that each repeat one value (3, 3 against 4, 4) are cannot tell.
+`abDelta` answers `"better"` or `"worse"` only when the two arms differ beyond
+noise; otherwise it is cannot tell. It compares the arms inside each case, so an
+easy case and a hard one do not blur the difference. The question it asks is the
+same for pass/fail and for numbers: if the arm labels were swapped at random
+inside every case, how often would the arms end up this far apart? Below `alpha`
+is a verdict. The same scores always give the same answer.
+
+| Cases  | Fewest trials per arm that can give a verdict at 0.05 |
+| ------ | ----------------------------------------------------- |
+| 1      | 4                                                     |
+| 2      | 3                                                     |
+| 3 to 5 | 2                                                     |
+| 6+     | 1                                                     |
+
+That is the least it takes when the arms differ on every run. A smaller effect
+needs more.
+
+The value holds both arm means, `delta`, the p-value `p`, and `cases` (an
+`AbCases`): how many cases got better, worse, stayed the same, or were
+`unpaired` (an arm, or both, lost every run of the case).
+
+What a verdict does not say:
+
+- **It is about the cases you ran.** "Better" can hide cases that got worse, so
+  read `cases` before you expect the same on other tasks.
+- **Each scored field is its own test.** With five fields and no real
+  difference, about one eval in seven shows a verdict somewhere. Decide which
+  field you gate on before you run.
+- **A much more erratic arm raises false alarms.** When one arm's numbers vary
+  far more than the other's, or a few runs cost many times the rest, a verdict
+  on a number can come up by chance more often than `alpha` says.
 
 `better` is required (`"higher"` or `"lower"`): a cost that falls is an
 improvement only because you say so. Its options are checked when you build it:
 an arm compared with itself, an `alpha` outside (0, 1) or an option it does not
 know throws a `TypeError` at once, not after a paid run. Coverage is counted per
-arm, so a loss in one arm cannot hide in the pooled count.
+arm, so a loss in one arm cannot hide in the pooled count. When an arm lost runs
+of a case, the case compares equally many runs of each arm, the earliest trials
+first.
 
 ### When a model grades the reply: `paid_judged`
 

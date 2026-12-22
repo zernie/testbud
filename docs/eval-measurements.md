@@ -286,13 +286,14 @@ export default defineEval({
   `deltas` (per field, the treatment against the baseline) and `usage` (per arm,
   mean cost and duration).
 - A delta's verdict is `better` or `worse`, and only when the test finds a
-  signal: disjoint Wilson intervals for a boolean field, Welch's t-test below
-  `alpha` for a number (two arms that each repeat one value have no variance,
-  so no signal). Without a signal the delta is unmeasured, the claim over
-  it is unknown, and the eval ends incomplete (exit `3`): raise `trials`.
-  A boolean field gets no t-test, so that a few trials cannot decide it: 3 of 3
-  against 0 of 3 is still no signal (the Wilson interval of 3 of 3 reaches down
-  to about 0.44), and it takes about 10 of 10 against 0 of 10 to separate.
+  signal, comparing the arms case by case. Without a signal the delta is
+  unmeasured, the claim over it is unknown, and the eval ends incomplete (exit
+  `3`): raise `trials` or add cases. With one case it takes at least 4 of 4
+  against 0 of 4. A result of 3 of 3 against 0 of 3 is still no signal.
+- "Better" means better on the cases that ran. The delta's `cases` says how many
+  got better and how many worse.
+  [When `abDelta` gives a verdict](api/eval-score.md#when-abdelta-gives-a-verdict)
+  has the test and its limits.
 - Cost is not a scored field, so a run whose harness reported no cost loses only
   `r.usage.<arm>.cost`, never the pass rate beside it.
 - An arm against itself, a `baseline` that names no arm, an arm field that is
@@ -773,7 +774,7 @@ A battery whose report is one `Stat` is gated on it directly:
 | Kind        | Names                                                                    |
 | ----------- | ------------------------------------------------------------------------ |
 | scorers     | `experimental_skillFired(id)`, `whichSkill()`, `cost()`, `passes(check)` |
-| statistics  | `rate()`, `usage()`, `abDelta(armOf, options)`                           |
+| statistics  | `rate()`, `usage()`, `abDelta({ arm, case }, options)`                   |
 | combinators | `summary`, `where`, `groupBy`, `onCase`, `cross`                         |
 | tests       | `wilson(k, n, alpha?)`, `welch(a, b)`                                    |
 

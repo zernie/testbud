@@ -21,7 +21,12 @@
 import { seal } from "../future.js";
 import * as Schema from "effect/Schema";
 import { fromKeys, mapValues, omit } from "remeda";
-import { abDelta, type AbDeltaValue, type Better } from "./ab-delta.js";
+import {
+  AB_TEST,
+  abDelta,
+  type AbDeltaValue,
+  type Better,
+} from "./ab-delta.js";
 import { aggregator, type Aggregator, type Scorer } from "./def.js";
 import { frozenCopy, isKeyData, regExpsAsData, type KeyData } from "./piece.js";
 import { cross, Derived, onCase, type EvalParts } from "./pieces.js";
@@ -52,6 +57,8 @@ export interface ArmedCase<C, A extends string> {
   readonly case: C;
   /** The arm it runs under. */
   readonly arm: A;
+  /** The case's place in the author's list, the same under every arm: the runs of one case are compared by it. */
+  readonly caseIndex: number;
 }
 
 /**
@@ -144,12 +151,17 @@ function parseOptions(data: unknown): Parsed {
 /**
  * The options as the report's lock key: data only, or a `TypeError`. A RegExp
  * (an arm's `interceptTools` `when`) is written as the lock writes one, and a
- * directory an arm names as the lock reads one, by content.
+ * directory an arm names as the lock reads one, by content. The A/B's test is
+ * in it, so a lock recorded under another test is stale.
  */
 function keyOfOptions(data: {
   readonly arms: Readonly<Record<string, object>>;
 }): KeyData {
-  const withDirs = { ...data, arms: mapValues(data.arms, requestAsKey) };
+  const withDirs = {
+    ...data,
+    arms: mapValues(data.arms, requestAsKey),
+    test: AB_TEST,
+  };
   const key = frozenCopy(regExpsAsData(withDirs));
   if (isKeyData(key)) return key;
   throw new TypeError(
@@ -236,12 +248,18 @@ const deltaOf =
   (f: Field<V>): Aggregator<V, Stat<AbDeltaValue>, ArmedCase<C, A>> =>
     field(
       f,
-      abDelta((c: ArmedCase<C, A>): A => c.arm, {
-        baseline: p.baseline,
-        treatment: p.treatment,
-        better: p.better[f],
-        ...(p.alpha === undefined ? {} : { alpha: p.alpha }),
-      }),
+      abDelta(
+        {
+          arm: (c: ArmedCase<C, A>): A => c.arm,
+          case: (c) => c.caseIndex,
+        },
+        {
+          baseline: p.baseline,
+          treatment: p.treatment,
+          better: p.better[f],
+          ...(p.alpha === undefined ? {} : { alpha: p.alpha }),
+        },
+      ),
     );
 
 /** The report: per arm and field its statistics, per field the delta, per arm its usage. */

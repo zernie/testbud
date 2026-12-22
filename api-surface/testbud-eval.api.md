@@ -10,17 +10,34 @@ import type { AnyNonEmptyArray } from 'ts-essentials';
 export type AbArm = Partial<Omit<RunRequest, "prompt">>;
 
 // @public
+export interface AbCases {
+    // (undocumented)
+    readonly "~unconstructible": never;
+    // (undocumented)
+    readonly better: number;
+    // (undocumented)
+    readonly same: number;
+    // (undocumented)
+    readonly unpaired: number;
+    // (undocumented)
+    readonly worse: number;
+}
+
+// @public
 export interface AbDeltaValue {
     // (undocumented)
     readonly "~unconstructible": never;
     // (undocumented)
-    readonly baseline: MetricValue;
+    readonly baseline: MeanValue;
     // (undocumented)
     readonly better: Better;
     // (undocumented)
-    readonly delta: number;
+    readonly cases: AbCases;
     // (undocumented)
-    readonly treatment: MetricValue;
+    readonly delta: number;
+    readonly p: number;
+    // (undocumented)
+    readonly treatment: MeanValue;
     // (undocumented)
     readonly verdict: "better" | "worse";
 }
@@ -70,6 +87,7 @@ export const aggregator: <V, R, C = unknown>(meta: PieceMeta, f: (samples: Sampl
 export interface ArmedCase<C, A extends string> {
     readonly arm: A;
     readonly case: C;
+    readonly caseIndex: number;
 }
 
 // @public

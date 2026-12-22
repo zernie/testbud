@@ -436,8 +436,9 @@ returns. The report is an `AbReport`:
 - `arms.<arm>.<field>`: a `Stat<MetricValue>`: `mean`, `n`, `passK`, `std` and
   `se` (absent over one run), `successes` (for a boolean field);
 - `deltas.<field>`: a `Stat<AbDeltaValue>`: `verdict` (`better` or `worse`),
-  `delta`, and each arm's `MetricValue`, unmeasured when the test finds no
-  signal;
+  `delta`, `p`, each arm's mean over the compared cases, and `cases` (how many
+  got better, worse, stayed the same or had no pair), unmeasured when the test
+  finds no signal;
 - `usage.<arm>`: `cost` and `duration`, each a `Stat<MeanValue>`.
 
 ### `Stat` and the claims
@@ -507,7 +508,7 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `stub-unanswered`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
 - The verdict: `Stat`, `Joint`, `Claim`, `Claims`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).
-- The values: `RateValue`, `MetricValue`, `MeanValue`, `UsageValue`, `AbDeltaValue`, `Better`, `Interval`.
+- The values: `RateValue`, `MetricValue`, `MeanValue`, `UsageValue`, `AbDeltaValue`, `AbCases`, `Better`, `Interval`.
 - The batteries: `TriggerRateOptions`, `TriggerCase`, `TriggerRequest`, `TriggerReport`, `TriggerWithFprReport`, `AbTestOptions`, `AbArm`, `ArmedCase`, `AbReport`, `Field`, `SelectionMatrixInput`, `SelectionCase`, `SelectionMatrixReport`.
 - A piece's options: `PieceMeta`, `PieceLabel`, `ParsedMeta`, `WithMeta`, `KeyData`, `KeySchema`, `KeyResult`, `KeyIssue`, and `KeyDir`, what `experimental_keyDir(path)` returns: a directory in a key, which the lock hashes by content rather than by path.
 - `EvalOutcome`, `JudgeOptions`, `JudgeResult`.

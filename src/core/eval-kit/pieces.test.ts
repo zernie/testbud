@@ -103,13 +103,22 @@ test("onCase: the inner scorer sees the narrow case, and keeps cannotTell", () =
   assert.ok(isCannotTell(ct({}, ctx(1))));
 });
 
+test("cross keeps two cases with the same content apart", () => {
+  const same = { prompt: "fix the bug" };
+  // Guards: an A/B that matched cases by content or identity merged these two.
+  assert.deepEqual(
+    cross(() => [same, same], ["x", "y"])(io).map((c) => c.caseIndex),
+    [0, 0, 1, 1],
+  );
+});
+
 test("cross: every case once per variant", () => {
   const cases = cross(() => ["a", "b"], ["x", "y"] as const);
   assert.deepEqual(cases(io), [
-    { case: "a", arm: "x" },
-    { case: "a", arm: "y" },
-    { case: "b", arm: "x" },
-    { case: "b", arm: "y" },
+    { case: "a", arm: "x", caseIndex: 0 },
+    { case: "a", arm: "y", caseIndex: 0 },
+    { case: "b", arm: "x", caseIndex: 1 },
+    { case: "b", arm: "y", caseIndex: 1 },
   ]);
 });
 

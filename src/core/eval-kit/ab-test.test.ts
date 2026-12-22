@@ -81,6 +81,7 @@ type Armed<A extends string = string> = ArmedCase<
 const armed = <A extends string>(arm: A): Armed<A> => ({
   case: { prompt: "p" },
   arm,
+  caseIndex: 0,
 });
 /** The engine's samples: `values` per arm (undefined = a crashed run), one usage for every run. */
 function samples<V, A extends string>(
@@ -92,7 +93,11 @@ function samples<V, A extends string>(
   );
   const runs = arms.flatMap((arm, index) =>
     perArm[arm].map((value, trial) => ({
-      c: { case: { prompt: "write a test" }, arm } satisfies Armed<A>,
+      c: {
+        case: { prompt: "write a test" },
+        arm,
+        caseIndex: 0,
+      } satisfies Armed<A>,
       index,
       trial,
       value,
@@ -414,22 +419,28 @@ describe("the parts", () => {
       better: { tested: "higher" },
     });
     expect(parts.cases(io)).toEqual([
-      { case: { id: 1 }, arm: "a" },
-      { case: { id: 1 }, arm: "b" },
-      { case: { id: 2 }, arm: "a" },
-      { case: { id: 2 }, arm: "b" },
+      { case: { id: 1 }, arm: "a", caseIndex: 0 },
+      { case: { id: 1 }, arm: "b", caseIndex: 0 },
+      { case: { id: 2 }, arm: "a", caseIndex: 1 },
+      { case: { id: 2 }, arm: "b", caseIndex: 1 },
     ]);
     // A run the score never reads: only the case it is handed is under test.
     await Reflect.apply(parts.score, undefined, [
       {},
       {
-        case: { case: { id: 2 }, arm: "b" },
+        case: { case: { id: 2 }, arm: "b", caseIndex: 1 },
         trial: 0,
         cannotTell,
       },
     ]);
     expect(seen).toEqual([{ id: 2 }]);
   });
+});
+
+test("the lock key names the test, so a verdict of another test is stale", () => {
+  // Guards: a lock recorded by the pooled test replayed as if this one had judged it.
+  expect(at(ab().report.meta?.key, "test")).toBe("permute-within-case");
+  expect(() => abLoose({ test: "mine" })).toThrow(/test/);
 });
 
 /** The engine's judgement of "the delta's verdict is `label`"; "absent" with no delta. */

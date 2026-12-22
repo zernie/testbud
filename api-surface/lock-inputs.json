@@ -75,26 +75,26 @@
       "plain": "88e75b356bb49c6c",
       "triggerRate": "f1fa6a4290f6b037",
       "triggerRateWithIrrelevant": "d23b1f46e12b403f",
-      "abTest": "4bb93300f2f3b13a",
+      "abTest": "c497dce991324d0a",
       "experimental_selectionMatrix": "b3f3f6b7bf029089"
     },
     "codex": {
       "plain": "b6125316421d1a69",
       "triggerRate": "44255c520c1b8345",
       "triggerRateWithIrrelevant": null,
-      "abTest": "4426c8962c1d9a7c",
+      "abTest": "6ff9c6d81513ab60",
       "experimental_selectionMatrix": "0688586390438916"
     },
     "(undeclared)": {
       "plain": "b6125316421d1a69",
       "triggerRate": "44255c520c1b8345",
       "triggerRateWithIrrelevant": null,
-      "abTest": "4426c8962c1d9a7c",
+      "abTest": "6ff9c6d81513ab60",
       "experimental_selectionMatrix": "0688586390438916"
     }
   },
   "pieces": {
-    "score.abDelta": "a935df78673aff09",
+    "score.abDelta": "38884de060f77622",
     "score.cost": "7b9e12ad2f22dc93",
     "score.experimental_skillFired": "fc28b91821ebac73",
     "score.groupBy": "dc43bf11ebd2ab03",

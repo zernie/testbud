@@ -193,11 +193,14 @@ const SCORE_EXPORTS: {
     | NotAPiece;
 } = {
   abDelta: {
-    report: score.abDelta((c: { readonly arm: "a" | "b" }) => c.arm, {
-      baseline: "a",
-      treatment: "b",
-      better: "higher",
-    }),
+    report: score.abDelta(
+      { arm: (c: { readonly arm: "a" | "b" }) => c.arm, case: () => "all" },
+      {
+        baseline: "a",
+        treatment: "b",
+        better: "higher",
+      },
+    ),
   },
   cost: { score: score.cost() },
   cross: { notAPiece: "builds cases, which the plan hashes as data" },

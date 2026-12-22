@@ -83,6 +83,11 @@ export const DEMO_SOURCES: readonly DemoSource[] = [
   },
 ];
 
+/** Where the default screen the CLI printed for this demo is kept, beside its report. */
+export function screenFile(s: Pick<DemoSource, "file">): string {
+  return s.file.replace(/\.json$/, ".txt");
+}
+
 /** The tree as one string, recorded in `bake.lock.json` beside the report's hash. */
 export function treeId(t: DemoTree): string {
   switch (t.kind) {

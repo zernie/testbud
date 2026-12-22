@@ -5,6 +5,8 @@
  * printed, after prettier, minus `meta.host`: that field describes the machine
  * that ran the bake (is a sandbox installed here?), not the tree, so keeping it
  * would make every report differ between a laptop and CI. Nothing else is edited.
+ * Beside each report goes `<name>.txt`: the default screen a plain
+ * `testbud audit <dir>` printed for the same tree, colour codes included.
  *
  *   npm run bake:demos -w site             re-bake every demo (network for pinned commits)
  *   npm run bake:demos -w site -- <slug>   re-bake one
@@ -36,10 +38,12 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 import { format } from "prettier";
 import { z } from "zod";
 import {
   DEMO_SOURCES,
+  screenFile,
   treeId,
   type DemoSource,
 } from "../src/demo/reports/sources.ts";
@@ -63,6 +67,8 @@ const Inputs = z.object({
 type Inputs = z.infer<typeof Inputs>;
 const LockEntry = Inputs.extend({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  /** The hash of the default screen kept beside the report (`screenFile`). */
+  screenSha256: z.string().regex(/^[0-9a-f]{64}$/),
 });
 type Lock = Record<string, z.infer<typeof LockEntry>>;
 
@@ -234,9 +240,15 @@ const StoredReport = z.object({
   }),
 });
 
-function sh(cmd: string, args: readonly string[], cwd: string): string {
+function sh(
+  cmd: string,
+  args: readonly string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   const r = spawnSync(cmd, args, {
     cwd,
+    env,
     encoding: "utf-8",
     maxBuffer: 1 << 28,
   });
@@ -308,8 +320,31 @@ function withoutHost(out: string): string {
   return JSON.stringify({ ...report, meta }, null, 2);
 }
 
-/** The report text exactly as it is committed: the CLI's JSON, minus the host, through prettier. */
-async function bake(src: DemoSource): Promise<string> {
+/** What one bake writes: the report, and the default screen for the same tree. */
+interface Baked {
+  readonly report: string;
+  readonly screen: string;
+}
+
+/**
+ * The first screen out of a plain `audit`'s output: from the title, which
+ * starts with the audited directory's name, to the footer that names
+ * `--verbose`. The harness line above it and the notes below are cut; no line
+ * is edited.
+ */
+function firstScreenOf(stdout: string, name: string): string {
+  const lines = stdout.split("\n");
+  const from = lines.findIndex((l) => l.startsWith(`${name} `));
+  const to = lines.findLastIndex((l) =>
+    stripVTControlCharacters(l).endsWith("or run with --verbose"),
+  );
+  if (from === -1 || to < from)
+    throw new Error(`${name}: no first screen in what the CLI printed`);
+  return lines.slice(from, to + 1).join("\n");
+}
+
+/** The files exactly as they are committed: the CLI's JSON, minus the host, through prettier, and its default screen in colour. */
+async function bake(src: DemoSource): Promise<Baked> {
   const tmp = mkdtempSync(join(tmpdir(), "testbud-bake-"));
   inFlight = tmp;
   try {
@@ -319,14 +354,27 @@ async function bake(src: DemoSource): Promise<string> {
       [CLI, "audit", src.name, `--harness=${src.harness}`, "--json"],
       tmp,
     );
+    const { NO_COLOR: _, ...env } = process.env;
+    const screen = firstScreenOf(
+      sh(
+        process.execPath,
+        [CLI, "audit", src.name, `--harness=${src.harness}`],
+        tmp,
+        { ...env, FORCE_COLOR: "1" },
+      ),
+      src.name,
+    );
     // Decoded values, not the raw text: JSON escapes a backslash or a quote in a path.
     const local = [tmp, realpathSync(tmp), ROOT];
-    const leak = stringsIn(JSON.parse(out)).find((v) =>
+    const leak = [...stringsIn(JSON.parse(out)), screen].find((v) =>
       local.some((p) => v.includes(p)),
     );
     if (leak !== undefined)
       throw new Error(`${src.slug}: the report contains a local path: ${leak}`);
-    return await format(withoutHost(out), { parser: "json" });
+    return {
+      report: await format(withoutHost(out), { parser: "json" }),
+      screen,
+    };
   } finally {
     rmSync(tmp, { recursive: true, force: true });
     inFlight = undefined;
@@ -364,10 +412,11 @@ async function writeLock(lock: Lock): Promise<void> {
 /** A vendored demo is re-baked offline and compared byte for byte. */
 async function rebakeDiffers(
   src: DemoSource,
-  committed: string,
+  committed: Baked,
 ): Promise<string[]> {
   try {
-    return (await bake(src)) === committed
+    const now = await bake(src);
+    return now.report === committed.report && now.screen === committed.screen
       ? []
       : [
           `${src.file}: today's CLI prints a different report for ${treeId(src.tree)} — ${REBAKE}`,
@@ -428,6 +477,12 @@ async function problems(): Promise<string[]> {
       out.push(`${src.file}: missing — ${REBAKE}`);
       continue;
     }
+    const screenPath = join(REPORTS, screenFile(src));
+    if (!existsSync(screenPath)) {
+      out.push(`${screenFile(src)}: missing — ${REBAKE}`);
+      continue;
+    }
+    const screen = readFileSync(screenPath, "utf-8");
     const text = readFileSync(path, "utf-8");
     const report = StoredReport.parse(JSON.parse(text));
     if (report.meta.schemaVersion !== AUDIT_SCHEMA_VERSION) {
@@ -449,11 +504,14 @@ async function problems(): Promise<string[]> {
       entry.harness !== want.harness
     ) {
       out.push(`${src.file}: not baked at ${describe(want)} — ${REBAKE}`);
-    } else if (entry.sha256 !== sha256(text)) {
-      out.push(`${src.file}: differs from what was baked — ${REBAKE}`);
+    } else {
+      if (entry.sha256 !== sha256(text))
+        out.push(`${src.file}: differs from what was baked — ${REBAKE}`);
+      if (entry.screenSha256 !== sha256(screen))
+        out.push(`${screenFile(src)}: differs from what was baked — ${REBAKE}`);
     }
     if (src.tree.kind === "vendored")
-      out.push(...(await rebakeDiffers(src, text)));
+      out.push(...(await rebakeDiffers(src, { report: text, screen })));
   }
   return out;
 }
@@ -487,9 +545,14 @@ async function main(args: readonly string[]): Promise<number> {
       : DEMO_SOURCES.filter((s) => args.includes(s.slug));
   const lock = readLock();
   for (const src of chosen) {
-    const text = await bake(src);
-    writeFileSync(join(REPORTS, src.file), text);
-    lock[src.file] = { ...inputsOf(src), sha256: sha256(text) };
+    const { report, screen } = await bake(src);
+    writeFileSync(join(REPORTS, src.file), report);
+    writeFileSync(join(REPORTS, screenFile(src)), screen);
+    lock[src.file] = {
+      ...inputsOf(src),
+      sha256: sha256(report),
+      screenSha256: sha256(screen),
+    };
     console.log(`bake-demos: ${src.file} ← ${describe(inputsOf(src))}`);
   }
   await writeLock(lock);

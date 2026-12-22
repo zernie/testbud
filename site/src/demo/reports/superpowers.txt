@@ -1,0 +1,16 @@
+superpowers                                            [32mA  90/100[39m
+  [90m2 skills · 1 hook[39m
+[90m────────────────────────────────────────────────────────────────[39m
+
+  Integrity   [32m100[39m  [32m✓[39m imports, hooks, tools and MCP all resolve
+  Safety       [32m90[39m  [33m⚠[39m 2 of 2 skills can leak data
+  Tests & evals –  [90m○ 0/2 tested · evals not run[39m
+
+Fix first
+  1. 2 skills inherit every tool because they have no
+     `disallowed-tools:` line
+     [32m→[39m add `disallowed-tools: WebFetch, WebSearch, Bash`
+[90m     systematic-debugging, test-driven-development[39m
+[90m                                                 lethal-trifecta[39m
+
+[90m  full report: .testbud/report/testbud-report.html · or run with --verbose[39m

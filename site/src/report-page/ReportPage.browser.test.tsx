@@ -12,7 +12,7 @@ const THREE_HOURS = 3 * 60 * 60 * 1000;
 
 vi.mock("@/demo/gradeCache", () => ({
   readGrade: vi.fn(async (slug: string) => ({
-    view: { k: "report", slug, audit: SAMPLE },
+    view: { k: "report", slug, audit: SAMPLE, screen: "" },
     gradedAt: Date.now() - THREE_HOURS,
   })),
   writeGrade: vi.fn(async () => undefined),

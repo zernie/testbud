@@ -79,9 +79,9 @@ export const ENGINE_MODULES = [
   "overrides",
   // The CLI's own text printers: the demo prints the audit the way the
   // terminal does, from the same AuditReport fields, never a second renderer.
-  "audit-score",
-  "core/finding-groups",
-  "optimize",
+  "audit-first-screen",
+  "scan",
+  "term-render",
   // The printed ring names: a check page's ring pill is typed by the CLI's
   // label, and the report tests name a ring by it, so a rename reaches both.
   "score-core",

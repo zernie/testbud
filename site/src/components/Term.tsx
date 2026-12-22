@@ -72,9 +72,9 @@ export function Term({
   return (
     <div className={cn("term", className)}>
       <div className="-mt-3.5 mb-5 flex items-center gap-[7px] border-b border-[#27272a] pb-3.5">
-        <i className="h-[11px] w-[11px] rounded-full bg-[#3f3f46]" />
-        <i className="h-[11px] w-[11px] rounded-full bg-[#3f3f46]" />
-        <i className="h-[11px] w-[11px] rounded-full bg-[#3f3f46]" />
+        <i className="h-[11px] w-[11px] shrink-0 rounded-full bg-[#3f3f46]" />
+        <i className="h-[11px] w-[11px] shrink-0 rounded-full bg-[#3f3f46]" />
+        <i className="h-[11px] w-[11px] shrink-0 rounded-full bg-[#3f3f46]" />
         <span className="ml-2.5 min-w-0 truncate text-xs text-[#a1a1aa]">
           {title}
         </span>

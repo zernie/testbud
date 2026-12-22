@@ -1,0 +1,26 @@
+frontend                                               [33mB  82/100[39m
+  [90m1 agent[39m
+[90m────────────────────────────────────────────────────────────────[39m
+
+  Integrity    [33m92[39m  [33m⚠[39m 1 agent tool does not exist
+  Safety       [32m90[39m  [33m⚠[39m 1 of 1 agent can leak data
+  Tests & evals –  [90m○ 0/1 tested · evals not run[39m
+
+  [90mℹ 2 info findings, not graded · run with --verbose[39m
+
+Fix first
+  1. subagent tester asks for "AskUserQuestion", which an agent
+     never gets
+     [32m→[39m remove it
+[90m                                          subagent-tool-contract[39m
+
+  2. 1 agent can leak secrets: it can read private data, take in
+     outside content (WebFetch, WebSearch) and send data out
+     [32m→[39m remove Bash from its `tools:`
+[90m     tester                                      lethal-trifecta[39m
+
+  3. subagent tester asks for "BashOutput", a tool that no
+     longer exists
+     [32m→[39m remove it
+
+[90m  +3 more · full report: .testbud/report/testbud-report.html · or run with --verbose[39m

@@ -88,9 +88,9 @@ async function gradeLive(slug: string, signal: AbortSignal): Promise<State> {
     // The page's own error state, not an endless "Grading…".
     return { k: "missing", why: "error", slug };
   }
-  const report = runAudit(outcome.files, slug);
-  void writeGrade({ k: "report", slug, audit: report });
-  return { k: "report", report, source: { k: "fresh" } };
+  const graded = runAudit(outcome.files, slug);
+  void writeGrade({ k: "report", slug, ...graded });
+  return { k: "report", report: graded.audit, source: { k: "fresh" } };
 }
 
 /** Which report the link asks for. */

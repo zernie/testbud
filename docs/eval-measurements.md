@@ -289,7 +289,7 @@ export default defineEval({
   signal, comparing the arms case by case. Without a signal the delta is
   unmeasured, the claim over it is unknown, and the eval ends incomplete (exit
   `3`): raise `trials` or add cases. With one case it takes at least 4 of 4
-  against 0 of 4; 3 of 3 against 0 of 3 is still no signal.
+  against 0 of 4. A result of 3 of 3 against 0 of 3 is still no signal.
 - "Better" means better on the cases that ran. The delta's `cases` says how many
   got better and how many worse.
   [When `abDelta` gives a verdict](api/eval-score.md#when-abdelta-gives-a-verdict)

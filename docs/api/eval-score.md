@@ -62,12 +62,12 @@ same for pass/fail and for numbers: if the arm labels were swapped at random
 inside every case, how often would the arms end up this far apart? Below `alpha`
 is a verdict. The same scores always give the same answer.
 
-| Cases | Fewest trials per arm that can give a verdict at 0.05 |
-| ----- | ----------------------------------------------------- |
-| 1     | 4                                                     |
-| 2     | 3                                                     |
-| 3–5   | 2                                                     |
-| 6+    | 1                                                     |
+| Cases  | Fewest trials per arm that can give a verdict at 0.05 |
+| ------ | ----------------------------------------------------- |
+| 1      | 4                                                     |
+| 2      | 3                                                     |
+| 3 to 5 | 2                                                     |
+| 6+     | 1                                                     |
 
 That is the least it takes when the arms differ on every run. A smaller effect
 needs more.

@@ -39,7 +39,7 @@ const styleAb = (arms: StyleArms) =>
 
 function typedAsAbArms(adapter: HarnessAdapter): void {
   const arms = styleArms(STYLE, adapter);
-  // Guards: each arm is an AbArm; `tsc --noEmit` fails if the type drifts back to the older shape's arm.
+  // Guards: each arm is an AbArm; `tsc --noEmit` fails if the type drifts from it.
   const pair = [arms.with, arms.without] satisfies readonly AbArm[];
   expect(pair).toHaveLength(2);
   // Guards: the arm names are the record's keys, so a misspelt baseline does not compile.

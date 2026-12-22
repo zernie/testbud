@@ -25,7 +25,7 @@
  *
  * There used to be a companion, `core/foreign-runner-tests.ts`: a lexical gate
  * that read every file under a harness surface dir, decided FROM THE TEXT whether
- * it drives an agent (`runEval(`, `runHarnessTest(`, …), and warned in the audit
+ * it drives an agent (`paid_runEval(`, `runHarnessTest(`, …), and warned in the audit
  * report when a default vitest/jest glob would collect it. It is gone, with its
  * test file and the disk walker in `scan.ts` that fed it.
  *
@@ -35,11 +35,11 @@
  * > saying the lexical rule cannot be made tight enough, and the answer then is
  * > to DELETE the gate and let the money guard be the whole defence.
  *
- * THE SEVENTH ARRIVED: `function testDriver(runEval) { runEval(fake); }`. The
+ * THE SEVENTH ARRIVED: `function testDriver(paid_runEval) { paid_runEval(fake); }`. The
  * binding check looked at declarations and import aliases but never at PARAMETER
  * lists, so an ordinary offline unit test injecting a fake was reported as
  * spawning a real agent. Run, not argued — the gate over one file of that shape
- * returned one finding, whose warning read *"It calls `runEval`, which spawns an
+ * returned one finding, whose warning read *"It calls `paid_runEval`, which spawns an
  * agent"* and told the author to rename the file. That sentence was false about
  * that file.
  *
@@ -215,11 +215,9 @@ export function foreignRunnerRefusal(runner: string, what: string): string {
  *   src/judge.ts                spawnSync("claude", …)              UNGUARDED
  *   src/scan-behavioral.ts      spawnSync("claude", …)              UNGUARDED
  *
- * `measureTriggerRate(spec, { evalDriver })` calls the injected driver's runner
- * DIRECTLY, so a Codex eval collected by a stray `npx vitest run` spent real
- * money on every push while the guard looked complete. The irony is worth
- * recording: the untested-skill nudge now tells Codex users to pass
- * `{ evalDriver }` — the product recommends the shape that bypassed the guard.
+ * A measurement calls its harness's driver runner DIRECTLY, so a Codex eval
+ * collected by a stray `npx vitest run` spent real money on every push while the
+ * guard looked complete.
  *
  * Lives here, in a module that imports NOTHING, so any adapter can call it
  * without a cycle. `foreignRunner` stays pure; this is the one impure wrapper,

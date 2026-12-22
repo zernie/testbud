@@ -7,12 +7,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import {
-  describeVerdict,
-  normalQuantile,
-  proportionVerdict,
-  wilson,
-} from "./evidence.js";
+import { normalQuantile, wilson } from "./evidence.js";
 
 const close = (a: number, b: number, tol = 1e-6): boolean =>
   Math.abs(a - b) < tol;
@@ -39,43 +34,4 @@ test("wilson: never a point at the edges, symmetric around the middle", () => {
   assert.ok(close(eight.lo, 0.4902, 1e-4) && close(eight.hi, 0.9433, 1e-4));
   // a wider confidence level widens the interval
   assert.ok(wilson(8, 10, 0.01).lo < eight.lo);
-});
-
-test("proportionVerdict: better/worse only on disjoint intervals", () => {
-  const v = (ka: number, kb: number, n: number) =>
-    proportionVerdict({ k: ka, n }, { k: kb, n }).kind;
-  assert.equal(v(1, 0, 1), "no-signal");
-  assert.equal(v(3, 0, 3), "no-signal");
-  assert.equal(v(10, 0, 10), "better");
-  assert.equal(v(0, 10, 10), "worse");
-  assert.equal(v(5, 5, 10), "no-signal");
-  assert.deepEqual(proportionVerdict({ k: 0, n: 0 }, { k: 1, n: 1 }), {
-    kind: "unmeasured",
-    why: "no-trials",
-  });
-});
-
-test("describeVerdict names every verdict kind and the test behind it", () => {
-  const noSignal = describeVerdict(
-    proportionVerdict({ k: 3, n: 3 }, { k: 0, n: 3 }),
-  );
-  assert.ok(noSignal.includes("NO SIGNAL") && noSignal.includes("Wilson"));
-  assert.ok(
-    describeVerdict(
-      proportionVerdict({ k: 10, n: 10 }, { k: 0, n: 10 }),
-    ).startsWith("BETTER"),
-  );
-  assert.ok(
-    describeVerdict({
-      kind: "worse",
-      test: "welch",
-      delta: -0.5,
-      pValue: 0.01,
-    }).includes("Welch"),
-  );
-  assert.ok(
-    describeVerdict({ kind: "unmeasured", why: "metric-missing" }).includes(
-      "metric-missing",
-    ),
-  );
 });

@@ -6,12 +6,6 @@
 
 import type { AnyNonEmptyArray } from 'ts-essentials';
 
-// @public @deprecated
-export const assertNoCollision: (report: SelectionReport, opts?: {
-    readonly maxOffDiagonal?: number;
-    readonly maxPluginCollision?: number;
-}) => void;
-
 // @public
 export function claudeAvailable(): boolean;
 
@@ -172,80 +166,10 @@ export type ReadFailure = {
 export function scriptModel<const T extends ModelTurn>(turns: readonly T[]): T[];
 
 // @public
-export interface SelectionMatrixOptions extends SelectionOptions {
-    readonly prompts?: TriggerPromptSet;
-}
-
-// @public
-export interface SelectionOptions {
-    readonly adapter?: HarnessAdapter;
-    readonly concurrency?: number;
-    // Warning: (ae-forgotten-export) The symbol "HarnessDialect" needs to be exported by the entry point claude-code.d.ts
-    //
-    // @deprecated (undocumented)
-    readonly dialect?: HarnessDialect;
-    readonly effort?: string | number;
-    // @deprecated (undocumented)
-    readonly harness?: string;
-    // @deprecated (undocumented)
-    readonly layout?: PluginLayout;
-    readonly model?: string;
-    readonly trials?: number;
-}
-
-// @public
-export interface SelectionReport {
-    readonly available: boolean;
-    readonly collisionRate: number;
-    readonly errored?: number;
-    // Warning: (ae-forgotten-export) The symbol "ServedTally" needs to be exported by the entry point claude-code.d.ts
-    //
-    // @beta
-    readonly experimental_served?: ServedTally;
-    // @beta
-    readonly experimental_stopped?: {
-        readonly why: string;
-        readonly notRun: number;
-    };
-    readonly matrix: readonly (readonly number[])[];
-    // (undocumented)
-    readonly n: number;
-    // (undocumented)
-    readonly note?: string;
-    // (undocumented)
-    readonly perSkill: readonly SkillSelectionStat[];
-    readonly skills: readonly string[];
-}
-
-// @public
-export interface SkillPrompts {
-    // (undocumented)
-    readonly irrelevant?: readonly string[];
-    // (undocumented)
-    readonly prompts: readonly string[];
-}
-
-// @public
-export interface SkillSelectionStat {
-    readonly collidesWith: readonly {
-        readonly skill: string;
-        readonly rate: number;
-    }[];
-    readonly collisionRate: number;
-    readonly n: number;
-    readonly recall: number;
-    // (undocumented)
-    readonly skill: string;
-}
-
-// @public
 export function startMock(script: readonly ModelTurn[], opts?: {
     onTurn?: (info: TurnInfo) => void;
     onRequest?: (req: ModelRequest) => void;
 }): Promise<MockHandle>;
-
-// @public
-export type TriggerPromptSet = Record<string, SkillPrompts>;
 
 // @public
 export interface TurnInfo {

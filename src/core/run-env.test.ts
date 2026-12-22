@@ -9,7 +9,6 @@ import assert from "node:assert/strict";
 
 import {
   builtBaseEnv,
-  normalizeRunEnv,
   runHome,
   scrubbedRunEnv,
   withoutSessionIdentity,
@@ -125,28 +124,6 @@ test("runHome: inherit none and docker get a throwaway HOME with their seed; inh
   assert.deepEqual(runHome({ kind: "local", inherit: "all", reason: "r" }), {
     kind: "real",
   });
-});
-
-test("normalizeRunEnv: the deprecated kinds become their local forms; the current ones pass as they are", () => {
-  // Guards: an old spelling and its new one are the same run after the parse.
-  assert.deepEqual(normalizeRunEnv({ kind: "inherit", reason: "r" }), {
-    kind: "local",
-    inherit: "all",
-    reason: "r",
-  });
-  assert.deepEqual(normalizeRunEnv({ kind: "ephemeral", home: SEED }), {
-    kind: "local",
-    inherit: "none",
-    home: SEED,
-  });
-  // Guards: a seedless ephemeral gains no `home: undefined` key.
-  assert.deepEqual(normalizeRunEnv({ kind: "ephemeral" }), {
-    kind: "local",
-    inherit: "none",
-  });
-  const docker = { kind: "docker", image: "img" } as const;
-  // Guards: a current spelling is returned as given.
-  assert.equal(normalizeRunEnv(docker), docker);
 });
 
 test("a built env with a network keeps the host's CA files and nothing else", () => {

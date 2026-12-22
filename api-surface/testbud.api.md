@@ -9,15 +9,6 @@ import type { AnyNonEmptyArray } from 'ts-essentials';
 // @public
 export type AgentResultExpectation = "ok" | "err" | ((r: ParsedAgentResult) => boolean);
 
-// @public @deprecated
-export type AnyEvalDefinitionInput = {
-    [K in EvalKind]: {
-        readonly [P in K]-?: NonNullable<EvalMeasurements[P]>;
-    } & {
-        readonly [P in Exclude<EvalKind, K>]?: never;
-    } & EvalHooks<K>;
-}[EvalKind];
-
 // @public
 export type ArgMatcher = Record<string, string | number | boolean | RegExp>;
 
@@ -33,49 +24,6 @@ export interface ArgvRest {
 // @public
 export type ArgvToken = string | Readonly<RegExp>;
 
-// @public @deprecated
-export interface ArmReport {
-    readonly context?: readonly ContextEvidence[];
-    readonly lost?: readonly {
-        readonly trial: number;
-        readonly why: string;
-    }[];
-    readonly metrics: Record<string, number>;
-    readonly namespace?: string;
-    readonly notRun?: number;
-    // (undocumented)
-    readonly runs: number;
-    readonly stats: Record<string, MetricStat>;
-    readonly unansweredStubCalls: readonly StubCall[];
-    readonly usage: ArmUsage;
-}
-
-// Warning: (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point index.d.ts
-//
-// @public @deprecated
-export type ArmSettingsField<A extends HarnessAdapter, All extends HarnessAdapter = A> = true extends (A extends unknown ? [All["name"]] extends [A["name"]] ? false : true : never) ? {
-    readonly settings?: Refused<"settings: a settings record is one harness's format; this arm is typed over several harnesses">;
-} : {
-    readonly settings?: Readonly<Record<string, unknown>>;
-};
-
-// @public @deprecated
-export interface ArmUsage {
-    readonly costUnreportedRuns?: number;
-    readonly meanCostUsd: number;
-    readonly meanDurationMs: number;
-    readonly tokensUnreportedRuns?: number;
-    // (undocumented)
-    readonly totalCacheCreationTokens: number;
-    // (undocumented)
-    readonly totalCacheReadTokens: number;
-    readonly totalCostUsd: number;
-    // (undocumented)
-    readonly totalInputTokens: number;
-    // (undocumented)
-    readonly totalOutputTokens: number;
-}
-
 // @public
 export function assertChecks<T>(target: T, checks: readonly Check<T>[]): void;
 
@@ -88,9 +36,6 @@ export interface CaBundle {
     readonly path: string;
 }
 
-// @public @deprecated
-export type CacheMode = "off" | "read" | "readwrite";
-
 // @public
 export class CannotTellError extends Error {
     readonly [CANNOT_TELL]: true;
@@ -98,36 +43,6 @@ export class CannotTellError extends Error {
     constructor(results: readonly CheckResult[]);
     // (undocumented)
     readonly results: readonly CheckResult[];
-}
-
-// @public @deprecated
-export interface CaseArmResult {
-    readonly notRun?: number;
-    readonly scored: number;
-    readonly solved: number;
-    readonly unscored: number;
-}
-
-// @public @deprecated
-export interface CaseResult {
-    readonly arms: Readonly<Record<string, CaseArmResult>>;
-    readonly build: {
-        readonly kind: "command";
-    } | {
-        readonly kind: "none";
-        readonly reason: string;
-    };
-    readonly commit: string;
-    readonly controls: {
-        readonly red: readonly boolean[];
-        readonly gold: readonly boolean[];
-        readonly goldEdit: readonly boolean[];
-    };
-    readonly head: string;
-    readonly id: string;
-    readonly markdownKeptAtHead: readonly string[];
-    readonly oracle: readonly string[];
-    readonly source: readonly string[];
 }
 
 // @public
@@ -249,34 +164,6 @@ export type ConfineNetwork =
 };
 
 // @public
-export interface ContainerOptions {
-    // (undocumented)
-    readonly droppedCapabilities?: readonly string[];
-    // (undocumented)
-    readonly extraHosts?: readonly {
-        readonly host: string;
-        readonly ipAddress: string;
-    }[];
-    readonly image?: string;
-    readonly networkMode?: string;
-    // (undocumented)
-    readonly platform?: string;
-    // (undocumented)
-    readonly pullPolicy?: "default" | "always";
-    readonly resourcesQuota?: {
-        readonly memory?: number;
-        readonly cpu?: number;
-    };
-    readonly sharedMemorySize?: number;
-    readonly tmpFs?: Readonly<Record<string, string>>;
-    // (undocumented)
-    readonly ulimits?: Readonly<Record<string, {
-        readonly hard?: number;
-        readonly soft?: number;
-    }>>;
-}
-
-// @public
 export type ContextEvidence =
 /** Every expected file is in the model's first request. */
     {
@@ -307,14 +194,6 @@ export interface DeclaredHook {
     readonly source: string;
 }
 
-// @public @deprecated
-export const defineEval: {
-    (def: AnyEvalDefinitionInput): {
-        [K in EvalKind]: EvalDefinition<K>;
-    }[EvalKind];
-    <C, V, R>(def: KitEvalInput<C, V, R>): KitEvalDefinition<C, V, R>;
-};
-
 // @public
 export type DeliveryChannel =
 /** `hookSpecificOutput.additionalContext` on an event honouring `inject`. */
@@ -333,14 +212,6 @@ export interface DirProject {
     readonly includeIgnored?: readonly string[];
     readonly overlay?: Readonly<Record<string, string>>;
     readonly ref?: string;
-}
-
-// @public @deprecated
-export interface DockerRunEnv extends ContainerOptions {
-    // (undocumented)
-    readonly home?: HomeSeed;
-    // (undocumented)
-    readonly kind: "docker";
 }
 
 // @public
@@ -411,170 +282,6 @@ export interface EmitTrackSchema {
     // (undocumented)
     readonly type: "string";
 }
-
-// @public @deprecated
-export type EvalArm<A extends HarnessAdapter = HarnessAdapter> = {
-    readonly project?: Project;
-    readonly extensions?: HarnessTestSpec<EvalAdapter>["extensions"];
-    readonly interceptTools?: readonly ToolIntercept[];
-    readonly model?: string;
-    readonly effort?: string | number;
-} & ArmSettingsField<A>;
-
-// @public @deprecated
-export type EvalDefinition<K extends EvalKind = EvalKind> = EvalDefinitionInput<K> & {
-    readonly [EVAL_DEFINITION]: true;
-};
-
-// @public @deprecated
-export type EvalDefinitionInput<K extends EvalKind> = Pick<EvalMeasurements, K> & EvalHooks<K>;
-
-// @public @deprecated
-export interface EvalHooks<K extends EvalKind> {
-    readonly assert?: (report: EvalReports[K]) => void | Promise<void>;
-    // Warning: (ae-forgotten-export) The symbol "EvalDriver" needs to be exported by the entry point index.d.ts
-    readonly evalDriver?: EvalDriver;
-    readonly skipIf?: () => string | false | undefined | null;
-}
-
-// @public @deprecated
-export type EvalKind = keyof EvalMeasurements;
-
-// @public @deprecated
-export interface EvalLockOptions {
-    readonly dir?: string;
-    readonly env?: readonly string[];
-    readonly evalApiVersion?: number;
-    readonly mode?: LockMode_2;
-}
-
-// @public @deprecated
-export interface EvalMeasurements {
-    // @deprecated
-    readonly measureSelectionMatrix?: SelectionMatrixSpec;
-    // @deprecated
-    readonly measureTriggerRate?: TriggerRateSpec;
-    // @deprecated
-    readonly runEval?: EvalSpec;
-}
-
-// @public @deprecated
-export interface EvalReport {
-    readonly aborted: boolean;
-    // (undocumented)
-    readonly arms: Record<string, ArmReport>;
-    readonly chargedUsd?: number;
-    readonly checks?: Readonly<Record<string, CheckJSON>>;
-    readonly containment?: {
-        readonly kind: "container";
-        readonly image: string;
-    } | {
-        readonly kind: "none";
-        readonly why: "host-runner";
-    };
-    readonly env?: {
-        readonly kind: "local";
-        readonly inherit: "none";
-    } | {
-        readonly kind: "local";
-        readonly inherit: "all";
-        readonly reason: string;
-    } | {
-        readonly kind: "docker";
-    } | /** @deprecated reported for a spec that writes `env: { kind: "ephemeral" }` */ {
-        readonly kind: "ephemeral";
-    } | /** @deprecated reported for a spec that writes `env: { kind: "inherit" }` */ {
-        readonly kind: "inherit";
-        readonly reason: string;
-    };
-    readonly experimental_regressionCases?: readonly CaseResult[];
-    // @beta
-    readonly experimental_served?: ServedTally;
-    // (undocumented)
-    readonly name: string;
-    readonly sandbox?: {
-        readonly kind: "srt";
-        readonly egress: readonly string[];
-        readonly processes: "contained" | "may-outlive";
-    } | {
-        readonly kind: "none";
-        readonly why: UnconfinedWhy;
-    };
-    readonly totalCostUsd: number;
-    // (undocumented)
-    readonly trials: number;
-    readonly unknownCostRuns?: number;
-}
-
-// @public @deprecated
-export interface EvalReports {
-    // Warning: (ae-forgotten-export) The symbol "SelectionReport" needs to be exported by the entry point index.d.ts
-    //
-    // (undocumented)
-    readonly measureSelectionMatrix: SelectionReport;
-    // (undocumented)
-    readonly measureTriggerRate: TriggerRateReport;
-    // (undocumented)
-    readonly runEval: EvalReport;
-}
-
-// @public @deprecated
-export type EvalSpec<M extends Metrics = Metrics> = {
-    readonly name?: string;
-    readonly experimental_workspace?: RepoWorkspace;
-    readonly stubSkillBodies?: boolean;
-    readonly trials?: number;
-    readonly model?: string;
-    readonly effort?: string | number;
-    readonly allowedTools?: readonly string[];
-    readonly timeoutMs?: number;
-    readonly spacingSec?: number;
-    readonly cache?: CacheMode;
-    readonly cacheDir?: string;
-    readonly concurrency?: number;
-    readonly maxCostUsd?: number;
-    readonly rateLimitRetries?: number;
-    readonly retryBackoffMs?: number;
-    readonly env: RunEnv;
-    readonly sandbox?: SandboxOption;
-    readonly unconfinedSh?: {
-        readonly reason: string;
-    };
-    readonly stubs?: readonly ToolStub[];
-    readonly lock?: EvalLockOptions;
-    readonly experimental_contextCheck?: false;
-} & ({
-    readonly arms: Record<string, EvalArm>;
-    readonly baseline?: string;
-    readonly project?: never;
-    readonly extensions?: never;
-    readonly settings?: never;
-    readonly interceptTools?: never;
-} | {
-    readonly arms?: never;
-    readonly baseline?: never;
-    readonly project?: Project;
-    readonly extensions?: EvalArm["extensions"];
-    readonly settings?: EvalArm["settings"];
-    readonly interceptTools?: readonly ToolIntercept[];
-}) & ({
-    readonly checks: readonly Check<RunContext>[];
-    readonly task: string;
-    readonly measure?: never;
-    readonly experimental_regressionCases?: never;
-} | {
-    readonly measure: (ctx: RunContext) => M;
-    readonly task: string;
-    readonly checks?: never;
-    readonly experimental_regressionCases?: never;
-} | {
-    readonly experimental_regressionCases: readonly RegressionCaseEntry[];
-    readonly task?: never;
-    readonly checks?: never;
-    readonly measure?: never;
-    readonly experimental_workspace?: never;
-    readonly cache?: "off";
-});
 
 // @public
 export interface EvalUsage {
@@ -831,11 +538,7 @@ export type KitEvalDefinition<C, V, R> = EvalDef<C, V, R> & {
 };
 
 // @public
-export type KitEvalInput<C, V, R> = EvalDef<C, V, R> & {
-    readonly [P in EvalKind]?: never;
-} & {
-    readonly evalDriver?: never;
-};
+export type KitEvalInput<C, V, R> = EvalDef<C, V, R>;
 
 // @public
 export interface LoadedExtension {
@@ -858,27 +561,10 @@ export interface LoadFacts {
     readonly skills: Facts<string>;
 }
 
-// @public @deprecated
-type LockMode_2 = "off" | "check" | "update";
-export { LockMode_2 as LockMode }
-
 // @public
 export interface MatcherOutput {
     message: () => string;
     pass: boolean;
-}
-
-// @public @deprecated
-export type Metrics = Record<string, number | boolean>;
-
-// @public @deprecated
-export interface MetricStat {
-    readonly mean: number;
-    readonly n: number;
-    readonly passK: number;
-    readonly se: number;
-    readonly std: number;
-    readonly successes?: number;
 }
 
 // @public
@@ -954,17 +640,6 @@ export interface PathWritesOptions {
 // @public
 export type Project = DirProject | FilesProject;
 
-// @public @deprecated
-export interface PromptTriggerStat {
-    // (undocumented)
-    readonly fired: number;
-    // (undocumented)
-    readonly prompt: string;
-    readonly rate: number;
-    // (undocumented)
-    readonly trials: number;
-}
-
 // @public
 export function readSkillContract(skillDir: string, options?: SkillContractOptions): SkillContract;
 
@@ -975,44 +650,6 @@ export function recordCheck(n?: number): void;
 export interface Refused<Why extends string> {
     // (undocumented)
     readonly [noValue]: Why;
-}
-
-// @public @deprecated
-export type RegressionCaseEntry = RegressionCaseSpec & {
-    readonly id: string;
-};
-
-// @public @deprecated
-export interface RegressionCaseSpec {
-    readonly build: {
-        readonly kind: "command";
-        readonly argv: readonly string[];
-    } | {
-        readonly kind: "none";
-        readonly reason: string;
-    };
-    readonly commit: string;
-    readonly deps: {
-        readonly kind: "node-modules";
-        readonly roots?: readonly string[];
-    } | {
-        readonly kind: "none";
-    };
-    readonly head: string;
-    readonly hide?: readonly string[];
-    readonly repo: string;
-    readonly runs?: number;
-    readonly scoringTimeoutMs?: number;
-    readonly source?: readonly string[];
-    readonly symptom: {
-        readonly kind: "file";
-        readonly path: string;
-    };
-    readonly testCommand: readonly string[];
-    readonly tests: {
-        readonly run: readonly string[];
-        readonly data: readonly string[];
-    };
 }
 
 // @public
@@ -1026,51 +663,6 @@ export type Reported<T> = {
 } | {
     readonly state: "~future";
     readonly "~unconstructible": never;
-};
-
-// @public @deprecated
-export interface RepoWorkspace {
-    readonly deps: {
-        readonly kind: "node-modules";
-    } | {
-        readonly kind: "none";
-    };
-    readonly dir: string;
-    readonly kind: "repo";
-    readonly patch?: string;
-    readonly ref: string;
-}
-
-// @public @deprecated
-export interface RunContext extends Trace {
-    // (undocumented)
-    readonly cwd: string;
-    readonly exitCode: number;
-    readonly experimental_workspace?: TrialWorkspaceView;
-    sh(command: string): string;
-    // (undocumented)
-    readonly stdout: string;
-    readonly timedOut: boolean;
-    readonly toolCalls: readonly ToolCall[];
-    readonly turns: number;
-    readonly usage: EvalUsage;
-}
-
-// @public @deprecated
-export type RunEnv = {
-    readonly kind: "local";
-    readonly inherit: "all";
-    readonly reason: string;
-} | {
-    readonly kind: "local";
-    readonly inherit: "none";
-    readonly home?: HomeSeed;
-} | DockerRunEnv | /** @deprecated Use `{ kind: "local", inherit: "all", reason }`. */ {
-    readonly kind: "inherit";
-    readonly reason: string;
-} | /** @deprecated Use `{ kind: "local", inherit: "none", home? }`. */ {
-    readonly kind: "ephemeral";
-    readonly home?: HomeSeed;
 };
 
 // @public
@@ -1148,15 +740,6 @@ export interface ScriptRunResult {
     // (undocumented)
     readonly stdout: string;
     readonly termination?: Termination;
-}
-
-// Warning: (ae-forgotten-export) The symbol "SelectionMatrixOptions" needs to be exported by the entry point index.d.ts
-//
-// @public @deprecated
-export interface SelectionMatrixSpec extends SelectionMatrixOptions {
-    readonly env?: TriggerRateSpec["env"];
-    readonly pluginDir: string;
-    readonly sandbox?: TriggerRateSpec["sandbox"];
 }
 
 // @beta
@@ -1314,6 +897,8 @@ export type Termination = {
     readonly afterMs: number;
 };
 
+// Warning: (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point index.d.ts
+//
 // @public
 export type TestableAdapter = Extract<HarnessAdapter, {
     readonly harnessTesting: true;
@@ -1323,7 +908,6 @@ export type TestableAdapter = Extract<HarnessAdapter, {
 export const testbudMatchers: {
     toHaveCreated(received: HarnessTestResult, path: string): MatcherOutput;
     toBlock(received: HookRunResult): MatcherOutput;
-    toBeatBaseline(received: EvalReport, baseline: string, arm: string, metric: string, by?: number): MatcherOutput;
     toPass<T>(received: T, check: Check<T>): MatcherOutput;
     toPassAll<T>(received: T, checks: readonly Check<T>[]): MatcherOutput;
 };
@@ -1372,13 +956,6 @@ export interface ToolCall {
     readonly shell?: string;
 }
 
-// @public @deprecated
-export interface ToolIntercept {
-    readonly denyReason?: string;
-    readonly tool: string;
-    readonly when?: ArgMatcher;
-}
-
 // @public
 export interface ToolOptions {
     readonly max?: number;
@@ -1416,65 +993,6 @@ export interface Trace {
     readonly subagents?: readonly SubagentTrace[];
     readonly toolCalls: readonly ToolCall[];
     readonly turns: number;
-}
-
-// @public @deprecated
-export interface TrialWorkspaceView {
-    readonly arm: string;
-    readonly armPaths: readonly string[];
-    readonly baseTree: string;
-    readonly gitDir: string;
-}
-
-// @public @deprecated
-export interface TriggerRateReport {
-    readonly competitors: number;
-    readonly errored?: number;
-    readonly experimental?: string;
-    // @beta
-    readonly experimental_served?: ServedTally;
-    // @beta
-    readonly experimental_stopped?: {
-        readonly why: string;
-        readonly notRun: number;
-    };
-    readonly falsePositiveRate?: number;
-    readonly n: number;
-    readonly namespace?: string;
-    readonly perIrrelevant?: readonly PromptTriggerStat[];
-    // (undocumented)
-    readonly perPrompt: readonly PromptTriggerStat[];
-    readonly precision?: number;
-    readonly rate: number;
-    readonly usage: ArmUsage;
-}
-
-// @public @deprecated
-export interface TriggerRateSpec {
-    readonly allowedTools?: readonly string[];
-    readonly concurrency?: number;
-    readonly effort?: string | number;
-    readonly env?: Extract<RunEnv, {
-        readonly kind: "local";
-    }>;
-    readonly fired: Check<Trace> | ((trace: Trace) => boolean);
-    readonly fixture?: Record<string, string>;
-    readonly installSet?: readonly string[];
-    readonly irrelevantPrompts?: readonly string[];
-    readonly lock?: EvalLockOptions;
-    readonly minDistance?: number;
-    readonly minModel?: string;
-    readonly minPrompts?: number;
-    readonly model?: string;
-    readonly name?: string;
-    readonly pluginDir?: string;
-    readonly prompts: readonly string[];
-    readonly sandbox?: SandboxOption;
-    readonly skillsDir?: string;
-    readonly spacingSec?: number;
-    readonly stubSkillBodies?: boolean;
-    readonly timeoutMs?: number;
-    readonly trials?: number;
 }
 
 // @public
@@ -1565,7 +1083,6 @@ export interface WritesOptions {
 //
 // src/core/harness-test-spec.ts:158:3 - (ae-forgotten-export) The symbol "ExtensionsField" needs to be exported by the entry point index.d.ts
 // src/core/harness-test-spec.ts:160:3 - (ae-forgotten-export) The symbol "ScriptedTurn" needs to be exported by the entry point index.d.ts
-// src/eval.ts:415:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:105:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:114:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
 

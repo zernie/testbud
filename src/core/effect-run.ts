@@ -1,8 +1,7 @@
 /**
  * Run an Effect program and get a plain Promise back: the one edge where
  * Effect code becomes a value (Effect never reaches an exported type). Shared
- * by the trial pool (`src/eval.ts`), the regression case's scorer
- * (`src/eval-regression-case.ts`) and the child-process primitive
+ * by the trigger-rate pool (`src/eval.ts`) and the child-process primitive
  * (`src/host/child-run.io.ts`). It lives in the domain because it does no I/O
  * of its own, so an adapter's io file may use it.
  */

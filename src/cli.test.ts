@@ -17,9 +17,10 @@ import {
   readdirSync,
   lstatSync,
   readlinkSync,
+  chmodSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { execSync, spawnSync } from "node:child_process";
 import { z } from "zod";
@@ -31,7 +32,6 @@ import { summaryText } from "./cli-main.js";
 import { findKeyFilesInSpecSource } from "./core/keyfiles-source.js";
 import { starterHarnessName } from "./setup-plan.js";
 import { canRunTypeScript, detectNodeCaps } from "./ts-runner-caps.js";
-import { KEY_VARS } from "./eval-cost.js";
 
 // The starter `init` writes on THIS Node: a fresh project has no local tsx, so the
 // choice is Node's own type stripping — the same probe `init` makes.
@@ -48,38 +48,51 @@ const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
  */
 const HARNESS = `--harness=${adapterForInstructionFile("CLAUDE.md")?.name ?? ""}`;
 
-/** Write a model-free trigger-rate eval file, `x.eval.cjs`, whose lock is named "e2e-eval", into `dir`. */
-function writeLockE2eEval(dir: string): void {
-  // A real eval file run by the built CLI, but MODEL-FREE: it DESCRIBES a
-  // trigger-rate eval and hands it a fake `evalDriver`, so the whole
-  // --update → --check → stale flow is exercised end to end with no model.
-  //
-  // It used to call `runEvalWith(spec, fake)` in the module body — the shape
-  // that made `import()` spend money, and the reason eval files became
-  // descriptions. `evalDriver` is the PUBLIC injection seam (the one Codex
-  // users are told to use), so the fixture now drives the same lock
-  // machinery through the same door a user would.
-  const distTest = resolve(
+/**
+ * Write a model-free eval file, `x.eval.cjs`, whose lock is named "e2e-eval",
+ * into `dir`; returns the env to run it with. A real eval file run by the built
+ * CLI, whose agent is a fake binary first on PATH, so the whole
+ * --update → --check → stale flow is exercised end to end with no model.
+ */
+function writeLockE2eEval(dir: string): { readonly PATH: string } {
+  const evalEntry = resolve(
     import.meta.dirname,
     "..",
     "dist",
-    "entries/index.js",
-  );
-  const evalJs = resolve(import.meta.dirname, "..", "dist", "eval.js");
-  mkdirSync(join(dir, "skills", "greet"), { recursive: true });
-  writeFileSync(
-    join(dir, "skills", "greet", "SKILL.md"),
-    "---\nname: greet\ndescription: greets the user\n---\nhi\n",
+    "entries/eval.js",
   );
   writeFileSync(
     join(dir, "x.eval.cjs"),
-    `const { defineEval } = require(${JSON.stringify(distTest)});\n` +
-      `const { parseClaudeRun } = require(${JSON.stringify(evalJs)});\n` +
-      `const fake = () => Promise.resolve({ code: 0, stdout: JSON.stringify({ type: "result", result: "ok", num_turns: 1 }) });\n` +
+    `const { defineEval, stat } = require(${JSON.stringify(evalEntry)});\n` +
+      `const mean = stat({ id: "e2e:mean" }, (xs) => xs.reduce((a, x) => a + x.value, 0) / xs.length);\n` +
       `module.exports = defineEval({\n` +
-      `  measureTriggerRate: { name: "e2e-eval", skillsDir: __dirname + "/skills", prompts: [process.env.E2E_TASK || "task A"], minPrompts: 1, fired: () => true, trials: 1, model: "claude-sonnet-4-6-20260101", spacingSec: 0, sandbox: { dangerouslyUnsandboxed: "a fake evalDriver" } },\n` +
-      `  evalDriver: { runner: fake, parse: parseClaudeRun, harness: "claude-code" },\n` +
+      `  name: "e2e-eval",\n` +
+      `  cases: () => [{ prompt: process.env.E2E_TASK || "task A" }],\n` +
+      `  trials: 1,\n` +
+      `  task: (c) => ({ prompt: c.prompt }),\n` +
+      `  score: (run) => (run.output === "ok" ? 1 : 0),\n` +
+      `  report: (s, i) => ({ ok: mean(s, i) }),\n` +
+      `  model: "claude-sonnet-4-6-20260101",\n` +
+      `  env: { kind: "local", inherit: "all", reason: "a fake agent binary" },\n` +
       `});\n`,
+  );
+  const bin = join(dir, "bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(
+    join(bin, "claude"),
+    `#!/bin/sh\ncase "$1" in --version) echo "9.9.9"; exit 0;; esac\n` +
+      `echo '{"type":"result","result":"ok","num_turns":1}'\n`,
+  );
+  chmodSync(join(bin, "claude"), 0o755);
+  return { PATH: `${bin}${delimiter}${process.env["PATH"] ?? ""}` };
+}
+
+/** An eval file that declares an eval and skips, so no model is touched. */
+function skippingEval(why: string): string {
+  const entry = resolve(import.meta.dirname, "..", "dist", "entries/eval.js");
+  return (
+    `import { defineEval } from ${JSON.stringify(entry)};\n` +
+    `export default defineEval({ cases: () => [1], trials: 1, task: () => ({ prompt: "t" }), score: () => 1, report: () => ({}), skipIf: () => ${JSON.stringify(why)} });\n`
   );
 }
 
@@ -2689,15 +2702,8 @@ describe("CLI: testbud test — skips are loud and gateable", () => {
     // `dist/eval-program.js`. Without it the eval file becomes the program again
     // and every migrated file refuses itself — the defect in a new place.
     const dir = mkdtempSync(join(tmpdir(), "testbud-desc-"));
-    const distTest = JSON.stringify(
-      resolve(import.meta.dirname, "..", "dist", "entries/index.js"),
-    );
     try {
-      writeFileSync(
-        join(dir, "good.eval.mjs"),
-        `import { defineEval } from ${distTest};\n` +
-          `export default defineEval({ runEval: { task: "t", env: { kind: "local", inherit: "none" }, measure: () => ({}) }, skipIf: () => "no model here" });\n`,
-      );
+      writeFileSync(join(dir, "good.eval.mjs"), skippingEval("no model here"));
       const good = await run("eval good.eval.mjs", dir);
       assert.equal(good.exitCode, 0, good.stdout + good.stderr);
       assert.match(good.stdout, /SKIPPED/); // loud, never a silent green
@@ -2724,8 +2730,7 @@ describe("CLI: testbud test — skips are loud and gateable", () => {
       // for one — that is the shape eval files no longer have.
       writeFileSync(
         join(dir, "a.eval.mjs"),
-        `import { defineEval } from ${JSON.stringify(resolve(import.meta.dirname, "..", "dist", "entries/index.js"))};\n` +
-          `export default defineEval({ runEval: { task: "t", env: { kind: "local", inherit: "none" }, measure: () => ({}) }, skipIf: () => "no model in this test" });\n`,
+        skippingEval("no model in this test"),
       );
       // a glob/path matching nothing → 0 ran → must fail under --min
       const none = await run("eval --min=1 no-such-*.eval.mjs", dir);
@@ -2853,14 +2858,10 @@ describe("CLI: testbud test — skips are loud and gateable", () => {
 
       // Eval files exist and none has a recorded result: that is not "nothing to
       // verify", it is a gate that has verified nothing.
-      const distTest = JSON.stringify(
-        resolve(import.meta.dirname, "..", "dist", "entries/index.js"),
-      );
       for (const name of ["a", "b"]) {
         writeFileSync(
           join(dir, `${name}.eval.mjs`),
-          `import { defineEval } from ${distTest};\n` +
-            `export default defineEval({ runEval: { task: "t", env: { kind: "local", inherit: "none" }, measure: () => ({}) }, skipIf: () => "no model here" });\n`,
+          skippingEval("no model here"),
         );
       }
       const unlocked = await run("eval --check", dir);
@@ -2875,7 +2876,7 @@ describe("CLI: testbud test — skips are loud and gateable", () => {
   it("eval lock e2e: --update writes a lock, --check replays green, an input change goes red", async () => {
     const dir = mkdtempSync(join(tmpdir(), "testbud-locke2e-"));
     try {
-      writeLockE2eEval(dir);
+      const env = writeLockE2eEval(dir);
       const lockFile = join(
         dir,
         ".testbud",
@@ -2885,6 +2886,7 @@ describe("CLI: testbud test — skips are loud and gateable", () => {
 
       // 1. --update: drives the (fake) run and writes a committed lock.
       const up = await run("eval --update x.eval.cjs", dir, {
+        ...env,
         E2E_TASK: "task A",
       });
       assert.equal(up.exitCode, 0);
@@ -2892,12 +2894,14 @@ describe("CLI: testbud test — skips are loud and gateable", () => {
 
       // 2. --check with the SAME inputs: replays green, no model.
       const ok = await run("eval --check x.eval.cjs", dir, {
+        ...env,
         E2E_TASK: "task A",
       });
       assert.equal(ok.exitCode, 0);
 
       // 3. --check after an INPUT change (different task): STALE → red.
       const stale = await run("eval --check x.eval.cjs", dir, {
+        ...env,
         E2E_TASK: "task B",
       });
       assert.equal(stale.exitCode, 1);
@@ -2915,8 +2919,9 @@ describe("CLI: testbud test — skips are loud and gateable", () => {
     async (actions, note) => {
       const dir = mkdtempSync(join(tmpdir(), "testbud-locknote-"));
       try {
-        writeLockE2eEval(dir);
+        const env = writeLockE2eEval(dir);
         const up = await run("eval --update x.eval.cjs", dir, {
+          ...env,
           GITHUB_ACTIONS: actions,
         });
         assert.equal(up.exitCode, 0, up.stdout + up.stderr);
@@ -2930,33 +2935,6 @@ describe("CLI: testbud test — skips are loud and gateable", () => {
       }
     },
   );
-
-  it("eval: a key an eval file sets at import time is billed as metered", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "testbud-billing-"));
-    try {
-      writeLockE2eEval(dir);
-      // What `import "dotenv/config"` does: the key appears while the file loads.
-      const file = join(dir, "x.eval.cjs");
-      writeFileSync(
-        file,
-        `process.env[${JSON.stringify(KEY_VARS[0])}] = "sk-from-dotenv";\n` +
-          readFileSync(file, "utf-8").replace(
-            `num_turns: 1 }`,
-            `num_turns: 1, total_cost_usd: 0.5 }`,
-          ),
-      );
-      const r = await run(
-        "eval x.eval.cjs",
-        dir,
-        Object.fromEntries(KEY_VARS.map((v) => [v, ""])),
-      );
-      assert.equal(r.exitCode, 0, r.stdout + r.stderr);
-      // Guards: the root reads the process AFTER the eval file loads, so the billing line sees the key the file set.
-      assert.match(r.stdout + r.stderr, /Billed to: METERED API/);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
 
   it("eval-lock-nudge hook: self-gated, non-blocking PostToolUse reminder", () => {
     const dir = mkdtempSync(join(tmpdir(), "testbud-nudge-"));

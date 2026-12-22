@@ -13,18 +13,23 @@ import {
 import { dirname, join, relative } from "node:path";
 import { expect, it } from "vitest";
 
+import type { ContainerRunArgs } from "./core/container.js";
 import type { AgentRunner } from "./core/eval-driver.js";
 import { keptHomePaths } from "./core/run-env.js";
 import type { ContainerImageDeclaration } from "./core/runtime.js";
 import { makeTmpDir } from "./core/tmp-root.js";
-import type { HostEnv } from "./eval-agent-spawn.js";
+import { spawnAgent, type HostEnv } from "./eval-agent-spawn.js";
 import {
+  attemptRunner,
+  machineFor,
   placedRunner,
   probePlan,
   readyProbe,
   type ProbeRuntime,
 } from "./eval-probe-place.js";
+import { planExecution } from "./eval-container.js";
 import { testProc } from "./eval.test-support.js";
+import { evalHost } from "./host/workspace-host.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
 const IMAGE: ContainerImageDeclaration = {
@@ -151,4 +156,61 @@ sharedSuite("a placed run's login", (adapter) => {
       rmSync(machine.home, { recursive: true, force: true });
     }
   });
+});
+
+const NO_MOUNTS = () => ({ mounts: [], dispose: () => undefined });
+
+it("machineFor: testbud's own runner gets the machine's sandbox, one passed in gets none", () => {
+  const at = {
+    budgetMs: 1,
+    probeMounts: NO_MOUNTS,
+    host: evalHost,
+    proc: testProc(),
+  };
+  const box = machineFor(spawnAgent, at).sandbox;
+  // Guards: an eval's own agent is confined by the port the root wired.
+  expect(box.kind === "port" && box.port.facts().platform).toBe(
+    process.platform,
+  );
+  // Guards: an agent testbud does not start is never reported as confined.
+  expect(machineFor(() => Promise.reject(new Error()), at).sandbox).toEqual({
+    kind: "passed-in",
+  });
+  // Guards: a root that wired no port is routed as a machine without a sandbox.
+  expect(machineFor(spawnAgent, { ...at, host: undefined }).sandbox).toEqual({
+    kind: "unwired",
+  });
+  // Guards: a login file nobody has reads as absent, not as a throw.
+  expect(
+    machineFor(spawnAgent, at).readHomeFile("no-such-login.json"),
+  ).toBeUndefined();
+});
+
+it("attemptRunner: a container attempt is run by the container host, never by the host's runner", async () => {
+  const asked: ContainerRunArgs[] = [];
+  const out = { code: 0, stdout: "in the image" };
+  const plan = planExecution({ kind: "docker" }, WITH_LOGIN, {
+    host: {
+      ...evalHost,
+      container: {
+        preflight: () => Promise.resolve({ kind: "ready" }),
+        run: (a) => {
+          asked.push(a);
+          return Promise.resolve({ kind: "ran", out });
+        },
+      },
+    },
+  });
+  if (plan.kind !== "container") throw new Error("planned on the host");
+  const recipe = { base: "b", npmPackages: [], binary: "keyed" };
+  const run = attemptRunner(
+    { kind: "container", plan, recipe },
+    () => Promise.reject(new Error("the host's runner")),
+    undefined,
+  );
+  await expect(
+    run({ task: "p", cwd: "/w", model: "m", tools: [], timeoutMs: 1 }),
+  ).resolves.toMatchObject(out);
+  // Guards: the agent starts in the image it was asked for, once.
+  expect(asked.map((a) => a.recipe)).toEqual([recipe]);
 });

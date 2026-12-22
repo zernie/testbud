@@ -17,6 +17,7 @@
  * from. That is the one frame a string can safely carry.
  */
 import { Ignore, type IgnoreLike } from "glob";
+import { minimatch } from "minimatch";
 
 /** What a detector takes for "also skip these". */
 export type GlobIgnore = readonly string[] | IgnoreLike;
@@ -42,4 +43,9 @@ export function withIgnored(
     childrenIgnored: (p) =>
       own.childrenIgnored(p) || extra.childrenIgnored?.(p) === true,
   };
+}
+
+/** Whether `path` matches any of `patterns`, dotfiles included. */
+export function matchesAny(patterns: readonly string[], path: string): boolean {
+  return patterns.some((p) => minimatch(path, p, { dot: true }));
 }

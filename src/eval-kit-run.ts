@@ -18,6 +18,7 @@ import { kitRun, type KitRun } from "./eval-kit-adapter.js";
 import { kitLock } from "./eval-kit-lock.js";
 import { servedLedger, type ServedLedger } from "./core/served-model.js";
 import type { EvalOutcome } from "./eval-outcome.js";
+import { meteredText, type Billing } from "./eval-cost.js";
 import { recordCheck } from "./check-count.js";
 import type { EvalContext } from "./eval-process.js";
 import { driverCaveat } from "./eval-notices.js";
@@ -55,7 +56,7 @@ export interface KitWiring extends EvalContext {
  * gated pass from a file that checked nothing.
  */
 export interface KitVerdict {
-  readonly outcome: EvalOutcome<unknown>;
+  readonly outcome: EvalOutcome;
   readonly lines: readonly string[];
   readonly checks: number;
   /** What it prints to stderr: a cap it could not hold, runs whose context went unchecked. */
@@ -89,7 +90,7 @@ export async function runKitForm(
   const verdict = kitVerdict(outcome, w.label);
   // Each claim the gate judged is a check the file made.
   recordCheck(verdict.checks);
-  return { ...verdict, warnings: warningsOf(def, outcome, run) };
+  return { ...verdict, warnings: warningsOf(w, { def, outcome, run }) };
 }
 
 /** Each caveat of `harness`'s runs, said once. */
@@ -103,12 +104,21 @@ const caveatsTo = (
   });
 };
 
-/** What a kit run prints to stderr: a cap it could not hold, then the context note. */
+/** What a kit run prints to stderr: its real HOME, a metered key, a cap it could not hold, then the context note. */
 const warningsOf = (
-  def: EvalDef<unknown, unknown, unknown>,
-  outcome: KitOutcome<unknown>,
-  run: KitRun,
+  w: KitWiring,
+  {
+    def,
+    outcome,
+    run,
+  }: {
+    readonly def: EvalDef<unknown, unknown, unknown>;
+    readonly outcome: KitOutcome<unknown>;
+    readonly run: KitRun;
+  },
 ): readonly string[] => [
+  ...inheritNote(def, outcome),
+  ...meteredWarning(w.proc.billing, w.adapter?.runtime?.runEnv?.keep, outcome),
   ...budgetWarning(def.maxCostUsd, outcome),
   ...run.context.notes(),
 ];
@@ -164,6 +174,40 @@ export function budgetWarning(
   if (n === 0) return [];
   return [
     `⚠ maxCostUsd ${String(maxCostUsd)}: ${String(n)} run(s) reported no cost, so the cap did not count them and the spend may be above it`,
+  ];
+}
+
+/**
+ * The note that the runs used the author's real HOME and environment, and the
+ * reason the eval gives: such a number measures one machine. None for a
+ * replay, which started no run. Pure.
+ */
+export function inheritNote(
+  { env }: Pick<EvalDef<unknown, unknown, unknown>, "env">,
+  outcome: KitOutcome<unknown>,
+): readonly string[] {
+  if (env?.kind !== "local" || env.inherit !== "all") return [];
+  if (!("bill" in outcome) || "replayed" in outcome) return [];
+  return [`  env: inherited your HOME and environment — ${env.reason}`];
+}
+
+/**
+ * The warning that the runs were paid per token: the environment holds a
+ * metered key and the harness passes it to its runs (its
+ * `runEnv.keep`). None for a replay, which started no run. Pure.
+ */
+export function meteredWarning(
+  billing: Billing,
+  keep: readonly string[] = [],
+  outcome: KitOutcome<unknown>,
+): readonly string[] {
+  const { keyVar } = billing;
+  if (keyVar === null || !keep.includes(keyVar)) return [];
+  if (!("bill" in outcome) || "replayed" in outcome) return [];
+  const { runs, costUnreportedRuns, totalCostUsd, judgeCostUsd } = outcome.bill;
+  const known = costUnreportedRuns < runs || judgeCostUsd !== undefined;
+  return [
+    meteredText(keyVar, known ? totalCostUsd + (judgeCostUsd ?? 0) : undefined),
   ];
 }
 

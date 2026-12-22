@@ -8,20 +8,17 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { CannotTellError } from "./core/cannot-tell-error.js";
-import { erroredInReport } from "./core/eval-report-failures.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  probePluginTriggers,
   probePluginTriggersWith,
   firingWasMeasured,
   formatBehavioralReport,
   buildSelectionReport,
   measurePluginSelectionWith,
   measurePluginSelection,
-  measureSelectionMatrix,
-  measureSelectionMatrixWith,
-  assertNoCollision,
   formatSelectionReport,
   isGateDescription,
   detectGateSkills,
@@ -40,7 +37,7 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { diskView } from "./host/disk-view.io.js";
-import { testContext, testProc } from "./eval.test-support.js";
+import { recording, testContext, testProc } from "./eval.test-support.js";
 
 /**
  * The measurement cores on a fake runner. testbud cannot confine a runner
@@ -70,14 +67,6 @@ const fakeSelection = (
   >
 ): ReturnType<typeof measurePluginSelectionWith> =>
   measurePluginSelectionWith(view, prompts, probe, {
-    sandbox: FAKE_OFF,
-    proc: testProc(),
-    ...o,
-  });
-const fakeMatrix = (
-  ...[view, probe, o]: Loose<Parameters<typeof measureSelectionMatrixWith>>
-): ReturnType<typeof measureSelectionMatrixWith> =>
-  measureSelectionMatrixWith(view, probe, {
     sandbox: FAKE_OFF,
     proc: testProc(),
     ...o,
@@ -491,66 +480,6 @@ sharedSuite(
   },
 );
 
-test("measureSelectionMatrix delegates + reports n/a off Claude Code (no model)", async () => {
-  // The real wrapper: derives prompts, then hands off to measurePluginSelection,
-  // which short-circuits to unavailable on a non-Claude harness (no binary needed).
-  const dir = plugin();
-  // The deprecated NAME path, kept one release for the public options type.
-  const r = await measureSelectionMatrix(diskView(dir), {
-    harness: "codex",
-    proc: testProc(),
-  });
-  assert.equal(r.available, false);
-  assert.match(r.note ?? "", /skill-selection event/);
-  cleanupTmpDir(dir);
-});
-
-test("measureSelectionMatrixWith auto-derives prompts from descriptions (no --prompts)", async () => {
-  // No prompt set supplied: the matrix derives recall prompts from each skill's
-  // description. foo's prompts name "foo", baz's name "baz", so the multiProbe
-  // (fires the skill named in the task) gives a clean diagonal — recall, no collision.
-  const dir = plugin();
-  const r = await fakeMatrix(diskView(dir), multiProbe);
-  assert.ok(r.available);
-  assert.ok(r.n > 0); // it actually ran (prompts were derived)
-  const byName = Object.fromEntries(r.perSkill.map((s) => [s.skill, s]));
-  assert.equal(byName.foo.recall, 1);
-  assert.equal(byName.foo.collisionRate, 0);
-  assert.equal(r.collisionRate, 0);
-  cleanupTmpDir(dir);
-});
-
-test("a selection matrix counts its lost runs, and its gate judges none of it", async () => {
-  // Every run whose prompt names baz exits non-zero: it is lost, never a row.
-  const lossy: EventFiringDriver = {
-    ...multiProbe,
-    evalDriver: {
-      runner: (a) =>
-        a.task.includes("baz")
-          ? Promise.resolve({ code: 1, stdout: "" })
-          : multiRunner(a),
-      parse: parseClaudeRun,
-    },
-  };
-  const dir = plugin();
-  const r = await fakeSelection(
-    diskView(dir),
-    {
-      foo: { prompts: ["just the foo", "the foo alone"] },
-      baz: { prompts: ["only the baz here", "baz alone"] },
-    },
-    lossy,
-  );
-  cleanupTmpDir(dir);
-  // Guards (P0): the lost runs are counted, never dropped in silence.
-  assert.equal(r.errored, 2);
-  assert.equal(r.n, 2);
-  // Guards (P0): the gate over a matrix with lost runs is "cannot tell".
-  assert.throws(() => {
-    assertNoCollision(r);
-  }, CannotTellError);
-});
-
 /** A probe whose first `k` runs `m-1` serves and later ones `m-2` (or none when unreported). */
 function fallbackProbe(k: number, report = true) {
   const started: string[] = [];
@@ -578,22 +507,6 @@ const FALLBACK_PROMPTS = {
   baz: { prompts: ["only the baz here", "baz alone"] },
 };
 
-test("a model substitution stops the selection matrix, and its report says why", async () => {
-  const { probe, started } = fallbackProbe(1);
-  const dir = plugin();
-  const r = await fakeSelection(diskView(dir), FALLBACK_PROMPTS, probe);
-  cleanupTmpDir(dir);
-  // Guards (P0): no trial starts after the one another model answered.
-  assert.equal(started.length, 2);
-  // Guards (P0): the matrix is incomplete, naming the substitution, and its
-  // gate judges none of it.
-  assert.equal(r.experimental_stopped?.notRun, 2);
-  assert.match(erroredInReport(r) ?? "", /2 run\(s\) never started.*m-2/s);
-  assert.throws(() => {
-    assertNoCollision(r);
-  }, CannotTellError);
-});
-
 test("an unreported served model never stops the selection matrix", async () => {
   const { probe, started } = fallbackProbe(1, false);
   const dir = plugin();
@@ -604,71 +517,53 @@ test("an unreported served model never stops the selection matrix", async () => 
   assert.equal(r.experimental_stopped, undefined);
 });
 
-test("assertNoCollision passes a clean matrix, fails a hijack (naming the collider)", () => {
-  const clean = buildSelectionReport(
-    ["foo", "baz"],
-    [
-      { intended: "foo", firedBare: ["foo"] },
-      { intended: "baz", firedBare: ["baz"] },
-    ],
-  );
-  assert.doesNotThrow(() => {
-    assertNoCollision(clean);
-  });
-
-  // foo's prompt fired baz too → foo.collisionRate 1, plugin rate 0.5.
-  const collided = buildSelectionReport(
-    ["foo", "baz"],
-    [
-      { intended: "foo", firedBare: ["foo", "baz"] },
-      { intended: "baz", firedBare: ["baz"] },
-    ],
-  );
-  // default (no opts) demands ZERO collision → throws naming foo + baz.
-  assert.throws(() => {
-    assertNoCollision(collided);
-  }, /foo = 1\.00.*top collider: baz/s);
-  // a tolerance that admits it passes; a per-skill cap below it still fails.
-  assert.doesNotThrow(() => {
-    assertNoCollision(collided, { maxOffDiagonal: 1 });
-  });
-  assert.throws(() => {
-    assertNoCollision(collided, { maxOffDiagonal: 0.5 });
-  }, /foo = 1\.00/);
+test("a selection matrix counts its lost runs and keeps them out of the rows", async () => {
+  // Every run whose prompt names baz exits non-zero: it is lost, never a row.
+  const lossy: EventFiringDriver = {
+    ...multiProbe,
+    evalDriver: {
+      runner: (a) =>
+        a.task.includes("baz")
+          ? Promise.resolve({ code: 1, stdout: "" })
+          : multiRunner(a),
+      parse: parseClaudeRun,
+    },
+  };
+  const dir = plugin();
+  const r = await fakeSelection(diskView(dir), FALLBACK_PROMPTS, lossy);
+  cleanupTmpDir(dir);
+  // Guards (P0): the lost runs are counted, never dropped in silence.
+  assert.equal(r.errored, FALLBACK_PROMPTS.baz.prompts.length);
+  assert.equal(r.n, FALLBACK_PROMPTS.foo.prompts.length);
+  // Guards: a skill with no scored run reads 0, never NaN.
+  const baz = r.perSkill.find((s) => s.skill === "baz");
+  assert.deepEqual([baz?.recall, baz?.collisionRate], [0, 0]);
 });
 
-test("assertNoCollision: maxPluginCollision gates the plugin-wide rate alone", () => {
-  const collided = buildSelectionReport(
-    ["foo", "baz"],
-    [
-      { intended: "foo", firedBare: ["foo", "baz"] },
-      { intended: "baz", firedBare: ["baz"] },
-    ],
-  );
-  // Only the plugin cap given → per-skill zero is NOT also demanded.
-  assert.doesNotThrow(() => {
-    assertNoCollision(collided, { maxPluginCollision: 0.6 });
-  });
-  assert.throws(() => {
-    assertNoCollision(collided, { maxPluginCollision: 0.4 });
-  }, /plugin collision rate/);
+test("a model substitution stops the selection matrix, and its report says why", async () => {
+  const { probe, started } = fallbackProbe(1);
+  const dir = plugin();
+  const r = await fakeSelection(diskView(dir), FALLBACK_PROMPTS, probe);
+  cleanupTmpDir(dir);
+  // Guards (P0): no trial starts after the one another model answered.
+  assert.equal(started.length, 2);
+  // Guards (P0): the matrix is incomplete and names the substitution.
+  assert.equal(r.experimental_stopped?.notRun, 2);
+  assert.match(r.experimental_stopped?.why ?? "", /m-2/);
 });
 
-test("assertNoCollision throws on a green that tested nothing", () => {
-  assert.throws(() => {
-    assertNoCollision({
-      available: false,
-      skills: [],
-      matrix: [],
-      perSkill: [],
-      collisionRate: 0,
-      n: 0,
-      note: "needs the claude CLI + model auth",
-    });
-  }, /unavailable/);
-  assert.throws(() => {
-    assertNoCollision(buildSelectionReport(["foo", "baz"], []));
-  }, /measured nothing/);
+test("a selection report with no rows at all has zero rates", () => {
+  const r = buildSelectionReport(["foo", "baz"], []);
+  // Guards: nothing measured reads as 0 over 0 runs, never NaN.
+  assert.equal(r.n, 0);
+  assert.equal(r.collisionRate, 0);
+  assert.deepEqual(
+    r.perSkill.map((x) => [x.recall, x.collisionRate, x.collidesWith]),
+    [
+      [0, 0, []],
+      [0, 0, []],
+    ],
+  );
 });
 
 // ─── Enforcement-gate detection (adversarial-gate eval, step 1) ───────────────
@@ -953,19 +848,6 @@ sharedSuite(
         cleanupTmpDir(dir);
       }
     });
-
-    test("measureSelectionMatrixWith derives prompts from the adapter's skills", async () => {
-      const dir = harnessRepo(adapter);
-      try {
-        const r = await fakeMatrix(diskView(dir), multiProbe, {
-          adapter,
-        });
-        // Guards: prompts derived from no skills leave the matrix empty.
-        assert.ok(r.n > 0);
-      } finally {
-        cleanupTmpDir(dir);
-      }
-    });
   },
 );
 
@@ -1055,7 +937,8 @@ async function selectionRefusal(adapter: HarnessAdapter): Promise<void> {
   try {
     const c = counting(multiRunner);
     const view = diskView(dir);
-    const refused = await measureSelectionMatrixWith(view, c.probe, {
+    const prompts = { deploy: { prompts: ["just deploy"] } };
+    const refused = await measurePluginSelectionWith(view, prompts, c.probe, {
       adapter,
       proc: testProc(),
     });
@@ -1063,7 +946,7 @@ async function selectionRefusal(adapter: HarnessAdapter): Promise<void> {
     assert.equal(c.calls(), 0);
     assert.equal(refused.available, false);
     assert.match(refused.note ?? "", PASSED_IN);
-    const ran = await measureSelectionMatrixWith(view, c.probe, {
+    const ran = await measurePluginSelectionWith(view, prompts, c.probe, {
       adapter,
       sandbox: FAKE_OFF,
       proc: testProc(),
@@ -1112,6 +995,128 @@ sharedSuite(
     test("the gate attacks", () => gateRefusal(adapter));
   },
 );
+
+/**
+ * `adapter` with its live driver faked: `myplugin:foo` stands for whichever
+ * skill was asked about, and `available` for the harness binary.
+ */
+function withFakeLive(
+  adapter: HarnessAdapter,
+  o: { readonly available: boolean; readonly started: string[] },
+): HarnessAdapter {
+  if (!adapter.harnessTesting)
+    throw new Error(`${adapter.name} has no live driver to fake`);
+  const live: EventFiringDriver = {
+    ...fakeLiveBase,
+    firedFor: () => (t) =>
+      check.skill("myplugin:foo").eval(t).verdict === "pass",
+    evalDriver: {
+      harness: adapter.name,
+      runner: (a) => {
+        o.started.push(a.task);
+        return fakeRunner(a);
+      },
+      parse: parseClaudeRun,
+      experimental: "the driver's own caveat",
+    },
+    installsStubs: false,
+  };
+  return {
+    ...adapter,
+    liveDriver: () => Promise.resolve(live),
+    harnessTestDriver: async () => ({
+      ...(await adapter.harnessTestDriver()),
+      available: () => o.available,
+    }),
+  };
+}
+
+const AUDIT_PROMPTS = {
+  deploy: {
+    prompts: ["fire one", "fire two", "a miss", "fire four"],
+    irrelevant: ["fire wrongly", "calm beta"],
+  },
+};
+
+sharedSuite("probePluginTriggers: the path audit takes", (adapter) => {
+  test("measures through the adapter's own live driver", async () => {
+    const dir = harnessRepo(adapter);
+    const started: string[] = [];
+    const { notify, seen } = recording();
+    try {
+      const report = await probePluginTriggers(diskView(dir), AUDIT_PROMPTS, {
+        ...testContext(notify),
+        adapter: withFakeLive(adapter, { available: true, started }),
+        sandbox: FAKE_OFF,
+        minPrompts: 1,
+        minDistance: 0,
+        spacingSec: 0,
+      });
+      // Guards: the numbers audit prints come from the runs, and the driver's
+      // caveat reaches both the report and the terminal.
+      assert.deepEqual(
+        report.results.find((r) => r.skill === "deploy"),
+        {
+          skill: "deploy",
+          measured: true,
+          recall: 0.75,
+          precision: 0.75,
+          falsePositiveRate: 0.5,
+          n: 4,
+        },
+      );
+      assert.equal(started.length, 6);
+      assert.equal(report.experimental, "the driver's own caveat");
+      assert.ok(
+        seen.some((n) => JSON.stringify(n).includes("the driver's own caveat")),
+      );
+    } finally {
+      cleanupTmpDir(dir);
+    }
+  });
+});
+
+sharedSuite("probePluginTriggers: when nothing may run", (adapter) => {
+  test("starts no run when the harness binary is missing", async () => {
+    const dir = harnessRepo(adapter);
+    const started: string[] = [];
+    try {
+      const report = await probePluginTriggers(diskView(dir), AUDIT_PROMPTS, {
+        ...testContext(),
+        adapter: withFakeLive(adapter, { available: false, started }),
+        sandbox: FAKE_OFF,
+      });
+      // Guards: "unavailable" is reported as such, never as a measured 0%.
+      assert.deepEqual(report, { available: false, results: [] });
+      assert.deepEqual(started, []);
+    } finally {
+      cleanupTmpDir(dir);
+    }
+  });
+
+  test("starts no run when the runner cannot be confined and nobody opted out", async () => {
+    const dir = harnessRepo(adapter);
+    const started: string[] = [];
+    try {
+      const report = await probePluginTriggers(diskView(dir), AUDIT_PROMPTS, {
+        ...testContext(),
+        adapter: withFakeLive(adapter, { available: true, started }),
+        minPrompts: 1,
+        minDistance: 0,
+        spacingSec: 0,
+      });
+      // Guards: a refused probe is unmeasured, with the refusal as its note.
+      assert.equal(firingWasMeasured(report), false);
+      assert.match(
+        report.results.find((r) => r.skill === "deploy")?.note ?? "",
+        PASSED_IN,
+      );
+      assert.deepEqual(started, []);
+    } finally {
+      cleanupTmpDir(dir);
+    }
+  });
+});
 
 test("firingWasMeasured: only a run that measured a skill counts", () => {
   const refused: BehavioralReport = {

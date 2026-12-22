@@ -504,7 +504,7 @@ test("formatScriptSummary shows an eval with no `assert` as measured, not gated 
   assert.match(out, /◦ b\.eval\.mjs — measured, not gated/);
   assert.doesNotMatch(out, /✓ b\.eval\.mjs/);
   assert.match(out, /1 passed, 1 measured but not gated\./);
-  assert.match(out, /assertRates/); // the fix is named where it is read
+  assert.match(out, /atLeast/); // the fix is named where it is read
 });
 
 test("formatScriptSummary tallies pass/skip/fail; skips are loud, not a pass", () => {

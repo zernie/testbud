@@ -39,7 +39,6 @@ It does that by running the thing under test on both sides of an A/B and reading
 - [Comparing arms and the cheaper-model floor](#comparing-arms-and-the-cheaper-model-floor)
 - [Eval files describe their eval](#eval-files-describe-their-eval)
 - [Where a trial runs: `env`](#where-a-trial-runs-env)
-- [Ending every process an attempt started: `docker`](#ending-every-process-an-attempt-started-docker)
 - [Stubbing a CLI the agent calls: `experimental_stub`](#stubbing-a-cli-the-agent-calls-experimental_stub)
 - [Starting the agent in your own repository: `experimental_workspace`](#starting-the-agent-in-your-own-repository-experimental_workspace)
 - [The ecosystem benchmark: what works vs hype](#the-ecosystem-benchmark-what-works-vs-hype)
@@ -81,24 +80,23 @@ That's why testbud can measure continuously, on every change, not once, while a 
 
 ### What a run reports, and the metered-API warning
 
-A real-model run tells you **exactly what it spent**, so a paid run is never silent:
+Every run ends with a line that says what it spent, so a paid run is never silent:
 
 ```text
-  Spent: 84,400 tokens (2.1k in · 1.8k out · 80k cache) · ~$0.42 API-equivalent
-  Billed to: your Claude subscription — $0 metered ✅
+30 run(s) · $1.6600 · 240s
 ```
 
-- **Tokens + API-equivalent `$`**: `total_cost_usd`, i.e. what the run _would_ cost at metered API rates. On your subscription you pay **$0 beyond the sub**. The `$` is just the yardstick.
-- **The billed-to line**: if you have an `ANTHROPIC_API_KEY` set, the run is billed **per token**, and testbud says so loudly:
+- **The `$`** is what the run _would_ cost at metered API rates. On your subscription you pay **$0 beyond the sub**: the `$` is just the yardstick. A run whose harness reported no cost is counted beside it.
+- **A metered key warns you.** If `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set, Claude Code's runs are billed **per token**, and testbud says so:
 
 ```text
   ⚠ Billed to: METERED API (ANTHROPIC_API_KEY is set) — you paid ~$0.42 this run.
      Run it free on your Claude subscription: unset ANTHROPIC_API_KEY, then `claude login`.
 ```
 
-- **No "% of your plan."** Anthropic doesn't expose a subscription's quota (the real limits are rolling rate windows, not a dollar bucket), so testbud won't invent a percentage. Tokens + the API-equivalent `$` + how you were billed is the honest, complete picture: plus a running session tally across the runs in one sitting.
+- **No "% of your plan."** Anthropic doesn't expose a subscription's quota (the real limits are rolling rate windows, not a dollar bucket), so testbud won't invent a percentage.
 
-The numbers also live on the report: `r.usage` for a `triggerRate` eval, `r.usage.<arm>` per arm for an `abTest`, and `usage()` from `testbud/eval/score` for an eval you write by hand. The `test-harness` skill relays them to you after any run it does on your behalf.
+To put the numbers on your report, use `usage()` from `testbud/eval/score`. The `test-harness` skill relays them to you after any run it does on your behalf.
 
 ## Evals in CI: the committed lock
 
@@ -229,8 +227,7 @@ An arm is a set of request fields: any field of the request `task` returns but `
 ## Comparing arms and the cheaper-model floor
 
 Two questions an `abTest` answers without any extra API. Both read the report
-that `abTest` already builds, and both replace a `compare(...)` call from the
-[older shape](api/eval-legacy.md#what-leaves-with-the-older-shape).
+that `abTest` already builds.
 
 ### Compare two arms of one eval
 
@@ -262,22 +259,22 @@ export default defineEval({
   name: "plugin-adds-tests",
   trials: 10,
   assert: (r) => [
-    // the old compare(...).verdict
+    // is the treatment better?
     r.deltas.tested.equals("better", (v) => v.verdict),
-    // the old gap: treatment minus baseline, in the field's own unit
+    // the gap: treatment minus baseline, in the field's own unit
     r.deltas.tested.atLeast(0.2, (v) => v.delta),
   ],
 });
 ```
 
-The old call's output maps as follows:
+The claims you can read off a delta:
 
-| Old `compare(report, base, arm)` | New, in `assert`                                      |
-| -------------------------------- | ----------------------------------------------------- |
-| `gap`                            | `r.deltas.<field>.atLeast(min, (v) => v.delta)`       |
-| `verdict.kind === "better"`      | `r.deltas.<field>.equals("better", (v) => v.verdict)` |
-| `lowerIsBetter: ["cost"]`        | `better: { cost: "lower" }` on the `abTest`           |
-| an arm's own number              | `r.arms.<arm>.<field>.atLeast(min, (v) => v.mean)`    |
+| Question                    | In `assert`                                           |
+| --------------------------- | ----------------------------------------------------- |
+| how big is the gap?         | `r.deltas.<field>.atLeast(min, (v) => v.delta)`       |
+| is the treatment better?    | `r.deltas.<field>.equals("better", (v) => v.verdict)` |
+| is lower better here?       | `better: { cost: "lower" }` on the `abTest`           |
+| what is one arm's own mean? | `r.arms.<arm>.<field>.atLeast(min, (v) => v.mean)`    |
 
 `v.delta` is always treatment minus baseline, whichever way `better` points,
 so for a field where lower is better the gap you want is negative: read it with
@@ -392,14 +389,8 @@ Three consequences worth knowing up front:
 - **`trials` comes from the eval**, and `testbud eval --trials=N` overrides it.
   No eval file reads `process.argv` or `TESTBUD_TRIALS`.
 
-<!-- This passage describes the deprecated eval keys as deprecated. -->
-<!-- vale Testbud.OlderEvalKeys = NO -->
-
-Coming from an eval file that declares `runEval`, `measureTriggerRate` or
-`measureSelectionMatrix`, or one that ran itself? The steps are in
-[Migrating an eval](api/migrating.md#migrating-an-eval-to-cases-task-score-and-report).
-
-<!-- vale Testbud.OlderEvalKeys = YES -->
+Coming from an eval file in the older shape, or one that ran itself? The steps
+are in [Migrating to v76](api/migrating.md#migrating-to-v76).
 
 A bare `testbud eval` (no target) discovers every `*.eval.*` file in the tree,
 and each eval runs the **real model on your subscription**, so it **asks before
@@ -408,17 +399,17 @@ Headless with none of those, it refuses (exit 2) rather than spend quota.
 
 ## Where a trial runs: `env`
 
-`env` sets where each trial runs. In `defineEval` it defaults to `{ kind: "local", inherit: "none" }`. The older `runEval` shape requires it, with no default. The three kinds are a ladder: each step keeps more of your machine out. `docker` runs only in the older `runEval` shape for now.
+`env` sets where each trial runs. It defaults to `{ kind: "local", inherit: "none" }`, which keeps your HOME and environment out of the trial.
 
-| `env`                                            | HOME and environment                                                                                               | Where the agent runs                                                                               | Wrong when                                                                                             |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `{ kind: "local", inherit: "all", reason: "…" }` | your real HOME and environment, minus the parent session's identity. The `reason` is printed with the report       | on your machine                                                                                    | always a little: the result is a measurement of your machine (your config, your tokens)                |
-| `{ kind: "local", inherit: "none" }`             | a throwaway HOME. Only the harness's own auth passes ([exactly what](safety.md#what-a-child-run-inherits-exactly)) | on your machine                                                                                    | your credential is not where the harness expects it, the run fails on trial 1, so you find out at once |
-| `{ kind: "docker" }`                             | the same throwaway HOME and environment as `inherit: "none"`                                                       | in a fresh Docker container per attempt ([below](#ending-every-process-an-attempt-started-docker)) | as `inherit: "none"`. It also needs Docker, `testcontainers` and Node 22.22 or newer                   |
+| `env`                                            | HOME and environment                                                                                               | Where the agent runs | Wrong when                                                                                             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `{ kind: "local", inherit: "all", reason: "…" }` | your real HOME and environment, minus the parent session's identity. The `reason` is printed with the report       | on your machine      | always a little: the result is a measurement of your machine (your config, your tokens)                |
+| `{ kind: "local", inherit: "none" }`             | a throwaway HOME. Only the harness's own auth passes ([exactly what](safety.md#what-a-child-run-inherits-exactly)) | on your machine      | your credential is not where the harness expects it, the run fails on trial 1, so you find out at once |
 
-The older spellings `{ kind: "inherit", reason }` and `{ kind: "ephemeral" }` still run, as the first two rows, and print one warning naming the new spelling. A lock recorded with either stays valid.
+A process the agent starts in the background, such as a dev server, can outlive
+its trial on your machine.
 
-Try `inherit: "none"` first. On macOS it needs a token: your Claude Code login sits in the Keychain, which a throwaway HOME cannot see. Run `claude setup-token` and export the token it prints, or the run stops before trial 1 naming that command (a login file at `~/.claude/.credentials.json` or `ANTHROPIC_API_KEY` also works). To start a run with files already in HOME, a config the skill reads, a task list the agent should find, seed them (`docker` takes the same `home`):
+Try `inherit: "none"` first. On macOS it needs a token: your Claude Code login sits in the Keychain, which a throwaway HOME cannot see. Run `claude setup-token` and export the token it prints, or the run stops before trial 1 naming that command (a login file at `~/.claude/.credentials.json` or `ANTHROPIC_API_KEY` also works). To start a run with files already in HOME, a config the skill reads, a task list the agent should find, seed them:
 
 ```typescript
 env: {
@@ -428,101 +419,7 @@ env: {
 },
 ```
 
-Seed paths are relative to HOME, stay inside it, and may not overwrite the harness's own auth file. Two paths that cannot both exist (`a` as a file and `a/b` beneath it, or `.claude` as a file beside the harness's `.claude/.credentials.json`) are refused too. A bad seed is refused before any trial runs, naming the paths. The HOME is a directory beside the trial's working dir, not inside it: a `cache: "readwrite"` snapshot holds the working dir only, so it never carries your credentials or the seed. `home` and the container options do not exist on `inherit: "all"`, so a seed can never be written into your real HOME, and your real HOME never goes into a container. Changing the env kind or a seed's contents makes a committed lock stale. Rewording an `inherit: "all"` reason does not.
-
-## Ending every process an attempt started: `docker`
-
-An agent can start a process that outlives its trial: a dev server, a watcher, a `sleep 300 &` in a Bash call. On your machine that process keeps running after the agent exits, and can still write into the trial's folder while testbud scores it. The score then depends on timing.
-
-`env: { kind: "docker" }` runs each attempt in a fresh Docker container. testbud stops the container, and checks that it is gone, **before** the attempt is scored. Everything the agent started ends with it. It is an option of the older, deprecated `runEval` shape ([its reference](api/eval-legacy.md)) and has no equivalent in the cases/task/score/report shape yet: `defineEval({ cases, task, … })` refuses it and points to `inherit: "none"`, so this example stays on the older shape.
-
-```typescript
-import { defineEval } from "testbud/eval";
-
-export default defineEval({
-  runEval: {
-    env: { kind: "docker" },
-    arms: {
-      baseline: { project: { files: {} } },
-      skill: {
-        project: { files: {} },
-        extensions: [{ kind: "plugin", dir: "./my-plugin" }],
-      },
-    },
-    // …
-  },
-});
-```
-
-With `kind: "local"`, attempts run on your machine. The report then carries `containment: { kind: "none", why: "host-runner" }` and prints one line saying that processes may outlive a trial.
-
-### What it needs
-
-| Needs                                                                                                                                                                         | Why                                                                                    | If it is missing                                                            |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| **Docker**, Docker Desktop on macOS, the docker service on Linux (Colima cannot mount the attempt's temp workspace yet: [#894](https://github.com/zernie/testbud/issues/894)) | each attempt is a container                                                            | the run stops before trial 1: `needs Docker, and no Docker daemon answered` |
-| **[testcontainers](https://node.testcontainers.org/)**, `npm i -D testcontainers`                                                                                             | the library testbud drives Docker with. Loaded only for `env: { kind: "docker" }`      | the run stops before trial 1, naming the install command                    |
-| **Node 22.22 or newer**                                                                                                                                                       | testcontainers 12 needs it (testbud itself needs Node 22.12)                           | the run stops before trial 1: `needs Node 22.22 or newer`                   |
-| **Ryuk**, the testcontainers reaper (on by default)                                                                                                                           | removes the container if testbud itself is killed mid-attempt                          | the run stops if `TESTCONTAINERS_RYUK_DISABLED` is set                      |
-| macOS only: a token in the environment (`claude setup-token`, then export it)                                                                                                 | your Claude Code login sits in the macOS Keychain, which a Linux container cannot read | the run stops before trial 1, naming `claude setup-token`                   |
-
-Before trial 1, testbud starts one container to check all of this: Docker answers, every directory the attempt uses can be mounted, written and read back from inside, and the image has the harness and testbud in it. Each failure stops the run with one line naming the cure. Nothing is spent first.
-
-testbud's CI runs Docker mode on Linux only. GitHub's macOS runners have no Docker, so Docker Desktop on a Mac is not tested in CI ([#1196](https://github.com/zernie/testbud/issues/1196)).
-
-### What happens per attempt
-
-```
- beforeAttempt ─► start a container ─► run the harness in it ─► stop it, check it is gone ─► score
-                  (fresh, per attempt)  (your trial dirs are      (every process the agent
-                                         mounted at their own      started ends here)
-                                         paths)
-```
-
-- **One container per attempt**, retries included. A cache hit starts no attempt container, but the run still checks Docker and builds the image before its first trial. `testbud eval --check`, which replays a committed lock, needs no Docker at all.
-- **If the stop cannot be confirmed**, the attempt is an error. It is never scored, cached or locked.
-- **Your trial directories are mounted at the same paths** (the working dir, the throwaway HOME, the arm's plugin read-only), so paths in the agent's output mean the same thing inside and out. The container runs as your own uid:gid, so files it writes stay yours.
-- **Only the run's own environment goes in**, the same as `inherit: "none"`: your shell's variables do not. The run's variables are set on the one command testbud executes, never on the container, so `docker inspect` of the container does not show a key.
-
-### The image
-
-The first container run builds an image: `node:24-slim`, plus `git`, plus Claude Code **at the version installed on your machine**, plus this copy of testbud (its hooks run inside). The first build took **about 49 s** in our measurement, and the image is about 1.7 GB. It is named by a hash of what went into it and reused while that hash holds. A new Claude Code or testbud version builds a new one.
-
-To use an image of your own instead, give `image`. It must contain `claude` on its PATH and testbud installed under `/opt/testbud`. A preflight check refuses it otherwise.
-
-### Options
-
-These fields sit beside `kind` (and `home`). Each one is passed to the testcontainers builder method named in the table, so the testcontainers docs describe it in full.
-
-| Field                 | testcontainers                | What it sets                                    |
-| --------------------- | ----------------------------- | ----------------------------------------------- |
-| `image`               | `new GenericContainer(image)` | your own image instead of the built one         |
-| `platform`            | `withPlatform`                | e.g. `"linux/amd64"` on an Apple-silicon Mac    |
-| `pullPolicy`          | `withPullPolicy`              | `"default"` or `"always"`                       |
-| `networkMode`         | `withNetworkMode`             | the Docker network (see below)                  |
-| `resourcesQuota`      | `withResourcesQuota`          | `{ memory, cpu }`: memory in GB, cpu in cores   |
-| `sharedMemorySize`    | `withSharedMemorySize`        | `/dev/shm` size in bytes                        |
-| `ulimits`             | `withUlimits`                 | e.g. `{ nofile: { soft: 1024, hard: 4096 } }`   |
-| `extraHosts`          | `withExtraHosts`              | `[{ host, ipAddress }]` entries in `/etc/hosts` |
-| `tmpFs`               | `withTmpFs`                   | `{ "/path": "rw,size=64m" }`                    |
-| `droppedCapabilities` | `withDroppedCapabilities`     | Linux capabilities to drop                      |
-
-Any other field is refused before the run, by name: `reuse`, `environment`, `bindMounts`, `user`, `command`, `privilegedMode` and the rest would each let a process outlive the attempt or reach your machine, which is what the container is there to stop. A container on your real HOME cannot be written: `kind: "local"` takes none of these fields, and `docker` takes no `inherit`.
-
-### The network is open: this is not a sandbox
-
-A container on Docker's default bridge network **can reach the internet**, and it has to: the harness calls the model API from inside it. A container ends processes. It does not wall off the network or stop what an agent does with it. For that, see [Sandboxing](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded).
-
-Before trial 1, the preflight check asks from inside a container whether it can reach where Claude Code will send model requests: `ANTHROPIC_BASE_URL` when you set one, else `https://api.anthropic.com`. Any HTTP answer counts as reachable. Under Bedrock, Vertex or Foundry (`CLAUDE_CODE_USE_BEDROCK` and its siblings) the environment names no host, so nothing is asked and nothing is refused.
-
-- `networkMode: "none"` cuts all network access, **including the model API**, so a real-model run cannot work with it. The preflight check stops the run and says so.
-- **Behind a proxy that decrypts HTTPS** (common on company networks), set `NODE_EXTRA_CA_CERTS` to the proxy's CA file, the same one your own `node` uses. testbud copies that file into the image and trusts it there. It reads no other variable. Without it the preflight check stops the run, naming the certificate error. A file it names that cannot be read stops the run too, naming the file.
-
-### Limits
-
-- **Claude Code only for now.** A Codex eval with `env: { kind: "docker" }` is refused at plan time.
-- **A container run has its own cache and lock keys.** Moving to `docker`, or changing one of its options, makes a committed lock stale, as any change of `env` kind does. Host runs keep the keys they had.
-- **A hook that cannot run inside the image** (exit 126 or 127, a command missing from the image) makes the attempt an error, not a score.
+Seed paths are relative to HOME, stay inside it, and may not overwrite the harness's own auth file. Two paths that cannot both exist (`a` as a file and `a/b` beneath it, or `.claude` as a file beside the harness's `.claude/.credentials.json`) are refused too. A bad seed is refused before any trial runs, naming the paths. The HOME is a directory beside the trial's working dir, not inside it. `home` does not exist on `inherit: "all"`, so a seed can never be written into your real HOME. Changing the env kind or a seed's contents makes a committed lock stale. Rewording an `inherit: "all"` reason does not.
 
 ## Stubbing a CLI the agent calls: `experimental_stub`
 
@@ -582,24 +479,7 @@ Every call is recorded in `run.experimental_stubCalls`, including calls a script
 
 It fails closed: a harness whose shell commands do not get the run's `PATH` refuses a request with stubs before any run. Codex does, because testbud starts `codex exec` with its own environment. So does a third-party adapter that declares nothing.
 
-`experimental_stub.called` counts **answered** calls only: a create that came back as the miss line filed nothing, so it is not counted. It reads a run's `experimental_stubCalls` and the older shape's `ctx.stubCalls` alike; a run that stubbed nothing has no log, and the check fails rather than count zero. Write the answers from the real tool (run it once and copy the output). An invented output looks plausible and is not what the tool says. A stub shadows `PATH` only: a tool called by absolute path, or a library call instead of a binary, is not stubbed.
-
-### The older shape's `stubs` (deprecated)
-
-<!-- This passage describes the deprecated eval keys as deprecated. -->
-<!-- vale Testbud.OlderEvalKeys = NO -->
-
-The older, deprecated `runEval` shape ([its reference](api/eval-legacy.md)) takes the same stubs as `runEval.stubs: [gh]`, and its `measure` reads `ctx.stubCalls`. Move them to a request's `experimental_stubs`. In the older shape, **an invocation no rule answers fails the eval**: no new trials start, the report lists the call (`unansweredStubCalls`), `testbud eval` exits 2 even if your `assert` checks nothing, and `--update` writes no lock. The eval file itself exits 78, its own code, so the runner prints "unanswered stub call(s) in <file>, not a usage error" and not the usage error that shares the 2. `runEval` prints the calls once, to stderr, when it returns, also when you call it directly, without `testbud eval`. The message names the argv and the rule to add:
-
-```text
-1 stub call(s) went unanswered — the agent ran a command no rule scripts, so the trial measured an answer nobody wrote:
-  gh ["auth","status"] — no rule matches; the rules for gh are:
-      #1 ["issue", "create", experimental_stub.rest]
-      #2 ["api", /^repos\/o\/r\/(?:issues|pulls)\?/]
-    add: { argv: ["auth", "status"], reply: { kind: "always", stdout: "…" } }
-```
-
-<!-- vale Testbud.OlderEvalKeys = YES -->
+`experimental_stub.called` counts **answered** calls only: a create that came back as the miss line filed nothing, so it is not counted. It reads a run's `experimental_stubCalls`; a run that stubbed nothing has no log, and the check fails rather than count zero. Write the answers from the real tool (run it once and copy the output). An invented output looks plausible and is not what the tool says. A stub shadows `PATH` only: a tool called by absolute path, or a library call instead of a binary, is not stubbed.
 
 ## Starting the agent in your own repository: `experimental_workspace`
 
@@ -638,10 +518,6 @@ What each run gets, and why:
 **The lock hashes the content.** `testbud eval --check` hashes the commit's tree, `patch` and `deps`, never the name in `ref`, so it reads the same in any clone that holds the commit. A CI checkout fetches one commit by default: a `ref` it does not hold is refused with the fix (`fetch-depth: 0` on actions/checkout, or `git fetch --unshallow`). With no `ref`, the copy is the checked-out commit, and a work tree with an uncommitted change is refused, since the run would leave the change out. The eval's own lock dir (`.testbud/eval-locks/`) is never part of the workspace: the lock `--update` writes there is not an uncommitted change, and committing it does not move the hash, so the same repository can hold the eval, its workspace and its lock.
 
 **Refused before any run**, each with a line saying what to change: a `project` directory beside it, a link in the copy that leads out of it, a temp disk that cannot hold two copies, a repository whose `.testbudrc.json` names only other harnesses, and a harness that does not run a workspace copy: Claude Code runs it, Codex refuses it for now, and so does a third-party adapter that declares nothing.
-
-### The older shape's `experimental_workspace` (deprecated)
-
-The older, deprecated `runEval` shape takes a `RepoWorkspace` as `runEval.experimental_workspace`, with `deps: { kind: "node-modules" }` and a diff base the scorer reads through `ctx.experimental_workspace` ([its reference](api/eval-legacy.md#run-the-trials-in-your-own-repository-experimental_workspace)). It does not confine the agent and cannot be cached. Move it to a request's `experimental_workspace`.
 
 ## The ecosystem benchmark: what works vs hype
 
@@ -804,17 +680,17 @@ against the harness loaded the way a user installs it. See
 Each promptfoo `assert` entry maps to one field of the record your `score`
 returns for a run:
 
-| promptfoo `assert.type` | field of the score                                       | Notes                                                                                          |
-| ----------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `contains`              | `run.output.includes("substring")`                       |                                                                                                |
-| `icontains`             | `/substring/i.test(run.output)`                          | Case-insensitive → a regex.                                                                    |
-| `regex`                 | `/pattern/.test(run.output)`                             |                                                                                                |
-| `equals`                | `run.output.trim() === "exact"`                          |                                                                                                |
-| `llm-rubric`            | `(await ctx.judge({ output: run.output, rubric })).pass` | Model-graded, on the sub. `threshold` carries over. As the whole score: `paid_judged(rubric)`. |
-| `cost`                  | `run.usage.costUsd` (reported, or cannot tell)           | testbud reads the real `total_cost_usd`.                                                       |
-| `latency`               | `run.usage.durationMs <= maxMs`                          |                                                                                                |
-| `javascript` / `python` | your own code in `score`                                 | Not auto-portable: read `run.file()` / `run.output`.                                           |
-| `similar` (embeddings)  | n/a                                                      | No direct equivalent. Use `ctx.judge`.                                                         |
+| promptfoo `assert.type` | field of the score                                       | Notes                                                                                                                    |
+| ----------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `contains`              | `run.output.includes("substring")`                       |                                                                                                                          |
+| `icontains`             | `/substring/i.test(run.output)`                          | Case-insensitive → a regex.                                                                                              |
+| `regex`                 | `/pattern/.test(run.output)`                             |                                                                                                                          |
+| `equals`                | `run.output.trim() === "exact"`                          |                                                                                                                          |
+| `llm-rubric`            | `(await ctx.judge({ output: run.output, rubric })).pass` | Model-graded, on the sub. `threshold` carries over. As the whole score: `paid_judged(rubric)` from `testbud/eval/score`. |
+| `cost`                  | `run.usage.costUsd` (reported, or cannot tell)           | testbud reads the real `total_cost_usd`.                                                                                 |
+| `latency`               | `run.usage.durationMs <= maxMs`                          |                                                                                                                          |
+| `javascript` / `python` | your own code in `score`                                 | Not auto-portable: read `run.file()` / `run.output`.                                                                     |
+| `similar` (embeddings)  | n/a                                                      | No direct equivalent. Use `ctx.judge`.                                                                                   |
 
 ℹ️ testbud won't silently pretend to convert what it can't. Anything not in the
 table above stays a **deliberate manual step**, not a false green, the same
@@ -927,7 +803,7 @@ To A/B a skill against no-skill, spread `abTest` with `arms: { baseline: {}, ski
 - [`oh-my-claudecode-eval.eval.mjs`](../examples/harness/oh-my-claudecode-eval.eval.mjs), does a skill's description _fire_? (`triggerRate`)
 - [`skill-outcome.eval.mjs`](../examples/harness/skill-outcome.eval.mjs), does a skill change the agent's output?
 - [`skill-cost.eval.mjs`](../examples/harness/skill-cost.eval.mjs), the [worked example](#worked-example): bill, target and blast radius.
-- [`orphan-process.eval.mjs`](../examples/harness/orphan-process.eval.mjs), is a background process the agent started gone before the attempt is scored? (`env: { kind: "docker" }`, needs Docker. [why](#ending-every-process-an-attempt-started-docker)). Its twin [`orphan-process-host.eval.mjs`](../examples/harness/orphan-process-host.eval.mjs) runs the same task on the host, in the sandbox: on Linux the sandbox ends the orphan too, and on macOS, which has no process namespace, it can outlive the trial.
+- [`orphan-process-host.eval.mjs`](../examples/harness/orphan-process-host.eval.mjs), is a background process the agent started gone before the attempt is scored? The task runs in the sandbox: on Linux the sandbox ends the orphan, and on macOS, which has no process namespace, it can outlive the trial.
 
 ## See also
 

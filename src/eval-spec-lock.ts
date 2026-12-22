@@ -2,7 +2,7 @@
  * The spec half of an eval lock (version 3): which of a spec's VALUES reach
  * the lock's `specHash`, and what `--check` does with it.
  *
- * The inputs view each runner builds (`inputsHash`) holds what steers the
+ * The inputs view a runner builds (`inputsHash`) holds what steers the
  * model; it never held every value a spec can carry, so a `fired` check's
  * argument, or a value an eval file computed from an env variable, could move
  * while `--check` replayed the old result as fresh (testbud#1238). Each
@@ -25,12 +25,10 @@ import {
   type SpecIO,
   type SpecRefusal,
 } from "./core/spec-encode.js";
-import { EvalSpecRefusalError } from "./core/regression-case-entries.js";
+import { EvalSpecRefusalError } from "./eval-refusal.js";
 import { hashDir } from "./dir-hash.js";
-import type { EvalArm, EvalSpec, TriggerRateSpec } from "./eval.js";
-import type { SelectionMatrixSpec } from "./eval-define.js";
+import type { TriggerRateSpec } from "./eval.js";
 import type { EvalLock, LockDecision } from "./eval-lock.js";
-import type { SkillPrompts } from "./scan-behavioral.js";
 import * as R from "remeda";
 import { pluginsOf, type RunRequest } from "./core/eval-kit/run.js";
 import { dirsOnlyIO } from "./core/spec-field.js";
@@ -77,76 +75,6 @@ export const TRIGGER_RATE_LOCK_SPEC = v.struct({
   spacingSec: KNOB,
   concurrency: KNOB,
 } satisfies FieldsOf<TriggerRateSpec>);
-
-const ARM = v.struct({
-  // In the inputs view by content: each arm's subject digest and intercepts.
-  project: COVERED,
-  extensions: COVERED,
-  interceptTools: COVERED,
-  settings: v.optional(v.data()),
-  model: v.optional(v.text()),
-  effort: v.optional(v.data()),
-} satisfies FieldsOf<EvalArm>);
-
-/** `runEval`: the spec as the caller wrote it, before the boundary parses it. */
-export const EVAL_SPEC_LOCK = v.struct({
-  name: LOCK_CONFIG,
-  lock: LOCK_CONFIG,
-  arms: v.optional(v.record(ARM)),
-  baseline: v.omit("verdict"),
-  task: v.optional(v.text()),
-  measure: v.optional(v.code()),
-  checks: v.optional(v.list(v.check())),
-  settings: v.optional(v.data()),
-  model: v.optional(v.text()),
-  effort: v.optional(v.data()),
-  allowedTools: v.optional(v.list(v.text())),
-  maxCostUsd: v.optional(v.number()),
-  experimental_contextCheck: v.optional(v.bool()),
-  // In the inputs view by content: digests, encoded stubs, env, workspace.
-  project: COVERED,
-  extensions: COVERED,
-  interceptTools: COVERED,
-  stubSkillBodies: COVERED,
-  stubs: COVERED,
-  env: COVERED,
-  experimental_workspace: COVERED,
-  experimental_regressionCases: COVERED,
-  sandbox: PLACEMENT,
-  unconfinedSh: PLACEMENT,
-  trials: KNOB,
-  timeoutMs: KNOB,
-  spacingSec: KNOB,
-  cache: KNOB,
-  cacheDir: KNOB,
-  concurrency: KNOB,
-  rateLimitRetries: KNOB,
-  retryBackoffMs: KNOB,
-} satisfies FieldsOf<EvalSpec>);
-
-/** `measureSelectionMatrix`: its whole spec, the plugin by content. */
-export const SELECTION_MATRIX_LOCK_SPEC = v.struct({
-  pluginDir: v.dir(),
-  prompts: v.optional(
-    v.record(
-      v.struct({
-        prompts: v.list(v.text()),
-        irrelevant: v.omit("unread"),
-      } satisfies FieldsOf<SkillPrompts>),
-    ),
-  ),
-  model: v.optional(v.text()),
-  effort: v.optional(v.data()),
-  adapter: v.optional(v.harness()),
-  harness: v.optional(v.text()),
-  // Each must equal the adapter's, which is in the hash by name.
-  layout: COVERED,
-  dialect: COVERED,
-  env: LOCAL_ENV,
-  sandbox: PLACEMENT,
-  trials: KNOB,
-  concurrency: KNOB,
-} satisfies FieldsOf<SelectionMatrixSpec>);
 
 /** The request's own fields, as the lock reads each. */
 const KIT_REQUEST_FIELDS = {

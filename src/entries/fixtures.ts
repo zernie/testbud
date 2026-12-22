@@ -16,7 +16,7 @@
 
 // Tool stubs on PATH (rung R2): a fake binary that answers PER INVOCATION, by
 // rules over its argv. The rule shapes (`ToolStub`, `StubRule`, …) stay on the
-// root, because `EvalSpec.stubs` speaks them; writing the shims is internal
+// root, because a harness test's `stubs` speaks them; writing the shims is internal
 // (`tool-stub.ts`).
 export { experimental_stub } from "../stub.js";
 export type { StubCalledBounds } from "../stub.js";

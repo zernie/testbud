@@ -20,7 +20,7 @@
  *
  * Deliberately NOT a third entry point: a `SkillContract` is a bag of ordinary
  * `Check<Trace>`s, so it composes into the deterministic tier (`runHarnessTest`)
- * and the eval tier (`measure` / `measureTriggerRate`) unchanged.
+ * and an eval's `score` unchanged.
  */
 import { readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";

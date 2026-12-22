@@ -19,7 +19,7 @@ and this is the split the coverage nudge now reflects:
 | tier                             | model          | what it establishes                                                                                                       |
 | -------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | deterministic (`runHarnessTest`) | scripted mock  | the contract parses and the rail holds — `check.subagent(...)`, `check.tool(…, { max: 0 })`, `experimental_assertAgentOk` |
-| eval (older `runEval` shape)     | **real**, paid | a real model, handed this agent's prompt, stays inside the contract                                                       |
+| eval (`testbud eval`)            | **real**, paid | a real model, handed this agent's prompt, stays inside the contract                                                       |
 
 Keep the same assertions across both; only the model changes. The typed-outcome
 helpers are model-free by design — see
@@ -41,12 +41,12 @@ triggerRate({ plugin: <agents-only plugin>,       → TypeError: skill "ag:rev" 
 "Does Claude pick this subagent when it should?" is a real question — testbud
 has no API for it yet.
 
-⚠️ The eval row above uses the older, deprecated `runEval` shape: a `Run` in the
-cases/task/score/report shape does not carry a subagent's own trace yet, so
-`check.subagent` has no equivalent there. On a harness other than Claude Code
-the eval tier has no public dispatch for a subagent yet — Codex has no subagent
-dir at all (its layout names no `agent` surface), so in practice this concerns
-OpenCode.
+In an eval, score the subagent from `run.experimental_subagents`: each one's
+`name`, `toolCalls` and returned `output`
+([`testbud/eval`](../api/eval.md#runrequest-and-run)). On a harness other than
+Claude Code the eval tier has no public dispatch for a subagent yet. Codex has no
+subagent dir at all (its layout names no `agent` surface), so in practice this
+concerns OpenCode.
 
 ## Configuration
 

@@ -1,9 +1,8 @@
 # `testbud/harness/claude-code`
 
 The Claude Code pieces of a harness test: the adapter object, the plugin loader,
-the scripted Anthropic Messages mock, the parsers of Claude Code's output, the
-older skill-selection matrix's gate and types, and the typed spec builders checked against Claude Code's
-tool catalog.
+the scripted Anthropic Messages mock, the parsers of Claude Code's output, and
+the typed spec builders checked against Claude Code's tool catalog.
 
 **For:** test authors targeting Claude Code. The harness-agnostic runners and
 checks (`runHarnessTest`, `runHook`, `check`) live on the `testbud` root; this
@@ -112,9 +111,6 @@ battery is experimental: its report's shape may change.
 - It's the behavioral confirmation of the deterministic
   [`description-overlap`](../rules/description-overlap.md) lint rule: the rule says
   "these two look confusable," the matrix says "they collide X% of the time."
-- The older selection-matrix key of `defineEval`, its prompts derived
-  from the descriptions, and `assertNoCollision` still work and are
-  `@deprecated`: [migrating](migrating.md#migrating-an-eval-to-cases-task-score-and-report).
 
 ### Get a compile-time error for a bad tool and purity pair
 
@@ -163,16 +159,6 @@ experimental_agent({
 - `parseToolCalls`: the tool calls of a `stream-json` transcript.
 - `fileToolEvents`: both spellings of a file-tool hook event, for `runHook`.
 - `FileToolEventOptions`: options of `fileToolEvents`: `tool`, `event`, `input`, `extra` and `root`.
-
-### Skill selection
-
-- `assertNoCollision` (deprecated: claims over `experimental_selectionMatrix` on `testbud/eval`): throw when a skill's prompts are taken by a sibling above a ceiling, or when nothing was measured.
-- `SelectionMatrixOptions`: options of the deprecated selection-matrix eval key (with `pluginDir`), including curated `prompts`.
-- `TriggerPromptSet`: the curated `prompts`: bare skill name to its `SkillPrompts`.
-- `SkillPrompts`: one skill's `prompts` that should fire it and `irrelevant` prompts that should not.
-- `SelectionOptions`: model, trials, concurrency and effort, shared with the audit's trigger tier.
-- `SelectionReport`: the matrix, the collision rate and the per-skill stats. Its `experimental_served` says which model served its runs (`ServedTally` from `testbud`), and `experimental_stopped` says why a lost run stopped the matrix and how many runs never started.
-- `SkillSelectionStat`: one skill's recall, collision rate and the skills it collides with.
 
 ### Typed spec builders
 

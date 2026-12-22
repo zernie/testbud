@@ -20,15 +20,12 @@ import { join } from "node:path";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { describe, expect } from "vitest";
-
-import { lostEvidenceIn } from "../../core/eval-report-failures.js";
 import { type AgentRunArgs, type RunOut } from "../../eval.js";
 import {
   buildAgentArgs,
   closedRun,
   resolveSpawnEnv,
 } from "../../eval-agent-spawn.js";
-import { runEvalWith } from "../../eval.test-support.js";
 import { startMock } from "../../mock-model.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";
 import { claudeCodeRuntime } from "./runtime.js";
@@ -196,75 +193,4 @@ describe("the served-model reader, on the real binary's stream", () => {
       },
     });
   });
-});
-
-/**
- * A three-trial eval on `claude-sonnet-5-5` against one mock behind a proxy
- * that answers as `served` says, its request count running across trials.
- */
-async function evalThrough(served: ServedIdFor) {
-  const mock = await startMock(
-    Array.from({ length: 12 }, () => ({ text: "ok" })),
-  );
-  const proxy = await startServedIdProxy(mock.url, served);
-  let runs = 0;
-  try {
-    const report = await runEvalWith(
-      {
-        name: "served",
-        arms: { only: {} },
-        task: "say ok",
-        model: "claude-sonnet-5-5",
-        measure: () => ({ ran: true }),
-        trials: 3,
-        spacingSec: 0,
-        env: { kind: "local", inherit: "none" },
-        sandbox: {
-          dangerouslyUnsandboxed: "a stand-in runner against a mock model",
-        },
-      },
-      (a) => {
-        runs++;
-        return runAgainst(proxy.url, a);
-      },
-    );
-    return { report, runs };
-  } finally {
-    proxy.close();
-    mock.close();
-  }
-}
-
-describe("model-substituted, on the real binary", () => {
-  gate(
-    "a dated snapshot answering every trial is the same model: the eval completes",
-    async () => {
-      const { report, runs } = await evalThrough(
-        (_n, asked) => `${asked}-20261001`,
-      );
-      // Guards (P0): the request's spelling is never compared with the
-      // endpoint's, so a clean eval on a dated snapshot never stops.
-      expect(lostEvidenceIn(report)).toBeUndefined();
-      expect(runs).toBe(3);
-    },
-    120_000,
-  );
-
-  gate(
-    "an endpoint that switches models after the first trial stops the eval",
-    async () => {
-      // Each trial makes two main-loop requests and prints the second, so
-      // requests 0 and 1 are the first trial's.
-      const { report, runs } = await evalThrough((n, asked) =>
-        n <= 1 ? asked : "claude-other",
-      );
-      // Guards (P0): the usage-cap case: the second trial is lost, the third
-      // never starts, and the eval is incomplete.
-      expect(runs).toBe(2);
-      expect(lostEvidenceIn(report)).toBeDefined();
-      const lost = Object.values(report.arms).flatMap((a) => a?.lost ?? []);
-      expect(lost.map((l) => l.why).join("\n")).toMatch(/claude-other/);
-    },
-    120_000,
-  );
 });

@@ -10,14 +10,14 @@
  * testbud — vitest integration (opt-in). ESM, because vitest is ESM-only.
  *
  * Importing this entry registers the testbud matchers AND augments vitest's
- * types so `toHaveCreated` / `toBeatBaseline` type-check.
+ * types so `toHaveCreated` / `toBlock` type-check.
  *
  *   // vitest.config.ts →  test: { setupFiles: ["testbud/vitest"] }
  *   // …or at the top of a test file:
  *   import "testbud/vitest";
  *
  *   expect(result).toHaveCreated("DONE");
- *   expect(report).toBeatBaseline("vanilla", "gated", "caught");
+ *   expect(hookRun).toBlock();
  *
  * vitest is an optional peer dependency — only vitest users load this entry.
  */
@@ -36,17 +36,6 @@ declare module "vitest" {
   > {
     toHaveCreated(path: string): R;
     toBlock(): R;
-    /**
-     * @deprecated It reads the older eval shape's `EvalReport`. Gate an
-     * `abTest` eval in its `assert` on `report.deltas` instead. Removed in the
-     * major that removes the older eval shape.
-     */
-    toBeatBaseline(
-      baseline: string,
-      arm: string,
-      metric: string,
-      by?: number,
-    ): R;
     toPass(check: Check<any>): R;
     toPassAll(checks: readonly Check<any>[]): R;
   }

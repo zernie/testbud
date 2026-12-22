@@ -1,13 +1,13 @@
 /**
  * `replies` reaches the eval tier: a real-model run's checks can see every reply,
- * not only the `result` event's last one. Driven through `runEvalWith` with a
- * scripted runner returning Claude Code's stream-json, so no model is called.
+ * not only the `result` event's last one. Driven through the live driver's
+ * parser over Claude Code's stream-json, so no model is called.
  */
 import { describe, expect, it } from "vitest";
 
-import { check } from "../../check.js";
-import { parseClaudeRun } from "../../eval.js";
-import { runEvalWith } from "../../eval.test-support.js";
+import { check, evalChecks } from "../../check.js";
+import type { Trace } from "../../core/eval-driver.js";
+import { parseClaudeRun, parseClaudeRunPlain } from "../../eval.js";
 
 const line = (o: unknown): string => JSON.stringify(o);
 /** Two replies in one turn: the second after a Stop hook blocked the first. */
@@ -39,24 +39,17 @@ describe("replies in the eval tier", () => {
     });
   });
 
-  it("reach the checks of a measured run", async () => {
-    const report = await runEvalWith(
-      {
-        env: {
-          kind: "local",
-          inherit: "all",
-          reason: "unit test: a scripted runner",
-        },
-        task: "hi",
-        checks: [
-          check.output(/\*\*Status\*\*/, { eachReply: true }),
-          check.turns({ matching: /\*\*Status\*\*/, max: 1 }),
-        ],
-        trials: 2,
-        spacingSec: 0,
-      },
-      () => Promise.resolve({ code: 0, stdout: STREAM }),
-    );
-    expect(Object.values(report.arms.default?.metrics ?? {})).toEqual([1, 0]);
+  it("reach the checks of a measured run", () => {
+    const run: Trace = {
+      ...parseClaudeRunPlain({ code: 0, stdout: STREAM }),
+      modelRequests: [],
+      file: () => null,
+    };
+    const results = evalChecks(run, [
+      check.output(/\*\*Status\*\*/, { eachReply: true }),
+      check.turns({ matching: /\*\*Status\*\*/, max: 1 }),
+    ]);
+    // Guards: a check over every reply sees both, not only the result event's last one.
+    expect(results.map((r) => r.verdict)).toEqual(["pass", "fail"]);
   });
 });

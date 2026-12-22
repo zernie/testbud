@@ -77,7 +77,7 @@ export const codexAdapter: CodexAdapter = {
   modelMock: codexModelMock,
   /** Loads the driver `runHarnessTest` uses to run Codex against a scripted mock model; called only by the test tier. */
   harnessTestDriver: async () => (await import("./driver.js")).codexDriver,
-  /** Loads the driver `runEval` uses to run Codex against a real model on your own login. */
+  /** Loads the driver an eval uses to run Codex against a real model on your own login. */
   liveDriver: async () => (await import("./eval.js")).codexLiveDriver,
   // Derived from the layout, never listed again here — see `claims` on
   // `HarnessAdapter` for why this method takes a PATH and not a root.

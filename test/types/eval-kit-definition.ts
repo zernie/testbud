@@ -2,8 +2,7 @@
  * Type-level constraint: an eval in the six-concept form (cases, trials, task,
  * score, report, assert) compiles in TypeScript with no annotation on any
  * piece: `score` gets the run and its case, `report` the samples of what
- * `score` returned, and `assert` the report `report` built. The old forms keep
- * their own contextual types (`eval-definition.ts`).
+ * `score` returned, and `assert` the report `report` built.
  *
  * Compiled with `tsc --noEmit` (npm run test:types); never executed.
  * `// @ts-expect-error` marks must-NOT-compile cases.

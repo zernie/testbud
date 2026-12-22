@@ -8,8 +8,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   contextEvidence,
-  contextFailure,
-  contextSummaryLines,
   deliveredIn,
   instructionSegments,
   unobservableContext,
@@ -56,32 +54,5 @@ describe("contextEvidence", () => {
     expect(unobservableContext([], "opted-out")).toEqual({
       kind: "nothing-expected",
     });
-  });
-});
-
-describe("contextSummaryLines and contextFailure", () => {
-  const missing = {
-    kind: "missing",
-    files: ["AGENTS.md"],
-    delivered: [],
-  } as const;
-  const delivered = { kind: "delivered", files: ["AGENTS.md"] } as const;
-  it("names the file and the trial count", () => {
-    expect(contextSummaryLines([missing, missing, delivered])).toEqual([
-      "✗ context: AGENTS.md missing from the model's request in 2 of 3 trials, not scored",
-      "✓ context: AGENTS.md delivered in 1 of 3 trials",
-    ]);
-    expect(
-      contextSummaryLines([
-        { kind: "unobservable", why: "opted-out", files: ["AGENTS.md"] },
-      ]),
-    ).toEqual([
-      "⚠ context not checked: experimental_contextCheck is false in 1 of 1 trials",
-    ]);
-    expect(contextSummaryLines([])).toEqual([]);
-    expect(contextFailure({ a: { context: [delivered] } })).toBeUndefined();
-    expect(contextFailure({ a: { context: [missing] }, b: {} })).toBe(
-      "a: ✗ context: AGENTS.md missing from the model's request in 1 of 1 trials, not scored",
-    );
   });
 });

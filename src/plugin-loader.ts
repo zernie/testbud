@@ -7,7 +7,7 @@
  * adapter. The unit that matters is not a single hook but the *assembled
  * machine*: the hooks, settings, instruction file, skills, subagents, and
  * commands a plugin/repo actually ships, working together. `loadPlugin` reads
- * that real harness so a `runHarnessTest` / `runEval` runs against what ships —
+ * that real harness so a `runHarnessTest` or an eval runs against what ships —
  * not a hand-retyped subset that can drift. Hooks, instruction file and skills
  * are exercisable at the deterministic tier; subagents/commands/MCP are
  * materialized but only run under a real model, so `LoadedPlugin.warnings` flags
@@ -1253,7 +1253,7 @@ function pluginWarnings(
   if (multiScope !== undefined) warnings.push(multiScope);
   if (counts.agents) {
     warnings.push(
-      `plugin defines ${String(counts.agents)} subagent file(s) under agents/ — these run only under a real model; test them at the eval tier (runEval), not the deterministic mock.`,
+      `plugin defines ${String(counts.agents)} subagent file(s) under agents/ — these run only under a real model; test them at the eval tier (defineEval), not the deterministic mock.`,
     );
   }
   if (counts.commands) {
@@ -1325,7 +1325,7 @@ function mergeSettings(base: { hooks?: unknown }, override: unknown): unknown {
 /**
  * Resolve the effective harness for a test/eval (arm): load the plugin if given,
  * then layer inline settings + files on top. Shared by `runHarnessTest` and
- * `runEval` so both test the assembled machine the same way. `layout` is
+ * the evals so both test the assembled machine the same way. `layout` is
  * REQUIRED (no harness default at the composition root), and so is `viewOf`:
  * the root that calls this decides how a plugin directory is read.
  */

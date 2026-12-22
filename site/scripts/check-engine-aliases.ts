@@ -1,5 +1,8 @@
 /**
- * Every `@engine/…` the site IMPORTS must be a declared alias.
+ * Every `@engine/…` the site IMPORTS must be a declared alias, and every
+ * declared alias must point at a file `dist/` has. An alias left behind by a
+ * deleted module kills the whole browser suite with an ENOENT, imported or not:
+ * `optimizeDeps.include` opens each one.
  *
  * 🔴 WHY THIS EXISTS, AND WHY IT IS A CHECK RATHER THAN MORE DERIVATION. Adding
  * an engine symbol used to cost three edits in three files nothing kept in
@@ -35,11 +38,11 @@
  * and NOT on the Node 20 the `site` job pins. Measured: `node --version` here
  * is v22.22.2, `ci.yml` says `node-version: "20"` in all four setup steps.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { ENGINE_ALIAS_IDS } from "../vite.aliases";
+import { aliases, ENGINE_ALIAS_IDS } from "../vite.aliases";
 
 const SITE = fileURLToPath(new URL("..", import.meta.url));
 const SRC = join(SITE, "src");
@@ -124,6 +127,19 @@ if (findings.length > 0) {
   process.exit(1);
 }
 
+const dangling = ENGINE_ALIAS_IDS.filter((id) => !existsSync(aliases[id]));
+if (dangling.length > 0) {
+  console.error(
+    `check-engine-aliases: ${String(dangling.length)} alias(es) whose built file does not exist.\n` +
+      dangling
+        .map((id) => `  ${id} → ${relative(SITE, aliases[id])}`)
+        .join("\n") +
+      `\n\nThe module was deleted or renamed: fix its line in ENGINE_MODULES in site/vite.aliases.ts.\n` +
+      `If every alias is listed, dist/ is not built: run \`npm run build\` at the repository root.`,
+  );
+  process.exit(1);
+}
+
 console.log(
-  `check-engine-aliases: ${String(engineImports)} @engine/* import(s) across ${String(files.length)} file(s), all declared`,
+  `check-engine-aliases: ${String(engineImports)} @engine/* import(s) across ${String(files.length)} file(s), all declared; ${String(declared.size)} alias(es), all built`,
 );

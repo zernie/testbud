@@ -66,55 +66,10 @@ export type Aggregator<V, R, C = unknown> = ((samples: Samples<C, V>, info: Redu
 // @public
 export const aggregator: <V, R, C = unknown>(meta: PieceMeta, f: (samples: Samples<C, V>, info: ReduceInput) => R) => Aggregator<V, R, C>;
 
-// Warning: (ae-forgotten-export) The symbol "EvalReport" needs to be exported by the entry point eval.d.ts
-// Warning: (ae-forgotten-export) The symbol "TriggerRateReport" needs to be exported by the entry point eval.d.ts
-// Warning: (ae-forgotten-export) The symbol "SelectionReport" needs to be exported by the entry point eval.d.ts
-//
-// @public @deprecated
-export type AnyReport = EvalReport | TriggerRateReport | SelectionReport;
-
-// @public @deprecated
-export interface ArmComparison {
-    readonly gap: number;
-    readonly significant: boolean;
-    readonly verdict: Verdict;
-}
-
 // @public
 export interface ArmedCase<C, A extends string> {
     readonly arm: A;
     readonly case: C;
-}
-
-// @public @deprecated
-export type ArmRateGate = RateGate & ({
-    readonly arm?: string;
-    readonly metric: string;
-    readonly per?: never;
-} | {
-    readonly arm?: string;
-    readonly metric?: never;
-    readonly per?: Readonly<Record<string, number>>;
-});
-
-// @public @deprecated
-export const assertImproves: (report: EvalReport, opts: ImprovesGate) => void;
-
-// @public @deprecated
-export const assertNoRegression: (current: EvalReport | readonly EvalReport[], gate: RegressionGate) => void;
-
-// @public @deprecated
-export const assertRates: {
-    (report: EvalReport, opts: ArmRateGate): void;
-    (report: TriggerRateReport, opts: TriggerRateGate): void;
-};
-
-// @public @deprecated
-export interface BaselineFile {
-    readonly recordedAt: string;
-    readonly reports: Record<string, EvalReport>;
-    // (undocumented)
-    readonly version: number;
 }
 
 // @public
@@ -176,15 +131,6 @@ export interface ClaimOptions {
 // @public
 export type Claims = Claim | readonly [Claim, ...Claim[]];
 
-// @public @deprecated
-export const compare: {
-    (report: EvalReport, baseline: string, arm: string, opts?: {
-        readonly alpha?: number;
-        readonly lowerIsBetter?: readonly string[];
-    }): Readonly<Record<string, ArmComparison>>;
-    (before: TriggerRateReport, after: TriggerRateReport): TriggerDiff;
-};
-
 // @public
 export interface Coverage extends CoverageCounts {
     // (undocumented)
@@ -213,21 +159,6 @@ export interface CoverageCounts {
 //
 // @public
 export function defineEval<C, V, R>(def: KitEvalInput<C, V, R>): KitEvalDefinition<C, V, R>;
-
-// Warning: (ae-forgotten-export) The symbol "AnyEvalDefinitionInput" needs to be exported by the entry point eval.d.ts
-// Warning: (ae-forgotten-export) The symbol "EvalKind" needs to be exported by the entry point eval.d.ts
-// Warning: (ae-forgotten-export) The symbol "EvalDefinition" needs to be exported by the entry point eval.d.ts
-//
-// @public @deprecated
-export function defineEval(def: AnyEvalDefinitionInput): {
-    [K in EvalKind]: EvalDefinition<K>;
-}[EvalKind];
-
-// @public @deprecated
-export interface DiffOptions {
-    readonly alpha?: number;
-    readonly lowerIsBetter?: readonly string[];
-}
 
 // @public
 export type Dropped<C> = {
@@ -307,7 +238,7 @@ export type EvalEnv = {
 };
 
 // @public
-export type EvalOutcome<R = AnyReport> = {
+export type EvalOutcome<R = unknown> = {
     readonly kind: "passed";
     readonly report: R;
 } | {
@@ -357,20 +288,6 @@ export function experimental_selectionMatrix<const S extends string>(o: Selectio
 
 // @public
 export type Field<V> = keyof V & string;
-
-// @public @deprecated
-export interface ImprovesGate {
-    readonly alpha?: number;
-    // (undocumented)
-    readonly arm: string;
-    // (undocumented)
-    readonly baseline: string;
-    readonly by?: number;
-    readonly lowerIsBetter?: boolean;
-    // (undocumented)
-    readonly metric: string;
-    readonly significant?: boolean;
-}
 
 // @public
 export interface InputReader {
@@ -489,42 +406,11 @@ export interface MetricValue {
     readonly successes?: number;
 }
 
-// @public @deprecated
-export interface OutputStyleArms {
-    // Warning: (ae-forgotten-export) The symbol "EvalArm" needs to be exported by the entry point eval.d.ts
-    readonly with: EvalArm;
-    readonly without: EvalArm;
-}
-
-// Warning: (ae-forgotten-export) The symbol "BuiltInEvalDriver" needs to be exported by the entry point eval.d.ts
-//
-// @public @deprecated
-export const paid_claudeEvalDriver: BuiltInEvalDriver;
-
-// @public @deprecated
-export function paid_judge(opts: JudgeOptions): JudgeResult;
-
-// Warning: (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point eval.d.ts
-// Warning: (ae-forgotten-export) The symbol "Trace" needs to be exported by the entry point eval.d.ts
-//
-// @public @deprecated
-export function paid_judged(rubric: string, opts?: {
-    min?: number;
-    judge?: JudgeFn;
-}): Check<Trace>;
-
 // @public
 export function paid_runEval<C, V, R>(definition: KitEvalDefinition<C, V, R>, options?: {
     readonly trials?: number;
     readonly adapter?: HarnessAdapter;
 }): Promise<EvalOutcome<R>>;
-
-// @public @deprecated
-export function paid_runEval(definition: {
-    [K in EvalKind]: EvalDefinition<K>;
-}[EvalKind], options?: {
-    readonly trials?: number;
-}): Promise<EvalOutcome>;
 
 // @public
 export type ParsedMeta = PieceLabel & {
@@ -546,25 +432,6 @@ export type PieceMeta = PieceLabel & ({
     readonly key: KeyData;
     readonly schema: KeySchema;
 });
-
-// @public @deprecated
-export interface PowerGate {
-    readonly minDetectableDrop?: number;
-}
-
-// @public @deprecated
-export type RateBound = "point" | "lower";
-
-// @public @deprecated
-export type RateGate = ({
-    readonly min: number;
-    readonly passK?: 1;
-} | {
-    readonly min?: number;
-    readonly passK: 1;
-}) & {
-    readonly bound?: RateBound;
-};
 
 // @public
 export interface RateValue {
@@ -595,15 +462,6 @@ export interface ReduceInput {
 // @public
 export interface Register {
 }
-
-// @public @deprecated
-export type RegressionGate = DiffOptions & PowerGate & ({
-    readonly baseline: string;
-    readonly update?: boolean;
-} | {
-    readonly baseline: BaselineFile;
-    readonly update?: undefined;
-});
 
 // @public
 export interface Run {
@@ -901,15 +759,6 @@ export interface TriggerCase {
     readonly set: "relevant" | "irrelevant";
 }
 
-// @public @deprecated
-export interface TriggerDiff {
-    readonly both: readonly string[];
-    readonly compared: number;
-    readonly gained: readonly string[];
-    readonly lost: readonly string[];
-    readonly neither: readonly string[];
-}
-
 // @public
 export function triggerRate<const S extends string>(o: TriggerRateOptions<S> & {
     readonly irrelevant: readonly string[];
@@ -919,17 +768,6 @@ export function triggerRate<const S extends string>(o: TriggerRateOptions<S> & {
 export function triggerRate<const S extends string>(o: TriggerRateOptions<S> & {
     readonly irrelevant?: undefined;
 }): EvalParts<TriggerCase, boolean, TriggerReport>;
-
-// @public @deprecated
-export interface TriggerRateGate {
-    readonly bound?: RateBound;
-    // (undocumented)
-    readonly maxFalsePositive?: number;
-    // (undocumented)
-    readonly min?: number;
-    // (undocumented)
-    readonly minPrecision?: number;
-}
 
 // @public
 export type TriggerRateOptions<S extends string = string> = {
@@ -987,28 +825,6 @@ export interface UsageValue {
     readonly duration: Stat<MeanValue>;
 }
 
-// @public @deprecated
-export type Verdict =
-/** A 0/1 metric: `better`/`worse` only when the two intervals are disjoint. */
-    {
-    readonly kind: "better" | "worse" | "no-signal";
-    readonly test: "wilson";
-    readonly arm: Interval;
-    readonly baseline: Interval;
-}
-/** Any other metric: `better`/`worse` when Welch's p-value is below α. */
-| {
-    readonly kind: "better" | "worse" | "no-signal";
-    readonly test: "welch";
-    readonly delta: number;
-    readonly pValue: number;
-}
-/** Nothing to compare: an arm has no trials, or never reported the metric. */
-| {
-    readonly kind: "unmeasured";
-    readonly why: "no-trials" | "metric-missing";
-};
-
 // @public
 export type WithMeta<F> = F & {
     readonly meta: ParsedMeta;
@@ -1016,8 +832,7 @@ export type WithMeta<F> = F & {
 
 // Warnings were encountered during analysis:
 //
-// src/check.ts:1480:25 - (ae-forgotten-export) The symbol "JudgeFn" needs to be exported by the entry point eval.d.ts
-// src/entries/eval.ts:156:5 - (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point eval.d.ts
+// src/entries/eval.ts:114:5 - (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point eval.d.ts
 
 // (No @packageDocumentation comment for this package)
 

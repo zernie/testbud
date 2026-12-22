@@ -1,7 +1,7 @@
 /**
  * RUN LOSS: whether a real-model run is evidence a scorer may read, or a run
  * that was lost. The one rule every path that scores or counts a real run
- * decides by: `runEval`'s trials, the six-concept eval's run port,
+ * decides by: the six-concept eval's run port,
  * `measureTriggerRate`, the selection runs, the audit's gate eval and its
  * reference draft.
  *
@@ -298,7 +298,7 @@ function asked(
 
 /**
  * The driver's cause for a run that exited `code`, or null. `experimental_runLoss`
- * is asked whatever the code; the older `runError` is asked about an exit 0
+ * is asked whatever the code; the plain `runError` is asked about an exit 0
  * the verdict had no opinion on, as before the verdict existed, so a driver
  * spread from a built-in one with only `runError` overridden still has it read.
  */
@@ -312,7 +312,7 @@ function driverLoss(
   return verdict ?? legacyLoss(out, driver.runError, code);
 }
 
-/** An older driver's `runError`, asked about an exit 0 alone. */
+/** A driver's plain `runError`, asked about an exit 0 alone. */
 function legacyLoss(
   out: Readonly<RunOut>,
   legacy: LossReader["runError"],
@@ -323,7 +323,7 @@ function legacyLoss(
     : asked((o) => legacyVerdict(legacy(o)), out);
 }
 
-/** An older driver's `runError` reason as the cause it always meant. */
+/** A plain `runError` reason as the cause it always meant. */
 const legacyVerdict = (why: string | null) =>
   why === null ? null : ({ kind: "harness-error", why } as const);
 

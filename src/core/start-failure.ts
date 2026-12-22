@@ -2,7 +2,7 @@
  * A START FAILURE: a runner's throw that says why the run never reached the
  * model, as a cause the eval acts on. A runner throws when it refuses or
  * fails to start a run (a binary that would not spawn, a rejected effort, a
- * login the harness refused), so the older `runEval` loop stops at once and
+ * login the harness refused), so
  * a caller of the runner sees an `Error` with the same message as before.
  * The six-concept eval's run port reads the cause off the throw and loses
  * the run with it, so a cause every run shares stops the eval instead of

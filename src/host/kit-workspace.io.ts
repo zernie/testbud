@@ -1,7 +1,7 @@
 /**
  * The disk side of a run request's `experimental_workspace`
- * (`KitWorkspaceHost`, `src/core/eval-kit/workspace.ts`): the older eval
- * shape's template, install and link machinery (`./workspace-host.io.ts`),
+ * (`KitWorkspaceHost`, `src/core/eval-kit/workspace.ts`): the
+ * template, install and link machinery (`./workspace-host.io.ts`),
  * plus the reads a run request adds.
  *
  * - `dirtyPaths` reads the user's own repository as they see it (with their
@@ -9,7 +9,7 @@
  * - `commitTree` leaves the eval's own lock dir out of a commit's tree id by
  *   computing the id of the tree without it (`git hash-object`, no `-w`):
  *   nothing is written to the repository. Every other git call here runs with the user's config off
- *   (`./git-env.io.ts`), as the older shape's do.
+ *   (`./git-env.io.ts`), as the template's do.
  * - `seedTrialBase` writes the base a run's changes are read against only
  *   when a scorer asks: the template's tree with the request's files written
  *   over it, into a bare git dir beside the run that borrows the template's

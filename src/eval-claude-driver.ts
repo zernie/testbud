@@ -2,8 +2,8 @@
  * Claude Code's live eval driver and the stream-json reads it is built from:
  * the run parser, the run-error rule, which skills fired, and the
  * {@link HarnessLiveDriver} the adapter's `liveDriver()` loads. Kept out of
- * `src/eval.ts` so the eval kit's executing tier never loads the older eval
- * shape; `eval.ts` re-exports every public name here unchanged.
+ * `src/eval.ts` so the eval kit's executing tier never loads the audit's
+ * trigger-rate measurement.
  */
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import {
@@ -50,7 +50,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 /**
  * Why a Claude Code run errored, or null for one that is evidence. The
- * driver's older `runError`, as Codex's `codexRunError` is for Codex: a run
+ * driver's `runError`, as Codex's `codexRunError` is for Codex: a run
  * the timeout killed, a `result` the harness marked `is_error` (a 429, a
  * 5xx, a refused request), or a non-zero exit with no `result` at all. Each
  * reads as "the skill did not fire, cost $0" when scored, so a should-not
@@ -119,7 +119,7 @@ export function parseUsage(stdout: string): Omit<RunUsage, "durationMs"> {
   return usageFrom(parseResultEvent(stdout));
 }
 
-/** `runEval`'s `ctx.usage` from a Claude Code `result` event (0 when absent). */
+/** The plain-number usage from a Claude Code `result` event (0 when absent). */
 export function legacyUsageFrom(
   result: Readonly<Record<string, unknown>>,
 ): EvalUsage {
@@ -208,7 +208,7 @@ export function parseClaudeRun(out: RunOut): ReportedModelRun {
 
 /**
  * Claude Code's stream-json in the plain-number spelling: what
- * `paid_claudeEvalDriver.parse` returns, field for field as it always did
+ * `claudeEvalDriver.parse` returns, field for field as it always did
  * (`turns` and every count 0 when the run reported none, `costObserved`
  * false when it reported no cost), so an adapter that wraps it keeps reading
  * numbers. testbud's own engine reads the run through {@link parseClaudeRun},
@@ -263,17 +263,12 @@ export function whichSkillsFired(trace: Trace): string[] {
 /**
  * The default (Claude Code) eval driver: real `claude` + stream-json parsing.
  *
- * `src/eval.ts` wires it as the default (`measureTriggerRate`/`runEval` fall
- * back to it) and re-exports it; it lives here so the eval kit's executing
+ * `src/eval.ts` wires it as the default (`measureTriggerRate` falls
+ * back to it); it lives here so the eval kit's executing
  * tier reaches it without loading `eval.ts`. It stays out of
  * `src/adapters/claude-code/` because it is assembled from app-layer modules
  * (the agent spawn, the harness-test stream readers), which an adapter may not
  * import.
- *
- * @deprecated Only the older eval shape takes a driver. Run a cases/task/score/report
- * eval with `paid_runEval(def)` or `testbud eval`, which drive Claude Code.
- * Removed in the major that removes the older eval shape.
- * @public
  */
 export const claudeEvalDriver: BuiltInEvalDriver = {
   runner: spawnAgent,
@@ -324,7 +319,6 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
   // The probe may rebuild the plugin to skills-only stubs: this is the harness
   // whose plugin shape testbud packages, so a stubbed rebuild is validated.
   installsStubs: true,
-  evalDriverExport: { name: "paid_claudeEvalDriver", from: "testbud/eval" },
   // `claude` takes `--model`; haiku is the cheapest model that runs a task,
   // and a battery that measures selection sets its own (`defaultModel`).
   runDefaults: {

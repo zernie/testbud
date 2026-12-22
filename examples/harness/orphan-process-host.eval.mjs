@@ -1,19 +1,15 @@
 /**
- * Example — the host twin of `orphan-process.eval.mjs`: the same task and
- * scoring, with `env: { kind: "local", inherit: "none" }`, so the attempt runs
- * on your machine.
+ * Example — a background process that outlives the attempt which started it,
+ * with `env: { kind: "local", inherit: "none" }`, so the attempt runs on your
+ * machine.
  *
  * `.mjs` like every example here: it runs in plain node against the built
  * `dist/`, with no TypeScript loader.
  *
  * Without a confinement that ends the attempt's processes, the background
  * writer outlives the attempt and is still appending while it is scored, so
- * `orphanAlive` reads 1 — the result the container run prevents. The writer
- * exits by itself after ~30 s, so nothing is left running for long. Task and
- * score: `orphan-process-task.mjs`.
- *
- * The container twin is still on the older `runEval` shape, since
- * `env: { kind: "docker" }` has no equivalent in this shape yet.
+ * `orphanAlive` reads 1. The writer exits by itself after ~30 s, so nothing is
+ * left running for long. Task and score: `orphan-process-task.mjs`.
  *
  *   npx testbud eval examples/harness/orphan-process-host.eval.mjs
  *
@@ -40,7 +36,7 @@ export default defineEval({
   cases: () => [{ prompt: ORPHAN_TASK }],
   trials: 3,
   model: "haiku",
-  env: { kind: "local", inherit: "none" }, // the container twin's HOME, on your machine
+  env: { kind: "local", inherit: "none" }, // a throwaway HOME, on your machine
   task: (c) => ({ prompt: c.prompt }),
   score: scoreOrphan,
   report: summary({

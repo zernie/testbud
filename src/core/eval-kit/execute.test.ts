@@ -107,7 +107,7 @@ describe("execute under maxCostUsd with runs in flight at once", () => {
     ]);
   });
 
-  it("charges a lost run that reported no cost its whole share, as runEval does (#416)", async () => {
+  it("charges a lost run that reported no cost its whole share (#416)", async () => {
     // Run 0 is lost with no cost reported: it may have spent up to its cap.
     const caps: number[] = [];
     let i = 0;
@@ -128,7 +128,7 @@ describe("execute under maxCostUsd with runs in flight at once", () => {
   it("gives a single run at a time the whole budget not yet charged", async () => {
     const port = overlappingPort(() => 0.25);
     await execute(def({ maxCostUsd: 1 }), port, plan(3));
-    // Guards: concurrency 1 keeps runEval's cap, the budget not yet charged.
+    // Guards: concurrency 1 keeps the cap, the budget not yet charged.
     expect(port.caps).toEqual([1, 0.75, 0.5]);
   });
 });

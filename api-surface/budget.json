@@ -2,14 +2,9 @@
   "$comment": "Plan for each grandfathered name: zernie/testbud#518. Function budget per public entry: a ceiling on STABLE RUNTIME function/const exports (a name starting with `experimental_` is opt-in and outside the budget) (the members of the root's `check` count, spelled `check.tool`). `grandfathered` names sit above the ceiling today and may only be REMOVED from this list, never added; a ceiling may only fall, unless its row records the raise as `raise: { from, to, reason }` (for a move between entries); `unnameable` (types a signature uses but no entry exports) may only fall, unless its row records the rise as `unnameableRaise: { from, to, reason }` (for a type another entry owns); scripts/export-gates.test.ts and scripts/check-budget-shrink.mjs enforce it. See STABILITY.md and the `public-exports-are-opt-in` rule.",
   "entries": {
     ".": {
-      "ceiling": 29,
+      "ceiling": 28,
       "grandfathered": [],
-      "unnameable": 12,
-      "unnameableRaise": {
-        "from": 11,
-        "to": 12,
-        "reason": "defineEval's six-concept overload names EvalDef, whose vocabulary (Run, RunRequest, Scorer, Aggregator, the report's claims) the ./eval entry owns; a name may be exported from one entry only"
-      }
+      "unnameable": 8
     },
     "./spec": {
       "ceiling": 12,
@@ -17,19 +12,9 @@
       "unnameable": 1
     },
     "./eval": {
-      "ceiling": 14,
+      "ceiling": 7,
       "grandfathered": [],
-      "unnameable": 25,
-      "unnameableRaise": {
-        "from": 23,
-        "to": 25,
-        "reason": "RunRequest.experimental_stubs and Run.experimental_stubCalls name ToolStub and StubCall, which the root entry owns; before them, EvalDef, defineEval's input, is exported so the add-only gate compares its fields: its sandbox names SandboxOption, which the root entry owns, and its assert names GateView, a recursive type-level helper kept unexported so its depth guard can change; paid_runEval's { adapter } option names HarnessAdapter, which testbud/harness/kit owns; before them, the eval kit's run types (RunUsage, Facts, SkillFacts, ToolCall, Reported) share their names with types the root entry owns until the kit reuses the root's declarations, StatFn names the root-owned NonEmpty, defineEval names the root-owned AnyEvalDefinitionInput and the private helper IsOneLiteral, and paid_runEval's six-concept overload names KitEvalDefinition and defineEval's names KitEvalInput, which the root entry owns; a name may be exported from one entry only"
-      },
-      "raise": {
-        "from": 8,
-        "to": 14,
-        "reason": "the eval kit (defineEval, scorer, aggregator, stat, abTest, triggerRate) ships beside the old names, which are @deprecated and deleted in a future major"
-      }
+      "unnameable": 14
     },
     "./eval/score": {
       "ceiling": 14,
@@ -37,7 +22,7 @@
       "raise": {
         "from": 13,
         "to": 14,
-        "reason": "paid_judged moves here from ./eval, where its older Check form stays only as a @deprecated copy: a scorer has one home, beside the other built-in scorers"
+        "reason": "paid_judged lives here: a scorer has one home, beside the other built-in scorers"
       },
       "unnameable": 15,
       "unnameableRaise": {
@@ -87,19 +72,14 @@
       "unnameable": 4
     },
     "./harness/claude-code": {
-      "ceiling": 8,
+      "ceiling": 7,
       "grandfathered": [],
-      "unnameable": 16,
-      "unnameableRaise": {
-        "from": 15,
-        "to": 16,
-        "reason": "SelectionReport.experimental_served names ServedTally, which the root entry owns beside EvalReport and TriggerRateReport; a name may be exported from one entry only"
-      }
+      "unnameable": 14
     },
     "./harness/codex": {
-      "ceiling": 3,
+      "ceiling": 2,
       "grandfathered": [],
-      "unnameable": 2
+      "unnameable": 1
     },
     "./harness/kit": {
       "ceiling": 8,

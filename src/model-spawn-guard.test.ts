@@ -4,9 +4,9 @@
  *
  * 🔴 WHY A SOURCE CHECK AND NOT THREE MORE CALLS. The guard was believed to sit
  * at "the composition root", where every paid path funnels. Measured 2026-08-12:
- * it funnelled one of four. `measureTriggerRate(spec, { evalDriver })` calls the
- * injected driver's runner DIRECTLY, and `judge` / `deriveAttackReal` are reached
- * from inside a user's `measure` callback — none of them passes the root at all.
+ * it funnelled one of four. A measurement calls its harness's driver runner
+ * DIRECTLY, and `judge` / `deriveAttackReal` are reached from inside a scorer or
+ * the audit — none of them passes the root at all.
  * So "add it in the other three places" is correct today and silently wrong the
  * next time an adapter ships a runner.
  *

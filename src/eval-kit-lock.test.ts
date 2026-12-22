@@ -10,13 +10,14 @@ import assert from "node:assert/strict";
 import { omit } from "remeda";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { EVAL_DEFINITION } from "./eval-define.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
@@ -280,6 +281,47 @@ function dropRecordedTally(dir: string): void {
   writeFileSync(path, JSON.stringify(lock, null, 2) + "\n");
 }
 
+/** A lock the pre-`cases` eval shape recorded under {@link NAME}: its version, its report. */
+const EARLIER_LOCK = {
+  version: 1,
+  name: NAME,
+  inputsHash: "a6eeb73a98d14831",
+  model: "haiku",
+  harnessVersionKey: "2.1",
+  evalApiVersion: 1,
+  builtAt: "2026-12-02T17:55:30.908Z",
+  report: {
+    name: NAME,
+    trials: 3,
+    arms: { default: { runs: 3, metrics: { fired: 0 }, stats: {} } },
+    totalCostUsd: 0.0036,
+  },
+};
+
+const earlierLockCases = (adapter: HarnessAdapter): void => {
+  it("--check reads a lock of the earlier eval shape as stale, without a run", async () => {
+    const runs: RunOut[] = [];
+    const clean = { code: 0, stdout: "" };
+    const live = await harnessReturning(adapter, clean, {
+      driver: "own",
+      runs,
+    });
+    await inScratch("check", async (dir) => {
+      const path = lockPath(join(dir, DEFAULT_LOCK_DIR), NAME);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, JSON.stringify(EARLIER_LOCK));
+      const outcome = await locked(shouldNot(), live);
+      // Guards (P0): a report of another shape is never replayed as this
+      // eval's, and never a crash: it is stale, with the command that re-records.
+      assert.equal(outcome.kind, "failed");
+      const message = outcome.kind === "failed" ? outcome.message : "";
+      assert.match(message, /STALE/);
+      assert.match(message, /testbud eval --update/);
+      assert.equal(runs.length, 0);
+    });
+  });
+};
+
 const contextCheckCases = (adapter: HarnessAdapter): void => {
   it("--check fails stale when the harness's context check differs from the recorded one, without a run", async () => {
     const runs: RunOut[] = [];
@@ -417,14 +459,14 @@ const noteCases = (adapter: HarnessAdapter): void => {
 async function recheck(
   adapter: HarnessAdapter,
   patch: object,
-): Promise<{ readonly outcome: EvalOutcome<unknown>; readonly runs: number }> {
+): Promise<{ readonly outcome: EvalOutcome; readonly runs: number }> {
   const runs: RunOut[] = [];
   const live = await harnessReturning(
     adapter,
     { code: 0, stdout: "" },
     { driver: "own", runs },
   );
-  let outcome: EvalOutcome<unknown> = { kind: "skipped", reason: "not run" };
+  let outcome: EvalOutcome = { kind: "skipped", reason: "not run" };
   await inScratch("update", async () => {
     assert.equal((await locked(shouldNot(), live)).kind, "passed");
     process.env["TESTBUD_EVAL_LOCK"] = "check";
@@ -491,7 +533,7 @@ const pickedCases = (adapter: HarnessAdapter): void => {
       );
       const d = runDefaultsOf(await adapter.liveDriver());
       const task = () => ({ prompt: "do not fire", ...named });
-      let outcome: EvalOutcome<unknown> = { kind: "skipped", reason: "" };
+      let outcome: EvalOutcome = { kind: "skipped", reason: "" };
       await inScratch("update", async () => {
         outcome = await locked(shouldNot({ task }), live);
       });
@@ -512,6 +554,7 @@ sharedSuite("the six-concept eval lock", (adapter) => {
   noteCases(adapter);
   defStaleCases(adapter);
   modelCases(adapter);
+  earlierLockCases(adapter);
   contextCheckCases(adapter);
   contextTallyCases(adapter);
 });

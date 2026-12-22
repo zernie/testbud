@@ -68,8 +68,8 @@ function taken(
 
 /**
  * What a run is charged: its reported cost; for a lost run that reported
- * none, its whole cap, since it may have spent up to it (runEval's rule,
- * testbud#416); a finished run that reports no cost (a harness that never
+ * none, its whole cap, since it may have spent up to it
+ * (testbud#416); a finished run that reports no cost (a harness that never
  * reports one) is charged nothing.
  */
 function chargeOf(h: Hold, o: Spent): number {

@@ -4,7 +4,7 @@
  * inherits. Each illegal combination is a tsc error at the spec, not a refusal
  * at run time. Compiled with `tsc --noEmit` (npm run test:types); nothing runs.
  */
-import type { DockerRunEnv, RunEnv } from "../../dist/entries/index.js";
+import type { DockerRunEnv, RunEnv } from "../../dist/core/run-env.js";
 
 // Guards: the three kinds a spec may write.
 export const real: RunEnv = {
@@ -22,10 +22,6 @@ export const docker: RunEnv = {
   home: { kind: "files", files: { ".gitconfig": "" } },
   networkMode: "none",
 };
-
-// Guards: the deprecated spellings still compile, so an existing spec builds.
-export const oldInherit: RunEnv = { kind: "inherit", reason: "my plugins" };
-export const oldEphemeral: RunEnv = { kind: "ephemeral" };
 
 // Guards: a container never inherits, so `inherit` on docker does not compile.
 export const inheritOnDocker: RunEnv = {

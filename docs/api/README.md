@@ -72,9 +72,8 @@ the former instead of passing vacuously.
 ## The `Trace` model
 
 Every tier produces one **`Trace`**: the observable record of a run. A
-`runHarnessTest` result _is_ a `Trace`, and so is the `ctx` a check reads in the
-older `runEval` eval shape (an eval's `score` gets a `Run` instead:
-[what a run carries](../eval-measurements.md#what-a-run-carries)). Its fields:
+`runHarnessTest` result _is_ a `Trace`. An eval's `score` gets a `Run` instead
+([what a run carries](../eval-measurements.md#what-a-run-carries)). Its fields:
 
 | Field           | What it holds                                                                                   |
 | --------------- | ----------------------------------------------------------------------------------------------- |
@@ -107,7 +106,6 @@ imported from:
 | an eval's parts: `cases`, `task`, `score`, `report`, `assert` | [`testbud/eval`](eval.md#defineeval-fields)                                   |
 | `triggerRate` and `abTest` options                            | [`testbud/eval`](eval.md#triggerrate-options)                                 |
 | statistics, claims and missing runs                           | [`testbud/eval`](eval.md#stat-and-the-claims)                                 |
-| the older eval shape (deprecated)                             | [the older shape](eval-legacy.md)                                             |
 | the selection-collision matrix (experimental)                 | [`testbud/eval`](eval.md#experimental_selectionmatrix-options)                |
 
 ## Imports &amp; harness selection
@@ -130,9 +128,7 @@ runner config (`vitest --project integration`), the way `@playwright/test` does.
 **Every runtime export on `testbud/eval` that can call a model is named `paid_`.** The import path
 warns once, at the top of the file; the name warns at every call site, which is
 where the money is spent. Same device the package already uses for
-`experimental_` on every call site. ⚠️ The prefix overstates slightly —
-the deprecated `paid_judged(rubric, { judge: myFn })` runs your function and bills nothing.
-Only the DEFAULT path calls a model. `metered_` would be exact but reads a beat slower, and a warning
+`experimental_` on every call site. `metered_` would be exact but reads a beat slower, and a warning
 that isn't absorbed at a glance isn't a warning. Types are **not** prefixed: a
 type cannot be called, so it cannot bill.
 
@@ -144,9 +140,7 @@ Two consequences worth stating plainly:
 - **The eval pieces are free and unprefixed, on `testbud/eval`.** `defineEval`,
   `triggerRate`, `abTest` and the scorers describe an eval without running
   anything, so they sit beside the runners.
-  To forbid spending in CI, match the `paid_*` names, not the door. The report
-  TYPES (`EvalReport`, `EvalSpec`, …) are on `testbud`, since `defineEval`
-  speaks them too.
+  To forbid spending in CI, match the `paid_*` names, not the door.
 
 **Selecting a harness.** The runners (`runHook`, `runHarnessTest`) are
 harness-agnostic, and `testbud eval` runs an eval on the repository's harness; `runHarnessTest` takes the adapter as its first argument:

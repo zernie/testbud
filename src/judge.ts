@@ -4,11 +4,9 @@
  * Some outcomes aren't a regex: "is this commit message clear?", "did the SKILL
  * produce a sensible plan?". `judge` grades an output against a rubric with a
  * model and returns a numeric score + pass/fail. It is synchronous (it shells
- * out via the `claude` CLI, no extra deps), so it fits a scorer or a legacy
- * `measure`:
- *
- *   score: (run) => paid_judge({ output: run.output, rubric:
- *     "1 if the plan lists concrete, ordered steps; else 0." }).pass
+ * out via the `claude` CLI, no extra deps); the audit's gate attack asks it. An
+ * eval's scorer judges through `paid_judged` (`testbud/eval/score`), which
+ * shares the prompt and the reply's reading from here.
  *
  * A judge that gives NO verdict (it could not start, timed out, exited
  * non-zero, reported an API error, or replied without a score in 0..1) is not
@@ -75,15 +73,9 @@ export const judgePrompt = (opts: JudgeOptions): string =>
 
 /* v8 ignore start -- the real process call; judgeWith holds the logic */
 /**
- * Grade `output` against `rubric` with a model. Synchronous (for a scorer or
- * `measure`). Throws {@link CannotTellError} when the judge gives no verdict,
+ * Grade `output` against `rubric` with a model. Synchronous (for a
+ * scorer). Throws {@link CannotTellError} when the judge gives no verdict,
  * so the run is lost rather than scored 0.
- *
- * @deprecated Score with `paid_judged(rubric, { threshold, model })` from
- * `testbud/eval/score` in a `defineEval` eval: it judges through the engine,
- * placed like the eval's runs, its cost billed and held inside `maxCostUsd`.
- *
- * @public
  */
 export function judge(opts: JudgeOptions): JudgeResult {
   // BEFORE the call: a refusal is the caller's mistake, never "no verdict".

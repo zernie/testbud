@@ -52,6 +52,39 @@ test("parseSubagents recovers a subagent's nested tool calls by parent_tool_use_
   assert.deepEqual(parseSubagents('{"type":"result"}'), []);
 });
 
+test("parseSubagents keeps what it can read from a damaged stream", () => {
+  const event = (content: readonly object[], parent?: string): string =>
+    JSON.stringify({ message: { content }, parent_tool_use_id: parent });
+  const dispatch = (id: string, type: string) => ({
+    type: "tool_use",
+    id,
+    name: "Agent",
+    input: { subagent_type: type },
+  });
+  const subs = parseSubagents(
+    [
+      "a warning the CLI printed, not JSON",
+      event([dispatch("d1", "quiet"), dispatch("d2", "busy")]),
+      event([{ type: "tool_use", name: "Read" }], "d2"),
+      event([dispatch("d3", "other")]),
+      event([{ type: "tool_use", id: "u3", name: "Bash" }], "d3"),
+      event([{ type: "tool_result", content: "no id" }], "d3"),
+      event([{ type: "tool_result", content: "stray" }]),
+    ].join("\n"),
+  );
+  // Guards: a line that is not JSON never loses the events after it, a
+  // dispatch with no calls and no return is still a subagent, a call with no
+  // id is kept, and a result with no id is not given to another call.
+  assert.deepEqual(
+    subs.map((s) => [s.name, s.toolCalls.map((c) => c.resultText), s.output]),
+    [
+      ["quiet", [], ""],
+      ["busy", [""], ""],
+      ["other", [""], ""],
+    ],
+  );
+});
+
 // --- the confined path, through a fake confiner (no sandbox, no agent) ------
 //
 // The fake stands in for the backend AND the agent: it gets the request the

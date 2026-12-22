@@ -3,12 +3,6 @@
  * gives. `./eval-run.ts` produces it; `testbud eval` and `paid_runEval` read
  * it.
  */
-import {
-  UNANSWERED_STUB_EXIT_CODE,
-  UNANSWERED_STUB_VERB_EXIT,
-  type AnyReport,
-} from "./eval-entry.js";
-import { CannotTellError } from "./core/cannot-tell-error.js";
 import { futureArm } from "./core/future.js";
 
 /**
@@ -16,8 +10,7 @@ import { futureArm } from "./core/future.js";
  * lost beyond the declared `missing` share), so its claims were never judged.
  * Apart from 1, a claim that is not TRUE, so CI can tell "the harness got
  * worse" from "the measurement did not happen" (a judge outage, a run that
- * timed out). 2 is the verb's usage error, 77 a skip, 78 the unanswered-stub
- * sentinel.
+ * timed out). 2 is the verb's usage error, 77 a skip.
  */
 export const INCOMPLETE_EXIT_CODE = 3;
 
@@ -30,14 +23,13 @@ export const INCOMPLETE_EXIT_CODE = 3;
  * `incomplete` is a run whose evidence is missing: more runs were lost (a
  * judge with no verdict, a run that failed) than its `missing` share allows,
  * so no claim was judged. Exit 3, never read as a failed claim.
- * `R` is the report: one of the measurements' reports, or what a
- * six-concept eval's `report` built. New ways to end may be added in a minor
+ * `R` is the report: what the eval's `report` built. New ways to end may be added in a minor
  * release. Its `~future` arm, which no value holds, stands for them: a
  * `switch` without a `default` branch does not compile.
  *
  * @public
  */
-export type EvalOutcome<R = AnyReport> =
+export type EvalOutcome<R = unknown> =
   | { readonly kind: "passed"; readonly report: R }
   | { readonly kind: "measured"; readonly report: R }
   | {
@@ -52,7 +44,7 @@ export type EvalOutcome<R = AnyReport> =
   | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /** The exit code `testbud eval` gives each outcome. Pure. */
-export function exitCodeOf(outcome: EvalOutcome<unknown>): number {
+export function exitCodeOf(outcome: EvalOutcome): number {
   switch (outcome.kind) {
     case "passed":
     case "measured":
@@ -68,17 +60,6 @@ export function exitCodeOf(outcome: EvalOutcome<unknown>): number {
     case "~future":
       return futureArm(outcome);
   }
-}
-
-/**
- * The exit code a CALLER of the eval sees. Equal to {@link exitCodeOf} except
- * for the unanswered-stub sentinel: the eval program exits 78 so `testbud eval`
- * can tell that failure apart, and the CLI then exits 2. The programmatic door
- * is the caller's process, so it gives the 2 directly. Pure.
- */
-export function publicExitCodeOf(outcome: EvalOutcome<unknown>): number {
-  const code = exitCodeOf(outcome);
-  return code === UNANSWERED_STUB_EXIT_CODE ? UNANSWERED_STUB_VERB_EXIT : code;
 }
 
 /**
@@ -104,8 +85,8 @@ export function incompleteNote(
 /**
  * How the failing files of a `testbud eval` run end the verb. `claim`: a file
  * failed for a reason other than lost evidence (exit 1). `incomplete`: every
- * failing file lost its evidence, so no claim was judged (exit 3), the code a
- * six-concept eval's own outcome gives. `none`: nothing failed. A false claim
+ * failing file lost its evidence, so no claim was judged (exit 3), the code the
+ * eval's own outcome gives. `none`: nothing failed. A false claim
  * outranks lost evidence, so 3 never hides a 1. Pure.
  */
 export function failingEnd(
@@ -122,28 +103,4 @@ export function failingEnd(
 /** An error as the text a person reads: its stack when it has one. Pure. */
 export function errorText(err: unknown): string {
   return err instanceof Error ? (err.stack ?? err.message) : String(err);
-}
-
-/**
- * How a description's `assert` that threw ends the run: `failed`, exit 1,
- * except a `CannotTellError` (a claim with no evidence: `assertRates` over
- * lost runs, a check that could not tell), which is `incomplete`, exit 3, as
- * no claim was judged. Pure.
- */
-export function thrownOutcome<R>(
-  err: unknown,
-  label: string,
-  report: R,
-): Extract<EvalOutcome<R>, { readonly kind: "failed" | "incomplete" }> {
-  return err instanceof CannotTellError
-    ? {
-        kind: "incomplete",
-        message: `✗ ${label}: incomplete, no claim judged — ${err.message}`,
-      }
-    : {
-        kind: "failed",
-        code: 1,
-        message: `✗ ${label}: assert failed — ${errorText(err)}`,
-        report,
-      };
 }

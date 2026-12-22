@@ -25,14 +25,8 @@ function nearestField(
     : undefined;
 }
 
-/** The hint after an unknown field: the caller's own pointer, else a did-you-mean. */
-function hintFor(
-  key: string,
-  declared: readonly string[],
-  pointers: Readonly<Record<string, string>>,
-): string {
-  const pointer = Object.hasOwn(pointers, key) ? pointers[key] : undefined;
-  if (pointer !== undefined) return ` — ${pointer}`;
+/** The did-you-mean after an unknown field, or nothing. */
+function hintFor(key: string, declared: readonly string[]): string {
   const near = nearestField(key, declared);
   return near === undefined ? "" : ` — did you mean \`${near}\`?`;
 }
@@ -40,27 +34,20 @@ function hintFor(
 /**
  * Throw when `spec` carries a field outside `known` — every unknown one named,
  * with a did-you-mean where a declared field is one typo away. `at` says which
- * runner and spec type the message is about (`arm` labels a nested arm);
- * `at.pointers` maps an unknown field whose job another field does to where
- * that job is. Runs before anything is packaged or spent.
+ * runner and spec type the message is about. Runs before anything is packaged
+ * or spent.
  */
 export function assertKnownKeys(
   spec: object,
   known: Record<string, true>,
-  at: {
-    readonly caller: string;
-    readonly type: string;
-    readonly arm?: string;
-    readonly pointers?: Readonly<Record<string, string>>;
-  },
+  at: { readonly caller: string; readonly type: string },
 ): void {
   const declared = Object.keys(known);
-  const where = at.arm === undefined ? "" : ` on arm "${at.arm}"`;
   const problems = Object.keys(spec)
     .filter((key) => !Object.hasOwn(known, key))
     .map(
       (key) =>
-        `${at.caller}: unknown ${at.type} field "${key}"${where}${hintFor(key, declared, at.pointers ?? {})}`,
+        `${at.caller}: unknown ${at.type} field "${key}"${hintFor(key, declared)}`,
     );
   if (problems.length === 0) return;
   throw new Error(

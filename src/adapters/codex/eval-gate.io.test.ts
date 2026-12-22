@@ -63,7 +63,7 @@ function callRunner(optIn: string): string {
     const file = join(dir, "call.mjs");
     writeFileSync(
       file,
-      `import { paid_codexEvalDriver as d } from ${JSON.stringify(EVAL)};\n` +
+      `import { codexEvalDriver as d } from ${JSON.stringify(EVAL)};\n` +
         `import { withTestbudRunner } from ${JSON.stringify(RUNNER)};\n` +
         optIn +
         `let err = "";\n` +

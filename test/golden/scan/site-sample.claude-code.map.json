@@ -270,7 +270,7 @@
     "hookMatcherFindings": [],
     "malformedFrontmatter": [],
     "warnings": [
-      "plugin defines 1 subagent file(s) under agents/ — these run only under a real model; test them at the eval tier (runEval), not the deterministic mock."
+      "plugin defines 1 subagent file(s) under agents/ — these run only under a real model; test them at the eval tier (defineEval), not the deterministic mock."
     ],
     "instructionWeight": {
       "unit": "chars",

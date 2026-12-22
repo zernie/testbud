@@ -1,13 +1,12 @@
 /**
  * THE INJECTED-DRIVER PATH, under a real foreign runner.
  *
- * 🔴 The refusal guarded the DEFAULT runner and nothing else. `measureTriggerRate(
- * spec, { evalDriver: paid_codexEvalDriver })` — the publicly documented alternative,
- * and the one the untested-skill nudge now tells Codex users to pass — calls the
- * injected driver's runner directly, which ends in `spawnSync("codex", …)`. So a
+ * 🔴 The refusal guarded the DEFAULT runner and nothing else. A measurement
+ * on another harness calls that harness's driver runner directly, which ends in
+ * `spawnSync("codex", …)`. So a
  * stray `npx vitest run` that collected a Codex eval spent real money on every
  * push while the guard looked complete. `judge` is the same story reached from
- * inside a user's `measure` callback.
+ * inside a scorer.
  *
  * Driven through a REAL `node --test` child, for the reason `eval-node-test-guard.
  * test.ts` gives: this suite runs under vitest, so a test asserting "vitest is
@@ -64,17 +63,17 @@ function write(rel: string, body: string): string {
 
 const guardTest = existsSync(CODEX_EVAL) ? test : test.skip;
 
-/** The Codex driver's own runner — what `measureTriggerRate` invokes directly. */
+/** The Codex driver's own runner — what a measurement invokes directly. */
 const CODEX_UNDER_NODE_TEST =
   `import assert from "node:assert/strict";\n` +
   `import { test } from "node:test";\n` +
-  `import { paid_codexEvalDriver } from ${JSON.stringify(CODEX_EVAL)};\n` +
+  `import { codexEvalDriver } from ${JSON.stringify(CODEX_EVAL)};\n` +
   `test("the injected Codex driver under node --test", async () => {\n` +
   // The runner returns a Promise, but the guard throws SYNCHRONOUSLY (it runs
   // before `Promise.resolve` wraps the result), so accept either shape rather
   // than pinning an implementation detail of how the refusal surfaces.
   `  let err = "";\n` +
-  `  try { await paid_codexEvalDriver.runner({ task: "anything", cwd: ".", timeoutMs: 1000 }); }\n` +
+  `  try { await codexEvalDriver.runner({ task: "anything", cwd: ".", timeoutMs: 1000 }); }\n` +
   `  catch (e) { err = String(e); }\n` +
   `  assert.match(err, /running under node --test/,\n` +
   `    "the guard let a codex spawn start from inside node --test");\n` +
@@ -95,7 +94,7 @@ guardTest(
   "FIRES: an injected eval driver refuses under a foreign runner",
   () => {
     // The path the finding is about, end to end: the driver's runner, reached the
-    // way `measureTriggerRate(spec, { evalDriver })` reaches it.
+    // way a measurement reaches it.
     const r = run(write("codex.test.mjs", CODEX_UNDER_NODE_TEST), "--test");
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /pass 1/);
@@ -105,7 +104,7 @@ guardTest(
 guardTest(
   "FIRES: the model-graded judge refuses under a foreign runner too",
   () => {
-    // Reached from inside a user's `measure` callback, so it never passes the eval
+    // Reached from inside a scorer, so it never passes the eval
     // composition root at all — and it swallows exceptions, so the guard has to run
     // BEFORE its `try` or the refusal becomes a silent `score: 0`.
     const r = run(write("judge.test.mjs", JUDGE_UNDER_NODE_TEST), "--test");
@@ -123,13 +122,13 @@ guardTest(
     // always threw would fail here. Inside a runner, because outside one every
     // spawn door refuses by design (testbud#586, `core/eval-load-phase.ts`).
     const fixture =
-      `import { paid_codexEvalDriver } from ${JSON.stringify(CODEX_EVAL)};\n` +
+      `import { codexEvalDriver } from ${JSON.stringify(CODEX_EVAL)};\n` +
       `import { judge } from ${JSON.stringify(JUDGE)};\n` +
       `import { withTestbudRunner } from ${JSON.stringify(RUNNER)};\n` +
       `let codexErr = "";\n` +
       `let judgeErr = "";\n` +
       `await withTestbudRunner("eval-programmatic", async () => {\n` +
-      `  try { await paid_codexEvalDriver.runner({ task: "t", cwd: ".", timeoutMs: 1000 }); }\n` +
+      `  try { await codexEvalDriver.runner({ task: "t", cwd: ".", timeoutMs: 1000 }); }\n` +
       `  catch (e) { codexErr = String(e); }\n` +
       // Past the guard the judge finds no CLI and throws "no verdict".
       `  try { judge({ rubric: "r", output: "o" }); }\n` +

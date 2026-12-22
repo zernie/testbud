@@ -641,7 +641,7 @@ const TALLY: readonly (readonly [SummaryKind, string])[] = [
 const NOTE: Readonly<Partial<Record<SummaryKind, string>>> = {
   ungated:
     `  ◦ = the eval declares no \`assert\`, so no rate can fail it. Gate it, e.g. ` +
-    `\`assert: (report) => assertRates(report, { min: 0.8 })\` from testbud/eval.`,
+    `\`assert: (r) => r.<stat>.atLeast(0.8)\` on a stat your \`report\` returns.`,
   vacuous:
     `  ∅ = the file loaded testbud and used none of it. Either nothing ran ` +
     `(an exported test object nobody calls), or it asserts another way — in which ` +

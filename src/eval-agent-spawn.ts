@@ -2,8 +2,8 @@
  * The real agent spawn of the eval tier, and the environment it runs in: the
  * harness the tier drives (`EVAL_RUNTIME`), the `claude` argv, the effort and
  * start guards around the spawn, the scrubbed env and throwaway HOME a trial
- * runs with, and the harness binary's version. Shared by the older eval
- * shapes (`./eval.ts`) and the eval kit's placed runs (`./eval-probe-place.ts`),
+ * runs with, and the harness binary's version. Shared by the audit's
+ * trigger rate (`./eval.ts`) and the eval kit's placed runs (`./eval-probe-place.ts`),
  * so neither reaches into the other for it.
  */
 import { execSync } from "node:child_process";

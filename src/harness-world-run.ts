@@ -294,20 +294,3 @@ function inFreshDir(
     throw e;
   }
 }
-
-/**
- * Build the world of `source` in a fresh run dir, WITHOUT the binary's version
- * check: the eval tier probes its own binary (a container run checks the
- * image's). The same plan, copy, preflight and `prepareWorld` as
- * {@link buildHarnessWorld}. Throws {@link WorkspaceRefusalError} naming
- * `tools.runner` on the first refusal, having removed the run dir.
- */
-export function buildWorld(
-  tools: WorldTools,
-  source: WorldSource,
-  add: WorldAdditions,
-): Omit<BuiltWorld, "version"> {
-  return naming(tools.runner ?? "runHarnessTest", () =>
-    inFreshDir(tools, source, add),
-  );
-}

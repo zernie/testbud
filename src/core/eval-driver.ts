@@ -14,8 +14,7 @@
  * NOTHING MOVED BUT THE TYPES. `claudeEvalDriver`, `spawnAgent`,
  * `parseClaudeRun`, `parseToolCalls`, `parseHooks` and `parseSubagents` stay in
  * their runners — they are the wired Claude Code DEFAULT, and wiring the default
- * is a composition root's job (`eval.ts:2336-2348` argues this at length). Both
- * runners re-export these names, so every existing import keeps resolving.
+ * is a composition root's job.
  */
 import type {
   Facts,
@@ -29,7 +28,7 @@ import type { Reported } from "./reported.js";
 
 /**
  * Per-run resource use, parsed from the terminal `result` event (0 when absent).
- * The shape `runEval`'s `ctx.usage` has always had; the six-concept eval's
+ * The plain-number shape a parser may still return; an eval's
  * `Run` carries {@link RunUsage}, which says when a value was not reported.
  *
  * @public
@@ -98,10 +97,10 @@ export interface SubagentTrace {
 
 /**
  * The observable record of ONE run — the unified shape produced by BOTH testing
- * tiers: `runHarnessTest`'s result and `runEval`'s `measure` ctx (`eval.ts`)
+ * tiers: `runHarnessTest`'s result and a real-model run (`parsedRun`)
  * both satisfy it. That's what lets one check (`check.tool`, `check.skill`,
  * `check.hook`, …) evaluate over either: `assertChecks` asserting on one run,
- * `measure` scoring the same check as a rate.
+ * a rate scoring the same check over many.
  *
  * @public
  */
@@ -253,12 +252,12 @@ export interface AgentRunArgs {
   readonly signal?: AbortSignal;
   /**
    * The most this one run may spend, in USD, handed to the harness as its own
-   * per-run cap (`claude --max-budget-usd`). Set by `runEval` under `maxCostUsd`
+   * per-run cap (`claude --max-budget-usd`). Set by an eval's `maxCostUsd`
    * to the budget still unspent and unreserved, so a run that would cross the
    * ceiling ends itself with a cost report instead of being killed without one.
    */
   readonly maxBudgetUsd?: number;
-  /** Extra env layered over `process.env` for this run (e.g. `TESTBUD_INTERCEPT_TOOLS`). */
+  /** Extra env layered over `process.env` for this run. */
   readonly env?: Record<string, string>;
   /**
    * When true, `env` is the COMPLETE spawn environment (an ephemeral run env from
@@ -271,7 +270,7 @@ export interface AgentRunArgs {
 
 /**
  * Runs one trial and returns its raw output. The default (`spawnAgent`)
- * drives the real `claude` CLI; `runEvalSpec` takes one explicitly, so the eval
+ * drives the real `claude` CLI; the runners take one explicitly, so the eval
  * orchestration is testable without a model (pass a fake returning canned
  * stream-json) and a custom runtime can be plugged in.
  *
@@ -317,7 +316,7 @@ export interface ServedId {
  * The harness-specific half of a run trace: how a real model's raw stdout maps
  * to the common fields. Claude Code's `parseClaudeRun` reads its stream-json; a
  * second harness (Codex) supplies its own parser of `codex exec --json` JSONL, so
- * the eval tier (`measureTriggerRate`/`runEval`) isn't bound to Claude's format.
+ * the eval tier isn't bound to Claude's format.
  * The non-harness fields (cwd/exitCode/stdout/file/sh) stay in `makeContext`.
  *
  * TWO SHAPES ARE ACCEPTED for the run's turn count and spend, so a parser
@@ -422,10 +421,7 @@ export type ModelOutputParser = (out: RunOut) => ParsedModelRun;
 
 /**
  * An eval-tier transport: how to RUN a real harness turn and PARSE its output.
- * The default is Claude Code (`claudeEvalDriver`); a second harness supplies its
- * own (e.g. `paid_codexEvalDriver` from `testbud/harness/codex`) and passes it as
- * `measureTriggerRate(spec, { evalDriver })` — the eval-tier analog of
- * `runHarnessTest`'s `{ adapter }`. `runError` lets the loop drop an
+ * Each harness supplies its own through its adapter's `liveDriver()`. `runError` lets the loop drop an
  * errored/rate-limited turn instead of scoring it as a miss; a run the timeout
  * killed or that exited non-zero is dropped without asking it.
  *

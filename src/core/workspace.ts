@@ -1,69 +1,11 @@
 /**
- * A repo workspace for `paid_runEval` (testbud#416): trials run on a sealed
- * copy of a commit of your own repository instead of a `fixture` record.
+ * A repo workspace for an eval run (testbud#416): trials run on a sealed
+ * copy of a commit of your own repository instead of literal files.
  *
- * This module is the pure half: the shape of the key, the refusals it can
+ * This module is the pure half: the refusals it can
  * raise before a token is spent, and the reading of git's raw diff into a
  * touched set. The git processes live in `src/host/repo-copy.io.ts`.
  */
-
-/**
- * A repository as the world of every trial.
- *
- * @experimental
- * @deprecated Part of the older eval shape; no cases/task/score/report replacement yet: docs/api/eval-legacy.md lists it.
- * Removed in the major that removes the older eval shape.
- * @public
- */
-export interface RepoWorkspace {
-  /** The one kind today: a git repository on this machine. */
-  readonly kind: "repo";
-  /** A git work tree. Its untracked and ignored files are NOT copied. */
-  readonly dir: string;
-  /** A commit-ish, resolved to a SHA once, before the first trial. */
-  readonly ref: string;
-  /** A binary diff applied on top of `ref` before the `baseline` commit. */
-  readonly patch?: string;
-  /**
-   * `node-modules`: every `node_modules` directory of the checkout whose
-   * parent exists at `ref` is copied (a byte copy, never a link) into each
-   * trial. `none`: nothing is installed.
-   */
-  readonly deps: { readonly kind: "node-modules" } | { readonly kind: "none" };
-}
-
-/**
- * What a trial sees of its own world, written by the parent before the agent
- * starts. Present exactly when the spec sets `experimental_workspace`.
- *
- * @experimental
- * @deprecated Part of the older eval shape; no cases/task/score/report replacement yet: docs/api/eval-legacy.md lists it.
- * Removed in the major that removes the older eval shape.
- * @public
- */
-export interface TrialWorkspaceView {
-  /** The arm this trial ran in. */
-  readonly arm: string;
-  /**
-   * The tree of the trial dir after the arm's files and `settings.json` were
-   * written and before the agent started.
-   */
-  readonly baseTree: string;
-  /**
-   * A git dir the parent owns, BESIDE the trial dir (never in it), holding
-   * `baseTree`'s objects. The base is not reachable through the trial's own
-   * `.git`, so the agent's `commit --amend`, `reset` or `gc` cannot move it.
-   */
-  readonly gitDir: string;
-  /**
-   * Paths where this trial's world differs from the workspace by
-   * construction (the arm's files, `settings.json`, a materialised plugin):
-   * an edit there is the arm's, not the agent's. Each is where the file
-   * really sits, as git reports it: as staged, and where writing it lands
-   * (every link resolved, the last one included).
-   */
-  readonly armPaths: readonly string[];
-}
 
 export {
   describeWorkspaceRefusal,

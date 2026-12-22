@@ -30,9 +30,8 @@
  * Every public name lives behind exactly one door, the door of the reader who
  * uses it. What left this barrel, and where it went:
  *
- *   - reading an eval REPORT (`compare`, `assertRates`, `assertImproves`,
- *     `assertNoRegression`) → `testbud/eval`, beside the `paid_*` runners that produce the report.
- *     `paid_`, not the door, marks a call that can bill you.
+ *   - describing and running an eval (`defineEval`, `paid_runEval`) →
+ *     `testbud/eval`. `paid_`, not the door, marks a call that can bill you.
  *   - the guard battery (`runGuardrail`, `guardrail`, …) →
  *     `testbud/hook/testing`.
  *   - testing a compiled hook in-process (`experimental_loadHook`, `runHookProgram`, `experimental_decision`, …) →
@@ -44,9 +43,7 @@
  *     `testbud/harness/claude-code`; the driver PORT types (`HarnessTestDriver`,
  *     `EvalDriver`, …) → `testbud/harness/kit`.
  *
- * The report TYPES stay here: `defineEval` and `testbudMatchers` speak them. They
- * are declared in core, which this barrel and `testbud/eval` both import; no
- * module imports this barrel (src/export-surface.test.ts holds that).
+ * No module imports this barrel (src/export-surface.test.ts holds that).
  *
  * ## An honest cost of the split
  *
@@ -151,8 +148,7 @@ export {
 // `check("name", fn)` — and `assertChecks` throws listing every one that
 // failed. There are no flat check functions here (v50): one name for the whole
 // vocabulary keeps the root to its verbs, and an editor completes `check.` to
-// the full list. `judged` is the one check that bills, so it lives on the paid
-// door as `paid_judged`. A member takes OPTIONS rather than spawning a sibling
+// the full list. A member takes OPTIONS rather than spawning a sibling
 // (v52): `check.tool(name, { with, max: 0 })`, `check.writes({ only, none })`,
 // `check.turns({ matching })`, `check.output(m, { eachReply: true })`.
 // A check that cannot tell returns `verdict: "unknown"`; every assertion throws
@@ -185,15 +181,14 @@ export type { ParsedAgentResult } from "../core/agent-result.js";
 // through as data?") is its own door, `testbud/hook/testing`: it has its own reader —
 // someone proving a guard — and its own vocabulary.
 
-// Tool stubs on PATH (rung R2): `experimental_stub` builds them and lives on
-// `testbud/fixtures` with the other test infrastructure. The rule shapes stay
-// here because `EvalSpec.stubs` speaks them; they are plain data, since a `.mjs`
-// literal of the same shape is accepted at the spec boundary.
-// The element type of `ArmReport.context` (testbud#416).
+// Whether a run's instruction files reached the model (testbud#416).
 export type {
   ContextEvidence,
   UnobservableWhy,
 } from "../core/context-evidence.js";
+// Tool stubs on PATH (rung R2): `experimental_stub` builds them and lives on
+// `testbud/fixtures` with the other test infrastructure. The rule shapes are
+// plain data: a `.mjs` literal of the same shape is accepted where stubs are read.
 export type {
   ArgvPattern,
   ArgvRest,
@@ -205,14 +200,8 @@ export type {
   StubRule,
   ToolStub,
 } from "../core/stub-rules.js";
-// Where an eval trial runs (`EvalSpec.env`), a container being one kind.
-export type {
-  DockerRunEnv,
-  HomeFiles,
-  HomeSeed,
-  RunEnv,
-} from "../core/run-env.js";
-export type { ContainerOptions } from "../core/container.js";
+// The HOME a run is seeded with.
+export type { HomeFiles, HomeSeed } from "../core/run-env.js";
 
 // The assembled machine — AGNOSTIC SURFACE ONLY. The Claude-Code transport
 // (`scriptModel`, `claudeCodeDriver`, `buildClaudeArgs`, `claudeAvailable`,
@@ -227,14 +216,6 @@ import {
   type TestableAdapter,
 } from "../harness-test.js";
 import { worldHost } from "../host/world-host.io.js";
-import {
-  defineEval as defineEvalImpl,
-  type AnyEvalDefinitionInput,
-  type EvalDefinition,
-  type EvalKind,
-  type KitEvalDefinition,
-  type KitEvalInput,
-} from "../eval-define.js";
 export { sandboxAvailable } from "../host/real-confiner.io.js";
 
 /**
@@ -278,7 +259,7 @@ export type {
   HarnessTestSpec,
   // Named in HarnessTestSpec: a type a signature uses must be importable too.
   UserSettingsField,
-  // Named in UserSettingsField and ArmSettingsField.
+  // Named in UserSettingsField.
   Refused,
   HarnessTestSubject,
   LoadedExtension,
@@ -301,79 +282,19 @@ export type { SkillFire, SkillFacts } from "../core/harness-driver.js";
 export { readSkillContract } from "../skill-contract.js";
 export type { SkillContract, SkillContractOptions } from "../skill-contract.js";
 
-// --- declaring an eval (free: a description cannot spend) ---
-// `defineEval`'s home is `testbud/eval`, beside the pieces it takes: a name is
-// exported by one entry. This root copy stays for the old import, deprecated as
-// its OWN declaration, because a `@deprecated` tag on a bare re-export reaches
-// no editor and no linter.
-
-/**
- * Declare what a `*.eval.*` file measures; `testbud eval` runs it.
- *
- * @deprecated Import defineEval from "testbud/eval".
- * @public
- */
-export const defineEval: {
-  (
-    def: AnyEvalDefinitionInput,
-  ): { [K in EvalKind]: EvalDefinition<K> }[EvalKind];
-  <C, V, R>(def: KitEvalInput<C, V, R>): KitEvalDefinition<C, V, R>;
-} = defineEvalImpl;
-export type {
-  EvalDefinition,
-  AnyEvalDefinitionInput,
-  EvalDefinitionInput,
-  EvalHooks,
-  EvalKind,
-  EvalMeasurements,
-  EvalReports,
-  KitEvalDefinition,
-  KitEvalInput,
-  SelectionMatrixSpec,
-} from "../eval-define.js";
-
 // --- the shapes an eval speaks ---
-// The paid runners and the report readers are on `testbud/eval`; the TYPES are
-// here, because `defineEval` and `testbudMatchers` speak them too and a type
-// cannot bill anyone. The report shapes come from core (`src/core/eval-report.ts`),
-// which both doors import — neither imports the other's barrel.
-export type {
-  ArmReport,
-  ArmUsage,
-  CaseArmResult,
-  CaseResult,
-  EvalReport,
-  MetricStat,
-  PromptTriggerStat,
-  TriggerRateReport,
-} from "../core/eval-report.js";
-export type {
-  // Named in EvalArm: a type a signature uses must be importable too.
-  ArmSettingsField,
-  EvalArm,
-  EvalSpec,
-  EvalUsage,
-  RunContext,
-  RunUsage,
-  TriggerRateSpec,
-} from "../eval.js";
+// `defineEval` and `paid_runEval` are on `testbud/eval`.
+export type { KitEvalDefinition, KitEvalInput } from "../eval-define.js";
+export type { EvalUsage, RunUsage } from "../eval.js";
 // Named in RunUsage and ParsedModelRun: a fact the harness may not report.
 export type { Reported } from "../core/reported.js";
-// Named in the reports' `experimental_served`: which model served the runs.
+// Which model served the runs of an eval.
 export type {
   ServedGroup,
   ServedRequested,
   ServedState,
   ServedTally,
 } from "../core/served-tally.js";
-// Named in EvalSpec.interceptTools, EvalSpec.cache and EvalSpec.lock.
-export type { ToolIntercept } from "../tool-intercept.js";
-export type { CacheMode } from "../eval-cache.js";
-export type { EvalLockOptions, LockMode } from "../eval-lock.js";
-export type { Metrics } from "../core/eval-aggregate.js";
-export type { RepoWorkspace, TrialWorkspaceView } from "../core/workspace.js";
-export type { RegressionCaseSpec } from "../core/regression-case.js";
-export type { RegressionCaseEntry } from "../core/regression-case-entries.js";
 
 // --- R3: the disposable-service tier ---
 // `experimental_startServices` and `experimental_dockerRuntime` live on

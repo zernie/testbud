@@ -282,10 +282,6 @@ export interface HarnessLiveDriver {
         readonly why: string;
     };
     readonly evalDriver: EvalDriver;
-    readonly evalDriverExport?: {
-        readonly name: string;
-        readonly from: string;
-    };
     // Warning: (ae-forgotten-export) The symbol "Trace" needs to be exported by the entry point kit.d.ts
     firedFor(skill: string, plugin: {
         readonly name: string | null;

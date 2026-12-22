@@ -1,5 +1,5 @@
 /**
- * The judge's verdict, as a sealed output: only `paid_judge` builds one, and
+ * The judge's verdict, as a sealed output: only a judge that ran builds one, and
  * a unit test of code that reads one builds it with `fakeJudgeResult`.
  *
  * Pure.
@@ -17,8 +17,8 @@ export interface JudgeOptions {
   /** The grading rubric — describe what earns a high vs low score. */
   readonly rubric: string;
   /**
-   * Model alias. `paid_judge` defaults to "haiku"; a judge inside an eval
-   * (`ctx.judge`) defaults to the model the eval's harness runs.
+   * Model alias. A judge inside an eval (`ctx.judge`) defaults to the model
+   * the eval's harness runs.
    */
   readonly model?: string;
   /** pass = score ≥ threshold. Default 0.5. */
@@ -33,7 +33,7 @@ export type JudgeReading =
   | { readonly kind: "no-verdict"; readonly why: string };
 
 /**
- * The verdict `paid_judge` returns: a score in [0, 1], whether it cleared the
+ * The verdict a judge returns: a score in [0, 1], whether it cleared the
  * threshold, and the model's one-line reason. Only ever a real verdict: a
  * judge that gave none throws `CannotTellError` instead. Fields may be added
  * in a minor release.

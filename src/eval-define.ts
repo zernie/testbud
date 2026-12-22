@@ -3,69 +3,45 @@
  *
  * ## The defect this shape removes
  *
- * Eval files used to do their work in the module body:
+ * An eval file that does its work in the module body runs it on `import`,
+ * because in ESM, `import` IS execution. So the cheapest imaginable question,
+ * "does this file even parse?", answered with `import()`, launched a real, paid
+ * run against a real model. That happened, and was paid for, on 2026-08-12.
  *
- *   const report = await measureTriggerRate({ … });    // ← top level
- *   console.log(formatTriggerRateReport(report));
- *   assertRates(report, { min: 0.6 });
- *
- * In ESM, `import` IS execution. So the cheapest imaginable question — "does
- * this file even parse?" — answered with `import()` launched a real, paid run
- * against a real model. That happened, and was paid for, on 2026-08-12.
- *
- * The fix is not a better warning. It is that the file no longer HOLDS a runner:
+ * The fix is not a better warning. It is that the file HOLDS no runner:
  *
  *   export default defineEval({
- *     measureTriggerRate: { … },                       // ← data
- *     assert: (r) => assertRates(r, { min: 0.6 }),
+ *     ...triggerRate({ … }),                           // ← data
+ *     assert: (r) => [r.rate.atLeast(0.6, (v) => v.rate)],
  *   });
  *
  * `defineEval` builds a plain value. There is nothing in it to run, so importing
- * it starts nothing — not "is discouraged from starting"; there is no call. The
- * paid runners are reached only by `eval-entry.ts`, the module `testbud
- * eval` spawns. After the migration, ZERO of this repo's 19 eval files import a
- * runner at all: the paid subpath is no longer part of an eval file's vocabulary.
- * (18 were already named `*.eval.*`; `from-promptfoo.mjs` was renamed in, because
- * it ran a paid runner at the top level while sitting outside the runner's glob —
- * the same defect in a file nothing would have caught.)
+ * it starts nothing — not "is discouraged from starting"; there is no call. A
+ * model is reached only by `eval-run.ts`, from the program `testbud eval`
+ * spawns and from `paid_runEval`.
  *
  * ## Why data and not a callback
  *
  * `defineEval({ run: async ({ measure }) => … })` would also make importing
  * inert, and it was rejected on a measurable difference: with a callback the
  * runner cannot know WHAT a file declares without executing it, so "this file
- * declares no eval" becomes undecidable, and the loud report on an unmigrated
- * file — the whole discovery path — becomes impossible. With data it is a
- * property of the value, decided before a cent is spent. (See
- * `eval-define.test.ts`, which asserts exactly that on a fixture.)
+ * declares no eval" becomes undecidable. With data it is a property of the
+ * value, decided before a cent is spent. (See `eval-define.test.ts`, which
+ * asserts exactly that on a fixture.)
  *
  * ## Running the file directly is a LOUD failure, not a no-op
  *
- * Every old eval file was documented as `node path/to/x.eval.mjs`, and that
- * habit outlives the migration. A pure description run that way would print
- * nothing and exit 0 — a silent no-op, the same class of defect in a new place.
- * So `defineEval` refuses when node was pointed straight at an eval file (a
- * POSITIVE identification from `process.argv[1]`, the same fact and the same
- * reasoning `foreign-runner.ts` uses; it cannot be forged by configuration).
- * `node --check <file>` — the free syntax check people should be reaching for —
- * never executes, so it is untouched.
+ * A pure description run as `node path/to/x.eval.mjs` would print nothing and
+ * exit 0 — a silent no-op. So `defineEval` refuses when node was pointed
+ * straight at an eval file (a POSITIVE identification from `process.argv[1]`,
+ * the same fact and the same reasoning `foreign-runner.ts` uses; it cannot be
+ * forged by configuration). `node --check <file>` — the free syntax check people
+ * should be reaching for — never executes, so it is untouched.
  */
 import { basename } from "node:path";
-import * as Result from "effect/Result";
 import { isKitDef, parseDef, type EvalDef } from "./core/eval-kit/def.js";
+import { refuseUnreadKey } from "./eval-migration.js";
 import { isEvalScript } from "./source-kinds.js";
-
-import type {
-  EvalDriver,
-  EvalReport,
-  EvalSpec,
-  TriggerRateReport,
-  TriggerRateSpec,
-} from "./eval.js";
-import type {
-  SelectionMatrixOptions,
-  SelectionReport,
-} from "./scan-behavioral.js";
 
 /**
  * Brand marking a value as built by {@link defineEval}. A registered symbol, so
@@ -75,162 +51,14 @@ import type {
 export const EVAL_DEFINITION = Symbol.for("testbud.eval.definition");
 
 /**
- * `measureSelectionMatrix`'s two arguments as one declarable object.
- *
- * @deprecated Part of the older eval shape; use `experimental_selectionMatrix` from "testbud/eval".
- * Removed in the major that removes the older eval shape.
- * @public
- */
-export interface SelectionMatrixSpec extends SelectionMatrixOptions {
-  /** The plugin root whose skills are measured against each other. */
-  readonly pluginDir: string;
-  /** Where each run's agent runs, as {@link TriggerRateSpec.env}. */
-  readonly env?: TriggerRateSpec["env"];
-  /** The sandbox of those runs, as {@link TriggerRateSpec.sandbox}. */
-  readonly sandbox?: TriggerRateSpec["sandbox"];
-}
-
-/**
- * The three measurements an eval file may declare — the runners that already
- * exist, keyed by their own names, so migrating is renaming a call to a key.
- * EXACTLY ONE must be present: zero is a file that declares nothing, and two is
- * a file whose author expected both to run.
- *
- * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
- * Removed in the major that removes the older eval shape.
- * @public
- */
-export interface EvalMeasurements {
-  /**
-   * A task over N trials, one configuration or several arms, scored by
-   * `checks` or `measure(ctx)` — `paid_runEval`. Since v55 also what the
-   * removed `measure` and `measureArms` keys declared.
-   *
-   * @deprecated Describe the eval as its parts instead:
-   * `defineEval({ cases, trials, task, score, report, assert })`, with `abTest`
-   * from `testbud/eval` for arms. Deleted in the major that removes the older eval shape.
-   */
-  readonly runEval?: EvalSpec;
-  /**
-   * Does a skill's description actually fire — the trigger-rate runner.
-   *
-   * @deprecated Spread `triggerRate({ plugin, skill, prompts, irrelevant })`
-   * from `testbud/eval` into `defineEval`. Deleted in the major that removes the older eval shape.
-   */
-  readonly measureTriggerRate?: TriggerRateSpec;
-  /**
-   * The N×N skill-selection collision matrix — `measureSelectionMatrix` from
-   * `testbud/harness/claude-code`. Declared here because a description is a description
-   * whatever harness answers it; only `eval-entry.ts` resolves it to a runner.
-   *
-   * @deprecated Spread `experimental_selectionMatrix({ plugin, prompts })`
-   * from `testbud/eval` into `defineEval`, and gate with claims such as
-   * `r.collision.every((c) => c.atMost(0.2, (v) => v.rate))`. Deleted in the
-   * major that removes the older eval shape.
-   */
-  readonly measureSelectionMatrix?: SelectionMatrixSpec;
-}
-
-/**
- * The report type produced by each declared measurement.
- *
- * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
- * Removed in the major that removes the older eval shape.
- * @public
- */
-export interface EvalReports {
-  readonly runEval: EvalReport;
-  readonly measureTriggerRate: TriggerRateReport;
-  readonly measureSelectionMatrix: SelectionReport;
-}
-
-/**
- * The measurement names, as a type.
- *
- * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
- * Removed in the major that removes the older eval shape.
- * @public
- */
-export type EvalKind = keyof EvalMeasurements;
-
-/**
- * Everything an eval file declares beyond the measurement itself.
- *
- * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
- * Removed in the major that removes the older eval shape.
- * @public
- */
-export interface EvalHooks<K extends EvalKind> {
-  /**
-   * A lazy precondition. Return a reason to SKIP (exit 77, loud — never a silent
-   * green); return nothing to run. Lazy is the point: a probe at the top of the
-   * file would be work at import time, which is the shape being removed.
-   */
-  readonly skipIf?: () => string | false | undefined | null;
-  /**
-   * What the report has to show. Throw to fail. The runner has already printed
-   * the standard report by the time this is called, so this is for the derived
-   * reads — gates, per-arm significance, a verdict line.
-   */
-  readonly assert?: (report: EvalReports[K]) => void | Promise<void>;
-  /**
-   * Drive the measurement with this harness instead of the real `claude` CLI —
-   * the declarative home for the second argument of
-   * `measureTriggerRate(spec, { evalDriver })`, e.g. `paid_codexEvalDriver` from
-   * `testbud/harness/codex`, or a fake runner in a test.
-   *
-   * ⚠️ `measureTriggerRate` ONLY. That is not a limitation of this shape but of
-   * the product as it stands: `measureTriggerRate` is the one measurement with a
-   * public driver seam, and `runEval(spec)` always drives Claude Code (see
-   * docs/harnesses.md, footnote 2). Declaring it with any other measurement is a
-   * loud error rather than a field that silently does nothing.
-   */
-  readonly evalDriver?: EvalDriver;
-}
-
-/**
- * One measurement + its hooks: what an eval file default-exports.
- *
- * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
- * Removed in the major that removes the older eval shape.
- * @public
- */
-export type EvalDefinitionInput<K extends EvalKind> = Pick<
-  EvalMeasurements,
-  K
-> &
-  EvalHooks<K>;
-
-/**
- * What {@link defineEval} accepts: exactly ONE measurement key, the others
- * absent, and the hooks typed by that key. A union — not three overloads —
- * because an unannotated `assert: (report) => …` takes its parameter type from
- * the FIRST overload TypeScript tries, so `assertRates(report, …)` on a
- * trigger-rate eval failed against `EvalReport` (#422). A union member is picked
- * by its key before the lambda is typed.
- *
- * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
- * Removed in the major that removes the older eval shape.
- * @public
- */
-export type AnyEvalDefinitionInput = {
-  [K in EvalKind]: { readonly [P in K]-?: NonNullable<EvalMeasurements[P]> } & {
-    readonly [P in Exclude<EvalKind, K>]?: never;
-  } & EvalHooks<K>;
-}[EvalKind];
-
-/**
  * An eval in the six-concept form: `cases`, `trials`, `task`, `score`,
- * `report` and an optional `assert`, and no measurement key beside them. Each
- * piece is typed from the others, so none needs an annotation: `score` gets
- * the run and its case, `report` the samples of what `score` returned, and
- * `assert` the report `report` built.
+ * `report` and an optional `assert`. Each piece is typed from the others, so
+ * none needs an annotation: `score` gets the run and its case, `report` the
+ * samples of what `score` returned, and `assert` the report `report` built.
  *
  * @public
  */
-export type KitEvalInput<C, V, R> = EvalDef<C, V, R> & {
-  readonly [P in EvalKind]?: never;
-} & { readonly evalDriver?: never };
+export type KitEvalInput<C, V, R> = EvalDef<C, V, R>;
 
 /**
  * The branded value {@link defineEval} returns for an eval in the six-concept
@@ -242,84 +70,15 @@ export type KitEvalDefinition<C, V, R> = EvalDef<C, V, R> & {
   readonly [EVAL_DEFINITION]: true;
 };
 
-/**
- * The branded value {@link defineEval} returns.
- *
- * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
- * Removed in the major that removes the older eval shape.
- * @public
- */
-export type EvalDefinition<K extends EvalKind = EvalKind> =
-  EvalDefinitionInput<K> & {
-    readonly [EVAL_DEFINITION]: true;
-  };
-
-/**
- * What a module's default export declares. Total: every answer the runner has to
- * distinguish is a case here, so no caller can forget one.
- */
-export type DeclaredEval = Result.Result<
-  { readonly kind: EvalKind; readonly spec: unknown },
-  DeclarationRefusal
->;
-
-/** Why a default export declares no single measurement. */
-export type DeclarationRefusal =
-  | { readonly why: "not-a-definition" }
-  | { readonly why: "declares-nothing" }
-  | {
-      readonly why: "declares-several";
-      readonly kinds: readonly EvalKind[];
-    }
-  | {
-      readonly why: "removed-kind";
-      readonly kind: RemovedEvalKind;
-    };
-
-/** The measurement keys, in a fixed order — the one list, read by everything. */
-export const EVAL_KINDS: readonly EvalKind[] = [
-  "runEval",
-  "measureTriggerRate",
-  "measureSelectionMatrix",
-];
-
-/**
- * Keys an eval file declared before v55, both folded into `runEval`. Named so
- * a file still carrying one is told the rewrite instead of "declares nothing".
- */
-export const REMOVED_EVAL_KINDS = ["measure", "measureArms"] as const;
-
-/** A key of {@link REMOVED_EVAL_KINDS}. */
-export type RemovedEvalKind = (typeof REMOVED_EVAL_KINDS)[number];
-
 /** Whether a value came from {@link defineEval}. */
-export function isEvalDefinition(v: unknown): v is EvalDefinition {
+export function isEvalDefinition(
+  v: unknown,
+): v is KitEvalDefinition<unknown, unknown, unknown> {
   return (
     typeof v === "object" &&
     v !== null &&
     (v as Record<symbol, unknown>)[EVAL_DEFINITION] === true
   );
-}
-
-/**
- * Read a module's default export as a declaration. Pure — this is the whole
- * reason the descriptor is data: the runner answers "what does this file
- * declare?" without executing anything and without spending anything.
- */
-// eslint-disable-next-line functional/prefer-immutable-types -- effect/Result is a library class instance; its shape is not ours to freeze.
-export function declaredEval(def: unknown): DeclaredEval {
-  if (!isEvalDefinition(def)) return Result.fail({ why: "not-a-definition" });
-  const rec = def as unknown as Record<string, unknown>;
-  const removed = REMOVED_EVAL_KINDS.find((k) => rec[k] !== undefined);
-  if (removed !== undefined)
-    return Result.fail({ why: "removed-kind", kind: removed });
-  const present = EVAL_KINDS.filter((k) => rec[k] !== undefined);
-  if (present.length === 0) return Result.fail({ why: "declares-nothing" });
-  if (present.length > 1)
-    return Result.fail({ why: "declares-several", kinds: present });
-  const kind = present[0];
-  if (kind === undefined) return Result.fail({ why: "declares-nothing" });
-  return Result.succeed({ kind, spec: rec[kind] });
 }
 
 /**
@@ -382,7 +141,6 @@ export function ranAsEntryRefusal(argv1: string): string {
   );
 }
 
-/* eslint-disable no-redeclare -- TypeScript function overloads (the base no-redeclare rule, unlike @typescript-eslint/no-redeclare, flags them) */
 /**
  * Declare an eval in the six-concept form: `cases`, `trials`, a `task` per
  * case, a `score` per run, a `report` over the samples, and an `assert` over
@@ -398,59 +156,22 @@ export function ranAsEntryRefusal(argv1: string): string {
  * });
  * ```
  *
+ * @throws if node was pointed straight at the eval file (see the module doc):
+ *   refused here rather than in each file, so that no author can forget it.
  * @throws a TypeError for a definition that does not parse (trials, the
- *   `missing` share, a piece that is not a function, an unknown key).
+ *   `missing` share, a piece that is not a function, an unknown key): it is
+ *   refused where it is written, before any run.
  *
  * @public
  */
 export function defineEval<C, V, R>(
   def: KitEvalInput<C, V, R>,
-): KitEvalDefinition<C, V, R>;
-/**
- * Declare the eval a file describes. Returns a plain, branded value; it starts
- * nothing, spends nothing, and touches no filesystem.
- *
- * ```js
- * import { check } from "testbud";
- * import { defineEval, assertRates } from "testbud/eval";
- *
- * export default defineEval({
- *   runEval: {
- *     env: { kind: "local", inherit: "none" },
- *     project: { dir: "." },
- *     extensions: [{ kind: "plugin", dir: pluginDir }],
- *     task: "…", checks: [check.skill("my:skill")], trials: 3,
- *   },
- *   assert: (report) => assertRates(report, { min: 0.6 }),
- * });
- * ```
- *
- * @throws if node was pointed straight at the eval file — see the module doc.
- *   That is the ONE thing this function does besides build a value, and it is
- *   here rather than in each file precisely so that no author can forget it.
- * @throws a TypeError for a definition in the cases/task/score/report form
- *   that does not parse (trials, the `missing` share, a piece that is not a
- *   function, an unknown key): it is refused where it is written, before any run.
- *
- * @deprecated This overload declares the older `runEval` / `measureTriggerRate` /
- * `measureSelectionMatrix` shape. Declare `{ cases, trials, task, score,
- * report }` (or spread `triggerRate` / `abTest` into it) instead.
- * Removed in the major that removes the older eval shape.
- * @public
- */
-export function defineEval(
-  def: AnyEvalDefinitionInput,
-): { [K in EvalKind]: EvalDefinition<K> }[EvalKind];
-export function defineEval(
-  def: AnyEvalDefinitionInput | KitEvalInput<unknown, unknown, unknown>,
-):
-  | { [K in EvalKind]: EvalDefinition<K> }[EvalKind]
-  | KitEvalDefinition<unknown, unknown, unknown> {
-  /* eslint-enable no-redeclare */
+): KitEvalDefinition<C, V, R> {
   /* v8 ignore next 3 -- the entry-point branch is exercised through a child process (eval-define.test.ts) */
   const argv1 = process.argv[1];
   if (argv1 !== undefined && ranAsEntry(argv1))
     throw new Error(ranAsEntryRefusal(argv1));
+  refuseUnreadKey(def);
   if (isKitDef(def)) parseDef(def);
   return { ...def, [EVAL_DEFINITION]: true };
 }

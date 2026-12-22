@@ -26,7 +26,7 @@
  * make a real failure ambiguous.
  *
  * WHAT COUNTS AS A CHECK: an observation testbud can see the script make — a run
- * through one of the tiers (`runHook`, `runHarnessTest`, `runEval`, …), an
+ * through one of the tiers (`runHook`, `runHarnessTest`, `paid_runEval`, …), an
  * in-process compiled-hook decision asserted, or an explicit {@link recordCheck}
  * from a harness that asserts some other way (`node:assert`, a runner's
  * `expect`). Deliberately generous: the question this answers is "did this file

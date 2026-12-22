@@ -18,7 +18,6 @@ import {
   confinedPreflight,
   confinedRequest,
   confinedRunner,
-  confinedShell,
   confinedShellRequest,
 } from "./eval-confined-attempt.js";
 import type { ConfinedExecution } from "./eval-host-ready.js";
@@ -153,18 +152,6 @@ test("a confined trial's ctx.sh asks for the trial's own sandbox: its env, HOME,
   });
   assert.equal(req.home, "/runs/1/home");
   assert.equal(req.timeoutMs, 99);
-});
-
-test("a confined ctx.sh whose sandbox did not start throws, never answers empty", () => {
-  const sh = confinedShell({
-    ex: exec([]),
-    mounts: [],
-    cwd: "/runs/1/project",
-    env: {},
-    timeoutMs: 1,
-  });
-  // Guards: an empty answer would score as a command that printed nothing.
-  assert.throws(() => sh("npm test"), /the sandbox did not start/);
 });
 
 test("a sandbox that never started is a failed start, never an exit 0", () => {

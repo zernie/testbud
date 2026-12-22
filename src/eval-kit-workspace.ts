@@ -4,7 +4,7 @@
  * asks (`run.experimental_changes()`).
  *
  * Each run gets a sealed template of the commit (its stored bytes, the patch
- * applied: the older eval shape's machinery, `./eval-workspace.ts`), cloned
+ * applied: `./eval-workspace.ts`), cloned
  * into the run's directory with the installs copied beside it, and the
  * template is removed when the run's scorer is done. Which commit, and the
  * refusals that read the source repository, are decided once per port: a ref

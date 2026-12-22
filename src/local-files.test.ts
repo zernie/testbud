@@ -41,7 +41,6 @@ import { appendObservation } from "./observe.js";
 import { writeHookState } from "./hook-state-store.js";
 import { record } from "./core/hook-state.js";
 import { recordGuardCall } from "./core/guards.js";
-import { writeCache, type CacheRecord } from "./eval-cache.js";
 import { setActiveSkill } from "./adapters/claude-code/skill-runtime.js";
 import { pushActiveAgent } from "./adapters/claude-code/agent-runtime.js";
 import { setEffectActive } from "./adapters/claude-code/effect-region.js";
@@ -111,12 +110,12 @@ const WRITERS: Record<string, () => void> = {
   "guard-ledger.json": () => {
     recordGuardCall(dir, { tool: "Bash", input: { command: "ls" } });
   },
+  // Nothing in this version writes it; a checkout that ran an earlier one still
+  // has it, and git must go on ignoring it.
   "eval-cache": () => {
-    writeCache(join(testbudDir(), "eval-cache"), "a".repeat(16) as never, {
-      out: {} as CacheRecord["out"],
-      wallMs: 0,
-      files: {},
-    });
+    ensureLocalFilesIgnored(testbudDir());
+    mkdirSync(join(testbudDir(), "eval-cache"), { recursive: true });
+    writeFileSync(join(testbudDir(), "eval-cache", "a.json"), "{}\n");
   },
   // The observe-mode record's writer is private to `hook-runtime.ts` and reached
   // only through a live `hook-runtime run-program` (`hook.test.ts`). Placed by

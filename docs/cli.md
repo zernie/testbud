@@ -103,20 +103,9 @@ discovery. (This
 changed: a bare `testbud test` or `testbud eval` that found nothing used to print
 "No … files found." and exit `0`.)
 
-**A stubbed tool that got a call no rule answered exits `2`.** When an eval's
-`stubs` ([`experimental_stub`](evals.md#stubbing-a-cli-the-agent-calls-experimental_stub), an option of the older `runEval` shape; a request's `experimental_stubs` loses only that run instead)
-sees the agent run a stubbed tool with an argv no rule answers, `testbud eval`
-prints the call and the rules for that tool and exits `2`: no further trials
-start, no lock is written (`--update` included), and the file's `assert` does not
-decide the outcome. The report measured an answer nobody wrote. The eval file
-exits `78` for it (its own code, so the runner's message names the cause and does
-not confuse it with a usage error). The verb maps that to its documented `2`.
-
 **An eval whose evidence is missing is incomplete, not a failed claim.** When an
 eval lost more runs than its declared `missing` share (a judge with no verdict, a
-run that failed or timed out), it judged no claim. An eval in the older
-`defineEval({ runEval })` shape ends the same way when a trial was lost, left
-unscored, or missed its instruction files. The eval file exits `3`, and
+run that failed or timed out), it judged no claim. The eval file exits `3`, and
 `testbud eval` prints `incomplete, not a failed claim` with the file's name. The
 verb exits `3` too, unless another file failed a claim: a false claim (`1`)
 outranks lost evidence, so a `3` never hides one. Each file's own code is its

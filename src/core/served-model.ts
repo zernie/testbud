@@ -219,30 +219,3 @@ export const scopeOf = (
   requested: string | undefined,
 ): ServedScope =>
   served.kind === "no-watch" ? served : served.check(requested);
-
-/** The brand only `keptRun` can write: this module never exports it. */
-const KEPT: unique symbol = Symbol("kept-run");
-
-/**
- * Proof that the loss rule read a run and did not lose it to another model:
- * what a run cache takes before it records the run. Only `keptRun` makes one,
- * so a run lost as model-substituted can never be handed to the cache.
- */
-export interface KeptRun {
-  readonly [KEPT]: "kept";
-}
-
-/**
- * A run's classification as a `KeptRun`, or null when it was lost as
- * model-substituted, which must never replay into a later eval.
- */
-export function keptRun(
-  classified:
-    | { readonly kind: "finished" }
-    | { readonly kind: "lost"; readonly cause: { readonly kind: string } },
-): KeptRun | null {
-  return classified.kind === "lost" &&
-    classified.cause.kind === "model-substituted"
-    ? null
-    : { [KEPT]: "kept" };
-}

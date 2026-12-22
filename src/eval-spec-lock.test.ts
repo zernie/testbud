@@ -15,15 +15,13 @@ import type { RunRequest } from "./core/eval-kit/run.js";
 import { ARGV_REST } from "./core/stub-rules.js";
 import {
   DISK_SPEC_IO,
-  EVAL_SPEC_LOCK,
   KIT_PLAN_LOCK_SPEC,
   kitLockValue,
-  SELECTION_MATRIX_LOCK_SPEC,
   TRIGGER_RATE_LOCK_SPEC,
 } from "./eval-spec-lock.js";
 import { specHashOf, type SpecField } from "./core/spec-encode.js";
 import { type AgentRunArgs } from "./eval.js";
-import { measureTriggerRateWith, runEvalWith } from "./eval.test-support.js";
+import { measureTriggerRateWith } from "./eval.test-support.js";
 import { readLock, SERVED_LOCK_VERSION } from "./eval-lock.js";
 import { skill } from "./check.js";
 
@@ -99,73 +97,6 @@ describe("trigger rate", () => {
     expect(hashOf(TRIGGER_RATE_LOCK_SPEC, env("x"))).toBe(
       hashOf(TRIGGER_RATE_LOCK_SPEC, env("y")),
     );
-  });
-});
-
-describe("outcome (runEval)", () => {
-  const base = {
-    name: "o",
-    env: { kind: "local", inherit: "all", reason: "r" },
-    task: "do it",
-    checks: [skill("x:a")],
-    model: MODEL,
-  };
-
-  test("every value moves the hash, every knob leaves it", () => {
-    expectEdits(EVAL_SPEC_LOCK, base, {
-      task: ["do that", "moves"],
-      checks: [[skill("x:b")], "moves"],
-      settings: [{ permissions: { allow: ["Bash"] } }, "moves"],
-      experimental_contextCheck: [false, "moves"],
-      allowedTools: [["Read"], "moves"],
-      maxCostUsd: [1, "moves"],
-      trials: [5, "stays"],
-      timeoutMs: [5, "stays"],
-      spacingSec: [5, "stays"],
-      concurrency: [5, "stays"],
-      cache: ["off", "stays"],
-      rateLimitRetries: [1, "stays"],
-      baseline: ["a", "stays"],
-    });
-  });
-
-  test("a measure function is code: its body is not a spec value", () => {
-    const m = (n: number) => ({
-      ...base,
-      checks: undefined,
-      measure: () => ({ n }),
-    });
-    expect(hashOf(EVAL_SPEC_LOCK, m(1))).toBe(hashOf(EVAL_SPEC_LOCK, m(2)));
-  });
-
-  test("an arm's settings are values", () => {
-    const arms = (allow: string) => ({
-      ...base,
-      arms: { a: { settings: { permissions: { allow: [allow] } } } },
-    });
-    expect(hashOf(EVAL_SPEC_LOCK, arms("Bash"))).not.toBe(
-      hashOf(EVAL_SPEC_LOCK, arms("Read")),
-    );
-  });
-});
-
-describe("selection matrix", () => {
-  const base = {
-    pluginDir: "./plugin",
-    prompts: { a: { prompts: ["do a"] } },
-  };
-
-  test("every value moves the hash, every knob leaves it", () => {
-    expectEdits(SELECTION_MATRIX_LOCK_SPEC, base, {
-      pluginDir: ["./other", "moves"],
-      prompts: [{ a: { prompts: ["do A"] } }, "moves"],
-      model: [MODEL, "moves"],
-      effort: [2, "moves"],
-      adapter: [{ name: "another-harness" }, "moves"],
-      trials: [3, "stays"],
-      concurrency: [3, "stays"],
-      sandbox: ["strict", "stays"],
-    });
   });
 });
 
@@ -261,54 +192,6 @@ test("trigger rate: a `fired` read from the env goes stale when the env moves", 
     ),
   ).rejects.toThrow();
   expect(moved.calls).toEqual([]);
-});
-
-/** An outcome spec on the fake runner. */
-function outcomeSpec(
-  mode: "check" | "update",
-  extra: Readonly<Record<string, unknown>> = {},
-) {
-  return {
-    name: "outcome",
-    env: { kind: "local", inherit: "all", reason: "unit test" },
-    arms: { run: {} },
-    task: "do it",
-    trials: 1,
-    model: MODEL,
-    spacingSec: 0,
-    measure: (ctx: { turns: number }) => ({ turns: ctx.turns }),
-    lock: { mode, dir: join(dir, "locks"), evalApiVersion: 1 },
-    ...extra,
-  } as const;
-}
-
-test("outcome: a value outside the inputs view goes stale", async () => {
-  await runEvalWith(outcomeSpec("update"), skillRunner("x").run);
-  const chk = skillRunner("x");
-  // Guards: `experimental_contextCheck` changes the report, and the v1 view never held it.
-  await expect(
-    runEvalWith(
-      outcomeSpec("check", { experimental_contextCheck: false }),
-      chk.run,
-    ),
-  ).rejects.toThrow();
-  expect(chk.calls).toEqual([]);
-});
-
-test("outcome: a spec the encoder refuses is refused before the first run", async () => {
-  const rec = skillRunner("x");
-  await expect(
-    runEvalWith(
-      outcomeSpec("update", {
-        arms: { run: { settings: { limit: Number.NaN } } },
-      }),
-      rec.run,
-    ),
-  ).rejects.toMatchObject({
-    refusal: { path: "spec.arms.run.settings.limit" },
-  });
-  expect(rec.calls).toEqual([]);
-  expect(readLock(join(dir, "locks"), "outcome")).toBeNull();
 });
 
 describe("a six-concept request's plugin dirs", () => {

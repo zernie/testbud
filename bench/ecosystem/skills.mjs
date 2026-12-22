@@ -12,7 +12,7 @@
  *
  * Each entry's `arm` says what turns the skill ON in the treatment arm (the
  * baseline arm is the same task with nothing added); the benchmark builds the
- * EvalArm from it (`files` overlay the task's project fixture, `extensions` pass
+ * arm from it (`files` overlay the task's project fixture, `extensions` pass
  * through). Two shapes:
  *   - `{ files: { "CLAUDE.md": … } }` — an injectable prose file: dropped into the
  *     run's project, exactly as a user installs it. The clean A/B-able compression shape.

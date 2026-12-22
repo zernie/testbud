@@ -71,7 +71,7 @@ describe("harnessRefusal", () => {
     });
     // Guards: the line names both sides, so the user knows what to change.
     expect(
-      describeWorkspaceRefusal(r ?? { kind: "workspace-with-repo-project" }),
+      describeWorkspaceRefusal(r ?? { kind: "ref-not-a-commit", ref: "" }),
     ).toMatch(/declares b .* drives a only/);
   });
 });

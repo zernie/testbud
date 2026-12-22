@@ -22,7 +22,7 @@ import {
 import { tmpdir } from "node:os";
 import { lossScope } from "./core/run-loss.js";
 import { startLossOf } from "./core/start-failure.js";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 import {
   runOutOfChild,
@@ -32,6 +32,7 @@ import {
   EVAL_RUNTIME,
   closedRun,
   buildAgentArgs,
+  localTrialEnv,
 } from "./eval-agent-spawn.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 // The built-in runner's half of #527 and #1285: `runChild` kills the agent's
@@ -503,4 +504,51 @@ test("resolveSpawnEnv: a REAL subprocess honours the scrub (secret gone, HOME re
     rmSync(realHome, { recursive: true, force: true });
     rmSync(throwaway, { recursive: true, force: true });
   }
+});
+
+test("localTrialEnv: a throwaway HOME holds the seed's files, and the overlay reaches the run", async () => {
+  const home = makeTmpDir("seeded-home");
+  try {
+    const { env, replaceEnv } = await localTrialEnv(
+      {
+        kind: "local",
+        inherit: "none",
+        home: { kind: "files", files: { ".a/b.txt": "hi" } },
+      },
+      {
+        runtime: {},
+        home,
+        overlay: { KNOB: "1" },
+        stubBin: undefined,
+        parentEnv: { SECRET: "s" },
+      },
+    );
+    // Guards: a seeded file is where the agent's HOME says, its folders made.
+    assert.equal(readFileSync(join(home, ".a", "b.txt"), "utf-8"), "hi");
+    assert.equal(env?.KNOB, "1");
+    // Guards: the run's env replaces this process's, so nothing else leaks in.
+    assert.equal(replaceEnv, true);
+    assert.equal(env?.SECRET, undefined);
+  } finally {
+    cleanupTmpDir(home);
+  }
+});
+
+test("localTrialEnv: the stub folder comes first on PATH, and alone when there is none", async () => {
+  const pathOf = async (parentEnv: Record<string, string>) => {
+    const { env } = await localTrialEnv(
+      { kind: "local", inherit: "all", reason: "unit test" },
+      {
+        runtime: {},
+        home: "/h",
+        overlay: undefined,
+        stubBin: "/stubs",
+        parentEnv,
+      },
+    );
+    return env?.PATH;
+  };
+  // Guards: a stubbed command is found before the machine's own.
+  assert.equal(await pathOf({ PATH: "/bin" }), `/stubs${delimiter}/bin`);
+  assert.equal(await pathOf({}), "/stubs");
 });

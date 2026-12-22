@@ -135,21 +135,6 @@ export interface HarnessLiveDriver {
    */
   readonly installsStubs: boolean;
   /**
-   * The public export an eval file imports to drive THIS harness: its name and
-   * the module it comes from, e.g. `paid_codexEvalDriver` from
-   * `testbud/harness/codex`. It is the object {@link evalDriver} already is,
-   * named as a user's file spells it, which no runtime value can recover.
-   *
-   * Read where a remedy must name this harness's driver: a harness that cannot
-   * install stub skill bodies (`installsStubs: false`) cannot run the current
-   * trigger-rate battery, and its route is the older eval shape with this
-   * driver. Absent: no route is named, and the remedy says so.
-   */
-  readonly evalDriverExport?: {
-    readonly name: string;
-    readonly from: string;
-  };
-  /**
    * What a run of this harness gets when neither its request nor its eval
    * names it: the model, the tools, the settings and the timeout. Absent:
    * testbud names no model and no tools (the harness picks both), passes a

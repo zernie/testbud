@@ -21,7 +21,6 @@ import {
   turns,
   mcp,
   subagent,
-  judged,
   cost,
   latency,
   tokens,
@@ -29,7 +28,6 @@ import {
   assertChecks,
   CannotTellError,
   type CheckResult,
-  type JudgeFn,
   type ArgMatcher,
   type Check,
 } from "./check.js";
@@ -37,15 +35,6 @@ import type { Trace, ToolCall, HookFire } from "./harness-test.js";
 import { runHook, type HookRunResult } from "./run-hook.js";
 import { ADAPTERS } from "./adapter-registry.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
-import type { EvalDef } from "./core/eval-kit/def.js";
-import { runKitEval } from "./core/eval-kit/engine.js";
-import {
-  fakeIo,
-  fakePort,
-  fakeRun,
-} from "./core/eval-kit/fake-run.test-support.js";
-import { passes } from "./core/eval-kit/pieces.js";
-import { rate } from "./core/eval-kit/statistics.js";
 
 function makeTrace(over: Partial<Trace> = {}): Trace {
   return {
@@ -695,108 +684,6 @@ test("subagent(): matches a --plugin-dir namespaced subagent_type by bare name",
     subagent("reviewer-spec:code-reviewer", [tool("Read")]).eval(t).verdict,
     "pass",
   );
-});
-
-test("judged(): model-graded check with an injectable judge (no real model)", () => {
-  const t = makeTrace({ output: "a thorough, well-ordered plan" });
-  const fakeHigh = () => ({ score: 0.9, pass: true, reason: "ordered steps" });
-  const fakeLow = () => ({ score: 0.2, pass: false, reason: "vague" });
-
-  const passC = judged("1 if the plan is concrete", {
-    min: 0.7,
-    judge: fakeHigh,
-  });
-  const r1 = passC.eval(t);
-  assert.equal(r1.verdict, "pass");
-  assert.equal(r1.score, 0.9);
-
-  const failC = judged("1 if concrete", { min: 0.7, judge: fakeLow });
-  const r2 = failC.eval(t);
-  assert.equal(r2.verdict, "fail");
-  assert.match(r2.message, /judge 0.20 < 0.7/);
-  assert.match(r2.message, /vague/);
-  assert.deepEqual(judged("rubric x", { min: 0.6 }).toJSON(), {
-    kind: "judged",
-    rubric: "rubric x",
-    min: 0.6,
-  });
-});
-
-/** A judge that gives no verdict, the way the real one does: it throws. */
-const noVerdictJudge = (): never => {
-  throw new CannotTellError([
-    {
-      verdict: "unknown",
-      message: "the judge gave no verdict: rate limited",
-      harness: "judge",
-      why: "rate limited",
-    },
-  ]);
-};
-
-test("judged(): a judge with no verdict is unknown, never a fail", () => {
-  const r = judged("1 if concrete", { judge: noVerdictJudge }).eval(
-    makeTrace(),
-  );
-  // Guards: `paid_judged` says "cannot tell" on a judge outage, not "fail".
-  assert.equal(r.verdict, "unknown");
-  assert.equal(r.verdict === "unknown" ? r.why : "", "rate limited");
-  assert.equal(r.verdict === "unknown" ? r.harness : "", "judge");
-});
-
-test("judged(): a judge returning a score that is not a finite number is unknown, not a fail", () => {
-  for (const score of [Number.NaN, Infinity, -Infinity]) {
-    const r = judged("1 if concrete", {
-      judge: () => ({ score, pass: true }),
-    }).eval(makeTrace());
-    // Guards: the judge's return is parsed once; anything without a finite score is no verdict.
-    assert.equal(r.verdict, "unknown", String(score));
-  }
-});
-
-test("judged(): a judge's other throw (a refusal) still escapes", () => {
-  const c = judged("r", {
-    judge: () => {
-      throw new Error("refused outside a runner");
-    },
-  });
-  // Guards: only "no verdict" becomes unknown; a refusal is never swallowed.
-  assert.throws(() => c.eval(makeTrace()), /refused outside a runner/);
-});
-
-test("judged() in a new-shape eval: a judge with no verdict is a lost run counted against `missing`", async () => {
-  let call = 0;
-  const flaky: JudgeFn = () => {
-    call += 1;
-    if (call % 2 === 0) noVerdictJudge();
-    return { score: 1, pass: true };
-  };
-  const held = rate<{ n: number }>();
-  const def = (
-    missing: number,
-  ): EvalDef<{ n: number }, boolean, { held: ReturnType<typeof held> }> => ({
-    cases: () => [{ n: 0 }],
-    trials: 2,
-    task: () => ({ prompt: "p" }),
-    score: (_run, ctx) =>
-      passes(judged("r", { judge: flaky }))(makeTrace(), ctx),
-    report: (s, i) => ({ held: held(s, i) }),
-    missing,
-    assert: (r) => r.held.atLeast(0, (v) => v.rate),
-  });
-  const strict = await runKitEval(def(0), {
-    port: fakePort(() => fakeRun("out")),
-    io: fakeIo(),
-  });
-  // Guards: one run of two had no verdict: with no tolerance the eval is incomplete, not failed on a low rate.
-  assert.equal(strict.kind, "incomplete");
-  call = 0;
-  const tolerant = await runKitEval(def(0.5), {
-    port: fakePort(() => fakeRun("out")),
-    io: fakeIo(),
-  });
-  // Guards: the lost run is counted in `missing`, not as a false sample, so a declared share lets it through.
-  assert.equal(tolerant.kind, "passed");
 });
 
 const usageRun = (u: {

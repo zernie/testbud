@@ -17,13 +17,10 @@
  *  3. serves `experimental_emitTool(contract).tool` from `emit-server.mjs` over a
  *     cwd `.mcp.json`, so no approval prompt and no global config are involved;
  *  4. runs the skill through the real CLI and reads the result back out of
- *     `ctx.toolCalls` with `experimental_parseEmitted`.
+ *     `run.toolCalls` with `experimental_parseEmitted`.
  *
  * Every trial is appended to `records/records-emit.jsonl` the moment it is
  * measured — a buffered write at the end loses the run when the container dies.
- *
- * Stays on the older `runEval` shape: `spacingSec` and `rateLimitRetries` have
- * no equivalent in the cases/task/score/report shape yet.
  *
  * ⚠️ Not named `*.eval.mjs` on purpose: that suffix makes a file discoverable by
  * `testbud eval --all`, and a paid run must never be reachable from a CI sweep.
@@ -44,8 +41,13 @@ import {
   experimental_parseEmitted,
 } from "../../dist/experimental-emit.js";
 // A real model is spawned only inside a testbud runner (testbud#586): the run
-// goes through the programmatic door, which prints the report itself.
-import { defineEval, paid_runEval } from "../../dist/entries/eval.js";
+// goes through the programmatic door, which prints what the runs cost.
+import {
+  aggregator,
+  defineEval,
+  paid_runEval,
+} from "../../dist/entries/eval.js";
+import { rate, summary, usage } from "../../dist/entries/eval/score.js";
 
 const skillDir = resolve(process.argv[2] ?? "");
 const trials = Number(process.argv[3] ?? 3);
@@ -209,62 +211,38 @@ writeFileSync(EMITS, "");
 let seq = 0;
 let emitSeq = 0;
 
+/** The runs' rate of one yes/no field the scorer returned. */
+const rateOf = (field) =>
+  aggregator({ id: `emit:rateOf.${field}` }, (samples, info) =>
+    rate()(
+      samples.map((v) => v[field]),
+      info,
+    ),
+  );
+
+/** What the run cost, or null when the harness reported none. */
+const costOf = (run) =>
+  run.usage.costUsd.state === "reported" ? run.usage.costUsd.value : null;
+
 const outcome = await paid_runEval(
   defineEval({
-    runEval: {
-      name: `emit from an UNFORKED skill (${skillName})`,
-      env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
-      arms: { emit: { project: { files: FIXTURE } } },
-      task:
-        `Use the ${skillName} skill on the paper directory \`paper\`. ` +
-        `Follow the skill exactly, including its Output contract section.`,
-      measure: (ctx) => {
-        const parsed = experimental_parseEmitted(ctx.toolCalls, CONTRACT);
-        const emitCalls = ctx.toolCalls.filter((c) =>
-          /emit_result$/.test(c.name),
-        );
-        const skillCalls = ctx.toolCalls.filter((c) => c.name === "Skill");
-        // The scorer's input: the tool call exactly as the runtime delivered it, so
-        // `score-emits.mjs` re-runs the parse for free after any change to it.
-        for (const c of emitCalls) {
-          appendFileSync(
-            EMITS,
-            JSON.stringify({
-              run: ++emitSeq,
-              cwd: `trial-${String(seq)}`,
-              at: new Date().toISOString(),
-              name: c.name,
-              input: c.input,
-            }) + "\n",
-          );
-        }
-        appendFileSync(
-          RECORDS,
-          JSON.stringify({
-            seq: seq++,
-            skill: skillName,
-            model: MODEL,
-            kind: parsed.kind,
-            reason: parsed.kind === "malformed" ? parsed.reason : undefined,
-            value: parsed.kind === "ok" ? parsed.value : undefined,
-            error: parsed.kind === "err" ? parsed.error : undefined,
-            emitCalls: emitCalls.length,
-            emitArgs: emitCalls.map((c) => c.input),
-            skillActivations: skillCalls.map((c) => c.input),
-            toolNames: ctx.toolCalls.map((c) => c.name),
-            costUsd: ctx.usage.costUsd,
-          }) + "\n",
-        );
-        return {
-          emitted: emitCalls.length > 0,
-          exactly_one: emitCalls.length === 1,
-          parsed_ok: parsed.kind === "ok",
-          skill_activated: skillCalls.length > 0,
-        };
+    name: `emit from an UNFORKED skill (${skillName})`,
+    env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
+    cases: () => [
+      {
+        prompt:
+          `Use the ${skillName} skill on the paper directory \`paper\`. ` +
+          `Follow the skill exactly, including its Output contract section.`,
       },
-      trials,
-      model: MODEL,
-      allowedTools: [
+    ],
+    trials,
+    concurrency: 1, // the records are numbered in the order the runs land
+    model: MODEL,
+    maxCostUsd,
+    task: (c) => ({
+      prompt: c.prompt,
+      project: { files: FIXTURE },
+      tools: [
         "Skill",
         "Read",
         "Glob",
@@ -272,24 +250,62 @@ const outcome = await paid_runEval(
         "Bash",
         "mcp__emit__emit_result",
       ],
-      maxCostUsd,
-      spacingSec: 3,
-      // 🔴 NOT the default 3. Measured 2026-08-13: the CLI emits an informational
-      // `rate_limit_event` line on every run, `isRateLimited` matched it, and every
-      // trial silently ran `retries + 1` = 4 times — 8 model runs for 2 trials, with
-      // only the LAST attempt's cost reaching `maxCostUsd`, so a $0.60 cap was crossed
-      // at roughly $3. The pattern is fixed in `src/eval.ts`; this stays at 0 anyway,
-      // because on a PAID script a silent re-run is the expensive failure and a real
-      // rate limit is a visible one.
-      rateLimitRetries: 0,
+    }),
+    score: (run, ctx) => {
+      if (!run.toolCalls.observable) return ctx.cannotTell(run.toolCalls.why);
+      const toolCalls = run.toolCalls.items;
+      const parsed = experimental_parseEmitted(toolCalls, CONTRACT);
+      const emitCalls = toolCalls.filter((c) => /emit_result$/.test(c.name));
+      const skillCalls = toolCalls.filter((c) => c.name === "Skill");
+      // The scorer's input: the tool call exactly as the runtime delivered it, so
+      // `score-emits.mjs` re-runs the parse for free after any change to it.
+      for (const c of emitCalls) {
+        appendFileSync(
+          EMITS,
+          JSON.stringify({
+            run: ++emitSeq,
+            cwd: `trial-${String(seq)}`,
+            at: new Date().toISOString(),
+            name: c.name,
+            input: c.input,
+          }) + "\n",
+        );
+      }
+      appendFileSync(
+        RECORDS,
+        JSON.stringify({
+          seq: seq++,
+          skill: skillName,
+          model: MODEL,
+          kind: parsed.kind,
+          reason: parsed.kind === "malformed" ? parsed.reason : undefined,
+          value: parsed.kind === "ok" ? parsed.value : undefined,
+          error: parsed.kind === "err" ? parsed.error : undefined,
+          emitCalls: emitCalls.length,
+          emitArgs: emitCalls.map((c) => c.input),
+          skillActivations: skillCalls.map((c) => c.input),
+          toolNames: toolCalls.map((c) => c.name),
+          costUsd: costOf(run),
+        }) + "\n",
+      );
+      return {
+        emitted: emitCalls.length > 0,
+        exactlyOne: emitCalls.length === 1,
+        parsedOk: parsed.kind === "ok",
+        skillActivated: skillCalls.length > 0,
+      };
     },
+    report: summary({
+      emitted: rateOf("emitted"),
+      exactlyOne: rateOf("exactlyOne"),
+      parsedOk: rateOf("parsedOk"),
+      skillActivated: rateOf("skillActivated"),
+      usage: usage(),
+    }),
   }),
 );
-if (!("report" in outcome) || outcome.report === undefined) process.exit();
-const report = outcome.report;
-
-console.log(
-  `\nmodel=${MODEL} totalCostUsd=${report.totalCostUsd} aborted=${report.aborted}`,
-);
+console.log(`\nmodel=${MODEL} outcome=${outcome.kind}`);
+if ("report" in outcome && outcome.report !== undefined)
+  console.log(JSON.stringify(outcome.report, null, 2));
 console.log(`records → ${RECORDS}`);
 console.log(`server-side record → ${EMITTED}`);

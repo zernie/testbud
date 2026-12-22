@@ -1,5 +1,4 @@
 {
-  "docs/api/eval-legacy.md": 73,
   "docs/api/fixtures.md": 4,
   "docs/api/harness-claude-code.md": 5,
   "docs/api/harness-codex.md": 2,
@@ -8,10 +7,10 @@
   "docs/api/hook.md": 10,
   "docs/api/matchers.md": 4,
   "docs/api/migrating.md": 23,
-  "docs/api/README.md": 16,
+  "docs/api/README.md": 15,
   "docs/api/rule-proof.md": 4,
   "docs/api/spec.md": 6,
-  "docs/api/testbud.md": 24,
+  "docs/api/testbud.md": 23,
   "docs/authoring-an-adapter.md": 18,
   "docs/checking/hooks.md": 10,
   "docs/checking/instruction-files.md": 15,
@@ -26,7 +25,7 @@
   "docs/for-plugin-authors.md": 37,
   "docs/harness-testing-claude-code.md": 51,
   "docs/harness-testing-codex.md": 46,
-  "docs/harnesses.md": 25,
+  "docs/harnesses.md": 24,
   "docs/linter-support.md": 28,
   "docs/railway-subagents.md": 36,
   "docs/rules/compile-budget.md": 7,
@@ -68,7 +67,7 @@
   "docs/rules/untested-hook.md": 8,
   "docs/rules/untested-output-style.md": 6,
   "docs/rules/untested-skill.md": 40,
-  "docs/rules/untested-subagent.md": 13,
+  "docs/rules/untested-subagent.md": 12,
   "docs/skills.md": 74,
   "docs/spec-format.md": 73
 }

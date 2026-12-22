@@ -6,7 +6,7 @@
  *
  * 1. IMPORT IS EXECUTION. An eval file used to do its work at the top level:
  *
- *      const report = await measureTriggerRate({ … });   // ← module body
+ *      const report = await paid_runEval({ … });   // ← module body
  *
  *    so `node -e 'import("./x.eval.mjs")'` — the cheapest way to ask "does this
  *    parse?" — spent real money (measured 2026-08-12, reproduced 2026-08-18).
@@ -156,7 +156,7 @@ export function outsideRunnerRefusal(what: string): string {
     `  From a script, pass that description to the programmatic door:\n` +
     `      import { defineEval, paid_runEval } from "testbud/eval";\n` +
     `      const outcome = await paid_runEval(definition); // sets process.exitCode on a failure\n` +
-    `  A grader (\`paid_judge\`, \`paid_judged\`) runs inside an eval's \`measure\` or \`checks\`.\n` +
+    `  A grader (\`paid_judged\`) runs as an eval's \`score\`.\n` +
     `  See docs/evals.md § Eval files.`
   );
 }
@@ -174,19 +174,4 @@ export function refuseOutsideRunner(what: string): void {
   const state = current();
   if (state === undefined) throw new Error(outsideRunnerRefusal(what));
   if (state.loading) throw new Error(evalLoadRefusal(what));
-}
-
-/**
- * Refuse a user command (a regression case's build or test) unless a runner
- * is active and no eval file is loading: the sibling of
- * {@link refuseOutsideRunner}, worded for commands. Call it outside any `try`
- * that swallows.
- */
-export function refuseCommandOutsideRunner(what: string): void {
-  const state = current();
-  if (state === undefined || state.loading)
-    throw new Error(
-      `testbud refused to run ${what}: ${state === undefined ? "outside a testbud runner" : "while an eval file was being IMPORTED"}.\n` +
-        `  A regression case runs your build and tests only inside \`npx testbud eval <file>\` or \`paid_runEval\`, never on import.`,
-    );
 }

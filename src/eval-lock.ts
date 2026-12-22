@@ -7,13 +7,9 @@
  * how does CI know the committed eval numbers still match the current inputs?
  * Someone edits a skill, forgets to re-eval, and ships stale results.
  *
- * The lock closes it with an **integrity hash**, NOT a cache. The two are
- * different mechanisms and must not be confused:
- *
- *   - the eval CACHE ({@link ./eval-cache}) is a LOCAL speed optimization
- *     (gitignored, keyed store, skips the model call when re-scoring `measure`);
- *   - the eval LOCK is a COMMITTED staleness stamp (`.testbud/eval-locks/<slug>.lock.json`),
- *     reviewed in the git diff, checked in CI without ever touching the model.
+ * The lock closes it with an **integrity hash**, NOT a cache: it is a COMMITTED
+ * staleness stamp (`.testbud/eval-locks/<slug>.lock.json`), reviewed in the git
+ * diff, checked in CI without ever touching the model.
  *
  * It is the snapshot/lockfile pattern (`Cargo.lock` + `npm ci`; `jest --ci` /
  * `cargo-insta`): you produce numbers locally with `--update`, commit the lock,
@@ -27,14 +23,11 @@
  * current inputs," NOT "your results reflect current model behavior." Model /
  * harness drift is only caught when YOU re-run `--update` locally — there is no
  * automated live run, by design. The clean split that makes replay sound: the
- * lock stores only the model's OBSERVED BEHAVIOR (the report); the script's own
- * assertions (`assertRates` / `assertImproves`) re-run live against the
- * replayed report, so a threshold-only edit is a valid replay (no model call)
+ * lock stores only the model's OBSERVED BEHAVIOR (the report); the eval's own
+ * `assert` re-runs live against the replayed report, so a threshold-only edit is a valid replay (no model call)
  * while an input change is stale. See `research/cache-invalidation.md`.
  *
- * Pure + model-free (the only side effects are the two small fs helpers); the
- * inputs hash reuses `canonical` from `eval-cache.ts` so the lock and the cache
- * canonicalize identically.
+ * Pure + model-free (the only side effects are the two small fs helpers).
  */
 import {
   readFileSync,
@@ -43,8 +36,9 @@ import {
   existsSync,
   readdirSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, posix, relative, resolve, sep } from "node:path";
 
+import { canonical } from "./core/canonical.js";
 import { sha256short, type SHA256Hash } from "./core/hash.js";
 import type { TrackedInputs } from "./core/eval-tracked.js";
 import type { ServedGroup } from "./core/served-tally.js";
@@ -60,29 +54,28 @@ export {
   SPEC_LOCK_VERSION,
   TRACKED_LOCK_VERSION,
 } from "./eval-lock-version.js";
-import { canonical } from "./eval-cache.js";
 import { isEvalInputFile } from "./source-kinds.js";
 
 export { isEvalInputFile } from "./source-kinds.js";
 
 /**
+ * The lock key of an eval file: its path from the working folder, `/`-separated,
+ * so the same file keys the same lock on every machine. Pure.
+ */
+export function evalLockName(cwd: string, file: string): string {
+  return relative(cwd, resolve(cwd, file)).split(sep).join(posix.sep);
+}
+
+/**
  * Lock mode: never touch the lock / verify-only (CI) / record-and-write (local).
- *
- * @deprecated Part of the older eval shape; the cases/task/score/report form has one lock: `lock` on its definition and `testbud eval --check` / `--update`.
- * Removed in the major that removes the older eval shape.
- * @public
  */
 export type LockMode = "off" | "check" | "update";
 
 /**
- * Per-spec lock overrides (additive on `EvalSpec`/`TriggerRateSpec`). Normally the
+ * Per-spec lock overrides (`TriggerRateSpec.lock`). Normally the
  * mode comes from the CLI (`eval --check`/`--update` → `TESTBUD_EVAL_LOCK`) and
  * the dir/epoch from defaults/config; set these to drive the lock programmatically
  * (or to point a test at a throwaway dir). Each field falls back to its env/default.
- *
- * @deprecated Part of the older eval shape; the cases/task/score/report form has one lock: `lock` on its definition and `testbud eval --check` / `--update`.
- * Removed in the major that removes the older eval shape.
- * @public
  */
 export interface EvalLockOptions {
   /** Override the lock mode (else `TESTBUD_EVAL_LOCK`, else `off`). */
@@ -92,8 +85,8 @@ export interface EvalLockOptions {
   /** Override the behavior epoch (else `TESTBUD_EVAL_API_VERSION`, else 1). */
   readonly evalApiVersion?: number;
   /**
-   * Environment variables the result depends on, by name — a `fired` or
-   * `measure` that reads `process.env.THRESHOLD`, say. Each value is hashed into
+   * Environment variables the result depends on, by name — a `fired` that
+   * reads `process.env.THRESHOLD`, say. Each value is hashed into
    * the lock, so `testbud eval --check` goes stale when it changes. Never
    * declare a secret: a hash of a short value can be guessed. A variable the
    * eval's code reads without declaring it is named in a warning on every
@@ -209,7 +202,7 @@ export interface EvalLock {
   /**
    * The entry point's recorded report — the model's observed behavior, REPLAYED
    * verbatim on `--check` so the script's own assertions judge it. Stored as the
-   * exact return type of the entry point (`EvalReport` / `TriggerRateReport`)
+   * exact report the entry point returned
    * so replay is transparent to the caller.
    */
   readonly report: unknown;
@@ -403,7 +396,7 @@ export interface NumberDelta {
  * Collect the numeric leaves that changed between two recorded reports — the
  * human-facing delta printed at `--update` time (e.g. `rate: 0.900 → 0.650`).
  * Generic over any report shape (walks numbers by dotted path), so it works for
- * `EvalReport` and `TriggerRateReport` without per-type code. The
+ * every measurement's report without per-type code. The
  * committed git diff is the primary review surface; this is the at-a-glance echo.
  */
 export function diffReportNumbers(

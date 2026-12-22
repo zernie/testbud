@@ -1,21 +1,11 @@
 /**
- * testbud — significance testing for eval A/B arms.
- *
- * The eval tier already reports mean ± se per arm; this answers the question that
- * `assertImproves(..., { by: se })` punted to the user: is the gap between two
- * arms real, or noise? A Welch's t-test over the per-arm summary stats (mean, se,
- * n) — no raw rows needed — yields a two-sided p-value and a significance verdict.
- * Pure + model-free, so it's fully unit-tested against known t-table values.
- *
- * A 0/1 metric is not judged here by the t-test: `verdictOf` sends it to the
- * Wilson interval (`core/evidence.ts`), because with every trial agreeing both
- * arms have zero spread and the t-test has nothing to divide by (testbud#416).
- * Welch's test stays the verdict for every other metric. The t-distribution
- * numerics live in `core/t-distribution.ts`.
+ * testbud — Welch's t-test between two arms' summary stats (mean, se, n): is
+ * the gap between them real, or noise? No raw rows needed; it yields a
+ * two-sided p-value and a significance verdict. Pure + model-free, so it is
+ * unit-tested against known t-table values. The benchmarks under
+ * `bench/ecosystem/` read it; the t-distribution numerics live in
+ * `core/t-distribution.ts`.
  */
-import type { EvalReport, MetricStat } from "./eval.js";
-import { proportionVerdict, type Verdict } from "./core/evidence.js";
-
 import { tPValueTwoSided } from "./core/t-distribution.js";
 
 export {
@@ -66,7 +56,7 @@ export function welchTTest(
   }
   if (seDelta === 0) {
     // Both arms repeated one value over n ≥ 2 trials: the difference, if any,
-    // is exact. (A 0/1 metric never reaches here through `verdictOf`.)
+    // is exact.
     const significant = delta !== 0;
     return {
       delta,
@@ -81,89 +71,4 @@ export function welchTTest(
   const df = (va + vb) ** 2 / (dfTerm(va, arm.n) + dfTerm(vb, baseline.n));
   const pValue = tPValueTwoSided(t, df);
   return { delta, seDelta, t, df, pValue, significant: pValue < alpha };
-}
-
-/**
- * Compare two arms on a metric using their reported summary stats, or null if
- * either arm/metric is absent. The grounded form of `assertImproves`'s `by`: it
- * computes the noise floor instead of asking the caller to supply it.
- */
-export function compareArms(
-  report: EvalReport,
-  baseline: string,
-  arm: string,
-  metric: string,
-  alpha = 0.05,
-): Comparison | null {
-  const a = report.arms[arm]?.stats[metric];
-  const b = report.arms[baseline]?.stats[metric];
-  if (!a || !b) return null;
-  return compareStats(a, b, alpha);
-}
-
-/**
- * Welch's numbers for two summaries, with `significant` taken from
- * {@link verdictOf} — so a `Comparison` never calls a difference significant
- * that the verdict calls `no-signal` (3/3 against 0/3 on a 0/1 metric). For a
- * 0/1 metric the decision is the Wilson verdict; `pValue` stays Welch's.
- */
-export function compareStats(
-  arm: MetricStat,
-  baseline: MetricStat,
-  alpha = 0.05,
-): Comparison {
-  const kind = verdictOf(arm, baseline, alpha).kind;
-  return {
-    ...welchTTest(arm, baseline, alpha),
-    significant: kind === "better" || kind === "worse",
-  };
-}
-
-/**
- * The verdict for one arm against a baseline on one metric's summary: disjoint
- * Wilson intervals for a metric whose every trial scored 0 or 1 (it carries
- * `successes`), Welch's test at `alpha` for any other.
- */
-export function verdictOf(
-  arm: MetricStat,
-  baseline: MetricStat,
-  alpha = 0.05,
-): Verdict {
-  if (arm.n === 0 || baseline.n === 0) {
-    return { kind: "unmeasured", why: "no-trials" };
-  }
-  if (arm.successes !== undefined && baseline.successes !== undefined) {
-    return proportionVerdict(
-      { k: arm.successes, n: arm.n },
-      { k: baseline.successes, n: baseline.n },
-      alpha,
-    );
-  }
-  const c = welchTTest(arm, baseline, alpha);
-  const welch = { test: "welch", delta: c.delta, pValue: c.pValue } as const;
-  if (!c.significant) return { kind: "no-signal", ...welch };
-  return { kind: c.delta > 0 ? "better" : "worse", ...welch };
-}
-
-/**
- * **Experimental.** Where `arm` stands against `baseline` on `metric` in an eval
- * report: `better`, `worse`, `no-signal` (more trials needed), or `unmeasured`
- * when either arm never reported the metric. A 0/1 metric is judged by disjoint
- * Wilson intervals, so 3/3 against 0/3 is `no-signal`; any other metric by
- * Welch's t-test. `compare` and `assertImproves({ significant })` read this verdict.
- *
- * @experimental The verdict shape (`Verdict`) is days old; see docs/experimental.md.
- * @beta
- */
-export function experimental_verdict(
-  report: EvalReport,
-  baseline: string,
-  arm: string,
-  metric: string,
-  alpha = 0.05,
-): Verdict {
-  const a = report.arms[arm]?.stats[metric];
-  const b = report.arms[baseline]?.stats[metric];
-  if (!a || !b) return { kind: "unmeasured", why: "metric-missing" };
-  return verdictOf(a, b, alpha);
 }

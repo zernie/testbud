@@ -1,0 +1,235 @@
+/**
+ * What `buildHarnessWorld` (`./harness-world-run.ts`) refuses before the agent
+ * starts, on each adapter, over the real disk. The harness binary is never
+ * run: its `--version` answer is handed in.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+
+import type { HarnessAdapter } from "./core/adapter.js";
+import type { HarnessTestDriver } from "./core/harness-driver.js";
+import {
+  hookGateRef,
+  hookRuntimeRef,
+  runProgramCommand,
+} from "./core/hook-command.js";
+import { wireHookCommand } from "./core/hook-program.js";
+import type { PluginLayout } from "./core/layout.js";
+import { makeTmpDir } from "./core/tmp-root.js";
+import type { WorldHost } from "./core/world-host.js";
+import {
+  WorkspaceRefusalError,
+  type WorkspaceRefusal,
+} from "./core/world-refusal.js";
+import type { HarnessTestSpec } from "./harness-test.js";
+import { buildHarnessWorld, type WorldAdditions } from "./harness-world-run.js";
+import { worldHost } from "./host/world-host.io.js";
+import { sharedSuite } from "./testing/harnesses.test-support.js";
+
+interface Attempt {
+  readonly spec?: Partial<HarnessTestSpec>;
+  readonly add?: Partial<WorldAdditions>;
+  readonly version?: string;
+  readonly driver?: Partial<HarnessTestDriver>;
+}
+
+/** Build one world on `adapter`; how it was refused, and what was left behind. */
+async function refused(
+  adapter: HarnessAdapter,
+  attempt: Attempt,
+): Promise<{ refusal: WorkspaceRefusal; message: string; left: string[] }> {
+  if (!adapter.harnessTesting) throw new Error("no harness-test driver");
+  const driver = {
+    ...(await adapter.harnessTestDriver()),
+    ...attempt.driver,
+  };
+  const made: string[] = [];
+  const host: WorldHost = {
+    ...worldHost,
+    agentVersion: () => attempt.version ?? "999.0.0",
+    runDir: () => {
+      const dir = worldHost.runDir();
+      made.push(dir);
+      return dir;
+    },
+  };
+  const spec: HarnessTestSpec = {
+    prompt: "p",
+    model: [],
+    project: { files: {} },
+    ...attempt.spec,
+  };
+  try {
+    buildHarnessWorld({ adapter, driver, host }, spec, {
+      files: {},
+      ...attempt.add,
+    });
+  } catch (e) {
+    if (!(e instanceof WorkspaceRefusalError)) throw e;
+    const left = made.filter((dir) => existsSync(dir));
+    return { refusal: e.refusal, message: e.message, left };
+  }
+  throw new Error("the world was built");
+}
+
+/** A compiled hook line whose runtime is not in the copy, as an ignored `node_modules` leaves it. */
+function hookWithoutRuntime(layout: PluginLayout): Record<string, string> {
+  const program = ".testbud/hooks/guard.hook.mjs";
+  const tokens = layout.projectRootTokens;
+  const wired = wireHookCommand(
+    runProgramCommand(hookRuntimeRef(tokens), hookGateRef(program, tokens)),
+    "react",
+    layout.hookFailureWiring,
+  );
+  const handler = {
+    type: "command",
+    command: wired.command,
+    ...(wired.kind === "handler-field" ? { onFailure: wired.onFailure } : {}),
+  };
+  return {
+    [program]: "export default {};\n",
+    [`${program}.json`]: JSON.stringify({ stamp: "s", role: "react" }),
+    [layout.settingsPath]: layout.settings.render({
+      hooks: { PreToolUse: [{ matcher: "Bash", hooks: [handler] }] },
+    }),
+  };
+}
+
+const versionCases = (adapter: HarnessAdapter): void => {
+  it("refuses a binary below the minimum, naming both versions", async () => {
+    const r = await refused(adapter, { version: "0.0.1" });
+    // Guards: an old binary is never run and reported as "no hook fired".
+    expect(r.refusal.kind).toBe("harness-too-old");
+    expect(r.message).toContain("0.0.1");
+    expect(r.message).toContain("runHarnessTest");
+  });
+
+  it("refuses a version it cannot read, quoting it", async () => {
+    const r = await refused(adapter, { version: "nightly build" });
+    // Guards: a run on an unknown binary is not a test result.
+    expect(r.refusal.kind).toBe("harness-version-unparsable");
+    expect(r.message).toContain("nightly build");
+  });
+};
+
+const pathCases = (adapter: HarnessAdapter): void => {
+  it.each([
+    ["a project file", { spec: { project: { files: { "../up": "" } } } }],
+    ["an added file", { add: { files: { "../up": "" } } }],
+  ])("refuses %s that leaves the copy", async (_what, attempt) => {
+    const r = await refused(adapter, attempt);
+    // Guards (P0): nothing is written outside the run directory.
+    expect(r.refusal).toMatchObject({
+      kind: "path-outside-copy",
+      path: "../up",
+    });
+    // Guards: a refused build leaves no run directory behind.
+    expect(r.left).toEqual([]);
+  });
+
+  it("refuses a project folder git does not track, naming it", async () => {
+    const dir = makeTmpDir("not-git");
+    const r = await refused(adapter, { spec: { project: { dir } } });
+    // Guards: a folder that cannot be copied faithfully is refused by name.
+    expect(r.refusal.kind).toBe("not-a-git-work-tree");
+    expect(r.message).toContain(dir);
+    expect(r.left).toEqual([]);
+  });
+
+  it("refuses an extension whose ignored paths cannot be read", async () => {
+    const dir = makeTmpDir("plain-extension");
+    const extensions = [{ kind: "any", dir, includeIgnored: ["build"] }];
+    const r = await refused(adapter, { spec: { extensions } });
+    // Guards: an extension is never delivered short of what was asked for.
+    expect(r.refusal).toMatchObject({ kind: "include-ignored-invalid" });
+    expect(r.message).toContain('"build"');
+    expect(r.left).toEqual([]);
+  });
+};
+
+const preflightCases = (adapter: HarnessAdapter): void => {
+  it("refuses a hook line whose file the copy lacks, naming it", async () => {
+    const files = hookWithoutRuntime(adapter.layout);
+    const r = await refused(adapter, { spec: { project: { files } } });
+    // Guards (P0): a hook that cannot start is never read as one that allowed.
+    expect(r.refusal.kind).toBe("hook-file-missing");
+    expect(r.message).toContain(join("node_modules", "testbud"));
+    expect(r.left).toEqual([]);
+  });
+
+  it("refuses an enabled extension nothing delivers, naming it", async () => {
+    const r = await refused(adapter, {
+      driver: { declaredExtensions: () => ["lint@market"] },
+    });
+    // Guards: a run never silently loads less than the project enables.
+    expect(r.refusal.kind).toBe("declared-extension-not-delivered");
+    expect(r.message).toContain("lint@market");
+  });
+
+  it("passes on the adapter's own refusal with its cure", async () => {
+    const r = await refused(adapter, {
+      driver: {
+        prepareWorld: () => ({
+          kind: "adapter-refused",
+          harness: adapter.name,
+          why: "settings.x is set by testbud",
+          cure: "drop x",
+        }),
+      },
+    });
+    // Guards: what the harness cannot honour is refused, never dropped.
+    expect(r.refusal.kind).toBe("adapter-refused");
+    expect(r.message).toContain("drop x");
+    expect(r.left).toEqual([]);
+  });
+};
+
+const passThroughCases = (adapter: HarnessAdapter): void => {
+  it("an error that is no refusal is thrown as it is", async () => {
+    const boom = new Error("disk on fire");
+    const attempt = refused(adapter, {
+      driver: {
+        declaredExtensions: () => {
+          throw boom;
+        },
+      },
+    });
+    // Guards: a crash is never dressed up as a workspace refusal.
+    await expect(attempt).rejects.toBe(boom);
+  });
+
+  it("an extension inside the project loads from the project's own copy", async () => {
+    const dir = makeTmpDir("repo");
+    spawnSync("git", ["init", "-q", dir]);
+    if (!adapter.harnessTesting) throw new Error("no harness-test driver");
+    const driver = await adapter.harnessTestDriver();
+    const world = buildHarnessWorld(
+      {
+        adapter,
+        driver,
+        host: { ...worldHost, agentVersion: () => "999.0.0" },
+      },
+      {
+        prompt: "p",
+        model: [],
+        project: { dir, overlay: { "a.txt": "x" } },
+        extensions: [{ kind: "any", dir }],
+      },
+      { files: {} },
+    );
+    // Guards: one snapshot and one digest, never a second copy of the repo.
+    expect(world.extensions).toEqual([
+      { kind: "any", dir: world.projectDir, digest: world.digest },
+    ]);
+    worldHost.remove(world.runDir);
+  });
+};
+
+sharedSuite("a world refused before the agent starts", (adapter) => {
+  passThroughCases(adapter);
+  versionCases(adapter);
+  pathCases(adapter);
+  preflightCases(adapter);
+});

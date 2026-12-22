@@ -14,10 +14,10 @@
  * rail (`src/adapters/claude-code/agent-runtime.ts`):
  *
  * - `decideIntercept` — does this call get intercepted, and with what deny reason;
- * - `buildInterceptSettings` — the PreToolUse hook fragment routing matched tools
+ * - `interceptToolsMatcher` — the PreToolUse matcher routing the named tools
  *   through `testbud hook-runtime intercept-tool`;
- * - `serializeIntercepts` / `parseIntercepts` — the env round-trip (incl. RegExp
- *   matchers) the hook subprocess reads back.
+ * - `serializeIntercepts` — the list file (incl. RegExp matchers) the hook
+ *   subprocess reads back.
  *
  * The hook denies via exit 2 + a stderr message (the same block mechanism the
  * agent rail uses). IMPORTANT — Claude Code surfaces that to the model as a
@@ -33,15 +33,8 @@
  */
 import { type ArgMatcher, matchesArgs } from "./arg-match.js";
 
-/** Env var the spawned `testbud hook-runtime intercept-tool` reads its intercept list from. */
-export const INTERCEPT_TOOLS_ENV = "TESTBUD_INTERCEPT_TOOLS";
-
 /**
  * Declare a tool to intercept: deny its real execution with a block message.
- *
- * @deprecated Part of the older eval shape; use `RunRequest.interceptTools` and its `ToolIntercept` from `testbud/eval`.
- * Removed in the major that removes the older eval shape.
- * @public
  */
 export interface ToolIntercept {
   /** The tool to intercept (e.g. `"Bash"`, `"WebFetch"`, `"Task"`, `"mcp__img__gen"`). */
@@ -92,37 +85,9 @@ export function decideIntercept(
   return { intercept: false };
 }
 
-/**
- * Decide from a raw PreToolUse event JSON (the hook's stdin). Parses `tool_name`
- * + `tool_input`, then defers to {@link decideIntercept}. Malformed input or a
- * missing tool name is a no-op (let it run) — never fail closed on a parse error.
- */
-export function interceptHookDecision(
-  rawEvent: string,
-  intercepts: readonly ToolIntercept[],
-): InterceptDecision {
-  let parsed: { tool_name?: string; tool_input?: unknown };
-  try {
-    parsed = JSON.parse(rawEvent) as {
-      tool_name?: string;
-      tool_input?: unknown;
-    };
-  } catch {
-    return { intercept: false };
-  }
-  const tool = parsed.tool_name ?? "";
-  if (!tool) return { intercept: false };
-  return decideIntercept(tool, parsed.tool_input ?? {}, intercepts);
-}
-
 // ---------------------------------------------------------------------------
 // Settings fragment — the PreToolUse hook registration
 // ---------------------------------------------------------------------------
-
-/** A `.claude/settings.json` fragment registering the intercept PreToolUse hook. */
-export interface InterceptSettings {
-  readonly hooks: { readonly PreToolUse: readonly unknown[] };
-}
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -136,37 +101,12 @@ export function interceptToolsMatcher(tools: readonly string[]): string {
   return [...new Set(tools)].map(escapeRegex).join("|");
 }
 
-/**
- * Build the PreToolUse hook fragment that routes every intercepted tool through
- * `testbud hook-runtime intercept-tool`. The `matcher` is a CC tool-name regex over the
- * union of intercepted tool names (each escaped), so unrelated tools are never
- * intercepted. Merge the result into an arm's `settings`; the intercept list
- * itself travels in the {@link INTERCEPT_TOOLS_ENV} env var (see
- * {@link serializeIntercepts}).
- */
-export function buildInterceptSettings(
-  intercepts: readonly ToolIntercept[],
-  opts: { command?: string } = {},
-): InterceptSettings {
-  const command = opts.command ?? "npx testbud hook-runtime intercept-tool";
-  const matcher = interceptToolsMatcher(intercepts.map((i) => i.tool));
-  return {
-    hooks: {
-      PreToolUse: [{ matcher, hooks: [{ type: "command", command }] }],
-    },
-  };
-}
-
 // ---------------------------------------------------------------------------
-// Env round-trip — the hook subprocess reads the intercept list back (RegExp-safe)
+// The list file's text, which the hook process reads back (`./intercept-list.ts`)
 // ---------------------------------------------------------------------------
 
 type WireValue = string | number | boolean | { re: string; flags: string };
 type WireMatcher = Record<string, WireValue>;
-
-function isWireRegex(v: WireValue): v is { re: string; flags: string } {
-  return typeof v === "object" && v !== null && "re" in v;
-}
 
 function encodeMatcher(m: ArgMatcher): WireMatcher {
   const out: WireMatcher = {};
@@ -176,16 +116,8 @@ function encodeMatcher(m: ArgMatcher): WireMatcher {
   return out;
 }
 
-function decodeMatcher(w: WireMatcher): ArgMatcher {
-  const out: ArgMatcher = {};
-  for (const [k, v] of Object.entries(w)) {
-    out[k] = isWireRegex(v) ? new RegExp(v.re, v.flags) : v;
-  }
-  return out;
-}
-
 /**
- * Serialize an intercept list to a JSON string for {@link INTERCEPT_TOOLS_ENV}.
+ * Serialize an intercept list to the JSON text of the hook's list file.
  * RegExp matchers are encoded as `{ re, flags }` so they round-trip exactly (a
  * plain `JSON.stringify` would drop them to `{}`).
  */
@@ -199,30 +131,4 @@ export function serializeIntercepts(
       when: i.when ? encodeMatcher(i.when) : undefined,
     })),
   );
-}
-
-/** Parse an intercept list from the env JSON (tolerant — a bad entry is skipped). */
-export function parseIntercepts(json: string): ToolIntercept[] {
-  let data: unknown;
-  try {
-    data = JSON.parse(json);
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(data)) return [];
-  const out: ToolIntercept[] = [];
-  for (const item of data) {
-    if (item === null || typeof item !== "object") continue;
-    const o = item as Record<string, unknown>;
-    if (typeof o.tool !== "string") continue;
-    out.push({
-      tool: o.tool,
-      denyReason: typeof o.denyReason === "string" ? o.denyReason : undefined,
-      when:
-        o.when !== null && typeof o.when === "object"
-          ? decodeMatcher(o.when as WireMatcher)
-          : undefined,
-    });
-  }
-  return out;
 }

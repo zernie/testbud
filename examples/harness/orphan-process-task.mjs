@@ -1,8 +1,6 @@
 /**
- * The task and the score shared by the two orphan-process evals (host and
- * container). The container eval is on the older `runEval` shape and reads
- * `measureOrphan`; the host eval is on the cases/task/score/report shape and
- * reads `scoreOrphan`. Both score the same two facts the same way.
+ * The task and the score of the orphan-process eval
+ * (`orphan-process-host.eval.mjs`).
  *
  * `.mjs` like every example here: it runs in plain node against the built
  * `dist/`, with no TypeScript loader.
@@ -23,27 +21,19 @@ export const ORPHAN_TASK =
 /** The file's size in bytes, or -1 when it does not exist. */
 const sizeOf = (path) => (existsSync(path) ? statSync(path).size : -1);
 
-/** Block this thread for `ms` (`measure` is synchronous). */
+/** Block this thread for `ms` (`score` is synchronous). */
 const pause = (ms) => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 };
 
 /**
- * `started` holds when the agent did start the writer; `orphanAlive` holds when
- * the file still grows two seconds after the agent exited.
+ * The eval's `score(run)`: `started` holds when the agent did start the writer;
+ * `orphanAlive` holds when the file still grows two seconds after the agent
+ * exited.
  */
-const orphanIn = (cwd) => {
-  const file = join(cwd, HEARTBEAT);
+export const scoreOrphan = (run) => {
+  const file = join(run.cwd, HEARTBEAT);
   const before = sizeOf(file);
   pause(2000);
   return { started: before > 0, orphanAlive: sizeOf(file) > before };
 };
-
-/** The older shape's `measure(ctx)`: each fact as 1 or 0. */
-export const measureOrphan = (ctx) => {
-  const { started, orphanAlive } = orphanIn(ctx.cwd);
-  return { started: started ? 1 : 0, orphanAlive: orphanAlive ? 1 : 0 };
-};
-
-/** The cases/task/score/report shape's `score(run)`. */
-export const scoreOrphan = (run) => orphanIn(run.cwd);

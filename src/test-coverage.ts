@@ -63,6 +63,7 @@
 
 import type { AnyNonEmptyArray } from "ts-essentials";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { matchesAny } from "./core/glob-ignore.js";
 import { testFileExt } from "./core/test-file-ext.js";
 import { assertNever } from "./core/assert-never.js";
 import {
@@ -76,7 +77,6 @@ import {
   type HookReads,
   type IgnoreTest,
 } from "./core/file-view.js";
-import { matchesAny } from "./core/regression-case.js";
 import { withIgnored } from "./core/glob-ignore.js";
 import { excludedBy, type ExcludeSet } from "./exclude.js";
 import { findOutputStyles, outputStyleHomes } from "./core/output-style.js";
@@ -415,7 +415,7 @@ export interface TestCoverageOptions {
  *
  * testbud never RAN those files, but it CREDITED them — so an author writing a
  * skill test reasonably named it `foo.test.mjs`, and then `npx vitest` ran it.
- * A skill test calls `runHarnessTest`/`measureTriggerRate`: it spawns a model and
+ * A skill test calls `runHarnessTest`/`triggerRate`: it spawns a model and
  * SPENDS MONEY, silently, on every push. Measured: a spike put
  * `.claude/skills/foo/foo.test.mjs` in a bare project and plain `npx vitest run`
  * executed it — the "it lives under a dot-directory so nothing else will see it"
@@ -937,7 +937,7 @@ export function findUntestedSurfaces(
     prefix === "" ? s : { ...s, path: `${prefix}/${s.path}` };
   const repoExcluded = excludedBy(options.excludes);
   const excluded = (p: string): boolean =>
-    matchesAny(p, ruleIgnore) || repoExcluded(join(root, p));
+    matchesAny(ruleIgnore, p) || repoExcluded(join(root, p));
 
   // Discovery globs from the BUNDLE, so it gets only the frame-free floor; the
   // repo's exclude carries its own root, so it is applied below, to the
@@ -1119,7 +1119,7 @@ export async function skillTestNudge(
       `still does what it claims: no test or eval covers it.\n` +
       `Don't hand-roll a runner: the \`test-harness\` skill carries the ` +
       `tier→API table (runHook · runHarnessTest+scriptModel · ` +
-      `${triggerRateApi(await triggerRoute())} · runEval with checks or judged) ` +
+      `${triggerRateApi(await triggerRoute())} · defineEval with your own score) ` +
       `and picks the cheapest ` +
       `tier that can answer your question. Start there, then add e.g. ` +
       `${suggestedTestPath(untested, report.testExt)}.\n` +
@@ -1152,17 +1152,7 @@ export async function skillTestNudge(
  * twice over: firing is not the agent's eval-tier question, and the trigger-rate
  * battery cannot address an agent at all.
  *
- * MEASURED 2026-08-12, no model spent, against the older runner this pointed at
- * then:
- *
- * ```
- * packageSkillsDir("<repo>/agents")           → THREW: No <name>/SKILL.md skills
- *                                                found under <repo>/agents
- * <the older trigger-rate runner>({ pluginDir: → rate = 0 | competitors = 0
- *   <an agents-only plugin> }) with a fake evalDriver
- * ```
- *
- * The current battery, `triggerRate`, reads the same `<name>/SKILL.md` skills
+ * The battery, `triggerRate`, reads `<name>/SKILL.md` skills
  * and refuses a skill id the plugin does not have before any run, so an agent's
  * name is refused rather than measured as 0.
  *
@@ -1195,7 +1185,7 @@ export function evalTierQuestion(
       // layout-aware and reaches repos on every harness. `testbud eval` runs a
       // `triggerRate` eval on the repo's own harness, but only a harness that
       // installs stub skill bodies can run it; on one that cannot, the route
-      // names that harness's driver for the older shape. A literal here once
+      // says so and why. A literal here once
       // named one harness's API to all of them.
       return (
         `A deterministic test covers it, but nothing has ever measured whether ` +
@@ -1210,10 +1200,6 @@ export function evalTierQuestion(
       // REAL model honours the contract. The deterministic test that already
       // covers it drove a scripted model, which cannot answer that.
       //
-      // ⚠️ It does NOT offer `{ evalDriver }` here, and that is checked rather
-      // than assumed: `runEval` hard-wires `spawnAgent` and takes no driver.
-      // Suggesting an argument the function does not take is this finding's
-      // own defect.
       return (
         `A deterministic test covers it, but that test drove a SCRIPTED model. ` +
         `Nothing has measured whether a REAL model, handed this agent's prompt, ` +
@@ -1222,12 +1208,12 @@ export function evalTierQuestion(
         `\`<name>/SKILL.md\` skills and decides "fired" by skill SELECTION, ` +
         `so it cannot address an agent, and refuses an agent's name before ` +
         `any run.\n` +
-        `See the \`test-harness\` skill: run the real-model tier (\`runEval\` ` +
-        `scored by \`checks\`) and keep the assertions your deterministic test already ` +
+        `See the \`test-harness\` skill: run the real-model tier (\`defineEval\`, ` +
+        `its \`score\` reading \`run.experimental_subagents\`) and keep the assertions your deterministic test already ` +
         `makes: \`check.subagent(name, [...])\` for the nested trace, \`check.tool(name, { max: 0 })\` for ` +
-        `the tool contract, \`experimental_assertAgentOk\` for the typed result. That ` +
-        `call drives Claude Code and take no \`evalDriver\`, so on another ` +
-        `harness this tier has no public dispatch yet.`
+        `the tool contract, \`experimental_assertAgentOk\` for the typed result. ` +
+        `On a harness other than Claude Code this tier has no public dispatch ` +
+        `for an agent yet.`
       );
     case "output-style":
       // A style is not selected by the model, so there is no firing to
@@ -1239,9 +1225,9 @@ export function evalTierQuestion(
         `it can show the style reached the model, never that a real model ` +
         `follows it.\n` +
         `See the \`test-harness\` skill: compare runs with and without the style ` +
-        `(\`runEval\` with two \`arms\`), check the output with deterministic checks where the ` +
-        `rule has a checkable shape and \`judged\` where it does not, and gate ` +
-        `with \`assertRates\`. NOT a trigger-rate eval (\`triggerRate\`): a style is not ` +
+        `(\`abTest\` over the arms \`experimental_outputStyleArms\` builds), score the output with ` +
+        `deterministic code where the rule has a checkable shape and \`paid_judged\` ` +
+        `where it does not, and gate in \`assert\`. NOT a trigger-rate eval (\`triggerRate\`): a style is not ` +
         `selected by the model, so there is no trigger to measure.`
       );
     case "hook":

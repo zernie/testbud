@@ -1,7 +1,6 @@
 /**
  * The deny hook's list file (`./intercept-list.ts`): read strictly, and its
- * decision fails CLOSED, where the older env path is tolerant: a decision the
- * hook cannot make denies the call. Pure, model-free.
+ * decision fails CLOSED: a decision the hook cannot make denies the call. Pure, model-free.
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
@@ -56,13 +55,13 @@ test("interceptListDecision(): a list or an event it cannot read DENIES (fail cl
     ],
   ];
   for (const [what, args] of cases) {
-    // Guards (P1): the env path returns intercept:false here, so the tool would run.
+    // Guards (P1): an intercept:false here would let the tool run.
     assert.equal(interceptListDecision(...args).intercept, true, what);
   }
 });
 
-test("parseInterceptList(): strict where parseIntercepts is tolerant", () => {
-  // Guards: a RegExp `when` survives the file, as it does the env.
+test("parseInterceptList(): a RegExp survives the file, and one bad entry refuses the list", () => {
+  // Guards: a RegExp `when` survives the file.
   const read = parseInterceptList(LIST);
   const when = "why" in read ? undefined : read[0]?.when?.["command"];
   assert.ok(when instanceof RegExp && when.test("git push"));

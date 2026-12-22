@@ -4,8 +4,8 @@
  *
  * The harness says whether its shell commands get the run's PATH
  * (`RunDefaults.experimental_stubs`, read once at the boundary); the shims,
- * their rules and the call log are `./tool-stub.ts`, the same machinery the
- * older eval shape writes. The root is a temp dir of its own, never in the
+ * their rules and the call log are `./tool-stub.ts`, the same machinery a
+ * harness test writes. The root is a temp dir of its own, never in the
  * run's project, so the agent does not find testbud plumbing there. The plan has
  * already refused a harness that cannot put the stubs on PATH (`stubsRefusal`);
  * a request that reaches here on one anyway is refused again rather than run

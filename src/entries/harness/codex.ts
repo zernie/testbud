@@ -26,6 +26,3 @@ export {
   type CodexRequest,
   type CodexMockHandle,
 } from "../../adapters/codex/mock-model.js";
-// The Codex eval driver, passed as `{ evalDriver: paid_codexEvalDriver }` to the
-// `paid_*` runners until drivers move onto the adapter object.
-export { paid_codexEvalDriver } from "../../adapters/codex/eval.js";

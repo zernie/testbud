@@ -392,7 +392,7 @@ Supporting JavaScript callers does not mean re-writing the TypeScript types as h
 
 - One Effect Schema is the source of truth for what the input may be, and its custom messages are the refusals (prefixed with the entry point's name, and saying what to write instead).
 - Prefer deriving the public type from it (`Schema.Schema.Type` / `Schema.Codec.Encoded`).
-- When the type must stay hand-written, because it is generic or has function-valued fields the schema cannot type precisely, a type-level equality test in `test/types/` binds the two. Use exact identity, not mutual assignability, which a dropped `?: never` passes. `test/types/eval-spec-schema.ts` binds `EvalSpec` to `EVAL_SHAPE` this way.
+- When the type must stay hand-written, because it is generic or has function-valued fields the schema cannot type precisely, a type-level equality test in `test/types/` binds the two. Use exact identity, not mutual assignability, which a dropped `?: never` passes.
 - The precedent is the config: `configFor` in `src/core/config-schema.ts` builds the shape, the defaults and the messages of `.testbudrc.json` from one schema, and the config type is derived from it. It is still written in Zod.
 
 **The mechanism.** `local/no-hand-rolled-guard` (`eslint-rules/no-hand-rolled-guard.mjs`) refuses the two shapes a second copy takes in `src/`: a type predicate (`v is T`, or `asserts v is T`) over a parameter typed `unknown`, `any` or `object` whose `T` is a domain shape, and any `Reflect.get` read. A predicate onto a primitive, a literal union, a class (its own `instanceof`) or the guard's own type parameter stays silent, since no schema restates it. The files that had such a guard when the rule landed are grandfathered in `eslint-suppressions.json`, a count that only shrinks. Its reach is listed in the rule's header: a guard that returns `boolean` without a predicate, or that reads fields after an `isRecord` check, is not caught. The model is the eval driver's parser port: `src/core/parsed-model-run.schema.ts` decodes a parser's result once, and the run is read from the decoded value.
@@ -411,7 +411,7 @@ A public function returns its outcome as data (a tagged union), throws only a ta
 
 ```ts
 // wraps cleanly
-export function runEval(def): Promise<EvalOutcome>   // the outcome is data
+export function paid_runEval(def): Promise<EvalOutcome> // the outcome is data
 throw new EvalSpecRefusalError(…)                    // a mistake has a class
 score: (run) => Scored | Promise<Scored>             // async allowed
 
@@ -435,7 +435,7 @@ THIS REPO IS PUBLIC (open-source on GitHub) — every file in it, including this
 
 ## safety-matrix-stays-true
 
-`docs/safety.md` has one matrix: each entry point (a hook test, the guardrail battery, a harness test, each kind of eval (a trigger-rate eval among them), `ctx.sh`, the audit) against each harm (deleting or editing files, reading secrets, local sockets, network, processes that outlive the run, CPU and memory), plus what happens on a machine with no sandbox. Users decide what to run, and where, from that table, so a cell that is wrong is a safety bug.
+`docs/safety.md` has one matrix: each entry point (a hook test, the guardrail battery, a harness test, each kind of eval (a trigger-rate eval among them), `run.sh`, the audit) against each harm (deleting or editing files, reading secrets, local sockets, network, processes that outlive the run, CPU and memory), plus what happens on a machine with no sandbox. Users decide what to run, and where, from that table, so a cell that is wrong is a safety bug.
 
 **What triggers it.** Any change to the route (`src/core/sandbox-route.ts`), to an entry point's refusal or opt-out (`src/core/sandbox-texts.ts`, `src/harness-route.ts`, `src/eval*.ts`, `src/core/runtime.ts`), to the srt policy, or to a new way of starting code. The PR that changes the behaviour changes the cell, and the "Where the sandbox works" table when a platform's answer moves.
 
@@ -447,13 +447,13 @@ By default, the API never runs code the agent wrote, or a stranger's code, on th
 
 **What it covers today.**
 
-| Surface                                                                         | Default                                                                    | Named opt-in                                                                      |
-| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `ctx.sh` in an eval's checks                                                    | runs only inside a confined trial; throws on the host and beside `docker`  | `unconfinedSh: { reason }` on the eval                                            |
-| a local eval (`inherit: "none"`)                                                | refused without a sandbox, or when the adapter cannot name its model hosts | `sandbox: { dangerouslyUnsandboxed: "<why>" }`, or `inherit: "all"` with a reason |
-| `writable` on a confined run                                                    | refuses a credential folder or a harness login folder                      | none: give a directory outside it                                                 |
-| a runner passed in to `runEval` or the deprecated trigger-rate key              | refused: testbud does not start that agent, so it cannot confine it        | `sandbox: { dangerouslyUnsandboxed: "<why>" }`, or `inherit: "all"` with a reason |
-| Codex evals                                                                     | refused: `codex exec` runs with its own sandbox off                        | `TESTBUD_UNCONFINED_CODEX_EVAL="<why>"` and `sandbox: { dangerouslyUnsandboxed }` |
-| the deprecated trigger-rate and selection-matrix keys, the audit's skill checks | placed as a local eval: in the sandbox, refused without one                | as a local eval; the audit never opts out                                         |
+| Surface                                    | Default                                                                    | Named opt-in                                                                      |
+| ------------------------------------------ | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `run.sh` in an eval's scorer               | runs only inside a confined trial; throws on the host                      | `unconfinedSh: { reason }` on the eval                                            |
+| a local eval (`inherit: "none"`)           | refused without a sandbox, or when the adapter cannot name its model hosts | `sandbox: { dangerouslyUnsandboxed: "<why>" }`, or `inherit: "all"` with a reason |
+| `writable` on a confined run               | refuses a credential folder or a harness login folder                      | none: give a directory outside it                                                 |
+| an eval on a runner testbud does not start | refused: testbud does not start that agent, so it cannot confine it        | `sandbox: { dangerouslyUnsandboxed: "<why>" }`, or `inherit: "all"` with a reason |
+| Codex evals                                | refused: `codex exec` runs with its own sandbox off                        | `TESTBUD_UNCONFINED_CODEX_EVAL="<why>"` and `sandbox: { dangerouslyUnsandboxed }` |
+| the audit's skill checks                   | placed as a local eval: in the sandbox, refused without one                | as a local eval; the audit never opts out                                         |
 
-**The floor and the goal.** A runtime throw with one line naming the fix is the floor. The goal is a type that cannot express the unsafe call, so it does not compile (as `purity: "pure"` beside `Bash` does not). An opt-in is named for the one check it lifts and carries a reason, never a generic `force`. `TESTBUD_EXPECT_SANDBOX=1` may turn a default unconfined run into a refusal, but never turns an opt-in the user wrote into one, except where the opt-in only exists because the code cannot be confined (a Codex eval, `ctx.sh` beside `docker`).
+**The floor and the goal.** A runtime throw with one line naming the fix is the floor. The goal is a type that cannot express the unsafe call, so it does not compile (as `purity: "pure"` beside `Bash` does not). An opt-in is named for the one check it lifts and carries a reason, never a generic `force`. `TESTBUD_EXPECT_SANDBOX=1` may turn a default unconfined run into a refusal, but never turns an opt-in the user wrote into one, except where the opt-in only exists because the code cannot be confined (a Codex eval).

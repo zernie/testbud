@@ -1,7 +1,7 @@
 /**
  * One real-model run, timed and read: the engine's wall clock around a
  * runner call (`timedRun`), and the parse every scorer reads once the loss
- * rule found the run finished (`parsedRun`). Shared by the older eval shapes
+ * rule found the run finished (`parsedRun`). Shared by the audit's trigger rate
  * (`./eval.ts`) and the eval kit's live runs (`./eval-kit-live.ts`).
  */
 import type { Facts, ToolCall } from "./core/harness-driver.js";
@@ -47,7 +47,7 @@ export async function timedRun(
 /**
  * A real-model run's parse, read once by the loss rule (`classifyRun`, which
  * decodes and normalises it): every reader past here takes `ReportedModelRun`.
- * The one place every real-model trial's trace is read — `runEval`,
+ * The one place every real-model trial's trace is read —
  * `measureTriggerRate`, the selection runs and the six-concept eval's run port
  * all pass through here — so the attribution is derived once, from what FIRED.
  * A trigger-rate run installs competing skills on purpose (`installSet`);

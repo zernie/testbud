@@ -3,8 +3,8 @@
  * parsed `env`/`sandbox` (`probePlan`), the place readied before the first
  * run (`readyProbe`), and the runner that gives each call its throwaway HOME
  * and the sandbox (`placedRunner`, `placedConfinedRunner`). Also the registries
- * a test uses to give its runner a version and a sandbox. Shared by the older
- * eval shapes (`./eval.ts`), the audit's trigger tier and the eval kit's live
+ * a test uses to give its runner a version and a sandbox. Shared by the
+ * audit's trigger tier (`./eval.ts`) and the eval kit's live
  * runs (`./eval-kit-live.ts`).
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -183,7 +183,7 @@ export function machineFor(
 
 /**
  * Where a measurement's agent runs (`measureTriggerRate`, the selection
- * matrix, the audit's gate attacks), decided as a local `runEval` decides it:
+ * matrix, the audit's gate attacks, an eval's runs):
  * by default a throwaway HOME and a scrubbed env, in the sandbox, and refused
  * where there is none. The spec's `inherit: "all"` or a `sandbox` opt-out
  * (`{ dangerouslyUnsandboxed }`, `{ external }`) runs it without the sandbox.
@@ -231,7 +231,7 @@ export function probePlan(
   runtime: ProbeRuntime,
 ): ProbePlan {
   const spec = ownFields(given);
-  const { env } = parseRunEnv(
+  const env = parseRunEnv(
     spec.env ?? PROBE_ENV,
     caller,
     keptHomePaths(runtime.runEnv?.keepHomeFiles ?? []),

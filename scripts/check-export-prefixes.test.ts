@@ -130,7 +130,7 @@ afterAll(() => {
 describe("check-export-prefixes: it FIRES on a violation", () => {
   it("flags a runtime export with no prefix", () => {
     const root = fixture(
-      "export declare function runEval(): void;\nexport declare function paid_measureTriggerRate(): void;\n",
+      "export declare function runEval(): void;\nexport declare function paid_grade(): void;\n",
     );
     const v = check(root);
     expect(v.map((x) => x.symbol)).toEqual(["runEval"]);
@@ -138,8 +138,8 @@ describe("check-export-prefixes: it FIRES on a violation", () => {
   });
 
   it("flags an unprefixed CONST, not just a function", () => {
-    const root = fixture("export declare const claudeEvalDriver: object;\n");
-    expect(check(root).map((x) => x.symbol)).toEqual(["claudeEvalDriver"]);
+    const root = fixture("export declare const evalDriver: object;\n");
+    expect(check(root).map((x) => x.symbol)).toEqual(["evalDriver"]);
   });
 
   it("flags an ALIASED re-export whose alias lacks the prefix", () => {
@@ -173,7 +173,7 @@ describe("check-export-prefixes: it FIRES on a violation", () => {
 describe("check-export-prefixes: it is SILENT on the legitimate surface", () => {
   it("passes when every runtime export carries the prefix", () => {
     const root = fixture(
-      "export declare function paid_runEval(): void;\nexport declare const paid_claudeEvalDriver: object;\n",
+      "export declare function paid_runEval(): void;\nexport declare const paid_evalDriver: object;\n",
     );
     expect(check(root)).toEqual([]);
   });
@@ -183,9 +183,9 @@ describe("check-export-prefixes: it is SILENT on the legitimate surface", () => 
     // demanding `paid_` on them would put paid names on the FREE surface.
     const root = fixture(
       [
-        "export interface EvalReport { ok: boolean }",
+        "export interface EvalOutcome { ok: boolean }",
         "export type Metrics = Record<string, number>;",
-        "export declare function paid_measureTriggerRate(): void;",
+        "export declare function paid_grade(): void;",
         "",
       ].join("\n"),
     );

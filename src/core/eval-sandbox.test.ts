@@ -7,24 +7,24 @@ import assert from "node:assert/strict";
 
 import type { ConfinedEgress } from "./confine.js";
 import {
-  evalSandboxReportLines,
   parseEvalSandbox,
   parsePreflight,
   preflightRefusal,
-  unconfinedReport,
   type PreflightAnswer,
 } from "./eval-sandbox.js";
 
 test("parseEvalSandbox parses every spelling the other doors take, and keeps unset apart", () => {
   // Guards: unset stays undefined, so a docker env can refuse only a set one.
-  assert.equal(parseEvalSandbox(undefined, "runEval"), undefined);
-  assert.deepEqual(parseEvalSandbox("auto", "runEval"), { kind: "auto" });
-  assert.deepEqual(parseEvalSandbox("strict", "runEval"), { kind: "strict" });
+  assert.equal(parseEvalSandbox(undefined, "defineEval"), undefined);
+  assert.deepEqual(parseEvalSandbox("auto", "defineEval"), { kind: "auto" });
+  assert.deepEqual(parseEvalSandbox("strict", "defineEval"), {
+    kind: "strict",
+  });
   assert.deepEqual(
-    parseEvalSandbox({ dangerouslyUnsandboxed: "gpu" }, "runEval"),
+    parseEvalSandbox({ dangerouslyUnsandboxed: "gpu" }, "defineEval"),
     { kind: "unsandboxed", consent: "gpu" },
   );
-  assert.deepEqual(parseEvalSandbox({ external: "a VM" }, "runEval"), {
+  assert.deepEqual(parseEvalSandbox({ external: "a VM" }, "defineEval"), {
     kind: "external",
     consent: "a VM",
   });
@@ -37,36 +37,7 @@ test("parseEvalSandbox parses every spelling the other doors take, and keeps uns
     { dangerouslyUnsandboxed: " " },
     { dangerouslyUnsandboxed: "x", y: 1 },
   ])
-    assert.throws(() => parseEvalSandbox(bad, "runEval"), TypeError);
-});
-
-test("the report lines name the egress a sandboxed run had, or why it had none", () => {
-  const srt = evalSandboxReportLines({
-    kind: "srt",
-    egress: ["api.example.test"],
-    processes: "contained",
-  });
-  // Guards: the hosts a run could reach are on the one line.
-  assert.equal(srt.length, 1);
-  assert.ok(srt.join("").includes("api.example.test"), srt.join(""));
-  const none = evalSandboxReportLines(
-    unconfinedReport({ kind: "model-hosts-unknown", why: "cloud hosts vary" }),
-  );
-  // Guards: an unconfined run says why on the same line.
-  assert.ok(none.join("").includes("cloud hosts vary"), none.join(""));
-  assert.notDeepEqual(srt, none);
-});
-
-test("an external run prints its statement, plus one line when nothing confirms it", () => {
-  const lines = (confirmed: boolean) =>
-    evalSandboxReportLines(
-      unconfinedReport({ kind: "external", reason: "a VM", confirmed }),
-    );
-  // Guards: the statement is on the sandbox line either way.
-  assert.deepEqual(lines(true), ["sandbox: external (a VM)"]);
-  // Guards: the extra line appears exactly when no marker confirmed it.
-  assert.equal(lines(false).length, 2);
-  assert.ok(lines(false)[1]?.includes("could not be confirmed"));
+    assert.throws(() => parseEvalSandbox(bad, "defineEval"), TypeError);
 });
 
 const run = (

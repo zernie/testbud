@@ -28,7 +28,7 @@ CLI, not metered tokens (unless `ANTHROPIC_API_KEY` is set. See
 [Evals](evals.md#what-a-run-reports-and-the-metered-api-warning)).
 
 On Codex, support is WIP (work in progress): `runHook` works, `runHarnessTest` runs text turns
-and scripted shell calls, and `runEval` does not run
+and scripted shell calls, and an eval runs only unconfined, by your opt-out
 ([what works on Codex](harnesses.md#what-works-on-codex)).
 
 > Want to know whether a skill or plugin actually **helps**, does it beat the
@@ -106,7 +106,7 @@ What a test and an eval can check today, by surface. This table is the one home 
 | MCP servers                                                               | ✅ tool refs (`testbud:mcp`)            | 🔴 not wired in                          | 🔴 no live eval                 |
 | settings.json                                                             | 🟡 assert merged                        | ✅ applied                               | ✅                              |
 | Slash commands (`commands/`)                                              | 🔴                                      | 🔴 loaded, not invoked                   | 🔴                              |
-| Any surface, on [Codex](harnesses.md#what-works-on-codex)                 | ✅ refs (`lint`)                        | 🟡 `runHook`, text turns, scripted shell | 🔴 `runEval` does not run       |
+| Any surface, on [Codex](harnesses.md#what-works-on-codex)                 | ✅ refs (`lint`)                        | 🟡 `runHook`, text turns, scripted shell | 🟡 unconfined, opt-in           |
 
 ✅ shipped · 🟡 partial · 🔴 gap · n/a: not applicable.
 
@@ -124,14 +124,13 @@ The file that proves each use case of the API is in [CONTRIBUTING.md](../CONTRIB
 
 Every tier runs on both, and CI runs the test suite on both. What differs is only what each OS needs installed:
 
-| tier                                                                                                     | macOS                                                 | Linux                               |
-| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------- |
-| `runScript`, `runHook`, your own code (confined; without a sandbox it refuses unless you opt out)        | nothing extra                                         | `bubblewrap` and `socat` to confine |
-| `runHarnessTest` on your own project (`project: { dir }`, no `extensions`)                               | the `claude` CLI (no key)                             | the `claude` CLI (no key)           |
-| the same, with code you don't trust (confined), this includes any plugin loaded as an `extensions` entry | nothing extra (the sandbox ships with testbud)        | `bubblewrap` and `socat`            |
-| an eval with `env: { kind: "docker" }`                                                                   | Docker Desktop, and a token from `claude setup-token` | the docker service                  |
+| tier                                                                                                     | macOS                                          | Linux                               |
+| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------- |
+| `runScript`, `runHook`, your own code (confined; without a sandbox it refuses unless you opt out)        | nothing extra                                  | `bubblewrap` and `socat` to confine |
+| `runHarnessTest` on your own project (`project: { dir }`, no `extensions`)                               | the `claude` CLI (no key)                      | the `claude` CLI (no key)           |
+| the same, with code you don't trust (confined), this includes any plugin loaded as an `extensions` entry | nothing extra (the sandbox ships with testbud) | `bubblewrap` and `socat`            |
 
-One difference in what confinement promises: macOS has no process namespace, so a background process a confined command starts can outlive the run. Details: [Sandboxing](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded), [Evals](evals.md#what-it-needs).
+One difference in what confinement promises: macOS has no process namespace, so a background process a confined command starts can outlive the run. Details: [Sandboxing](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded).
 
 ## Your first test
 

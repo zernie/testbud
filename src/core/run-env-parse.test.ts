@@ -1,6 +1,5 @@
 /**
- * The eval spec boundary for `env`: parsed once, before a token is spent, into
- * the current spelling, with messages that name the field and the rewrite. An
+ * The eval spec boundary for `env`: parsed once, before a token is spent, with messages that name the field and the rewrite. An
  * eval file is often plain JS, so nothing type-checks the literal; this parse
  * is the guard.
  */
@@ -13,7 +12,7 @@ import { whilePolluted } from "../polluted-prototype.test-support.js";
 /** A made-up harness auth file: the core names no real harness. */
 const KEEP = [".acme/token"];
 
-const parse = (raw: unknown) => parseRunEnv(raw, "runEval", KEEP);
+const parse = (raw: unknown) => parseRunEnv(raw, "paid_runEval", KEEP);
 
 // --- the kinds -------------------------------------------------------------------
 
@@ -21,8 +20,8 @@ test("env is required: no default, and the message names all three kinds", () =>
   assert.throws(
     () => parse(undefined),
     (e: Error) => {
-      assert.match(e.message, /runEval: `env` is required/);
-      // Guards: each current spelling is offered where the choice is made.
+      assert.match(e.message, /paid_runEval: `env` is required/);
+      // Guards: each kind is offered where the choice is made.
       assert.match(e.message, /env: \{ kind: "local", inherit: "none" \}/);
       assert.match(
         e.message,
@@ -34,54 +33,27 @@ test("env is required: no default, and the message names all three kinds", () =>
   );
 });
 
-test("local: inherit none, with or without a seeded HOME; inherit all with a reason; no warning", () => {
+test("local: inherit none, with or without a seeded HOME; inherit all with a reason", () => {
   const seed = { kind: "files", files: { ".config/x/y.txt": "z" } };
-  // Guards: a current spelling parses as given and prints nothing.
+  // Guards: it parses as given.
   assert.deepEqual(parse({ kind: "local", inherit: "none" }), {
-    env: { kind: "local", inherit: "none" },
-    written: "local",
-    deprecation: undefined,
+    kind: "local",
+    inherit: "none",
   });
   assert.deepEqual(parse({ kind: "local", inherit: "none", home: seed }), {
-    env: { kind: "local", inherit: "none", home: seed },
-    written: "local",
-    deprecation: undefined,
+    kind: "local",
+    inherit: "none",
+    home: seed,
   });
   assert.deepEqual(
     parse({ kind: "local", inherit: "all", reason: "needs my gh auth" }),
-    {
-      env: { kind: "local", inherit: "all", reason: "needs my gh auth" },
-      written: "local",
-      deprecation: undefined,
-    },
+    { kind: "local", inherit: "all", reason: "needs my gh auth" },
   );
 });
 
-test("the deprecated inherit and ephemeral still parse, as their local forms, with one warning naming the new spelling", () => {
-  const seed = { kind: "files", files: { a: "b" } };
-  const old = parse({ kind: "ephemeral", home: seed });
-  // Guards: past the parse only the new spelling exists, seed kept.
-  assert.deepEqual(old.env, { kind: "local", inherit: "none", home: seed });
-  // Guards: the warning names the spelling to write instead.
-  assert.match(
-    old.deprecation ?? "",
-    /runEval: env: \{ kind: "ephemeral" \} is deprecated — write env: \{ kind: "local", inherit: "none" \}/,
-  );
-  const inherit = parse({ kind: "inherit", reason: "r" });
-  assert.deepEqual(inherit.env, { kind: "local", inherit: "all", reason: "r" });
-  assert.match(
-    inherit.deprecation ?? "",
-    /env: \{ kind: "inherit" \} is deprecated — write env: \{ kind: "local", inherit: "all", reason: "…" \}/,
-  );
-});
-
-test("a bare docker env parses to the docker kind, with no warning", () => {
+test("a bare docker env parses to the docker kind", () => {
   // Guards: a container needs no options (testbud builds the image).
-  assert.deepEqual(parse({ kind: "docker" }), {
-    env: { kind: "docker" },
-    written: "docker",
-    deprecation: undefined,
-  });
+  assert.deepEqual(parse({ kind: "docker" }), { kind: "docker" });
 });
 
 test("docker keeps its seed and its allowlisted options as given", () => {
@@ -93,55 +65,50 @@ test("docker keeps its seed and its allowlisted options as given", () => {
     droppedCapabilities: ["NET_RAW"],
   };
   // Guards: the seed and every option reach the runner untouched.
-  assert.deepEqual(parse(raw).env, raw);
+  assert.deepEqual(parse(raw), raw);
 });
 
 // --- combinations that cannot be written ------------------------------------------
 
-test("home exists only on a throwaway HOME: seeding your real one is refused, in either spelling", () => {
+test("home exists only on a throwaway HOME: seeding your real one is refused", () => {
   const home = { kind: "files", files: { a: "b" } };
-  for (const raw of [
-    { kind: "local", inherit: "all", reason: "r", home },
-    { kind: "inherit", reason: "r", home },
-  ])
-    // Guards: no spelling writes a seed into your real HOME; the field is named.
-    assert.throws(
-      () => parse(raw),
-      /runEval: env\.home: `home` exists only on a throwaway HOME: seeding would write into your real HOME\. Use env: \{ kind: "local", inherit: "none", home: … \}/,
-    );
+  // Guards: nothing writes a seed into your real HOME; the field is named.
+  assert.throws(
+    () => parse({ kind: "local", inherit: "all", reason: "r", home }),
+    /paid_runEval: env\.home: `home` exists only on a throwaway HOME: seeding would write into your real HOME\. Use env: \{ kind: "local", inherit: "none", home: … \}/,
+  );
 });
 
 test("a reason on a throwaway HOME, inherit on docker, and local without inherit are each refused naming the field", () => {
   // Guards: `reason` belongs to `inherit: "all"` only.
   assert.throws(
     () => parse({ kind: "local", inherit: "none", reason: "r" }),
-    /runEval: env\.reason: `reason` exists only on inherit: "all"/,
+    /paid_runEval: env\.reason: `reason` exists only on inherit: "all"/,
   );
   // Guards: a container never inherits your HOME or environment, so it takes
   // no `inherit` — and the refusal is not the allowlist's "container option".
   assert.throws(
     () => parse({ kind: "docker", inherit: "all" }),
-    /runEval: env\.inherit: a docker run always starts from a throwaway HOME/,
+    /paid_runEval: env\.inherit: a docker run always starts from a throwaway HOME/,
   );
   // Guards: a local run must say what it inherits; there is no default.
   assert.throws(
     () => parse({ kind: "local" }),
-    /runEval: env\.inherit: a local run says what it inherits/,
+    /paid_runEval: env\.inherit: a local run says what it inherits/,
   );
   // Guards: an inherit value outside the two is refused at its field.
   assert.throws(
     () => parse({ kind: "local", inherit: "some" }),
-    /runEval: env\.inherit: /,
+    /paid_runEval: env\.inherit: /,
   );
 });
 
 test("an empty reason and an unknown kind are refused naming the field", () => {
-  // Guards: a real-HOME run must say why, in either spelling.
+  // Guards: a real-HOME run must say why.
   assert.throws(
     () => parse({ kind: "local", inherit: "all", reason: "  " }),
     /env\.reason/,
   );
-  assert.throws(() => parse({ kind: "inherit", reason: "  " }), /env\.reason/);
   // Guards: a made-up kind is not read as any of the real ones.
   assert.throws(() => parse({ kind: "sandbox" }), /env\.kind/);
 });
@@ -155,7 +122,7 @@ test("an unconfined choice is read from the env's own fields, never from its pro
           kind: "local",
         }),
       ),
-    /runEval: env\.inherit: /,
+    /paid_runEval: env\.inherit: /,
   );
   // Guards: an inherited reason is no reason.
   assert.throws(
@@ -258,7 +225,7 @@ test("a field outside the container allowlist is refused as breaking containment
     assert.throws(
       () => parse({ kind: "docker", [key]: true }),
       new RegExp(
-        `runEval: env\\.${key}: not a container option — it would break the containment`,
+        `paid_runEval: env\\.${key}: not a container option — it would break the containment`,
       ),
     );
   }
@@ -268,22 +235,22 @@ test("a wrong container value, or a container option on a local env, is refused 
   // Guards: an option's value is checked, not only its name.
   assert.throws(
     () => parse({ kind: "docker", pullPolicy: "sometimes" }),
-    /runEval: env\.pullPolicy/,
+    /paid_runEval: env\.pullPolicy/,
   );
   // Guards: a local env takes no container option, so a stray one is not
   // silently dropped and the run is not quietly left on the host.
   assert.throws(
     () => parse({ kind: "local", inherit: "none", image: "x" }),
-    /runEval: env/,
+    /paid_runEval: env/,
   );
   // Guards: nor does one on your real HOME: a container around it cannot be written.
   assert.throws(
     () => parse({ kind: "local", inherit: "all", reason: "r", image: "x" }),
-    /runEval: env/,
+    /paid_runEval: env/,
   );
 });
 
 test("an env that is not an object is refused by the schema, naming the field", () => {
   // Guards: a bare string skips the shape rules and still fails at `env`, not later.
-  assert.throws(() => parse("docker"), /runEval: .*env/);
+  assert.throws(() => parse("docker"), /paid_runEval: .*env/);
 });

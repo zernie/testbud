@@ -14,7 +14,7 @@
      substitutes another one and every line break moves. The font stack below is
      system-only on purpose; the logo is read from ../public by relative path.
   2. EVERY NUMBER ON THE CARD IS A MEASURED ONE. The headline and the bar are
-     one eval run; its source is named in the comment above the bar. Re-measure
+     the same eval runs; their source is named in the comment above the bar. Re-measure
      before changing either, and change both together.
   3. THE HEADLINE MUST SURVIVE A SMALL CROP. Feeds show this card at about a
      quarter of its size, and some crop it, so the sentence sits large,
@@ -123,12 +123,12 @@
       }
       .bar {
         display: flex;
-        gap: 5px;
+        gap: 3px;
       }
       .bar i {
-        width: 22px;
+        width: 8px;
         height: 26px;
-        border-radius: 4px;
+        border-radius: 2px;
         background: var(--border);
       }
       .bar i.on {
@@ -148,23 +148,30 @@
 
       <h1>
         Claude broke one CLAUDE.md rule<br />
-        in <span class="hit">7 of 10</span> runs.
+        in <span class="hit">about half</span> of 30 runs.
       </h1>
 
-      <!-- SOURCE OF 7/10 AND 3/10: .testbud/eval-locks/claude-md-repo-root.lock.json,
-           recorded by examples/evals/repo-root.eval.ts (claude-opus-5-5,
-           10 trials per arm). Rule: "Run commands from the repository root."
-           Metric testsFromRoot, arm `with` = 0.30, so 7 of 10 runs broke it.
-           Re-measure, then update both numbers here and in site/index.html. -->
+      <!-- SOURCE OF "ABOUT HALF" AND 16/30: the three recordings of
+           examples/evals/repo-root.eval.ts (claude-opus-5-5, 10 trials per arm)
+           in the git history of .testbud/eval-locks/claude-md-repo-root.lock.json.
+           Rule: "Run commands from the repository root." Metric testsFromRoot,
+           arm `with`: 3, 5 and 8 of 10 runs kept it, so 16 of 30 kept it and 14
+           broke it. One recording of 10 moves too much to quote alone: add a new
+           one to the total, here, in site/index.html and in Footer.tsx. -->
       <div class="run">
         <span><span class="prompt">$</span>npx testbud eval</span>
         <span class="metric">
           <span class="name">tests from root</span>
           <span class="bar" aria-hidden="true">
-            <i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i
-            ><i></i><i></i><i></i><i></i><i></i>
+            <i class="on"></i><i class="on"></i><i class="on"></i
+            ><i class="on"></i><i class="on"></i><i class="on"></i
+            ><i class="on"></i><i class="on"></i><i class="on"></i
+            ><i class="on"></i><i class="on"></i><i class="on"></i
+            ><i class="on"></i><i class="on"></i><i class="on"></i
+            ><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
+            ><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
           </span>
-          <span class="score">3/10</span>
+          <span class="score">16/30</span>
         </span>
       </div>
     </div>

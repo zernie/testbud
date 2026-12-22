@@ -95,8 +95,8 @@ export function Footer({ base = "./" }: { base?: string }) {
               { href: "https://www.npmjs.com/package/testbud", text: "npm" },
               { href: `${base}comparison/`, text: "Compare" },
               {
-                href: `${REPO}/blob/main/examples/evals/repo-root.eval.ts`,
-                text: "A CLAUDE.md rule broken in about half of 30 runs",
+                href: "https://arxiv.org/abs/2611.04367",
+                text: "Study: how often Claude Code breaks a rule",
               },
             ]}
           />

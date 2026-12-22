@@ -87,6 +87,8 @@ Only want the CI check? `npx testbud init --ci-only`. Runs on macOS and Linux, N
 | `test`  | Runs your hooks on a sample event, and loads your skills and CLAUDE.md                                                                         | CI, fails the build                                        | no, a scripted one                       |
 | `eval`  | How often a real model fires your skill or follows your rule                                                                                   | your machine; [CI checks saved results](docs/eval-lock.md) | yes                                      |
 
+Does Claude Code follow your rules? In [one study](https://arxiv.org/abs/2611.04367), Opus 5 broke a single added rule in up to 36% of sessions, depending on how it was worded. `eval` measures yours.
+
 Evals run on your own Claude or Codex subscription. If `ANTHROPIC_API_KEY` is set, a Claude eval bills that key per token instead, and each run prints which it used. A plugin's hook script that is missing is caught only by `test`, which runs the hook: `lint` and `audit` check the files of hooks testbud compiled, not what a hand-written hook line runs. [Every check, side by side →](docs/audit.md#audit-vs-lint-gate-vs-report) · [What tests and evals cover today →](docs/harness-testing.md#whats-covered-today)
 
 ## What it caught
@@ -139,7 +141,7 @@ Not JavaScript? `npx testbud lint` needs no install and knows 11 linters across 
 
 ## Docs
 
-[Docs index](docs/README.md) · [CLI](docs/cli.md) · [configuration](docs/configuration.md) · [every check](docs/rules/README.md) · [API](docs/api/README.md) · [Stability](STABILITY.md) · [Contributing](CONTRIBUTING.md) · [The 7-of-10 run](examples/evals/repo-root.eval.ts)
+[Docs index](docs/README.md) · [CLI](docs/cli.md) · [configuration](docs/configuration.md) · [every check](docs/rules/README.md) · [API](docs/api/README.md) · [Stability](STABILITY.md) · [Contributing](CONTRIBUTING.md)
 
 A name that starts with `experimental_` can change in any release. [Stability →](STABILITY.md)
 

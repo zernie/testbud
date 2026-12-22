@@ -5820,9 +5820,6 @@
   "src/host/changed-files.io.ts": {
     "max-lines-per-function": {
       "count": 1
-    },
-    "sonarjs/no-alphabetical-sort": {
-      "count": 1
     }
   },
   "src/host/cli-in-process.io.ts": {

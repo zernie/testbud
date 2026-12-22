@@ -8,7 +8,8 @@
  * 2. `run-all` — a file every harness depends on changed (`package.json`, a
  *                lockfile, `.testbudrc.json`, a CI workflow, or a glob listed in
  *                `.testbudrc.json` `test.runAllOn`). Every file is selected.
- * 3. `folder`  — a changed file sits in the harness's own directory or below it.
+ * 3. `folder`  — a changed file sits in the harness's own directory or below it,
+ *                or the directory is in a changed submodule.
  * 4. `import`  — a changed file is in the harness's static import closure
  *                (relative specifiers only, resolved, followed transitively;
  *                a build output read as its source — `./test-reach.ts`).
@@ -40,18 +41,23 @@
  */
 import * as Result from "effect/Result";
 import { dirname } from "node:path";
-import { minimatch } from "minimatch";
+import {
+  covers,
+  describeChanged,
+  mayMatch,
+  type ChangedPath,
+} from "./changed-path.js";
 import { reachMatch, type Reach, type Unresolved } from "./test-reach.js";
 
 /** Why one harness file was selected. */
 export type SelectionReason =
   | { readonly kind: "self" }
-  | { readonly kind: "run-all"; readonly trigger: string }
-  | { readonly kind: "folder"; readonly changed: string }
-  | { readonly kind: "import"; readonly changed: string }
+  | { readonly kind: "run-all"; readonly trigger: ChangedPath }
+  | { readonly kind: "folder"; readonly changed: ChangedPath }
+  | { readonly kind: "import"; readonly changed: ChangedPath }
   | {
       readonly kind: "reads";
-      readonly changed: string;
+      readonly changed: ChangedPath;
       readonly call: string;
     };
 
@@ -94,8 +100,7 @@ export const DEFAULT_RUN_ALL_ON: readonly string[] = [
 export interface SelectInput {
   /** Harness files, POSIX, cwd-relative. */
   readonly files: readonly string[];
-  /** Changed files, POSIX, cwd-relative. */
-  readonly changed: readonly string[];
+  readonly changed: readonly ChangedPath[];
   /** Globs (cwd-relative) whose change selects every file. */
   readonly runAllOn: readonly string[];
   /** What a harness file reaches (`./test-reach.ts`); asked only when the cheaper rules missed. */
@@ -105,7 +110,7 @@ export interface SelectInput {
 /** Pure: decide which files run, and why. Order of `files` is kept. */
 export function selectTests(input: SelectInput): Selection {
   const trigger = input.changed.find((c) =>
-    input.runAllOn.some((g) => minimatch(c, g, { dot: true })),
+    input.runAllOn.some((g) => mayMatch(c, g)),
   );
   if (trigger !== undefined) return runAll(input.files, trigger);
   const decided = input.files.map((file) => ({
@@ -125,7 +130,7 @@ export function selectTests(input: SelectInput): Selection {
   };
 }
 
-function runAll(files: readonly string[], trigger: string): Selection {
+function runAll(files: readonly string[], trigger: ChangedPath): Selection {
   const reason = { kind: "run-all", trigger } as const;
   return {
     selected: files.map((file) => ({ file, reason })),
@@ -145,9 +150,12 @@ function decide(
   readonly reason: SelectionReason | undefined;
   readonly unknown?: Unresolved;
 } {
-  if (input.changed.includes(file)) return { reason: { kind: "self" } };
+  if (input.changed.some((c) => c.path === file))
+    return { reason: { kind: "self" } };
   const dir = dirname(file);
-  const inFolder = input.changed.find((c) => isUnder(c, dir));
+  const inFolder = input.changed.find(
+    (c) => isUnder(c.path, dir) || covers(c, dir),
+  );
   if (inFolder !== undefined)
     return { reason: { kind: "folder", changed: inFolder } };
   const r = input.reach(file);
@@ -156,7 +164,7 @@ function decide(
 
 function reachReason(
   r: Reach,
-  changed: readonly string[],
+  changed: readonly ChangedPath[],
 ): SelectionReason | undefined {
   const hit = changed
     .map((c) => ({ changed: c, hit: reachMatch(r, c) }))
@@ -184,7 +192,7 @@ export function formatSelection(
     since.via === "merge-base"
       ? `merge-base of ${ref} and HEAD`
       : `${ref} itself — no merge-base in this clone`;
-  const head = `--changed=${ref}: ${String(since.files.length)} changed file(s) since ${since.base.slice(0, 12)} (${how}).`;
+  const head = `--changed=${ref}: ${String(since.changed.length)} changed file(s) since ${since.base.slice(0, 12)} (${how}).`;
   const gap = unresolvedLine(sel);
   if (sel.selected.length === 0) {
     return (
@@ -219,13 +227,13 @@ function describeReason(r: SelectionReason): string {
     case "self":
       return "self: the file changed";
     case "run-all":
-      return `run-all: ${r.trigger} changed`;
+      return `run-all: ${describeChanged(r.trigger)} changed`;
     case "folder":
-      return `folder: ${r.changed} changed`;
+      return `folder: ${describeChanged(r.changed)} changed`;
     case "import":
-      return `import: ${r.changed} changed`;
+      return `import: ${describeChanged(r.changed)} changed`;
     case "reads":
-      return `reads: ${r.changed} changed (${r.call})`;
+      return `reads: ${describeChanged(r.changed)} changed (${r.call})`;
   }
 }
 
@@ -249,8 +257,7 @@ export function parseChangedRef(raw: string): Readonly<ParsedRef> {
 }
 
 export interface ChangedSince {
-  /** Changed files, POSIX, relative to the cwd. */
-  readonly files: readonly string[];
+  readonly changed: readonly ChangedPath[];
   /** The commit compared against. */
   readonly base: string;
   /** How `base` was found: the merge-base, or the ref itself in a shallow clone. */

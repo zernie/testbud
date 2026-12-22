@@ -10517,7 +10517,7 @@ function narrowToChanged(
   });
   const sel = selectTests({
     files: [...byKey.keys()],
-    changed: since.files,
+    changed: since.changed,
     runAllOn: [
       ...DEFAULT_RUN_ALL_ON,
       since.workflowsGlob,

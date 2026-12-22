@@ -6,10 +6,12 @@
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { chunk, sortBy, uniqueBy } from "remeda";
 import { ts } from "../core/typescript-lazy.js";
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { ChangedPath } from "../core/changed-path.js";
 import type { ChangedResult } from "../core/test-selection.js";
 import {
   everythingRuns,
@@ -110,6 +112,48 @@ function baseOf(
     : { base: mergeBase, via: "merge-base" };
 }
 
+const nulList = (out: string): readonly string[] =>
+  out.split("\0").filter((p) => p !== "");
+
+/** The mode git gives a commit held in a tree: a submodule. */
+const GITLINK = "160000";
+
+/**
+ * `git diff --raw -z` as paths: each change is `:<old mode> <new mode> …`, then
+ * the path (one, with `--no-renames`). Unreadable output is a failure, not an
+ * empty list.
+ */
+export function parseRaw(
+  out: string,
+): Readonly<Result.Result<readonly ChangedPath[], string>> {
+  return Result.all(
+    chunk(nulList(out), 2).map(([meta, path = ""]) =>
+      meta.startsWith(":") && path !== ""
+        ? Result.succeed({ kind: kindOf(meta.slice(1).split(" ")), path })
+        : Result.fail(`unexpected output at "${meta}"`),
+    ),
+  );
+}
+
+/** A tree when either mode is a submodule's: added, bumped, removed or replaced. */
+const kindOf = (fields: readonly string[]): ChangedPath["kind"] =>
+  fields.slice(0, 2).includes(GITLINK) ? "tree" : "file";
+
+/** `ls-files --others` lists a nested repository as `nested/`, never its files. */
+const untrackedPath = (p: string): ChangedPath =>
+  p.endsWith("/")
+    ? { kind: "tree", path: p.slice(0, -1) }
+    : { kind: "file", path: p };
+
+/** `--ignore-submodules=none` overrules the user's config, which can hide them. */
+const DIFF = [
+  "diff",
+  "--raw",
+  "--no-renames",
+  "--ignore-submodules=none",
+  "-z",
+];
+
 /**
  * Root-relative paths: the diff to the working tree, plus untracked files. Both
  * listings must succeed: a dropped one would skip tests that should run.
@@ -117,19 +161,31 @@ function baseOf(
 const changedPaths = (
   root: string,
   base: string,
-): Readonly<Result.Result<readonly string[], string>> =>
+): Readonly<Result.Result<readonly ChangedPath[], string>> =>
   Result.gen(function* () {
     const diff = yield* Result.mapError(
-      runGit(root, ["diff", "--name-only", "--no-renames", "-z", base]),
+      Result.flatMap(runGit(root, [...DIFF, base]), parseRaw),
       (why) => `git diff against ${base} failed: ${why}`,
     );
     const untracked = yield* Result.mapError(
       runGit(root, ["ls-files", "--others", "--exclude-standard", "-z"]),
       (why) => `git ls-files --others failed: ${why}`,
     );
-    return [...new Set([...diff.split("\0"), ...untracked.split("\0")])].filter(
-      (p) => p !== "",
+    return uniqueBy(
+      [...diff, ...nulList(untracked).map(untrackedPath)],
+      ({ kind, path }) => `${kind} ${path}`,
     );
+  });
+
+/** Every path through `rel`; a folder above the cwd (`..`) is `""`. */
+const relativeTo = (
+  paths: readonly ChangedPath[],
+  rel: (p: string) => string,
+): readonly ChangedPath[] =>
+  paths.map(({ kind, path }) => {
+    const p = rel(path);
+    const above = p.split("/").every((part) => part === "..");
+    return { kind, path: above ? "" : p };
   });
 
 /**
@@ -160,7 +216,7 @@ export function changedSince(
     const rel = (p: string): string => posixRelative(real, join(root, p));
     return {
       ...base,
-      files: paths.map(rel).sort(),
+      changed: sortBy(relativeTo(paths, rel), (c) => c.path),
       workflowsGlob: `${rel(".github/workflows")}/**`,
     };
   });

@@ -264,6 +264,12 @@ runs is followed like an import. Three rules keep this honest:
   run on the default branch covers them; to cover one on every pull request, list what it reads in
   [`test.runAllOn`](configuration.md#test).
 
+**A changed submodule counts as a changed folder.** Git reports a submodule, or an untracked
+repository inside yours, as one path, so every harness that imports from it, reads it or lives in it
+runs, whichever of its files changed. This holds when your git config hides submodules
+(`diff.ignoreSubmodules`). Files git ignores are never a change, a nested repository in `.gitignore`
+included.
+
 **A build is read as its source.** A harness that imports `dist/x.js` is reached by a change to
 `src/x.ts`: with a `tsconfig.json` whose `outDir` is set, a path in `outDir` is read as its
 `rootDir` counterpart, and the closure continues from the source. The source's own file reads are

@@ -19,8 +19,8 @@ import * as R from "remeda";
 import type { Scored } from "./cannot-tell.js";
 import { aggregator, type Aggregator } from "./def.js";
 import { parsedMeta } from "./piece.js";
-import type { ReduceInput, Sample } from "./samples.js";
-import { stat, type NonEmpty } from "./stat-build.js";
+import type { Dropped, ReduceInput, Sample, Samples } from "./samples.js";
+import { stat } from "./stat-build.js";
 import type { Stat } from "./stat.js";
 import { gap, permute, type PairedCase, type Permuted } from "./permute.js";
 import { isNumOrBool, num, only, type MeanValue } from "./statistics.js";
@@ -33,8 +33,8 @@ import { isNumOrBool, num, only, type MeanValue } from "./statistics.js";
 export type Better = "higher" | "lower";
 /**
  * How many cases the treatment did better on, worse on, and the same on, by
- * the case's own means. `unpaired` cases had no scored run in one arm, so
- * nothing was compared on them. Fields may be added in a minor release.
+ * the case's own means. `unpaired` cases lost every run of an arm (or of
+ * both), so nothing was compared on them. Fields may be added in a minor release.
  *
  * @public
  */
@@ -147,20 +147,27 @@ type Plan<C> = {
  */
 export type Score = number | boolean;
 type Runs<C> = readonly Sample<C, Score>[];
+type Planned<C> = readonly (Sample<C, Score> | Dropped<C>)[];
 
 const scoresOf = <C>(runs: Runs<C>): readonly number[] =>
   R.sortBy(runs, (x) => x.trial).map((x) => num(x.value));
 
-/** Each case's runs, matched one to one: a run past the other arm's count has nothing to stand against. */
+/**
+ * Each PLANNED case's scored runs, matched one to one: a run past the other
+ * arm's count has nothing to stand against, and a case that lost every run is
+ * an empty list, never a missing one.
+ */
 function pairCases<C>(
   o: Plan<C>,
-  s: Runs<C>,
+  s: Samples<C, Score>,
 ): readonly (readonly (readonly [number, number])[])[] {
-  const ordered = R.sortBy(s, (x) => x.index);
+  const ordered = R.sortBy([...s.scored, ...s.dropped], (x) => x.index);
   // The key as JSON, so the case 1 and the case "1" stay two cases.
   const groups = R.groupBy(ordered, (x) => JSON.stringify(o.by.case(x.case)));
-  const of = (g: Runs<C>, arm: string): readonly number[] =>
-    scoresOf(g.filter((x) => o.by.arm(x.case) === arm));
+  const of = (g: Planned<C>, arm: string): readonly number[] =>
+    scoresOf(
+      g.filter((x) => "value" in x).filter((x) => o.by.arm(x.case) === arm),
+    );
   return Object.values(groups).map((g) =>
     R.zip(of(g, o.baseline), of(g, o.treatment)),
   );
@@ -219,10 +226,10 @@ const emptyArm = <C>(o: Plan<C>, s: Runs<C>): string | undefined =>
 
 function compare<C>(
   o: Plan<C>,
-  s: NonEmpty<Sample<C, Score>>,
+  s: Samples<C, Score>,
   info: ReduceInput,
 ): Scored<AbDeltaValue> {
-  const empty = emptyArm(o, s);
+  const empty = emptyArm(o, s.scored);
   if (empty !== undefined)
     return info.cannotTell(`${empty}: no scored run in this arm`);
   const all = pairCases(o, s);
@@ -296,7 +303,7 @@ export function abDelta<C, const A extends string>(
   const meta = { id: ID, key: { ...key, test: AB_TEST }, schema: AbDeltaKey };
   const delta = stat<Score, AbDeltaValue, C>(
     meta,
-    (s, _from, info) => compare(o, s, info),
+    (_scored, s, info) => compare(o, s, info),
     by.arm,
   );
   // Only the two compared arms are its plan: a third arm's lost runs are not this delta's missing evidence.

@@ -289,6 +289,20 @@ test("abDelta: a case with no scored run in one arm is left out and counted", ()
   assert.equal(d.baseline.mean, 1);
 });
 
+test("abDelta: a case that lost every run in both arms is counted too", () => {
+  // Guards: only cases with a scored run were counted, so the loss showed as 0.
+  const d = runReport(
+    byCase,
+    table(R.range(0, 6).map((k) => [k, [1], [2]] as const)),
+    [
+      errored<Ran>({ arm: "before", k: "gone" }, 900),
+      errored<Ran>({ arm: "after", k: "gone" }, 901),
+    ],
+  ).need({ missing: 0.2 });
+  assert.equal(d.cases.unpaired, 1);
+  assert.equal(d.cases.better, 6);
+});
+
 test('abDelta: 1 and "1" are two cases', () => {
   const d = runReport(
     byCase,

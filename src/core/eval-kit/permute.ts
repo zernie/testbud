@@ -39,15 +39,41 @@ const SEED = 1;
 const baselines = (c: PairedCase): readonly number[] => c.map(([b]) => b);
 const treatments = (c: PairedCase): readonly number[] => c.map(([, t]) => t);
 
-/** The rounding a sum of these scores may carry: equal sums added in another order differ by less. */
-const slackOf = (cases: readonly PairedCase[]): number =>
-  1e-12 * R.sumBy(cases.flat(2), Math.abs);
+/**
+ * A case with its lowest score taken off every score. The arms stay as far
+ * apart, and what the scores have in common (a timestamp's offset) no longer
+ * costs the sums their precision.
+ */
+interface Centred {
+  readonly pairs: PairedCase;
+  /** The sum of the centred scores. */
+  readonly size: number;
+  /** The rounding its sums may carry: equal sums added in another order differ by less. */
+  readonly slack: number;
+}
+
+function centre(c: PairedCase): Centred {
+  const all = c.flat();
+  const low = Math.min(...all);
+  const off = ([b, t]: readonly [number, number]): readonly [
+    number,
+    number,
+  ] => [b - low, t - low];
+  const [first, ...rest] = c;
+  const pairs: PairedCase = [off(first), ...rest.map(off)];
+  // One rounding per score as it came in, and one per addition of the centred scores.
+  const size = R.sum(pairs.flat());
+  const slack = Number.EPSILON * (R.sumBy(all, Math.abs) + all.length * size);
+  return { pairs, size, slack };
+}
+
+const gapOf = ({ pairs, slack }: Centred): number => {
+  const apart = R.sum(treatments(pairs)) - R.sum(baselines(pairs));
+  return Math.abs(apart) <= slack ? 0 : apart / pairs.length;
+};
 
 /** How far one case's arms are apart: treatment mean − baseline mean, 0 when only rounding parts them. */
-export function gap(c: PairedCase): number {
-  const apart = R.sum(treatments(c)) - R.sum(baselines(c));
-  return Math.abs(apart) <= slackOf([c]) ? 0 : apart / c.length;
-}
+export const gap = (c: PairedCase): number => gapOf(centre(c));
 
 /** How many ways 2m runs split into two arms of m. */
 const splits = (m: number): number =>
@@ -98,7 +124,10 @@ const drawnSum = (xs: readonly number[], m: number, from: number): number =>
   ).sum;
 
 /** The summed gap under `LIMIT` − 1 drawn arrangements, and under the observed one. */
-function drawnTotals(cases: readonly PairedCase[]): readonly number[] {
+function drawnTotals(
+  cases: readonly PairedCase[],
+  seen: number,
+): readonly number[] {
   const flat = cases.map((c, i) => ({
     all: c.flat(),
     m: c.length,
@@ -112,7 +141,7 @@ function drawnTotals(cases: readonly PairedCase[]): readonly number[] {
         (R.sum(c.all) - 2 * drawnSum(c.all, c.m, draw * runs + c.before)) / c.m,
     ),
   );
-  return [R.sumBy(cases, gap), ...drawn];
+  return [seen, ...drawn];
 }
 
 /**
@@ -121,12 +150,16 @@ function drawnTotals(cases: readonly PairedCase[]): readonly number[] {
  * @param cases - each case's paired scores
  */
 export function permute(cases: NonEmpty<PairedCase>): Permuted {
-  const seen = R.sumBy(cases, gap);
+  const centred = R.map(cases, centre);
+  const pairs = centred.map((c) => c.pairs);
+  const seen = R.sumBy(centred, gapOf);
   const ways = cases.reduce((n, c) => n * splits(c.length), 1);
-  const totals = ways <= LIMIT ? everyTotal(cases) : drawnTotals(cases);
-  const far = totals.filter(
-    (x) => Math.abs(x) >= Math.abs(seen) - slackOf(cases),
-  );
+  const totals = ways <= LIMIT ? everyTotal(pairs) : drawnTotals(pairs, seen);
+  // Each case's own rounding, and one more per case for adding the cases up.
+  const slack =
+    R.sumBy(centred, (c) => c.slack) +
+    Number.EPSILON * cases.length * R.sumBy(centred, (c) => c.size);
+  const far = totals.filter((x) => Math.abs(x) >= Math.abs(seen) - slack);
   const p = far.length / totals.length;
   return { delta: seen / cases.length, p, least: 2 / ways };
 }

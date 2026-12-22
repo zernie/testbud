@@ -74,7 +74,7 @@ needs more.
 
 The value holds both arm means, `delta`, the p-value `p`, and `cases` (an
 `AbCases`): how many cases got better, worse, stayed the same, or were
-`unpaired` (no scored run in one arm).
+`unpaired` (an arm, or both, lost every run of the case).
 
 What a verdict does not say:
 

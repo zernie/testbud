@@ -30,6 +30,19 @@ test("the p-value is the counted share of arrangements", () => {
   assert.equal(permute([flat(3, 5, 5)]).p, 1);
 });
 
+test("what the scores have in common changes nothing, and rounding is not a difference", () => {
+  // Guards: a tolerance as wide as the offset read [1e12, 1e12 + 1] as "the same" (delta 0, p 1).
+  const at = (low: number): PairedCase => [[low, low + 1]];
+  const far = R.times(6, () => at(1e12));
+  const all = permute([at(1e12), ...far]);
+  near(all.delta, 1);
+  near(all.p, 2 / 128);
+  const mixed = permute([at(1e12), ...R.times(12, () => at(0))]);
+  near(mixed.delta, 1);
+  // Guards: 0.1 + 0.2 against 0.3 is one number written two ways.
+  assert.equal(permute([[[0.1 + 0.2, 0.3]]]).delta, 0);
+});
+
 test("a drawn p-value agrees with the counted one", () => {
   // 1 case, 8 against 8 has 12,870 arrangements, so they are drawn; Fisher's exact test gives the answer.
   const c: PairedCase = [

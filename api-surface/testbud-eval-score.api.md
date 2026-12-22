@@ -9,7 +9,13 @@
 // Warning: (ae-forgotten-export) The symbol "AbDeltaValue" needs to be exported by the entry point score.d.ts
 //
 // @public
-export function abDelta<C, const A extends string>(arm: (c: C) => A, given: AbDeltaOptions<NoInfer<A>>): Aggregator<Score, Stat<AbDeltaValue>, C>;
+export function abDelta<C, const A extends string>(by: AbDeltaBy<C, A>, given: AbDeltaOptions<NoInfer<A>>): Aggregator<Score, Stat<AbDeltaValue>, C>;
+
+// @public
+export interface AbDeltaBy<C, A extends string> {
+    readonly arm: (c: C) => A;
+    readonly case: (c: C) => string | number;
+}
 
 // @public
 export interface AbDeltaOptions<A extends string> {
@@ -32,6 +38,7 @@ export const cost: <C = unknown>() => Scorer<number, C, Pick<Run, "usage">>;
 export function cross<C, const A extends string>(cases: (io: InputReader) => readonly C[], variants: readonly A[]): (io: InputReader) => readonly {
     readonly case: C;
     readonly arm: A;
+    readonly caseIndex: number;
 }[];
 
 // @beta

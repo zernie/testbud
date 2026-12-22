@@ -31,7 +31,7 @@ export const triggerContext: ScoreContext<TriggerCase> = fakeContext({
 // Guards: the same for an A/B case under one arm.
 export const armedContext: ScoreContext<
   ArmedCase<{ readonly n: number }, "a">
-> = fakeContext({ case: { n: 1 }, arm: "a" });
+> = fakeContext({ case: { n: 1 }, arm: "a", caseIndex: 0 });
 
 // Guards: the fakes reach a battery's own pieces, typed over its case.
 export const scoreTrigger = (

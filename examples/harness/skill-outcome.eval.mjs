@@ -67,9 +67,9 @@ export default defineEval({
     better: { followed: "higher" },
   }),
   name: "skill-outcome",
-  // At 3 trials per arm the two Wilson intervals overlap even at 3/3 vs 0/3, so
-  // the delta has no verdict and the claim fails. At 5 per arm a clean 5/5 vs
-  // 0/5 split is a verdict; a single miss is not, so raise trials to gate on less.
+  // One case at 3 trials per arm cannot give a verdict, even at 3/3 vs 0/3, so
+  // the eval would end incomplete. At 5 per arm 5/5 vs 0/5 is a verdict, and so
+  // is one miss (4/5 vs 0/5); two misses are not. Raise trials to gate on less.
   trials: 5,
   model: "haiku",
   assert: (r) => r.deltas.followed.equals("better", (v) => v.verdict),

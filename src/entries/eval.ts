@@ -259,7 +259,11 @@ export type {
   ParsedMeta,
   WithMeta,
 } from "../core/eval-kit/piece.js";
-export type { AbDeltaValue, Better } from "../core/eval-kit/ab-delta.js";
+export type {
+  AbCases,
+  AbDeltaValue,
+  Better,
+} from "../core/eval-kit/ab-delta.js";
 export type {
   MeanValue,
   MetricValue,

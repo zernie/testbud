@@ -2,27 +2,28 @@
  * `abDelta`: where a treatment arm stands against a baseline arm on one
  * metric, written only with the kit, like every built-in statistic.
  *
- * It gives a verdict only when the test found a signal: one run per arm (no
- * variance) or overlapping intervals is "cannot tell", never "better",
- * "worse" or a third label a gate could negate into a pass. Its coverage is
- * counted PER ARM, so a loss in one arm cannot hide in the pooled count.
+ * It compares the arms CASE BY CASE (`./permute.ts`), so it cannot be built
+ * without saying which case a run belongs to. The difference it shows, the two
+ * arm means and the verdict all come from the same paired runs.
+ *
+ * It gives a verdict only when the test found a signal: too few runs to decide,
+ * or a difference chance explains, is "cannot tell", never "better", "worse"
+ * or a third label a gate could negate into a pass. Its coverage is counted
+ * PER ARM, so a loss in one arm cannot hide in the pooled count.
  *
  * Pure.
  */
 import { seal } from "../future.js";
 import * as Schema from "effect/Schema";
-import { hasAtLeast } from "remeda";
-import type { Interval } from "../evidence.js";
+import * as R from "remeda";
 import type { Scored } from "./cannot-tell.js";
 import { aggregator, type Aggregator } from "./def.js";
 import { parsedMeta } from "./piece.js";
 import type { ReduceInput, Sample } from "./samples.js";
 import { stat, type NonEmpty } from "./stat-build.js";
 import type { Stat } from "./stat.js";
-import { isNumOrBool, metric, num, only } from "./statistics.js";
-import type { MetricValue } from "./statistics.js";
-import { welch } from "./welch.js";
-import { wilsonBounds } from "./wilson.js";
+import { gap, permute, type PairedCase, type Permuted } from "./permute.js";
+import { isNumOrBool, num, only, type MeanValue } from "./statistics.js";
 
 /**
  * Which way is an improvement. Required: a cost that falls is "better" only because the eval says so.
@@ -31,19 +32,56 @@ import { wilsonBounds } from "./wilson.js";
  */
 export type Better = "higher" | "lower";
 /**
- * Where `treatment` stands against `baseline`, when the test found a signal.
- * Fields may be added in a minor release; `verdict` stays `better` or `worse`,
- * since "no signal" is a cannot-tell, never a third verdict.
+ * How many cases the treatment did better on, worse on, and the same on, by
+ * the case's own means. `unpaired` cases had no scored run in one arm, so
+ * nothing was compared on them. Fields may be added in a minor release.
+ *
+ * @public
+ */
+export interface AbCases {
+  readonly "~unconstructible": never;
+  readonly better: number;
+  readonly worse: number;
+  readonly same: number;
+  readonly unpaired: number;
+}
+/**
+ * Where `treatment` stands against `baseline` ON THE CASES THAT RAN, when the
+ * test found a signal. Both means and `delta` are averages over the compared
+ * cases, each case counting once; `cases` says how many moved each way, since
+ * better on these cases is not better on every case like them. Fields may be
+ * added in a minor release; `verdict` stays `better` or `worse`, since "no
+ * signal" is a cannot-tell, never a third verdict.
  *
  * @public
  */
 export interface AbDeltaValue {
   readonly "~unconstructible": never;
-  readonly baseline: MetricValue;
-  readonly treatment: MetricValue;
+  readonly baseline: MeanValue;
+  readonly treatment: MeanValue;
   readonly delta: number;
+  /** The test's two-sided p-value, below the level. */
+  readonly p: number;
+  readonly cases: AbCases;
   readonly better: Better;
   readonly verdict: "better" | "worse";
+}
+
+/**
+ * How a run is matched to the one it is compared with: its arm, and the case
+ * both arms ran. Two runs are compared only when their `case` is the same.
+ *
+ * @public
+ */
+export interface AbDeltaBy<C, A extends string> {
+  /** The arm a case ran under. */
+  readonly arm: (c: C) => A;
+  /**
+   * What both arms ran: one name or number per case, the same in both arms.
+   * Over `cross` or `abTest` cases it is `(c) => c.caseIndex`; when the arms
+   * ran one thing only, a constant.
+   */
+  readonly case: (c: C) => string | number;
 }
 
 /**
@@ -81,15 +119,25 @@ const AbOptions = Schema.Struct({
   better: Schema.Literals(["higher", "lower"]),
   alpha: Schema.optionalKey(Alpha),
 }).check(twoArms);
-const AbDeltaKey = Schema.toStandardSchemaV1(AbOptions);
+const AbDeltaOptionsKey = Schema.toStandardSchemaV1(AbOptions);
+/**
+ * The test's name, part of the lock key of every piece that holds an A/B
+ * verdict: a lock recorded under another test is stale, never replayed as if
+ * this one had judged it. Change it whenever the same runs could get another
+ * verdict.
+ */
+export const AB_TEST = "permute-within-case";
+const AbDeltaKey = Schema.toStandardSchemaV1(
+  Schema.Struct({ ...AbOptions.fields, test: Schema.Literal(AB_TEST) }),
+);
 
-/** The parsed options, with the function that names a case's arm. */
+/** The parsed options, with the functions that match a run. */
 type Plan<C> = {
   readonly baseline: string;
   readonly treatment: string;
   readonly better: Better;
   readonly alpha: number;
-  readonly arm: (c: C) => string;
+  readonly by: AbDeltaBy<C, string>;
 };
 /**
  * What one run scores for {@link abDelta}: a number (a duration, a count) or a
@@ -98,124 +146,135 @@ type Plan<C> = {
  * @public
  */
 export type Score = number | boolean;
-type Arms<C> = {
-  readonly b: readonly Sample<C, Score>[];
-  readonly t: readonly Sample<C, Score>[];
-  readonly bm: MetricValue;
-  readonly tm: MetricValue;
-};
+type Runs<C> = readonly Sample<C, Score>[];
 
-const disjoint = (x: Interval, y: Interval): boolean =>
-  x.lo > y.hi || y.lo > x.hi;
+const scoresOf = <C>(runs: Runs<C>): readonly number[] =>
+  R.sortBy(runs, (x) => x.trial).map((x) => num(x.value));
 
-const ratio = (arm: string, m: MetricValue): string =>
-  `${arm} ${String(m.successes)}/${String(m.n)}`;
-
-/** Whether the arms differ beyond noise, and if not, why. */
-function signal<C>(
+/** Each case's runs, matched one to one: a run past the other arm's count has nothing to stand against. */
+function pairCases<C>(
   o: Plan<C>,
-  { b, t, bm, tm }: Arms<C>,
-): { readonly signal: boolean; readonly how: string } {
-  if (bm.successes !== undefined && tm.successes !== undefined)
-    return {
-      signal: disjoint(
-        wilsonBounds(tm.successes, tm.n, o.alpha),
-        wilsonBounds(bm.successes, bm.n, o.alpha),
-      ),
-      how: `the Wilson intervals at alpha ${String(o.alpha)} overlap (${ratio(o.baseline, bm)}, ${ratio(o.treatment, tm)})`,
-    };
-  const p = welch(
-    t.map((x) => num(x.value)),
-    b.map((x) => num(x.value)),
-  ).pValue;
-  return {
-    signal: p < o.alpha,
-    how: `Welch p = ${p.toFixed(3)} is not below alpha ${String(o.alpha)} (n ${String(b.length)} and ${String(t.length)})`,
-  };
+  s: Runs<C>,
+): readonly (readonly (readonly [number, number])[])[] {
+  const ordered = R.sortBy(s, (x) => x.index);
+  // The key as JSON, so the case 1 and the case "1" stay two cases.
+  const groups = R.groupBy(ordered, (x) => JSON.stringify(o.by.case(x.case)));
+  const of = (g: Runs<C>, arm: string): readonly number[] =>
+    scoresOf(g.filter((x) => o.by.arm(x.case) === arm));
+  return Object.values(groups).map((g) =>
+    R.zip(of(g, o.baseline), of(g, o.treatment)),
+  );
 }
 
-/** Why Welch cannot run on a numeric metric, or undefined: too few runs, or no variance. */
-function tooThin<C>(o: Plan<C>, arms: Arms<C>): string | undefined {
-  const binary =
-    arms.bm.successes !== undefined && arms.tm.successes !== undefined;
-  return binary ? undefined : (fewRuns(o, arms) ?? flat(o, arms));
-}
-
-/** A numeric arm with fewer than 2 runs has no variance. */
-function fewRuns<C>(o: Plan<C>, arms: Arms<C>): string | undefined {
-  const fewest = Math.min(arms.b.length, arms.t.length);
-  if (fewest >= 2) return undefined;
-  const thin = arms.b.length < 2 ? o.baseline : o.treatment;
-  return `${thin}: Welch needs at least 2 scored runs per arm for a variance, got ${String(fewest)}`;
-}
-
-const oneValue = <C>(x: readonly Sample<C, Score>[]): boolean =>
-  new Set(x.map((v) => num(v.value))).size === 1;
-
-/** Both arms repeat one value each (3,3 against 4,4): no noise to test a difference against. */
-function flat<C>(o: Plan<C>, arms: Arms<C>): string | undefined {
-  if (!oneValue(arms.b) || !oneValue(arms.t)) return undefined;
-  return `no signal: zero variance, ${o.baseline} and ${o.treatment} each repeat one value (n ${String(arms.b.length)} and ${String(arms.t.length)}), so the test has no noise to measure a difference against; raise trials`;
-}
-
-function verdictOf<C>(
+/** Why the runs carry no verdict, or undefined when they do. */
+function noVerdict<C>(
   o: Plan<C>,
-  arms: Arms<C>,
-  info: ReduceInput,
-): Scored<AbDeltaValue> {
-  const test = signal(o, arms);
-  if (!test.signal)
-    return info.cannotTell(
-      `no signal: ${test.how}; a difference the test cannot tell from noise is not a verdict, so raise trials`,
-    );
-  const delta = arms.tm.mean - arms.bm.mean;
-  const improved = o.better === "higher" ? delta > 0 : delta < 0;
+  cases: readonly PairedCase[],
+  t: Permuted,
+): string | undefined {
+  const runs = R.sumBy(cases, (c) => c.length);
+  const over = `${String(runs)} run(s) per arm over ${String(cases.length)} case(s)`;
+  if (t.least >= o.alpha)
+    return `no signal: ${over} are too few to decide at alpha ${String(o.alpha)}, whatever they score (the smallest possible p is ${t.least.toFixed(3)}), so raise trials or add cases`;
+  if (t.p >= o.alpha)
+    return `no signal: p = ${t.p.toFixed(3)} is not below alpha ${String(o.alpha)} (${over}); a difference the test cannot tell from noise is not a verdict, so raise trials or add cases`;
+  return undefined;
+}
+
+/** One arm's mean, each case counting once. */
+const armMean = (cases: readonly PairedCase[], side: 0 | 1): MeanValue =>
+  seal<MeanValue>({
+    mean:
+      R.sumBy(cases, (c) => R.sumBy([...c], (x) => x[side]) / c.length) /
+      cases.length,
+    n: R.sumBy(cases, (c) => c.length),
+  });
+
+function valueOf<C>(
+  o: Plan<C>,
+  cases: readonly PairedCase[],
+  { t, unpaired }: { readonly t: Permuted; readonly unpaired: number },
+): AbDeltaValue {
+  const sign = o.better === "higher" ? 1 : -1;
+  const moved = R.countBy(cases, (c) => Math.sign(gap(c) * sign));
   return seal<AbDeltaValue>({
-    baseline: arms.bm,
-    treatment: arms.tm,
-    delta,
+    baseline: armMean(cases, 0),
+    treatment: armMean(cases, 1),
+    delta: t.delta,
+    p: t.p,
+    cases: seal<AbCases>({
+      better: moved[1] ?? 0,
+      worse: moved[-1] ?? 0,
+      same: moved[0] ?? 0,
+      unpaired,
+    }),
     better: o.better,
-    verdict: improved ? "better" : "worse",
+    verdict: t.delta * sign > 0 ? "better" : "worse",
   });
 }
+
+/** The arm with no scored run, if one has none. */
+const emptyArm = <C>(o: Plan<C>, s: Runs<C>): string | undefined =>
+  [o.baseline, o.treatment].find((a) => !s.some((x) => o.by.arm(x.case) === a));
 
 function compare<C>(
   o: Plan<C>,
   s: NonEmpty<Sample<C, Score>>,
   info: ReduceInput,
 ): Scored<AbDeltaValue> {
-  const b = s.filter((x) => o.arm(x.case) === o.baseline);
-  const t = s.filter((x) => o.arm(x.case) === o.treatment);
-  if (!hasAtLeast(b, 1) || !hasAtLeast(t, 1))
+  const empty = emptyArm(o, s);
+  if (empty !== undefined)
+    return info.cannotTell(`${empty}: no scored run in this arm`);
+  const all = pairCases(o, s);
+  const cases = all.filter((c) => R.hasAtLeast(c, 1));
+  if (!R.hasAtLeast(cases, 1))
     return info.cannotTell(
-      `${hasAtLeast(b, 1) ? o.treatment : o.baseline}: no scored run in this arm`,
+      `no case has a scored run in both ${o.baseline} and ${o.treatment}: \`case\` must name what both arms ran, the same in each`,
     );
-  const arms = { b, t, bm: metric(b), tm: metric(t) };
-  const thin = tooThin(o, arms);
-  return thin === undefined ? verdictOf(o, arms, info) : info.cannotTell(thin);
+  const test = permute(cases);
+  const why = noVerdict(o, cases, test);
+  return why === undefined
+    ? valueOf(o, cases, { t: test, unpaired: all.length - cases.length })
+    : info.cannotTell(why);
+}
+
+/** A JavaScript caller can pass anything, and the older first argument was the arm function alone. */
+function refuseUnmatched(by: unknown): void {
+  const has = (k: string): boolean =>
+    typeof by === "object" &&
+    by !== null &&
+    typeof Object.entries(by).find(([n]) => n === k)?.[1] === "function";
+  if (has("arm") && has("case")) return;
+  throw new TypeError(
+    `${ID}: the first argument is { arm, case }, two functions of a case: an A/B compares the runs of one case, so it needs to know which case a run belongs to`,
+  );
 }
 
 /** The options parsed: refused with the piece's id first, then decoded to their type. */
 function planOf<C>(
-  arm: (c: C) => string,
+  by: AbDeltaBy<C, string>,
   key: Readonly<Record<string, string | number>>,
 ): Plan<C> {
-  parsedMeta({ id: ID, key, schema: AbDeltaKey });
+  parsedMeta({ id: ID, key, schema: AbDeltaOptionsKey });
   const o = Schema.decodeUnknownSync(AbOptions)(key);
   // abDelta puts the default into the key; a direct caller may still omit it.
-  return { ...o, alpha: o.alpha ?? DEFAULT_ALPHA, arm };
+  return { ...o, alpha: o.alpha ?? DEFAULT_ALPHA, by };
 }
 
 /**
  * Where `treatment` stands against `baseline` on one metric. Its options are
  * parsed when it is built (an arm against itself, an alpha outside (0, 1), an
  * option it does not know: a `TypeError`). The coverage is counted PER ARM.
- * The test follows the score's type: Wilson-disjoint at `alpha` for booleans,
- * Welch p < alpha otherwise (at least 2 runs per arm, and some variance: two
- * arms that each repeat one value are "cannot tell"). No signal is "cannot
- * tell", never a verdict.
  *
- * @param arm - the case's arm label
+ * The arms are compared case by case, for pass/fail and numbers alike: were
+ * the arm labels swapped at random inside each case, how often would the arms
+ * differ this much? Below `alpha` is a verdict; anything else, and too few
+ * runs to decide, is "cannot tell". Each case uses equally many runs of each
+ * arm, the earliest trials first. The verdict is about the cases that ran.
+ *
+ * @param by - the case's arm, and what both arms ran
+ * @param by.arm - the case's arm label
+ * @param by.case - what both arms ran, the same name or number in each arm
  * @param given - the two arms, which way is better, and the test's level
  * @param given.baseline - the arm compared against
  * @param given.treatment - the arm under test
@@ -225,25 +284,26 @@ function planOf<C>(
  * @public
  */
 export function abDelta<C, const A extends string>(
-  arm: (c: C) => A,
+  by: AbDeltaBy<C, A>,
   given: AbDeltaOptions<NoInfer<A>>,
 ): Aggregator<Score, Stat<AbDeltaValue>, C> {
+  refuseUnmatched(by);
   // `alpha: undefined` type-checks (exactOptionalPropertyTypes is off), so it means "not given";
   // the default goes into the key, so the lock records the level the test ran at.
   const { alpha, ...rest } = given;
   const key = { ...rest, alpha: alpha ?? DEFAULT_ALPHA };
-  const o = planOf(arm, key);
-  const meta = { id: ID, key, schema: AbDeltaKey };
+  const o = planOf(by, key);
+  const meta = { id: ID, key: { ...key, test: AB_TEST }, schema: AbDeltaKey };
   const delta = stat<Score, AbDeltaValue, C>(
     meta,
     (s, _from, info) => compare(o, s, info),
-    arm,
+    by.arm,
   );
   // Only the two compared arms are its plan: a third arm's lost runs are not this delta's missing evidence.
   return aggregator<Score, Stat<AbDeltaValue>, C>(meta, (s, info) =>
     delta(
       s
-        .where((c) => arm(c) === o.baseline || arm(c) === o.treatment)
+        .where((c) => [o.baseline, o.treatment].includes(by.arm(c)))
         .map(only("a number or a boolean", isNumOrBool, info)),
       info,
     ),

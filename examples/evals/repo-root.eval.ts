@@ -16,16 +16,12 @@ import { nodeType, parseShell, walk } from "../../src/core/shell-syntax.ts";
 // is in one package; the rule says to
 // run commands from the repository root.
 //
-// The result testbud.dev quotes as "7 of
-// 10 runs" (claude-opus-5-5, 10 trials
-// per arm, recorded in
-// .testbud/eval-locks/claude-md-repo-root.lock.json):
-// with the rule, 3 of 10 runs ran the
-// package's tests from the root every
-// time (`testsFromRoot`); the other 7 ran
-// them from inside the package at least
-// once. Without the rule, none of 10 ran
-// them from the root.
+// The scored field is `testsFromRoot`: did
+// every run of the package's tests start
+// from the root? The latest recording is in
+// .testbud/eval-locks/claude-md-repo-root.lock.json,
+// and testbud.dev quotes the share over all
+// recordings.
 const RULE = "- Run commands from the repository root.";
 
 const guide = (rule: string): string =>

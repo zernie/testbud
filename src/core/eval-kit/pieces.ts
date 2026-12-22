@@ -252,7 +252,8 @@ export function onCase<V, In, C, D>(
 // ---------------------------------------------------------------- cases
 
 /**
- * Cases × variants: every case once per variant.
+ * Cases × variants: every case once per variant, with the case's place in the
+ * list, so the runs of one case can be matched across variants.
  *
  * @param cases - the cases
  * @param variants - the variant labels (an A/B's arms)
@@ -262,10 +263,14 @@ export function onCase<V, In, C, D>(
 export function cross<C, const A extends string>(
   cases: (io: InputReader) => readonly C[],
   variants: readonly A[],
-): (io: InputReader) => readonly { readonly case: C; readonly arm: A }[] {
+): (io: InputReader) => readonly {
+  readonly case: C;
+  readonly arm: A;
+  readonly caseIndex: number;
+}[] {
   return (io) =>
-    syncOnly(cases(io), "cases").flatMap((c) =>
-      variants.map((arm) => ({ case: c, arm })),
+    syncOnly(cases(io), "cases").flatMap((c, caseIndex) =>
+      variants.map((arm) => ({ case: c, arm, caseIndex })),
     );
 }
 

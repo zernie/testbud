@@ -91,11 +91,14 @@ describe("runKitEval and a claim with no signal", () => {
   interface AbReport {
     readonly delta: Stat<AbDeltaValue>;
   }
-  const delta = abDelta((c: ArmCase) => c.arm, {
-    baseline: "before",
-    treatment: "after",
-    better: "higher",
-  });
+  const delta = abDelta(
+    { arm: (c: ArmCase) => c.arm, case: () => "all" },
+    {
+      baseline: "before",
+      treatment: "after",
+      better: "higher",
+    },
+  );
 
   it("an abDelta with no signal ends incomplete, never failed", async () => {
     const port = fakePort(() => fakeRun("yes"));
@@ -103,7 +106,7 @@ describe("runKitEval and a claim with no signal", () => {
       cases: () => [{ arm: "before" }, { arm: "after" }],
       trials: 3,
       task: (c) => ({ prompt: c.arm }),
-      // Both arms score the same: the intervals overlap, so there is no signal.
+      // Both arms score the same: so there is no signal.
       score: (r) => (r.output === "yes" ? 1 : 0),
       report: (s, i) => ({ delta: delta(s, i) }),
       assert: (r) => r.delta.equals("better", (v) => v.verdict),

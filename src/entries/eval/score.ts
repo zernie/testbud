@@ -21,7 +21,11 @@ export { abDelta } from "../../core/eval-kit/ab-delta.js";
 // The value types a statistic returns (`AbDeltaValue`, `RateValue`, …) are
 // exported from `testbud/eval`, beside `Stat`, `Scorer` and `Aggregator`: a
 // name has one home, and the kit's types live there.
-export type { AbDeltaOptions, Score } from "../../core/eval-kit/ab-delta.js";
+export type {
+  AbDeltaBy,
+  AbDeltaOptions,
+  Score,
+} from "../../core/eval-kit/ab-delta.js";
 export {
   cross,
   groupBy,

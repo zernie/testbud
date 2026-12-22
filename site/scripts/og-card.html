@@ -13,9 +13,9 @@
      runs offline, and a font that fails to load does not error: the browser
      substitutes another one and every line break moves. The font stack below is
      system-only on purpose; the logo is read from ../public by relative path.
-  2. EVERY NUMBER ON THE CARD IS A MEASURED ONE. The headline and the bar are
-     the same eval runs; their source is named in the comment above the bar. Re-measure
-     before changing either, and change both together.
+  2. EVERY NUMBER ON THE CARD IS A REAL ONE. The grade and the findings come
+     from one sample run, named in the comment above the strip. Never type a
+     number the tool did not print.
   3. THE HEADLINE MUST SURVIVE A SMALL CROP. Feeds show this card at about a
      quarter of its size, and some crop it, so the sentence sits large,
      left-aligned and in the middle band of the card.
@@ -41,7 +41,7 @@
         --band: #f4f4f5;
         --border: #e4e4e7;
         --bad-ink: #b91c1c;
-        --good: #16a34a;
+        --good: #15803d;
       }
 
       * {
@@ -92,50 +92,32 @@
         font-weight: 700;
         letter-spacing: -0.035em;
       }
-      h1 .hit {
-        color: var(--bad-ink);
-      }
-
-      /* The terminal strip: the command, then the one metric as a bar. */
+      /* The terminal strip: the command, its grade, then two findings. */
       .run {
         margin-top: auto;
-        display: flex;
-        align-items: center;
         background: var(--band);
         border: 1px solid var(--border);
         border-radius: 14px;
-        padding: 20px 28px;
+        padding: 22px 28px;
         font-family: var(--mono);
-        font-size: 26px;
+        font-size: 25px;
+        line-height: 1.55;
+      }
+      .run .command {
+        display: flex;
+        justify-content: space-between;
       }
       .run .prompt {
         color: var(--muted);
         margin-right: 12px;
       }
-      .metric {
-        display: flex;
-        align-items: center;
-        gap: 18px;
-        margin-left: auto;
-      }
-      .metric .name {
-        color: var(--muted);
-      }
-      .bar {
-        display: flex;
-        gap: 3px;
-      }
-      .bar i {
-        width: 8px;
-        height: 26px;
-        border-radius: 2px;
-        background: var(--border);
-      }
-      .bar i.on {
-        background: var(--good);
-      }
-      .metric .score {
+      .run .grade {
+        color: var(--bad-ink);
         font-weight: 700;
+      }
+      .run .fix {
+        color: var(--good);
+        padding-left: 30px;
       }
     </style>
   </head>
@@ -147,32 +129,22 @@
       </div>
 
       <h1>
-        Claude broke one CLAUDE.md rule<br />
-        in <span class="hit">about half</span> of 30 runs.
+        Tests for your<br />
+        Claude Code setup.
       </h1>
 
-      <!-- SOURCE OF "ABOUT HALF" AND 16/30: the three recordings of
-           examples/evals/repo-root.eval.ts (claude-opus-5-5, 10 trials per arm)
-           in the git history of .testbud/eval-locks/claude-md-repo-root.lock.json.
-           Rule: "Run commands from the repository root." Metric testsFromRoot,
-           arm `with`: 3, 5 and 8 of 10 runs kept it, so 16 of 30 kept it and 14
-           broke it. One recording of 10 moves too much to quote alone: add a new
-           one to the total, here, in site/index.html and in Footer.tsx. -->
+      <!-- SOURCE OF THE GRADE AND BOTH FINDINGS: the acme-app sample run shown in
+           testbud-audit-terminal.png (tools/render-audit-image.ts). The findings
+           are shortened to one line each; the grade is copied as printed. When
+           that picture changes, update this block and re-render the card. -->
       <div class="run">
-        <span><span class="prompt">$</span>npx testbud eval</span>
-        <span class="metric">
-          <span class="name">tests from root</span>
-          <span class="bar" aria-hidden="true">
-            <i class="on"></i><i class="on"></i><i class="on"></i
-            ><i class="on"></i><i class="on"></i><i class="on"></i
-            ><i class="on"></i><i class="on"></i><i class="on"></i
-            ><i class="on"></i><i class="on"></i><i class="on"></i
-            ><i class="on"></i><i class="on"></i><i class="on"></i
-            ><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
-            ><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-          </span>
-          <span class="score">16/30</span>
-        </span>
+        <div class="command">
+          <span><span class="prompt">$</span>npx testbud audit</span>
+          <span class="grade">D 64/100</span>
+        </div>
+        <div>✗ subagent reviewer asks for "Bassh", not a real tool</div>
+        <div class="fix">→ use "Bash"</div>
+        <div>✗ CLAUDE.md imports a file that is not there</div>
       </div>
     </div>
   </body>

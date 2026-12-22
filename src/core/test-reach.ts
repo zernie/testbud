@@ -28,6 +28,7 @@
  * Pure: every read goes through {@link SourceHost}.
  */
 import type TS from "typescript";
+import { covers, type ChangedPath } from "./changed-path.js";
 import { ts } from "./typescript-lazy.js";
 import {
   dirname,
@@ -90,15 +91,23 @@ export type ReachHit =
   | { readonly kind: "import" }
   | { readonly kind: "reads"; readonly call: string };
 
-/** Does a change to `changed` (cwd-relative) reach through `r`, and how? */
-export function reachMatch(r: Reach, changed: string): ReachHit | undefined {
-  if (r.imports.has(changed)) return { kind: "import" };
-  const dep = r.effects.find((d) =>
-    d.prefix
-      ? changed.startsWith(d.path)
-      : changed === d.path || changed.startsWith(`${d.path}/`),
-  );
+/** Does `changed` reach through `r`, and how? */
+export function reachMatch(
+  r: Reach,
+  changed: ChangedPath,
+): ReachHit | undefined {
+  if ([...r.imports].some((p) => covers(changed, p))) return { kind: "import" };
+  const dep = r.effects.find((d) => isRead(d, changed));
   return dep === undefined ? undefined : { kind: "reads", call: dep.call };
+}
+
+/** The change is in what the call reads, or what it reads is in a changed tree. */
+function isRead(d: EffectDep, changed: ChangedPath): boolean {
+  const { path } = changed;
+  const inside = d.prefix
+    ? path.startsWith(d.path)
+    : path === d.path || path.startsWith(`${d.path}/`);
+  return inside || covers(changed, d.path);
 }
 
 // ---------------------------------------------------------------------------

@@ -68,7 +68,7 @@ function reach(
 
 /** Does a change to `changed` reach the harness, and by which kind? */
 const hits = (r: Reach, changed: string): string | undefined =>
-  reachMatch(r, changed)?.kind;
+  reachMatch(r, { kind: "file", path: changed })?.kind;
 
 const ROOT_CONST =
   'import { join, resolve } from "node:path";\n' +

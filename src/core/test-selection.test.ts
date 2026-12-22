@@ -26,14 +26,16 @@ import {
   selectTests,
   type ChangedSince,
 } from "./test-selection.js";
+import type { ChangedPath } from "./changed-path.js";
 import { reachFor, type Reach } from "./test-reach.js";
 import { nodeSourceHost } from "../host/changed-files.io.js";
 import { initGitRepo, git, makeTmpDir, cleanupTmpDir } from "./test-utils.js";
 
 const EMPTY: Reach = { imports: new Set(), effects: [], unresolved: [] };
+const file = (path: string): ChangedPath => ({ kind: "file", path });
 const none = (): Reach => EMPTY;
 const SINCE: ChangedSince = {
-  files: ["docs/readme.md"],
+  changed: [file("docs/readme.md")],
   base: "0123456789abcdef",
   via: "merge-base",
   workflowsGlob: ".github/workflows/**",
@@ -45,14 +47,14 @@ describe("selectTests — one reason per selected file", () => {
   test("a changed file in the harness's own folder selects it (a spawned script)", () => {
     const s = selectTests({
       files,
-      changed: ["hooks/guard/guard.mjs"],
+      changed: [file("hooks/guard/guard.mjs")],
       runAllOn: DEFAULT_RUN_ALL_ON,
       reach: none,
     });
     assert.deepEqual(s.selected, [
       {
         file: "hooks/guard/guard.harness.mjs",
-        reason: { kind: "folder", changed: "hooks/guard/guard.mjs" },
+        reason: { kind: "folder", changed: file("hooks/guard/guard.mjs") },
       },
     ]);
     assert.deepEqual(s.skipped, ["skills/x/x.harness.mjs"]);
@@ -61,7 +63,7 @@ describe("selectTests — one reason per selected file", () => {
   test("a change BELOW the folder selects it too", () => {
     const s = selectTests({
       files,
-      changed: ["skills/x/fixtures/input.json"],
+      changed: [file("skills/x/fixtures/input.json")],
       runAllOn: [],
       reach: none,
     });
@@ -74,7 +76,7 @@ describe("selectTests — one reason per selected file", () => {
   test("a sibling folder with the same prefix is NOT below it", () => {
     const s = selectTests({
       files: ["skills/x/x.harness.mjs"],
-      changed: ["skills/xy/other.mjs"],
+      changed: [file("skills/xy/other.mjs")],
       runAllOn: [],
       reach: none,
     });
@@ -84,7 +86,7 @@ describe("selectTests — one reason per selected file", () => {
   test("a changed file in the import closure selects it", () => {
     const s = selectTests({
       files,
-      changed: ["lib/util.mjs"],
+      changed: [file("lib/util.mjs")],
       runAllOn: [],
       reach: (f) =>
         f === "skills/x/x.harness.mjs"
@@ -94,7 +96,7 @@ describe("selectTests — one reason per selected file", () => {
     assert.deepEqual(s.selected, [
       {
         file: "skills/x/x.harness.mjs",
-        reason: { kind: "import", changed: "lib/util.mjs" },
+        reason: { kind: "import", changed: file("lib/util.mjs") },
       },
     ]);
   });
@@ -112,7 +114,7 @@ describe("selectTests — effect calls, and failing closed", () => {
   test("a changed file an effect call reads selects it, naming the call", () => {
     const s = selectTests({
       files,
-      changed: ["config/settings.json"],
+      changed: [file("config/settings.json")],
       runAllOn: [],
       reach: (f) => (f === "skills/x/x.harness.mjs" ? reads : EMPTY),
     });
@@ -121,7 +123,7 @@ describe("selectTests — effect calls, and failing closed", () => {
         file: "skills/x/x.harness.mjs",
         reason: {
           kind: "reads",
-          changed: "config/settings.json",
+          changed: file("config/settings.json"),
           call: "readFileSync",
         },
       },
@@ -132,7 +134,7 @@ describe("selectTests — effect calls, and failing closed", () => {
     const unknown = { call: "spawnSync", file: "lib/run.mjs", line: 9 };
     const s = selectTests({
       files,
-      changed: ["docs/readme.md"],
+      changed: [file("docs/readme.md")],
       runAllOn: [],
       reach: (f) =>
         f === "skills/x/x.harness.mjs"
@@ -156,7 +158,7 @@ describe("selectTests — self, run-all, nothing", () => {
   test("the harness file itself changing selects it as `self`", () => {
     const s = selectTests({
       files,
-      changed: ["skills/x/x.harness.mjs"],
+      changed: [file("skills/x/x.harness.mjs")],
       runAllOn: [],
       reach: none,
     });
@@ -169,15 +171,15 @@ describe("selectTests — self, run-all, nothing", () => {
     for (const trigger of ["package.json", "package-lock.json"]) {
       const s = selectTests({
         files,
-        changed: ["docs/a.md", trigger],
+        changed: [file("docs/a.md"), file(trigger)],
         runAllOn: DEFAULT_RUN_ALL_ON,
         reach: none,
       });
       assert.deepEqual(
         s.selected.map((x) => x.reason),
         [
-          { kind: "run-all", trigger },
-          { kind: "run-all", trigger },
+          { kind: "run-all", trigger: file(trigger) },
+          { kind: "run-all", trigger: file(trigger) },
         ],
       );
       assert.deepEqual(s.skipped, []);
@@ -187,7 +189,7 @@ describe("selectTests — self, run-all, nothing", () => {
   test("a configured run-all glob is a trigger", () => {
     const s = selectTests({
       files,
-      changed: ["shared/prompts/base.md"],
+      changed: [file("shared/prompts/base.md")],
       runAllOn: [...DEFAULT_RUN_ALL_ON, "shared/**"],
       reach: none,
     });
@@ -197,7 +199,7 @@ describe("selectTests — self, run-all, nothing", () => {
   test("an unrelated change selects nothing and skips everything", () => {
     const s = selectTests({
       files,
-      changed: ["docs/readme.md"],
+      changed: [file("docs/readme.md")],
       runAllOn: DEFAULT_RUN_ALL_ON,
       reach: none,
     });
@@ -210,14 +212,14 @@ describe("selectTests — a top-level harness", () => {
   test("a top-level harness owns the whole tree, but not a path outside it", () => {
     const top = selectTests({
       files: ["smoke.harness.mjs"],
-      changed: ["any/where.mjs"],
+      changed: [file("any/where.mjs")],
       runAllOn: [],
       reach: none,
     });
     assert.equal(top.selected.length, 1);
     const outside = selectTests({
       files: ["smoke.harness.mjs"],
-      changed: ["../sibling-package/x.mjs"],
+      changed: [file("../sibling-package/x.mjs")],
       runAllOn: [],
       reach: none,
     });

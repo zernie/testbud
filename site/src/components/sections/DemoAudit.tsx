@@ -20,7 +20,7 @@ import {
   type FetchProgress,
   type FetchOutcome,
 } from "@/demo/fetchRepo";
-import { runAudit } from "@/demo/runAudit";
+import { runAudit, type Graded } from "@/demo/runAudit";
 import { loadShellParser } from "@/lib/module-shim";
 import { readGrade, writeGrade, sweepGrades } from "@/demo/gradeCache";
 import { cn } from "@/lib/utils";
@@ -42,7 +42,7 @@ type View =
   | { k: "loading"; slug: string; detail: LoadingState }
   // `cachedAt` (present iff served from a cache) drives the "graded N ago · re-grade"
   // provenance strip — only the two persistable kinds carry it (see gradeCache).
-  | { k: "report"; slug: string; audit: AuditReport; cachedAt?: number }
+  | ({ k: "report"; slug: string; cachedAt?: number } & Graded)
   | { k: "empty"; slug: string; cachedAt?: number }
   | { k: "marketplace"; slug: string }
   | { k: "notfound"; slug: string }
@@ -76,11 +76,11 @@ function gradeTone(score: AuditReport["score"]): string {
 
 // ---------------------------------------------------------------------------
 
-/** The report a settled frame shows: the typed run's audit, or a baked chip's. */
-function frameReport(view: View): AuditReport {
+/** The CLI screen a settled frame shows: the typed run's, or a baked chip's. */
+function frameScreen(view: View): string {
   return view.k === "report"
-    ? view.audit
-    : FEATURED[(view as { i: number }).i].report;
+    ? view.screen
+    : FEATURED[(view as { i: number }).i].screen;
 }
 
 /** A quiet inline copy affordance for `npx testbud audit` (edge-state frames). */
@@ -346,7 +346,12 @@ export function DemoAudit() {
         // Persist only the expensive, shareable, stable report/empty to L2 — never
         // notfound (a private repo name on disk) or a flippable/transient state.
         if (settled.k === "report") {
-          void writeGrade({ k: "report", slug, audit: settled.audit });
+          void writeGrade({
+            k: "report",
+            slug,
+            audit: settled.audit,
+            screen: settled.screen,
+          });
         } else if (settled.k === "empty") {
           void writeGrade({ k: "empty", slug });
         }
@@ -415,8 +420,8 @@ export function DemoAudit() {
   // always came from a live fetch, so its share link reproduces faithfully.
   const canShare = frameView.k === "report";
 
-  const report =
-    isEdge || frameView.k === "loading" ? null : frameReport(frameView);
+  const screen =
+    isEdge || frameView.k === "loading" ? null : frameScreen(frameView);
   const label =
     frameView.k === "featured"
       ? "example"
@@ -525,22 +530,25 @@ export function DemoAudit() {
     <div className="min-w-0 [grid-area:result]" data-report-frame>
       <Term
         title={title}
-        copyText={report ? plainText(report) : AUDIT_CMD}
+        copyText={screen !== null ? plainText(screen) : AUDIT_CMD}
         // Wide: as tall as the tallest example, so switching examples never
         // moves the page. A phone needs no floor: the result sits under the
         // examples, so only what is below it moves, and a floor is an empty card.
-        className="min-[1000px]:min-h-[30.5rem]"
+        className={cn(
+          "min-[1000px]:min-h-[54rem]",
+          screen !== null && "term-cli",
+        )}
       >
         {frameView.k === "loading" ? (
           <StepLog detail={frameView.detail} />
         ) : isEdge ? (
           <EdgeState view={frameView as TerminalView} />
         ) : (
-          report && <AuditLines report={report} />
+          screen !== null && <AuditLines screen={screen} />
         )}
       </Term>
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
-        {report && (
+        {screen !== null && (
           <a
             href={reportHref(frameView)}
             className="text-[15px] font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
@@ -591,7 +599,7 @@ function isCacheable(v: TerminalView): boolean {
 function settleOutcome(outcome: FetchOutcome, slug: string): TerminalView {
   switch (outcome.kind) {
     case "ok":
-      return { k: "report", slug, audit: runAudit(outcome.files, slug) };
+      return { k: "report", slug, ...runAudit(outcome.files, slug) };
     case "no-harness":
       return { k: "empty", slug };
     case "marketplace":

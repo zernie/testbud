@@ -10,7 +10,7 @@ import type { AuditReport } from "@testbud/report-view";
 // live typed run does, so a featured report and a repo you type are
 // indistinguishable in authority. A report is never edited by hand: the check
 // before the site's tests refuses one that differs from what was baked.
-import { DEMO_SOURCES } from "@/demo/reports/sources";
+import { DEMO_SOURCES, screenFile } from "@/demo/reports/sources";
 import STARS from "@/demo/reports/stars.json";
 
 const BAKED = import.meta.glob<AuditReport>("/src/demo/reports/*.json", {
@@ -18,9 +18,18 @@ const BAKED = import.meta.glob<AuditReport>("/src/demo/reports/*.json", {
   import: "default",
 });
 
+/** What the CLI printed by default for the same tree, colour codes included. */
+const SCREENS = import.meta.glob<string>("/src/demo/reports/*.txt", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+});
+
 export type Featured = {
   slug: string;
   report: AuditReport;
+  /** The CLI's default screen for this tree (`./screen.ts`). */
+  screen: string;
   /** The repo's GitHub star count as the bake read it, and that date; absent
    *  when no bake could reach GitHub. The page never fetches it. */
   stars?: StarCount;
@@ -40,10 +49,11 @@ const STAR_COUNTS: Partial<Record<string, StarCount>> = STARS;
 // "everything's fine"), and the last proves a high grade is earnable.
 export const FEATURED: Featured[] = DEMO_SOURCES.map((s) => {
   const report = BAKED[`/src/demo/reports/${s.file}`];
-  if (report === undefined) {
+  const screen = SCREENS[`/src/demo/reports/${screenFile(s)}`];
+  if (report === undefined || screen === undefined) {
     throw new Error(
-      `DemoAudit: no baked report ${s.file} — run npm run bake:demos -w site`,
+      `DemoAudit: no baked report or screen for ${s.file} — run npm run bake:demos -w site`,
     );
   }
-  return { slug: s.slug, report, stars: STAR_COUNTS[s.slug] };
+  return { slug: s.slug, report, screen, stars: STAR_COUNTS[s.slug] };
 });

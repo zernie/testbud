@@ -25,13 +25,14 @@ import { beforeAll, describe, it, expect } from "vitest";
 import { runAudit } from "./runAudit";
 import { loadShellParser } from "@/lib/module-shim";
 import files from "@fixtures/sample-repo.files.json";
+import printed from "./__fixtures__/sample-repo.printed.txt?raw";
 import expected from "./__fixtures__/sample-repo.expected.json";
 
 describe("browser audit parity (browser === Node)", () => {
   // The engine needs the shell parser compiled before it runs, as the demo does.
   beforeAll(() => loadShellParser());
   it("produces the identical AuditReport in-browser as Node does", () => {
-    const got = runAudit(files as Record<string, string>, "acme/widgets");
+    const got = runAudit(files as Record<string, string>, "acme/widgets").audit;
     expect(
       got,
       "in-browser AuditReport differs from the Node-generated expected. The " +
@@ -39,6 +40,16 @@ describe("browser audit parity (browser === Node)", () => {
         "Node divergence or an intentional engine change (regenerate with " +
         "`node site/scripts/gen-parity-expected.mjs`) — not a stale cache.",
     ).toEqual(expected);
+  });
+
+  it("shows the default screen the CLI prints for the same files", () => {
+    const { screen } = runAudit(
+      files as Record<string, string>,
+      "acme/widgets",
+    );
+    // Guards: a typed repo's screen drifting from the CLI's own print: a line
+    // retyped, dropped or reordered, or a colour that differs.
+    expect(printed).toContain(`\n${screen}\n`);
   });
 
   it("the sample actually exercises the NCD overlap path (non-A grade)", () => {

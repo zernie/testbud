@@ -23,7 +23,7 @@ import type { AuditReport } from "@testbud/report-view";
  *  goes public), NOT `marketplace`/`too-large` (cheap + can flip), NOT transient
  *  `error`/`ratelimit`. Those stay in the session-only in-memory layer. */
 export type PersistedView =
-  | { k: "report"; slug: string; audit: AuditReport }
+  | { k: "report"; slug: string; audit: AuditReport; screen: string }
   | { k: "empty"; slug: string };
 
 export type GradeHit = { view: PersistedView; gradedAt: number };
@@ -61,13 +61,19 @@ function parseEntry(x: unknown, now: number): Entry | null {
   const v = view as Record<string, unknown>;
   if (v.k === "report") {
     if (typeof v.slug !== "string") return null;
+    if (typeof v.screen !== "string") return null;
     if (typeof v.audit !== "object" || v.audit === null) return null;
     const meta = (v.audit as { meta?: { schemaVersion?: unknown } }).meta;
     if (meta?.schemaVersion !== AUDIT_SCHEMA_VERSION) return null;
     return {
       gradedAt,
       usedAt,
-      view: { k: "report", slug: v.slug, audit: v.audit as AuditReport },
+      view: {
+        k: "report",
+        slug: v.slug,
+        audit: v.audit as AuditReport,
+        screen: v.screen,
+      },
     };
   }
   if (v.k === "empty") {

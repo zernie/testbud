@@ -1,0 +1,40 @@
+Harness: claude-code (from --harness=)
+
+widgets                                                [33mC  74/100[39m
+  [90m2 skills · 1 agent · 1 hook[39m
+[90m────────────────────────────────────────────────────────────────[39m
+
+  Integrity    [33m84[39m  [33m⚠[39m 1 pair of skills look alike
+  Safety       [32m90[39m  [33m⚠[39m 2 of 3 skills and agents can leak data
+  Tests & evals –  [90m○ 0/3 tested · evals not run[39m
+
+  ℹ CLAUDE.md: rules, scripts and paths in it are unverified
+    verify them: /adopt-spec
+  [90mℹ 1 info finding, not graded · run with --verbose[39m
+
+Fix first
+  1. subagent reviewer asks for "Grepp", which is not a real
+     tool
+     [32m→[39m use "Grep"
+[90m                                          subagent-tool-contract[39m
+
+  2. 2 skills inherit every tool because they have no
+     `disallowed-tools:` line
+     [32m→[39m add `disallowed-tools: WebFetch, WebSearch, Bash`
+[90m     deploy, release                             lethal-trifecta[39m
+
+  3. skills "deploy" (skills/deploy/SKILL.md) and "release"
+     (skills/release/SKILL.md) have near-identical descriptions
+     (100% alike) — the model can't reliably tell them apart, so
+     the wrong one may fire. Differentiate their descriptions.
+     [32m→[39m Differentiate the descriptions of "deploy"
+       (skills/deploy/SKILL.md) and "release"
+       (skills/release/SKILL.md) (1 similar). The selector picks
+       by description, so near-identical text makes it fire the
+       wrong one.
+[90m     "deploy" (skills/deploy/SKILL.md) ↔ "release" (skills/release/SKILL.md)[39m
+[90m                                             description-overlap[39m
+
+[90m  full report: .testbud/report/testbud-report.html · or run with --verbose[39m
+
+ℹ Executing checks run only interactively · for automation: https://github.com/zernie/testbud/blob/main/docs/harness-testing.md

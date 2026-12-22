@@ -1,0 +1,28 @@
+claude-code-templates                                  [33mC  76/100[39m
+  [90m15 agents · 3 commands · MCP[39m
+[90m────────────────────────────────────────────────────────────────[39m
+
+  Integrity    [33m90[39m  [33m⚠[39m 1 folder is in the wrong place
+  Safety       [33m86[39m  [33m⚠[39m 8 of 15 agents can leak data
+  Tests & evals –  [90m○ 0/15 tested · evals not run[39m
+
+  ℹ CLAUDE.md: rules, scripts and paths in it are unverified
+    verify them: /adopt-spec
+  ⚠ always-loaded instructions 72,620 chars, 32,620 over the 40,000 limit
+  [90mℹ 4 info findings, not graded · run with --verbose[39m
+
+Fix first
+  1. 1 folder inside `.claude-plugin/` the harness never loads
+     (only `plugin.json` belongs there)
+
+  2. 1 agent can leak secrets: it can read private data, take in
+     outside content (WebFetch, WebSearch) and send data out
+     [32m→[39m remove Bash from its `tools:`
+[90m     blog-writer                                 lethal-trifecta[39m
+
+  3. 6 agents inherit every tool because they have no `tools:`
+     line
+     [32m→[39m list only the tools they need
+[90m     agent-expert, catalog-generator, +4 more    lethal-trifecta[39m
+
+[90m  +5 more · full report: .testbud/report/testbud-report.html · or run with --verbose[39m

@@ -237,11 +237,11 @@ INVARIANTS to preserve, not future direction.
   trigger-rate — that's the part that needs an LLM + quota.
 - **A real progress bar / streaming state** while the audit runs — fetching files,
   running each ring — never a dead spinner. It should feel like work is happening.
-- **Print, never restyle.** The result is an EXCERPT of `npx testbud audit --verbose`:
-  lines are cut (the header, the Tests & evals rings, the scan block), never edited or added,
-  and the grade line is the CLI's. The rings print grouped as the CLI groups them
-  (Integrity, Safety, Tests & evals). `AuditTerminal.browser.test.tsx` holds the excerpt to an
-  in-order subsequence of the CLI's print for every featured report.
+- **Print, never restyle.** The result is what `npx testbud audit` prints by default,
+  whole and in the CLI's colours. An example's screen is baked from the CLI beside its
+  report (`npm run bake:demos -w site`), and a typed repo's comes from the same
+  `formatFirstScreen`; `bake-demos.ts --check` and `browser-parity.browser.test.ts`
+  hold both to the CLI's own output.
 - **The full report is the real component** (`Report`, rendered from the
   `AuditReport` JSON) on `/report/` — never a screenshot. `?example=<slug>` opens the
   baked report the demo showed; `?repo=<slug>` reads the demo's grade cache, else

@@ -19,7 +19,12 @@ const report = (slug: string): AuditReport =>
 
 describe("gradeCache", () => {
   it("round-trips a report and an empty grade", async () => {
-    await writeGrade({ k: "report", slug: "a/b", audit: report("a/b") });
+    await writeGrade({
+      k: "report",
+      slug: "a/b",
+      audit: report("a/b"),
+      screen: "",
+    });
     const hit = await readGrade("a/b");
     expect(hit?.view.k).toBe("report");
     expect(typeof hit?.gradedAt).toBe("number");
@@ -45,7 +50,12 @@ describe("gradeCache", () => {
   });
 
   it("rejects a corrupt / wrong-schema entry", async () => {
-    await writeGrade({ k: "report", slug: "x/y", audit: report("x/y") });
+    await writeGrade({
+      k: "report",
+      slug: "x/y",
+      audit: report("x/y"),
+      screen: "",
+    });
     const [[key]] = (await entries()).filter(([k]) =>
       String(k).includes("x/y"),
     );
@@ -56,6 +66,7 @@ describe("gradeCache", () => {
       view: {
         k: "report",
         slug: "x/y",
+        screen: "",
         audit: { meta: { schemaVersion: 999 } },
       },
     });

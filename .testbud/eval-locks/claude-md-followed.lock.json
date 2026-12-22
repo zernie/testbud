@@ -2,21 +2,21 @@
   "version": 4,
   "name": "claude-md-followed",
   "inputsHash": "8e62251810c589e7",
-  "specHash": "5be80bedff465a9f",
+  "specHash": "30d658041043440d",
   "model": "haiku",
   "harnessVersionKey": "2.1",
   "evalApiVersion": 1,
-  "builtAt": "2026-12-21T17:05:19.663Z",
+  "builtAt": "2026-12-22T14:24:43.307Z",
   "report": {
     "kind": "recorded",
     "record": {
       "bill": {
         "runs": 20,
-        "totalCostUsd": 0.04163153,
+        "totalCostUsd": 0.04212731000000001,
         "costUnreportedRuns": 0,
-        "totalDurationMs": 83910,
-        "totalInputTokens": 88,
-        "totalOutputTokens": 13898,
+        "totalDurationMs": 88712,
+        "totalInputTokens": 90,
+        "totalOutputTokens": 14467,
         "tokensUnreportedRuns": 0
       },
       "report": {
@@ -145,21 +145,20 @@
                 "value": {
                   "baseline": {
                     "mean": 0,
-                    "n": 10,
-                    "passK": 0,
-                    "se": 0,
-                    "std": 0,
-                    "successes": 0
+                    "n": 10
                   },
                   "better": "higher",
+                  "cases": {
+                    "better": 1,
+                    "same": 0,
+                    "unpaired": 0,
+                    "worse": 0
+                  },
                   "delta": 1,
+                  "p": 0.0001,
                   "treatment": {
                     "mean": 1,
-                    "n": 10,
-                    "passK": 1,
-                    "se": 0,
-                    "std": 0,
-                    "successes": 10
+                    "n": 10
                   },
                   "verdict": "better"
                 }
@@ -193,7 +192,7 @@
                 "result": {
                   "state": "measured",
                   "value": {
-                    "mean": 0.002164082,
+                    "mean": 0.0022127770000000004,
                     "n": 10
                   }
                 }
@@ -223,7 +222,7 @@
                 "result": {
                   "state": "measured",
                   "value": {
-                    "mean": 4529.4,
+                    "mean": 4833.6,
                     "n": 10
                   }
                 }
@@ -255,7 +254,7 @@
                 "result": {
                   "state": "measured",
                   "value": {
-                    "mean": 0.001999071,
+                    "mean": 0.001999954,
                     "n": 10
                   }
                 }
@@ -285,7 +284,7 @@
                 "result": {
                   "state": "measured",
                   "value": {
-                    "mean": 3861.6,
+                    "mean": 4037.6,
                     "n": 10
                   }
                 }

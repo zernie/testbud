@@ -295,7 +295,6 @@ short of the stronger one by no more than a margin you state:
 
 ```ts
 import { abTest, defineEval } from "testbud/eval";
-import type { MetricValue } from "testbud/eval";
 
 export default defineEval({
   ...abTest({
@@ -318,10 +317,7 @@ export default defineEval({
     // the cheaper arm may trail by at most 10 points of pass rate
     r.arms.strong.tested
       .with(r.arms.cheap.tested)
-      .atMost(
-        0.1,
-        (strong: MetricValue, cheap: MetricValue) => strong.mean - cheap.mean,
-      ),
+      .atMost(0.1, (strong, cheap) => strong.mean - cheap.mean),
 });
 ```
 

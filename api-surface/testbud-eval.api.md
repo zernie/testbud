@@ -328,11 +328,11 @@ export interface Interval {
 }
 
 // @public
-export interface Joint {
+export interface Joint<V extends readonly unknown[] = readonly unknown[]> {
     // (undocumented)
     readonly "~unconstructible": never;
-    atLeast(min: number, select: unknown, opts?: ClaimOptions): Claim;
-    atMost(max: number, select: unknown, opts?: ClaimOptions): Claim;
+    atLeast(min: number, select: (...values: V) => number, opts?: ClaimOptions): Claim;
+    atMost(max: number, select: (...values: V) => number, opts?: ClaimOptions): Claim;
 }
 
 // @public
@@ -756,7 +756,9 @@ export interface Stat<T> {
     readonly of: string;
     toJSON(): Readonly<Record<string, unknown>>;
     readonly value: never;
-    with(...others: readonly Stat<unknown>[]): Joint;
+    with<V extends readonly unknown[]>(...others: {
+        readonly [I in keyof V]: Stat<V[I]>;
+    }): Joint<readonly [T, ...V]>;
 }
 
 // @public

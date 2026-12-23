@@ -326,16 +326,18 @@ async function startedRun<C, V, R>(
   }
 }
 
-/** Every (case, trial) of `plan`, in plan order. */
-const slotsOf = <C>(plan: Plan<C>): readonly Planned<C>[] =>
-  R.zip(plan.cases, plan.requests).flatMap(([c, request], index) =>
-    Array.from({ length: plan.trials }, (_, trial) => ({
-      index,
-      trial,
-      c,
-      request,
-    })),
+/**
+ * Every (case, trial) of `plan`: trial 1 of every case, then trial 2 of every
+ * case. An eval often has one case per arm, so going case by case would run
+ * the arms one after another, and a slow hour, a model rollout or a limit that
+ * stops the eval would land on one of them.
+ */
+const slotsOf = <C>(plan: Plan<C>): readonly Planned<C>[] => {
+  const cases = R.zip(plan.cases, plan.requests);
+  return R.range(0, plan.trials).flatMap((trial) =>
+    cases.map(([c, request], index) => ({ index, trial, c, request })),
   );
+};
 
 /**
  * {@link execute} as one Effect. Interrupting it (a timeout, a caller's
@@ -359,7 +361,7 @@ export const executing =
     return fx.Effect.forEach(slots, one, { concurrency: def.concurrency ?? 1 });
   };
 
-/** Every planned run of `plan`, scored, in plan order. */
+/** Every planned run of `plan`, scored, in the order they start. */
 export async function execute<C, V, R>(
   def: EvalDef<C, V, R>,
   port: RunPort,

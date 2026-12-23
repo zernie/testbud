@@ -56,7 +56,9 @@ statistics, gather them with `summary({ ... })`.
 Four words recur below:
 
 - A **trial** is one real agent session on your subscription. The engine runs
-  every case `trials` times.
+  every case `trials` times, going round: trial 1 of every case, then trial 2
+  of every case. So the arms of a comparison share the same hours, and an eval
+  that stops early leaves both about equally measured.
 - A **statistic** (`Stat`) is a report value that remembers how much evidence is
   behind it: how many runs were planned, scored, errored or could not tell.
 - A **claim** is one statement about a statistic, such as "the lower bound of

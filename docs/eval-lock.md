@@ -11,7 +11,8 @@ you tweak a skill, forget to re-run the eval, and ship stale numbers. The
 `.testbud/eval-locks/<name>.lock.json`, that holds a hash of the eval's inputs,
 the model and the recorded report. CI checks it with no model, no login, no API
 key and no `claude` binary. The lock is named by the eval's `name`, or else by
-the eval file that declares it.
+the eval file that declares it. In a file with
+[several evals](#several-evals-in-one-file), each has a lock of its own.
 
 You mostly won't touch it by hand. The `test-harness` skill records the lock
 when it runs an eval, and once a lock is committed, testbud's `post-edit` hook
@@ -55,13 +56,14 @@ replay with no model call:
 These make the lock stale, so `--check` fails until you run `--update`:
 
 - the skill, plugin or project files the eval loads, by content;
-- a case, a prompt, the `task`, `settings` or checks, and a piece's options. A
+- a case, a prompt, the `task`, the harness and its options, the checks, and a
+  piece's options. A
   piece's `key` is how its options reach the lock: put every option your piece
   reads into it, and a directory as `experimental_keyDir(path)`, which the lock
   reads by content (a plain path string is text, so another checkout is
   stale);
-- a value on the definition that steers a run: `model`, `effort`,
-  `permissionMode`, `maxCostUsd`, `env`, `sandbox`, `unconfinedSh`, a request's `timeoutMs`;
+- a value on the definition that steers a run: `model`, `effort`, `maxCostUsd`,
+  `env`, `sandbox`, `unconfinedSh`, a request's `timeoutMs`;
 - the eval file itself (except its `assert` and `skipIf`), the code it imports
   and the files its code reads ([what is tracked](#what-the-lock-tracks-besides-the-spec));
 - the [context check](#the-context-check-the-runs-ran-under) the runs ran
@@ -77,7 +79,47 @@ is: `NaN` and `Infinity`, a `Map`, `Set`, `Date` or other class instance, a
 value that contains itself, and a value that reads differently each time (a
 getter, a clock).
 
-An eval file with no committed lock fails `--check` too.
+An eval file with no committed lock fails `--check` too. So does a lock an older
+testbud recorded in a format this one does not read: it is never replayed, and
+the message says to run `testbud eval --update`.
+
+## Several evals in one file
+
+A file can [export several evals under keys](evals.md#several-evals-in-one-file).
+Each has its own lock, in a folder named after the file:
+
+```
+evals/skills.eval.ts::greet  →  .testbud/eval-locks/evals/skills.eval.ts/greet.lock.json
+evals/skills.eval.ts::wave   →  .testbud/eval-locks/evals/skills.eval.ts/wave.lock.json
+```
+
+- **Editing one eval leaves the others fresh.** A lock covers the eval's own
+  expression and every constant, function and import it uses. What two evals
+  share makes both stale.
+- **When testbud cannot tell what an eval uses**, such as a file that builds its
+  evals in a loop, the lock covers the whole file, so any edit is stale.
+- **`--update` on the file runs every eval in it again.** Name one to pay for one:
+  `testbud eval evals/skills.eval.ts::greet --update`.
+- ⚠️ **Moving a file's only eval into an object buys its runs again.** Its lock has a new
+  path, so there is no result to replay. Renaming a key does the same.
+- **A lock whose eval is gone is reported**: delete the file, or restore the eval.
+
+## What a lock holds
+
+You review the lock as a diff, so it holds the report and one row per run:
+
+| In a row            | What it is                                                  |
+| ------------------- | ----------------------------------------------------------- |
+| `case`, `caseIndex` | a hash of the case, and its position                        |
+| `arm`, `trial`      | the arm, in an `abTest`, and which trial                    |
+| `value`             | what `score` returned, or in its place why the run was lost |
+| `usage`             | that run's cost, duration, tokens and turns                 |
+
+**A row holds no free text**: no prompt, no reply, no file. A string your `score`
+returns is kept only when it is a short label. Any other is stored as a hash.
+
+⚠️ **A hash does not hide a short case.** Someone who can read the lock can guess
+a case such as `"yes"` and compare hashes. Do not put a secret in a case.
 
 ## Run it in CI
 
@@ -99,16 +141,13 @@ Every run is checked for the instruction files the harness loads from its
 project ([the context check](eval-measurements.md#the-context-check)).
 
 The lock records the check its runs ran under: whether the check was on,
-and whether the harness could check. A lock recorded under another one (before
-testbud had the check, or on a harness that gained or lost it) is stale at
-`--check`.
+and whether the harness could check. A lock recorded under another one (on a
+harness that has since gained or lost the check) is stale at `--check`.
 
 It also records what the runs showed: how many carried their
 instruction files, how many expected none, and how many could not be checked,
 and why. `--check` prints the same `⚠ context not checked` line the recording
 printed, so runs that were never checked are never replayed as checked ones.
-A lock written before testbud recorded this holds no count, and its replay
-prints no line.
 
 ## Which model served the runs
 
@@ -136,22 +175,20 @@ eval lock "greet-fires": which model served the runs:
   stops it. A report whose runs name two served models under one request is
   incomplete and writes no lock.
 - A harness that names no model (Codex) records "no reported model" with why.
-- A lock recorded before testbud recorded the served model still replays,
-  with a note on every `--check`, until the next `--update`.
 
 ## What the lock tracks besides the spec
 
 `testbud eval --update` also records what the eval's own code depends on, so
 `--check` goes stale when any of it changes, not only the skill and prompts:
 
-| Tracked input                         | What counts                                                                                     | Stale on `--check` when                                    |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| **The eval file**                     | its bytes, except the `assert` and `skipIf` of `defineEval({ … })`                              | any other edit, a comment included                         |
-| **Code it imports**                   | every module the eval file reaches, your own files and packages, and how each import resolved   | a file's bytes change, or an import now resolves elsewhere |
-| **Files its code reads**              | files in the repository that the eval's code read, opened, checked or copied while it ran       | a file's bytes change, or it is gone                       |
-| **Files its code looked for**         | a file the eval's code read, `stat`-ed or `existsSync`-ed and found absent (an `override.json`) | the file appears                                           |
-| **Imports that failed**               | an optional `import` or `require` in a `try` that did not resolve when recorded                 | it resolves                                                |
-| **Environment variables you declare** | the names in `lock: { env: ["THRESHOLD"] }` on the eval spec, by a hash of their value          | a value changes, set or unset included                     |
+| Tracked input                         | What counts                                                                                                                                          | Stale on `--check` when                                    |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| **The eval file**                     | its bytes, except the `assert` and `skipIf` of `defineEval({ … })`; in a file of several evals, [the part this one uses](#several-evals-in-one-file) | any other edit, a comment included                         |
+| **Code it imports**                   | every module the eval file reaches, your own files and packages, and how each import resolved                                                        | a file's bytes change, or an import now resolves elsewhere |
+| **Files its code reads**              | files in the repository that the eval's code read, opened, checked or copied while it ran                                                            | a file's bytes change, or it is gone                       |
+| **Files its code looked for**         | a file the eval's code read, `stat`-ed or `existsSync`-ed and found absent (an `override.json`)                                                      | the file appears                                           |
+| **Imports that failed**               | an optional `import` or `require` in a `try` that did not resolve when recorded                                                                      | it resolves                                                |
+| **Environment variables you declare** | the names in `lock: { env: ["THRESHOLD"] }` on the eval spec, by a hash of their value                                                               | a value changes, set or unset included                     |
 
 **How an import is checked.** The lock records each import as the importing
 file, the specifier and the file it resolved to. A package is named by name and
@@ -240,9 +277,10 @@ that tracks nothing.
 
 `--update` needs Node 22.15 or newer, which can report every module an eval
 imports. On Node 22.12 to 22.14 it refuses before the first model call, naming
-the version. A lock recorded before tracking existed still replays, with a note
-on every `--check` saying an edit to the eval's code would not be caught until
-the next `--update`.
+the version. A lock recorded outside `testbud eval`, by a script that calls
+`paid_runEval`, tracks none of this: it still replays, with a note on every
+`--check` saying an edit to the eval's code would not be caught until the next
+`testbud eval --update`.
 
 ## Two files, two different jobs
 

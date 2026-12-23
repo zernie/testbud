@@ -75,7 +75,6 @@ What else the eval object takes:
 | `missing`                  | the share of each case's runs that may leave no evidence (default 0); a run a stop never started is never inside it                                                                                                                                                                                                                                                                                                                                    |
 | `assert`                   | returns the claims the report must satisfy; without it the eval only reports                                                                                                                                                                                                                                                                                                                                                                           |
 | `model`, `effort`          | the model and effort every run uses, unless a task's request sets its own                                                                                                                                                                                                                                                                                                                                                                              |
-| `permissionMode`           | the permission mode every run starts in, unless a task's request sets its own                                                                                                                                                                                                                                                                                                                                                                          |
 | `concurrency`              | how many runs go at once                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `maxCostUsd`               | a spend ceiling over the reported cost: each run is capped at its share of what is left, split over the runs in flight, so together they stay under it; a lost run that reported no cost counts as its whole share, and a finished run with none is not counted, and stderr says so; on a harness that never reports cost (Codex) the cap is refused before any run; a run it stops never starts, and the eval ends incomplete whatever `missing` says |
 | `skipIf`                   | returns a reason to skip: a loud `⊘ SKIPPED`, never a silent green                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -112,8 +111,8 @@ import { defineEval, triggerRate } from "testbud/eval";
 
 export default defineEval({
   ...triggerRate({
-    plugin: ".",
-    skill: "my-plugin:greet",
+    extensions: [{ kind: "plugin", dir: "." }],
+    skill: "greet",
     prompts: ["say hi to the team", "greet the new hire"],
     irrelevant: ["sum 2 and 3"],
   }),
@@ -132,17 +131,19 @@ npx testbud eval greet.eval.ts   # 3 prompts × 5 trials = 15 runs
 
 The options:
 
-| Option         | What it is                                                                           |
-| -------------- | ------------------------------------------------------------------------------------ |
-| `plugin`       | the plugin directory whose skill is measured                                         |
-| `skill`        | the skill as it fires on the harness the run uses: `<plugin>:<skill>` on Claude Code |
-| `prompts`      | prompts the skill should fire on, at least one: they measure **recall**              |
-| `irrelevant`   | prompts it should not fire on, optional: they add the false-positive side            |
-| `allowedTools` | tools that run without asking; the harness's default when left out                   |
+| Option                                               | What it is                                                                                           |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `skill`                                              | the skill, by its own name                                                                           |
+| `prompts`                                            | prompts the skill should fire on, at least one: they measure **recall**                              |
+| `irrelevant`                                         | prompts it should not fire on, optional: they add the false-positive side                            |
+| `extensions`                                         | where the skill comes from: `{ kind: "plugin", dir }`, or `{ kind: "skills", dir }` for loose skills |
+| `project`                                            | the project it runs in, `{ dir }` or `{ files }`; the project's own skills count too                 |
+| `harness`, `model`, `effort`, `timeoutMs`, `sandbox` | as in a [request](#the-request-a-task-returns)                                                       |
 
-- `skill` is spelled as it fires. A bare `greet` is refused with the list of
-  the plugin's skills, because an id that matches nothing would read as "never
-  fired".
+- `skill` is the name its author gave it. A name the setup does not load is
+  refused with the list of the skills it does, because it would read as "never
+  fired". When two loaded skills share a name, put the plugin in front:
+  `"my-plugin:greet"`.
 - `irrelevant` adds **precision**: a description so broad that it hijacks
   unrelated work fails here. Without `irrelevant`, `falsePositiveRate` and
   `precision` are not in the report's type.
@@ -150,8 +151,8 @@ The options:
   before the body loads. That makes a run much cheaper.
 
 The report holds `rate`, `perPrompt` (one row per relevant prompt), `usage`
-(mean cost and duration), `competitors` (the plugin's other skills),
-`namespace`, and `falsePositiveRate` and `precision` when you gave
+(mean cost and duration), `competitors` (the other loaded skills),
+`namespace` (the skill's plugin, or `null` for a skill of the project), and `falsePositiveRate` and `precision` when you gave
 `irrelevant`. Each rate is a `Stat` whose value is `{ rate, k, n, interval }`,
 the Wilson interval beside the point value. The gate above reads the interval's
 **lower bound** (`v.interval.lo`), so one lucky run of twenty cannot pass it.
@@ -171,11 +172,10 @@ A total zero looks exactly like a result: the run executed, the report is
 well-formed, every line reads `0.00`, and it is usually a setup mistake. The
 three causes, in the order they bite:
 
-1. **The `skill` id.** It must be the namespaced id (`<plugin>:<skill>`). A
-   bare name never matches, which is why `triggerRate` refuses one and lists the
-   plugin's skills.
-2. **The `plugin` path.** It must point at a directory with a plugin manifest.
-   A loose `.claude/skills` directory goes in `skillsDir` of your own `task`.
+1. **The `description`.** Skill bodies are stubbed, so the description is all the
+   model picks from. An empty or vague one fires on nothing.
+2. **The kind of extension.** `kind: "plugin"` takes a plugin's root. A folder of
+   loose skills, such as `.claude/skills`, is `kind: "skills"`.
 3. **The project.** A run starts in an empty working directory, so a prompt
    about a file that does not exist is one the model is right to decline.
 
@@ -197,7 +197,8 @@ Measured on 2026-08-11 over 21 skills × 4 prompts, one trial each, against 37
 competing skills: of 84 shared prompts, 3 fired on haiku and not on sonnet, and
 one skill scored 1.00 on haiku against 0.75 on sonnet. That is enough to reject
 the argument, which needs the implication to always hold, and too little to say
-how often it breaks. The default model is `sonnet`.
+how often it breaks. That is why `triggerRate` runs on `sonnet` on Claude Code
+when you name no model.
 
 To compare two models, run the same eval with `model` set differently and read
 each `perPrompt` row. The same comparison answers "which prompts did my
@@ -223,8 +224,8 @@ import { defineEval, triggerRate } from "testbud/eval";
 import { passes } from "testbud/eval/score";
 
 const parts = triggerRate({
-  plugin: ".",
-  skill: "my-plugin:greet",
+  extensions: [{ kind: "plugin", dir: "." }],
+  skill: "greet",
   prompts: ["say hi"],
 });
 
@@ -245,6 +246,7 @@ better for every scored field. The score is a record of numbers or booleans.
 
 ```ts
 import { abTest, defineEval } from "testbud/eval";
+import { claudeCode } from "testbud/harness/claude-code";
 
 declare const refsHook: unknown; // your PostToolUse hook entry
 const files = { "src/billing.ts": "export function chargeCard() {}" };
@@ -255,13 +257,18 @@ export default defineEval({
       { prompt: "Document chargeCard in SKILL.md, referencing it by name." },
     ],
     arms: {
-      vanilla: { project: { files } },
+      vanilla: {},
       gated: {
-        project: { files },
-        settings: { hooks: { PostToolUse: [refsHook] } },
+        harness: claudeCode({
+          settings: { hooks: { PostToolUse: [refsHook] } },
+        }),
       },
     },
-    task: (c) => ({ prompt: c.prompt }),
+    task: (c) => ({
+      prompt: c.prompt,
+      project: { files },
+      harness: claudeCode(),
+    }),
     score: async (run, ctx) => {
       const read = await run.file("SKILL.md");
       if (read.state === "unreadable") return ctx.cannotTell(read.why);
@@ -281,8 +288,14 @@ export default defineEval({
 ```
 
 - An arm sets any field of the run request except `prompt`, which is the
-  case's: `project`, `plugin`, `settings`, `model`, `effort`,
-  `allowedTools` and the rest. The arm's fields override what `task` returns.
+  case's: `project`, `extensions`, `harness`, `model`, `effort` and the rest.
+- **An arm's field replaces the request's whole.** An arm that names `project`
+  gets its own files and none of the request's, so spread what they share.
+- **Harness options join one by one.** An arm that names
+  `claudeCode({ settings })` keeps the request's other `claudeCode()` options.
+  Its `settings` replace the request's whole.
+- **Name the harness in every run or in none.** That is why `task` above says
+  `harness: claudeCode()`, though only one arm needs an option.
 - `better` is required for every scored field. A field with no direction does
   not compile, because a falling cost is not "worse" by default.
 - The report holds `arms` (per arm, per field: mean, spread and counts),
@@ -319,6 +332,7 @@ hook does better:
 
 ```ts
 import { abTest, defineEval } from "testbud/eval";
+import { claudeCode } from "testbud/harness/claude-code";
 
 const RULE = "Never use cd. Run every command from the repository root.";
 // `cd` where a command starts: first, on a new line, or after ; & | (
@@ -349,24 +363,26 @@ export default defineEval({
       rule: { project: { files: { ...files, "CLAUDE.md": RULE } } },
       hook: {
         project: { files: { ...files, "no-cd.mjs": guard } },
-        settings: {
-          hooks: {
-            PreToolUse: [
-              {
-                matcher: "Bash",
-                hooks: [
-                  {
-                    type: "command",
-                    command: 'node "$CLAUDE_PROJECT_DIR/no-cd.mjs"',
-                  },
-                ],
-              },
-            ],
+        harness: claudeCode({
+          settings: {
+            hooks: {
+              PreToolUse: [
+                {
+                  matcher: "Bash",
+                  hooks: [
+                    {
+                      type: "command",
+                      command: 'node "$CLAUDE_PROJECT_DIR/no-cd.mjs"',
+                    },
+                  ],
+                },
+              ],
+            },
           },
-        },
+        }),
       },
     },
-    task: (c) => ({ prompt: c.prompt }),
+    task: (c) => ({ prompt: c.prompt, harness: claudeCode() }),
     score: (run, ctx) => {
       if (!run.toolCalls.observable) return ctx.cannotTell(run.toolCalls.why);
       const used = run.toolCalls.items.filter((call) =>
@@ -397,8 +413,8 @@ export default defineEval({
   that the hook helps.
 - **Read `answered` too.** It is reported and not asserted. A `worse` there means
   the hook stops the agent from finishing.
-- **On Codex** this comparison does not run: an arm with `settings` is refused
-  before any run, because Codex reads only its own config. You can still measure
+- **On Codex** this eval does not run: its arms name the Claude Code harness, and
+  an eval on Codex does not see hooks run. You can still measure
   the rule, with it and without it, in `AGENTS.md`. Test the hook without a model
   instead:
   [a scripted shell call, and a hook that blocks it](harness-testing-codex.md#a-scripted-shell-call-and-a-hook-that-blocks-it).
@@ -429,8 +445,12 @@ export default defineEval({
     { prompt: "greet the new hire" },
   ],
   trials: 5,
-  task: (c) => ({ prompt: c.prompt, plugin: ".", stubSkillBodies: true }),
-  score: experimental_skillFired("my-plugin:greet"),
+  task: (c) => ({
+    prompt: c.prompt,
+    extensions: [{ kind: "plugin", dir: "." }],
+    stubSkillBodies: true,
+  }),
+  score: experimental_skillFired("greet"),
   report: summary({ rate: rate() }),
   assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
 });
@@ -586,16 +606,23 @@ command that ran. A timeout, a kill and a command that never started are separat
 (`timed-out`, `killed`, `not-started`), so "could not run" never reads as "ran
 and failed".
 
-The request a `task` returns takes `prompt` (required), `plugin` (one plugin
-dir, or a list), `skillsDir`, `project` (a directory, or
-`{ files: { path: text } }`), `settings`, `model`, `effort`,
-`allowedTools` (which tools run without asking), `tools` (which built-in tools
-exist, with `allowedTools` beside it), `permissionMode` (the mode the run
-starts in), `stubSkillBodies` and `timeoutMs`. A key outside that list is refused when the
-eval is planned, before any run, and so is a request that could not run as
-written: a blank `prompt`, a `timeoutMs` of 0 or less, `plugin` beside
-`skillsDir`, `stubSkillBodies` with no skills to stub, and `tools` without
-`allowedTools`.
+### The request a `task` returns
+
+It is the setup a harness test takes, plus the prompt and who runs it:
+
+| Field                  | What it is                                                                  |
+| ---------------------- | --------------------------------------------------------------------------- |
+| `prompt`               | what the agent is asked (required)                                          |
+| `project`              | `{ dir }`, or `{ files: { path: text } }`; an empty directory when left out |
+| `extensions`           | plugins and skill folders installed beside the project                      |
+| `harness`              | `claudeCode({ … })` or `codex({ … })`: tools, settings, permission mode     |
+| `model`, `effort`      | this run's model and reasoning effort                                       |
+| `timeoutMs`, `sandbox` | the run's time limit and sandbox                                            |
+| `stubSkillBodies`      | measure only whether a skill fires; needs `extensions`                      |
+
+A key outside the request's fields is refused when the eval is planned, before
+any run, and so is a request that could not run as written. Every field and every
+refusal: [the reference](api/eval.md#runrequest-and-run).
 
 ### Recipe: cost and duration
 
@@ -643,13 +670,17 @@ import {
   summary,
 } from "testbud/eval/score";
 
-const tddFired = experimental_skillFired("superpowers:test-driven-development");
+const tddFired = experimental_skillFired("test-driven-development");
 
 export default defineEval({
   name: "tdd-skill-fires-and-fixes",
   cases: () => [{ prompt: "The test in sum.test.js fails; fix the code." }],
   trials: 5,
-  task: (c) => ({ prompt: c.prompt, project: "fixtures/sum" }),
+  task: (c) => ({
+    prompt: c.prompt,
+    project: { dir: "fixtures/sum" },
+    extensions: [{ kind: "plugin", dir: "./superpowers" }],
+  }),
   score: async (run, ctx) => {
     const fire = await tddFired(run, ctx);
     // not a boolean: the harness cannot see skills fire, so this run is cannot tell
@@ -684,7 +715,7 @@ a `key` (the options as data) and a `schema` (any
 ArkType). The key goes into the lock, and the schema checks the options when
 you build the piece, before any run. A directory option goes into the key as
 `experimental_keyDir(path)` (from `testbud/eval`): the lock reads that
-directory by its content, as it reads a request's `plugin`, so the same plugin
+directory by its content, as it reads a request's `extensions`, so the same plugin
 in another checkout keys the same lock.
 
 ```ts
@@ -740,7 +771,7 @@ export default defineEval({
   name: "clean-refactor",
   cases: () => [{ prompt: "Refactor src/a.ts" }],
   trials: 5,
-  task: (c) => ({ prompt: c.prompt, project: "fixtures/acme" }),
+  task: (c) => ({ prompt: c.prompt, project: { dir: "fixtures/acme" } }),
   score: cleanRefactor(["src/a.ts"]),
   report: summary({
     clean: aggregator<Score, Stat<RateValue>>({ id: "acme:clean" }, (s, info) =>
@@ -863,7 +894,11 @@ export function firesOn(
   const o = decode(raw, { onExcessProperty: "error" });
   return {
     cases: () => o.prompts.map((prompt) => ({ prompt })),
-    task: (c) => ({ prompt: c.prompt, plugin: ".", stubSkillBodies: true }),
+    task: (c) => ({
+      prompt: c.prompt,
+      extensions: [{ kind: "plugin", dir: "." }],
+      stubSkillBodies: true,
+    }),
     score: experimental_skillFired<Case>(o.skill),
     report: aggregator(
       {
@@ -896,8 +931,8 @@ A battery whose report is one `Stat` is gated on it directly:
   It counts a skill the model chose, a subagent's choice included. A skill your
   prompt starts itself (`/greet`) is not a choice: Claude Code reports no skill
   call for it, so it scores `false`. Ask for the task in plain words instead.
-- `whichSkill()` returns the first skill that fired as the harness names it, or
-  `null` when none did. On a harness that cannot see skills fire it is cannot
+- `whichSkill()` returns the first skill that fired, by its own name
+  (`<plugin>:<skill>` when two loaded skills share it), or `null` when none did. On a harness that cannot see skills fire it is cannot
   tell, never `null`.
 - `passes(check)` turns any `check.*` from `testbud` into a boolean scorer: pass
   is `true`, fail is `false`, unknown is cannot tell. A fact the run did not
@@ -1016,8 +1051,8 @@ import { defineEval, triggerRate } from "testbud/eval";
 
 export default defineEval({
   ...triggerRate({
-    plugin: ".",
-    skill: "my-plugin:greet",
+    extensions: [{ kind: "plugin", dir: "." }],
+    skill: "greet",
     prompts: ["say hi"],
   }),
   name: "greet-fires",

@@ -36,11 +36,28 @@ export type SandboxOption =
 /**
  * A program the Linux sandbox needs on PATH: bubblewrap and socat, the shell
  * it runs the command in, `which` (the sandbox looks every other one up with
- * it), and ripgrep (testbud's own pinned copy, else the PATH's).
+ * it), and ripgrep (testbud's own pinned copy, else the PATH's). A minor release
+ * may add one, which `"~future"` stands for: keep a `default`.
  *
  * @public
  */
-export type SandboxTool = "bwrap" | "socat" | "bash" | "which" | "ripgrep";
+export type SandboxTool =
+  | "bwrap"
+  | "socat"
+  | "bash"
+  | "which"
+  | "ripgrep"
+  | ("~future" & { readonly "~unconstructible": never });
+
+/**
+ * A kernel switch that turns unprivileged user namespaces off. A minor release may add one, which `"~future"` stands for: keep a `default`.
+ *
+ * @public
+ */
+export type UsernsKnob =
+  | "user.max_user_namespaces"
+  | "kernel.unprivileged_userns_clone"
+  | ("~future" & { readonly "~unconstructible": never });
 
 /**
  * One reason the sandbox cannot run on this machine.
@@ -55,9 +72,7 @@ export type Missing =
     }
   | {
       readonly kind: "userns-sysctl";
-      readonly knob:
-        | "user.max_user_namespaces"
-        | "kernel.unprivileged_userns_clone";
+      readonly knob: UsernsKnob;
     }
   | { readonly kind: "userns-apparmor" }
   | { readonly kind: "container-forbids-userns" }
@@ -116,6 +131,38 @@ export type UnconfinedWhy =
   | { readonly kind: "model-hosts-unknown"; readonly why: string };
 
 /**
+ * How much of your machine a confined run saw. `guarded`: your own code, your
+ * env. `isolated`: foreign code, a built env. A minor release may add one, which `"~future"` stands for: keep a `default`.
+ *
+ * @public
+ */
+export type ConfinedProfile =
+  | "guarded"
+  | "isolated"
+  | ("~future" & { readonly "~unconstructible": never });
+
+/**
+ * Where a confined run's environment came from: yours, or one testbud built. A minor release may add one, which `"~future"` stands for: keep a `default`.
+ *
+ * @public
+ */
+export type ConfinedEnv =
+  | "inherited"
+  | "built"
+  | ("~future" & { readonly "~unconstructible": never });
+
+/**
+ * Whether what a confined run started ends with it. macOS has no process
+ * namespace: a process that leaves its group can outlive the run. A minor release may add one, which `"~future"` stands for: keep a `default`.
+ *
+ * @public
+ */
+export type ConfinedProcesses =
+  | "contained"
+  | "may-outlive"
+  | ("~future" & { readonly "~unconstructible": never });
+
+/**
  * The sandbox a run actually had.
  *
  * @public
@@ -123,13 +170,11 @@ export type UnconfinedWhy =
 export type Confinement =
   | {
       readonly kind: "confined";
-      /** `guarded`: your own code, your env. `isolated`: foreign code, a built env. */
-      readonly profile: "guarded" | "isolated";
-      readonly env: "inherited" | "built";
+      readonly profile: ConfinedProfile;
+      readonly env: ConfinedEnv;
       readonly writable: Writable;
       readonly network: ConfineNetwork;
-      /** macOS has no process namespace: a process that leaves its group can outlive the run. */
-      readonly processes: "contained" | "may-outlive";
+      readonly processes: ConfinedProcesses;
     }
   | { readonly kind: "unconfined"; readonly why: UnconfinedWhy };
 
@@ -185,11 +230,16 @@ export type Answer =
     };
 
 /**
- * The one field to read off a hook result.
+ * The one field to read off a hook result. A minor release may add one, which `"~future"` stands for: keep a `default`.
  *
  * @public
  */
-export type HookVerdict = "blocked" | "allowed" | "timed-out" | "inconclusive";
+export type HookVerdict =
+  | "blocked"
+  | "allowed"
+  | "timed-out"
+  | "inconclusive"
+  | ("~future" & { readonly "~unconstructible": never });
 
 /** What the canary run showed, or that none applies. */
 export type CanaryOutcome =

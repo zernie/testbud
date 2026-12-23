@@ -27,6 +27,7 @@ import { parseEnv } from "node:util";
 import { hasAtLeast } from "remeda";
 
 import type { SandboxAvailability, SandboxTool } from "../core/confinement.js";
+import type { Known } from "../core/future.js";
 import {
   availabilityOf,
   missingBeforeProbe,
@@ -65,7 +66,7 @@ function sysctl(path: string): number | undefined {
  * without `which` every other tool reads as absent too; ripgrep is testbud's
  * own pinned copy when its platform has one.
  */
-function readTools(): Readonly<Record<SandboxTool, boolean>> {
+function readTools(): Readonly<Record<Known<SandboxTool>, boolean>> {
   const has = (bin: string): boolean => onPath(bin) !== undefined;
   return {
     bwrap: has("bwrap"),

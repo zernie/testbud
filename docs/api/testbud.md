@@ -310,6 +310,10 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 | `HookRunResult`      | What `runHook` returns: a script result plus decision, `verdict`, delivery.                                                                             |
 | `HookVerdict`        | How to read a hook run: `blocked`, `allowed`, `timed-out`, or `inconclusive` (a confined deny the hook also gave a harmless canary).                    |
 | `Confinement`        | The sandbox a run actually had, in `ScriptRunResult.confinement`: confined (its profile, env, writable dirs, network) or unconfined and why.            |
+| `HookDecision`       | The word a hook's JSON said, in `HookRunResult.decision`: `allow`, `deny`, `ask`, `approve` or `block`.                                                 |
+| `ConfinedProfile`    | How much of your machine a confined run saw: `guarded` or `isolated`.                                                                                   |
+| `ConfinedEnv`        | Where a confined run's environment came from: `inherited` or `built`.                                                                                   |
+| `ConfinedProcesses`  | Whether what a confined run started ends with it: `contained` or `may-outlive`.                                                                         |
 | `Termination`        | How the process ended, in `ScriptRunResult.termination`: exited, signalled, or timed out.                                                               |
 | `SandboxOption`      | The `sandbox` option: `"auto"`, `"strict"`, `{ external: what }` or `{ dangerouslyUnsandboxed: why }`, the same for every runner.                       |
 | `Writable`           | Which directories a confined run may write, in `Confinement`.                                                                                           |
@@ -318,6 +322,7 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 | `UnconfinedWhy`      | Why a run went without a sandbox: opted out, or the sandbox is unavailable here (`model-hosts-unknown` is only read back from an older report).         |
 | `Missing`            | One reason the sandbox cannot run on this machine, in `UnconfinedWhy`.                                                                                  |
 | `SandboxTool`        | A program the sandbox needs on Linux (`bwrap`, `socat`, `bash`, `which`, `ripgrep`), named in a `Missing` of kind `packages`.                           |
+| `UsernsKnob`         | The kernel switch that is off, named in a `Missing` of kind `userns-sysctl`.                                                                            |
 | `NonEmpty`           | A list that holds at least one item.                                                                                                                    |
 | `HarnessTestResult`  | What `runHarnessTest` returns; a `Trace` that owns its temp directory.                                                                                  |
 | `Trace`              | The record of one agent run: tool calls, hooks, skills, output, turns.                                                                                  |

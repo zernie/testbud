@@ -19,7 +19,11 @@ import type {
   CoverageCounts,
 } from "../../dist/entries/eval.js";
 import type { PassVerdict } from "../../dist/entries/eval/score.js";
-import type { CheckResult, Reported } from "../../dist/entries/index.js";
+import type {
+  CheckResult,
+  HookVerdict,
+  Reported,
+} from "../../dist/entries/index.js";
 import type {
   RunAllowedToolsDefault,
   RunPermissionModeDefault,
@@ -51,6 +55,18 @@ export function abVerdictClosed(v: AbVerdict): number {
       return 1;
     case "worse":
       return -1;
+  }
+}
+
+// Guards: a user's branch on a hook's verdict handles a later word today.
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+export function hookVerdictClosed(v: HookVerdict): string {
+  switch (v) {
+    case "blocked":
+    case "allowed":
+    case "timed-out":
+    case "inconclusive":
+      return v;
   }
 }
 

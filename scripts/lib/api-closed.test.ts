@@ -68,51 +68,24 @@ describe("what counts as a closed list of words", () => {
   });
 });
 
-describe("only a new one must be open", () => {
-  const plain = output("readonly n: number;");
+describe("the list of closed ones is exact", () => {
   const closed = output('readonly n: number; readonly m: "a" | "b";');
 
-  it("one the base does not have is a problem; one it has, or a listed one, is not", () => {
-    const [problem, ...rest] = closedProblems(
-      reports(closed),
-      {},
-      reports(plain),
-    );
-    // Guards: a closed list of words added to an output is refused by its place.
+  it("an unlisted one is a problem, named by its place; a listed one is not", () => {
+    const [problem, ...rest] = closedProblems(reports(closed), {});
+    // Guards: a closed list of words added to an output is refused.
     expect(rest).toEqual([]);
     expect(problem).toContain("Out.m");
-    // Guards: one already released is not asked to open, which would break its readers.
-    expect(closedProblems(reports(closed), {}, reports(closed))).toEqual([]);
     // Guards: the way out for a list that is complete.
-    expect(
-      closedProblems(
-        reports(closed),
-        { "x.api.md": { "Out.m": "all there are" } },
-        reports(plain),
-      ),
-    ).toEqual([]);
-  });
-
-  it("one that was an input too in the base was closed already", () => {
-    const alias = 'export type V = "a" | "b";';
-    const before = output(
-      "readonly v: V;",
-      alias,
-      "export function f(v: V): void;",
-    );
-    const after = output("readonly v: V;", alias);
-    // Guards: an input that goes away does not make an old list look new.
-    expect(closedProblems(reports(after), {}, reports(before))).toEqual([]);
+    const listed = { "x.api.md": { "Out.m": "all there are" } };
+    expect(closedProblems(reports(closed), listed)).toEqual([]);
   });
 
   it("an entry that names no closed list is a problem", () => {
-    // Guards: the list stays exact, so it cannot excuse a later one.
+    // Guards: an entry cannot outlive its list and excuse a later one.
+    const plain = reports(output("readonly n: number;"));
     expect(
-      closedProblems(
-        reports(plain),
-        { "x.api.md": { "Out.m": "why" } },
-        reports(plain),
-      ),
+      closedProblems(plain, { "x.api.md": { "Out.m": "why" } }),
     ).toHaveLength(1);
   });
 });

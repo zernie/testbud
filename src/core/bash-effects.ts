@@ -1,3 +1,4 @@
+import type { Known } from "./future.js";
 import {
   nodeType,
   parseShell,
@@ -196,7 +197,7 @@ const GIT_READ_ONLY_SUBCMDS = new Set([
 ]);
 
 /** Classify `git <args>` — read-only only for safe subcommands. */
-function classifyGit(staticArgs: readonly string[]): BashEffect {
+function classifyGit(staticArgs: readonly string[]): Effect {
   const subcmd = staticArgs[0];
   if (!subcmd || subcmd.startsWith("-")) return "side-effecting";
   if (!GIT_READ_ONLY_SUBCMDS.has(subcmd)) return "side-effecting";
@@ -210,7 +211,7 @@ function classifyGit(staticArgs: readonly string[]): BashEffect {
 }
 
 /** Classify `find <args>` — side-effecting if any effecting flag present. */
-function classifyFind(staticArgs: readonly string[]): BashEffect {
+function classifyFind(staticArgs: readonly string[]): Effect {
   for (const arg of staticArgs) {
     if (FIND_EFFECTING_FLAGS.has(arg)) return "side-effecting";
   }
@@ -218,7 +219,7 @@ function classifyFind(staticArgs: readonly string[]): BashEffect {
 }
 
 /** Classify `sort <args>` — side-effecting with `-o`. */
-function classifySort(staticArgs: readonly string[]): BashEffect {
+function classifySort(staticArgs: readonly string[]): Effect {
   for (const arg of staticArgs) {
     if (arg === "-o" || (arg.startsWith("-o") && arg.length > 2)) {
       return "side-effecting";
@@ -228,7 +229,7 @@ function classifySort(staticArgs: readonly string[]): BashEffect {
 }
 
 /** Classify `sed <args>` — side-effecting with `-i` / `--in-place`. */
-function classifySed(staticArgs: readonly string[]): BashEffect {
+function classifySed(staticArgs: readonly string[]): Effect {
   for (const arg of staticArgs) {
     if (arg === "-i" || arg.startsWith("-i") || arg === "--in-place") {
       return "side-effecting";
@@ -277,13 +278,20 @@ function getLiteralDeep(word: ShWord | undefined): string | null {
  *
  * @public
  */
-export type BashEffect = "read-only" | "side-effecting" | "undecidable";
+export type BashEffect =
+  | "read-only"
+  | "side-effecting"
+  | "undecidable"
+  | ("~future" & { readonly "~unconstructible": never });
+
+/** What this classifier answers with: the words of this release. */
+type Effect = Known<BashEffect>;
 
 /**
  * Combine two verdicts: undecidable > side-effecting > read-only.
  * A single undecidable dominates; otherwise a single side-effecting dominates.
  */
-function combine(a: BashEffect, b: BashEffect): BashEffect {
+function combine(a: Effect, b: Effect): Effect {
   if (a === "undecidable" || b === "undecidable") return "undecidable";
   if (a === "side-effecting" || b === "side-effecting") return "side-effecting";
   return "read-only";
@@ -314,7 +322,7 @@ function resolveHead(args: readonly ShWord[]): string | null {
 function classifyFlagSensitive(
   head: string,
   staticArgs: string[],
-): BashEffect | null {
+): Effect | null {
   switch (head) {
     case "git":
       return classifyGit(staticArgs);
@@ -335,7 +343,7 @@ function classifyFlagSensitive(
 }
 
 /** Classify a single CallExpr node (one simple command). */
-function classifyCall(node: ShNode): BashEffect {
+function classifyCall(node: ShNode): Effect {
   const args = node.Args;
   if (!args || args.length === 0) return "side-effecting";
 
@@ -356,7 +364,7 @@ function classifyCall(node: ShNode): BashEffect {
 // ---------------------------------------------------------------------------
 
 /** Classify a Stmt node (handles redirections and background). */
-function classifyStmt(stmt: ShNode): BashEffect {
+function classifyStmt(stmt: ShNode): Effect {
   if (stmt.Background === true) return "undecidable";
   if (stmt.Redirs) {
     for (const r of stmt.Redirs) {
@@ -369,7 +377,7 @@ function classifyStmt(stmt: ShNode): BashEffect {
 }
 
 /** Classify a Cmd node (the typed command inside a Stmt). */
-function classifyCmd(cmd: ShNode): BashEffect {
+function classifyCmd(cmd: ShNode): Effect {
   const t = nodeType(cmd);
 
   switch (t) {
@@ -390,7 +398,7 @@ function classifyCmd(cmd: ShNode): BashEffect {
 }
 
 /** Classify a BinaryCmd (pipe / && / ||). */
-function classifyBinaryCmd(cmd: ShNode): BashEffect {
+function classifyBinaryCmd(cmd: ShNode): Effect {
   const xVerdict = cmd.X ? classifyStmt(cmd.X) : "side-effecting";
   const yVerdict = cmd.Y ? classifyStmt(cmd.Y) : "side-effecting";
   // For a pipe where the right side is a shell-escape, that already returns
@@ -399,9 +407,9 @@ function classifyBinaryCmd(cmd: ShNode): BashEffect {
 }
 
 /** Classify a list of Stmt nodes (Subshell/Block body or top-level File). */
-function classifyStmtList(stmts: readonly ShNode[] | undefined): BashEffect {
+function classifyStmtList(stmts: readonly ShNode[] | undefined): Effect {
   if (!stmts || stmts.length === 0) return "read-only";
-  let result: BashEffect = "read-only";
+  let result: Effect = "read-only";
   for (const s of stmts) {
     result = combine(result, classifyStmt(s));
     if (result === "undecidable") return "undecidable";
@@ -439,7 +447,7 @@ function hasProcSubst(root: ShNode): boolean {
  * "side-effecting" otherwise (the fail-closed default). NEVER returns "read-only"
  * for a command it cannot fully prove read-only.
  */
-export function classifyBashCommand(command: string): BashEffect {
+export function classifyBashCommand(command: string): Effect {
   const file = parseOrNull(command);
   if (!file) return "undecidable";
   // Pre-pass: detect ProcSubst (process substitution) anywhere in the AST.

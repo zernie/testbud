@@ -6,6 +6,7 @@
 import { egressAttempt, type EgressAttempt } from "./sandbox.js";
 import type { ConfineRequest, Confiner } from "./core/confine.js";
 import type { Confinement } from "./core/confinement.js";
+import { known } from "./core/future.js";
 import type { RunScriptOptions, ScriptSpawnResult } from "./run-script.js";
 
 /** One confined run's command, input and options. */
@@ -28,7 +29,7 @@ function confineRequest(c: Confined, run: ConfinedRun): ConfineRequest {
     timeoutMs: run.opts.timeoutMs ?? 10000,
     writable: c.writable,
     extraWritable: run.extraWritable,
-    baseEnv: c.env,
+    baseEnv: known(c.env),
   };
 }
 

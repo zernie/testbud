@@ -4,8 +4,10 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { futureArm } from "./future.js";
+import { futureArm, known } from "./future.js";
 import { liveCapabilities } from "./live-driver.js";
+
+type Word = "a" | "b" | ("~future" & { readonly "~unconstructible": never });
 
 /** A value no testbud code can build: what a later release might hand over. */
 // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the arm's whole point is that the type refuses this value.
@@ -22,5 +24,21 @@ describe("futureArm", () => {
     expect(() => liveCapabilities({ firing: FORGED })).toThrow(
       /upgrade testbud/,
     );
+  });
+});
+
+describe("known", () => {
+  it("gives a word back as it is, typed without the ~future arm", () => {
+    const word: Word = "a";
+    // Guards: an exhaustive table of this release's words takes the result, so a new word fails to compile there.
+    const table: Readonly<Record<"a" | "b", number>> = { a: 1, b: 2 };
+    expect(table[known<Word>(word)]).toBe(1);
+  });
+
+  it("throws on the arm itself, naming the cure", () => {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the arm's whole point is that the type refuses this value.
+    const arm = "~future" as Word;
+    // Guards: the arm, which holds no value, is never read as a word.
+    expect(() => known(arm)).toThrow(/later release.*upgrade testbud/);
   });
 });

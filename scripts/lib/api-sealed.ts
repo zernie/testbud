@@ -326,12 +326,6 @@ export function readUnions(markdown: string): ReadonlySet<ts.UnionTypeNode> {
   return new Set([...given].filter((u) => !built.has(u)));
 }
 
-/** Every union one report's exports reach, in any direction. */
-export function everyUnion(markdown: string): ReadonlySet<ts.UnionTypeNode> {
-  const { given, built, called } = walk(readReport(markdown)).unions;
-  return new Set([...given, ...built, ...called]);
-}
-
 /** Is `d` an interface carrying the sealing member? */
 const sealedInterface = (d: Declared): boolean =>
   d.nodes.some(

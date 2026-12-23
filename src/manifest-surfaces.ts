@@ -18,10 +18,13 @@ import {
 import { basename, join, normalize, relative } from "./posix-path.js";
 
 /**
- * Why a listed path was not loaded, beside the file view's own reasons.
+ * Why a listed path was not loaded, beside the file view's own reasons. A minor release may add one, which `"~future"` stands for: keep a `default`.
  * @public
  */
-export type ManifestPathProblem = "not-dot-relative" | "escapes-plugin";
+export type ManifestPathProblem =
+  | "not-dot-relative"
+  | "escapes-plugin"
+  | ("~future" & { readonly "~unconstructible": never });
 
 /** One listed path the loader could not load. */
 export interface OverlayNotLoaded<F> {

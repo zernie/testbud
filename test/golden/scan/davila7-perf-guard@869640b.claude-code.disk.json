@@ -150,7 +150,12 @@
           "key": "Structure",
           "score": 100,
           "weight": 1,
-          "findings": []
+          "findings": [
+            "2 hand-written hook lines not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
+          ],
+          "advisoryFindings": [
+            "2 hand-written hook lines not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
+          ]
         },
         {
           "key": "Safety",
@@ -162,10 +167,12 @@
         },
         {
           "key": "Tested",
-          "score": 100,
+          "score": null,
           "weight": 1,
           "advisory": true,
-          "findings": []
+          "findings": [
+            "2 hand-written hook lines not checked: coverage not measured"
+          ]
         },
         {
           "key": "Evaluated",
@@ -181,9 +188,9 @@
       "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "A: clean. Nothing blocking, nothing flagged.",
-      "headline": "Clean.",
-      "detail": "Nothing blocking, nothing flagged.",
+      "sentence": "A: nothing blocks the grade.",
+      "headline": "Nothing blocks the grade.",
+      "detail": null,
       "lead": null,
       "grade": "A",
       "pointsToNextGrade": null,

@@ -83,6 +83,11 @@ export const codexRuntime: HarnessRuntime = {
  * `/responses`). Combine with `codexMockEnv()` and the `codex exec` flags
  * `--ignore-user-config --skip-git-repo-check --ephemeral
  * --dangerously-bypass-approvals-and-sandbox -c model="gpt-5-codex"`.
+ *
+ * Plugins are off: codex otherwise clones its plugin catalogue into
+ * `CODEX_HOME` in the background, and a run's cleanup then fails with
+ * `ENOTEMPTY` (measured on 0.153.0). A mock run installs skills as files and
+ * refuses plugin parts (`./plugin-parts.io.ts`), so it needs none.
  */
 export function codexMockArgs(baseUrl: string): string[] {
   return [
@@ -102,6 +107,8 @@ export function codexMockArgs(baseUrl: string): string[] {
     "model_providers.mock.request_max_retries=0",
     "-c",
     "model_providers.mock.stream_max_retries=0",
+    "-c",
+    "features.plugins=false",
   ];
 }
 

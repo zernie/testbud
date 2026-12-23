@@ -8,6 +8,8 @@ widgets                                                [33mC  74/100[39m
   Safety       [32m90[39m  [33m⚠[39m 2 of 3 skills and agents can leak data
   Tests & evals –  [90m○ 0/3 tested · evals not run[39m
 
+  ℹ 1 hand-written hook line not checked
+  [90m  run them in a test: testbud test (runHook)[39m
   ℹ CLAUDE.md: rules, scripts and paths in it are unverified
     verify them: /adopt-spec
   [90mℹ 1 info finding, not graded · run with --verbose[39m

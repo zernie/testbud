@@ -15,6 +15,7 @@ import type { JudgeOptions, JudgeResult } from "../judge-result.js";
 import type { Claims, GateView } from "./gate-types.js";
 import type { SandboxOption } from "../confinement.js";
 import { SandboxOptionSchema } from "../script-options.js";
+import { movedFieldWhy } from "./moved-fields.js";
 import { withMeta, type ParsedMeta, type PieceMeta } from "./piece.js";
 import type { RunRequest, Run } from "./run.js";
 import type { Samples, InputReader, ReduceInput } from "./samples.js";
@@ -137,22 +138,10 @@ export interface EvalDef<C, V, R> {
   readonly cases: (io: InputReader) => readonly C[];
   /** Repetitions per case: required, a whole number >= 1. */
   readonly trials: number;
-  /** The model every run uses unless its request names one; wins over `defaultModel`. */
+  /** The model every run uses unless its request names one; checked against the harness each run is on. */
   readonly model?: string;
-  /**
-   * The model a battery prefers (`triggerRate` sets one): used where neither a
-   * request nor `model` names one, and never on a harness that picks its own.
-   * A separate key from `model`, so an author's `model` wins wherever it is
-   * written, before or after the spread.
-   */
-  readonly defaultModel?: string;
+  /** The reasoning effort every run uses unless its request names one. */
   readonly effort?: string | number;
-  /**
-   * The permission mode every run starts in unless its request names one
-   * (`RunRequest.permissionMode`). Refused beside a request whose `settings`
-   * name another.
-   */
-  readonly permissionMode?: string;
   /** The run to make for one case: a request the harness executes as written. */
   readonly task: (c: C, io: InputReader) => RunRequest;
   readonly score: Scorer<V, C>;
@@ -376,9 +365,7 @@ const DefSchema = Schema.Struct({
   missing: Schema.optional(Share),
   assert: Schema.optional(fn("assert")),
   model: Schema.optional(Schema.String),
-  defaultModel: Schema.optional(Schema.String),
   effort: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
-  permissionMode: Schema.optional(Schema.String),
   skipIf: Schema.optional(fn("skipIf")),
   concurrency: Schema.optional(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
@@ -408,6 +395,8 @@ export function parseDef(def: unknown): void {
       `defineEval takes the eval's definition, an object; got ${shown(def)}`,
     );
   if (PARSED.has(def)) return;
+  const moved = movedFieldWhy(def);
+  if (moved !== undefined) throw new TypeError(`definition: ${moved}`);
   // String keys only: a runner's brand on the definition is a symbol, not a field.
   const r = Schema.decodeUnknownExit(DefSchema, { onExcessProperty: "error" })(
     Object.fromEntries(Object.entries(def)),

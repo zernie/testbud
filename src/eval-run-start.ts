@@ -5,7 +5,7 @@
  *
  * WHY ONE FUNCTION: these runs have no `RunRequest`, and each used to name a
  * tool list of its own in one harness's words, whatever harness it ran on.
- * Here they resolve as a request does (`resolveRequest`), on what the adapter
+ * Here they resolve as a request does (`resolvePlanned`), on what the adapter
  * declares, so they start and are checked by the same rule as an eval's runs.
  *
  * Pure.
@@ -14,7 +14,7 @@ import * as R from "remeda";
 
 import type { AgentRunArgs } from "./core/eval-driver.js";
 import type { ResolveTarget } from "./core/eval-kit/field-support.js";
-import { resolveRequest } from "./core/eval-kit/resolve.js";
+import { resolvePlanned } from "./core/eval-kit/resolve.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import { parsedRunDefaults } from "./core/run-defaults-parse.js";
 import { askedStart, type AskedStart } from "./core/started-with.js";
@@ -34,7 +34,7 @@ export function runStart(
   on: ResolveTarget,
   allowedTools?: readonly string[],
 ): RunStart {
-  const request = resolveRequest(
+  const request = resolvePlanned(
     { prompt: "", ...(allowedTools === undefined ? {} : { allowedTools }) },
     {},
     on,

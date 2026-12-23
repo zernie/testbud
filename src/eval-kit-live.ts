@@ -23,14 +23,14 @@ import {
   type RunCall,
   type RunPort,
 } from "./core/eval-kit/execute.js";
-import type { PlannedRequest } from "./core/eval-kit/request-mode.js";
+import { firesByName } from "./core/eval-kit/loaded-skills.js";
+import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
 import { finishedRun, type Run } from "./core/eval-kit/run.js";
 import {
   withParsedDefaults,
   type LivePortOptions,
   type ParsedPortOptions,
 } from "./eval-kit-live-options.js";
-import { servicesRefusal } from "./core/eval-sandbox.js";
 import { judgeMembers } from "./eval-kit-judge.js";
 import { firingFacts, liveCapabilities } from "./core/live-driver.js";
 import { billedUsageOf } from "./core/parsed-model-run.js";
@@ -48,7 +48,6 @@ import {
   fileIn,
   installedDirs,
   installsOf,
-  KIT_CALLER,
   layProject,
   shOf,
 } from "./eval-kit-tree.js";
@@ -65,12 +64,8 @@ import { refuseRanIntercept } from "./eval-kit-intercept-check.js";
 import type { StubCall } from "./core/stub-rules.js";
 import { withRunWorkspace, type LayWorkspace } from "./eval-kit-workspace.js";
 import type { FinishedTimed, TimedOut } from "./eval-timed-run.js";
-import {
-  placedRunner,
-  probePlan,
-  readyProbe,
-  type ProbePlace,
-} from "./eval-probe-place.js";
+import { placeOf, readyAll, sandboxOf } from "./eval-kit-places.js";
+import { placedRunner, type ProbePlace } from "./eval-probe-place.js";
 
 export type { KitRunMachine } from "./eval-kit-tree.js";
 export type { LivePortOptions } from "./eval-kit-live-options.js";
@@ -125,8 +120,9 @@ function startThrow(harness: string, e: unknown, durationMs: number): unknown {
   return loss ? new LostRun(why, silentUsage(harness, durationMs), loss) : e;
 }
 
-/** What a run adds to its slot once it finished: its timeout, and what its stubs answered. */
+/** What a run adds to its slot once it finished: its request, its timeout, and what its stubs answered. */
 interface RunTail {
+  readonly request: PlannedRequest;
   readonly timeoutMs: number;
   readonly stubCalls: Facts<StubCall>;
 }
@@ -138,12 +134,13 @@ function runOf(
   at: Slot & RunTail,
 ): Run {
   const p = parsedRun(timed);
+  const fired = firingFacts(o.live.firing, o.harness, p.skills);
   return finishedRun({
     ...capturedFacts(o.harness, p),
     output: p.output,
     replies: p.replies,
     turns: p.turns,
-    skills: firingFacts(o.live.firing, o.harness, p.skills),
+    skills: firesByName(fired, o.skills?.(at.request) ?? []),
     cwd: at.cwd,
     usage: { ...p.usage, durationMs: timed.wallMs },
     experimental_stubCalls: at.stubCalls,
@@ -179,7 +176,7 @@ async function runIn(
   refuseRanIntercept(request, ended);
   const stubCalls = answeredStubCalls(at.stubs, ended);
   const timeoutMs = request.timeoutMs ?? o.defaults.timeoutMs;
-  return runOf(o, finished, { ...at, timeoutMs, stubCalls });
+  return runOf(o, finished, { ...at, request, timeoutMs, stubCalls });
 }
 
 /** What a finished run reported it spent: what a lost one is billed. */
@@ -278,54 +275,24 @@ async function runLaid<T>(
 }
 
 /**
- * Ready the place every run of `o` goes. A place in the sandbox is refused
- * when the eval declares services: no run there could reach them.
- */
-async function readyPlace(
-  o: ParsedPortOptions,
-  runs: number,
-): Promise<ProbePlace> {
-  const plan = probePlan(o.place, KIT_CALLER, o.runtime);
-  const place = await readyProbe(plan, o.live.evalDriver.runner, {
-    host: o.host,
-    budgetMs: Math.max(1, runs) * o.defaults.timeoutMs,
-    proc: o.proc,
-  });
-  const why =
-    place.execution.kind === "confined"
-      ? servicesRefusal(o.services ?? [], KIT_CALLER)
-      : undefined;
-  if (why !== undefined) throw new Error(why);
-  return place;
-}
-
-/** Where every run of a port goes, readied once. */
-const PLACES = new WeakMap<RunPort, Promise<ProbePlace>>();
-
-/**
- * The run port over `o.live`'s eval driver. `begin` readies the place every
- * run goes (a refusal rejects it); a port whose `begin` was not called
- * readies it at its first run.
+ * The run port over `o.live`'s eval driver. `begin` readies the place each
+ * run goes (a refusal rejects it), one per sandbox its requests name; a run
+ * whose place was not readied readies it itself.
  */
 export function liveRunPort(given: LivePortOptions): RunPort {
   const o = withParsedDefaults(given);
-  const placeOf = () => PLACES.get(port) ?? readyPlace(o, 1);
-  const port: RunPort = {
+  const judgePlace = () => placeOf(o, o.place.sandbox);
+  return {
     harness: o.harness,
     defaults: o.defaults,
     installsStubs: o.live.installsStubs,
-    ...judgeMembers(o, placeOf, liveCapabilities(o.live)),
+    ...judgeMembers(o, judgePlace, liveCapabilities(o.live)),
     ...(o.live.costUsd === undefined ? {} : { costUsd: o.live.costUsd }),
-    async begin(runs) {
-      const place = readyPlace(o, runs);
-      PLACES.set(port, place);
-      await place;
-    },
+    begin: (runs, requests) => readyAll(o, runs, requests),
     async run(request, use, call) {
-      const place = await placeOf();
+      const place = await placeOf(o, sandboxOf(o, request));
       const expects = expectedOf(o.served, request, o.defaults);
       return runOnce(o, { place, request, call, expects }, use);
     },
   };
-  return port;
 }

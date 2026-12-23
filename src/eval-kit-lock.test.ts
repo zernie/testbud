@@ -20,6 +20,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { EVAL_DEFINITION } from "./eval-define.js";
+import {
+  FAKE_MODES,
+  harnessNamed,
+} from "./core/eval-kit/fake-run.test-support.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import type { HarnessAdapter } from "./core/adapter.js";
@@ -481,11 +485,11 @@ const modelCases = (adapter: HarnessAdapter): void => {
     if (!adapter.harnessTesting) throw new Error("not a live adapter");
     const d = runDefaultsOf(await adapter.liveDriver());
     // The same run spelled differently: the harness default named outright,
-    // or, where the harness picks its own, a battery preference it ignores.
+    // or, where the harness picks its own, a field written as undefined.
     const patch =
       d.model.kind === "passed"
         ? { model: d.model.model }
-        : { defaultModel: "a-battery-preference" };
+        : { model: undefined };
     const { outcome, runs } = await recheck(adapter, patch);
     // Guards (P1): the lock hashes each request as resolved, so naming the
     // model a run already used is a replay, never a false stale.
@@ -517,6 +521,9 @@ const modelCases = (adapter: HarnessAdapter): void => {
   });
 };
 
+/** The modes of a harness value that may name `plan`: whether the harness takes it is what is tested. */
+const PLANS = { ...FAKE_MODES, reportedAs: { ask: "ask", plan: "plan" } };
+
 const pickedCases = (adapter: HarnessAdapter): void => {
   it.each([
     ["tools", { tools: ["Read"], allowedTools: [] }],
@@ -534,7 +541,8 @@ const pickedCases = (adapter: HarnessAdapter): void => {
         { driver: "own", runs },
       );
       const d = runDefaultsOf(await adapter.liveDriver());
-      const task = () => ({ prompt: "do not fire", ...named });
+      const harness = harnessNamed(adapter.name, PLANS)(named);
+      const task = () => ({ prompt: "do not fire", harness });
       let outcome: EvalOutcome = { kind: "skipped", reason: "" };
       await inScratch("update", async () => {
         outcome = await locked(shouldNot({ task }), live);

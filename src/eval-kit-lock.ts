@@ -93,9 +93,7 @@ const KIT_DEF_LOCK_SPEC = v.struct({
   // with the model, effort, tools, mode and timeout it runs on, so a run's lock
   // records the model it used and none where the harness picks its own.
   model: COVERED,
-  defaultModel: COVERED,
   effort: COVERED,
-  permissionMode: COVERED,
   maxCostUsd: v.optional(v.number()),
   env: LOCAL_ENV,
   sandbox: v.optional(v.data()),

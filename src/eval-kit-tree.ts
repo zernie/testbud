@@ -13,7 +13,6 @@ import * as Result from "effect/Result";
 
 import {
   agentText,
-  pluginsOf,
   awaitOnly,
   shResultOfConfined,
   shResultOfSpawn,
@@ -21,9 +20,12 @@ import {
   type RunRequest,
   type ShResult,
 } from "./core/eval-kit/run.js";
+import type { DirProject } from "./core/project.js";
+import { planProject } from "./core/harness-world.js";
 import { hostShRefusal } from "./core/sandbox-texts.js";
 import type { KitRunMachine, MachineFile } from "./core/eval-kit/machine.js";
 import type { HookReads } from "./core/file-view.js";
+import { mapView } from "./core/map-view.js";
 import { describeWorkspaceRefusal } from "./core/world-refusal.js";
 import type { TrialExecution } from "./eval-container.js";
 import { confinedShellRequest } from "./eval-confined-attempt.js";
@@ -38,15 +40,24 @@ export const KIT_CALLER = "defineEval";
 
 export type { KitRunMachine } from "./core/eval-kit/machine.js";
 
+/** One install: its source, and the loose dirs merged into it. */
+interface Installed {
+  readonly source: SkillSource;
+  readonly installSet: readonly string[];
+}
+
 /** Each of `sources` installed; one built before a later one is refused is removed first. */
 function installAll(
   m: KitRunMachine,
-  sources: readonly SkillSource[],
+  sources: readonly Installed[],
   stub: boolean,
 ): readonly ResolvedInstall[] {
-  if (sources.length === 0) return [];
-  const [first, ...rest] = sources;
-  const one = resolveSkillInstall(first, { caller: KIT_CALLER, stub });
+  const first = sources.at(0);
+  if (first === undefined) return [];
+  const rest = sources.slice(1);
+  const { source, installSet } = first;
+  const opts = { caller: KIT_CALLER, stub, installSet };
+  const one = resolveSkillInstall(source, opts);
   try {
     return [one, ...installAll(m, rest, stub)];
   } catch (e) {
@@ -56,19 +67,30 @@ function installAll(
 }
 
 /**
- * The request's skills, installed as the harness installs them: its loose
- * skills dir, or each plugin dir it names.
+ * The request's extensions, installed as the harness installs them: each
+ * plugin dir, and its loose skill dirs together as one, so no two installs
+ * share a name. The plan has refused every other kind.
  */
 export function installsOf(
   m: KitRunMachine,
-  request: RunRequest,
+  request: Pick<RunRequest, "extensions" | "stubSkillBodies">,
 ): readonly ResolvedInstall[] {
-  const stub = request.stubSkillBodies ?? false;
-  const sources =
-    request.skillsDir === undefined
-      ? pluginsOf(request).map((pluginDir) => ({ pluginDir }))
-      : [{ skillsDir: request.skillsDir }];
-  return installAll(m, sources, stub);
+  const dirsOf = (kind: "plugin" | "skills"): readonly string[] =>
+    (request.extensions ?? []).flatMap((e) => (e.kind === kind ? e.dir : []));
+  const plugins = dirsOf("plugin").map((pluginDir) => ({
+    source: { pluginDir },
+    installSet: [],
+  }));
+  const looseDirs = dirsOf("skills");
+  const skillsDir = looseDirs.at(0);
+  const installSet = looseDirs.slice(1);
+  const loose =
+    skillsDir === undefined ? [] : [{ source: { skillsDir }, installSet }];
+  return installAll(
+    m,
+    [...plugins, ...loose],
+    request.stubSkillBodies ?? false,
+  );
 }
 
 /** The plugin dirs `installs` hand the runner. */
@@ -88,16 +110,14 @@ export function inside(root: string, path: string, what: string): string {
   return full;
 }
 
-/** Copy the project directory `dir` into `cwd`, or throw why it cannot be. */
-function copyDir(m: KitRunMachine, dir: string, cwd: string): void {
+/** Copy the project `project` names into `cwd`, its overlay written over it, or throw why it cannot be. */
+function copyDir(m: KitRunMachine, project: DirProject, cwd: string): void {
+  const { dir } = project;
   if (m.copyProject === undefined)
     throw new Error(
       `${KIT_CALLER}: the request names the project ${JSON.stringify(dir)}, and this runner has no way to copy one: run it with testbud eval`,
     );
-  const copied = m.copyProject(
-    { kind: "repo", dir: resolve(dir), includeIgnored: [], overlay: [] },
-    cwd,
-  );
+  const copied = m.copyProject(planProject(project, resolve(".")), cwd);
   if (Result.isFailure(copied))
     throw new Error(
       `${KIT_CALLER}: the project ${JSON.stringify(dir)} could not be copied: ${describeWorkspaceRefusal(copied.failure)}`,
@@ -112,7 +132,7 @@ export function layProject(
 ): void {
   m.makeDir(cwd);
   if (project === undefined) return;
-  if (typeof project === "string") {
+  if (project.files === undefined) {
     copyDir(m, project, cwd);
     return;
   }
@@ -243,6 +263,13 @@ const memoryTextFiles = (
       .map(([f, text]) => [f.slice(dir.length + 1), text]),
   );
 
+const RUNS_NOTHING = {
+  status: null,
+  signal: null,
+  stdout: "",
+  error: { message: "a memory machine runs nothing" },
+} as const;
+
 /**
  * A machine whose one tree is files in memory: a run that writes nothing to
  * disk and runs nothing on the host, for a conformance check and a test.
@@ -260,16 +287,11 @@ export function memoryMachine(): KitRunMachine {
     remove: (paths) => {
       removeUnder(files, paths);
     },
-    hostSh: () =>
-      Promise.resolve({
-        status: null,
-        signal: null,
-        stdout: "",
-        error: { message: "a memory machine runs nothing" },
-      }),
+    hostSh: () => Promise.resolve(RUNS_NOTHING),
     copyProject: undefined,
     workspace: undefined,
     hookReads: () => memoryHookReads(files),
     textFiles: (dir) => memoryTextFiles(files, dir),
+    view: (dir) => mapView(memoryTextFiles(files, dir), dir),
   };
 }

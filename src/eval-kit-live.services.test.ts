@@ -133,7 +133,7 @@ sharedSuite("the live run port with declared services", (adapter) => {
     const def = serviceEval({ experimental_services: { endpoints: [] } });
     const kit = await kitOf(adapter, r.runner, def);
     // Guards: the refusal is about the services, not about the sandbox.
-    await expect(kit.port.begin?.(1)).resolves.toBeUndefined();
+    await expect(kit.port.begin?.(1, [])).resolves.toBeUndefined();
   });
 
   it("runs an eval that declares services outside the sandbox, by name", async () => {

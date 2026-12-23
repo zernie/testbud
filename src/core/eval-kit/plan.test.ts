@@ -23,7 +23,10 @@ const def = (
 ): EvalDef<{ n: number }, number, object> => ({
   cases: () => [{ n: 1 }, { n: 2 }],
   trials: 2,
-  task: (c) => ({ prompt: `case ${String(c.n)}`, plugin: "./plug" }),
+  task: (c) => ({
+    prompt: `case ${String(c.n)}`,
+    extensions: [{ kind: "plugin", dir: "./plug" }],
+  }),
   score: () => 1,
   report: () => ({}),
   ...patch,
@@ -113,7 +116,7 @@ describe("plan", () => {
   it("refuses a task result with no prompt", () => {
     const r = callUntyped(
       plan,
-      { ...def(), task: () => ({ plugin: "./plug" }) },
+      { ...def(), task: () => ({ model: "m" }) },
       fakeIo(),
       onFake(),
     );
@@ -220,6 +223,72 @@ describe("plan refuses a piece the harness cannot serve", () => {
   });
 });
 
+/** Requests a JavaScript caller may write, and the field each is refused by. */
+const NOT_AS_WRITTEN: readonly (readonly [string, object, string])[] = [
+  ["a timeout of 0", { prompt: "p", timeoutMs: 0 }, "timeoutMs"],
+  ["a negative timeout", { prompt: "p", timeoutMs: -1 }, "timeoutMs"],
+  ["a blank prompt", { prompt: "  " }, "prompt"],
+  [
+    "stubs with no skills to stub",
+    { prompt: "p", stubSkillBodies: true },
+    "stubSkillBodies",
+  ],
+  [
+    "an extension with a blank dir",
+    { prompt: "p", extensions: [{ kind: "plugin", dir: " " }] },
+    "extensions",
+  ],
+  [
+    "an extension of no kind",
+    { prompt: "p", extensions: [{ dir: "./a" }] },
+    "extensions",
+  ],
+  [
+    "an extension with an unknown key",
+    { prompt: "p", extensions: [{ kind: "skills", dir: "./a", only: "b" }] },
+    "extensions",
+  ],
+  [
+    "an extension's ignored path outside it",
+    {
+      prompt: "p",
+      extensions: [{ kind: "plugin", dir: "./a", includeIgnored: ["../b"] }],
+    },
+    "includeIgnored",
+  ],
+  [
+    "a project given as text",
+    { prompt: "p", project: "./app" },
+    'project: { dir: "./app" }',
+  ],
+  [
+    "a project with an unknown key",
+    { prompt: "p", project: { files: {}, flies: {} } },
+    "flies",
+  ],
+  ["a sandbox of no kind", { prompt: "p", sandbox: "off" }, "sandbox"],
+  [
+    "a harness written by hand",
+    { prompt: "p", harness: { name: "fake" } },
+    "harness must be made by an adapter's own function",
+  ],
+  [
+    "a blank tool to intercept",
+    { prompt: "p", interceptTools: [{ tool: " " }] },
+    "interceptTools",
+  ],
+  [
+    "an intercept whose `when` holds a record",
+    { prompt: "p", interceptTools: [{ tool: "Bash", when: { a: {} } }] },
+    "interceptTools",
+  ],
+  [
+    "an intercept with an unknown key",
+    { prompt: "p", interceptTools: [{ tool: "Bash", deny: "x" }] },
+    "interceptTools",
+  ],
+];
+
 describe("plan refuses a request that could not run as written", () => {
   const why = (request: object): string => {
     const p = callUntyped(
@@ -233,82 +302,13 @@ describe("plan refuses a request that could not run as written", () => {
       : "";
   };
 
-  it.each([
-    ["a timeout of 0", { prompt: "p", timeoutMs: 0 }, "timeoutMs"],
-    ["a negative timeout", { prompt: "p", timeoutMs: -1 }, "timeoutMs"],
-    ["a blank prompt", { prompt: "  " }, "prompt"],
-    [
-      "a plugin beside a skills dir",
-      { prompt: "p", plugin: "./a", skillsDir: "./b" },
-      "plugin and skillsDir",
-    ],
-    [
-      "stubs with no skills to stub",
-      { prompt: "p", stubSkillBodies: true },
-      "stubSkillBodies",
-    ],
-    ["an empty plugin list", { prompt: "p", plugin: [] }, "plugin"],
-    [
-      "a blank tool to intercept",
-      { prompt: "p", interceptTools: [{ tool: " " }] },
-      "interceptTools",
-    ],
-    [
-      "an intercept whose `when` holds a record",
-      { prompt: "p", interceptTools: [{ tool: "Bash", when: { a: {} } }] },
-      "interceptTools",
-    ],
-    [
-      "an intercept with an unknown key",
-      { prompt: "p", interceptTools: [{ tool: "Bash", deny: "x" }] },
-      "interceptTools",
-    ],
-  ])("refuses %s, naming the field", (_what, request, field) => {
-    // Guards (P2): a request that cannot run as written is refused at plan, by the field to fix.
-    expect(why(request)).toContain(field);
-  });
-});
-
-describe("plan reads one plugin dir or several", () => {
-  it("plans one plugin dir or several", () => {
-    const one = plan(
-      def({ task: () => ({ prompt: "p", plugin: "./a" }) }),
-      fakeIo(),
-      onFake(),
-    );
-    const many = plan(
-      def({ task: () => ({ prompt: "p", plugin: ["./a", "./b"] }) }),
-      fakeIo(),
-      onFake(),
-    );
-    // Guards: a list of plugin dirs is a request, beside the one-dir spelling.
-    expect(["plan" in one, "plan" in many]).toEqual([true, true]);
-  });
-
-  it("finds a checked skill in any plugin of a list", () => {
-    const io = {
-      ...fakeIo(),
-      skillIds: (dir: string) => (dir === "./b" ? ["b:greet"] : ["a:other"]),
-    };
-    const check = scorer(
-      {
-        id: "t:fired",
-        key: { fired: { kind: "skill", id: "b:greet" } },
-        schema: keySchema,
-      },
-      () => 1,
-    );
-    const p = plan(
-      def({
-        score: check,
-        task: () => ({ prompt: "p", plugin: ["./a", "./b"] }),
-      }),
-      io,
-      onFake(),
-    );
-    // Guards: a skill loaded by the second plugin of a list is a skill the run loads.
-    expect("plan" in p).toBe(true);
-  });
+  it.each(NOT_AS_WRITTEN)(
+    "refuses %s, naming the field",
+    (_what, request, field) => {
+      // Guards (P2): a request that cannot run as written is refused at plan, by the field to fix.
+      expect(why(request)).toContain(field);
+    },
+  );
 });
 
 describe("plan refuses a spend cap the harness cannot count", () => {
@@ -481,7 +481,11 @@ describe("plan refuses a workspace that could not run as written", () => {
   it.each([
     [
       "a workspace beside a project dir",
-      { prompt: "p", project: "./p", experimental_workspace: { dir: "." } },
+      {
+        prompt: "p",
+        project: { dir: "./p" },
+        experimental_workspace: { dir: "." },
+      },
       "experimental_workspace and a project dir",
     ],
     [

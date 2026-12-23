@@ -213,7 +213,7 @@ async function started<C>(
   p: Plan<C>,
 ): Promise<string | undefined> {
   try {
-    await port.begin?.(p.cases.length * p.trials);
+    await port.begin?.(p.cases.length * p.trials, p.requests);
     return undefined;
   } catch (e) {
     return message(e);

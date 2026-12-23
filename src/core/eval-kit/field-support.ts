@@ -23,7 +23,7 @@ import type { RunDefaults } from "../live-driver.js";
 import { mechanismRefusal } from "./mechanism.js";
 import type { HarnessField } from "./request-meaning.js";
 import { modeWhy } from "./request-mode.js";
-import type { RunRequest } from "./run.js";
+import type { PlannedRequest } from "./planned-request.js";
 
 /** The harness a request resolves on: its name, and what it declares of a run. */
 export interface ResolveTarget {
@@ -35,8 +35,14 @@ export interface ResolveTarget {
   readonly installsStubs?: boolean;
 }
 
+/** The kinds of extension an eval installs: a plugin dir, and loose skills packaged as one. */
+const INSTALLED: ReadonlySet<string> = new Set(["plugin", "skills"]);
+
 /** Why the harness on `on` cannot take a field of `request`, or undefined. */
-type Support = (request: RunRequest, on: ResolveTarget) => string | undefined;
+type Support = (
+  request: PlannedRequest,
+  on: ResolveTarget,
+) => string | undefined;
 
 /** A field a harness takes from testbud or picks for itself, as an adapter declares it. */
 type PassedOrPicks = RunDefaults[
@@ -133,14 +139,14 @@ export const interceptRefusal: Support = (request, on) => {
 
 /** The settings key of `hooksOff` that `settings` turns on, or undefined. */
 const hooksTurnedOff = (
-  settings: RunRequest["settings"],
+  settings: PlannedRequest["settings"],
   hooksOff: readonly string[],
 ): string | undefined =>
   hooksOff.find((key) => settings !== undefined && settings[key] === true);
 
 /** Why a deny hook in the run's settings would not run on `on`, or undefined. */
 function settingsHookRefusal(
-  settings: RunRequest["settings"],
+  settings: PlannedRequest["settings"],
   hooksOff: readonly string[],
   on: ResolveTarget,
 ): string | undefined {
@@ -156,7 +162,7 @@ const toolsTaken = taken("tools", (d) => d.tools);
 
 /** The first name of `request.tools` that is no built-in tool of a harness that spells them `by`. */
 const notBuiltIn = (
-  request: RunRequest,
+  request: PlannedRequest,
   by: RunDefaults["tools"],
 ): { readonly name: string; readonly why: string } | undefined => {
   if (by.kind !== "passed") return undefined;
@@ -193,6 +199,19 @@ const stubBodiesRefusal: Support = (request, on) =>
     ? `stubSkillBodies: the ${on.harness} harness installs the real skill bodies, so a run with stubs cannot be made there: drop stubSkillBodies`
     : undefined;
 
+/** Why the harness on `on` cannot install what `request` lists, or undefined. */
+const extensionsRefusal: Support = (request, on) => {
+  const { extensions } = request;
+  if (extensions === undefined || extensions.length === 0) return undefined;
+  const other = extensions.find((e) => !INSTALLED.has(e.kind));
+  return other === undefined
+    ? takenRefusal("extensions", extensions, {
+        by: on.defaults.plugin,
+        harness: on.harness,
+      })
+    : `extensions: kind ${JSON.stringify(other.kind)} is not one an eval installs on the ${on.harness} harness: name one of ${[...INSTALLED].join(", ")}`;
+};
+
 /** When a harness refuses each field it would have to act on. */
 export const FIELD_SUPPORT = {
   model: taken("model", (d) => d.model),
@@ -201,8 +220,7 @@ export const FIELD_SUPPORT = {
   allowedTools: taken("allowedTools", (d) => d.allowedTools),
   permissionMode: modeRefusal,
   settings: taken("settings", (d) => d.settings),
-  plugin: taken("plugin", (d) => d.plugin),
-  skillsDir: taken("skillsDir", (d) => d.plugin),
+  extensions: extensionsRefusal,
   stubSkillBodies: stubBodiesRefusal,
   interceptTools: interceptRefusal,
   experimental_stubs: stubsRefusal,

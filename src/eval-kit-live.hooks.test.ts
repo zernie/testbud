@@ -51,7 +51,7 @@ async function portWith(
 
 /** What one run through `port` came to: "scored", or what it threw. */
 async function lostTo(port: Awaited<ReturnType<typeof portWith>>) {
-  await port.begin?.(1);
+  await port.begin?.(1, []);
   return port
     .run({ prompt: "p" }, () => Promise.resolve("scored"), uncancelled())
     .catch((e: unknown) => e);

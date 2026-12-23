@@ -67,7 +67,7 @@ interface Cache<K, V> {
 }
 
 /** `cache`'s value at `key`, made and kept on its first read. */
-function kept<K, V>(cache: Cache<K, V>, key: K, make: () => V): V {
+export function kept<K, V>(cache: Cache<K, V>, key: K, make: () => V): V {
   const known = cache.get(key);
   if (known !== undefined) return known;
   const made = make();
@@ -214,7 +214,7 @@ interface ChangesAt {
 
 /** The changes of a laid run, read now: what git lists, or why it could not. */
 function readChanges(p: PreparedWorkspace, at: ChangesAt): Facts<RunChange> {
-  const files = typeof at.project === "object" ? at.project.files : {};
+  const files = at.project?.files ?? {};
   try {
     const base = p.host.seedTrialBase(p.template, { gitDir: at.gitDir, files });
     const set = p.host.touchedPaths(base, at.cwd);

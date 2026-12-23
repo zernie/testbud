@@ -87,6 +87,7 @@ export const evalKitMachine: KitRunMachine = {
   readFile,
   hookReads: (dir) => hookDiskOf(diskView(dir)),
   textFiles: textFilesUnder,
+  view: diskView,
   remove: (paths) => {
     removeTrees(paths); // never throws (#626)
   },

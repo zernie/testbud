@@ -20,6 +20,8 @@ import * as R from "remeda";
 import type { RunUsage } from "../eval-driver.js";
 import type { UsageSummary } from "./bill.js";
 import { isCannotTell, type CannotTell, type Scored } from "./cannot-tell.js";
+import type { LoadedSkill } from "./loaded-skills.js";
+import type { RunRequest } from "./run.js";
 import { isStat } from "./stat-store.js";
 
 /**
@@ -175,14 +177,24 @@ export interface InputReader {
   /** A declared file's text. */
   read(path: string): string;
   /**
-   * The plugin's skills, each spelled as it FIRES on the harness the run uses,
-   * read through its adapter: `<plugin>:<skill>` on Claude Code, the skill's
-   * directory name on Codex. A check that spelled the id itself would
-   * hard-code one harness, and on the other a skill that exists would never
-   * match, so every run would read "did not fire".
+   * The skills a run with this setup loads: its extensions' and its
+   * project's own, each by the name its author gave it, whatever the harness.
+   * A project at a commit (`ref`, `experimental_workspace`) is read from its
+   * work tree. Throws where the harness would call two of them the same.
    */
-  skillIds(pluginDir: string): readonly string[];
+  skills(setup: SkillsSetup): readonly LoadedSkill[];
+  /** The name of the file the run's harness reads its instructions from, such as `AGENTS.md`. */
+  readonly instructionFile: string;
 }
+
+/**
+ * The part of a run request that decides which skills it loads.
+ *
+ * @public
+ */
+export type SkillsSetup = Partial<
+  Pick<RunRequest, "project" | "extensions" | "experimental_workspace">
+>;
 
 /**
  * What an aggregator gets beside the samples.

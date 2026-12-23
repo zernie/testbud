@@ -50,16 +50,32 @@ describe("fakeRun", () => {
 });
 
 describe("fakeIo", () => {
-  it("reads one plugin's skills as the harness under test spells them", () => {
+  it("reads one plugin's name and its skill folders", () => {
+    const io = fakeIo({ plugin: "demo", skills: ["greet"] });
+    expect(io.skillNames("./any")).toEqual(["greet"]);
+    expect(io.pluginName("./any")).toBe("demo");
+  });
+
+  it("loads the plugin's skills beside the project's, by the names a run reports", () => {
     const io = fakeIo({
       plugin: "demo",
-      skills: ["greet"],
-      skillIds: ["demo:greet"],
+      skills: ["greet", "wave"],
+      projectSkills: ["wave"],
     });
-    // Guards: names and ids are separate facts, as on a real harness.
-    expect(io.skillNames("./any")).toEqual(["greet"]);
-    expect(io.skillIds("./any")).toEqual(["demo:greet"]);
-    expect(io.pluginName("./any")).toBe("demo");
+    // Guards: a double that spelled a skill otherwise than a run does would pass a scorer that never matches.
+    expect(io.skills({}).map((s) => s.id)).toEqual([
+      "wave",
+      "greet",
+      "demo:wave",
+    ]);
+  });
+
+  it("names the harness's instruction file, the one given or a default", () => {
+    // Guards: a task that writes the rules file under test reads its name here.
+    expect(fakeIo().instructionFile).toBe("AGENTS.md");
+    expect(fakeIo({ instructionFile: "RULES.md" }).instructionFile).toBe(
+      "RULES.md",
+    );
   });
 
   it("reads a declared file and refuses one it was not given", () => {

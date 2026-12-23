@@ -173,7 +173,7 @@ export type { Interval } from "../core/evidence.js";
 // Its only reader is someone about to run that eval, so it shares this door
 // with the battery it feeds.
 import { outputStyleArmsWith } from "../output-style-arms.js";
-import type { AbArm } from "../core/eval-kit/ab-test.js";
+import type { AbArm } from "../core/eval-kit/arm.js";
 import { defaultAdapter } from "../adapter-registry.js";
 import { worldHost } from "../host/world-host.io.js";
 
@@ -181,9 +181,10 @@ import { worldHost } from "../host/world-host.io.js";
  * Build the with/without arms for the style at `path` (a file in the shape the
  * harness loads, e.g. a Claude Code `.md` style), as `abTest` takes its arms:
  * `abTest({ arms: await experimental_outputStyleArms(path), baseline: "without", treatment: "with", … })`.
- * `with` holds the style file in `project.files` and selects it in `settings`;
- * `without` holds no file and switches every style off, including one the user
- * set for all projects. Spends nothing: the one run it makes uses the scripted
+ * `with` holds the style file in `project.files` and selects it in its harness's
+ * `settings`; `without` holds no file and switches every style off, including
+ * one the user set for all projects. Both replace the case's own `project` and
+ * `settings`, so the case leaves them out. Spends nothing: the one run it makes uses the scripted
  * model. Throws, before any eval, when the harness has no output styles,
  * cannot tell the style's name, or the style does not reach the model.
  *
@@ -210,7 +211,6 @@ export type {
   RunFile,
   Run,
   RunChange,
-  RunProjectFiles,
   RunSubagent,
   RunRequest,
   RunWorkspace,
@@ -227,6 +227,8 @@ export type {
   Scorer,
   UnconfinedSh,
 } from "../core/eval-kit/def.js";
+export type { AgentSetup, ExtensionKind, Setup } from "../core/setup.js";
+export type { LoadedSkill } from "../core/eval-kit/loaded-skills.js";
 export type { Bill, UsageSummary } from "../core/eval-kit/bill.js";
 export type { CannotTell, Scored } from "../core/eval-kit/cannot-tell.js";
 export type { Coverage } from "../core/eval-kit/stat-store.js";
@@ -245,6 +247,7 @@ export type {
   ReduceInput,
   Sample,
   Samples,
+  SkillsSetup,
 } from "../core/eval-kit/samples.js";
 export type { Stat } from "../core/eval-kit/stat.js";
 export type { Joint } from "../core/eval-kit/stat.js";
@@ -274,8 +277,9 @@ export type {
   UsageValue,
 } from "../core/eval-kit/statistics.js";
 export { abTest } from "../core/eval-kit/ab-test.js";
+export { joinArm } from "../core/eval-kit/arm.js";
+export type { AbArm } from "../core/eval-kit/arm.js";
 export type {
-  AbArm,
   AbReport,
   AbTestOptions,
   ArmedCase,
@@ -289,7 +293,6 @@ export type {
   SkillIdOf,
   TriggerCase,
   TriggerReport,
-  TriggerRequest,
   TriggerRateOptions,
   TriggerWithFprReport,
 } from "../eval-trigger-rate.js";

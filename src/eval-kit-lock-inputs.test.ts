@@ -2,8 +2,8 @@
  * What testbud itself puts into every six-concept eval lock, pinned.
  *
  * A user's lock is keyed by a hash of the plan AS RESOLVED (each request with
- * the harness's default model, tools and timeout filled in), the battery's
- * `defaultModel`, each piece's id and key encoding (`passes(check.*)`
+ * the harness's default model (a battery's own where the adapter names one),
+ * tools and timeout filled in), each piece's id and key encoding (`passes(check.*)`
  * keys its check's `toJSON()`), and the context check's policy on the
  * harness (on by default; whether the harness can check): it decides which
  * runs count, so it moves only on purpose. Every one of those is testbud's,
@@ -32,8 +32,10 @@ import { check } from "./check.js";
 import type { ParsedMeta } from "./core/eval-kit/piece.js";
 import { aggregator, scorer, type EvalDef } from "./core/eval-kit/def.js";
 import { fakeIo } from "./core/eval-kit/fake.js";
+import { harnessNamed } from "./core/eval-kit/fake-run.test-support.js";
 import { lockedPlan } from "./core/eval-kit/lock-port.js";
-import { plan, type Plan, type PlanTarget } from "./core/eval-kit/plan.js";
+import { plan, type Plan } from "./core/eval-kit/plan.js";
+import type { PlanTarget } from "./core/eval-kit/plan-target.js";
 import type { PassCheck } from "./core/eval-kit/pieces.js";
 import type { Run } from "./core/eval-kit/run.js";
 import type { Unsealed } from "./core/future.js";
@@ -71,10 +73,13 @@ interface Piece {
 const scoreOf = (piece: Piece) =>
   Object.assign(() => 0, piece.meta === undefined ? {} : { meta: piece.meta });
 
+/** The one plugin the fixtures install. */
+const PLUGIN = [{ kind: "plugin" as const, dir: "plugin" }];
+
 const BASE: EvalDef<unknown, unknown, unknown> = {
   cases: () => [{ n: 1 }],
   trials: 1,
-  task: () => ({ prompt: "fixture task", plugin: "plugin" }),
+  task: () => ({ prompt: "fixture task", extensions: PLUGIN }),
   score: scorer({ id: "fixture:score" }, () => 0),
   report: aggregator({ id: "fixture:report" }, () => ({})),
 };
@@ -157,19 +162,19 @@ const definition = (parts: object): EvalDef<unknown, unknown, unknown> => ({
   ...parts,
 });
 
-/** Each battery, spread into a definition as its docs show. */
-const BATTERIES = {
+/** Each battery, spread into a definition as its docs show, its harness value one of `harness`. */
+const batteriesOn = (harness: string) => ({
   plain: BASE,
   triggerRate: definition(
-    triggerRate({ plugin: "plugin", skill: "greet", prompts: ["say hi"] }),
+    triggerRate({ extensions: PLUGIN, skill: "greet", prompts: ["say hi"] }),
   ),
   triggerRateWithIrrelevant: definition(
     triggerRate({
-      plugin: "plugin",
+      extensions: PLUGIN,
       skill: "greet",
       prompts: ["say hi"],
       irrelevant: ["sum 2 and 2"],
-      allowedTools: ["Read"],
+      harness: harnessNamed(harness)({ allowedTools: ["Read"] }),
     }),
   ),
   abTest: definition(
@@ -185,11 +190,11 @@ const BATTERIES = {
   ),
   experimental_selectionMatrix: definition(
     experimental_selectionMatrix({
-      plugin: "plugin",
+      extensions: PLUGIN,
       prompts: { greet: ["say hi"], other: ["say bye"] },
     }),
   ),
-} as const;
+});
 
 /** Why an export of `testbud/eval/score` is not a piece the lock keys. */
 type NotAPiece = { readonly notAPiece: string };
@@ -321,7 +326,7 @@ function batteryHashes(
     Object.entries(defaults).map(([harness, d]) => [
       harness,
       Object.fromEntries(
-        Object.entries(BATTERIES).map(([name, def]) => [
+        Object.entries(batteriesOn(harness)).map(([name, def]) => [
           name,
           batteryHash(def, { harness, defaults: d, installsStubs: true }),
         ]),
@@ -354,12 +359,6 @@ async function lockInputs(): Promise<unknown> {
     runDefaults: Object.fromEntries(
       Object.entries(defaults).map(([h, d]) => [h, lockedDefaults(d)]),
     ),
-    batteryDefaultModels: Object.fromEntries(
-      Object.entries(BATTERIES).map(([name, def]) => [
-        name,
-        def.defaultModel ?? null,
-      ]),
-    ),
     contextCheck: {
       default: CONTEXT_CHECK_DEFAULT,
       harnesses: Object.fromEntries(
@@ -386,7 +385,7 @@ function recorded(): unknown {
 
 describe("the lock inputs testbud owns", () => {
   it("are the ones api-surface/lock-inputs.json pins", async () => {
-    // Guards: a default, a battery's defaultModel or a piece's key encoding
+    // Guards: a default, a battery's model or a piece's key encoding
     // that moved stales every committed lock; it must move only on purpose.
     expect(await lockInputs(), MOVED).toEqual(recorded());
   });
@@ -445,11 +444,16 @@ const hashInCheckout =
       io: { ...FIXED_IO, dirHash: () => "dir:content" },
     });
 
+/** The plugin as `checkout` holds it. */
+const pluginIn = (checkout: string) => [
+  { kind: "plugin" as const, dir: `${checkout}/test/dogfood/plugin` },
+];
+
 /** Each battery whose options name a plugin dir, built in one checkout. */
 const PLUGIN_BATTERIES = {
   triggerRate: (checkout: string) =>
     triggerRate({
-      plugin: `${checkout}/test/dogfood/plugin`,
+      extensions: pluginIn(checkout),
       skill: "greet",
       prompts: ["say hi"],
     }),
@@ -460,7 +464,7 @@ const PLUGIN_BATTERIES = {
       score: scorer({ id: "fixture:ab" }, () => ({ solved: true })),
       arms: {
         base: {},
-        reviewer: { plugin: `${checkout}/test/dogfood/plugin` },
+        reviewer: { extensions: pluginIn(checkout) },
       },
       baseline: "base",
       treatment: "reviewer",
@@ -468,7 +472,7 @@ const PLUGIN_BATTERIES = {
     }),
   selectionMatrix: (checkout: string) =>
     experimental_selectionMatrix({
-      plugin: `${checkout}/test/dogfood/plugin`,
+      extensions: pluginIn(checkout),
       prompts: { greet: ["say hi"], other: ["say bye"] },
     }),
 } as const;

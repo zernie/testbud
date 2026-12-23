@@ -1,5 +1,5 @@
 /**
- * What each `RunRequest` field means on a harness other than the one it was
+ * What each field of a planned request means on a harness other than the one it was
  * first written for. Every field takes one of three meanings, and a new field
  * cannot be added without choosing one (`satisfies` over every key):
  *
@@ -19,7 +19,7 @@
  *
  * Pure: data.
  */
-import type { RunRequest } from "./run.js";
+import type { ModeOrigin, PlannedRequest } from "./planned-request.js";
 
 /** How a request field reaches a harness. */
 export type FieldMeaning = "neutral" | "translated" | "harness-vocabulary";
@@ -33,9 +33,13 @@ export const REQUEST_FIELD_MEANING = {
   prompt: NEUTRAL,
   project: NEUTRAL,
   timeoutMs: NEUTRAL,
-  plugin: TRANSLATED,
-  // Packaged as one plugin dir, so a harness that takes no plugin takes none.
-  skillsDir: TRANSLATED,
+  // Where the run goes, not what the harness is told.
+  sandbox: NEUTRAL,
+  // Which harness: matched with the one the eval runs on (`./plan.ts`).
+  harnessName: NEUTRAL,
+  // Loose skills are packaged as one plugin dir, so a harness that takes no
+  // plugin takes none.
+  extensions: TRANSLATED,
   model: VOCABULARY,
   effort: VOCABULARY,
   tools: VOCABULARY,
@@ -52,7 +56,10 @@ export const REQUEST_FIELD_MEANING = {
   // A copy the agent starts in: a harness that does not start its agent in
   // the run's directory refuses the field (`RunDefaults`).
   experimental_workspace: TRANSLATED,
-} as const satisfies Record<keyof RunRequest, FieldMeaning>;
+} as const satisfies Record<
+  Exclude<keyof PlannedRequest, keyof ModeOrigin>,
+  FieldMeaning
+>;
 
 type Meanings = typeof REQUEST_FIELD_MEANING;
 

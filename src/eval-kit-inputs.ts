@@ -1,33 +1,39 @@
 /**
  * A six-concept eval's DECLARED INPUTS, read off the machine its runs use: a
- * plugin's skills as an install reads them, and a file the eval names.
+ * plugin's skills as an install reads them, the skills a whole setup loads,
+ * and a file the eval names.
  */
 import { seal } from "./core/future.js";
 import { resolve } from "node:path";
 
 import type { KitRunMachine } from "./core/eval-kit/machine.js";
 import type { InputReader } from "./core/eval-kit/samples.js";
-import type { HarnessLiveDriver } from "./core/live-driver.js";
+import {
+  loadedSkills,
+  type FoundSkill,
+} from "./core/eval-kit/loaded-skills.js";
+import type { SkillsSetup } from "./core/eval-kit/samples.js";
 import { pluginSkills } from "./eval-skill-install.js";
 import { KIT_CALLER } from "./eval-kit-tree.js";
 
-/**
- * The declared inputs, read off `machine`: a plugin's skills as an install
- * reads them, each id spelled by `live` as its harness's fires carry it.
- */
+/** What the reader asks of the harness its runs use. */
+export interface InputHarness {
+  readonly name: string;
+  readonly instructionFile: string;
+  /** The skills a setup installs, or a throw where one of its dirs holds none. */
+  readonly skills: (setup: SkillsSetup) => readonly FoundSkill[];
+}
+
+/** The declared inputs, read off `machine`, for runs on `harness`. */
 export function kitInputReader(
-  machine: KitRunMachine,
-  live: Pick<HarnessLiveDriver, "skillId">,
+  machine: Pick<KitRunMachine, "readFile">,
+  harness: InputHarness,
 ): InputReader {
   return seal<InputReader>({
     skillNames: (pluginDir) => pluginSkills(resolve(pluginDir)).skills,
     pluginName: (pluginDir) => pluginSkills(resolve(pluginDir)).namespace,
-    skillIds: (pluginDir) => {
-      const { namespace, skills } = pluginSkills(resolve(pluginDir));
-      return skills.map(
-        (skill) => live.skillId?.(skill, { name: namespace }) ?? skill,
-      );
-    },
+    skills: (setup) => loadedSkills(harness.skills(setup), harness.name),
+    instructionFile: harness.instructionFile,
     read: (path) => {
       const read = machine.readFile(resolve(path));
       if (read.state === "present") return read.text;

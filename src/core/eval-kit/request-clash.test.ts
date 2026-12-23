@@ -11,29 +11,29 @@ import { RunRequestSchema } from "./run.js";
 const decodes = Schema.is(RunRequestSchema);
 
 describe("requestClash", () => {
-  it("refuses tools with no allowedTools beside it, naming the field to rename it to", () => {
-    // Guards (P1, #1401): an eval written when `tools` approved would run with its tools limited and none approved.
-    expect(requestClash({ tools: ["Bash"] })).toMatch(/^tools .*allowedTools/);
-    expect(decodes({ prompt: "p", tools: ["Bash"] })).toBe(false);
-    expect(decodes({ prompt: "p", tools: [] })).toBe(false);
-  });
-
   it.each([
-    ["tools beside allowedTools", { tools: ["Bash"], allowedTools: ["Bash"] }],
-    ["tools with nothing approved", { tools: ["Bash"], allowedTools: [] }],
-    ["allowedTools alone", { allowedTools: ["Bash(git *)"] }],
+    [
+      "stubs beside skills to stub",
+      { stubSkillBodies: true, extensions: [{ kind: "skills", dir: "s" }] },
+    ],
+    ["stubs switched off with none", { stubSkillBodies: false }],
     ["neither", {}],
   ])("takes %s", (_what, fields) => {
-    // Guards: silent on correct, an empty approval list included.
+    // Guards: silent on correct.
     expect(requestClash(fields)).toBeUndefined();
     expect(decodes({ prompt: "p", ...fields })).toBe(true);
   });
 
   it.each([
-    ["two skill sources", { plugin: "p", skillsDir: "s" }, /skillsDir/],
+    [
+      "stubs beside an empty list of extensions",
+      { stubSkillBodies: true, extensions: [] },
+      /stubSkillBodies/,
+    ],
     ["stubs with no skills", { stubSkillBodies: true }, /stubSkillBodies/],
   ])("refuses %s", (_what, fields, why) => {
     // Guards: one of the two would be dropped without a word.
     expect(requestClash(fields)).toMatch(why);
+    expect(decodes({ prompt: "p", ...fields })).toBe(false);
   });
 });

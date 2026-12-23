@@ -65,7 +65,7 @@ sharedSuite("the live run port over a class-built driver", (adapter) => {
       return Promise.resolve({ code: 0, stdout: "" });
     };
     const port = portOver(adapter, classDriver(live, runner));
-    await port.begin?.(1);
+    await port.begin?.(1, []);
     await port.run(
       { prompt: "hi" },
       () => Promise.resolve(undefined),

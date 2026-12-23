@@ -5,6 +5,8 @@
  */
 import type { HarnessLiveDriver, RunDefaults } from "./core/live-driver.js";
 import type { UnconfinedSh } from "./core/eval-kit/def.js";
+import type { FoundSkill } from "./core/eval-kit/loaded-skills.js";
+import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
 import { parsedRunDefaults } from "./core/run-defaults-parse.js";
 import type { NoWatch, ServedLedger } from "./core/served-model.js";
 import type { DeclaredHook } from "./core/harness-driver.js";
@@ -48,6 +50,13 @@ export interface LivePortOptions extends Pick<ProbeAt, "host" | "proc"> {
   readonly declaredHooks: (projectDir: string) => readonly DeclaredHook[];
   /** The eval's memory of which model served its runs, or why it has none. */
   readonly served: ServedLedger | NoWatch;
+  /**
+   * The skills a request installs, as the harness spells their fires: each
+   * fire is then named as its author named the skill
+   * (`./core/eval-kit/loaded-skills.ts`). Absent: fires keep the harness's
+   * spelling.
+   */
+  readonly skills?: (request: PlannedRequest) => readonly FoundSkill[];
   /** How the harness writes a hook: absent, a request's `interceptTools` is refused. */
   readonly hookProtocol?: DenyHookWriter;
 }

@@ -20,9 +20,11 @@ export const SKIP_DIRS: ReadonlySet<string> = new Set(["node_modules", ".git"]);
  * files can't swap contents undetected). A flat sorted list, NOT a Merkle tree —
  * sufficient at plugin-dir scale; the tree's incremental-recompute payoff isn't
  * worth the complexity here (cf. Bazel/Turborepo hash content per file).
+ * A path that is one file is that file's content.
  */
 export function hashDir(dir: string): SHA256Hash {
   const root = resolve(dir);
+  if (statSync(root).isFile()) return sha256short(readFileSync(root));
   const parts: string[] = [];
   const walk = (d: string): void => {
     for (const entry of readdirSync(d).sort()) {

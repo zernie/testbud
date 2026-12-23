@@ -23,6 +23,7 @@ export {
 export type { RunSubagent } from "./run-subagent.js";
 import type { RunSubagent } from "./run-subagent.js";
 import { requestClash } from "./request-clash.js";
+import { AGENT_SETUP_FIELDS, type AgentSetup } from "../setup.js";
 import * as Schema from "effect/Schema";
 import {
   RunWorkspaceSchema,
@@ -46,29 +47,11 @@ export const agentText = (s: string): AgentText =>
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a brand is minted by an assertion; this is its only mint.
   s as AgentText;
 
-const Files = Schema.Record(Schema.String, Schema.String);
-
 const PROMPT = Schema.String.check(
   Schema.makeFilter((p) =>
     p.trim().length > 0
       ? undefined
       : "prompt is blank: give the agent the task this run measures",
-  ),
-);
-
-const PLUGINS = Schema.Array(Schema.String).check(
-  Schema.makeFilter((ps) =>
-    ps.length > 0
-      ? undefined
-      : "plugin is an empty list: name a plugin dir, or leave plugin out",
-  ),
-);
-
-const TIMEOUT_MS = Schema.Finite.check(
-  Schema.makeFilter((ms) =>
-    ms > 0
-      ? undefined
-      : `timeoutMs is ${String(ms)}: a run needs a time above 0 ms; leave timeoutMs out for the harness's default`,
   ),
 );
 
@@ -130,49 +113,19 @@ const TOOL_STUBS = listParsedBy<ToolStub>(
 );
 
 /**
- * The harness-neutral request for one agent run, as a schema: every request a
- * task returns is decoded with it when the run is PLANNED, unknown keys
- * refused, and so is a request that could not run as written (a blank prompt,
- * a timeout of 0, a plugin beside a skills dir, stubs with no skills, a
- * workspace beside a project dir).
+ * The request for one agent run, as a schema: every request a task returns is
+ * decoded with it when the run is PLANNED, unknown keys refused, and so is a
+ * request that could not run as written (a blank prompt, a timeout of 0,
+ * stubs with no skills, a workspace beside a project dir).
  */
 export const RunRequestSchema = Schema.Struct({
   prompt: PROMPT,
-  /** A plugin dir installed for the run, or several. */
-  plugin: Schema.optional(Schema.Union([Schema.String, PLUGINS])),
-  skillsDir: Schema.optional(Schema.String),
-  /** The project the agent starts in: a dir, or literal files. */
-  project: Schema.optional(
-    Schema.Union([Schema.String, Schema.Struct({ files: Files })]),
-  ),
-  settings: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-  model: Schema.optional(Schema.String),
-  effort: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
-  tools: Schema.optional(Schema.Array(Schema.String)),
-  allowedTools: Schema.optional(Schema.Array(Schema.String)),
-  permissionMode: Schema.optional(Schema.String),
+  ...AGENT_SETUP_FIELDS,
   stubSkillBodies: Schema.optional(Schema.Boolean),
-  timeoutMs: Schema.optional(TIMEOUT_MS),
   interceptTools: Schema.optional(Schema.Array(TOOL_INTERCEPT)),
   experimental_stubs: Schema.optional(TOOL_STUBS),
   experimental_workspace: Schema.optional(RunWorkspaceSchema),
 }).check(Schema.makeFilter(requestClash));
-
-/** The plugin dirs a request installs, one or several, as a list. */
-export function pluginsOf(r: Pick<RunRequest, "plugin">): readonly string[] {
-  if (r.plugin === undefined) return [];
-  return typeof r.plugin === "string" ? [r.plugin] : r.plugin;
-}
-
-/**
- * A project given as literal files (`RunRequest.project`).
- *
- * @public
- */
-export interface RunProjectFiles {
-  /** Each file's text, by its path in the project. */
-  readonly files: { readonly [path: string]: string };
-}
 
 /**
  * The request for one agent run. Written out rather than derived from
@@ -181,59 +134,19 @@ export interface RunProjectFiles {
  *
  * @public
  */
-export interface RunRequest {
+export interface RunRequest extends AgentSetup {
   /** The task, not blank. */
   readonly prompt: string;
-  /**
-   * A plugin dir installed for the run, or several (a list that is not empty).
-   * Not beside `skillsDir`.
-   */
-  readonly plugin?: string | readonly string[];
-  /** A loose dir of `<name>/SKILL.md` skills, installed as one plugin. Not beside `plugin`. */
-  readonly skillsDir?: string;
-  /** The project the agent starts in: a dir, or literal files. */
-  readonly project?: string | RunProjectFiles;
-  readonly settings?: { readonly [key: string]: unknown };
-  readonly model?: string;
-  readonly effort?: string | number;
-  /**
-   * The built-in tools that EXIST in the run, by name: the agent is offered no
-   * other, whatever the project's settings say. Absent: every tool the harness
-   * has; `[]`: none. An MCP tool is not a built-in one and is not listed here.
-   * Needs `allowedTools` beside it, since a tool that exists may still need
-   * approval. A run whose harness says it started with other tools is a setup
-   * failure, never a score.
-   */
-  readonly tools?: readonly string[];
-  /**
-   * The tools the run approves in advance: a call to one runs without asking,
-   * and in a run with nobody to ask any other call that needs approval is
-   * refused. An entry may be a permission rule (`Bash(git *)`). It never limits
-   * which tools exist. Absent: the harness's default list; `[]`: none.
-   */
-  readonly allowedTools?: readonly string[];
-  /**
-   * The permission mode the run STARTS in, one of the harness's own (Claude
-   * Code: `default`, `acceptEdits`, `plan`, `dontAsk`, ...). Absent: the eval's
-   * `permissionMode`, else the one `settings` name, else the harness's default.
-   * A run that starts in another mode is a setup failure, never a score, also
-   * when nobody named one. The agent may leave the mode later in the run.
-   */
-  readonly permissionMode?: string;
-  /** Install each skill with its body stubbed: needs `plugin` or `skillsDir`. */
+  /** Install each extension's skills with their bodies stubbed: needs `extensions`. */
   readonly stubSkillBodies?: boolean;
-  /**
-   * How long the whole run may go, in ms, above 0, every subagent it starts
-   * included; absent: the harness's default.
-   */
-  readonly timeoutMs?: number;
   /**
    * Tool calls the run denies instead of running: each call that matches is
    * blocked before it runs, and the model is told it was blocked. The call
    * still appears in `run.toolCalls`, with its input, so a scorer asserts on
    * the attempt (`run.toolCalls.items.some((c) => c.name === "Bash")`). A
    * harness that cannot deny a call this way refuses the request before any
-   * run, and so does a request whose `settings` turn every hook off.
+   * run, and so does a request whose harness `settings` turn every hook
+   * off.
    */
   readonly interceptTools?: readonly ToolIntercept[];
   /**

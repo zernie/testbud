@@ -7,7 +7,7 @@
  * Pure.
  */
 import type { AgentRunArgs } from "./core/eval-driver.js";
-import type { PlannedRequest } from "./core/eval-kit/request-mode.js";
+import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
 
 /** The runner arguments a request sets itself. */
 type RequestArgs = Pick<

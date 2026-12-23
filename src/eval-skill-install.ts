@@ -324,16 +324,13 @@ export function resolveSkillInstall(
   return { pluginDir: dir, packaged: dir, namespace };
 }
 
-/**
- * What a plugin dir installs, read as an install reads it: the namespace its
- * skill ids carry and the names of its `<name>/SKILL.md` skills.
- */
-export function pluginSkills(pluginDir: string): {
-  readonly namespace: string;
-  readonly skills: readonly string[];
-} {
-  const dir = skillsDirOf(pluginDir);
-  const skills = existsSync(dir)
+/** The first of `paths` with nothing at it, or undefined. */
+export const firstMissing = (paths: readonly string[]): string | undefined =>
+  paths.find((path) => !existsSync(path));
+
+/** The names of the `<name>/SKILL.md` skills directly in `dir`; none where there is no such dir. */
+export const skillNamesIn = (dir: string): readonly string[] =>
+  existsSync(dir)
     ? readdirSync(dir, { withFileTypes: true })
         .filter(
           (e) =>
@@ -342,8 +339,17 @@ export function pluginSkills(pluginDir: string): {
         )
         .map((e) => e.name)
     : [];
+
+/**
+ * What a plugin dir installs, read as an install reads it: the namespace its
+ * skill ids carry and the names of its `<name>/SKILL.md` skills.
+ */
+export function pluginSkills(pluginDir: string): {
+  readonly namespace: string;
+  readonly skills: readonly string[];
+} {
   return {
     namespace: pluginName(pluginDir) ?? LOOSE_SKILLS_NAMESPACE,
-    skills,
+    skills: skillNamesIn(skillsDirOf(pluginDir)),
   };
 }

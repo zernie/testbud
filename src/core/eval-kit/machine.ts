@@ -4,6 +4,7 @@
  * allowed it. The disk one is `src/host/eval-kit-machine.io.ts`; the tree
  * built on it is `src/eval-kit-tree.ts`.
  */
+import type { ViewOf } from "../file-view.js";
 import type { WorldHost } from "../world-host.js";
 import type { SpawnOutcome } from "./run.js";
 import type { KitWorkspaceHost } from "./workspace.js";
@@ -40,6 +41,8 @@ export interface KitRunMachine {
   readonly workspace: KitWorkspaceHost | undefined;
   /** The reads the hook scan makes of a laid project: which hooks it registers. */
   readonly hookReads: WorldHost["hookReads"];
+  /** A project directory as it is before a run copies it: which skills it holds. */
+  readonly view: ViewOf;
   /** A laid project's files as text: what the context check expects to reach the model. */
   readonly textFiles: WorldHost["textFiles"];
 }

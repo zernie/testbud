@@ -7,8 +7,9 @@
 import { seal } from "../future.js";
 import { describe, expect, test } from "vitest";
 
-import { abTest, type AbArm, type ArmedCase } from "./ab-test.js";
-import { TAKES_TOOLS } from "./fake-run.test-support.js";
+import { abTest, type ArmedCase } from "./ab-test.js";
+import type { AbArm } from "./arm.js";
+import { fakeHarness } from "./fake-run.test-support.js";
 import type { AbDeltaValue, Better } from "./ab-delta.js";
 import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
@@ -17,7 +18,6 @@ import { cannotTell } from "./cannot-tell.js";
 import { verdict } from "./recorded.test-support.js";
 import { callUntyped } from "./fake-run.test-support.js";
 import { plan } from "./plan.js";
-import { ARGV_REST } from "../stub-rules.js";
 import { refusingAsync } from "./sync-only.js";
 import {
   makeSamples,
@@ -32,7 +32,8 @@ const io: InputReader = seal({
   skillNames: () => [],
   pluginName: () => "demo",
   read: () => "",
-  skillIds: () => [],
+  skills: () => [],
+  instructionFile: "RULES.md",
 });
 const info: ReduceInput = seal({
   trials: 1,
@@ -165,6 +166,12 @@ describe("abTest parses its options when it is called", () => {
   test.each<[string, unknown, RegExp]>([
     // Guards: P1-ab-arm-typo, both arms then ran the same request.
     ["a typo in an arm", { modle: "opus" }, /modle/],
+    // Guards: an option written beside the harness, as arms once took it, names its new place.
+    [
+      "a harness option outside the harness value",
+      { tools: ["Read"] },
+      /unknown field tools: .*harness: .*tools: \["Read"\]/,
+    ],
     // Guards: P1-ab-arm-prompt, an arm replaced every case's prompt.
     ["an arm that sets the prompt", { prompt: "other" }, /prompt/],
     ["a null arm", null, /after/],
@@ -200,6 +207,7 @@ describe("abTest parses its options when it is called", () => {
 
 describe("abTest accepts what an arm may set", () => {
   test("arms that set the request fields an arm may set are accepted", () => {
+    const harness = fakeHarness({ tools: ["Read"], allowedTools: [] });
     const parts = abTest({
       ...VALID,
       arms: {
@@ -207,8 +215,7 @@ describe("abTest accepts what an arm may set", () => {
         after: {
           model: "opus",
           effort: 3,
-          tools: ["Read"],
-          settings: { flag: true },
+          harness,
           project: { files: { "a.txt": "x" } },
         },
       },
@@ -218,131 +225,9 @@ describe("abTest accepts what an arm may set", () => {
       prompt: "p",
       model: "opus",
       effort: 3,
-      tools: ["Read"],
-      settings: { flag: true },
+      harness,
       project: { files: { "a.txt": "x" } },
     });
-  });
-});
-
-describe("an arm may intercept a tool by a RegExp", () => {
-  const PUSH = /git push/i;
-  const parts = () =>
-    abTest({
-      ...VALID,
-      arms: {
-        before: {},
-        after: { interceptTools: [{ tool: "Bash", when: { command: PUSH } }] },
-      },
-    });
-  /** A harness that denies a call with a hook in the run's settings. */
-  const HOOKED = {
-    harness: "h",
-    defaults: {
-      model: { kind: "passed", model: "m" },
-      tools: TAKES_TOOLS,
-      settings: { kind: "passed" },
-      timeoutMs: 10,
-      experimental_interceptTools: {
-        kind: "settings-hook",
-        event: "PreToolUse",
-        hooksOff: [],
-      },
-    },
-  } as const;
-
-  test("the arm keys the lock with its pattern written as the lock writes one", () => {
-    // Guards (P1): a RegExp `when` in an arm threw "the options must be data".
-    const key = parts().report.meta?.key;
-    expect(at(at(key, "arms"), "after")).toEqual({
-      interceptTools: [
-        { tool: "Bash", when: { command: { $regexp: ["git push", "i"] } } },
-      ],
-    });
-  });
-
-  test("the arm's request carries the pattern, a frozen copy, and plans", () => {
-    const p = parts();
-    const def = Object.assign({ trials: 1 }, p);
-    const planned = plan(def, io, HOOKED);
-    // Guards: the arm reaches the run as a RegExp, so the deny hook matches by pattern.
-    if (!("plan" in planned)) throw new Error(planned.why);
-    const when = planned.plan.requests[1]?.interceptTools?.[0]?.when;
-    const pattern = when?.["command"];
-    expect(pattern).toBeInstanceOf(RegExp);
-    expect(String(pattern)).toBe(String(PUSH));
-    // Guards: frozenCopy freezes a RegExp copy, so a part never shares the caller's.
-    expect(pattern).not.toBe(PUSH);
-    expect(Object.isFrozen(pattern)).toBe(true);
-    expect(Object.isFrozen(PUSH)).toBe(false);
-  });
-});
-
-const STUB_PR = /^(list|ls)$/i;
-const ARM_STUBS: AbArm["experimental_stubs"] = [
-  {
-    name: "gh",
-    rules: [
-      {
-        argv: ["pr", STUB_PR, ARGV_REST],
-        reply: { kind: "always", stdout: "#7" },
-      },
-    ],
-  },
-];
-
-/** A harness that puts stubs on the run's PATH. */
-const STUBS_ON_PATH = {
-  harness: "h",
-  defaults: {
-    model: { kind: "passed", model: "m" },
-    tools: TAKES_TOOLS,
-    settings: { kind: "passed" },
-    timeoutMs: 10,
-    experimental_stubs: { kind: "path-stubs" },
-  },
-} as const;
-
-describe("an arm may stub a command with a RegExp in its rules", () => {
-  const parts = () =>
-    abTest({
-      ...VALID,
-      arms: { before: {}, after: { experimental_stubs: ARM_STUBS } },
-    });
-
-  test("the arm keys the lock with its pattern written as the lock writes one", () => {
-    // Guards (P1): a RegExp in an arm's stub rule must be data to the lock, not a refusal.
-    const key = parts().report.meta?.key;
-    expect(at(at(key, "arms"), "after")).toEqual({
-      experimental_stubs: [
-        {
-          name: "gh",
-          rules: [
-            {
-              argv: ["pr", { $regexp: ["^(list|ls)$", "i"] }, { kind: "rest" }],
-              reply: { kind: "always", stdout: "#7" },
-            },
-          ],
-        },
-      ],
-    });
-  });
-
-  test("the arm's request carries the pattern, a frozen copy, and plans", () => {
-    const p = parts();
-    const def = Object.assign({ trials: 1 }, p);
-    const planned = plan(def, io, STUBS_ON_PATH);
-    if (!("plan" in planned)) throw new Error(planned.why);
-    const rule = planned.plan.requests[1]?.experimental_stubs?.[0]?.rules[0];
-    const pattern = rule?.argv[1];
-    // Guards: the arm reaches the run as a RegExp, so the stub matches by pattern.
-    expect(pattern).toBeInstanceOf(RegExp);
-    expect(
-      pattern instanceof RegExp ? [pattern.source, pattern.flags] : [],
-    ).toEqual([STUB_PR.source, STUB_PR.flags]);
-    expect(pattern).not.toBe(STUB_PR);
-    // Guards: the rest marker survives the copy, so the rule still takes any tail.
-    expect(rule?.argv[2]).toEqual(ARGV_REST);
   });
 });
 
@@ -366,25 +251,35 @@ describe("every part reads a frozen copy of the parsed options", () => {
 
   test("a shallow-frozen arm with a mutable child is copied, not kept", () => {
     const deep = { flag: "on" };
-    const after = Object.freeze({ model: "opus", settings: { deep } });
+    const project = { files: { "a.txt": "on" } };
+    const after = Object.freeze({
+      model: "opus",
+      harness: fakeHarness({ settings: { deep } }),
+      project,
+    });
     const parts = abTest({ ...VALID, arms: { before: {}, after } });
     deep.flag = "off";
+    project.files["a.txt"] = "off";
     // Guards: V-prefrozen-arm, an already-frozen object kept live children.
-    expect(at(parts.task(armed("after"), io), "settings")).toEqual({
-      deep: { flag: "on" },
+    expect(parts.task(armed("after"), io)).toMatchObject({
+      harness: fakeHarness({ settings: { deep: { flag: "on" } } }),
+      project: { files: { "a.txt": "on" } },
     });
   });
 
   test("the caller's own objects are not frozen in place", () => {
     const settings = { deep: { flag: "on" } };
-    const after = { model: "opus", settings };
+    const files = { "a.txt": "x" };
+    const harness = fakeHarness({ settings });
+    const after = { model: "opus", harness, project: { files } };
     abTest({ ...VALID, arms: { before: {}, after } });
     // Guards: V-ab-caller-untouched, a shared base config became unusable.
     expect([
       Object.isFrozen(after),
       Object.isFrozen(settings),
       Object.isFrozen(settings.deep),
-    ]).toEqual([false, false, false]);
+      Object.isFrozen(files),
+    ]).toEqual([false, false, false, false]);
   });
 });
 

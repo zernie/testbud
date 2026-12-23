@@ -36,7 +36,7 @@ import type { ForkOpenReason } from "./trifecta-fix.js";
 /**
  * An agent file found in the repository, for the collision check.
  *
- * @public
+ * @beta
  */
 export interface AgentFileOnDisk {
   /** Repo-relative path. */
@@ -107,7 +107,7 @@ export interface SkillFencePort {
 /**
  * A SKILL.md as the scan read it.
  *
- * @public
+ * @beta
  */
 export interface SkillFileOnDisk {
   /** Repo-relative path of the file on disk, not a materialized key. */
@@ -126,7 +126,7 @@ export type { ForkOpenReason };
  *   drops (one it reads though a strict parser rejects it is readable).
  * - `open`: it runs in an agent the scan cannot read, for `why`.
  *
- * @public
+ * @beta
  */
 export type ForkReading =
   | { readonly kind: "not-forked" }

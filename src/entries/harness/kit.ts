@@ -12,6 +12,14 @@
  * eval runners call. testbud ships a Claude Code adapter; building your own is welcome and
  * supported — see `docs/authoring-an-adapter.md`.
  *
+ * HOW THE PORTS GROW. An adapter is written against a version of these types
+ * and must keep compiling against the next, so after a release a new member of
+ * a port, of what its methods return, and of what `HarnessAdapter` holds is
+ * OPTIONAL, and an adapter without it means "not declared", never a guess.
+ * What testbud hands an adapter's method may gain members freely. A type
+ * marked `@beta`, and a member named `experimental_…`, is not settled yet and
+ * may change in a minor release.
+ *
  *   import {
  *     type HarnessAdapter, type HarnessDialect, type PluginLayout,
  *     type HarnessRuntime, type HookProtocol, type ModelMock,
@@ -28,6 +36,7 @@ import {
   runAdapterConformance,
   type ConformanceKit,
 } from "../../adapter-conformance.js";
+import { seal } from "../../core/future.js";
 import { diskView } from "../../host/disk-view.io.js";
 
 export type {
@@ -146,14 +155,15 @@ export type {
   SkillListingRules,
 } from "../../core/skill-listing.js";
 // The function a user chooses this harness with (`claudeCode(...)` is one), and
-// what an adapter declares of its options to make it.
+// what an adapter declares of its options to make it. What that function
+// returns, `Harness`, is the root's: a test names it, an adapter need not.
 export {
   harnessOf,
-  type Harness,
   type HarnessDefinition,
   type HarnessOptionReaders,
   type HarnessRun,
   type OfferedModes,
+  type RunLevel,
   type SharedHarnessOptions,
 } from "../../core/harness-value.js";
 // The driver PORTS: what `harnessTestDriver()` returns (the free test tier)
@@ -307,13 +317,13 @@ export {
  *
  * @public
  */
-export const conformance: ConformanceKit = {
+export const conformance: ConformanceKit = seal<ConformanceKit>({
   assert: assertAdapterConformance,
   run: runAdapterConformance,
   assertLoadsHooks: (adapter) => {
     assertAdapterLoadsHooksWith(adapter, diskView);
   },
-};
+});
 // The registry the CLI detects through (`ADAPTERS`, `detectAdapter`, …) is the
 // CLI's composition root, not an authoring tool: an adapter is a value you pass
 // (`harnessOf(adapter)`), so it is not exported.

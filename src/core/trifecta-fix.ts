@@ -86,7 +86,7 @@ export interface TrifectaFixFields {
  * - `outside-project`: the skill is not in the project's skill directory, where
  *   the name is known to resolve.
  *
- * @public
+ * @beta
  */
 export type ForkOpenReason =
   | "missing"

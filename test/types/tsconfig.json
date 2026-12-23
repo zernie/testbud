@@ -21,6 +21,7 @@
     "check-on-eval-run.ts",
     "eval-kit-definition.ts",
     "run-env.ts",
+    "harness-value.ts",
     "stub.ts",
     "sandbox-option.ts",
     "model-output-parser.ts",

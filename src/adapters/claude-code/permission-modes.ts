@@ -6,10 +6,25 @@
  *
  * Data.
  */
-import type { RunPermissionModeDefault } from "../../entries/harness/kit.js";
+import type { OfferedModes } from "../../entries/harness/kit.js";
 
-/** What the Claude Code live driver declares of a run's permission mode. */
-export const CLAUDE_PERMISSION_MODES: RunPermissionModeDefault = {
+/**
+ * A permission mode a Claude Code run can start in. `manual` is another word
+ * for `default`.
+ *
+ * @public
+ */
+export type ClaudeCodePermissionMode =
+  | "default"
+  | "manual"
+  | "acceptEdits"
+  | "auto"
+  | "bypassPermissions"
+  | "dontAsk"
+  | "plan";
+
+/** What Claude Code declares of a run's permission mode: to its evals and to `claudeCode(...)`. */
+export const CLAUDE_PERMISSION_MODES: OfferedModes<ClaudeCodePermissionMode> = {
   kind: "passed",
   default: "default",
   reportedAs: {

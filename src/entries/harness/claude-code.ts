@@ -27,6 +27,11 @@ export {
   claudeCodeAdapter,
   type ClaudeCodeAdapter,
 } from "../../adapters/claude-code/adapter.js";
+export {
+  claudeCode,
+  type ClaudeCodeOptions,
+} from "../../adapters/claude-code/harness.js";
+export type { ClaudeCodePermissionMode } from "../../adapters/claude-code/permission-modes.js";
 export type { ClaudeCodeSkillOptions } from "../../adapters/claude-code/skill-fence.js";
 export type { LoadedPlugin } from "../../plugin-loader.js";
 // Named in LoadedPlugin.notLoaded: why a file or directory was not read.

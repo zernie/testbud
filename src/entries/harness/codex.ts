@@ -20,6 +20,7 @@ export {
   codexAdapter,
   type CodexAdapter,
 } from "../../adapters/codex/adapter.js";
+export { codex, type CodexOptions } from "../../adapters/codex/harness.js";
 export {
   startCodexMock,
   type CodexTurn,

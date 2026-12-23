@@ -20,22 +20,24 @@ import { runHarnessTest, skip } from "testbud";
 import {
   scriptModel,
   claudeAvailable,
-  claudeCodeAdapter,
+  claudeCode,
 } from "testbud/harness/claude-code";
 
 if (!claudeAvailable()) skip("`claude` CLI not found");
 
-const r = await runHarnessTest(claudeCodeAdapter, {
-  project: { files: {} },
-  extensions: [{ kind: "plugin", dir: "." }],
-  sandbox: { dangerouslyUnsandboxed: "my own plugin" },
-  allowedTools: ["Skill", "Read"],
-  prompt: "I am adding a new export.",
-  model: scriptModel([
-    { tool: "Skill", input: { skill: "my-plugin:my-skill" } },
-    { text: "done" },
-  ]),
-});
+const r = await runHarnessTest(
+  claudeCode({ allowedTools: ["Skill", "Read"] }),
+  {
+    project: { files: {} },
+    extensions: [{ kind: "plugin", dir: "." }],
+    sandbox: { dangerouslyUnsandboxed: "my own plugin" },
+    prompt: "I am adding a new export.",
+    model: scriptModel([
+      { tool: "Skill", input: { skill: "my-plugin:my-skill" } },
+      { text: "done" },
+    ]),
+  },
+);
 const call = r.toolCalls.find((c) => c.name === "Skill");
 r.cleanup();
 if (call?.outcome.state !== "succeeded")
@@ -46,7 +48,7 @@ Save it as `my-skill.harness.mjs` and run `npx testbud test`.
 
 - **Proves** the skill resolves under its namespaced id. [`readSkillContract`](../api/testbud.md#check-a-skill-against-its-own-allowed-tools) adds a check against its `allowed-tools:`.
 - **Does not prove** it fires: the script calls `Skill` because you wrote it to.
-- **Needs** the `claude` CLI, no key. Without it, `skip()` makes `testbud test` report the file skipped and exit `0`. `--no-skip` turns that into a failure. Not on Codex.
+- **Needs** the `claude` CLI, no key. Without it, `skip()` makes `testbud test` report the file skipped and exit `0`. `--no-skip` turns that into a failure. On Codex a test can prove [the skill was listed](../harness-testing-codex.md#load-a-plugin-or-a-folder-of-skills), not that it fired.
 - **A plugin runs sandboxed** (on Linux that needs `bubblewrap` and `socat`) unless you set `dangerouslyUnsandboxed` for one you trust.
 
 ## How do I evaluate a skill on a real model?

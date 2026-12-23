@@ -4,11 +4,11 @@ Whether a skill is **well-formed and loads** is a test; whether it **fires** on 
 
 Cheapest first:
 
-| step      | proves                                                                           | needs                                             |
-| --------- | -------------------------------------------------------------------------------- | ------------------------------------------------- |
-| 1. static | the frontmatter parses, the description is present (20+ characters) and distinct | nothing                                           |
-| 2. test   | the skill resolves in the real harness and stays inside its tools                | the `claude` CLI (no key); not available on Codex |
-| 3. eval   | it fires on the right prompts, and its output, cost and actions hold up          | a real model                                      |
+| step      | proves                                                                           | needs                      |
+| --------- | -------------------------------------------------------------------------------- | -------------------------- |
+| 1. static | the frontmatter parses, the description is present (20+ characters) and distinct | nothing                    |
+| 2. test   | the skill resolves in the real harness and stays inside its tools                | the harness's CLI (no key) |
+| 3. eval   | it fires on the right prompts, and its output, cost and actions hold up          | a real model               |
 
 ## 1. Static: `testbud lint` / `testbud audit`
 
@@ -44,19 +44,21 @@ without one and prints one line saying so. Run the test inside a git repository
 
 ```ts
 import { readSkillContract, runHarnessTest, assertChecks } from "testbud";
-import { claudeCodeAdapter } from "testbud/harness/claude-code";
+import { claudeCode } from "testbud/harness/claude-code";
 
 const c = readSkillContract(".claude/skills/my-skill"); // c.id is "my-skill"
-const trace = await runHarnessTest(claudeCodeAdapter, {
-  project: { dir: "." },
-  prompt: "/my-skill",
-  allowedTools: [`Skill(${c.id})`, "Read"],
-  model: [
-    { tool: "Skill", input: { skill: c.id } },
-    { tool: "Read", input: { file_path: "README.md" } },
-    { text: "done" },
-  ],
-});
+const trace = await runHarnessTest(
+  claudeCode({ allowedTools: [`Skill(${c.id})`, "Read"] }),
+  {
+    project: { dir: "." },
+    prompt: "/my-skill",
+    model: [
+      { tool: "Skill", input: { skill: c.id } },
+      { tool: "Read", input: { file_path: "README.md" } },
+      { text: "done" },
+    ],
+  },
+);
 assertChecks(trace, [c.activation, ...c.surface]);
 ```
 
@@ -79,6 +81,15 @@ if (spawnSync("claude", ["--version"]).error) skip("no claude CLI on PATH");
 The script exits `77` and `testbud test` prints `⊘ … SKIPPED`, still exit `0`.
 Add `--no-skip` in a CI job that must run this tier, so a skip fails it.
 
+A folder of skills outside the project loads as `extensions: [{ kind: "skills", dir }]`,
+where `dir` holds `<name>/SKILL.md`. On Claude Code such a skill's id is
+`testbud-loose-skills:<name>`. The run refuses to start when the folder holds no
+skill, or when two folders hold a skill of the same name.
+
+On Codex the run needs the `codex` CLI and `sandbox: { dangerouslyUnsandboxed: "<why>" }`,
+and no check sees a skill fire. A test can prove Codex listed the skill
+([Codex example](../harness-testing-codex.md#load-a-plugin-or-a-folder-of-skills)).
+
 A skill shipped in a plugin is loaded as an extension, and an extension is
 always treated as foreign code: its hooks run [confined](../safety.md#host-confinement-in-depth-whats-isolated-whats-recorded), and
 with no sandbox installed the run refuses. To run a plugin you trust without
@@ -87,17 +98,19 @@ one, pass `sandbox: { dangerouslyUnsandboxed: "<why>" }`, or
 
 ```ts
 const c = readSkillContract("skills/my-skill"); // c.id is "<plugin>:my-skill"
-const trace = await runHarnessTest(claudeCodeAdapter, {
-  project: { files: {} },
-  extensions: [{ kind: "plugin", dir: "." }],
-  prompt: "/my-skill",
-  allowedTools: [`Skill(${c.id})`, "Read"],
-  model: [
-    { tool: "Skill", input: { skill: c.id } },
-    { tool: "Read", input: { file_path: "README.md" } },
-    { text: "done" },
-  ],
-});
+const trace = await runHarnessTest(
+  claudeCode({ allowedTools: [`Skill(${c.id})`, "Read"] }),
+  {
+    project: { files: {} },
+    extensions: [{ kind: "plugin", dir: "." }],
+    prompt: "/my-skill",
+    model: [
+      { tool: "Skill", input: { skill: c.id } },
+      { tool: "Read", input: { file_path: "README.md" } },
+      { text: "done" },
+    ],
+  },
+);
 ```
 
 The scripted model loads the skill because the script says so. This proves

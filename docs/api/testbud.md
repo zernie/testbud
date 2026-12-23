@@ -55,9 +55,9 @@ assertChecks(r, [
 
 ```ts
 import { runHarnessTest, check, assertChecks } from "testbud";
-import { claudeCodeAdapter } from "testbud/harness/claude-code";
+import { claudeCode } from "testbud/harness/claude-code";
 
-const r = await runHarnessTest(claudeCodeAdapter, {
+const r = await runHarnessTest(claudeCode(), {
   project: { files: {} },
   extensions: [{ kind: "plugin", dir: "./my-plugin" }],
   prompt: "tidy the repo",
@@ -81,22 +81,25 @@ r.cleanup();
 
 ```ts
 import { readSkillContract, runHarnessTest, assertChecks } from "testbud";
-import { claudeCodeAdapter } from "testbud/harness/claude-code";
+import { claudeCode } from "testbud/harness/claude-code";
 
 const c = readSkillContract("skills/my-skill"); // a plugin skill; c.id is "<plugin>:my-skill"
-const trace = await runHarnessTest(claudeCodeAdapter, {
-  project: { files: {} },
-  extensions: [{ kind: "plugin", dir: "." }],
-  prompt: "/my-skill",
-  allowedTools: [`Skill(${c.id})`, "Read"], // headless runs ask before a skill runs
-  // The scripted model loads the skill (by its full id), uses a tool, then answers.
-  // An empty script would overrun on the first request and never reach the checks.
-  model: [
-    { tool: "Skill", input: { skill: c.id } },
-    { tool: "Read", input: { file_path: "README.md" } },
-    { text: "done" },
-  ],
-});
+const trace = await runHarnessTest(
+  // headless runs ask before a skill runs, so approve it
+  claudeCode({ allowedTools: [`Skill(${c.id})`, "Read"] }),
+  {
+    project: { files: {} },
+    extensions: [{ kind: "plugin", dir: "." }],
+    prompt: "/my-skill",
+    // The scripted model loads the skill (by its full id), uses a tool, then answers.
+    // An empty script would overrun on the first request and never reach the checks.
+    model: [
+      { tool: "Skill", input: { skill: c.id } },
+      { tool: "Read", input: { file_path: "README.md" } },
+      { text: "done" },
+    ],
+  },
+);
 assertChecks(trace, [c.activation, ...c.surface]);
 ```
 
@@ -190,7 +193,7 @@ in v50 — each is one `check.*` member; the
 
 A `runHarnessTest` result owns its temp directory. Remove it in a `finally` with
 `r.cleanup()`, or let TypeScript (5.2+) or Node 24+ do it for you:
-`await using r = await runHarnessTest(adapter, spec)` disposes the result when it leaves
+`await using r = await runHarnessTest(harness, spec)` disposes the result when it leaves
 scope, even when an assertion throws.
 
 To prove a guard blocks every disaster and allows the same text as data, use
@@ -205,12 +208,12 @@ deterministic tiers it is strict:
 
 ```ts
 import { assertChecks, check, runHarnessTest } from "testbud";
-import { claudeCodeAdapter } from "testbud/harness/claude-code";
+import { claudeCode } from "testbud/harness/claude-code";
 
 // STRICT (deterministic tiers): throws, collecting ALL failures with messages.
 // A check that cannot tell (the harness does not report the fact) throws too.
 assertChecks(
-  await runHarnessTest(claudeCodeAdapter, {
+  await runHarnessTest(claudeCode(), {
     project: { dir: "." },
     model: [{ text: "done" }],
   }),

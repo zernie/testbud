@@ -10,8 +10,9 @@ safe-by-default sandbox (srt) + egress.
 Imports here come from the adapter surface `testbud/harness/claude-code` (CC-specific
 transport: `scriptModel`, `loadPlugin`, `parseToolCalls`); the runners and
 assertions come from the agnostic package root `testbud` (and, for anything that
-calls a model, `testbud/eval`). Claude Code is the
-adapter you pass first: `runHarnessTest(claudeCodeAdapter, spec)` drives it.
+calls a model, `testbud/eval`). You choose Claude Code with the first argument:
+`runHarnessTest(claudeCode(), spec)`. Its own options go inside it, as in
+`claudeCode({ allowedTools: ["Read"] })`.
 
 ## Contents
 
@@ -98,20 +99,24 @@ run?" test can't make:
 
 ```ts
 import { runHarnessTest, check, assertChecks } from "testbud";
-import { scriptModel, claudeCodeAdapter } from "testbud/harness/claude-code";
+import { scriptModel, claudeCode } from "testbud/harness/claude-code";
 
-const r = await runHarnessTest(claudeCodeAdapter, {
-  project: { files: {} },
-  userSettings: {
-    hooks: {
-      UserPromptSubmit: [
-        { hooks: [{ type: "command", command: keywordDetectorCmd }] },
-      ],
+const r = await runHarnessTest(
+  claudeCode({
+    userSettings: {
+      hooks: {
+        UserPromptSubmit: [
+          { hooks: [{ type: "command", command: keywordDetectorCmd }] },
+        ],
+      },
     },
+  }),
+  {
+    project: { files: {} },
+    prompt: "please ultrawork on this refactor",
+    model: scriptModel([{ text: "on it" }]),
   },
-  prompt: "please ultrawork on this refactor",
-  model: scriptModel([{ text: "on it" }]),
-});
+);
 assertChecks(r, [
   check.hook("UserPromptSubmit"), // fired
   check.received("ULTRAWORK"), // …and landed
@@ -172,9 +177,9 @@ leaks in). A plugin from outside the project is an extension,
 
 ```ts
 import { runHarnessTest } from "testbud";
-import { scriptModel, claudeCodeAdapter } from "testbud/harness/claude-code";
+import { scriptModel, claudeCode } from "testbud/harness/claude-code";
 
-const r = await runHarnessTest(claudeCodeAdapter, {
+const r = await runHarnessTest(claudeCode(), {
   project: { files: {} },
   extensions: [{ kind: "plugin", dir: "./" }],
   model: scriptModel([
@@ -184,8 +189,19 @@ const r = await runHarnessTest(claudeCodeAdapter, {
 });
 ```
 
-Inline `userSettings` land in the throwaway HOME's user layer, so the project's
-own settings still override them. Worked
+Everything that is Claude Code's own is an option of `claudeCode({ … })`:
+
+| option           | what it does                                                          |
+| ---------------- | --------------------------------------------------------------------- |
+| `tools`          | which built-in tools exist                                            |
+| `allowedTools`   | which calls run without asking                                        |
+| `permissionMode` | the mode the run starts in                                            |
+| `settings`       | a settings object above the project's own                             |
+| `userSettings`   | a settings object below them, in the throwaway HOME's user layer      |
+| `outputStyle`    | the path of a style file ([output styles](checking/output-styles.md)) |
+
+A run that started in another permission mode, or with other tools, than you asked for
+throws instead of returning a result. Worked
 example: [`examples/harness/plugin-cohesion.harness.ts`](../examples/harness/plugin-cohesion.harness.ts).
 
 **Surface coverage.** The loader reads hooks, CLAUDE.md, skills,
@@ -204,36 +220,60 @@ if (warnings.length) console.warn(warnings.join("\n"));
 
 ### Testing skills: the `Skill` tool
 
-An extension is installed natively, so its skills register and a scripted `Skill`
+A plugin is installed natively, so its skills register and a scripted `Skill`
 tool_use resolves. Point `dir` at a **complete** plugin (native install resolves
 the plugin's internal references). The event stream is always captured, so you
 can assert the skill's body was injected:
 
 ```ts
-import { claudeCodeAdapter } from "testbud/harness/claude-code";
+import { claudeCode } from "testbud/harness/claude-code";
 import { check, assertChecks, runHarnessTest } from "testbud";
 
-const r = await runHarnessTest(claudeCodeAdapter, {
-  project: { files: {} },
-  extensions: [{ kind: "plugin", dir: "./path/to/a/whole/plugin" }],
-  allowedTools: ["Read", "Edit", "Write", "Bash", "Skill"],
-  model: scriptModel([
-    { tool: "Skill", input: { skill: "demo:greet" } }, // resolves the skill
-    { text: "ok" },
-  ]),
-});
+const r = await runHarnessTest(
+  claudeCode({ allowedTools: ["Read", "Edit", "Write", "Bash", "Skill"] }),
+  {
+    project: { files: {} },
+    extensions: [{ kind: "plugin", dir: "./path/to/a/whole/plugin" }],
+    model: scriptModel([
+      { tool: "Skill", input: { skill: "demo:greet" } }, // resolves the skill
+      { text: "ok" },
+    ]),
+  },
+);
 assertChecks(r, [
   check.skill("demo:greet"), // a Skill activation by that name that succeeded
   check.tool(/^mcp__/, { max: 0 }), // the safety negative: no MCP tool was used
 ]);
 ```
 
-Two optional fields, two Claude Code flags:
+Skills that belong to no plugin load from a folder of `<name>/SKILL.md`. Their id is
+`testbud-loose-skills:<name>`:
 
-| field          | Claude Code flag | meaning                                               | omitted                                     |
-| -------------- | ---------------- | ----------------------------------------------------- | ------------------------------------------- |
-| `tools`        | `--tools`        | which tools **exist** in the session                  | every tool exists                           |
-| `allowedTools` | `--allowedTools` | which tools are **pre-approved** (no permission stop) | Read, Edit, Write and Bash are pre-approved |
+```ts
+import { claudeCode } from "testbud/harness/claude-code";
+import { check, assertChecks, runHarnessTest } from "testbud";
+
+const r = await runHarnessTest(claudeCode(), {
+  project: { files: {} },
+  extensions: [{ kind: "skills", dir: "./my-skills" }],
+  sandbox: { dangerouslyUnsandboxed: "my own skills" },
+  model: [
+    { tool: "Skill", input: { skill: "testbud-loose-skills:greet" } },
+    { text: "ok" },
+  ],
+});
+assertChecks(r, [check.skill("testbud-loose-skills:greet")]);
+```
+
+The run refuses to start when a folder holds no skill, or when two folders hold a
+skill of the same name.
+
+Two options of `claudeCode()`, two Claude Code flags:
+
+| option         | Claude Code flag | meaning                                               | omitted                                                          |
+| -------------- | ---------------- | ----------------------------------------------------- | ---------------------------------------------------------------- |
+| `tools`        | `--tools`        | which tools **exist** in the session                  | every tool exists                                                |
+| `allowedTools` | `--allowedTools` | which tools are **pre-approved** (no permission stop) | Read, Edit, Write, NotebookEdit, Bash and Skill are pre-approved |
 
 `allowedTools` never removes a tool, and leaving a tool out of it is **not a
 fence**. In headless mode Claude Code refuses only the calls it would have asked
@@ -243,12 +283,12 @@ about. For Bash that is a command that creates, changes or removes a file
 error (`touch in '…' needs approval`) and leaves no file. A command with no file
 effect (`printf PROBE_RAN; id -u`, `ls`) runs unapproved. So that refused `touch`
 proves the file-change guard is live, not that Bash is withheld. To withhold a tool
-use `tools`; to forbid its use put a deny rule in the fixture's
-`settings.permissions.deny`. (Measured on Claude Code 2.1.294; the wording of the
+use `tools`; to forbid its use put a deny rule in
+`claudeCode({ settings: { permissions: { deny: ["Bash(rm *)"] } } })`. (Measured on Claude Code 2.1.294; the wording of the
 refusal can change, so assert that `outcome.state` is `"denied"` and no file was
 left, not the text.) `allowedTools: []` approves nothing. A permission rule such as `Bash(git *)`
 is a valid `allowedTools` entry and keeps its specifier. An explicit list
-**replaces** the default four: `tools: ["Read", "Write"]` with
+**replaces** the default list: `tools: ["Read", "Write"]` with
 `allowedTools: ["Skill"]` leaves Write unapproved.
 
 `tools` makes a tool not exist: a call to one left out comes back as "No such tool
@@ -324,28 +364,32 @@ behaves the same way.
 ```ts
 import { test } from "node:test";
 import { runHarnessTest, check, assertChecks } from "testbud";
-import { scriptModel, claudeCodeAdapter } from "testbud/harness/claude-code";
+import { scriptModel, claudeCode } from "testbud/harness/claude-code";
 
 test("Stop hook forces more work", async () => {
-  await using r = await runHarnessTest(claudeCodeAdapter, {
-    project: { files: {} },
-    userSettings: {
-      hooks: {
-        Stop: [
-          {
-            hooks: [
-              { type: "command", command: "test -f {cwd}/DONE || exit 2" },
-            ],
-          },
-        ],
+  await using r = await runHarnessTest(
+    claudeCode({
+      userSettings: {
+        hooks: {
+          Stop: [
+            {
+              hooks: [
+                { type: "command", command: "test -f {cwd}/DONE || exit 2" },
+              ],
+            },
+          ],
+        },
       },
+    }),
+    {
+      project: { files: {} },
+      model: scriptModel([
+        { text: "done?" }, // blocked
+        { tool: "Bash", input: { command: "touch DONE" } },
+        { text: "done" },
+      ]),
     },
-    model: scriptModel([
-      { text: "done?" }, // blocked
-      { tool: "Bash", input: { command: "touch DONE" } },
-      { text: "done" },
-    ]),
-  });
+  );
   assertChecks(r, [check.writes({ include: ["DONE"] })]);
 });
 ```
@@ -435,27 +479,25 @@ default (`sandbox: "auto"`). They differ only where no sandbox works:
   boundary.
 
 ```ts
-import { claudeCodeAdapter } from "testbud/harness/claude-code";
+import { claudeCode } from "testbud/harness/claude-code";
 import { runHarnessTest } from "testbud";
-runHarnessTest(claudeCodeAdapter, {
+runHarnessTest(claudeCode(), {
   project: { files: {} },
   extensions: [{ kind: "plugin", dir: "test/dogfood/some-plugin" }],
   model,
 }); // auto: confined, or refuses
-runHarnessTest(claudeCodeAdapter, {
+runHarnessTest(claudeCode({ userSettings }), {
   project: { files: {} },
-  userSettings,
   model,
 }); // auto: confined, or unconfined with one line
-runHarnessTest(claudeCodeAdapter, {
+runHarnessTest(claudeCode(), {
   project: { files: {} },
   extensions: [{ kind: "plugin", dir: "test/dogfood/linted" }],
   model,
   sandbox: { dangerouslyUnsandboxed: "a pinned plugin I audited" },
 }); // you vouch for it, with a reason → direct
-runHarnessTest(claudeCodeAdapter, {
+runHarnessTest(claudeCode({ userSettings }), {
   project: { files: {} },
-  userSettings,
   model,
   sandbox: "strict",
 }); // confined, or refuses: never unconfined
@@ -508,6 +550,6 @@ right when you introduce staleness).
 ## See also
 
 - [`docs/harness-testing.md`](harness-testing.md) — the harness-agnostic core: levels, the `Trace` model, the runners, evals, vitest/jest, CLI, CI.
-- [`docs/harness-testing-codex.md`](harness-testing-codex.md) — the Codex parallel (`codexAdapter` + the Responses mock against real `codex exec`).
+- [`docs/harness-testing-codex.md`](harness-testing-codex.md) — the Codex parallel (`codex()` + the Responses mock against real `codex exec`).
 - [`docs/harnesses.md`](harnesses.md) — the adapter/import model + the capability matrix.
 - [`docs/safety.md`](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded) — what the sandbox isolates vs records, the three network modes, tiers and limits.

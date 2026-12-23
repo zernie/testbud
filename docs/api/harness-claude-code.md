@@ -1,6 +1,6 @@
 # `testbud/harness/claude-code`
 
-The Claude Code pieces of a harness test: the adapter object, the plugin loader,
+The Claude Code pieces of a harness test: `claudeCode()`, the adapter object, the plugin loader,
 the scripted Anthropic Messages mock, the parsers of Claude Code's output, and
 the typed spec builders checked against Claude Code's tool catalog.
 
@@ -22,25 +22,31 @@ order. A run that asks for a turn past the end of the script fails.
 
 ```ts
 import { runHarnessTest, check, assertChecks } from "testbud";
-import { scriptModel, claudeCodeAdapter } from "testbud/harness/claude-code";
+import { scriptModel, claudeCode } from "testbud/harness/claude-code";
 
-await using r = await runHarnessTest(claudeCodeAdapter, {
-  project: { files: {} },
-  userSettings: {
-    hooks: {
-      Stop: [
-        {
-          hooks: [{ type: "command", command: "test -f {cwd}/DONE || exit 2" }],
-        },
-      ],
+await using r = await runHarnessTest(
+  claudeCode({
+    userSettings: {
+      hooks: {
+        Stop: [
+          {
+            hooks: [
+              { type: "command", command: "test -f {cwd}/DONE || exit 2" },
+            ],
+          },
+        ],
+      },
     },
+  }),
+  {
+    project: { files: {} },
+    model: scriptModel([
+      { text: "done?" },
+      { tool: "Bash", input: { command: "touch DONE" } },
+      { text: "done" },
+    ]),
   },
-  model: scriptModel([
-    { text: "done?" },
-    { tool: "Bash", input: { command: "touch DONE" } },
-    { text: "done" },
-  ]),
-});
+);
 assertChecks(r, [check.writes({ include: ["DONE"] })]);
 ```
 
@@ -136,12 +142,12 @@ experimental_agent({
 
 ### Adapter
 
-- `claudeCodeAdapter`: the Claude Code adapter; its ports (`layout`, `dialect`, `runtime`, `hookProtocol`, `modelMock`, `harnessTestDriver()`) and its tool catalog (`builtinAgentTools`, `sideEffectingTools`, `unboundedTools`) are fields of it. Pass it to the runners as `{ adapter }`.
-- `ClaudeCodeAdapter`: the type of `claudeCodeAdapter`, a `HarnessAdapter` with literal capability flags plus the tool catalog. Type a wrapper's parameter with it, and `runHarnessTest` keeps checking the spec against Claude Code's capabilities.
+- `claudeCodeAdapter`: the Claude Code adapter; its ports (`layout`, `dialect`, `runtime`, `hookProtocol`, `modelMock`, `harnessTestDriver()`) and its tool catalog (`builtinAgentTools`, `sideEffectingTools`, `unboundedTools`) are fields of it. The paid eval runners take it as `{ adapter }`. `runHarnessTest` takes `claudeCode()`.
+- `ClaudeCodeAdapter`: the type of `claudeCodeAdapter`, a `HarnessAdapter` with literal capability flags plus the tool catalog. Type a wrapper's parameter with it to keep them.
 
 ### Harness value
 
-- `claudeCode`: Claude Code as the harness of a run, with its own options: `claudeCode({ allowedTools: ["Read"], permissionMode: "plan" })`. It throws one line for an option, a tool or a mode Claude Code does not have. It returns a [`Harness`](harness-kit.md#harness-value), which no runner takes yet.
+- `claudeCode`: Claude Code as the harness of a run, with its own options: `claudeCode({ allowedTools: ["Read"], permissionMode: "plan" })`. It throws one line for an option, a tool or a mode Claude Code does not have. It returns a [`Harness`](harness-kit.md#harness-value), the first argument of `runHarnessTest`.
 - `ClaudeCodeOptions`: those options: `tools` (which built-in tools exist), `allowedTools` (which calls run without asking), `permissionMode`, `settings` (above the project's own), `userSettings` (below them) and `outputStyle`.
 - `ClaudeCodePermissionMode`: the modes `permissionMode` takes.
 

@@ -39,6 +39,7 @@
  * score-0 clamp) and a close upper bound otherwise.
  */
 
+import { uncheckedHooks } from "./audit-wiring-claim.js";
 import {
   auditScore,
   type AuditScore,
@@ -379,7 +380,8 @@ function aCase(input: ScoredInput): VerdictCase {
   // claim "clean" at a real 100 (zero graded deductions); when graded findings
   // pulled the score below 100, name them so the verdict never contradicts a
   // finding the report shows (the superpowers "92 but structurally clean" bug).
-  if (score.overall === 100) return { k: "clean" };
+  if (score.overall === 100)
+    return { k: uncheckedHooks(report) === null ? "clean" : "a" };
   if (recommendations.length > 0)
     return { k: "a-fixes", n: recommendations.length };
   // Graded findings, but no auto-fix maps to them — name the dominant one so an

@@ -43,7 +43,7 @@ import {
   trifectaExposure,
   type Deduction,
 } from "./score-core.js";
-import { wiringResolved } from "./audit-wiring-claim.js";
+import { uncheckedHooks, wiringResolved } from "./audit-wiring-claim.js";
 import * as row from "./audit-ring-row.js";
 import type { AuditAlert, ScanReport } from "./scan.js";
 import {
@@ -134,7 +134,9 @@ function allClear(p: GradedPrinted, ctx: RowContext): string {
     case "Integrity":
       return wiringResolved(ctx.scan);
     case "Safety":
-      return row.SAFETY_ALL_CLEAR;
+      return uncheckedHooks(ctx.scan) === null
+        ? row.SAFETY_ALL_CLEAR
+        : row.SAFETY_ALL_CLEAR_CHECKED;
   }
 }
 
@@ -233,7 +235,10 @@ function testedTally(r: GradedView<ScanReport>): string {
  * when no run is on record: a test found beside a file, never seen to run.
  */
 function testedText(c: CategoryScore, r: GradedView<ScanReport>): string {
-  if (c.score === null) return "nothing to test";
+  if (c.score === null)
+    return uncheckedHooks(r) === null
+      ? "nothing to test"
+      : "hooks not measured";
   const ev = r.coverageEvidence;
   const placementOnly =
     ev !== undefined && ev.executed === 0 && ev.colocated > 0;

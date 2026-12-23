@@ -38,6 +38,7 @@ import {
   skillCalls,
   streamSkillFacts,
   toolCallGap,
+  CLAUDE_APPROVED_TOOLS,
   CLAUDE_PERMISSION_MODES,
   CLAUDE_TOOL_NAMES,
   type Trace,
@@ -214,13 +215,7 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
   runDefaults: {
     model: { kind: "passed", model: "haiku" },
     tools: { kind: "passed", builtIn: CLAUDE_TOOL_NAMES },
-    // With nobody to ask, a call that is not approved is refused, so the
-    // default holds every tool that edits or runs: an agent that cannot edit
-    // would score 0 on every eval that needs one.
-    allowedTools: {
-      kind: "passed",
-      tools: ["Read", "Edit", "Write", "NotebookEdit", "Bash", "Skill"],
-    },
+    allowedTools: { kind: "passed", tools: CLAUDE_APPROVED_TOOLS },
     permissionMode: CLAUDE_PERMISSION_MODES,
     settings: { kind: "passed" },
     effort: { kind: "passed" },

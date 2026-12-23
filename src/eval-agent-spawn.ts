@@ -19,7 +19,7 @@ import { delimiter, dirname, join, resolve } from "node:path";
 
 import {
   claudeCodeRuntime,
-  claudeToolFlags,
+  claudeRunFlags,
 } from "./adapters/claude-code/runtime.js";
 import type { ChildRun } from "./core/child-run.js";
 import type { AgentRunArgs, AgentRunner, RunOut } from "./core/eval-driver.js";
@@ -201,47 +201,14 @@ export function buildAgentArgs(a: AgentRunArgs): string[] {
     ...(a.maxBudgetUsd !== undefined
       ? ["--max-budget-usd", String(a.maxBudgetUsd)]
       : []),
-    ...permissionFlags(a),
-    ...(a.pluginDirs ?? []).flatMap((d) => ["--plugin-dir", resolve(d)]),
-    ...(a.settingsFile === undefined ? [] : ["--settings", a.settingsFile]),
-  ];
-}
-
-/**
- * A run with no tool (`experimental_noTools`, the judge turn): no built-in
- * tool exists, no MCP server but the built-in ones loads, and any call left
- * is denied rather than accepted.
- */
-const NO_TOOL_FLAGS: readonly string[] = [
-  "--permission-mode",
-  "dontAsk",
-  "--tools",
-  "",
-  // eslint-disable-next-line local/no-rule-ids -- a Claude Code CLI flag that contains the words of a rule id, not the rule
-  "--strict-mcp-config",
-];
-
-/**
- * What the run may do with tools: none at all, or its tool lists, in the mode
- * somebody named. With none named no mode is passed, so the CLI starts in the
- * mode its settings say, which the init line then reports. Pure.
- */
-function permissionFlags(
-  a: Pick<
-    AgentRunArgs,
-    | "availableTools"
-    | "allowedTools"
-    | "permissionMode"
-    | "experimental_noTools"
-  >,
-): readonly string[] {
-  if (a.experimental_noTools === true) return NO_TOOL_FLAGS;
-  const { availableTools: tools, allowedTools = [] } = a;
-  return [
-    ...(a.permissionMode === undefined
-      ? []
-      : ["--permission-mode", a.permissionMode]),
-    ...claudeToolFlags({ tools, allowedTools }),
+    ...claudeRunFlags({
+      permissionMode: a.permissionMode,
+      tools: a.availableTools,
+      allowedTools: a.allowedTools,
+      pluginDirs: a.pluginDirs?.map((dir) => resolve(dir)),
+      settingsFile: a.settingsFile,
+      noTools: a.experimental_noTools,
+    }),
   ];
 }
 

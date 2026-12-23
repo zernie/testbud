@@ -74,10 +74,12 @@ import { overrunMessageFor } from "./core/script-overrun.js";
 import { probeTrace } from "./coverage-probe.js";
 
 import {
+  CLAUDE_APPROVED_TOOLS,
   CLAUDE_PERMISSION_MODES,
+  CLAUDE_TEST_APPROVED_TOOLS,
   CLAUDE_TOOL_NAMES,
   claudeCodeRuntime,
-  claudeToolFlags,
+  claudeRunFlags,
   toolAvailabilityList,
 } from "./adapters/claude-code/runtime.js";
 
@@ -107,6 +109,7 @@ export {
   skillCalls,
   streamSkillFacts,
   toolCallGap,
+  CLAUDE_APPROVED_TOOLS,
   CLAUDE_PERMISSION_MODES,
   CLAUDE_TOOL_NAMES,
 };
@@ -465,9 +468,6 @@ export function unsupportedToolsFlag(stderr: string): string | undefined {
     : undefined;
 }
 
-/** What a scripted-model test approves when it names no `allowedTools`. */
-const HARNESS_TEST_APPROVED = ["Read", "Edit", "Write", "Bash"];
-
 /**
  * The `claude` CLI argv for a harness run (shared by the direct and sandboxed
  * paths). The stream is always on, with the hook-event flag, so whether hook
@@ -492,9 +492,9 @@ export function buildClaudeArgs(
     "--model",
     "claude-sonnet-4-5",
     ...ctx.extensions.flatMap((e) => ["--plugin-dir", e.dir]),
-    ...claudeToolFlags({
+    ...claudeRunFlags({
       tools: ctx.tools,
-      allowedTools: ctx.allowedTools ?? HARNESS_TEST_APPROVED,
+      allowedTools: ctx.allowedTools ?? CLAUDE_TEST_APPROVED_TOOLS,
     }),
   ];
 }

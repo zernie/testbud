@@ -13,8 +13,14 @@ const STREAM = [
   "--output-format",
   "stream-json",
   "--verbose",
+  // eslint-disable-next-line local/no-rule-ids -- a Claude Code CLI flag that contains the words of a rule id, not the rule
   "--include-hook-events",
 ];
+
+const EVAL = {
+  base: { task: "go", cwd: "/w", timeoutMs: 1 },
+  lead: ["-p", "go", ...STREAM],
+};
 
 describe("a scripted test's command line", () => {
   const args = (ctx: object) =>
@@ -53,8 +59,7 @@ describe("a scripted test's command line", () => {
 });
 
 describe("an eval run's command line", () => {
-  const base = { task: "go", cwd: "/w", timeoutMs: 1 };
-  const lead = ["-p", "go", ...STREAM];
+  const { base, lead } = EVAL;
 
   it("says nothing nobody named", () => {
     // Guards: the default list is the resolver's to fill, never the runner's.
@@ -95,8 +100,12 @@ describe("an eval run's command line", () => {
       "/s.json",
     ]);
   });
+});
 
-  it("gives a run with no tools none, whatever else it names", () => {
+describe("an eval run with no tools", () => {
+  const { base, lead } = EVAL;
+
+  it("has none, whatever else it names", () => {
     expect(
       buildAgentArgs({
         ...base,
@@ -112,6 +121,7 @@ describe("an eval run's command line", () => {
       "dontAsk",
       "--tools",
       "",
+      // eslint-disable-next-line local/no-rule-ids -- a Claude Code CLI flag that contains the words of a rule id, not the rule
       "--strict-mcp-config",
       "--settings",
       "/s.json",

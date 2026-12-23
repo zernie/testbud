@@ -19,11 +19,12 @@ import {
 
 // How a run's tools are said on the command line (`tool-flags.ts`), re-exported
 // because this is the module the runners already read the CLI's facts from.
+export { CLAUDE_TOOL_NAMES, toolAvailabilityList } from "./tool-flags.js";
 export {
-  CLAUDE_TOOL_NAMES,
-  claudeToolFlags,
-  toolAvailabilityList,
-} from "./tool-flags.js";
+  CLAUDE_APPROVED_TOOLS,
+  CLAUDE_TEST_APPROVED_TOOLS,
+  claudeRunFlags,
+} from "./run-args.js";
 export { CLAUDE_PERMISSION_MODES } from "./permission-modes.js";
 
 /** Where Claude Code's login file lives, HOME-relative. */

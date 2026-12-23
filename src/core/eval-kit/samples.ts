@@ -179,8 +179,9 @@ export interface InputReader {
   /**
    * The skills a run with this setup loads: its extensions' and its
    * project's own, each by the name its author gave it, whatever the harness.
-   * A project at a commit (`ref`, `experimental_workspace`) is read from its
-   * work tree. Throws where the harness would call two of them the same.
+   * Read from a copy made as a run's is: an ignored skill is listed only when
+   * `includeIgnored` names it, and a project at a commit (`ref`,
+   * `experimental_workspace`) has the skills of that commit. Throws where the harness would call two of them the same.
    */
   skills(setup: SkillsSetup): readonly LoadedSkill[];
   /** The name of the file the run's harness reads its instructions from, such as `AGENTS.md`. */

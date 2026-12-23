@@ -6,7 +6,13 @@
  * place of the binary: no model, no key, the adapter's real parser.
  */
 import { expect, it } from "vitest";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import * as Result from "effect/Result";
 
@@ -80,31 +86,31 @@ const reportCases = (adapter: HarnessAdapter): void => {
   });
 };
 
-/** A plugin dir with one skill, `greet`. */
-function greetPlugin(): string {
+/** A plugin dir with one skill, `name`. */
+function pluginWith(name: string): string {
   const dir = makeTmpDir("kit-plugin");
-  mkdirSync(join(dir, "skills", "greet"), { recursive: true });
+  mkdirSync(join(dir, "skills", name), { recursive: true });
   writeFileSync(
-    join(dir, "skills", "greet", "SKILL.md"),
-    "---\nname: greet\ndescription: Greets.\n---\nbody\n",
+    join(dir, "skills", name, "SKILL.md"),
+    `---\nname: ${name}\ndescription: Does it.\n---\nbody\n`,
   );
   return dir;
 }
 
 const pluginCases = (adapter: HarnessAdapter): void => {
   it("installs every plugin dir a request names, one or several", async () => {
-    const calls: AgentRunArgs[] = [];
-    const port = await portOf(adapter, (a) => {
-      calls.push(a);
+    const calls: (readonly string[])[] = [];
+    const port = await portOf(adapter, ({ pluginDirs = [] }) => {
+      calls.push(pluginDirs.flatMap((dir) => readdirSync(join(dir, "skills"))));
       return silent();
     });
-    const [a, b] = [greetPlugin(), greetPlugin()];
+    const [a, b] = [pluginWith("greet"), pluginWith("wave")];
     const one = { kind: "plugin" as const, dir: a };
     const both = [one, { kind: "plugin" as const, dir: b }];
     await seen(port, { prompt: "p", extensions: [one] }, () => undefined);
     await seen(port, { prompt: "p", extensions: both }, () => undefined);
     // Guards: a list of plugins reaches the runner whole, never only its first dir.
-    expect(calls.map((c) => c.pluginDirs)).toEqual([[a], [a, b]]);
+    expect(calls).toEqual([["greet"], ["greet", "wave"]]);
   });
 };
 
@@ -434,7 +440,7 @@ const refusalCases = (adapter: HarnessAdapter): void => {
     const port = await portOf(adapter, silent);
     const request = {
       prompt: "p",
-      extensions: [{ kind: "plugin" as const, dir: greetPlugin() }],
+      extensions: [{ kind: "plugin" as const, dir: pluginWith("greet") }],
       stubSkillBodies: true,
     };
     // Guards: every built-in driver installs stubs, so a trigger-rate request runs on each harness.

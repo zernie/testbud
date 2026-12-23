@@ -1,8 +1,9 @@
 /**
  * The port one six-concept eval run's tree lives on: a throwaway directory,
- * its files, a project copied in, and `run.sh` on the host where the eval
- * allowed it. The disk one is `src/host/eval-kit-machine.io.ts`; the tree
- * built on it is `src/eval-kit-tree.ts`.
+ * its files, a project and extensions copied in, and `run.sh` on the host where the eval
+ * allowed it. The disk one is `src/host/eval-kit-machine.io.ts`; the setup
+ * laid on it is `src/eval-kit-lay.ts`, a run's files and `run.sh`
+ * `src/eval-kit-tree.ts`.
  */
 import type { ViewOf } from "../file-view.js";
 import type { WorldHost } from "../world-host.js";
@@ -37,11 +38,13 @@ export interface KitRunMachine {
   ) => Promise<SpawnOutcome>;
   /** Copy a project directory into a run's tree; absent, a request naming one is refused. */
   readonly copyProject: WorldHost["copyProject"] | undefined;
+  /** Copy an extension that lives outside the project; absent, a request naming one is refused. */
+  readonly copyExtension: WorldHost["copyExtension"] | undefined;
   /** Copy a git repository's commit into a run's tree; absent, a request naming a workspace is refused. */
   readonly workspace: KitWorkspaceHost | undefined;
   /** The reads the hook scan makes of a laid project: which hooks it registers. */
   readonly hookReads: WorldHost["hookReads"];
-  /** A project directory as it is before a run copies it: which skills it holds. */
+  /** A laid directory: which skills it holds, and whether a copy holds anything. */
   readonly view: ViewOf;
   /** A laid project's files as text: what the context check expects to reach the model. */
   readonly textFiles: WorldHost["textFiles"];

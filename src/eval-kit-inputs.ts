@@ -13,7 +13,7 @@ import {
   type FoundSkill,
 } from "./core/eval-kit/loaded-skills.js";
 import type { SkillsSetup } from "./core/eval-kit/samples.js";
-import { pluginSkills } from "./eval-skill-install.js";
+import type { PluginSkills } from "./eval-skill-install.js";
 import { KIT_CALLER } from "./eval-kit-tree.js";
 
 /** What the reader asks of the harness its runs use. */
@@ -22,6 +22,8 @@ export interface InputHarness {
   readonly instructionFile: string;
   /** The skills a setup installs, or a throw where one of its dirs holds none. */
   readonly skills: (setup: SkillsSetup) => readonly FoundSkill[];
+  /** What a plugin dir installs, read from the copy a run loads. */
+  readonly plugin: (dir: string) => PluginSkills;
 }
 
 /** The declared inputs, read off `machine`, for runs on `harness`. */
@@ -30,8 +32,8 @@ export function kitInputReader(
   harness: InputHarness,
 ): InputReader {
   return seal<InputReader>({
-    skillNames: (pluginDir) => pluginSkills(resolve(pluginDir)).skills,
-    pluginName: (pluginDir) => pluginSkills(resolve(pluginDir)).namespace,
+    skillNames: (pluginDir) => harness.plugin(pluginDir).skills,
+    pluginName: (pluginDir) => harness.plugin(pluginDir).namespace,
     skills: (setup) => loadedSkills(harness.skills(setup), harness.name),
     instructionFile: harness.instructionFile,
     read: (path) => {

@@ -342,13 +342,16 @@ export const skillNamesIn = (dir: string): readonly string[] =>
     : [];
 
 /**
- * What a plugin dir installs, read as an install reads it: the namespace its
- * skill ids carry and the names of its `<name>/SKILL.md` skills.
+ * What a plugin dir installs: the namespace its skill ids carry and the names
+ * of its `<name>/SKILL.md` skills.
  */
-export function pluginSkills(pluginDir: string): {
+export interface PluginSkills {
   readonly namespace: string;
   readonly skills: readonly string[];
-} {
+}
+
+/** What `pluginDir` installs, read as an install reads it. */
+export function pluginSkills(pluginDir: string): PluginSkills {
   return {
     namespace: pluginName(pluginDir) ?? LOOSE_SKILLS_NAMESPACE,
     skills: skillNamesIn(skillsDirOf(pluginDir)),

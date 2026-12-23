@@ -219,8 +219,9 @@ A `task` returns a `RunRequest`: the setup a
   The check at planning does.
 - **`project: { dir }`** in a git work tree is copied as git sees it: an ignored
   file is left out.
-- **A plugin is loaded in place**, not from a copy: do not edit it while its eval
-  runs.
+- **A plugin or a folder of skills is copied** for each run, the same way: an
+  ignored file, such as a build output, is left out. Name it to bring it along:
+  `{ kind: "plugin", dir, includeIgnored: ["dist"] }`.
 - **`experimental_workspace`** cannot stand beside `project: { dir }`; it can
   beside `{ files }`.
 - **Name the harness in every run of an eval, or in none.** A run whose `harness`

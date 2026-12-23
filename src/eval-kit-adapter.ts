@@ -9,13 +9,17 @@ import type { EvalDef } from "./core/eval-kit/def.js";
 import type { RunPort } from "./core/eval-kit/execute.js";
 import type { Run } from "./core/eval-kit/run.js";
 import type { FoundSkill } from "./core/eval-kit/loaded-skills.js";
-import type { KitRunMachine } from "./core/eval-kit/machine.js";
-import type { InputReader, SkillsSetup } from "./core/eval-kit/samples.js";
+import type { InputReader } from "./core/eval-kit/samples.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
-import { alwaysLoadedFiles } from "./surface-discovery-fs.js";
+import { parsedRunDefaults } from "./core/run-defaults-parse.js";
 import { projectHooks } from "./hook-inventory.js";
-import { kitInputReader } from "./eval-kit-inputs.js";
-import { foundSkills } from "./eval-kit-skills.js";
+import { kitInputReader, type InputHarness } from "./eval-kit-inputs.js";
+import {
+  foundSkills,
+  pluginSkillsAt,
+  type SkillPlaces,
+} from "./eval-kit-skills.js";
+import type { PluginSkills } from "./eval-skill-install.js";
 import { KIT_CALLER } from "./eval-kit-tree.js";
 import { kept } from "./eval-kit-workspace.js";
 import { judgeLedger, type JudgeLedger } from "./eval-kit-judge.js";
@@ -97,11 +101,11 @@ export async function kitRun<C, V, R>(
   const { instructionFile } = adapter.layout;
   const { requestCapture } = adapter.runtime;
   const seen = { context: contextLedger(), judges: judgeLedger() };
-  const skills = skillsReader(adapter, live, wiring.machine);
-  const at = { ...wiring, ...seen, live, requestCapture, skills };
-  const inputs = { name: adapter.name, instructionFile, skills };
+  const readers = skillReaders(adapter, live, wiring);
+  const at = { ...wiring, ...seen, live, requestCapture };
+  const inputs = { name: adapter.name, instructionFile, ...readers };
   return {
-    ...caveatsOf(livePortOf(adapter, def, at)),
+    ...caveatsOf(livePortOf(adapter, def, { ...at, skills: readers.skills })),
     io: kitInputReader(wiring.machine, inputs),
     contextCheck: contextCheckPolicy(requestCapture),
     ...seen,
@@ -109,26 +113,25 @@ export async function kitRun<C, V, R>(
 }
 
 /**
- * The skills a setup loads on `adapter`'s harness, found once per setup: the
- * plan and every run read one answer.
+ * The skills a setup or a plugin loads on `adapter`'s harness, each found
+ * once: finding them makes a copy, and the plan and every run read one answer.
  */
-function skillsReader(
-  adapter: Pick<HarnessAdapter, "layout">,
-  live: Pick<HarnessLiveDriver, "skillId">,
-  machine: Pick<KitRunMachine, "view" | "workspace">,
-): (setup: SkillsSetup) => readonly FoundSkill[] {
-  const { layout } = adapter;
-  const at = {
-    live,
-    layout,
-    loadedFiles: (dir: string) => alwaysLoadedFiles(machine.view(dir), layout),
-    workTreeTop: (dir: string) => machine.workspace?.workTreeTop(dir),
-  };
-  const known = new Map<string, readonly FoundSkill[]>();
-  return (setup) => {
-    const { project, extensions, experimental_workspace } = setup;
-    const read = { project, extensions, experimental_workspace };
-    return kept(known, JSON.stringify(read), () => foundSkills(read, at));
+function skillReaders(
+  { name, layout }: Pick<HarnessAdapter, "name" | "layout">,
+  live: Pick<HarnessLiveDriver, "skillId" | "runDefaults">,
+  { machine, proc }: Pick<LivePortOptions, "machine" | "proc">,
+): Pick<InputHarness, "skills" | "plugin"> {
+  const defaults = parsedRunDefaults(name, live.runDefaults);
+  const port = { harness: name, proc, defaults, machine };
+  const at: SkillPlaces = { live, layout, port };
+  const setups = new Map<string, readonly FoundSkill[]>();
+  const plugins = new Map<string, PluginSkills>();
+  return {
+    skills: ({ project, extensions, experimental_workspace }) => {
+      const read = { project, extensions, experimental_workspace };
+      return kept(setups, JSON.stringify(read), () => foundSkills(read, at));
+    },
+    plugin: (dir) => kept(plugins, dir, () => pluginSkillsAt(dir, at)),
   };
 }
 

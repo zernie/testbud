@@ -42,7 +42,7 @@ task: (c) => ({
 | `project: "fixtures/sum"`                               | `project: { dir: "fixtures/sum" }`; `{ files: { … } }` stays                                                                             |
 | `settings`, `allowedTools`, `tools`, `permissionMode`   | the same name inside `harness: claudeCode({ … })`                                                                                        |
 | `settings` for Codex                                    | `harness: codex({ settings })`                                                                                                           |
-| a plugin's files copied before the runs                 | the plugin is loaded in place: do not edit it while its eval runs                                                                        |
+| a plugin's files copied before the runs                 | each run loads its own copy, without the files git ignores; `includeIgnored: ["dist"]` brings one along                                  |
 | an arm with `settings`, over a request with other tools | `harness` in both: two values of one harness join option by option, every other field is replaced whole ([arms](eval.md#abtest-options)) |
 
 **In the eval, and in what it reports:**

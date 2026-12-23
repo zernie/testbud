@@ -201,6 +201,25 @@ function seedWorkspace(p: PreparedWorkspace, cwd: string): void {
   p.host.copyInstalls(p.source.top, p.source.installs, cwd);
 }
 
+/**
+ * `request`'s workspace copied into the dir `cwd`, by the steps a run's own is
+ * copied by and with its refusals; nothing when it names none.
+ */
+export function copyWorkspace(
+  port: WorkspacePort,
+  request: Pick<RunRequest, "experimental_workspace">,
+  cwd: string,
+): void {
+  const p = preparedWorkspace(request, workspaceAtOn(port));
+  if (p === undefined) return;
+  try {
+    port.machine.makeDir(cwd);
+    seedWorkspace(p, cwd);
+  } finally {
+    p.host.removeDir(p.template.root);
+  }
+}
+
 const CHANGES = "run.experimental_changes";
 
 /** Where a run's changes are read: its dir, the base's git dir, the files written over the copy. */

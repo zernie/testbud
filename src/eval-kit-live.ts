@@ -14,8 +14,6 @@
  *
  * The run's tree and `run.sh` are `./eval-kit-tree.ts`.
  */
-import { join } from "node:path";
-
 import { requestArgs } from "./eval-kit-args.js";
 import {
   LostRun,
@@ -44,13 +42,8 @@ import {
   withRunContext,
 } from "./eval-kit-context.js";
 import type { TrialContextCapture } from "./eval-context.js";
-import {
-  fileIn,
-  installedDirs,
-  installsOf,
-  layProject,
-  shOf,
-} from "./eval-kit-tree.js";
+import { laySetup, withInstalls, type LaidExtension } from "./eval-kit-lay.js";
+import { fileIn, shOf } from "./eval-kit-tree.js";
 import { capturedFacts, parsedRun, timedRun } from "./eval-timed-run.js";
 import { laidSettings } from "./eval-kit-intercept.js";
 import {
@@ -75,7 +68,7 @@ interface Slot {
   readonly place: ProbePlace;
   readonly cwd: string;
   readonly settingsFile: string | undefined;
-  /** Each plugin dir the run installs. */
+  /** Each plugin dir the run installs: a copy, never the author's dir. */
   readonly pluginDirs: readonly string[];
   /** What the run may spend, and the signal that stops its agent when the eval no longer needs it. */
   readonly call: RunCall;
@@ -217,17 +210,21 @@ function finishedOrThrow(
 
 /**
  * Lay out `request`'s tree under `base`: its workspace copy, its project
- * (files over the copy) and its settings file.
+ * (files over the copy), its extensions' copies and its settings file.
  */
 function laidOut(
   o: ParsedPortOptions,
   request: PlannedRequest,
   at: { readonly base: string; readonly lay: LayWorkspace },
-): Pick<Slot, "cwd" | "settingsFile" | "changes"> {
-  const cwd = join(at.base, "project");
-  const changes = at.lay(cwd, at.base);
-  layProject(o.machine, request.project, cwd);
-  return { cwd, changes, settingsFile: laidSettings(request, o, at.base) };
+): Pick<Slot, "cwd" | "settingsFile" | "changes"> & {
+  readonly extensions: readonly LaidExtension[];
+} {
+  const { base } = at;
+  const workspace = (cwd: string) => at.lay(cwd, base);
+  const laid = laySetup(o.machine, request, { base, workspace });
+  const { cwd, extensions, workspace: changes } = laid;
+  const settingsFile = laidSettings(request, o, base);
+  return { cwd, changes, extensions, settingsFile };
 }
 
 /**
@@ -248,29 +245,41 @@ const runOnce = <T>(
     ),
   );
 
+/** A run's slot and request, before its context check opens. */
+type Installed = Omit<Slot, "context"> & { readonly request: PlannedRequest };
+
+/** Run the agent in `at`, laid and installed, with the context check open. */
+const runInstalled = <T>(
+  o: ParsedPortOptions,
+  at: Installed,
+  use: (run: Run) => Promise<T>,
+): Promise<T> =>
+  withRunContext(
+    o.requestCapture,
+    { machine: o.machine, cwd: at.cwd },
+    async (context) => use(await runIn(o, at.request, { ...at, context })),
+  );
+
 /** {@link runOnce}, its stubs laid and its workspace ready. */
 async function runLaid<T>(
   o: ParsedPortOptions,
-  at: Pick<Slot, "place" | "call" | "expects" | "stubs"> & {
-    readonly request: PlannedRequest;
+  at: Pick<Installed, "place" | "call" | "expects" | "stubs" | "request"> & {
     readonly lay: LayWorkspace;
   },
   use: (run: Run) => Promise<T>,
 ): Promise<T> {
-  const { request, ...where } = at;
-  const installs = installsOf(o.machine, request);
-  const base = o.machine.tree();
+  const { lay, ...where } = at;
+  const { machine } = o;
+  const base = machine.tree();
   try {
-    const tree = laidOut(o, request, { base, lay: at.lay });
-    const slot = { ...tree, ...where, pluginDirs: installedDirs(installs) };
-    const machine = o.machine;
-    return await withRunContext(
-      o.requestCapture,
-      { machine, cwd: tree.cwd },
-      async (context) => use(await runIn(o, request, { ...slot, context })),
+    const { extensions, ...tree } = laidOut(o, at.request, { base, lay });
+    const { stubSkillBodies } = at.request;
+    const installs = { extensions, stubSkillBodies };
+    return await withInstalls(machine, installs, (pluginDirs) =>
+      runInstalled(o, { ...tree, ...where, pluginDirs }, use),
     );
   } finally {
-    o.machine.remove([base, ...installs.map((i) => i.packaged)]);
+    machine.remove([base]);
   }
 }
 

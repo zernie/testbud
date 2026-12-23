@@ -13,25 +13,36 @@ import type { Extension } from "./core/run-setup.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 import { kitInputReader } from "./eval-kit-inputs.js";
 import { portOf, seen, silent } from "./eval-kit-live.test-support.js";
-import { foundSkills } from "./eval-kit-skills.js";
+import {
+  foundSkills,
+  pluginSkillsAt,
+  type SkillPlaces,
+} from "./eval-kit-skills.js";
+import { testProc } from "./eval.test-support.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+
+/** Where `adapter`'s skills are found, on this machine's disk. */
+const placesOf = (
+  adapter: HarnessAdapter,
+  live: Pick<HarnessLiveDriver, "skillId">,
+): SkillPlaces => ({
+  live,
+  layout: adapter.layout,
+  port: {
+    harness: adapter.name,
+    proc: testProc(),
+    defaults: {},
+    machine: evalKitMachine,
+  },
+});
 
 /** The skills `extensions` install, as `live` spells their fires. */
 const found = (
   adapter: HarnessAdapter,
   live: Pick<HarnessLiveDriver, "skillId">,
   extensions: readonly Extension[],
-) =>
-  foundSkills(
-    { extensions },
-    {
-      live,
-      layout: adapter.layout,
-      loadedFiles: () => ({}),
-      workTreeTop: () => undefined,
-    },
-  );
+) => foundSkills({ extensions }, placesOf(adapter, live));
 
 /** A plugin named `plug` with one skill, `greet`. */
 const plugin = (adapter: HarnessAdapter): string => {
@@ -80,18 +91,21 @@ sharedSuite("the name of a skill an eval's setup installs", (adapter) => {
 
   it("names a skill as its author does, whatever the harness calls it", () => {
     const extensions = [{ kind: "plugin" as const, dir: plugin(adapter) }];
+    const live = { skillId: (s: string) => `spelled:${s}` };
     const io = kitInputReader(evalKitMachine, {
       name: adapter.name,
       instructionFile: adapter.layout.instructionFile,
-      skills: (setup) =>
-        found(
-          adapter,
-          { skillId: (s) => `spelled:${s}` },
-          setup.extensions ?? [],
-        ),
+      skills: (setup) => found(adapter, live, setup.extensions ?? []),
+      plugin: (dir) => pluginSkillsAt(dir, placesOf(adapter, live)),
     });
     // Guards (P0): one eval compared on two harnesses writes one skill name.
     expect(io.skills({ extensions }).map((s) => s.id)).toEqual(["greet"]);
+    const [{ dir }] = extensions;
+    // Guards: the plugin read on its own is the one the setup installs.
+    expect(found(adapter, live, extensions)).toMatchObject(
+      io.skillNames(dir).map((name) => ({ name, plugin: io.pluginName(dir) })),
+    );
+    expect(io.skillNames(dir)).toEqual(["greet"]);
     // Guards: a prompt can name the file this harness reads, not another's.
     expect(io.instructionFile).toBe(adapter.layout.instructionFile);
   });

@@ -40,7 +40,7 @@ import { triggerRate } from "../../eval-trigger-rate.js";
 import { codexAdapter } from "./adapter.js";
 import { codexRuntime } from "./runtime.js";
 import { kitInputReader } from "../../eval-kit-inputs.js";
-import { foundSkills } from "../../eval-kit-skills.js";
+import { foundSkills, pluginSkillsAt } from "../../eval-kit-skills.js";
 import { liveRunPort } from "../../eval-kit-live.js";
 import { testProc } from "../../eval.test-support.js";
 import { evalKitMachine } from "../../host/eval-kit-machine.io.js";
@@ -334,18 +334,24 @@ const installOnlyRunner =
   };
 
 /** The inputs a Codex eval's battery reads, over this machine's disk. */
-const codexIo = () =>
-  kitInputReader(evalKitMachine, {
+function codexIo() {
+  const at = {
+    live: codexLiveDriver,
+    layout: codexAdapter.layout,
+    port: {
+      harness: "codex",
+      proc: testProc(),
+      defaults: {},
+      machine: evalKitMachine,
+    },
+  };
+  return kitInputReader(evalKitMachine, {
     name: "codex",
     instructionFile: codexAdapter.layout.instructionFile,
-    skills: (setup) =>
-      foundSkills(setup, {
-        live: codexLiveDriver,
-        layout: codexAdapter.layout,
-        loadedFiles: () => ({}),
-        workTreeTop: () => undefined,
-      }),
+    skills: (setup) => foundSkills(setup, at),
+    plugin: (dir) => pluginSkillsAt(dir, at),
   });
+}
 
 test("a triggerRate request on Codex reaches the port and installs the stub into the run's .agents/skills", async () => {
   // A Codex repo keeps its skills at `.agents/skills/<name>/SKILL.md`, so the

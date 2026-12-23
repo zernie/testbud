@@ -1,125 +1,112 @@
 /**
- * The skills an eval's run installs, FOUND where its setup keeps them: each
- * plugin and loose dir of `extensions`, and the project's own skills folder,
- * read as the harness reads it. How they are then named is
+ * The skills an eval's run installs, FOUND in a copy laid as the run's own is
+ * (`./eval-kit-lay.ts`): each plugin and loose dir of `extensions`, and the
+ * project's own skills folder, read as the harness reads it. Never read from
+ * the dirs the author named: a copy leaves out what git ignores, and holds a
+ * commit's files where the setup names one. How they are then named is
  * `./core/eval-kit/loaded-skills.ts`; the input reader and the run port both
  * ask here, so the names a scorer is checked against are the names its runs'
  * fires get.
  */
-import { join, relative, resolve } from "node:path";
-
 import { sessionSkills } from "./core/always-loaded.js";
 import type { FoundSkill } from "./core/eval-kit/loaded-skills.js";
+import type { KitRunMachine } from "./core/eval-kit/machine.js";
 import type { SkillsSetup } from "./core/eval-kit/samples.js";
+import type { PluginLayout } from "./core/layout.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
-import type { Project } from "./core/project.js";
-import type { Extension } from "./core/run-setup.js";
 import {
-  firstMissing,
   LOOSE_SKILLS_NAMESPACE,
   pluginSkills,
   skillNamesIn,
+  type PluginSkills,
 } from "./eval-skill-install.js";
-import { KIT_CALLER } from "./eval-kit-tree.js";
+import {
+  extensionNamed,
+  laySetup,
+  type LaidExtension,
+  type LaidSetup,
+} from "./eval-kit-lay.js";
+import { copyWorkspace, type WorkspacePort } from "./eval-kit-workspace.js";
+import { alwaysLoadedFiles } from "./surface-discovery-fs.js";
 
-/** What finding a run's skills asks of its harness and its machine. */
+/** What finding a run's skills asks of its harness, and the port its copies are laid by. */
 export interface SkillPlaces {
   readonly live: Pick<HarnessLiveDriver, "skillId">;
-  readonly layout: Parameters<typeof sessionSkills>[0];
-  /** The files of `dir` a session there loads, skills included, as path to text. */
-  readonly loadedFiles: (dir: string) => Readonly<Record<string, string>>;
-  /** The top of the git work tree `dir` is in, or undefined. */
-  readonly workTreeTop: (dir: string) => string | undefined;
+  readonly layout: PluginLayout;
+  readonly port: WorkspacePort & { readonly machine: KitRunMachine };
 }
 
-/** Refuse an extension whose dir, or an ignored path it names, is not there. */
-function refuseMissing(ext: Extension): void {
-  const said = `${KIT_CALLER}: the ${ext.kind} extension ${JSON.stringify(ext.dir)}`;
-  const dir = resolve(ext.dir);
-  if (firstMissing([dir]) !== undefined)
-    throw new Error(`${said} does not exist (${dir})`);
-  const missing = firstMissing(
-    (ext.includeIgnored ?? []).map((path) => join(dir, path)),
-  );
-  if (missing !== undefined)
-    throw new Error(
-      `${said} has no ${JSON.stringify(relative(dir, missing))}, which includeIgnored names: build it first, or drop the entry`,
-    );
+/** `read` over `setup` laid in a dir of its own, which is gone when it returns or throws. */
+function withLaid<T>(
+  setup: SkillsSetup,
+  { port }: SkillPlaces,
+  read: (laid: LaidSetup<void>) => T,
+): T {
+  const { machine } = port;
+  const base = machine.tree();
+  const workspace = (cwd: string): void => {
+    copyWorkspace(port, setup, cwd);
+  };
+  try {
+    return read(laySetup(machine, setup, { base, workspace }));
+  } finally {
+    machine.remove([base]);
+  }
 }
 
-interface Carried {
-  readonly namespace: string;
-  readonly skills: readonly string[];
-}
-
-/** A loose dir's skills; one that holds none is refused, as installing it is. */
-function looseSkills(ext: Extension): Carried {
-  const skills = skillNamesIn(resolve(ext.dir));
-  if (skills.length === 0)
-    throw new Error(
-      `${KIT_CALLER}: the skills extension ${JSON.stringify(ext.dir)} holds no skill folder`,
-    );
-  return { namespace: LOOSE_SKILLS_NAMESPACE, skills };
-}
+const NOTHING: PluginSkills = { namespace: "", skills: [] };
 
 /** The skills `ext` carries; a kind only a harness knows is refused by the plan, by its name. */
-function carriedBy(ext: Extension): Carried {
+function carriedBy(ext: LaidExtension): PluginSkills {
   switch (ext.kind) {
     case "plugin":
-      return pluginSkills(resolve(ext.dir));
+      return pluginSkills(ext.copy);
     case "skills":
-      return looseSkills(ext);
+      return {
+        namespace: LOOSE_SKILLS_NAMESPACE,
+        skills: skillNamesIn(ext.copy),
+      };
     default:
-      return { namespace: "", skills: [] };
+      return NOTHING;
   }
 }
 
 const ofExtension =
   (at: SkillPlaces) =>
-  (ext: Extension): readonly FoundSkill[] => {
-    refuseMissing(ext);
+  (ext: LaidExtension): readonly FoundSkill[] => {
     const { namespace, skills } = carriedBy(ext);
     return skills.map((name) => ({
       name,
       plugin: namespace,
       firesAs: at.live.skillId?.(name, { name: namespace }) ?? name,
-      from: `the ${ext.kind} extension ${JSON.stringify(ext.dir)}`,
+      from: extensionNamed(ext),
     }));
   };
 
-/** The files of a run's project that a session loads, as path to text. */
-function projectFiles(
-  project: Project | undefined,
-  at: SkillPlaces,
-): Readonly<Record<string, string>> {
-  if (project === undefined) return {};
-  if (project.files !== undefined) return project.files;
-  return { ...at.loadedFiles(resolve(project.dir)), ...project.overlay };
-}
-
-/** The files the setup's workspace copy starts with. */
-function workspaceFiles(
-  workspace: SkillsSetup["experimental_workspace"],
-  at: SkillPlaces,
-): Readonly<Record<string, string>> {
-  if (workspace === undefined) return {};
-  const dir = resolve(workspace.dir);
-  return at.loadedFiles(at.workTreeTop(dir) ?? dir);
-}
-
-/** Every skill a run with `setup` loads, its project's own first. */
-export function foundSkills(
-  setup: SkillsSetup,
-  at: SkillPlaces,
-): readonly FoundSkill[] {
-  const files = {
-    ...workspaceFiles(setup.experimental_workspace, at),
-    ...projectFiles(setup.project, at),
-  };
-  const own = sessionSkills(at.layout, files).map(({ dirName: name }) => ({
+/** The skills the project laid at `cwd` holds as its own. */
+const ofProject = (at: SkillPlaces, cwd: string): readonly FoundSkill[] =>
+  sessionSkills(
+    at.layout,
+    alwaysLoadedFiles(at.port.machine.view(cwd), at.layout),
+  ).map(({ dirName: name }) => ({
     name,
     firesAs: at.live.skillId?.(name, { name: null }) ?? name,
     from: "the project",
   }));
-  return [...own, ...(setup.extensions ?? []).flatMap(ofExtension(at))];
-}
+
+/** Every skill a run with `setup` loads, its project's own first. */
+export const foundSkills = (
+  setup: SkillsSetup,
+  at: SkillPlaces,
+): readonly FoundSkill[] =>
+  withLaid(setup, at, ({ cwd, extensions }) => [
+    ...ofProject(at, cwd),
+    ...extensions.flatMap(ofExtension(at)),
+  ]);
+
+/** What the plugin at `dir` installs in a run that names it. */
+export const pluginSkillsAt = (dir: string, at: SkillPlaces): PluginSkills =>
+  withLaid({ extensions: [{ kind: "plugin", dir }] }, at, ({ extensions }) =>
+    // One extension was laid, so this is what it carries.
+    extensions.map(carriedBy).reduce((_none, one) => one, NOTHING),
+  );

@@ -223,7 +223,7 @@ export default defineEval({
 An arm is a set of request fields: any field of the request `task` returns but `prompt`. Each arm runs in a copy of its project, so arms never see each other. The [`env`](#where-a-trial-runs-env) you pick decides whether it also sees your machine.
 
 - **`project`**: `{ files: { … } }` (files you write) or `{ dir: "." }` (your working tree). Drop a `SKILL.md` or config into the files: the clean A/B-able shape for an injectable skill.
-- **`extensions`**: what is installed beside the project. `{ kind: "plugin", dir }` loads a plugin natively, so its skills and hooks register the real way: use it for "plugin on vs off". `{ kind: "skills", dir }` loads a folder of loose skills.
+- **`extensions`**: what is installed beside the project. `{ kind: "plugin", dir }` loads a plugin natively, so its skills and hooks register the real way: use it for "plugin on vs off". `{ kind: "skills", dir }` loads a folder of loose skills. Each run loads a copy without the files git ignores. To bring one along, name it in `includeIgnored`.
 - **`harness`**: options only one harness understands, such as `claudeCode({ settings })` for a hook.
 
 **An arm replaces a field whole, it does not merge it.** An arm that names `project` does not keep the request's files, which is why `skill` above spreads `BASE`. The full rule: [how an arm joins the request](api/eval.md#abtest-options).

@@ -662,6 +662,7 @@ export type Reported<T> = {
     readonly why: string;
 } | {
     readonly state: "~future";
+    readonly why: string;
     readonly "~unconstructible": never;
 };
 

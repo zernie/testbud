@@ -70,8 +70,7 @@ export default defineEval({
     // not a boolean: the harness cannot see skills fire, so the run is cannot tell
     if (typeof fire !== "boolean") return fire;
     const cost = run.usage.costUsd;
-    if (cost.state !== "reported")
-      return ctx.cannotTell("why" in cost ? cost.why : cost.state);
+    if (cost.state !== "reported") return ctx.cannotTell(cost.why);
     // A judge with no verdict makes the run cannot tell, never a 0.
     const judged = await ctx.judge({
       output: run.output,

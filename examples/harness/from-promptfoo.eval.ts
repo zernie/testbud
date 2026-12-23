@@ -66,8 +66,7 @@ export default defineEval({
   score: async (run, ctx) => {
     const cost = run.usage.costUsd;
     // a harness that reported no cost is "cannot tell", never a free run
-    if (cost.state !== "reported")
-      return ctx.cannotTell("why" in cost ? cost.why : cost.state);
+    if (cost.state !== "reported") return ctx.cannotTell(cost.why);
     // promptfoo: llm-rubric. A judge with no verdict makes the run cannot tell.
     const judged = await ctx.judge({
       output: run.output,

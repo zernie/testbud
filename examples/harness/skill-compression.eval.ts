@@ -74,8 +74,7 @@ export default defineEval({
     score: async (run, ctx) => {
       const tokens = run.usage.tokens;
       // a harness that reported no tokens is "cannot tell", never a 0
-      if (tokens.state !== "reported")
-        return ctx.cannotTell("why" in tokens ? tokens.why : tokens.state);
+      if (tokens.state !== "reported") return ctx.cannotTell(tokens.why);
       const read = await run.file("REPLY.txt");
       if (read.state === "unreadable") return ctx.cannotTell(read.why);
       const reply = read.state === "present" ? read.text : "";

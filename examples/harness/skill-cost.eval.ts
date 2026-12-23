@@ -65,10 +65,8 @@ export default defineEval({
     score: async (run, ctx) => {
       const { costUsd, tokens } = run.usage;
       // a fact the harness did not report is "cannot tell", never a 0
-      if (costUsd.state !== "reported")
-        return ctx.cannotTell("why" in costUsd ? costUsd.why : costUsd.state);
-      if (tokens.state !== "reported")
-        return ctx.cannotTell("why" in tokens ? tokens.why : tokens.state);
+      if (costUsd.state !== "reported") return ctx.cannotTell(costUsd.why);
+      if (tokens.state !== "reported") return ctx.cannotTell(tokens.why);
       return {
         cost: costUsd.value, // the bill
         outputTokens: tokens.value.output, // the target

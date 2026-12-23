@@ -16,6 +16,7 @@
  * Real model → real cost + statistical, not deterministic. For fast, free,
  * deterministic checks of hook *logic*, see `harness-test.ts`.
  */
+import type { FiredSet } from "./core/skill-fired.js";
 import {
   mkdirSync,
   writeFileSync,
@@ -268,6 +269,15 @@ export async function runSkillSelectionTrial(
   return (await selectionTrialStep(args)).value;
 }
 
+/** A run that cannot say what fired is unscored, never "nothing fired". */
+const selectionResult = (
+  fired: FiredSet,
+  served: ServedRun,
+): SelectionTrialResult =>
+  fired.kind === "unknown"
+    ? { fired: [], errored: true }
+    : { fired: fired.ids, errored: false, served };
+
 /**
  * One selection trial as a pool step: a trial lost to a cause every run
  * shares (`lossScope`: another model answered it, a refused login) stops the
@@ -303,14 +313,12 @@ export async function selectionTrialStep(
     if (classified.kind === "lost")
       return stepOf({ fired: [], errored: true }, classified);
     const { trace } = traceOf(cwd, classified.run);
-    return stepOf({
-      fired: whichSkillsFired(trace),
-      errored: false,
-      served: {
+    return stepOf(
+      selectionResult(whichSkillsFired(trace), {
         requested: args.model,
         served: servedOf(classified.run.parsed, reader.harness),
-      },
-    });
+      }),
+    );
   } finally {
     removeTrees([cwd]); // never throws (#626)
   }
@@ -525,7 +533,7 @@ export interface TriggerRateSpec {
    * `skill("x:y")` → `skill("x:z")` is stale; a predicate is hashed as "a
    * function", its body tracked as the eval's code.
    */
-  readonly fired: Check<Trace> | ((trace: Trace) => boolean);
+  readonly fired: Check<Trace> | ((trace: Trace) => boolean | "unknown");
   /**
    * Co-install these skill sources ALONGSIDE the skill-under-test so it competes
    * for selection as it does in the real harness — the **whole-harness** tier.

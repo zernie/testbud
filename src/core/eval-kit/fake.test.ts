@@ -32,7 +32,7 @@ describe("fakeRun", () => {
       output: "done",
       skills: {
         observable: true,
-        fired: [{ id: "p:a", isError: false, resultText: "" }],
+        fired: [{ id: "p:a", outcome: { state: "succeeded" }, resultText: "" }],
       },
     });
     const ctx = fakeContext(undefined);

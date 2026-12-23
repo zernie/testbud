@@ -399,7 +399,7 @@ const cases = [
       try {
         const call = r.toolCalls.find((c) => c.name === "Skill");
         assert(
-          call && !call.isError,
+          call?.outcome.state === "succeeded",
           `${NAME} never activated (${call ? call.resultText : "no Skill call"})`,
         );
         const reached = r.modelRequests

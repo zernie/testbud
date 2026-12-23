@@ -55,6 +55,7 @@
  */
 
 import type { OutputContract, OutputFieldType, Shape } from "./core/spec.js";
+import { callOutcome, callSucceeded } from "./core/call-outcome.js";
 import type { ToolCall } from "./core/harness-driver.js";
 import { shapeError, type ParsedAgentResult } from "./core/agent-result.js";
 
@@ -263,6 +264,38 @@ function isEmitCall(observed: string, name: string): boolean {
   return observed === name || observed.endsWith(`__${name}`);
 }
 
+const attempts = (n: number): string =>
+  `${String(n)} attempt${n === 1 ? "" : "s"}`;
+
+/** Why no `name` call among `all` reached the server, given that none succeeded. */
+function noEmission(name: string, all: readonly ToolCall[]): string {
+  if (all.length === 0) return `no \`${name}\` tool call in the run`;
+  const denied = all.filter((c) => callOutcome(c).state === "denied");
+  return denied.length > 0
+    ? `the \`${name}\` call was denied (${attempts(denied.length)}); nothing reached the ` +
+        `server, so nothing was emitted. Check the tool's permissions and the exact spelling ` +
+        `in \`allowedTools\` — MCP names are host-mangled.`
+    : `the \`${name}\` call failed (${attempts(all.length)}), so nothing was emitted: ` +
+        (all[0].resultText.slice(0, 200) || "(no result text)");
+}
+
+/** The calls that emitted, or why the run holds no emission to read. */
+function emissionsOf(
+  name: string,
+  all: readonly ToolCall[],
+): { readonly calls: readonly ToolCall[]; readonly gap?: string } {
+  const unknown = all
+    .map((c) => callOutcome(c))
+    .find((o) => o.state === "unknown");
+  if (unknown !== undefined)
+    return {
+      calls: [],
+      gap: `cannot tell whether the \`${name}\` call reached the server: ${unknown.why}`,
+    };
+  const calls = all.filter((c) => callSucceeded(c));
+  return calls.length > 0 ? { calls } : { calls, gap: noEmission(name, all) };
+}
+
 /**
  * ⚠️ EXPERIMENTAL. Read the emitted result out of a run's tool calls, validated
  * against the contract. Pure — returns the same `ParsedAgentResult` vocabulary the
@@ -294,7 +327,7 @@ export function experimental_parseEmitted(
   //
   // Measured 2026-08-19: a permission-denied call carrying a perfectly valid payload
   // returned `{"kind":"ok", …}`, because this function filtered by NAME and never looked
-  // at `ToolCall.isError` — a field that has been on the type all along. The call never
+  // at what became of the call, a field that has been on the type all along. The call never
   // reached the server; the reader reported success. That is the exact shape of defect
   // this channel exists to remove from the fenced rail, reproduced inside the channel.
   //
@@ -311,23 +344,10 @@ export function experimental_parseEmitted(
   //     true signal under a false name. (Observed: two denials in one run.)
   // A successful call ALONGSIDE a denied one is one successful emission; the denial is
   // mentioned, not fatal, because the contract was in fact satisfied.
-  // `isError` is a required boolean on ToolCall, so truthiness is exact here.
-  const errored = all.filter((c) => c.isError);
-  const calls = all.filter((c) => !c.isError);
-
-  if (calls.length === 0) {
-    if (errored.length > 0) {
-      return {
-        kind: "malformed",
-        reason:
-          `the \`${name}\` call itself errored or was denied ` +
-          `(${String(errored.length)} attempt${errored.length === 1 ? "" : "s"}); nothing reached the ` +
-          `server, so nothing was emitted. Check the tool's permissions and the exact spelling ` +
-          `in \`allowedTools\` — MCP names are host-mangled.`,
-      };
-    }
-    return { kind: "malformed", reason: `no \`${name}\` tool call in the run` };
-  }
+  // A call whose outcome the harness did not say is not counted either way: it may have
+  // reached the server, so neither "nothing was emitted" nor "exactly once" can be claimed.
+  const { calls, gap } = emissionsOf(name, all);
+  if (gap !== undefined) return { kind: "malformed", reason: gap };
   if (calls.length > 1) {
     return {
       kind: "malformed",

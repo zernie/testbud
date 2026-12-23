@@ -50,8 +50,16 @@ test("a command with no program file names nothing", () => {
 test("a transcript attributes the skills that RESOLVED", () => {
   const refs = traceRefs({
     toolCalls: [
-      { name: "Skill", input: { skill: "myplug:alpha" }, isError: false },
-      { name: "Read", input: { file_path: "x" }, isError: false },
+      {
+        name: "Skill",
+        input: { skill: "myplug:alpha" },
+        outcome: { state: "succeeded" },
+      },
+      {
+        name: "Read",
+        input: { file_path: "x" },
+        outcome: { state: "succeeded" },
+      },
     ],
   });
   assert.deepEqual(refs, [{ how: "fired", ref: "myplug:alpha" }]);
@@ -170,6 +178,19 @@ test("the testbud OWNER must sit where a program actually runs", () => {
   );
 });
 
+/** One call that succeeded unless `state` says otherwise. */
+const called = (
+  name: string,
+  input: unknown,
+  state: "succeeded" | "failed" = "succeeded",
+) => ({ toolCalls: [{ name, input, outcome: { state } }] });
+
+const dispatch = (
+  ref: string,
+  tool = "Task",
+  state: "succeeded" | "failed" = "succeeded",
+) => called(tool, { subagent_type: ref }, state);
+
 test("a subagent DISPATCH is attributed — and only a dispatch", () => {
   // 🔴 A false NEGATIVE, and one this repo predicted when `fired` was made
   // skills-only: nothing probed agents, so a passing `subagent("reviewer", …)`
@@ -180,9 +201,6 @@ test("a subagent DISPATCH is attributed — and only a dispatch", () => {
   // the field, not the tool name, because the dispatch tool is named `Agent` on
   // the live CLI and `Task` in older docs. `parseSubagents` already keys on the
   // field for that reason, confirmed against real `claude` output.
-  const dispatch = (name: string, tool = "Task", isError = false) => ({
-    toolCalls: [{ name: tool, input: { subagent_type: name }, isError }],
-  });
   assert.deepEqual(traceRefs(dispatch("reviewer")), [
     { how: "dispatched", ref: "reviewer" },
   ]);
@@ -199,7 +217,7 @@ test("a subagent DISPATCH is attributed — and only a dispatch", () => {
   // QUIET — what must NOT count:
   // an ERRORED dispatch (the tool was reached and the agent was not — the same
   // rule the Skill arm has always had),
-  assert.deepEqual(traceRefs(dispatch("reviewer", "Task", true)), []);
+  assert.deepEqual(traceRefs(dispatch("reviewer", "Task", "failed")), []);
   // 🔴 A `subagent_type` on ANY OTHER TOOL. The first version keyed on the FIELD
   // ALONE, reasoning that the tool name is unreliable — sound about why the name
   // is insufficient, and no argument that the field is sufficient. "X alone is
@@ -207,34 +225,30 @@ test("a subagent DISPATCH is attributed — and only a dispatch", () => {
   // string input called `subagent_type` granted a local agent execution coverage
   // with no dispatch anywhere in the run.
   for (const tool of ["mcp__x__run", "Bash", "Read", "Skill"]) {
-    assert.deepEqual(
-      traceRefs({ toolCalls: [{ name: tool, input: { subagent_type: "reviewer" } }] }), // prettier-ignore
-      [],
-    );
+    assert.deepEqual(traceRefs(dispatch("reviewer", tool)), []);
   }
   // a call merely NAMED like a dispatch, carrying no `subagent_type`,
-  assert.deepEqual(
-    traceRefs({ toolCalls: [{ name: "Task", input: { prompt: "reviewer" } }] }),
-    [],
-  );
+  assert.deepEqual(traceRefs(called("Task", { prompt: "reviewer" })), []);
   // a non-string `subagent_type`,
-  assert.deepEqual(
-    traceRefs({ toolCalls: [{ name: "Task", input: { subagent_type: 7 } }] }),
-    [],
-  );
+  assert.deepEqual(traceRefs(called("Task", { subagent_type: 7 })), []);
   // and an ordinary tool call.
-  assert.deepEqual(
-    traceRefs({ toolCalls: [{ name: "Read", input: { file_path: "x" } }] }),
-    [],
-  );
+  assert.deepEqual(traceRefs(called("Read", { file_path: "x" })), []);
 
   // A skill activation and a dispatch in one transcript stay APART, each on its
   // own origin — that separation is what stops one kind crediting the other.
   assert.deepEqual(
     traceRefs({
       toolCalls: [
-        { name: "Skill", input: { skill: "p:alpha" }, isError: false },
-        { name: "Task", input: { subagent_type: "p:reviewer" } },
+        {
+          name: "Skill",
+          input: { skill: "p:alpha" },
+          outcome: { state: "succeeded" },
+        },
+        {
+          name: "Task",
+          input: { subagent_type: "p:reviewer" },
+          outcome: { state: "succeeded" },
+        },
       ],
     }),
     [
@@ -268,7 +282,11 @@ test("a HOOK FIRE attributes nothing — an Event:Matcher label names no file", 
   // fix removes one source, not the tier.
   const mixed = traceRefs({
     toolCalls: [
-      { name: "Skill", input: { skill: "myplug:alpha" }, isError: false },
+      {
+        name: "Skill",
+        input: { skill: "myplug:alpha" },
+        outcome: { state: "succeeded" },
+      },
     ],
     hooks: [{ name: "PreToolUse:Edit" }],
   });
@@ -280,7 +298,11 @@ test("an ERRORED skill call attributes nothing", () => {
   // skill is broken" indistinguishable from "this skill ran".
   const refs = traceRefs({
     toolCalls: [
-      { name: "Skill", input: { skill: "myplug:alpha" }, isError: true },
+      {
+        name: "Skill",
+        input: { skill: "myplug:alpha" },
+        outcome: { state: "failed" },
+      },
     ],
   });
   assert.deepEqual(refs, []);
@@ -292,7 +314,11 @@ test("what was INSTALLED is not what RAN — only the firing skill is named", ()
   // selection. The transcript names one.
   const refs = traceRefs({
     toolCalls: [
-      { name: "Skill", input: { skill: "plug:winner" }, isError: false },
+      {
+        name: "Skill",
+        input: { skill: "plug:winner" },
+        outcome: { state: "succeeded" },
+      },
     ],
   });
   assert.deepEqual(

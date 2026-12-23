@@ -207,18 +207,20 @@ assert.ok(v.count > 0); // `count` is a number because the contract said so
 The reader is **total**: every way an emission can fail to satisfy the contract has its own
 branch with its own reason. There is no "it happened to look fine" path.
 
-| what the model did                             | what you get back                                                                                                                          |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| never called the tool                          | `malformed` — `no \`emit_result\` tool call in the run`                                                                                    |
-| called it twice                                | `malformed` — `called 2 times; the contract is exactly once`                                                                               |
-| called it with no object argument              | `malformed` — `carried no object argument`                                                                                                 |
-| omitted `track` (or sent something else)       | `malformed` — `has no \`track\` of "ok" or "err"`                                                                                          |
-| declared a track, sent no payload for it       | `malformed` — `declared track "ok" but carried no \`ok\` object`                                                                           |
-| sent a payload that misses or mistypes a field | `malformed` — `ok payload: field "verdict" should be "CUT" \| "MERGE" \| "KEEP"`                                                           |
-| **the call itself was denied or errored**      | `malformed` — `errored or was denied; nothing reached the server. Check the tool's permissions and the exact spelling in \`allowedTools\`` |
+| what the model did                             | what you get back                                                                                                                                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| never called the tool                          | `malformed` — `no \`emit_result\` tool call in the run`                                                                                                |
+| called it twice                                | `malformed` — `called 2 times; the contract is exactly once`                                                                                           |
+| called it with no object argument              | `malformed` — `carried no object argument`                                                                                                             |
+| omitted `track` (or sent something else)       | `malformed` — `has no \`track\` of "ok" or "err"`                                                                                                      |
+| declared a track, sent no payload for it       | `malformed` — `declared track "ok" but carried no \`ok\` object`                                                                                       |
+| sent a payload that misses or mistypes a field | `malformed` — `ok payload: field "verdict" should be "CUT" \| "MERGE" \| "KEEP"`                                                                       |
+| **the call was denied**                        | `malformed`: `was denied; nothing reached the server, so nothing was emitted. Check the tool's permissions and the exact spelling in \`allowedTools\`` |
+| the call reached the server and failed         | `malformed`: `call failed, so nothing was emitted`, with what the server answered                                                                      |
+| the run does not say what became of the call   | `malformed`: `cannot tell whether the \`emit_result\` call reached the server`, with the reason                                                        |
 
-The last row is worth dwelling on, because until 2026-08-19 it was a **silent success**: the
-reader filtered calls by name and never looked at `ToolCall.isError`, so a permission-denied
+The denied row is worth dwelling on, because until 2026-08-19 it was a **silent success**: the
+reader filtered calls by name and never looked at what became of them, so a permission-denied
 call carrying a valid payload returned `ok` for an emission the server never received. A
 wrong `allowedTools` spelling is the likely cause, not an exotic one — MCP names are
 host-mangled (`mcp__plugin_<plugin>_<server>__emit_result` on Claude Code, two segments on

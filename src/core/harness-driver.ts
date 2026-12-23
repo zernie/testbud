@@ -15,6 +15,7 @@
  * without a cross-adapter import. `testbud/harness/claude-code` re-exports
  * `ModelTurn`/`ModelRequest` for back-compat.
  */
+import type { CallOutcome } from "./call-outcome.js";
 import type { HarnessRuntime } from "./runtime.js";
 
 /**
@@ -79,8 +80,8 @@ export interface ToolCall {
   readonly input: unknown;
   /** The tool_result text ("" if none / not captured). */
   readonly resultText: string;
-  /** Whether the tool_result came back flagged as an error. */
-  readonly isError: boolean;
+  /** What became of the call: it ran, failed, was refused, or the harness did not say. */
+  readonly outcome: CallOutcome;
   /**
    * The shell command text, when this call ran a shell command — a fact the
    * ADAPTER fills while parsing the run, so a harness-neutral check (`runs()`)
@@ -106,20 +107,11 @@ export interface SkillFire {
    * name.
    */
   readonly id: string;
-  /** Whether the activation came back as an error. */
-  readonly isError: boolean;
+  /** What became of the activation. Only a `succeeded` one is a fire. */
+  readonly outcome: CallOutcome;
   /** The activation's result text ("" when none was captured). */
   readonly resultText: string;
 }
-
-/**
- * Whether skill `id` fired in `fired`: at least one activation with that id
- * that did not come back as an error. An errored activation is an attempt, not
- * a fire. The one definition of "fired", read by `check.skill` and the
- * `experimental_skillFired` scorer, so the two never disagree.
- */
-export const firedOk = (fired: readonly SkillFire[], id: string): boolean =>
-  fired.some((f) => f.id === id && !f.isError);
 
 /**
  * Which skills fired in a run — as the ADAPTER that parsed it can tell.

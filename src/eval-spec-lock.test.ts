@@ -135,6 +135,14 @@ function skillRunner(id: string) {
               ],
             },
           }),
+          JSON.stringify({
+            type: "user",
+            message: {
+              content: [
+                { type: "tool_result", tool_use_id: "t", content: "ok" },
+              ],
+            },
+          }),
           JSON.stringify({ type: "result", result: "ok", num_turns: 1 }),
         ].join("\n"),
       });

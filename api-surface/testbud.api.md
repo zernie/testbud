@@ -37,6 +37,21 @@ export interface CaBundle {
 }
 
 // @public
+export type CallOutcome = {
+    readonly state: "succeeded";
+} | {
+    readonly state: "failed";
+} | {
+    readonly state: "denied";
+} | {
+    readonly state: "unknown";
+    readonly why: string;
+} | {
+    readonly state: "~future";
+    readonly "~unconstructible": never;
+};
+
+// @public
 export class CannotTellError extends Error {
     readonly [CANNOT_TELL]: true;
     static [Symbol.hasInstance](value: unknown): boolean;
@@ -809,7 +824,7 @@ export type SkillFacts = {
 // @public
 export interface SkillFire {
     readonly id: string;
-    readonly isError: boolean;
+    readonly outcome: CallOutcome;
     readonly resultText: string;
 }
 
@@ -950,9 +965,9 @@ export type TokenBudget = {
 export interface ToolCall {
     // (undocumented)
     readonly input: unknown;
-    readonly isError: boolean;
     // (undocumented)
     readonly name: string;
+    readonly outcome: CallOutcome;
     readonly resultText: string;
     readonly shell?: string;
 }

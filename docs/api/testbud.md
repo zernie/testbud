@@ -313,7 +313,8 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 | `HarnessTestResult`  | What `runHarnessTest` returns; a `Trace` that owns its temp directory.                                                                                  |
 | `Trace`              | The record of one agent run: tool calls, hooks, skills, output, turns.                                                                                  |
 | `SubagentTrace`      | The part of a trace belonging to one subagent.                                                                                                          |
-| `ToolCall`           | One tool call with its input and result.                                                                                                                |
+| `ToolCall`           | One tool call with its input, result and `outcome`.                                                                                                     |
+| `CallOutcome`        | What became of a call: `succeeded`, `failed`, `denied` (refused before it ran), or `unknown` with `why`.                                                |
 | `HookFire`           | One hook invocation seen in a run.                                                                                                                      |
 | `SkillFire`          | One skill activation.                                                                                                                                   |
 | `SkillFacts`         | Which skills fired, or why the harness cannot tell.                                                                                                     |

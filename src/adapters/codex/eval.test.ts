@@ -119,7 +119,7 @@ test("parseCodexEvalRun reads a tool turn, deduping item.started/completed", () 
   assert.equal(r.toolCalls.length, 1);
   assert.equal(r.toolCalls[0].name, "/bin/bash -lc 'echo TESTBUD_TOOL_TEST'");
   assert.equal(r.toolCalls[0].resultText, "TESTBUD_TOOL_TEST\n");
-  assert.equal(r.toolCalls[0].isError, false);
+  assert.deepEqual(r.toolCalls[0].outcome, { state: "succeeded" });
   assert.equal(r.output, "It printed TESTBUD_TOOL_TEST");
 });
 

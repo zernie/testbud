@@ -25,7 +25,12 @@ const CONTRACT = result(
 );
 
 function call(name: string, input: unknown): ToolCall {
-  return { name, input, resultText: "recorded", isError: false };
+  return {
+    name,
+    input,
+    resultText: "recorded",
+    outcome: { state: "succeeded" },
+  };
 }
 
 test("emitTool derives an MCP tool from the same OutputContract as the fenced rail", () => {
@@ -264,7 +269,7 @@ function deniedCall(name: string, input: unknown): ToolCall {
     name,
     input,
     resultText: "User denied permission for this tool call",
-    isError: true,
+    outcome: { state: "denied" },
   };
 }
 
@@ -276,7 +281,7 @@ const GOOD = {
 test("a DENIED call is malformed, not ok — it used to parse as a success", () => {
   // Measured 2026-08-19 on the shipped build: this exact input returned
   // {"kind":"ok","value":{…}}, because the reader filtered by NAME and never looked at
-  // `isError`. The call never reached the server. Reporting success for it is the same
+  // what became of the call. The call never reached the server. Reporting success for it is the same
   // class of lie the emit channel exists to remove from the fenced rail.
   const r = experimental_parseEmitted(
     [deniedCall("emit_result", GOOD)],
@@ -284,7 +289,7 @@ test("a DENIED call is malformed, not ok — it used to parse as a success", () 
   );
   assert.equal(r.kind, "malformed");
   // The reason must send the reader to PERMISSIONS, not to the skill's instructions.
-  assert.match(r.reason, /errored or was denied/);
+  assert.match(r.reason, /was denied/);
   assert.match(r.reason, /allowedTools/);
   assert.match(r.reason, /nothing reached the/);
 });
@@ -311,6 +316,38 @@ test("a denial ALONGSIDE a real emission is one emission — the contract was me
   );
   assert.equal(r.kind, "ok");
   assert.deepEqual(r.value, GOOD.ok);
+});
+
+test("a call that FAILED says so, with its own result, never a permissions fault", () => {
+  const failed: ToolCall = {
+    ...deniedCall("emit_result", GOOD),
+    resultText: "server threw",
+    outcome: { state: "failed" },
+  };
+  const r = experimental_parseEmitted([failed], CONTRACT);
+  assert.equal(r.kind, "malformed");
+  // Guards: a broken server does not send the reader to `allowedTools`.
+  assert.match(r.reason, /failed \(1 attempt\).*server threw/s);
+  assert.doesNotMatch(r.reason, /allowedTools|denied/);
+  const quiet = experimental_parseEmitted(
+    [{ ...failed, resultText: "" }],
+    CONTRACT,
+  );
+  assert.equal(quiet.kind, "malformed");
+  assert.match(quiet.reason, /no result text/);
+});
+
+test("a call whose outcome is unknown is never read as an emission or a miss", () => {
+  const unsure: ToolCall = {
+    ...deniedCall("emit_result", GOOD),
+    outcome: { state: "unknown", why: "the run ended first" },
+  };
+  // Guards: beside a success too, since it may be the second emission.
+  for (const calls of [[unsure], [unsure, call("emit_result", GOOD)]]) {
+    const r = experimental_parseEmitted(calls, CONTRACT);
+    assert.equal(r.kind, "malformed");
+    assert.match(r.reason, /cannot tell whether .* the run ended first/);
+  }
 });
 
 test("no call at all still says NO CALL — denial must not swallow the plain miss", () => {

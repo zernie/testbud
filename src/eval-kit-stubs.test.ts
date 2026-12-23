@@ -91,7 +91,7 @@ it("stubVerdict: no stubs is no log; a miss the log could not hold is still unan
     name: "Bash",
     input: {},
     resultText: unsupportedLine("gh"),
-    isError: true,
+    outcome: { state: "failed" as const },
   };
   const verdicts = await withLaidStubs(
     { experimental_stubs: GH },

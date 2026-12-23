@@ -78,10 +78,12 @@ import {
   parseReplies,
   replyFacts,
   reachedModel,
-  bashCommandOf,
+  streamToolCalls,
+  streamSubagents,
   loadFacts,
   observeHooksWith,
   servedModelOf,
+  skillCalls,
   streamSkillFacts,
   toolCallGap,
 } from "./adapters/claude-code/replies.js";
@@ -92,6 +94,7 @@ export {
   replyFacts,
   reachedModel,
   servedModelOf,
+  skillCalls,
   streamSkillFacts,
   toolCallGap,
 };
@@ -212,18 +215,6 @@ export function disposableRun(
   };
 }
 
-function contentText(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content
-    .map((b) => {
-      if (typeof b === "string") return b;
-      const t = (b as { text?: unknown }).text;
-      return typeof t === "string" ? t : "";
-    })
-    .join("");
-}
-
 /**
  * Parse `--output-format stream-json` (the run's captured stream) into the
  * tools the agent invoked, each joined to its result by id. Returns [] for the
@@ -233,141 +224,12 @@ function contentText(content: unknown): string {
  * @public
  */
 export function parseToolCalls(streamJson: string): ToolCall[] {
-  const uses: { id: string; name: string; input: unknown }[] = [];
-  const results = new Map<string, { text: string; isError: boolean }>();
-  for (const line of streamJson.split("\n")) {
-    if (!line.trim()) continue;
-    let evt: { message?: { content?: unknown } };
-    try {
-      evt = JSON.parse(line) as { message?: { content?: unknown } };
-    } catch {
-      continue;
-    }
-    const content = evt.message?.content;
-    if (!Array.isArray(content)) continue;
-    for (const b of content as Array<Record<string, unknown>>) {
-      if (b.type === "tool_use" && typeof b.name === "string") {
-        const id = typeof b.id === "string" ? b.id : "";
-        uses.push({ id, name: b.name, input: b.input });
-      } else if (b.type === "tool_result") {
-        const id = typeof b.tool_use_id === "string" ? b.tool_use_id : "";
-        results.set(id, {
-          text: contentText(b.content),
-          isError: b.is_error === true,
-        });
-      }
-    }
-  }
-  return uses.map((u) => toolCallOf(u, results.get(u.id)));
+  return [...streamToolCalls(streamJson)];
 }
 
-/** One parsed tool use joined to its result, with the shell fact the adapter reads. */
-function toolCallOf(
-  use: { readonly name: string; readonly input: unknown },
-  result: { readonly text: string; readonly isError: boolean } | undefined,
-): ToolCall {
-  const shell = bashCommandOf(use.name, use.input);
-  return {
-    name: use.name,
-    input: use.input,
-    resultText: result?.text ?? "",
-    isError: result?.isError ?? false,
-    ...(shell === undefined ? {} : { shell }),
-  };
-}
-
-/**
- * Recover sub-agent runs as nested traces. A subagent-dispatch tool call (the
- * `Agent` tool on the live CLI — older docs say `Task` — carrying an
- * `input.subagent_type`) spawns a subagent whose own events the CLI tags with a
- * top-level `parent_tool_use_id` = the dispatch tool-use id. We group those
- * tagged tool calls under their dispatch, keyed by `subagent_type`. **Schema
- * verified against real claude output** (`parent_tool_use_id` sibling of
- * `message`, `subagent_type` in the dispatch input; tool named `Agent`) — the
- * same `message.content` line shape `parseToolCalls` consumes, and we match the
- * input field NOT the tool name so a future rename can't break it. Pure; empty
- * for a harness that doesn't emit `parent_tool_use_id` (e.g. Codex).
- */
+/** The subagent runs of the stream, as nested traces (`stream-calls.ts`). */
 export function parseSubagents(streamJson: string): SubagentTrace[] {
-  const tasks = new Map<string, string>(); // dispatch id → subagent name
-  const dispatchOutput = new Map<string, string>(); // dispatch id → returned text
-  const byParent = new Map<
-    string,
-    {
-      uses: { id: string; name: string; input: unknown }[];
-      results: Map<string, { text: string; isError: boolean }>;
-    }
-  >();
-  const groupFor = (
-    parent: string,
-  ): {
-    uses: { id: string; name: string; input: unknown }[];
-    results: Map<string, { text: string; isError: boolean }>;
-  } => {
-    let g = byParent.get(parent);
-    if (!g) {
-      g = { uses: [], results: new Map() };
-      byParent.set(parent, g);
-    }
-    return g;
-  };
-
-  for (const line of streamJson.split("\n")) {
-    if (!line.trim()) continue;
-    let evt: { message?: { content?: unknown }; parent_tool_use_id?: unknown };
-    try {
-      evt = JSON.parse(line) as typeof evt;
-    } catch {
-      continue;
-    }
-    const content = evt.message?.content;
-    if (!Array.isArray(content)) continue;
-    const parent =
-      typeof evt.parent_tool_use_id === "string"
-        ? evt.parent_tool_use_id
-        : undefined;
-    for (const b of content as Array<Record<string, unknown>>) {
-      if (b.type === "tool_use" && typeof b.name === "string") {
-        const id = typeof b.id === "string" ? b.id : "";
-        if (!parent) {
-          // A subagent dispatch is any top-level tool_use whose input carries a
-          // `subagent_type` — the dispatch tool is named "Agent" on the live CLI
-          // (older docs say "Task"), so match the input field, NOT the tool name,
-          // to survive the rename. Confirmed against real claude output. CC NOTE:
-          // under `--plugin-dir` the value is NAMESPACED `plugin:agent` (captured
-          // "reviewer-spec:code-reviewer"); the bare agent name is matched in the
-          // `subagent()` check (src/check.ts), so the full id is preserved here.
-          const sub = (b.input as { subagent_type?: string })?.subagent_type;
-          if (typeof sub === "string") tasks.set(id, sub);
-        }
-        if (parent)
-          groupFor(parent).uses.push({ id, name: b.name, input: b.input });
-      } else if (b.type === "tool_result") {
-        const id = typeof b.tool_use_id === "string" ? b.tool_use_id : "";
-        if (parent) {
-          groupFor(parent).results.set(id, {
-            text: contentText(b.content),
-            isError: b.is_error === true,
-          });
-        } else if (id) {
-          // A top-level tool_result whose id is a subagent dispatch is the SUB's
-          // RETURN to the orchestrator (where a result() testbud:ok/err block
-          // lands). Record it; matched to its dispatch by id below.
-          dispatchOutput.set(id, contentText(b.content));
-        }
-      }
-    }
-  }
-
-  const out: SubagentTrace[] = [];
-  for (const [taskId, name] of tasks) {
-    const g = byParent.get(taskId);
-    const toolCalls = (g?.uses ?? []).map((u) =>
-      toolCallOf(u, g?.results.get(u.id)),
-    );
-    out.push({ name, toolCalls, output: dispatchOutput.get(taskId) ?? "" });
-  }
-  return out;
+  return [...streamSubagents(streamJson)];
 }
 
 /**

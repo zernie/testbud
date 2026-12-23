@@ -2,6 +2,35 @@
 
 The migration tables for names the testing API and the adapter kit renamed or moved, with what to write instead.
 
+## Migrating to v81
+
+v81 replaces `isError` on `ToolCall` and `SkillFire` with `outcome`. One `true`
+stood for two facts: the call ran and failed, or a hook refused it. A guard test
+that read it passed on a command that broke by itself.
+
+| Before                                               | After                                                                 |
+| ---------------------------------------------------- | --------------------------------------------------------------------- |
+| `call.isError` in a test that a guard blocked a call | `call.outcome.state === "denied"`                                     |
+| `call.isError` in a test that a command failed       | `call.outcome.state === "failed"`                                     |
+| `!call.isError`                                      | `call.outcome.state === "succeeded"`                                  |
+| `isError: false` in a trace or a parser you wrote    | `outcome: { state: "succeeded" }`                                     |
+| `isError: true` in a trace or a parser you wrote     | `outcome: { state: "failed" }`, or `"denied"` when a guard refused it |
+| a parser that cannot tell which of the two it was    | `outcome: { state: "unknown", why: "what the harness left out" }`     |
+
+A trace you build by hand in the old shape throws and names the call. An adapter
+whose parser still sends `isError` loses the run, and the message names `outcome`.
+
+Three results read differently:
+
+- `check.skill` says "was denied before it ran" or "was invoked but failed", where
+  it said "was invoked but errored". It cannot tell when the outcome is unknown.
+- `whichSkill()` skips an activation that failed or was denied, and returns the
+  first that did neither.
+- On Codex, a skill whose instructions could not be read no longer counts as fired.
+
+Compare `outcome.state`, not the whole object. A later release may name more
+states, only for calls that are `unknown` today.
+
 ## Migrating to v80
 
 v80 splits the eval outcome `incomplete` in two. Both still exit `3`.

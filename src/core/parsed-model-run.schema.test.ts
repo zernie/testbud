@@ -76,7 +76,13 @@ describe("decodeParserOutput", () => {
       ...valid,
       vendor: { trace: 7 },
       toolCalls: [
-        { name: "Bash", input: {}, resultText: "", isError: false, id: "c7" },
+        {
+          name: "Bash",
+          input: {},
+          resultText: "",
+          outcome: { state: "succeeded" },
+          id: "c7",
+        },
       ],
     });
     // Guards (P1): an adapter's own fields are not stripped by the decode.

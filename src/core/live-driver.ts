@@ -111,11 +111,14 @@ export interface HarnessLiveDriver {
    * a plugin's skill as `<plugin>:<skill>`, others use the bare name); it is
    * HANDED IN, so this method reads no disk — the same bound `claims` and
    * `detect` keep, for the same reason.
+   *
+   * `"unknown"` when the run does not say what became of the activation: the
+   * trial is left out of the rate, never counted as a miss.
    */
   firedFor(
     skill: string,
     plugin: { readonly name: string | null },
-  ): (t: Trace) => boolean;
+  ): (t: Trace) => boolean | "unknown";
   /**
    * How this harness spells `skill` of `plugin` in a fire: the id a trace's
    * skill facts carry and an eval names a skill by (`<plugin>:<skill>` on a

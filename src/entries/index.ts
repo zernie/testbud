@@ -276,6 +276,8 @@ export type {
 } from "../harness-test.js";
 // Named in `Trace.skills`: which skills fired, as the harness's adapter tells.
 export type { SkillFire, SkillFacts } from "../core/harness-driver.js";
+// Named in `ToolCall.outcome` and `SkillFire.outcome`: what became of the call.
+export type { CallOutcome } from "../core/call-outcome.js";
 
 // A skill's own `allowed-tools:` frontmatter, read back as checks. A READER, so
 // a root function and not a member of `check` (v53; it was `check.skillContract`).

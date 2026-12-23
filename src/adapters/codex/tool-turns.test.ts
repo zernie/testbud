@@ -7,7 +7,7 @@
 import { test, expect } from "vitest";
 
 import {
-  codexCallFailed,
+  codexCallOutcome,
   codexToolCall,
   codexWireCall,
   readExecEnd,
@@ -74,29 +74,105 @@ test("an exec_command result's exit status is read from its header only", () => 
   expect(readExecEnd(BLOCKED)).toEqual({ kind: "no-header" });
 });
 
-test("a call failed when it exited non-zero or codex refused it", () => {
-  // Guards: exit 0 is success and exit 3 is a failure.
-  expect(codexCallFailed("exec_command", EXITED_0)).toBe(false);
-  expect(codexCallFailed("exec_command", EXITED_3)).toBe(true);
-  // Guards: each measured refusal is a failure, whatever the function.
-  for (const refused of [BLOCKED, UNSUPPORTED, BAD_ARGS])
-    expect(codexCallFailed("x", refused), refused).toBe(true);
-  // Guards: a shell result with no exec header never ran to an exit.
-  expect(codexCallFailed("exec_command", "something else")).toBe(true);
-  // Guards: another function's ordinary result is not read as a failure.
-  expect(codexCallFailed("update_plan", "Plan updated")).toBe(false);
+/** Results codex-cli 0.153.0 handed the model, and what became of each call. */
+const RESULTS: readonly (readonly [string, string, string, string])[] = [
+  ["a command that exited 0", "exec_command", EXITED_0, "succeeded"],
+  ["a command that exited 3", "exec_command", EXITED_3, "failed"],
+  ["a command a hook blocked", "exec_command", BLOCKED, "denied"],
+  [
+    "an MCP tool a hook blocked",
+    "mcp__probe__x",
+    "Tool call blocked by PreToolUse hook: policy says no. Tool: mcp__probe__x",
+    "denied",
+  ],
+  [
+    "a command an exec rule forbids",
+    "exec_command",
+    'exec_command failed: CreateProcess { message: "Rejected(\\"no\\")" }',
+    "denied",
+  ],
+  [
+    "a command the approval policy refuses",
+    "exec_command",
+    "approval policy is Never; reject command — you should not ask",
+    "denied",
+  ],
+  ["a tool codex does not have", "Bsh", UNSUPPORTED, "failed"],
+  ["arguments codex cannot read", "exec_command", BAD_ARGS, "failed"],
+  [
+    "a patch that does not apply",
+    "exec_command",
+    "apply_patch verification failed: no such line",
+    "failed",
+  ],
+  [
+    "a patch the shell applied",
+    "exec_command",
+    "Wall time: 0.0000 seconds\nOutput:\nExit code: 0\nWall time: 0 seconds\nOutput:\nSuccess.",
+    "succeeded",
+  ],
+  [
+    "a patch the shell could not apply",
+    "exec_command",
+    "Wall time: 0.0000 seconds\nOutput:\nExit code: 1\nOutput:\nno",
+    "failed",
+  ],
+  [
+    "a command still running",
+    "exec_command",
+    "Chunk ID: 1\nProcess running with session ID 42\nOutput:\n",
+    "unknown",
+  ],
+  [
+    "a command whose result a PostToolUse hook replaced",
+    "exec_command",
+    "the hook wrote this",
+    "unknown",
+  ],
+  [
+    "a command that PRINTS a refusal",
+    "exec_command",
+    `${EXITED_0}${BLOCKED}`,
+    "succeeded",
+  ],
+  [
+    "an MCP tool's answer, error or not",
+    "mcp__probe__x",
+    "Wall time: 0.0056 seconds\nOutput:\nit broke",
+    "unknown",
+  ],
+  ["another tool's plain result", "update_plan", "Plan updated", "succeeded"],
+  [
+    "the exec-only refusal, from another tool",
+    "view_image",
+    "approval policy is Never; reject command",
+    "succeeded",
+  ],
+];
+
+test.each(RESULTS)("%s", (...[, wire, result, state]) => {
+  // Guards (P0): a refusal, a failure and "codex did not say" stay three facts.
+  expect(codexCallOutcome(wire, result).state).toBe(state);
+});
+
+test("a command codex reports no exit for says what came back instead", () => {
+  // Guards: new wording is quoted to the reader, never guessed at.
+  const outcome = codexCallOutcome("exec_command", "new wording\nmore");
+  expect(outcome.state === "unknown" && outcome.why).toContain(
+    'it starts "new wording"',
+  );
 });
 
 test("the recorded call is named and shaped as the script wrote it", () => {
   const turn = { tool: "shell", input: { command: "touch DENIED" } };
   const call = codexToolCall(turn, "exec_command", BLOCKED);
   // Guards: `check.tool("shell")` reads the scripted turn, the hook's block
-  // reason is the result, and the blocked call reads as an error.
+  // reason is the result, and the blocked call reads as denied.
   expect(call).toEqual({
     name: "shell",
     input: { command: "touch DENIED" },
     resultText: BLOCKED,
-    isError: true,
+    outcome: { state: "denied" },
     shell: "touch DENIED",
   });
   // Guards: `shell` is the command fact of a shell call only.

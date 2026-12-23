@@ -211,7 +211,9 @@ import { fakeContext, fakeIo, fakeRun } from "testbud/eval/testing";
 const run = fakeRun({
   skills: {
     observable: true,
-    fired: [{ id: "demo:greet", isError: false, resultText: "" }],
+    fired: [
+      { id: "demo:greet", outcome: { state: "succeeded" }, resultText: "" },
+    ],
   },
 });
 await experimental_skillFired("demo:greet")(run, fakeContext({})); // true

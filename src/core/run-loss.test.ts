@@ -285,8 +285,22 @@ const MALFORMED: readonly (readonly [string, Record<string, unknown>])[] = [
   ["toolCallsNotCaptured", { toolCallsNotCaptured: "x" }],
   ["experimental_servedModel", { experimental_servedModel: "claude-other" }],
   [
-    "isError",
-    { toolCalls: [{ name: "a", input: 1, resultText: "", isError: "no" }] },
+    // A JavaScript adapter written for the flag that `outcome` replaced.
+    "it replaced `isError`, so send `outcome: { state }`",
+    { toolCalls: [{ name: "a", input: 1, resultText: "", isError: true }] },
+  ],
+  [
+    "`outcome` is missing",
+    {
+      skills: {
+        observable: true,
+        fired: [{ id: "a", resultText: "", isError: false }],
+      },
+    },
+  ],
+  [
+    "outcome",
+    { toolCalls: [{ name: "a", input: 1, resultText: "", outcome: "no" }] },
   ],
 ];
 
@@ -303,7 +317,14 @@ describe("classifyRun: a parser's result that the port reads", () => {
     const fake = {
       turns: { state: "reported", value: 1 },
       output: "OK",
-      toolCalls: [{ name: "Skill", input: {}, resultText: "", isError: false }],
+      toolCalls: [
+        {
+          name: "Skill",
+          input: {},
+          resultText: "",
+          outcome: { state: "succeeded" },
+        },
+      ],
       hooks: [],
       subagents: [],
       usage: { costUsd: none, tokens: none, cacheTokens: none },
@@ -350,7 +371,7 @@ describe("classifyRun: what a decoded result carries on", () => {
       name: "Bash",
       input: {},
       resultText: "",
-      isError: false,
+      outcome: { state: "succeeded" },
       id: "call_7",
     };
     const c = classifyRun(

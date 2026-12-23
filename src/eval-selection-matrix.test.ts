@@ -88,13 +88,17 @@ const runWith = (skills: SkillFacts): Run => ({ ...fakeRun(""), skills });
 const fired = (...ids: string[]): Run =>
   runWith({
     observable: true,
-    fired: ids.map((id) => ({ id, isError: false, resultText: "" })),
+    fired: ids.map((id) => ({
+      id,
+      outcome: { state: "succeeded" },
+      resultText: "",
+    })),
   });
 /** A run on which `id` fired and errored. */
 const erroredFire = (id: string): Run =>
   runWith({
     observable: true,
-    fired: [{ id, isError: true, resultText: "boom" }],
+    fired: [{ id, outcome: { state: "failed" }, resultText: "boom" }],
   });
 /** `x`, which the test expects to be there. */
 function must<T>(x: T | undefined): T {

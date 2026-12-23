@@ -285,7 +285,7 @@ export interface HarnessLiveDriver {
     // Warning: (ae-forgotten-export) The symbol "Trace" needs to be exported by the entry point kit.d.ts
     firedFor(skill: string, plugin: {
         readonly name: string | null;
-    }): (t: Trace) => boolean;
+    }): (t: Trace) => boolean | "unknown";
     readonly firing: SkillFiringSignal;
     readonly installsStubs: boolean;
     readonly runDefaults?: RunDefaults;

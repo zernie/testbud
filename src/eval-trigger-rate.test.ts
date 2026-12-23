@@ -79,7 +79,11 @@ const runWith = (skills: SkillFacts): Run => ({ ...fakeRun(""), skills });
 const fired = (...ids: string[]): Run =>
   runWith({
     observable: true,
-    fired: ids.map((id) => ({ id, isError: false, resultText: "" })),
+    fired: ids.map((id) => ({
+      id,
+      outcome: { state: "succeeded" },
+      resultText: "",
+    })),
   });
 const UNOBSERVABLE = runWith({
   observable: false,

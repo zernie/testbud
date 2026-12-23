@@ -3,6 +3,7 @@
  * model): an injected runner answers with canned stream-json, so the loop, the
  * `fired` predicate and the aggregation run here without the real `claude`.
  */
+import type { ToolCall } from "./core/harness-driver.js";
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { readModelRun, reportedModelRun } from "./core/parsed-model-run.js";
@@ -143,7 +144,7 @@ test("measureTriggerRateWith accepts a custom ModelOutputParser (non-Claude trac
         name: "Skill",
         input: { skill: m[1] },
         resultText: "",
-        isError: false,
+        outcome: { state: "succeeded" as const },
       }),
     );
     return {
@@ -237,7 +238,14 @@ test("measureTriggerRateWith excludes errored/rate-limited runs (not misses)", a
     output: out.stdout,
     replies: { observable: true, items: [] },
     toolCalls: out.stdout.includes("FIRED")
-      ? [{ name: "Skill", input: {}, resultText: "", isError: false }]
+      ? [
+          {
+            name: "Skill",
+            input: {},
+            resultText: "",
+            outcome: { state: "succeeded" },
+          },
+        ]
       : [],
     hooks: { observable: true, declared: [], fired: [] },
     subagents: [],
@@ -326,7 +334,14 @@ test("measureTriggerRateWith: irrelevant prompts that all errored measure no fal
     output: out.stdout,
     replies: { observable: true, items: [] },
     toolCalls: out.stdout.includes("FIRED")
-      ? [{ name: "Skill", input: {}, resultText: "", isError: false }]
+      ? [
+          {
+            name: "Skill",
+            input: {},
+            resultText: "",
+            outcome: { state: "succeeded" },
+          },
+        ]
       : [],
     hooks: { observable: true, declared: [], fired: [] },
     subagents: [],
@@ -380,7 +395,12 @@ test("measureTriggerRate dispatches a custom { evalDriver } (the codex seam)", a
           output: out.stdout,
           replies: { observable: true, items: [] },
           toolCalls: [
-            { name: "Skill", input: {}, resultText: "", isError: false },
+            {
+              name: "Skill",
+              input: {},
+              resultText: "",
+              outcome: { state: "succeeded" },
+            },
           ],
           hooks: { observable: true, declared: [], fired: [] },
           subagents: [],
@@ -1344,6 +1364,14 @@ const NO_USAGE_RUN = {
   cacheTokens: NOT_REPORTED,
 } as const;
 
+/** A call that ran. */
+const ranCall = (name: string, input: unknown): ToolCall => ({
+  name,
+  input,
+  resultText: "",
+  outcome: { state: "succeeded" },
+});
+
 test("runSkillSelectionTrial reports which skills fired — deduped, excluding errored/no-id/non-Skill", async () => {
   const runner = (a: AgentRunArgs): Promise<{ code: number; stdout: string }> =>
     Promise.resolve({ code: 0, stdout: a.task });
@@ -1352,21 +1380,14 @@ test("runSkillSelectionTrial reports which skills fired — deduped, excluding e
     output: "",
     replies: { observable: true, items: [] },
     toolCalls: [
+      ranCall("Skill", { skill: "p:a" }),
+      ranCall("Skill", { skill: "p:a" }), // dup
       {
-        name: "Skill",
-        input: { skill: "p:a" },
-        resultText: "",
-        isError: false,
-      },
-      {
-        name: "Skill",
-        input: { skill: "p:a" },
-        resultText: "",
-        isError: false,
-      }, // dup
-      { name: "Skill", input: { skill: "p:b" }, resultText: "", isError: true }, // errored → excluded
-      { name: "Read", input: {}, resultText: "", isError: false }, // non-Skill → skip
-      { name: "Skill", input: {}, resultText: "", isError: false }, // no id → skip
+        ...ranCall("Skill", { skill: "p:b" }),
+        outcome: { state: "failed" },
+      }, // errored → excluded
+      ranCall("Read", {}), // non-Skill → skip
+      ranCall("Skill", {}), // no id → skip
     ],
     hooks: { observable: true, declared: [], fired: [] },
     subagents: [],
@@ -1383,6 +1404,35 @@ test("runSkillSelectionTrial reports which skills fired — deduped, excluding e
   });
   assert.equal(r.errored, false);
   assert.deepEqual([...r.fired].sort(), ["p:a"]);
+});
+
+test("runSkillSelectionTrial leaves out a run that does not say what became of an activation", async () => {
+  const parse: ModelOutputParser = (): ParsedModelRun => ({
+    turns: { state: "reported", value: 1 },
+    output: "",
+    replies: { observable: true, items: [] },
+    toolCalls: [
+      {
+        name: "Skill",
+        input: { skill: "p:a" },
+        resultText: "",
+        outcome: { state: "unknown", why: "the run was cut" },
+      },
+    ],
+    hooks: { observable: true, declared: [], fired: [] },
+    subagents: [],
+    usage: NO_USAGE_RUN,
+  });
+  const r = await runSkillSelectionTrial({
+    prompt: "x",
+    pluginDir: "/p",
+    runner: () => Promise.resolve({ code: 0, stdout: "" }),
+    reader: { parse },
+    model: "sonnet",
+    served: noWatch("one trial, in no measurement"),
+  });
+  // Guards (P0): "cannot tell" is excluded, never counted as "no skill fired".
+  assert.deepEqual(r, { fired: [], errored: true });
 });
 
 test("runSkillSelectionTrial flags an errored run (excluded, not a clean miss)", async () => {
@@ -1569,7 +1619,12 @@ test("claudeCodeLiveDriver.firedFor NAMESPACES the skill when the plugin has a m
     file: () => null,
     replies: { observable: true, items: [] },
     toolCalls: [
-      { name: "Skill", input: { skill: id }, isError: false, resultText: "" },
+      {
+        name: "Skill",
+        input: { skill: id },
+        outcome: { state: "succeeded" },
+        resultText: "",
+      },
     ],
   });
   const fired = claudeCodeLiveDriver.firedFor("foo", { name: "myplugin" });
@@ -1590,11 +1645,23 @@ test("claudeCodeLiveDriver.firedFor uses the BARE name when there is no manifest
     file: () => null,
     replies: { observable: true, items: [] },
     toolCalls: [
-      { name: "Skill", input: { skill: id }, isError: false, resultText: "" },
+      {
+        name: "Skill",
+        input: { skill: id },
+        outcome: { state: "succeeded" },
+        resultText: "",
+      },
     ],
   });
   const fired = claudeCodeLiveDriver.firedFor("foo", { name: null });
   assert.equal(fired(trace("foo")), true);
+  const [call] = trace("foo").toolCalls;
+  const cut: Trace = {
+    ...trace("foo"),
+    toolCalls: [{ ...call, outcome: { state: "unknown", why: "cut" } }],
+  };
+  // Guards (P0): a run that does not say is unscored, never a miss.
+  assert.equal(fired(cut), "unknown");
   assert.equal(fired(trace("myplugin:foo")), false);
 });
 

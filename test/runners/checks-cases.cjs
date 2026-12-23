@@ -14,7 +14,7 @@ const call = (name, extra = {}) => ({
   name,
   input: {},
   resultText: "",
-  isError: false,
+  outcome: { state: "succeeded" },
   ...extra,
 });
 

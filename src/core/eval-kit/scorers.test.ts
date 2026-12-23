@@ -5,6 +5,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
+import type { SkillFire } from "../harness-driver.js";
 import { reported, unreported } from "../reported.js";
 import { isCannotTell } from "./cannot-tell.js";
 import { context } from "./recorded.test-support.js";
@@ -12,9 +13,17 @@ import type { Run } from "./run.js";
 import { cost, experimental_skillFired, whichSkill } from "./scorers.js";
 
 const ctx = context<unknown>({});
-const skill = (id: string) => ({ id, isError: false, resultText: "" });
-const errored = (id: string) => ({ id, isError: true, resultText: "boom" });
-const observed = (...f: ReturnType<typeof skill>[]): Pick<Run, "skills"> => ({
+const skill = (id: string): SkillFire => ({
+  id,
+  outcome: { state: "succeeded" },
+  resultText: "",
+});
+const errored = (id: string): SkillFire => ({
+  id,
+  outcome: { state: "failed" },
+  resultText: "boom",
+});
+const observed = (...f: SkillFire[]): Pick<Run, "skills"> => ({
   skills: { observable: true, fired: f },
 });
 

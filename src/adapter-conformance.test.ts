@@ -195,7 +195,7 @@ describe("scriptedToolCalls declared present", () => {
     name: tool,
     input: {},
     resultText: "",
-    isError: false,
+    outcome: { state: "succeeded" as const },
   };
 
   test("proven by a recorded call over two turns", async () => {

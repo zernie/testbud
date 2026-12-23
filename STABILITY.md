@@ -61,8 +61,7 @@ their exit codes. Most of the churn is in the library API underneath it.
     `testbud/harness/codex` is a beta entry, and its names carry no
     `experimental_` prefix: the whole entry may change in a minor release
     until the Codex gaps below are closed or written down as permanent. It is built and tested for what the capability probes prove:
-    text turns and scripted shell calls through `runHarnessTest`, with `tools`,
-    `extensions` and per-reply checks refused by name
+    text turns and scripted shell calls through `runHarnessTest`, plugins and skill folders, with a tool list and per-reply checks refused by name
     ([what the probes cover](docs/harnesses.md#what-the-codex-probes-cover)).
     Codex support is experimental: confined runs and evals have no Codex parity,
     and some gaps are silent ([every known gap](docs/harnesses.md#every-known-gap-on-codex)).

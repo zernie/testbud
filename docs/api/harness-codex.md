@@ -4,7 +4,7 @@
 > [every known gap on Codex](../harnesses.md#every-known-gap-on-codex) is closed
 > or written down as permanent; see [STABILITY.md](../../STABILITY.md).
 
-The OpenAI Codex harness: the adapter object, the OpenAI Responses mock, the
+The OpenAI Codex harness: `codex()`, the adapter object, the OpenAI Responses mock, the
 parser of `codex exec` output, and the eval and live drivers.
 
 **For:** test authors targeting Codex. It sits beside
@@ -23,14 +23,14 @@ Signatures are in the [generated API reference](https://zernie.github.io/testbud
 
 ### Run a deterministic test against real `codex exec`
 
-Pass the adapter. The scripted model is text turns and scripted shell calls
+Pass `codex()`. The scripted model is text turns and scripted shell calls
 (`{ tool: "shell", input: { command } }`), with no key and no network.
 
 ```ts
 import { runHarnessTest } from "testbud";
-import { codexAdapter } from "testbud/harness/codex";
+import { codex } from "testbud/harness/codex";
 
-const r = await runHarnessTest(codexAdapter, {
+const r = await runHarnessTest(codex(), {
   project: { files: {} },
   prompt: "say exactly HELLO_CODEX and nothing else",
   model: [{ text: "HELLO_CODEX" }],
@@ -39,6 +39,29 @@ const r = await runHarnessTest(codexAdapter, {
 });
 console.log(r.output.includes("HELLO_CODEX"), r.modelRequests.length);
 ```
+
+### Give the run Codex settings
+
+`codex()` takes two options, both records of `config.toml` keys:
+
+| Option         | Where it stands                                 |
+| -------------- | ----------------------------------------------- |
+| `settings`     | above the project's own config                  |
+| `userSettings` | below it, in a throwaway Codex home; tests only |
+
+```ts
+import { runHarnessTest, check, assertChecks } from "testbud";
+import { codex } from "testbud/harness/codex";
+
+const r = await runHarnessTest(
+  codex({ settings: { developer_instructions: "Answer in one line." } }),
+  { project: { files: {} }, prompt: "hi", model: [{ text: "ok" }] },
+);
+assertChecks(r, [check.received("Answer in one line.")]);
+```
+
+Some keys are refused, each with its reason
+([which ones](../harness-testing-codex.md#settings)).
 
 ### Measure a skill's trigger rate on Codex
 
@@ -96,9 +119,9 @@ try {
 
 ## Exports
 
-- `codexAdapter`: the Codex adapter and its five ports plus drivers. Pass it to the runners as `{ adapter }`.
-- `CodexAdapter`: the type of `codexAdapter`, a `HarnessAdapter` with literal capability flags. Type a wrapper's parameter with it, and an extension or a `tools` list still fails to compile.
-- `codex`: Codex as the harness of a run, with its own options: `codex({ settings: { model_reasoning_summary: "none" } })`. It throws one line for an option Codex does not have. It returns a [`Harness`](harness-kit.md#harness-value), which no runner takes yet.
+- `codexAdapter`: the Codex adapter and its five ports plus drivers. The paid eval runners take it as `{ adapter }`. `runHarnessTest` takes `codex()`.
+- `CodexAdapter`: the type of `codexAdapter`, a `HarnessAdapter` with literal capability flags. Type a wrapper's parameter with it to keep them.
+- `codex`: Codex as the harness of a run, with its own options: `codex({ settings: { model_reasoning_summary: "none" } })`. It throws one line for an option Codex does not have. It returns a [`Harness`](harness-kit.md#harness-value), the first argument of `runHarnessTest`.
 - `CodexOptions`: those options, records of `config.toml` keys: `settings`, above the project's own, and `userSettings`, below them.
 - `startCodexMock`: start the OpenAI Responses mock with a script of text turns and tool calls.
 - `CodexTurn`: one scripted turn: its `text`, or a `tool` and its `input`.

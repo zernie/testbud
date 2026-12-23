@@ -504,6 +504,9 @@ export const skillDiscoveryOf = (
   layout: Pick<PluginLayout, "skillDiscovery">,
 ): SkillDiscovery => layout.skillDiscovery ?? ONE_FOLDER_PER_SKILL;
 
+/** The file that makes a directory a skill, the one {@link sessionSkillDirs} looks for. */
+export const SESSION_SKILL_FILE = "SKILL.md";
+
 /**
  * The directories between the skills folder and a `SKILL.md`, for a path
  * RELATIVE to that folder — or `null` when the harness would not read it.
@@ -513,7 +516,7 @@ export function sessionSkillDirs(
   discovery: SkillDiscovery,
 ): readonly string[] | null {
   const segments = rel.split("/");
-  if (segments.at(-1) !== "SKILL.md") return null;
+  if (segments.at(-1) !== SESSION_SKILL_FILE) return null;
   const dirs = segments.slice(0, -1);
   const fits =
     dirs.length >= discovery.minDepth &&

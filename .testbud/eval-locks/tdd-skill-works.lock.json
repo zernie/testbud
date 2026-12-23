@@ -2,21 +2,21 @@
   "version": 4,
   "name": "tdd-skill-works",
   "inputsHash": "8288772a8176d228",
-  "specHash": "9ae3892862951fef",
+  "specHash": "57c37cea515b59b5",
   "model": "sonnet",
   "harnessVersionKey": "2.1",
   "evalApiVersion": 1,
-  "builtAt": "2026-12-23T14:46:37.772Z",
+  "builtAt": "2026-12-23T15:03:06.153Z",
   "report": {
     "kind": "recorded",
     "record": {
       "bill": {
         "runs": 20,
-        "totalCostUsd": 1.1026726,
+        "totalCostUsd": 1.1434889,
         "costUnreportedRuns": 0,
-        "totalDurationMs": 182201,
-        "totalInputTokens": 182,
-        "totalOutputTokens": 20738,
+        "totalDurationMs": 184034,
+        "totalInputTokens": 192,
+        "totalOutputTokens": 20943,
         "tokensUnreportedRuns": 0
       },
       "report": {
@@ -77,14 +77,14 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "8/10",
+                  "text": "9/10",
                   "value": {
-                    "mean": 0.8,
+                    "mean": 0.9,
                     "n": 10,
                     "passK": 0,
-                    "se": 0.13333333333333333,
-                    "std": 0.42163702135578396,
-                    "successes": 8
+                    "se": 0.09999999999999999,
+                    "std": 0.31622776601683794,
+                    "successes": 9
                   }
                 }
               }
@@ -211,14 +211,14 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "8/10",
+                  "text": "9/10",
                   "value": {
-                    "mean": 0.8,
+                    "mean": 0.9,
                     "n": 10,
                     "passK": 0,
-                    "se": 0.13333333333333333,
-                    "std": 0.42163702135578396,
-                    "successes": 8
+                    "se": 0.09999999999999999,
+                    "std": 0.31622776601683794,
+                    "successes": 9
                   }
                 }
               }
@@ -540,7 +540,7 @@
               "own": true,
               "result": {
                 "state": "measured",
-                "text": "better, +0.800 (p = 0.002)",
+                "text": "better, +0.900 (p < 0.001)",
                 "value": {
                   "baseline": {
                     "mean": 0,
@@ -548,15 +548,15 @@
                   },
                   "better": "higher",
                   "cases": {
-                    "better": 4,
-                    "same": 1,
+                    "better": 5,
+                    "same": 0,
                     "unpaired": 0,
                     "worse": 0
                   },
-                  "delta": 0.8,
-                  "p": 0.0015432098765432098,
+                  "delta": 0.9,
+                  "p": 0.0007716049382716049,
                   "treatment": {
-                    "mean": 0.8,
+                    "mean": 0.9,
                     "n": 10
                   },
                   "verdict": "better"
@@ -683,13 +683,13 @@
                   },
                   "better": "higher",
                   "cases": {
-                    "better": 4,
-                    "same": 1,
+                    "better": 5,
+                    "same": 0,
                     "unpaired": 0,
                     "worse": 0
                   },
                   "delta": 0.8,
-                  "p": 0.0015432098765432098,
+                  "p": 0.0023148148148148147,
                   "treatment": {
                     "mean": 0.8,
                     "n": 10
@@ -810,7 +810,7 @@
               "own": true,
               "result": {
                 "state": "unmeasured",
-                "why": "no signal: p = 0.167 is not below alpha 0.05 (10 run(s) per arm over 5 case(s)); a difference the test cannot tell from noise is not a verdict, so raise trials or add cases"
+                "why": "no signal: p = 0.083 is not below alpha 0.05 (10 run(s) per arm over 5 case(s)); a difference the test cannot tell from noise is not a verdict, so raise trials or add cases"
               }
             }
           }
@@ -872,9 +872,9 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "$0.0656",
+                  "text": "$0.0695",
                   "value": {
-                    "mean": 0.06564194,
+                    "mean": 0.06951669,
                     "n": 10
                   }
                 }
@@ -935,9 +935,9 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "10.3s",
+                  "text": "10.6s",
                   "value": {
-                    "mean": 10299.6,
+                    "mean": 10554.5,
                     "n": 10
                   }
                 }
@@ -1000,9 +1000,9 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "$0.0446",
+                  "text": "$0.0448",
                   "value": {
-                    "mean": 0.04462532,
+                    "mean": 0.0448322,
                     "n": 10
                   }
                 }
@@ -1063,9 +1063,9 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "7.9s",
+                  "text": "7.8s",
                   "value": {
-                    "mean": 7920.5,
+                    "mean": 7848.9,
                     "n": 10
                   }
                 }
@@ -1097,7 +1097,7 @@
   ],
   "tracked": {
     "code": {
-      "examples/evals/tdd-skill-works.eval.ts": "2bba823f437631fc",
+      "examples/evals/tdd-skill-works.eval.ts": "bb22a6f4c72f70ac",
       "pkg:sh-syntax@0.8.7/lib/internal-XxXM9y_8.cjs": "3bf797da7784795d",
       "pkg:sh-syntax@0.8.7/lib/sync/index.cjs": "a6fdf3c0c60db951",
       "pkg:sh-syntax@0.8.7/vendors/wasm_exec.cjs": "0c949f4996f9a896",
@@ -1137,7 +1137,10 @@
       }
     ],
     "unresolved": [],
-    "reads": {},
+    "reads": {
+      "test/dogfood/superpowers@6fd4507/skills/test-driven-development/SKILL.md": "7dee67b4af6bdccc",
+      "test/dogfood/superpowers@6fd4507/skills/test-driven-development/testing-anti-patterns.md": "bde453bc258f0654"
+    },
     "absent": [],
     "env": {},
     "envUnlocked": [],

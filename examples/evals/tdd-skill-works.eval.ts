@@ -1,10 +1,10 @@
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import type { ToolCall } from "testbud";
 import { abTest, defineEval } from "testbud/eval";
 // The shell reader the Bash gates use. Internal (not on a public entry), so
 // this in-repo eval imports it from source; a copy outside this repository
 // would need its own Bash parser.
-import { leafCommandsNormalized } from "../../src/core/bash-effects.ts";
+import { shellEffects } from "../../src/core/bash-effects.ts";
 
 // Does the TDD skill change the work?
 // The same tasks run with the skill
@@ -15,8 +15,20 @@ import { leafCommandsNormalized } from "../../src/core/bash-effects.ts";
 // the agent write a test file before it
 // changed the code? The others explain it.
 
-const SKILLS = fileURLToPath(
-  new URL("../../test/dogfood/superpowers@6fd4507/skills", import.meta.url),
+// Only the TDD skill, as a project skill: the vendored copy of superpowers holds
+// a second one, and the arms must differ by one thing.
+const TDD = ".claude/skills/test-driven-development";
+const SKILL: Readonly<Record<string, string>> = Object.fromEntries(
+  ["SKILL.md", "testing-anti-patterns.md"].map((file) => [
+    `${TDD}/${file}`,
+    readFileSync(
+      new URL(
+        `../../test/dogfood/superpowers@6fd4507/skills/test-driven-development/${file}`,
+        import.meta.url,
+      ),
+      "utf-8",
+    ),
+  ]),
 );
 
 const PROJECT: Readonly<Record<string, string>> = {
@@ -59,12 +71,20 @@ type Order =
 /** The files one shell command writes, in order; `null` when it may hide one. */
 function shellWrites(command: string): readonly string[] | null {
   const files: string[] = [];
-  for (const leaf of leafCommandsNormalized(command)) {
+  const effects = shellEffects(command);
+  // Nothing read from a command is a failed parse, not a command that wrote nothing.
+  if (effects.length === 0) return null;
+  for (const effect of effects) {
+    // Every redirect is its own effect, a group's (`{ …; } > file`) included.
+    if (effect.kind === "redirect") {
+      if (effect.redirect.writes) files.push(effect.redirect.target ?? "");
+      continue;
+    }
+    const { leaf } = effect;
     const inline =
       leaf.args.length === 0 || leaf.args.some((a) => /^-[cep]?$/.test(a));
     if (SCRIPTS.has(leaf.head) && inline && /writeFile|open\(/.test(command))
       return null;
-    for (const r of leaf.redirects) if (r.writes) files.push(r.target ?? "");
     if (leaf.head === "tee") files.push(...leaf.args);
     if (leaf.head === "sed" && leaf.args.some((a) => a.startsWith("-i")))
       files.push(leaf.args.at(-1) ?? "");
@@ -88,7 +108,10 @@ export function writeOrder(calls: readonly ToolCall[]): Order {
           ? [String((call.input as { file_path?: unknown }).file_path)]
           : [];
     if (files === null)
-      return { kind: "unclear", why: "a script may have written a file" };
+      return {
+        kind: "unclear",
+        why: "a command may have written a file unseen",
+      };
     for (const f of files)
       if (CODE.test(f)) kinds.push(TEST.test(f) ? "test" : "code");
   }
@@ -106,7 +129,7 @@ export default defineEval({
     cases: () => TASKS.map((prompt) => ({ prompt })),
     arms: {
       without: { project: { files: PROJECT } },
-      with: { project: { files: PROJECT }, skillsDir: SKILLS },
+      with: { project: { files: { ...PROJECT, ...SKILL } } },
     },
     task: (c) => ({ prompt: c.prompt }),
     score: (run, ctx) => {

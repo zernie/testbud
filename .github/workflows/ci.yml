@@ -494,7 +494,7 @@ jobs:
         uses: ./
         with:
           command: eval-check
-          paths: examples/harness/skill-trigger-rate.eval.mjs examples/harness/orphan-process-host.eval.mjs site/src/snippets/claude-md.eval.ts examples/evals/repo-root.eval.ts
+          paths: examples/harness/skill-trigger-rate.eval.mjs examples/harness/orphan-process-host.eval.mjs site/src/snippets/claude-md.eval.ts examples/evals/repo-root.eval.ts examples/evals/tdd-skill-works.eval.ts
           version: local
           comment: "false"
 

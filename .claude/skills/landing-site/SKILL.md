@@ -97,8 +97,11 @@ real iteration to reach; don't silently undo one.
   section is the one `Section` component (`site/src/components/Section.tsx`): a
   full-width band alternating white and zinc-50, no border lines, the 1180px
   column with `px-6`, `py-16` on a phone and `py-24` wide, ONE H2 at one size, a
-  lead of at most two lines. The ONE coloured band is Evals, blue, because blue
-  means "a real model runs here"; no other section gets a fill. The command is
+  lead of at most two lines. The ONE coloured band is Evals, a pale blue, because
+  blue means "a real model runs here"; no other section gets a coloured fill. It
+  leads with an outcome, a skill measured with and without it: the owner rejected
+  a saturated band (louder than its own numbers) and a trigger rate as the
+  headline (a skill that loads can still change nothing). The command is
   ONE component (`CommandBlock`), the same in the hero and in Start. Don't bring
   back a side-by-side split, a heading at another size, or an orphan line between
   sections (a "Test or eval?" strip, an "Experimental:" aside): a line that

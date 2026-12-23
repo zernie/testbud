@@ -174,7 +174,7 @@ function importsFor(file: string, oldFrom: string | undefined): Imports {
 const RETIRED_UNSAFE = new Map([
   [
     "skillsDir",
-    "skillsDir: write the skills at the harness's skills path inside project: { files: { … } }",
+    'skillsDir: write extensions: [{ kind: "skills", dir }]',
   ],
   [
     "cwd",

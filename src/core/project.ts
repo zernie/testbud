@@ -212,8 +212,8 @@ export function projectSource(p: Project): ProjectSource {
 /**
  * An extension loaded for one run beside the project — a Claude Code plugin
  * dir. `kind` is the adapter's own word, from its `harnessTest.extensionKinds`.
- * The dir is snapshotted the same way as a `{ dir }` project, never loaded in
- * place.
+ * A harness test snapshots the dir the way it does a `{ dir }` project; an eval
+ * loads it from where it is, with `includeIgnored` checked to be built.
  *
  * @public
  */

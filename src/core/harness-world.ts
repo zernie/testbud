@@ -113,7 +113,8 @@ function under(root: string | undefined, dir: string): string | undefined {
   return rel.startsWith("..") || isAbsolute(rel) ? undefined : rel;
 }
 
-function planProject(project: Project, base: string): PlannedProject {
+/** `project` with every path it names parsed, its dir resolved against `base`; throws for a path outside it. */
+export function planProject(project: Project, base: string): PlannedProject {
   const src = projectSource(project);
   if (src.kind === "fixture")
     return { kind: "fixture", files: entries("files", src.files) };

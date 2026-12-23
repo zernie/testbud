@@ -11,14 +11,14 @@ import {
   TAKES_TOOLS,
 } from "./eval-kit/fake-run.test-support.js";
 import type { StartedWith } from "./eval-driver.js";
-import type { RunRequest } from "./eval-kit/run.js";
+import type { PlannedRequest } from "./eval-kit/planned-request.js";
 import { askedStart, NOTHING_ASKED, startLoss } from "./started-with.js";
 
-const asked = (request: Omit<RunRequest, "prompt">) =>
+const asked = (request: Omit<PlannedRequest, "prompt">) =>
   askedStart(request, TAKES_ALL);
 
 const lossOf = (
-  request: Omit<RunRequest, "prompt">,
+  request: Omit<PlannedRequest, "prompt">,
   started: StartedWith,
 ): string | undefined =>
   startLoss(

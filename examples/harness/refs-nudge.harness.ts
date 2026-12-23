@@ -12,7 +12,7 @@
  * Needs the `claude` CLI + a built dist/. Skips cleanly without claude.
  */
 import { scriptModel, claudeAvailable } from "../../dist/harness-test.js";
-import { claudeCodeAdapter } from "../../dist/entries/harness/claude-code.js";
+import { claudeCode } from "../../dist/entries/harness/claude-code.js";
 import { runHarnessTest } from "../../dist/entries/index.js";
 import { skip } from "../../dist/harness-assert.js";
 import { check } from "../../dist/check.js";
@@ -21,31 +21,35 @@ if (!claudeAvailable()) skip("`claude` CLI not found");
 
 const CLI = new URL("../../dist/cli.js", import.meta.url).pathname;
 
-const r = await runHarnessTest(claudeCodeAdapter, {
-  project: { files: {} },
-  userSettings: {
-    hooks: {
-      PostToolUse: [
-        {
-          matcher: "Edit|Write",
-          hooks: [
-            { type: "command", command: `node ${CLI} hook-runtime refs` },
-          ],
-        },
-      ],
-    },
-  },
-  model: scriptModel([
-    {
-      tool: "Write",
-      input: {
-        file_path: "CLAUDE.md",
-        content: "Always enforce `eslint/no-console` across the repo.\n",
+const r = await runHarnessTest(
+  claudeCode({
+    userSettings: {
+      hooks: {
+        PostToolUse: [
+          {
+            matcher: "Edit|Write",
+            hooks: [
+              { type: "command", command: `node ${CLI} hook-runtime refs` },
+            ],
+          },
+        ],
       },
     },
-    { text: "done" },
-  ]),
-});
+  }),
+  {
+    project: { files: {} },
+    model: scriptModel([
+      {
+        tool: "Write",
+        input: {
+          file_path: "CLAUDE.md",
+          content: "Always enforce `eslint/no-console` across the repo.\n",
+        },
+      },
+      { text: "done" },
+    ]),
+  },
+);
 
 try {
   const reached =

@@ -27,7 +27,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { scriptModel, claudeAvailable } from "../../dist/harness-test.js";
-import { claudeCodeAdapter } from "../../dist/entries/harness/claude-code.js";
+import { claudeCode } from "../../dist/entries/harness/claude-code.js";
 import { runHarnessTest } from "../../dist/entries/index.js";
 import { skip } from "../../dist/harness-assert.js";
 import { check, assertChecks } from "../../dist/check.js";
@@ -44,14 +44,18 @@ const command =
   `HOME="${tmp}" OMC_STATE_DIR="${tmp}" CLAUDE_PLUGIN_ROOT="${ROOT}" ` +
   `node "${ROOT}/scripts/run.cjs" "${ROOT}/scripts/keyword-detector.mjs"`;
 
-const r = await runHarnessTest(claudeCodeAdapter, {
-  project: { files: {} },
-  userSettings: {
-    hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command }] }] },
+const r = await runHarnessTest(
+  claudeCode({
+    userSettings: {
+      hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command }] }] },
+    },
+  }),
+  {
+    project: { files: {} },
+    prompt: "please ultrawork on this refactor",
+    model: scriptModel([{ text: "on it" }]),
   },
-  prompt: "please ultrawork on this refactor",
-  model: scriptModel([{ text: "on it" }]),
-});
+);
 
 // The point of this tier: don't just check the hook *ran* — check its output
 // actually reached the model. `check.received` inspects the real request

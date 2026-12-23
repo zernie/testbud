@@ -11,7 +11,7 @@
  *   npx testbud test examples/harness/checks-dogfood.harness.ts
  */
 import { scriptModel, claudeAvailable } from "../../dist/harness-test.js";
-import { claudeCodeAdapter } from "../../dist/entries/harness/claude-code.js";
+import { claudeCode } from "../../dist/entries/harness/claude-code.js";
 import { runHarnessTest } from "../../dist/entries/index.js";
 import { runHook } from "../../dist/run-hook.js";
 import { check, assertChecks } from "../../dist/check.js";
@@ -38,7 +38,7 @@ console.log("✓ hook checks: blocked --no-verify, allowed a clean commit");
 if (!claudeAvailable()) {
   console.log("ℹ harness-scope checks need the `claude` CLI — skipping those");
 } else {
-  const r = await runHarnessTest(claudeCodeAdapter, {
+  const r = await runHarnessTest(claudeCode(), {
     project: { files: {} },
     prompt: "do a couple of things then finish",
     model: scriptModel([

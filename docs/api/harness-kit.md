@@ -208,6 +208,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `ParsedRun`: what `parseRun` returns: the binary's stdout as the unified `Trace` fields.
 - `HookSignals`: what `observeHooks` reads hook facts from: the run's output, the accepted version and the declared hooks.
 - `HarnessWorld`: the world the runner lays out for one run, with absolute paths and HOME beside the project copy, which `prepareWorld` receives.
+- `HarnessRunOptions`: the harness's own options for one run, which `HarnessWorld` and `HarnessDriverContext` carry.
 - `PreparedWorld`: what `prepareWorld` returns: the files to write and the env to run with, or a refusal.
 - `FileRead`: a reader rooted at one directory, returning the text at a relative path or `undefined`.
 - `EvalDriver`: what a harness brings for the paid runners: a runner, an output parser, and an optional experimental caveat. Its optional `experimental_runLoss(out)` names why a run was lost (`rate-limited`, `setup-failed` or `harness-error`, with why), or returns `null` for no opinion. It is asked of every run that started and cannot make a lost run evidence. Return `rate-limited` or `setup-failed` only for a cause every later run would meet: either stops the eval. Experimental.
@@ -254,14 +255,14 @@ For a harness whose mock speaks the OpenAI Responses API, as Codex's does.
 - `assertHarness`: check the function your users call to choose your harness, `assertHarness(acmeAdapter, acme)`: it returns a harness of your adapter, refuses an unknown option, and offers nothing the adapter says it cannot do. It throws, listing every problem.
 - `CapabilityKey`: a key of the `harnessTest` record (`scriptedToolCalls`, `toolSelection`, `extensionKinds`, `replies`).
 - `CapabilityProbeResult`: `proven` with evidence, `refused` with the refusal, or `failed` with why.
-- `CapabilityRunner`: the runner a probe drives, shaped like `runHarnessTest`.
+- `CapabilityRunner`: the runner a probe drives, shaped like `runHarnessTest`: it takes the harness value and a spec.
 
 ## Stability
 
 The five port interfaces and `HarnessAdapter` are the stable contract; changes
 to them are semver-major. The conformance functions are stable. The registry the
 CLI detects through (`ADAPTERS`, `detectAdapter`, ...) is not exported: an
-adapter is a value you pass, e.g. `runHarnessTest(myAdapter, spec)`. The
+adapter is a value you pass, e.g. `runHarnessTest(myHarness(), spec)`. The
 behaviour _behind_ the descriptors (the renderers, the mock HTTP server) is
 internal and may change between minors.
 
@@ -657,7 +658,7 @@ but the agent would silently run zero hooks.
 
 The same test, in context, is under [Typical tasks](#validate-the-adapter-in-your-test-suite).
 
-### `experimental_runCapabilityProbe(adapter, key, runner): Promise<CapabilityProbeResult>`
+### `experimental_runCapabilityProbe(harness, key, runner): Promise<CapabilityProbeResult>`
 
 Does IO through the `runner` you pass (`runHarnessTest` from `testbud`). Checks
 one key of the adapter's `harnessTest` record against what a run does:

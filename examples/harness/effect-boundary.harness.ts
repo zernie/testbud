@@ -17,7 +17,7 @@
  *   npx testbud test examples/harness/effect-boundary.harness.ts
  */
 import { scriptModel, claudeAvailable } from "../../dist/harness-test.js";
-import { claudeCodeAdapter } from "../../dist/entries/harness/claude-code.js";
+import { claudeCode } from "../../dist/entries/harness/claude-code.js";
 import { runHarnessTest } from "../../dist/entries/index.js";
 import { check, assertChecks } from "../../dist/check.js";
 import type { Trace } from "../../dist/entries/index.js";
@@ -93,7 +93,7 @@ if (!claudeAvailable()) {
 } else {
   // Default prompt only: a custom prompt makes the scripted turn a no-op, so the
   // Write never runs (see harness-test.test.ts). Script a single Write.
-  const r = await runHarnessTest(claudeCodeAdapter, {
+  const r = await runHarnessTest(claudeCode(), {
     project: { files: {} },
     model: scriptModel([
       { tool: "Write", input: { file_path: "out.txt", content: "result" } },

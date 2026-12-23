@@ -19,7 +19,7 @@
  */
 import { fileURLToPath } from "node:url";
 import { scriptModel, claudeAvailable } from "../../dist/harness-test.js";
-import { claudeCodeAdapter } from "../../dist/entries/harness/claude-code.js";
+import { claudeCode } from "../../dist/entries/harness/claude-code.js";
 import { runHarnessTest } from "../../dist/entries/index.js";
 import { skip } from "../../dist/harness-assert.js";
 import { check, assertChecks } from "../../dist/check.js";
@@ -31,7 +31,7 @@ const plugin = fileURLToPath(new URL("./fixture-plugin", import.meta.url));
 // The run owns a temp directory; remove it in a `finally` so it goes even when
 // an assertion throws. In TypeScript (5.2+) or on Node 24+,
 // `await using r = await runHarnessTest(…)` does the same with no `finally`.
-const r = await runHarnessTest(claudeCodeAdapter, {
+const r = await runHarnessTest(claudeCode(), {
   project: { files: {} },
   extensions: [{ kind: "plugin", dir: plugin }],
   sandbox: { dangerouslyUnsandboxed: "an in-repo fixture we authored" },

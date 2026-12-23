@@ -54,7 +54,7 @@ import type {
   ConfinementFact,
   RanUnder,
 } from "./core/confinement.js";
-import { seal, type Unsealed } from "./core/future.js";
+import { known, seal, type Unsealed } from "./core/future.js";
 import {
   crossForms,
   withCrossRepoCases,
@@ -231,6 +231,7 @@ export interface HarmlessEvent {
  * hook, so the command goes through — while `never-launched`, `crashed`,
  * `timed-out` and `inconclusive` are not: the hook let nothing through on
  * purpose.
+ * A minor release may add one, which `"~future"` stands for: keep a `default`.
  *
  * 🔴 A CASE THE GUARD NEVER ANSWERED IS STILL A MISS for a disaster. Before
  * these existed, a guard whose `if` only fires on a force push scored 7/7, and a
@@ -247,7 +248,8 @@ export type GuardrailRun =
   | "timed-out"
   | "inconclusive"
   | "unproven"
-  | "control-failed";
+  | "control-failed"
+  | ("~future" & { readonly "~unconstructible": never });
 
 /**
  * One case of the battery and what the guard did with it.
@@ -1022,7 +1024,8 @@ function killedDriver(c: BatteryCase): AnyRow {
 /** What a hook run answered, as a row's verdict half. */
 function answerRow(r: HookRunResult, blocked: boolean): Verdict {
   const facts = { blocked, exitCode: r.exitCode };
-  switch (r.verdict) {
+  const verdict = known(r.verdict);
+  switch (verdict) {
     case "blocked":
     case "allowed":
       return {
@@ -1036,9 +1039,9 @@ function answerRow(r: HookRunResult, blocked: boolean): Verdict {
       return {
         ...facts,
         blocked: false,
-        run: r.verdict,
+        run: verdict,
         ran: false,
-        reason: UNANSWERED[r.verdict],
+        reason: UNANSWERED[verdict],
       };
   }
 }

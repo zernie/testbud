@@ -18,6 +18,7 @@ import type { StubCall, ToolStub } from "../stub-rules.js";
 export {
   RunWorkspaceSchema,
   type RunChange,
+  type RunChangeKind,
   type RunWorkspace,
 } from "./run-workspace.js";
 export type { RunSubagent } from "./run-subagent.js";

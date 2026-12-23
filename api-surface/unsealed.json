@@ -1,6 +1,19 @@
 {
-  "$comment": "Stable interfaces testbud only hands out that are NOT sealed, by report file, each with why. Every other such interface carries readonly \"~unconstructible\": never, so a later release may add a required member to it (scripts/lib/api-sealed.ts derives which must). The list is exact: a name missing here, or listed and no longer derived, fails the add-only gate. `closed` (scripts/lib/api-closed.ts) names a list of words testbud hands out that is new against the base and closed on purpose, by place, each with why.",
-  "closed": {},
+  "$comment": "Stable interfaces testbud only hands out that are NOT sealed, by report file, each with why. Every other such interface carries readonly \"~unconstructible\": never, so a later release may add a required member to it (scripts/lib/api-sealed.ts derives which must). The list is exact: a name missing here, or listed and no longer derived, fails the add-only gate. `closed` (scripts/lib/api-closed.ts) names, by place, a list of words that stays closed though the reports show it only handed out, each with why; every other one carries a `~future` arm and is in open.json. That list is exact too.",
+  "closed": {
+    "testbud-eval.api.md": {
+      "Better": "a user writes it (an A/B's `better` option, whose type is not exported), and only two directions exist",
+      "TriggerCase.set": "a user's own battery writes the cases, and a prompt either should fire the skill or should not"
+    },
+    "testbud-spec.api.md": {
+      "InstructionFileSpec.layout": "a user writes it as the `layout` option of the spec; the output repeats what they wrote"
+    },
+    "testbud.api.md": {
+      "HookOutput.decision": "the words a hook author prints, set by the harness's hook protocol and not by testbud; what testbud says of the run is HookRunResult.decision, which is open",
+      "HookOutput.hookSpecificOutput.permissionDecision": "as HookOutput.decision",
+      "StrandedOutput.stream": "a process has two output streams"
+    }
+  },
   "unsealed": {
     "testbud-eval.api.md": {
       "ArmedCase": "a battery case is data a user writes, as a test of their own scorer over abTest's cases does with fakeContext; the case reaches the API through a type parameter, so the derivation cannot see that a user builds it",

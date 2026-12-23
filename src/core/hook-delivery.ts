@@ -41,7 +41,7 @@ import { capabilityOf } from "./event-capability.js";
 import { seal } from "./future.js";
 
 /**
- * A route by which hook text reached the model.
+ * A route by which hook text reached the model. A minor release may add one, which `"~future"` stands for: keep a `default`.
  *
  * @public
  */
@@ -53,7 +53,8 @@ export type DeliveryChannel =
   /** stderr at the block exit code, on an event honouring `feedback`. */
   | "exit-code-feedback"
   /** JSON `decision: "block"` + `reason`, on an event honouring `feedback`. */
-  | "decision-reason";
+  | "decision-reason"
+  | ("~future" & { readonly "~unconstructible": never });
 
 /**
  * Text the hook printed that reached NO channel the model reads.

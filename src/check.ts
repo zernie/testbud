@@ -64,7 +64,7 @@ import {
   type ParsedAgentResult,
 } from "./core/agent-result.js";
 import type { OutputContract } from "./core/spec.js";
-import { futureArm, seal, type Unsealed } from "./core/future.js";
+import { futureArm, known, seal, type Unsealed } from "./core/future.js";
 import {
   type ArgMatcher,
   matchesArgs,
@@ -924,7 +924,7 @@ function undecidedRun(
   opts: HookFiredOptions,
 ): CheckResult | undefined {
   if (opts.blocked === undefined) return undefined;
-  switch (r.verdict) {
+  switch (known(r.verdict)) {
     case "blocked":
     case "allowed":
       return undefined;

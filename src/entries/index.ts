@@ -92,8 +92,12 @@ export type {
   Writable,
   UnconfinedWhy,
   Missing,
+  ConfinedProfile,
+  ConfinedEnv,
+  ConfinedProcesses,
   // Named in Missing.
   SandboxTool,
+  UsernsKnob,
 } from "../core/confinement.js";
 // Named in RunScriptOptions.egress.
 export type { EgressAllowlist } from "../core/script-options.js";
@@ -102,6 +106,7 @@ export type { NonEmpty } from "../core/harness-evidence.js";
 export { runHook } from "../run-hook.js";
 export type {
   HookRunResult,
+  HookDecision,
   // Named in HookRunResult.blockedBy, so a consumer must be able to name it too
   // — a type that appears in a public signature and cannot be imported is a
   // surface you can read but not write against.

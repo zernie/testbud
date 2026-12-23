@@ -8,7 +8,11 @@
  * the whole run. Pure, or takes its effects as arguments (`ReadyMachine`).
  */
 import type { Confiner } from "./core/confine.js";
-import type { Confinement, UnconfinedWhy } from "./core/confinement.js";
+import type {
+  ConfinedProcesses,
+  Confinement,
+  UnconfinedWhy,
+} from "./core/confinement.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
 import { caPathEnv, keptHomeCopy } from "./core/run-env.js";
 import { PASSED_IN_REFUSAL } from "./core/sandbox-texts.js";
@@ -91,7 +95,7 @@ export interface ConfinedExecution {
   /** The only hosts the run may reach: its model backend's. */
   readonly hosts: readonly string[];
   /** macOS has no process namespace, so a process that leaves its group can outlive the trial. */
-  readonly processes: "contained" | "may-outlive";
+  readonly processes: ConfinedProcesses;
   readonly confiner: Extract<Confiner, { readonly kind: "usable" }>;
   /**
    * Added to each attempt's env inside the sandbox: the host's CA-bundle

@@ -250,6 +250,7 @@ export type {
   RunFile,
   Run,
   RunChange,
+  RunChangeKind,
   RunSubagent,
   RunRequest,
   RunWorkspace,

@@ -50,7 +50,8 @@ referenced tool exists (own repository only, after one consent).
 
 `runHarnessTest` loads the project's instruction files natively, then runs a
 scripted model. `check.received` reads every request the model got, so it
-proves the text arrived.
+proves the text arrived. That includes the harness's own built-in prompt, so
+check for a phrase only your file has.
 → [`runHarnessTest`](../harness-testing.md#test-the-assembled-machine-runharnesstest)
 
 ```ts

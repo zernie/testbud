@@ -155,8 +155,8 @@ experimental_agent({
 
 - `loadPlugin`: read a plugin or repository directory into hooks settings, materialized files, and warnings.
 - `LoadedPlugin`: what `loadPlugin` returns.
-- `ReadFailure`, `ListFailure`: why a file or a directory in `LoadedPlugin.notLoaded` was not read.
-- `ManifestPathProblem`: why a path `plugin.json` lists was refused: it does not start with `./`, or it resolves outside the plugin.
+- `PluginNotLoadedReason`: why a file or a directory in `LoadedPlugin.notLoaded` was not read, by `kind`. More may be added, so keep a `default`.
+- `ManifestPathProblem`: why a path `plugin.json` lists was refused: it does not start with `./`, or it resolves outside the plugin. More may be added, so keep a `default`.
 
 ### Scripted model
 

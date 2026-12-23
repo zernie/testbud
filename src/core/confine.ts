@@ -10,11 +10,14 @@
  * tried", "reach only these hosts" and "the model host is the mock" are four
  * different promises.
  */
+import { futureArm } from "./future.js";
 import type { Writable } from "./confinement.js";
 import type { HarnessSecretFiles } from "./harness-secrets.js";
 
 /**
  * What a confined run may reach.
+ * A minor release may add a kind, which `"~future"`
+ * stands for: keep a `default`.
  *
  * @public
  */
@@ -45,7 +48,8 @@ export type ConfineNetwork =
       readonly mockUrl: string;
       /** The trust bundle the backend writes before the run starts. */
       readonly caBundle: CaBundle;
-    };
+    }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
  * Where the run's CA certificate is written, and what goes before it. Only
@@ -100,6 +104,8 @@ export function proxyNetwork(net: ConfineNetwork): ProxyNetwork | undefined {
           caBundle: net.caBundle,
         },
       };
+    case "~future":
+      return futureArm(net);
   }
 }
 

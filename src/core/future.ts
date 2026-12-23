@@ -31,11 +31,12 @@ export function futureArm(arm: Unconstructible): never {
 }
 
 /**
- * An open list of words as this release knows it: without the `~future` arm.
- * testbud's own tables and switches use it, so a new word still fails to
- * compile until each of them handles it.
+ * An open list of words, or an open union of objects, as this release knows it:
+ * without the `~future` arm. testbud's own tables, switches and values on their
+ * way to a result use it, so a new kind still fails to compile until each of
+ * them handles it.
  */
-export type Known<Word extends string> = Exclude<Word, Unconstructible>;
+export type Known<Open> = Exclude<Open, Unconstructible>;
 
 /** Is `word` one this release knows? Always, for a word this release made. */
 const isKnown = <Word extends string>(word: Word): word is Known<Word> =>

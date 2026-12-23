@@ -399,8 +399,8 @@
     "hookMatcherFindings": [],
     "malformedFrontmatter": [],
     "warnings": [
-      "plugin defines 2 subagent file(s) under agents/ — these run only under a real model; test them at the eval tier (defineEval), not the deterministic mock.",
-      "plugin declares MCP server(s) (mcpServers / .mcp.json) — the loader does not wire MCP; bring the server up yourself if your test needs it."
+      "plugin defines 2 subagent file(s) under agents/ — one runs only when the model calls it: script that call in runHarnessTest, or run an eval.",
+      "plugin declares MCP server(s) (mcpServers / .mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does."
     ],
     "instructionWeight": {
       "unit": "chars",

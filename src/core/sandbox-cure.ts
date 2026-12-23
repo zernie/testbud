@@ -4,7 +4,7 @@
  * so every place that names a cure names the same one.
  */
 import type { Missing, SandboxTool, UsernsKnob } from "./confinement.js";
-import { known, type Known } from "./future.js";
+import { futureArm, known, type Known } from "./future.js";
 
 /** The machine, as far as a cure depends on it. */
 export type OsRelease =
@@ -123,6 +123,15 @@ const CONTAINER_CURE: Readonly<
     OFF_IN_A_THROWAWAY,
 };
 
+const installCure = (
+  names: readonly SandboxTool[],
+  release: OsRelease,
+): string =>
+  INSTALL[distroOf(release)](
+    names.map((n) => packageName(n, distroOf(release))).join(" "),
+    sudoFor(release),
+  );
+
 const sysctlCure = (knob: UsernsKnob, sudo: Sudo): string =>
   `${sudo}sysctl -w ${knob}=${SYSCTL_VALUE[known(knob)]}`;
 
@@ -132,12 +141,7 @@ export function cureFor(m: Missing, release: OsRelease): readonly string[] {
     case "unsupported-os":
       return osCure(m.os);
     case "packages":
-      return [
-        INSTALL[distroOf(release)](
-          m.names.map((n) => packageName(n, distroOf(release))).join(" "),
-          sudoFor(release),
-        ),
-      ];
+      return [installCure(m.names, release)];
     case "userns-sysctl":
       return [sysctlCure(m.knob, sudoFor(release))];
     case "userns-apparmor":
@@ -147,6 +151,8 @@ export function cureFor(m: Missing, release: OsRelease): readonly string[] {
       return [CONTAINER_CURE[m.kind]];
     case "probe-failed":
       return ["fix what the sandbox's own message names"];
+    case "~future":
+      return futureArm(m);
   }
 }
 
@@ -175,5 +181,7 @@ export function describeMissing(m: Missing): string {
       return "the host's AppArmor blocks the nested user namespace the sandbox needs";
     case "probe-failed":
       return `the sandbox did not start: ${m.detail}`;
+    case "~future":
+      return futureArm(m);
   }
 }

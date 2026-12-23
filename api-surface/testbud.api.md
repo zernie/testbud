@@ -167,6 +167,9 @@ export type Confinement = {
 } | {
     readonly kind: "unconfined";
     readonly why: UnconfinedWhy;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -201,6 +204,9 @@ export type ConfineNetwork =
     readonly host: string;
     readonly mockUrl: string;
     readonly caBundle: CaBundle;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -479,6 +485,9 @@ export type HookDelivery = {
     readonly kind: "unknown";
     readonly event: string;
     readonly why: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -652,6 +661,9 @@ export type Missing = {
 | {
     readonly kind: "probe-failed";
     readonly detail: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -943,6 +955,9 @@ export type StubOutcome = {
 */
 | {
     readonly kind: "unlogged";
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -981,6 +996,9 @@ export type Termination = {
 } | {
     readonly kind: "timed-out";
     readonly afterMs: number;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // Warning: (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point index.d.ts
@@ -1116,6 +1134,9 @@ export type UnconfinedWhy = {
 | {
     readonly kind: "model-hosts-unknown";
     readonly why: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -1154,6 +1175,9 @@ export type Writable =
 | {
     readonly kind: "throwaway";
     readonly dirs: NonEmpty<string>;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public

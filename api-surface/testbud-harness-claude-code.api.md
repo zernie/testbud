@@ -109,16 +109,6 @@ export interface FileToolEventOptions {
 export function fileToolEvents(path: string, opts?: FileToolEventOptions): readonly [HookInput, HookInput];
 
 // @public
-export type ListFailure = {
-    readonly kind: "missing";
-} | {
-    readonly kind: "not-a-dir";
-} | {
-    readonly kind: "unreadable";
-    readonly code: string;
-};
-
-// @public
 export interface LoadedPlugin {
     // (undocumented)
     readonly "~unconstructible": never;
@@ -128,10 +118,7 @@ export interface LoadedPlugin {
     readonly lspServers: boolean;
     readonly notLoaded: readonly {
         readonly path: string;
-        readonly reason: ReadFailure | ListFailure | {
-            readonly kind: "manifest-path";
-            readonly problem: ManifestPathProblem;
-        };
+        readonly reason: PluginNotLoadedReason;
     }[];
     readonly projectOnly?: readonly string[];
     readonly settings: {
@@ -171,13 +158,23 @@ export interface MockHandle {
 export function parseToolCalls(streamJson: string): ToolCall[];
 
 // @public
-export type ReadFailure = {
+export type PluginNotLoadedReason = {
     readonly kind: "missing";
 } | {
     readonly kind: "not-a-file";
 } | {
+    readonly kind: "not-a-dir";
+}
+/** `code`: the system's own error code. */
+| {
     readonly kind: "unreadable";
     readonly code: string;
+} | {
+    readonly kind: "manifest-path";
+    readonly problem: ManifestPathProblem;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // Warning: (ae-forgotten-export) The symbol "ModelTurn" needs to be exported by the entry point claude-code.d.ts

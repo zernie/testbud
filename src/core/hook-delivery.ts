@@ -74,6 +74,8 @@ export interface StrandedOutput {
  * causes and a test failure must name the right one (`make-the-distinction-a-type`):
  * the hook said nothing, it said something on a dead stream, it blocked
  * instead, or we do not know this event.
+ * A minor release may add a kind, which `"~future"`
+ * stands for: keep a `default`.
  *
  * @public
  */
@@ -94,7 +96,8 @@ export type HookDelivery =
    */
   | { readonly kind: "silent" }
   /** The table has no row for this event, so delivery cannot be judged. */
-  | { readonly kind: "unknown"; readonly event: string; readonly why: string };
+  | { readonly kind: "unknown"; readonly event: string; readonly why: string }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /** What a finished hook process left behind — the observable half. */
 export interface HookEmission {

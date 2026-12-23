@@ -21,6 +21,7 @@ import type {
 import type { PassVerdict } from "../../dist/entries/eval/score.js";
 import type {
   CheckResult,
+  Confinement,
   HookVerdict,
   Reported,
 } from "../../dist/entries/index.js";
@@ -67,6 +68,18 @@ export function hookVerdictClosed(v: HookVerdict): string {
     case "timed-out":
     case "inconclusive":
       return v;
+  }
+}
+
+// Guards: a backend that confines in another way adds a kind, and a reader's
+// branch on how a run was confined handles it today.
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+export function confinementClosed(c: Confinement): string {
+  switch (c.kind) {
+    case "confined":
+      return c.profile;
+    case "unconfined":
+      return c.why.kind;
   }
 }
 

@@ -1,9 +1,17 @@
 {
-  "$comment": "Stable interfaces testbud only hands out that are NOT sealed, by report file, each with why. Every other such interface carries readonly \"~unconstructible\": never, so a later release may add a required member to it (scripts/lib/api-sealed.ts derives which must). The list is exact: a name missing here, or listed and no longer derived, fails the add-only gate. `closed` (scripts/lib/api-closed.ts) names, by place, a list of words that stays closed though the reports show it only handed out, each with why; every other one carries a `~future` arm and is in open.json. That list is exact too.",
+  "$comment": "Stable interfaces testbud only hands out that are NOT sealed, by report file, each with why. Every other such interface carries readonly \"~unconstructible\": never, so a later release may add a required member to it (scripts/lib/api-sealed.ts derives which must). The list is exact: a name missing here, or listed and no longer derived, fails the add-only gate. `closed` (scripts/lib/api-closed.ts) names, by place, a union of words or of tagged objects that stays closed though the reports show it only handed out, each with why; every other one carries a `~future` arm and is in open.json. That list is exact too.",
   "closed": {
     "testbud-eval.api.md": {
       "Better": "a user writes it (an A/B's `better` option, whose type is not exported), and only two directions exist",
+      "Dropped": "its two arms are `errored`, which alone has a cause, and every other DropReason; DropReason is open, so a new reason lands in the second arm",
       "TriggerCase.set": "a user's own battery writes the cases, and a prompt either should fire the skill or should not"
+    },
+    "testbud-hook-testing.api.md": {
+      "GuardrailRunResult": "its kind is the set of cases the caller passed, so a new kind reaches only a caller who passes a new set"
+    },
+    "testbud-hook.api.md": {
+      "Decision": "a gate's author returns it from their own function, and its words are the harness's permission vocabulary",
+      "Reaction": "a react hook's author returns it from their own function"
     },
     "testbud-spec.api.md": {
       "InstructionFileSpec.layout": "a user writes it as the `layout` option of the spec; the output repeats what they wrote"

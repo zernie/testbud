@@ -231,21 +231,21 @@ The built-in facts are `git.branch`, `git.isDirty`, `git.root`, `cwd`,
 
 ### Types: hooks and their outputs
 
-| Type             | What it describes                                                       |
-| ---------------- | ----------------------------------------------------------------------- |
-| `HookProgram`    | What `experimental_defineHook` returns: a Bash gate.                    |
-| `FileGateHook`   | What `experimental_defineFileGate` returns.                             |
-| `PromptGateHook` | What `experimental_definePromptGate` returns.                           |
-| `StopGateHook`   | What `experimental_defineStopGate` returns.                             |
-| `InjectHook`     | What `experimental_defineInject` returns.                               |
-| `ReactHook`      | What `experimental_defineReact` returns.                                |
-| `AnyHook`        | Any of the six; what the test runners on `testbud/hook/testing` accept. |
-| `HookMode`       | `"enforce"` or `"observe"`.                                             |
-| `Decision`       | A gate's output: allow, deny or ask, with a reason.                     |
-| `Injection`      | An inject's output.                                                     |
-| `Reaction`       | A react's output: a run, a notice or nothing.                           |
-| `RunReaction`    | The `run(cmd)` reaction, carrying the command's classified effect.      |
-| `BashEffect`     | That effect: `"read-only"`, `"side-effecting"` or `"undecidable"`.      |
+| Type             | What it describes                                                                                          |
+| ---------------- | ---------------------------------------------------------------------------------------------------------- |
+| `HookProgram`    | What `experimental_defineHook` returns: a Bash gate.                                                       |
+| `FileGateHook`   | What `experimental_defineFileGate` returns.                                                                |
+| `PromptGateHook` | What `experimental_definePromptGate` returns.                                                              |
+| `StopGateHook`   | What `experimental_defineStopGate` returns.                                                                |
+| `InjectHook`     | What `experimental_defineInject` returns.                                                                  |
+| `ReactHook`      | What `experimental_defineReact` returns.                                                                   |
+| `AnyHook`        | Any of the six; what the test runners on `testbud/hook/testing` accept.                                    |
+| `HookMode`       | `"enforce"` or `"observe"`.                                                                                |
+| `Decision`       | A gate's output: allow, deny or ask, with a reason.                                                        |
+| `Injection`      | An inject's output.                                                                                        |
+| `Reaction`       | A react's output: a run, a notice or nothing.                                                              |
+| `RunReaction`    | The `run(cmd)` reaction, carrying the command's classified effect.                                         |
+| `BashEffect`     | That effect: `"read-only"`, `"side-effecting"` or `"undecidable"`. More may be added, so keep a `default`. |
 
 ### Types: facts and state
 

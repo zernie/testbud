@@ -20,6 +20,7 @@ import {
   statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import type { Known } from "./core/future.js";
 import { lossScope } from "./core/run-loss.js";
 import { startLossOf } from "./core/start-failure.js";
 import { delimiter, join } from "node:path";
@@ -39,7 +40,7 @@ import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 // The built-in runner's half of #527 and #1285: `runChild` kills the agent's
 // group on the signal or the deadline; this is how its result reads as a run.
 test("runOutOfChild: an exit keeps its code; a kill is -1 and names its signal; only the deadline is a timeout", () => {
-  const ran = (termination: Termination) =>
+  const ran = (termination: Known<Termination>) =>
     runOutOfChild({ kind: "ran", termination, stdout: "o", stderr: "e" });
   // Guards (#416): a run a signal ended is never a clean exit 0.
   assert.deepEqual(ran({ kind: "exited", code: 3 }), {

@@ -267,8 +267,8 @@
     "hookMatcherFindings": [],
     "malformedFrontmatter": [],
     "warnings": [
-      "plugin defines 1 subagent file(s) under agents/ — these run only under a real model; test them at the eval tier (defineEval), not the deterministic mock.",
-      "plugin defines 1 slash-command file(s) under commands/ — slash-command invocation needs a real model; test at the eval tier."
+      "plugin defines 1 subagent file(s) under agents/ — one runs only when the model calls it: script that call in runHarnessTest, or run an eval.",
+      "plugin defines 1 slash-command file(s) under commands/ — one runs only when the prompt is its slash command."
     ],
     "instructionWeight": {
       "unit": "chars",

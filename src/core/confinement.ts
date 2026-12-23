@@ -61,6 +61,8 @@ export type UsernsKnob =
 
 /**
  * One reason the sandbox cannot run on this machine.
+ * A minor release may add a kind, which `"~future"`
+ * stands for: keep a `default`.
  *
  * @public
  */
@@ -79,7 +81,8 @@ export type Missing =
   /** In a container: the host's AppArmor refuses the nested namespace the sandbox's helper makes. */
   | { readonly kind: "host-apparmor-userns" }
   /** The backend's own stderr, shown verbatim and never parsed. */
-  | { readonly kind: "probe-failed"; readonly detail: string };
+  | { readonly kind: "probe-failed"; readonly detail: string }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
  * Whether the sandbox can run here, and if not, everything that is missing.
@@ -93,6 +96,8 @@ export type SandboxAvailability =
 /**
  * Where a confined run may write. The sandbox process itself always starts in
  * a scratch directory, so its own protections never land in the user's tree.
+ * A minor release may add a kind, which `"~future"`
+ * stands for: keep a `default`.
  *
  * @public
  */
@@ -104,10 +109,13 @@ export type Writable =
   /** A fresh empty start dir, writable, deleted after the run. */
   | { readonly kind: "fresh" }
   /** Directories testbud made and deletes; no dangerous-path denies. */
-  | { readonly kind: "throwaway"; readonly dirs: NonEmpty<string> };
+  | { readonly kind: "throwaway"; readonly dirs: NonEmpty<string> }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
  * Why a run went without a sandbox.
+ * A minor release may add a kind, which `"~future"`
+ * stands for: keep a `default`.
  *
  * @public
  */
@@ -128,7 +136,8 @@ export type UnconfinedWhy =
    * fit. No longer produced (such a run is refused); a report recorded before
    * still reads back with it.
    */
-  | { readonly kind: "model-hosts-unknown"; readonly why: string };
+  | { readonly kind: "model-hosts-unknown"; readonly why: string }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
  * How much of your machine a confined run saw. `guarded`: your own code, your
@@ -164,6 +173,8 @@ export type ConfinedProcesses =
 
 /**
  * The sandbox a run actually had.
+ * A minor release may add a kind, which `"~future"`
+ * stands for: keep a `default`.
  *
  * @public
  */
@@ -176,7 +187,8 @@ export type Confinement =
       readonly network: ConfineNetwork;
       readonly processes: ConfinedProcesses;
     }
-  | { readonly kind: "unconfined"; readonly why: UnconfinedWhy };
+  | { readonly kind: "unconfined"; readonly why: UnconfinedWhy }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
  * The fact a run result carries: how the run was confined, or why it was not.
@@ -200,13 +212,16 @@ export type RanUnder = Unsealed<ConfinementFact>;
 /**
  * How the process ended. Set by testbud's own timer and the spawn result,
  * never inferred from the exit code: the sandbox exits 0 when it is stopped.
+ * A minor release may add a kind, which `"~future"`
+ * stands for: keep a `default`.
  *
  * @public
  */
 export type Termination =
   | { readonly kind: "exited"; readonly code: number }
   | { readonly kind: "signalled"; readonly signal: string }
-  | { readonly kind: "timed-out"; readonly afterMs: number };
+  | { readonly kind: "timed-out"; readonly afterMs: number }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
  * Whether a result may be read as the hook's own decision.

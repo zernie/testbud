@@ -91,8 +91,6 @@ export interface DirEnt {
 
 /**
  * Why a directory could not be listed: every {@link ListOutcome} but `entries`.
- *
- * @public
  */
 export type ListFailure =
   | { readonly kind: "missing" }
@@ -106,8 +104,6 @@ export type ListOutcome =
 
 /**
  * Why a file could not be read: every {@link ReadOutcome} but `text`.
- *
- * @public
  */
 export type ReadFailure =
   | { readonly kind: "missing" }

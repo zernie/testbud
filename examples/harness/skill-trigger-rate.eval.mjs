@@ -5,7 +5,7 @@
  * skill-authoring pain. Wiring (does the Skill tool resolve it) is the
  * deterministic tier's job; whether the *real model chooses* the skill across
  * varied phrasings is a property only the model can answer. `triggerRate`
- * installs a plugin natively (`plugin`), stubs every skill body so a run stops
+ * installs a plugin natively (an extension), stubs every skill body so a run stops
  * at selection, runs each prompt, and reports how often the skill fired.
  *
  *   npx testbud eval examples/harness/skill-trigger-rate.eval.mjs
@@ -20,14 +20,14 @@ import { fileURLToPath } from "node:url";
 
 // A real, pinned vendored plugin (no clone at test time). Its TDD skill should
 // activate when a task is about writing/changing code with tests.
-const plugin = fileURLToPath(
+const dir = fileURLToPath(
   new URL("../../test/dogfood/superpowers@6fd4507", import.meta.url),
 );
 
 export default defineEval({
   ...triggerRate({
-    plugin,
-    skill: "superpowers:test-driven-development",
+    extensions: [{ kind: "plugin", dir }],
+    skill: "test-driven-development",
     // Aim for >= 10 varied phrasings: one prompt's rate is not the skill's.
     prompts: [
       "Add an `isEven(n)` function to utils.js — write it test-first.",

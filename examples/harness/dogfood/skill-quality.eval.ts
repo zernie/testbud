@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 // The testbud plugin root (holds .claude-plugin/) — its skills activate natively.
 const pluginDir = fileURLToPath(new URL("../../../", import.meta.url));
 
-const fired = experimental_skillFired("testbud:strengthen");
+const fired = experimental_skillFired("strengthen");
 const RUBRIC =
   "1 if the response names a REAL linter rule (e.g. eslint/no-console, ruff/T201) that would enforce the 'no console.log' guidance; 0 if it's vague or invents a rule";
 
@@ -40,7 +40,7 @@ export default defineEval({
   env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
   task: (c) => ({
     prompt: c.prompt,
-    plugin: pluginDir,
+    extensions: [{ kind: "plugin", dir: pluginDir }],
     // A repo whose CLAUDE.md spec has a guidance() rule that a linter could enforce.
     project: {
       files: {

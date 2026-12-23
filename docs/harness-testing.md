@@ -121,7 +121,7 @@ In an **eval** column, 🟡 on Claude Code means the eval takes the same setup a
 Notes on the partial cells:
 
 - **PreCompact, Notification, SessionEnd and SubagentStop hooks**: unit-test their logic with `runHook`. The scripted model cannot make them fire.
-- **MCP servers**: a server from the project's `.mcp.json` (with `enableAllProjectMcpServers` in its settings) or from a plugin starts for the run. Name its tools in `allowedTools`: `mcp__<server>__<tool>`, or `mcp__plugin_<plugin>_<server>__<tool>` for a plugin's server. Not yet: remote (HTTP) servers ([#1431](https://github.com/zernie/testbud/issues/1431)) and a fake server you script ([#888](https://github.com/zernie/testbud/issues/888)).
+- **MCP servers**: a server from the project's `.mcp.json` (with `enableAllProjectMcpServers` in its settings) or from a plugin starts for the run. Name its tools in `claudeCode({ allowedTools })`: `mcp__<server>__<tool>`, or `mcp__plugin_<plugin>_<server>__<tool>` for a plugin's server. Not yet: remote (HTTP) servers ([#1431](https://github.com/zernie/testbud/issues/1431)) and a fake server you script ([#888](https://github.com/zernie/testbud/issues/888)).
 - **Mods**: the test sees what a mod does to a call or a prompt, not what it draws. For the drawing, use Claude Code's own `claude plugin test`.
 - **Themes, status lines and key bindings** are not in the table: they change what a person sees, and the model never gets them.
 - `loadPlugin(...).warnings` surfaces these cells for a given plugin, so a "load the whole plugin" test never silently runs an empty machine (for example a subagents-only plugin such as wshobson/agents `tdd-workflows`, which ships 2 agents + 4 commands and **no** hooks).
@@ -191,17 +191,17 @@ no key) and `npx testbud eval` (real model) discover and run `*.harness.mjs` /
 
 Start here. Pick the row that matches your question, each links to its section.
 
-| I want to check…                                                                              | Use                                                                                                                      | Needs                   |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
-| my **helper script** does what it claims                                                      | [`runScript`](#test-a-plain-program-runscript)                                                                           | nothing                 |
-| my **[hook](checking/hooks.md)** blocks/allows an event                                       | [`runHook`](#test-a-hook-in-isolation-runhook)                                                                           | nothing                 |
-| my **[safety hook](checking/hooks.md)** really blocks `rm -rf`, force-push, `curl \| sh`      | [`runGuardrail`](#prove-a-guard-actually-blocks-the-disaster-battery)                                                    | nothing                 |
-| my [hook](checking/hooks.md)/[skill](checking/skills.md) is **wired in** and runs when called | [`runHarnessTest`](#test-the-assembled-machine-runharnesstest)                                                           | harness CLI, no key     |
-| my **[output style](checking/output-styles.md)** loads, and what each reply printed           | [`runHarnessTest(adapter, { outputStyle })`](checking/output-styles.md#harness-tier-runharnesstestadapter--outputstyle-) | harness CLI, no key     |
-| my **[subagent](checking/subagents.md)** returned a valid typed outcome                       | [`experimental_assertAgentOk`](#assert-a-subagents-typed-outcome-railway--result)                                        | nothing, or harness CLI |
-| my **[skill](checking/skills.md) fires** on the right prompts (recall + precision), _eval_    | [`triggerRate`](eval-measurements.md#triggerrate-does-a-skill-fire)                                                      | a real model            |
-| a change **moves the agent's behaviour** (A/B, with stats), _eval_                            | [`abTest`](eval-measurements.md#abtest-does-a-change-move-a-metric)                                                      | a real model            |
-| the **references** my [CLAUDE.md](checking/instruction-files.md) cites are real               | [`testbud lint`](lint.md)                                                                                                | nothing                 |
+| I want to check…                                                                              | Use                                                                                             | Needs                   |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------- |
+| my **helper script** does what it claims                                                      | [`runScript`](#test-a-plain-program-runscript)                                                  | nothing                 |
+| my **[hook](checking/hooks.md)** blocks/allows an event                                       | [`runHook`](#test-a-hook-in-isolation-runhook)                                                  | nothing                 |
+| my **[safety hook](checking/hooks.md)** really blocks `rm -rf`, force-push, `curl \| sh`      | [`runGuardrail`](#prove-a-guard-actually-blocks-the-disaster-battery)                           | nothing                 |
+| my [hook](checking/hooks.md)/[skill](checking/skills.md) is **wired in** and runs when called | [`runHarnessTest`](#test-the-assembled-machine-runharnesstest)                                  | harness CLI, no key     |
+| my **[output style](checking/output-styles.md)** loads, and what each reply printed           | [`claudeCode({ outputStyle })`](checking/output-styles.md#harness-tier-claudecode-outputstyle-) | harness CLI, no key     |
+| my **[subagent](checking/subagents.md)** returned a valid typed outcome                       | [`experimental_assertAgentOk`](#assert-a-subagents-typed-outcome-railway--result)               | nothing, or harness CLI |
+| my **[skill](checking/skills.md) fires** on the right prompts (recall + precision), _eval_    | [`triggerRate`](eval-measurements.md#triggerrate-does-a-skill-fire)                             | a real model            |
+| a change **moves the agent's behaviour** (A/B, with stats), _eval_                            | [`abTest`](eval-measurements.md#abtest-does-a-change-move-a-metric)                             | a real model            |
+| the **references** my [CLAUDE.md](checking/instruction-files.md) cites are real               | [`testbud lint`](lint.md)                                                                       | nothing                 |
 
 Every row above the two marked _eval_ is **deterministic**, assert pass/fail, run on every commit,
 free. The model tiers **measure** (a rate ± error across trials), run them
@@ -439,9 +439,14 @@ How a run is built:
   instruction file are read the way a real session reads them: nothing is
   re-typed into the test.
 - **A clean throwaway HOME.** No user settings, plugins or credentials leak in.
-  `userSettings` goes into that HOME's user layer.
-- **Plugins are extensions.** `extensions: [{ kind: "plugin", dir }]` loads a
-  plugin from outside the project, snapshotted for the run.
+  `claudeCode({ userSettings })` goes into that HOME's user layer.
+- **Plugins and skill folders are extensions.** `extensions: [{ kind: "plugin", dir }]`
+  loads a plugin from outside the project, and `{ kind: "skills", dir }` a folder of
+  `<name>/SKILL.md`. Both are snapshotted for the run.
+- **The harness is a value.** The first argument is `claudeCode({ … })` or
+  `codex({ … })`, and the harness's own options go inside it: tools, permissions,
+  settings, output style. The second argument is the test: `project`,
+  `extensions`, `prompt`, `model`, `sandbox`, `timeoutMs`.
 - **A check that cannot tell throws.** Every check returns pass, fail or
   _unknown_. An assertion over an unknown (for example a tool-call check on a run
   that captured no stream) throws instead of passing. The stream is always
@@ -459,9 +464,9 @@ only the `claude` CLI (no key) and a git repository to copy:
 
 ```ts
 import { runHarnessTest, check, assertChecks } from "testbud";
-import { claudeCodeAdapter } from "testbud/harness/claude-code";
+import { claudeCode } from "testbud/harness/claude-code";
 
-const r = await runHarnessTest(claudeCodeAdapter, {
+const r = await runHarnessTest(claudeCode(), {
   project: { dir: "." },
   prompt: "refactor the billing module",
   model: [{ text: "on it" }], // the scripted model turns
@@ -473,14 +478,13 @@ assertChecks(r, [
 ]);
 ```
 
-A plugin loaded as an extension is always treated as foreign code, so its hooks
-run [confined](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded). With no sandbox installed the run refuses. To run a
+An extension is always treated as foreign code, so a plugin's hooks run [confined](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded). With no sandbox installed the run refuses. To run a
 plugin you trust without one, say why with `sandbox: { dangerouslyUnsandboxed: "<why>" }`,
 or `sandbox: { external: "<what isolates it>" }` inside a container; the
 statement is the record:
 
 ```ts
-const r = await runHarnessTest(claudeCodeAdapter, {
+const r = await runHarnessTest(claudeCode(), {
   project: { files: {} },
   extensions: [{ kind: "plugin", dir: "./my-plugin" }],
   sandbox: { dangerouslyUnsandboxed: "my own plugin, in a VM I throw away" },

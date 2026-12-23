@@ -39,7 +39,7 @@ export interface AbDeltaValue {
     // (undocumented)
     readonly treatment: MeanValue;
     // (undocumented)
-    readonly verdict: "better" | "worse";
+    readonly verdict: AbVerdict;
 }
 
 // @public
@@ -51,24 +51,15 @@ export interface AbReport<V, A extends string> {
     readonly usage: Readonly<Partial<Record<A, UsageValue>>>;
 }
 
+// Warning: (ae-forgotten-export) The symbol "AbTestOptions" needs to be exported by the entry point eval.d.ts
+//
 // @public
 export function abTest<C, const A extends string, V extends Readonly<Record<string, number | boolean>>, const B extends string = A>(o: AbTestOptions<C, A, V, B>): EvalParts<ArmedCase<C, A>, V, AbReport<V, A>>;
 
 // @public
-export interface AbTestOptions<C, A extends string, V, B extends string = A> {
-    readonly alpha?: number;
-    readonly arms: {
-        readonly [K in A]: AbArm;
-    };
-    readonly baseline: B & NoInfer<A>;
-    readonly better: {
-        readonly [K in keyof NoInfer<V>]: Better;
-    };
-    readonly cases: (io: InputReader) => readonly C[];
-    readonly score: Scorer<V, C>;
-    readonly task: (c: C, io: InputReader) => RunRequest;
-    readonly treatment: Exclude<NoInfer<A>, NoInfer<B>>;
-}
+export type AbVerdict = "better" | "worse" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // Warning: (ae-forgotten-export) The symbol "Setup" needs to be exported by the entry point eval.d.ts
 //
@@ -151,12 +142,6 @@ export interface Claim {
 }
 
 // @public
-export interface ClaimOptions {
-    // (undocumented)
-    readonly excluded?: number;
-}
-
-// @public
 export type Claims = Claim | readonly [Claim, ...Claim[]];
 
 // @public
@@ -212,33 +197,6 @@ export type EvalCapability = "skillFiring" | "skillFiringInferred" | `${string}:
 });
 
 // @public
-export interface EvalDef<C, V, R> {
-    // Warning: (ae-forgotten-export) The symbol "GateView" needs to be exported by the entry point eval.d.ts
-    readonly assert?: (report: GateView<R>) => Claims;
-    readonly cases: (io: InputReader) => readonly C[];
-    // (undocumented)
-    readonly concurrency?: number;
-    readonly effort?: string | number;
-    readonly env?: EvalEnv;
-    readonly experimental_services?: EvalServices;
-    readonly lock?: EvalLockSettings;
-    readonly maxCostUsd?: number;
-    readonly missing?: number;
-    readonly model?: string;
-    readonly name?: string;
-    // (undocumented)
-    readonly report: Aggregator<V, R, C>;
-    // Warning: (ae-forgotten-export) The symbol "SandboxOption" needs to be exported by the entry point eval.d.ts
-    readonly sandbox?: SandboxOption;
-    // (undocumented)
-    readonly score: Scorer<V, C>;
-    readonly skipIf?: () => string | undefined;
-    readonly task: (c: C, io: InputReader) => RunRequest;
-    readonly trials: number;
-    readonly unconfinedSh?: UnconfinedSh;
-}
-
-// @public
 export type EvalEnv = {
     readonly kind: "local";
     readonly inherit: "none";
@@ -259,11 +217,6 @@ export interface EvalHome {
     };
     // (undocumented)
     readonly kind: "files";
-}
-
-// @public
-export interface EvalLockSettings {
-    readonly env?: readonly string[];
 }
 
 // @public
@@ -308,11 +261,6 @@ export interface EvalParts<C, V, R> {
 }
 
 // @beta
-export interface EvalServices {
-    readonly endpoints: readonly string[];
-}
-
-// @beta
 export const experimental_keyDir: (path: string) => KeyDir;
 
 // @beta
@@ -321,6 +269,8 @@ export function experimental_outputStyleArms(path: string): Promise<{
     readonly without: AbArm;
 }>;
 
+// Warning: (ae-forgotten-export) The symbol "SelectionMatrixInput" needs to be exported by the entry point eval.d.ts
+//
 // @beta
 export function experimental_selectionMatrix<const S extends string>(o: SelectionMatrixInput<S>): EvalParts<SelectionCase, readonly string[], SelectionMatrixReport<S>>;
 
@@ -335,6 +285,7 @@ export interface InputReader {
     pluginName(pluginDir: string): string;
     read(path: string): string;
     skillNames(pluginDir: string): readonly string[];
+    // Warning: (ae-forgotten-export) The symbol "SkillsSetup" needs to be exported by the entry point eval.d.ts
     skills(setup: SkillsSetup): readonly LoadedSkill[];
 }
 
@@ -355,6 +306,7 @@ export function joinArm(request: RunRequest, arm: AbArm, name?: string): RunRequ
 export interface Joint<V extends readonly unknown[] = readonly unknown[]> {
     // (undocumented)
     readonly "~unconstructible": never;
+    // Warning: (ae-forgotten-export) The symbol "ClaimOptions" needs to be exported by the entry point eval.d.ts
     atLeast(min: number, select: (...values: V) => number, opts?: ClaimOptions): Claim;
     atMost(max: number, select: (...values: V) => number, opts?: ClaimOptions): Claim;
 }
@@ -707,13 +659,6 @@ export interface SelectionCase {
 }
 
 // @public
-export interface SelectionMatrixInput<S extends string = string> extends AgentSetup {
-    readonly prompts: {
-        readonly [K in S]: readonly string[];
-    };
-}
-
-// @public
 export interface SelectionMatrixReport<S extends string = string> {
     readonly collision: {
         readonly [K in S]: Stat<RateValue>;
@@ -759,9 +704,6 @@ export type SkillIdOf<Reg> = Reg extends {
 } ? S : string;
 
 // @public
-export type SkillsSetup = Partial<Pick<RunRequest, "project" | "extensions" | "experimental_workspace">>;
-
-// @public
 export interface Stat<T> {
     // (undocumented)
     readonly "~unconstructible": never;
@@ -781,6 +723,8 @@ export interface Stat<T> {
     }): Joint<readonly [T, ...V]>;
 }
 
+// Warning: (ae-forgotten-export) The symbol "StatMeta" needs to be exported by the entry point eval.d.ts
+//
 // @public
 export function stat<V, T, C = unknown>(meta: StatMeta<T>, fn: StatFn<C, V, T>, strata?: (c: C) => string): WithMeta<(samples: Samples<C, V>, info: ReduceInput) => Stat<T>>;
 
@@ -788,11 +732,6 @@ export function stat<V, T, C = unknown>(meta: StatMeta<T>, fn: StatFn<C, V, T>, 
 //
 // @public
 export type StatFn<C, V, T> = (scored: NonEmpty<Sample<C, V>>, from: Samples<C, V>, info: ReduceInput) => Scored<T>;
-
-// @public
-export type StatMeta<T> = PieceMeta & {
-    readonly show?: (value: T) => string;
-};
 
 // @public
 export interface ToolIntercept {
@@ -810,6 +749,8 @@ export interface TriggerCase {
     readonly set: "relevant" | "irrelevant";
 }
 
+// Warning: (ae-forgotten-export) The symbol "TriggerRateOptions" needs to be exported by the entry point eval.d.ts
+//
 // @public
 export function triggerRate<const S extends string>(o: TriggerRateOptions<S> & {
     readonly irrelevant: readonly string[];
@@ -819,13 +760,6 @@ export function triggerRate<const S extends string>(o: TriggerRateOptions<S> & {
 export function triggerRate<const S extends string>(o: TriggerRateOptions<S> & {
     readonly irrelevant?: undefined;
 }): EvalParts<TriggerCase, boolean, TriggerReport>;
-
-// @public
-export interface TriggerRateOptions<S extends string = string> extends AgentSetup {
-    readonly irrelevant?: readonly string[];
-    readonly prompts: readonly string[];
-    readonly skill: LiteralSkill<S>;
-}
 
 // @public
 export interface TriggerReport {
@@ -847,11 +781,6 @@ export interface TriggerWithFprReport extends TriggerReport {
     readonly "~unconstructible": never;
     readonly falsePositiveRate: Stat<RateValue>;
     readonly precision: Stat<number>;
-}
-
-// @public
-export interface UnconfinedSh {
-    readonly reason: string;
 }
 
 // @public

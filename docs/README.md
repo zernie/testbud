@@ -61,7 +61,7 @@ Claude Code and Codex each have a built-in adapter. Claude Code covers every sur
 
 - [`harnesses.md`](harnesses.md): which harness testbud targets and how you pick one, plus the capability matrix.
 - [`harness-testing-claude-code.md`](harness-testing-claude-code.md): Claude Code specifics: `scriptModel`, `${CLAUDE_PLUGIN_ROOT}` / plugin `extensions` / the `Skill` tool, the srt sandbox.
-- [`harness-testing-codex.md`](harness-testing-codex.md): Codex specifics: `runHarnessTest(codexAdapter, spec)` against real `codex exec`, the Responses mock, what maps and what doesn't.
+- [`harness-testing-codex.md`](harness-testing-codex.md): Codex specifics: `runHarnessTest(codex(), spec)` against real `codex exec`, the Responses mock, what maps and what doesn't.
 - [`authoring-an-adapter.md`](authoring-an-adapter.md): teach testbud a new harness: the five ports, a worked skeleton, the conformance kit. Every port field is in [`api/harness-kit.md`](api/harness-kit.md).
 
 ## Reference

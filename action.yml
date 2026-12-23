@@ -411,7 +411,7 @@ runs:
         # caps at 20,000) beside it: a refused update leaves the OLD result up.
         report="$(mktemp)"
         {
-          echo "## testbud"
+          echo "## [testbud](https://testbud.dev)"
           echo
           echo "$headline"
           echo

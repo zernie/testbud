@@ -30,7 +30,7 @@ import { runScript, runHarnessTest } from "testbud";
 import {
   scriptModel,
   claudeAvailable,
-  claudeCodeAdapter,
+  claudeCode,
 } from "testbud/harness/claude-code";
 import { packageSkillsDir } from "../../../dist/eval-skill-install.js";
 import {
@@ -381,21 +381,23 @@ const cases = [
         return;
       }
       const skillsPlugin = packageSkillsDir(join(REPO, ".claude", "skills"));
-      const r = await runHarnessTest(claudeCodeAdapter, {
-        project: { files: {} },
-        extensions: [{ kind: "plugin", dir: skillsPlugin }],
-        sandbox: {
-          dangerouslyUnsandboxed:
-            "this repo's own skills, packaged as a plugin",
+      const r = await runHarnessTest(
+        claudeCode({ allowedTools: ["Skill", "Read"] }),
+        {
+          project: { files: {} },
+          extensions: [{ kind: "plugin", dir: skillsPlugin }],
+          sandbox: {
+            dangerouslyUnsandboxed:
+              "this repo's own skills, packaged as a plugin",
+          },
+          timeoutMs: 180_000,
+          prompt: "I am adding a new export to testbud.",
+          model: scriptModel([
+            { tool: "Skill", input: { skill: `testbud-loose-skills:${NAME}` } },
+            { text: "done" },
+          ]),
         },
-        timeoutMs: 180_000,
-        allowedTools: ["Skill", "Read"],
-        prompt: "I am adding a new export to testbud.",
-        model: scriptModel([
-          { tool: "Skill", input: { skill: `testbud-loose-skills:${NAME}` } },
-          { text: "done" },
-        ]),
-      });
+      );
       try {
         const call = r.toolCalls.find((c) => c.name === "Skill");
         assert(

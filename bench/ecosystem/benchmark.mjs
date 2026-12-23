@@ -180,7 +180,7 @@ for (const skill of SKILLS) {
                 project: { files: { ...t.files, ...skill.arm.files } },
                 ...(skill.arm.extensions === undefined
                   ? {}
-                  : { plugin: skill.arm.extensions.map((e) => e.dir) }),
+                  : { extensions: skill.arm.extensions }),
               },
             },
             task: (c) => ({ prompt: c.prompt }),

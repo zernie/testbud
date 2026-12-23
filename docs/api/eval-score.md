@@ -31,7 +31,7 @@ it. So every piece here keeps the gap visible:
 | Kind       | Name                              | What it gives                                                                                                                                                        |
 | ---------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | scorer     | `experimental_skillFired(id)`     | whether skill `id` fired without an error (an errored call is `false`, and so is a skill the prompt starts with `/name`); cannot tell where firing is not observable |
-| scorer     | `whichSkill()`                    | the first skill that fired, `null` when none did; cannot tell where firing is not observable                                                                         |
+| scorer     | `whichSkill()`                    | the first skill that fired, by its own name, `null` when none did; cannot tell where firing is not observable                                                        |
 | scorer     | `cost()`                          | the run's reported cost in USD; cannot tell when the harness reported none                                                                                           |
 | scorer     | `passes(check)`                   | a check as a boolean: pass is `true`, fail is `false`, unknown is cannot tell ([which checks](#which-checks-can-score-a-run))                                        |
 | scorer     | `paid_judged(rubric, opts?)`      | whether a model judges the run's reply to meet `rubric`, or cannot tell when the judge gives no verdict. Spends money                                                |
@@ -244,7 +244,7 @@ Its argument type is `FakeRunInput`: any `Run` field, with `output` as a
 plain string. `fakeContext(case)` is the context a scorer gets beside the
 run; its `ctx.judge` throws, so a unit test never calls a model, unless you
 pass a judge stub as `fakeContext(case, trial, { judge })` (a
-`FakeContextStubs`). And `fakeIo({ plugin, skills, skillIds, files })` (a `FakeIoInput`) is
+`FakeContextStubs`). And `fakeIo({ plugin, skills, projectSkills, files })` (a `FakeIoInput`) is
 the declared inputs your `cases(io)` and `task(case, io)` read.
 
 ```ts
@@ -254,19 +254,14 @@ import { fakeContext, fakeIo, fakeRun } from "testbud/eval/testing";
 const run = fakeRun({
   skills: {
     observable: true,
-    fired: [
-      { id: "demo:greet", outcome: { state: "succeeded" }, resultText: "" },
-    ],
+    fired: [{ id: "greet", outcome: { state: "succeeded" }, resultText: "" }],
   },
 });
-await experimental_skillFired("demo:greet")(run, fakeContext({})); // true
+await experimental_skillFired("greet")(run, fakeContext({})); // true
 
-const io = fakeIo({
-  plugin: "demo",
-  skills: ["greet"],
-  skillIds: ["demo:greet"],
-});
-io.skillIds("./plugin"); // ["demo:greet"]
+const io = fakeIo({ plugin: "demo", skills: ["greet"] });
+io.skills({ extensions: [{ kind: "plugin", dir: "./plugin" }] });
+// [{ id: "greet", name: "greet", plugin: "demo" }]
 ```
 
 The same goes for the other outputs testbud hands you. `fakeSample` takes a

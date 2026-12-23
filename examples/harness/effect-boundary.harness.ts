@@ -1,7 +1,6 @@
 /**
  * Side-effect boundary — assert a unit stayed inside its declared write surface
- * DETERMINISTICALLY (no model judge, no API key). Rung 2 of the testability
- * ladder (research/typed-contracts-for-agents.md): a skill that declares it
+ * DETERMINISTICALLY (no model judge, no API key): a skill that declares it
  * writes only `out.txt` and never pushes is *asserted*, not eyeballed.
  *
  * The check vocabulary is the seam:

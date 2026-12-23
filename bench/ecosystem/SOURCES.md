@@ -20,7 +20,7 @@ report can lead with the gap (claimed vs measured).
 
 ## The compression CLUSTER — follow-on (needs-binary) tier, NOT manifest entries
 
-The other widely-cited compression tools (see `research/skill-eval-landscape.md` §2)
+The other widely-cited compression tools
 compress **tool OUTPUTS at runtime via a real CLI/MCP binary**, not injectable
 prose, so A/Bing them needs the tool installed and wired — a documented follow-on
 "needs-binary" tier, not a text-injection manifest entry. All verified 2026-06-21:

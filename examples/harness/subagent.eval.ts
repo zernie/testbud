@@ -36,7 +36,7 @@ export default defineEval({
   env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
   task: (c) => ({
     prompt: c.prompt,
-    plugin: pluginDir,
+    extensions: [{ kind: "plugin", dir: pluginDir }],
     project: {
       files: {
         "app.js": `function add(a, b) { return a - b; } // bug: subtracts\nmodule.exports = { add };\n`,

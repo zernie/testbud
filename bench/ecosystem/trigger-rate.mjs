@@ -6,7 +6,7 @@
  * normally, and it stays dormant → 0% savings before any compression argument.
  *
  * Uses testbud's own triggerRate (real model, on the subscription): the skill
- * fires as `caveman:caveman`, the plugin's name and the skill's. Neutral prompts
+ * is named by its own name, `caveman`. Neutral prompts
  * = real coding asks; the trigger-phrase set is a control showing the skill CAN
  * fire when actually invoked.
  *
@@ -50,7 +50,11 @@ const label = process.env.TRIGGER
 console.log(`\n=== caveman trigger-rate — ${label} ===`);
 await paid_runEval(
   defineEval({
-    ...triggerRate({ plugin: pluginDir, skill: "caveman:caveman", prompts }),
+    ...triggerRate({
+      extensions: [{ kind: "plugin", dir: pluginDir }],
+      skill: "caveman",
+      prompts,
+    }),
     name: `caveman-trigger-${process.env.TRIGGER ? "control" : "neutral"}`,
     trials: Number(process.env.TESTBUD_TRIALS || 3),
     model: process.env.TESTBUD_MODEL || "sonnet",

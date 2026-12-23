@@ -83,8 +83,8 @@ Per-skill trigger rate asks each skill in isolation, so it cannot catch one skil
 taking a **sibling's** prompt. The selection matrix runs each skill's own
 prompts against the whole installed set and records which skill fired: its
 diagonal is recall and its off-diagonal mass is collision. It is the battery
-`experimental_selectionMatrix` on [`testbud/eval`](eval.md#gate-that-a-plugins-skills-do-not-steal-each-others-prompts);
-a skill is spelled as it fires on Claude Code, `<plugin>:<skill>`.
+`experimental_selectionMatrix` on [`testbud/eval`](eval.md#gate-that-a-plugins-skills-do-not-steal-each-others-prompts).
+Name each skill as its author did.
 
 <!-- testbud:check -->
 
@@ -93,10 +93,10 @@ import { defineEval, experimental_selectionMatrix } from "testbud/eval";
 
 export default defineEval({
   ...experimental_selectionMatrix({
-    plugin: "./my-plugin",
+    extensions: [{ kind: "plugin", dir: "./my-plugin" }],
     prompts: {
-      "my-plugin:greet": ["say hi to the team"],
-      "my-plugin:wave": ["wave at the camera"],
+      greet: ["say hi to the team"],
+      wave: ["wave at the camera"],
     },
   }),
   trials: 1,

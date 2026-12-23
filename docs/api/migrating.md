@@ -20,8 +20,7 @@ fields.
 A request with `tools` and no `allowedTools` is refused before any run, so an
 old eval cannot change meaning silently. `tools` takes built-in names only: a
 permission rule (`Bash(git *)`) belongs in `allowedTools`, and to remove an MCP
-tool you remove its server. On Codex, `runHarnessTest` now refuses
-`allowedTools`, as evals do: Codex runs with every call already approved.
+tool you remove its server. `codex()` has no `allowedTools` option, and an eval on Codex refuses the field: Codex runs with every call already approved.
 
 ### For an eval author: a run keeps the permission mode you gave it
 
@@ -66,6 +65,38 @@ Run an eval again if it scored `check.turns`, `check.writes`, `check.hook` or
 | `result.score !== "unknown"`, then `result.pass`                          | compare `score` with `"pass"` or `"fail"`; give a `switch` over `score` a `default` |
 | a variable typed `Check<…>` holding `check.writes` with exact paths       | `PathWritesCheck`                                                                   |
 | an object literal typed `CheckVocabulary`                                 | use `check` itself: a new check may be added in a minor release                     |
+
+### For a test author: the harness is a value, and holds its own options
+
+The first argument of `runHarnessTest` is `claudeCode({ … })` or `codex({ … })`,
+not an adapter. What only one harness understands goes inside it, and the spec
+keeps what every harness shares: `project`, `extensions`, `prompt`, `model`,
+`sandbox`, `timeoutMs`. An old key in the spec is a type error, and in plain
+JavaScript a refusal that names the new place.
+
+| Before                                                                       | After                                                                                                             |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `runHarnessTest(claudeCodeAdapter, spec)`                                    | `runHarnessTest(claudeCode(), spec)`, from `testbud/harness/claude-code`                                          |
+| `runHarnessTest(codexAdapter, spec)`                                         | `runHarnessTest(codex(), spec)`, from `testbud/harness/codex`                                                     |
+| `tools: ["Read"]` in the spec                                                | `claudeCode({ tools: ["Read"] })`                                                                                 |
+| `allowedTools: ["Skill"]` in the spec                                        | `claudeCode({ allowedTools: ["Skill"] })`                                                                         |
+| `userSettings: { … }` in the spec                                            | `claudeCode({ userSettings: { … } })` or `codex({ userSettings: { … } })`                                         |
+| `outputStyle: "<file>"` in the spec                                          | `claudeCode({ outputStyle: "<file>" })`                                                                           |
+| no way to set a value above the project's own settings                       | `settings` in `claudeCode()` or `codex()`                                                                         |
+| a folder of loose skills, written into `project: { files }`                  | `extensions: [{ kind: "skills", dir }]`; the id on Claude Code is `testbud-loose-skills:<name>`                   |
+| `codex({ userSettings: { model } })`                                         | `codex({ settings: { model } })`                                                                                  |
+| `approval_policy`, `sandbox_mode` or `model_provider` in Codex user settings | drop it: testbud sets it or Codex ignores it, so it is refused ([the list](../harness-testing-codex.md#settings)) |
+| `check.received(…)` on Codex, over the prompt text alone                     | the same check sees the whole request; look for a phrase only your file has                                       |
+
+### For an adapter author: give your users a harness
+
+| Before                                                                  | After                                                                                                                                              |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| users pass your adapter to `runHarnessTest`                             | export `harnessOf<Options>(yourAdapter, { options })`, and they pass what it returns ([how](../authoring-an-adapter.md#give-your-users-a-harness)) |
+| `experimental_runCapabilityProbe(yourAdapter, key, runner)`             | pass the function that makes the harness: `experimental_runCapabilityProbe(yourHarness, key, runner)`                                              |
+| a driver that reads `ctx.tools`, `ctx.allowedTools` or `world.settings` | `ctx.options.tools`, `ctx.options.allowedTools`, `world.options.userSettings`                                                                      |
+| `extensionKinds: ["plugin"]`                                            | add `"skills"` once your driver loads a folder of `<name>/SKILL.md`                                                                                |
+| no way to load an extension without a flag for it                       | `installExtensions(world)` on the driver puts it into the project copy                                                                             |
 
 ### For an adapter author: declare what your runner acts on
 
@@ -320,7 +351,7 @@ plain JavaScript.
 | an opt-out because a container or a throwaway VM already isolates the run                     | `sandbox: { external: "<what isolates it>" }`; under `TESTBUD_EXPECT_SANDBOX=1` it runs only where a container or hosted-runner marker is found |
 | an opt-out beside `writable` (it was dropped silently)                                        | drop one: `writable` exists only inside the sandbox, so the pair is a `TypeError`                                                               |
 | a `runEval` opt-out beside `env: { kind: "local", inherit: "all" }` (it was dropped silently) | drop one: `inherit: "all"` already runs without the sandbox, so the pair is a `TypeError`                                                       |
-| `runHarnessTest({ settings })`                                                                | `runHarnessTest({ userSettings })`: the user layer of the run's throwaway HOME, never the project                                               |
+| `runHarnessTest({ settings })`                                                                | `runHarnessTest(claudeCode({ userSettings }), spec)`: the user layer of the run's throwaway HOME, never the project                             |
 | `userSettings` on a spec typed over two harnesses                                             | type the spec over one harness: a settings record is one harness's format                                                                       |
 | an eval arm's `settings` on a harness that takes no settings file for one run                 | put what it holds in the arm's project: `runEval` now refuses the arm before trial 1                                                            |
 | the `SandboxMode` type                                                                        | `SandboxOption`                                                                                                                                 |
@@ -389,15 +420,15 @@ The functions behave as before.
 
 ## Migrating `runHarnessTest`
 
-`runHarnessTest` takes the adapter first and one `project`. The run happens in a
+`runHarnessTest` takes the harness first and one `project`. The run happens in a
 byte copy of that project, under a clean throwaway HOME; the harness loads the
 project's own settings, hooks and skills natively. There are no aliases: the old
 keys are a type error, and a refusal in plain JavaScript.
 
 | Removed                                        | Write instead                                                                             |
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `runHarnessTest({ … })` with no adapter        | `runHarnessTest(claudeCodeAdapter, { … })`                                                |
-| `runHarnessTest({ adapter: codexAdapter, … })` | `runHarnessTest(codexAdapter, { … })`                                                     |
+| `runHarnessTest({ … })` with no adapter        | `runHarnessTest(claudeCode(), { … })`                                                     |
+| `runHarnessTest({ adapter: codexAdapter, … })` | `runHarnessTest(codex(), { … })`                                                          |
 | `plugin: "./p"` / `pluginDir: "./p"`           | `extensions: [{ kind: "plugin", dir: "./p" }]`                                            |
 | `skillsDir: ".claude/skills"`                  | `project: { dir: "." }` (the project's own skills load natively)                          |
 | `fixture: { "a.txt": "…" }`                    | `project: { files: { "a.txt": "…" } }`                                                    |

@@ -38,9 +38,9 @@ mock model, assert the hook fired (or the context landed):
 import { runHarnessTest, check, assertChecks } from "testbud";
 // `scriptModel` is the Claude-Code TRANSPORT, deliberately not re-exported from
 // the harness-agnostic root surface — import it from the harness package:
-import { scriptModel, claudeCodeAdapter } from "testbud/harness/claude-code";
+import { scriptModel, claudeCode } from "testbud/harness/claude-code";
 
-const r = await runHarnessTest(claudeCodeAdapter, {
+const r = await runHarnessTest(claudeCode(), {
   project: { files: {} },
   extensions: [{ kind: "plugin", dir: "./" }],
   model: scriptModel([{ text: "ok" }]),
@@ -50,6 +50,12 @@ assertChecks(r, [
   check.received("expected injected text"), // did it actually land?
 ]);
 ```
+
+`claudeCode()` is the harness, and Claude Code's own options go inside it:
+`tools`, `allowedTools`, `permissionMode`, `settings`, `userSettings`,
+`outputStyle`. On Codex the first argument is `codex()` from
+`testbud/harness/codex`, with `settings` and `userSettings`. Skills that belong to no
+plugin load with `extensions: [{ kind: "skills", dir }]`.
 
 **Eval — absolute (a `score` that calls `ctx.judge`)** — testing _one_ skill, the usual case:
 score its output directly against a rubric. No on/off baseline — this is the

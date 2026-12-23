@@ -1,7 +1,7 @@
 # Authoring a harness adapter
 
-testbud ships an adapter for **Claude Code**. Teaching it a new harness — Codex,
-Gemini CLI, OpenCode, or your own in-house agent runner — is **writing one
+testbud ships adapters for **Claude Code** and **Codex**. Teaching it a new harness (Gemini CLI,
+OpenCode, or your own in-house agent runner) is **writing one
 object** against five small port interfaces, then registering it. The core never
 changes; the architecture boundary (`core ⊄ adapter`) guarantees it.
 
@@ -268,6 +268,132 @@ export const modelMock: ModelMock = {
 };
 ```
 
+### Give your users a harness
+
+Users never pass your adapter to `runHarnessTest`. They pass what your function
+returns, as in `runHarnessTest(acme({ tone: "short" }), spec)`. Make that function
+with `harnessOf`:
+
+<!-- testbud:check -->
+
+```ts
+import {
+  harnessOf,
+  type Harness,
+  type SharedHarnessOptions,
+} from "testbud/harness/kit";
+import type { TestableAdapter } from "testbud";
+
+declare const acmeAdapter: TestableAdapter; // the adapter you wrote above
+
+/** Pick the shared options your CLI has, and add your own. */
+export interface AcmeOptions extends Pick<
+  SharedHarnessOptions,
+  "allowedTools" | "settings" | "userSettings"
+> {
+  readonly tone?: "short" | "long";
+}
+
+export const acme: (options?: AcmeOptions) => Harness = harnessOf<AcmeOptions>(
+  acmeAdapter,
+  {
+    options: {
+      // A shared option has one meaning on every harness, so testbud reads it.
+      allowedTools: true,
+      settings: true,
+      userSettings: true,
+      // An option of your own: return the value, or throw a short sentence.
+      tone: (value) => {
+        if (value === "short" || value === "long") return value;
+        throw new TypeError('must be "short" or "long"');
+      },
+    },
+    // Optional. Why these options cannot stand together, or in this run.
+    refuse: ({ userSettings }, { level }) =>
+      level === "eval" && userSettings !== undefined
+        ? "userSettings do not reach an eval: put them in settings"
+        : undefined,
+  },
+);
+```
+
+| Shared option                                             | What you declare for it                                      |
+| --------------------------------------------------------- | ------------------------------------------------------------ |
+| `tools`                                                   | your built-in tool names: `{ name, why, reportedAs }`        |
+| `permissionMode`                                          | your modes: the `passed` arm of `runDefaults.permissionMode` |
+| `allowedTools`, `settings`, `userSettings`, `outputStyle` | `true`                                                       |
+
+An option you do not declare is a type error for your users, and in JavaScript it
+throws a line that lists the options you have.
+
+### Let the driver act on the options
+
+Your driver must act on every option you offer, or refuse the run. This is where
+it reads them:
+
+| Field             | Where                                                                 | Holds                                                                                              |
+| ----------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `options`         | `HarnessWorld` (`prepareWorld`), `HarnessDriverContext` (`buildArgs`) | the options of this run. `outputStyle` is left out: testbud delivers it                            |
+| `runDir`          | both                                                                  | the run's own directory. Write a settings file there in `prepareWorld`, and name it in `buildArgs` |
+| `extensions`      | both                                                                  | the plugins and skill folders to load: `{ kind, dir }`, each a snapshot                            |
+| `skillsNamespace` | `HarnessWorld`                                                        | the name to give the plugin you generate around loose skills, if your CLI loads them that way      |
+
+```ts
+prepareWorld: ({ runDir, options }) => ({
+  kind: "ready",
+  writes: [
+    {
+      path: join(runDir, "settings.json"),
+      text: JSON.stringify(options.settings ?? {}),
+    },
+  ],
+  env: {},
+}),
+buildArgs: ({ runDir, prompt, mockArgs }) => [
+  "run",
+  "--settings",
+  join(runDir, "settings.json"),
+  ...mockArgs,
+  prompt,
+],
+```
+
+If your parser can read which tools and which permission mode a run started with,
+return them as `experimental_startedWith` from `parseRun`. testbud compares them with
+what the user asked for and throws on a difference.
+
+### Load extensions
+
+`harnessTest.extensionKinds` lists what a run can load:
+
+| Kind                | `dir` holds                     |
+| ------------------- | ------------------------------- |
+| `"plugin"`          | one whole plugin                |
+| `"skills"`          | a folder of `<name>/SKILL.md`   |
+| `"<vendor>:<kind>"` | something only your harness has |
+
+Write `[]` when it loads none. Any other kind a test names is refused with
+`extension-not-supported`.
+
+- **Your CLI has a flag that loads one.** Read `extensions` in `buildArgs`.
+- **It has none.** Write `installExtensions(world)`. It puts each extension into
+  the project copy, where your harness looks for it. Never overwrite a file:
+  return the refusal.
+
+```ts
+installExtensions: ({ extensions, projectDir }) => {
+  const taken = copySkills(extensions, projectDir); // yours: copies nothing on a clash
+  return taken === undefined
+    ? { kind: "ready" }
+    : {
+        kind: "adapter-refused",
+        harness: "acme",
+        why: `the project already has a skill named "${taken}"`,
+        cure: "rename one of the two",
+      };
+},
+```
+
 ### Optional: the always-loaded context
 
 If your harness lists skills to the model at session start, give the dialect a
@@ -338,8 +464,7 @@ test("my adapter conforms", () => {
 
 If your adapter declares `harnessTesting: true`, its `harnessTest` record makes
 four promises: `scriptedToolCalls`, `toolSelection`, `extensionKinds` and
-`replies` (can a run tell the agent's replies apart?). Run a **capability probe**
-for each one. A key declared present is driven through your real binary and must
+`replies` (can a run tell the agent's replies apart?). Run a **capability probe** for each one, on the function you gave your users. A key declared present is driven through your real binary and must
 show up in the run; a key declared absent must be refused by the runner by name
 (`tool-turn-not-supported`, `tools-not-supported`, `extension-not-supported`),
 or, for `replies: false`, the reply check must answer "cannot tell … on
@@ -349,7 +474,7 @@ or, for `replies: false`, the reply check must answer "cannot tell … on
 import { test, expect } from "vitest";
 import { runHarnessTest } from "testbud";
 import { experimental_runCapabilityProbe } from "testbud/harness/kit";
-import { myHarnessAdapter } from "./my-harness-adapter.js";
+import { acme } from "./acme.js"; // your `harnessOf` function
 
 for (const key of [
   "scriptedToolCalls",
@@ -358,11 +483,7 @@ for (const key of [
   "replies",
 ] as const) {
   test(`my adapter: ${key} holds as declared`, async () => {
-    const r = await experimental_runCapabilityProbe(
-      myHarnessAdapter,
-      key,
-      runHarnessTest,
-    );
+    const r = await experimental_runCapabilityProbe(acme, key, runHarnessTest);
     expect(r.kind, r.kind === "failed" ? r.why : "").not.toBe("failed");
   }, 150_000);
 }
@@ -393,6 +514,7 @@ suite, gated/skipped loudly when the binary isn't on PATH.)
 
 ## Wire it up
 
+- **Tests:** export the function `harnessOf` returns. Users pass it to `runHarnessTest`.
 - **Library use:** validate it with `conformance.assert(myHarnessAdapter)`
   and pass its layout to the loader — `loadPlugin(path, myHarnessAdapter.layout)`
   from `testbud/harness/claude-code`, whose second argument takes any layout.

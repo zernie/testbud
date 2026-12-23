@@ -14,6 +14,8 @@ function textOf(notes: readonly string[]): string {
   const [featured] = FEATURED;
   if (featured === undefined) throw new Error("no featured report");
   const { report } = featured;
+  const { score } = report;
+  if (score.grade === null) throw new Error("the featured report has no grade");
   const { container } = render(
     <Report
       data={{
@@ -21,9 +23,9 @@ function textOf(notes: readonly string[]): string {
         recommendations: [],
         verdict: { ...report.verdict, lead: null },
         score: {
-          ...report.score,
+          ...score,
           overall: 100,
-          categories: report.score.categories.map((c) =>
+          categories: score.categories.map((c) =>
             c.key === "Structure"
               ? { ...c, findings: [...notes], advisoryFindings: [...notes] }
               : { ...c, findings: [], advisoryFindings: [] },

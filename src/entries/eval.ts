@@ -266,6 +266,7 @@ export type {
 } from "../core/eval-kit/ab-delta.js";
 export type {
   MeanValue,
+  MedianValue,
   MetricValue,
   RateValue,
   UsageValue,

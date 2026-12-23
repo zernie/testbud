@@ -41,6 +41,8 @@ export const only =
           `the score is ${shown(v)}, not ${what}: a value of the wrong type is not evidence`,
         );
 const isBool = (v: unknown): v is boolean => typeof v === "boolean";
+/** NaN and Infinity never get here: the engine drops them as not evidence (`./samples.ts`). */
+const isNum = (v: unknown): v is number => typeof v === "number";
 export const isNumOrBool = (v: unknown): v is number | boolean =>
   typeof v === "number" || typeof v === "boolean";
 
@@ -126,18 +128,82 @@ export const metric = <C, V extends number | boolean>(
   });
 };
 
-// ---------------------------------------------------------------- usage
+// ---------------------------------------------------------------- mean, median
 
 /**
- * A mean over the runs that reported the quantity.
+ * A mean over the runs that gave a number.
  *
  * @public
  */
 export interface MeanValue {
   readonly "~unconstructible": never;
+  /** The sum of the scores over `n`. */
   readonly mean: number;
+  /** How many scored runs it is over. */
   readonly n: number;
 }
+const meanOf = <C>(id: string) =>
+  stat<number, MeanValue, C>({ id }, (s) =>
+    seal<MeanValue>({
+      mean: s.reduce((a, x) => a + x.value, 0) / s.length,
+      n: s.length,
+    }),
+  );
+/**
+ * The mean of numeric scores; over no scored run it is unmeasured. For pass or
+ * fail use `rate()`, which also says how sure the share is.
+ *
+ * @public
+ */
+export const mean = <C = unknown>(): Aggregator<number, Stat<MeanValue>, C> =>
+  typed<number, Stat<MeanValue>, C>(
+    isNum,
+    "a number",
+    meanOf<C>("testbud:mean"),
+  );
+
+/**
+ * A median over the runs that gave a number.
+ *
+ * @public
+ */
+export interface MedianValue {
+  readonly "~unconstructible": never;
+  /** The middle score; of an even count, the mean of the middle two. */
+  readonly median: number;
+  /** How many scored runs it is over. */
+  readonly n: number;
+}
+/** The middle of a non-empty list; of an even count, the mean of the middle two. */
+const middle = (xs: readonly number[]): number => {
+  const sorted = [...xs].sort((a, b) => a - b);
+  const mid = sorted.slice((xs.length - 1) >> 1, (xs.length >> 1) + 1);
+  return mid.reduce((a, b) => a + b, 0) / mid.length;
+};
+/**
+ * The median of numeric scores: the typical run, which one very slow or very
+ * expensive run does not move. Over no scored run it is unmeasured.
+ *
+ * @public
+ */
+export const median = <C = unknown>(): Aggregator<
+  number,
+  Stat<MedianValue>,
+  C
+> =>
+  typed<number, Stat<MedianValue>, C>(
+    isNum,
+    "a number",
+    stat<number, MedianValue, C>({ id: "testbud:median" }, (s) =>
+      seal<MedianValue>({
+        median: middle(s.map((x) => x.value)),
+        n: s.length,
+      }),
+    ),
+  );
+
+// ---------------------------------------------------------------- usage
+
 /**
  * The run means as STATISTICS over the scored runs, one per quantity: a run
  * whose harness reported no cost is a cannot-tell run of `cost` only.
@@ -149,13 +215,6 @@ export interface UsageValue {
   readonly cost: Stat<MeanValue>;
   readonly duration: Stat<MeanValue>;
 }
-const meanOf = <C>(id: string) =>
-  stat<number, MeanValue, C>({ id }, (s) =>
-    seal<MeanValue>({
-      mean: s.reduce((a, x) => a + x.value, 0) / s.length,
-      n: s.length,
-    }),
-  );
 /**
  * Mean cost and mean duration over the scored runs; totals over every run are the engine's bill.
  *

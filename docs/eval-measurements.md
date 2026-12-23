@@ -771,12 +771,12 @@ A battery whose report is one `Stat` is gated on it directly:
 
 ### What testbud ships in `testbud/eval/score`
 
-| Kind        | Names                                                                    |
-| ----------- | ------------------------------------------------------------------------ |
-| scorers     | `experimental_skillFired(id)`, `whichSkill()`, `cost()`, `passes(check)` |
-| statistics  | `rate()`, `usage()`, `abDelta({ arm, case }, options)`                   |
-| combinators | `summary`, `where`, `groupBy`, `onCase`, `cross`                         |
-| tests       | `wilson(k, n, alpha?)`, `welch(a, b)`                                    |
+| Kind        | Names                                                                        |
+| ----------- | ---------------------------------------------------------------------------- |
+| scorers     | `experimental_skillFired(id)`, `whichSkill()`, `cost()`, `passes(check)`     |
+| statistics  | `rate()`, `mean()`, `median()`, `usage()`, `abDelta({ arm, case }, options)` |
+| combinators | `summary`, `where`, `groupBy`, `onCase`, `cross`                             |
+| tests       | `wilson(k, n, alpha?)`, `welch(a, b)`                                        |
 
 - `experimental_skillFired(id)` is `true` when skill `id` fired without an
   error, `false` when it did not fire or every call errored, and cannot tell on
@@ -790,6 +790,10 @@ A battery whose report is one `Stat` is gated on it directly:
   fits it. `check.skill`, `check.tool` and `check.output` are typed for a
   harness-test trace and do not type-check as an eval scorer; for skill firing,
   use `experimental_skillFired(id)` or `triggerRate`.
+- `mean()` and `median()` read numeric scores, such as `cost()` or a number your
+  own scorer returns. One run that is far more expensive than the rest moves the
+  mean and leaves the median, so report both when runs vary a lot. For pass or
+  fail use `rate()`, which also gives an interval.
 - `where(keep, agg)` reports over only the cases `keep` accepts, their lost runs
   included. `groupBy(label, groups, agg)` gives one aggregate per group, and a
   group with no run is unmeasured, never left out.

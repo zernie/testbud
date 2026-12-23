@@ -17,18 +17,18 @@
       "unnameable": 14
     },
     "./eval/score": {
-      "ceiling": 14,
+      "ceiling": 16,
       "grandfathered": [],
       "raise": {
-        "from": 13,
-        "to": 14,
-        "reason": "paid_judged lives here: a scorer has one home, beside the other built-in scorers"
-      },
-      "unnameable": 15,
-      "unnameableRaise": {
         "from": 14,
-        "to": 15,
-        "reason": "PassCheck.requires names EvalCapability, the capability vocabulary the ./eval entry owns beside PieceLabel.requires; a name may be exported from one entry only"
+        "to": 16,
+        "reason": "mean and median: numeric scores had no plain summary, and a statistic has one home, beside rate"
+      },
+      "unnameable": 17,
+      "unnameableRaise": {
+        "from": 15,
+        "to": 17,
+        "reason": "mean and median return MeanValue and MedianValue, exported from ./eval beside Stat, like RateValue; a name may be exported from one entry only"
       }
     },
     "./eval/testing": {

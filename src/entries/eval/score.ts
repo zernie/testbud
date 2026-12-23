@@ -42,6 +42,6 @@ export {
 } from "../../core/eval-kit/scorers.js";
 export { paid_judged } from "../../core/eval-kit/judged.js";
 export type { JudgedOptions } from "../../core/eval-kit/judged.js";
-export { rate, usage } from "../../core/eval-kit/statistics.js";
+export { mean, median, rate, usage } from "../../core/eval-kit/statistics.js";
 export { welch } from "../../core/eval-kit/welch.js";
 export { wilsonBounds as wilson } from "../../core/eval-kit/wilson.js";

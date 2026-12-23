@@ -53,6 +53,16 @@ export interface JudgedOptions {
     readonly threshold?: number;
 }
 
+// Warning: (ae-forgotten-export) The symbol "MeanValue" needs to be exported by the entry point score.d.ts
+//
+// @public
+export const mean: <C = unknown>() => Aggregator<number, Stat<MeanValue>, C>;
+
+// Warning: (ae-forgotten-export) The symbol "MedianValue" needs to be exported by the entry point score.d.ts
+//
+// @public
+export const median: <C = unknown>() => Aggregator<number, Stat<MedianValue>, C>;
+
 // @public
 export function onCase<V, In, C, D>(s: Scorer<V, C, In>, f: (d: D) => C): Scorer<V, D, In>;
 

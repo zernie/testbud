@@ -62,6 +62,12 @@ score its output directly against a rubric. No on/off baseline — this is the
 "is it any good?" oracle (what promptfoo/DeepEval lead with), and the right
 default when there's nothing to compare against:
 
+A request takes the same setup as a test (`project`, `extensions`,
+`timeoutMs`, `sandbox`). Harness options go in
+`harness: claudeCode({ … })`; name it in every run of the eval or in none, so
+put it in `task`, not in one arm. Name a skill as its author did (`my-skill`,
+not `my-plugin:my-skill`).
+
 An eval file **describes** its eval — it must never run one at the top level,
 because importing such a file spends real money. Write `<name>.eval.mjs`:
 
@@ -69,14 +75,17 @@ because importing such a file spends real money. Write `<name>.eval.mjs`:
 import { defineEval } from "testbud/eval";
 import { experimental_skillFired, rate, summary } from "testbud/eval/score";
 
-const skillFired = experimental_skillFired("my-plugin:my-skill");
+const skillFired = experimental_skillFired("my-skill");
 
 export default defineEval({
   name: "my-skill-output", // names the lock
   cases: () => [{ prompt: "…a task the skill should handle…" }],
   trials: 6,
   model: "sonnet", // the default is haiku; measure on the model your users run
-  task: (c) => ({ prompt: c.prompt, plugin: "./" }),
+  task: (c) => ({
+    prompt: c.prompt,
+    extensions: [{ kind: "plugin", dir: "./" }],
+  }),
   score: async (run, ctx) => {
     // true only for a call that did not error; a harness that cannot see
     // skills fire is "cannot tell" (not a boolean), never "did not fire"
@@ -99,6 +108,13 @@ export default defineEval({
 
 Run it with `npx testbud eval <file>` — never `node <file>`, which refuses.
 
+**Several evals in one file**: export them under keys, with no `name`, and run
+one with `npx testbud eval <file>::fires`:
+
+```ts
+export default { fires: defineEval({ … }), works: defineEval({ … }) };
+```
+
 **Eval — relative (`abTest`, claim `better`)** — when the question is
 _lift over no-skill_ (regression, or proving a change isn't noise): A/B the
 change on vs off and gate on significance, not eyeballing:
@@ -109,7 +125,8 @@ import { abTest, defineEval } from "testbud/eval";
 export default defineEval({
   ...abTest({
     cases: () => [{ prompt: "…a task the harness change should affect…" }],
-    arms: { off: {}, on: { plugin: "./" } },
+    // an arm field replaces the request's field whole; nothing in it is merged
+    arms: { off: {}, on: { extensions: [{ kind: "plugin", dir: "./" }] } },
     task: (c) => ({ prompt: c.prompt }),
     score: (run) => ({ ok: run.output.length > 0 }), // a record of booleans or numbers
     baseline: "off",

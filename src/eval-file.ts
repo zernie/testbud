@@ -13,11 +13,11 @@
 import * as R from "remeda";
 
 import type { CallSite } from "./core/eval-load-phase.js";
-import { keysRefusal } from "./eval-key.js";
+import { keysRefusal } from "./core/eval-key.js";
 import { isEvalDefinition, type KitEvalDefinition } from "./eval-define.js";
 
 /** A definition as an eval file exports it. */
-export type AnyEval = KitEvalDefinition<unknown, unknown, unknown>;
+export type AnyEval = KitEvalDefinition;
 
 /** One eval of a file, by its key in the default export. */
 export interface NamedEval {

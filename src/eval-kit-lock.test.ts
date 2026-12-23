@@ -8,33 +8,18 @@
 import { it } from "vitest";
 import assert from "node:assert/strict";
 import { omit } from "remeda";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { EVAL_DEFINITION } from "./eval-define.js";
 import {
   FAKE_MODES,
   harnessNamed,
 } from "./core/eval-kit/fake-run.test-support.js";
-import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalDriver, RunOut } from "./core/eval-driver.js";
 import type { RequestCapture } from "./core/runtime.js";
-import type { GateView } from "./core/eval-kit/gate-types.js";
-import type { Run } from "./core/eval-kit/run.js";
-import type { Samples, ReduceInput } from "./core/eval-kit/samples.js";
-import type { Stat } from "./core/eval-kit/stat.js";
-import { stat } from "./core/eval-kit/stat-build.js";
-import { exitCodeOf, runDefinition } from "./eval-run.js";
+import { exitCodeOf } from "./eval-run.js";
 import type { EvalOutcome } from "./eval-outcome.js";
 import { runDefaultsOf, type RunDefaults } from "./core/live-driver.js";
 import { DEFAULT_LOCK_DIR, lockPath } from "./eval-lock.js";
@@ -44,30 +29,13 @@ import {
   type TrackedInputs,
 } from "./core/eval-tracked.js";
 import type { Printer } from "./core/notice.js";
-import { recording, testRunOptions } from "./eval.test-support.js";
-
-const NAME = "evals/kit.eval.mjs";
-
-const fired = stat<number, number, { readonly n: number }>(
-  { id: "t:fired" },
-  (xs) => xs.filter((x) => x.value === 1).length / xs.length,
-);
-
-/** A should-not eval: it passes while the skill fires on at most 10% of runs. */
-const shouldNot = (patch: object = {}) => ({
-  [EVAL_DEFINITION]: true,
-  cases: () => [{ n: 0 }],
-  trials: 2,
-  sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
-  task: () => ({ prompt: "do not fire" }),
-  score: (run: Run) => (run.output.includes("fired") ? 1 : 0),
-  report: (s: Samples<{ readonly n: number }, number>, i: ReduceInput) => ({
-    fired: fired(s, i),
-  }),
-  assert: (r: GateView<{ readonly fired: Stat<number> }>) =>
-    r.fired.atMost(0.1),
-  ...patch,
-});
+import { recording } from "./eval.test-support.js";
+import {
+  inScratch,
+  locked,
+  NAME,
+  shouldNot,
+} from "./eval-kit-lock.test-support.js";
 
 /** `base` with every live run returning `out`, its driver's `runError` kept or dropped. */
 async function harnessReturning(
@@ -91,39 +59,6 @@ async function harnessReturning(
     liveDriver: () => Promise.resolve({ ...live, evalDriver }),
   };
 }
-
-/** Run `body` in a scratch folder with the lock in `mode`, then put both back. */
-async function inScratch(
-  mode: "check" | "update",
-  body: (dir: string) => Promise<void>,
-): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), "tb-kit-lock-"));
-  const saved = { cwd: process.cwd(), mode: process.env["TESTBUD_EVAL_LOCK"] };
-  process.chdir(dir);
-  process.env["TESTBUD_EVAL_LOCK"] = mode;
-  try {
-    await body(dir);
-  } finally {
-    process.chdir(saved.cwd);
-    if (saved.mode === undefined) delete process.env["TESTBUD_EVAL_LOCK"];
-    else process.env["TESTBUD_EVAL_LOCK"] = saved.mode;
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-const locked = (
-  definition: object,
-  adapter: HarnessAdapter,
-  print: Printer = testRunOptions().print,
-) =>
-  runDefinition(definition, {
-    label: NAME,
-    ...testRunOptions(),
-    print,
-    lockName: NAME,
-    adapter,
-    machine: evalKitMachine,
-  });
 
 /** A run that never completed, as a stand-in runner returns it. */
 const UNFINISHED: readonly (readonly [string, RunOut])[] = [

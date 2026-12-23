@@ -46,7 +46,7 @@ import {
   codexShell,
   codexSkillFires,
 } from "./command-facts.js";
-import { refuseUnconfinedCodexEval } from "./eval-gate.io.js";
+import { codexEvalRefusal, refuseUnconfinedCodexEval } from "./eval-gate.io.js";
 import { plainCodexRun } from "./eval-plain.js";
 import { codexUsage, NO_USD, unreportedHere } from "./eval-usage.js";
 import { installCodexSkills } from "./install-skills.io.js";
@@ -314,7 +314,10 @@ export const CODEX_TRIGGER_RATE_EXPERIMENTAL =
  * `codexSkillFired` (Codex has no Skill-tool event).
  */
 export const codexEvalDriver: BuiltInEvalDriver = {
-  runner: codexEvalAgentRunner,
+  // Copied, so the runner itself keeps no property of its own.
+  runner: Object.assign((args: AgentRunArgs) => codexEvalAgentRunner(args), {
+    refusal: codexEvalRefusal,
+  }),
   parse: parseCodexEvalRunPlain,
   runError: codexRunError,
   experimental_runLoss: codexRunLoss,

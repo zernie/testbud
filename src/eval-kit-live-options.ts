@@ -10,6 +10,7 @@ import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
 import { parsedRunDefaults } from "./core/run-defaults-parse.js";
 import type { NoWatch, ServedLedger } from "./core/served-model.js";
 import type { DeclaredHook } from "./core/harness-driver.js";
+import type { JudgeLedger } from "./eval-kit-judge.js";
 import type { ContextLedger } from "./eval-kit-context.js";
 import type { RequestCapture } from "./core/runtime.js";
 import type { KitRunMachine } from "./eval-kit-tree.js";
@@ -46,6 +47,8 @@ export interface LivePortOptions extends Pick<ProbeAt, "host" | "proc"> {
   readonly requestCapture?: RequestCapture;
   /** Where each finished run's context evidence goes; absent: nowhere. */
   readonly context?: Pick<ContextLedger, "record">;
+  /** Where each judge turn says what it ran on; absent: nowhere. */
+  readonly judges?: Pick<JudgeLedger, "record">;
   /** The hooks a laid project registers: what `classifyRun` checks a run against. */
   readonly declaredHooks: (projectDir: string) => readonly DeclaredHook[];
   /** The eval's memory of which model served its runs, or why it has none. */

@@ -369,5 +369,6 @@ export {
   currentLockTracking,
   withLockTracking,
   type LockTracking,
+  type TrackedEval,
   type TrackingReadiness,
 } from "./lock-tracking.js";

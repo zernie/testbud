@@ -10,7 +10,7 @@
  * never too seldom.
  */
 import type TS from "typescript";
-import { isHook } from "./eval-hook-cut.js";
+import { isHook, isTargets } from "./eval-hook-cut.js";
 import {
   boundBy,
   type EffectScope,
@@ -32,6 +32,7 @@ import {
   exportedNames,
   heldBy,
   loadedBy,
+  LONE,
   unitEffect,
   unitsOf,
   type Unit,
@@ -126,8 +127,19 @@ function isDefineEval(callee: Node, { source, modules }: Units): boolean {
   );
 }
 
-/** The hooks of the eval `root` that run again on a replay and change nothing the run saw. */
-function hooksOf(root: Unit, units: Units): Nodes {
+/** Whether all `from` reaches stands in the file itself or in testbud. */
+const isOwnOrTestbud = (from: Unit, units: Units): boolean =>
+  [...reachOf([from], units)]
+    .flatMap((u) => loadedBy(u, NOTHING_CUT))
+    .every((m) => units.modules(m.specifier, m.kind).kind === "testbud");
+
+/**
+ * The properties of the eval `root` its lock's hash of the code leaves out,
+ * since they change nothing the run saw: the hooks a replay runs again, and
+ * its `targets`, whose values each target's lock hashes for itself. Targets
+ * that read another module of the project stay in: no lock hashes that one.
+ */
+function uncounted(root: Unit, units: Units): Nodes {
   const call = definitionOf(root.node, units);
   const spec = call?.arguments.at(0);
   if (call === undefined || !isDefineEval(call.expression, units))
@@ -135,9 +147,10 @@ function hooksOf(root: Unit, units: Units): Nodes {
   if (spec === undefined || !ts.isObjectLiteralExpression(spec))
     return NOTHING_CUT;
   return new Set(
-    spec.properties.filter(isHook).filter((hook) => {
-      const unit: Unit = { kind: "value", node: hook };
-      return effectAmong([unit], units) === undefined;
+    spec.properties.filter((p) => {
+      const unit: Unit = { kind: "value", node: p };
+      const apart = isHook(p) || (isTargets(p) && isOwnOrTestbud(unit, units));
+      return apart && effectAmong([unit], units) === undefined;
     }),
   );
 }
@@ -192,21 +205,27 @@ function partOf(root: Unit, units: Units, cut: Nodes): Found {
   };
 }
 
-function reachIn(source: EvalSource, key: string, modules: ModuleView): Found {
-  const given = defaultOf(source);
+function reachIn(
+  source: EvalSource,
+  key: string | undefined,
+  modules: ModuleView,
+): Found {
+  const given = defaultOf(source, key === undefined);
   if (given.kind === "unclear") return given;
-  const root = given.evals.get(key);
+  const root = given.evals.get(key ?? LONE);
   if (root === undefined)
-    return unclear(`the default export does not write out the name "${key}"`);
+    return unclear(
+      `the default export does not write out the name "${key ?? LONE}"`,
+    );
   const all = unitsOf(source, given.evals);
   const units: Units = { source, modules, all, holder: given.holder };
-  return partOf(root, units, hooksOf(root, units));
+  return partOf(root, units, uncounted(root, units));
 }
 
-/** What the lock of the eval `key` hashes of its file, whose text is `text`. */
+/** What the lock of the eval `key`, or of the file's one eval, hashes of its file, whose text is `text`. */
 export function evalReach(
   file: { readonly name: string; readonly text: string },
-  key: string,
+  key: string | undefined,
   modules: ModuleView,
 ): EvalReach {
   const { name, text } = file;

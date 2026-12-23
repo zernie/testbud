@@ -22,6 +22,7 @@ import {
   type SelectionCase,
 } from "./eval-selection-matrix.js";
 import { defineEval } from "./eval-define.js";
+import { definitionIn } from "./eval.test-support.js";
 import { billOf } from "./core/eval-kit/bill.js";
 import { cannotTell } from "./core/eval-kit/cannot-tell.js";
 import { runKitEval, type KitLock } from "./core/eval-kit/engine.js";
@@ -405,14 +406,15 @@ test("the battery runs on the adapter's battery model, and the eval's own wins i
     timeoutMs: 1,
   };
   // Guards: the matrix silently measured on the harness's weaker default model.
-  expect(evalModel(defineEval({ ...parts, trials: 1 }), passed)).toBe("b");
+  expect(
+    evalModel(definitionIn(defineEval({ ...parts, trials: 1 })), passed),
+  ).toBe("b");
   // Guards: an author's model loses to the battery's when written before the spread.
   const before = defineEval({ model: "opus", ...parts, trials: 1 });
   const after = defineEval({ ...parts, trials: 1, model: "opus" });
-  expect([evalModel(before, passed), evalModel(after, passed)]).toEqual([
-    "opus",
-    "opus",
-  ]);
+  expect(
+    [before, after].map((e) => evalModel(definitionIn(e), passed)),
+  ).toEqual(["opus", "opus"]);
 });
 
 test("the score declares that it needs skill firing", () => {
@@ -467,11 +469,11 @@ const gated = () =>
 describe("through defineEval, the engine and the eval lock", () => {
   test("a clean plugin passes, a hijacked one fails, and no model is called", async () => {
     const port = fakePort(answer(undefined));
-    const clean = await runKitEval(gated(), { port, io });
+    const clean = await runKitEval(definitionIn(gated()), { port, io });
     expect(clean.kind).toBe("passed");
     expect(port.ran).toHaveLength(6);
     // Guards (P0): the gate catches a sibling taking one prompt on every trial.
-    const hijacked = await runKitEval(gated(), {
+    const hijacked = await runKitEval(definitionIn(gated()), {
       port: fakePort(answer("greet the new hire")),
       io,
     });
@@ -480,13 +482,13 @@ describe("through defineEval, the engine and the eval lock", () => {
 
   test("a recorded run replays without a run, and the report survives the lock", async () => {
     const { lock } = recordingLock();
-    const first = await runKitEval(gated(), {
+    const first = await runKitEval(definitionIn(gated()), {
       port: fakePort(answer(undefined)),
       io,
       lock,
     });
     const port = fakePort(answer("greet the new hire"));
-    const again = await runKitEval(gated(), { port, io, lock });
+    const again = await runKitEval(definitionIn(gated()), { port, io, lock });
     // Guards (#644): `--check` replays a selection matrix and never starts the harness.
     expect(port.ran).toHaveLength(0);
     expect(first.kind).toBe("passed");
@@ -495,7 +497,9 @@ describe("through defineEval, the engine and the eval lock", () => {
 
   test("what the lock hashes moves with the prompts and the harness's options", () => {
     const hashed = (o: Parameters<typeof selectionMatrix>[0]) => {
-      const def = defineEval({ ...selectionMatrix(o), trials: 2 });
+      const def = definitionIn(
+        defineEval({ ...selectionMatrix(o), trials: 2 }),
+      );
       const p = plan(def, io, onFake());
       if (!("plan" in p)) throw new Error(p.why);
       return JSON.stringify(lockedPlan(def, p.plan));
@@ -524,10 +528,13 @@ test("a row the prompts do not name is a type error on the report", () => {
   // Guards: a gate on a misspelled row compiles, then fails only at run time.
   // @ts-expect-error -- "demo:nope" is not a skill the prompts name
   const typo: Rows = "demo:nope";
-  const def = defineEval({
+  const declared = defineEval({
     ...parts,
     trials: 1,
     assert: (r) => r.recall[row].atLeast(1, (v) => v.rate),
   });
-  expect([typeof def.assert, typo]).toEqual(["function", "demo:nope"]);
+  expect([typeof definitionIn(declared).assert, typo]).toEqual([
+    "function",
+    "demo:nope",
+  ]);
 });

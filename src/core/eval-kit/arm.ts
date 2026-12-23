@@ -17,7 +17,7 @@ import * as Schema from "effect/Schema";
 import { omit } from "remeda";
 import { harnessParts, type Harness } from "../harness-value.js";
 import { definedOnly } from "../agent-setup.js";
-import { schemaWhy } from "./def.js";
+import { schemaWhy } from "./told.js";
 import { movedFieldWhy } from "./moved-fields.js";
 import { RunRequestSchema, type RunRequest } from "./run.js";
 

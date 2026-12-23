@@ -9,12 +9,14 @@
  * Whatever started runs prints what they left, in ONE place ({@link runLines}
  * over the outcome's `run`): the bill, then a line per record of statistics.
  */
+import * as R from "remeda";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalHost } from "./core/eval-host.js";
 import type { UsageSummary } from "./core/eval-kit/bill.js";
 import { isKitDef, type EvalDef } from "./core/eval-kit/def.js";
 import {
   runKitEval,
+  type KitEnv,
   type KitOutcome,
   type RunFacts,
 } from "./core/eval-kit/engine.js";
@@ -23,7 +25,8 @@ import { evalModel } from "./core/eval-kit/resolve.js";
 import type { RunDefaults } from "./core/live-driver.js";
 import type { KitRunMachine } from "./eval-kit-live.js";
 import { kitRun, type KitRun } from "./eval-kit-adapter.js";
-import { kitLock } from "./eval-kit-lock.js";
+import { defaultJudge } from "./eval-kit-judge.js";
+import { kitLock, type KitLockKey } from "./eval-kit-lock.js";
 import { servedLedger, type ServedLedger } from "./core/served-model.js";
 import type { EvalOutcome } from "./eval-outcome.js";
 import { meteredText, type Billing } from "./eval-cost.js";
@@ -58,6 +61,10 @@ export interface KitWiring extends EvalContext {
   readonly lockName?: string;
   /** The lock's file under the lock directory, when the name's slug is not it. */
   readonly lockFile?: string;
+  /** The one of the eval's targets this run is for. */
+  readonly target?: NonNullable<KitEnv["target"]>;
+  /** Asked before the first run of a ready plan; see `KitEnv.gate`. */
+  readonly gate?: NonNullable<KitEnv["gate"]>;
 }
 
 /**
@@ -90,10 +97,10 @@ export async function runKitForm(
     served,
     proc: w.proc,
   });
-  const lock = lockFor(def, w, { harness: w.adapter.name, served, run });
+  const lock = lockFor(def, w, { adapter: w.adapter, served, run });
   const outcome = await runKitEval(
     w.trials === undefined ? def : { ...def, trials: w.trials },
-    { port: run.port, io: run.io, lock },
+    { ...R.pick(run, ["port", "io"]), lock, ...R.pick(w, ["target", "gate"]) },
   );
   // Above the report: a number whose firing was inferred never prints bare.
   caveatsTo(w.notify, w.adapter.name, run.caveats());
@@ -134,14 +141,14 @@ const warningsOf = (
 ];
 
 /**
- * The lock of `def`'s run on `at.harness`: the model the eval names there,
+ * The lock of `def`'s run on `at.adapter`'s harness: the model the eval names there,
  * the context check its runs ran under, and which model served them.
  */
 const lockFor = (
   def: EvalDef<unknown, unknown, unknown>,
   w: KitWiring,
   at: {
-    readonly harness: string;
+    readonly adapter: Pick<HarnessAdapter, "name" | "runtime">;
     readonly served: ServedLedger;
     readonly run: KitRun;
   },
@@ -151,15 +158,25 @@ const lockFor = (
       def,
       name: def.name ?? w.lockName,
       ...(w.lockFile === undefined ? {} : { file: w.lockFile }),
-      harness: at.harness,
+      harness: at.adapter.name,
+      runtime: at.adapter.runtime,
+      ...judgesOf(at.adapter.name, at.run),
       model: lockModel(def, at.run.port.defaults),
       served: at.served.tally,
-      contextCheck: at.run.contextCheck,
-      context: at.run.context,
+      ...R.pick(at.run, ["contextCheck", "context"]),
       workspaces: w.machine?.workspace,
     },
     w,
   );
+
+/** What the lock keeps of judging on `harness`: the judge there, and the ones that graded. */
+const judgesOf = (
+  harness: string,
+  { port, judges }: Pick<KitRun, "port" | "judges">,
+): Pick<KitLockKey, "judge" | "judges"> => ({
+  judge: defaultJudge(harness, port.defaults),
+  judges,
+});
 
 /**
  * The model the eval itself names, as resolved on this harness: none where

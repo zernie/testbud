@@ -10112,6 +10112,17 @@ function evalHarnessOf(cwd: string, harnessFlag: string | undefined): string {
   return isNeedsChoice(sel) ? defaultAdapter.name : sel.adapter.name;
 }
 
+/** The harness an eval file's process drives, and the flag that chose it: an eval with `targets` refuses one. */
+const evalHarnessEnv = (
+  cwd: string,
+  harnessFlag: string | undefined,
+): Readonly<Record<string, string>> => ({
+  TESTBUD_EVAL_HARNESS: evalHarnessOf(cwd, harnessFlag),
+  ...(harnessFlag === undefined
+    ? {}
+    : { TESTBUD_EVAL_HARNESS_CHOSEN: `--harness=${harnessFlag}` }),
+});
+
 /** Say something about a `testbud eval` command, on stderr. */
 function tellRun(notice: Notice): void {
   terminalPrinter(annotationsOf(processFacts().env)).notify(notice);
@@ -10372,9 +10383,7 @@ async function handleRunScripts(
   // repository's declaration, or what it holds; undetermined, the default
   // harness, as the measurement forms have always run on.
   const evalHarness =
-    kind === "eval"
-      ? { TESTBUD_EVAL_HARNESS: evalHarnessOf(cwd, harnessFlagFrom(args)) }
-      : {};
+    kind === "eval" ? evalHarnessEnv(cwd, harnessFlagFrom(args)) : {};
   const env: NodeJS.ProcessEnv = {
     ...lockEnv,
     ...evalHarness,

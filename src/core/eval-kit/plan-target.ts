@@ -12,12 +12,15 @@ import type { ResolveTarget } from "./field-support.js";
 import type { PlannedRequest } from "./planned-request.js";
 import { resolveRequest } from "./resolve.js";
 import type { RunRequest } from "./run.js";
+import { beside, type NamedTarget } from "./targets.js";
 
 /** The harness a plan is resolved for: its name, what it fills a request with, what it can observe. */
 export interface PlanTarget extends ResolveTarget {
   readonly capabilities?: readonly EvalCapability[];
   /** Whether a run reports its USD cost; absent: not known before a run. */
   readonly costUsd?: NonNullable<HarnessLiveDriver["costUsd"]>;
+  /** The eval's target the plan is for; absent: the eval names none. */
+  readonly named?: NamedTarget;
 }
 
 /**
@@ -102,8 +105,9 @@ function sharedChoice(
 
 /**
  * The target `request` runs on, or why there is none: the ONE place a
- * request's harness picks where it goes. An eval has one target today, the
- * harness it was started on; a request may name that one, and no other.
+ * request's harness picks where it goes. A plan has one target, the harness
+ * the eval was started on or the one of its `targets` it is planned for; a
+ * request may name the first, and with `targets` none ({@link beside}).
  */
 const targetOf = (
   request: RunRequest,
@@ -123,12 +127,19 @@ export const misplaced = (
   requests: readonly RunRequest[],
   target: PlanTarget,
 ): string | undefined =>
+  (target.named === undefined
+    ? undefined
+    : beside(requests, target.named.name)) ??
   mixedHarnesses(requests) ??
   sharedChoice(def, requests) ??
   requests
     .map((r) => targetOf(r, target))
     .flatMap((t) => ("why" in t ? [t.why] : []))
     .at(0);
+
+/** `request` with the harness value of the target it is planned for, options included. */
+const onTarget = (request: RunRequest, { named }: PlanTarget): RunRequest =>
+  named === undefined ? request : { ...request, harness: named.harness };
 
 /** The requests as they will run on `target`, or why one cannot. */
 export function resolvedOn<C, V, R>(
@@ -138,7 +149,7 @@ export function resolvedOn<C, V, R>(
 ): { readonly requests: readonly PlannedRequest[] } | { readonly why: string } {
   const resolved = requests.map((r) => {
     const on = targetOf(r, target);
-    return "why" in on ? on : resolveRequest(r, def, on);
+    return "why" in on ? on : resolveRequest(onTarget(r, target), def, on);
   });
   const bad = resolved.find((r) => "why" in r);
   if (bad !== undefined && "why" in bad) return bad;

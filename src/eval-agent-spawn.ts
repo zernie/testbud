@@ -368,37 +368,42 @@ export function runOutOfChild(run: ChildRun): Readonly<RunOut> {
 
 // Moves with #552: the harness version is a Claude Code fact, like the spawn above.
 /* v8 ignore start -- spawns the real harness binary; memoized, cache-path only */
-let cachedRawVersion: string | undefined;
+let rawVersions: Readonly<Record<string, string>> = {};
 /**
- * `claude --version` as printed, memoized (one spawn per process); "unknown"
- * when the binary is absent. A container image installs this exact version.
+ * What `runtime`'s binary prints for `--version`, memoized (one spawn per
+ * binary and process); "unknown" when it is absent. A container image installs
+ * this exact version.
  */
-export function rawHarnessVersion(): string {
-  if (cachedRawVersion === undefined) {
-    try {
-      cachedRawVersion = execSync(`${EVAL_RUNTIME.agentBinary} --version`, {
-        encoding: "utf-8",
-        stdio: ["ignore", "pipe", "ignore"],
-      });
-    } catch {
-      cachedRawVersion = "unknown";
-    }
+export function rawHarnessVersion({
+  agentBinary,
+}: Pick<HarnessRuntime, "agentBinary"> = EVAL_RUNTIME): string {
+  const known = rawVersions[agentBinary] ?? printedVersion(agentBinary);
+  rawVersions = { ...rawVersions, [agentBinary]: known };
+  return known;
+}
+
+function printedVersion(agentBinary: string): string {
+  try {
+    return execSync(`${agentBinary} --version`, {
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    return "unknown";
   }
-  return cachedRawVersion;
 }
 
 /**
- * The harness binary version, reduced to its behaviorally-significant token by
- * the runtime port's {@link HarnessRuntime.versionKey} — so a Claude Code
- * **minor/major** upgrade (new system prompt / tool defs) invalidates a stale
- * replay while patches don't churn it. The reduction is per-harness (CC →
- * `major.minor`, Codex → `""`) and lives on the adapter, not here. Resolved only
- * on the cache path, "unknown" if the binary isn't found (then it doesn't
- * partition the key).
+ * The version of `runtime`'s binary, reduced to its behaviorally-significant
+ * token by the runtime port's {@link HarnessRuntime.versionKey}. The reduction
+ * is per harness and lives on the adapter, not here. A lock records it as
+ * provenance; resolved only on that path, "unknown" if the binary isn't found.
  */
-export function harnessVersion(): string {
-  const raw = rawHarnessVersion();
-  return raw === "unknown" ? "unknown" : EVAL_RUNTIME.versionKey(raw);
+export function harnessVersion(
+  runtime: Pick<HarnessRuntime, "agentBinary" | "versionKey"> = EVAL_RUNTIME,
+): string {
+  const raw = rawHarnessVersion(runtime);
+  return raw === "unknown" ? "unknown" : runtime.versionKey(raw);
 }
 /* v8 ignore stop */
 

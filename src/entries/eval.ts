@@ -58,9 +58,15 @@
  */
 import type { HarnessAdapter } from "../core/adapter.js";
 import { withTestbudRunner } from "../core/eval-load-phase.js";
-import type { KitEvalDefinition } from "../eval-define.js";
+import type { Eval } from "../eval-define.js";
 import { trialsOverride } from "../eval-entry.js";
-import { exitCodeOf, runDefinition, type EvalOutcome } from "../eval-run.js";
+import { worstExitOf, type EvalOutcome } from "../eval-outcome.js";
+import {
+  runEval,
+  targetsOutcome,
+  type EvalEnded,
+  type EvalTargetsOutcome,
+} from "../eval-targets.js";
 import { evalHost } from "../host/workspace-host.io.js";
 import { evalKitMachine } from "../host/eval-kit-machine.io.js";
 import { processFacts } from "../host/process-facts.io.js";
@@ -97,6 +103,11 @@ function rootWiring(trials: number | undefined) {
  * `paid_runEval(def, { adapter: codexAdapter })` with `codexAdapter` from
  * `testbud/harness/codex`, the same choice `testbud eval --harness=codex` makes.
  *
+ * An eval with `targets` runs on each of them instead, planned together
+ * before the first run of any, and returns how each ended by its name:
+ * `(await paid_runEval(def)).targets.codex`. Naming an adapter as well is
+ * refused, since the targets already say where it runs.
+ *
  * This is the ONE way to run an eval outside the CLI: a model is spawned only
  * inside a testbud runner (testbud#586).
  *
@@ -106,14 +117,28 @@ function rootWiring(trials: number | undefined) {
  *
  * @public
  */
-export function paid_runEval<C, V, R>(
-  definition: KitEvalDefinition<C, V, R>,
+export function paid_runEval<R>(
+  definition: Eval<R>,
   options?: {
     readonly trials?: number;
     /** The harness the runs drive: Claude Code when absent. */
     readonly adapter?: HarnessAdapter;
   },
 ): Promise<EvalOutcome<R>>;
+/**
+ * Run an eval that has `targets`: on each of them, to one outcome per target.
+ *
+ * @public
+ */
+// eslint-disable-next-line no-redeclare -- a TypeScript overload, which the base rule flags
+export function paid_runEval<R, T extends string>(
+  definition: Eval<R, T>,
+  options?: {
+    readonly trials?: number;
+    /** Not beside `targets`: they already name the harness of each run. */
+    readonly adapter?: undefined;
+  },
+): Promise<EvalTargetsOutcome<R, T>>;
 // eslint-disable-next-line no-redeclare -- a TypeScript overload, which the base rule flags
 export function paid_runEval(
   definition: unknown,
@@ -121,9 +146,9 @@ export function paid_runEval(
     readonly trials?: number;
     readonly adapter?: HarnessAdapter;
   } = {},
-): Promise<EvalOutcome> {
+): Promise<EvalOutcome | EvalTargetsOutcome> {
   return withTestbudRunner("eval-programmatic", async () => {
-    const outcome = await runDefinition(definition, {
+    const ended = await runEval(definition, {
       label: "paid_runEval",
       ...rootWiring(options.trials),
       host: evalHost,
@@ -131,10 +156,11 @@ export function paid_runEval(
       // The eval runs on the harness the caller names, else the default one,
       // its trees laid out on this machine.
       adapter: options.adapter ?? defaultAdapter,
+      ...(options.adapter === undefined ? {} : { chosen: "options.adapter" }),
       machine: evalKitMachine,
     });
-    failTheCaller(outcome);
-    return outcome;
+    failTheCaller(ended);
+    return ended.kind === "one" ? ended.outcome : targetsOutcome(ended.ends);
   });
 }
 
@@ -143,9 +169,12 @@ export function paid_runEval(
  * script fails without its process being ended under it, as Vitest's
  * `startVitest` does.
  */
-function failTheCaller(outcome: EvalOutcome): void {
+function failTheCaller(ended: EvalEnded): void {
+  const outcomes =
+    ended.kind === "one" ? [ended.outcome] : ended.ends.map((e) => e.outcome);
   // A skip is the author's own decision, so it does not fail their script.
-  const code = outcome.kind === "skipped" ? 0 : exitCodeOf(outcome);
+  if (outcomes.every((o) => o.kind === "skipped")) return;
+  const code = worstExitOf(outcomes);
   // eslint-disable-next-line functional/immutable-data
   if (code !== 0) process.exitCode = code;
 }
@@ -163,6 +192,9 @@ function notADescription(why: string): string {
 
 /** How a `paid_runEval` run ended: every way is a variant, and only `passed` says a claim was TRUE. */
 export type { EvalOutcome } from "../eval-run.js";
+/** What `defineEval` returns, and how a run of one with `targets` ended on each. */
+export type { Eval } from "../eval-define.js";
+export type { EvalTargetsOutcome } from "../eval-targets.js";
 export type { JudgeOptions, JudgeResult } from "../judge.js";
 // The interval a 0/1 metric is judged by.
 export type { Interval } from "../core/evidence.js";

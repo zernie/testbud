@@ -30,6 +30,18 @@ test("the key `default` is refused with what to write instead", () => {
   );
 });
 
+test("a target's name follows the same rule, in its own words", () => {
+  expect(keysRefusal(["alpha", "beta-5"], "target")).toBeUndefined();
+  // Guards: `file::key::target` and `<key>.<target>.lock.json` stay readable back.
+  expect(keyRefusal("a.b", "target")).toMatch(
+    /^the target name "a\.b" cannot name a lock file/u,
+  );
+  expect(keyRefusal("default", "target")).toMatch(/names no target/u);
+  expect(keysRefusal(["Beta", "beta"], "target")).toMatch(
+    /the target names "Beta" and "beta" differ only in case/u,
+  );
+});
+
 test("two keys one disk would keep as one file are refused", () => {
   // Guards (P0): on a case-insensitive disk one eval's lock would overwrite the other's.
   expect(keysRefusal(["a", "Fires", "fires"])).toMatch(

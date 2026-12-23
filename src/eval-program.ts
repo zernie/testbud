@@ -35,6 +35,8 @@ if (file === undefined) {
   process.exit(2);
 }
 const harness = process.env["TESTBUD_EVAL_HARNESS"];
+// What the command said to choose it; absent when testbud resolved it itself.
+const chosen = process.env["TESTBUD_EVAL_HARNESS_CHOSEN"];
 const adapter = harness === undefined ? undefined : getAdapter(harness);
 if (harness !== undefined && adapter === undefined) {
   console.error(
@@ -49,6 +51,7 @@ process.exit(
     print: terminalPrinter(annotationsOf(processFacts().env)),
     readProcess: () => evalProcessOf(processFacts()),
     ...(adapter === undefined ? {} : { adapter }),
+    ...(chosen === undefined ? {} : { chosen }),
     machine: evalKitMachine,
     trials: trialsOverride(process.env["TESTBUD_TRIALS"]),
     host: evalHost,

@@ -8,6 +8,11 @@ import { TAKES_ALL } from "./core/eval-kit/fake-run.test-support.js";
 import type { EvalHost } from "./core/eval-host.js";
 import type { LossReader } from "./core/run-loss.js";
 import type { RunDefaults } from "./core/live-driver.js";
+import {
+  isEvalDefinition,
+  type Eval,
+  type KitEvalDefinition,
+} from "./eval-define.js";
 import type { Notice, Notify } from "./core/notice.js";
 import {
   CLAUDE_READER,
@@ -23,6 +28,14 @@ import {
 } from "./eval-process.js";
 import { processFacts } from "./host/process-facts.io.js";
 import { terminalPrinter } from "./host/terminal.io.js";
+
+/** What `defineEval` was given, read back from the value it returned. */
+export function definitionIn(
+  declared: Eval<unknown, string>,
+): KitEvalDefinition {
+  if (isEvalDefinition(declared)) return declared;
+  throw new Error("not a value defineEval built");
+}
 
 /** This test process, as a root would read it now. */
 export function testProc(): EvalProcess {

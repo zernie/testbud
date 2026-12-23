@@ -230,7 +230,8 @@ export function lockSlug(name: string): string {
 export const LOCK_EXTENSION = ".lock.json";
 
 /** The lock file an eval's name gives, for an eval that says no other. */
-const slugFile = (name: string): string => `${lockSlug(name)}${LOCK_EXTENSION}`;
+export const slugFile = (name: string): string =>
+  `${lockSlug(name)}${LOCK_EXTENSION}`;
 
 /**
  * Path to an eval's lock under `dir`: `file` where the eval says which (one of

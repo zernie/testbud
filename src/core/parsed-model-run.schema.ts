@@ -39,7 +39,7 @@
  */
 import * as Schema from "effect/Schema";
 
-import { schemaWhy } from "./eval-kit/def.js";
+import { schemaWhy } from "./eval-kit/told.js";
 
 /** A struct that keeps the keys it does not name. */
 const open = <const F extends Schema.Struct.Fields>(fields: F) =>

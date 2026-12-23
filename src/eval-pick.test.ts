@@ -11,7 +11,17 @@ test("files and globs pass through; file::name picks one eval of a file", () => 
   expect(pick("evals/*.ts", "a.eval.ts::tdd", "a.eval.ts::fires")).toEqual({
     kind: "targets",
     targets: ["evals/*.ts", "a.eval.ts"],
-    picks: { "a.eval.ts": ["tdd", "fires"] },
+    picks: { "a.eval.ts": [{ name: "tdd" }, { name: "fires" }] },
+  });
+});
+
+test("file::name::target picks one target of an eval, once", () => {
+  expect(
+    pick("a.eval.ts::tdd::beta", "a.eval.ts::tdd::beta", "a.eval.ts::fires"),
+  ).toMatchObject({
+    picks: {
+      "a.eval.ts": [{ name: "tdd", target: "beta" }, { name: "fires" }],
+    },
   });
 });
 
@@ -32,8 +42,9 @@ test("a file whose own name holds :: is that file", () => {
 });
 
 test.each([
-  ["a.eval.ts::", /name an eval after `::`/u],
-  ["a.eval.ts::tdd::x", /`file::name`, with nothing after it/u],
+  ["a.eval.ts::", /write a name after each `::`/u],
+  ["a.eval.ts::tdd::", /write a name after each `::`/u],
+  ["a.eval.ts::tdd::x::y", /`file::name::target`, with nothing after it/u],
   ["gone.eval.ts::tdd", /"gone\.eval\.ts" is not a file/u],
   ["*.eval.ts::tdd", /picks from one file, and "\*\.eval\.ts" is not/u],
 ])("%s is refused with the fix", (target, why) => {
@@ -42,10 +53,13 @@ test.each([
 });
 
 test("a file's process reads its own picks", () => {
-  const raw = JSON.stringify({ "a.eval.ts": ["tdd"] });
-  expect(picksOf(raw, "a.eval.ts")).toEqual(["tdd"]);
+  const raw = JSON.stringify({
+    "a.eval.ts": [{ name: "tdd", target: "beta" }],
+  });
+  expect(picksOf(raw, "a.eval.ts")).toEqual([{ name: "tdd", target: "beta" }]);
   expect(picksOf(raw, "b.eval.ts")).toBeUndefined();
   expect(picksOf(undefined, "a.eval.ts")).toBeUndefined();
   // Guards: picks nobody can read never widen into the whole, paid, file.
   expect(() => picksOf("tdd", "a.eval.ts")).toThrow();
+  expect(() => picksOf('{"a.eval.ts":["tdd"]}', "a.eval.ts")).toThrow();
 });

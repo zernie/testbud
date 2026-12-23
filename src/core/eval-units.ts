@@ -186,13 +186,22 @@ export type DefaultExport =
 
 const unclear = (why: string): DefaultExport => ({ kind: "unclear", why });
 
-/** Read the default export of `source`. */
-export function defaultOf(source: EvalSource): DefaultExport {
+/** The key {@link defaultOf} gives the one eval of a file, which has none. */
+export const LONE = "";
+
+/** Read the default export of `source`: its evals by key, or with `lone` the one eval it is. */
+export function defaultOf(source: EvalSource, lone = false): DefaultExport {
   const given = source.sf.statements.flatMap((s) => defaultIn(s) ?? []);
   const only = given.at(0);
   if (only === undefined || given.length > 1)
     return unclear("the file does not say in one place what it exports");
   const written = bare(only);
+  if (lone)
+    return {
+      kind: "evals",
+      evals: new Map([[LONE, value(only)]]),
+      holder: undefined,
+    };
   const holder = heldBy(written, source);
   const object = holder?.initializer ? bare(holder.initializer) : written;
   return ts.isObjectLiteralExpression(object)

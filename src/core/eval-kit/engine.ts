@@ -35,6 +35,7 @@ import { rowsOf, type RunRow } from "./rows.js";
 import { samplesOf, soundOf, type Sound } from "./sound.js";
 import { agentTextPath, bareNumberPath } from "./report-rule.js";
 import { type InputReader, type ReduceInput } from "./samples.js";
+import type { NamedTarget } from "./targets.js";
 
 export type { RunPort, Outcome } from "./execute.js";
 export type { KitOutcome, RunFacts } from "./outcome.js";
@@ -52,6 +53,14 @@ export interface KitEnv {
   readonly io: InputReader;
   /** The eval lock; without one every plan runs. */
   readonly lock?: KitLock;
+  /** The one of the eval's targets this run is for; `def` is then `defOn` it. */
+  readonly target?: NamedTarget;
+  /**
+   * Asked once the plan is ready and before its first run: resolves when the
+   * runs may start, or to why they must not. A replay starts none and does not
+   * ask.
+   */
+  readonly gate?: () => Promise<string | undefined>;
 }
 
 const message = (e: unknown): string =>
@@ -115,17 +124,25 @@ function parsed(def: unknown): string | undefined {
   }
 }
 
+/** An eval with `targets` is run once per target, as `defOn` each: run whole, they would change nothing. */
+const untargeted = (def: { readonly targets?: unknown }): string | undefined =>
+  def.targets === undefined
+    ? undefined
+    : "targets: this runner starts one harness, so it would ignore them: run the eval with testbud eval or paid_runEval";
+
 /** Everything before the runs: the parse, the skip, the plan. */
 function prepare<C, V, R>(
   def: EvalDef<C, V, R>,
-  env: Pick<KitEnv, "io" | "port">,
+  env: Pick<KitEnv, "io" | "port" | "target">,
 ): { readonly plan: Plan<C> } | KitOutcome<R> {
-  const refusal = parsed(def);
+  const refusal = parsed(def) ?? untargeted(def);
   if (refusal !== undefined) return { kind: "refused", why: refusal };
   const skip = def.skipIf?.();
   if (skip !== undefined) return { kind: "skipped", why: skip };
+  const at =
+    env.target === undefined ? env.port : { ...env.port, named: env.target };
   const planned = refusingAsync(
-    () => plan(def, env.io, env.port),
+    () => plan(def, env.io, at),
     (why): Planned<C> => ({ why }),
   );
   return "why" in planned
@@ -133,14 +150,14 @@ function prepare<C, V, R>(
     : planned;
 }
 
-/** Why the port could not ready the plan's runs, or undefined. */
+/** Why the plan's runs cannot start, or undefined: the port could not ready them, or the gate keeps them from it. */
 async function started<C>(
-  port: RunPort,
+  { port, gate }: Pick<KitEnv, "port" | "gate">,
   p: Plan<C>,
 ): Promise<string | undefined> {
   try {
     await port.begin?.(p.cases.length * p.trials, p.requests);
-    return undefined;
+    return await gate?.();
   } catch (e) {
     return message(e);
   }
@@ -195,7 +212,7 @@ async function runPlanned<C, V, R>(
   env: KitEnv,
   { p, root }: { readonly p: Plan<C>; readonly root: object },
 ): Promise<Finished<R>> {
-  const start = await started(env.port, p);
+  const start = await started(env, p);
   if (start !== undefined) return noRows<R>({ kind: "refused", why: start });
   const all = await execute(def, env.port, p);
   const bill = spentOn(all);

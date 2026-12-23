@@ -329,7 +329,18 @@ export interface AgentRunArgs {
  *
  * @public
  */
-export type AgentRunner = (args: AgentRunArgs) => Promise<RunOut>;
+export interface AgentRunner {
+  (args: AgentRunArgs): Promise<RunOut>;
+  /**
+   * Why this runner would start nothing on this machine, read from `env`, or
+   * undefined. Asked before an eval's first run, so an eval on several
+   * `targets` is refused before one of them spends. Absent: such a refusal is
+   * met at the first run.
+   */
+  readonly refusal?: (
+    env: Readonly<Record<string, string | undefined>>,
+  ) => string | undefined;
+}
 
 /**
  * The model ids a harness's own output says answered a run's main-agent

@@ -288,7 +288,11 @@ export function liveRunPort(given: LivePortOptions): RunPort {
     installsStubs: o.live.installsStubs,
     ...judgeMembers(o, judgePlace, liveCapabilities(o.live)),
     ...(o.live.costUsd === undefined ? {} : { costUsd: o.live.costUsd }),
-    begin: (runs, requests) => readyAll(o, runs, requests),
+    begin: async (runs, requests) => {
+      const refused = o.live.evalDriver.runner.refusal?.(o.proc.env);
+      if (refused !== undefined) throw new Error(refused);
+      await readyAll(o, runs, requests);
+    },
     async run(request, use, call) {
       const place = await placeOf(o, sandboxOf(o, request));
       const expects = expectedOf(o.served, request, o.defaults);

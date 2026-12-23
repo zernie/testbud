@@ -35,8 +35,12 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const { runHarnessTest, scriptModel, claudeAvailable } =
-  await import("../dist/harness-test.js").then((m) => m.default ?? m);
+import { runHarnessTest } from "testbud";
+import {
+  claudeAvailable,
+  claudeCode,
+  scriptModel,
+} from "testbud/harness/claude-code";
 
 const arg = (name, fallback) =>
   process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1] ??
@@ -93,14 +97,17 @@ const hookOn = (matcher) => ({
 });
 
 async function probeBuiltin(matcher) {
-  const r = await runHarnessTest({
-    settings: { hooks: hookOn(matcher) },
-    model: scriptModel([
-      { tool: "Write", input: { file_path: "hello.txt", content: "banana" } },
-      { text: "done" },
-    ]),
-    timeoutMs: 120000,
-  });
+  const r = await runHarnessTest(
+    claudeCode({ userSettings: { hooks: hookOn(matcher) } }),
+    {
+      project: { files: {} },
+      model: scriptModel([
+        { tool: "Write", input: { file_path: "hello.txt", content: "banana" } },
+        { text: "done" },
+      ]),
+      timeoutMs: 120000,
+    },
+  );
   try {
     return {
       matcher,
@@ -115,18 +122,26 @@ async function probeBuiltin(matcher) {
 
 async function probeMcp(matcher, serverPath) {
   const tool = `mcp__${server}__list_events`;
-  const r = await runHarnessTest({
-    files: {
-      ".mcp.json": JSON.stringify({
-        mcpServers: { [server]: { command: "node", args: [serverPath] } },
-      }),
+  const r = await runHarnessTest(
+    claudeCode({
+      userSettings: {
+        enableAllProjectMcpServers: true,
+        hooks: hookOn(matcher),
+      },
+      allowedTools: ["Read", "Write", "Bash", tool],
+    }),
+    {
+      project: {
+        files: {
+          ".mcp.json": JSON.stringify({
+            mcpServers: { [server]: { command: "node", args: [serverPath] } },
+          }),
+        },
+      },
+      model: scriptModel([{ tool, input: {} }, { text: "done" }]),
+      timeoutMs: 120000,
     },
-    settings: { enableAllProjectMcpServers: true, hooks: hookOn(matcher) },
-    allowedTools: ["Read", "Write", "Bash", tool],
-    transcript: true,
-    model: scriptModel([{ tool, input: {} }, { text: "done" }]),
-    timeoutMs: 120000,
-  });
+  );
   try {
     return {
       matcher,

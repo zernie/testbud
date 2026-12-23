@@ -71,10 +71,11 @@ repo root. (The BUILD pipeline — `api-extractor.mjs`, `build-report.mjs` — l
 
 ## Migration — once per tree
 
-- **`codemod-harness-test-spec.ts`** — move call sites to the adapter-typed
-  `runHarnessTest(adapter, spec)`: `files` → `project: { files }`,
-  `plugin` / `pluginDir` → `extensions`, the options' `adapter` → the first
-  argument, `CheckResult.pass` → `verdict`, `HookFacts` array reads → the
+- **`codemod-harness-test-spec.ts`** — move call sites to
+  `runHarnessTest(claudeCode({ … }), spec)` or `codex({ … })`: an adapter → the function
+  that makes its harness, `tools`, `allowedTools`, `permissionMode`, `settings`,
+  `userSettings`, `outputStyle` → its options, `files` → `project: { files }`,
+  `plugin` / `pluginDir` → `extensions`, `CheckResult.pass` → `verdict`, `HookFacts` array reads → the
   throwing `firedHooks()`, and the `hooks` / `exitCode` literals typed as the new
   shapes. Covers `src/`, `examples/`, `test/` (never `test/dogfood/`), `bench/`
   and the ts/js code blocks of `docs/`, `skills/` and `README.md`. A site it

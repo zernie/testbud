@@ -1,6 +1,6 @@
 /**
- * Codemod for the adapter-typed harness-test API (#770, #771, #808). Human-run,
- * once per tree that still uses the old shapes; never in CI.
+ * Codemod for `runHarnessTest(harness, spec)`. Human-run, once per tree that
+ * still uses an older shape; never in CI.
  *
  *   node tools/codemod-harness-test-spec.ts            # dry run: what would change
  *   node tools/codemod-harness-test-spec.ts --write    # rewrite the files
@@ -9,11 +9,13 @@
  * text edits applied back to front so formatting and comments survive:
  *
  * 1. Syntax (src/, examples/, test/, bench/, and the ts/js code blocks of
- *    docs/, skills/ and README.md): `runHarnessTest(spec, { adapter })` becomes
- *    `runHarnessTest(adapter, spec)`; `files` becomes `project: { files }`
- *    (`{ files: {} }` when absent); `plugin` / `pluginDir` become
- *    `extensions: [{ kind: "plugin", dir }]`; `transcript` is dropped; the
- *    import moves to the entry that exports the new function.
+ *    docs/, skills/ and README.md): `runHarnessTest(spec, { adapter })` and
+ *    `runHarnessTest(adapter, spec)` become `runHarnessTest(claudeCode(…), spec)`
+ *    or `codex(…)`; `tools`, `allowedTools`, `permissionMode`, `settings`,
+ *    `userSettings` and `outputStyle` move from the spec into that call; `files`
+ *    becomes `project: { files }` (`{ files: {} }` when absent); `plugin` /
+ *    `pluginDir` become `extensions: [{ kind: "plugin", dir }]`; `transcript` is
+ *    dropped; the imports follow.
  * 2. Types (program files only, after pass 1 is written): `CheckResult.pass`
  *    reads become `verdict` reads, `{ pass, score, message }` literals typed as
  *    a `CheckResult` get a `verdict`, `HookFacts` array reads go through
@@ -22,8 +24,10 @@
  *    take the new shapes.
  *
  * A site it cannot rewrite without guessing (a spread in the spec, a spec held
- * in a variable, `skillsDir`, `cwd`, `home`, options other than `adapter`) is
- * left alone and listed, file:line and why. Vendored code (`test/dogfood/`) is
+ * in a variable, an adapter other than the two built-in ones, `skillsDir`,
+ * `cwd`, `home`, options other than `adapter`) is left alone and listed,
+ * file:line and why. In the oldest shape `settings` meant the user layer, so
+ * there it becomes `userSettings`. Vendored code (`test/dogfood/`) is
  * never touched.
  */
 import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
@@ -114,12 +118,28 @@ function skip(
 
 // ---------------------------------------------------------------- pass 1: call sites
 
-/** Where the new `runHarnessTest` comes from, and the default adapter. */
+/** Where the new `runHarnessTest` comes from, and the default harness. */
 interface Imports {
   readonly entry: string;
-  readonly adapterName: string;
-  readonly adapterFrom: string;
+  readonly harnessName: string;
+  readonly harnessFrom: string;
 }
+
+/** The function that makes the harness of each built-in adapter. */
+const HARNESS_OF: ReadonlyMap<string, string> = new Map([
+  ["claudeCodeAdapter", "claudeCode"],
+  ["codexAdapter", "codex"],
+]);
+
+/** The spec keys that are the harness's options. */
+const HARNESS_OPTIONS: ReadonlySet<string> = new Set([
+  "tools",
+  "allowedTools",
+  "permissionMode",
+  "settings",
+  "userSettings",
+  "outputStyle",
+]);
 
 /** A relative module specifier from `file` to `target`. */
 function specifier(file: string, target: string): string {
@@ -132,37 +152,23 @@ function importsFor(file: string, oldFrom: string | undefined): Imports {
   if (file.endsWith(".md") || oldFrom === "testbud")
     return {
       entry: "testbud",
-      adapterName: "claudeCodeAdapter",
-      adapterFrom: "testbud/harness/claude-code",
+      harnessName: "claudeCode",
+      harnessFrom: "testbud/harness/claude-code",
     };
-  const inSrc = file.startsWith(join(ROOT, "src") + sep);
-  if (!inSrc)
-    return {
-      entry: specifier(file, join(ROOT, "dist/entries/index.js")),
-      adapterName: "claudeCodeAdapter",
-      adapterFrom: specifier(
-        file,
-        join(ROOT, "dist/entries/harness/claude-code.js"),
-      ),
-    };
-  const entry = specifier(file, join(ROOT, "src/entries/index.js"));
-  for (const [dir, name] of [
-    ["claude-code", "claudeCodeAdapter"],
-    ["codex", "codexAdapter"],
-  ] as const) {
-    const adapterDir = join(ROOT, "src/adapters", dir);
-    if (file.startsWith(adapterDir + sep))
-      return {
+  const root = file.startsWith(join(ROOT, "src") + sep) ? "src" : "dist";
+  const at = (path: string): string => specifier(file, join(ROOT, root, path));
+  const entry = at("entries/index.js");
+  return file.startsWith(join(ROOT, "src/adapters/codex") + sep)
+    ? {
         entry,
-        adapterName: name,
-        adapterFrom: specifier(file, join(adapterDir, "adapter.js")),
+        harnessName: "codex",
+        harnessFrom: at("entries/harness/codex.js"),
+      }
+    : {
+        entry,
+        harnessName: "claudeCode",
+        harnessFrom: at("entries/harness/claude-code.js"),
       };
-  }
-  return {
-    entry,
-    adapterName: "defaultHarnessTestAdapter",
-    adapterFrom: specifier(file, join(ROOT, "src/adapter-registry.js")),
-  };
 }
 
 const RETIRED_UNSAFE = new Map([
@@ -176,7 +182,7 @@ const RETIRED_UNSAFE = new Map([
   ],
   [
     "home",
-    "home: HOME is always a throwaway; move user settings into `settings`",
+    "home: HOME is always a throwaway; give its settings as the harness option `userSettings`",
   ],
 ]);
 
@@ -204,7 +210,7 @@ function propRange(
   const p = obj.properties[i];
   const next = obj.properties[i + 1];
   const end = next
-    ? next.getStart(sf)
+    ? next.getFullStart()
     : obj.properties.hasTrailingComma
       ? obj.properties.end + 1
       : p.end;
@@ -227,26 +233,91 @@ function adapterOf(
 
 interface CallPlan {
   readonly edit: Edit;
-  readonly usedDefaultAdapter: boolean;
+  /** The adapter the call named, or undefined when it named none. */
+  readonly adapter: string | undefined;
+}
+
+const optionText = (key: string, value: string): string =>
+  key === value ? key : `${key}: ${value}`;
+
+/** `claudeCode({ … })` with the options the spec held, or `claudeCode()`. */
+function harnessCall(
+  name: string,
+  spec: ts.ObjectLiteralExpression,
+  sf: ts.SourceFile,
+  renamed: ReadonlyMap<string, string> = new Map(),
+): string {
+  const options = spec.properties.flatMap((p) => {
+    const key = propName(p);
+    return key === undefined || !HARNESS_OPTIONS.has(key)
+      ? []
+      : [optionText(renamed.get(key) ?? key, valueText(p, sf))];
+  });
+  return options.length === 0
+    ? `${name}()`
+    : `${name}({ ${options.join(", ")} })`;
+}
+
+/** The text of `spec` without the properties `drop` names. */
+function specWithout(
+  spec: ts.ObjectLiteralExpression,
+  drop: (name: string) => boolean,
+  sf: ts.SourceFile,
+): string {
+  const base = spec.getStart(sf);
+  const drops = spec.properties.flatMap((p, i) => {
+    const name = propName(p);
+    if (name === undefined || !drop(name)) return [];
+    const at = propRange(spec, i, sf);
+    return [{ start: at.start - base, end: at.end - base, text: "" }];
+  });
+  return applyEdits(spec.getText(sf), drops);
+}
+
+/** Plan `runHarnessTest(<adapter>, spec)`: the adapter becomes its harness, with the spec's options. */
+function planAdapterCall(
+  call: ts.CallExpression,
+  sf: ts.SourceFile,
+  note: (n: ts.Node, why: string) => void,
+): CallPlan | undefined {
+  const [first, spec] = call.arguments;
+  if (!ts.isIdentifier(first)) return undefined;
+  const harness = HARNESS_OF.get(first.text);
+  if (harness === undefined) {
+    if (/adapter$/i.test(first.text))
+      note(call, `${first.text}: name the function that makes its harness`);
+    return undefined;
+  }
+  if (
+    !ts.isObjectLiteralExpression(spec) ||
+    spec.properties.some(ts.isSpreadAssignment)
+  ) {
+    note(call, "the spec is not written out here: move its options by hand");
+    return undefined;
+  }
+  const rest = specWithout(spec, (n) => HARNESS_OPTIONS.has(n), sf);
+  return {
+    edit: {
+      start: first.getStart(sf),
+      end: spec.end,
+      text: `${harnessCall(harness, spec, sf)}, ${rest}`,
+    },
+    adapter: first.text,
+  };
 }
 
 /** Plan the rewrite of one old-shape call, or record why it is left alone. */
 function planCall(
   call: ts.CallExpression,
   sf: ts.SourceFile,
-  adapterName: string,
+  harnessName: string,
   note: (n: ts.Node, why: string) => void,
 ): CallPlan | undefined {
   const [spec, opts, ...rest] = call.arguments;
   if (spec === undefined || rest.length > 0) return undefined;
   if (!ts.isObjectLiteralExpression(spec)) {
-    // Already new-shape: the adapter comes first.
-    if (
-      opts !== undefined &&
-      ts.isObjectLiteralExpression(opts) &&
-      opts.properties.some((p) => propName(p) === "project")
-    )
-      return undefined;
+    if (opts !== undefined) return planAdapterCall(call, sf, note);
+    if (ts.isCallExpression(spec)) return undefined;
     note(
       call,
       "spec is not an object literal: rewrite its declaration by hand",
@@ -278,26 +349,34 @@ function planCall(
   const dirs = ["plugin", "pluginDir"]
     .filter((n) => at(n) >= 0)
     .map((n) => valueText(spec.properties[at(n)], sf));
-  const drops = ["files", "plugin", "pluginDir", "transcript"]
-    .filter((n) => at(n) >= 0)
-    .map((n) => propRange(spec, at(n), sf));
-  const inner = spec.getText(sf);
-  const base = spec.getStart(sf);
-  const body = applyEdits(
-    inner,
-    drops.map((d) => ({ start: d.start - base, end: d.end - base, text: "" })),
+  const harness =
+    adapter.expr === undefined ? harnessName : HARNESS_OF.get(adapter.expr);
+  if (harness === undefined) {
+    note(call, `${adapter.expr}: name the function that makes its harness`);
+    return undefined;
+  }
+  const gone = new Set(["files", "plugin", "pluginDir", "transcript"]);
+  const body = specWithout(
+    spec,
+    (n) => gone.has(n) || HARNESS_OPTIONS.has(n),
+    sf,
   );
   const ext =
     dirs.length === 0
       ? ""
       : ` extensions: [${dirs.map((d) => `{ kind: "plugin", dir: ${d} }`).join(", ")}],`;
   const rest2 = body.slice(1).trimStart();
-  const newSpec = `{ project: { files: ${files} },${ext}${rest2.startsWith("}") ? " " : " "}${rest2}`;
-  const adapterExpr = adapter.expr ?? adapterName;
+  const newSpec = `{ project: { files: ${files} },${ext} ${rest2}`;
+  const first = harnessCall(
+    harness,
+    spec,
+    sf,
+    new Map([["settings", "userSettings"]]),
+  );
   const end = (opts ?? spec).end;
   return {
-    edit: { start: spec.getStart(sf), end, text: `${adapterExpr}, ${newSpec}` },
-    usedDefaultAdapter: adapter.expr === undefined,
+    edit: { start: spec.getStart(sf), end, text: `${first}, ${newSpec}` },
+    adapter: adapter.expr,
   };
 }
 
@@ -379,7 +458,7 @@ function rewriteCalls(
       ts.isIdentifier(n.expression) &&
       n.expression.text === "runHarnessTest"
     ) {
-      const plan = planCall(n, sf, want.adapterName, note);
+      const plan = planCall(n, sf, want.harnessName, note);
       if (plan) plans.push(plan);
     }
     ts.forEachChild(n, visit);
@@ -390,11 +469,49 @@ function rewriteCalls(
   const anchor = imp?.decl.end ?? 0;
   const movesEntry = imp !== undefined && imp.from !== want.entry;
   if (movesEntry && imp) edits.push(...dropSpecifier(sf, imp.decl, imp.el));
-  if (movesEntry || imp === undefined)
+  const oldest = plans.some((p) => p.adapter === undefined);
+  if (movesEntry || (imp === undefined && oldest))
     edits.push(...addImport(sf, want.entry, ["runHarnessTest"], anchor));
-  if (plans.some((p) => p.usedDefaultAdapter))
-    edits.push(...addImport(sf, want.adapterFrom, [want.adapterName], anchor));
+  const renamed = [...HARNESS_OF].flatMap(([adapter, harness]) => {
+    const calls = plans.filter((p) => p.adapter === adapter).length;
+    return calls > 0 ? renameImport(sf, adapter, harness, calls) : [];
+  });
+  edits.push(...renamed);
+  // Renaming the adapter's import may already bring the default harness in.
+  if (oldest && !renamed.some((e) => e.text.endsWith(want.harnessName)))
+    edits.push(...addImport(sf, want.harnessFrom, [want.harnessName], anchor));
   return applyEdits(text, edits);
+}
+
+/** Every identifier spelled `name` in the file. */
+function countOf(sf: ts.SourceFile, name: string): number {
+  const visit = (n: ts.Node): number =>
+    (ts.isIdentifier(n) && n.text === name ? 1 : 0) +
+    n.getChildren(sf).reduce((sum, c) => sum + visit(c), 0);
+  return visit(sf);
+}
+
+/**
+ * Import `harness` where `adapter` was imported. The adapter's own import stays
+ * when the file uses it outside the `calls` just rewritten. A file (or a doc
+ * block) that did not import the adapter is left without an import.
+ */
+function renameImport(
+  sf: ts.SourceFile,
+  adapter: string,
+  harness: string,
+  calls: number,
+): Edit[] {
+  const names = sf.statements.filter(ts.isImportDeclaration).flatMap((d) => {
+    const nb = d.importClause?.namedBindings;
+    return nb && ts.isNamedImports(nb) ? [...nb.elements] : [];
+  });
+  const old = names.find((e) => e.name.text === adapter);
+  if (old === undefined || names.some((e) => e.name.text === harness))
+    return [];
+  const text =
+    countOf(sf, adapter) > calls + 1 ? `${adapter}, ${harness}` : harness;
+  return [{ start: old.getStart(sf), end: old.end, text }];
 }
 
 /** Remove one named import (or the whole declaration when it was the only one). */

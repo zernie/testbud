@@ -288,3 +288,16 @@ await paid_judged("lists the steps in order")(
   ctx,
 ); // true
 ```
+
+`fakeTrace` takes a `FakeTraceInput` (any field of a `Trace`) and is a harness
+test's run in which nothing else happened, for a test of your own `check`.
+Reading its `turns` when the test gave none throws, as a run that captured none
+does:
+
+```ts
+import { assertChecks, check } from "testbud";
+import { fakeTrace } from "testbud/eval/testing";
+
+const trace = fakeTrace({ output: "all 12 tests pass" });
+assertChecks(trace, [check.output(/pass/)]); // your own check goes here
+```

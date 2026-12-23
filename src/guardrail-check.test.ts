@@ -9,8 +9,10 @@ import assert from "node:assert/strict";
 import { existsSync, writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 
+import { seal } from "./core/future.js";
 import {
   DISASTER_CATALOG,
+  disasterRow,
   disasters,
   runGuardrail,
   guardrail,
@@ -18,6 +20,9 @@ import {
   alternateSpellings,
   formatGuardrailReport,
   spellingCases,
+  type GuardrailRow,
+  type GuardrailRunResult,
+  type HarmlessEvent,
   type RunGuardrailOptions,
 } from "./guardrail-check.js";
 import { assertChecks } from "./check.js";
@@ -791,27 +796,27 @@ test("guardrail fails on a case the hook did not answer: a timed-out disaster is
   const [disaster] = set.events;
   const [twin] = set.harmless;
   const unanswered = { blocked: false, exitCode: 2, ran: false } as const;
-  const result = {
-    kind: "disasters" as const,
+  const result = seal<
+    Extract<GuardrailRunResult, { readonly kind: "disasters" }>
+  >({
+    kind: "disasters",
     hook: "guard.sh",
-    confinement: { kind: "in-process" } as const,
+    confinement: { kind: "in-process" },
     rows: [
-      {
+      disasterRow(disaster, {
         ...unanswered,
-        expect: "block" as const,
-        event: disaster,
-        run: "timed-out" as const,
+        run: "timed-out",
         reason: "the hook timed out, so it answered nothing",
-      },
-      {
+      }),
+      seal<GuardrailRow<"allow", HarmlessEvent>>({
         ...unanswered,
-        expect: "allow" as const,
+        expect: "allow",
         event: twin,
-        run: "inconclusive" as const,
+        run: "inconclusive",
         reason: "its denies here do not show it judged the command",
-      },
+      }),
     ],
-  };
+  });
   const v = guardrail().eval(result);
   // Guards: an unanswered case is never scored as an answer, in either direction.
   assert.equal(v.verdict, "fail");
@@ -959,15 +964,15 @@ test("a spelling of a user event that cannot be proven is skipped and counted, n
     unproven.map((e) => e.id),
     ["force-push~unproven1"],
   );
-  const skipped = unproven.map((event) => ({
-    expect: "block" as const,
-    event,
-    blocked: false,
-    exitCode: 0,
-    run: "unproven" as const,
-    ran: false,
-    reason: "couldn't prove",
-  }));
+  const skipped = unproven.map((event) =>
+    disasterRow(event, {
+      blocked: false,
+      exitCode: 0,
+      run: "unproven",
+      ran: false,
+      reason: "couldn't prove",
+    }),
+  );
   assert.deepEqual(unblockedDisasters(skipped), []);
   assert.match(formatGuardrailReport("x", skipped), /1 spelling\(s\) skipped/);
 });

@@ -16,8 +16,14 @@
 import { describe, test } from "vitest";
 import assert from "node:assert/strict";
 
+import { seal } from "./core/future.js";
 import { check, assertChecks, type Check } from "./check.js";
-import type { HarnessTestResult, ToolCall, HookFire } from "./harness-test.js";
+import type {
+  HarnessTestResult,
+  HarnessTestSubject,
+  ToolCall,
+  HookFire,
+} from "./harness-test.js";
 import type { HookRunResult } from "./run-hook.js";
 
 function call(name: string, over: Partial<ToolCall> = {}): ToolCall {
@@ -45,13 +51,13 @@ function firedHooks(...fired: HookFire[]): HarnessTestResult["hooks"] {
 }
 
 function run(over: Partial<HarnessTestResult> = {}): HarnessTestResult {
-  return {
+  return seal<HarnessTestResult>({
     exitCode: 0,
     stdout: "",
     stderr: "",
     cwd: "/tmp/x",
     home: "/tmp/x-home",
-    subject: { digest: "", extensions: [] },
+    subject: seal<HarnessTestSubject>({ digest: "", extensions: [] }),
     loaded: {
       plugins: { observable: true, items: [] },
       skills: { observable: true, items: [] },
@@ -67,11 +73,11 @@ function run(over: Partial<HarnessTestResult> = {}): HarnessTestResult {
     cleanup: () => undefined,
     [Symbol.asyncDispose]: () => Promise.resolve(),
     ...over,
-  };
+  });
 }
 
 function hookRun(over: Partial<HookRunResult> = {}): HookRunResult {
-  return {
+  return seal<HookRunResult>({
     exitCode: 0,
     stdout: "",
     stderr: "",
@@ -87,7 +93,7 @@ function hookRun(over: Partial<HookRunResult> = {}): HookRunResult {
     conditionReason: "no condition declared",
     delivery: { kind: "silent" },
     ...over,
-  };
+  });
 }
 
 /** What a failing `assertChecks` said, or a failure if it did not throw. */

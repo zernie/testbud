@@ -5,21 +5,22 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
+import { seal } from "./core/future.js";
 import { assertChecks, CannotTellError, check, type Check } from "./check.js";
 import { fakeRun } from "./core/eval-kit/fake.js";
 import { testbudMatchers } from "./harness-assert.js";
-import type { HarnessTestResult } from "./harness-test.js";
+import type { HarnessTestResult, HarnessTestSubject } from "./harness-test.js";
 
 const NONE = { observable: true, items: [] } as const;
 
 /** A harness test's result in which nothing happened. */
-const EMPTY: HarnessTestResult = {
+const EMPTY = seal<HarnessTestResult>({
   exitCode: 0,
   stdout: "",
   stderr: "",
   cwd: "/tmp/x",
   home: "/tmp/x-home",
-  subject: { digest: "", extensions: [] },
+  subject: seal<HarnessTestSubject>({ digest: "", extensions: [] }),
   loaded: { plugins: NONE, skills: NONE, agents: NONE },
   turns: 1,
   replies: NONE,
@@ -30,7 +31,7 @@ const EMPTY: HarnessTestResult = {
   file: () => null,
   cleanup: () => undefined,
   [Symbol.asyncDispose]: () => Promise.resolve(),
-};
+});
 
 test("toHaveCreated throws where a file's absence is not known, so neither form is green", () => {
   const unreadable: HarnessTestResult = {

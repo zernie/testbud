@@ -26,6 +26,7 @@
  * trigger (PreCompact / Notification / SessionEnd / SubagentStop) belong to the
  * `runHook` unit tier.
  */
+import { seal } from "./core/future.js";
 import * as R from "remeda";
 import { spawnSync } from "node:child_process";
 import { readFileSync, existsSync, rmSync } from "node:fs";
@@ -168,6 +169,7 @@ export type { LoadedExtension } from "./harness-world-run.js";
  * @public
  */
 export interface HarnessTestSubject {
+  readonly "~unconstructible": never;
   readonly digest: string;
   readonly extensions: readonly LoadedExtension[];
 }
@@ -181,6 +183,7 @@ export interface HarnessTestSubject {
  * @public
  */
 export interface HarnessTestResult extends Trace {
+  readonly "~unconstructible": never;
   /**
    * The agent's exit status; `-1` when it did not exit (the timeout killed it,
    * or a signal did), never `0`. Read {@link HarnessTestResult.termination} to
@@ -191,7 +194,7 @@ export interface HarnessTestResult extends Trace {
    * How the agent ended: `exited` with its code, `signalled`, or `timed-out`
    * when `timeoutMs` passed and testbud killed it. Assert
    * `r.termination?.kind === "exited"` to know the run finished. Always set by
-   * `runHarnessTest`; optional only so a hand-built result still compiles.
+   * `runHarnessTest`.
    */
   readonly termination?: Termination;
   readonly stdout: string;
@@ -734,14 +737,17 @@ function makeResult(
     hooks: hooks.observable ? hooks.fired : [],
   });
   const cwd = world.projectDir;
-  return {
+  return seal<HarnessTestResult>({
     exitCode: exitCodeOf(out.termination),
     termination: out.termination,
     stdout: out.stdout,
     stderr,
     cwd,
     home: world.homeDir,
-    subject: { digest: world.digest, extensions: world.extensions },
+    subject: seal<HarnessTestSubject>({
+      digest: world.digest,
+      extensions: world.extensions,
+    }),
     loaded: run.loaded ?? parsed.loaded,
     turns,
     toolCalls,
@@ -754,7 +760,7 @@ function makeResult(
     file: (p: string): string | null =>
       textOrAbsent(() => readFileSync(resolve(cwd, p), "utf-8")),
     ...disposableRun(world.runDir),
-  };
+  });
 }
 
 /**

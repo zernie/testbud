@@ -1,3 +1,4 @@
+import { seal } from "./future.js";
 import { createRequire } from "node:module";
 // ES module: `require` does not exist; this one keeps the lazy, synchronous loads.
 const require = createRequire(import.meta.url); /**
@@ -144,6 +145,7 @@ export function renderSettings(
  * @public
  */
 export interface SettingsCodecs {
+  readonly "~unconstructible": never;
   /** JSON settings (`.claude/settings.json`, `opencode.json`). */
   readonly json: SettingsCodec;
   /** TOML settings (Codex's `.codex/config.toml`). */
@@ -156,7 +158,7 @@ export interface SettingsCodecs {
  *
  * @public
  */
-export const settingsCodecs: SettingsCodecs = {
+export const settingsCodecs: SettingsCodecs = seal<SettingsCodecs>({
   json: jsonSettingsCodec,
   toml: tomlSettingsCodec,
-};
+});

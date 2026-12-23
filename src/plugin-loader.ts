@@ -31,6 +31,7 @@
  * `src/adapters/claude-code/plugin-loader.ts` defaults it to `claudeCodeLayout`
  * to preserve `loadPlugin(dir)` ergonomics and the public `testbud/*` exports).
  */
+import { seal } from "./core/future.js";
 import {
   chosenHooks,
   hookBlocks,
@@ -112,6 +113,7 @@ interface MaterializedSurfaces {
  * @public
  */
 export interface LoadedPlugin {
+  readonly "~unconstructible": never;
   /** A `.claude/settings.json`-shaped object with hooks resolved. */
   readonly settings: { hooks?: unknown };
   /** Files to materialize in the sandbox (CLAUDE.md, skills, agents, commands). */
@@ -586,7 +588,7 @@ export function loadPlugin(
     rootName,
   );
 
-  return {
+  return seal<LoadedPlugin>({
     settings: resolvedHooks ? { hooks: resolvedHooks } : {},
     files,
     sources,
@@ -599,7 +601,7 @@ export function loadPlugin(
       : {}),
     notLoaded: oncePerPath([...instruction.notLoaded, ...surfaces.notLoaded]),
     lspServers: declaresLspServers(view, read),
-  };
+  });
 }
 
 /** The layout's instruction file at the root, keyed by its layout path; empty when absent or excluded. */
@@ -684,7 +686,7 @@ export function loadPlugins(
   const projectOnly = loads.flatMap((l) =>
     (l.projectOnly ?? []).filter((k) => sources[k] === l.sources[k]),
   );
-  return {
+  return seal<LoadedPlugin>({
     ...pickHooks(loads),
     files,
     sources,
@@ -697,7 +699,7 @@ export function loadPlugins(
     // same unreadable file, and it is one file.
     notLoaded: oncePerPath(loads.flatMap((l) => l.notLoaded)),
     lspServers: loads.some((l) => l.lspServers),
-  };
+  });
 }
 
 /** The `hooksFile` key when hooks were loaded from `file`, or nothing — so the key is absent rather than `undefined`. */
@@ -733,14 +735,14 @@ function pickShadowed(
 }
 
 /** The shape `loadPlugins` returns for an empty harness list. */
-const EMPTY_LOAD: LoadedPlugin = {
+const EMPTY_LOAD: LoadedPlugin = seal<LoadedPlugin>({
   settings: {},
   files: {},
   sources: {},
   warnings: [],
   notLoaded: [],
   lspServers: false,
-};
+});
 
 /**
  * Materialize every model surface (skills/agents/commands) into `files`, and

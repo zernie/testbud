@@ -7,6 +7,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
+import { egressAttempt } from "./sandbox.js";
 import { egressProbeLine, egressProbeOf } from "./egress-probe.js";
 
 type ProbeRun = Parameters<typeof egressProbeOf>[1];
@@ -15,7 +16,9 @@ const probeRun = (over: Partial<ProbeRun>): ProbeRun => ({
   exitCode: 0,
   stdout: "200",
   stderr: "",
-  egress: [{ host: "example.com", port: 443, ts: 1, allowed: true }],
+  egress: [
+    egressAttempt({ host: "example.com", port: 443, ts: 1, allowed: true }),
+  ],
   ...over,
 });
 
@@ -35,7 +38,9 @@ test("each way it does not route names its own step", () => {
     stepOf({
       exitCode: 7,
       stdout: "000",
-      egress: [{ host: "other.test", port: 443, ts: 1, allowed: true }],
+      egress: [
+        egressAttempt({ host: "other.test", port: 443, ts: 1, allowed: true }),
+      ],
     }),
     "proxy-saw-nothing",
   );
@@ -44,7 +49,14 @@ test("each way it does not route names its own step", () => {
     stepOf({
       exitCode: 56,
       stdout: "000",
-      egress: [{ host: "example.com", port: 443, ts: 1, allowed: false }],
+      egress: [
+        egressAttempt({
+          host: "example.com",
+          port: 443,
+          ts: 1,
+          allowed: false,
+        }),
+      ],
     }),
     "proxy-refused",
   );

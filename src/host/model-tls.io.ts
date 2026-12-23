@@ -20,6 +20,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { generateCa } from "@anthropic-ai/sandbox-runtime/dist/sandbox/mitm-ca.js";
 import { mintLeafCert } from "@anthropic-ai/sandbox-runtime/dist/sandbox/mitm-leaf.js";
 import type { CaBundle } from "../core/confine.js";
+import type { Unsealed } from "../core/future.js";
 
 /** What a TLS server answering as one host needs, and the CA a client must trust. */
 export interface HostTls {
@@ -72,7 +73,10 @@ function included(path: string): string {
  * A file is copied as it is, never edited in place; one that cannot be read
  * throws, because a bundle without it would silently drop a CA the user set.
  */
-export function writeCaBundle(bundle: CaBundle, caCert: string): void {
+export function writeCaBundle(
+  bundle: Unsealed<CaBundle>,
+  caCert: string,
+): void {
   const parts = [...bundle.include.map(included), caCert];
   writeFileSync(
     bundle.path,

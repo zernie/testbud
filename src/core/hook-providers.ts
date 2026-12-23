@@ -18,6 +18,7 @@
  * gathering is parameterized over an injected `ProviderIO`, so the registry is
  * testable with a fake exec and core depends on no child_process.
  */
+import { seal } from "./future.js";
 import { isReadOnlyBash } from "./bash-effects.js";
 import {
   isStateNeed,
@@ -63,6 +64,7 @@ export type ProviderName = keyof ProviderResults;
  * @public
  */
 export interface InlineProvider<Name extends string = string> {
+  readonly "~unconstructible": never;
   readonly kind: "inline";
   readonly name: Name;
   readonly run: string;
@@ -86,6 +88,14 @@ export type NeedSpec =
   | RegisteredRef
   | StateNeed;
 
+/** The one maker of an inline provider: its two public spellings differ in `dangerous`. */
+const inlineProvider = <const Name extends string>(
+  name: Name,
+  run: string,
+  dangerous: boolean,
+): InlineProvider<Name> =>
+  seal<InlineProvider<Name>>({ kind: "inline", name, run, dangerous });
+
 /**
  * Declare an INLINE read-only fact: `provide("k8sCtx", "kubectl config current-context")`.
  * The command MUST be provably read-only (compile rejects it otherwise — use
@@ -97,7 +107,7 @@ export type NeedSpec =
 export const provide = <const Name extends string>(
   name: Name,
   run: string,
-): InlineProvider<Name> => ({ kind: "inline", name, run, dangerous: false });
+): InlineProvider<Name> => inlineProvider(name, run, false);
 
 /**
  * Declare an INLINE fact whose command ISN'T provably read-only — the loud,
@@ -110,7 +120,7 @@ export const provide = <const Name extends string>(
 export const dangerously = <const Name extends string>(
   name: Name,
   run: string,
-): InlineProvider<Name> => ({ kind: "inline", name, run, dangerous: true });
+): InlineProvider<Name> => inlineProvider(name, run, true);
 
 /**
  * A REGISTERED provider — a reusable, named fact authored once in
@@ -121,6 +131,7 @@ export const dangerously = <const Name extends string>(
  * @public
  */
 export interface RegisteredProvider<Name extends string = string> {
+  readonly "~unconstructible": never;
   readonly kind: "provider-def";
   readonly name: Name;
   readonly run: string;
@@ -137,12 +148,13 @@ export const defineProvider = <const Name extends string>(p: {
   readonly run: string;
   /** Acknowledge a command that isn't provably read-only (the loud escape). */
   readonly dangerous?: boolean;
-}): RegisteredProvider<Name> => ({
-  kind: "provider-def",
-  name: p.name,
-  run: p.run,
-  dangerous: p.dangerous ?? false,
-});
+}): RegisteredProvider<Name> =>
+  seal<RegisteredProvider<Name>>({
+    kind: "provider-def",
+    name: p.name,
+    run: p.run,
+    dangerous: p.dangerous ?? false,
+  });
 
 /**
  * A reference to a registered provider, used in a hook's `needs`: `provider("myFact")`.
@@ -150,6 +162,7 @@ export const defineProvider = <const Name extends string>(p: {
  * @public
  */
 export interface RegisteredRef<Name extends string = string> {
+  readonly "~unconstructible": never;
   readonly kind: "provider-ref";
   readonly name: Name;
 }
@@ -161,7 +174,8 @@ export interface RegisteredRef<Name extends string = string> {
  */
 export const provider = <const Name extends string>(
   name: Name,
-): RegisteredRef<Name> => ({ kind: "provider-ref", name });
+): RegisteredRef<Name> =>
+  seal<RegisteredRef<Name>>({ kind: "provider-ref", name });
 
 /**
  * name → its registered provider; the runtime resolves a `provider(name)` ref against this.

@@ -64,6 +64,7 @@
  * for the decision, so the CLI and the browser cannot disagree about what a
  * surface is.
  */
+import { seal } from "./future.js";
 import {
   AGENT_FILE_LEAF_RE,
   executableSourceDirs,
@@ -529,6 +530,7 @@ export function unclaimedSurfaceFindings(
  * @public
  */
 export interface LayoutHelpers {
+  readonly "~unconstructible": never;
   /** Every surface directory a layout declares (skills, agents, commands). */
   readonly surfaceDirs: (layout: PluginLayout) => readonly string[];
   /** The surface directories plus the hook scripts directory: where a misplaced executable is looked for. */
@@ -546,8 +548,8 @@ export interface LayoutHelpers {
  *
  * @public
  */
-export const layoutHelpers: LayoutHelpers = {
+export const layoutHelpers: LayoutHelpers = seal<LayoutHelpers>({
   surfaceDirs,
   executableSourceDirs,
   claims: layoutClaims,
-};
+});

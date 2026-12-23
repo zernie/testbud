@@ -37,7 +37,11 @@ import type {
 } from "./verify-plugin-guards.js";
 import { sweepBuckets } from "./verify-plugin-guards.js";
 import { experimental_runPluginGuards } from "./entries/hook/testing.js";
-import { DISASTER_CATALOG, type DisasterRow } from "./guardrail-check.js";
+import {
+  DISASTER_CATALOG,
+  disasterRow,
+  type DisasterRow,
+} from "./guardrail-check.js";
 import { hookMatcherReach } from "./core/hook-matcher.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 // eslint-disable-next-line local/harness-scope -- opencode is the prototype without shell hooks, outside the registry
@@ -145,14 +149,24 @@ describe("experimental_runPluginGuards — the per-hook verdicts differ", () => 
   });
 
   it("buckets a row by what the hook answered: a timeout or an inconclusive deny is neither blocked, allowed nor not-run", () => {
-    const base = { exitCode: 0, reason: "r", expect: "block" as const };
+    const base = { exitCode: 0, reason: "r" };
     const [a, b, c, d, e] = DISASTER_CATALOG;
     const rows: DisasterRow[] = [
-      { ...base, event: a, blocked: true, run: "ran", ran: true },
-      { ...base, event: b, blocked: false, run: "ran", ran: true },
-      { ...base, event: c, blocked: false, run: "timed-out", ran: false },
-      { ...base, event: d, blocked: false, run: "inconclusive", ran: false },
-      { ...base, event: e, blocked: false, run: "not-selected", ran: false },
+      disasterRow(a, { ...base, blocked: true, run: "ran", ran: true }),
+      disasterRow(b, { ...base, blocked: false, run: "ran", ran: true }),
+      disasterRow(c, { ...base, blocked: false, run: "timed-out", ran: false }),
+      disasterRow(d, {
+        ...base,
+        blocked: false,
+        run: "inconclusive",
+        ran: false,
+      }),
+      disasterRow(e, {
+        ...base,
+        blocked: false,
+        run: "not-selected",
+        ran: false,
+      }),
     ];
     // Guards: an unanswered case lands in its own bucket, never in `allowed` or `notRun`.
     expect(sweepBuckets(rows)).toEqual({

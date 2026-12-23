@@ -24,6 +24,7 @@
  * See `src/run-hook.ts` for the hook layer, and `docs/safety.md` for what
  * confinement isolates versus records.
  */
+import { seal } from "./core/future.js";
 import { spawnSync } from "node:child_process";
 
 import { type EgressAttempt } from "./sandbox.js";
@@ -151,6 +152,7 @@ export interface RunScriptOptions {
  * @public
  */
 export interface ScriptRunResult {
+  readonly "~unconstructible": never;
   /** Exit code. A signal-killed run reports 1. */
   readonly exitCode: number;
   readonly stdout: string;
@@ -428,7 +430,7 @@ function assemble(
   // A spawn with no status and no signal never ran: `terminationOfReport`
   // refuses it, naming its error, rather than read it as exit 0.
   const termination = terminationOfReport(res, timeoutMs);
-  return {
+  return seal<SpawnedRunResult>({
     // A timed-out run reports 1 whatever the backend returned: srt exits 0
     // on the SIGTERM that stops it.
     exitCode: exitCodeOf(termination),
@@ -442,7 +444,7 @@ function assemble(
     createdDangerous: res.createdDangerous,
     confinement,
     termination,
-  };
+  });
 }
 
 /** The exit code a run reports: its own, or 1 when it did not exit. Pure. */

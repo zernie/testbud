@@ -16,6 +16,8 @@ import { connect as tlsConnect } from "node:tls";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { CaBundle } from "../core/confine.js";
+import { seal } from "../core/future.js";
 import { registeredHarnessSecrets } from "../adapter-registry.js";
 import {
   startEgressProxySync,
@@ -121,7 +123,11 @@ function startStandIn(mockUrl: string, include: string[] = []) {
     handle: startEgressProxySync({
       ioDir: join(dir, "io"),
       allow: [],
-      mockModel: { host: HOST, mockUrl, caBundle: { path: bundle, include } },
+      mockModel: {
+        host: HOST,
+        mockUrl,
+        caBundle: seal<CaBundle>({ path: bundle, include }),
+      },
       env: NO_HOST_PROXY,
     }),
   };
@@ -203,7 +209,7 @@ describe.skipIf(where.kind !== "found")(
           kind: "mock-model",
           host: HOST,
           mockUrl,
-          caBundle: { path: bundle, include: [] },
+          caBundle: seal<CaBundle>({ path: bundle, include: [] }),
         },
         timeoutMs: 30_000,
       });

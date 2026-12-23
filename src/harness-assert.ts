@@ -15,6 +15,7 @@
  *     `expect(...).toHaveCreated(...)` sugar. The signature is identical for
  *     vitest and jest, so the same object supports both.
  */
+import { seal } from "./core/future.js";
 import type { HarnessTestResult } from "./harness-test.js";
 import type { HookRunResult } from "./run-hook.js";
 import {
@@ -54,11 +55,16 @@ export function skip(reason?: string): never {
  * @public
  */
 export interface MatcherOutput {
+  readonly "~unconstructible": never;
   /** Whether the assertion held. */
-  pass: boolean;
+  readonly pass: boolean;
   /** The failure text the runner prints, built only when it is shown. */
-  message: () => string;
+  readonly message: () => string;
 }
+
+/** The one maker of a {@link MatcherOutput}. */
+const matched = (pass: boolean, message: () => string): MatcherOutput =>
+  seal<MatcherOutput>({ pass, message });
 
 /** Whether a hook run blocked, or a throw when it decided nothing either way. */
 function decidedBlock(r: HookRunResult): boolean {
@@ -112,10 +118,10 @@ export const testbudMatchers = {
   /** Assert a harness-test run left a file at `path` in its world, e.g. the artifact a skill should produce. */
   toHaveCreated(received: HarnessTestResult, path: string): MatcherOutput {
     const pass = leftFile(received, path);
-    return {
+    return matched(
       pass,
-      message: () => `expected the run ${pass ? "not " : ""}to create ${path}`,
-    };
+      () => `expected the run ${pass ? "not " : ""}to create ${path}`,
+    );
   },
   /**
    * Assert a `runHook` result blocked the event, the one-line check for a gate
@@ -124,11 +130,11 @@ export const testbudMatchers = {
    */
   toBlock(received: HookRunResult): MatcherOutput {
     const pass = decidedBlock(received);
-    return {
+    return matched(
       pass,
-      message: () =>
+      () =>
         `expected the hook ${pass ? "not " : ""}to block (exit ${String(received.exitCode)}, decision ${String(received.decision)})`,
-    };
+    );
   },
   // The check-vocabulary veneer (Phase 1): ONE matcher works for EVERY check,
   // carrying the check's own failure message. `expect(r).toPass(tool("Bash"))`.
@@ -138,7 +144,7 @@ export const testbudMatchers = {
   toPass<T>(received: T, check: Check<T>): MatcherOutput {
     const r = evalNow(received, check);
     if (r.verdict === "unknown") throw new CannotTellError([r]);
-    return { pass: r.verdict === "pass", message: () => r.message };
+    return matched(r.verdict === "pass", () => r.message);
   },
   /** Assert every check in a list passes, listing each failed one; any check that cannot tell throws. */
   toPassAll<T>(received: T, checks: readonly Check<T>[]): MatcherOutput {
@@ -146,12 +152,10 @@ export const testbudMatchers = {
     const unknown = results.filter((x) => x.verdict === "unknown");
     if (unknown.length > 0) throw new CannotTellError(unknown);
     const failed = failuresOf(results);
-    return {
-      pass: failed.length === 0,
-      message: () =>
-        failed.length === 0
-          ? "all checks passed"
-          : failed.map((f) => `  ✗ ${f.message}`).join("\n"),
-    };
+    return matched(failed.length === 0, () =>
+      failed.length === 0
+        ? "all checks passed"
+        : failed.map((f) => `  ✗ ${f.message}`).join("\n"),
+    );
   },
 };

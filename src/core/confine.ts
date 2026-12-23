@@ -55,6 +55,7 @@ export type ConfineNetwork =
  * @public
  */
 export interface CaBundle {
+  readonly "~unconstructible": never;
   /** The file to write; the run's trust variable or flag names it. */
   readonly path: string;
   /**

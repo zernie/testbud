@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import { seal } from "./core/future.js";
 import { output, received, turns } from "./check.js";
 import type { Trace } from "./harness-test.js";
 
@@ -17,19 +18,24 @@ const replyCount = (
   opts: { readonly min?: number; readonly max?: number },
 ) => turns({ ...opts, matching: m });
 
-const trace = (replies: readonly string[] | undefined): Trace => ({
-  toolCalls: [],
-  hooks: { observable: true, declared: [], fired: [] },
-  output: replies?.at(-1) ?? "",
-  subagents: [],
-  modelRequests: [],
-  turns: 1,
-  file: () => null,
-  replies:
-    replies === undefined
-      ? { observable: false, harness: "acme", why: "its output marks no turns" }
-      : { observable: true, items: replies },
-});
+const trace = (replies: readonly string[] | undefined): Trace =>
+  seal<Trace>({
+    toolCalls: [],
+    hooks: { observable: true, declared: [], fired: [] },
+    output: replies?.at(-1) ?? "",
+    subagents: [],
+    modelRequests: [],
+    turns: 1,
+    file: () => null,
+    replies:
+      replies === undefined
+        ? {
+            observable: false,
+            harness: "acme",
+            why: "its output marks no turns",
+          }
+        : { observable: true, items: replies },
+  });
 
 const FOOTER = /\*\*Status\*\*/;
 

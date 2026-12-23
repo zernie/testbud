@@ -36,6 +36,7 @@
  * `plugin:` loader + `runHarnessTest` cover. Use both: unit-test the hook's
  * logic here, then assert it fires in the assembled machine there.
  */
+import { seal } from "./core/future.js";
 import type { HookProtocol } from "./core/hook-protocol.js";
 import { decideHookCondition } from "./core/hook-condition.js";
 import { verdictOf, type HookVerdict } from "./core/confinement.js";
@@ -343,6 +344,7 @@ export interface HookOutput {
  * @public
  */
 export interface HookRunResult extends ScriptRunResult {
+  readonly "~unconstructible": never;
   /**
    * The event the hook was run for — the input's `hook_event_name` — or
    * undefined when the input named none. `check.hook(event)` matches it.
@@ -796,7 +798,12 @@ function notRunResult(conditionReason: string): Omit<HookRunResult, "blocked"> {
  * class of lie this whole change removes.
  */
 function skippedScriptResult(): ScriptRunResult {
-  return { exitCode: 0, stdout: "", stderr: "", egress: [] };
+  return seal<ScriptRunResult>({
+    exitCode: 0,
+    stdout: "",
+    stderr: "",
+    egress: [],
+  });
 }
 
 /**

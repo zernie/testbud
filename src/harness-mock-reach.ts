@@ -15,7 +15,8 @@
  * Pure: the bundle is written by the backend's proxy, not here.
  */
 import { join } from "node:path";
-import type { ConfineNetwork } from "./core/confine.js";
+import type { CaBundle, ConfineNetwork } from "./core/confine.js";
+import { seal } from "./core/future.js";
 import type { HarnessRuntime, MockRoute } from "./core/runtime.js";
 
 /** What the agent is launched with to reach the mock, and the network it needs. */
@@ -72,7 +73,10 @@ function impersonated(
       kind: "mock-model",
       host: route.modelHost,
       mockUrl: run.mockUrl,
-      caBundle: { path, include: alreadyTrusted(run.env, trust.env) },
+      caBundle: seal<CaBundle>({
+        path,
+        include: alreadyTrusted(run.env, trust.env),
+      }),
     },
   };
 }

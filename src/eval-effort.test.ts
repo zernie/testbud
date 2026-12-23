@@ -83,7 +83,7 @@ test("pinEffortEnv does not mutate its input", () => {
 
 test("resolveSpawnEnv pins effort over an ambient var on the OVERLAY path", () => {
   const env = resolveSpawnEnv(
-    { effort: "low" },
+    { effort: "low", timeoutMs: 1 },
     {
       [EFFORT_ENV_VAR]: "max",
       SECRET: "s",
@@ -97,7 +97,12 @@ test("resolveSpawnEnv pins effort on the SCRUBBED ephemeral path too", () => {
   // The scrub does not save us here: CLAUDE_* is allow-listed by prefix, so an
   // ambient effort survives into an ephemeral run unless it is pinned.
   const env = resolveSpawnEnv(
-    { env: { [EFFORT_ENV_VAR]: "max" }, replaceEnv: true, effort: "low" },
+    {
+      env: { [EFFORT_ENV_VAR]: "max" },
+      replaceEnv: true,
+      effort: "low",
+      timeoutMs: 1,
+    },
     { SECRET: "s" },
   );
   assert.equal(env[EFFORT_ENV_VAR], "low");
@@ -105,7 +110,10 @@ test("resolveSpawnEnv pins effort on the SCRUBBED ephemeral path too", () => {
 });
 
 test("resolveSpawnEnv strips an ambient effort when the spec declares none", () => {
-  const env = resolveSpawnEnv({}, { [EFFORT_ENV_VAR]: "max", PATH: "/bin" });
+  const env = resolveSpawnEnv(
+    { timeoutMs: 1 },
+    { [EFFORT_ENV_VAR]: "max", PATH: "/bin" },
+  );
   assert.equal(EFFORT_ENV_VAR in env, false);
   assert.equal(env.PATH, "/bin");
 });

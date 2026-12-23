@@ -100,6 +100,10 @@ export type DropReason =
  *   request stubs (`experimental_stubs`) that no rule answered: the agent read
  *   a miss, so the run measured a fixture with a hole. `tool` names the
  *   command. Only that run is lost: a later trial may run another command.
+ * - `subagents-cut`: it completed, and the harness stopped a background
+ *   subagent that had not finished, so the agent answered without that work.
+ *   Only that run is lost. A harness that does not say so is never lost this
+ *   way.
  *
  * New kinds may be added in a minor release. Its `~future` arm, which no value
  * holds, stands for them: a `switch` without a `default` branch does not
@@ -129,6 +133,7 @@ export type RunLoss =
   | { readonly kind: "model-substituted" }
   | { readonly kind: "instructions-missing"; readonly files: readonly string[] }
   | { readonly kind: "stub-unanswered"; readonly tool: string }
+  | { readonly kind: "subagents-cut" }
   | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**

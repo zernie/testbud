@@ -620,10 +620,13 @@ test("claudeEvalDriver.parse returns the plain numbers a wrapping adapter reads"
     num_turns: 1,
     total_cost_usd: 0.02,
     duration_ms: 1000,
-    usage: {
-      input_tokens: 100,
-      output_tokens: 50,
-      cache_read_input_tokens: 10,
+    modelUsage: {
+      "model-a": {
+        inputTokens: 100,
+        outputTokens: 50,
+        cacheCreationInputTokens: 0,
+        cacheReadInputTokens: 10,
+      },
     },
   });
   const out = { code: 0, stdout: stream };
@@ -1046,11 +1049,13 @@ const RESULT_EVENT = {
   result: "ok",
   total_cost_usd: 0.02,
   duration_ms: 900,
-  usage: {
-    input_tokens: 120,
-    output_tokens: 30,
-    cache_creation_input_tokens: 250,
-    cache_read_input_tokens: 400,
+  modelUsage: {
+    "model-a": {
+      inputTokens: 120,
+      outputTokens: 30,
+      cacheCreationInputTokens: 250,
+      cacheReadInputTokens: 400,
+    },
   },
 };
 
@@ -1077,20 +1082,12 @@ test("parseUsage reports nothing as unreported, never 0, when there is no result
 });
 
 test("parseUsage leaves a field the result event lacks unreported", () => {
-  // Guards (P0): absent cache fields are not "no cache use".
+  // Guards (P0): an absent cost is not $0, and hides no count beside it.
   const u = parseUsage(
-    JSON.stringify({
-      ...RESULT_EVENT,
-      total_cost_usd: undefined,
-      usage: { input_tokens: 80, output_tokens: 30 },
-    }),
+    JSON.stringify({ ...RESULT_EVENT, total_cost_usd: undefined }),
   );
   assert.equal(u.costUsd.state, "unreported");
-  assert.equal(u.cacheTokens.state, "unreported");
-  assert.deepEqual(u.tokens, {
-    state: "reported",
-    value: { input: 80, output: 30 },
-  });
+  assert.equal(u.tokens.state, "reported");
 });
 
 test("parseClaudeRun reports turns only when the result event names them", () => {

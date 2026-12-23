@@ -61,6 +61,15 @@ const MID_RUN_ERROR = result({
   result: "the model stopped",
 });
 const SUCCESS = result({ is_error: false, result: "done" });
+/** A run whose background subagents ended as `killed` says, trimmed from Claude Code 2.1.357. */
+const withKilled = (killed: object, fields: object = {}): string =>
+  result({
+    is_error: false,
+    result: "I started a helper",
+    subagent_stats: { spawned: 1, killed },
+    ...fields,
+  });
+const CUT = withKilled({ parent: 0, user: 0, system: 1 });
 const TELEMETRY = line({
   type: "rate_limit_event",
   rate_limit_info: { status: "allowed", rateLimitType: "five_hour" },
@@ -92,6 +101,42 @@ const ROWS: readonly [string, RunOut, string | null][] = [
     "harness-error",
   ],
   ["a clean run", { code: 0, stdout: SUCCESS }, null],
+  [
+    "a run that recovered from an error after its first result",
+    { code: 0, stdout: [MID_RUN_ERROR, SUCCESS].join("\n") },
+    null,
+  ],
+  [
+    "a run whose last result is an error",
+    { code: 1, stdout: [SUCCESS, MID_RUN_ERROR].join("\n") },
+    "harness-error",
+  ],
+  [
+    "a run whose subagent the harness stopped",
+    { code: 0, stdout: CUT },
+    "subagents-cut",
+  ],
+  [
+    "a run whose agent stopped its own subagent",
+    { code: 0, stdout: withKilled({ parent: 1, user: 0, system: 0 }) },
+    null,
+  ],
+  [
+    "an errored run whose subagent was stopped with it",
+    {
+      code: 1,
+      stdout: withKilled(
+        { parent: 0, user: 0, system: 1 },
+        { is_error: true, duration_api_ms: 9 },
+      ),
+    },
+    "harness-error",
+  ],
+  [
+    "a run whose subagent counts have another shape",
+    { code: 0, stdout: withKilled({ system: "1" }) },
+    null,
+  ],
   [
     "a clean run beside the limit telemetry",
     { code: 0, stdout: [TELEMETRY, SUCCESS].join("\n") },
@@ -147,8 +192,9 @@ const ROWS: readonly [string, RunOut, string | null][] = [
 describe("claudeRunLoss", () => {
   it.each(ROWS)("%s reads as %s", (_name, out, kind) => {
     // Guards (P0): a limit and a refused setup are named, so the eval stops;
-    // a blip, a 5xx and a model error lose one run; nothing the agent read or
-    // the CLI's telemetry decides it.
+    // a blip, a 5xx and a model error lose one run; an answer given without
+    // the subagents it waited for is lost, one the agent cut itself is not;
+    // nothing the agent read or the CLI's telemetry decides it.
     expect(claudeRunLoss(out)?.kind ?? null).toBe(kind);
   });
 

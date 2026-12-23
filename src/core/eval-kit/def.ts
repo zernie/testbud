@@ -122,7 +122,8 @@ export interface EvalDef<C, V, R> {
   readonly skipIf?: () => string | undefined;
   readonly concurrency?: number;
   /**
-   * The eval's spend cap in USD: once reported cost reaches it, no further run
+   * The eval's spend cap in USD, over what every agent of every run spent,
+   * subagents included: once reported cost reaches it, no further run
    * starts, and the eval ends incomplete.
    */
   readonly maxCostUsd?: number;

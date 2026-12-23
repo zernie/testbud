@@ -399,6 +399,7 @@ describe("lossScope", () => {
     [{ kind: "signal", signal: "SIGKILL" }, "run"],
     [{ kind: "harness-error" }, "run"],
     [{ kind: "parse-failed" }, "run"],
+    [{ kind: "subagents-cut" }, "run"],
   ] satisfies [LossCause, LossScope][])("%j reaches %s", (cause, scope) => {
     // Guards (P0): only a fact every later run shares stops more than its run;
     // a signal, a crash or one odd output never stops the eval.
@@ -443,6 +444,7 @@ const VERDICTS: readonly [
   ["rate-limited", () => ({ kind: "rate-limited", why: "429" })],
   ["setup-failed", () => ({ kind: "setup-failed", why: "401" })],
   ["harness-error", () => ({ kind: "harness-error", why: "x" })],
+  ["subagents-cut", () => ({ kind: "subagents-cut", why: "x" })],
 ];
 
 describe("classifyRun: every end against every verdict", () => {

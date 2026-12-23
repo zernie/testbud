@@ -48,7 +48,8 @@ export interface EvalUsage {
 }
 
 /**
- * What one run spent, as the six-concept eval's `Run` reads it. The cost and
+ * What one run spent, every agent it started included, as the six-concept
+ * eval's `Run` reads it. The cost and
  * the token counts are what the HARNESS reported (each `unreported`, with the
  * reason, when it wrote none, never 0); the duration is the engine's own wall
  * clock around the run, so it exists for every harness and for a run the
@@ -61,7 +62,11 @@ export interface RunUsage {
   readonly costUsd: Reported<number>;
   /** Wall-clock ms the engine measured around the run. */
   readonly durationMs: number;
-  /** Fresh (uncached) input tokens, billed at full input price, and output tokens. */
+  /**
+   * Fresh (uncached) input tokens, billed at full input price, and output
+   * tokens. A harness that counts only some of the run's agents leaves the
+   * pair unreported.
+   */
   readonly tokens: Reported<{
     readonly input: number;
     readonly output: number;
@@ -443,12 +448,17 @@ export interface EvalDriver {
    * cause of a run that exited non-zero (a rate limit, a setup failure) and
    * add a loss to one that exited 0, and it can never make a lost run
    * evidence. `rate-limited` and `setup-failed` stop the eval: return them
-   * only for a cause every later run would meet. A throw loses the run as a
+   * only for a cause every later run would meet. `subagents-cut` says the
+   * harness stopped a background subagent before it finished. A throw loses the run as a
    * `harness-error`. When it has no opinion on a run that exited 0, `runError`
    * is still asked, so a driver that overrides only `runError` keeps it.
    */
   readonly experimental_runLoss?: (out: Readonly<RunOut>) => {
-    readonly kind: "rate-limited" | "setup-failed" | "harness-error";
+    readonly kind:
+      | "rate-limited"
+      | "setup-failed"
+      | "harness-error"
+      | "subagents-cut";
     readonly why: string;
   } | null;
   /**

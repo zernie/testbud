@@ -1,6 +1,7 @@
 /**
- * `run.experimental_subagents` through the live run port (`./eval-kit-live.ts`)
- * on every registered harness: the adapter's own runner is replaced by one
+ * A run that starts subagents, through the live run port
+ * (`./eval-kit-live.ts`) on every registered harness: what the scorer reads of
+ * them, and what the run answered and spent: the adapter's own runner is replaced by one
  * that prints a recorded transcript, so the harness's real parser and the
  * port's real `Run` builder read it, and no model is called.
  */
@@ -36,6 +37,8 @@ const printing = (live: Live, stdout: string): Live => ({
 interface Read {
   readonly toolCalls: Run["toolCalls"];
   readonly subagents: Facts<RunSubagent>;
+  readonly output: string;
+  readonly tokens: Run["usage"]["tokens"];
 }
 
 /** The tool calls and subagents of one run of `adapter` whose output is `stdout`. */
@@ -59,10 +62,34 @@ async function readOf(adapter: HarnessAdapter, stdout: string): Promise<Read> {
       Promise.resolve({
         toolCalls: run.toolCalls,
         subagents: run.experimental_subagents,
+        output: run.output,
+        tokens: run.usage.tokens,
       }),
     uncancelled(),
   );
 }
+
+/** A streamed run that answered while its subagent worked, then again, ended as `killed` says. */
+const twiceAnswered = (killed: object): string =>
+  ["working", "LAST"]
+    .map((result) =>
+      JSON.stringify({
+        type: "result",
+        num_turns: 1,
+        result,
+        usage: { input_tokens: 10, output_tokens: 5 },
+        modelUsage: {
+          m: {
+            inputTokens: 40,
+            outputTokens: 20,
+            cacheCreationInputTokens: 0,
+            cacheReadInputTokens: 0,
+          },
+        },
+        subagent_stats: { spawned: 1, killed },
+      }),
+    )
+    .join("\n");
 
 /** A streamed run whose agent answered and started no subagent. */
 const QUIET_STREAM = [
@@ -83,8 +110,23 @@ const QUIET_JSONL = [
   .map((e) => JSON.stringify(e))
   .join("\n");
 
-suite("run.experimental_subagents through the live run port", {
+suite("a run that starts subagents, through the live run port", {
   "claude-code": (adapter) => {
+    it("the scorer reads the last answer and every agent's tokens", async () => {
+      const read = await readOf(adapter, twiceAnswered({ system: 0 }));
+      // Guards (P0): a scorer never grades what the agent said while waiting.
+      expect(read.output).toBe("LAST");
+      expect(read.tokens).toEqual({
+        state: "reported",
+        value: { input: 40, output: 20 },
+      });
+    });
+    it("a run whose subagent the harness cut is lost, by name", async () => {
+      // Guards (P0): an answer given without its helpers never reaches a scorer.
+      await expect(
+        readOf(adapter, twiceAnswered({ system: 1 })),
+      ).rejects.toMatchObject({ cause: { kind: "subagents-cut" } });
+    });
     it("lists the subagent the run started: its name, its own calls, its return", async () => {
       const facts = (await readOf(adapter, subagentStream())).subagents;
       // Guards: a subagent the transcript shows reaches the scorer whole.

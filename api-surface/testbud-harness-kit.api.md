@@ -138,7 +138,7 @@ export interface DetectSignal {
 export interface EvalDriver {
     readonly experimental?: string;
     readonly experimental_runLoss?: (out: Readonly<RunOut>) => {
-        readonly kind: "rate-limited" | "setup-failed" | "harness-error";
+        readonly kind: "rate-limited" | "setup-failed" | "harness-error" | "subagents-cut";
         readonly why: string;
     } | null;
     readonly harness?: string;

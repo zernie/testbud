@@ -503,7 +503,6 @@ export interface Run {
     readonly experimental_stubCalls: Facts<StubCall>;
     readonly experimental_subagents: Facts<RunSubagent>;
     file(path: string): Promise<RunFile>;
-    // (undocumented)
     readonly output: AgentText;
     // (undocumented)
     readonly replies: Facts<string>;
@@ -586,6 +585,8 @@ export type RunLoss = {
 } | {
     readonly kind: "stub-unanswered";
     readonly tool: string;
+} | {
+    readonly kind: "subagents-cut";
 } | {
     readonly kind: "~future";
     readonly "~unconstructible": never;

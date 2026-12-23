@@ -29,6 +29,7 @@ import {
   ephemeralRunEnv,
   seedEphemeralHome,
   resolveSpawnEnv,
+  SUBAGENT_WAIT_ENV_VAR,
   EVAL_RUNTIME,
   closedRun,
   buildAgentArgs,
@@ -449,14 +450,30 @@ test("resolveSpawnEnv: replaceEnv replaces (drops base), default overlays", () =
   const base = { SECRET: "leak", PATH: "/bin", HOME: "/real" };
   // replaceEnv → EXACTLY the scrubbed env; the base (incl. SECRET) is dropped.
   const scrubbed = { PATH: "/bin", HOME: "/tmp/throwaway" };
-  assert.deepEqual(resolveSpawnEnv({ env: scrubbed, replaceEnv: true }, base), {
-    PATH: "/bin",
-    HOME: "/tmp/throwaway",
-  });
+  assert.deepEqual(
+    resolveSpawnEnv({ env: scrubbed, replaceEnv: true, timeoutMs: 1 }, base),
+    { PATH: "/bin", HOME: "/tmp/throwaway", [SUBAGENT_WAIT_ENV_VAR]: "1" },
+  );
   // default (overlay) → base merged under the overlay (the pre-ephemeral path).
-  const overlay = resolveSpawnEnv({ env: { X: "1" }, replaceEnv: false }, base);
+  const overlay = resolveSpawnEnv(
+    { env: { X: "1" }, replaceEnv: false, timeoutMs: 1 },
+    base,
+  );
   assert.equal(overlay.SECRET, "leak");
   assert.equal(overlay.X, "1");
+});
+
+test("resolveSpawnEnv: the harness waits for background subagents as long as the run may take", () => {
+  const ambient = { [SUBAGENT_WAIT_ENV_VAR]: "3000" };
+  for (const replaceEnv of [true, false]) {
+    const env = resolveSpawnEnv(
+      { env: ambient, replaceEnv, timeoutMs: 240_000.5 },
+      ambient,
+    );
+    // Guards (P0): neither the shell nor the eval's env can shorten the wait
+    // below the run's own limit, so no run is answered without its helpers.
+    assert.equal(env[SUBAGENT_WAIT_ENV_VAR], "240001");
+  }
 });
 
 test("resolveSpawnEnv: a REAL subprocess honours the scrub (secret gone, HOME redirected, ~/.ssh unreachable)", () => {
@@ -475,7 +492,10 @@ test("resolveSpawnEnv: a REAL subprocess honours the scrub (secret gone, HOME re
       home: throwaway,
       runtime: EVAL_RUNTIME,
     });
-    const env = resolveSpawnEnv({ env: scrubbed, replaceEnv: true }, base);
+    const env = resolveSpawnEnv(
+      { env: scrubbed, replaceEnv: true, timeoutMs: 1 },
+      base,
+    );
     // A real node child reports what it can actually see with that env.
     const probe =
       "const fs=require('fs'),p=require('path');" +

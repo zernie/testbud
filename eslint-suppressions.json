@@ -4953,14 +4953,11 @@
     }
   },
   "src/eval-claude-driver.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "boundaries/dependencies": {
       "count": 1
     },
     "functional/prefer-immutable-types": {
-      "count": 3
+      "count": 2
     },
     "local/no-harness-names": {
       "count": 5
@@ -5411,7 +5408,7 @@
   },
   "src/harness-test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
+      "count": 1
     },
     "boundaries/dependencies": {
       "count": 4
@@ -5420,13 +5417,13 @@
       "count": 1
     },
     "functional/no-let": {
-      "count": 2
+      "count": 1
     },
     "functional/no-loop-statements": {
-      "count": 2
+      "count": 1
     },
     "functional/prefer-immutable-types": {
-      "count": 9
+      "count": 8
     },
     "local/no-harness-names": {
       "count": 8
@@ -5450,7 +5447,7 @@
       "count": 1
     },
     "sonarjs/cognitive-complexity": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/super-linear-regex": {
       "count": 1

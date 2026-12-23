@@ -477,12 +477,23 @@ A scorer gets the finished `Run` and a context with the case, the trial and
 | `experimental_changes()` | a Promise of the files the agent added, modified or deleted in the request's `experimental_workspace` copy (one the `.gitignore` hides marked `ignored: true`), computed when called; `{ observable: false, why }` with no workspace |
 | `experimental_subagents` | each subagent the run's own agent started: its `name`, its own `toolCalls` and the `output` it returned; `{ observable: false, why }` where testbud cannot read subagents                                                            |
 
+`output`, `turns`, `usage`, `timeoutMs` and `maxCostUsd` are about the whole
+run, up to the moment its last subagent ends:
+
+- `output` is the last answer. An agent that starts a background subagent often
+  answers twice, once while it waits and once with the result.
+- `usage` adds up every agent the run started.
+- `turns` counts the run's own agent only, over all its answers.
+- `timeoutMs` is the one time limit: Claude Code would otherwise stop a
+  background subagent after a wait of its own and answer without it.
+- `maxCostUsd` caps what all the agents spend together.
+
 Only a run that completed reaches a scorer: one the timeout killed, one that
 crashed and one whose turn the harness marked failed are dropped as `errored`
 first, each with its `cause` (`timed-out`, `exited`, `signal`,
 `harness-error`, …), so a run carries no exit code of its own.
 
-Five more causes say the run says nothing about the agent:
+Six more causes say the run says nothing about the agent:
 
 | `cause`                | When                                                                                                                      |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -490,6 +501,7 @@ Five more causes say the run says nothing about the agent:
 | `hook-not-launched`    | a hook the project registers exited 126 or 127: the shell could not run it (not executable, missing interpreter, no file) |
 | `hook-launch-unknown`  | the project registers hooks, but the harness's output cannot show whether they ran                                        |
 | `parse-failed`         | the harness's output could not be read as a run                                                                           |
+| `subagents-cut`        | the harness stopped a background subagent before it finished, so the agent answered without that work                     |
 | `stub-unanswered`      | the agent ran a command the request stubs (`experimental_stubs`) and no rule answered it; `tool` names the command        |
 
 Three causes say the run never reached the agent's work at all:

@@ -210,7 +210,10 @@ export interface RunRequest {
   readonly tools?: readonly string[];
   /** Install each skill with its body stubbed: needs `plugin` or `skillsDir`. */
   readonly stubSkillBodies?: boolean;
-  /** How long the run may go, in ms, above 0; absent: the harness's default. */
+  /**
+   * How long the whole run may go, in ms, above 0, every subagent it starts
+   * included; absent: the harness's default.
+   */
   readonly timeoutMs?: number;
   /**
    * Tool calls the run denies instead of running: each call that matches is
@@ -318,9 +321,17 @@ export interface Run {
   readonly "~unconstructible": never;
   /** The tools the agent called, or why the harness captured none (a run that was not streamed). */
   readonly toolCalls: Facts<ToolCall>;
+  /**
+   * The answer the agent ended the run with. An agent that waited for
+   * background work and then answered again ends with the later answer.
+   */
   readonly output: AgentText;
   readonly replies: Facts<string>;
-  /** The harness's turn count, or why it reported none (a run the timeout killed). */
+  /**
+   * The model turns the run's own agent took, from its start to its end, or
+   * why the harness reported none (a run the timeout killed). A subagent's
+   * turns are not among them; `usage` does count what they spent.
+   */
   readonly turns: Reported<number>;
   readonly skills: SkillFacts;
   readonly cwd: string;

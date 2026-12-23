@@ -113,13 +113,13 @@ import {
   parseClaudeRun,
   whichSkillsFired,
 } from "./eval-claude-driver.js";
+export { parseUsage } from "./claude-usage.js";
 export {
   claudeCodeLiveDriver,
   claudeEvalDriver,
   claudeRunError,
   parseClaudeRun,
   parseClaudeRunPlain,
-  parseUsage,
   whichSkillsFired,
 } from "./eval-claude-driver.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";

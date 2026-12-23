@@ -19,6 +19,7 @@ import {
 import { abDelta, type AbDeltaValue } from "./ab-delta.js";
 import { fakeRun as liveLikeRun } from "./fake.js";
 import { recordOfEntry } from "./record.js";
+import { reportLines } from "./report-lines.js";
 import type { Run, RunRequest } from "./run.js";
 import type { Samples, ReduceInput } from "./samples.js";
 import { stat } from "./stat-build.js";
@@ -74,7 +75,7 @@ describe("runKitEval", () => {
     const o = await outcome;
     // Guards: a FALSE claim fails, and the report is still there to read.
     expect(o.kind).toBe("failed");
-    expect(o.kind === "failed" && o.report !== undefined).toBe(true);
+    expect(o.kind === "failed" && o.run.report !== undefined).toBe(true);
   });
 
   it("is measured, never passed, with no assert", async () => {
@@ -100,7 +101,7 @@ describe("runKitEval and a claim with no signal", () => {
     },
   );
 
-  it("an abDelta with no signal ends incomplete, never failed", async () => {
+  it("an abDelta with no signal ends inconclusive, never failed or incomplete", async () => {
     const port = fakePort(() => fakeRun("yes"));
     const ab: EvalDef<ArmCase, number, AbReport> = {
       cases: () => [{ arm: "before" }, { arm: "after" }],
@@ -112,12 +113,17 @@ describe("runKitEval and a claim with no signal", () => {
       assert: (r) => r.delta.equals("better", (v) => v.verdict),
     };
     const outcome = await runKitEval(ab, { port, io: fakeIo() });
-    // Guards (P1): no signal is UNKNOWN, so no claim was judged: incomplete
-    // (exit 3), never the "the harness got worse" failure (exit 1).
-    expect(outcome.kind).toBe("incomplete");
-    expect(outcome.kind === "incomplete" ? outcome.why : "").toMatch(
+    // Guards (P1): no signal is UNKNOWN, so no claim was judged: never the "the
+    // harness got worse" failure, and with every run there never the
+    // "incomplete" of an outage, whose cure is to run again (#1389).
+    expect(outcome.kind).toBe("inconclusive");
+    expect(outcome.kind === "inconclusive" ? outcome.why : "").toMatch(
       /no signal/,
     );
+    // Guards: the scores of the runs it paid for are there to print (#1388).
+    expect(
+      outcome.kind === "inconclusive" && reportLines(outcome.run.report),
+    ).toHaveLength(1);
   });
 });
 
@@ -162,9 +168,9 @@ describe("runKitEval and lost runs", () => {
 
   it("does not pass over no case", async () => {
     const { port, outcome } = run(def({ cases: () => [] }));
-    // Guards: an empty plan has no evidence, so its claim is UNKNOWN: incomplete
-    // (exit 3), never passed and never a false claim (exit 1).
-    expect((await outcome).kind).toBe("incomplete");
+    // Guards: an empty plan has no evidence, so its claim is UNKNOWN: never
+    // passed and never a false claim. No run was lost, so it is not incomplete.
+    expect((await outcome).kind).toBe("inconclusive");
     expect(port.ran).toHaveLength(0);
   });
 });
@@ -184,7 +190,7 @@ describe("runKitEval and a scorer that throws", () => {
     const o = await outcome;
     // Guards: a scorer bug fails the eval outright; `missing` absorbs lost runs, never a bug (#1268).
     expect(o.kind).toBe("failed");
-    expect(o.kind === "failed" && o.report).toBeUndefined();
+    expect(o.kind === "failed" && o.run.report).toBeUndefined();
     expect(o.kind === "failed" && o.why).toContain("bad scorer");
   });
 
@@ -235,7 +241,7 @@ describe("runKitEval after a scorer bug", () => {
     expect(o.kind).toBe("failed");
     expect(o.kind === "failed" && o.why).toContain("await");
     expect(port.ran).toHaveLength(1);
-    expect(o.kind === "failed" && o.bill.runs).toBe(1);
+    expect(o.kind === "failed" && o.run.bill.runs).toBe(1);
   });
 });
 
@@ -249,7 +255,7 @@ describe("the bill", () => {
     );
     const o = await outcome;
     // Guards: a run whose harness wrote no cost is counted apart, not added as free.
-    expect(o.kind === "passed" && o.bill).toMatchObject({
+    expect(o.kind === "passed" && o.run.bill).toMatchObject({
       runs: 4,
       totalCostUsd: 0.5,
       costUnreportedRuns: 2,
@@ -264,7 +270,7 @@ describe("the bill", () => {
     const o = await runKitEval(def(), { port, io: fakeIo() });
     // Guards: a failed run is on the bill and is evidence of nothing.
     expect(o.kind).toBe("incomplete");
-    expect(o.kind === "incomplete" && o.bill.costUnreportedRuns).toBe(4);
+    expect(o.kind === "incomplete" && o.run.bill.costUnreportedRuns).toBe(4);
   });
 
   it("stops starting runs once the reported cost reaches maxCostUsd", async () => {
@@ -301,7 +307,7 @@ describe("runKitEval and runs the harness said errored", () => {
     // Guards: an errored run is lost, its reported cost is on the bill, and
     // it counts against maxCostUsd, so a run of errors cannot spend past it.
     expect(o.kind).toBe("incomplete");
-    expect(o.kind === "incomplete" && o.bill.totalCostUsd).toBe(1);
+    expect(o.kind === "incomplete" && o.run.bill.totalCostUsd).toBe(1);
     expect(port.ran).toHaveLength(1);
   });
 });
@@ -466,7 +472,7 @@ describe("runKitEval and the eval lock", () => {
     const outcome = await runKitEval(def(), { port, io: fakeIo(), lock });
     // Guards (P0): the lock decides before a run starts; a replay spends nothing.
     expect(port.ran).toHaveLength(0);
-    expect(outcome.kind === "failed" && outcome.replayed).toBe(true);
+    expect(outcome.kind === "failed" && outcome.run.replayed).toBe(true);
     expect(state.seen.at(-1)).toEqual({
       plan: {
         cases: [{ n: 0 }, { n: 1 }],

@@ -314,6 +314,7 @@ test("runScripts surfaces an error code for an unrunnable TS script", async () =
 test("statusFor: 0 reported checks is its own state, and silence is NOT zero", () => {
   assert.equal(statusFor(0, 3), "pass");
   assert.equal(statusFor(0, 0), "vacuous", "ran clean, verified nothing");
+  assert.equal(statusFor(0, "measured"), "pass", "ran trials, gated nothing");
   assert.equal(
     statusFor(0, undefined),
     "pass",
@@ -426,32 +427,73 @@ test("runScripts reports 0 checks for a script that loads the API and runs nothi
     );
     // The legacy shape: never touches testbud, so it cannot report. Unchanged.
     writeFileSync(join(dir, "legacy.harness.mjs"), "process.exit(0);\n");
-    // An eval with no `assert` (#422): it ran, and says nothing could fail it.
-    writeFileSync(
-      join(dir, "ungated.harness.mjs"),
-      `import { recordCheck, recordUngated } from ${mod};\nrecordCheck();\nrecordUngated();\n`,
-    );
 
     const r = await runScripts(
-      [
-        "vacuous.harness.mjs",
-        "real.harness.mjs",
-        "legacy.harness.mjs",
-        "ungated.harness.mjs",
-      ],
+      ["vacuous.harness.mjs", "real.harness.mjs", "legacy.harness.mjs"],
       dir,
     );
     assert.deepEqual(
-      r.map((x) => [x.status, x.checks, x.ungated]),
+      r.map((x) => [x.status, x.checks, x.end]),
       [
         ["vacuous", 0, undefined],
         ["pass", 2, undefined],
         ["pass", undefined, undefined],
-        ["pass", 1, true],
       ],
     );
     // …and it must not turn CI red: harnesses in the wild predate the counter.
     assert.equal(anyFailed(r), false);
+  } finally {
+    cleanupTmpDir(dir);
+  }
+});
+
+test("runScripts reads how an eval ended from its child process, and says it apart from pass and fail", async () => {
+  const dir = makeTmpDir("run-scripts-end");
+  try {
+    const mod = JSON.stringify(countModuleUrl());
+    const files = (
+      [
+        ["measured", 0],
+        ["incomplete", 3],
+        ["inconclusive", 3],
+        // The process crashed after it reported: that is a failure.
+        ["inconclusive", 1],
+      ] as const
+    ).map(([end, code], i) => {
+      const file = `${String(i)}-${end}.eval.mjs`;
+      writeFileSync(
+        join(dir, file),
+        `import { recordEnd } from ${mod};\n` +
+          `recordEnd(${JSON.stringify(end)});\nprocess.exitCode = ${String(code)};\n`,
+      );
+      return file;
+    });
+    const r = await runScripts(files, dir);
+    // Guards (#1389): an eval with no `assert` made no check and still ran its
+    // trials, so it is not the "0 CHECKS" of a file that did nothing; the two
+    // unjudged ends stay failures by status, so coverage reads as before.
+    assert.deepEqual(
+      r.map((x) => [x.status, x.end]),
+      [
+        ["pass", "measured"],
+        ["fail", "incomplete"],
+        ["fail", "inconclusive"],
+        ["fail", undefined],
+      ],
+    );
+    assert.equal(anyFailed(r), true);
+    const out = formatScriptSummary(r);
+    // Guards: the tally counts neither as failed; the crash still is.
+    assert.match(
+      out,
+      /0 passed, 1 measured but not gated, 1 incomplete, 1 inconclusive, 1 failed\./,
+    );
+    assert.doesNotMatch(out, /0 CHECKS/);
+    // Guards: `--json` keeps the outcomes it had.
+    assert.deepEqual(
+      scriptRunJson(r).files.map((f) => f.outcome),
+      ["pass", "fail", "fail", "fail"],
+    );
   } finally {
     cleanupTmpDir(dir);
   }
@@ -498,7 +540,7 @@ test("formatScriptSummary shows a 0-check run as its own state, with the remedy"
 test("formatScriptSummary shows an eval with no `assert` as measured, not gated — never in the pass tally", () => {
   const out = formatScriptSummary([
     { file: "a.eval.mjs", code: 0, status: "pass", checks: 1 },
-    { file: "b.eval.mjs", code: 0, status: "pass", checks: 1, ungated: true },
+    { file: "b.eval.mjs", code: 0, status: "pass", checks: 0, end: "measured" },
   ]);
   // Guards: #422 — `✓ … 1 passed` on an eval that could not fail.
   assert.match(out, /◦ b\.eval\.mjs — measured, not gated/);

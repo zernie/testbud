@@ -66,6 +66,25 @@ const kitEval = (score: string): string =>
   `  assert: (r) => r.rate.atLeast(0.9),\n` +
   `});\n`;
 
+/** Two arms the fake answers alike, so every case scores the same. */
+const TIED_AB =
+  `import { abTest, defineEval } from "${DIST}/entries/eval.js";\n` +
+  `const ab = abTest({\n` +
+  `  arms: { without: {}, with: {} },\n` +
+  `  baseline: "without",\n` +
+  `  treatment: "with",\n` +
+  `  cases: () => [{ n: 0 }],\n` +
+  `  task: () => ({ prompt: "say yes" }),\n` +
+  `  score: (run) => ({ said: run.output.includes("yes") }),\n` +
+  `  better: { said: "higher" },\n` +
+  `});\n` +
+  `export default defineEval({\n` +
+  `  ...ab,\n` +
+  `  trials: 2,\n` +
+  `  env: { kind: "local", inherit: "all", reason: "test: a fake agent on PATH" },\n` +
+  `  assert: (r) => r.deltas.said.equals("better", (v) => v.verdict),\n` +
+  `});\n`;
+
 const SAID_YES = `(run) => (run.output.includes("yes") ? 1 : 0)`;
 /** Reads a run with no "yes" as a pass, the way a should-not gate reads "did not fire". */
 const SAID_NO_YES = `(run) => (run.output.includes("yes") ? 0 : 1)`;
@@ -198,6 +217,8 @@ export function kitCliCases(fake: KitCliFake): void {
     // Guards: it fails on the claim, not because the runs were lost; a refused
     // or crashed run also exits non-zero and would pass this test by accident.
     expect(r.out).not.toMatch(/incomplete/);
+    // Guards (#1388): the number the claim was about is printed.
+    expect(r.out).toMatch(/rate 0$/m);
   });
 
   it("a run the harness says errored never passes, and --update records nothing", () => {
@@ -225,6 +246,32 @@ export function kitCliCases(fake: KitCliFake): void {
     // Guards (P0): unknown evidence is a failed run, not a pass.
     expect(r.status, r.out).not.toBe(0);
     expect(r.status, r.out).not.toBeNull();
+  });
+}
+
+/** The cases of what a run that judged no claim prints, for `fake`'s harness. */
+export function kitCliUnjudgedCases(fake: KitCliFake): void {
+  it("an eval with no assert is measured: its number, not 0 checks and not a pass", () => {
+    const source = kitEval(SAID_YES).replace(/ {2}assert: .*\n/, "");
+    const r = runEvalFile(fake, source, { env: { FAKE_REPLY: "yes" } });
+    expect(r.status, r.out).toBe(0);
+    // Guards (#1388, #422): what it measured is on screen, and the summary
+    // says nothing gated it.
+    expect(r.out).toMatch(/rate 1$/m);
+    expect(r.out).toMatch(/^0 passed, 1 measured but not gated\.$/m);
+    expect(r.out).not.toMatch(/0 checks/i);
+  });
+
+  it("an A/B with no signal is inconclusive: no lost run, no failed claim", () => {
+    const r = runEvalFile(fake, TIED_AB, { env: { FAKE_REPLY: "yes" } });
+    expect(r.status, r.out).toBe(INCOMPLETE_EXIT_CODE);
+    // Guards (#1389): every run is there, so nothing says a run was lost or
+    // that the evidence is missing, and no claim is called false.
+    expect(r.out).toMatch(/inconclusive/);
+    expect(r.out).not.toMatch(/incomplete|were lost|is missing/);
+    expect(r.out).toMatch(/^0 passed, 1 inconclusive\.$/m);
+    // Guards (#1388): both arms' scores are on screen.
+    expect(r.out).toMatch(/said 2\/2/);
   });
 }
 

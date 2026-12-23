@@ -123,7 +123,7 @@ import {
   DEFAULT_LOCK_DIR,
   countLocks,
 } from "./eval-lock.js";
-import { failingEnd, incompleteNote } from "./eval-outcome.js";
+import { failingEnd, unjudgedNotes } from "./eval-outcome.js";
 import { z } from "zod";
 import { applyConfigFlags } from "./cli-flags.js";
 import { parsePresetFlags } from "./core/config-schema.js";
@@ -10379,9 +10379,9 @@ async function handleRunScripts(
   // that every SELECTED file ran.
   const floor = Math.min(minRequired, toRun.length);
   const belowFloor = ranCount < floor;
-  // An eval whose evidence is missing judged no claim: it still fails the
-  // command, but it is named apart from a claim that is not true, so a reader
-  // does not take an outage for a regression.
+  // An eval whose evidence was lost, or gave no answer, judged no claim: it
+  // still fails the command, but it is named apart from a claim that is false,
+  // so a reader does not take an outage or a weak case for a regression.
   const notes = [
     ...(belowFloor
       ? [
@@ -10389,13 +10389,13 @@ async function handleRunScripts(
             `${String(toRun.length)} matched ${kind} file(s) ran — ${String(skipped)} skipped or never loaded.`,
         ]
       : []),
-    ...(kind === "eval" ? incompleteNote(results) : []),
+    ...(kind === "eval" ? unjudgedNotes(results) : []),
   ];
   notes.forEach((line) => {
     console.error(line);
   });
 
-  // An eval file whose evidence was lost failed, but judged no claim: it ends
+  // An eval file that judged no claim failed, but nothing was false: it ends
   // the verb with exit 3 (below, after every louder reason), never 1.
   const failing = kind === "eval" ? failingEnd(results) : "none";
   if (kind !== "eval" && anyFailed(results)) stopRun(EXIT.problemFound);
@@ -10447,7 +10447,7 @@ async function handleRunScripts(
     );
     stopRun(EXIT.problemFound);
   }
-  if (failing === "incomplete") stopRun(EXIT.incomplete);
+  if (failing === "unjudged") stopRun(EXIT.incomplete);
 }
 
 /**

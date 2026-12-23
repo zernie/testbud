@@ -39,6 +39,7 @@ import type { Stat } from "./stat.js";
 import {
   isNumOrBool,
   metric,
+  metricText,
   typed,
   usage,
   type MetricValue,
@@ -191,8 +192,9 @@ const stats = <C>(): Aggregator<number | boolean, Stat<MetricValue>, C> =>
   typed(
     isNumOrBool,
     "a number or a boolean",
-    stat<number | boolean, MetricValue, C>({ id: "testbud:stats" }, (s) =>
-      metric(s),
+    stat<number | boolean, MetricValue, C>(
+      { id: "testbud:stats", show: metricText },
+      (s) => metric(s),
     ),
   );
 

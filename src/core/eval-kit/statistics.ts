@@ -23,6 +23,7 @@ import { stat, type NonEmpty } from "./stat-build.js";
 import type { Stat } from "./stat.js";
 import { wilsonBounds } from "./wilson.js";
 import { reportedOr } from "../reported.js";
+import { dollars, elapsed, fixed } from "./value-text.js";
 
 const shown = (x: unknown): string =>
   typeof x === "string" ? JSON.stringify(x) : String(x);
@@ -71,6 +72,7 @@ export interface RateValue {
   readonly n: number;
   readonly interval: Interval;
 }
+const countText = (v: RateValue): string => `${String(v.k)}/${String(v.n)}`;
 /**
  * The share of boolean scores that are true, with its Wilson interval; over no scored run it is unmeasured.
  *
@@ -80,15 +82,18 @@ export const rate = <C = unknown>(): Aggregator<boolean, Stat<RateValue>, C> =>
   typed<boolean, Stat<RateValue>, C>(
     isBool,
     "a boolean",
-    stat<boolean, RateValue, C>({ id: "testbud:rate" }, (s) => {
-      const k = s.filter((x) => x.value).length;
-      return seal<RateValue>({
-        rate: k / s.length,
-        k,
-        n: s.length,
-        interval: wilsonBounds(k, s.length),
-      });
-    }),
+    stat<boolean, RateValue, C>(
+      { id: "testbud:rate", show: countText },
+      (s) => {
+        const k = s.filter((x) => x.value).length;
+        return seal<RateValue>({
+          rate: k / s.length,
+          k,
+          n: s.length,
+          interval: wilsonBounds(k, s.length),
+        });
+      },
+    ),
   );
 
 // ---------------------------------------------------------------- summary of one arm
@@ -128,6 +133,12 @@ export const metric = <C, V extends number | boolean>(
   });
 };
 
+/** One arm's metric in words: how many of the runs, when every score is pass or fail, else the mean. */
+export const metricText = (v: MetricValue): string =>
+  v.successes === undefined
+    ? `mean ${fixed(v.mean)}`
+    : `${String(v.successes)}/${String(v.n)}`;
+
 // ---------------------------------------------------------------- mean, median
 
 /**
@@ -142,8 +153,8 @@ export interface MeanValue {
   /** How many scored runs it is over. */
   readonly n: number;
 }
-const meanOf = <C>(id: string) =>
-  stat<number, MeanValue, C>({ id }, (s) =>
+const meanOf = <C>(id: string, show: (v: MeanValue) => string) =>
+  stat<number, MeanValue, C>({ id, show }, (s) =>
     seal<MeanValue>({
       mean: s.reduce((a, x) => a + x.value, 0) / s.length,
       n: s.length,
@@ -159,7 +170,7 @@ export const mean = <C = unknown>(): Aggregator<number, Stat<MeanValue>, C> =>
   typed<number, Stat<MeanValue>, C>(
     isNum,
     "a number",
-    meanOf<C>("testbud:mean"),
+    meanOf<C>("testbud:mean", (v) => `mean ${fixed(v.mean)}`),
   );
 
 /**
@@ -194,11 +205,13 @@ export const median = <C = unknown>(): Aggregator<
   typed<number, Stat<MedianValue>, C>(
     isNum,
     "a number",
-    stat<number, MedianValue, C>({ id: "testbud:median" }, (s) =>
-      seal<MedianValue>({
-        median: middle(s.map((x) => x.value)),
-        n: s.length,
-      }),
+    stat<number, MedianValue, C>(
+      { id: "testbud:median", show: (v) => `median ${fixed(v.median)}` },
+      (s) =>
+        seal<MedianValue>({
+          median: middle(s.map((x) => x.value)),
+          n: s.length,
+        }),
     ),
   );
 
@@ -223,7 +236,7 @@ export interface UsageValue {
 export const usage = <C = unknown>(): Aggregator<unknown, UsageValue, C> =>
   aggregator<unknown, UsageValue, C>({ id: "testbud:usage" }, (s, info) =>
     seal<UsageValue>({
-      cost: meanOf<C>("testbud:usage.cost")(
+      cost: meanOf<C>("testbud:usage.cost", (v) => dollars(v.mean))(
         s.map((_v, x) =>
           reportedOr<number | CannotTell>(x.usage.costUsd, (r) =>
             info.cannotTell(r.why),
@@ -231,7 +244,7 @@ export const usage = <C = unknown>(): Aggregator<unknown, UsageValue, C> =>
         ),
         info,
       ),
-      duration: meanOf<C>("testbud:usage.duration")(
+      duration: meanOf<C>("testbud:usage.duration", (v) => elapsed(v.mean))(
         s.map((_v, x) => x.usage.durationMs),
         info,
       ),

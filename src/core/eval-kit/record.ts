@@ -165,9 +165,12 @@ function markedOrWhy(report: unknown, root: object): Marking {
 
 const UNMEASURED = "the run measured nothing, so there is no result to record";
 
+const UNDECIDED = "the run decided nothing, so there is no verdict to replay";
+
 /**
  * What the lock records of `outcome`, whose statistics were planned under
- * `root`: only a run that has a report.
+ * `root`: only a run that was judged, or that nothing gates. One whose claims
+ * could not be judged is not a result, though it may have a report to print.
  */
 export function lockEntryOf(
   outcome: KitOutcome<unknown>,
@@ -176,11 +179,13 @@ export function lockEntryOf(
   switch (outcome.kind) {
     case "passed":
     case "measured":
-      return recorded(outcome.bill, markedOrWhy(outcome.report, root));
+      return recorded(outcome.run.bill, markedOrWhy(outcome.run.report, root));
     case "failed":
-      return outcome.report === undefined
+      return outcome.run.report === undefined
         ? { kind: "unrecorded", why: `${UNMEASURED}: ${outcome.why}` }
-        : recorded(outcome.bill, markedOrWhy(outcome.report, root));
+        : recorded(outcome.run.bill, markedOrWhy(outcome.run.report, root));
+    case "inconclusive":
+      return { kind: "unrecorded", why: `${UNDECIDED}: ${outcome.why}` };
     case "incomplete":
     case "refused":
     case "skipped":
@@ -246,6 +251,8 @@ const StatRecordSchema = Schema.Struct({
     Schema.Struct({
       state: Schema.Literals(["measured", "partial"]),
       value: Schema.Unknown,
+      /** The value in the statistic's words; absent without a `show`, and in an older lock. */
+      text: Schema.optional(Schema.String),
     }),
     Schema.Struct({ state: Schema.Literal("unmeasured"), why: Schema.String }),
   ]),

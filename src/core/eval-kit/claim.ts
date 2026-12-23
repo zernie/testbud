@@ -7,10 +7,21 @@
  *
  * Internal: the public spelling is a Stat's methods (`s.atLeast(0.9, sel)`).
  */
-import { statFor, unknownK3, type ClaimCtx, type K3 } from "./evidence.js";
+import {
+  statFor,
+  unknownK3,
+  unknownOf,
+  type ClaimCtx,
+  type K3,
+} from "./evidence.js";
 import { parseShare } from "./share.js";
 
-export { unknownK3, type ClaimCtx, type K3 } from "./evidence.js";
+export {
+  unknownK3,
+  type ClaimCtx,
+  type K3,
+  type UnknownCause,
+} from "./evidence.js";
 
 /**
  * Per claim: the share of a statistic's runs an aggregator may exclude.
@@ -68,16 +79,22 @@ export const isClaim = (x: unknown): x is Claim => ClaimHandle.is(x);
 /** Judge `c`. */
 export function judgeClaim(c: Claim, ctx: ClaimCtx): K3 {
   const judge = JUDGES.get(c);
-  return judge === undefined ? unknownK3("not a claim") : judge(ctx);
+  return judge === undefined
+    ? unknownK3("not a claim", "inconclusive")
+    : judge(ctx);
 }
 
-/** Kleene AND: any FALSE is FALSE, else any UNKNOWN is UNKNOWN; over none, UNKNOWN. */
+/**
+ * Kleene AND: any FALSE is FALSE, else any UNKNOWN is UNKNOWN, one whose
+ * evidence was lost first; over none, UNKNOWN.
+ */
 export function and(claims: readonly Claim[], what = "and()"): Claim {
   return makeClaim(what, (ctx) => {
-    if (claims.length === 0) return unknownK3(`${what} of no claim is vacuous`);
+    if (claims.length === 0)
+      return unknownK3(`${what} of no claim is vacuous`, "inconclusive");
     const rs = claims.map((c) => judgeClaim(c, ctx));
     const no = rs.find((r) => r.v === "false");
-    return no ?? rs.find((r) => r.v === "unknown") ?? TRUE;
+    return no ?? unknownOf(rs) ?? TRUE;
   });
 }
 
@@ -126,13 +143,13 @@ function selectOver(
   pick: Pick,
 ): { readonly x: unknown } | K3 {
   const reads = stats.map((s) => statFor(s, ctx, pick.excluded));
-  const missing = reads.find((r): r is K3 => "v" in r);
+  const missing = unknownOf(reads);
   if (missing !== undefined) return missing;
   const values = reads.map((r) => ("value" in r ? r.value : undefined));
   try {
     return { x: pick.select(...values) };
   } catch (e) {
-    return unknownK3(`${pick.text}: ${errorText(e)}`);
+    return unknownK3(`${pick.text}: ${errorText(e)}`, "inconclusive");
   }
 }
 
@@ -147,6 +164,7 @@ const finite = (text: string, x: unknown, cmp: (x: number) => boolean): K3 => {
   if (typeof x !== "number" || !Number.isFinite(x))
     return unknownK3(
       `${text}: the selector gave ${String(x)}, not a finite number`,
+      "inconclusive",
     );
   return cmp(x) ? TRUE : { v: "false", why: `${text}: got ${String(x)}` };
 };
@@ -170,7 +188,10 @@ export function numericClaim(
 
 const label = (text: string, x: unknown, expected: string): K3 => {
   if (typeof x !== "string")
-    return unknownK3(`${text}: the selector gave ${String(x)}, not a string`);
+    return unknownK3(
+      `${text}: the selector gave ${String(x)}, not a string`,
+      "inconclusive",
+    );
   return x === expected ? TRUE : { v: "false", why: `${text}: got ${x}` };
 };
 
@@ -200,6 +221,7 @@ const vacuous = (what: string): Claim =>
   makeClaim("every", () =>
     unknownK3(
       `${what} is empty: a claim over each of its items is a claim over none`,
+      "inconclusive",
     ),
   );
 

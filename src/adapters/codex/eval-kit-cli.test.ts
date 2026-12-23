@@ -14,6 +14,7 @@ import { makeTmpDir } from "../../core/tmp-root.js";
 import {
   kitCliCases,
   kitCliStopCases,
+  kitCliUnjudgedCases,
   type KitCliFake,
 } from "../../testing/eval-kit-cli.test-support.js";
 import { codexAdapter } from "./adapter.js";
@@ -77,4 +78,8 @@ describe("`testbud eval` runs the six-concept form on Codex", () => {
 
 describe("`testbud eval` on Codex stops on a loss every run would meet", () => {
   kitCliStopCases(FAKE);
+});
+
+describe("`testbud eval` on Codex prints what a run that judged no claim measured", () => {
+  kitCliUnjudgedCases(FAKE);
 });

@@ -281,9 +281,11 @@ so for a field where lower is better the gap you want is negative: read it with
 `atMost(-0.5, (v) => v.delta)`.
 
 A delta with no signal is unmeasured, so every claim over it is unknown and the
-eval ends incomplete (exit `3`), never failed. That is the answer "the trials
-cannot tell these arms apart": raise `trials`. A claim over `r.arms.<arm>.<field>`
-needs no signal, because it reads one arm alone.
+eval ends **inconclusive** (exit `3`), never failed. That is the answer "the
+trials cannot tell these arms apart". The printed line says which cure fits:
+raise `trials` or add cases, or, when both arms scored the same on every case,
+try a case the baseline gets wrong. A claim over `r.arms.<arm>.<field>` needs no
+signal, because it reads one arm alone.
 
 ### Is a cheaper model good enough? The floor
 
@@ -627,7 +629,7 @@ try {
       },
     }),
   );
-  // outcome.kind: "passed" | "measured" | "failed" | "skipped" | "refused" | "incomplete",
+  // outcome.kind: "passed" | "measured" | "failed" | "skipped" | "refused" | "incomplete" | "inconclusive",
   // and more may come in a minor release: branch on the kinds you handle, then a default
 } finally {
   await svc.teardown();

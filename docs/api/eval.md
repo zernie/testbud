@@ -52,7 +52,9 @@ measured, not gated, and exits 0. Every piece is typed from the others, so
 
 Spread `abTest`, then claim that the treatment's delta is `better`. A delta
 with no signal is unmeasured, so the claim is unknown and the eval ends
-incomplete (exit `3`), never passed and never failed: raise `trials`.
+inconclusive (exit `3`), never passed and never failed.
+[What an eval prints](../eval-measurements.md#what-an-eval-prints) shows both
+endings.
 
 ```ts
 import { abTest, defineEval } from "testbud/eval";
@@ -136,7 +138,8 @@ reads as less collision than the plugin has.
 
 `scorer(meta, fn)`, `aggregator(meta, fn)` and `stat(meta, fn)` attach an id and
 parsed options to your own function. The batteries are built from these and
-nothing else. Recipes:
+nothing else. `stat` also takes `show`, the value in a few words for the line
+`testbud eval` prints. Recipes:
 [build your own](../eval-measurements.md#build-your-own).
 
 ### Run an eval from a script
@@ -438,7 +441,8 @@ returns. The report is an `AbReport`:
 - `deltas.<field>`: a `Stat<AbDeltaValue>`: `verdict` (`better` or `worse`),
   `delta`, `p`, each arm's mean over the compared cases, and `cases` (how many
   got better, worse, stayed the same or had no pair), unmeasured when the test
-  finds no signal;
+  finds no signal, with the reason: too few runs, noise, or arms that scored the
+  same on every case;
 - `usage.<arm>`: `cost` and `duration`, each a `Stat<MeanValue>`.
 
 ### `Stat` and the claims
@@ -492,17 +496,17 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - `experimental_selectionMatrix`: the selection-matrix battery: which of a plugin's skills takes another's prompts.
 - `scorer`: attach an id, options and a schema to a scorer.
 - `aggregator`: the same for an aggregator.
-- `stat`: build a statistic that carries its own coverage.
+- `stat`: build a statistic that carries its own coverage. `meta.show` words its value for the printed line.
 
 ### Runners (can spend money)
 
-- `paid_runEval`: run an eval description from a script, exactly as `testbud eval` runs a file. `paid_runEval(def, { adapter })` runs it on another harness (`codexAdapter` from `testbud/harness/codex`), the choice `testbud eval --harness=` makes. Without it the runs drive Claude Code. Returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "incomplete" | "skipped" | "refused" }`. Never throws on a failed run. It sets `process.exitCode` as `testbud eval` would. More kinds may be added, so a `switch` over `kind` keeps a `default`.
+- `paid_runEval`: run an eval description from a script, exactly as `testbud eval` runs a file. `paid_runEval(def, { adapter })` runs it on another harness (`codexAdapter` from `testbud/harness/codex`), the choice `testbud eval --harness=` makes. Without it the runs drive Claude Code. Returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "incomplete" | "inconclusive" | "skipped" | "refused" }`. `incomplete` lost evidence, `inconclusive` has it and got no answer. Both carry the `report` there is. Never throws on a failed run. It sets `process.exitCode` as `testbud eval` would. More kinds may be added, so a `switch` over `kind` keeps a `default`.
 - `experimental_outputStyleArms`: build the `with` and `without` arms of an output-style eval from the style file, as `abTest` arms (`{ with: AbArm; without: AbArm }`).
 
 ### Types
 
 - The description: `EvalDef`, every field `defineEval` takes, and `EvalEnv`, the `env` an eval runs in (more kinds may be added, so a `switch` keeps a `default`).
-- The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`, and `EvalCapability`, what a piece's `requires` names: `"skillFiring"`, `"skillFiringInferred"`, or an adapter's own `<vendor>:<name>`.
+- The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`, `StatMeta` (a statistic's id, options and `show`), and `EvalCapability`, what a piece's `requires` names: `"skillFiring"`, `"skillFiringInferred"`, or an adapter's own `<vendor>:<name>`.
 - Sealed outputs: `Run`, `Sample`, `Samples`, `Stat`, `ScoreContext`, `ReduceInput`, `InputReader`, the values, the reports and `JudgeResult` cannot be written as a literal, so a minor release may add a field to them. A test builds one with the doubles in `testbud/eval/testing` ([eval-score.md](eval-score.md)). See [STABILITY.md](../../STABILITY.md#outputs-that-may-gain-fields).
 - The run: `Run`, `RunRequest`, `ToolIntercept` (one entry of a request's `interceptTools`), `RunWorkspace` (a request's `experimental_workspace`), `RunChange` (one entry of `run.experimental_changes()`), `RunSubagent` (one entry of `run.experimental_subagents`), `ShResult`, `RunFile`, `AgentText`. The stub types a request's `experimental_stubs` holds (`ToolStub`, `StubCall`) are on the root, `testbud`.
 - The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `stub-unanswered`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).

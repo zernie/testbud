@@ -62,7 +62,7 @@ instead of running the verb.
 | `2`  | `lint`                                                                                               | found a finding at `error` severity ([which ones](#which-lint-findings-fail-the-build))                                                                                                                                                                                                                                                       |
 | `2`  | all                                                                                                  | could not do what you asked, unknown flag, unknown harness, no harness named (a repo with no harness's own files: [how the CLI picks one](harnesses.md#how-the-cli-picks-a-harness)), nothing to audit (`audit` also: a path that does not exist, two output formats, `--compare` without `--format=md`, `--single` with several directories) |
 | `2`  | `init`                                                                                               | an unknown harness name, reported only after `init` has written its files, so check `git status` before re-running                                                                                                                                                                                                                            |
-| `3`  | `eval`                                                                                               | ran, but an eval file lost its evidence (runs lost beyond its `missing` share, a trial unscored), so no claim was judged; a failed claim in another file makes it `1` (details below)                                                                                                                                                         |
+| `3`  | `eval`                                                                                               | ran, but an eval file judged no claim: it lost its evidence (runs lost beyond its `missing` share, a trial unscored), or the runs gave no answer (an A/B with no signal); a failed claim in another file makes it `1` (details below)                                                                                                         |
 
 `lint`'s two kinds of `2` share a code. To tell them apart in CI, run
 `lint --json`: a run that checked anything prints its JSON report; a usage error
@@ -103,15 +103,17 @@ discovery. (This
 changed: a bare `testbud test` or `testbud eval` that found nothing used to print
 "No … files found." and exit `0`.)
 
-**An eval whose evidence is missing is incomplete, not a failed claim.** When an
+**An eval that judged no claim is not a failed claim.** When an
 eval lost more runs than its declared `missing` share (a judge with no verdict, a
-run that failed or timed out), it judged no claim. The eval file exits `3`, and
-`testbud eval` prints `incomplete, not a failed claim` with the file's name. The
-verb exits `3` too, unless another file failed a claim: a false claim (`1`)
-outranks lost evidence, so a `3` never hides one. Each file's own code is its
+run that failed or timed out), it is `incomplete`. When its runs are there and
+gave no answer (an A/B with no signal), it is `inconclusive`. Either way the eval
+file exits `3`, `testbud eval` names it with that word, and the summary counts it
+apart from `failed`. The verb exits `3` too, unless another file failed a claim:
+a false claim (`1`) outranks an unjudged one, so a `3` never hides one. Each file's own code is its
 `exitCode` in the [`--json` document](#per-file-results-as-json-test---json).
-`paid_runEval` returns `{ kind: "incomplete" }` and sets `process.exitCode` to
-`3`.
+`paid_runEval` returns `{ kind: "incomplete" }` or `{ kind: "inconclusive" }` and
+sets `process.exitCode` to `3`.
+[What an eval prints](eval-measurements.md#what-an-eval-prints) has an example.
 
 **A script that never loaded is not a skip you declared.** If a script's imports
 cannot be found or linked (a missing package, a missing named export, a syntax

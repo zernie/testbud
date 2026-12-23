@@ -90,8 +90,7 @@ export function replay<R>(
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the record is the report this eval's `report` returned at --update, restored by the lock's encoder; the plan hash proves the eval that recorded it is this one.
     const report = restoredReport(record.report, root) as R;
     const bill = billOfRecord(record);
-    const end = gated(gate, report, { bill, root, missing });
-    return end.kind === "incomplete" ? end : { ...end, replayed: true };
+    return gated(gate, { bill, report, replayed: true }, { root, missing });
   } catch (e) {
     return { kind: "refused", why: e instanceof Error ? e.message : String(e) };
   }

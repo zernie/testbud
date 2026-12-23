@@ -16,9 +16,10 @@
  *   3. hands it to the engine (`./eval-kit-run.ts`), which honours `skipIf`
  *      (exit 77, the runner's loud `SKIPPED`), plans, runs and gates it,
  *      overriding `trials` from `TESTBUD_TRIALS`;
- *   4. says how it ended: a claim that is not TRUE is a failed run, missing
- *      evidence an `incomplete` one (exit 3). With no `assert` the run ends
- *      `measured`, never `passed` (testbud#422).
+ *   4. says how it ended: a FALSE claim is a failed run (exit 1), lost evidence
+ *      an `incomplete` one and evidence with no answer an `inconclusive` one
+ *      (exit 3). With no `assert` the run ends `measured`, never `passed`
+ *      (testbud#422).
  */
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
@@ -29,7 +30,7 @@ import type { EvalHost } from "./core/eval-host.js";
 import { isEvalDefinition, moduleDefault } from "./eval-define.js";
 import { notADescriptionMessage, refusalText } from "./eval-entry.js";
 import { loadRefusal, unreadKeyWhy } from "./eval-migration.js";
-import { recordUngated } from "./check-count.js";
+import { recordEnd, runEndOf } from "./check-count.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
 import type { KitRunMachine } from "./eval-kit-live.js";
@@ -131,7 +132,6 @@ async function runKit(
   kit.lines.forEach(o.print.say);
   kit.warnings.map(logLine).forEach(o.print.notify);
   const end = kit.outcome;
-  if (end.kind === "measured") recordUngated();
   return "message" in end ? warned(o, end) : end;
 }
 
@@ -175,6 +175,17 @@ async function load(file: string): Promise<Loaded> {
 }
 
 /**
+ * Tell `testbud eval` how the file ended when no claim was judged: its exit
+ * code says neither that nothing was gated nor why nothing was decided. Only
+ * the file's own run reports it, never a `paid_runEval` inside a script, whose
+ * end is that script's.
+ */
+function reportEnd(outcome: EvalOutcome): void {
+  const end = runEndOf(outcome.kind);
+  if (end !== undefined) recordEnd(end);
+}
+
+/**
  * What `testbud eval` does with one file: import it inside the runner (its
  * module body in the load phase, where no model may be spawned), run the
  * description it exports, and answer with the exit code. The program root,
@@ -200,13 +211,13 @@ export async function main(
       const loaded = await load(file);
       if (loaded.kind === "refused")
         return exitCodeOf(refused(run, `✗ ${file}: ${loaded.why}`));
-      return exitCodeOf(
-        await runDefinition(moduleDefault(loaded.module), {
-          ...run,
-          proc: readProcess(),
-          label: file,
-        }),
-      );
+      const outcome = await runDefinition(moduleDefault(loaded.module), {
+        ...run,
+        proc: readProcess(),
+        label: file,
+      });
+      reportEnd(outcome);
+      return exitCodeOf(outcome);
     }),
   );
 }

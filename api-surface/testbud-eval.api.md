@@ -270,6 +270,11 @@ export type EvalOutcome<R = unknown> = {
 } | {
     readonly kind: "incomplete";
     readonly message: string;
+    readonly report: R | undefined;
+} | {
+    readonly kind: "inconclusive";
+    readonly message: string;
+    readonly report: R;
 } | {
     readonly kind: "skipped";
     readonly reason: string;
@@ -762,12 +767,17 @@ export interface Stat<T> {
 }
 
 // @public
-export function stat<V, T, C = unknown>(meta: PieceMeta, fn: StatFn<C, V, T>, strata?: (c: C) => string): WithMeta<(samples: Samples<C, V>, info: ReduceInput) => Stat<T>>;
+export function stat<V, T, C = unknown>(meta: StatMeta<T>, fn: StatFn<C, V, T>, strata?: (c: C) => string): WithMeta<(samples: Samples<C, V>, info: ReduceInput) => Stat<T>>;
 
 // Warning: (ae-forgotten-export) The symbol "NonEmpty" needs to be exported by the entry point eval.d.ts
 //
 // @public
 export type StatFn<C, V, T> = (scored: NonEmpty<Sample<C, V>>, from: Samples<C, V>, info: ReduceInput) => Scored<T>;
+
+// @public
+export type StatMeta<T> = PieceMeta & {
+    readonly show?: (value: T) => string;
+};
 
 // @public
 export interface ToolIntercept {

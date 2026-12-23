@@ -105,6 +105,29 @@ describe("stat() refuses", () => {
   });
 });
 
+describe("stat() and meta.show", () => {
+  it("is refused when it is not a function, before any run", () => {
+    // Guards: a JavaScript typo is loud where it was written.
+    const typo = { id: "t:x", show: "k/n" };
+    expect(() => callUntyped(stat, typo, Number)).toThrow(
+      /show must be a function/,
+    );
+  });
+
+  it("changes neither the value nor the piece's lock key", () => {
+    const fn = (): number => 1;
+    const bare = stat<number, number, Case>({ id: "t:x" }, fn);
+    const worded = stat<number, number, Case>(
+      { id: "t:x", show: () => "one" },
+      fn,
+    );
+    const over = makeSamples([sample(0, 1)], [], {});
+    // Guards (P0): wording a statistic must not make every committed lock stale.
+    expect(worded.meta).toEqual(bare.meta);
+    expect(worded(over, info).toJSON()).toEqual(bare(over, info).toJSON());
+  });
+});
+
 describe("stat() coverage", () => {
   it("is counted pooled and per stratum", () => {
     const s = mean(

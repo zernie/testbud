@@ -19,6 +19,7 @@ import {
   judgeClaim,
   type Claim,
   type ClaimCtx,
+  type UnknownCause,
 } from "./claim.js";
 import { isStat, whileGating } from "./stat-store.js";
 
@@ -96,7 +97,15 @@ export type GateVerdict =
   | { readonly verdict: "pass"; readonly claims: number }
   | {
       readonly verdict: "fail";
-      readonly truth: "false" | "unknown" | "refused";
+      readonly truth: "false" | "refused";
+      readonly why: string;
+      readonly claims: number;
+    }
+  | {
+      readonly verdict: "fail";
+      readonly truth: "unknown";
+      /** Whether the evidence was lost, or is there and gave no answer. */
+      readonly cause: UnknownCause;
       readonly why: string;
       readonly claims: number;
     };
@@ -145,9 +154,11 @@ function judged(
   if ("verdict" in claims) return claims;
   const r = judgeClaim(and(claims, "the gate"), ctx);
   const n = claims.length;
-  return r.v === "true"
-    ? { verdict: "pass", claims: n }
-    : { verdict: "fail", truth: r.v, why: r.why, claims: n };
+  if (r.v === "true") return { verdict: "pass", claims: n };
+  const fail = { verdict: "fail", why: r.why, claims: n } as const;
+  return r.v === "unknown"
+    ? { ...fail, truth: r.v, cause: r.cause }
+    : { ...fail, truth: "false" };
 }
 
 /** Run the gate over the report's view and judge its claims, Kleene AND. */

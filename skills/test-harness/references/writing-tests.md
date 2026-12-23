@@ -112,7 +112,8 @@ export default defineEval({
   }),
   name: "my-change-lifts",
   trials: 6,
-  // no signal is unmeasured, so the claim is unknown and the eval fails: raise trials
+  // no signal is unmeasured, so the eval ends inconclusive (exit 3): raise trials, or,
+  // when both arms score the same everywhere, try a case the baseline gets wrong
   assert: (r) => r.deltas.ok.equals("better", (v) => v.verdict),
 });
 ```

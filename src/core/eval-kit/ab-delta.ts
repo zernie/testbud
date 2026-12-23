@@ -24,6 +24,7 @@ import { stat } from "./stat-build.js";
 import type { Stat } from "./stat.js";
 import { gap, permute, type PairedCase, type Permuted } from "./permute.js";
 import { isNumOrBool, num, only, type MeanValue } from "./statistics.js";
+import { pText, signed } from "./value-text.js";
 
 /**
  * Which way is an improvement. Required: a cost that falls is "better" only because the eval says so.
@@ -181,6 +182,8 @@ function noVerdict<C>(
 ): string | undefined {
   const runs = R.sumBy(cases, (c) => c.length);
   const over = `${String(runs)} run(s) per arm over ${String(cases.length)} case(s)`;
+  if (cases.every((c) => gap(c) === 0))
+    return `no signal: both arms scored the same on every case (${over}), so more trials are unlikely to part them; try a case the baseline gets wrong and the treatment should get right`;
   if (t.least >= o.alpha)
     return `no signal: ${over} are too few to decide at alpha ${String(o.alpha)}, whatever they score (the smallest possible p is ${t.least.toFixed(3)}), so raise trials or add cases`;
   if (t.p >= o.alpha)
@@ -301,8 +304,10 @@ export function abDelta<C, const A extends string>(
   const key = { ...rest, alpha: alpha ?? DEFAULT_ALPHA };
   const o = planOf(by, key);
   const meta = { id: ID, key: { ...key, test: AB_TEST }, schema: AbDeltaKey };
+  const show = (v: AbDeltaValue): string =>
+    `${v.verdict}, ${signed(v.delta)} (${pText(v.p)})`;
   const delta = stat<Score, AbDeltaValue, C>(
-    meta,
+    { ...meta, show },
     (_scored, s, info) => compare(o, s, info),
     by.arm,
   );

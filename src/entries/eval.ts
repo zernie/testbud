@@ -144,13 +144,10 @@ export function paid_runEval(
  * `startVitest` does.
  */
 function failTheCaller(outcome: EvalOutcome): void {
-  if (
-    outcome.kind === "failed" ||
-    outcome.kind === "incomplete" ||
-    outcome.kind === "refused"
-  )
-    // eslint-disable-next-line functional/immutable-data
-    process.exitCode = exitCodeOf(outcome);
+  // A skip is the author's own decision, so it does not fail their script.
+  const code = outcome.kind === "skipped" ? 0 : exitCodeOf(outcome);
+  // eslint-disable-next-line functional/immutable-data
+  if (code !== 0) process.exitCode = code;
 }
 
 /** The refusal for a value that is not a description. */
@@ -164,7 +161,7 @@ function notADescription(why: string): string {
   );
 }
 
-/** How a `paid_runEval` run ended: `passed`, `failed`, `skipped` or `refused`. */
+/** How a `paid_runEval` run ended: every way is a variant, and only `passed` says a claim was TRUE. */
 export type { EvalOutcome } from "../eval-run.js";
 export type { JudgeOptions, JudgeResult } from "../judge.js";
 // The interval a 0/1 metric is judged by.
@@ -252,7 +249,7 @@ export type { CoverageCounts } from "../core/eval-kit/stat-store.js";
 export type { DropReason, RunLoss } from "../core/eval-kit/samples.js";
 export type { EvalEnv } from "../core/eval-kit/def.js";
 export type { EvalCapability } from "../core/live-driver.js";
-export type { StatFn } from "../core/eval-kit/stat-build.js";
+export type { StatFn, StatMeta } from "../core/eval-kit/stat-build.js";
 export type {
   KeyIssue,
   KeyResult,

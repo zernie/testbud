@@ -121,11 +121,7 @@ export default defineEval({
     // QUALITY: the spec arm finds the bug at most 10 points less often than prose.
     r.arms.prose.foundBug
       .with(r.arms.spec.foundBug)
-      .atMost(
-        0.1,
-        (prose: { mean: number }, spec: { mean: number }) =>
-          prose.mean - spec.mean,
-      ),
+      .atMost(0.1, (prose, spec) => prose.mean - spec.mean),
     // PAYOFF: the spec arm's return is parseable significantly more often
     // (unknown, not failed, while the trials cannot tell: raise --trials).
     r.deltas.typedOutcome.equals("better", (v) => v.verdict),

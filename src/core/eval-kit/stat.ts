@@ -29,22 +29,32 @@ import {
 const sentence = (of: string): string =>
   `${of} is a Stat: gate it with a claim (s.atLeast(0.9, (v) => v.rate)), or read it in a script with s.need(); a run with no evidence never reads as a number`;
 
+/** Only a lone statistic may leave its selector out: over several, the first would answer for all. */
 const identity = (v: unknown): unknown => v;
 
 /** The token only `stat()` holds. */
 export const STAT_MINT = Symbol("stat");
 
 /**
- * Several statistics under one claim (a ratio, a difference).
+ * Several statistics under one claim (a ratio, a difference). `V` lists their
+ * values in order: the selector gets one parameter for each, already typed.
  *
  * @public
  */
-export interface Joint {
+export interface Joint<V extends readonly unknown[] = readonly unknown[]> {
   readonly "~unconstructible": never;
-  /** A claim that the selected reading of every statistic is at least `min`. */
-  atLeast(min: number, select: unknown, opts?: ClaimOptions): Claim;
-  /** A claim that the selected reading of every statistic is at most `max`. */
-  atMost(max: number, select: unknown, opts?: ClaimOptions): Claim;
+  /** A claim that the number selected from the values is at least `min`. */
+  atLeast(
+    min: number,
+    select: (...values: V) => number,
+    opts?: ClaimOptions,
+  ): Claim;
+  /** A claim that the number selected from the values is at most `max`. */
+  atMost(
+    max: number,
+    select: (...values: V) => number,
+    opts?: ClaimOptions,
+  ): Claim;
 }
 
 interface Sel {
@@ -55,7 +65,7 @@ interface Sel {
 const atLeastOf = (stats: readonly object[], min: unknown, s: Sel): Claim => {
   const bar = parseBar("atLeast", min);
   return numericClaim(stats, `at least ${String(bar)}`, {
-    select: s.select ?? identity,
+    select: s.select,
     opts: s.opts,
     cmp: (x) => x >= bar,
   });
@@ -64,7 +74,7 @@ const atLeastOf = (stats: readonly object[], min: unknown, s: Sel): Claim => {
 const atMostOf = (stats: readonly object[], max: unknown, s: Sel): Claim => {
   const bar = parseBar("atMost", max);
   return numericClaim(stats, `at most ${String(bar)}`, {
-    select: s.select ?? identity,
+    select: s.select,
     opts: s.opts,
     cmp: (x) => x <= bar,
   });
@@ -141,7 +151,9 @@ export interface Stat<T> {
     opts?: ClaimOptions,
   ): Claim;
   /** One claim over this statistic and `others`. */
-  with(...others: readonly Stat<unknown>[]): Joint;
+  with<V extends readonly unknown[]>(
+    ...others: { readonly [I in keyof V]: Stat<V[I]> }
+  ): Joint<readonly [T, ...V]>;
   /**
    * The value, for a SCRIPT, never for a gate: it throws unless every planned
    * run was scored; `tolerate.missing` accepts a share by name.
@@ -189,12 +201,12 @@ export class StatHandle<T> implements Stat<T> {
 
   /** The selected number is at least `min`; a numeric statistic needs no selector. */
   atLeast(min: number, select?: (v: T) => number, opts?: ClaimOptions): Claim {
-    return atLeastOf([this], min, { select, opts });
+    return atLeastOf([this], min, { select: select ?? identity, opts });
   }
 
   /** The selected number is at most `max`. */
   atMost(max: number, select?: (v: T) => number, opts?: ClaimOptions): Claim {
-    return atMostOf([this], max, { select, opts });
+    return atMostOf([this], max, { select: select ?? identity, opts });
   }
 
   /** The selected label equals `expected`. */
@@ -207,7 +219,9 @@ export class StatHandle<T> implements Stat<T> {
   }
 
   /** One claim over this statistic and `others`. */
-  with(...others: readonly Stat<unknown>[]): Joint {
+  with<V extends readonly unknown[]>(
+    ...others: { readonly [I in keyof V]: Stat<V[I]> }
+  ): Joint<readonly [T, ...V]> {
     const stray = others.findIndex((o) => !isStat(o));
     if (stray >= 0)
       throw new TypeError(
@@ -215,7 +229,7 @@ export class StatHandle<T> implements Stat<T> {
       );
     const all = [this, ...others];
     return Object.freeze(
-      seal<Joint>({
+      seal<Joint<readonly [T, ...V]>>({
         atLeast: (min: number, select: unknown, opts?: ClaimOptions) =>
           atLeastOf(all, min, { select, opts }),
         atMost: (max: number, select: unknown, opts?: ClaimOptions) =>

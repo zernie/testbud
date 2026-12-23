@@ -143,9 +143,8 @@ describe("claims beside atLeast", () => {
 
   it("joins statistics with with()", () => {
     const none = rate(makeSamples([], [lost(0)], plan), info);
-    const pair = (a: unknown, b: unknown): number =>
-      Number(Reflect.get(Object(a), "rate")) -
-      Number(Reflect.get(Object(b), "rate"));
+    const pair = (a: { rate: number }, b: { rate: number }): number =>
+      a.rate - b.rate;
     // Guards: a joint claim is UNKNOWN when any statistic it reads has no evidence.
     expect(truth(full.with(full).atLeast(0, pair))).toBe("true");
     expect(truth(full.with(none).atLeast(0, pair))).toBe("unknown");
@@ -190,6 +189,14 @@ describe("a claim is parsed when built", () => {
     expect(() => full.atLeast(0.5, sel, { excluded: Number.NaN })).toThrow(
       RangeError,
     );
+  });
+
+  it("refuses a joint claim with no selector", () => {
+    // Guards: over several statistics the first one's number never answers for all.
+    const n = stat({ id: "test:n" }, () => 1)(makeSamples([], [], plan), info);
+    const joint = n.with(n);
+    expect(() => callUntyped(joint.atLeast.bind(joint), 1)).toThrow(TypeError);
+    expect(() => callUntyped(joint.atMost.bind(joint), 1)).toThrow(TypeError);
   });
 
   it("refuses with() over something that is not a Stat", () => {

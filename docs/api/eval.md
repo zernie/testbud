@@ -83,7 +83,7 @@ export default defineEval({
 `r.deltas.<field>` holds the treatment against the baseline, and
 `r.arms.<arm>.<field>` holds one arm alone. The first is judged by a test and
 is unknown without a signal. The second is a plain mean, so it can carry a
-floor: `r.arms.strong.f.with(r.arms.cheap.f).atMost(margin, (a: MetricValue, b: MetricValue) => a.mean - b.mean)`.
+floor: `r.arms.strong.f.with(r.arms.cheap.f).atMost(margin, (a, b) => a.mean - b.mean)`.
 Both recipes, with complete examples:
 [Comparing arms and the cheaper-model floor](../evals.md#comparing-arms-and-the-cheaper-model-floor).
 

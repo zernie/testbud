@@ -9,6 +9,7 @@
  */
 import { abTest, defineEval, paid_runEval } from "../../dist/entries/eval.js";
 import { stat } from "../../dist/core/eval-kit/stat-build.js";
+import type { Stat } from "../../dist/core/eval-kit/stat.js";
 
 const rate = stat<number, number, { readonly want: string }>(
   { id: "t:rate" },
@@ -140,3 +141,21 @@ defineEval({
   }),
   trials: 1,
 });
+
+// Guards: with() hands the selector one typed value per statistic, in order.
+declare const cost: Stat<{ readonly mean: number }>;
+declare const share: Stat<{ readonly rate: number }>;
+declare const count: Stat<number>;
+cost.with(share).atMost(1, (c, s) => c.mean / s.rate);
+cost.with(share, count).atLeast(1, (c, s, n) => c.mean + s.rate + n);
+cost
+  .with(...[cost, cost])
+  .atMost(1, (first, ...rest) => first.mean + rest.length);
+// @ts-expect-error a misspelt field
+cost.with(share).atMost(1, (c, s) => c.meen / s.rate);
+// @ts-expect-error the values come in the order of the statistics
+cost.with(share).atMost(1, (s, c) => c.mean / s.rate);
+// @ts-expect-error a selector is a function, not a field name
+cost.with(share).atMost(1, "mean");
+// @ts-expect-error several statistics need a selector
+count.with(count).atMost(1);

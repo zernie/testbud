@@ -811,13 +811,13 @@ methods:
 | `r.x.atLeast(0.6, (v) => v.interval.lo)`                        | the selected number is at least 0.6        |
 | `r.x.atMost(60_000, (v) => v.mean)`                             | the selected number is at most the bar     |
 | `r.x.equals("better", (v) => v.verdict)`                        | the selected label equals the expected one |
-| `r.a.with(r.b).atMost(1.2, (a: A, b: B) => a.mean / b.mean)`    | one claim over two statistics              |
+| `r.a.with(r.b).atMost(1.2, (a, b) => a.mean / b.mean)`          | one claim over two statistics              |
 | `r.perPrompt.every((p) => p.value.atLeast(0.5, (v) => v.rate))` | one claim per item of a list or record     |
 
 A selector is a function from the statistic's value to the number or label you
 mean. For a statistic whose value is itself a number, the selector of `atLeast`
-and `atMost` may be left out. In `with`, type the selector's parameters
-yourself (`MeanValue` for a `usage()` figure). `assert` returns one claim or a
+and `atMost` may be left out. In `with`, the selector gets one value per
+statistic, in order, and cannot be left out. `assert` returns one claim or a
 non-empty list of them. All must hold.
 
 A claim has three outcomes, as in a SQL `WHERE`: true, false, or **unknown**.

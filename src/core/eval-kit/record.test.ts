@@ -9,7 +9,8 @@ import { billOf } from "./bill.js";
 import { cannotTell } from "./cannot-tell.js";
 import { fakeIo, silentUsage } from "./fake-run.test-support.js";
 import { judgeGate, type GateVerdict } from "./gate.js";
-import { lockEntryOf, recordOfEntry, restoredReport } from "./record.js";
+import { comparedEntry, lockEntryOf, recordOfEntry } from "./record.js";
+import { restoredReport } from "./restored-report.js";
 import { reportLines } from "./report-lines.js";
 import { makeSamples, type ReduceInput, type Sample } from "./samples.js";
 import { stat } from "./stat-build.js";
@@ -18,6 +19,8 @@ import type { Stat } from "./stat.js";
 
 const bill = billOf([]);
 const root = {};
+/** The plan the reports below stand on; the rows are `./rows.test.ts`. */
+const under = { root, rows: [] };
 
 const sample = (value: number, index: number): Sample<null, number> =>
   seal({
@@ -63,7 +66,7 @@ describe("lockEntryOf", () => {
         claims: 1,
         run: { bill, report: reportOver(0.5, root) },
       },
-      root,
+      under,
     );
     // Guards: --check re-judges claims, so the record keeps the result, the
     // coverage and the per-case ledger, not the plain form a reader sees.
@@ -94,7 +97,7 @@ describe("lockEntryOf", () => {
         claims: 1,
         run: { bill, report: { ...reportOver(1, root), at: () => 1 } },
       },
-      root,
+      under,
     );
     // Guards (P0): JSON drops a function, so --check would judge a report that never was.
     expect(entry.kind).toBe("unrecorded");
@@ -124,7 +127,7 @@ describe("lockEntryOf on a run that judged nothing", () => {
   ] as const)("records no measurement for a $kind run", (outcome) => {
     // Guards: a lock claims a judged measurement; a run that judged nothing
     // writes none, though it has a report to print.
-    expect(lockEntryOf(outcome, root).kind).toBe("unrecorded");
+    expect(lockEntryOf(outcome, under).kind).toBe("unrecorded");
   });
 });
 
@@ -139,7 +142,7 @@ describe("a report's own `$` keys", () => {
           report: { ...reportOver(1, root), x: { $stat: { of: "t:mean" } } },
         },
       },
-      root,
+      under,
     );
     // Guards (P2): a key of the report's own never comes back as a statistic.
     expect(spoof.kind).toBe("unrecorded");
@@ -155,7 +158,7 @@ describe("a report's own `$` keys", () => {
           },
         },
       },
-      root,
+      under,
     );
     const back = restoredReport(roundTrip(entry).report, {});
     // Guards: a report's `$` keys replay as the report had them.
@@ -173,7 +176,7 @@ describe("restoredReport", () => {
         claims: 1,
         run: { bill, report: reportOver(0.5, root) },
       },
-      root,
+      under,
     );
     const fresh = {};
     const report = restoredReport(roundTrip(entry).report, fresh);
@@ -194,7 +197,7 @@ describe("restoredReport", () => {
   it("restores a statistic of another plan as foreign, so a claim on it is UNKNOWN", () => {
     const entry = lockEntryOf(
       { kind: "passed", claims: 1, run: { bill, report: reportOver(1, {}) } },
-      root,
+      under,
     );
     const fresh = {};
     const report = restoredReport(roundTrip(entry).report, fresh);
@@ -227,7 +230,7 @@ describe("a statistic's own words in the record", () => {
   };
   const entry = lockEntryOf(
     { kind: "passed", claims: 1, run: { bill, report: live } },
-    root,
+    under,
   );
   const verdict = (report: unknown, under: object): string =>
     judgeGate((r: { readonly s: Stat<number> }) => r.s.atLeast(0.5), report, {
@@ -279,7 +282,7 @@ describe("live and --check agree on a claim reading inside a statistic's value",
       });
     const entry = lockEntryOf(
       { kind: "passed", claims: 1, run: { bill, report: live } },
-      root,
+      under,
     );
     const fresh = {};
     const replayed = restoredReport(roundTrip(entry).report, fresh);
@@ -316,12 +319,26 @@ describe("recordOfEntry", () => {
   it("reads back what lockEntryOf recorded", () => {
     const entry = lockEntryOf(
       { kind: "measured", run: { bill, report: { n: "x" } } },
-      root,
+      under,
     );
     // Guards: a written lock replays as the record it was.
     expect(roundTrip(entry)).toEqual(
       entry.kind === "recorded" ? entry.record : undefined,
     );
+  });
+
+  it("records the runs' rows, and leaves them out of what --update compares", () => {
+    const rows = [{ case: "c", caseIndex: 0, trial: 0, value: 1 }];
+    const entry = lockEntryOf(
+      { kind: "measured", run: { bill, report: { n: "x" } } },
+      { root, rows },
+    );
+    expect(roundTrip(entry).rows).toEqual(rows);
+    // Guards: the printed delta is the report's, not a line per run that moved.
+    expect(comparedEntry(entry)).toEqual({
+      record: { bill: { ...bill }, report: { n: "x" } },
+    });
+    expect(comparedEntry({ rate: 1 })).toEqual({ rate: 1 });
   });
 
   it("refuses a lock entry that is not a record, with the fix", () => {

@@ -254,7 +254,8 @@ const NOT_EVIDENCE = {
   cause: { kind: "not-evidence" },
 } as const;
 
-const unusable = (v: unknown): string | undefined =>
+/** Why a scorer's answer is no evidence, or undefined: such a run is lost, not scored. */
+export const unusable = (v: unknown): string | undefined =>
   v === undefined ? "the score is undefined" : badLeaf(v, "the score");
 
 /**

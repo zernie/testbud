@@ -23,7 +23,7 @@ import {
 import { specHashOf, type SpecField } from "./core/spec-encode.js";
 import { type AgentRunArgs } from "./eval.js";
 import { measureTriggerRateWith } from "./eval.test-support.js";
-import { readLock, SERVED_LOCK_VERSION } from "./eval-lock.js";
+import { readLock, LOCK_VERSION } from "./eval-lock.js";
 import { skill } from "./check.js";
 
 const MODEL = "claude-sonnet-4-6-20260101";
@@ -183,9 +183,7 @@ test("trigger rate: a `fired` read from the env goes stale when the env moves", 
     triggerSpec("update", { TB_SKILL: "demo:foo" }),
     skillRunner("demo:foo").run,
   );
-  expect(readLock(join(dir, "locks"), "env fired")?.version).toBe(
-    SERVED_LOCK_VERSION,
-  );
+  expect(readLock(join(dir, "locks"), "env fired")?.version).toBe(LOCK_VERSION);
   const same = skillRunner("demo:foo");
   await measureTriggerRateWith(
     triggerSpec("check", { TB_SKILL: "demo:foo" }),

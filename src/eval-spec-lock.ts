@@ -1,5 +1,5 @@
 /**
- * The spec half of an eval lock (version 3): which of a spec's VALUES reach
+ * The spec half of an eval lock: which of a spec's VALUES reach
  * the lock's `specHash`, and what `--check` does with it.
  *
  * The inputs view a runner builds (`inputsHash`) holds what steers the
@@ -202,28 +202,17 @@ export function lockedSpecHash(spec: LockedSpec): string {
 const SpecHashSchema = Schema.NonEmptyString;
 
 /**
- * A lock's `specHash`, parsed: required on a version 3 lock, absent before.
- * Anything else throws with the fix rather than replay on a spec nobody checked.
+ * A lock's `specHash`, parsed. A missing or malformed one throws with the fix
+ * rather than replay on a spec nobody checked.
  */
-export function lockSpecHashOf(
-  path: string,
-  carries: boolean,
-  raw: unknown,
-): string | undefined {
-  const fix = "delete it and re-run `testbud eval --update`";
-  if (!carries && raw === undefined) return undefined;
-  if (!carries)
-    throw new Error(
-      `eval lock: ${path} carries a \`specHash\`, which only a version 3 lock has — ${fix}`,
-    );
-  return Result.getOrThrowWith(
+export const lockSpecHashOf = (path: string, raw: unknown): string =>
+  Result.getOrThrowWith(
     Schema.decodeUnknownResult(SpecHashSchema)(raw),
     () =>
       new Error(
-        `eval lock: ${path} has a missing or malformed \`specHash\` — ${fix}`,
+        `eval lock: ${path} has a missing or malformed \`specHash\` — delete it and re-run \`testbud eval --update\``,
       ),
   );
-}
 
 /** A replay turned stale when a spec value moved since the lock was recorded. */
 export function staleOnSpec(
@@ -242,18 +231,4 @@ export function staleOnSpec(
       `computed from the environment). Re-run \`testbud eval --update\` locally ` +
       `and commit the updated lock.`,
   };
-}
-
-/** The note a replayed lock prints when it predates the spec hash. */
-export function specReplayNotes(
-  name: string,
-  lock: EvalLock,
-): readonly string[] {
-  return lock.specHash === undefined
-    ? [
-        `eval lock "${name}" was recorded before the lock hashed the spec's ` +
-          `values: a change to a check's argument or a value read from the ` +
-          `environment replays the old result. Run \`testbud eval --update\` to cover it.`,
-      ]
-    : [];
 }

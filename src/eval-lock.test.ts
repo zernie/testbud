@@ -1,5 +1,5 @@
 /**
- * Eval-lock unit suite (vitest): evalInputsHash stable/order-independent + sensitive to every model-affecting field, the harness version is NOT in the hash, lockSlug fs-safe, buildLock/writeLock/readLock round-trip + corrupt/bad-version THROWS (not a silent 'no lock'), decideLock run/replay/stale, the env readers, a tracked lock round-trips and a malformed `tracked` throws, an older lock is read without a `specHash` and version 3 requires one
+ * Eval-lock unit suite (vitest): evalInputsHash stable/order-independent + sensitive to every model-affecting field, the harness version is NOT in the hash, lockSlug fs-safe, buildLock/writeLock/readLock round-trip + corrupt/bad-version THROWS (not a silent 'no lock'), decideLock run/replay/stale, the env readers, a tracked lock round-trips and a malformed `tracked` throws, an older lock is told apart and never read, a newer one throws, and `specHash` is required
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
@@ -11,6 +11,7 @@ import {
   evalInputsHash,
   evalLockName,
   buildLock,
+  findLock,
   readLock,
   writeLock,
   lockPath,
@@ -22,9 +23,6 @@ import {
   isEvalInputFile,
   evalLockNudge,
   LOCK_VERSION,
-  TRACKED_LOCK_VERSION,
-  SPEC_LOCK_VERSION,
-  SERVED_LOCK_VERSION,
   type EvalLock,
 } from "./eval-lock.js";
 import type { TrackedInputs } from "./core/eval-tracked.js";
@@ -98,7 +96,7 @@ test("buildLock + writeLock + readLock round-trip", () => {
     writeLock(dir, lock);
     const read = readLock(dir, "my eval");
     assert.deepEqual(read, lock);
-    assert.equal(read?.version, SERVED_LOCK_VERSION);
+    assert.equal(read?.version, LOCK_VERSION);
     // pretty-printed for a reviewable diff
     assert.ok(readFileSync(lockPath(dir, "my eval"), "utf-8").includes("\n  "));
   } finally {
@@ -153,19 +151,6 @@ test("readLock THROWS on corrupt JSON (a broken lock is not a silent 'no lock')"
   try {
     writeFileSync(lockPath(dir, "bad"), "{not json");
     assert.throws(() => readLock(dir, "bad"), /corrupt lock/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("readLock THROWS on an unsupported version (no silent stale-shape replay)", () => {
-  const dir = tmp();
-  try {
-    writeFileSync(
-      lockPath(dir, "old"),
-      JSON.stringify({ version: 999, name: "old", report: {} }),
-    );
-    assert.throws(() => readLock(dir, "old"), /unsupported version/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -329,7 +314,7 @@ test("a tracked lock round-trips; a malformed `tracked` throws", () => {
   const dir = tmp();
   try {
     const lock = trackedLock();
-    assert.equal(lock.version, SERVED_LOCK_VERSION);
+    assert.equal(lock.version, LOCK_VERSION);
     writeLock(dir, lock);
     assert.deepEqual(readLock(dir, "t"), lock);
     writeFileSync(
@@ -343,60 +328,87 @@ test("a tracked lock round-trips; a malformed `tracked` throws", () => {
   }
 });
 
-/** A lock as an older testbud wrote it, at `version`, plus `extra`. */
+/** A lock file at `version` holding what a current lock must, plus `extra`. */
 function writeRawLock(
   dir: string,
-  version: number,
+  version: unknown,
   extra: Readonly<Record<string, unknown>> = {},
 ): void {
   writeFileSync(
-    lockPath(dir, "old"),
+    lockPath(dir, "raw"),
     JSON.stringify({
       version,
-      name: "old",
+      name: "raw",
       inputsHash: "h",
+      specHash: "S",
       model: "m",
       harnessVersionKey: "",
       evalApiVersion: 1,
       builtAt: "2026-01-01T00:00:00Z",
       report: {},
+      served: [],
       ...extra,
     }),
   );
 }
 
-test("a lock written before the spec hash is still read, without one", () => {
+/** `body` over a lock folder that is removed after. */
+function inLockDir(body: (dir: string) => void): void {
   const dir = tmp();
   try {
-    writeRawLock(dir, LOCK_VERSION);
-    assert.equal(readLock(dir, "old")?.specHash, undefined);
-    writeRawLock(dir, TRACKED_LOCK_VERSION, { tracked: TRACKED });
-    assert.deepEqual(readLock(dir, "old")?.tracked, TRACKED);
+    body(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+test("a lock of an earlier version is named as one, and none of it is read", () => {
+  inLockDir((dir) => {
+    for (const version of [1, 2, 3, 4]) {
+      // Even fields a current lock could not hold are not looked at.
+      writeRawLock(dir, version, { specHash: undefined, served: "x" });
+      // Guards (P0): an old lock is never misread as a result, nor as no lock.
+      assert.deepEqual(findLock(dir, "raw"), {
+        kind: "outdated",
+        version,
+        tracks: false,
+      });
+      assert.throws(
+        () => readLock(dir, "raw"),
+        new RegExp(
+          `older testbud \\(lock version ${String(version)}.*testbud eval --update`,
+        ),
+      );
+    }
+    writeRawLock(dir, 4, { tracked: TRACKED });
+    // Guards: whether it named its code survives, so an untracked --update cannot replace it.
+    const found = findLock(dir, "raw");
+    assert.equal(found.kind === "outdated" && found.tracks, true);
+  });
 });
 
-test("a specHash is read only on version 3, and version 3 requires one", () => {
-  const dir = tmp();
-  try {
-    writeRawLock(dir, SPEC_LOCK_VERSION, { specHash: "S" });
-    assert.equal(readLock(dir, "old")?.specHash, "S");
-    // Guards: a lock that cannot say which spec it measured never replays.
-    writeRawLock(dir, SPEC_LOCK_VERSION);
-    assert.throws(() => readLock(dir, "old"));
-    writeRawLock(dir, SPEC_LOCK_VERSION, { specHash: 7 });
-    assert.throws(() => readLock(dir, "old"));
-    writeRawLock(dir, LOCK_VERSION, { specHash: "S" });
-    assert.throws(() => readLock(dir, "old"));
-    writeRawLock(dir, TRACKED_LOCK_VERSION, {
-      specHash: "S",
-      tracked: TRACKED,
-    });
-    assert.throws(() => readLock(dir, "old"));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+test("a lock of a newer version, or of none, throws with its own fix", () => {
+  inLockDir((dir) => {
+    writeRawLock(dir, LOCK_VERSION + 1);
+    // Guards: --update never throws away a result a newer testbud recorded.
+    assert.throws(() => findLock(dir, "raw"), /newer testbud.*upgrade testbud/);
+    for (const version of [undefined, "5", 0, 4.5]) {
+      writeRawLock(dir, version);
+      assert.throws(() => findLock(dir, "raw"), /names no lock version/);
+    }
+  });
+});
+
+test("a specHash is required and must be a string", () => {
+  inLockDir((dir) => {
+    writeRawLock(dir, LOCK_VERSION);
+    assert.equal(readLock(dir, "raw")?.specHash, "S");
+    for (const specHash of [undefined, 7, ""]) {
+      writeRawLock(dir, LOCK_VERSION, { specHash });
+      // Guards: a lock that cannot say which spec it measured never replays.
+      assert.throws(() => readLock(dir, "raw"), /malformed `specHash`/);
+    }
+  });
 });
 
 test("evalLockName is the file's path from the working folder, however it is written", () => {

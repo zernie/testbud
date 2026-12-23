@@ -8,8 +8,8 @@
  * and then one Effect Schema over the restored plain data. The page imports the
  * small {@link TriggerLockView} that comes out and never a lock or a stat.
  *
- * Only the recorded shape reads (`report.kind: "recorded"`, lock version 4). A
- * lock in the older report shape, or a trigger-rate report whose rate is not
+ * Only the recorded shape reads (`report.kind: "recorded"`, the lock version the engine reads). A
+ * lock an older testbud recorded, or a trigger-rate report whose rate is not
  * measured, is refused with the command that records it again: the page never
  * prints a number a lock did not measure.
  *
@@ -21,8 +21,8 @@ import { billLine } from "../../dist/eval-kit-run.js";
 import {
   billOfRecord,
   recordOfEntry,
-  restoredReport,
 } from "../../dist/core/eval-kit/record.js";
+import { restoredReport } from "../../dist/core/eval-kit/restored-report.js";
 
 const MEASURED_RATE = Schema.Struct({
   state: Schema.Literal("measured"),

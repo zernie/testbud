@@ -28,6 +28,7 @@ import {
 } from "./core/eval-kit/workspace.js";
 import type { SpecIO } from "./core/spec-field.js";
 import {
+  comparedEntry,
   recordOfEntry,
   type ContextTally,
   type LockEntry,
@@ -209,6 +210,7 @@ const lockArgs = (
     lock,
     refuse: (e: LockEntry) => (e.kind === "unrecorded" ? e.why : undefined),
     served: key.served,
+    compared: comparedEntry,
     notify,
   };
 };
@@ -240,7 +242,7 @@ export function kitLock(key: KitLockKey, ctx: EvalContext): KitLock {
     const live = isObject(entry) ? fresh.get(entry) : undefined;
     if (live !== undefined) return { kind: "ran", outcome: live };
     const record = recordOfEntry(entry);
-    // A lock written before the tally was recorded claims none.
+    // A record with no tally claims none.
     if (record.context !== undefined) key.context.replayed(record.context);
     return { kind: "replayed", record };
   };

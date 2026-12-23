@@ -1,6 +1,6 @@
 /**
- * RECORD: what the eval lock keeps of a six-concept run, and how `--check`
- * reads it back.
+ * RECORD: what the eval lock keeps of a six-concept run; `./restored-report.ts`
+ * reads its report back.
  *
  * `--update` records the report as data: each statistic as everything a
  * claim reads of it (its result, coverage, per-case ledger and whether this
@@ -12,6 +12,7 @@
  * refusal, a report that broke the report rule) is not recorded: a lock claims
  * its numbers are a measurement. Nor is a report with a key of its own named
  * `$stat`, the marker a statistic is recorded under: it would come back as one.
+ * Beside the report is one row per run (`./rows.ts`); `--check` reads none of them.
  *
  * `--check` restores the statistics, and the engine judges the eval's CURRENT
  * `assert` over them rather than a recorded verdict. Whether a changed bar
@@ -23,7 +24,6 @@
  *
  * Pure.
  */
-import { seal } from "../future.js";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
@@ -34,17 +34,11 @@ import {
   type SpecIO,
 } from "../spec-encode.js";
 import { noDiskIO, refusalAt } from "../spec-field.js";
-import { unescapedKey } from "../spec-key.js";
 import { restoredBill, type UsageSummary } from "./bill.js";
 import type { KitOutcome } from "./outcome.js";
-import { restoreStat } from "./stat.js";
+import { RunRowSchema, type RunRow } from "./rows.js";
 import type { UnobservableWhy } from "../context-evidence.js";
-import {
-  innerOf,
-  type CaseLedger,
-  type Coverage,
-  type CoverageCounts,
-} from "./stat-store.js";
+import { innerOf } from "./stat-store.js";
 
 /** How many runs went unchecked for each reason: one count per {@link UnobservableWhy}. */
 const UNCHECKED_COUNTS = {
@@ -70,7 +64,7 @@ const ContextTallySchema = Schema.Struct({
 /** What a recorded run's trials showed of their context (see {@link ContextTallySchema}). */
 export type ContextTally = typeof ContextTallySchema.Type;
 
-/** A recorded run: what it spent and its report, as JSON holds them. */
+/** A recorded run: what it spent, its report and its runs, as JSON holds them. */
 const KitRecordSchema = Schema.Struct({
   bill: Schema.Struct({
     runs: Schema.Number,
@@ -80,16 +74,18 @@ const KitRecordSchema = Schema.Struct({
     totalInputTokens: Schema.Number,
     totalOutputTokens: Schema.Number,
     tokensUnreportedRuns: Schema.Number,
-    /** Absent in a lock whose eval called no judge, or written before judges were billed. */
+    /** Absent in a lock whose eval called no judge. */
     judgeCostUsd: Schema.optional(Schema.Number),
   }),
-  /** The report, each statistic marked `$stat`, escaped as every key is (see {@link restoredReport}). */
+  /** The report, each statistic marked `$stat`, escaped as every key is (see `./restored-report.ts`). */
   report: Schema.Unknown,
-  /** What its trials showed of their context; absent in a lock written before it was recorded. */
+  /** One row per planned run (`./rows.ts`). */
+  rows: Schema.Array(RunRowSchema),
+  /** What its trials showed of their context; absent when the lock's caller tallied none. */
   context: Schema.optional(ContextTallySchema),
 });
 
-/** A recorded run: what it spent and its report, as JSON holds them. */
+/** A recorded run: what it spent, its report and its runs, as JSON holds them. */
 export type KitRecord = typeof KitRecordSchema.Type;
 
 const LockEntrySchema = Schema.Struct({
@@ -105,7 +101,8 @@ export type LockEntry =
 /** A report holds no directory: none is ever read while encoding it. */
 const NO_DIRS: SpecIO = noDiskIO("a report");
 
-const STAT_KEY = "$stat";
+/** The key the lock marks a statistic by. */
+export const STAT_KEY = "$stat";
 
 function isPlainObject(x: unknown): x is object {
   if (typeof x !== "object" || x === null) return false;
@@ -167,23 +164,32 @@ const UNMEASURED = "the run measured nothing, so there is no result to record";
 
 const UNDECIDED = "the run decided nothing, so there is no verdict to replay";
 
+/** What a fresh run left for its record beside its outcome. */
+export interface RanUnder {
+  /** The plan its statistics were computed over. */
+  readonly root: object;
+  /** One row per planned run; none when no run was scored soundly. */
+  readonly rows: readonly RunRow[];
+}
+
 /**
- * What the lock records of `outcome`, whose statistics were planned under
- * `root`: only a run that was judged, or that nothing gates. One whose claims
- * could not be judged is not a result, though it may have a report to print.
+ * What the lock records of `outcome`: only a run that was judged, or that
+ * nothing gates. One whose claims could not be judged is not a result, though
+ * it may have a report to print.
  */
 export function lockEntryOf(
   outcome: KitOutcome<unknown>,
-  root: object,
+  { root, rows }: RanUnder,
 ): LockEntry {
   switch (outcome.kind) {
     case "passed":
     case "measured":
-      return recorded(outcome.run.bill, markedOrWhy(outcome.run.report, root));
-    case "failed":
-      return outcome.run.report === undefined
+    case "failed": {
+      const { bill, report } = outcome.run;
+      return outcome.kind === "failed" && report === undefined
         ? { kind: "unrecorded", why: `${UNMEASURED}: ${outcome.why}` }
-        : recorded(outcome.run.bill, markedOrWhy(outcome.run.report, root));
+        : recorded({ bill, rows }, markedOrWhy(report, root));
+    }
     case "inconclusive":
       return { kind: "unrecorded", why: `${UNDECIDED}: ${outcome.why}` };
     case "incomplete":
@@ -193,7 +199,10 @@ export function lockEntryOf(
   }
 }
 
-function recorded(bill: UsageSummary, marking: Marking): LockEntry {
+function recorded(
+  { bill, rows }: { readonly bill: UsageSummary } & Pick<RanUnder, "rows">,
+  marking: Marking,
+): LockEntry {
   if ("why" in marking) return { kind: "unrecorded", why: marking.why };
   return Result.match(
     Result.mapError(
@@ -203,7 +212,7 @@ function recorded(bill: UsageSummary, marking: Marking): LockEntry {
     {
       onSuccess: (json): LockEntry => ({
         kind: "recorded",
-        record: { bill: { ...bill }, report: json },
+        record: { bill: { ...bill }, report: json, rows },
       }),
       onFailure: (refusal): LockEntry => ({
         kind: "unrecorded",
@@ -213,7 +222,8 @@ function recorded(bill: UsageSummary, marking: Marking): LockEntry {
   );
 }
 
-const FIX = "delete it and re-run `testbud eval --update`";
+/** How a lock that cannot be read is repaired. */
+export const FIX = "delete it and re-run `testbud eval --update`";
 
 const decodeEntry = Schema.decodeUnknownResult(LockEntrySchema);
 
@@ -228,121 +238,15 @@ export function recordOfEntry(raw: unknown): KitRecord {
   );
 }
 
-const LedgerSchema = Schema.Struct({
-  planned: Schema.Number,
-  lost: Schema.Number,
-  excluded: Schema.Number,
-});
-const CountsSchema = Schema.Struct({
-  planned: Schema.Number,
-  scored: Schema.Number,
-  errored: Schema.Number,
-  cannotTell: Schema.Number,
-  excluded: Schema.Number,
-});
-const StatRecordSchema = Schema.Struct({
-  of: Schema.String,
-  own: Schema.Boolean,
-  coverage: Schema.Struct({
-    ...CountsSchema.fields,
-    strata: Schema.optional(Schema.Record(Schema.String, CountsSchema)),
-  }),
-  result: Schema.Union([
-    Schema.Struct({
-      state: Schema.Literals(["measured", "partial"]),
-      value: Schema.Unknown,
-      /** The value in the statistic's words; absent without a `show`, and in an older lock. */
-      text: Schema.optional(Schema.String),
-    }),
-    Schema.Struct({ state: Schema.Literal("unmeasured"), why: Schema.String }),
-  ]),
-  cases: Schema.Array(Schema.Tuple([Schema.Number, LedgerSchema])),
-});
-const decodeStat = Schema.decodeUnknownResult(StatRecordSchema);
-
 /**
- * A statistic's recorded value with the encoder's key escape undone, as plain
- * data: inside a value no key is a marker, so `$$score` is the caller's `$score`.
+ * What `--update` compares a lock entry with the one it replaces by: all of it
+ * but its rows, which the report already sums up. Anything else as it is.
  */
-function unescapedData(x: unknown): unknown {
-  if (Array.isArray(x)) return x.map(unescapedData);
-  if (typeof x !== "object" || x === null) return x;
-  return Object.fromEntries(
-    Object.entries(x).map(([k, v]): readonly [string, unknown] => [
-      unescapedKey(k),
-      unescapedData(v),
-    ]),
-  );
-}
-
-type RecordedResult = typeof StatRecordSchema.Type.result;
-
-const unescapedResult = (r: RecordedResult): RecordedResult =>
-  r.state === "unmeasured" ? r : { ...r, value: unescapedData(r.value) };
-
-type RecordedCoverage = typeof StatRecordSchema.Type.coverage;
-
-/** A recorded coverage, as the engine's own: its counts and each stratum's. */
-const restoredCoverage = ({ strata, ...counts }: RecordedCoverage): Coverage =>
-  seal<Coverage>({
-    ...counts,
-    ...(strata === undefined
-      ? {}
-      : {
-          strata: Object.fromEntries(
-            Object.entries(strata).map(([k, c]) => [
-              k,
-              seal<CoverageCounts>(c),
-            ]),
-          ),
-        }),
+export const comparedEntry = (raw: unknown): unknown =>
+  Result.match(decodeEntry(raw), {
+    onSuccess: ({ record: { rows: _, ...record } }): unknown => ({ record }),
+    onFailure: () => raw,
   });
-
-/** One recorded statistic, restored under `root`. */
-function statOf(raw: unknown, root: object, path: string): unknown {
-  const rec = Result.getOrThrowWith(
-    decodeStat(raw),
-    () => new Error(`eval lock: ${path} is not a recorded statistic — ${FIX}`),
-  );
-  return restoreStat({
-    of: rec.of,
-    coverage: restoredCoverage(rec.coverage),
-    result: unescapedResult(rec.result),
-    root: rec.own ? root : undefined,
-    cases: new Map<number, CaseLedger>(rec.cases),
-  });
-}
-
-/**
- * A recorded report with its statistics restored under `root`, so the gate
- * judges claims over them as it judged the run's; anything malformed throws.
- */
-export function restoredReport(
-  json: unknown,
-  root: object,
-  path = "report",
-): unknown {
-  if (Array.isArray(json))
-    return json.map((v: unknown, i) =>
-      restoredReport(v, root, `${path}[${String(i)}]`),
-    );
-  if (typeof json !== "object" || json === null) return json;
-  const keys = Object.keys(json);
-  // The marker went through the encoder's key escape like every key; a report
-  // key of that name was refused at record time, so this is a statistic.
-  const marker =
-    keys.length === 1
-      ? keys.find((k) => unescapedKey(k) === STAT_KEY)
-      : undefined;
-  if (marker !== undefined)
-    return statOf(Reflect.get(json, marker), root, path);
-  return Object.fromEntries(
-    keys.map((k): readonly [string, unknown] => [
-      unescapedKey(k),
-      restoredReport(Reflect.get(json, k), root, `${path}.${unescapedKey(k)}`),
-    ]),
-  );
-}
 
 /** A recorded bill, as the engine's own. */
 export const billOfRecord = (r: KitRecord): UsageSummary =>

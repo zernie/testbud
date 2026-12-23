@@ -1,6 +1,6 @@
 /**
- * The served half of an eval lock (version 4): parsing `served`, the notes a
- * replay prints about it, and the lines `--update` prints. The record itself
+ * The served half of an eval lock: parsing `served`, and the lines a replay
+ * and an `--update` print about it. The record itself
  * is tallied in `./core/served-tally.ts`; it is an output of the runs, so it
  * is never in the lock's `inputsHash` or `specHash`.
  */
@@ -45,28 +45,20 @@ const distinctRequests = (groups: readonly ServedGroup[]): boolean =>
   new Set(groups.map((g) => requestKey(g.requested))).size === groups.length;
 
 /**
- * A lock's `served` field, parsed: required on a version 4 lock, absent
- * before. A malformed one (a group naming two models, a request named twice)
- * or one on an older lock throws with the fix rather than replay a record
- * nobody checked.
+ * A lock's `served` field, parsed. A missing or malformed one (a group naming
+ * two models, a request named twice) throws with the fix rather than replay a
+ * record nobody checked.
  */
 export function servedRecordOf(
   path: string,
-  carries: boolean,
   raw: unknown,
-): readonly ServedGroup[] | undefined {
-  const fix = "delete it and re-run `testbud eval --update`";
-  if (!carries && raw === undefined) return undefined;
-  if (!carries)
-    throw new Error(
-      `eval lock: ${path} carries a \`served\` field, which only a version 4 lock has — ${fix}`,
-    );
+): readonly ServedGroup[] {
   const groups = Option.getOrUndefined(
     Schema.decodeUnknownOption(ServedRecordSchema)(raw),
   );
   if (groups === undefined || !distinctRequests(groups))
     throw new Error(
-      `eval lock: ${path} has a missing or malformed \`served\` field (one model per requested model) — ${fix}`,
+      `eval lock: ${path} has a missing or malformed \`served\` field (one model per requested model) — delete it and re-run \`testbud eval --update\``,
     );
   return groups;
 }
@@ -86,22 +78,6 @@ const servedLine = (g: ServedGroup): string =>
   `requested ${requestedName(g.requested)} → served ${servedText(g)}`;
 
 /**
- * The warning a replayed lock from before version 4 prints: it cannot say
- * which model served its runs. None for a lock that records it.
- */
-export function servedReplayNotes(
-  name: string,
-  lock: Pick<EvalLock, "served">,
-): readonly string[] {
-  return lock.served === undefined
-    ? [
-        `eval lock "${name}" was recorded before testbud recorded which model ` +
-          `served its runs; re-run \`testbud eval --update\` to record it.`,
-      ]
-    : [];
-}
-
-/**
  * The lines a replayed lock shows about its served record: each group whose
  * served model is not spelled as requested, since a switch made before the
  * eval's first run (a usage cap at session start) is seen only here. An
@@ -111,7 +87,7 @@ export function servedReplayLines(
   name: string,
   lock: Pick<EvalLock, "served">,
 ): readonly string[] {
-  return (lock.served ?? [])
+  return lock.served
     .filter(
       (g) =>
         g.served.kind === "reported" &&

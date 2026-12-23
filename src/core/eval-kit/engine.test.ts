@@ -570,7 +570,11 @@ describe("runKitEval on a lock it cannot read", () => {
       lock: () =>
         Promise.resolve({
           kind: "replayed",
-          record: { bill: billOf([]), report: { rate: { $stat: { of: 1 } } } },
+          record: {
+            bill: billOf([]),
+            report: { rate: { $stat: { of: 1 } } },
+            rows: [],
+          },
         }),
     });
     // Guards: a hand-edited lock never replays as a verdict.

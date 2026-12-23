@@ -97,10 +97,9 @@ test("replayNotes: an untracked lock gets one note, a tracked one a note per unl
   );
 });
 
-test("a `tracked` field is refused on a version 1 lock and when malformed", () => {
-  // Guards: a v1 lock with a hand-added `tracked` is never read as tracked, nor ignored silently.
-  assert.throws(() => trackedOf("l.json", false, TRACKED), /version 1/);
-  assert.throws(() => trackedOf("l.json", true, { code: 1 }), /malformed/);
-  assert.equal(trackedOf("l.json", false, undefined), undefined);
-  assert.deepEqual(trackedOf("l.json", true, TRACKED), TRACKED);
+test("a `tracked` field may be absent, and is refused when malformed", () => {
+  assert.equal(trackedOf("l.json", undefined), undefined);
+  assert.deepEqual(trackedOf("l.json", TRACKED), TRACKED);
+  // Guards: a lock whose tracked inputs cannot be read never replays as untracked.
+  assert.throws(() => trackedOf("l.json", { code: 1 }), /malformed/);
 });

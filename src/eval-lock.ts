@@ -46,17 +46,13 @@ import { sha256short, type SHA256Hash } from "./core/hash.js";
 import { byText, type TrackedInputs } from "./core/eval-tracked.js";
 import type { ServedGroup } from "./core/served-tally.js";
 import {
-  assertLockVersion,
-  SERVED_LOCK_VERSION,
-  versionedFields,
+  lockAge,
+  LOCK_VERSION,
+  outdatedText,
+  parsedFields,
 } from "./eval-lock-version.js";
 
-export {
-  LOCK_VERSION,
-  SERVED_LOCK_VERSION,
-  SPEC_LOCK_VERSION,
-  TRACKED_LOCK_VERSION,
-} from "./eval-lock-version.js";
+export { LOCK_VERSION } from "./eval-lock-version.js";
 import { isEvalInputFile } from "./source-kinds.js";
 
 export { isEvalInputFile } from "./source-kinds.js";
@@ -179,10 +175,9 @@ export interface EvalLock {
   /**
    * Hash of every value the spec holds that is not a knob (`./eval-spec-lock.ts`):
    * a check's argument, a setting, a value an eval file computed from the
-   * environment. Absent on a lock recorded before version 3, which replays
-   * with a note on every `--check`.
+   * environment.
    */
-  readonly specHash?: string;
+  readonly specHash: string;
   /**
    * The model id the report was produced against (for the drift warning and
    * the stale message); undefined (absent on disk) where the harness picked
@@ -212,16 +207,14 @@ export interface EvalLock {
   /**
    * What the eval read besides its spec — its code closure, the project files
    * its code read, its declared env — recorded by `testbud eval --update`.
-   * Absent on a lock recorded before tracking or outside `testbud eval`: such
-   * a lock replays with a note on every `--check`.
+   * Absent on a lock recorded outside `testbud eval`: such a lock replays with a note on every `--check`.
    */
   readonly tracked?: TrackedInputs;
   /**
    * Which model served the recorded runs, per requested model
-   * (`./eval-lock-served.ts`): an output, never hashed. Absent on a lock
-   * recorded before version 4, which replays with a note on every `--check`.
+   * (`./eval-lock-served.ts`): an output, never hashed.
    */
-  readonly served?: readonly ServedGroup[];
+  readonly served: readonly ServedGroup[];
 }
 
 /** Filesystem-safe slug for a report name (the lock filename). */
@@ -251,19 +244,22 @@ export function lockPath(
   return join(dir, file);
 }
 
-/**
- * Read a named eval's lock. A MISS (no file) returns `null`. A CORRUPT or
- * wrong-version file **throws** — a broken lock is a real failure the CI gate
- * must surface, not silently treat as "no lock" (which would let a stale eval
- * pass). The message says how to recover.
- */
-export function readLock(
-  dir: string,
-  name: string,
-  file?: string,
-): EvalLock | null {
-  const path = lockPath(dir, name, file);
-  if (!existsSync(path)) return null;
+/** What an eval's lock file holds. */
+export type FoundLock =
+  /** No file, or one that holds another eval's lock. */
+  | { readonly kind: "none" }
+  /** A lock an earlier testbud recorded; `tracks` says whether it names the code it depends on. */
+  | {
+      readonly kind: "outdated";
+      readonly version: number;
+      readonly tracks: boolean;
+    }
+  | { readonly kind: "current"; readonly lock: EvalLock };
+
+const NONE: FoundLock = { kind: "none" };
+
+/** The JSON object in the lock at `path`; anything else throws, saying how to recover. */
+function rawLock(path: string): Record<string, unknown> {
   const raw = readFileSync(path, "utf-8");
   let data: unknown;
   try {
@@ -275,16 +271,42 @@ export function readLock(
   }
   if (typeof data !== "object" || data === null)
     throw new Error(`eval lock: ${path} is not a JSON object`);
-  const obj = data as Record<string, unknown>;
-  assertLockVersion(path, obj.version);
+  return data as Record<string, unknown>;
+}
+
+/**
+ * Find a named eval's lock. A lock of an earlier version is said to be one and
+ * is never read further. A corrupt lock, or one of a newer version, **throws**:
+ * a broken lock is a real failure the CI gate must surface, not silently
+ * treat as "no lock" (which would let a stale eval pass).
+ */
+export function findLock(dir: string, name: string, file?: string): FoundLock {
+  const path = lockPath(dir, name, file);
+  if (!existsSync(path)) return NONE;
+  const obj = rawLock(path);
+  const age = lockAge(path, obj.version);
   // Slug collision guard: two distinct names can normalize to the same file
   // (`foo/bar` and `foo bar` → `foo-bar.lock.json`). A lock whose stored `name`
   // differs from the one requested belongs to the OTHER eval — treat it as a
   // MISS (not this eval's lock) so `--check` degrades to "stale → re-run" and
   // NEVER replays the wrong eval's report. The stored name is the source of truth.
-  if (obj.name !== name) return null;
+  if (obj.name !== name) return NONE;
+  if (age.kind === "outdated")
+    return { ...age, tracks: obj.tracked !== undefined };
   const lock = obj as unknown as EvalLock;
-  return { ...lock, ...versionedFields(path, obj) };
+  return { kind: "current", lock: { ...lock, ...parsedFields(path, obj) } };
+}
+
+/** A named eval's lock, or `null` where there is none; one of an earlier version throws with the fix. */
+export function readLock(
+  dir: string,
+  name: string,
+  file?: string,
+): EvalLock | null {
+  const found = findLock(dir, name, file);
+  if (found.kind === "outdated")
+    throw new Error(outdatedText(lockPath(dir, name, file), found.version));
+  return found.kind === "current" ? found.lock : null;
 }
 
 /**
@@ -391,8 +413,8 @@ export function buildLock(args: {
 }): EvalLock {
   const { tracked, ...rest } = args;
   return tracked === undefined
-    ? { version: SERVED_LOCK_VERSION, ...rest }
-    : { version: SERVED_LOCK_VERSION, ...rest, tracked };
+    ? { version: LOCK_VERSION, ...rest }
+    : { version: LOCK_VERSION, ...rest, tracked };
 }
 
 /** What the lock layer decides an entry point should do for this run. */

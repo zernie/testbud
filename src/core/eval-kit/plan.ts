@@ -24,7 +24,7 @@ import { definedOnly } from "../agent-setup.js";
 import { isHarness } from "../harness-value.js";
 import { homeRefusal } from "../run-home.js";
 import { noDiskIO, refusalAt } from "../spec-field.js";
-import { schemaWhy, type EvalDef } from "./def.js";
+import type { EvalDef } from "./def.js";
 import {
   misplaced,
   missingCapability,
@@ -38,6 +38,7 @@ import { skillNamed, type LoadedSkill } from "./loaded-skills.js";
 import { movedFieldWhy } from "./moved-fields.js";
 import { RunRequestSchema, type RunRequest } from "./run.js";
 import type { InputReader } from "./samples.js";
+import { schemaWhy } from "./told.js";
 
 /** The runs an eval plans: its cases and one request each. */
 export interface Plan<C> {

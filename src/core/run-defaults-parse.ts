@@ -18,7 +18,7 @@
  */
 import * as Schema from "effect/Schema";
 
-import { schemaWhy } from "./eval-kit/def.js";
+import { schemaWhy } from "./eval-kit/told.js";
 import { UNDECLARED_RUN_DEFAULTS, type RunDefaults } from "./live-driver.js";
 
 const Why = Schema.String.check(

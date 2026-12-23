@@ -14,14 +14,14 @@ const unknown: ModuleFacts = {
   why: "which testbud cannot read",
 };
 
-const modules: ModuleView = (specifier) => {
+const modules = ((specifier) => {
   if (specifier === "testbud/eval") return { kind: "testbud" };
   if (specifier.startsWith("./")) return { kind: "project" };
   const kind = specifier.startsWith("node:")
     ? builtinKind(specifier.slice(5))
     : "unknown";
   return kind === "unknown" ? unknown : { kind };
-};
+}) satisfies ModuleView;
 
 const reach = (text: string, key = "a", name = "x.eval.ts"): EvalReach =>
   evalReach({ name, text }, key, modules);
@@ -362,4 +362,51 @@ test("a module is read for what it leaves behind, its default export included", 
     effect(`import { readFileSync } from "node:fs"; export { readFileSync };`),
   ).toBeUndefined();
   expect(effect(`const {`)).toMatch(/cannot parse/u);
+});
+
+/** The one eval of a file on targets, `targets` as written; its key is absent. */
+const loneReach = (targets: string, more = "") =>
+  evalReach(
+    {
+      name: "x.eval.ts",
+      text: `${HEAD}import { agent } from "testbud/harness";
+${more}export default defineEval({
+  cases: ["one"],
+  task: (c) => ({ prompt: ask(c) }),
+  score: (run) => shared(run),
+  targets: ${targets},
+  assert: (r) => r.mean >= BAR,
+});
+`,
+    },
+    undefined,
+    (specifier) =>
+      specifier === "testbud/harness"
+        ? { kind: "testbud" }
+        : modules(specifier),
+  );
+
+test("an eval's targets are left out of what every target hashes, in a file of one eval too", () => {
+  const one = loneReach("{ a: { harness: agent() } }");
+  expect(one.kind).toBe("part");
+  // Guards: editing or adding a target asks for none of the others again.
+  expect(loneReach('{ a: { harness: agent(), model: "m" } }')).toEqual(one);
+  const named = edit(
+    "score: (run) => shared(run),",
+    "score: (run) => shared(run),\n    targets: { a: { harness: { of: 1 } } },",
+  );
+  expect(reach(named).text).toBe(reach(FILE).text);
+});
+
+test("targets that read another module, or change something, stay in what is hashed", () => {
+  const helper = 'import { mine } from "./my-harness.mjs";\n';
+  const at = (m: string) => loneReach(`{ a: { harness: mine(${m}) } }`, helper);
+  // Guards (P0): no lock names a project's own harness, so an edit there must ask again.
+  expect(at("1").text).not.toBe(at("2").text);
+  const one = at("1");
+  expect(one.kind === "part" ? [...one.unreached] : []).not.toContain(
+    "./my-harness.mjs",
+  );
+  const effect = loneReach("(globalThis.x = 1, { a: { harness: agent() } })");
+  expect(effect.text).toContain("globalThis.x");
 });

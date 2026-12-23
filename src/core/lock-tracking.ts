@@ -40,6 +40,14 @@ export interface LockTracking {
   ) => readonly string[];
 }
 
+/** Which eval of a file a lock tracks. */
+export interface TrackedEval {
+  /** Its key in the default export; absent for the one eval of a file. */
+  readonly key?: string;
+  /** Whether it runs on `targets`, which each keep a lock of their own. */
+  readonly onTargets: boolean;
+}
+
 const trackingScope = new AsyncLocalStorage<LockTracking>();
 
 /** Run `fn` with `tracking` as the lock's view of the machine for every eval it runs. */

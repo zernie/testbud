@@ -8,19 +8,18 @@
  * piece a function, and no key the definition does not know. A piece's own
  * options are not here: each piece parsed its own when it was built.
  */
-import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import type { CannotTell, Scored } from "./cannot-tell.js";
 import type { JudgeOptions, JudgeResult } from "../judge-result.js";
 import type { Claims, GateView } from "./gate-types.js";
 import type { SandboxOption } from "../confinement.js";
-import { SandboxOptionSchema } from "../script-options.js";
 import { movedFieldWhy } from "./moved-fields.js";
 import { withMeta, type ParsedMeta, type PieceMeta } from "./piece.js";
 import type { RunRequest, Run } from "./run.js";
 import type { Samples, InputReader, ReduceInput } from "./samples.js";
-import { ownFields } from "../own-fields.js";
 import { inertWhy, Share } from "./share.js";
+import { targetsWhy, type EvalTargets } from "./targets.js";
+import { SandboxField, schemaWhy, told } from "./told.js";
 
 /**
  * What a scorer gets beside the run.
@@ -173,6 +172,16 @@ export interface EvalDef<C, V, R> {
    * `{ dangerouslyUnsandboxed: "<why>" }`.
    */
   readonly sandbox?: SandboxOption;
+  /**
+   * The coding agents this eval runs on, by name: one verdict and one lock for
+   * each, from the same cases, scorer and gate. Each target names its harness,
+   * and its model and effort when they are not that harness's default; the eval
+   * itself, its `task` and its arms then name none of the three. Every target
+   * is planned before the first one runs, and `maxCostUsd` caps each on its
+   * own. A name is typed after the eval's own, `file::key::target`: letters,
+   * digits, `_` and `-`.
+   */
+  readonly targets?: EvalTargets;
   /** Let `run.sh` run on the host where the trial has no sandbox. */
   readonly unconfinedSh?: UnconfinedSh;
   /**
@@ -232,33 +241,6 @@ const Reason = Schema.String.check(
   ),
 );
 
-const flat = (s: string): string => s.replace(/\s+/g, " ");
-
-/** A failed decode's reason on one line: the schema's own words and where. */
-export const schemaWhy = (cause: Cause.Cause<unknown>): string => {
-  const e = Cause.squash(cause);
-  return flat(e instanceof Error ? e.message : String(e));
-};
-
-/**
- * `schema`, refused in `words` (the field, its spellings, the fix) followed
- * by the schema's own reason, so a refusal says how to write the value
- * rather than which union member it missed.
- */
-const told = (schema: Schema.Decoder<unknown>, words: string) => {
-  const decode = Schema.decodeUnknownExit(schema, {
-    onExcessProperty: "error",
-  });
-  return Schema.Unknown.check(
-    Schema.makeFilter((u) => {
-      const r = decode(ownFields(u));
-      return r._tag === "Success"
-        ? undefined
-        : `${words} (${schemaWhy(r.cause)})`;
-    }),
-  );
-};
-
 const NonBlank = (what: string) =>
   Schema.String.check(
     Schema.makeFilter((x) =>
@@ -288,9 +270,6 @@ export const KitEnvSchema = Schema.Union([
 const ENV_WORDS =
   'env must be { kind: "local", inherit: "none", home?: { kind: "files", files } } (a throwaway HOME, the default) ' +
   'or { kind: "local", inherit: "all", reason: "<why>" } (your real HOME and environment): an eval runs its agent locally; leave env out for the default';
-
-const SANDBOX_WORDS =
-  'sandbox must be "auto" (the default), "strict", { external: "<what isolates it>" } or { dangerouslyUnsandboxed: "<why>" }, each statement not blank';
 
 /** `experimental_services` as it is read: its `endpoints`, each a `host:port`. */
 const ServicesSchema = Schema.Struct({
@@ -372,7 +351,9 @@ const DefSchema = Schema.Struct({
   ),
   maxCostUsd: Schema.optional(Schema.Finite.check(Schema.isGreaterThan(0))),
   env: Schema.optional(told(KitEnvSchema, ENV_WORDS)),
-  sandbox: Schema.optional(told(SandboxOptionSchema, SANDBOX_WORDS)),
+  sandbox: Schema.optional(SandboxField),
+  // Read as a whole beside the eval's own fields (`targetsWhy`), once these have parsed.
+  targets: Schema.optional(Schema.Unknown),
   unconfinedSh: Schema.optional(Schema.Struct({ reason: Reason })),
   experimental_services: Schema.optional(Services),
 }).check(Schema.makeFilter((d) => inertWhy(d.missing ?? 0, d.trials)));
@@ -403,6 +384,8 @@ export function parseDef(def: unknown): void {
   );
   if (r._tag === "Failure")
     throw new TypeError(`definition: ${schemaWhy(r.cause)}`);
+  const why = targetsWhy(def);
+  if (why !== undefined) throw new TypeError(`definition: ${why}`);
   PARSED.add(def);
 }
 

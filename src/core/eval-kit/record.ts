@@ -64,6 +64,16 @@ const ContextTallySchema = Schema.Struct({
 /** What a recorded run's trials showed of their context (see {@link ContextTallySchema}). */
 export type ContextTally = typeof ContextTallySchema.Type;
 
+/** What graded a recorded run with `ctx.judge`: the harness, and the model asked for there. */
+const JudgedBySchema = Schema.Struct({
+  harness: Schema.String,
+  /** Absent where the harness picked its own. */
+  model: Schema.optional(Schema.String),
+});
+
+/** Which harness and model a judge ran on (see {@link JudgedBySchema}). */
+export type JudgedBy = typeof JudgedBySchema.Type;
+
 /** A recorded run: what it spent, its report and its runs, as JSON holds them. */
 const KitRecordSchema = Schema.Struct({
   bill: Schema.Struct({
@@ -83,6 +93,8 @@ const KitRecordSchema = Schema.Struct({
   rows: Schema.Array(RunRowSchema),
   /** What its trials showed of their context; absent when the lock's caller tallied none. */
   context: Schema.optional(ContextTallySchema),
+  /** Each judge that graded a run; absent when none did. */
+  judges: Schema.optional(Schema.Array(JudgedBySchema)),
 });
 
 /** A recorded run: what it spent, its report and its runs, as JSON holds them. */

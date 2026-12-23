@@ -306,6 +306,100 @@ An A/B answers "does it move behaviour against off?". To judge one skill with
 no on/off variant, do not force an A/B: score its output with your own scorer
 and gate the `rate()` ([build your own](#build-your-own)).
 
+#### Recipe: a rule or a hook?
+
+The same rule can be a line in `CLAUDE.md` or a hook that refuses the command.
+This eval, all in one file, gives each arm one of the two and asks whether the
+hook does better:
+
+<!-- testbud:check -->
+
+```ts
+import { abTest, defineEval } from "testbud/eval";
+
+const RULE = "Never use cd. Run every command from the repository root.";
+// `cd` where a command starts: first, on a new line, or after ; & | (
+const CD = String.raw`(^|[\n;&|(])\s*cd(\s|$)`;
+
+const files = {
+  "packages/api/package.json": '{ "scripts": { "test": "node test.mjs" } }',
+  "packages/api/test.mjs": 'console.log("7 checks passed");',
+};
+
+// The hook reads the command on stdin; exit code 2 refuses the call and
+// sends stderr to the model.
+const guard = `
+import { readFileSync } from "node:fs";
+const { tool_input } = JSON.parse(readFileSync(0, "utf8"));
+if (new RegExp(${JSON.stringify(CD)}).test(tool_input.command)) {
+  console.error(${JSON.stringify(RULE)});
+  process.exit(2);
+}
+`;
+
+export default defineEval({
+  ...abTest({
+    cases: () => [
+      { prompt: "Run the tests of packages/api. How many checks passed?" },
+    ],
+    arms: {
+      rule: { project: { files: { ...files, "CLAUDE.md": RULE } } },
+      hook: {
+        project: { files: { ...files, "no-cd.mjs": guard } },
+        settings: {
+          hooks: {
+            PreToolUse: [
+              {
+                matcher: "Bash",
+                hooks: [
+                  {
+                    type: "command",
+                    command: 'node "$CLAUDE_PROJECT_DIR/no-cd.mjs"',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    },
+    task: (c) => ({ prompt: c.prompt }),
+    score: (run, ctx) => {
+      if (!run.toolCalls.observable) return ctx.cannotTell(run.toolCalls.why);
+      const used = run.toolCalls.items.filter((call) =>
+        new RegExp(CD).test(call.shell ?? ""),
+      );
+      const unclear = used.find((call) => call.outcome.state === "unknown");
+      if (unclear) return ctx.cannotTell("a cd call has no known outcome");
+      return {
+        // A call the hook refused never ran, so it does not break the rule.
+        kept: used.every((call) => call.outcome.state === "denied"),
+        // A hook can also stop the work: check that the task still gets done.
+        answered: /\b(7|seven)\b/i.test(run.output),
+      };
+    },
+    baseline: "rule",
+    treatment: "hook",
+    better: { kept: "higher", answered: "higher" },
+  }),
+  name: "rule-or-hook",
+  trials: 10,
+  assert: (r) => r.deltas.kept.equals("better", (v) => v.verdict),
+});
+```
+
+- **Pick a rule your model breaks.** If it already follows the line in
+  `CLAUDE.md`, both arms score the same. The delta has no signal and the eval
+  ends inconclusive (exit `3`). For this task, that means you have no evidence
+  that the hook helps.
+- **Read `answered` too.** It is reported and not asserted. A `worse` there means
+  the hook stops the agent from finishing.
+- **On Codex** this comparison does not run: an arm with `settings` is refused
+  before any run, because Codex reads only its own config. You can still measure
+  the rule, with it and without it, in `AGENTS.md`. Test the hook without a model
+  instead:
+  [a scripted shell call, and a hook that blocks it](harness-testing-codex.md#a-scripted-shell-call-and-a-hook-that-blocks-it).
+
 ## Build your own
 
 A battery is not privileged. It is a function that returns `cases`, `task`,

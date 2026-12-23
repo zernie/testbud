@@ -81,6 +81,12 @@ export default defineEval({
 });
 ```
 
+An arm sets any field of the [run request](#runrequest-and-run) except `prompt`.
+`project` is either a folder, as here, or files written in the eval itself:
+`project: { files: { "CLAUDE.md": "…" } }`. A hook goes in `settings`. Complete
+example, a `CLAUDE.md` rule against a hook in one file:
+[a rule or a hook?](../eval-measurements.md#recipe-a-rule-or-a-hook)
+
 ### Compare two arms, or set a cheaper-model floor
 
 `r.deltas.<field>` holds the treatment against the baseline, and

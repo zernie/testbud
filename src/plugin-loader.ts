@@ -31,7 +31,7 @@
  * `src/adapters/claude-code/plugin-loader.ts` defaults it to `claudeCodeLayout`
  * to preserve `loadPlugin(dir)` ergonomics and the public `testbud/*` exports).
  */
-import { seal } from "./core/future.js";
+import { futureArm, seal } from "./core/future.js";
 import {
   chosenHooks,
   hookBlocks,
@@ -103,6 +103,25 @@ interface MaterializedSurfaces {
   /** What the walks found and could not read — every tree read, materialized or not. */
   readonly notLoaded: readonly NotLoaded[];
 }
+
+/**
+ * Why something the plugin has was not loaded: the file view's own reasons, or
+ * a path its manifest lists and the harness refuses. A minor release may add a
+ * kind, which `"~future"` stands for: keep a `default`.
+ *
+ * @public
+ */
+export type PluginNotLoadedReason =
+  | { readonly kind: "missing" }
+  | { readonly kind: "not-a-file" }
+  | { readonly kind: "not-a-dir" }
+  /** `code`: the system's own error code. */
+  | { readonly kind: "unreadable"; readonly code: string }
+  | {
+      readonly kind: "manifest-path";
+      readonly problem: ManifestPathProblem;
+    }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
  * A plugin read from disk into the pieces a deterministic run needs: settings
@@ -183,13 +202,7 @@ export interface LoadedPlugin {
    */
   readonly notLoaded: readonly {
     readonly path: string;
-    readonly reason:
-      | ReadFailure
-      | ListFailure
-      | {
-          readonly kind: "manifest-path";
-          readonly problem: ManifestPathProblem;
-        };
+    readonly reason: PluginNotLoadedReason;
   }[];
   /**
    * The harness loads Language Server Protocol servers (the layout's manifest
@@ -209,7 +222,10 @@ interface ManifestRead {
 }
 
 /** One entry of {@link LoadedPlugin.notLoaded}. */
-type NotLoaded = LoadedPlugin["notLoaded"][number];
+type NotLoaded = {
+  readonly path: string;
+  readonly reason: PluginNotLoadedReason;
+};
 
 /** What a walk produced: the text of each file it read, and what it could not read. */
 interface Tree {
@@ -257,9 +273,8 @@ export function describeNotLoaded({ path, reason }: NotLoaded): string {
       return reason.problem === "escapes-plugin"
         ? `${path}: not loaded, the manifest path leaves the plugin root`
         : `${path}: not loaded, a manifest path must start with ./`;
-    /* v8 ignore next 2 -- exhaustiveness guard, unreachable given the port's types */
-    default:
-      return assertNever(reason);
+    case "~future":
+      return futureArm(reason);
   }
 }
 
@@ -898,7 +913,7 @@ function overlayReaders({
   readonly layout: PluginLayout;
   readonly excluded: Excluded;
   readonly rootName: string;
-}): OverlayReaders<ReadFailure | ListFailure> {
+}): OverlayReaders<PluginNotLoadedReason> {
   return {
     root: view.root,
     rootName,
@@ -959,7 +974,7 @@ function sourceOf(tree: Tree | undefined, rel: string, dir: string): string {
  */
 function withOverlays(
   trees: ReadonlyMap<string, Tree>,
-  overlays: readonly ManifestOverlay<ReadFailure | ListFailure>[],
+  overlays: readonly ManifestOverlay<PluginNotLoadedReason>[],
 ): ReadonlyMap<string, Tree> {
   const replaced = overlays.map(
     ({ surface, combine, tree }): readonly [string, Tree] => {

@@ -2961,6 +2961,8 @@ export function resolveHookEvent(
 
 /**
  * The normalized outcome of running a hook program — discriminated by role.
+ * A minor release may add a kind, which `"~future"`
+ * stands for: keep a `default`.
  *
  * @public
  */
@@ -2971,7 +2973,8 @@ export type HookProgramOutcome =
       readonly context: string;
       readonly records: readonly StateWrite[];
     }
-  | { readonly kind: "reaction"; readonly reaction: Reaction };
+  | { readonly kind: "reaction"; readonly reaction: Reaction }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
  * The state writes an outcome declares, filtered to the ones the runtime may

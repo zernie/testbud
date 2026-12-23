@@ -18,6 +18,7 @@
  * isolates it>" }` runs direct where `TESTBUD_EXPECT_SANDBOX=1` does not ask
  * for a marker the machine lacks.
  */
+import { futureArm } from "./core/future.js";
 import type { Confiner } from "./core/confine.js";
 import type { UnconfinedWhy } from "./core/confinement.js";
 import type { EnvRouteFacts } from "./core/env-route-facts.js";
@@ -175,6 +176,8 @@ function unconfinedLines(
     case "opted-out":
     case "model-hosts-unknown":
       return [sandboxLine(why)];
+    case "~future":
+      return futureArm(why);
   }
 }
 

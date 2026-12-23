@@ -26,7 +26,7 @@
  * trigger (PreCompact / Notification / SessionEnd / SubagentStop) belong to the
  * `runHook` unit tier.
  */
-import { seal } from "./core/future.js";
+import { futureArm, seal } from "./core/future.js";
 import * as R from "remeda";
 import { spawnSync } from "node:child_process";
 import { readFileSync, existsSync, rmSync } from "node:fs";
@@ -695,6 +695,8 @@ function exitCodeOf(t: Termination): number {
     case "signalled":
     case "timed-out":
       return -1;
+    case "~future":
+      return futureArm(t);
   }
 }
 

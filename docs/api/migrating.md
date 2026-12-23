@@ -159,6 +159,29 @@ JavaScript a refusal that names the new place.
 | `approval_policy`, `sandbox_mode` or `model_provider` in Codex user settings | drop it: testbud sets it or Codex ignores it, so it is refused ([the list](../harness-testing-codex.md#settings)) |
 | `check.received(…)` on Codex, over the prompt text alone                     | the same check sees the whole request; look for a phrase only your file has                                       |
 
+### For anyone who reads a result: a list of words may grow
+
+A word or a kind that testbud hands out may be joined by another in a minor
+release, so TypeScript now refuses a `switch` or a table that lists today's and
+stops there. Keep a `default`.
+
+| Before                                                                   | After                                                             |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| a `switch` over every `verdict`, `confinement.kind`, … and nothing after | the same `switch` with a `default`                                |
+| `Record<HookVerdict, string>`, one text per word                         | `Partial<Record<string, string>>`, and a text for a word it lacks |
+| the types `ReadFailure` and `ListFailure`                                | `PluginNotLoadedReason`, the `reason` in `LoadedPlugin.notLoaded` |
+
+It holds for these types:
+
+- **A run's result:** `HookVerdict`, `HookDecision`, `BlockMechanism`,
+  `HookDelivery`, `DeliveryChannel`, `Termination`, `StubOutcome`,
+  `HookProgramOutcome`, `GuardrailRun`.
+- **Its sandbox:** `Confinement`, `ConfinedProfile`, `ConfinedEnv`,
+  `ConfinedProcesses`, `ConfineNetwork`, `Writable`, `UnconfinedWhy`, `Missing`,
+  `SandboxTool`, `UsernsKnob`.
+- **An eval:** `AbVerdict`, `RunChangeKind`.
+- **The rest:** `BashEffect`, `PluginNotLoadedReason`, `ManifestPathProblem`, `RunLevel`.
+
 ### For an adapter author: give your users a harness
 
 | Before                                                                  | After                                                                                                                                              |

@@ -530,13 +530,13 @@ caveats: [Testing a hook that remembers](../compiled-hooks.md#testing-a-hook-tha
 
 ### Types: compiled hooks
 
-| Type                 | What it describes                                                                       |
-| -------------------- | --------------------------------------------------------------------------------------- |
-| `RawHookEvent`       | The event JSON as the harness sends it (`tool_name`, `tool_input`, `prompt`, …).        |
-| `HookProgramOutcome` | What `runHookProgram` returns: a `decision`, an `injection` or a `reaction`.            |
-| `ExpectedDecision`   | The argument of `experimental_decision`: `"deny"`, `"allow"`, `"notice"` or `"silent"`. |
-| `HookStateHandle`    | What `experimental_hookState` returns.                                                  |
-| `SeedStateOptions`   | The second argument of `seed`: `ago`, `at`, `value`.                                    |
+| Type                 | What it describes                                                                                                    |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `RawHookEvent`       | The event JSON as the harness sends it (`tool_name`, `tool_input`, `prompt`, …).                                     |
+| `HookProgramOutcome` | What `runHookProgram` returns: a `decision`, an `injection` or a `reaction`. More may be added, so keep a `default`. |
+| `ExpectedDecision`   | The argument of `experimental_decision`: `"deny"`, `"allow"`, `"notice"` or `"silent"`.                              |
+| `HookStateHandle`    | What `experimental_hookState` returns.                                                                               |
+| `SeedStateOptions`   | The second argument of `seed`: `ago`, `at`, `value`.                                                                 |
 
 ### Types: the disaster set
 
@@ -558,7 +558,7 @@ caveats: [Testing a hook that remembers](../compiled-hooks.md#testing-a-hook-tha
 | `BatteryBypassOption` | The bypass and what it cannot stand beside: `unconfinedBattery` absent, or given with no `sandbox: "strict"`, `recordEgress`, `egress` or `writable`. Part of `RunGuardrailOptions` and `RunPluginGuardsOptions`. |
 | `GuardrailRunResult`  | `{ kind, hook, rows, confinement }`. `kind` says which set ran, so `rows` narrow to it. `confinement` says how the hook ran.                                                                                      |
 | `GuardrailRow`        | One case and what the guard did: `expect`, `blocked`, `run`.                                                                                                                                                      |
-| `GuardrailRun`        | Whether a case ran: `ran`, `not-selected`, `never-launched`, `crashed`, `unproven`, `control-failed`.                                                                                                             |
+| `GuardrailRun`        | Whether a case ran: `ran`, `not-selected`, `never-launched`, `crashed`, `unproven`, `control-failed`. More may be added, so keep a `default`.                                                                     |
 | `DisasterRow`         | A row of the disaster set.                                                                                                                                                                                        |
 | `ConfinementFact`     | The `confinement` field a run result carries. `GuardrailRunResult` extends it.                                                                                                                                    |
 | `CrossRepoRow`        | A row of the cross-repository set.                                                                                                                                                                                |

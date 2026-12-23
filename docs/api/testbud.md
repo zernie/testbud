@@ -305,49 +305,49 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 
 ### Types: results of a run
 
-| Type                 | What it describes                                                                                                                                       |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ScriptRunResult`    | What `runScript` returns.                                                                                                                               |
-| `EgressAttempt`      | One network egress attempt a confined run made and the sandbox blocked, in `ScriptRunResult.egress`.                                                    |
-| `MatcherOutput`      | What each matcher in `testbudMatchers` returns: `pass` and `message`, the pair `expect.extend` reads.                                                   |
-| `HookRunResult`      | What `runHook` returns: a script result plus decision, `verdict`, delivery.                                                                             |
-| `HookVerdict`        | How to read a hook run: `blocked`, `allowed`, `timed-out`, or `inconclusive` (a confined deny the hook also gave a harmless canary).                    |
-| `Confinement`        | The sandbox a run actually had, in `ScriptRunResult.confinement`: confined (its profile, env, writable dirs, network) or unconfined and why.            |
-| `HookDecision`       | The word a hook's JSON said, in `HookRunResult.decision`: `allow`, `deny`, `ask`, `approve` or `block`.                                                 |
-| `ConfinedProfile`    | How much of your machine a confined run saw: `guarded` or `isolated`.                                                                                   |
-| `ConfinedEnv`        | Where a confined run's environment came from: `inherited` or `built`.                                                                                   |
-| `ConfinedProcesses`  | Whether what a confined run started ends with it: `contained` or `may-outlive`.                                                                         |
-| `Termination`        | How the process ended, in `ScriptRunResult.termination`: exited, signalled, or timed out.                                                               |
-| `SandboxOption`      | The `sandbox` option: `"auto"`, `"strict"`, `{ external: what }` or `{ dangerouslyUnsandboxed: why }`, the same for every runner.                       |
-| `Writable`           | Which directories a confined run may write, in `Confinement`.                                                                                           |
-| `ConfineNetwork`     | What a confined run may reach, in `Confinement`: nothing, nothing but recorded, listed hosts, or the harness test's mock answering as the model's host. |
-| `CaBundle`           | In the `mock-model` network: where the run's CA certificate is written, and the CA files it already trusted that go first.                              |
-| `UnconfinedWhy`      | Why a run went without a sandbox: opted out, or the sandbox is unavailable here (`model-hosts-unknown` is only read back from an older report).         |
-| `Missing`            | One reason the sandbox cannot run on this machine, in `UnconfinedWhy`.                                                                                  |
-| `SandboxTool`        | A program the sandbox needs on Linux (`bwrap`, `socat`, `bash`, `which`, `ripgrep`), named in a `Missing` of kind `packages`.                           |
-| `UsernsKnob`         | The kernel switch that is off, named in a `Missing` of kind `userns-sysctl`.                                                                            |
-| `NonEmpty`           | A list that holds at least one item.                                                                                                                    |
-| `HarnessTestResult`  | What `runHarnessTest` returns; a `Trace` that owns its temp directory.                                                                                  |
-| `Trace`              | The record of one agent run: tool calls, hooks, skills, output, turns.                                                                                  |
-| `SubagentTrace`      | The part of a trace belonging to one subagent.                                                                                                          |
-| `ToolCall`           | One tool call with its input, result and `outcome`.                                                                                                     |
-| `CallOutcome`        | What became of a call: `succeeded`, `failed`, `denied` (refused before it ran), or `unknown` with `why`.                                                |
-| `HookFire`           | One hook invocation seen in a run.                                                                                                                      |
-| `SkillFire`          | One skill activation.                                                                                                                                   |
-| `SkillFacts`         | Which skills fired, or why the harness cannot tell.                                                                                                     |
-| `ModelRequest`       | What the harness sent to the scripted model.                                                                                                            |
-| `ModelTurn`          | One scripted model turn: text, or a tool call.                                                                                                          |
-| `TextTurn`           | A model turn that only replies with text.                                                                                                               |
-| `ToolTurn`           | A model turn that calls a tool with an input.                                                                                                           |
-| `Facts`              | A list the harness reports (`observable: true`), or why it cannot (`observable: false`).                                                                |
-| `HookFacts`          | The declared and fired hooks of a run, or why the harness cannot report them.                                                                           |
-| `DeclaredHook`       | One hook the run's settings or extensions declare: its event and source.                                                                                |
-| `HookExit`           | A fired hook's exit code, or a note that the harness did not report it.                                                                                 |
-| `LoadFacts`          | What the harness loaded: agents, plugins, skills, each a `Facts`.                                                                                       |
-| `HarnessTestSubject` | What was under test: the project and extension digests of the run.                                                                                      |
-| `LoadedExtension`    | One extension as loaded: kind, directory and digest.                                                                                                    |
-| `ContextEvidence`    | Whether expected context files reached the model's first request.                                                                                       |
-| `UnobservableWhy`    | Why context delivery could not be observed.                                                                                                             |
+| Type                 | What it describes                                                                                                                                                                               |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ScriptRunResult`    | What `runScript` returns.                                                                                                                                                                       |
+| `EgressAttempt`      | One network egress attempt a confined run made and the sandbox blocked, in `ScriptRunResult.egress`.                                                                                            |
+| `MatcherOutput`      | What each matcher in `testbudMatchers` returns: `pass` and `message`, the pair `expect.extend` reads.                                                                                           |
+| `HookRunResult`      | What `runHook` returns: a script result plus decision, `verdict`, delivery.                                                                                                                     |
+| `HookVerdict`        | How to read a hook run: `blocked`, `allowed`, `timed-out`, or `inconclusive` (a confined deny the hook also gave a harmless canary). More may be added, so keep a `default`.                    |
+| `Confinement`        | The sandbox a run actually had, in `ScriptRunResult.confinement`: confined (its profile, env, writable dirs, network) or unconfined and why. More may be added, so keep a `default`.            |
+| `HookDecision`       | The word a hook's JSON said, in `HookRunResult.decision`: `allow`, `deny`, `ask`, `approve` or `block`. More may be added, so keep a `default`.                                                 |
+| `ConfinedProfile`    | How much of your machine a confined run saw: `guarded` or `isolated`. More may be added, so keep a `default`.                                                                                   |
+| `ConfinedEnv`        | Where a confined run's environment came from: `inherited` or `built`. More may be added, so keep a `default`.                                                                                   |
+| `ConfinedProcesses`  | Whether what a confined run started ends with it: `contained` or `may-outlive`. More may be added, so keep a `default`.                                                                         |
+| `Termination`        | How the process ended, in `ScriptRunResult.termination`: exited, signalled, or timed out. More may be added, so keep a `default`.                                                               |
+| `SandboxOption`      | The `sandbox` option: `"auto"`, `"strict"`, `{ external: what }` or `{ dangerouslyUnsandboxed: why }`, the same for every runner.                                                               |
+| `Writable`           | Which directories a confined run may write, in `Confinement`. More may be added, so keep a `default`.                                                                                           |
+| `ConfineNetwork`     | What a confined run may reach, in `Confinement`: nothing, nothing but recorded, listed hosts, or the harness test's mock answering as the model's host. More may be added, so keep a `default`. |
+| `CaBundle`           | In the `mock-model` network: where the run's CA certificate is written, and the CA files it already trusted that go first.                                                                      |
+| `UnconfinedWhy`      | Why a run went without a sandbox: opted out, or the sandbox is unavailable here (`model-hosts-unknown` is only read back from an older report). More may be added, so keep a `default`.         |
+| `Missing`            | One reason the sandbox cannot run on this machine, in `UnconfinedWhy`. More may be added, so keep a `default`.                                                                                  |
+| `SandboxTool`        | A program the sandbox needs on Linux (`bwrap`, `socat`, `bash`, `which`, `ripgrep`), named in a `Missing` of kind `packages`. More may be added, so keep a `default`.                           |
+| `UsernsKnob`         | The kernel switch that is off, named in a `Missing` of kind `userns-sysctl`. More may be added, so keep a `default`.                                                                            |
+| `NonEmpty`           | A list that holds at least one item.                                                                                                                                                            |
+| `HarnessTestResult`  | What `runHarnessTest` returns; a `Trace` that owns its temp directory.                                                                                                                          |
+| `Trace`              | The record of one agent run: tool calls, hooks, skills, output, turns.                                                                                                                          |
+| `SubagentTrace`      | The part of a trace belonging to one subagent.                                                                                                                                                  |
+| `ToolCall`           | One tool call with its input, result and `outcome`.                                                                                                                                             |
+| `CallOutcome`        | What became of a call: `succeeded`, `failed`, `denied` (refused before it ran), or `unknown` with `why`.                                                                                        |
+| `HookFire`           | One hook invocation seen in a run.                                                                                                                                                              |
+| `SkillFire`          | One skill activation.                                                                                                                                                                           |
+| `SkillFacts`         | Which skills fired, or why the harness cannot tell.                                                                                                                                             |
+| `ModelRequest`       | What the harness sent to the scripted model.                                                                                                                                                    |
+| `ModelTurn`          | One scripted model turn: text, or a tool call.                                                                                                                                                  |
+| `TextTurn`           | A model turn that only replies with text.                                                                                                                                                       |
+| `ToolTurn`           | A model turn that calls a tool with an input.                                                                                                                                                   |
+| `Facts`              | A list the harness reports (`observable: true`), or why it cannot (`observable: false`).                                                                                                        |
+| `HookFacts`          | The declared and fired hooks of a run, or why the harness cannot report them.                                                                                                                   |
+| `DeclaredHook`       | One hook the run's settings or extensions declare: its event and source.                                                                                                                        |
+| `HookExit`           | A fired hook's exit code, or a note that the harness did not report it.                                                                                                                         |
+| `LoadFacts`          | What the harness loaded: agents, plugins, skills, each a `Facts`.                                                                                                                               |
+| `HarnessTestSubject` | What was under test: the project and extension digests of the run.                                                                                                                              |
+| `LoadedExtension`    | One extension as loaded: kind, directory and digest.                                                                                                                                            |
+| `ContextEvidence`    | Whether expected context files reached the model's first request.                                                                                                                               |
+| `UnobservableWhy`    | Why context delivery could not be observed.                                                                                                                                                     |
 
 ### Types: inputs and options
 
@@ -373,12 +373,12 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 
 ### Types: hook delivery
 
-| Type              | What it describes                                              |
-| ----------------- | -------------------------------------------------------------- |
-| `HookDelivery`    | Whether a hook's text reached the model, and by which channel. |
-| `DeliveryChannel` | A channel a hook's text can travel by.                         |
-| `StrandedOutput`  | Hook output that went nowhere the model reads.                 |
-| `BlockMechanism`  | How a hook blocked: exit code, decision field, halt.           |
+| Type              | What it describes                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `HookDelivery`    | Whether a hook's text reached the model, and by which channel. More may be added, so keep a `default`. |
+| `DeliveryChannel` | A channel a hook's text can travel by. More may be added, so keep a `default`.                         |
+| `StrandedOutput`  | Hook output that went nowhere the model reads.                                                         |
+| `BlockMechanism`  | How a hook blocked: exit code, decision field, halt. More may be added, so keep a `default`.           |
 
 ### Types: checks
 
@@ -405,17 +405,17 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 
 ### Types: tool stubs
 
-| Type          | What it describes                                         |
-| ------------- | --------------------------------------------------------- |
-| `ToolStub`    | A fake command placed on PATH, with its rules.            |
-| `StubRule`    | One rule: an argument pattern and a reply.                |
-| `StubReply`   | A reply that is always the same, or answers in order.     |
-| `StubAnswer`  | Stdout, stderr and exit code of one answer.               |
-| `StubCall`    | One recorded invocation of a stub.                        |
-| `StubOutcome` | Whether a call was answered, matched no rule, or ran out. |
-| `ArgvPattern` | The argument pattern of a rule.                           |
-| `ArgvToken`   | One token of a pattern: a string or a RegExp.             |
-| `ArgvRest`    | Marker that allows any remaining arguments.               |
+| Type          | What it describes                                                                                 |
+| ------------- | ------------------------------------------------------------------------------------------------- |
+| `ToolStub`    | A fake command placed on PATH, with its rules.                                                    |
+| `StubRule`    | One rule: an argument pattern and a reply.                                                        |
+| `StubReply`   | A reply that is always the same, or answers in order.                                             |
+| `StubAnswer`  | Stdout, stderr and exit code of one answer.                                                       |
+| `StubCall`    | One recorded invocation of a stub.                                                                |
+| `StubOutcome` | Whether a call was answered, matched no rule, or ran out. More may be added, so keep a `default`. |
+| `ArgvPattern` | The argument pattern of a rule.                                                                   |
+| `ArgvToken`   | One token of a pattern: a string or a RegExp.                                                     |
+| `ArgvRest`    | Marker that allows any remaining arguments.                                                       |
 
 ### Types: evals
 

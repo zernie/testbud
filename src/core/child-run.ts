@@ -5,6 +5,7 @@
  * (`src/host/child-run.io.ts`); this module holds the port's types and the pure
  * mappings from the facts a spawn reports.
  */
+import type { Known } from "./future.js";
 import type { Termination } from "./confinement.js";
 
 /** One child process to run: the program, its argv, where, with what env, for how long. */
@@ -26,7 +27,7 @@ export interface ChildRequest {
 export type ChildRun =
   | {
       readonly kind: "ran";
-      readonly termination: Termination;
+      readonly termination: Known<Termination>;
       readonly stdout: string;
       readonly stderr: string;
     }
@@ -56,7 +57,7 @@ export interface ChildClose {
 export function terminationOfClose(
   c: ChildClose,
   timeoutMs: number,
-): Termination {
+): Known<Termination> {
   if (c.code !== null) return { kind: "exited", code: c.code };
   if (c.signal === null)
     throw new Error(
@@ -86,7 +87,7 @@ export interface ReportedEnd {
 export function terminationOfReport(
   r: ReportedEnd,
   timeoutMs: number,
-): Termination {
+): Known<Termination> {
   if (r.timedOut === true) return { kind: "timed-out", afterMs: timeoutMs };
   if (r.status !== null) return { kind: "exited", code: r.status };
   if (r.signal !== null) return { kind: "signalled", signal: r.signal };

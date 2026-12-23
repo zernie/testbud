@@ -19,6 +19,7 @@ import type {
   ConfineResult,
   Confiner,
 } from "./core/confine.js";
+import { futureArm } from "./core/future.js";
 import { harnessSecretFiles } from "./core/harness-secrets.js";
 import type {
   HarnessRunOptions,
@@ -151,6 +152,8 @@ function mockBase(req: ConfineRequest): string {
     case "none":
     case "record":
       throw new Error(`no route to the mock under ${req.network.kind}`);
+    case "~future":
+      return futureArm(req.network);
   }
 }
 

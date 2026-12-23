@@ -12,6 +12,7 @@
  * `runScript` result both fit where they carry it. An eval's run carries
  * neither: the types keep these off it, and JavaScript is refused.
  */
+import { futureArm } from "./core/future.js";
 import type { CheckResult, Check } from "./check.js";
 import type { HookRunResult, EgressAttempt } from "./run-hook.js";
 import { testOnly } from "./core/test-only-check.js";
@@ -74,6 +75,8 @@ function deliveryVerdict(r: HasDelivery): CheckResult {
           ? `expected the hook's output to reach the model, but it printed nothing addressed to the model (exit ${String(r.exitCode)})`
           : `expected the hook's output to reach the model, but the hook never ran: ${r.conditionReason}`,
       );
+    case "~future":
+      return futureArm(d);
     case "blocked":
       return no(
         `expected a delivered nudge, but the hook BLOCKED the action (exit ${String(r.exitCode)}) — a block is not a nudge; check it with check.hook(event, { blocked: true })`,

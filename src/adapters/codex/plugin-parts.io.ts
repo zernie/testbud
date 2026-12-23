@@ -1,8 +1,8 @@
 /**
  * The parts of a plugin dir a Codex run would drop, refused before the run.
  *
- * A Codex run installs only a plugin's `skills/<name>/SKILL.md`
- * (`installCodexSkills`): it has no plugin concept, so hooks, subagents,
+ * A Codex run installs only a plugin's skills, each with its whole folder
+ * (`./install-skills.io.ts`): it has no plugin concept, so hooks, subagents,
  * commands and MCP servers have nowhere to go. Running anyway would measure a
  * plugin that is not the one the eval names, and its lock would record the
  * whole plugin. So a plugin dir holding one of those parts is refused, the

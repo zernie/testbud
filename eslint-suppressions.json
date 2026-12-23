@@ -796,16 +796,13 @@
       "count": 1
     },
     "boundaries/dependencies": {
-      "count": 7
+      "count": 6
     },
     "functional/immutable-data": {
       "count": 3
     },
-    "functional/no-let": {
-      "count": 1
-    },
     "functional/no-loop-statements": {
-      "count": 3
+      "count": 2
     },
     "functional/prefer-immutable-types": {
       "count": 10
@@ -814,7 +811,7 @@
       "count": 2
     },
     "max-statements": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/cognitive-complexity": {
       "count": 1

@@ -29,14 +29,6 @@
 import { spawnSync } from "node:child_process";
 import { refuseUnderForeignRunner } from "../../core/foreign-runner.js";
 import { refuseOutsideRunner } from "../../core/eval-load-phase.js";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
 import type { HarnessLiveDriver } from "../../core/live-driver.js";
 
 import type { ReportedModelRun, AgentRunArgs, RunOut } from "../../eval.js";
@@ -55,6 +47,7 @@ import {
 } from "./command-facts.js";
 import { refuseUnconfinedCodexEval } from "./eval-gate.io.js";
 import { plainCodexRun } from "./eval-plain.js";
+import { installCodexSkills } from "./install-skills.io.js";
 import { refuseCodexPluginParts } from "./plugin-parts.io.js";
 import { codexRunDefaults } from "./run-defaults.js";
 
@@ -229,29 +222,6 @@ export function codexSkillFired(
   name: string,
 ): boolean | "unknown" {
   return firedAnswer(didFire(codexSkillFires(run.toolCalls), name));
-}
-
-/**
- * Materialize a (Claude-shaped) plugin dir's skills into `<cwd>/.agents/skills/` —
- * where Codex discovers a project's skills (`.agents/skills/<name>/SKILL.md`,
- * the layout's skill root). This is the Codex analog of Claude's
- * `--plugin-dir`: `measureTriggerRate` hands the runner its `pluginDirs` (the
- * stubbed/packaged skills), and the Codex runner installs them here before the
- * turn. Pure fs — unit-testable without a binary.
- */
-export function installCodexSkills(pluginDir: string, cwd: string): number {
-  const skillsRoot = join(pluginDir, "skills");
-  if (!existsSync(skillsRoot)) return 0;
-  let n = 0;
-  for (const name of readdirSync(skillsRoot)) {
-    const src = join(skillsRoot, name, "SKILL.md");
-    if (!existsSync(src)) continue;
-    const dest = join(cwd, ".agents", "skills", name, "SKILL.md");
-    mkdirSync(dirname(dest), { recursive: true });
-    writeFileSync(dest, readFileSync(src, "utf-8"));
-    n += 1;
-  }
-  return n;
 }
 
 /**

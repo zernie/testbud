@@ -11,7 +11,6 @@ import {
   mkdtempSync,
   mkdirSync,
   writeFileSync,
-  existsSync,
   readFileSync,
   rmSync,
 } from "node:fs";
@@ -22,13 +21,13 @@ import {
   parseCodexEvalRun,
   codexSkillFired,
   codexRunError,
-  installCodexSkills,
   codexEvalDriver,
   CODEX_TRIGGER_RATE_EXPERIMENTAL,
   codexLiveDriver,
   codexEvalRunner,
   CODEX_NO_TOOLS,
 } from "./eval.js";
+import { installCodexSkills } from "./install-skills.io.js";
 import { readModelRun, reportedModelRun } from "../../core/parsed-model-run.js";
 import {
   triggerRateEvalRemedy,
@@ -156,35 +155,6 @@ test("codexRunError detects a rate-limit / errored turn (not a clean miss)", () 
     codexSkillFired(parseCodexEvalRun({ stdout: RATE_LIMITED }), "x"),
     false,
   );
-});
-
-test("installCodexSkills materializes a plugin's skills into <cwd>/.agents/skills", () => {
-  // Guards: the skills land where Codex discovers a project's skills (the
-  // layout's `.agents/skills`), not the `.codex/skills` it never reads.
-  const root = mkdtempSync(join(tmpdir(), "codex-install-"));
-  try {
-    const pluginDir = join(root, "plugin");
-    for (const name of ["alpha", "beta"]) {
-      mkdirSync(join(pluginDir, "skills", name), { recursive: true });
-      writeFileSync(
-        join(pluginDir, "skills", name, "SKILL.md"),
-        `---\nname: ${name}\n---\nbody`,
-      );
-    }
-    const cwd = join(root, "run");
-    mkdirSync(cwd, { recursive: true });
-    const n = installCodexSkills(pluginDir, cwd);
-    assert.equal(n, 2);
-    assert.ok(existsSync(join(cwd, ".agents", "skills", "alpha", "SKILL.md")));
-    assert.match(
-      readFileSync(join(cwd, ".agents", "skills", "beta", "SKILL.md"), "utf-8"),
-      /name: beta/,
-    );
-    // no skills dir → 0, no throw
-    assert.equal(installCodexSkills(join(root, "nope"), cwd), 0);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
 });
 
 test("codexEvalDriver wires the codex parser + rate-limit detector", () => {

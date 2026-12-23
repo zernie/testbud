@@ -238,6 +238,21 @@ const r = runScript("bash scripts/build.sh", {
 assertChecks(r, [check.writes({ only: [/^dist\//] })]); // meaningful: writes were actually recorded
 ```
 
+### Which side effects a test can see
+
+`runScript` and `runHook` run your code in the sandbox and record what it did:
+
+| Side effect          | Seen by the test?                                                                               |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| writes a file        | ✅ `check.writes`                                                                               |
+| calls the network    | ✅ `check.egress`, with `recordEgress: true`; the call is blocked                               |
+| runs another command | ❌ **not yet**, for example `git push` ([#1423](https://github.com/zernie/testbud/issues/1423)) |
+
+So a test cannot assert "this script pushes exactly once" today: nothing records
+the commands a script starts, and you cannot put a fake `git` or `gh` in their
+place. Only an eval can, with
+[`experimental_stub`](evals.md#stubbing-a-cli-the-agent-calls-experimental_stub).
+
 ## Test a hook in isolation (`runHook`)
 
 `runHook` is the base of the pyramid and the only tier that reaches **every** event,

@@ -16,11 +16,17 @@ import { join, resolve } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
-import { experimental_outputStyleArms } from "../../entries/eval.js";
+import { harnessParts } from "../../core/harness-value.js";
+import {
+  experimental_outputStyleArms,
+  joinArm,
+  type AbArm,
+} from "../../entries/eval.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";
 import { worldHost } from "../../host/world-host.io.js";
 import { outputStyleArmsWith } from "../../output-style-arms.js";
 import { claudeCodeAdapter } from "./adapter.js";
+import { claudeCode } from "./harness.js";
 import { claudeCodeLayout } from "./layout.js";
 import { claudeCodeOutputStyles as rules } from "./output-style.js";
 import { claudeCodeRuntime } from "./runtime.js";
@@ -58,29 +64,49 @@ function writeFakeAgent(dir: string, record: string): string {
 // fails these tests by name instead of skipping them.
 const maybe = testWithBinary(claudeCodeRuntime.agentBinary);
 
+/** What an arm or a request sets up: its harness's options and its project. */
+const setupOf = ({ harness, project }: AbArm) => ({
+  options: harness && harnessParts(harness).options,
+  project,
+});
+
+/** The two arms as an author would write them by hand. */
+const writtenArms = () => ({
+  with: {
+    project: {
+      files: {
+        ".claude/output-styles/status-footer.md": readFileSync(STYLE, "utf-8"),
+      },
+    },
+    harness: claudeCode({ settings: { outputStyle: "Status Footer" } }),
+  },
+  // Not `{}`: a bare arm would load a style the user set for every project.
+  without: {
+    project: { files: {} },
+    harness: claudeCode({ settings: { outputStyle: "default" } }),
+  },
+});
+
 describe("experimental_outputStyleArms on Claude Code (real binary, scripted model)", () => {
   maybe(
     "builds a with arm selected by the name in the file, and a without arm on the default style",
     async () => {
       const arms = await experimental_outputStyleArms(STYLE);
-      expect(arms).toEqual({
-        with: {
-          project: {
-            files: {
-              ".claude/output-styles/status-footer.md": readFileSync(
-                STYLE,
-                "utf-8",
-              ),
-            },
-          },
+      const written = writtenArms();
+      const request = {
+        prompt: "p",
+        harness: claudeCode({ allowedTools: ["Read"] }),
+      };
+      // Guards: the arm joins the author's own harness value, whose approved tools stay.
+      expect(setupOf(joinArm(request, arms.with))).toEqual({
+        options: {
+          allowedTools: ["Read"],
           settings: { outputStyle: "Status Footer" },
         },
-        // Not `{}`: a bare arm would load a style the user set for every project.
-        without: {
-          project: { files: {} },
-          settings: { outputStyle: "default" },
-        },
+        project: written.with.project,
       });
+      expect(setupOf(arms.with)).toEqual(setupOf(written.with));
+      expect(setupOf(arms.without)).toEqual(setupOf(written.without));
     },
     180_000,
   );

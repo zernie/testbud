@@ -37,8 +37,10 @@ import type { AgentRunArgs, RunOut } from "../../core/eval-driver.js";
 import { readFrontmatter } from "../../core/frontmatter-read.js";
 import { servedLedger } from "../../core/served-model.js";
 import { triggerRate } from "../../eval-trigger-rate.js";
+import { codexAdapter } from "./adapter.js";
 import { codexRuntime } from "./runtime.js";
 import { kitInputReader } from "../../eval-kit-inputs.js";
+import { foundSkills } from "../../eval-kit-skills.js";
 import { liveRunPort } from "../../eval-kit-live.js";
 import { testProc } from "../../eval.test-support.js";
 import { evalKitMachine } from "../../host/eval-kit-machine.io.js";
@@ -327,6 +329,20 @@ const installOnlyRunner =
     return Promise.resolve({ code: 0, stdout: "" });
   };
 
+/** The inputs a Codex eval's battery reads, over this machine's disk. */
+const codexIo = () =>
+  kitInputReader(evalKitMachine, {
+    name: "codex",
+    instructionFile: codexAdapter.layout.instructionFile,
+    skills: (setup) =>
+      foundSkills(setup, {
+        live: codexLiveDriver,
+        layout: codexAdapter.layout,
+        loadedFiles: () => ({}),
+        workTreeTop: () => undefined,
+      }),
+  });
+
 test("a triggerRate request on Codex reaches the port and installs the stub into the run's .agents/skills", async () => {
   // A Codex repo keeps its skills at `.agents/skills/<name>/SKILL.md`, so the
   // plugin a Codex eval names is the `.agents` dir.
@@ -338,10 +354,18 @@ test("a triggerRate request on Codex reaches the port and installs the stub into
     "---\nname: greet\ndescription: Greets the user.\n---\n\nStep 1: run the expensive thing\n",
   );
   const plugin = join(repo, ".agents");
-  const io = kitInputReader(evalKitMachine, codexLiveDriver);
-  // Guards: `plugin: ".agents"` resolves the repo's skills, spelled as they fire on Codex.
-  assert.deepEqual(io.skillIds(plugin), ["greet"]);
-  const parts = triggerRate({ plugin, skill: "greet", prompts: ["say hi"] });
+  const extensions = [{ kind: "plugin" as const, dir: plugin }];
+  const io = codexIo();
+  // Guards: a `.agents` dir as a plugin resolves the repo's skills, named as their author did.
+  assert.deepEqual(
+    io.skills({ extensions }).map((s) => s.id),
+    ["greet"],
+  );
+  const parts = triggerRate({
+    extensions,
+    skill: "greet",
+    prompts: ["say hi"],
+  });
   const request = parts.task({ set: "relevant", prompt: "say hi" }, io);
   const installed: string[] = [];
   const port = liveRunPort({
@@ -360,7 +384,7 @@ test("a triggerRate request on Codex reaches the port and installs the stub into
     declaredHooks: () => [],
     served: servedLedger(),
   });
-  await port.begin?.(1);
+  await port.begin?.(1, []);
   await port.run(request, () => Promise.resolve(undefined), uncancelled());
   // Guards: the stubbed request runs on Codex instead of being refused.
   assert.equal(installed.length, 1);

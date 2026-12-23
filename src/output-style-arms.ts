@@ -1,7 +1,8 @@
 /**
  * The two arms of a paid output-style eval — the style on, the style off — built
  * from the style FILE, after one free run has shown the style reaches the model.
- * They are `abTest` arms (`AbArm`): request fields an arm may set.
+ * They are `abTest` arms (`AbArm`): request fields an arm may set, the style's
+ * selection being an option of the harness.
  *
  * Three silent failures this closes. A hand-typed arm name that misses the
  * style's name loads no style and raises no error, so the "with" arm is the
@@ -15,14 +16,19 @@
  * caller's environment beyond the OS essentials.
  */
 import type { HarnessAdapter } from "./core/adapter.js";
-import type { AbArm } from "./core/eval-kit/ab-test.js";
+import type { AbArm } from "./core/eval-kit/arm.js";
+import {
+  harnessOf,
+  type Harness,
+  type SharedHarnessOptions,
+} from "./core/harness-value.js";
 import type { WorldHost } from "./core/world-host.js";
 import { outputStyleFixture, runHarnessTestOn } from "./harness-test.js";
 
 /**
- * The style on (`with`: the style file in `project.files`, selected in
- * `settings`) and every style off (`without`: no files, the harness's
- * select-none settings), as `abTest` takes its arms.
+ * The style on (`with`: the style file in `project.files`, selected in the
+ * harness value's `settings`) and every style off (`without`: no files, the
+ * harness's select-none settings), as `abTest` takes its arms.
  */
 export interface StyleArms {
   readonly with: AbArm;
@@ -62,13 +68,27 @@ export function styleArms(path: string, adapter: HarnessAdapter): StyleArms {
   const { files, settings } = outputStyleFixture(path, adapter);
   const none = adapter.layout.outputStyles?.selectNone ?? {};
   const selected = settingsRecord(settings);
+  const harness = withSettings(adapter);
   return {
-    with: {
-      project: { files: files },
-      ...(selected === undefined ? {} : { settings: selected }),
-    },
-    without: { project: { files: {} }, settings: none },
+    with: { project: { files }, harness: harness(selected) },
+    without: { project: { files: {} }, harness: harness(none) },
   };
+}
+
+type Settings = Readonly<Record<string, unknown>>;
+
+/** What makes `adapter`'s harness value with nothing but settings. */
+function withSettings(
+  adapter: HarnessAdapter,
+): (settings: Settings | undefined) => Harness {
+  if (!adapter.harnessTesting)
+    throw new Error(
+      `experimental_outputStyleArms: the ${adapter.name} harness cannot run an eval: its adapter has no live driver`,
+    );
+  const harness = harnessOf<Pick<SharedHarnessOptions, "settings">>(adapter, {
+    options: { settings: true },
+  });
+  return (settings) => harness({ settings });
 }
 
 /** Settings as the arm takes them: a JSON object, or none. */

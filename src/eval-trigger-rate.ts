@@ -11,12 +11,11 @@
  * parsed value. A check that lived in one part would be skipped by a
  * definition that replaced it, so there is none.
  *
- * WHY THE SKILL IS RESOLVED TWICE: `skill` is spelled as it FIRES on the eval's
- * harness (`<plugin>:<skill>` on Claude Code, the directory name on Codex), and
- * that spelling is the adapter's fact, read through `io.skillIds`. A typo, or
- * another harness's spelling, would never match a fire, so every run would
- * read "did not fire" and a should-not-fire gate would pass over a skill that
- * cannot be seen. It is refused when `cases(io)` runs, before any run, and
+ * WHY THE SKILL IS RESOLVED TWICE: `skill` is the author's own name for it, the
+ * same on every harness, looked up among the skills the setup loads
+ * (`io.skills`). A typo would never match a fire, so every run would read "did
+ * not fire" and a should-not-fire gate would pass over a skill that cannot be
+ * seen. It is refused when `cases(io)` runs, before any run, and
  * again when the report runs, so a definition that replaced `cases` meets it.
  *
  * Missing evidence never becomes a number: a run whose firing the adapter
@@ -27,12 +26,18 @@
  */
 import { seal } from "./core/future.js";
 import * as Schema from "effect/Schema";
-import * as R from "remeda";
 import { aggregator, type Aggregator } from "./core/eval-kit/def.js";
-import { frozenCopy } from "./core/eval-kit/piece.js";
+import { asBattery } from "./core/eval-kit/battery.js";
+import type { LoadedSkill } from "./core/eval-kit/loaded-skills.js";
 import { experimental_skillFired } from "./core/eval-kit/scorers.js";
 import { summary, where, type EvalParts } from "./core/eval-kit/pieces.js";
-import type { RunRequest } from "./core/eval-kit/run.js";
+import { AGENT_SETUP_FIELDS, type AgentSetup } from "./core/setup.js";
+import {
+  batteryOptions,
+  poolOf,
+  selectionRun,
+  skillIn,
+} from "./eval-battery-options.js";
 import type {
   Samples,
   InputReader,
@@ -91,15 +96,20 @@ type IsOneLiteral<S extends string> = [S] extends [never]
       ? false
       : true;
 
+/** How an author may write the skill `Id`: as it is, or by its name without the plugin. */
+export type Written<Id extends string> = Id extends `${string}:${infer Name}`
+  ? Id | Name
+  : Id;
+
 /**
- * A skill argument: ONE literal id is held to this project's skill ids;
- * anything computed (a `string`, a template, a union) is left to the run-time
- * check.
+ * A skill argument: ONE literal name is held to this project's skills, each by
+ * its id or by its bare name; anything computed (a `string`, a template, a
+ * union) is left to the run-time check.
  *
  * @public
  */
 export type LiteralSkill<S extends string> =
-  IsOneLiteral<S> extends true ? S & SkillId : S;
+  IsOneLiteral<S> extends true ? S & Written<SkillId> : S;
 
 /**
  * One trigger-rate case: a prompt and the side it is on. Data a user may
@@ -112,17 +122,6 @@ export interface TriggerCase {
   /** `relevant`: the skill should fire; `irrelevant`: it should not. */
   readonly set: "relevant" | "irrelevant";
   readonly prompt: string;
-}
-
-/**
- * The request each trigger-rate case runs.
- *
- * @public
- */
-export interface TriggerRequest extends RunRequest {
-  readonly prompt: string;
-  readonly plugin: string;
-  readonly stubSkillBodies: true;
 }
 
 /**
@@ -140,10 +139,10 @@ export interface TriggerReport {
     readonly label: string;
     readonly value: Stat<RateValue>;
   }[];
-  /** The plugin's other skills, spelled as they fire. */
+  /** The other skills the runs load, which compete for each prompt, as `skills.fired` names them. */
   readonly competitors: readonly string[];
-  /** The plugin's name. */
-  readonly namespace: string;
+  /** The plugin that carries the skill; `null` for a skill of the project's own. */
+  readonly namespace: string | null;
   /** Mean cost and duration over the scored runs. */
   readonly usage: UsageValue;
 }
@@ -163,22 +162,21 @@ export interface TriggerWithFprReport extends TriggerReport {
 }
 
 /**
- * triggerRate's options.
+ * triggerRate's options: the setup every run starts in, in the words of a run
+ * request, and what is measured in it.
  *
  * @public
  */
-export type TriggerRateOptions<S extends string = string> = {
-  /** The plugin dir whose skill is measured. */
-  readonly plugin: string;
-  /** The skill, spelled as it fires on the harness the run uses. */
+export interface TriggerRateOptions<
+  S extends string = string,
+> extends AgentSetup {
+  /** The skill, by its own name; `<plugin>:<name>` where two loaded skills share the name. */
   readonly skill: LiteralSkill<S>;
   /** Prompts the skill should fire on: at least one. */
   readonly prompts: readonly string[];
   /** Prompts it should not fire on: none, or at least one. */
   readonly irrelevant?: readonly string[];
-  /** The tools a run approves in advance; the harness's default when left out. */
-  readonly allowedTools?: readonly string[];
-};
+}
 
 const Prompt = Schema.String.check(
   Schema.makeFilter((p: string) =>
@@ -199,53 +197,60 @@ const noRepeat = Schema.makeFilter(
       : `the prompt ${JSON.stringify(dup)} is listed twice: a prompt counts once, on one side (it cannot both fire and not fire)`;
   },
 );
-/** Every option but the plugin dir: what the report piece's lock key holds. */
+/** What is measured: what the report piece's lock key holds. */
 const KeyFields = {
   skill: Schema.String,
   prompts: Prompts,
   irrelevant: Schema.optional(Prompts),
-  allowedTools: Schema.optional(Schema.Array(Schema.String)),
 };
 /** Every option, parsed when `triggerRate(...)` is called. */
-const Options = Schema.Struct({ plugin: Schema.String, ...KeyFields }).check(
+const Options = Schema.Struct({ ...AGENT_SETUP_FIELDS, ...KeyFields }).check(
   noRepeat,
 );
-type Parsed = Schema.Schema.Type<typeof Options>;
+/** The options, the setup apart from what is measured in it. */
+interface Parsed {
+  readonly skill: string;
+  readonly prompts: readonly string[];
+  readonly irrelevant?: readonly string[];
+  readonly setup: AgentSetup;
+}
 /**
- * The report piece's key, so its data is parsed data. The plugin dir is not
- * in it: a key is hashed as text, so an absolute path would make a lock
- * recorded in one checkout stale in every other. The lock hashes the plugin
- * by its content instead, in each request `task` builds.
+ * The report piece's key, so its data is parsed data. The setup is not in it:
+ * the lock hashes it in each request `task` builds, a directory by its
+ * content.
  */
-const ReportKeyStandard = Schema.toStandardSchemaV1(
-  Schema.Struct(KeyFields).check(noRepeat),
-);
+const ReportKey = Schema.Struct(KeyFields).check(noRepeat);
+const ReportKeyStandard = Schema.toStandardSchemaV1(ReportKey);
 
-const decode = Schema.decodeUnknownSync(Options);
-/**
- * Parse every option from a frozen copy, so nothing a part reads is the
- * caller's object; an unknown option is refused, not stripped.
- */
-function parseOptions(raw: unknown): Parsed {
-  try {
-    return decode(frozenCopy(raw), { onExcessProperty: "error" });
-  } catch (e) {
-    const why = e instanceof Error ? e.message : String(e);
-    throw new TypeError(`triggerRate: ${why.replace(/\n\s*/g, " ")}`, {
-      cause: e,
-    });
-  }
+const WHO = "triggerRate";
+
+function parseOptions(raw: object): Parsed {
+  const { skill, prompts, irrelevant, ...setup } = batteryOptions(
+    WHO,
+    Options,
+    raw,
+  );
+  const asked = { skill, prompts };
+  return {
+    ...asked,
+    ...(irrelevant === undefined ? {} : { irrelevant }),
+    setup,
+  };
 }
 
 const isRelevant = (c: TriggerCase): boolean => c.set === "relevant";
 
-/** Refuse a skill the plugin does not have, as it fires on this harness. */
-function resolveSkill(o: Parsed, io: InputReader): void {
-  const ids = io.skillIds(o.plugin);
-  if (!ids.includes(o.skill))
-    throw new TypeError(
-      `triggerRate: skill "${o.skill}" is not a skill of ${io.pluginName(o.plugin)}; name the skill as it fires on this harness, one of: ${ids.join(", ")}`,
-    );
+/** The measured skill among those the setup loads, and the others. */
+function resolveSkill(
+  o: Parsed,
+  io: InputReader,
+): { readonly skill: LoadedSkill; readonly competitors: readonly string[] } {
+  const pool = poolOf(o.setup, io);
+  const skill = skillIn(WHO, o.skill, pool);
+  return {
+    skill,
+    competitors: pool.filter((s) => s.id !== skill.id).map((s) => s.id),
+  };
 }
 
 /** Relevant fires over all fires; with no fire at all, cannot tell. */
@@ -307,11 +312,11 @@ const reportOf =
     s: Samples<TriggerCase, boolean>,
     info: ReduceInput,
   ): TriggerWithFprReport => {
-    resolveSkill(o, info.io);
+    const { skill, competitors } = resolveSkill(o, info.io);
     return seal<TriggerWithFprReport>({
       ...base(s, info),
-      competitors: info.io.skillIds(o.plugin).filter((id) => id !== o.skill),
-      namespace: info.io.pluginName(o.plugin),
+      competitors,
+      namespace: skill.plugin ?? null,
       falsePositiveRate: falsePositiveRate(s, info),
       precision: precisionOf(precisionSamples(o, s, info), info),
     });
@@ -335,15 +340,15 @@ const casesOf =
 /**
  * Measure how often a skill fires. Every option is parsed now: no prompt, an
  * empty irrelevant side, a blank or repeated prompt, or an option it does not
- * know is a `TypeError` here. The skill is resolved against the eval's harness
+ * know is a `TypeError` here. The skill is looked up among those the setup loads
  * when `cases(io)` runs and again when the report runs.
  *
  * With `irrelevant` prompts the report also has `falsePositiveRate` and
- * `precision`. The parts carry `defaultModel: "sonnet"`; the eval's own
- * `model` wins, and a harness that picks its own model ignores it.
+ * `precision`. Where neither the options nor the eval names a model, the runs
+ * use the one the harness's adapter names for a battery.
  *
- * @param o - the plugin, the skill as it fires, the prompts it should and
- *   should not fire on, and the tools a run approves
+ * @param o - the setup the runs start in, the skill, and the prompts it should
+ *   and should not fire on
  *
  * @public
  */
@@ -353,8 +358,8 @@ export function triggerRate<const S extends string>(
 /**
  * Measure how often a skill fires on the prompts that should fire it.
  *
- * @param o - the plugin, the skill as it fires, the prompts it should fire on,
- *   and the tools a run approves
+ * @param o - the setup the runs start in, the skill, and the prompts it should
+ *   fire on
  *
  * @public
  */
@@ -365,27 +370,17 @@ export function triggerRate(
   raw: TriggerRateOptions,
 ): EvalParts<TriggerCase, boolean, TriggerReport> {
   const o = parseOptions(raw);
-  return {
+  const { setup, ...asked } = o;
+  // Firing is a selection decision, so it is measured on the model the adapter
+  // names for a battery, not on the cheap one a task's run defaults to.
+  return asBattery({
     cases: casesOf(o),
-    task: (c): TriggerRequest => ({
-      prompt: c.prompt,
-      plugin: o.plugin,
-      ...(o.allowedTools === undefined ? {} : { allowedTools: o.allowedTools }),
-      stubSkillBodies: true,
-    }),
+    task: (c: TriggerCase) => selectionRun(setup, c.prompt),
     score: experimental_skillFired<TriggerCase>(o.skill),
-    // Firing is a selection decision, measured on the model a user's session
-    // most often runs; the eval's own `model` wins, and a harness that picks
-    // its own model ignores it.
-    defaultModel: "sonnet",
     report: aggregator<boolean, TriggerWithFprReport, TriggerCase>(
-      {
-        id: "testbud:triggerRate",
-        key: R.omit(o, ["plugin"]),
-        schema: ReportKeyStandard,
-      },
+      { id: "testbud:triggerRate", key: asked, schema: ReportKeyStandard },
       reportOf(o),
     ),
-  };
+  });
 }
 /* eslint-enable no-redeclare */

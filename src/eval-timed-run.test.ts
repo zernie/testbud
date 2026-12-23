@@ -46,7 +46,7 @@ test("a subagent the parser read reaches the run with its name, calls and return
       {
         name: reviewer.name,
         toolCalls: reviewer.toolCalls,
-        output: reviewer.output,
+        output: { state: "reported", value: reviewer.output },
       },
     ],
   });

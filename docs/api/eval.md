@@ -332,7 +332,11 @@ gives a plugin's agent as `<plugin>:<agent>`, such as
 `reviewer-spec:code-reviewer`), `toolCalls` (the calls the subagent itself
 made, each with its result) and `output` (the text it returned to the agent
 that started it, where a [`result()` contract](../railway-subagents.md)'s
-`testbud:ok` or `testbud:err` block lands). A subagent that another subagent
+`testbud:ok` or `testbud:err` block lands). `output` is `Reported`: read
+`output.value` once `output.state` is `"reported"`. A subagent that worked in
+the background is reported with the answer it finished with. One that was
+stopped, that failed or that wrote no text is `unreported`, with the reason in
+`output.why`. A subagent that another subagent
 started is not listed: its start is a call in that subagent's `toolCalls`.
 
 A list with no items means no subagent ran. When testbud cannot read the

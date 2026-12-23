@@ -19,6 +19,7 @@ import { testProc } from "./eval.test-support.js";
 import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 import {
   SUBAGENT_RETURN,
+  backgroundStream,
   subagentStream,
 } from "./subagent-stream.test-support.js";
 
@@ -150,7 +151,27 @@ suite("a run that starts subagents, through the live run port", {
         "Read",
         "Bash",
       ]);
-      expect(facts.items[0]?.output).toBe(SUBAGENT_RETURN);
+      expect(facts.items[0]?.output).toEqual({
+        state: "reported",
+        value: SUBAGENT_RETURN,
+      });
+    });
+    it("a background subagent's return is its report, or a reason, never the receipt", async () => {
+      const outputOf = async (end: object) => {
+        const stream = backgroundStream(end);
+        const facts = (await readOf(adapter, stream)).subagents;
+        return facts.observable ? facts.items.map((s) => s.output) : facts;
+      };
+      const report = { status: "completed", summary: SUBAGENT_RETURN };
+      // Guards (P0): a scorer never grades the launch receipt as the answer.
+      expect(await outputOf({ ...report, summary_is_report: true })).toEqual([
+        { state: "reported", value: SUBAGENT_RETURN },
+      ]);
+      // Guards (P0): a summary that is no report (the task's description) is
+      // not handed out as one.
+      expect(await outputOf(report)).toMatchObject([
+        { state: "unreported", harness: adapter.name },
+      ]);
     });
     it("says no subagent ran, as an observable empty list, when none did", async () => {
       const facts = (await readOf(adapter, QUIET_STREAM)).subagents;

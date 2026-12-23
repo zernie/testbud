@@ -95,9 +95,16 @@ export interface SubagentTrace {
    * The subagent's RETURNED text — the dispatch tool_result the orchestrator
    * receives back. This is where a `result()` contract's `testbud:ok`/`testbud:err`
    * block lands, so `subagent(name, [output(/testbud:ok/)])` can assert the typed
-   * outcome. "" if not captured.
+   * outcome. A subagent started in the background returns later than its
+   * dispatch's result, and this is that later text, never the launch receipt.
    */
   readonly output: string;
+  /**
+   * Set when the run's output does not hold what the subagent returned (it was
+   * stopped, it failed, it wrote no text): `output` is then "" for that
+   * reason. Absent: `output` is what it returned.
+   */
+  readonly outputNotCaptured?: NotCaptured;
 }
 
 /**
@@ -125,6 +132,12 @@ export interface Trace {
   readonly hooks: HookFacts;
   /** The agent's final answer text (the terminal `result` event), or "". */
   readonly output: string;
+  /**
+   * Set when `output` was not captured: it is "" for that reason, and a check
+   * that reads it cannot tell. A subagent's trace carries it
+   * (`SubagentTrace.outputNotCaptured`).
+   */
+  readonly outputNotCaptured?: NotCaptured;
   /**
    * Every reply the agent ended a turn with, in order — the `output` is only
    * the last. A run a Stop hook continued has two, and anything the first one
@@ -319,7 +332,8 @@ export interface ServedId {
 
 /**
  * Why a run's output holds no record of one thing
- * (`ParsedModelRun.toolCallsNotCaptured`, `subagentsNotCaptured`).
+ * (`ParsedModelRun.toolCallsNotCaptured`, `subagentsNotCaptured`,
+ * `SubagentTrace.outputNotCaptured`).
  *
  * @public
  */

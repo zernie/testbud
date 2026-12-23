@@ -73,6 +73,12 @@ describe("a real run that starts a subagent", () => {
           state: "reported",
           value: { input: requests * PER_REQUEST },
         });
+        // Guards (P0): the subagent's own text, never the launch receipt.
+        const returned = run.subagents.map((s) => s.output);
+        expect(returned).toHaveLength(1);
+        // In the foreground the CLI puts its own frame around the text.
+        if (background) expect(returned).toEqual(["working"]);
+        else expect(returned[0]).toContain("working");
       },
     );
 });

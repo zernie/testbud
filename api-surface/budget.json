@@ -4,7 +4,12 @@
     ".": {
       "ceiling": 28,
       "grandfathered": [],
-      "unnameable": 8
+      "unnameable": 9,
+      "unnameableRaise": {
+        "from": 8,
+        "to": 9,
+        "reason": "NotCaptured, which testbud/harness/kit owns: a subagent's trace says why the text it returned is missing"
+      }
     },
     "./spec": {
       "ceiling": 12,

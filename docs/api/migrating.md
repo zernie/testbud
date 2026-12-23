@@ -172,7 +172,7 @@ export default defineEval({
 | `interceptTools`                                                                 | `interceptTools` in the request ([`RunRequest`](eval.md#runrequest-and-run))                                                                    |
 | `experimental_workspace`, with `deps: { kind: "node-modules" }`                  | `experimental_workspace` in the request, with `deps: "node-modules"`                                                                            |
 | `ctx.experimental_workspace`, the diff                                           | `run.experimental_changes()` in `score`                                                                                                         |
-| `check.subagent(name, checks)` in an eval                                        | `run.experimental_subagents` in `score`: each `name`, `toolCalls` and `output`                                                                  |
+| `check.subagent(name, checks)` in an eval                                        | `run.experimental_subagents` in `score`: each `name`, `toolCalls` and `output` (`Reported`)                                                     |
 | arms from `experimental_outputStyleArms`                                         | the same call: it returns `abTest` arms, `baseline: "without"`, `treatment: "with"`                                                             |
 | `toBeatBaseline` (the vitest / jest matcher)                                     | claims on `r.deltas` in the eval's own `assert`                                                                                                 |
 

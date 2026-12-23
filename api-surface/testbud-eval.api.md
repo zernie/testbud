@@ -638,7 +638,7 @@ export interface RunRequest {
 export interface RunSubagent {
     readonly "~unconstructible": never;
     readonly name: string;
-    readonly output: AgentText;
+    readonly output: Reported<AgentText>;
     readonly toolCalls: readonly ToolCall[];
 }
 

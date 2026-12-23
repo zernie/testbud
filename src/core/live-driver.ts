@@ -79,6 +79,16 @@ export type SkillFiringSignal =
   | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
+ * Whether a harness reports what a run cost in USD
+ * (`HarnessLiveDriver.costUsd`).
+ *
+ * @public
+ */
+export type CostReporting =
+  | { readonly kind: "reported" }
+  | { readonly kind: "unreported"; readonly why: string };
+
+/**
  * The executing tiers' driver for one harness.
  *
  * 🔴 IT LIVES IN THE `harnessTesting: true` ARM, NOT BEHIND A FLAG OF ITS OWN.
@@ -151,9 +161,7 @@ export interface HarnessLiveDriver {
    * nothing. Absent: not known before a run, and the cap holds over what the
    * runs report.
    */
-  readonly costUsd?:
-    | { readonly kind: "reported" }
-    | { readonly kind: "unreported"; readonly why: string };
+  readonly costUsd?: CostReporting;
 }
 
 /**

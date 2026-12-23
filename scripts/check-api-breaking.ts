@@ -15,7 +15,9 @@
  * every eval lock that moved is breaking too (`lockInputChanges`). And it
  * refuses (exit 2) an output testbud only hands out that is not sealed and not
  * listed in `api-surface/unsealed.json` (`sealProblems`): a sealed output may
- * gain a required member in a minor release.
+ * gain a required member in a minor release. The same exit refuses an inline
+ * object type in a member a user writes, unless it is one of the leftovers in
+ * `api-surface/inline-inputs.json`, which only shrinks (`inlineProblems`).
  *
  * Usage: node scripts/check-api-breaking.ts --base <ref> [--title "<pr title>"]
  * Exit: 0 no breaking change (or a breaking title), 1 a breaking change, 2 usage or git.
@@ -33,6 +35,7 @@ import {
   openRegistryProblems,
 } from "./lib/api-breaking.ts";
 import type { OpenRegistry } from "./lib/api-open.ts";
+import { inlineProblems, type InlineList } from "./lib/api-inline.ts";
 import { sealProblems, type UnsealedList } from "./lib/api-sealed.ts";
 import { analyzerOptions, judge } from "./check-pr-title.ts";
 
@@ -112,6 +115,36 @@ function unsealedOnDisk(root: string): UnsealedList {
     : {};
 }
 
+/**
+ * `api-surface/inline-inputs.json`: the inline input objects left, each with
+ * why (`scripts/lib/api-inline.ts`).
+ */
+const InlineFile = Schema.Struct({
+  $comment: Schema.String,
+  inline: Schema.Record(
+    Schema.String,
+    Schema.Record(Schema.String, Schema.String),
+  ),
+});
+
+const INLINE = "inline-inputs.json";
+
+const parseInline = (text: string): InlineList =>
+  Schema.decodeUnknownSync(InlineFile)(JSON.parse(text)).inline;
+
+function inlineOnDisk(root: string): InlineList {
+  const path = join(root, DIR, INLINE);
+  return existsSync(path) ? parseInline(readFileSync(path, "utf8")) : {};
+}
+
+/** The list at a commit, which the working tree's may only shrink from; undefined where it has none. */
+function inlineAt(commit: string): InlineList | undefined {
+  const names = git("ls-tree", "--name-only", `${commit}:${DIR}`).split("\n");
+  return names.includes(INLINE)
+    ? parseInline(git("show", `${commit}:${DIR}/${INLINE}`))
+    : undefined;
+}
+
 /** `api-surface/lock-inputs.json` at a commit, parsed, or undefined where it has none. */
 function lockInputsAt(commit: string): unknown {
   const names = git("ls-tree", "--name-only", `${commit}:${DIR}`).split("\n");
@@ -160,6 +193,7 @@ async function main(): Promise<number> {
   const problems = [
     ...openRegistryProblems(head, open.head),
     ...sealProblems(head, unsealedOnDisk(process.cwd())),
+    ...inlineProblems(head, inlineOnDisk(process.cwd()), inlineAt(mergeBase)),
   ];
   for (const p of problems) console.error(`✗ api-breaking: ${p}`);
   if (problems.length > 0) return 2;

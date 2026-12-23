@@ -318,6 +318,16 @@ export interface ServedId {
 }
 
 /**
+ * Why a run's output holds no record of one thing
+ * (`ParsedModelRun.toolCallsNotCaptured`, `subagentsNotCaptured`).
+ *
+ * @public
+ */
+export interface NotCaptured {
+  readonly why: string;
+}
+
+/**
  * The harness-specific half of a run trace: how a real model's raw stdout maps
  * to the common fields. Claude Code's `parseClaudeRun` reads its stream-json; a
  * second harness (Codex) supplies its own parser of `codex exec --json` JSONL, so
@@ -345,7 +355,7 @@ export interface ParsedModelRun {
    * streamed): `toolCalls` is then empty for that reason, never because the
    * agent used none. Absent: `toolCalls` is what the run did.
    */
-  readonly toolCallsNotCaptured?: { readonly why: string };
+  readonly toolCallsNotCaptured?: NotCaptured;
   readonly hooks: HookFacts;
   /** Each subagent the run's own agent started, as a nested trace. */
   readonly subagents: SubagentTrace[];
@@ -354,7 +364,7 @@ export interface ParsedModelRun {
    * `subagents` is then empty for that reason, never because none ran, and
    * must be empty. Absent: `subagents` is what the run started.
    */
-  readonly subagentsNotCaptured?: { readonly why: string };
+  readonly subagentsNotCaptured?: NotCaptured;
   /** Every reply, in order, as this harness can tell them apart. */
   readonly replies: Facts<string>;
   /** Which skills fired, as this harness can tell (see `SkillFacts`). */

@@ -184,6 +184,16 @@ export function pluginsOf(r: Pick<RunRequest, "plugin">): readonly string[] {
 }
 
 /**
+ * A project given as literal files (`RunRequest.project`).
+ *
+ * @public
+ */
+export interface RunProjectFiles {
+  /** Each file's text, by its path in the project. */
+  readonly files: { readonly [path: string]: string };
+}
+
+/**
  * The request for one agent run. Written out rather than derived from
  * {@link RunRequestSchema}, so a public eval's types carry no schema library;
  * `run.test.ts` fails tsc when the two drift.
@@ -201,9 +211,7 @@ export interface RunRequest {
   /** A loose dir of `<name>/SKILL.md` skills, installed as one plugin. Not beside `plugin`. */
   readonly skillsDir?: string;
   /** The project the agent starts in: a dir, or literal files. */
-  readonly project?:
-    | string
-    | { readonly files: { readonly [path: string]: string } };
+  readonly project?: string | RunProjectFiles;
   readonly settings?: { readonly [key: string]: unknown };
   readonly model?: string;
   readonly effort?: string | number;

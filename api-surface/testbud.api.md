@@ -230,6 +230,11 @@ export interface DirProject {
 }
 
 // @public
+export interface EgressAllowlist {
+    readonly allow: readonly string[];
+}
+
+// @public
 export interface EgressAttempt {
     readonly allowed?: boolean;
     readonly bytes?: number;
@@ -700,9 +705,7 @@ export function runScript(command: string, opts?: RunScriptOptions): ScriptRunRe
 // @public
 export interface RunScriptOptions {
     readonly cwd?: string;
-    readonly egress?: {
-        readonly allow: readonly string[];
-    };
+    readonly egress?: EgressAllowlist;
     readonly env?: Record<string, string>;
     readonly recordEgress?: boolean;
     readonly sandbox?: SandboxOption;

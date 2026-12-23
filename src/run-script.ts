@@ -39,6 +39,7 @@ import type {
   Termination,
 } from "./core/confinement.js";
 import {
+  type EgressAllowlist,
   isOptedOut,
   parseSandboxOption,
   type ParsedSandbox,
@@ -141,7 +142,7 @@ export interface RunScriptOptions {
    * {@link HookRunResult.egressDropped} (how many requests it refused). See
    * `docs/safety.md`.
    */
-  readonly egress?: { readonly allow: readonly string[] };
+  readonly egress?: EgressAllowlist;
 }
 
 /**

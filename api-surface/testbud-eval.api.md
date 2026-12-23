@@ -212,12 +212,8 @@ export interface EvalDef<C, V, R> {
     // (undocumented)
     readonly effort?: string | number;
     readonly env?: EvalEnv;
-    readonly experimental_services?: {
-        readonly endpoints: readonly string[];
-    };
-    readonly lock?: {
-        readonly env?: readonly string[];
-    };
+    readonly experimental_services?: EvalServices;
+    readonly lock?: EvalLockSettings;
     readonly maxCostUsd?: number;
     readonly missing?: number;
     readonly model?: string;
@@ -231,21 +227,14 @@ export interface EvalDef<C, V, R> {
     readonly skipIf?: () => string | undefined;
     readonly task: (c: C, io: InputReader) => RunRequest;
     readonly trials: number;
-    readonly unconfinedSh?: {
-        readonly reason: string;
-    };
+    readonly unconfinedSh?: UnconfinedSh;
 }
 
 // @public
 export type EvalEnv = {
     readonly kind: "local";
     readonly inherit: "none";
-    readonly home?: {
-        readonly kind: "files";
-        readonly files: {
-            readonly [path: string]: string;
-        };
-    };
+    readonly home?: EvalHome;
 } | {
     readonly kind: "local";
     readonly inherit: "all";
@@ -254,6 +243,20 @@ export type EvalEnv = {
     readonly kind: "~future";
     readonly "~unconstructible": never;
 };
+
+// @public
+export interface EvalHome {
+    readonly files: {
+        readonly [path: string]: string;
+    };
+    // (undocumented)
+    readonly kind: "files";
+}
+
+// @public
+export interface EvalLockSettings {
+    readonly env?: readonly string[];
+}
 
 // @public
 export type EvalOutcome<R = unknown> = {
@@ -295,6 +298,11 @@ export interface EvalParts<C, V, R> {
     // (undocumented)
     readonly score: Scorer<V, C>;
     readonly task: (c: C, io: InputReader) => RunRequest;
+}
+
+// @beta
+export interface EvalServices {
+    readonly endpoints: readonly string[];
 }
 
 // @beta
@@ -596,6 +604,13 @@ export type RunLoss = {
 };
 
 // @public
+export interface RunProjectFiles {
+    readonly files: {
+        readonly [path: string]: string;
+    };
+}
+
+// @public
 export interface RunRequest {
     // (undocumented)
     readonly effort?: string | number;
@@ -606,11 +621,7 @@ export interface RunRequest {
     // (undocumented)
     readonly model?: string;
     readonly plugin?: string | readonly string[];
-    readonly project?: string | {
-        readonly files: {
-            readonly [path: string]: string;
-        };
-    };
+    readonly project?: string | RunProjectFiles;
     readonly prompt: string;
     // (undocumented)
     readonly settings?: {
@@ -848,6 +859,11 @@ export interface TriggerWithFprReport extends TriggerReport {
     readonly "~unconstructible": never;
     readonly falsePositiveRate: Stat<RateValue>;
     readonly precision: Stat<number>;
+}
+
+// @public
+export interface UnconfinedSh {
+    readonly reason: string;
 }
 
 // @public

@@ -41,6 +41,19 @@ import { sortBy } from "remeda";
 import { sizeIn } from "./harness-unit.js";
 
 /**
+ * Where a repository tells the harness never to load a file
+ * (`OnDemandFileLimit.excludeSetting`).
+ *
+ * @public
+ */
+export interface ExcludeSetting {
+  /** The setting's name. */
+  readonly key: string;
+  /** The file it is written in. */
+  readonly file: string;
+}
+
+/**
  * The harness's per-file cut for files it loads after launch.
  *
  * @public
@@ -50,7 +63,7 @@ export interface OnDemandFileLimit {
   /** The cut on the window the harness's default models run. */
   readonly limit: number;
   /** Where a repository tells the harness never to load a file: setting and file. */
-  readonly excludeSetting: { readonly key: string; readonly file: string };
+  readonly excludeSetting: ExcludeSetting;
   /** The vendor artifact or measurement this was read from. */
   readonly capturedFrom: string;
 }

@@ -58,7 +58,10 @@ export type {
   HookChannel,
 } from "../../core/event-capability.js";
 export type { InstructionBudget } from "../../core/instruction-weight.js";
-export type { OnDemandFileLimit } from "../../core/on-demand-limits.js";
+export type {
+  ExcludeSetting,
+  OnDemandFileLimit,
+} from "../../core/on-demand-limits.js";
 export type {
   ModelAccess,
   RunDefaults,
@@ -78,7 +81,10 @@ export type {
   HookConditionVerdict,
 } from "../../core/hook-condition.js";
 // What `liveDriver()` returns, for an adapter with executing audit tiers.
-export type { HarnessLiveDriver } from "../../core/live-driver.js";
+export type {
+  CostReporting,
+  HarnessLiveDriver,
+} from "../../core/live-driver.js";
 export type { HarnessDialect } from "../../core/dialect.js";
 export type {
   FrontmatterLeniency,
@@ -145,12 +151,14 @@ export type {
   ParsedRun,
   HarnessWorld,
   PreparedWorld,
+  WorldWrite,
 } from "../../core/harness-driver.js";
 export type {
   AgentRunArgs,
   AgentRunner,
   EvalDriver,
   ModelOutputParser,
+  NotCaptured,
   ParsedModelRun,
   RunOut,
   ServedId,
@@ -167,7 +175,9 @@ export type {
  * outside this package.
  */
 export type {
+  ImportSource,
   InstructionChain,
+  InstructionRedirect,
   InstructionRole,
   InstructionScope,
   LoadedInstruction,
@@ -194,6 +204,7 @@ export type {
   HomeFileSanitizer,
   KeptHomeFile,
   MockRoute,
+  MockWiring,
   MockTrust,
   RequestCapture,
   RequestChannel,

@@ -112,7 +112,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `HookChannel`: a channel a hook reaches the harness through, such as `veto`, `ask`, `inject` or `feedback`.
 - `DenyShape`: how a deny is spelled on an event: `exit-code` or `permission-decision`.
 - `InstructionBudget`: what the harness counts in its instruction files and what it does past the limit (`HarnessDialect.instructionBudget`).
-- `OnDemandFileLimit`: the per-file cut for files the harness loads after launch (`HarnessDialect.onDemandFileLimit`).
+- `OnDemandFileLimit`: the per-file cut for files the harness loads after launch (`HarnessDialect.onDemandFileLimit`). Its `ExcludeSetting` says where a repository turns such a file off.
 - `FrontmatterLoadRules`: how the harness loads a skill's or subagent's frontmatter block that strict YAML rejects: `strict` drops it, `retry` reads it again with named leniencies and the probe that proved them (`HarnessDialect.experimental_frontmatterLoad`, `strict` when absent). It decides whether `frontmatter-valid` reports a block as dropped or only warns that strict parsers reject it.
 - `FrontmatterLeniency`: one rewrite in a `retry`: `quote-plain-value`, `tab-indented-list-item` or `last-duplicate-key-wins`.
 - `HookMatcherSubjects`: what each hook event's matcher is compared against, with the vendor artifact it was read from (`HarnessDialect.experimental_hookMatcherSubjects`). An event it leaves out is not judged; with no table, every matcher is read as a tool name. `hook-matcher` reads it so a `SessionStart` matcher is judged against the event's sources, not the tool catalog.
@@ -134,7 +134,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 
 ### Transport ports
 
-- `HarnessRuntime`: the agent binary to spawn and how a keyless mock model is reached.
+- `HarnessRuntime`: the agent binary to spawn and how a keyless mock model is reached (`wireMock` returns a `MockWiring`: the args and env to add).
 - `VersionCheck`: what `HarnessRuntime.versionCheck` returns for the binary's version output.
 - `RequestCapture`: how to make a run record its model requests.
 - `RequestChannel`: one run's request channel, from `open()`.
@@ -173,7 +173,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 
 - `SkillFencePort`: how a harness keeps a skill's `purity: "pure"`: the agent globs it resolves a companion against, and `lower`, which fences a skill or refuses. Leave `skillFence` off the adapter when your harness has no way to; compile then refuses such a skill rather than writing it weaker. See [pure skills](../skills.md#pure-skills--purity--experimental).
 - `SkillFenceRequest`: what `lower` is asked: the skill's name, path, promise and this harness's options.
-- `SkillFenceLowering`: `lower`'s answer: the skill fields plus the companion agent to write, or a refusal.
+- `SkillFenceLowering`: `lower`'s answer: the skill fields plus the companion agent to write, or a refusal. Each file is a `WorldWrite`.
 - `SkillFileOnDisk`: a SKILL.md as the scan read it, what `readFork` receives.
 - `AgentFileOnDisk`: an agent file found in the repository, the other input of `readFork`.
 - `ForkReading`: `readFork`'s answer: the skill runs in the session, in a readable agent, or in an agent the scan cannot read.
@@ -181,7 +181,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 
 ### Instruction chain
 
-- `InstructionChain`: every instruction file a harness loads for a directory, with what is not loaded and why.
+- `InstructionChain`: every instruction file a harness loads for a directory, with what is not loaded and why. `ImportSource` says who imported a file, `InstructionRedirect` names a file that holds only imports.
 - `LoadedInstruction`: one loaded file, its role and scope.
 - `UnloadedInstruction`: a file present but not loaded, with the reason.
 - `NotLoadedReason`: why: replaced, on demand, excluded by settings or superseded.
@@ -207,12 +207,12 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `AgentRunner`: runs one trial and returns its raw output.
 - `AgentRunArgs`: the per-trial arguments an `AgentRunner` receives. Its optional `signal` fires when the eval no longer needs the run, because another trial failed: stop the agent when it fires. The built-in runner kills its process; a runner that ignores the signal runs to its own `timeoutMs`. Its optional `experimental_noTools` asks for a turn with no tool at all and no edit accepted (the judge turn sets it, since it reads untrusted agent output): a runner that cannot remove every tool must refuse such a run, never run it with tools.
 - `ModelOutputParser`: maps a trial's raw output to run facts.
-- `ParsedModelRun`: those facts: output, tool calls, turns, hooks, subagents and usage. Set `toolCallsNotCaptured: { why }` when the output captured no tool call at all (a run that was not streamed), so an eval reads "not captured" rather than "the agent used no tool". Set `experimental_servedModel` to `{ state: "reported", value }` with a `ServedModel` when the output names the model that answered the run, or `{ state: "unreported", why }` when it cannot; left out, the run reads as unreported. Experimental.
+- `ParsedModelRun`: those facts: output, tool calls, turns, hooks, subagents and usage. Set `toolCallsNotCaptured: { why }` (a `NotCaptured`) when the output captured no tool call at all (a run that was not streamed), so an eval reads "not captured" rather than "the agent used no tool". Set `experimental_servedModel` to `{ state: "reported", value }` with a `ServedModel` when the output names the model that answered the run, or `{ state: "unreported", why }` when it cannot; left out, the run reads as unreported. Experimental.
 - `ServedModel`: what `experimental_servedModel` holds: `answered`, every distinct `ServedId` that answered a main-agent turn in first-seen order, and `asked`, the id the harness printed for what it set out to use. testbud compares the `answered` ids with each other and across the eval's runs, never with `asked` or with the requested model: an alias and its dated snapshot are spelled differently. Beta.
 - `ServedId`: one model id, as `{ model }`. An object, so a later field is an addition. Beta.
 - `RunOut`: a trial's raw output: exit code, streams and timeout flag. A runner that could not start the process sets `experimental_notStarted: { why, code? }`, with the spawn error's code (`ENOENT`, `E2BIG`, ...) when it has one. The code decides whether the eval or only the case stops.
 - `HarnessMockHandle`: a running mock model, what `HarnessTestDriver.startMock` returns: its URL, the requests it received, and the script turns it served. Its optional `toolCalls` is for a harness whose output does not carry its tool calls: the mock joins each scripted call with the result the agent sent back, and the run reports those calls instead of parsing them from the output.
-- `HarnessLiveDriver`: what `liveDriver()` returns, for an adapter whose audit runs executing checks against the real binary.
+- `HarnessLiveDriver`: what `liveDriver()` returns, for an adapter whose audit runs executing checks against the real binary. Its `costUsd` is a `CostReporting`: whether the harness reports a run's cost.
 - `ModelAccess`: what `HarnessLiveDriver.access` returns: whether a real model is reachable, and on whose bill.
 - `SkillFiringSignal`: how a skill firing shows in the harness's trace: a discrete `event`, or `inferred` with a caveat.
 - `RunDefaults`, `RunModelDefault`, `RunToolsDefault`, `RunSettingsDefault`: what `HarnessLiveDriver.runDefaults` declares, the model, tools, settings and timeout a run gets when neither its request nor its eval names them. Each of the model, the tools and the settings is `passed` to the harness, or `harness-picks` where the harness takes none from testbud: a value the eval names for it is then refused before any run, and the lock records none. A driver without `runDefaults` names no model and no tools (the harness picks both), passes settings, and gives a run 240 seconds. The value is read once, when an eval starts on the adapter: one in another shape (a bare model name, a plain tools list) is refused by the adapter's name before any run, with the shape to write, and driver conformance reports it.

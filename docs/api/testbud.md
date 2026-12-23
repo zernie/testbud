@@ -345,6 +345,7 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 | `FilesProject`         | A project written from a path-to-contents map: `files`.                                |
 | `Extension`            | One plugin or skill directory loaded beside the project, typed by the adapter's kinds. |
 | `RunScriptOptions`     | Options of `runScript` (cwd, env, stdin, sandbox, egress).                             |
+| `EgressAllowlist`      | The `egress` option: the hosts a confined run may reach.                               |
 | `RunHookOptions`       | Options of `runHook`.                                                                  |
 | `HookInput`            | The event object piped to a hook.                                                      |
 | `HookOutput`           | The JSON a hook may print.                                                             |

@@ -4,6 +4,18 @@ import type { ModelEgress } from "./sandbox-route.js";
 import type { VersionCheck } from "./version-check.js";
 
 /**
+ * How to point a spawned harness at a mock model (`HarnessRuntime.wireMock`).
+ *
+ * @public
+ */
+export interface MockWiring {
+  /** Added to the binary's argv. */
+  readonly args: readonly string[];
+  /** Laid over the env it is spawned with. */
+  readonly env: Record<string, string>;
+}
+
+/**
  * HarnessRuntime — the runtime/transport PORT (hexagonal transport axis). The
  * facts the test tiers need to actually drive a harness: the agent binary to
  * spawn, and the env a no-key mock model is reached through (the base-URL var,
@@ -37,10 +49,7 @@ export interface HarnessRuntime {
    * same way, without knowing which transport axis (env var vs config flags) a
    * given harness uses.
    */
-  wireMock(baseUrl: string): {
-    readonly args: readonly string[];
-    readonly env: Record<string, string>;
-  };
+  wireMock(baseUrl: string): MockWiring;
   /**
    * Reduce a raw `--version` string to the **behaviorally-significant** token the
    * cache + lock key on — so a harness upgrade that actually moves agent behavior

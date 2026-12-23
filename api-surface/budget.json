@@ -4,7 +4,7 @@
     ".": {
       "ceiling": 28,
       "grandfathered": [],
-      "unnameable": 8
+      "unnameable": 7
     },
     "./spec": {
       "ceiling": 12,
@@ -14,7 +14,7 @@
     "./eval": {
       "ceiling": 8,
       "grandfathered": [],
-      "unnameable": 17,
+      "unnameable": 21,
       "raise": {
         "from": 7,
         "to": 8,
@@ -22,8 +22,8 @@
       },
       "unnameableRaise": {
         "from": 14,
-        "to": 17,
-        "reason": "Setup, which the root entry owns: a request and a battery extend the setup a test takes; Harness, which testbud/harness/kit owns: a request names the harness it runs on; Written, internal: how an author may write a skill, by its id or by its bare name"
+        "to": 21,
+        "reason": "AbTestOptions, ClaimOptions, SelectionMatrixInput, SkillsSetup, StatMeta and TriggerRateOptions, internal on purpose: a user only writes each inline as an argument, so a later option is not a change of a public type (test/types/eval-options.ts holds their members); Setup and Harness, which the root entry owns: a request and a battery extend the setup a test takes and name the harness they run on; Written, internal: how an author may write a skill, by its id or by its bare name"
       }
     },
     "./eval/score": {
@@ -42,18 +42,18 @@
       }
     },
     "./eval/testing": {
-      "ceiling": 6,
+      "ceiling": 7,
       "grandfathered": [],
-      "unnameable": 9,
+      "unnameable": 10,
       "raise": {
-        "from": 4,
-        "to": 6,
-        "reason": "fakeSample and fakeJudgeResult: Sample and JudgeResult are sealed outputs now, so no literal of them compiles, and a user's test of a statistic or of code reading a verdict builds one with these, as it builds a Run with fakeRun"
+        "from": 6,
+        "to": 7,
+        "reason": "fakeTrace: Trace is a sealed output now, so no literal of it compiles, and a user's test of their own check builds one with it, as it builds a Run with fakeRun"
       },
       "unnameableRaise": {
-        "from": 8,
-        "to": 9,
-        "reason": "fakeContext's judge stub (FakeContextStubs) takes JudgeOptions, which the ./eval entry owns beside ScoreContext.judge; before it, fakeSample and fakeJudgeResult return Sample and JudgeResult, and FakeSampleInput takes a RunUsage, which the ./eval and root entries own; a name may be exported from one entry only"
+        "from": 9,
+        "to": 10,
+        "reason": "fakeTrace returns Trace, which the root entry owns; a name may be exported from one entry only"
       }
     },
     "./rule-proof": {
@@ -93,7 +93,7 @@
       "unnameableRaise": {
         "from": 14,
         "to": 16,
-        "reason": "Harness and SharedHarnessOptions, which testbud/harness/kit owns: every adapter's own function returns the one and picks its options from the other; a name may be exported from one entry only"
+        "reason": "Harness, which the root entry owns, and SharedHarnessOptions, which testbud/harness/kit owns: every adapter's own function returns the one and picks its options from the other; a name may be exported from one entry only"
       }
     },
     "./harness/codex": {
@@ -108,7 +108,7 @@
       "unnameableRaise": {
         "from": 1,
         "to": 3,
-        "reason": "Harness and SharedHarnessOptions, which testbud/harness/kit owns: every adapter's own function returns the one and picks its options from the other; a name may be exported from one entry only"
+        "reason": "Harness, which the root entry owns, and SharedHarnessOptions, which testbud/harness/kit owns: every adapter's own function returns the one and picks its options from the other; a name may be exported from one entry only"
       }
     },
     "./harness/kit": {
@@ -119,11 +119,11 @@
         "to": 10,
         "reason": "harnessOf: a third-party adapter makes its own claudeCode() with the function the built-in ones are made with, or it could not be chosen the way they are; assertHarness: the conformance check of that function, since a member of the stable ConformanceKit cannot take a second parameter without a major"
       },
-      "unnameable": 20,
+      "unnameable": 21,
       "unnameableRaise": {
-        "from": 17,
-        "to": 20,
-        "reason": "ParsedModelRun accepts both spellings of a run's spend so an earlier parser keeps compiling: it names EvalUsage as before, and Reported and RunUsage beside it, all three owned by the root entry; ExtensionInstall names ExtensionKind, which the root entry owns too; a name may be exported from one entry only"
+        "from": 19,
+        "to": 21,
+        "reason": "Harness, which harnessOf returns and the root entry owns, since a user's own function takes one; ExtensionInstall names ExtensionKind, which the root entry owns too; a name may be exported from one entry only"
       }
     },
     "./vitest": {

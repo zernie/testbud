@@ -90,7 +90,7 @@ export interface Check<T> {
   /** Discriminator, e.g. `"tool"`, `"skill"`, `"blocked"`. */
   readonly kind: string;
   /** Evaluate this check against a result. Pure. */
-  eval(target: T): CheckResult;
+  readonly eval: (target: T) => CheckResult;
   /** Serialize to a plain object — `expect`/`measure` use this for reports. */
   toJSON(): CheckJSON;
 }

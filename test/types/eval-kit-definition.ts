@@ -8,7 +8,11 @@
  * `// @ts-expect-error` marks must-NOT-compile cases.
  */
 import { abTest, defineEval, paid_runEval } from "../../dist/entries/eval.js";
-import { over, rate as share, summary } from "../../dist/entries/eval/score.js";
+import {
+  over,
+  rate as rateOf,
+  summary,
+} from "../../dist/entries/eval/score.js";
 import { stat } from "../../dist/core/eval-kit/stat-build.js";
 import type { Stat } from "../../dist/core/eval-kit/stat.js";
 
@@ -138,18 +142,18 @@ const record = {
 };
 defineEval({
   ...record,
-  report: summary({ solved: over("solved", share()) }),
+  report: summary({ solved: over("solved", rateOf()) }),
   assert: (r) => r.solved.atLeast(0.5, (v) => v.rate),
 });
 // @ts-expect-error a misspelt field
 defineEval({
   ...record,
-  report: summary({ solved: over("slved", share()) }),
+  report: summary({ solved: over("slved", rateOf()) }),
 });
 // @ts-expect-error a rate over a number
 defineEval({
   ...record,
-  report: summary({ cost: over("cost", share()) }),
+  report: summary({ cost: over("cost", rateOf()) }),
 });
 
 // Guards: a battery's armed cases infer through defineEval (abTest).

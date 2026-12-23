@@ -84,6 +84,7 @@ function recordedRun(dir: string): RecordedRun {
     ]),
     env: new Map([["OTHER", new Set([own])]]),
     envEnumerated: new Set(),
+    startFrom: () => undefined,
   };
 }
 

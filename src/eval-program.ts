@@ -1,10 +1,10 @@
 /**
  * The program `testbud eval` spawns for each eval file. It is the process EDGE
- * of {@link main} in `./eval-run.js`: it reads the file from `argv`, the trial
+ * of {@link main} in `./eval-file-run.js`: it reads the file from `argv`, the trial
  * override from `TESTBUD_TRIALS`, and exits with the code `main` answers.
  *
- * `eval-run.ts` must start nothing when it is imported — `paid_runEval` and
- * the tests import it — and an ES module has no `require.main` to tell
+ * `eval-file-run.ts` must start nothing when it is imported — the tests import
+ * it — and an ES module has no `require.main` to tell
  * "imported" from "run as the program". So the program is this separate file.
  *
  * It is a COMPOSITION ROOT (listed in `CLI_ROOT`, eslint.config.mjs): it wires
@@ -14,10 +14,12 @@
  * (`TESTBUD_EVAL_HARNESS`); without one the eval is refused.
  */
 import { trialsOverride } from "./eval-entry.js";
-import { main } from "./eval-run.js";
+import { main } from "./eval-file-run.js";
+import { PICK_ENV, picksOf } from "./eval-pick.js";
+import { calledFrom } from "./host/eval-call-site.io.js";
 import { evalLockName } from "./eval-lock.js";
 import { evalHost } from "./host/workspace-host.io.js";
-import { lockTrackingFor } from "./host/eval-tracked.io.js";
+import { evalFileTracking } from "./host/eval-file-tracking.io.js";
 import { getAdapter } from "./adapter-registry.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { processFacts } from "./host/process-facts.io.js";
@@ -40,8 +42,10 @@ if (harness !== undefined && adapter === undefined) {
   );
   process.exit(2);
 }
+const picks = picksOf(process.env[PICK_ENV], file);
 process.exit(
   await main(file, {
+    ...(picks === undefined ? {} : { picks }),
     print: terminalPrinter(annotationsOf(processFacts().env)),
     readProcess: () => evalProcessOf(processFacts()),
     ...(adapter === undefined ? {} : { adapter }),
@@ -49,6 +53,7 @@ process.exit(
     trials: trialsOverride(process.env["TESTBUD_TRIALS"]),
     host: evalHost,
     lockName: evalLockName(process.cwd(), file),
-    tracking: lockTrackingFor,
+    tracking: evalFileTracking,
+    calledFrom,
   }),
 );

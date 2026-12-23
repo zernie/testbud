@@ -121,9 +121,12 @@ import {
 import {
   anyLocksCommitted,
   evalLockNudge,
+  storedLocks,
   DEFAULT_LOCK_DIR,
   countLocks,
 } from "./eval-lock.js";
+import { orphansOfGoneFiles } from "./eval-lock-files.js";
+import { PICK_ENV, pickEvals, type Picks } from "./eval-pick.js";
 import { failingEnd, unjudgedNotes } from "./eval-outcome.js";
 import { z } from "zod";
 import { applyConfigFlags } from "./cli-flags.js";
@@ -611,6 +614,7 @@ import { evalHost } from "./host/workspace-host.io.js";
 import { processFacts } from "./host/process-facts.io.js";
 import { terminalPrinter } from "./host/terminal.io.js";
 import { annotationsOf } from "./core/github-actions.js";
+import type { Notice } from "./core/notice.js";
 import { evalProcessOf, type EvalContext } from "./eval-process.js";
 import { outsideBundles } from "./reference-sources.js";
 import { cleanupTmpDir } from "./core/tmp-root.js";
@@ -10104,6 +10108,38 @@ function evalHarnessOf(cwd: string, harnessFlag: string | undefined): string {
   const sel = resolveCommandHarness(cwd, harnessFlag);
   return isNeedsChoice(sel) ? defaultAdapter.name : sel.adapter.name;
 }
+
+/** Say something about a `testbud eval` command, on stderr. */
+function tellRun(notice: Notice): void {
+  terminalPrinter(annotationsOf(processFacts().env)).notify(notice);
+}
+
+/** The files a command names, and the evals `file::name` picks from some of them; a target that is neither ends the run. */
+function evalTargetsOf(
+  kind: "test" | "eval",
+  targets: readonly string[],
+  cwd: string,
+): { readonly targets: readonly string[]; readonly picks: Picks } {
+  if (kind === "test") return { targets, picks: {} };
+  const picked = pickEvals(targets, (p) =>
+    Boolean(statSync(resolve(cwd, p), { throwIfNoEntry: false })?.isFile()),
+  );
+  if (picked.kind === "targets") return picked;
+  tellRun({ kind: "log", text: `✗ testbud eval: ${picked.why}` });
+  return stopRun(EXIT.cannotRun);
+}
+
+/** Warn about each committed lock whose eval file is gone: `--check` and `--update` never open one. */
+function warnGoneEvalLocks(args: readonly string[], cwd: string): void {
+  if (!args.includes("--check") && !args.includes("--update")) return;
+  const locks = storedLocks(resolve(cwd, DEFAULT_LOCK_DIR));
+  orphansOfGoneFiles(locks, (file) => existsSync(resolve(cwd, file))).forEach(
+    (text) => {
+      tellRun({ kind: "warning", text });
+    },
+  );
+}
+
 /**
  * Why a `testbud test` / `testbud eval` run matched no file — the message names
  * what was looked for, so a stale path, a wrong glob and an empty default
@@ -10203,8 +10239,9 @@ async function handleRunScripts(
 
   // A script under an excluded path is not DISCOVERED (a vendored corpus's own
   // harness must not run as ours), but a script you NAME still runs (#192).
+  const { targets, picks } = evalTargetsOf(kind, restArgs, cwd);
   const files = discoverScripts(
-    restArgs.map((p) => {
+    targets.map((p) => {
       // Through `say`: under --json, stdout carries only the document.
       const note = explicitOverrideNote(excludes, p, "running");
       if (note !== null) say(note);
@@ -10263,7 +10300,10 @@ async function handleRunScripts(
     await emitJson([]);
     return;
   }
-  if (kind === "eval") refuseEvalCheckWithoutLocks(args, files.length);
+  if (kind === "eval") {
+    refuseEvalCheckWithoutLocks(args, files.length);
+    warnGoneEvalLocks(args, cwd);
+  }
 
   // Consent gate for a bare `testbud eval`: it runs the REAL model on your
   // subscription, and a no-target run discovered the whole tree — so never fan out
@@ -10332,7 +10372,11 @@ async function handleRunScripts(
     kind === "eval"
       ? { TESTBUD_EVAL_HARNESS: evalHarnessOf(cwd, harnessFlagFrom(args)) }
       : {};
-  const env: NodeJS.ProcessEnv = { ...lockEnv, ...evalHarness };
+  const env: NodeJS.ProcessEnv = {
+    ...lockEnv,
+    ...evalHarness,
+    ...(kind === "eval" ? { [PICK_ENV]: JSON.stringify(picks) } : {}),
+  };
   if (trialsFlag) env.TESTBUD_TRIALS = trialsFlag.split("=")[1];
 
   // `--changed=<ref>` narrows the set AFTER `--min` has counted discovery, so a
@@ -10640,6 +10684,7 @@ const COMMAND_HELP: Record<Verb, CommandHelp> = {
       "  --update records each named eval's result to a committed lock (run it locally).",
       "  --check verifies those committed results against current inputs with NO model —",
       "  the CI-safe half.",
+      "  A file that exports several named evals runs them all; file::name runs one.",
     ],
   },
   generate: {

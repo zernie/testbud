@@ -16,6 +16,7 @@ import { isDatedModel } from "./core/model-id.js";
 import type { Notify } from "./core/notice.js";
 import type { ServedGroup, ServedTally } from "./core/served-tally.js";
 import { harnessVersion } from "./eval-agent-spawn.js";
+import { diffReportNumbers, formatLockUpdate } from "./eval-lock-diff.js";
 import { servedUpdateLines } from "./eval-lock-served.js";
 import {
   declaredEnvOf,
@@ -26,9 +27,7 @@ import {
   buildLock,
   decideLock,
   DEFAULT_LOCK_DIR,
-  diffReportNumbers,
   evalInputsHash,
-  formatLockUpdate,
   readLock,
   writeLock,
   type EvalLock,
@@ -209,13 +208,17 @@ function modelMoved(
 function writeRecorded(
   dir: string,
   built: EvalLock,
-  at: { readonly existing: EvalLock | null; readonly notify: Notify },
+  at: {
+    readonly file: string | undefined;
+    readonly existing: EvalLock | null;
+    readonly notify: Notify;
+  },
 ): void {
   const { existing } = at;
   const deltas = existing
     ? diffReportNumbers(existing.report, built.report)
     : [];
-  writeLock(dir, built);
+  writeLock(dir, built, at.file);
   const update = formatLockUpdate(built.name, deltas, existing === null);
   const served = servedUpdateLines(
     built.name,
@@ -254,6 +257,8 @@ function recordable(
 export async function withEvalLock<R>(
   args: {
     readonly name: string | undefined;
+    /** The lock's file under the lock directory, where it is not the slug of `name`. */
+    readonly file?: string;
     /** What `--check` says to an eval with no `name`; the spec's `name` by default. */
     readonly unnamed?: string;
     readonly inputs: unknown;
@@ -320,7 +325,7 @@ export async function withEvalLock<R>(
   });
   // Refused here, before the lock is read or a run starts.
   const specHash = lockedSpecHash(args.spec);
-  const existing = readLock(lock.dir, args.name);
+  const existing = readLock(lock.dir, args.name, args.file);
   const tracking = currentLockTracking();
   const decision = staleOnDrift(
     staleOnSpec(
@@ -369,6 +374,6 @@ export async function withEvalLock<R>(
     tracked,
     served: verdict.groups,
   });
-  writeRecorded(lock.dir, builtLock, { existing, notify });
+  writeRecorded(lock.dir, builtLock, { file: args.file, existing, notify });
   return report;
 }

@@ -53,6 +53,8 @@ export interface KitLockKey {
   readonly def: EvalDef<unknown, unknown, unknown>;
   /** The eval's `name`, else its file's path; none outside `testbud eval`. */
   readonly name: string | undefined;
+  /** The lock's file under the lock directory, where it is not the slug of `name`. */
+  readonly file?: string;
   /** The harness the runs drive: a lock recorded on one never replays on another. */
   readonly harness: string;
   /** The model the eval runs on, or undefined where the harness picks its own; its effort is the definition's. */
@@ -195,6 +197,7 @@ const lockArgs = (
   const lock = lockOf(key.def, proc);
   return {
     name: key.name,
+    ...(key.file === undefined ? {} : { file: key.file }),
     unnamed: UNNAMED,
     inputs: { measurement: "eval-kit", harness: key.harness },
     spec: {

@@ -36,11 +36,14 @@ import {
   existsSync,
   readdirSync,
 } from "node:fs";
-import { join, posix, relative, resolve, sep } from "node:path";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
+
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import { canonical } from "./core/canonical.js";
 import { sha256short, type SHA256Hash } from "./core/hash.js";
-import type { TrackedInputs } from "./core/eval-tracked.js";
+import { byText, type TrackedInputs } from "./core/eval-tracked.js";
 import type { ServedGroup } from "./core/served-tally.js";
 import {
   assertLockVersion,
@@ -230,9 +233,22 @@ export function lockSlug(name: string): string {
   return slug || "eval";
 }
 
-/** Path to a named eval's lock file under `dir`. */
-export function lockPath(dir: string, name: string): string {
-  return join(dir, `${lockSlug(name)}.lock.json`);
+/** What every lock file's name ends with. */
+export const LOCK_EXTENSION = ".lock.json";
+
+/** The lock file an eval's name gives, for an eval that says no other. */
+const slugFile = (name: string): string => `${lockSlug(name)}${LOCK_EXTENSION}`;
+
+/**
+ * Path to an eval's lock under `dir`: `file` where the eval says which (one of
+ * several in its file, `./eval-lock-files.ts`), else the slug of its name.
+ */
+export function lockPath(
+  dir: string,
+  name: string,
+  file: string = slugFile(name),
+): string {
+  return join(dir, file);
 }
 
 /**
@@ -241,8 +257,12 @@ export function lockPath(dir: string, name: string): string {
  * must surface, not silently treat as "no lock" (which would let a stale eval
  * pass). The message says how to recover.
  */
-export function readLock(dir: string, name: string): EvalLock | null {
-  const path = lockPath(dir, name);
+export function readLock(
+  dir: string,
+  name: string,
+  file?: string,
+): EvalLock | null {
+  const path = lockPath(dir, name, file);
   if (!existsSync(path)) return null;
   const raw = readFileSync(path, "utf-8");
   let data: unknown;
@@ -278,6 +298,36 @@ export function anyLocksCommitted(dir: string): boolean {
   return countLocks(dir) > 0;
 }
 
+const StoredName = Schema.fromJsonString(
+  Schema.Struct({ name: Schema.String }),
+);
+
+/** A lock file on disk: its path, its file under the lock directory, and the eval name it stores ("" where it holds none). */
+export interface StoredLock {
+  readonly path: string;
+  readonly file: string;
+  readonly name: string;
+}
+
+/** Every lock under `dir`, with the name it stores. */
+export const storedLocks = (dir: string): readonly StoredLock[] =>
+  lockFilesUnder(dir).map((file) => {
+    const path = join(dir, file);
+    const stored = Schema.decodeUnknownOption(StoredName)(
+      readFileSync(path, "utf-8"),
+    );
+    return { path, file, name: Option.getOrUndefined(stored)?.name ?? "" };
+  });
+
+/** Every lock file under `dir`, `/`-separated from it, in a stable order: none when the dir does not exist. */
+function lockFilesUnder(dir: string): readonly string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((f) => f.endsWith(LOCK_EXTENSION))
+    .map((f) => f.split(sep).join(posix.sep))
+    .sort(byText);
+}
+
 /**
  * How many locks are committed under `dir` — 0 when the dir does not exist.
  *
@@ -287,8 +337,7 @@ export function anyLocksCommitted(dir: string): boolean {
  * broken checkout, not a state this counter should paper over).
  */
 export function countLocks(dir: string): number {
-  if (!existsSync(dir)) return 0;
-  return readdirSync(dir).filter((f) => f.endsWith(".lock.json")).length;
+  return lockFilesUnder(dir).length;
 }
 
 /**
@@ -315,10 +364,11 @@ export function evalLockNudge(
   );
 }
 
-/** Write a named eval's lock (pretty JSON for a reviewable git diff). */
-export function writeLock(dir: string, lock: EvalLock): void {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(lockPath(dir, lock.name), JSON.stringify(lock, null, 2) + "\n");
+/** Write a named eval's lock (pretty JSON for a reviewable git diff), at `file` as {@link lockPath} reads it. */
+export function writeLock(dir: string, lock: EvalLock, file?: string): void {
+  const path = lockPath(dir, lock.name, file);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(lock, null, 2) + "\n");
 }
 
 /**
@@ -383,93 +433,6 @@ export function decideLock(
         `\`testbud eval --update\` locally and commit the updated lock.`,
     };
   return { kind: "replay", report: existing.report };
-}
-
-/** A single numeric leaf that moved between the prior lock and a fresh `--update`. */
-export interface NumberDelta {
-  readonly path: string;
-  readonly before: number;
-  readonly after: number;
-}
-
-/**
- * Collect the numeric leaves that changed between two recorded reports — the
- * human-facing delta printed at `--update` time (e.g. `rate: 0.900 → 0.650`).
- * Generic over any report shape (walks numbers by dotted path), so it works for
- * every measurement's report without per-type code. The
- * committed git diff is the primary review surface; this is the at-a-glance echo.
- */
-export function diffReportNumbers(
-  before: unknown,
-  after: unknown,
-): NumberDelta[] {
-  const out: NumberDelta[] = [];
-  walkNumberLeaves(before, after, "", out);
-  return out;
-}
-
-function walkNumberLeaves(
-  a: unknown,
-  b: unknown,
-  path: string,
-  out: NumberDelta[],
-): void {
-  if (typeof a === "number" && typeof b === "number") {
-    if (a !== b) out.push({ path, before: a, after: b });
-  } else if (Array.isArray(a) && Array.isArray(b)) {
-    walkArrayLeaves(a, b, path, out);
-  } else if (isRecord(a) && isRecord(b)) {
-    walkRecordLeaves(a, b, path, out);
-  }
-}
-
-function walkArrayLeaves(
-  a: readonly unknown[],
-  b: readonly unknown[],
-  path: string,
-  out: NumberDelta[],
-): void {
-  const len = Math.min(a.length, b.length);
-  for (let i = 0; i < len; i++)
-    walkNumberLeaves(a[i], b[i], `${path}[${String(i)}]`, out);
-}
-
-function walkRecordLeaves(
-  a: Record<string, unknown>,
-  b: Record<string, unknown>,
-  path: string,
-  out: NumberDelta[],
-): void {
-  for (const k of Object.keys(a))
-    if (k in b) walkNumberLeaves(a[k], b[k], path ? `${path}.${k}` : k, out);
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object";
-}
-
-/** Render the `--update` result for a human: NEW lock, or the per-number deltas. */
-export function formatLockUpdate(
-  name: string,
-  deltas: readonly NumberDelta[],
-  isNew: boolean,
-): string {
-  if (isNew) return `eval lock: recorded NEW lock for "${name}"`;
-  if (deltas.length === 0)
-    return `eval lock: "${name}" updated — no numeric change vs the prior lock`;
-  const lines = [
-    `eval lock: "${name}" updated — ${String(deltas.length)} value(s) moved:`,
-  ];
-  for (const d of deltas) {
-    const dir = d.after > d.before ? "▲" : "▼";
-    lines.push(
-      `  ${dir} ${d.path}: ${d.before.toFixed(3)} → ${d.after.toFixed(3)}`,
-    );
-  }
-  lines.push(
-    "  review the committed lock diff — this is the eval quality gate.",
-  );
-  return lines.join("\n");
 }
 
 /**

@@ -32,6 +32,8 @@ import { isAbsolute, relative, sep } from "node:path";
 import * as Schema from "effect/Schema";
 import * as R from "remeda";
 
+import type { ReadsSoFar } from "./eval-reads-so-far.js";
+
 /** How a module was asked for: `require` resolves under other conditions than `import`. */
 export type ImportKind = "import" | "require";
 
@@ -359,6 +361,8 @@ export interface RecordedRun {
   readonly env: Map<string, Set<string>>;
   /** The `file:` URLs on the stack of every enumeration of `process.env`. */
   readonly envEnumerated: Set<string>;
+  /** Put the reads and env back to `seen`, so the next eval of a file starts from there. */
+  readonly startFrom: (seen: ReadsSoFar) => void;
 }
 
 export {

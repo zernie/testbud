@@ -459,29 +459,16 @@ const startCases = (adapter: HarnessAdapter): void => {
 sharedSuite("live run port: a run that never reached the model", startCases);
 
 const refusalCases = (adapter: HarnessAdapter): void => {
-  /** What a stubbed request on `adapter` comes to, with `live` patched by `patch`. */
-  const stubbed = async (patch: { readonly installsStubs?: boolean } = {}) => {
-    const live = await liveOf(adapter);
-    const evalDriver = { ...live.evalDriver, runner: silent };
-    const patched = { ...live, evalDriver, ...patch };
-    const port = await portOf(adapter, silent, { live: patched });
-    return seen(
-      port,
-      { prompt: "p", plugin: greetPlugin(), stubSkillBodies: true },
-      () => "ran",
-    );
-  };
-
-  it("refuses stubbed skill bodies on a third-party driver that installs the real ones", async () => {
-    // Guards: a request the driver cannot honour is refused, never run as something else.
-    await expect(stubbed({ installsStubs: false })).rejects.toThrow(
-      /installs the real skill bodies/,
-    );
-  });
-
   it("runs stubbed skill bodies on the harness's own driver", async () => {
+    const port = await portOf(adapter, silent);
+    const request = {
+      prompt: "p",
+      plugin: greetPlugin(),
+      stubSkillBodies: true,
+    };
     // Guards: every built-in driver installs stubs, so a trigger-rate request runs on each harness.
-    await expect(stubbed()).resolves.toBe("ran");
+    expect(port.installsStubs).toBe(true);
+    await expect(seen(port, request, () => "ran")).resolves.toBe("ran");
   });
 
   it("refuses a docker env before any run", async () => {

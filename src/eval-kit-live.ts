@@ -16,6 +16,7 @@
  */
 import { join } from "node:path";
 
+import { requestArgs } from "./eval-kit-args.js";
 import {
   LostRun,
   silentUsage,
@@ -91,12 +92,7 @@ interface Slot {
   readonly changes: Run["experimental_changes"];
 }
 
-/**
- * Start the agent on `request` in `at`, through the driver's runner, placed.
- * The plan resolved the request (`./core/eval-kit/resolve.ts`); a model or
- * tool list it left unset is one the harness picks, and its runner gets "" or
- * an empty list and ignores it.
- */
+/** Start the agent on `request` in `at`, through the driver's runner, placed. */
 function started(
   o: ParsedPortOptions,
   request: RunRequest,
@@ -105,11 +101,8 @@ function started(
   const cap = at.call.limits.maxBudgetUsd;
   const channel = runChannel(at.context, at.stubs);
   return timedRun(placedRunner(at.place, o.live.evalDriver.runner, channel), {
-    task: request.prompt,
+    ...requestArgs(request),
     cwd: at.cwd,
-    model: request.model ?? "",
-    ...(request.effort === undefined ? {} : { effort: request.effort }),
-    tools: request.tools ?? [],
     ...(at.settingsFile === undefined ? {} : { settingsFile: at.settingsFile }),
     ...(at.pluginDirs.length === 0 ? {} : { pluginDirs: at.pluginDirs }),
     timeoutMs: request.timeoutMs ?? o.defaults.timeoutMs,
@@ -267,7 +260,7 @@ async function runLaid<T>(
   use: (run: Run) => Promise<T>,
 ): Promise<T> {
   const { request, ...where } = at;
-  const installs = installsOf(o.machine, request, o);
+  const installs = installsOf(o.machine, request);
   const base = o.machine.tree();
   try {
     const tree = laidOut(o, request, { base, lay: at.lay });
@@ -319,6 +312,7 @@ export function liveRunPort(given: LivePortOptions): RunPort {
   const port: RunPort = {
     harness: o.harness,
     defaults: o.defaults,
+    installsStubs: o.live.installsStubs,
     ...judgeMembers(o, placeOf, liveCapabilities(o.live)),
     ...(o.live.costUsd === undefined ? {} : { costUsd: o.live.costUsd }),
     async begin(runs) {

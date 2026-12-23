@@ -2,6 +2,20 @@
 
 The migration tables for names the testing API and the adapter kit renamed or moved, with what to write instead.
 
+## Migrating to v82
+
+### For an adapter author: declare what your runner acts on
+
+An eval refuses a request field your driver does not declare. Before, a field
+your runner ignored was still written to the lock and the report.
+
+| Before                                                     | After                                                              |
+| ---------------------------------------------------------- | ------------------------------------------------------------------ |
+| no `runDefaults`; `plugin` or `settings` in an eval ran    | declare `runDefaults`, or every such field is refused before a run |
+| `runDefaults` with no word on `effort`                     | `effort: { kind: "passed" }`, or `harness-picks` with the reason   |
+| `runDefaults` with no word on plugins                      | `plugin: { kind: "passed" }`, or `harness-picks` with the reason   |
+| a runner that reads `args.model === ""`, `args.tools` `[]` | `args.model` and `args.tools` are absent when nobody named them    |
+
 ## Migrating to v81
 
 v81 replaces `isError` on `ToolCall` and `SkillFire` with `outcome`. One `true`

@@ -12,6 +12,7 @@ const PASSED: RunDefaults = {
   model: { kind: "passed", model: "harness-default" },
   tools: { kind: "passed", tools: ["T"] },
   settings: { kind: "passed" },
+  effort: { kind: "passed" },
   timeoutMs: 10,
 };
 

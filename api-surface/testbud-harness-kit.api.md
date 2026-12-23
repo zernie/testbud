@@ -49,8 +49,7 @@ export interface AgentRunArgs {
     readonly env?: Record<string, string>;
     readonly experimental_noTools?: true;
     readonly maxBudgetUsd?: number;
-    // (undocumented)
-    readonly model: string;
+    readonly model?: string;
     readonly pluginDirs?: readonly string[];
     readonly replaceEnv?: boolean;
     readonly settingsFile?: string;
@@ -59,8 +58,7 @@ export interface AgentRunArgs {
     readonly task: string;
     // (undocumented)
     readonly timeoutMs: number;
-    // (undocumented)
-    readonly tools: readonly string[];
+    readonly tools?: readonly string[];
 }
 
 // @public
@@ -933,15 +931,28 @@ export interface RetiredTerm {
 
 // @public
 export interface RunDefaults {
+    readonly effort?: RunEffortDefault;
     readonly experimental_interceptTools?: RunInterceptDefault;
     readonly experimental_stubs?: RunStubsDefault;
     readonly experimental_workspace?: RunWorkspaceDefault;
     // (undocumented)
     readonly model: RunModelDefault;
+    readonly plugin?: RunPluginDefault;
     readonly settings: RunSettingsDefault;
     readonly timeoutMs: number;
     readonly tools: RunToolsDefault;
 }
+
+// @public
+export type RunEffortDefault = {
+    readonly kind: "passed";
+} | {
+    readonly kind: "harness-picks";
+    readonly why: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
+};
 
 // @public
 export interface RunEnvPolicy {
@@ -985,6 +996,17 @@ export interface RunOut {
     stdout: string;
     timedOut?: boolean;
 }
+
+// @public
+export type RunPluginDefault = {
+    readonly kind: "passed";
+} | {
+    readonly kind: "harness-picks";
+    readonly why: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
+};
 
 // @public
 export type RunSettingsDefault = {

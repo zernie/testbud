@@ -98,8 +98,8 @@ async function eachArmsRequest(adapter: HarnessAdapter): Promise<void> {
   ]);
   // Guards: the without arm carries no file and switches every style off, so
   // a style the user set for all projects cannot load in both arms.
-  expect(withoutRuns).toEqual([
-    { prompt: PROMPT, project: { files: {} }, settings: rules.selectNone },
+  expect(withoutRuns.map((r) => [r.prompt, r.project, r.settings])).toEqual([
+    [PROMPT, { files: {} }, rules.selectNone],
   ]);
 }
 

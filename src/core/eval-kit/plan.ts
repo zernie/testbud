@@ -6,7 +6,7 @@
  * cannot copy (it holds a function), a `check.skill` id in the scorer's key
  * that no planned plugin loads (a check that can never match reads every run as
  * "did not fire"), and a request that cannot run as resolved on the harness
- * (`./resolve.ts`: a model named where the harness picks its own), a
+ * (`./resolve.ts`: a field the harness does not take), a
  * piece whose `requires` names a capability the harness does not offer, and
  * a `maxCostUsd` on a harness that reports no cost for a run.
  */
@@ -19,12 +19,9 @@ import {
   type SpecIO,
 } from "../spec-encode.js";
 import { noDiskIO, refusalAt } from "../spec-field.js";
-import type {
-  EvalCapability,
-  HarnessLiveDriver,
-  RunDefaults,
-} from "../live-driver.js";
+import type { EvalCapability, HarnessLiveDriver } from "../live-driver.js";
 import { schemaWhy, type EvalDef } from "./def.js";
+import type { ResolveTarget } from "./field-support.js";
 import { resolveRequest } from "./resolve.js";
 import { asyncRefusal } from "./sync-only.js";
 import { pluginsOf, RunRequestSchema, type RunRequest } from "./run.js";
@@ -119,9 +116,7 @@ function requestsOf<C>(
 }
 
 /** The harness a plan is resolved for: its name, what it fills a request with, what it can observe. */
-export interface PlanTarget {
-  readonly harness: string;
-  readonly defaults?: RunDefaults;
+export interface PlanTarget extends ResolveTarget {
   readonly capabilities?: readonly EvalCapability[];
   /** Whether a run reports its USD cost; absent: not known before a run. */
   readonly costUsd?: NonNullable<HarnessLiveDriver["costUsd"]>;
@@ -134,10 +129,10 @@ export interface PlanTarget {
  */
 export function uncountedCap<C, V, R>(
   def: EvalDef<C, V, R>,
-  target: PlanTarget | undefined,
+  target: PlanTarget,
 ): string | undefined {
-  const cost = target?.costUsd;
-  if (def.maxCostUsd === undefined || target === undefined) return undefined;
+  const cost = target.costUsd;
+  if (def.maxCostUsd === undefined) return undefined;
   if (cost?.kind !== "unreported") return undefined;
   return `maxCostUsd: the ${target.harness} harness reports no USD cost for a run (${cost.why}), so the cap could count nothing: drop maxCostUsd, and bound the spend with fewer cases or trials`;
 }
@@ -149,10 +144,10 @@ export function uncountedCap<C, V, R>(
  */
 export function missingCapability<C, V, R>(
   def: EvalDef<C, V, R>,
-  target: PlanTarget | undefined,
+  target: PlanTarget,
 ): string | undefined {
-  const offered = target?.capabilities;
-  if (target === undefined || offered === undefined) return undefined;
+  const offered = target.capabilities;
+  if (offered === undefined) return undefined;
   const lacking = [def.score.meta, def.report.meta]
     .flatMap((meta) =>
       (meta?.requires ?? [])
@@ -169,48 +164,19 @@ export function missingCapability<C, V, R>(
 const unscorable = <C, V, R>(
   def: EvalDef<C, V, R>,
   runs: { readonly requests: readonly RunRequest[]; readonly io: InputReader },
-  target: PlanTarget | undefined,
+  target: PlanTarget,
 ): string | undefined =>
   skillNotLoaded(def.score.meta?.key, runs.requests, runs.io) ??
   missingCapability(def, target) ??
   uncountedCap(def, target);
 
-/**
- * Why a request intercepts tools, stubs commands or names a workspace on a
- * port that declares no run defaults, or undefined. Such a port runs requests
- * as written, and nothing there would deny the calls, answer the commands or
- * start the agent in the copy, so they are refused rather than run (fail
- * closed).
- */
-function unresolvedIntercepts(
-  requests: readonly RunRequest[],
-): { readonly why: string } | undefined {
-  if (requests.some((r) => r.experimental_workspace !== undefined))
-    return {
-      why: "experimental_workspace: this run port declares no run defaults, so nothing says its agent starts in the workspace copy: the request is refused rather than run in another tree",
-    };
-  if (requests.some((r) => r.interceptTools !== undefined))
-    return {
-      why: "interceptTools: this run port declares no run defaults, so nothing says how it would deny a tool call: the request is refused rather than run with the calls allowed",
-    };
-  if (requests.some((r) => r.experimental_stubs !== undefined))
-    return {
-      why: "experimental_stubs: this run port declares no run defaults, so nothing says how its commands would find the stubs: the request is refused rather than run against the real tools",
-    };
-  return undefined;
-}
-
 /** The requests as they will run on `target`, or why one cannot. */
 function resolvedOn<C, V, R>(
   requests: readonly RunRequest[],
   def: EvalDef<C, V, R>,
-  target: PlanTarget | undefined,
+  target: PlanTarget,
 ): { readonly requests: readonly RunRequest[] } | { readonly why: string } {
-  const defaults = target?.defaults;
-  if (target === undefined || defaults === undefined)
-    return unresolvedIntercepts(requests) ?? { requests };
-  const on = { harness: target.harness, defaults };
-  const resolved = requests.map((r) => resolveRequest(r, def, on));
+  const resolved = requests.map((r) => resolveRequest(r, def, target));
   const bad = resolved.find((r) => "why" in r);
   if (bad !== undefined && "why" in bad) return bad;
   return { requests: resolved.flatMap((r) => ("why" in r ? [] : [r])) };
@@ -220,7 +186,7 @@ function resolvedOn<C, V, R>(
 export function plan<C, V, R>(
   def: EvalDef<C, V, R>,
   io: InputReader,
-  target?: PlanTarget,
+  target: PlanTarget,
 ): Planned<C> {
   const copy = copied(def.cases(io));
   if ("why" in copy) return copy;

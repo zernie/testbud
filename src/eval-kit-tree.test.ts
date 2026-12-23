@@ -26,8 +26,6 @@ function greetPlugin(): string {
   return dir;
 }
 
-const STUBS = { harness: "h", live: { installsStubs: true } };
-
 it("removes a stubbed plugin it built when a later one cannot be installed", () => {
   const removed: (string | undefined)[] = [];
   const machine = {
@@ -43,7 +41,7 @@ it("removes a stubbed plugin it built when a later one cannot be installed", () 
     stubSkillBodies: true,
   };
   // Guards: a refused second plugin throws, and the first one's built package is not left on disk.
-  expect(() => installsOf(machine, request, STUBS)).toThrow();
+  expect(() => installsOf(machine, request)).toThrow();
   const built = removed.find((p) => p !== undefined);
   expect(built !== undefined && !existsSync(built)).toBe(true);
 });

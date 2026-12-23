@@ -164,9 +164,8 @@ const lockFor = (
  */
 const lockModel = (
   def: EvalDef<unknown, unknown, unknown>,
-  defaults: RunDefaults | undefined,
-): string | undefined =>
-  defaults === undefined ? def.model : evalModel(def, defaults);
+  defaults: RunDefaults,
+): string | undefined => evalModel(def, defaults);
 
 /**
  * What this process spent: the bill of the runs `outcome` started. None when

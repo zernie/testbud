@@ -21,7 +21,6 @@ import {
   type RunRequest,
   type ShResult,
 } from "./core/eval-kit/run.js";
-import type { HarnessLiveDriver } from "./core/live-driver.js";
 import { hostShRefusal } from "./core/sandbox-texts.js";
 import type { KitRunMachine, MachineFile } from "./core/eval-kit/machine.js";
 import type { HookReads } from "./core/file-view.js";
@@ -38,12 +37,6 @@ import {
 export const KIT_CALLER = "defineEval";
 
 export type { KitRunMachine } from "./core/eval-kit/machine.js";
-
-/** The harness a run installs on, for {@link installsOf}: its name, and whether it may stub skill bodies. */
-export interface InstallTarget {
-  readonly harness: string;
-  readonly live: Pick<HarnessLiveDriver, "installsStubs">;
-}
 
 /** Each of `sources` installed; one built before a later one is refused is removed first. */
 function installAll(
@@ -69,13 +62,8 @@ function installAll(
 export function installsOf(
   m: KitRunMachine,
   request: RunRequest,
-  on: InstallTarget,
 ): readonly ResolvedInstall[] {
   const stub = request.stubSkillBodies ?? false;
-  if (stub && !on.live.installsStubs)
-    throw new Error(
-      `${KIT_CALLER}: stubSkillBodies: the ${on.harness} harness installs the real skill bodies, so a run with stubs cannot be made there`,
-    );
   const sources =
     request.skillsDir === undefined
       ? pluginsOf(request).map((pluginDir) => ({ pluginDir }))

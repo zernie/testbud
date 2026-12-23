@@ -260,7 +260,7 @@ it("refuses a run whose adapter declares no intercepts even when the port is ask
       {},
       {
         harness: "acme",
-        defaults: port.defaults ?? parsedRunDefaults("acme", undefined),
+        defaults: port.defaults,
       },
     ),
   ).toHaveProperty("why");

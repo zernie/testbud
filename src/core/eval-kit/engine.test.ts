@@ -15,7 +15,9 @@ import {
   fakeRun,
   paidUsage,
   silentUsage,
+  onFake,
 } from "./fake-run.test-support.js";
+import { resolveRequest } from "./resolve.js";
 import { abDelta, type AbDeltaValue } from "./ab-delta.js";
 import { fakeRun as liveLikeRun } from "./fake.js";
 import { recordOfEntry } from "./record.js";
@@ -476,7 +478,10 @@ describe("runKitEval and the eval lock", () => {
     expect(state.seen.at(-1)).toEqual({
       plan: {
         cases: [{ n: 0 }, { n: 1 }],
-        requests: [{ prompt: "case 0" }, { prompt: "case 1" }],
+        // As resolved on the port's harness: the lock records what a run gets.
+        requests: ["case 0", "case 1"].map((prompt) =>
+          resolveRequest({ prompt }, {}, onFake()),
+        ),
         trials: 2,
       },
       missing: 0,

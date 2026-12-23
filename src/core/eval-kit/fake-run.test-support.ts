@@ -6,7 +6,9 @@
 import { seal } from "../future.js";
 import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
+import type { RunDefaults } from "../live-driver.js";
 import type { RunCall, RunPort } from "./execute.js";
+import type { PlanTarget } from "./plan.js";
 import { agentText, type Run, type RunRequest } from "./run.js";
 import type { InputReader } from "./samples.js";
 
@@ -61,6 +63,31 @@ export function fakeRun(
   });
 }
 
+/** A harness that takes every field of a request, and names no model or tools of its own. */
+export const TAKES_ALL: RunDefaults = {
+  model: { kind: "passed", model: "fake-model" },
+  effort: { kind: "passed" },
+  plugin: { kind: "passed" },
+  tools: { kind: "passed", tools: ["FakeTool"] },
+  settings: { kind: "passed" },
+  timeoutMs: 1000,
+  experimental_interceptTools: {
+    kind: "settings-hook",
+    event: "Before",
+    hooksOff: [],
+  },
+  experimental_stubs: { kind: "path-stubs" },
+  experimental_workspace: { kind: "in-cwd", laidPaths: [] },
+};
+
+/** A plan's target on such a harness, with `patch` over it. */
+export const onFake = (patch: Partial<PlanTarget> = {}): PlanTarget => ({
+  harness: "fake",
+  defaults: TAKES_ALL,
+  installsStubs: true,
+  ...patch,
+});
+
 /** How a test calls a run port: no budget cap, and a signal nothing fires. */
 export const uncancelled = (): RunCall => ({
   limits: {},
@@ -74,6 +101,8 @@ export function fakePort(
   const ran: RunRequest[] = [];
   return {
     harness: "fake",
+    defaults: TAKES_ALL,
+    installsStubs: true,
     ran,
     async run(request, use) {
       ran.push(request);

@@ -17,6 +17,7 @@ import {
   fakePort,
   fakeRun,
   paidUsage,
+  TAKES_ALL,
 } from "./fake-run.test-support.js";
 import {
   JudgeUnavailableError,
@@ -135,6 +136,7 @@ describe("ctx.judge under cancellation", () => {
     const judged: AbortSignal[] = [];
     const port: RunPort = {
       harness: "fake",
+      defaults: TAKES_ALL,
       run(_request, use, call) {
         runs.push(call.signal);
         return use(fakeRun("the plan"));

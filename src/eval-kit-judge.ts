@@ -70,17 +70,17 @@ export function judgeRefusal(
   }
 }
 
-/** The model a judge turn asks for, or why `o.model` cannot apply. Pure. */
+/** The model a judge turn asks for, none where the harness picks its own, or why `o.model` cannot apply. Pure. */
 function judgeModel(
   o: Pick<JudgeOptions, "model">,
   at: Pick<JudgeAt, "defaults" | "harness">,
-): string {
+): string | undefined {
   const m = at.defaults.model;
   switch (m.kind) {
     case "passed":
       return o.model ?? m.model;
     case "harness-picks":
-      if (o.model === undefined) return "";
+      if (o.model === undefined) return undefined;
       throw new JudgeUnavailableError(
         `model ${JSON.stringify(o.model)}: the ${at.harness} harness picks its own model (${m.why}), so naming one would change nothing: remove it`,
       );
@@ -130,7 +130,7 @@ async function judgeTurn(
   runner: AgentRunner,
   t: {
     readonly o: JudgeOptions;
-    readonly model: string;
+    readonly model: string | undefined;
     readonly cwd: string;
     readonly limits: JudgeLimits;
     readonly signal: AbortSignal;
@@ -141,10 +141,9 @@ async function judgeTurn(
   const { out } = await timedRun(runner, {
     task: judgePrompt(t.o),
     cwd: t.cwd,
-    model: t.model,
+    ...(t.model === undefined ? {} : { model: t.model }),
     // No tool at all and no edit accepted: the judge reads untrusted agent
     // output, so a prompt injection in it finds nothing to call.
-    tools: [],
     experimental_noTools: true,
     timeoutMs,
     ...(cap === undefined ? {} : { maxBudgetUsd: cap }),

@@ -18,14 +18,11 @@ import { refuseCancelled } from "../cancelled.js";
 import { runEffect } from "../effect-run.js";
 import * as R from "remeda";
 import type { RunUsage } from "../eval-driver.js";
-import type {
-  EvalCapability,
-  HarnessLiveDriver,
-  RunDefaults,
-} from "../live-driver.js";
+import type { EvalCapability, HarnessLiveDriver } from "../live-driver.js";
 import { unreported } from "../reported.js";
 import { cannotTell } from "./cannot-tell.js";
 import type { EvalDef, ScoreContext } from "./def.js";
+import type { ResolveTarget } from "./field-support.js";
 import type { Plan } from "./plan.js";
 import type { Run, RunRequest } from "./run.js";
 import type { RunLoss } from "./samples.js";
@@ -53,15 +50,7 @@ export interface RunCall {
 }
 
 /** Runs a request and hands the finished run to `use` while it is still live. */
-export interface RunPort {
-  /** The harness name, for what it did not report. */
-  readonly harness: string;
-  /**
-   * What a request gets when neither it nor the eval names it; the plan
-   * resolves every request with them (`./resolve.ts`). Absent: requests run as
-   * the task wrote them (a port in a test).
-   */
-  readonly defaults?: RunDefaults;
+export interface RunPort extends ResolveTarget {
   /**
    * What the harness can observe, by the names a piece's `requires` uses
    * (`liveCapabilities`); the plan refuses a piece that requires one missing

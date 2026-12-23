@@ -7,7 +7,12 @@ import { describe, expect, it } from "vitest";
 import { runEffect } from "../effect-run.js";
 import type { EvalDef } from "./def.js";
 import { execute, executing, LostRun, type RunPort } from "./execute.js";
-import { fakeRun, paidUsage, silentUsage } from "./fake-run.test-support.js";
+import {
+  fakeRun,
+  paidUsage,
+  silentUsage,
+  TAKES_ALL,
+} from "./fake-run.test-support.js";
 import type { Plan } from "./plan.js";
 
 const def = (
@@ -44,6 +49,7 @@ function overlappingPort(
   let next = 0;
   return {
     harness: "fake",
+    defaults: TAKES_ALL,
     caps,
     peak: () => peak,
     async run(_request, use, call) {
@@ -113,6 +119,7 @@ describe("execute under maxCostUsd with runs in flight at once", () => {
     let i = 0;
     const port: RunPort = {
       harness: "fake",
+      defaults: TAKES_ALL,
       async run(_request, use, call) {
         caps.push(call.limits.maxBudgetUsd ?? Infinity);
         if (i++ === 0) throw new LostRun("killed", silentUsage());
@@ -150,6 +157,7 @@ function losing(cause: ConstructorParameters<typeof LostRun>[2]) {
   const started: string[] = [];
   const port: RunPort = {
     harness: "fake",
+    defaults: TAKES_ALL,
     run(request, use) {
       started.push(request.prompt);
       if (request.prompt === "broken")
@@ -230,6 +238,7 @@ describe("a loss every later run would meet stops the eval", () => {
     const caps: number[] = [];
     const port: RunPort = {
       harness: "fake",
+      defaults: TAKES_ALL,
       run(_request, _use, call) {
         caps.push(call.limits.maxBudgetUsd ?? Infinity);
         return Promise.reject(
@@ -288,6 +297,7 @@ function waitingPort(end: "cancels" | "finishes") {
   const settled: Promise<unknown>[] = [];
   const port: RunPort = {
     harness: "fake",
+    defaults: TAKES_ALL,
     run(_request, use, call) {
       signals.push(call.signal);
       const p = fired(call.signal).then(() => {

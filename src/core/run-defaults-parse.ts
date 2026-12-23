@@ -38,6 +38,12 @@ const picks = Schema.Struct({
   why: Why,
 });
 
+/** A field the harness either takes from testbud or picks for itself. */
+const PassedOrPicks = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("passed") }),
+  picks,
+]);
+
 const RunDefaultsSchema = Schema.Struct({
   model: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("passed"), model: Schema.String }),
@@ -50,10 +56,9 @@ const RunDefaultsSchema = Schema.Struct({
     }),
     picks,
   ]),
-  settings: Schema.Union([
-    Schema.Struct({ kind: Schema.Literal("passed") }),
-    picks,
-  ]),
+  settings: PassedOrPicks,
+  effort: Schema.optional(PassedOrPicks),
+  plugin: Schema.optional(PassedOrPicks),
   experimental_interceptTools: Schema.optional(
     Schema.Union([
       Schema.Struct({

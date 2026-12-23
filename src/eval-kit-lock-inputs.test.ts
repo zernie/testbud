@@ -95,10 +95,21 @@ const POLICIES: Readonly<Record<string, ContextCheckPolicy>> =
 const policyOn = (harness: string): ContextCheckPolicy =>
   POLICIES[harness] ?? UNCHECKED;
 
+/**
+ * The target pieces are hashed on: it installs plugins and picks everything
+ * else, so a piece's hash moves with the piece and never with a harness's
+ * default.
+ */
+const PIECES_ON: PlanTarget = {
+  harness: "pieces",
+  defaults: { ...UNDECLARED_RUN_DEFAULTS, plugin: { kind: "passed" } },
+  installsStubs: true,
+};
+
 /** `def`'s spec hash as planned on `target`, the hash its lock would carry. */
 function hashOf(
   def: EvalDef<unknown, unknown, unknown>,
-  target: PlanTarget | undefined,
+  target: PlanTarget,
   policy: ContextCheckPolicy = UNCHECKED,
 ): string {
   const planned = plan(def, IO, target);
@@ -120,9 +131,9 @@ function batteryHash(
     : hashOfPlanned(def, planned.plan, policyOn(target.harness));
 }
 
-/** `def`'s lock spec as planned with no target: its declaration and value. */
+/** `def`'s lock spec as planned on {@link PIECES_ON}: its declaration and value. */
 function kitLockedSpecOf(def: EvalDef<unknown, unknown, unknown>) {
-  const planned = plan(def, IO);
+  const planned = plan(def, IO, PIECES_ON);
   if ("why" in planned) throw new Error(planned.why);
   return kitLockedSpec(def, lockedPlan(def, planned.plan), UNCHECKED);
 }
@@ -263,18 +274,18 @@ const pieceDef = (
     ? { ...BASE, score: scoreOf(slot.score) }
     : { ...BASE, report: Object.assign(() => ({}), scoreOf(slot.report)) };
 
-/** The pieces' hashes: on no harness, since a piece keys the same on each. */
+/** The pieces' hashes: on one fixed target, since a piece keys the same on each harness. */
 function pieceHashes(): Record<string, string> {
   const pieces = Object.entries(SCORE_EXPORTS).flatMap(([name, slot]) =>
     "notAPiece" in slot
       ? []
-      : [[`score.${name}`, hashOf(pieceDef(slot), undefined)] as const],
+      : [[`score.${name}`, hashOf(pieceDef(slot), PIECES_ON)] as const],
   );
   const checks = Object.entries(CHECKS).map(
     ([name, build]) =>
       [
         `check.${name}`,
-        hashOf(pieceDef({ score: score.passes(build()) }), undefined),
+        hashOf(pieceDef({ score: score.passes(build()) }), PIECES_ON),
       ] as const,
   );
   return Object.fromEntries([...pieces, ...checks]);
@@ -304,7 +315,7 @@ function batteryHashes(
       Object.fromEntries(
         Object.entries(BATTERIES).map(([name, def]) => [
           name,
-          batteryHash(def, { harness, defaults: d }),
+          batteryHash(def, { harness, defaults: d, installsStubs: true }),
         ]),
       ),
     ]),
@@ -315,19 +326,23 @@ function batteryHashes(
  * The run defaults a lock is resolved with. How a harness denies a tool call
  * (`experimental_interceptTools`), whether it can answer a stubbed command
  * (`experimental_stubs`) and whether it starts its agent in a workspace copy
- * (`experimental_workspace`) are left out: each only refuses a request or
- * lets it run, and is hashed into no lock, which the battery hashes below pin.
+ * (`experimental_workspace`), and whether an effort or a plugin reaches it
+ * (`effort`, `plugin`) are left out: each only refuses a request or lets it run, and is hashed into no lock, which the battery hashes below pin.
  */
 const lockedDefaults = ({
   experimental_interceptTools: _deny,
   experimental_stubs: _stubs,
   experimental_workspace: _workspace,
+  effort: _effort,
+  plugin: _plugin,
   ...hashed
 }: RunDefaults): Omit<
   RunDefaults,
   | "experimental_interceptTools"
   | "experimental_stubs"
   | "experimental_workspace"
+  | "effort"
+  | "plugin"
 > => hashed;
 
 /** What testbud contributes to a lock, as the file records it. */
@@ -381,16 +396,16 @@ describe("the lock inputs testbud owns", () => {
       { ...on, harness: "not-checked" },
       { ...on, state: "off" },
     ];
-    const hashes = policies.map((policy) => hashOf(BASE, undefined, policy));
+    const hashes = policies.map((policy) => hashOf(BASE, PIECES_ON, policy));
     // Guards (P1): runs recorded without the check, or with it off, never
     // replay as checked runs: each policy keys its own lock.
     expect(new Set(hashes).size).toBe(hashes.length);
-    expect(hashOf(BASE, undefined, { ...on })).toBe(hashes[0]);
+    expect(hashOf(BASE, PIECES_ON, { ...on })).toBe(hashes[0]);
   });
 
   it("move with paid_judged's rubric, threshold and model", () => {
     const judgedHash = (...args: Parameters<typeof score.paid_judged>) =>
-      hashOf(pieceDef({ score: score.paid_judged(...args) }), undefined);
+      hashOf(pieceDef({ score: score.paid_judged(...args) }), PIECES_ON);
     const hashes = [
       judgedHash("lists the steps in order"),
       judgedHash("lists the steps in any order"),

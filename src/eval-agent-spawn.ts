@@ -179,8 +179,7 @@ export function buildAgentArgs(a: AgentRunArgs): string[] {
     // Each hook's `hook_response` in the stream, so `trace.hooks` records what
     // the hooks did rather than [] by omission (#770).
     HOOK_EVENTS_FLAG,
-    "--model",
-    a.model,
+    ...(a.model === undefined ? [] : ["--model", a.model]),
     ...(a.effort !== undefined ? ["--effort", String(a.effort)] : []),
     // The run's own share of `maxCostUsd`: past it the CLI ends the turn and
     // still reports `total_cost_usd`, which a run killed by the timeout cannot.
@@ -207,18 +206,19 @@ const NO_TOOL_FLAGS: readonly string[] = [
   "--strict-mcp-config",
 ];
 
+/**
+ * The permission allowlist of a run: an empty one approves nothing, so the
+ * flag is left out (a bare `--allowedTools` exits before any model turn). Pure.
+ */
+const allowedFlag = (tools: readonly string[]): readonly string[] =>
+  tools.length === 0 ? [] : ["--allowedTools", ...tools];
+
 /** What the run may do with tools: none at all, or the eval's edit-accepting mode and its allowlist. Pure. */
 function permissionFlags(
   a: Pick<AgentRunArgs, "tools" | "experimental_noTools">,
 ): readonly string[] {
   if (a.experimental_noTools === true) return NO_TOOL_FLAGS;
-  return [
-    "--permission-mode",
-    "acceptEdits",
-    // A permission allowlist: an empty one approves nothing, so the flag is
-    // left out (a bare `--allowedTools` exits before any model turn).
-    ...(a.tools.length === 0 ? [] : ["--allowedTools", ...a.tools]),
-  ];
+  return ["--permission-mode", "acceptEdits", ...allowedFlag(a.tools ?? [])];
 }
 
 /**

@@ -205,7 +205,11 @@ export interface RunOut {
 export interface AgentRunArgs {
   readonly task: string;
   readonly cwd: string;
-  readonly model: string;
+  /**
+   * The model the run starts on; absent where the harness picks its own, and
+   * a runner then names none.
+   */
+  readonly model?: string;
   /**
    * Reasoning-budget level for the run (`claude --effort`). Part of the
    * MEASUREMENT, not a run knob: it changes the model's output distribution, not
@@ -219,11 +223,15 @@ export interface AgentRunArgs {
    * binary actually tells us. Omit for the harness default.
    */
   readonly effort?: string | number;
-  readonly tools: readonly string[];
+  /**
+   * The tools the run approves in advance (`claude --allowedTools`); an empty
+   * list approves none. Absent where the harness picks its own.
+   */
+  readonly tools?: readonly string[];
   /**
    * When true, the run has no tool at all and accepts no edit: on Claude Code,
    * `--tools ""`, `--strict-mcp-config` and `--permission-mode dontAsk` in place
-   * of the eval's `acceptEdits`, and `tools` is ignored. An empty `tools` alone
+   * of the eval's `acceptEdits`, and `tools` is ignored. An empty `tools`
    * only approves nothing in advance; the tools still exist, and the eval's
    * edit-accepting mode still lets the agent edit. Set by the judge turn, which
    * reads untrusted agent output. A runner that cannot remove every tool must

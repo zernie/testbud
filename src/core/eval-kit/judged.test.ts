@@ -10,6 +10,7 @@ import { fakeJudgeResult, type JudgeOptions } from "../judge-result.js";
 import type { EvalCapability } from "../live-driver.js";
 import type { EvalDef } from "./def.js";
 import { fakeContext, fakeIo, fakeRun } from "./fake.js";
+import { onFake } from "./fake-run.test-support.js";
 import { JUDGE_CAPABILITY } from "./judge.js";
 import { paid_judged } from "./judged.js";
 import { plan } from "./plan.js";
@@ -68,7 +69,7 @@ describe("paid_judged", () => {
       report: () => ({}),
     };
     const on = (capabilities: readonly EvalCapability[]) =>
-      plan(def, fakeIo(), { harness: "h", capabilities });
+      plan(def, fakeIo(), onFake({ capabilities }));
     // Guards (P1): an eval that needs a judge never spends a run where none can run.
     expect("why" in on([])).toBe(true);
     expect("plan" in on([JUDGE_CAPABILITY])).toBe(true);

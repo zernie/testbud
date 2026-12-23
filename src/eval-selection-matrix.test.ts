@@ -25,6 +25,7 @@ import {
   fakePort,
   fakeRun,
   paidUsage,
+  onFake,
 } from "./core/eval-kit/fake-run.test-support.js";
 import { lockedPlan, type LockedPlan } from "./core/eval-kit/lock-port.js";
 import type { EvalParts } from "./core/eval-kit/pieces.js";
@@ -485,7 +486,7 @@ describe("through defineEval, the engine and the eval lock", () => {
   test("what the lock hashes moves with the prompts and the tools", () => {
     const hashed = (o: Parameters<typeof selectionMatrix>[0]) => {
       const def = defineEval({ ...selectionMatrix(o), trials: 2 });
-      const p = plan(def, NAMESPACED.io);
+      const p = plan(def, NAMESPACED.io, onFake());
       if (!("plan" in p)) throw new Error(p.why);
       return JSON.stringify(lockedPlan(def, p.plan));
     };

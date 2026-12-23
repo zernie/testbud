@@ -1,0 +1,186 @@
+/**
+ * FIELD SUPPORT: one table that says, for every request field a harness has
+ * to act on, when that harness refuses it.
+ *
+ * WHY ONE TABLE: a field a harness ignores still lands in the lock and the
+ * report, so the eval publishes a number for a configuration that did not
+ * run. Each field used to carry its own check, and one added without a check
+ * (`effort`, a third party's `settings`) was dropped silently. Here the rows
+ * are keyed by {@link HarnessField}, every field whose meaning is not neutral
+ * (`./request-meaning.ts`): a new request field does not compile until it has
+ * a meaning, nor until it has a row.
+ *
+ * WHAT A ROW ANSWERS: why the field cannot apply on the harness, or undefined.
+ * It reads what the adapter DECLARED (`RunDefaults`), and an adapter that
+ * declares nothing for a named field is refused, never assumed to pass it. A
+ * declaration is not a proof that the runner acts on it: what the harness says
+ * it started with is compared after the run (`../started-with.ts`).
+ *
+ * Pure.
+ */
+import { futureArm } from "../future.js";
+import type { RunDefaults } from "../live-driver.js";
+import type { HarnessField } from "./request-meaning.js";
+import type { RunRequest } from "./run.js";
+
+/** The harness a request resolves on: its name, and what it declares of a run. */
+export interface ResolveTarget {
+  /** The harness name, also for what it did not report. */
+  readonly harness: string;
+  /** What a request gets when neither it nor the eval names it, and which fields reach the harness. */
+  readonly defaults: RunDefaults;
+  /** Whether it may install stubbed skill bodies; absent: a request for them is refused. */
+  readonly installsStubs?: boolean;
+}
+
+/** Why the harness on `on` cannot take a field of `request`, or undefined. */
+type Support = (request: RunRequest, on: ResolveTarget) => string | undefined;
+
+/** A field a harness takes from testbud or picks for itself, as an adapter declares it. */
+type PassedOrPicks = RunDefaults["model" | "tools" | "settings" | "effort"];
+
+/** Why `value`, named for `field`, changes nothing where the adapter declares `by`, or undefined. */
+function takenRefusal(
+  field: HarnessField,
+  value: unknown,
+  { by, harness }: { readonly by: PassedOrPicks; readonly harness: string },
+): string | undefined {
+  if (value === undefined) return undefined;
+  const lead = `${field} ${JSON.stringify(value)}`;
+  if (by === undefined)
+    return `${lead}: the ${harness} adapter does not say whether ${field} reaches a run (\`runDefaults\`), so a result could record a value the run never used: remove it`;
+  switch (by.kind) {
+    case "passed":
+      return undefined;
+    case "harness-picks":
+      return `${lead}: the ${harness} harness picks its own ${field} (${by.why}), so naming ${field} would change nothing: remove it`;
+    case "~future":
+      return futureArm(by);
+  }
+}
+
+/** The row of a field the adapter declares as passed or picked. */
+const taken =
+  (
+    field: Exclude<HarnessField, `experimental_${string}`>,
+    by: (d: RunDefaults) => PassedOrPicks,
+  ): Support =>
+  (request, { defaults, harness }) =>
+    takenRefusal(field, request[field], { by: by(defaults), harness });
+
+/** A field whose mechanism an adapter declares, or refuses with its reason. */
+interface Mechanism {
+  readonly field: HarnessField;
+  /** What the harness cannot do, as the refusal says it. */
+  readonly cannot: string;
+  readonly how:
+    | RunDefaults["experimental_stubs"]
+    | RunDefaults["experimental_workspace"]
+    | RunDefaults["experimental_interceptTools"];
+}
+
+/** Why the harness has no way to do what `m` asks, or undefined. */
+function mechanismRefusal(m: Mechanism, harness: string): string | undefined {
+  const lead = `${m.field}: the ${harness} harness cannot ${m.cannot} here`;
+  if (m.how === undefined)
+    return `${lead}: its adapter declares no way to (\`runDefaults.${m.field.startsWith("experimental_") ? "" : "experimental_"}${m.field}\`)`;
+  return m.how.kind === "refused" ? `${lead}: ${m.how.why}` : undefined;
+}
+
+/**
+ * Why the harness on `on` cannot answer the commands `request` stubs, or
+ * undefined: a request that runs without its stubs runs the real tool.
+ */
+export const stubsRefusal: Support = (request, on) =>
+  request.experimental_stubs === undefined
+    ? undefined
+    : mechanismRefusal(
+        {
+          field: "experimental_stubs",
+          cannot: "answer a stubbed command",
+          how: on.defaults.experimental_stubs,
+        },
+        on.harness,
+      );
+
+/**
+ * Why the harness on `on` cannot start the agent in `request`'s workspace
+ * copy, or undefined: a run whose agent starts elsewhere measures another tree.
+ */
+export const workspaceRefusal: Support = (request, on) =>
+  request.experimental_workspace === undefined
+    ? undefined
+    : mechanismRefusal(
+        {
+          field: "experimental_workspace",
+          cannot: "start its agent in a workspace copy",
+          how: on.defaults.experimental_workspace,
+        },
+        on.harness,
+      );
+
+/**
+ * Why the harness on `on` cannot deny the calls `request` intercepts, or
+ * undefined: a request that runs with them unenforced runs the very tool it
+ * promised to deny.
+ */
+export const interceptRefusal: Support = (request, on) => {
+  if (request.interceptTools === undefined) return undefined;
+  const how = on.defaults.experimental_interceptTools;
+  return (
+    mechanismRefusal(
+      { field: "interceptTools", cannot: "deny a tool call", how },
+      on.harness,
+    ) ??
+    (how?.kind === "settings-hook"
+      ? settingsHookRefusal(request.settings, how.hooksOff, on)
+      : undefined)
+  );
+};
+
+/** The settings key of `hooksOff` that `settings` turns on, or undefined. */
+const hooksTurnedOff = (
+  settings: RunRequest["settings"],
+  hooksOff: readonly string[],
+): string | undefined =>
+  hooksOff.find((key) => settings !== undefined && settings[key] === true);
+
+/** Why a deny hook in the run's settings would not run on `on`, or undefined. */
+function settingsHookRefusal(
+  settings: RunRequest["settings"],
+  hooksOff: readonly string[],
+  on: ResolveTarget,
+): string | undefined {
+  if (on.defaults.settings.kind !== "passed")
+    return `interceptTools: the ${on.harness} harness denies a call with a hook in the run's settings, and it takes no settings from testbud`;
+  const off = hooksTurnedOff(settings, hooksOff);
+  return off === undefined
+    ? undefined
+    : `interceptTools beside settings.${off}: true: that setting stops every hook, the deny hook included, so each intercepted tool would run: drop one of the two`;
+}
+
+/** Why the harness on `on` cannot install stubbed skill bodies, or undefined. */
+const stubBodiesRefusal: Support = (request, on) =>
+  request.stubSkillBodies === true && on.installsStubs !== true
+    ? `stubSkillBodies: the ${on.harness} harness installs the real skill bodies, so a run with stubs cannot be made there: drop stubSkillBodies`
+    : undefined;
+
+/** When a harness refuses each field it would have to act on. */
+export const FIELD_SUPPORT = {
+  model: taken("model", (d) => d.model),
+  effort: taken("effort", (d) => d.effort),
+  tools: taken("tools", (d) => d.tools),
+  settings: taken("settings", (d) => d.settings),
+  plugin: taken("plugin", (d) => d.plugin),
+  skillsDir: taken("skillsDir", (d) => d.plugin),
+  stubSkillBodies: stubBodiesRefusal,
+  interceptTools: interceptRefusal,
+  experimental_stubs: stubsRefusal,
+  experimental_workspace: workspaceRefusal,
+} satisfies Readonly<Record<HarnessField, Support>>;
+
+/** Why the harness on `on` cannot take a field `request` names, or undefined. */
+export const unsupported: Support = (request, on) =>
+  Object.values<Support>(FIELD_SUPPORT)
+    .map((refuses) => refuses(request, on))
+    .find((why) => why !== undefined);

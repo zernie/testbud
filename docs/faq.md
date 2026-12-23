@@ -75,7 +75,7 @@ The only thing that needs a model is a real-model **eval**. That runs on **your 
 
 ## Which Node versions does it support?
 
-**Node 22.12 or newer** (`engines.node` is `>=22.12.0`). Node 20 reached end of life on 2026-04-30 and is not supported from the release that dropped it. Run `npx testbud` on a newer Node, or pin an older testbud if you cannot upgrade.
+**Node 22.12 or newer** (`engines.node` is `>=22.12.0`). Older versions are not supported. Run `npx testbud` on a newer Node, or pin an older testbud if you cannot upgrade.
 
 - Linux and macOS are both tested in CI.
 

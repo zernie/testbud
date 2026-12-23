@@ -9,7 +9,8 @@ files are run with `npx testbud eval`, not with `node`.
 
 testbud is an ES module package: `import { defineEval } from "testbud/eval"`.
 Every entry also has a CommonJS copy, so `require("testbud/eval")` works too,
-including inside Jest. It needs Node 20.19+ or 22.12+.
+including inside Jest. See
+[which Node versions testbud supports](../faq.md#which-node-versions-does-it-support).
 
 Signatures are in the [generated API reference](https://zernie.github.io/testbud/api/).
 The guides: [What an eval can measure](../eval-measurements.md) (the tutorial

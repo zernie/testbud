@@ -4,7 +4,7 @@ Thanks for your interest in contributing! This guide covers everything you need 
 
 ## Prerequisites
 
-- **Node.js** 20+
+- **Node.js**, a [supported version](docs/faq.md#which-node-versions-does-it-support)
 - **npm** 10+
 - For full test coverage, you'll also need these linter CLIs on your PATH:
   - `ruff` and `pylint` (Python)

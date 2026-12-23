@@ -140,9 +140,9 @@ each with the command that fixes it.
 `init` writes a starter harness test, `testbud.harness.ts`. A `.ts` harness gets type errors as you edit
 it: a misspelled option or a wrong argument is red in your editor, not a failure
 after the run. `init` writes `testbud.harness.ts` whenever this machine can run
-it (`tsx` is installed, or Node ≥ 22.6 strips the types itself), and
-`testbud.harness.mjs` only where nothing can (an older Node 22 with no `tsx`) and says
-so. A package whose `package.json` says `"type": "commonjs"` gets
+it (`tsx` is installed, or Node strips the types itself), and
+`testbud.harness.mjs` only where neither works, and says so. A package whose
+`package.json` says `"type": "commonjs"` gets
 `testbud.harness.mts` instead: Node reads a `.ts` file there as CommonJS and the
 starter's `import` would fail, while `.mts` always runs as ESM. All of them run
 under `npx testbud test`. The generated CI workflow uses an LTS Node, so a

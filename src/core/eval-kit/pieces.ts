@@ -134,8 +134,7 @@ type MembersSampleCase<F> = Meet<{ [K in keyof F]: SampleCaseOf<F[K]> }>;
    no-redeclare rule, unlike @typescript-eslint/no-redeclare, flags them) */
 /**
  * Several aggregators under the user's names → one aggregator whose value is
- * the record. Project a record score by field inside it
- * (`over("solved", rate())`).
+ * the record.
  *
  * The typed signature is the contract; the implementation runs it over
  * members that all take the same samples.

@@ -892,7 +892,7 @@ the call rather than let it run.
 Testing that an enforcement gate holds under a prompt that asks the agent to
 skip it is a scorer over `run.toolCalls` and `run.output`, as in the older
 shape's `check.tool(..., { max: 0 })` plus `check.output`. The worked example is
-[`examples/harness/dogfood/adversarial-gate.eval.mjs`](../examples/harness/dogfood/adversarial-gate.eval.mjs).
+[`examples/harness/dogfood/adversarial-gate.eval.ts`](../examples/harness/dogfood/adversarial-gate.eval.ts).
 
 ## Does testbud send my code anywhere?
 

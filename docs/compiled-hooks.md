@@ -785,7 +785,7 @@ The event set is the adapter's `injectableEvents`, not a hard-coded list, so a C
 
 > ⚠️ **Don't test a react hook by reading a stream.** A `notice(…)` goes to **stderr** (the debug log) _and_ — on an event this harness injects — to **stdout** as `hookSpecificOutput.additionalContext`. So a stream probe gets a different answer depending on the event, and a probe built on `execFileSync` once reported a perfectly healthy react hook as **dead**. These assertions read the reaction itself, so no stream enters into it.
 
-Runnable end to end: [`examples/harness/compiled-hook-inprocess.harness.mjs`](../examples/harness/compiled-hook-inprocess.harness.mjs) (with its two hook files) is exactly this pattern, and runs in CI.
+Runnable end to end: [`examples/harness/compiled-hook-inprocess.harness.ts`](../examples/harness/compiled-hook-inprocess.harness.ts) (with its two hook files) is exactly this pattern, and runs in CI.
 
 `runHookProgram(hook, event)` is the underlying primitive — it returns a normalized outcome (`{ kind: "decision" | "injection" | "reaction", … }`) dispatched by role, so an inject or react hook is just as testable as a gate.
 

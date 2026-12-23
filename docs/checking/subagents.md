@@ -55,7 +55,7 @@ const implementer = result(
 const ok = experimental_assertAgentOk(output, implementer); // throws unless a valid ok block
 ```
 
-Runnable: [`railway-result.harness.mjs`](../../examples/harness/railway-result.harness.mjs).
+Runnable: [`railway-result.harness.ts`](../../examples/harness/railway-result.harness.ts).
 
 In `runHarnessTest` a plugin's subagents are loaded (materialized), but the
 rail is not live-armed: 🟡 in
@@ -72,9 +72,9 @@ On Codex the list is not observable yet, never an empty one.
 [`abTest`](../eval-measurements.md#abtest-does-a-change-move-a-metric),
 [Evals](../evals.md)
 
-Runnable: [`subagent.eval.mjs`](../../examples/harness/subagent.eval.mjs)
+Runnable: [`subagent.eval.ts`](../../examples/harness/subagent.eval.ts)
 (the `code-reviewer` subagent of a vendored plugin ran and read the file), and
-[`reviewer-ab.eval.mjs`](../../examples/harness/dogfood/reviewer-ab.eval.mjs)
+[`reviewer-ab.eval.ts`](../../examples/harness/dogfood/reviewer-ab.eval.ts)
 (an `abTest` of the same reviewer with and without a `result()` contract).
 
 ## On Codex

@@ -16,8 +16,9 @@ import { futureArm } from "./future.js";
 
 /**
  * A fact the harness reported for one run, or why it reported none. Narrow on
- * `state` before reading `value`; an `unreported` field is never a 0. New
- * states may be added in a minor release. Its `~future` arm, which no value
+ * `state` before reading `value`; an `unreported` field is never a 0. Every
+ * state but `reported` carries `why`. New states may be added in a minor
+ * release. Its `~future` arm, which no value
  * holds, stands for them: a `switch` without a `default` branch does not
  * compile.
  *
@@ -32,7 +33,12 @@ export type Reported<T> =
       /** Why the run carries no value for it. */
       readonly why: string;
     }
-  | { readonly state: "~future"; readonly "~unconstructible": never };
+  | {
+      readonly state: "~future";
+      /** Every state but `reported` says why, so `x.why` reads after one test. */
+      readonly why: string;
+      readonly "~unconstructible": never;
+    };
 
 /**
  * The value `r` holds, or what `none` makes of the harness's reason for

@@ -16,12 +16,12 @@
  * — it was "resolve every relative import and require the target to exist",
  * which is what this file does.
  *
- * WHY THE EXAMPLES SPECIFICALLY. They are the one body of code here that nothing
- * else checks: `.mjs`, so `tsc` never sees them; outside `src/`, so `npm run lint`
- * never sees them; not imported by any test, so a broken one fails only when a
- * reader runs it — which is to say, in front of the person we were trying to
- * convince. `node --check` would not catch it either: the syntax is fine, the
- * file just is not there.
+ * WHY THE EXAMPLES SPECIFICALLY. Little else checks them: `tsc` sees only the
+ * `.ts` scripts, not the `.mjs` helpers and hooks; they are outside `src/`, so
+ * `npm run lint` never sees them; and most are not imported by any test, so a
+ * broken one fails only when a reader runs it — which is to say, in front of the
+ * person we were trying to convince. `node --check` would not catch it either:
+ * the syntax is fine, the file just is not there.
  *
  * WHY A TEST AND NOT A CI STAGE. It costs milliseconds inside a job that already
  * runs, versus a new job paying setup + checkout + install for the same answer.

@@ -22,7 +22,7 @@ anything; every one of them ships today.
 | Let a CLI the agent (or its script) calls **answer** — `gh`, `psql`     | `experimental_stubs: [experimental_stub(name, rules)]` (from `testbud/fixtures`) on the request a `task` returns; read `run.experimental_stubCalls`, check with `experimental_stub.called(...)` — an argv no rule answers loses the run |
 | Did a subagent do it, and which one?                                    | `check.subagent(name, [...])` · `SubagentTrace`                                                                                                                                                                                         |
 | Was it an MCP tool?                                                     | `check.mcp(server, toolName)`                                                                                                                                                                                                           |
-| Assert the whole effect boundary deterministically                      | `assertChecks` + the checks above (see `examples/harness/effect-boundary.harness.mjs`)                                                                                                                                                  |
+| Assert the whole effect boundary deterministically                      | `assertChecks` + the checks above (see `examples/harness/effect-boundary.harness.ts`)                                                                                                                                                   |
 
 `interceptTools` is the one worth knowing about, because it is not obvious it
 exists: it denies a tool its **real execution** via an auto-wired `PreToolUse`

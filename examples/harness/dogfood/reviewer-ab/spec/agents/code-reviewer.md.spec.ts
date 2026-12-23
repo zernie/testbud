@@ -8,7 +8,7 @@
  *   - side-effect separation: a tight `tools` allowlist (read-only) + `purity:
  *     "pure"`, so a reviewer cannot write/edit. (No `disallowedTools` — it'd be
  *     redundant under an allowlist; use it only when inheriting all tools.)
- * The A/B eval (../../reviewer-ab.eval.mjs) measures whether that typed contract
+ * The A/B eval (../../reviewer-ab.eval.ts) measures whether that typed contract
  * helps (a parseable outcome) at NO quality cost (still finds the bug).
  */
 import { experimental_agent } from "../../../../../../src/core/spec.js";

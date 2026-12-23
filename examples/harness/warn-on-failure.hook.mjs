@@ -1,7 +1,7 @@
 /**
  * A compiled REACT hook — it fires after the tool ran, so it can't block; it
  * emits a `notice(…)` instead. The subject of the react half of
- * `compiled-hook-inprocess.harness.mjs`.
+ * `compiled-hook-inprocess.harness.ts`.
  *
  * Why testing this in-process matters: a notice goes to **stderr**. A probe that
  * shells out and reads stdout sees nothing and concludes the hook is dead, when

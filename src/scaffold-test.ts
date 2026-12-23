@@ -246,7 +246,7 @@ import { experimental_agent, experimental_assertAgentOk } from "testbud/spec";\n
 // Reconstructed from ${input.name}'s ## Output contract (its compiled .md) — the
 // typed result() the spec wrote. experimental_assertAgentOk parses + validates the outcome
 // with NO model judge; swap \`okOutput\` for a real \`runHarnessTest(claudeCodeAdapter, …)\` turn (Part B in
-// examples/harness/railway-result.harness.mjs) to assert REAL behaviour.
+// examples/harness/railway-result.harness.ts) to assert REAL behaviour.
 const contract = ${renderContractBuilder(contract)};
 
 const okOutput = [

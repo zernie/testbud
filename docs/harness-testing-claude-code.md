@@ -80,7 +80,7 @@ This **vendored, audited, pinned** script runs as your own code: guarded by
 the sandbox where it works (no network, writes only scratch and `cwd`). For a
 hook you have _not_ linted, pass `{ trusted: false }` and `runHook` isolates it
 (no egress, a built env, a fresh HOME). Full file:
-[`examples/harness/oh-my-claudecode-unit.harness.mjs`](../examples/harness/oh-my-claudecode-unit.harness.mjs).
+[`examples/harness/oh-my-claudecode-unit.harness.ts`](../examples/harness/oh-my-claudecode-unit.harness.ts).
 
 `runHook` is harness-agnostic at the API level (it's on the `testbud` root), but
 its event shape is
@@ -121,7 +121,7 @@ assertChecks(r, [
 Wired via inline `userSettings` (code you authored): it runs in the sandbox where
 one works, and without one, with one line, where none does. Loading the whole
 untrusted plugin as an extension instead would run it confined, or refuse. Full file:
-[`examples/harness/oh-my-claudecode-deterministic.harness.mjs`](../examples/harness/oh-my-claudecode-deterministic.harness.mjs).
+[`examples/harness/oh-my-claudecode-deterministic.harness.ts`](../examples/harness/oh-my-claudecode-deterministic.harness.ts).
 
 ### Tier 3 — eval: does the skill _trigger_? (`triggerRate`)
 
@@ -150,7 +150,7 @@ export default defineEval({
 
 This is the **one** tier that needs model auth, so — unlike Tiers 0–2 — it's
 **not** run in CI. Full file:
-[`examples/harness/oh-my-claudecode-eval.eval.mjs`](../examples/harness/oh-my-claudecode-eval.eval.mjs).
+[`examples/harness/oh-my-claudecode-eval.eval.ts`](../examples/harness/oh-my-claudecode-eval.eval.ts).
 
 **Multi-skill plugin? Also gate _selection collision_.** `triggerRate`
 tests one skill in isolation; for a plugin where several skills do similar things,
@@ -186,7 +186,7 @@ const r = await runHarnessTest(claudeCodeAdapter, {
 
 Inline `userSettings` land in the throwaway HOME's user layer, so the project's
 own settings still override them. Worked
-example: [`examples/harness/plugin-cohesion.harness.mjs`](../examples/harness/plugin-cohesion.harness.mjs).
+example: [`examples/harness/plugin-cohesion.harness.ts`](../examples/harness/plugin-cohesion.harness.ts).
 
 **Surface coverage.** The loader reads hooks, CLAUDE.md, skills,
 `agents/` (subagents) and `commands/` (slash commands).
@@ -379,10 +379,10 @@ testable.
 
 The loader is exercised against **real, pinned** Claude Code plugins, not just
 synthetic look-alikes:
-[`real-superpowers.harness.mjs`](../examples/harness/real-superpowers.harness.mjs)
+[`real-superpowers.harness.ts`](../examples/harness/real-superpowers.harness.ts)
 loads obra/superpowers (the `hooks/hooks.json` convention + `${CLAUDE_PLUGIN_ROOT}`
 expansion) and
-[`real-wshobson.harness.mjs`](../examples/harness/real-wshobson.harness.mjs)
+[`real-wshobson.harness.ts`](../examples/harness/real-wshobson.harness.ts)
 loads a wshobson/agents sub-plugin (the no-hooks subagents+commands+skills shape,
 where the whole result is the warnings). Both are **pinned, vendored snapshots**
 under [`test/dogfood/`](../test/dogfood) — each carrying the

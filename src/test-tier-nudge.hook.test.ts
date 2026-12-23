@@ -91,8 +91,8 @@ describe("what it classifies (pure)", () => {
     ["src/scan.test.ts", "unit"],
     ["src/docker.integration.test.ts", "integration"],
     ["src/egress.e2e.test.ts", "e2e"],
-    ["examples/harness/policy-gate.harness.mjs", "harness"],
-    ["examples/harness/skill-outcome.eval.mjs", "eval"],
+    ["examples/harness/policy-gate.harness.ts", "harness"],
+    ["examples/harness/skill-outcome.eval.ts", "eval"],
   ])("%s is a %s-tier test", (path, tier) => {
     const r = react(path);
     expect(r.kind).toBe("notice");
@@ -263,7 +263,7 @@ describe("against the REAL runtime, seeded through the public handle", () => {
  *
  * Pinned at the UNIT tier deliberately. The harness tier is the natural home for
  * "did it reach the model?" (`requestContains`), but its CONTROL —
- * `examples/harness/refs-nudge.harness.mjs`, the repo's own shipped nudge —
+ * `examples/harness/refs-nudge.harness.ts`, the repo's own shipped nudge —
  * FAILS on this machine's `claude` 2.1.263 against the pinned
  * `VALIDATED_CC_VERSION` 2.1.187. A tier whose control cannot land its own nudge
  * cannot speak about a second one, so this is measured at the protocol bytes,

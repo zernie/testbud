@@ -21,7 +21,7 @@
  *
  * What it does NOT prove: that the description fires on a real "add a feature"
  * prompt and stays quiet on a bug fix. That needs a real model —
- * `examples/harness/dogfood/ship-a-feature.trigger.eval.mjs`.
+ * `examples/harness/dogfood/ship-a-feature.trigger.eval.ts`.
  */
 import { runScript, runHarnessTest } from "testbud";
 // `scriptModel` / `claudeAvailable` are Claude-Code-specific and live behind the

@@ -184,6 +184,14 @@ const BUILD = { name: "build", cmd: "npm run build" };
 const PARALLEL = [
   { name: "types:root", cmd: "npx tsc --noEmit" },
   { name: "types:test", cmd: "npx tsc --noEmit -p test/types/tsconfig.json" },
+  // The published `.d.ts`, and every TypeScript example, on the compiler a user
+  // may have: the repo stays on 5.9 (typescript-eslint's peer range, #1202).
+  // `npx -p` keeps the pinned compiler out of package.json; move the pin
+  // deliberately, with the output read (#1215).
+  {
+    name: "types:test-ts7",
+    cmd: "npx --yes -p typescript@7.0.2 tsc --noEmit -p test/types/tsconfig.json",
+  },
   { name: "types:site", cmd: "npx tsc --noEmit -p site/tsconfig.json" },
   // Doc paths named in site/src. Here, not in the `site` job: that job skips
   // docs-only diffs (`!docs/**` in ci.yml), and a docs rename is exactly what

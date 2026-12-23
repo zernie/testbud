@@ -322,7 +322,7 @@ Related: [`spec-format.md`](spec-format.md) for `result()` and the `output:` con
 ## Running and enforcing a skill
 
 - **`testbud hook-runtime run-skill <SKILL.md>`** parses the `testbud:gate`/`testbud:result` markers and **runs the gate ladder**: each gate in order, short-circuiting on the first failure (Railway), then the result gate. Exit 0 = all passed, exit 2 = blocked. (`src/adapters/claude-code/skill-runtime.ts`)
-- **Stop-hook enforcement** makes the result gate enforce in a live session: `testbud hook-runtime skill-start <SKILL.md>` marks a skill active; the `Stop` hook (`testbud hook-runtime skill`) runs its result gate and **blocks completion until it passes** (exit 2 feeds the reason back to the model); `testbud hook-runtime skill-done` clears it. Proven end-to-end against real Claude Code in `examples/harness/agent-loop.harness.mjs`.
+- **Stop-hook enforcement** makes the result gate enforce in a live session: `testbud hook-runtime skill-start <SKILL.md>` marks a skill active; the `Stop` hook (`testbud hook-runtime skill`) runs its result gate and **blocks completion until it passes** (exit 2 feeds the reason back to the model); `testbud hook-runtime skill-done` clears it. Proven end-to-end against real Claude Code in `examples/harness/agent-loop.harness.ts`.
 - **Edit protection**: the hook rows `testbud init` writes into `.claude/settings.json` ([install](install.md)) include a `PreToolUse` hook that blocks edits to any testbud-compiled file (one carrying a `testbud:sha256:` header — including a compiled `SKILL.md`) and redirects to its spec, and a `PostToolUse` hook that recompiles on `*.spec.ts` edits. Hand-written markdown is untouched.
 
 ## Testing a skill
@@ -331,7 +331,7 @@ A skill's **firing** and its **gates** are testable without a spec, from the pub
 
 - **Does the description actually fire?** The `triggerRate` eval (`defineEval`, run by `npx testbud eval`) reports recall and precision against prompts that should and should not reach the skill.
 - **Does the gate ladder behave?** `testbud hook-runtime run-skill <SKILL.md>` runs the markers directly, so a test can assert the exit code.
-- **Live loop** (`examples/harness/agent-loop.harness.mjs`, `npm run test:harness`): drives the _real_ `claude` CLI against the scripted mock model, asserting the tool-use loop and Stop-hook enforcement with no real model.
+- **Live loop** (`examples/harness/agent-loop.harness.ts`, `npm run test:harness`): drives the _real_ `claude` CLI against the scripted mock model, asserting the tool-use loop and Stop-hook enforcement with no real model.
 
 ## Companion files — `references/`, `scripts/`, `assets/`
 
@@ -420,7 +420,7 @@ roadmap for a feature lives with the feature, not on a separate stability page:
 
   The specific fear in the previous wording is measurably gone: the `testbud:sha256:` header no longer precedes the frontmatter. In that compiled file the frontmatter opens on **line 1** and the header sits on **line 10**, after the closing `---`. A reader anchored at `^---` finds the frontmatter exactly where it expects it.
 
-  Independent supporting evidence, unchanged: in `examples/harness/dogfood/reviewer-ab.eval.mjs`, real Claude Code loaded a compiled `agents/code-reviewer.md` through `--plugin-dir`, dispatched to it, and the subagent read the file — 100% of trials against real sonnet (2026-06-20).
+  Independent supporting evidence, unchanged: in `examples/harness/dogfood/reviewer-ab.eval.ts`, real Claude Code loaded a compiled `agents/code-reviewer.md` through `--plugin-dir`, dispatched to it, and the subagent read the file — 100% of trials against real sonnet (2026-06-20).
 
   ⚠️ Still missing for a clean close: a compiled skill installed somewhere it never existed before, and one shown to _fire_ on a prompt rather than merely appear in a listing.
 

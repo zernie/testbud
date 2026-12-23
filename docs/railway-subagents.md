@@ -322,7 +322,7 @@ A worker that emits the wrong shape, or prose instead of a block, parses as
 `malformed` — the honest third track, caught, never a silent pass. The parse is
 pure (`text → Result<S, E>`), so most of this runs with **no model and no key**.
 Full worked example (Part A pure, Part B a real scripted-mock turn):
-[`examples/harness/railway-result.harness.mjs`](../examples/harness/railway-result.harness.mjs).
+[`examples/harness/railway-result.harness.ts`](../examples/harness/railway-result.harness.ts).
 
 ## Scope: subagents, not skills
 

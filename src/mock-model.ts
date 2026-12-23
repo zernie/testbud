@@ -289,7 +289,7 @@ export function scriptUnconsumedWarning(
  * and returned `""` for anything else. Eight of the sixteen `ContentBlockParam`
  * variants carry their payload in `content`, not `text`, so half the union was
  * invisible to every instrument built on `extractRequest` — `check.received`,
- * `refs-nudge.harness.mjs`, `injectable-events-delivery.harness.mjs`.
+ * `refs-nudge.harness.ts`, `injectable-events-delivery.harness.ts`.
  *
  * WHAT THAT COST. Claude Code <= 2.1.227 delivered a `PostToolUse` hook's
  * `additionalContext` as its own `text` block. From 2.1.228 (a PATCH release,

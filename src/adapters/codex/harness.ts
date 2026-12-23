@@ -9,6 +9,7 @@ import {
   type SharedHarnessOptions,
 } from "../../entries/harness/kit.js";
 import { codexAdapter } from "./adapter.js";
+import { codexRunRefusal, codexTestRefusal } from "./run-args.js";
 
 /**
  * The options of a Codex run, for {@link codex}: records of `config.toml`
@@ -22,6 +23,13 @@ export interface CodexOptions extends Pick<
   SharedHarnessOptions,
   "settings" | "userSettings"
 > {}
+
+const noUserSettings = (
+  userSettings: CodexOptions["userSettings"],
+): string | undefined =>
+  userSettings === undefined
+    ? undefined
+    : "userSettings would not reach an eval, which reads the home of your own login: put them in settings";
 
 /**
  * Codex as the harness of a run, with its own options.
@@ -39,8 +47,9 @@ export interface CodexOptions extends Pick<
 export const codex: (options?: CodexOptions) => Harness =
   harnessOf<CodexOptions>(codexAdapter, {
     options: { settings: true, userSettings: true },
-    refuse: ({ userSettings }, { level }) =>
-      level === "eval" && userSettings !== undefined
-        ? "userSettings would not reach an eval, which reads the home of your own login: put them in settings"
-        : undefined,
+    refuse: ({ settings, userSettings }, { level, model, effort }) =>
+      codexRunRefusal({ model, effort, settings }) ??
+      (level === "eval" ? noUserSettings(userSettings) : undefined) ??
+      codexTestRefusal(userSettings, "userSettings") ??
+      (level === "test" ? codexTestRefusal(settings, "settings") : undefined),
   });

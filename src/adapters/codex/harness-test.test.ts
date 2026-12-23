@@ -10,7 +10,13 @@
  * turn runs when `codex` is on PATH (installed in CI), skips otherwise.
  */
 import { test, expect } from "vitest";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runHarnessTest } from "../../entries/index.js";
@@ -181,6 +187,50 @@ maybe(
       expect(sent).toContain("HELLO_CODEX");
     } finally {
       r.cleanup();
+    }
+  },
+  90_000,
+);
+
+const skillFile = (name: string): string =>
+  `---\nname: ${name}\ndescription: Does ${name}.\n---\n\nSay ${name}.\n`;
+
+maybe(
+  "a plugin and a skills folder both load on the real codex, beside the project's own skill",
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "codex-extensions-"));
+    const lay = (rel: string, name: string): string => {
+      mkdirSync(join(dir, rel, name), { recursive: true });
+      writeFileSync(join(dir, rel, name, "SKILL.md"), skillFile(name));
+      return join(dir, rel.split("/")[0] ?? rel);
+    };
+    const run = (own: string) =>
+      runHarnessTest(codexAdapter, {
+        project: {
+          files: { [`.agents/skills/${own}/SKILL.md`]: skillFile(own) },
+        },
+        extensions: [
+          { kind: "plugin", dir: lay("acme/skills", "from-plugin") },
+          { kind: "skills", dir: lay("loose", "from-folder") },
+        ],
+        model: [{ text: "done" }],
+        sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
+        timeoutMs: 60_000,
+      });
+    try {
+      const r = await run("own");
+      // Guards: each skill is offered to the model under the name its author gave it.
+      const { skills } = r.loaded;
+      expect(skills.observable && skills.items).toEqual(
+        expect.arrayContaining(["own", "from-plugin", "from-folder"]),
+      );
+      r.cleanup();
+      // Guards (P0): the project's skill is never overwritten by a plugin's.
+      await expect(run("from-plugin")).rejects.toThrow(
+        /"from-plugin" comes from both the project itself/,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   },
   90_000,

@@ -46,6 +46,8 @@ export function evalModel(
   switch (defaults.model.kind) {
     case "harness-picks":
       return undefined;
+    case "named-only":
+      return def.model;
     case "passed":
       return def.model ?? def.defaultModel ?? defaults.model.model;
     case "~future":

@@ -6,7 +6,10 @@ import { describe, expect, it } from "vitest";
 import { harnessParts, type Harness } from "../../core/harness-value.js";
 import { assertHarness } from "../../entries/harness/kit.js";
 import { codexAdapter } from "./adapter.js";
+import { buildCodexArgs } from "./driver.js";
+import { codexEvalArgs } from "./eval.js";
 import { codex, type CodexOptions } from "./harness.js";
+import { prepareWorld } from "./harness-world.js";
 
 /** `codex` as a JavaScript caller sees it. */
 const loose = (options: unknown): Harness =>
@@ -59,4 +62,56 @@ describe("codex", () => {
     const { refusal: other } = harnessParts(codex({ settings: { a: 1 } }));
     expect(other({ level: "eval" })).toBeUndefined();
   });
+});
+
+describe("codex: options that would do nothing", () => {
+  it("refuses what Codex would ignore, when the value is made or before the run", () => {
+    // Guards (P0): codex ignores it beside the bypass flag, on every version measured.
+    expect(() => codex({ settings: { sandbox_mode: "read-only" } })).toThrow(
+      /^codex: settings\.sandbox_mode would change nothing/,
+    );
+    expect(() => codex({ userSettings: { model: "m" } })).toThrow(
+      /put model in settings/,
+    );
+    const { refusal } = harnessParts(codex({ settings: { model: "a" } }));
+    expect(refusal({ level: "eval", model: "b" })).toMatch(/keep one/);
+    expect(refusal({ level: "eval", effort: 5 })).toMatch(/effort 5/);
+    expect(refusal({ level: "eval", effort: "high" })).toBeUndefined();
+    // Guards: a provider is an eval's to choose; a scripted test's is the scripted model.
+    const own = harnessParts(codex({ settings: { model_provider: "x" } }));
+    expect(own.refusal({ level: "eval" })).toBeUndefined();
+    expect(own.refusal({ level: "test" })).toMatch(/testbud's own/);
+  });
+});
+
+it("every option of codex() reaches the run it is given for", () => {
+  // A mapped type keeps this exhaustive: a new option does not compile until it is followed here.
+  const reaches: { readonly [K in keyof Required<CodexOptions>]: string } = {
+    settings: "model_reasoning_summary",
+    userSettings: "hide_agent_reasoning",
+  };
+  const { options } = harnessParts(
+    codex({
+      settings: { [reaches.settings]: "none" },
+      userSettings: { [reaches.userSettings]: true },
+    }),
+  );
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the parts keep the options untyped; codex() read them
+  const { settings, userSettings } = options as CodexOptions;
+  // Guards (P0): an option codex() accepts is never dropped on the way to the binary.
+  const given = `${reaches.settings}="none"`;
+  const turn = { cwd: "/c", settings };
+  expect(codexEvalArgs({ ...turn, task: "p" })).toContain(given);
+  expect(
+    buildCodexArgs({ ...turn, prompt: "p", extensions: [], mockArgs: [] }),
+  ).toContain(given);
+  const world = { runDir: "/r", projectDir: "/r/p", homeDir: "/r/h" };
+  const laid = prepareWorld({
+    ...world,
+    extensions: [],
+    settings: userSettings,
+  });
+  expect(laid.kind === "ready" && laid.writes[0]?.text).toContain(
+    `${reaches.userSettings} = true`,
+  );
 });

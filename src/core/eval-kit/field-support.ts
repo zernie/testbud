@@ -59,6 +59,7 @@ function takenRefusal(
     return `${lead}: the ${harness} adapter does not say whether ${field} reaches a run (\`runDefaults\`), so a result could record a value the run never used: remove it`;
   switch (by.kind) {
     case "passed":
+    case "named-only":
       return undefined;
     case "harness-picks":
       return `${lead}: the ${harness} harness picks its own ${field} (${by.why}), so naming ${field} would change nothing: remove it`;

@@ -6,15 +6,16 @@
  *   "trusted"`) and carries the test's user-layer settings. Measured on Codex
  *   0.153.0: without that trust entry, or with `--ignore-user-config`, no
  *   project hook runs and nothing says so. A `projects` key in the settings is
- *   refused: testbud owns trust in a test run.
- * - `declaredExtensions`: none. Codex loads no extension per run, so a copy
- *   cannot declare one this run would fail to deliver.
+ *   refused, as is every key testbud sets above it.
+ * - `declaredExtensions`: none. testbud reads no list of required extensions
+ *   off a Codex project, so a copy declares none a run would fail to deliver.
  * - `observeHooks`: the plain-mode stderr status lines `hook: <Event>`, then
  *   `hook: <Event> Completed` or `hook: <Event> Blocked`. Human output, not a
  *   structured stream, so the grammar is this one function; a `hook: ` line
  *   outside it makes the whole fact unobservable ("the status-line format
  *   changed"), never a quiet empty list. Codex prints no exit code.
- * - `loadFacts`: `codex exec` reports no load list.
+ * - `loadFacts`: `codex exec` prints no load list; a run reads its skills off
+ *   what Codex sent the scripted model (`./offered-skills.ts`).
  */
 import { join } from "node:path";
 
@@ -28,6 +29,7 @@ import type {
 } from "../../core/harness-driver.js";
 import { tomlSettingsCodec } from "../../core/settings-codec.js";
 import { versionAtLeast } from "../../core/version-check.js";
+import { codexTestRefusal } from "./run-args.js";
 import { CODEX_HOOK_LINES_MIN } from "./runtime.js";
 
 const HARNESS = "codex";
@@ -51,12 +53,13 @@ function settingsFor(world: HarnessWorld): Readonly<Record<string, unknown>> {
 
 /** Trust the copy in a throwaway `CODEX_HOME`; the settings go in its config. */
 export function prepareWorld(world: HarnessWorld): PreparedWorld {
-  if (world.settings !== undefined && "projects" in world.settings)
+  const why = codexTestRefusal(world.settings, "userSettings");
+  if (why !== undefined)
     return {
       kind: "adapter-refused",
       harness: HARNESS,
-      why: "settings.projects: a test run's project trust is set by testbud, for the copy",
-      cure: "drop the projects key; the copy is trusted for every run",
+      why,
+      cure: "leave that key out of the user settings",
     };
   const codexHome = codexHomeOf(world);
   const config = {
@@ -75,7 +78,7 @@ export function prepareWorld(world: HarnessWorld): PreparedWorld {
   };
 }
 
-/** Codex loads no extension per run, so none can go undelivered. */
+/** A Codex project declares no extension testbud reads, so none can go undelivered. */
 export function declaredExtensions(): readonly string[] {
   return [];
 }

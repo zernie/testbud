@@ -79,6 +79,8 @@ function judgeModel(
   switch (m.kind) {
     case "passed":
       return o.model ?? m.model;
+    case "named-only":
+      return o.model;
     case "harness-picks":
       if (o.model === undefined) return undefined;
       throw new JudgeUnavailableError(

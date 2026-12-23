@@ -221,12 +221,15 @@ function prepare(
   },
 ): Readonly<Record<string, string>> {
   host.makeDir(plan.layout.homeDir);
-  const prepared = driver.prepareWorld({
+  const laid = {
     ...plan.layout,
     extensions: world.extensions.map((e) => ({ kind: e.kind, dir: e.dir })),
     ...(world.settings === undefined ? {} : { settings: world.settings }),
-  });
+  };
+  const prepared = driver.prepareWorld(laid);
   if (prepared.kind === "adapter-refused") return refuse(prepared);
+  const installed = driver.installExtensions?.(laid);
+  if (installed?.kind === "adapter-refused") return refuse(installed);
   prepared.writes.forEach((w) => {
     host.writeFile(w.path, w.text);
   });

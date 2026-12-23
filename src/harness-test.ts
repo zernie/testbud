@@ -652,6 +652,8 @@ interface FinishedRun {
   readonly modelRequests: readonly ModelRequest[];
   /** The mock's record of the tool calls, for a driver whose output lacks them. */
   readonly toolCalls?: readonly ToolCall[];
+  /** The mock's record of what was loaded, for a driver whose output lacks it. */
+  readonly loaded?: LoadFacts;
 }
 
 /**
@@ -682,6 +684,7 @@ const finishedRun = (
   turns: mock.count,
   modelRequests,
   ...(mock.toolCalls && { toolCalls: mock.toolCalls }),
+  ...(mock.loaded && { loaded: mock.loaded }),
 });
 
 function makeResult(
@@ -714,7 +717,7 @@ function makeResult(
     cwd,
     home: world.homeDir,
     subject: { digest: world.digest, extensions: world.extensions },
-    loaded: parsed.loaded,
+    loaded: run.loaded ?? parsed.loaded,
     turns,
     toolCalls,
     hooks,

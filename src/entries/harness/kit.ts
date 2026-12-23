@@ -168,6 +168,7 @@ export type {
   HarnessWorld,
   PreparedWorld,
   WorldWrite,
+  ExtensionInstall,
 } from "../../core/harness-driver.js";
 export type {
   AgentRunArgs,

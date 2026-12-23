@@ -1,9 +1,9 @@
 /**
  * What a Codex run gets when neither its request nor its eval names it
- * (`HarnessLiveDriver.runDefaults`). `codexEvalRunner` passes no `-m`, no
- * effort, no tool list, no permission mode and no settings: Codex runs on what its own config
- * names, so an eval that names one of them is refused before any run rather
- * than silently ignored.
+ * (`HarnessLiveDriver.runDefaults`), and which fields reach it. A model, an
+ * effort and settings do (`./run-args.ts`); there is no tool list and no
+ * permission mode to pass, so an eval that names one of them is refused before
+ * any run rather than silently ignored.
  */
 import type { RunDefaults } from "../../entries/harness/kit.js";
 
@@ -12,8 +12,8 @@ const PICKS = "harness-picks";
 /** The Codex live driver's run defaults. */
 export const codexRunDefaults: RunDefaults = {
   model: {
-    kind: PICKS,
-    why: "`codex exec` runs on the model its own config names, and testbud passes none",
+    kind: "named-only",
+    why: "`codex exec` runs on the model its own config names unless the eval names one",
   },
   tools: {
     kind: PICKS,
@@ -27,21 +27,15 @@ export const codexRunDefaults: RunDefaults = {
     kind: PICKS,
     why: "testbud runs `codex exec` with approvals bypassed, the one mode it runs in",
   },
-  settings: {
-    kind: PICKS,
-    why: "`codex exec` reads only its own config, and a request's settings are another harness's vocabulary",
-  },
-  effort: {
-    kind: PICKS,
-    why: "testbud has not measured how `codex exec` takes a reasoning effort, so it passes none",
-  },
+  settings: { kind: "passed" },
+  effort: { kind: "passed" },
   // Each skill of a plugin dir is installed into the project's skill root; a
   // part with no counterpart is refused by the runner (`./plugin-parts.io.ts`).
   plugin: { kind: "passed" },
   timeoutMs: 240_000,
   experimental_interceptTools: {
     kind: "refused",
-    why: "`codex exec` reads only its own config, so the deny hook testbud writes for a run never runs there",
+    why: "testbud denies a call with a hook of its own, and has no way to add one to a `codex exec` run yet",
   },
   experimental_stubs: {
     kind: "refused",

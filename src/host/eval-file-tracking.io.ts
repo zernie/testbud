@@ -1,6 +1,6 @@
 /**
  * The lock tracking of each eval of one file (`./eval-tracked.io.ts` tracks a
- * lone one). A named eval is tracked by the part of the file it reaches
+ * lone one). A named eval, and a lone one with `targets`, is tracked by the part of the file it reaches
  * (`src/core/eval-reach.ts`) and by what the file read while it loaded or
  * while that eval ran, so its neighbours' code and reads are not its inputs.
  * Where that part cannot be decided, the whole file and every read so far are.
@@ -15,7 +15,12 @@ import {
   copyReads,
   type ReadsSoFar,
 } from "../core/eval-reads-so-far.js";
-import type { LockTracking, RecordedRun } from "../core/eval-tracked.js";
+import type {
+  LockTracking,
+  RecordedRun,
+  TrackedEval,
+} from "../core/eval-tracked.js";
+import { withoutHooks } from "../core/eval-hook-cut.js";
 import { sha256short } from "../core/hash.js";
 import { nodeResolver, projectRoot } from "./eval-code-files.io.js";
 import { modulesOf } from "./eval-modules.io.js";
@@ -29,51 +34,66 @@ import {
 
 /**
  * Called once the file is imported; what it answers is called as each eval
- * starts, with its key, or with none for a lone eval.
+ * starts. All targets of one eval share that answer: they are planned before
+ * the first runs, so what one read is not told apart from what another did.
  */
 export function evalFileTracking(
   evalFile: string,
   resolverFor: ResolverFor = nodeResolver,
-): (key?: string) => LockTracking {
+): (of: TrackedEval) => LockTracking {
   const run = recorded();
   const loaded = run && copyReads(run);
-  return (key) => {
-    if (key === undefined) return lockTrackingFor(evalFile, resolverFor);
-    const { kind, tracking } = namedTracking(evalFile, key, resolverFor);
+  return ({ key, onTargets }) => {
+    if (key === undefined && !onTargets)
+      return lockTrackingFor(evalFile, resolverFor);
+    const { kind, tracking } = partTracking(evalFile, key, resolverFor);
     if (run !== undefined && loaded !== undefined)
       startReads(run, loaded, kind);
     return tracking;
   };
 }
 
-function namedTracking(
+function partTracking(
   evalFile: string,
-  key: string,
+  key: string | undefined,
   resolverFor: ResolverFor,
 ): { readonly kind: EvalReach["kind"]; readonly tracking: LockTracking } {
   const entry = realpathSync(resolve(evalFile));
   const root = projectRoot(dirname(entry));
   const resolver = resolverFor(root);
   const url = pathToFileURL(entry).href;
-  const reach = evalReach(
-    { name: entry, text: readFileSync(entry, "utf8") },
-    key,
-    modulesOf(url, { resolver, isTestbud: isOwnCode }),
-  );
-  const part = sha256short(`${reach.kind}\u0000${reach.text}`);
+  const modules = modulesOf(url, { resolver, isTestbud: isOwnCode });
+  const file = { name: entry, text: readFileSync(entry, "utf8") };
+  const reach = evalReach(file, key, modules);
+  const part = partHash(reach, entry, key);
   const at = {
     entry,
     root,
     hashFile: (path: string): string =>
       path === entry ? part : sha256short(readFileSync(path)),
     own: (r: RecordedRun) => reachedOnly(r, reach, url),
-    notes: reach.kind === "whole" ? [wholeNote(reach.why)] : [],
+    notes: reach.kind === "whole" ? [wholeNote(reach.why, key)] : [],
   };
   return { kind: reach.kind, tracking: trackingAt(at, () => resolver) };
 }
 
-const wholeNote = (why: string): string =>
-  `tracks the whole eval file, so an edit to another eval in it asks for this one again: ${why}`;
+/** The hash that stands for the eval file at `entry`: of what its eval reaches, and how. */
+const partHash = (
+  reach: EvalReach,
+  entry: string,
+  key: string | undefined,
+): string => sha256short(`${reach.kind}\u0000${hashedText(reach, entry, key)}`);
+
+/** The text of `reach` its lock hashes: a file hashed whole for its one eval leaves out the hooks, as one without targets does. */
+const hashedText = (
+  { kind, text }: EvalReach,
+  entry: string,
+  key: string | undefined,
+): string =>
+  kind === "whole" && key === undefined ? withoutHooks(entry, text) : text;
+
+const wholeNote = (why: string, key: string | undefined): string =>
+  `tracks the whole eval file, so an edit to ${key === undefined ? "one target asks for every target" : "another eval in it asks for this one"} again: ${why}`;
 
 /** The run without the modules only the eval's neighbours name in the file at `url`. */
 function reachedOnly(

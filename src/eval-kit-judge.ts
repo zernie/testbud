@@ -11,6 +11,7 @@
  * that requires one is refused at plan, before any run spends.
  */
 import { join } from "node:path";
+import * as R from "remeda";
 
 import type { AgentRunner, RunOut } from "./core/eval-driver.js";
 import type { RunPort } from "./core/eval-kit/execute.js";
@@ -21,6 +22,7 @@ import {
   type JudgeLimits,
   type JudgePort,
 } from "./core/eval-kit/judge.js";
+import type { JudgedBy } from "./core/eval-kit/record.js";
 import type { JudgeOptions, JudgeReading } from "./core/judge-result.js";
 import { futureArm } from "./core/future.js";
 import type {
@@ -46,7 +48,48 @@ export interface JudgeAt {
     >;
   };
   readonly machine: KitRunMachine;
+  /** Where each judge turn says what it ran on; absent: nowhere. */
+  readonly judges?: Pick<JudgeLedger, "record">;
 }
+
+/** Which judges graded an eval's runs, for its lock to record. */
+export interface JudgeLedger {
+  readonly record: (by: JudgedBy) => void;
+  /** Each judge once, in the order they were first asked. */
+  readonly seen: () => readonly JudgedBy[];
+}
+
+/** What each ledger recorded, keyed by the ledger itself. */
+const JUDGES = new WeakMap<JudgeLedger, readonly JudgedBy[]>();
+
+/** An empty ledger, for one eval. */
+export function judgeLedger(): JudgeLedger {
+  const seen = () => JUDGES.get(ledger) ?? [];
+  const ledger: JudgeLedger = {
+    record: (by) => {
+      JUDGES.set(ledger, R.uniqueWith([...seen(), by], R.isDeepEqual));
+    },
+    seen,
+  };
+  return ledger;
+}
+
+/** What a judge turn on `harness` runs on. Pure. */
+const judgedBy = (harness: string, model: string | undefined): JudgedBy => ({
+  harness,
+  ...(model === undefined ? {} : { model }),
+});
+
+/**
+ * The judge an eval's lock hashes: the one a `ctx.judge` with no model of its
+ * own runs on. One that names a model names it in the eval's code, which the
+ * lock tracks. Pure.
+ */
+export const defaultJudge = (
+  harness: string,
+  { model }: Pick<RunDefaults, "model">,
+): JudgedBy =>
+  judgedBy(harness, model.kind === "passed" ? model.model : undefined);
 
 /** Where the eval's runs go, readied once for the port. */
 type PlaceOf = () => Promise<ProbePlace>;
@@ -119,13 +162,23 @@ const judgePlace = (runs: ProbePlace): ProbePlace =>
     ? { ...runs, env: { kind: "local", inherit: "none" } }
     : runs;
 
+/** The model a judge turn on `at`'s harness runs on, noted there; throws where none can run. */
+function judgingModel(
+  o: Pick<JudgeOptions, "model">,
+  at: JudgeAt,
+): string | undefined {
+  const refused = judgeRefusal(at.defaults, at.harness);
+  if (refused !== undefined) throw new JudgeUnavailableError(refused);
+  const model = judgeModel(o, at);
+  at.judges?.record(judgedBy(at.harness, model));
+  return model;
+}
+
 /** The port's judge on `at`'s harness: a turn of its own, read, and billed. */
 const liveJudge =
   (at: JudgeAt, place: PlaceOf): JudgePort =>
   async (o, limits, signal) => {
-    const refused = judgeRefusal(at.defaults, at.harness);
-    if (refused !== undefined) throw new JudgeUnavailableError(refused);
-    const model = judgeModel(o, at);
+    const model = judgingModel(o, at);
     const runner = placedRunner(
       judgePlace(await place()),
       at.live.evalDriver.runner,

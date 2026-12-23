@@ -14,6 +14,7 @@ import {
 } from "./core/eval-tracked.js";
 import { isDatedModel } from "./core/model-id.js";
 import type { Notify } from "./core/notice.js";
+import type { HarnessRuntime } from "./core/runtime.js";
 import type { ServedGroup, ServedTally } from "./core/served-tally.js";
 import { harnessVersion } from "./eval-agent-spawn.js";
 import { diffReportNumbers, formatLockUpdate } from "./eval-lock-diff.js";
@@ -296,6 +297,8 @@ export async function withEvalLock<R>(
      * cannot hash is refused before the first run.
      */
     readonly spec: LockedSpec;
+    /** The runtime of the harness the runs drive, whose version the lock records; the default one when absent. */
+    readonly runtime?: Pick<HarnessRuntime, "agentBinary" | "versionKey">;
     /** The model the runs use, or undefined where the harness picks its own. */
     readonly model: string | undefined;
     readonly effort?: string | number;
@@ -402,7 +405,7 @@ export async function withEvalLock<R>(
     specHash,
     model: args.model,
     effort: args.effort,
-    harnessVersionKey: harnessVersion(),
+    harnessVersionKey: harnessVersion(args.runtime),
     evalApiVersion: lock.evalApiVersion,
     builtAt: new Date().toISOString(),
     report,

@@ -14,6 +14,8 @@
  * Its spec has no required `name`, so the lock is keyed by the eval's `name`
  * or else by the eval FILE that declares it (`evalLockName`).
  */
+import * as R from "remeda";
+
 import type {
   KitLock,
   KitLocked,
@@ -30,7 +32,7 @@ import type { SpecIO } from "./core/spec-field.js";
 import {
   comparedEntry,
   recordOfEntry,
-  type ContextTally,
+  type JudgedBy,
   type LockEntry,
 } from "./core/eval-kit/record.js";
 import { lockDirOf, resolveLock, withEvalLock } from "./eval-lock-run.js";
@@ -46,6 +48,8 @@ import {
 } from "./eval-spec-lock.js";
 import { vocab as v, type FieldsOf } from "./core/spec-encode.js";
 import type { ServedTally } from "./core/served-tally.js";
+import type { HarnessRuntime } from "./core/runtime.js";
+import type { JudgeLedger } from "./eval-kit-judge.js";
 import type { ContextCheckPolicy, ContextLedger } from "./eval-kit-context.js";
 
 /** What keys a six-concept eval's lock, and what it runs on. */
@@ -58,6 +62,14 @@ export interface KitLockKey {
   readonly file?: string;
   /** The harness the runs drive: a lock recorded on one never replays on another. */
   readonly harness: string;
+  /** That harness's runtime, whose version the lock records. */
+  readonly runtime:
+    | Pick<HarnessRuntime, "agentBinary" | "versionKey">
+    | undefined;
+  /** What a judge that names no model runs on: a lock graded by one never replays under another. */
+  readonly judge: JudgedBy;
+  /** Which judges graded the runs: `--update` records them beside the report. */
+  readonly judges: Pick<JudgeLedger, "seen">;
   /** The model the eval runs on, or undefined where the harness picks its own; its effort is the definition's. */
   readonly model: string | undefined;
   /** Which model served the runs the eval finished (`KitRun.served`). */
@@ -102,6 +114,9 @@ const KIT_DEF_LOCK_SPEC = v.struct({
   sandbox: v.optional(v.data()),
   // Whether a check's `run.sh` may run on the host: its presence moves scores, its reason is prose.
   unconfinedSh: v.optional(v.struct({ reason: v.omit("note") })),
+  // One target's lock: its harness is in the lock's inputs, its model, effort and
+  // options in each request, its sandbox in `sandbox` above.
+  targets: COVERED,
   // Where the runs may go, not what they measure; its ports change every start.
   experimental_services: v.omit("placement"),
   concurrency: KNOB,
@@ -198,26 +213,34 @@ const lockArgs = (
     name: key.name,
     ...(key.file === undefined ? {} : { file: key.file }),
     unnamed: UNNAMED,
-    inputs: { measurement: "eval-kit", harness: key.harness },
+    inputs: { measurement: "eval-kit", ...R.pick(key, ["harness", "judge"]) },
     spec: {
       ...kitLockedSpec(key.def, planned, key.contextCheck),
       io: diskSpecIO(key.workspaces, lock.dir),
     },
-    model: key.model,
+    ...(key.runtime && { runtime: key.runtime }),
+    ...R.pick(key, ["model", "served"]),
     effort: key.def.effort,
     lock,
     refuse: (e: LockEntry) => (e.kind === "unrecorded" ? e.why : undefined),
-    served: key.served,
     compared: comparedEntry,
     notify,
   };
 };
 
-/** `entry` with what its runs showed of their context, when it is recorded. Pure. */
-const withContext = (entry: LockEntry, context: ContextTally): LockEntry =>
-  entry.kind === "recorded"
-    ? { ...entry, record: { ...entry.record, context } }
-    : entry;
+/** `entry` with what its runs showed of their context and which judges graded them, when it is recorded. */
+function withSeen(
+  entry: LockEntry,
+  { context, judges }: Pick<KitLockKey, "context" | "judges">,
+): LockEntry {
+  if (entry.kind !== "recorded") return entry;
+  const by = judges.seen();
+  const seen = {
+    context: context.tally(),
+    ...(by.length === 0 ? {} : { judges: by }),
+  };
+  return { ...entry, record: { ...entry.record, ...seen } };
+}
 
 /** The lock over `key`, in the mode and directory the root read; its notices go to `ctx.notify`. */
 export function kitLock(key: KitLockKey, ctx: EvalContext): KitLock {
@@ -232,7 +255,7 @@ export function kitLock(key: KitLockKey, ctx: EvalContext): KitLock {
       lockArgs(key, planned, ctx),
       async () => {
         const ran = await run();
-        const recorded = withContext(ran.entry, key.context.tally());
+        const recorded = withSeen(ran.entry, key);
         fresh.set(recorded, ran.outcome);
         return recorded;
       },

@@ -18,6 +18,7 @@ import { kitInputReader } from "./eval-kit-inputs.js";
 import { foundSkills } from "./eval-kit-skills.js";
 import { KIT_CALLER } from "./eval-kit-tree.js";
 import { kept } from "./eval-kit-workspace.js";
+import { judgeLedger, type JudgeLedger } from "./eval-kit-judge.js";
 import { liveRunPort, type LivePortOptions } from "./eval-kit-live.js";
 import {
   contextCheckPolicy,
@@ -37,6 +38,8 @@ export interface KitRun {
   readonly contextCheck: ContextCheckPolicy;
   /** What the runs showed of their context: the eval's one note. */
   readonly context: ContextLedger;
+  /** Which judges graded the runs, for the lock to record. */
+  readonly judges: Pick<JudgeLedger, "seen">;
   /** Each caveat a run's skill facts carried: firing that was inferred, not observed. */
   readonly caveats: () => readonly string[];
 }
@@ -92,16 +95,16 @@ export async function kitRun<C, V, R>(
     );
   const live = await adapter.liveDriver();
   const { instructionFile } = adapter.layout;
-  const capture = adapter.runtime.requestCapture;
-  const context = contextLedger();
+  const { requestCapture } = adapter.runtime;
+  const seen = { context: contextLedger(), judges: judgeLedger() };
   const skills = skillsReader(adapter, live, wiring.machine);
-  const at = { ...wiring, live, requestCapture: capture, context, skills };
+  const at = { ...wiring, ...seen, live, requestCapture, skills };
   const inputs = { name: adapter.name, instructionFile, skills };
   return {
     ...caveatsOf(livePortOf(adapter, def, at)),
     io: kitInputReader(wiring.machine, inputs),
-    contextCheck: contextCheckPolicy(capture),
-    context,
+    contextCheck: contextCheckPolicy(requestCapture),
+    ...seen,
   };
 }
 

@@ -116,6 +116,7 @@ import {
   runGuardrail,
   type DisasterCategory,
   type DisasterEvent,
+  disasterRow,
   type DisasterRow,
   type BatteryBypassOption,
 } from "./guardrail-check.js";
@@ -766,15 +767,13 @@ function matcherExcluded(
   event: DisasterEvent,
   reg: HookRegistration,
 ): DisasterRow {
-  return {
-    expect: "block",
-    event,
+  return disasterRow(event, {
     blocked: false,
     exitCode: 0,
     run: "not-selected",
     ran: false,
     reason: `matcher \`${reg.matcher ?? ""}\` does not select ${event.tool} — the harness never spawns this hook for it`,
-  };
+  });
 }
 
 /** The `notes` a sweep owes its reader when it measured less than it looks like. */

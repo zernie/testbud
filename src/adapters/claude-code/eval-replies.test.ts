@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { seal } from "../../core/future.js";
 import { check, evalChecks } from "../../check.js";
 import type { Trace } from "../../core/eval-driver.js";
 import { parseClaudeRun, parseClaudeRunPlain } from "../../eval.js";
@@ -40,11 +41,11 @@ describe("replies in the eval tier", () => {
   });
 
   it("reach the checks of a measured run", () => {
-    const run: Trace = {
+    const run = seal<Trace>({
       ...parseClaudeRunPlain({ code: 0, stdout: STREAM }),
       modelRequests: [],
       file: () => null,
-    };
+    });
     const results = evalChecks(run, [
       check.output(/\*\*Status\*\*/, { eachReply: true }),
       check.turns({ matching: /\*\*Status\*\*/, max: 1 }),

@@ -1,69 +1,29 @@
 {
-  "$comment": "Stable interfaces testbud only hands out that are NOT sealed, by report file, each with why. Every other such interface carries readonly \"~unconstructible\": never, so a later release may add a required member to it (scripts/lib/api-sealed.ts derives which must). The list is exact: a name missing here, or listed and no longer derived, fails the add-only gate.",
+  "$comment": "Stable interfaces testbud only hands out that are NOT sealed, by report file, each with why. Every other such interface carries readonly \"~unconstructible\": never, so a later release may add a required member to it (scripts/lib/api-sealed.ts derives which must). The list is exact: a name missing here, or listed and no longer derived, fails the add-only gate. `closed` (scripts/lib/api-closed.ts) names a list of words testbud hands out that is new against the base and closed on purpose, by place, each with why.",
+  "closed": {},
   "unsealed": {
     "testbud-eval.api.md": {
       "ArmedCase": "a battery case is data a user writes, as a test of their own scorer over abTest's cases does with fakeContext; the case reaches the API through a type parameter, so the derivation cannot see that a user builds it",
       "EvalParts": "a user writes one, as the return of their own battery function (docs: Write a battery); no API input names it, so the derivation cannot see it",
       "TriggerCase": "a battery case is data a user writes, as a test of their own scorer or report over triggerRate's cases does with fakeSample and fakeContext; the case reaches the API through a type parameter, so the derivation cannot see that a user builds it"
     },
-    "testbud-harness-claude-code.api.md": {
-      "LoadedPlugin": "predates the sealing rule: sealing it is a breaking change of its own",
-      "MockHandle": "predates the sealing rule: sealing it is a breaking change of its own",
-      "TurnInfo": "predates the sealing rule: sealing it is a breaking change of its own"
-    },
-    "testbud-harness-codex.api.md": {
-      "CodexMockHandle": "predates the sealing rule: sealing it is a breaking change of its own",
-      "CodexRequest": "predates the sealing rule: sealing it is a breaking change of its own"
-    },
     "testbud-harness-kit.api.md": {
-      "ConformanceKit": "predates the sealing rule: sealing it is a breaking change of its own",
-      "ConformanceResult": "predates the sealing rule: sealing it is a breaking change of its own",
-      "LayoutHelpers": "predates the sealing rule: sealing it is a breaking change of its own",
-      "SettingsCodec": "predates the sealing rule: sealing it is a breaking change of its own",
-      "SettingsCodecs": "predates the sealing rule: sealing it is a breaking change of its own"
-    },
-    "testbud-hook-testing.api.md": {
-      "ConfinementFact": "predates the sealing rule: sealing it is a breaking change of its own",
-      "GuardrailRow": "predates the sealing rule: sealing it is a breaking change of its own"
-    },
-    "testbud-hook.api.md": {
-      "Injection": "predates the sealing rule: sealing it is a breaking change of its own",
-      "InlineProvider": "predates the sealing rule: sealing it is a breaking change of its own",
-      "RegisteredProvider": "predates the sealing rule: sealing it is a breaking change of its own",
-      "RegisteredRef": "predates the sealing rule: sealing it is a breaking change of its own",
-      "ResponseView": "predates the sealing rule: sealing it is a breaking change of its own",
-      "RunReaction": "predates the sealing rule: sealing it is a breaking change of its own",
-      "StateNeed": "predates the sealing rule: sealing it is a breaking change of its own"
+      "SettingsCodec": "an adapter author writes one for a settings format that is neither JSON nor TOML, as `PluginLayout.settings`; a new member is optional"
     },
     "testbud-rule-proof.api.md": {
-      "BaseReading": "predates the sealing rule: sealing it is a breaking change of its own",
-      "ReadingScope": "predates the sealing rule: sealing it is a breaking change of its own"
-    },
-    "testbud-spec.api.md": {
-      "InstructionFileSpec": "predates the sealing rule: sealing it is a breaking change of its own",
-      "RoleGate": "predates the sealing rule: sealing it is a breaking change of its own"
+      "BaseReading": "a user writes one, as the `read` a proof is run on; the function that takes it (`experimental_ruleProof.prove`) is beta, so the derivation does not walk it; a new member is optional",
+      "ReadingScope": "a user writes one, inside a BaseReading; a new member is optional"
     },
     "testbud.api.md": {
-      "CaBundle": "predates the sealing rule: sealing it is a breaking change of its own",
-      "DeclaredHook": "predates the sealing rule: sealing it is a breaking change of its own",
-      "EgressAttempt": "predates the sealing rule: sealing it is a breaking change of its own",
-      "HarnessTestResult": "predates the sealing rule: sealing it is a breaking change of its own",
-      "HarnessTestSubject": "predates the sealing rule: sealing it is a breaking change of its own",
-      "HookFire": "predates the sealing rule: sealing it is a breaking change of its own",
-      "HookOutput": "predates the sealing rule: sealing it is a breaking change of its own",
-      "HookRunResult": "predates the sealing rule: sealing it is a breaking change of its own",
-      "LoadFacts": "predates the sealing rule: sealing it is a breaking change of its own",
-      "LoadedExtension": "predates the sealing rule: sealing it is a breaking change of its own",
-      "MatcherOutput": "predates the sealing rule: sealing it is a breaking change of its own",
-      "ModelRequest": "predates the sealing rule: sealing it is a breaking change of its own",
-      "ScriptRunResult": "predates the sealing rule: sealing it is a breaking change of its own",
-      "SkillContract": "predates the sealing rule: sealing it is a breaking change of its own",
-      "SkillFire": "predates the sealing rule: sealing it is a breaking change of its own",
-      "StrandedOutput": "predates the sealing rule: sealing it is a breaking change of its own",
-      "StubCall": "predates the sealing rule: sealing it is a breaking change of its own",
-      "SubagentTrace": "predates the sealing rule: sealing it is a breaking change of its own",
-      "ToolCall": "predates the sealing rule: sealing it is a breaking change of its own",
-      "Trace": "predates the sealing rule: sealing it is a breaking change of its own"
+      "DeclaredHook": "an adapter's driver returns it, among a run's hook facts, and a user's test writes it into fakeTrace or fakeRun; a new member is optional",
+      "HookFire": "an adapter's parser returns it (ParsedRun, ParsedModelRun in testbud/harness/kit), and a user's test writes it into fakeTrace or fakeRun; a new member is optional",
+      "HookOutput": "the JSON a user's own hook prints: the harness's protocol, every field optional, so a new one is too",
+      "LoadFacts": "an adapter's parser returns it (ParsedRun, ParsedModelRun in testbud/harness/kit); a new member is optional",
+      "ModelRequest": "an adapter's mock returns it (HarnessMockHandle in testbud/harness/kit), and a user's test writes it into fakeTrace or fakeRun; a new member is optional",
+      "SkillFire": "an adapter's parser returns it (ParsedRun, ParsedModelRun in testbud/harness/kit), and a user's test writes it into fakeTrace or fakeRun; a new member is optional",
+      "StubCall": "a user's test writes it into fakeTrace or fakeRun; a new member is optional",
+      "SubagentTrace": "an adapter's parser returns it (ParsedRun, ParsedModelRun in testbud/harness/kit), and a user's test writes it into fakeTrace or fakeRun; a new member is optional",
+      "ToolCall": "an adapter's parser returns it (ParsedRun, ParsedModelRun in testbud/harness/kit), and a user's test writes it into fakeTrace or fakeRun; a new member is optional"
     }
   }
 }

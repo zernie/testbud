@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { seal } from "./future.js";
 import { CannotTellError } from "./cannot-tell-error.js";
 import type { Trace } from "./eval-driver.js";
 import { fakeRun } from "./eval-kit/fake.js";
@@ -26,7 +27,7 @@ import {
 
 const GAP = { harness: "some-harness", why: "it prints none" } as const;
 
-const TRACE: Trace = {
+const TRACE = seal<Trace>({
   toolCalls: [],
   hooks: { observable: true, declared: [], fired: [] },
   output: "done",
@@ -35,7 +36,7 @@ const TRACE: Trace = {
   turns: 2,
   subagents: [],
   file: () => null,
-};
+});
 
 /** What a JavaScript caller can hand a check: a run with fields missing. */
 const handBuilt = (fields: object): AgentRun => {

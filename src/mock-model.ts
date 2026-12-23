@@ -16,6 +16,7 @@
  * `/v1/messages/count_tokens` (else Claude Code hangs), HEAD/health tolerance,
  * and echoing the requested model.
  */
+import { seal } from "./core/future.js";
 import http from "node:http";
 import type { ServerResponse } from "node:http";
 // TYPES ONLY — erased at compile time, so this stays a devDependency and never
@@ -53,6 +54,7 @@ export function scriptModel<const T extends ModelTurn>(
  * @public
  */
 export interface TurnInfo {
+  readonly "~unconstructible": never;
   readonly n: number;
   readonly stream: boolean;
   readonly hasToolResult: boolean;
@@ -66,6 +68,7 @@ export interface TurnInfo {
  * @public
  */
 export interface MockHandle {
+  readonly "~unconstructible": never;
   readonly url: string;
   /** Stop the server when the run is over, so the test does not leave a port open. */
   close(): void;
@@ -558,11 +561,13 @@ export function startMock(
         res.end(pastScriptBody(script.length, request));
         return;
       }
-      opts.onTurn?.({
-        n: i,
-        stream: reqBody.stream === true,
-        hasToolResult: endsWithToolResult(reqBody.messages?.at(-1)?.content),
-      });
+      opts.onTurn?.(
+        seal<TurnInfo>({
+          n: i,
+          stream: reqBody.stream === true,
+          hasToolResult: endsWithToolResult(reqBody.messages?.at(-1)?.content),
+        }),
+      );
       i++;
       if (reqBody.stream === true) streamTurn(res, turn, model);
       else jsonTurn(res, turn, model);
@@ -571,7 +576,7 @@ export function startMock(
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => {
       const { port } = server.address() as AddressInfo;
-      resolve({
+      const handle = seal<MockHandle>({
         url: `http://127.0.0.1:${String(port)}`,
         close: () => server.close(),
         get count() {
@@ -584,6 +589,7 @@ export function startMock(
           return requests;
         },
       });
+      resolve(handle);
     });
   });
 }

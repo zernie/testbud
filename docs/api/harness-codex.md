@@ -121,7 +121,7 @@ try {
 
 - `codexAdapter`: the Codex adapter and its five ports plus drivers. The paid eval runners take it as `{ adapter }`. `runHarnessTest` takes `codex()`.
 - `CodexAdapter`: the type of `codexAdapter`, a `HarnessAdapter` with literal capability flags. Type a wrapper's parameter with it to keep them.
-- `codex`: Codex as the harness of a run, with its own options: `codex({ settings: { model_reasoning_summary: "none" } })`. It throws one line for an option Codex does not have. It returns a [`Harness`](harness-kit.md#harness-value), the first argument of `runHarnessTest`.
+- `codex`: Codex as the harness of a run, with its own options: `codex({ settings: { model_reasoning_summary: "none" } })`. It throws one line for an option Codex does not have. It returns a [`Harness`](testbud.md#types-evals), the first argument of `runHarnessTest`.
 - `CodexOptions`: those options, records of `config.toml` keys: `settings`, above the project's own, and `userSettings`, below them.
 - `startCodexMock`: start the OpenAI Responses mock with a script of text turns and tool calls.
 - `CodexTurn`: one scripted turn: its `text`, or a `tool` and its `input`.

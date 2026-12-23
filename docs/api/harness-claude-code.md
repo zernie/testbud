@@ -147,7 +147,7 @@ experimental_agent({
 
 ### Harness value
 
-- `claudeCode`: Claude Code as the harness of a run, with its own options: `claudeCode({ allowedTools: ["Read"], permissionMode: "plan" })`. It throws one line for an option, a tool or a mode Claude Code does not have. It returns a [`Harness`](harness-kit.md#harness-value), the first argument of `runHarnessTest`.
+- `claudeCode`: Claude Code as the harness of a run, with its own options: `claudeCode({ allowedTools: ["Read"], permissionMode: "plan" })`. It throws one line for an option, a tool or a mode Claude Code does not have. It returns a [`Harness`](testbud.md#types-evals), the first argument of `runHarnessTest`.
 - `ClaudeCodeOptions`: those options: `tools` (which built-in tools exist), `allowedTools` (which calls run without asking), `permissionMode`, `settings` (above the project's own), `userSettings` (below them) and `outputStyle`.
 - `ClaudeCodePermissionMode`: the modes `permissionMode` takes.
 

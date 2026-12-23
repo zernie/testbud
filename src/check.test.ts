@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { seal } from "./core/future.js";
 import {
   check,
   tool,
@@ -37,7 +38,7 @@ import { ADAPTERS } from "./adapter-registry.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 
 function makeTrace(over: Partial<Trace> = {}): Trace {
-  return {
+  return seal<Trace>({
     replies: { observable: true, items: [] },
     toolCalls: [],
     hooks: { observable: true, declared: [], fired: [] },
@@ -46,7 +47,7 @@ function makeTrace(over: Partial<Trace> = {}): Trace {
     turns: 0,
     file: () => null,
     ...over,
-  };
+  });
 }
 
 /** The score of a result that has one: an unknown result has none. */
@@ -81,7 +82,7 @@ function hook(event: string): HookFire {
 }
 
 function hookResult(over: Partial<HookRunResult> = {}): HookRunResult {
-  return {
+  return seal<HookRunResult>({
     exitCode: 0,
     stdout: "",
     stderr: "",
@@ -97,7 +98,7 @@ function hookResult(over: Partial<HookRunResult> = {}): HookRunResult {
     conditionReason: "no condition declared",
     delivery: { kind: "silent" },
     ...over,
-  };
+  });
 }
 
 test("tool(): pass when used, actionable message + score when not", () => {

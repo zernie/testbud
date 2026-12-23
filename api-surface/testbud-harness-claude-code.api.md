@@ -12,7 +12,7 @@ export function claudeAvailable(): boolean;
 // Warning: (ae-forgotten-export) The symbol "Harness" needs to be exported by the entry point claude-code.d.ts
 //
 // @public
-export const claudeCode: (options?: ClaudeCodeOptions) => Harness;
+export const claudeCode: (options?: ClaudeCodeOptions | undefined) => Harness;
 
 // Warning: (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point claude-code.d.ts
 //
@@ -120,6 +120,8 @@ export type ListFailure = {
 
 // @public
 export interface LoadedPlugin {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly files: Record<string, string>;
     readonly hooksAsWritten?: unknown;
     readonly hooksFile?: string;
@@ -150,6 +152,8 @@ export type ManifestPathProblem = "not-dot-relative" | "escapes-plugin";
 
 // @public
 export interface MockHandle {
+    // (undocumented)
+    readonly "~unconstructible": never;
     close(): void;
     readonly count: number;
     // Warning: (ae-forgotten-export) The symbol "ModelRequest" needs to be exported by the entry point claude-code.d.ts
@@ -187,6 +191,8 @@ export function startMock(script: readonly ModelTurn[], opts?: {
 
 // @public
 export interface TurnInfo {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly hasToolResult: boolean;
     // (undocumented)

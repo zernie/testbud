@@ -172,7 +172,7 @@ A complete example: [checking output styles](../checking/output-styles.md#eval-t
 
 ### `defineEval` fields
 
-The fields are the type `EvalDef`.
+The fields are the type `KitEvalInput`, exported from [`testbud`](testbud.md#types-evals).
 
 | Field             | Required | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -601,16 +601,17 @@ A statistic built with `stat()` refuses anything that is not the engine's
 
 ### Types
 
-- The description: `EvalDef`, every field `defineEval` takes, and `EvalEnv`, the `env` an eval runs in (more kinds may be added, so a `switch` keeps a `default`). The objects its fields hold: `EvalLockSettings` (`lock`), `EvalHome` (`env.home`), `UnconfinedSh` (`unconfinedSh`), `EvalServices` (`experimental_services`).
-- The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`, `StatMeta` (a statistic's id, options and `show`), and `EvalCapability`, what a piece's `requires` names: `"skillFiring"`, `"skillFiringInferred"`, or an adapter's own `<vendor>:<name>`.
+- The description: `EvalEnv`, the `env` an eval runs in (more kinds may be added, so a `switch` keeps a `default`), and `EvalHome` (`env.home`). The objects you only write inline, such as the ones `defineEval`, `abTest` and `triggerRate` take, have no exported type.
+- The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`, and `EvalCapability`, what a piece's `requires` names: `"skillFiring"`, `"skillFiringInferred"`, or an adapter's own `<vendor>:<name>`.
 - Sealed outputs: `Run`, `Sample`, `Samples`, `Stat`, `ScoreContext`, `ReduceInput`, `InputReader`, the values, the reports and `JudgeResult` cannot be written as a literal, so a minor release may add a field to them. A test builds one with the doubles in `testbud/eval/testing` ([eval-score.md](eval-score.md)). See [STABILITY.md](../../STABILITY.md#outputs-that-may-gain-fields).
 - The run: `Run`, `RunRequest`, `AgentSetup` (its `harness`, `model` and `effort`, over the `Setup` every run shares: `project`, `extensions`, `timeoutMs`, `sandbox`), `ExtensionKind` (an extension's `kind`), `ToolIntercept` (one entry of a request's `interceptTools`), `RunWorkspace` (a request's `experimental_workspace`), `RunChange` (one entry of `run.experimental_changes()`), `RunSubagent` (one entry of `run.experimental_subagents`), `ShResult`, `RunFile`, `AgentText`. The stub types a request's `experimental_stubs` holds (`ToolStub`, `StubCall`) are on the root, `testbud`.
 - The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `stub-unanswered`, `subagents-cut`, `intercept-not-enforced`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
-- The verdict: `Stat`, `Joint`, `Claim`, `Claims`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
+- The verdict: `Stat`, `Joint`, `Claim`, `Claims`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).
 - The values: `RateValue`, `MetricValue`, `MeanValue`, `MedianValue`, `UsageValue`, `AbDeltaValue`, `AbCases`, `Better`, `Interval`.
-- The skills a run loads: `SkillsSetup` (the part of a request `io.skills` reads) and `LoadedSkill` (one skill it returns: its `id`, `name` and `plugin`).
-- The batteries: `TriggerRateOptions`, `TriggerCase`, `TriggerReport`, `TriggerWithFprReport`, `AbTestOptions`, `AbArm`, `ArmedCase`, `AbReport`, `Field`, `SelectionMatrixInput`, `SelectionCase`, `SelectionMatrixReport`.
+- The skills a run loads: `LoadedSkill`, one skill `io.skills` returns (its `id`, `name` and `plugin`).
+- The batteries: `TriggerCase`, `TriggerReport`, `TriggerWithFprReport`, `AbArm`, `ArmedCase`, `AbReport`, `Field`, `SelectionCase`, `SelectionMatrixReport`.
 - A piece's options: `PieceMeta`, `PieceLabel`, `ParsedMeta`, `WithMeta`, `KeyData`, `KeySchema`, `KeyResult`, `KeyIssue`, and `KeyDir`, what `experimental_keyDir(path)` returns: a directory in a key, which the lock hashes by content rather than by path.
+- `AbVerdict`: the `verdict` of an `AbDeltaValue`, `"better"` or `"worse"` (more may be added, so a `switch` keeps a `default`).
 - `EvalOutcome`, `JudgeOptions`, `JudgeResult`.
 - Skill ids: `SkillId` (this project's skill ids), `SkillIdOf` (the generated union, or `string` before `generate types` has run), `Register` (the interface `generate types` fills), `LiteralSkill` (one literal id is checked against them).

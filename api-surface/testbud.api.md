@@ -32,6 +32,8 @@ export type BlockMechanism = "exit-code" | "deny-decision" | "halt-field";
 
 // @public
 export interface CaBundle {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly include: readonly string[];
     readonly path: string;
 }
@@ -242,6 +244,8 @@ export interface EgressAllowlist {
 
 // @public
 export interface EgressAttempt {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly allowed?: boolean;
     readonly bytes?: number;
     // (undocumented)
@@ -371,7 +375,16 @@ export interface FilesProject {
 }
 
 // @public
+export interface Harness {
+    // (undocumented)
+    readonly "~unconstructible": never;
+    readonly name: string;
+}
+
+// @public
 export interface HarnessTestResult extends Trace {
+    // (undocumented)
+    readonly "~unconstructible": never;
     [Symbol.asyncDispose](): Promise<void>;
     cleanup(): void;
     readonly cwd: string;
@@ -395,6 +408,8 @@ export interface HarnessTestSpec extends Setup {
 
 // @public
 export interface HarnessTestSubject {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly digest: string;
     // (undocumented)
@@ -517,6 +532,8 @@ export interface HookOutput {
 
 // @public
 export interface HookRunResult extends ScriptRunResult {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly blocked: boolean;
     readonly blockedBy: readonly BlockMechanism[];
     readonly conditionReason: string;
@@ -555,6 +572,8 @@ export type KitEvalInput<C, V, R> = EvalDef<C, V, R>;
 
 // @public
 export interface LoadedExtension {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly digest: string;
     readonly dir: string;
     // (undocumented)
@@ -576,8 +595,10 @@ export interface LoadFacts {
 
 // @public
 export interface MatcherOutput {
-    message: () => string;
-    pass: boolean;
+    // (undocumented)
+    readonly "~unconstructible": never;
+    readonly message: () => string;
+    readonly pass: boolean;
 }
 
 // @public
@@ -685,8 +706,6 @@ export type Reported<T> = {
     readonly "~unconstructible": never;
 };
 
-// Warning: (ae-forgotten-export) The symbol "Harness" needs to be exported by the entry point index.d.ts
-//
 // @public
 export function runHarnessTest(harness: Harness, spec: HarnessTestSpec): Promise<HarnessTestResult>;
 
@@ -747,6 +766,8 @@ export type SandboxTool = "bwrap" | "socat" | "bash" | "which" | "ripgrep";
 
 // @public
 export interface ScriptRunResult {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly confinement?: Confinement;
     readonly createdDangerous?: readonly string[];
     readonly egress: readonly EgressAttempt[];
@@ -806,6 +827,8 @@ export interface Setup {
 
 // @public
 export interface SkillContract {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly activation: Check<Trace | Run>;
     readonly declared: readonly string[];
     readonly id: string;
@@ -846,6 +869,8 @@ export function skip(reason?: string): never;
 
 // @public
 export interface StrandedOutput {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly bytes: number;
     // (undocumented)
@@ -1014,6 +1039,8 @@ export interface ToolTurn {
 
 // @public
 export interface Trace {
+    // (undocumented)
+    readonly "~unconstructible": never;
     file(path: string): string | null;
     readonly hooks: HookFacts;
     readonly modelRequests: readonly ModelRequest[];
@@ -1106,8 +1133,8 @@ export interface WritesOptions {
 
 // Warnings were encountered during analysis:
 //
-// src/run-hook.ts:105:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
-// src/run-hook.ts:114:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
+// src/run-hook.ts:106:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
+// src/run-hook.ts:115:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

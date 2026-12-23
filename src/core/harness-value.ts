@@ -125,6 +125,18 @@ export type HarnessOptionReaders<O extends object> = {
 };
 
 /**
+ * Which kind of run a harness value starts: a scripted `"test"`, or an
+ * `"eval"` on a real model. A minor release may add a kind, which
+ * `"~future"` stands for: compare with the kinds you know, and let the rest run.
+ *
+ * @public
+ */
+export type RunLevel =
+  | "test"
+  | "eval"
+  | ("~future" & { readonly "~unconstructible": never });
+
+/**
  * What is known of the run a harness value is about to start, for
  * {@link HarnessDefinition.refuse}. Every field is absent while the value is
  * being made.
@@ -132,8 +144,8 @@ export type HarnessOptionReaders<O extends object> = {
  * @public
  */
 export interface HarnessRun {
-  /** Which kind of run: a scripted `"test"`, or an `"eval"` on a real model. */
-  readonly level?: "test" | "eval";
+  /** Which kind of run. */
+  readonly level?: RunLevel;
   /** The model the run names. */
   readonly model?: string;
   /** The reasoning effort the run names. */

@@ -253,6 +253,10 @@ export function runHarnessTest(
   return runHarnessTestWith(worldHost, harness, spec);
 }
 
+// What an adapter's function (`claudeCode()`, `codex()`) returns and every runner
+// takes: a helper of the user's own names it as its parameter.
+export type { Harness };
+
 // The words a harness test and an eval share.
 export type { Extension, ExtensionKind, Setup } from "../core/run-setup.js";
 

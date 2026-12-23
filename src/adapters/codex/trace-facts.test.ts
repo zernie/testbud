@@ -14,6 +14,7 @@
 import { describe, test } from "vitest";
 import assert from "node:assert/strict";
 
+import { seal } from "../../core/future.js";
 import { parseCodexEvalRun, codexSkillFired } from "./eval.js";
 import { codexShell, codexSkillFires } from "./command-facts.js";
 import { parseCodexRun } from "./driver.js";
@@ -58,7 +59,7 @@ function stream(...commands: readonly Command[]): string {
 /** The eval-tier parse of `stdout` as the `Trace` a check reads. */
 function traceOf(stdout: string): Trace {
   const p = parseCodexEvalRun({ stdout });
-  return {
+  return seal<Trace>({
     replies: p.replies,
     toolCalls: p.toolCalls,
     hooks: p.hooks,
@@ -67,7 +68,7 @@ function traceOf(stdout: string): Trace {
     turns: p.turns.state === "reported" ? p.turns.value : 0,
     ...(p.skills === undefined ? {} : { skills: p.skills }),
     file: () => null,
-  };
+  });
 }
 
 // The real capture from codex-cli 0.139.0 (see eval.test.ts): the command is
@@ -203,7 +204,7 @@ describe("the harness tier", () => {
   test("plain-text `codex exec` observes no skills, and skill() fails naming codex", () => {
     const p = parseCodexRun("a final answer");
     assert.equal(p.skills?.observable, false);
-    const t: Trace = {
+    const t = seal<Trace>({
       replies: { observable: true, items: [] },
       toolCalls: p.toolCalls,
       hooks: { observable: true, declared: [], fired: [] },
@@ -212,7 +213,7 @@ describe("the harness tier", () => {
       turns: 1,
       ...(p.skills === undefined ? {} : { skills: p.skills }),
       file: () => null,
-    };
+    });
     const r = skill("x").eval(t);
     // Guards: plain-text exec cannot tell, so the verdict is "unknown" and names codex.
     assert.equal(r.verdict, "unknown");

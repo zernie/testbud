@@ -10,6 +10,7 @@
  * harmless canary through (`src/core/canary.ts`). Exit codes and stderr text
  * are never read as that evidence.
  */
+import type { Unsealed } from "./future.js";
 import type { NonEmpty } from "./harness-evidence.js";
 
 import type { ConfineNetwork } from "./confine.js";
@@ -143,9 +144,13 @@ export type Confinement =
 export interface ConfinementFact<
   C extends { readonly kind: string } = Confinement,
 > {
+  readonly "~unconstructible": never;
   /** How the run was confined, or why it was not. */
   readonly confinement: C;
 }
+
+/** The same fact on a result testbud keeps to itself, which nothing seals. */
+export type RanUnder = Unsealed<ConfinementFact>;
 
 /**
  * How the process ended. Set by testbud's own timer and the spawn result,

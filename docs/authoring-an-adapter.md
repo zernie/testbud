@@ -277,12 +277,8 @@ with `harnessOf`:
 <!-- testbud:check -->
 
 ```ts
-import {
-  harnessOf,
-  type Harness,
-  type SharedHarnessOptions,
-} from "testbud/harness/kit";
-import type { TestableAdapter } from "testbud";
+import { harnessOf, type SharedHarnessOptions } from "testbud/harness/kit";
+import type { Harness, TestableAdapter } from "testbud";
 
 declare const acmeAdapter: TestableAdapter; // the adapter you wrote above
 

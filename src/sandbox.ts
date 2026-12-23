@@ -19,6 +19,7 @@
  * `src/core/sandbox-route.ts`, which `runHarnessTest` reaches through
  * `src/harness-route.ts`.
  */
+import { seal, type Unsealed } from "./core/future.js";
 
 /**
  * A network egress attempt a confined hook made — recorded, then blocked.
@@ -26,6 +27,7 @@
  * @public
  */
 export interface EgressAttempt {
+  readonly "~unconstructible": never;
   readonly host: string;
   readonly port: number;
   /** ms epoch when the attempt was recorded. */
@@ -42,6 +44,11 @@ export interface EgressAttempt {
   readonly bytes?: number;
 }
 
+/** The one maker of an {@link EgressAttempt}. */
+export const egressAttempt = (
+  fields: Readonly<Unsealed<EgressAttempt>>,
+): EgressAttempt => seal<EgressAttempt>(fields);
+
 /**
  * Parse the egress recorder's ndjson log into {@link EgressAttempt}s. Pure, so
  * the record-shape and the malformed-line tolerance are unit-tested without a
@@ -54,12 +61,14 @@ export function parseEgressLog(ndjson: string): EgressAttempt[] {
     try {
       const o = JSON.parse(line) as Partial<EgressAttempt>;
       if (typeof o.host === "string" && typeof o.port === "number") {
-        out.push({
-          host: o.host,
-          port: o.port,
-          ts: Number(o.ts) || 0,
-          ...(typeof o.allowed === "boolean" ? { allowed: o.allowed } : {}),
-        });
+        out.push(
+          egressAttempt({
+            host: o.host,
+            port: o.port,
+            ts: Number(o.ts) || 0,
+            ...(typeof o.allowed === "boolean" ? { allowed: o.allowed } : {}),
+          }),
+        );
       }
     } catch {
       /* a partially-written final line — skip */

@@ -3,6 +3,7 @@
  * model): an injected runner answers with canned stream-json, so the loop, the
  * `fired` predicate and the aggregation run here without the real `claude`.
  */
+import { seal } from "./core/future.js";
 import type { ToolCall } from "./core/harness-driver.js";
 import { test } from "vitest";
 import assert from "node:assert/strict";
@@ -1666,22 +1667,23 @@ test("claudeCodeLiveDriver.firedFor NAMESPACES the skill when the plugin has a m
   // Claude Code records a plugin's skill as `<plugin>:<skill>`, so the bare name
   // must NOT match — a false negative here reads as a skill that never fired,
   // which is the measurement the whole trigger tier reports.
-  const trace = (id: string): Trace => ({
-    turns: 1,
-    output: "",
-    hooks: { observable: true, declared: [], fired: [] },
-    modelRequests: [],
-    file: () => null,
-    replies: { observable: true, items: [] },
-    toolCalls: [
-      {
-        name: "Skill",
-        input: { skill: id },
-        outcome: { state: "succeeded" },
-        resultText: "",
-      },
-    ],
-  });
+  const trace = (id: string): Trace =>
+    seal<Trace>({
+      turns: 1,
+      output: "",
+      hooks: { observable: true, declared: [], fired: [] },
+      modelRequests: [],
+      file: () => null,
+      replies: { observable: true, items: [] },
+      toolCalls: [
+        {
+          name: "Skill",
+          input: { skill: id },
+          outcome: { state: "succeeded" },
+          resultText: "",
+        },
+      ],
+    });
   const fired = claudeCodeLiveDriver.firedFor("foo", { name: "myplugin" });
   assert.equal(fired(trace("myplugin:foo")), true);
   assert.equal(fired(trace("foo")), false);
@@ -1692,22 +1694,23 @@ test("claudeCodeLiveDriver.firedFor uses the BARE name when there is no manifest
   // A standalone skill directory has no plugin manifest to namespace it. The
   // manifest name is handed in by the DOMAIN precisely so this method reads no
   // disk, so `null` is a value it must handle rather than go looking for.
-  const trace = (id: string): Trace => ({
-    turns: 1,
-    output: "",
-    hooks: { observable: true, declared: [], fired: [] },
-    modelRequests: [],
-    file: () => null,
-    replies: { observable: true, items: [] },
-    toolCalls: [
-      {
-        name: "Skill",
-        input: { skill: id },
-        outcome: { state: "succeeded" },
-        resultText: "",
-      },
-    ],
-  });
+  const trace = (id: string): Trace =>
+    seal<Trace>({
+      turns: 1,
+      output: "",
+      hooks: { observable: true, declared: [], fired: [] },
+      modelRequests: [],
+      file: () => null,
+      replies: { observable: true, items: [] },
+      toolCalls: [
+        {
+          name: "Skill",
+          input: { skill: id },
+          outcome: { state: "succeeded" },
+          resultText: "",
+        },
+      ],
+    });
   const fired = claudeCodeLiveDriver.firedFor("foo", { name: null });
   assert.equal(fired(trace("foo")), true);
   const [call] = trace("foo").toolCalls;

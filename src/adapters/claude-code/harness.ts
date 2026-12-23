@@ -5,7 +5,6 @@
  */
 import {
   harnessOf,
-  type Harness,
   type SharedHarnessOptions,
 } from "../../entries/harness/kit.js";
 import { claudeCodeAdapter } from "./adapter.js";
@@ -49,14 +48,13 @@ export interface ClaudeCodeOptions extends Pick<
  *
  * @public
  */
-export const claudeCode: (options?: ClaudeCodeOptions) => Harness =
-  harnessOf<ClaudeCodeOptions>(claudeCodeAdapter, {
-    options: {
-      tools: CLAUDE_TOOL_NAMES,
-      allowedTools: true,
-      permissionMode: CLAUDE_PERMISSION_MODES,
-      settings: true,
-      userSettings: true,
-      outputStyle: true,
-    },
-  });
+export const claudeCode = harnessOf<ClaudeCodeOptions>(claudeCodeAdapter, {
+  options: {
+    tools: CLAUDE_TOOL_NAMES,
+    allowedTools: true,
+    permissionMode: CLAUDE_PERMISSION_MODES,
+    settings: true,
+    userSettings: true,
+    outputStyle: true,
+  },
+});

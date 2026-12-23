@@ -17,6 +17,7 @@
 // Template literal types for type-safe linter references
 // ---------------------------------------------------------------------------
 
+import { seal } from "./future.js";
 import { requireSpecHostFormat } from "./spec-host-format.js";
 import { foldLegacyPostcondition } from "./skill-normalize.js";
 
@@ -706,6 +707,7 @@ export type InstructionTarget = "CLAUDE.md" | "AGENTS.md" | (string & {}); // es
  * @public
  */
 export interface InstructionFileSpec {
+  readonly "~unconstructible": never;
   readonly _specType: "claude";
   /**
    * Output filename(s). Defaults to "CLAUDE.md". Also used as the h1 heading.
@@ -794,7 +796,7 @@ export type InstructionFileSpecInput = {
 export function instructionFile(
   spec: InstructionFileSpecInput,
 ): InstructionFileSpec {
-  return { _specType: "claude", ...spec } as InstructionFileSpec;
+  return seal<InstructionFileSpec>({ _specType: "claude", ...spec });
 }
 
 /**
@@ -833,6 +835,7 @@ export type ProjectRole = "test" | "build" | "lint";
  * @public
  */
 export interface RoleGate {
+  readonly "~unconstructible": never;
   readonly _ref: "role";
   readonly role: ProjectRole;
 }
@@ -845,7 +848,7 @@ export interface RoleGate {
  * @public
  */
 export function project(role: ProjectRole): RoleGate {
-  return { _ref: "role", role };
+  return seal<RoleGate>({ _ref: "role", role });
 }
 
 /**

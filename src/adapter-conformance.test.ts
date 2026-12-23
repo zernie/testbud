@@ -7,9 +7,10 @@
 import { describe, expect, test } from "vitest";
 import { omit } from "remeda";
 
+import { seal } from "./core/future.js";
 import type { HarnessAdapter, HarnessTestCaps } from "./core/adapter.js";
 import type { TestableAdapter } from "./core/harness-test-spec.js";
-import type { HarnessTestResult } from "./harness-test.js";
+import type { HarnessTestResult, HarnessTestSubject } from "./harness-test.js";
 import { WorkspaceRefusalError } from "./core/world-refusal.js";
 import type {
   FrontmatterLeniency,
@@ -54,13 +55,13 @@ const ALL_FALSE = withCaps({
 /** A run result with nothing in it, and the fields a case sets. */
 function fakeRun(over: Partial<HarnessTestResult> = {}): HarnessTestResult {
   const none = { observable: true as const, items: [] };
-  return {
+  return seal<HarnessTestResult>({
     exitCode: 0,
     stdout: "",
     stderr: "",
     cwd: "",
     home: "",
-    subject: { digest: "", extensions: [] },
+    subject: seal<HarnessTestSubject>({ digest: "", extensions: [] }),
     loaded: { plugins: none, skills: none, agents: none },
     hooks: { observable: true, declared: [], fired: [] },
     turns: 1,
@@ -73,7 +74,7 @@ function fakeRun(over: Partial<HarnessTestResult> = {}): HarnessTestResult {
     cleanup: () => undefined,
     [Symbol.asyncDispose]: () => Promise.resolve(),
     ...over,
-  };
+  });
 }
 
 /** A runner that answers every spec with `run`, counting cleanups. */

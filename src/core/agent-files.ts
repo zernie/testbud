@@ -28,7 +28,7 @@ import type { PluginLayout } from "./layout.js";
  * surface root, read by whoever works in the repo), or a plugin (its own
  * directories, or a file its manifest lists).
  *
- * @public
+ * @beta
  */
 export type AgentFileScope = "project" | "plugin";
 
@@ -36,7 +36,7 @@ export type AgentFileScope = "project" | "plugin";
  * What the harness does with a file in an agents directory whose frontmatter
  * has no `name`: reads it as documentation and skips it, or registers it.
  *
- * @public
+ * @beta
  */
 export type UnnamedAgentFile = "documentation" | "agent";
 
@@ -44,7 +44,7 @@ export type UnnamedAgentFile = "documentation" | "agent";
  * A harness's agent-registration rules, with the vendor artifact they were
  * read from.
  *
- * @public
+ * @beta
  */
 export interface AgentFileRules {
   /** What an unnamed file is, per scope. */

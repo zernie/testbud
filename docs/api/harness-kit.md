@@ -94,11 +94,12 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 ### Harness value
 
 - `harnessOf`: make the function your users call to choose your harness, with its options: `harnessOf<AcmeOptions>(acmeAdapter, { options })`. `claudeCode` and `codex` are made with it.
-- `Harness`: what that function returns: a harness with its options, already checked. Only its `name` is readable. It is the first argument of `runHarnessTest`.
+- What that function returns is a [`Harness`](testbud.md#types-evals), exported from `testbud`: a harness with its options, already checked. Only its `name` is readable. It is the first argument of `runHarnessTest`.
 - `HarnessDefinition`: your options, and `refuse`, which says why they cannot stand together or beside what the run says.
 - `HarnessOptionReaders`: one entry per option. An option several harnesses share takes its vocabulary (`tools` the tool names, `permissionMode` the modes) or `true`. An option of your own takes a function that reads it.
 - `SharedHarnessOptions`: the options several harnesses have, each with one meaning everywhere. `Pick` the ones your CLI has.
 - `HarnessRun`: what `refuse` is told of the run: its `level`, `model` and `effort`, each absent until it is known.
+- `RunLevel`: that `level`, `"test"` or `"eval"`. A minor release may add one: compare with the levels you know, and let the rest run.
 - `OfferedModes`: what `permissionMode` takes in the definition: the `passed` arm of your `RunPermissionModeDefault`.
 
 ### Format ports

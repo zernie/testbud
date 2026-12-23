@@ -414,6 +414,10 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 
 ### Types: evals
 
+`Harness` is the type of a harness with its options, already checked: what
+`claudeCode(…)`, `codex(…)` and a third-party adapter's own function return. Name
+it when your own function takes one: `function run(h: Harness)`.
+
 | Type                | What it describes                                                                          |
 | ------------------- | ------------------------------------------------------------------------------------------ |
 | `KitEvalInput`      | What `defineEval` (`testbud/eval`) accepts: `cases`, `task`, `score`, `report`, `assert`.  |

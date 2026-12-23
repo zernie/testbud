@@ -345,7 +345,8 @@ minor release may then add a required field to it without breaking you, since
 your code only reads it.
 
 To build one in a test, use the doubles in `testbud/eval/testing`:
-`fakeRun`, `fakeSample`, `fakeContext`, `fakeIo` and `fakeJudgeResult`. Each
+`fakeRun`, `fakeTrace`, `fakeSample`, `fakeContext`, `fakeIo` and
+`fakeJudgeResult`. Each
 gives a default for every field a release adds.
 
 An interface you build yourself and pass in (options, a request, a case) is
@@ -353,6 +354,10 @@ not sealed, and a new field there is always optional. The few outputs not
 sealed yet are listed, each with its reason, in
 [`api-surface/unsealed.json`](api-surface/unsealed.json); a required field
 added to one of them is a breaking change.
+
+A list of words in an output is open: its type keeps a last member no code can
+write, so a `switch` over it needs a `default`. The lists that stay closed are in
+the same file under `closed`, each with its reason.
 
 An object you write inside such an interface (an eval's `lock`, a request's
 `project: { files }`) has a name of its own, so it can gain an optional field

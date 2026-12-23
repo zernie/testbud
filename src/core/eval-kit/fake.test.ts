@@ -1,11 +1,12 @@
 /**
- * `fakeRun`, `fakeIo` and `fakeSample` (`./fake.ts`): the public doubles a
+ * `fakeRun`, `fakeTrace`, `fakeIo` and `fakeSample` (`./fake.ts`): the public doubles a
  * user tests a scorer, `cases`, `task` and a report with.
  */
 import { describe, expect, it } from "vitest";
 import { experimental_skillFired } from "./scorers.js";
 import { isCannotTell } from "./cannot-tell.js";
-import { fakeContext, fakeIo, fakeRun, fakeSample } from "./fake.js";
+import { fakeContext, fakeIo, fakeRun, fakeSample, fakeTrace } from "./fake.js";
+import { check } from "../../check.js";
 import { runReport } from "./run-report.js";
 import { rate } from "./statistics.js";
 
@@ -46,6 +47,39 @@ describe("fakeRun", () => {
     expect(isCannotTell(await experimental_skillFired("p:a")(blind, ctx))).toBe(
       true,
     );
+  });
+});
+
+describe("fakeTrace", () => {
+  it("is a run in which nothing happened, and a count nobody gave is unknown", () => {
+    const t = fakeTrace();
+    expect(check.tool("Bash", { max: 0 }).eval(t).verdict).toBe("pass");
+    expect(check.writes({ none: ["a.txt"] }).eval(t).verdict).toBe("pass");
+    // Guards: a turn budget over a trace with no count must not read as 0 turns, a pass.
+    expect(check.turns({ max: 3 }).eval(t).verdict).toBe("unknown");
+  });
+
+  it("takes the fields the test is about", () => {
+    const t = fakeTrace({
+      output: "done",
+      turns: 5,
+      toolCalls: [
+        {
+          name: "Skill",
+          input: { skill: "p:a" },
+          resultText: "",
+          outcome: { state: "succeeded" },
+        },
+      ],
+    });
+    // Guards: a given count replaces the refusing one.
+    expect(check.turns({ max: 3 }).eval(t).verdict).toBe("fail");
+    // Guards: the output is also the reply, so a reply check and an output check agree.
+    expect(check.output("done", { eachReply: true }).eval(t).verdict).toBe(
+      "pass",
+    );
+    // Guards: a skill call in `toolCalls` is not hidden behind "no skill fired".
+    expect(check.skill("p:a").eval(t).verdict).toBe("pass");
   });
 });
 

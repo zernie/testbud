@@ -30,6 +30,7 @@ import { join } from "node:path";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { DeclaredHook, HarnessTestDriver } from "./core/harness-driver.js";
 import type { ConformanceResult } from "./adapter-conformance.js";
+import { conformanceResult } from "./adapter-conformance.js";
 import type { RunOut } from "./core/eval-driver.js";
 import { parserVerdict } from "./parser-conformance.js";
 import { LostRun, type RunCall } from "./core/eval-kit/execute.js";
@@ -312,19 +313,18 @@ export async function runDriverConformance(
   adapter: HarnessAdapter,
   proc: EvalProcess,
 ): Promise<ConformanceResult> {
-  if (!adapter.harnessTesting) return { ok: true, failures: [] };
+  if (!adapter.harnessTesting) return conformanceResult([]);
   const driver = await adapter.harnessTestDriver();
   const { name: harness, runtime } = adapter;
   const at = { harness, runtime, live: await adapter.liveDriver(), proc };
-  const failures = [
+  return conformanceResult([
     ...versionProblems(adapter),
     ...capsProblems(adapter),
     ...worldProblems(driver),
     ...hookProblems(driver, "999.0.0"),
     ...extensionProblems(driver),
     ...(await parsingProblems(at)),
-  ];
-  return { ok: failures.length === 0, failures };
+  ]);
 }
 
 /**

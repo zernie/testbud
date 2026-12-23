@@ -33,6 +33,7 @@
  * entirely (#45427 / #32376). Limits (buy-in, node-startup latency) +
  * full record in research/hook-pain-points.md.
  */
+import { seal } from "./future.js";
 import {
   leafCommands,
   leafCommandsNormalized,
@@ -2457,6 +2458,7 @@ export function decideStopGate<N extends readonly NeedSpec[]>(
  * @public
  */
 export interface Injection {
+  readonly "~unconstructible": never;
   readonly kind: "inject";
   readonly context: string;
   /** Facts to record — a DECLARATION; the trusted runtime performs the write. */
@@ -2475,11 +2477,7 @@ export interface Injection {
 export const inject = (
   context: string,
   ...records: readonly StateWrite[]
-): Injection => ({
-  kind: "inject",
-  context,
-  records,
-});
+): Injection => seal<Injection>({ kind: "inject", context, records });
 
 /**
  * The event an inject hook produces from (no tool — SessionStart/UserPromptSubmit).
@@ -2586,6 +2584,7 @@ export function injectionOf<N extends readonly NeedSpec[]>(
  * @public
  */
 export interface ResponseView {
+  readonly "~unconstructible": never;
   /** The response as text (an object payload is JSON-stringified). */
   readonly raw: string;
   /**
@@ -2612,11 +2611,11 @@ export function responseView(raw: unknown): ResponseView {
     raw !== null &&
     (Boolean((raw as { error?: unknown }).error) ||
       (raw as { is_error?: unknown }).is_error === true);
-  return {
+  return seal<ResponseView>({
     raw: text,
     isError: () => flagged || /^\s*error[:\s]/i.test(text),
     contains: (needle) => text.includes(needle),
-  };
+  });
 }
 
 /**
@@ -2695,6 +2694,7 @@ export type ReactEvent<
  * @public
  */
 export interface RunReaction {
+  readonly "~unconstructible": never;
   readonly kind: "run";
   readonly command: string;
   readonly effect: BashEffect;
@@ -2729,12 +2729,13 @@ export type Reaction =
 export const run = (
   command: string,
   ...records: readonly StateWrite[]
-): RunReaction => ({
-  kind: "run",
-  command,
-  effect: classifyBashCommand(command),
-  records,
-});
+): RunReaction =>
+  seal<RunReaction>({
+    kind: "run",
+    command,
+    effect: classifyBashCommand(command),
+    records,
+  });
 /**
  * Surface a non-blocking note (no execution). Trailing arguments record facts.
  *

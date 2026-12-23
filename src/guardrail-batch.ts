@@ -22,7 +22,7 @@ import {
 } from "./core/battery-batch.js";
 import type { ConfineRequest, Confiner } from "./core/confine.js";
 import { killedStdins, replayConfiner } from "./battery-replay.js";
-import type { Confinement, ConfinementFact } from "./core/confinement.js";
+import type { Confinement, RanUnder } from "./core/confinement.js";
 import type { RouteFacts } from "./core/sandbox-route.js";
 import { canaryOf } from "./hook-answer.js";
 import {
@@ -72,7 +72,7 @@ export function runBattery(
   hook: string,
   cases: readonly BatteryCaseRun[],
   ctx: BatteryRunContext,
-): ConfinementFact & { readonly outcomes: readonly BatteryOutcome[] } {
+): RanUnder & { readonly outcomes: readonly BatteryOutcome[] } {
   const host = hostOf(ctx.deps);
   const facts =
     ctx.deps.facts?.() ?? factsOfConfiner(ctx.deps.confiner(), host);

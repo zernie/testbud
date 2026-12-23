@@ -16,6 +16,7 @@
  * Every read and write goes through the injected {@link WorldHost}. Any
  * refusal removes the run dir and throws {@link WorkspaceRefusalError}.
  */
+import { seal } from "./core/future.js";
 import * as Result from "effect/Result";
 import * as R from "remeda";
 
@@ -52,6 +53,7 @@ import { scanHookScripts } from "./scan-core.js";
  * @public
  */
 export interface LoadedExtension {
+  readonly "~unconstructible": never;
   readonly kind: string;
   /** The snapshot dir handed to the harness. */
   readonly dir: string;
@@ -168,12 +170,11 @@ function copyAll(
     ? project.success
     : refuse(project.failure);
   const extensions = plan.extensions.map((e): LoadedExtension => {
-    if (e.placement === "in-project")
-      return { kind: e.kind, dir: e.loadDir, digest };
+    const loaded = (bytes: string): LoadedExtension =>
+      seal({ kind: e.kind, dir: e.loadDir, digest: bytes });
+    if (e.placement === "in-project") return loaded(digest);
     const own = host.copyExtension(e);
-    return Result.isSuccess(own)
-      ? { kind: e.kind, dir: e.loadDir, digest: own.success }
-      : refuse(own.failure);
+    return Result.isSuccess(own) ? loaded(own.success) : refuse(own.failure);
   });
   return { digest, extensions };
 }

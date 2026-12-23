@@ -19,6 +19,8 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
+import type { InstructionFileSpec } from "./spec.js";
+import { seal } from "./future.js";
 import {
   adoptMarkdown,
   adoptToSpec,
@@ -43,14 +45,14 @@ import {
 async function recompile(markdown: string, target = "CLAUDE.md") {
   const spec = adoptToSpec(markdown, target);
   return await compileInstructionFile(
-    {
+    seal<InstructionFileSpec>({
       _specType: "claude",
       target: spec.target,
       layout: "verbatim",
       sections: spec.sections,
       maxSectionLines: spec.maxSectionLines,
       rules: {},
-    },
+    }),
     { basePath: REPO_ROOT, specFile: `${target}.spec.ts` },
   );
 }

@@ -210,6 +210,30 @@ describe.skipIf(where.kind !== "found")("after the command exits", () => {
   });
 });
 
+/**
+ * Run the job-group launcher and send it SIGINT between the two steps "start
+ * the command" and "write its group id". The group id file is a pipe with no
+ * reader, which holds the launcher at that write until the signal is sent.
+ */
+async function interruptAtStart(
+  env: Readonly<Record<string, string>> & { readonly VIG_SRT_PGID: string },
+  running: () => boolean,
+): Promise<void> {
+  const [shell = "", ...args] = launchArgv("job-group");
+  spawnSync("mkfifo", [env.VIG_SRT_PGID]);
+  const child = spawn(shell, args, { env, stdio: "ignore" });
+  const closed = once(child, "close");
+  expect(await until(running, 5000), "the command never started").toBe(true);
+  child.kill("SIGINT");
+  // Non-blocking: a launcher that is already dead never opens the other end.
+  const reader = openSync(
+    env.VIG_SRT_PGID,
+    constants.O_RDONLY | constants.O_NONBLOCK,
+  );
+  await closed;
+  closeSync(reader);
+}
+
 describe("the job-group launcher under plain bash", () => {
   const io = makeTmpDir("job-group");
   // The env srt hands the launcher always carries HOME (`srtEnv`); without it,
@@ -237,21 +261,11 @@ describe("the job-group launcher under plain bash", () => {
 
   test("a Ctrl-C right after the command starts kills it too", async () => {
     const secs = uniqueSleep();
-    // The launcher starts the command, then writes its group id. A pipe with
-    // no reader holds it at that write, so the signal always lands there.
     const pgid = join(io, "held.pgid");
-    spawnSync("mkfifo", [pgid]);
-    const child = spawn(shell, args, {
-      env: { ...env(`sleep ${String(secs)}`, 30), VIG_SRT_PGID: pgid },
-      stdio: "ignore",
-    });
-    const closed = once(child, "close");
-    expect(await until(() => alive(secs) === 1, 5000)).toBe(true);
-    child.kill("SIGINT");
-    // O_NONBLOCK: a launcher that is already dead never opens the other end.
-    const reader = openSync(pgid, constants.O_RDONLY | constants.O_NONBLOCK);
-    await closed;
-    closeSync(reader);
+    await interruptAtStart(
+      { ...env(`sleep ${String(secs)}`, 30), VIG_SRT_PGID: pgid },
+      () => alive(secs) === 1,
+    );
     // Guards: the trap is set before the command starts.
     const gone = await until(() => alive(secs) === 0, 1000);
     reap(secs);

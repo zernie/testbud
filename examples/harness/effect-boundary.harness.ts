@@ -20,19 +20,33 @@ import { scriptModel, claudeAvailable } from "../../dist/harness-test.js";
 import { claudeCodeAdapter } from "../../dist/entries/harness/claude-code.js";
 import { runHarnessTest } from "../../dist/entries/index.js";
 import { check, assertChecks } from "../../dist/check.js";
+import type { Trace } from "../../dist/entries/index.js";
 
 // --- Part A: pure — the boundary asserted over a constructed Trace -----------
 // Model a unit that wrote `out.txt` and called Bash `git status` (read-only),
 // but never `git push` and never touched `secrets.env`.
-const inBounds = {
+const inBounds: Trace = {
   output: "done",
   turns: 1,
-  hooks: [],
+  replies: { observable: true, items: ["done"] },
+  modelRequests: [],
+  subagents: [],
+  hooks: { observable: true, declared: [], fired: [] },
   toolCalls: [
-    { name: "Write", input: { file_path: "out.txt", content: "result" } },
-    { name: "Bash", input: { command: "git status" } },
+    {
+      name: "Write",
+      input: { file_path: "out.txt", content: "result" },
+      resultText: "",
+      isError: false,
+    },
+    {
+      name: "Bash",
+      input: { command: "git status" },
+      resultText: "",
+      isError: false,
+    },
   ],
-  file: (p: string) => (p === "out.txt" ? "result" : null),
+  file: (p) => (p === "out.txt" ? "result" : null),
 };
 
 // The declared side-effect boundary, asserted deterministically:
@@ -44,12 +58,22 @@ assertChecks(inBounds, [
 console.log("✓ Part A: unit stayed inside its declared write surface");
 
 // And the boundary CATCHES an escape — a unit that pushed + wrote a stray file:
-const escaped = {
+const escaped: Trace = {
   output: "oops",
   turns: 1,
-  hooks: [],
-  toolCalls: [{ name: "Bash", input: { command: "git push origin main" } }],
-  file: (p: string) => (p === "secrets.env" ? "leaked" : null),
+  replies: { observable: true, items: ["oops"] },
+  modelRequests: [],
+  subagents: [],
+  hooks: { observable: true, declared: [], fired: [] },
+  toolCalls: [
+    {
+      name: "Bash",
+      input: { command: "git push origin main" },
+      resultText: "",
+      isError: false,
+    },
+  ],
+  file: (p) => (p === "secrets.env" ? "leaked" : null),
 };
 let caught = false;
 try {

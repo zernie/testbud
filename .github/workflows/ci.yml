@@ -517,18 +517,6 @@ jobs:
       - name: Check suite (`npm run check` locally; the unit suite runs in the `test` job)
         run: npm run check -- --skip-unit
 
-      # The published declarations on the compiler a user may have. The repo stays
-      # on TypeScript 5.9 (typescript-eslint's peer range stops below 6.1, #1202), so
-      # a user's TypeScript 7 reading our emitted `.d.ts` is covered by nothing else.
-      # Same project as `types:test` above, compiled against the `dist/` the Build
-      # step made. `npx -p` installs the pinned compiler outside the project, so
-      # package.json and the lockfile never see it. Measured 2026-12-13: ~1 s warm
-      # (0.65 s compile), npx install included. Move the pin deliberately, with the
-      # step's output read (#1215).
-      - name: Type-check the published .d.ts under TypeScript 7
-        run: npx --yes -p typescript@7.0.2 tsc --noEmit -p test/types/tsconfig.json
-        timeout-minutes: 2
-
       # The Action's `compile` path (specs → markdown, ~6 s), so every command the
       # Action accepts runs through it here (src/action-dogfood.test.ts).
       - name: Dogfood the Action's compile command

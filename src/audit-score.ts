@@ -71,6 +71,7 @@ import {
   type PrintedGradedLabel,
   type PrintedRing,
 } from "./score-core.js";
+import { uncheckedHooksFinding } from "./audit-wiring-claim.js";
 import { referencesUnverified } from "./scan.js";
 import type { ScanInstructions, ScanReport } from "./scan.js";
 import type { StampReading } from "./core/compiled-stamp.js";
@@ -411,6 +412,7 @@ function structure(r: ScanReport): CategoryScore {
     // in the repo, so the tool is not provably dead. Counted by server.
     ...undeclaredMcpLine(r),
     ...unreadDirsLine(r),
+    ...[uncheckedHooksFinding(r) ?? []].flat(),
   ];
   return gradedRing("Structure", rows, {
     findings: rowLines(rows),

@@ -2,9 +2,12 @@ superpowers                                            [32mA  90/100[39m
   [90m2 skills · 1 hook[39m
 [90m────────────────────────────────────────────────────────────────[39m
 
-  Integrity   [32m100[39m  [32m✓[39m imports, hooks, tools and MCP all resolve
+  Integrity   [32m100[39m  [32m✓[39m imports, tools and MCP all resolve
   Safety       [32m90[39m  [33m⚠[39m 2 of 2 skills can leak data
   Tests & evals –  [90m○ 0/2 tested · evals not run[39m
+
+  ℹ 1 hand-written hook line not checked
+  [90m  run them in a test: testbud test (runHook)[39m
 
 Fix first
   1. 2 skills inherit every tool because they have no

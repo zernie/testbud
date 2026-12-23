@@ -49,6 +49,7 @@ import type { AuditAlert, ScanReport } from "./scan.js";
 import {
   allClearLines,
   coverageOf,
+  underRingLines,
   type FixFirstInput,
 } from "./audit-all-clear.js";
 import type { GradedView } from "./core/apply-rules.js";
@@ -276,25 +277,6 @@ function nullNumber(p: GradedPrinted): string {
   return p.members.some((c) => c.notMeasured === true) ? "–" : "n/a";
 }
 
-/** The severe alerts one line each, the rest counted on one line naming `--verbose`. */
-function alertLines(
-  alerts: readonly AuditAlert[],
-  paint: Paint,
-): readonly string[] {
-  const own = alerts.filter((a) => a.shown === "own-line");
-  const rest = alerts.length - own.length;
-  const pointer =
-    rest === 0
-      ? []
-      : [
-          paint(
-            "muted",
-            `ℹ ${String(rest)} info ${rest === 1 ? "finding" : "findings"}, not graded · run with --verbose`,
-          ),
-        ];
-  return [...own.map((a) => a.line), ...pointer].map((l) => `  ${l}`);
-}
-
 /** What the first screen is drawn from. */
 export interface FirstScreenInput {
   /** The audited directory's name, for the title line. */
@@ -316,7 +298,7 @@ export function formatFirstScreen(
 ): string {
   const { report, scan } = input;
   const ctx: RowContext = { scan, inventory: report.inventory, paint };
-  const alerts = alertLines(input.alerts, paint);
+  const alerts = underRingLines(scan, input.alerts, paint);
   return [
     ...headLines(input.name, report, paint),
     "",

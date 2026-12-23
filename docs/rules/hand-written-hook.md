@@ -35,6 +35,14 @@ work".
 
 ## How it is reported
 
+A plain `audit` counts the lines under its rings and does not claim that hooks
+resolve:
+
+```
+  ℹ 2 hand-written hook lines not checked
+    run them in a test: testbud test (runHook)
+```
+
 The `Hooks` block of `audit` counts hook **lines**, one row per kind. A
 hand-written line reads:
 

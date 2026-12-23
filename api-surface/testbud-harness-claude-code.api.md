@@ -148,7 +148,9 @@ export interface LoadedPlugin {
 export function loadPlugin(pluginPath: string, layout?: PluginLayout): LoadedPlugin;
 
 // @public
-export type ManifestPathProblem = "not-dot-relative" | "escapes-plugin";
+export type ManifestPathProblem = "not-dot-relative" | "escapes-plugin" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export interface MockHandle {

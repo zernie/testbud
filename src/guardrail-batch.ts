@@ -23,6 +23,7 @@ import {
 import type { ConfineRequest, Confiner } from "./core/confine.js";
 import { killedStdins, replayConfiner } from "./battery-replay.js";
 import type { Confinement, RanUnder } from "./core/confinement.js";
+import { known } from "./core/future.js";
 import type { RouteFacts } from "./core/sandbox-route.js";
 import { canaryOf } from "./hook-answer.js";
 import {
@@ -309,7 +310,7 @@ function driverRequest(
     timeoutMs: run.batch.length * (perCase + 1000) + 15000,
     writable: c.writable,
     extraWritable: extraWritableOf(ctx),
-    baseEnv: c.env,
+    baseEnv: known(c.env),
   };
 }
 

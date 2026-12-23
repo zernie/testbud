@@ -11,12 +11,12 @@
  *
  * WHICH ONES. A union reached GIVEN and never BUILT (the directions of
  * `api-sealed.ts`) with two or more string literals and no `~future` arm,
- * standing in a stable member or as a stable alias's own body, at a place the
- * BASE commit's reports do not have. One released closed stays as it is.
+ * standing in a stable member or as a stable alias's own body.
  *
- * THE LIST. The `closed` part of `api-surface/unsealed.json` names a new one
- * left closed on purpose (the words are all there can be), each with why. An
- * entry naming no closed union is refused.
+ * THE LIST. The `closed` part of `api-surface/unsealed.json` names the ones
+ * left closed on purpose (an input the walk cannot see is one, or a set fixed
+ * by its nature), each with why. It is exact: an unlisted one and an entry
+ * naming no closed union both fail.
  *
  * WHAT IT CANNOT SEE: what `api-sealed.ts` cannot; a union standing in a
  * function's own result or parameter, outside any member; a union of tagged
@@ -26,7 +26,7 @@ import ts from "typescript";
 
 import { aliases, isStable, tagsOf } from "./api-breaking.ts";
 import { placeOf } from "./api-inline.ts";
-import { everyUnion, readUnions, type UnsealedList } from "./api-sealed.ts";
+import { readUnions, type UnsealedList } from "./api-sealed.ts";
 
 const isWord = (t: ts.TypeNode): boolean =>
   ts.isLiteralTypeNode(t) && ts.isStringLiteral(t.literal);
@@ -46,40 +46,32 @@ function aliasOf(u: ts.UnionTypeNode): string | undefined {
   return isStable(name, tagsOf(at, source)) ? name : undefined;
 }
 
-/** Where these unions' closed word lists stand, each place once, sorted. */
-const placesOf = (unions: ReadonlySet<ts.UnionTypeNode>): readonly string[] =>
+/** Where a report's closed word lists a user only reads stand, each place once, sorted. */
+export const closedWords = (markdown: string): readonly string[] =>
   [
     ...new Set(
-      [...unions]
+      [...readUnions(markdown)]
         .filter(isClosedWords)
         .flatMap((u) => aliasOf(u) ?? placeOf(u) ?? []),
     ),
   ].sort();
 
-/** Where a report's closed word lists a user only reads stand. */
-export const closedWords = (markdown: string): readonly string[] =>
-  placesOf(readUnions(markdown));
-
 /**
- * One line per problem, the form the CLI prints: a closed word list `base`
- * (the reports at the merge-base) does not have and `listed` does not name,
- * and a listed place that holds none.
+ * One line per problem, the form the CLI prints: a closed word list `listed`
+ * does not name, and a listed place that holds none.
  */
 export function closedProblems(
   reports: ReadonlyMap<string, string>,
   listed: UnsealedList,
-  base: ReadonlyMap<string, string>,
 ): string[] {
-  const added = [...reports].flatMap(([file, md]) => {
-    // Every direction: a list that was an input too was closed all the same.
-    const before = placesOf(everyUnion(base.get(file) ?? ""));
-    return closedWords(md)
-      .filter((p) => !before.includes(p) && listed[file]?.[p] === undefined)
+  const unlisted = [...reports].flatMap(([file, md]) =>
+    closedWords(md)
+      .filter((p) => listed[file]?.[p] === undefined)
       .map(
         (p) =>
-          `${file}: ${p} is a new closed list of words testbud hands out, so no word can ever be added to it without a breaking release: give it a named alias with a "~future" arm (src/core/future.ts) listed in api-surface/open.json, or, when these are all the words there can be, name it under "closed" in api-surface/unsealed.json with its reason`,
-      );
-  });
+          `${file}: ${p} is a closed list of words testbud hands out, so no word can ever be added to it without a breaking release: give it a named alias with a "~future" arm (src/core/future.ts) listed in api-surface/open.json, or, when a user writes it or these are all the words there can be, name it under "closed" in api-surface/unsealed.json with its reason`,
+      ),
+  );
   const stale = Object.entries(listed).flatMap(([file, places]) =>
     Object.keys(places)
       .filter((p) => !closedWords(reports.get(file) ?? "").includes(p))
@@ -88,5 +80,5 @@ export function closedProblems(
           `${file}: ${p} is listed under "closed" in api-surface/unsealed.json, but holds no closed list of words now: remove it from the list`,
       ),
   );
-  return [...added, ...stale];
+  return [...unlisted, ...stale];
 }

@@ -15,7 +15,7 @@
  *     `expect(...).toHaveCreated(...)` sugar. The signature is identical for
  *     vitest and jest, so the same object supports both.
  */
-import { seal } from "./core/future.js";
+import { known, seal } from "./core/future.js";
 import type { HarnessTestResult } from "./harness-test.js";
 import type { HookRunResult } from "./run-hook.js";
 import {
@@ -68,7 +68,7 @@ const matched = (pass: boolean, message: () => string): MatcherOutput =>
 
 /** Whether a hook run blocked, or a throw when it decided nothing either way. */
 function decidedBlock(r: HookRunResult): boolean {
-  switch (r.verdict) {
+  switch (known(r.verdict)) {
     case "blocked":
       return true;
     case "allowed":

@@ -36,7 +36,7 @@
  * `plugin:` loader + `runHarnessTest` cover. Use both: unit-test the hook's
  * logic here, then assert it fires in the assembled machine there.
  */
-import { seal } from "./core/future.js";
+import { seal, type Known } from "./core/future.js";
 import type { HookProtocol } from "./core/hook-protocol.js";
 import { decideHookCondition } from "./core/hook-condition.js";
 import { verdictOf, type HookVerdict } from "./core/confinement.js";
@@ -337,6 +337,20 @@ export interface HookOutput {
 }
 
 /**
+ * The word a hook's JSON said: a `permissionDecision`, or the older
+ * `decision`. A minor release may add one, which `"~future"` stands for: keep a `default`.
+ *
+ * @public
+ */
+export type HookDecision =
+  | "allow"
+  | "deny"
+  | "ask"
+  | "approve"
+  | "block"
+  | ("~future" & { readonly "~unconstructible": never });
+
+/**
  * What `runHook` returns for one synthesized event: the script's exit code and
  * output plus the decision it made, normalized across the ways a hook can block.
  * Assert on it with `check.hook` and friends.
@@ -395,8 +409,8 @@ export interface HookRunResult extends ScriptRunResult {
    */
   readonly haltsTurn: boolean;
   /**
-   * Every block mechanism that fired, from the closed {@link BlockMechanism}
-   * set. Reported so the next mechanism needs no new boolean on this interface —
+   * Every block mechanism that fired, from the {@link BlockMechanism}
+   * list. Reported so the next mechanism needs no new boolean on this interface —
    * `haltsTurn` exists because the halt case was added as a one-off, and this is
    * the shape that stops the pattern repeating.
    */
@@ -406,12 +420,7 @@ export interface HookRunResult extends ScriptRunResult {
    * `permissionDecision` ("allow"|"deny"|"ask") then legacy `decision`
    * ("approve"|"block"), else undefined.
    */
-  readonly decision:
-    | HookOutput["decision"]
-    | "allow"
-    | "deny"
-    | "ask"
-    | undefined;
+  readonly decision: HookDecision | undefined;
   /**
    * Whether the hook process was actually SPAWNED. False only when a declared
    * condition (`RunHookOptions.condition`) did not match, meaning the harness
@@ -463,12 +472,16 @@ export function parseHookOutput(stdout: string): HookOutput | null {
  *
  * A `||` chain has no shape that can be incomplete — every term is optional by
  * construction, so nothing can say "you declared a mechanism and did not handle
- * it". `Record<BlockMechanism, …>` can: adding a member to the union without
+ * it". `Record<Known<BlockMechanism>, …>` can: adding a word to the list without
  * adding its row is a tsc error, the same device the rule set's `satisfies` uses (src/rules/index.ts).
  *
  * @public
  */
-export type BlockMechanism = "exit-code" | "deny-decision" | "halt-field";
+export type BlockMechanism =
+  | "exit-code"
+  | "deny-decision"
+  | "halt-field"
+  | ("~future" & { readonly "~unconstructible": never });
 
 interface BlockContext {
   readonly exitCode: number;
@@ -476,25 +489,26 @@ interface BlockContext {
   readonly protocol: HookProtocol;
 }
 
-const BLOCK_MECHANISMS: Record<BlockMechanism, (ctx: BlockContext) => boolean> =
-  {
-    "exit-code": ({ exitCode, protocol }) =>
-      exitCode === protocol.blockExitCode,
-    "deny-decision": ({ json, protocol }) => {
-      const decision =
-        json?.hookSpecificOutput?.permissionDecision ?? json?.decision;
-      return (
-        decision !== undefined && protocol.denyDecisionValues.includes(decision)
-      );
-    },
-    // Read from the PORT, never hard-coded: `"continue"` is a documented Claude
-    // Code fact and unverified for Codex, so the harness that has it declares it
-    // (core ⊄ adapter). `=== false` and not falsy — an absent field is not a halt.
-    "halt-field": ({ json, protocol }) => {
-      const field = protocol.haltsTurnField;
-      return field !== undefined && json?.[field] === false;
-    },
-  };
+const BLOCK_MECHANISMS: Record<
+  Known<BlockMechanism>,
+  (ctx: BlockContext) => boolean
+> = {
+  "exit-code": ({ exitCode, protocol }) => exitCode === protocol.blockExitCode,
+  "deny-decision": ({ json, protocol }) => {
+    const decision =
+      json?.hookSpecificOutput?.permissionDecision ?? json?.decision;
+    return (
+      decision !== undefined && protocol.denyDecisionValues.includes(decision)
+    );
+  },
+  // Read from the PORT, never hard-coded: `"continue"` is a documented Claude
+  // Code fact and unverified for Codex, so the harness that has it declares it
+  // (core ⊄ adapter). `=== false` and not falsy — an absent field is not a halt.
+  "halt-field": ({ json, protocol }) => {
+    const field = protocol.haltsTurnField;
+    return field !== undefined && json?.[field] === false;
+  },
+};
 
 /**
  * Decide whether a hook result blocked, and the normalized decision. Pure, so
@@ -519,9 +533,9 @@ export function decideHook(
   // EVERY mechanism is evaluated, not the first match: a hook may both exit 2
   // and halt the turn, and reporting only the first would make `haltsTurn`
   // depend on the table's order.
-  const blockedBy = (Object.keys(BLOCK_MECHANISMS) as BlockMechanism[]).filter(
-    (kind) => BLOCK_MECHANISMS[kind](ctx),
-  );
+  const blockedBy = (
+    Object.keys(BLOCK_MECHANISMS) as Known<BlockMechanism>[]
+  ).filter((kind) => BLOCK_MECHANISMS[kind](ctx));
   return {
     blocked: blockedBy.length > 0,
     decision,

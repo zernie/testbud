@@ -28,7 +28,9 @@ export type ArgvToken = string | Readonly<RegExp>;
 export function assertChecks<T>(target: T, checks: readonly Check<T>[]): void;
 
 // @public
-export type BlockMechanism = "exit-code" | "deny-decision" | "halt-field";
+export type BlockMechanism = "exit-code" | "deny-decision" | "halt-field" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export interface CaBundle {
@@ -140,13 +142,28 @@ export interface CheckVocabulary {
 }
 
 // @public
+export type ConfinedEnv = "inherited" | "built" | ("~future" & {
+    readonly "~unconstructible": never;
+});
+
+// @public
+export type ConfinedProcesses = "contained" | "may-outlive" | ("~future" & {
+    readonly "~unconstructible": never;
+});
+
+// @public
+export type ConfinedProfile = "guarded" | "isolated" | ("~future" & {
+    readonly "~unconstructible": never;
+});
+
+// @public
 export type Confinement = {
     readonly kind: "confined";
-    readonly profile: "guarded" | "isolated";
-    readonly env: "inherited" | "built";
+    readonly profile: ConfinedProfile;
+    readonly env: ConfinedEnv;
     readonly writable: Writable;
     readonly network: ConfineNetwork;
-    readonly processes: "contained" | "may-outlive";
+    readonly processes: ConfinedProcesses;
 } | {
     readonly kind: "unconfined";
     readonly why: UnconfinedWhy;
@@ -226,7 +243,9 @@ export type DeliveryChannel =
 /** stderr at the block exit code, on an event honouring `feedback`. */
 | "exit-code-feedback"
 /** JSON `decision: "block"` + `reason`, on an event honouring `feedback`. */
-| "decision-reason";
+| "decision-reason" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export interface DirProject {
@@ -428,6 +447,11 @@ export interface HomeSeed {
 }
 
 // @public
+export type HookDecision = "allow" | "deny" | "ask" | "approve" | "block" | ("~future" & {
+    readonly "~unconstructible": never;
+});
+
+// @public
 export type HookDelivery = {
     readonly kind: "delivered";
     readonly via: readonly DeliveryChannel[];
@@ -537,7 +561,7 @@ export interface HookRunResult extends ScriptRunResult {
     readonly blocked: boolean;
     readonly blockedBy: readonly BlockMechanism[];
     readonly conditionReason: string;
-    readonly decision: HookOutput["decision"] | "allow" | "deny" | "ask" | undefined;
+    readonly decision: HookDecision | undefined;
     readonly delivery: HookDelivery;
     readonly event?: string;
     readonly haltsTurn: boolean;
@@ -547,7 +571,9 @@ export interface HookRunResult extends ScriptRunResult {
 }
 
 // @public
-export type HookVerdict = "blocked" | "allowed" | "timed-out" | "inconclusive";
+export type HookVerdict = "blocked" | "allowed" | "timed-out" | "inconclusive" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export type JudgeFn = (opts: {
@@ -610,7 +636,7 @@ export type Missing = {
     readonly names: NonEmpty<SandboxTool>;
 } | {
     readonly kind: "userns-sysctl";
-    readonly knob: "user.max_user_namespaces" | "kernel.unprivileged_userns_clone";
+    readonly knob: UsernsKnob;
 } | {
     readonly kind: "userns-apparmor";
 } | {
@@ -762,7 +788,9 @@ export type SandboxOption = "auto" | "strict" | {
 };
 
 // @public
-export type SandboxTool = "bwrap" | "socat" | "bash" | "which" | "ripgrep";
+export type SandboxTool = "bwrap" | "socat" | "bash" | "which" | "ripgrep" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export interface ScriptRunResult {
@@ -1098,6 +1126,11 @@ export type UnobservableWhy =
 | "opted-out"
 /** A cache entry recorded before this check existed was replayed. */
 | "replayed-without-evidence";
+
+// @public
+export type UsernsKnob = "user.max_user_namespaces" | "kernel.unprivileged_userns_clone" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export type Writable =

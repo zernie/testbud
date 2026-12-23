@@ -18,7 +18,7 @@
  * gain a required member in a minor release. The same exit refuses an inline
  * object type in a member a user writes, unless it is one of the leftovers in
  * `api-surface/inline-inputs.json`, which only shrinks (`inlineProblems`), and
- * a closed list of words added to an output, unless the `closed` part of
+ * a closed list of words in an output, unless the `closed` part of
  * `unsealed.json` names it (`closedProblems`).
  *
  * Usage: node scripts/check-api-breaking.ts --base <ref> [--title "<pr title>"]
@@ -108,7 +108,7 @@ const Reasons = Schema.Record(
 
 const UnsealedFile = Schema.Struct({
   $comment: Schema.String,
-  /** New closed lists of words left closed on purpose (`scripts/lib/api-closed.ts`). */
+  /** Closed lists of words left closed on purpose (`scripts/lib/api-closed.ts`). */
   closed: Reasons,
   unsealed: Reasons,
 });
@@ -198,19 +198,18 @@ async function main(): Promise<number> {
     return 2;
   }
   const head = reportsOnDisk(process.cwd());
-  const base = reportsAt(mergeBase);
   const left = unsealedOnDisk(process.cwd());
   const open = { base: openAt(mergeBase), head: openOnDisk(process.cwd()) };
   const problems = [
     ...openRegistryProblems(head, open.head),
     ...sealProblems(head, left.unsealed),
-    ...closedProblems(head, left.closed, base),
+    ...closedProblems(head, left.closed),
     ...inlineProblems(head, inlineOnDisk(process.cwd()), inlineAt(mergeBase)),
   ];
   for (const p of problems) console.error(`✗ api-breaking: ${p}`);
   if (problems.length > 0) return 2;
   const findings = [
-    ...breakingChanges(base, head, open),
+    ...breakingChanges(reportsAt(mergeBase), head, open),
     ...lockInputChanges(
       lockInputsAt(mergeBase),
       lockInputsOnDisk(process.cwd()),

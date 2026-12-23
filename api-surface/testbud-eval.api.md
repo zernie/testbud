@@ -506,9 +506,15 @@ export interface Run {
 export interface RunChange {
     readonly "~unconstructible": never;
     readonly ignored: boolean;
-    readonly kind: "added" | "modified" | "deleted";
+    // (undocumented)
+    readonly kind: RunChangeKind;
     readonly path: AgentText;
 }
+
+// @public
+export type RunChangeKind = "added" | "modified" | "deleted" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export type RunFile = {

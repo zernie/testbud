@@ -17,7 +17,9 @@ export type AnyHook = HookProgram<ErasedNeeds> | FileGateHook<ErasedNeeds> | Pro
 export const ask: (reason: string) => Decision;
 
 // @public
-export type BashEffect = "read-only" | "side-effecting" | "undecidable";
+export type BashEffect = "read-only" | "side-effecting" | "undecidable" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export interface BashReactEvent<N extends readonly NeedSpec[] = readonly ProviderName[]> extends ToolReactEvent<N> {

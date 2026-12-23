@@ -2,9 +2,9 @@
 
 The migration tables for names the testing API and the adapter kit renamed or moved, with what to write instead.
 
-## Migrating to v79
+## Migrating to v80
 
-v79 splits the eval outcome `incomplete` in two. Both still exit `3`.
+v80 splits the eval outcome `incomplete` in two. Both still exit `3`.
 
 | `outcome.kind`                       | When                                                                               | What to do                          |
 | ------------------------------------ | ---------------------------------------------------------------------------------- | ----------------------------------- |

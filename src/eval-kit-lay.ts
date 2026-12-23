@@ -30,6 +30,7 @@ import {
 import { KIT_CALLER } from "./eval-kit-tree.js";
 import {
   firstMissing,
+  linkSkills,
   resolveSkillInstall,
   skillNamesIn,
   type ResolvedInstall,
@@ -52,6 +53,8 @@ export interface LaidSetup<W> {
 export interface LayAt<W> {
   readonly base: string;
   readonly workspace: (cwd: string) => W;
+  /** Where the harness keeps a project's skills; absent where no harness reads the copies. */
+  readonly skillsHome?: string;
 }
 
 /** The layout of a setup under `base`, or a throw naming the path that leaves it. */
@@ -170,6 +173,15 @@ function layExtension(
   return laid;
 }
 
+/** Link the skills of each plugin copied apart; one in the project's copy is the agent's own tree, left as it is. */
+function linkPlugins(planned: readonly PlannedExtension[], home: string): void {
+  planned
+    .filter((p) => p.kind === "plugin" && p.placement !== "in-project")
+    .forEach((p) => {
+      linkSkills(p.loadDir, home);
+    });
+}
+
 /**
  * Lay `setup` out under the fresh dir `at.base`: the workspace, the project
  * over it, and each extension's copy. Throws the first refusal; the caller
@@ -188,6 +200,7 @@ export function laySetup<W>(
   const extensions = R.zip(setup.extensions ?? [], plan.extensions).map(
     ([ext, planned]) => layExtension(m, ext, planned),
   );
+  if (at.skillsHome !== undefined) linkPlugins(plan.extensions, at.skillsHome);
   return { cwd, workspace, extensions };
 }
 

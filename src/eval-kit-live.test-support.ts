@@ -7,6 +7,7 @@ import type { AgentRunArgs, RunOut } from "./core/eval-driver.js";
 import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
 import type { Run } from "./core/eval-kit/run.js";
+import { skillsHome } from "./core/layout.js";
 import { servedLedger } from "./core/served-model.js";
 import { liveRunPort, type LivePortOptions } from "./eval-kit-live.js";
 import { testProc } from "./eval.test-support.js";
@@ -29,6 +30,7 @@ export async function portOf(
   return liveRunPort({
     runtime: adapter.runtime,
     live: { ...live, evalDriver: { ...live.evalDriver, runner } },
+    skillsHome: skillsHome(adapter.layout) ?? undefined,
     place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
     host: undefined,
     proc: testProc(),

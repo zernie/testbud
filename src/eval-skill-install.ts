@@ -14,6 +14,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
   type Dirent,
 } from "node:fs";
@@ -111,6 +112,18 @@ function skillsDirOf(pluginDir: string): string {
   const direct = join(pluginDir, "skills");
   if (existsSync(direct)) return direct;
   return join(pluginDir, ".claude", "skills");
+}
+
+/**
+ * Give `pluginCopy`, a copy made for one run, a `skills/` where it has none:
+ * a link to `home`, the folder the harness keeps a project's skills in, so a
+ * project named as a plugin hands its skills to every harness. Claude Code
+ * loads none of a plugin's `.claude/skills` by itself.
+ */
+export function linkSkills(pluginCopy: string, home: string): void {
+  const direct = join(pluginCopy, "skills");
+  if (!existsSync(direct) && existsSync(join(pluginCopy, home)))
+    symlinkSync(home, direct);
 }
 
 /** A plugin's declared name (from `.claude-plugin/plugin.json`), for the skill

@@ -222,6 +222,9 @@ A `task` returns a `RunRequest`: the setup a
 - **A plugin or a folder of skills is copied** for each run, the same way: an
   ignored file, such as a build output, is left out. Name it to bring it along:
   `{ kind: "plugin", dir, includeIgnored: ["dist"] }`.
+- **A project can be the plugin.** With no `skills/` of its own, it brings the
+  skills it keeps where the harness reads a project's: `.claude/skills` on Claude
+  Code, `.agents/skills` on Codex.
 - **`experimental_workspace`** cannot stand beside `project: { dir }`; it can
   beside `{ files }`.
 - **Name the harness in every run of an eval, or in none.** A run whose `harness`

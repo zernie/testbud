@@ -240,6 +240,20 @@ sharedSuite(
       },
     );
 
+    it.each([
+      ["whole", false],
+      ["stubbed", true],
+    ])(
+      "the ones a project named as a plugin keeps where its harness reads them, %s",
+      async (_how, stubSkillBodies) => {
+        const extensions = [plugin(repoWith(`${home}/own`))];
+        const setup = { extensions, stubSkillBodies };
+        // Guards (P1): a skill the run installs is not refused as one no run loads.
+        expect(await idsOn(adapter, setup)).toEqual(["own"]);
+        expect((await startedWith(adapter, setup)).skills).toEqual(["own"]);
+      },
+    );
+
     it("an ignored one of the project only when it is named", async () => {
       const dir = repoWith(`${home}/kept`);
       skillsIn(join(dir, home), "wip");

@@ -10,6 +10,7 @@ import type { RunPort } from "./core/eval-kit/execute.js";
 import type { Run } from "./core/eval-kit/run.js";
 import type { FoundSkill } from "./core/eval-kit/loaded-skills.js";
 import type { InputReader } from "./core/eval-kit/samples.js";
+import { skillsHome } from "./core/layout.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import { parsedRunDefaults } from "./core/run-defaults-parse.js";
 import { projectHooks } from "./hook-inventory.js";
@@ -147,6 +148,7 @@ const livePortOf = <C, V, R>(
   liveRunPort({
     runtime: adapter.runtime,
     place: { env: def.env, sandbox: def.sandbox },
+    skillsHome: skillsHome(adapter.layout) ?? undefined,
     ...(def.unconfinedSh === undefined
       ? {}
       : { unconfinedSh: def.unconfinedSh }),

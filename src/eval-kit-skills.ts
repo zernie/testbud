@@ -8,15 +8,17 @@
  * ask here, so the names a scorer is checked against are the names its runs'
  * fires get.
  */
+import { join } from "node:path";
+
 import { sessionSkills } from "./core/always-loaded.js";
 import type { FoundSkill } from "./core/eval-kit/loaded-skills.js";
 import type { KitRunMachine } from "./core/eval-kit/machine.js";
 import type { SkillsSetup } from "./core/eval-kit/samples.js";
-import type { PluginLayout } from "./core/layout.js";
+import { skillsHome, type PluginLayout } from "./core/layout.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import {
   LOOSE_SKILLS_NAMESPACE,
-  pluginSkills,
+  pluginName,
   skillNamesIn,
   type PluginSkills,
 } from "./eval-skill-install.js";
@@ -39,7 +41,7 @@ export interface SkillPlaces {
 /** `read` over `setup` laid in a dir of its own, which is gone when it returns or throws. */
 function withLaid<T>(
   setup: SkillsSetup,
-  { port }: SkillPlaces,
+  { layout, port }: SkillPlaces,
   read: (laid: LaidSetup<void>) => T,
 ): T {
   const { machine } = port;
@@ -48,7 +50,13 @@ function withLaid<T>(
     copyWorkspace(port, setup, cwd);
   };
   try {
-    return read(laySetup(machine, setup, { base, workspace }));
+    return read(
+      laySetup(machine, setup, {
+        base,
+        workspace,
+        skillsHome: skillsHome(layout) ?? undefined,
+      }),
+    );
   } finally {
     machine.remove([base]);
   }
@@ -60,7 +68,10 @@ const NOTHING: PluginSkills = { namespace: "", skills: [] };
 function carriedBy(ext: LaidExtension): PluginSkills {
   switch (ext.kind) {
     case "plugin":
-      return pluginSkills(ext.copy);
+      return {
+        namespace: pluginName(ext.copy) ?? LOOSE_SKILLS_NAMESPACE,
+        skills: skillNamesIn(join(ext.copy, "skills")),
+      };
     case "skills":
       return {
         namespace: LOOSE_SKILLS_NAMESPACE,

@@ -220,8 +220,9 @@ function laidOut(
   readonly extensions: readonly LaidExtension[];
 } {
   const { base } = at;
+  const { skillsHome } = o;
   const workspace = (cwd: string) => at.lay(cwd, base);
-  const laid = laySetup(o.machine, request, { base, workspace });
+  const laid = laySetup(o.machine, request, { base, workspace, skillsHome });
   const { cwd, extensions, workspace: changes } = laid;
   const settingsFile = laidSettings(request, o, base);
   return { cwd, changes, extensions, settingsFile };

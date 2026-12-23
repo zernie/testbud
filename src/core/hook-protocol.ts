@@ -220,6 +220,13 @@ export interface HookProtocol {
    */
   readonly legacyHookPlugin?: LegacyHookPlugin;
   /**
+   * Why this harness does not run the hooks testbud writes into its settings,
+   * as the end of one sentence with a link. `init` and `compile` print it once
+   * after they write a hook, so nobody counts on a gate that never runs.
+   * Absent ⇒ written hooks run, and nothing is printed.
+   */
+  readonly writtenHooksDoNotRun?: string;
+  /**
    * Merge the rows into an already-parsed settings object. Optional: absent ⇒
    * core's `mergeInitHooks`, which reads both entry shapes. `retired` is every
    * command line testbud owns here (the rows as rendered for any package

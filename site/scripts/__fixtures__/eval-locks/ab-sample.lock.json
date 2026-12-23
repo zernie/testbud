@@ -1,0 +1,1146 @@
+{
+  "version": 4,
+  "name": "ab-sample",
+  "inputsHash": "8288772a8176d228",
+  "specHash": "9ae3892862951fef",
+  "model": "sonnet",
+  "harnessVersionKey": "2.1",
+  "evalApiVersion": 1,
+  "builtAt": "2026-12-23T14:46:37.772Z",
+  "report": {
+    "kind": "recorded",
+    "record": {
+      "bill": {
+        "runs": 20,
+        "totalCostUsd": 1.1026726,
+        "costUnreportedRuns": 0,
+        "totalDurationMs": 182201,
+        "totalInputTokens": 182,
+        "totalOutputTokens": 20738,
+        "tokensUnreportedRuns": 0
+      },
+      "report": {
+        "arms": {
+          "with": {
+            "fired": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    3,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    5,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    7,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    9,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "8/10",
+                  "value": {
+                    "mean": 0.8,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0.13333333333333333,
+                    "std": 0.42163702135578396,
+                    "successes": 8
+                  }
+                }
+              }
+            },
+            "testFirst": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    3,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    5,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    7,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    9,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "8/10",
+                  "value": {
+                    "mean": 0.8,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0.13333333333333333,
+                    "std": 0.42163702135578396,
+                    "successes": 8
+                  }
+                }
+              }
+            },
+            "wroteTest": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    3,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    5,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    7,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    9,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "8/10",
+                  "value": {
+                    "mean": 0.8,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0.13333333333333333,
+                    "std": 0.42163702135578396,
+                    "successes": 8
+                  }
+                }
+              }
+            }
+          },
+          "without": {
+            "fired": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    2,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    4,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    6,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    8,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "0/10",
+                  "value": {
+                    "mean": 0,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 0
+                  }
+                }
+              }
+            },
+            "testFirst": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    2,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    4,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    6,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    8,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "0/10",
+                  "value": {
+                    "mean": 0,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 0
+                  }
+                }
+              }
+            },
+            "wroteTest": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    2,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    4,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    6,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    8,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "5/10",
+                  "value": {
+                    "mean": 0.5,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0.16666666666666666,
+                    "std": 0.5270462766947299,
+                    "successes": 5
+                  }
+                }
+              }
+            }
+          }
+        },
+        "deltas": {
+          "fired": {
+            "$$stat": {
+              "cases": [
+                [
+                  0,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  1,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  2,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  3,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  4,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  5,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  6,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  7,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  8,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  9,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ]
+              ],
+              "coverage": {
+                "cannotTell": 0,
+                "errored": 0,
+                "excluded": 0,
+                "planned": 20,
+                "scored": 20,
+                "strata": {
+                  "with": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  },
+                  "without": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  }
+                }
+              },
+              "of": "testbud:abDelta",
+              "own": true,
+              "result": {
+                "state": "measured",
+                "text": "better, +0.800 (p = 0.002)",
+                "value": {
+                  "baseline": {
+                    "mean": 0,
+                    "n": 10
+                  },
+                  "better": "higher",
+                  "cases": {
+                    "better": 4,
+                    "same": 1,
+                    "unpaired": 0,
+                    "worse": 0
+                  },
+                  "delta": 0.8,
+                  "p": 0.0015432098765432098,
+                  "treatment": {
+                    "mean": 0.8,
+                    "n": 10
+                  },
+                  "verdict": "better"
+                }
+              }
+            }
+          },
+          "testFirst": {
+            "$$stat": {
+              "cases": [
+                [
+                  0,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  1,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  2,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  3,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  4,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  5,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  6,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  7,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  8,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  9,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ]
+              ],
+              "coverage": {
+                "cannotTell": 0,
+                "errored": 0,
+                "excluded": 0,
+                "planned": 20,
+                "scored": 20,
+                "strata": {
+                  "with": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  },
+                  "without": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  }
+                }
+              },
+              "of": "testbud:abDelta",
+              "own": true,
+              "result": {
+                "state": "measured",
+                "text": "better, +0.800 (p = 0.002)",
+                "value": {
+                  "baseline": {
+                    "mean": 0,
+                    "n": 10
+                  },
+                  "better": "higher",
+                  "cases": {
+                    "better": 4,
+                    "same": 1,
+                    "unpaired": 0,
+                    "worse": 0
+                  },
+                  "delta": 0.8,
+                  "p": 0.0015432098765432098,
+                  "treatment": {
+                    "mean": 0.8,
+                    "n": 10
+                  },
+                  "verdict": "better"
+                }
+              }
+            }
+          },
+          "wroteTest": {
+            "$$stat": {
+              "cases": [
+                [
+                  0,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  1,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  2,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  3,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  4,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  5,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  6,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  7,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  8,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ],
+                [
+                  9,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 2
+                  }
+                ]
+              ],
+              "coverage": {
+                "cannotTell": 0,
+                "errored": 0,
+                "excluded": 0,
+                "planned": 20,
+                "scored": 20,
+                "strata": {
+                  "with": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  },
+                  "without": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  }
+                }
+              },
+              "of": "testbud:abDelta",
+              "own": true,
+              "result": {
+                "state": "unmeasured",
+                "why": "no signal: p = 0.167 is not below alpha 0.05 (10 run(s) per arm over 5 case(s)); a difference the test cannot tell from noise is not a verdict, so raise trials or add cases"
+              }
+            }
+          }
+        },
+        "usage": {
+          "with": {
+            "cost": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    3,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    5,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    7,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    9,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.cost",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "$0.0656",
+                  "value": {
+                    "mean": 0.06564194,
+                    "n": 10
+                  }
+                }
+              }
+            },
+            "duration": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    3,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    5,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    7,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    9,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.duration",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "10.3s",
+                  "value": {
+                    "mean": 10299.6,
+                    "n": 10
+                  }
+                }
+              }
+            }
+          },
+          "without": {
+            "cost": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    2,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    4,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    6,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    8,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.cost",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "$0.0446",
+                  "value": {
+                    "mean": 0.04462532,
+                    "n": 10
+                  }
+                }
+              }
+            },
+            "duration": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    2,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    4,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    6,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ],
+                  [
+                    8,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 2
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.duration",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "7.9s",
+                  "value": {
+                    "mean": 7920.5,
+                    "n": 10
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "context": {
+        "delivered": 0,
+        "nothingExpected": 20,
+        "unobservable": {}
+      }
+    }
+  },
+  "served": [
+    {
+      "requested": {
+        "kind": "passed",
+        "model": "sonnet"
+      },
+      "runs": 20,
+      "served": {
+        "kind": "reported",
+        "model": "claude-sonnet-5-6",
+        "unreportedRuns": 0
+      }
+    }
+  ],
+  "tracked": {
+    "code": {
+      "examples/evals/tdd-skill-works.eval.ts": "2bba823f437631fc",
+      "pkg:sh-syntax@0.8.7/lib/internal-XxXM9y_8.cjs": "3bf797da7784795d",
+      "pkg:sh-syntax@0.8.7/lib/sync/index.cjs": "a6fdf3c0c60db951",
+      "pkg:sh-syntax@0.8.7/vendors/wasm_exec.cjs": "0c949f4996f9a896",
+      "src/core/bash-effects.ts": "6365317ab7087055",
+      "src/core/shell-syntax.ts": "26453a1948d378a9"
+    },
+    "imports": [
+      {
+        "from": "examples/evals/tdd-skill-works.eval.ts",
+        "specifier": "../../src/core/bash-effects.ts",
+        "kind": "import",
+        "to": "src/core/bash-effects.ts"
+      },
+      {
+        "from": "pkg:sh-syntax@0.8.7/lib/sync/index.cjs",
+        "specifier": "../../vendors/wasm_exec.cjs",
+        "kind": "require",
+        "to": "pkg:sh-syntax@0.8.7/vendors/wasm_exec.cjs"
+      },
+      {
+        "from": "pkg:sh-syntax@0.8.7/lib/sync/index.cjs",
+        "specifier": "../internal-XxXM9y_8.cjs",
+        "kind": "require",
+        "to": "pkg:sh-syntax@0.8.7/lib/internal-XxXM9y_8.cjs"
+      },
+      {
+        "from": "src/core/bash-effects.ts",
+        "specifier": "./shell-syntax.js",
+        "kind": "import",
+        "to": "src/core/shell-syntax.ts"
+      },
+      {
+        "from": "src/core/shell-syntax.ts",
+        "specifier": "sh-syntax/sync",
+        "kind": "require",
+        "to": "pkg:sh-syntax@0.8.7/lib/sync/index.cjs"
+      }
+    ],
+    "unresolved": [],
+    "reads": {},
+    "absent": [],
+    "env": {},
+    "envUnlocked": [],
+    "envEnumerated": false
+  }
+}

@@ -37,20 +37,19 @@ export function Section({
       <div className="mx-auto w-full max-w-[1180px] px-6 py-16 sm:py-24">
         <h2 className="section-title">
           {verb === undefined ? null : (
-            <span className="mr-[0.4em] font-mono font-normal text-muted-foreground">
+            <span
+              className={cn(
+                "mr-[0.4em] font-mono font-normal",
+                blue ? "text-blue-700" : "text-muted-foreground",
+              )}
+            >
               {verb}
             </span>
           )}
           {title}
         </h2>
         {lead === undefined ? null : (
-          <p
-            className={cn(
-              "mt-4 max-w-[42rem] text-[17px] leading-[1.6] sm:text-lg",
-              // On the blue band the lead matches the band's muted text (6.0:1).
-              blue ? "text-muted-foreground" : "text-foreground/80",
-            )}
-          >
+          <p className="mt-4 max-w-[42rem] text-[17px] leading-[1.6] text-foreground/80 sm:text-lg">
             {lead}
           </p>
         )}

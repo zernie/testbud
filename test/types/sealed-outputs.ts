@@ -16,6 +16,11 @@ import type {
   Sample,
 } from "../../dist/entries/eval.js";
 import {
+  check,
+  type CheckVocabulary,
+  type PathWritesCheck,
+} from "../../dist/entries/index.js";
+import {
   fakeJudgeResult,
   fakeRun,
   fakeSample,
@@ -56,3 +61,15 @@ export const built: readonly [Sample<null, number>, Run, JudgeResult] = [
 
 // Guards: a sealed value read back keeps every field a user reads.
 export const read = (s: Sample<null, number>): number => s.value + s.index;
+
+// Guards: the vocabulary is sealed, so a check added later breaks no literal
+// of it; and what check.writes returns may gain a member.
+const { tool, writes } = check;
+// @ts-expect-error -- CheckVocabulary is sealed.
+export const vocabulary: CheckVocabulary = Object.assign(
+  () => tool("Read"),
+  Object.fromEntries([["tool", tool]]),
+);
+const { kind, eval: look, toJSON } = writes({ none: ["a"] });
+// @ts-expect-error -- PathWritesCheck is sealed: check.writes returns one.
+export const writesCheck: PathWritesCheck = { kind, eval: look, toJSON };

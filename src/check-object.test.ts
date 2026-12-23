@@ -461,7 +461,7 @@ describe("check.egress / check.writes — a confined run's effects", () => {
     );
   });
 
-  test("none / only / include name the file; unrecorded writes FAIL, not pass", () => {
+  test("none / only / include name the file; unrecorded writes cannot tell, never pass", () => {
     assert.equal(
       check.writes({ none: [".env"] }).eval(reached).verdict,
       "pass",
@@ -491,7 +491,7 @@ describe("check.egress / check.writes — a confined run's effects", () => {
     const unrecorded: { readonly filesWritten?: readonly string[] } = {};
     assert.equal(
       check.writes({ none: [".env"] }).eval(unrecorded).verdict,
-      "fail",
+      "unknown",
     );
     assert.match(check.writes({ only: [] }).eval(unrecorded).message, /record/);
   });

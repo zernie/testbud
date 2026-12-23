@@ -227,8 +227,8 @@ teaches the reader the field means nothing.
 **Asserting what it wrote needs confinement.** `filesWritten` comes from diffing
 the work dir, which only a confined run does, so it is `undefined` after a run
 without the sandbox, deliberately not `[]` ("recorded, wrote nothing").
-`check.writes` **fails** on an unrecorded result rather than pass having looked
-at nothing:
+`check.writes` **cannot tell** on an unrecorded result, and `assertChecks` throws,
+rather than pass having looked at nothing:
 
 ```ts
 const r = runScript("bash scripts/build.sh", {

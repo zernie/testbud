@@ -15,7 +15,7 @@
  *
  * Pure.
  */
-import { seal } from "../future.js";
+import { futureArm, seal } from "../future.js";
 import * as Schema from "effect/Schema";
 import { fromKeys, mapValues } from "remeda";
 import {
@@ -31,7 +31,8 @@ import {
   type ParsedMeta,
   type PieceMeta,
 } from "./piece.js";
-import type { RunRequest } from "./run.js";
+import type { Run, RunRequest } from "./run.js";
+import { refuseTestOnly } from "../test-only-check.js";
 import { syncOnly } from "./sync-only.js";
 import type { Samples, InputReader } from "./samples.js";
 import type { EvalCapability } from "../live-driver.js";
@@ -163,13 +164,15 @@ export function summary(
 
 /**
  * What a {@link PassCheck} decided: pass, fail, or "cannot tell" with the
- * reason.
+ * reason. New verdicts may be added in a minor release: the `~future` arm,
+ * which no value holds, stands for them.
  *
  * @public
  */
 export type PassVerdict =
   | { readonly verdict: "pass" | "fail" }
-  | { readonly verdict: "unknown"; readonly why: string };
+  | { readonly verdict: "unknown"; readonly why: string }
+  | { readonly verdict: "~future"; readonly "~unconstructible": never };
 
 /**
  * A per-run check as `passes` reads it: the shape of `testbud`'s `check.*`,
@@ -196,27 +199,45 @@ export interface PassCheck<T> {
   toJSON(): unknown;
 }
 
+/** A check's verdict: what it decided, or why it cannot tell. */
+function decided(
+  r: PassVerdict,
+): { readonly held: boolean } | { readonly why: string } {
+  switch (r.verdict) {
+    case "pass":
+      return { held: true };
+    case "fail":
+      return { held: false };
+    case "unknown":
+      return { why: r.why };
+    default:
+      return futureArm(r);
+  }
+}
+
 /**
  * A check as a boolean scorer: pass → true, fail → false, unknown → cannot
- * tell. The check's capabilities ride on the scorer.
+ * tell. The check's capabilities ride on the scorer. It takes the checks an
+ * eval's run can answer: `check.received`, `check.delivered`, `check.egress`
+ * and `check.writes` with `only` or a RegExp do not compile here, and in
+ * JavaScript this call refuses them, before any run.
  *
  * @param c - the check
  *
  * @public
  */
-export function passes<T, C = unknown>(c: PassCheck<T>): Scorer<boolean, C, T> {
-  return scorer<boolean, C, T>(
+export function passes<C = unknown>(c: PassCheck<Run>): Scorer<boolean, C> {
+  refuseTestOnly(c);
+  return scorer<boolean, C>(
     {
       id: "testbud:passes",
       key: keyOf("testbud:passes", c.kind, c.toJSON()),
       requires: c.requires ?? [],
       schema: Derived,
     },
-    async (run: T, ctx) => {
-      const r = await c.eval(run);
-      return r.verdict === "unknown"
-        ? ctx.cannotTell(r.why)
-        : r.verdict === "pass";
+    async (run, ctx) => {
+      const d = decided(await c.eval(run));
+      return "why" in d ? ctx.cannotTell(d.why) : d.held;
     },
   );
 }

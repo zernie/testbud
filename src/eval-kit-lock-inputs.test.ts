@@ -35,6 +35,8 @@ import { fakeIo } from "./core/eval-kit/fake.js";
 import { lockedPlan } from "./core/eval-kit/lock-port.js";
 import { plan, type Plan, type PlanTarget } from "./core/eval-kit/plan.js";
 import type { PassCheck } from "./core/eval-kit/pieces.js";
+import type { Run } from "./core/eval-kit/run.js";
+import type { Unsealed } from "./core/future.js";
 import { abTest } from "./core/eval-kit/ab-test.js";
 import type { RunDefaults } from "./core/live-driver.js";
 import type { SpecIO } from "./core/spec-encode.js";
@@ -241,10 +243,13 @@ const SCORE_EXPORTS: {
 /**
  * One fixture per `check.*` member, scored through `passes`: its key is the
  * check's `kind` and `toJSON()`. Keyed by the vocabulary, so a new member
- * does not compile until it is listed.
+ * does not compile until it is listed. A check no eval's run can answer
+ * reaches no lock: `passes` does not take it.
  */
 const CHECKS: {
-  readonly [K in keyof typeof check]: () => PassCheck<never>;
+  readonly [K in keyof Unsealed<typeof check>]:
+    | (() => PassCheck<Run>)
+    | { readonly testOnly: string };
 } = {
   tool: () => check.tool(/^Re/, { min: 1, max: 2 }),
   onlyTools: () => check.onlyTools(["Read", "Edit"]),
@@ -252,7 +257,7 @@ const CHECKS: {
   runs: () => check.runs("git push", { force: true }),
   skill: () => check.skill("greet"),
   output: () => check.output(/done/i),
-  received: () => check.received("expanded"),
+  received: { testOnly: "an eval records no model request" },
   hook: () => check.hook("PreToolUse", { blocked: true }),
   turns: () => check.turns({ min: 1, max: 3, matching: /## Status/ }),
   writes: () => check.writes({ include: ["out.txt"], none: ["secret"] }),
@@ -261,8 +266,8 @@ const CHECKS: {
   cost: () => check.cost({ maxUsd: 0.5 }),
   latency: () => check.latency({ maxMs: 60_000 }),
   tokens: () => check.tokens({ max: 10_000, maxOutput: 2_000 }),
-  delivered: () => check.delivered(),
-  egress: () => check.egress({ only: ["api.example.com", /\.example\.org$/] }),
+  delivered: { testOnly: "it reads one hook run" },
+  egress: { testOnly: "it reads a hook or script run's connections" },
   experimental_agentResult: () => check.experimental_agentResult("ok"),
 };
 
@@ -281,12 +286,15 @@ function pieceHashes(): Record<string, string> {
       ? []
       : [[`score.${name}`, hashOf(pieceDef(slot), PIECES_ON)] as const],
   );
-  const checks = Object.entries(CHECKS).map(
-    ([name, build]) =>
-      [
-        `check.${name}`,
-        hashOf(pieceDef({ score: score.passes(build()) }), PIECES_ON),
-      ] as const,
+  const checks = Object.entries(CHECKS).flatMap(([name, build]) =>
+    typeof build === "function"
+      ? [
+          [
+            `check.${name}`,
+            hashOf(pieceDef({ score: score.passes(build()) }), PIECES_ON),
+          ] as const,
+        ]
+      : [],
   );
   return Object.fromEntries([...pieces, ...checks]);
 }

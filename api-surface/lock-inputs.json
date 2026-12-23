@@ -133,7 +133,6 @@
     "check.runs": "612cd0677301bc40",
     "check.skill": "317afe2b0185de73",
     "check.output": "14f66f1cc35fccf1",
-    "check.received": "af89de707a346ef1",
     "check.hook": "d8438616403a1421",
     "check.turns": "4f83192eaa92f572",
     "check.writes": "aa9d7dc12fd166b6",
@@ -142,8 +141,6 @@
     "check.cost": "0cc49fbcb3b2fb5b",
     "check.latency": "986c611bdbe98385",
     "check.tokens": "afeeae407eb03af4",
-    "check.delivered": "3053487788aa13b2",
-    "check.egress": "77dac85f225ef9d5",
     "check.experimental_agentResult": "0da856370b0d3089"
   }
 }

@@ -36,6 +36,37 @@ run starts in Claude Code's `default` mode otherwise.
 | an approval list without `Edit` or `Write`, and edits that ran | add them to `allowedTools`, or set `permissionMode: "acceptEdits"` |
 | a project or user settings file with its own `defaultMode`     | the eval stops as a setup failure: set `permissionMode`            |
 
+### For an eval author: `passes` takes every check, and a check that cannot tell says so
+
+Checks were written for a test's trace. On an eval's run some of them gave one
+answer whatever the agent did: `check.turns` always failed,
+`check.writes({ include })` always passed. Now each check reads a test's trace
+and an eval's run through one reader
+([which checks can score a run](eval-score.md#which-checks-can-score-a-run)).
+Run an eval again if it scored `check.turns`, `check.writes`, `check.hook` or
+`check.subagent`: its old numbers do not describe the agent.
+
+| Before                                                              | After                                                       |
+| ------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `passes<T, C>(check)`                                               | `passes<C>(check)`; `check` is a `PassCheck<Run>`           |
+| `passes(check.received(…))`, `check.delivered()`, `check.egress(…)` | a type error, and a throw in JavaScript: check it in a test |
+| `passes(check.hook(…))`, always `false`                             | always cannot tell: check the hook in a test                |
+| `check(name, async (run) => …)`, always passed                      | throws: write the rule as a scorer, `async ({ run }) => …`  |
+| `check(name, fn)` where `fn` throws, scored `false`                 | the eval stops with that error, as for any scorer           |
+| `expect(run).toHaveCreated(path)` on an eval's run, always passed   | throws: use `passes(check.writes({ include: [path] }))`     |
+| a Codex MCP call named `mcp_tool_call`                              | `mcp__<server>__<tool>`, so `check.mcp(server, tool)` works |
+
+### For a test author: a missing fact is `unknown`, not a failure
+
+| Before                                                                    | After                                                                               |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| a check failed because the run recorded no such fact                      | the verdict is `unknown`; `assertChecks` throws `CannotTellError`                   |
+| `check.subagent(name, [check.turns(…)])`, judged on zero turns            | `unknown`: a subagent's record holds its tool calls and its reply                   |
+| `trace.file(path)` and `toHaveCreated(path)` on a path that is unreadable | throw the reason; `null` means the file is absent                                   |
+| `result.score !== "unknown"`, then `result.pass`                          | compare `score` with `"pass"` or `"fail"`; give a `switch` over `score` a `default` |
+| a variable typed `Check<…>` holding `check.writes` with exact paths       | `PathWritesCheck`                                                                   |
+| an object literal typed `CheckVocabulary`                                 | use `check` itself: a new check may be added in a minor release                     |
+
 ### For an adapter author: declare what your runner acts on
 
 An eval refuses a request field your driver does not declare. Before, a field
@@ -223,7 +254,7 @@ export default defineEval({
 | `interceptTools`                                                                 | `interceptTools` in the request ([`RunRequest`](eval.md#runrequest-and-run))                                                                    |
 | `experimental_workspace`, with `deps: { kind: "node-modules" }`                  | `experimental_workspace` in the request, with `deps: "node-modules"`                                                                            |
 | `ctx.experimental_workspace`, the diff                                           | `run.experimental_changes()` in `score`                                                                                                         |
-| `check.subagent(name, checks)` in an eval                                        | `run.experimental_subagents` in `score`: each `name`, `toolCalls` and `output` (`Reported`)                                                     |
+| `check.subagent(name, checks)` in an eval                                        | `passes(check.subagent(name, checks))`, or `run.experimental_subagents` in `score`: each `name`, `toolCalls` and `output` (`Reported`)          |
 | arms from `experimental_outputStyleArms`                                         | the same call: it returns `abTest` arms, `baseline: "without"`, `treatment: "with"`                                                             |
 | `toBeatBaseline` (the vitest / jest matcher)                                     | claims on `r.deltas` in the eval's own `assert`                                                                                                 |
 

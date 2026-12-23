@@ -17,12 +17,12 @@ Without the entries, register by hand with `expect.extend(testbudMatchers)` (`te
 
 ## The matchers
 
-| Matcher         | Asserts                                                                          | Over                      |
-| --------------- | -------------------------------------------------------------------------------- | ------------------------- |
-| `toPass`        | one [check](testbud.md#the-members-of-check) holds, with its own failure message | any result                |
-| `toPassAll`     | every check in a list holds                                                      | any result                |
-| `toHaveCreated` | a file was created in the run's work directory                                   | a `runHarnessTest` result |
-| `toBlock`       | the hook blocked                                                                 | a `runHook` result        |
+| Matcher         | Asserts                                                                                | Over                      |
+| --------------- | -------------------------------------------------------------------------------------- | ------------------------- |
+| `toPass`        | one [check](testbud.md#the-members-of-check) holds, with its own failure message       | any result                |
+| `toPassAll`     | every check in a list holds                                                            | any result                |
+| `toHaveCreated` | a file was created in the run's work directory; it throws when the path cannot be read | a `runHarnessTest` result |
+| `toBlock`       | the hook blocked                                                                       | a `runHook` result        |
 
 `toPass` covers the whole check vocabulary, so reach for it first; the others are shorthands.
 

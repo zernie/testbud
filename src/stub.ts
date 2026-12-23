@@ -45,12 +45,18 @@ const result = (pass: boolean, message: string): CheckResult => ({
   message,
 });
 
-/** The failure for a trace that carries no stub log at all. */
-const noLog = (shown: string): CheckResult =>
-  result(
-    false,
-    `stub ${shown}: this run has no stub log — it declared no stubs, or its tier does not record them`,
-  );
+/** A run that carries no stub log at all: nothing was recorded, so nothing is known. */
+const noLog = (shown: string, gap: StubGap): CheckResult => ({
+  verdict: "unknown",
+  message: `cannot tell how often stub ${shown} was called: this run has no stub log (${gap.why})`,
+  ...gap,
+});
+
+/** Why a run has no stub log. */
+interface StubGap {
+  readonly harness: string;
+  readonly why: string;
+}
 
 /**
  * What `experimental_stub.called` reads: a harness test's
@@ -58,11 +64,16 @@ const noLog = (shown: string): CheckResult =>
  */
 type StubCallsOf = Trace | Pick<Run, "experimental_stubCalls">;
 
-/** The stub log `target` carries, or undefined where it carries none. */
-function stubLogOf(target: StubCallsOf): readonly StubCall[] | undefined {
-  if (!("experimental_stubCalls" in target)) return target.stubCalls;
-  const facts = target.experimental_stubCalls;
-  return facts.observable ? facts.items : undefined;
+/** The stub log `target` carries, or why it carries none. */
+function stubLogOf(target: StubCallsOf): Run["experimental_stubCalls"] {
+  if ("experimental_stubCalls" in target) return target.experimental_stubCalls;
+  return target.stubCalls === undefined
+    ? {
+        observable: false,
+        harness: "a harness test",
+        why: "it declared no stubs, or its tier does not record them",
+      }
+    : { observable: true, items: target.stubCalls };
 }
 
 /**
@@ -129,7 +140,7 @@ function calledVerdict(
  * `argv` (and `bounds.contains`) number within `[min, max]`. A call no rule
  * answered is not counted (it is reported as unanswered, and `testbud eval`
  * fails the run on it). A trace or run with no stub log
- * FAILS — "called at most 0 times" must not pass because nothing was recorded.
+ * CANNOT TELL — "called at most 0 times" must not pass because nothing was recorded.
  */
 function called(
   name: string,
@@ -145,8 +156,8 @@ function called(
     kind: "stubCalled",
     eval(t: StubCallsOf): CheckResult {
       const log = stubLogOf(t);
-      if (log === undefined) return noLog(shown);
-      return calledVerdict(log, shown, { name, argv, ...bounds });
+      if (!log.observable) return noLog(shown, log);
+      return calledVerdict(log.items, shown, { name, argv, ...bounds });
     },
     toJSON: () => ({
       kind: "stubCalled",

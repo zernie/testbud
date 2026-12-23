@@ -88,11 +88,21 @@ function isToolItem(itemType: string): boolean {
   );
 }
 
+/**
+ * The name of an MCP call: its item carries the server and the tool apart, and
+ * a trace names an MCP tool `mcp__<server>__<tool>` on every harness.
+ */
+function mcpName(item: Readonly<Record<string, unknown>>): string {
+  const [server, tool] = [str(item.server), str(item.tool)];
+  return server && tool ? `mcp__${server}__${tool}` : "";
+}
+
 function buildCall(item: Record<string, unknown>, itemType: string): ToolCall {
   const command = str(item.command);
   return {
-    // command_execution → the shell command; function-style → its name.
-    name: command || str(item.name) || itemType,
+    // command_execution → the shell command; an MCP call → its full tool name;
+    // function-style → its name.
+    name: command || mcpName(item) || str(item.name) || itemType,
     input: item,
     resultText: str(item.aggregated_output),
     outcome: itemOutcome(item),

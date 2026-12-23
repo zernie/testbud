@@ -18,13 +18,7 @@
  */
 import { homeRefusal } from "./core/run-home.js";
 import type { FiredSet } from "./core/skill-fired.js";
-import {
-  mkdirSync,
-  writeFileSync,
-  readFileSync,
-  existsSync,
-  rmSync,
-} from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 
 import { appendObservation } from "./observe.js";
@@ -38,6 +32,7 @@ import { driverCaveat, logLine } from "./eval-notices.js";
 import type {
   AgentRunner,
   ModelOutputParser,
+  ReportedModelRun,
   RunUsage,
 } from "./core/eval-driver.js";
 import { billedUsageOf } from "./core/parsed-model-run.js";
@@ -88,6 +83,10 @@ import { type Trace } from "./harness-test.js";
 import { hashDir } from "./dir-hash.js";
 import { EVAL_RUNTIME } from "./eval-agent-spawn.js";
 import { belowModelFloor } from "./core/model-id.js";
+import { reportedOr } from "./core/reported.js";
+import { notCaptured } from "./core/run-facts.js";
+import { CannotTellError } from "./core/cannot-tell-error.js";
+import { textOrAbsent } from "./core/tree-file.js";
 import { resolveLock, withEvalLock } from "./eval-lock-run.js";
 import {
   placedRunner,
@@ -104,7 +103,7 @@ import {
 } from "./eval-timed-run.js";
 import type { EvalLockOptions } from "./eval-lock.js";
 import { DISK_SPEC_IO, TRIGGER_RATE_LOCK_SPEC } from "./eval-spec-lock.js";
-import type { Check } from "./check.js";
+import { evalNow, type Check } from "./check.js";
 import { recordCheck } from "./check-count.js";
 import type { SandboxOption } from "./core/confinement.js";
 import { claudeRunLoss } from "./eval-run-loss.js";
@@ -194,10 +193,29 @@ export function billedUsage(
 /** The harness an `unreported` fact names when the caller did not say which. */
 const PARSER_HARNESS = "the eval driver's parser";
 
+/** The run's turns. A trace's `turns` is a number, so a count the harness did not report has none to give. */
+const turnsOf = (p: ReportedModelRun): number =>
+  reportedOr(p.turns, (gap) => notCaptured("the turn count is", gap));
+
+/** The run's subagents, where its output shows them. */
+function subagentsOf(p: ReportedModelRun): NonNullable<Trace["subagents"]> {
+  const gap = p.subagentsNotCaptured;
+  if (gap === undefined) return p.subagents;
+  return notCaptured("subagents are", { harness: PARSER_HARNESS, ...gap });
+}
+
+/** No mock stands between the agent and the model here, so an empty list would say none was sent. */
+const noRequests = (): never =>
+  notCaptured("model requests are", {
+    harness: "the eval tier",
+    why: "an eval drives the real model, so no run records the requests it received",
+  });
+
 /**
  * A finished run as the `Trace` a check or a `fired` predicate reads, and
  * what the run reported it spent, `unreported` where it wrote nothing: what
- * the engine charges, counts and aggregates.
+ * the engine charges, counts and aggregates. Reading a fact the run did not
+ * capture throws "cannot tell", and a check says so.
  */
 function traceOf(
   cwd: string,
@@ -205,22 +223,22 @@ function traceOf(
 ): { readonly trace: Trace; readonly usage: RunUsage } {
   const p = parsedRun(run);
   const trace: Trace = {
-    // TODO(#1246): `turns` on the trace is still a number; an unreported
-    // count reads as 0 here until the trace carries `Reported` too.
-    turns: p.turns.state === "reported" ? p.turns.value : 0,
+    get turns() {
+      return turnsOf(p);
+    },
     toolCalls: p.toolCalls,
     hooks: p.hooks,
     output: p.output,
-    subagents: p.subagents,
+    get subagents() {
+      return subagentsOf(p);
+    },
     replies: p.replies,
     ...(p.skills === undefined ? {} : { skills: p.skills }),
-    // The eval tier drives the real API (no mock between the agent and the model),
-    // so the requests can't be captured here — modelRequests is harness-tier only.
-    modelRequests: [],
-    file: (path) => {
-      const f = resolve(cwd, path);
-      return existsSync(f) ? readFileSync(f, "utf-8") : null;
+    get modelRequests() {
+      return noRequests();
     },
+    file: (path) =>
+      textOrAbsent(() => readFileSync(resolve(cwd, path), "utf-8")),
   };
   return { trace, usage: { ...p.usage, durationMs: run.wallMs } };
 }
@@ -673,17 +691,36 @@ function resolveTriggerPluginDir(spec: TriggerRateSpec): {
 
 /**
  * A trigger spec's `fired`, in either form, as the predicate a trial applies.
- * A check that cannot tell answers `"unknown"`, and that trial is left out of
- * the rate like an errored one: never a miss, never a hit.
+ * A check that cannot tell, or a predicate that reads a fact the run did not
+ * capture, answers `"unknown"`, and that trial is left out of the rate like an
+ * errored one: never a miss, never a hit.
  */
 function firedPredicate(
   fired: TriggerRateSpec["fired"],
 ): (trace: Trace) => boolean | "unknown" {
-  if (typeof fired === "function") return fired;
+  const verdictOf =
+    typeof fired === "function"
+      ? (trace: Trace) => predicateVerdict(fired, trace)
+      : (trace: Trace) => evalNow(trace, fired).verdict;
   return (trace) => {
-    const r = fired.eval(trace);
-    return r.verdict === "unknown" ? "unknown" : r.verdict === "pass";
+    const verdict = verdictOf(trace);
+    return verdict === "unknown" ? "unknown" : verdict === "pass";
   };
+}
+
+/** What a predicate says of a trial, or `unknown` when it read a fact the run lacks. */
+function predicateVerdict(
+  fired: (trace: Trace) => boolean | "unknown",
+  trace: Trace,
+): "pass" | "fail" | "unknown" {
+  try {
+    const held = fired(trace);
+    if (held === "unknown") return "unknown";
+    return held ? "pass" : "fail";
+  } catch (e) {
+    if (e instanceof CannotTellError) return "unknown";
+    throw e;
+  }
 }
 
 /** The per-run knobs a trigger set shares (everything but the prompt list). */

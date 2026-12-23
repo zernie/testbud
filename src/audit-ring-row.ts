@@ -45,6 +45,9 @@ const LEAK = "can leak data";
 /** What the Safety ring says when nothing is charged. */
 export const SAFETY_ALL_CLEAR = "nothing here can leak your data";
 
+/** The same, beside hook lines no check read: a hook script can send data too. */
+export const SAFETY_ALL_CLEAR_CHECKED = "no skill or agent can leak your data";
+
 /**
  * A ring row's words for one deduction, for one and for many. `subject:
  * "count"` reads after the bare count (`1 hook never fires`); `subject:

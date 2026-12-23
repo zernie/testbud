@@ -11,6 +11,7 @@
  * Pure: the scan, its score and the rule set in, slots out. The first screen
  * (`audit-first-screen.ts`) renders them.
  */
+import { uncheckedHooksFinding } from "./audit-wiring-claim.js";
 import { sortBy, unique, uniqueBy } from "remeda";
 import type { AuditReport } from "./audit-report.js";
 import { groupFindings } from "./core/finding-groups.js";
@@ -246,6 +247,7 @@ function noteBodies(
   const advisories = score.categories
     .filter((c) => GRADED_RINGS.some((k) => k === c.key))
     .flatMap((c) => c.advisoryFindings ?? [])
+    .filter((problem) => problem !== uncheckedHooksFinding(r))
     .map((problem) => asIs({ problem, edit: null, names: [] }));
   return [...scanNotes(r), ...advisories];
 }

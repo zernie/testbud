@@ -26,6 +26,7 @@
  * the ranked fix list + the hand-off to the measured layer. Same findings, the
  * optimization framing. See research/measurement-authority.md (A2) + roadmap §P1.
  */
+import { uncheckedHooks } from "./audit-wiring-claim.js";
 import {
   gradeFor,
   headlineDerivation,
@@ -81,6 +82,8 @@ export interface OptimizeReport {
    * EMPTY machine "clean". Mirrors `scoreReport`'s empty-machine case.
    */
   readonly empty: boolean;
+  /** Hook lines no check read (`uncheckedHooks`); `null`: none. */
+  readonly unchecked: string | null;
 }
 
 function actionFor(e: ScoreExplanation): OptimizeAction {
@@ -109,6 +112,7 @@ export function optimize(report: GradedView<ScanReport>): OptimizeReport {
     derivation: isEmptyMachine(report) ? null : headlineDerivation(report),
     recommendations,
     empty: isEmptyMachine(report),
+    unchecked: uncheckedHooks(report),
   };
 }
 
@@ -150,6 +154,13 @@ function optimizeHead(rep: OptimizeReport): string {
   return rep.derivation === null ? health : `${health}\n  ${rep.derivation}`;
 }
 
+/** What an empty plan may claim, limited to what was checked. */
+function clearPhrase(unchecked: string | null): string {
+  return unchecked === null
+    ? "the structure is clean"
+    : `in what was checked (${unchecked})`;
+}
+
 /** Render an optimization plan for the CLI. */
 export function formatOptimize(rep: OptimizeReport): string {
   const head = optimizeHead(rep);
@@ -157,7 +168,7 @@ export function formatOptimize(rep: OptimizeReport): string {
     return `${head}\n\nNothing loaded — this isn't a plugin/harness, or the load failed. Point optimize at a dir with a CLAUDE.md/AGENTS.md, skills, agents, or hooks.`;
   }
   if (rep.recommendations.length === 0) {
-    return `${head}\n\nNo deterministic fixes found — the structure is clean. Whether your skills actually help is a BEHAVIORAL question; measure it with ${measureHint(rep.dir)}.`;
+    return `${head}\n\nNo deterministic fixes found — ${clearPhrase(rep.unchecked)}. Whether your skills actually help is a BEHAVIORAL question; measure it with ${measureHint(rep.dir)}.`;
   }
   const lines: string[] = [
     head,

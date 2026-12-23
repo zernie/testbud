@@ -71,6 +71,7 @@ import {
   type PrintedGradedLabel,
   type PrintedRing,
 } from "./score-core.js";
+import { uncheckedHooks, uncheckedHooksFinding } from "./audit-wiring-claim.js";
 import { referencesUnverified } from "./scan.js";
 import type { ScanInstructions, ScanReport } from "./scan.js";
 import type { StampReading } from "./core/compiled-stamp.js";
@@ -411,6 +412,7 @@ function structure(r: ScanReport): CategoryScore {
     // in the repo, so the tool is not provably dead. Counted by server.
     ...undeclaredMcpLine(r),
     ...unreadDirsLine(r),
+    ...[uncheckedHooksFinding(r) ?? []].flat(),
   ];
   return gradedRing("Structure", rows, {
     findings: rowLines(rows),
@@ -600,18 +602,36 @@ function untestedLine(n: number): readonly string[] {
     : [];
 }
 
+/**
+ * Why Tested has no number, or `null` when it has one. With nothing to count, 100
+ * would read as "tested": no surface on disk (the guard `triggering()` above and
+ * `evaluated()` below share), or only hook lines nobody measured.
+ */
+function noTestedNumber(r: ScanReport): CategoryScore | null {
+  const why = whyNothingCounted(r);
+  return why === null
+    ? null
+    : {
+        key: "Tested",
+        score: null,
+        weight: 1,
+        advisory: true,
+        findings: [why],
+      };
+}
+
+function whyNothingCounted(r: ScanReport): string | null {
+  if (isEmptyMachine(r)) return "no surface to test";
+  const unchecked = uncheckedHooks(r);
+  const counted = (r.untestedHarness ?? r.untested) + (r.evaluable ?? 0);
+  return unchecked === null || counted > 0
+    ? null
+    : `${unchecked}: coverage not measured`;
+}
+
 function tested(r: ScanReport): CategoryScore {
-  // Same guard as `triggering()` above and `evaluated()` below: with no surface on
-  // disk the gap count is zero for want of anything to count, and printing 100 for
-  // that reads as "tested" rather than "nothing was read".
-  if (isEmptyMachine(r))
-    return {
-      key: "Tested",
-      score: null,
-      weight: 1,
-      advisory: true,
-      findings: ["no surface to test"],
-    };
+  const none = noTestedNumber(r);
+  if (none !== null) return none;
   const untestedHarness = r.untestedHarness ?? r.untested;
   // Say TESTBUD-NATIVE explicitly — this counts `.harness.mjs`/`.test.*`, not
   // whether a surface is tested at all, so the label must not read as "untested".

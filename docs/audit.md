@@ -61,6 +61,11 @@ Fix first
   are left out).
 - **One row per printed ring** with one status phrase: Integrity, Safety, and
   Tests & evals, which doesn't change your grade and is drawn muted (`○`).
+  A clean Integrity row names only the kinds of reference it checked.
+- **Unchecked hook lines**, counted under the rows: testbud does not read a
+  [hand-written hook line](rules/hand-written-hook.md), so no sentence of the
+  report speaks for it: Integrity drops hooks, Tests & evals says they are not
+  measured, and an all-clear covers only what was checked.
 - **The alerts**: a severe one keeps a line of its own (nothing was read, an
   instruction file over its size budget, frontmatter the harness drops, the
   findings of a rule group you turned on). The rest, such as loader warnings,

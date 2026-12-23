@@ -2,10 +2,12 @@ claude-code-hooks-mastery                              [33mB  81/100[39m
   [90m19 agents · 13 hooks · 21 commands[39m
 [90m────────────────────────────────────────────────────────────────[39m
 
-  Integrity   [32m100[39m  [32m✓[39m imports, hooks, tools and MCP all resolve
+  Integrity   [32m100[39m  [32m✓[39m imports, tools and MCP all resolve
   Safety       [33m81[39m  [33m⚠[39m 12 of 19 agents can leak data
   Tests & evals –  [90m○ 0/27 tested · evals not run[39m
 
+  ℹ 13 hand-written hook lines not checked
+  [90m  run them in a test: testbud test (runHook)[39m
   ℹ CLAUDE.md: rules, scripts and paths in it are unverified
     verify them: /adopt-spec
   [90mℹ 2 info findings, not graded · run with --verbose[39m

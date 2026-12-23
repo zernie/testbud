@@ -12,6 +12,7 @@
  * stack on top later; this core stays pure so it runs anywhere in CI for free.
  */
 
+import { uncheckedHooks } from "./audit-wiring-claim.js";
 import {
   instructionSpecState,
   type InstructionSpecState,
@@ -2444,9 +2445,16 @@ function gradedReportLines(
         // 37 skills sat in a directory this tool does not know by name.
         isEmptyMachine(r)
         ? NOTHING_READ
-        : "✓ no structural issues found",
+        : noIssuesLine(uncheckedHooks(r)),
   );
   return out;
+}
+
+/** The verdict when nothing is broken, limited to what was checked. */
+function noIssuesLine(unchecked: string | null): string {
+  return unchecked === null
+    ? "✓ no structural issues found"
+    : `✓ no structural issues found in what was checked (${unchecked})`;
 }
 
 /**

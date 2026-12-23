@@ -96,6 +96,17 @@ function safetyReviewFindings(
 }
 
 /**
+ * Whether the empty state may say "clean": a top score, and no Structure note
+ * about something not checked or not charged (unread hook lines, #1376).
+ */
+function structureIsClean(score: AuditReport["score"]): boolean {
+  const structure = score.categories.find((c) => c.key === "Structure");
+  return (
+    score.overall === 100 && (structure?.advisoryFindings ?? []).length === 0
+  );
+}
+
+/**
  * The fixes-section empty state (shown when there are no auto-fix recommendations).
  * A GREEN "structure is clean" all-clear is ONLY honest when the report is TRULY
  * clean — `overall === 100`, i.e. zero graded deductions. Many graded detectors are
@@ -448,7 +459,7 @@ function todoSection(
       alt={alt}
     >
       {empty ? (
-        <FixesEmptyState clean={data.score.overall === 100} />
+        <FixesEmptyState clean={structureIsClean(data.score)} />
       ) : (
         <TodoList fixes={fixes} reviews={reviews} safetyTone={safetyTone} />
       )}

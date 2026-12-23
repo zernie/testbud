@@ -300,7 +300,12 @@
           "key": "Structure",
           "score": 100,
           "weight": 1,
-          "findings": []
+          "findings": [
+            "1 hand-written hook line not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
+          ],
+          "advisoryFindings": [
+            "1 hand-written hook line not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
+          ]
         },
         {
           "key": "Safety",

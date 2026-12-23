@@ -40,6 +40,17 @@ function alive(secs: number): number {
   return r.stdout.split("\n").filter((l) => l.trim() !== "").length;
 }
 
+/** The processes of `sleep <secs>` with their parents and groups, for a failure message. */
+function survivors(secs: number): string {
+  const r = spawnSync("ps", ["-axo", "pid,ppid,pgid,etime,command"], {
+    encoding: "utf-8",
+  });
+  const left = r.stdout
+    .split("\n")
+    .filter((l) => l.includes(`sleep ${String(secs)}`));
+  return ["still running:", ...left].join("\n");
+}
+
 /** Kill what a test left (a documented survivor), so the next run starts clean. */
 function reap(secs: number): void {
   spawnSync("pkill", ["-KILL", "-f", `^sleep ${String(secs)}$`]);
@@ -167,7 +178,8 @@ describe.skipIf(where.kind !== "found")("the caller is signalled", () => {
       const { child, secs } = await started(mode, 60_000);
       process.kill(-groupOf(child), "SIGINT");
       // Guards: srt is never detached, so the terminal's SIGINT reaches it.
-      expect(await until(() => alive(secs) === 0, 1000)).toBe(true);
+      const gone = await until(() => alive(secs) === 0, 1000);
+      expect(gone, gone ? "" : survivors(secs)).toBe(true);
     },
   );
 

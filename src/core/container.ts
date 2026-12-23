@@ -55,7 +55,8 @@ export interface Mount {
  * by the harness adapter (Claude Code: `@anthropic-ai/claude-code@<version>`);
  * the container adapter adds testbud itself.
  *
- * @public
+ * @experimental The shape may change: no eval runs in a container yet.
+ * @beta
  */
 export interface HarnessImageRecipe {
   readonly base: string;

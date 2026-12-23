@@ -39,8 +39,8 @@ function runnerOf(attempt: ContainerAttempt) {
     name: "acme",
     agentBinary: "acme",
     containerImage: {
-      recipe: () => RECIPE,
-      egressProbe: () => undefined,
+      experimental_recipe: () => RECIPE,
+      experimental_egressProbe: () => undefined,
       authEnv: [],
       authCure: "login",
     },

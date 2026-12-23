@@ -392,13 +392,13 @@ The table with every field: [what a run carries](../eval-measurements.md#what-a-
 
 ### `triggerRate` options
 
-| Option       | What it is                                                                     |
-| ------------ | ------------------------------------------------------------------------------ |
-| `plugin`     | the plugin directory whose skill is measured                                   |
-| `skill`      | the skill as it fires on the eval's harness: `<plugin>:<skill>` on Claude Code |
-| `prompts`    | prompts it should fire on, at least one                                        |
-| `irrelevant` | prompts it should not fire on; none, or at least one                           |
-| `tools`      | the tools the agent may use; the harness's default when left out               |
+| Option       | What it is                                                                           |
+| ------------ | ------------------------------------------------------------------------------------ |
+| `plugin`     | the plugin directory whose skill is measured                                         |
+| `skill`      | the skill as it fires on the harness the run uses: `<plugin>:<skill>` on Claude Code |
+| `prompts`    | prompts it should fire on, at least one                                              |
+| `irrelevant` | prompts it should not fire on; none, or at least one                                 |
+| `tools`      | the tools the agent may use; the harness's default when left out                     |
 
 Returns `EvalParts` whose report is a `TriggerReport`: `rate`, `perPrompt`
 (`{ label, value }` per relevant prompt), `usage`, `competitors` and
@@ -410,11 +410,11 @@ skills before any run.
 
 ### `experimental_selectionMatrix` options
 
-| Option    | What it is                                                                                                                     |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `plugin`  | the plugin directory whose skills compete                                                                                      |
-| `prompts` | each skill, as it fires on the eval's harness, to the prompts it should take, at least one each; a prompt belongs to one skill |
-| `tools`   | the tools the agent may use; the harness's default when left out                                                               |
+| Option    | What it is                                                                                                                           |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `plugin`  | the plugin directory whose skills compete                                                                                            |
+| `prompts` | each skill, as it fires on the harness the run uses, to the prompts it should take, at least one each; a prompt belongs to one skill |
+| `tools`   | the tools the agent may use; the harness's default when left out                                                                     |
 
 Returns `EvalParts` whose report is a `SelectionMatrixReport`, keyed by the
 skills `prompts` names (the rows):

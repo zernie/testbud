@@ -104,7 +104,7 @@ export type SelectionMatrixInput<S extends string = string> = {
   readonly plugin: string;
   /**
    * The prompts written for each skill, keyed by the skill as it fires on the
-   * eval's harness: at least one skill, at least one prompt each.
+   * harness the run uses: at least one skill, at least one prompt each.
    */
   readonly prompts: { readonly [K in S]: readonly string[] };
   /** The tools the agent may use; the harness's default when left out. */

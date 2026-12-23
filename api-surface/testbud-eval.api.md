@@ -504,7 +504,6 @@ export interface Register {
 export interface Run {
     // (undocumented)
     readonly "~unconstructible": never;
-    // (undocumented)
     readonly cwd: string;
     experimental_changes(): Promise<Facts<RunChange>>;
     // Warning: (ae-forgotten-export) The symbol "StubCall" needs to be exported by the entry point eval.d.ts

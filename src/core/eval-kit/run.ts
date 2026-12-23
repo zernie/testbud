@@ -343,6 +343,10 @@ export interface Run {
    */
   readonly turns: Reported<number>;
   readonly skills: SkillFacts;
+  /**
+   * The run's working directory: a path where the agent ran, which need not
+   * exist on the machine that scores. Read files with `file`, not with `fs`.
+   */
   readonly cwd: string;
   readonly usage: RunUsage;
   /**
@@ -352,7 +356,8 @@ export interface Run {
    */
   file(path: string): Promise<RunFile>;
   /**
-   * A command in the final tree, inside the trial's sandbox. Await it: it
+   * A command in the final tree, run where the agent ran (in a confined
+   * trial, inside its sandbox). Await it: it
    * runs without blocking other trials, and reading `state` off the promise
    * itself throws. A scorer that tests the promise itself
    * (`run.sh(x) ? 1 : 0`) is not caught: a Promise is always truthy.

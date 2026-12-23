@@ -131,13 +131,13 @@ npx testbud eval greet.eval.ts   # 3 prompts × 5 trials = 15 runs
 
 The options:
 
-| Option       | What it is                                                                     |
-| ------------ | ------------------------------------------------------------------------------ |
-| `plugin`     | the plugin directory whose skill is measured                                   |
-| `skill`      | the skill as it fires on the eval's harness: `<plugin>:<skill>` on Claude Code |
-| `prompts`    | prompts the skill should fire on, at least one: they measure **recall**        |
-| `irrelevant` | prompts it should not fire on, optional: they add the false-positive side      |
-| `tools`      | the tools the agent may use; the harness's default when left out               |
+| Option       | What it is                                                                           |
+| ------------ | ------------------------------------------------------------------------------------ |
+| `plugin`     | the plugin directory whose skill is measured                                         |
+| `skill`      | the skill as it fires on the harness the run uses: `<plugin>:<skill>` on Claude Code |
+| `prompts`    | prompts the skill should fire on, at least one: they measure **recall**              |
+| `irrelevant` | prompts it should not fire on, optional: they add the false-positive side            |
+| `tools`      | the tools the agent may use; the harness's default when left out                     |
 
 - `skill` is spelled as it fires. A bare `greet` is refused with the list of
   the plugin's skills, because an id that matches nothing would read as "never
@@ -472,9 +472,9 @@ A scorer gets the finished `Run` and a context with the case, the trial and
 | `skills`                 | `{ observable: true, fired }`, or `{ observable: false, why }` on a blind harness                                                                                                                                                    |
 | `turns`                  | `{ state: "reported", value }`, or `{ state: "unreported", why }`                                                                                                                                                                    |
 | `usage`                  | `costUsd` and `tokens` (each reported or not, never a fake 0) and `durationMs`                                                                                                                                                       |
-| `cwd`                    | the run's working directory                                                                                                                                                                                                          |
+| `cwd`                    | the run's working directory: a path where the agent ran. Read files with `file(path)`, not with `fs`                                                                                                                                 |
 | `file(path)`             | a Promise of a file in the final tree: `present` with its `text`, `absent`, or `unreadable` with `why`                                                                                                                               |
-| `sh(command)`            | a Promise: runs a command in the final tree, inside the trial's sandbox                                                                                                                                                              |
+| `sh(command)`            | a Promise: runs a command in the final tree, where the agent ran (in a confined trial, inside its sandbox)                                                                                                                           |
 | `experimental_stubCalls` | each call the request's `experimental_stubs` answered, in order, or `{ observable: false, why }` when it stubbed nothing                                                                                                             |
 | `experimental_changes()` | a Promise of the files the agent added, modified or deleted in the request's `experimental_workspace` copy (one the `.gitignore` hides marked `ignored: true`), computed when called; `{ observable: false, why }` with no workspace |
 | `experimental_subagents` | each subagent the run's own agent started: its `name`, its own `toolCalls` and the `output` it returned (`Reported`: in the background too, or why there is none); `{ observable: false, why }` where testbud cannot read subagents  |
@@ -1095,7 +1095,7 @@ skipped claim fails the gate.
 
 - Your own scorer for any fact in the run's output, replies, tool calls, files,
   turns or skills.
-- Your tests, run after the trial with `run.sh`, inside the trial's sandbox.
+- Your tests, run after the trial with `run.sh`, where the agent ran.
 - Several scores on one run, as a record, reported field by field.
 - Your own statistic, built with `stat()`, and tested with `runReport`.
 - Your own battery, as a function that returns `cases`, `task`, `score` and `report`.

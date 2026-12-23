@@ -33,8 +33,8 @@ import { evalHost } from "./host/workspace-host.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
 const IMAGE: ContainerImageDeclaration = {
-  recipe: () => undefined,
-  egressProbe: () => undefined,
+  experimental_recipe: () => undefined,
+  experimental_egressProbe: () => undefined,
   authEnv: ["KEYED_TOKEN"],
   authCure: "keyed login",
 };

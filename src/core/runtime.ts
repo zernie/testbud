@@ -106,10 +106,9 @@ export interface HarnessRuntime {
    */
   readonly requestCapture?: RequestCapture;
   /**
-   * How an eval attempt of this harness runs in a container
-   * (`env: { kind: "docker" }`): the image that carries the binary,
-   * and how a run there authenticates. Absent: the harness cannot run in a
-   * container yet, and such an eval is refused before any trial.
+   * How a run without the user's login authenticates, and, experimental, the
+   * image that would carry the binary in a container. No eval runs in a
+   * container yet: `env: { kind: "docker" }` is refused before any run.
    */
   readonly containerImage?: ContainerImageDeclaration;
   /**
@@ -190,16 +189,21 @@ export interface ContainerImageDeclaration {
   /**
    * The recipe for an image whose binary matches the host's, from the raw
    * output of `agentBinary --version`; undefined when that output names no
-   * version, so the image cannot be pinned to it.
+   * version, so the image cannot be pinned to it. Absent: the harness has no
+   * image, and its container run is refused.
+   *
+   * @experimental The shape may change: no eval runs in a container yet.
    */
-  recipe(rawVersion: string): HarnessImageRecipe | undefined;
+  experimental_recipe?(rawVersion: string): HarnessImageRecipe | undefined;
   /**
    * The URL a run under `env` must reach to work, which the preflight
    * requests from inside a container; undefined when the env sends requests
    * somewhere it does not name, so the preflight asks nothing rather than
-   * refuse a run that could work.
+   * refuse a run that could work. Absent: nothing is asked.
+   *
+   * @experimental The shape may change: no eval runs in a container yet.
    */
-  egressProbe(
+  experimental_egressProbe?(
     env: Readonly<Record<string, string | undefined>>,
   ): string | undefined;
   /**

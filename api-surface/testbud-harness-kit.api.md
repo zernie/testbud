@@ -121,8 +121,8 @@ export interface ConformanceResult {
 export interface ContainerImageDeclaration {
     readonly authCure: string;
     readonly authEnv: readonly string[];
-    egressProbe(env: Readonly<Record<string, string | undefined>>): string | undefined;
-    recipe(rawVersion: string): HarnessImageRecipe | undefined;
+    experimental_egressProbe?(env: Readonly<Record<string, string | undefined>>): string | undefined;
+    experimental_recipe?(rawVersion: string): HarnessImageRecipe | undefined;
 }
 
 // @public
@@ -277,7 +277,7 @@ export interface HarnessDriverContext {
     readonly tools?: readonly string[];
 }
 
-// @public
+// @beta
 export interface HarnessImageRecipe {
     // (undocumented)
     readonly base: string;

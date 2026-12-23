@@ -168,15 +168,15 @@ type DropKind =
  */
 export interface InputReader {
   readonly "~unconstructible": never;
-  /** Skill names under a plugin dir, as the eval's harness adapter lays them out. */
+  /** Skill names under a plugin dir, as the adapter of the harness the run uses lays them out. */
   skillNames(pluginDir: string): readonly string[];
   /** The plugin's name from its manifest. */
   pluginName(pluginDir: string): string;
   /** A declared file's text. */
   read(path: string): string;
   /**
-   * The plugin's skills, each spelled as it FIRES on the eval's harness, read
-   * through its adapter: `<plugin>:<skill>` on Claude Code, the skill's
+   * The plugin's skills, each spelled as it FIRES on the harness the run uses,
+   * read through its adapter: `<plugin>:<skill>` on Claude Code, the skill's
    * directory name on Codex. A check that spelled the id itself would
    * hard-code one harness, and on the other a skill that exists would never
    * match, so every run would read "did not fire".

@@ -170,7 +170,7 @@ export interface TriggerWithFprReport extends TriggerReport {
 export type TriggerRateOptions<S extends string = string> = {
   /** The plugin dir whose skill is measured. */
   readonly plugin: string;
-  /** The skill, spelled as it fires on the eval's harness. */
+  /** The skill, spelled as it fires on the harness the run uses. */
   readonly skill: LiteralSkill<S>;
   /** Prompts the skill should fire on: at least one. */
   readonly prompts: readonly string[];

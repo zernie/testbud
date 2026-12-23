@@ -187,7 +187,7 @@ export interface Trace {
 }
 
 /**
- * The raw output of one trial: the agent's exit code + captured streams.
+ * The raw output of one start of the agent: its exit code + captured streams.
  *
  * @public
  */
@@ -216,7 +216,12 @@ export interface RunOut {
 }
 
 /**
- * The per-trial arguments handed to an {@link AgentRunner}.
+ * The arguments of one start of the agent, handed to an {@link AgentRunner}.
+ *
+ * A minor release may add optional fields. testbud sends a new one only to an
+ * adapter that declares it can honour it, so a runner may ignore a field it
+ * does not know. A runner that wraps another one must pass on the whole
+ * object: a field it drops is one the inner runner's adapter still claims.
  *
  * @public
  */
@@ -269,8 +274,8 @@ export interface AgentRunArgs {
    */
   readonly signal?: AbortSignal;
   /**
-   * The most this one run may spend, in USD, handed to the harness as its own
-   * per-run cap (`claude --max-budget-usd`). Set by an eval's `maxCostUsd`
+   * The most this one start of the agent may spend, in USD, handed to the
+   * harness as its own cap (`claude --max-budget-usd`). Set by an eval's `maxCostUsd`
    * to the budget still unspent and unreserved, so a run that would cross the
    * ceiling ends itself with a cost report instead of being killed without one.
    */
@@ -287,7 +292,8 @@ export interface AgentRunArgs {
 }
 
 /**
- * Runs one trial and returns its raw output. The default (`spawnAgent`)
+ * Starts the agent once and returns its raw output. One run may start it more
+ * than once. The default (`spawnAgent`)
  * drives the real `claude` CLI; the runners take one explicitly, so the eval
  * orchestration is testable without a model (pass a fake returning canned
  * stream-json) and a custom runtime can be plugged in.
@@ -348,6 +354,9 @@ export interface NotCaptured {
  * the eval tier isn't bound to Claude's format.
  * The non-harness fields (cwd/exitCode/stdout/file/sh) stay in `makeContext`.
  *
+ * It covers ONE START of the agent, the output it was given, and not a whole
+ * run: one run may start the agent more than once.
+ *
  * TWO SHAPES ARE ACCEPTED for the run's turn count and spend, so a parser
  * written before they could say "not reported" keeps compiling and keeps its
  * meaning: `turns` as a plain number (reported) and `usage` as
@@ -358,8 +367,8 @@ export interface NotCaptured {
  */
 export interface ParsedModelRun {
   /**
-   * The model turns the harness reported for the run, or why it reported
-   * none. A plain number is read as reported.
+   * The model turns the harness reported for this start of the agent, or why
+   * it reported none. A plain number is read as reported.
    */
   readonly turns: number | Reported<number>;
   readonly output: string;
@@ -384,14 +393,16 @@ export interface ParsedModelRun {
   /** Which skills fired, as this harness can tell (see `SkillFacts`). */
   readonly skills?: SkillFacts;
   /**
-   * What the harness reported the run spent. The duration is not read: the
+   * What the harness reported for this start of the agent. When the start
+   * resumed a session, the cost may be the whole session's so far: give the
+   * number the harness printed. The duration is not read: the
    * engine times the run itself (see {@link RunUsage}). The {@link EvalUsage}
    * form reads every count as reported, its cost too unless `costObserved` is
    * false.
    */
   readonly usage: EvalUsage | Omit<RunUsage, "durationMs">;
   /**
-   * For the {@link EvalUsage} form: whether the run reported what it cost.
+   * For the {@link EvalUsage} form: whether the start reported what it cost.
    * False when the harness wrote no cost (a run killed before its final
    * `result`, or a harness that reports no USD): `usage.costUsd` is then read
    * as unreported, not as 0 spent. Absent means true.

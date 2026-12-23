@@ -56,7 +56,7 @@ const hostWith = (port: ContainerHost): EvalHost => ({
 });
 
 const IMAGE: ContainerImageDeclaration = {
-  recipe: (raw) =>
+  experimental_recipe: (raw) =>
     raw.startsWith(VERSION)
       ? {
           base: "node:24-slim",
@@ -64,7 +64,8 @@ const IMAGE: ContainerImageDeclaration = {
           binary: "acme",
         }
       : undefined,
-  egressProbe: (env) => env.ACME_BASE_URL ?? "https://api.acme.test",
+  experimental_egressProbe: (env) =>
+    env.ACME_BASE_URL ?? "https://api.acme.test",
   authEnv: ["ACME_TOKEN", "ACME_KEY"],
   authCure: "acme login --token",
 };
@@ -83,15 +84,18 @@ const CONTAINER = { kind: "docker" } as const;
 test("a harness whose adapter declares no image refuses a container run at plan time", () => {
   // Guards: a harness without an image (Codex today) fails loudly, by the
   // absence of its declaration, never by a harness name in the core.
-  assert.throws(
-    () =>
-      planExecution(CONTAINER, runtime(), {
-        host: hostWith(fakePort().port),
-      }),
-    (err: unknown) =>
-      err instanceof ContainerRefusalError &&
-      err.message.includes("not supported for the acme harness"),
-  );
+  // Nor does one that declares only how a run logs in name an image to build.
+  const loginOnly = { authEnv: ["ACME_TOKEN"], authCure: "acme login" };
+  for (const image of [undefined, loginOnly])
+    assert.throws(
+      () =>
+        planExecution(CONTAINER, runtime(image), {
+          host: hostWith(fakePort().port),
+        }),
+      (err: unknown) =>
+        err instanceof ContainerRefusalError &&
+        err.message.includes("not supported for the acme harness"),
+    );
 });
 
 test("a container run without the container adapter is refused, naming the door that wires it", () => {

@@ -59,6 +59,9 @@ export const EVAL_DEFINITION = Symbol.for("testbud.eval.definition");
  * none needs an annotation: `score` gets the run and its case, `report` the
  * samples of what `score` returned, and `assert` the report `report` built.
  *
+ * It runs on one harness, the one it is started on, or on the `targets` that
+ * name theirs: a model or an effort is never set beside them.
+ *
  * @public
  */
 export type KitEvalInput<C, V, R, T extends EvalTargets = never> = EvalDef<
@@ -66,16 +69,14 @@ export type KitEvalInput<C, V, R, T extends EvalTargets = never> = EvalDef<
   V,
   R
 > &
-  On<T>;
-
-/** One harness, the one the eval is started on, or `targets` that name theirs: never a model or effort beside targets. */
-type On<T extends EvalTargets> =
-  | { readonly targets?: undefined }
-  | {
-      readonly targets: T;
-      readonly model?: undefined;
-      readonly effort?: undefined;
-    };
+  (
+    | { readonly targets?: undefined }
+    | {
+        readonly targets: T;
+        readonly model?: undefined;
+        readonly effort?: undefined;
+      }
+  );
 
 /** The names of an eval's targets, none for an eval without any. */
 type NamesOf<T extends EvalTargets> = [T] extends [never]

@@ -192,9 +192,8 @@ function notADescription(why: string): string {
 
 /** How a `paid_runEval` run ended: every way is a variant, and only `passed` says a claim was TRUE. */
 export type { EvalOutcome } from "../eval-run.js";
-/** What an eval with `targets` is, and how its run ended on each. */
+/** What `defineEval` returns, and how a run of one with `targets` ended on each. */
 export type { Eval } from "../eval-define.js";
-export type { EvalTarget, EvalTargets } from "../core/eval-kit/targets.js";
 export type { EvalTargetsOutcome } from "../eval-targets.js";
 export type { JudgeOptions, JudgeResult } from "../judge.js";
 // The interval a 0/1 metric is judged by.

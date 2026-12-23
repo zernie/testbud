@@ -21,7 +21,8 @@ import { SandboxField, schemaWhy } from "./told.js";
 
 /**
  * One coding agent an eval runs on (`targets` of {@link EvalDef}): its
- * harness, and what the eval's runs use there.
+ * harness, and what the eval's runs use there. No entry exports it: a target
+ * is written inline, and `test/types/eval-options.ts` holds its members.
  *
  * @public
  */

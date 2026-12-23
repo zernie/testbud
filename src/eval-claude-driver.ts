@@ -211,9 +211,10 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
   // whose plugin shape testbud packages, so a stubbed rebuild is validated.
   installsStubs: true,
   // `claude` takes `--model`; haiku is the cheapest model that runs a task,
-  // and a battery that measures selection sets its own (`defaultModel`).
+  // and a battery that measures a skill's choice runs on sonnet: a weaker model
+  // under-selects.
   runDefaults: {
-    model: { kind: "passed", model: "haiku" },
+    model: { kind: "passed", model: "haiku", batteryModel: "sonnet" },
     tools: { kind: "passed", builtIn: CLAUDE_TOOL_NAMES },
     allowedTools: { kind: "passed", tools: CLAUDE_APPROVED_TOOLS },
     permissionMode: CLAUDE_PERMISSION_MODES,

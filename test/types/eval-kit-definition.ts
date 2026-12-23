@@ -7,7 +7,19 @@
  * Compiled with `tsc --noEmit` (npm run test:types); never executed.
  * `// @ts-expect-error` marks must-NOT-compile cases.
  */
-import { abTest, defineEval, paid_runEval } from "../../dist/entries/eval.js";
+import {
+  abTest,
+  defineEval,
+  experimental_selectionMatrix,
+  joinArm,
+  paid_runEval,
+  triggerRate,
+  type AbArm,
+  type AgentSetup,
+  type RunRequest,
+} from "../../dist/entries/eval.js";
+import { claudeCode } from "../../dist/entries/harness/claude-code.js";
+import { codex } from "../../dist/entries/harness/codex.js";
 import {
   over,
   rate as rateOf,
@@ -187,3 +199,44 @@ cost.with(share).atMost(1, (s, c) => c.mean / s.rate);
 cost.with(share).atMost(1, "mean");
 // @ts-expect-error several statistics need a selector
 count.with(count).atMost(1);
+
+// Guards: one set of words describes a run, wherever a run is described.
+const setup = {
+  harness: claudeCode({ allowedTools: ["Read"], permissionMode: "plan" }),
+  project: { dir: ".", includeIgnored: ["dist"], overlay: { "a.txt": "x" } },
+  extensions: [{ kind: "plugin", dir: "./p" }],
+  timeoutMs: 1000,
+  sandbox: "strict",
+  model: "m",
+  effort: "low",
+} satisfies AgentSetup;
+const asked: RunRequest = { prompt: "p", ...setup };
+const arm: AbArm = setup;
+const joined: RunRequest = joinArm(asked, arm, "tuned");
+void joined;
+triggerRate({ skill: "greet", prompts: ["hi"], ...setup });
+experimental_selectionMatrix({
+  prompts: { a: ["one"], b: ["two"] },
+  ...setup,
+});
+
+const wrongSetups: readonly AgentSetup[] = [
+  // @ts-expect-error -- a harness is made by its adapter's function, never written by hand.
+  { harness: { name: "codex" } },
+  // @ts-expect-error -- a project says what it is: `{ dir }` or `{ files }`.
+  { project: "." },
+  // @ts-expect-error -- a project is one of the two shapes, never both.
+  { project: { dir: ".", files: {} } },
+  // @ts-expect-error -- an extension's kind is a word of ours or `<vendor>:<name>`.
+  { extensions: [{ kind: "plugins", dir: "." }] },
+  // @ts-expect-error -- the harness's own option is in its value.
+  { allowedTools: ["Read"] },
+  // @ts-expect-error -- a plugin is an extension.
+  { plugin: "./p" },
+];
+void wrongSetups;
+// @ts-expect-error -- Codex has no tool list, so its value takes none.
+codex({ allowedTools: ["Read"] });
+// @ts-expect-error -- the prompt is the case's, never an arm's.
+const promptArm: AbArm = { prompt: "p" };
+void promptArm;

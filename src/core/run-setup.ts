@@ -15,7 +15,7 @@ import * as R from "remeda";
 
 import type { SandboxOption } from "./confinement.js";
 import { ownFields } from "./own-fields.js";
-import { projectSchema, type Project } from "./project.js";
+import { projectSchema, relPath, type Project } from "./project.js";
 import { sandboxOptionProblem } from "./script-options.js";
 
 /**
@@ -101,6 +101,15 @@ export interface Loads {
   readonly extensionKinds: readonly ExtensionKind[];
 }
 
+/** No harness is known yet: any kind that is spelled as one is read. */
+const ANY_HARNESS = "any-harness";
+type LoadsOrAny = Loads | typeof ANY_HARNESS;
+
+const isExtensionKind = (u: unknown): u is ExtensionKind =>
+  u === "plugin" ||
+  u === "skills" ||
+  (typeof u === "string" && /^[^:]+:[^:]+$/.test(u));
+
 /** One word, read: its value, or what is wrong with it. */
 export type Read<T, I = SetupIssue> = Readonly<Result.Result<T, readonly I[]>>;
 
@@ -144,6 +153,12 @@ export function allRead<T, I>(
 }
 
 function readProject(raw: unknown): Read<Project> {
+  if (typeof raw === "string")
+    return refused({
+      kind: "not-a-project",
+      path: "project",
+      message: `is a path as text: write project: { dir: ${JSON.stringify(raw)} }`,
+    });
   const r = projectSchema.safeParse(fieldsOf(raw) ?? raw);
   if (r.success) return Result.succeed(r.data);
   return refused(
@@ -163,21 +178,42 @@ const EXTENSION_FIELDS: readonly string[] = ["kind", "dir", "includeIgnored"];
 function readKind(
   raw: unknown,
   path: string,
-  { harness, extensionKinds }: Loads,
+  loads: LoadsOrAny,
 ): Read<ExtensionKind> {
-  const kind = extensionKinds.find((k) => k === raw);
-  if (kind !== undefined) return Result.succeed(kind);
-  if (typeof raw !== "string")
-    return refused(invalid(path, 'is the extension\'s kind, such as "plugin"'));
-  const loads =
+  if (!isExtensionKind(raw))
+    return refused(
+      invalid(
+        path,
+        'is "plugin", "skills", or a harness\'s own kind, "<vendor>:<name>"',
+      ),
+    );
+  if (loads === ANY_HARNESS || loads.extensionKinds.includes(raw))
+    return Result.succeed(raw);
+  const { harness, extensionKinds } = loads;
+  const known =
     extensionKinds.length === 0
       ? "no extension"
       : `only ${extensionKinds.join(", ")}`;
   return refused({
     kind: "extension-not-supported",
     path,
-    message: `${harness} loads ${loads} for one run`,
+    message: `${harness} loads ${known} for one run`,
   });
+}
+
+/** What is wrong with the ignored paths an extension carries. */
+function ignoredIssues(raw: unknown, path: string): readonly SetupIssue[] {
+  if (raw === undefined) return [];
+  if (!isTextList(raw))
+    return [invalid(path, "is a list of paths git ignores")];
+  return raw
+    .filter((one) => relPath(one) === undefined)
+    .map((one) =>
+      invalid(
+        path,
+        `${JSON.stringify(one)} is not a relative path inside the extension`,
+      ),
+    );
 }
 
 /** What is wrong with an extension beside its kind. */
@@ -195,19 +231,17 @@ function extensionIssues(
           `is not a field of an extension; it takes ${EXTENSION_FIELDS.join(", ")}`,
         ),
       ),
-    ...(typeof dir === "string"
+    ...(typeof dir === "string" && dir.trim().length > 0
       ? []
       : [invalid(`${at}.dir`, "is the directory that holds the extension")]),
-    ...(includeIgnored === undefined || isTextList(includeIgnored)
-      ? []
-      : [invalid(`${at}.includeIgnored`, "is a list of paths git ignores")]),
+    ...ignoredIssues(includeIgnored, `${at}.includeIgnored`),
   ];
 }
 
 function readExtension(
   raw: unknown,
   at: string,
-  loads: Loads,
+  loads: LoadsOrAny,
 ): Read<Extension> {
   const e = fieldsOf(raw);
   if (e === undefined) return refused(invalid(at, "is { kind, dir }"));
@@ -225,7 +259,7 @@ function readExtension(
 
 function readExtensions(
   raw: unknown,
-  loads: Loads,
+  loads: LoadsOrAny,
 ): Read<readonly Extension[]> {
   if (!Array.isArray(raw))
     return refused(invalid("extensions", "is a list of { kind, dir }"));
@@ -256,7 +290,7 @@ function readSandbox(raw: unknown): Read<SandboxOption> {
 const READERS: {
   readonly [K in keyof Setup]-?: (
     raw: unknown,
-    loads: Loads,
+    loads: LoadsOrAny,
   ) => Read<NonNullable<Setup[K]>>;
 } = {
   project: readProject,
@@ -267,6 +301,20 @@ const READERS: {
 
 /** The words of {@link Setup}. */
 export const SETUP_FIELDS: readonly string[] = Object.keys(READERS);
+
+/**
+ * What is wrong with `raw` as the setup word `word`, for a reader that does
+ * not know the harness yet; undefined when nothing is.
+ */
+export function wordProblem(
+  word: keyof Setup,
+  raw: unknown,
+): string | undefined {
+  const issues = issuesOf<unknown, SetupIssue>(READERS[word](raw, ANY_HARNESS));
+  return issues.length === 0
+    ? undefined
+    : issues.map((i) => `${i.path} ${i.message}`).join("; ");
+}
 
 /** The setup words among `fields`, read against what the harness loads. */
 export function readSetup(

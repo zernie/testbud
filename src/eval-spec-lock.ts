@@ -13,6 +13,8 @@
  * One encoder (`./core/spec-encode.ts`) serves both `--update`, which writes
  * the hash, and `--check`, which compares it: they cannot disagree.
  */
+import { join } from "node:path";
+
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
@@ -30,8 +32,8 @@ import { hashDir } from "./dir-hash.js";
 import type { TriggerRateSpec } from "./eval.js";
 import type { EvalLock, LockDecision } from "./eval-lock.js";
 import * as R from "remeda";
-import type { PlannedRequest } from "./core/eval-kit/request-mode.js";
-import { pluginsOf, type RunRequest } from "./core/eval-kit/run.js";
+import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
+import type { DirProject } from "./core/project.js";
 import { dirsOnlyIO } from "./core/spec-field.js";
 import type { LockedPlan } from "./core/eval-kit/engine.js";
 
@@ -80,15 +82,24 @@ export const TRIGGER_RATE_LOCK_SPEC = v.struct({
 /** The request's own fields, as the lock reads each. */
 const KIT_REQUEST_FIELDS = {
   prompt: v.text(),
-  plugin: v.optional(v.dir()),
-  skillsDir: v.optional(v.dir()),
-  // A directory by its content, literal files by value (see `kitLockValue`).
+  // As `plugin(s)` and `skillsDir(s)`, each by its content (`lockedExtensions`).
+  extensions: COVERED,
+  // A directory by its content, a commit by its tree, literal files by value (`lockedProject`).
   project: v.optional(
     v.struct({
       dir: v.optional(v.dir()),
+      commit: v.optional(v.workspace()),
+      ignored: v.optional(v.list(v.dir())),
+      overlay: v.optional(v.record(v.text())),
       files: v.optional(v.record(v.text())),
     }),
   ),
+  // Whether a run is confined, as the definition's own `sandbox` is hashed.
+  sandbox: v.optional(v.data()),
+  // The eval's lock is already one harness's; naming it in the request moves nothing.
+  harnessName: COVERED,
+  // The mode a run starts in is hashed, not who named it.
+  permissionModeBy: COVERED,
   settings: v.optional(v.data()),
   model: v.optional(v.text()),
   effort: v.optional(v.data()),
@@ -104,40 +115,65 @@ const KIT_REQUEST_FIELDS = {
   experimental_stubs: v.optional(v.data()),
   // By the content it copies (tree, patch, deps), so `--check` reads it in any clone holding the commit.
   experimental_workspace: v.optional(v.workspace()),
-} satisfies FieldsOf<RunRequest>;
+} satisfies FieldsOf<PlannedRequest>;
 
 /**
  * One planned request of a six-concept eval: every value that steers the run.
- * One plugin dir is `plugin`, whether the task wrote it as a string or a list
- * of one, so a lock recorded before lists existed still matches; several are
- * `plugins`, each by its content.
+ * One plugin dir is `plugin` and several are `plugins`, one loose dir is
+ * `skillsDir` and several `skillsDirs`, each by its content: the names a lock
+ * recorded before `extensions` existed holds, so it still matches.
  */
 const KIT_REQUEST = v.struct({
   ...KIT_REQUEST_FIELDS,
+  plugin: v.optional(v.dir()),
   plugins: v.optional(v.list(v.dir())),
+  skillsDir: v.optional(v.dir()),
+  skillsDirs: v.optional(v.list(v.dir())),
 });
 
-/** A request's plugin dirs as {@link KIT_REQUEST} reads them: one is `plugin`, several `plugins`. */
-function lockedPlugins(r: RunRequest): object {
-  const dirs = pluginsOf(r);
-  if (dirs.length === 1) return { plugin: dirs[0] };
-  return dirs.length > 1 ? { plugins: dirs } : {};
+/** `dirs` under `one` when there is one of them, under `many` when there are several. */
+const lockedDirs = (
+  dirs: readonly string[],
+  [one, many]: readonly [string, string],
+): object => {
+  if (dirs.length === 0) return {};
+  return dirs.length === 1 ? { [one]: dirs[0] } : { [many]: dirs };
+};
+
+/** A request's extensions as {@link KIT_REQUEST} reads them. An ignored path is in its dir's content. */
+function lockedExtensions({ extensions = [] }: PlannedRequest): object {
+  const dirsOf = (kind: string) =>
+    extensions.flatMap((e) => (e.kind === kind ? e.dir : []));
+  return {
+    ...lockedDirs(dirsOf("plugin"), ["plugin", "plugins"]),
+    ...lockedDirs(dirsOf("skills"), ["skillsDir", "skillsDirs"]),
+  };
 }
 
-/** A request's project as {@link KIT_REQUEST} reads it: a directory is named as one. */
-const lockedProject = ({ project }: RunRequest): object =>
-  project === undefined
-    ? {}
-    : { project: typeof project === "string" ? { dir: project } : project };
+/** A directory project as {@link KIT_REQUEST} reads it: its content, or its commit's when it names one. */
+function lockedDir({ dir, ref, includeIgnored, overlay }: DirProject): object {
+  return {
+    ...(ref === undefined ? { dir } : { commit: { dir, ref } }),
+    ...(includeIgnored === undefined
+      ? {}
+      : { ignored: includeIgnored.map((path) => join(dir, path)) }),
+    ...(overlay === undefined ? {} : { overlay }),
+  };
+}
 
-/**
- * A request as {@link KIT_REQUEST} reads it. The mode it runs in is hashed, and
- * not who named it: the runs are the same either way.
- */
+/** A request's project as {@link KIT_REQUEST} reads it. */
+const lockedProject = ({ project }: PlannedRequest): object => {
+  if (project === undefined) return {};
+  return {
+    project: project.files === undefined ? lockedDir(project) : project,
+  };
+};
+
+/** A request as {@link KIT_REQUEST} reads it. */
 function lockedRequest(r: PlannedRequest): unknown {
   return {
-    ...R.omit(r, ["project", "plugin", "permissionModeBy"]),
-    ...lockedPlugins(r),
+    ...R.omit(r, ["extensions", "project", "harnessName", "permissionModeBy"]),
+    ...lockedExtensions(r),
     ...lockedProject(r),
   };
 }

@@ -20,14 +20,13 @@ import { fileURLToPath } from "node:url";
 
 // generate-logo is an INTERNAL skill (not in the shipped plugin), so load it from
 // this repo's own `.claude/`, read as a plugin: its skills are
-// `.claude/skills/<name>/SKILL.md`, and with no manifest they fire as
-// `testbud-loose-skills:<name>`. Not the shipped repo-root plugin.
+// `.claude/skills/<name>/SKILL.md`. Not the shipped repo-root plugin.
 const pluginDir = fileURLToPath(new URL("../../../.claude/", import.meta.url));
-const skill = "testbud-loose-skills:generate-logo";
+const skill = "generate-logo";
 
 export default defineEval({
   ...triggerRate({
-    plugin: pluginDir,
+    extensions: [{ kind: "plugin", dir: pluginDir }],
     skill,
     // SHOULD fire — logo requests, varied phrasings (>= 10):
     prompts: [

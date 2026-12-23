@@ -5,7 +5,8 @@
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { AgentRunArgs, RunOut } from "./core/eval-driver.js";
 import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
-import type { Run, RunRequest } from "./core/eval-kit/run.js";
+import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
+import type { Run } from "./core/eval-kit/run.js";
 import { servedLedger } from "./core/served-model.js";
 import { liveRunPort, type LivePortOptions } from "./eval-kit-live.js";
 import { testProc } from "./eval.test-support.js";
@@ -44,9 +45,9 @@ export const silent = (): Promise<RunOut> =>
 /** Run `request` through `port` and keep what the scorer saw, read while live. */
 export async function seen<T>(
   port: Awaited<ReturnType<typeof portOf>>,
-  request: RunRequest,
+  request: PlannedRequest,
   read: (run: Run) => T,
 ): Promise<T> {
-  await port.begin?.(1);
+  await port.begin?.(1, [request]);
   return port.run(request, (run) => Promise.resolve(read(run)), uncancelled());
 }

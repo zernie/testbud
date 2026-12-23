@@ -15,6 +15,7 @@ import type { ScoreContext } from "./def.js";
 import type { JudgeOptions, JudgeResult } from "../judge-result.js";
 import { JudgeUnavailableError } from "./judge.js";
 import type { RunUsage } from "../eval-driver.js";
+import { loadedSkills, type LoadedSkill } from "./loaded-skills.js";
 import { awaitOnly, finishedRun, type Run, type ShResult } from "./run.js";
 import type { InputReader, Sample } from "./samples.js";
 
@@ -102,30 +103,47 @@ export interface FakeIoInput {
   readonly plugin?: string;
   /** The skill directory names under the plugin. Default none. */
   readonly skills?: readonly string[];
-  /**
-   * The skills as they fire on the harness under test (`<plugin>:<skill>` on
-   * Claude Code, the bare name on Codex). Default the names in `skills`.
-   */
-  readonly skillIds?: readonly string[];
+  /** The skills in the run's own project. Default none. */
+  readonly projectSkills?: readonly string[];
+  /** The name of the harness's instruction file. Default `"AGENTS.md"`. */
+  readonly instructionFile?: string;
   /** Declared files, by path. A path not here is refused, as a missing file is. */
   readonly files?: { readonly [path: string]: string };
 }
 
+/** The skills `input` describes, as an install of them would be found. */
+const fakeSkills = (input: FakeIoInput): readonly LoadedSkill[] => {
+  const plugin = input.plugin ?? "plugin";
+  const own = (input.projectSkills ?? []).map((name) => ({
+    name,
+    firesAs: name,
+    from: "the project",
+  }));
+  const carried = (input.skills ?? []).map((name) => ({
+    name,
+    plugin,
+    firesAs: `${plugin}:${name}`,
+    from: plugin,
+  }));
+  return loadedSkills([...own, ...carried], FAKE);
+};
+
 /**
  * An `InputReader` for a unit test of an eval's `cases` and `task`: every
- * plugin directory reads as the one plugin you describe.
+ * plugin directory reads as the one plugin you describe, and every setup loads
+ * its skills and the project's.
  *
  * @param input - the plugin, its skills and the declared files
  *
  * @public
  */
 export function fakeIo(input: FakeIoInput = {}): InputReader {
-  const skills = input.skills ?? [];
   const files = input.files ?? {};
   return seal<InputReader>({
-    skillNames: () => skills,
+    skillNames: () => input.skills ?? [],
     pluginName: () => input.plugin ?? "plugin",
-    skillIds: () => input.skillIds ?? skills,
+    skills: () => fakeSkills(input),
+    instructionFile: input.instructionFile ?? "AGENTS.md",
     read: (path) => {
       const text: unknown = Reflect.get(files, path);
       if (typeof text !== "string")

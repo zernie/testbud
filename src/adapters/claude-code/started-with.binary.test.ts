@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { describe, expect } from "vitest";
 
 import { askedStart, startLoss } from "../../core/started-with.js";
-import type { RunRequest } from "../../core/eval-kit/run.js";
+import type { PlannedRequest } from "../../core/eval-kit/planned-request.js";
 import type { StartedWith } from "../../core/eval-driver.js";
 import { buildAgentArgs, resolveSpawnEnv } from "../../eval-agent-spawn.js";
 import type { AgentRunArgs } from "../../eval.js";
@@ -75,7 +75,7 @@ const DEFAULTS = runDefaultsOf(claudeCodeLiveDriver);
 
 /** Why a run asking for `tools` is lost on the real binary, or undefined. */
 function lossOn(tools: readonly string[]): string | undefined {
-  const request: RunRequest = { prompt: "p", tools, allowedTools: [] };
+  const request: PlannedRequest = { prompt: "p", tools, allowedTools: [] };
   const value = started({ availableTools: tools, allowedTools: [] });
   return startLoss(
     { experimental_startedWith: { state: "reported", value } },

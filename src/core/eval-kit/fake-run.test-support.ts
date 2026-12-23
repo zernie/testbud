@@ -5,11 +5,20 @@
  */
 import { seal } from "../future.js";
 import type { RunUsage } from "../eval-driver.js";
+import type { TestableAdapter } from "../harness-test-spec.js";
+import {
+  harnessOf,
+  type Harness,
+  type OfferedModes,
+  type SharedHarnessOptions,
+} from "../harness-value.js";
 import { reported, unreported } from "../reported.js";
 import type { RunDefaults } from "../live-driver.js";
 import type { RunCall, RunPort } from "./execute.js";
-import type { PlanTarget } from "./plan.js";
-import { agentText, type Run, type RunRequest } from "./run.js";
+import { loadedSkills } from "./loaded-skills.js";
+import type { PlanTarget } from "./plan-target.js";
+import type { PlannedRequest } from "./planned-request.js";
+import { agentText, type Run } from "./run.js";
 import type { InputReader } from "./samples.js";
 
 /** Usage a harness reported in full. */
@@ -100,6 +109,32 @@ export const TAKES_ALL: RunDefaults = {
   experimental_workspace: { kind: "in-cwd", laidPaths: [] },
 };
 
+type FakeOptions = Pick<
+  SharedHarnessOptions,
+  "tools" | "allowedTools" | "permissionMode" | "settings"
+>;
+
+/** What makes a harness value of an invented CLI called `name`, with every option an eval hands to a run; its modes are `modes`. */
+export const harnessNamed = (
+  name: string,
+  modes: OfferedModes = FAKE_MODES,
+): ((options?: FakeOptions) => Harness) =>
+  harnessOf<FakeOptions>(
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a harness value reads its adapter's name and nothing else
+    { name } as TestableAdapter,
+    {
+      options: {
+        tools: TAKES_TOOLS.builtIn,
+        allowedTools: true,
+        permissionMode: modes,
+        settings: true,
+      },
+    },
+  );
+
+/** A harness value of the harness {@link onFake} plans for. */
+export const fakeHarness = harnessNamed("fake");
+
 /** A plan's target on such a harness, with `patch` over it. */
 export const onFake = (patch: Partial<PlanTarget> = {}): PlanTarget => ({
   harness: "fake",
@@ -116,9 +151,9 @@ export const uncancelled = (): RunCall => ({
 
 /** A port that answers each request with `answer(request)`; it records what it ran. */
 export function fakePort(
-  answer: (request: RunRequest) => Run,
-): RunPort & { readonly ran: RunRequest[] } {
-  const ran: RunRequest[] = [];
+  answer: (request: PlannedRequest) => Run,
+): RunPort & { readonly ran: PlannedRequest[] } {
+  const ran: PlannedRequest[] = [];
   return {
     harness: "fake",
     defaults: TAKES_ALL,
@@ -144,5 +179,15 @@ export const fakeIo = (skills: readonly string[] = ["greet"]): InputReader =>
     skillNames: () => skills,
     pluginName: () => "plug",
     read: (path) => `contents of ${path}`,
-    skillIds: () => skills.map((n) => `plug:${n}`),
+    instructionFile: "RULES.md",
+    skills: () =>
+      loadedSkills(
+        skills.map((name) => ({
+          name,
+          plugin: "plug",
+          firesAs: `plug:${name}`,
+          from: "plug",
+        })),
+        "fake",
+      ),
   });

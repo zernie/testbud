@@ -1,6 +1,6 @@
 /**
- * The SELECTION-MATRIX battery: one eval's parts that install a whole plugin,
- * run each skill's own prompts against every skill of it, and record WHICH
+ * The SELECTION-MATRIX battery: one eval's parts that load a whole setup, run
+ * each skill's own prompts against every skill of it, and record WHICH
  * skills fired. The result is a skill-by-skill matrix: its diagonal is
  * recall, and the rest is collision, one skill taking a sibling's prompt,
  * which a trigger rate (each skill on its own) cannot see. Built only from
@@ -13,16 +13,15 @@
  * part reads that parsed value. A check that lived in one part would be
  * skipped by a definition that replaced it.
  *
- * WHY THE SKILLS ARE RESOLVED TWICE: a skill is spelled as it FIRES on the
- * eval's harness (`<plugin>:<skill>` on Claude Code, the directory name on
- * Codex), and that spelling is the adapter's fact, read through
- * `io.skillIds`. A typo would never match a fire, so its row would read
+ * WHY THE SKILLS ARE RESOLVED TWICE: a skill is written by its author's own
+ * name, the same on every harness, and looked up among the skills the setup
+ * loads (`io.skills`). A typo would never match a fire, so its row would read
  * "never fired". It is refused when `cases(io)` runs, before any run, and
  * again when the report runs, so a definition that replaced `cases` meets it.
  *
- * WHY A DEFAULT MODEL: selection is competitive, and a weaker model
- * under-selects, so the battery runs on Sonnet unless the eval names a model
- * (`model` written after the spread).
+ * WHY A BATTERY'S MODEL: selection is competitive, and a weaker model
+ * under-selects, so where nobody names a model the runs use the one the
+ * harness's adapter names for a battery (`./core/eval-kit/battery.ts`).
  *
  * Missing evidence never becomes a number: a run whose firing the adapter
  * cannot observe is "cannot tell" in every cell it would have filled.
@@ -32,9 +31,15 @@
 import * as Schema from "effect/Schema";
 import { aggregator, scorer, type Scorer } from "./core/eval-kit/def.js";
 import type { EvalParts } from "./core/eval-kit/pieces.js";
-import type { Run, RunRequest } from "./core/eval-kit/run.js";
-import { experimental_keyDir } from "./core/eval-kit/piece.js";
-import { KEY_DIR } from "./core/spec-field.js";
+import type { Run } from "./core/eval-kit/run.js";
+import { asBattery } from "./core/eval-kit/battery.js";
+import { AGENT_SETUP_FIELDS, type AgentSetup } from "./core/agent-setup.js";
+import {
+  batteryOptions,
+  poolOf,
+  selectionRun,
+  skillIn,
+} from "./eval-battery-options.js";
 import type {
   InputReader,
   ReduceInput,
@@ -52,21 +57,18 @@ import {
 
 const WHO = "experimental_selectionMatrix";
 
-/** The model the battery's runs use when the eval names none. */
-const DEFAULT_MODEL = "sonnet";
-
 /**
- * One selection-matrix case: a prompt written for one skill, and every skill
- * of the plugin that competes for it.
+ * One selection-matrix case: a prompt written for one skill, and every loaded
+ * skill that competes for it, each as `skills.fired` names it.
  *
  * @public
  */
 export interface SelectionCase {
-  /** The skill the prompt is written for, as it fires: the matrix's row. */
+  /** The skill the prompt is written for. */
   readonly skill: string;
   /** One prompt written for that skill. */
   readonly prompt: string;
-  /** Every skill of the plugin, as it fires, read when `cases(io)` runs: the matrix's columns. */
+  /** Every skill the runs load, read when `cases(io)` runs: the matrix's columns. */
   readonly pool: readonly string[];
 }
 
@@ -78,13 +80,13 @@ export interface SelectionCase {
  * @public
  */
 export interface SelectionMatrixReport<S extends string = string> {
-  /** Every skill of the plugin, as it fires: the matrix's columns. */
+  /** Every skill the runs load, as `skills.fired` names it: the matrix's columns. */
   readonly skills: readonly string[];
   /** Per skill: how often it fired on its own prompts (the diagonal). */
   readonly recall: { readonly [K in S]: Stat<RateValue> };
-  /** Per skill: how often another skill of the plugin fired on its prompts. */
+  /** Per skill: how often another loaded skill fired on its prompts. */
   readonly collision: { readonly [K in S]: Stat<RateValue> };
-  /** Per skill, per skill of the plugin: how often that one fired on its prompts. */
+  /** Per skill, per loaded skill: how often that one fired on its prompts. */
   readonly matrix: {
     readonly [K in S]: { readonly [column: string]: Stat<RateValue> };
   };
@@ -95,21 +97,21 @@ export interface SelectionMatrixReport<S extends string = string> {
 }
 
 /**
- * experimental_selectionMatrix's options.
+ * experimental_selectionMatrix's options: the setup every run starts in, in
+ * the words of a run request, and the prompts written for its skills.
  *
  * @public
  */
-export type SelectionMatrixInput<S extends string = string> = {
-  /** The plugin dir, installed whole on every run. */
-  readonly plugin: string;
+export interface SelectionMatrixInput<
+  S extends string = string,
+> extends AgentSetup {
   /**
-   * The prompts written for each skill, keyed by the skill as it fires on the
-   * harness the run uses: at least one skill, at least one prompt each.
+   * The prompts written for each skill, keyed by the skill's own name
+   * (`<plugin>:<name>` where two loaded skills share it): at least one skill,
+   * at least one prompt each.
    */
   readonly prompts: { readonly [K in S]: readonly string[] };
-  /** The tools a run approves in advance; the harness's default when left out. */
-  readonly allowedTools?: readonly string[];
-};
+}
 
 const Prompt = Schema.String.check(
   Schema.makeFilter((p: string) =>
@@ -137,26 +139,21 @@ const notEvery = (id: string): string | undefined =>
   id === "every"
     ? 'a skill named "every" cannot key the report: `every` is the gate\'s claim over a record'
     : undefined;
-const Options = Schema.Struct({
-  plugin: Schema.String,
+const KeyFields = {
   prompts: Schema.Record(
     Schema.String.check(Schema.makeFilter(notEvery)),
     Schema.Array(Prompt).check(Schema.isMinLength(1)),
   ).check(someRow, noRepeat),
-  allowedTools: Schema.optional(Schema.Array(Schema.String)),
-});
-type Parsed = Schema.Schema.Type<typeof Options>;
-/**
- * The same schema for the report piece's key, so its data is parsed data; the
- * key holds the plugin as a marked directory (`experimental_keyDir`), hashed
- * by content.
- */
-const KeyStandard = Schema.toStandardSchemaV1(
-  Schema.Struct({
-    ...Options.fields,
-    plugin: Schema.Struct({ [KEY_DIR]: Schema.String }),
-  }),
-);
+};
+const Options = Schema.Struct({ ...AGENT_SETUP_FIELDS, ...KeyFields });
+type Rows = Schema.Schema.Type<typeof KeyFields.prompts>;
+/** The options, the setup apart from what is measured in it. */
+interface Parsed {
+  readonly prompts: Rows;
+  readonly setup: AgentSetup;
+}
+/** The report piece's key: the lock hashes the setup in each request `task` builds. */
+const KeyStandard = Schema.toStandardSchemaV1(Schema.Struct(KeyFields));
 /** The scorer's key: the check it runs for each skill it is written for. */
 const RowsStandard = Schema.toStandardSchemaV1(
   Schema.Struct({
@@ -166,47 +163,44 @@ const RowsStandard = Schema.toStandardSchemaV1(
   }),
 );
 
-const decode = Schema.decodeUnknownSync(Options);
-/** Parse every option from a copy, so nothing a part reads is the caller's object. */
-function parseOptions(copy: unknown): Parsed {
-  try {
-    return decode(copy, { onExcessProperty: "error" });
-  } catch (e) {
-    const why = e instanceof Error ? e.message : String(e);
-    throw new TypeError(`${WHO}: ${why.replace(/\n\s*/g, " ")}`, { cause: e });
-  }
-}
-
-/** A deep copy of the caller's options; a value that is not plain data is refused. */
-function plainCopy(raw: SelectionMatrixInput): SelectionMatrixInput {
-  try {
-    return structuredClone(raw);
-  } catch (e) {
-    throw new TypeError(
-      `${WHO}: the options hold a value that is not plain data (a function, a class instance)`,
-      { cause: e },
-    );
-  }
+function parseOptions(raw: object): Parsed {
+  const { prompts, ...setup } = batteryOptions(WHO, Options, raw);
+  return { prompts, setup };
 }
 
 const rowsOf = (o: Parsed): readonly string[] => Object.keys(o.prompts);
 
-/** The plugin's skills as they fire, once every row is one of them; else a refusal. */
-function poolOf(o: Parsed, io: InputReader): readonly string[] {
-  const pool = io.skillIds(o.plugin);
-  const name = io.pluginName(o.plugin);
-  const stray = rowsOf(o).find((id) => !pool.includes(id));
-  if (stray !== undefined)
-    throw new TypeError(
-      `${WHO}: skill "${stray}" is not a skill of ${name}; name each skill as it fires on this harness, one of: ${pool.join(", ")}`,
-    );
-  if (pool.length < 2)
-    throw new TypeError(
-      `${WHO}: ${name} has ${String(pool.length)} skill: a selection matrix needs at least two, so one can take another's prompt`,
-    );
-  const bad = pool.map(notEvery).find((why) => why !== undefined);
-  if (bad !== undefined) throw new TypeError(`${WHO}: ${bad}`);
-  return pool;
+/** The loaded skills, and the one each row names. */
+interface Pool {
+  readonly ids: readonly string[];
+  readonly idOf: ReadonlyMap<string, string>;
+}
+
+/** Why the skills a setup loads make no matrix, or undefined. */
+const noMatrix = (ids: readonly string[]): string | undefined =>
+  ids.length < 2
+    ? `the setup loads ${String(ids.length)} skill: a selection matrix needs at least two, so one can take another's prompt`
+    : ids.map(notEvery).find((why) => why !== undefined);
+
+/** Why two rows name one skill, or undefined. */
+function rowTwice(idOf: ReadonlyMap<string, string>): string | undefined {
+  const ids = [...idOf.values()];
+  const twice = ids.find((id, i) => ids.indexOf(id) !== i);
+  if (twice === undefined) return undefined;
+  const words = [...idOf].flatMap(([word, id]) => (id === twice ? word : []));
+  return `${words.join(" and ")} name one skill: write its prompts under one of them`;
+}
+
+/** The skills the setup loads, once every row names one of them; else a refusal. */
+function matrixPool(o: Parsed, io: InputReader): Pool {
+  const pool = poolOf(o.setup, io);
+  const idOf = new Map(
+    rowsOf(o).map((row) => [row, skillIn(WHO, row, pool).id] as const),
+  );
+  const ids = pool.map((s) => s.id);
+  const why = noMatrix(ids) ?? rowTwice(idOf);
+  if (why !== undefined) throw new TypeError(`${WHO}: ${why}`);
+  return { ids, idOf };
 }
 
 /** Which skills of the pool resolved on the run; cannot tell when one cannot be told. */
@@ -271,25 +265,25 @@ const sibling: Hit = (ids, c) => ids.some((id) => id !== c.skill);
 /** Recall, collision and the matrix row of each skill that has prompts. */
 function rowsReport(
   o: Parsed,
-  at: { readonly pool: readonly string[]; readonly fires: Fires },
+  at: { readonly pool: Pool; readonly fires: Fires },
   info: ReduceInput,
 ): Pick<SelectionMatrixReport, "recall" | "collision" | "matrix"> {
   const { pool, fires } = at;
   const share = (row: string, hit: Hit) =>
     shareOf(
-      fires.where((c) => c.skill === row),
+      fires.where((c) => c.skill === pool.idOf.get(row)),
       hit,
       info,
     );
   const fired =
-    (id: string): Hit =>
+    (id: string | undefined): Hit =>
     (ids) =>
-      ids.includes(id);
+      id !== undefined && ids.includes(id);
   return {
-    recall: byRow(rowsOf(o), (row) => share(row, fired(row))),
+    recall: byRow(rowsOf(o), (row) => share(row, fired(pool.idOf.get(row)))),
     collision: byRow(rowsOf(o), (row) => share(row, sibling)),
     matrix: byRow(rowsOf(o), (row) =>
-      byRow(pool, (col) => share(row, fired(col))),
+      byRow(pool.ids, (col) => share(row, fired(col))),
     ),
   };
 }
@@ -298,10 +292,10 @@ function rowsReport(
 const reportOf =
   (o: Parsed) =>
   (s: Fires, info: ReduceInput): SelectionMatrixReport => {
-    const pool = poolOf(o, info.io);
+    const pool = matrixPool(o, info.io);
     const fires = firesOf(s, info);
     return {
-      skills: pool,
+      skills: pool.ids,
       ...rowsReport(o, { pool, fires }, info),
       collisionRate: shareOf(fires, sibling, info),
       usage: usage<SelectionCase>()(s, info),
@@ -312,37 +306,32 @@ const reportOf =
 const casesOf =
   (o: Parsed) =>
   (io: InputReader): readonly SelectionCase[] => {
-    const pool = poolOf(o, io);
-    return Object.entries(o.prompts).flatMap(([skill, prompts]) =>
-      prompts.map((prompt): SelectionCase => ({ skill, prompt, pool })),
+    const { ids: pool, idOf } = matrixPool(o, io);
+    return Object.entries(o.prompts).flatMap(([row, prompts]) =>
+      prompts.map(
+        (prompt): SelectionCase => ({
+          skill: idOf.get(row) ?? row,
+          prompt,
+          pool,
+        }),
+      ),
     );
   };
 
-/** The run each case asks for: the whole plugin installed, its bodies stubbed. */
-const taskOf =
-  (o: Parsed) =>
-  (c: SelectionCase): RunRequest => ({
-    prompt: c.prompt,
-    plugin: o.plugin,
-    ...(o.allowedTools === undefined ? {} : { allowedTools: o.allowedTools }),
-    stubSkillBodies: true,
-  });
-
 /**
- * Measure which of a plugin's skills fire on the prompts written for each
+ * Measure which of a setup's skills fire on the prompts written for each
  * one: a skill-by-skill matrix whose diagonal is recall and whose rest is
  * collision, one skill taking a sibling's prompt. Every option is parsed now:
  * no skill, an empty or blank prompt list, a prompt listed twice, or an
- * option it does not know is a `TypeError` here. The skills are resolved
- * against the eval's harness when `cases(io)` runs and again when the report
+ * option it does not know is a `TypeError` here. The skills are looked up
+ * among those the setup loads when `cases(io)` runs and again when the report
  * runs. Skill bodies are stubbed, so a run stops at selection.
  *
- * The parts carry `defaultModel: "sonnet"`: the eval's own `model`, written
- * before or after the spread, wins, and a harness that picks its own model
- * ignores it.
+ * Where neither the options nor the eval names a model, the runs use the one
+ * the harness's adapter names for a battery.
  *
- * @param o - the plugin, the prompts written for each skill (keyed by the
- *   skill as it fires), and the tools a run approves
+ * @param o - the setup the runs start in, and the prompts written for each
+ *   skill, keyed by its name
  *
  * @experimental The report's shape (a record per skill, the matrix keyed by
  * column) and the default model have met one plugin; they may change.
@@ -358,21 +347,19 @@ export function experimental_selectionMatrix<const S extends string>(
 export function experimental_selectionMatrix(
   raw: SelectionMatrixInput,
 ): EvalParts<SelectionCase, readonly string[], SelectionMatrixReport> {
-  const copy = plainCopy(raw);
-  const o = parseOptions(copy);
-  return {
+  const o = parseOptions(raw);
+  return asBattery({
     cases: casesOf(o),
-    task: taskOf(o),
+    task: (c: SelectionCase) => selectionRun(o.setup, c.prompt),
     score: firedIn(o),
     report: aggregator<readonly string[], SelectionMatrixReport, SelectionCase>(
       {
         id: "testbud:selectionMatrix",
-        key: { ...copy, plugin: experimental_keyDir(copy.plugin) },
+        key: { prompts: o.prompts },
         schema: KeyStandard,
       },
       reportOf(o),
     ),
-    defaultModel: DEFAULT_MODEL,
-  };
+  });
 }
 /* eslint-enable no-redeclare */

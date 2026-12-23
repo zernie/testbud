@@ -168,10 +168,14 @@ export interface HarnessLiveDriver {
 /**
  * The model a run starts on when neither its request nor its eval names one.
  *
- * `passed` — the harness is told this model id.
+ * `passed` — the harness takes a model from testbud: `model` when nobody names
+ * one. Without a `model` here the harness starts on its own choice, the one a
+ * run that names none gets, and the eval's lock records none. `batteryModel`
+ * is the model testbud's batteries measure a skill's choice on (`triggerRate`,
+ * the selection matrix) when nobody names one; absent: `model`.
  *
  * `harness-picks` — the harness takes no model from testbud and picks its own
- * (from its own configuration). Its runner gets no `model`, a battery's `defaultModel` is not applied, and an eval or request
+ * (from its own configuration). Its runner gets no `model`, and an eval or request
  * that names a model is refused before any run, since the name would change
  * nothing; `why` is the sentence that refusal prints.
  *
@@ -186,7 +190,11 @@ export interface HarnessLiveDriver {
  * @public
  */
 export type RunModelDefault =
-  | { readonly kind: "passed"; readonly model: string }
+  | {
+      readonly kind: "passed";
+      readonly model?: string;
+      readonly batteryModel?: string;
+    }
   | { readonly kind: "named-only"; readonly why: string }
   | { readonly kind: "harness-picks"; readonly why: string }
   | { readonly kind: "~future"; readonly "~unconstructible": never };
@@ -207,7 +215,7 @@ export interface RunDefaults {
   readonly model: RunModelDefault;
   /** Whether a run's `effort` reaches the harness. */
   readonly effort?: RunEffortDefault;
-  /** Whether a request's `plugin` and `skillsDir` are installed for the run. */
+  /** Whether a request's `extensions` are installed for the run. */
   readonly plugin?: RunPluginDefault;
   /** Whether a request's `tools` (which built-in tools exist) reach the harness. */
   readonly tools: RunToolsDefault;

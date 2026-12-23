@@ -3,9 +3,10 @@
  *
  * Everything that can be refused without spending is refused here: a task
  * result that is not a `RunRequest` (unknown keys included), a case the engine
- * cannot copy (it holds a function), a `check.skill` id in the scorer's key
- * that no planned plugin loads (a check that can never match reads every run as
- * "did not fire"), and a request that cannot run as resolved on the harness
+ * cannot copy (it holds a function), requests some of which name their harness
+ * and some of which do not, or name one the eval does not run on, a
+ * `check.skill` name in the scorer's key that no planned run loads (a check
+ * that can never match reads every run as "did not fire"), and a request that cannot run as resolved on the harness
  * (`./resolve.ts`: a field the harness does not take), a
  * piece whose `requires` names a capability the harness does not offer,
  * a `maxCostUsd` on a harness that reports no cost for a run, and an
@@ -19,15 +20,23 @@ import {
   vocab,
   type SpecIO,
 } from "../spec-encode.js";
+import { definedOnly } from "../agent-setup.js";
+import { isHarness } from "../harness-value.js";
 import { homeRefusal } from "../run-home.js";
 import { noDiskIO, refusalAt } from "../spec-field.js";
-import type { EvalCapability, HarnessLiveDriver } from "../live-driver.js";
 import { schemaWhy, type EvalDef } from "./def.js";
-import type { ResolveTarget } from "./field-support.js";
-import type { PlannedRequest } from "./request-mode.js";
-import { resolveRequest } from "./resolve.js";
+import {
+  misplaced,
+  missingCapability,
+  resolvedOn,
+  uncountedCap,
+  type PlanTarget,
+} from "./plan-target.js";
+import type { PlannedRequest } from "./planned-request.js";
 import { asyncRefusal } from "./sync-only.js";
-import { pluginsOf, RunRequestSchema, type RunRequest } from "./run.js";
+import { skillNamed, type LoadedSkill } from "./loaded-skills.js";
+import { movedFieldWhy } from "./moved-fields.js";
+import { RunRequestSchema, type RunRequest } from "./run.js";
 import type { InputReader } from "./samples.js";
 
 /** The runs an eval plans: its cases and one request each. */
@@ -44,11 +53,21 @@ const decodeRequest = Schema.decodeUnknownExit(RunRequestSchema, {
   onExcessProperty: "error",
 });
 
-function requestOf(returned: unknown, i: number): RunRequest | string {
-  const r = decodeRequest(returned);
+const isObject = (x: unknown): x is object =>
+  typeof x === "object" && x !== null;
+
+type Decoded = { readonly request: RunRequest } | { readonly why: string };
+
+/** What `task` returned, read as a request: a field written as `undefined` is one that is absent. */
+function requestOf(returned: unknown, i: number): Decoded {
+  const lead = `case ${String(i)}: the task's result is not a RunRequest:`;
+  const raw = isObject(returned) ? definedOnly(returned) : returned;
+  const moved = isObject(raw) ? movedFieldWhy(raw) : undefined;
+  if (moved !== undefined) return { why: `${lead} ${moved}` };
+  const r = decodeRequest(raw);
   return r._tag === "Success"
-    ? r.value
-    : `case ${String(i)}: the task's result is not a RunRequest: ${schemaWhy(r.cause)}`;
+    ? { request: r.value }
+    : { why: `${lead} ${schemaWhy(r.cause)}` };
 }
 
 /** The scorer key's `check.skill` ids (`{ kind: "skill", id }`), at any depth. */
@@ -60,26 +79,69 @@ export function skillRefs(key: unknown): readonly string[] {
   return [...ids, ...Object.values(key).flatMap(skillRefs)];
 }
 
-/** Why a skill id the scorer checks names no skill the planned runs load, or undefined. */
+/** Why `word` names no one skill of the planned runs, each run's own listed in `runs`, or undefined. */
+function wordWhy(
+  word: string,
+  runs: readonly (readonly LoadedSkill[])[],
+): string | undefined {
+  const named = runs.map((loaded) => skillNamed(word, loaded));
+  const several = named.find((n) => n.kind === "several");
+  if (several !== undefined) return several.why;
+  if (named.some((n) => n.kind === "one")) return undefined;
+  const ids = [...new Set(runs.flatMap((loaded) => loaded.map((s) => s.id)))];
+  return `it names no skill the planned runs load (${ids.join(", ") || "none"}): a check that can never match reads every run as "did not fire"`;
+}
+
+/** Why a skill the scorer checks is no one skill the planned runs load, or undefined. */
 export function skillNotLoaded(
   key: unknown,
+  runs: readonly (readonly LoadedSkill[])[],
+): string | undefined {
+  return skillRefs(key)
+    .map((word) => ({ word, why: wordWhy(word, runs) }))
+    .flatMap(({ word, why }) =>
+      why === undefined
+        ? []
+        : [`the score checks check.skill(${JSON.stringify(word)}): ${why}`],
+    )
+    .at(0);
+}
+
+/** The skills each planned run loads, or why a setup's cannot be read or told apart. */
+function loadedBy(
   requests: readonly RunRequest[],
   io: InputReader,
-): string | undefined {
-  const ids = skillRefs(key);
-  if (ids.length === 0) return undefined;
-  const plugins = [...new Set(requests.flatMap(pluginsOf))];
-  const loaded = plugins.flatMap((p) => io.skillIds(p));
-  const bad = ids.find((id) => !loaded.includes(id));
-  return bad === undefined
-    ? undefined
-    : `the score checks check.skill("${bad}"), which names no skill the planned runs load (${loaded.join(", ") || "none"}): a check that can never match reads every run as "did not fire"`;
+):
+  | { readonly runs: readonly (readonly LoadedSkill[])[] }
+  | { readonly why: string } {
+  try {
+    return { runs: requests.map((r) => io.skills(r)) };
+  } catch (e) {
+    return { why: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 /** Cases are plain data: no directory is ever read while encoding one. */
 const NO_DIRS: SpecIO = noDiskIO("a case");
 
 const CASES = vocab.list(vocab.data());
+
+/** Where `x` holds a harness value, or undefined. */
+function harnessAt(x: unknown, path: string): string | undefined {
+  if (isHarness(x)) return path;
+  if (typeof x !== "object" || x === null) return undefined;
+  return Object.entries(x)
+    .map(([k, v]) => harnessAt(v, `${path}.${k}`))
+    .find((at) => at !== undefined);
+}
+
+/** Why a case is not plain data, `why` being the encoder's words. */
+function caseWhy(cases: readonly unknown[], why: string): string {
+  const at = harnessAt(cases, "cases");
+  return at === undefined
+    ? `a case is not plain data: ${why} (a case holds strings, finite numbers, booleans, null, regular expressions, and lists and records of them)`
+    : `${at} is a harness, and a case is plain data: keep a name in the case, and look the harness up in task`;
+}
 
 /**
  * The cases, copied, or why one is not plain data. Read by the lock's one
@@ -97,7 +159,7 @@ const copied = <C>(
         {
           onSuccess: () => ({ cases: structuredClone(cases) }),
           onFailure: (r) => ({
-            why: `a case is not plain data: ${specRefusalText(r)} (a case holds strings, finite numbers, booleans, null, regular expressions, and lists and records of them)`,
+            why: caseWhy(cases, specRefusalText(r)),
           }),
         },
       );
@@ -111,79 +173,32 @@ function requestsOf<C>(
   if (pending >= 0)
     return { why: `case ${String(pending)}: ${asyncRefusal("task")}` };
   const decoded = returned.map(requestOf);
-  const bad = decoded.find((r): r is string => typeof r === "string");
-  if (bad !== undefined) return { why: bad };
-  return {
-    requests: decoded.filter((r): r is RunRequest => typeof r !== "string"),
-  };
-}
-
-/** The harness a plan is resolved for: its name, what it fills a request with, what it can observe. */
-export interface PlanTarget extends ResolveTarget {
-  readonly capabilities?: readonly EvalCapability[];
-  /** Whether a run reports its USD cost; absent: not known before a run. */
-  readonly costUsd?: NonNullable<HarnessLiveDriver["costUsd"]>;
-}
-
-/**
- * Why `def`'s `maxCostUsd` cannot hold on `target`, or undefined: a harness
- * that reports no USD cost for a run gives the cap nothing to count, so every
- * run would start whatever it spent.
- */
-export function uncountedCap<C, V, R>(
-  def: EvalDef<C, V, R>,
-  target: PlanTarget,
-): string | undefined {
-  const cost = target.costUsd;
-  if (def.maxCostUsd === undefined) return undefined;
-  if (cost?.kind !== "unreported") return undefined;
-  return `maxCostUsd: the ${target.harness} harness reports no USD cost for a run (${cost.why}), so the cap could count nothing: drop maxCostUsd, and bound the spend with fewer cases or trials`;
-}
-
-/**
- * Why a piece of `def` requires a capability `target` does not offer, or
- * undefined. A scorer that needs WHICH skill fired, run on a harness that can
- * only infer it, would score every run on a guess, so it never starts.
- */
-export function missingCapability<C, V, R>(
-  def: EvalDef<C, V, R>,
-  target: PlanTarget,
-): string | undefined {
-  const offered = target.capabilities;
-  if (offered === undefined) return undefined;
-  const lacking = [def.score.meta, def.report.meta]
-    .flatMap((meta) =>
-      (meta?.requires ?? [])
-        .filter((c) => !offered.includes(c))
-        .map((c) => ({ id: meta?.id ?? "a piece", c })),
-    )
-    .at(0);
-  return lacking === undefined
-    ? undefined
-    : `${lacking.id} requires "${lacking.c}", which the ${target.harness} harness does not offer (it offers ${offered.join(", ") || "none"}): its results there would be guesses`;
+  const bad = decoded.find((r) => "why" in r);
+  if (bad !== undefined && "why" in bad) return bad;
+  return { requests: decoded.flatMap((r) => ("why" in r ? [] : r.request)) };
 }
 
 /** Why the planned requests cannot be scored as `def` scores them on `target`, or undefined. */
 const unscorable = <C, V, R>(
   def: EvalDef<C, V, R>,
-  runs: { readonly requests: readonly RunRequest[]; readonly io: InputReader },
+  runs: readonly (readonly LoadedSkill[])[],
   target: PlanTarget,
 ): string | undefined =>
-  skillNotLoaded(def.score.meta?.key, runs.requests, runs.io) ??
+  skillNotLoaded(def.score.meta?.key, runs) ??
   missingCapability(def, target) ??
   uncountedCap(def, target) ??
   homeRefusal(def.env, target);
 
-/** The requests as they will run on `target`, or why one cannot. */
-function resolvedOn<C, V, R>(
-  requests: readonly RunRequest[],
+/** The first reason `requests` cannot run or be scored as `def` says on `target`, or undefined. */
+function refusedPlan<C, V, R>(
   def: EvalDef<C, V, R>,
+  at: { readonly requests: readonly RunRequest[]; readonly io: InputReader },
   target: PlanTarget,
-): { readonly requests: readonly PlannedRequest[] } | { readonly why: string } {
-  const resolved = requests.map((r) => resolveRequest(r, def, target));
-  const bad = resolved.find((r) => "why" in r);
-  if (bad !== undefined && "why" in bad) return bad;
-  return { requests: resolved.flatMap((r) => ("why" in r ? [] : [r])) };
+): string | undefined {
+  const why = misplaced(def, at.requests, target);
+  if (why !== undefined) return why;
+  const loaded = loadedBy(at.requests, at.io);
+  return "why" in loaded ? loaded.why : unscorable(def, loaded.runs, target);
 }
 
 /** Plan `def`: its cases (copied), their requests (decoded and resolved), every refusal before a run. */
@@ -196,7 +211,7 @@ export function plan<C, V, R>(
   if ("why" in copy) return copy;
   const r = requestsOf(copy.cases, (c: C) => def.task(c, io));
   if ("why" in r) return r;
-  const why = unscorable(def, { requests: r.requests, io }, target);
+  const why = refusedPlan(def, { requests: r.requests, io }, target);
   if (why !== undefined) return { why };
   const resolved = resolvedOn(r.requests, def, target);
   if ("why" in resolved) return resolved;

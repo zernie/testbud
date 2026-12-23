@@ -48,7 +48,8 @@ const io: InputReader = seal({
   skillNames: () => [],
   pluginName: () => "",
   read: () => "",
-  skillIds: () => [],
+  skills: () => [],
+  instructionFile: "RULES.md",
 });
 
 const check = (verdict: "pass" | "fail" | "unknown"): PassCheck<Run> => ({

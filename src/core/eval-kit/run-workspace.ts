@@ -28,7 +28,10 @@ export const workspaceClash = (r: {
   readonly project?: unknown;
   readonly experimental_workspace?: unknown;
 }): string | undefined =>
-  r.experimental_workspace !== undefined && typeof r.project === "string"
+  r.experimental_workspace !== undefined &&
+  typeof r.project === "object" &&
+  r.project !== null &&
+  "dir" in r.project
     ? "experimental_workspace and a project dir are both set: the run starts in the workspace's copy, so give project as { files } to write over it, or drop one"
     : undefined;
 

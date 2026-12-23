@@ -24,7 +24,7 @@ import { cannotTell } from "./cannot-tell.js";
 import type { EvalDef, ScoreContext } from "./def.js";
 import type { ResolveTarget } from "./field-support.js";
 import type { Plan } from "./plan.js";
-import type { PlannedRequest } from "./request-mode.js";
+import type { PlannedRequest } from "./planned-request.js";
 import type { Run } from "./run.js";
 import type { RunLoss } from "./samples.js";
 import { rememberWorldLoss, worldStop } from "./world-stop.js";
@@ -62,10 +62,11 @@ export interface RunPort extends ResolveTarget {
   readonly costUsd?: NonNullable<HarnessLiveDriver["costUsd"]>;
   /**
    * Ready the place every run goes (its sandbox, its login) once, before the
-   * first run, given how many the plan holds. A rejection refuses the eval
+   * first run, given how many the plan holds and the requests they are of,
+   * each of which may name a sandbox of its own. A rejection refuses the eval
    * before anything spends. Absent: there is nothing to ready.
    */
-  begin?(runs: number): Promise<void>;
+  begin?(runs: number, requests: readonly PlannedRequest[]): Promise<void>;
   /**
    * Run one judge turn and read it (`ctx.judge`). Absent: this port runs no
    * judge, and `ctx.judge` is refused by name at its first call.

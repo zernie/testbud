@@ -4,7 +4,8 @@
     "claude-code": {
       "model": {
         "kind": "passed",
-        "model": "haiku"
+        "model": "haiku",
+        "batteryModel": "sonnet"
       },
       "allowedTools": {
         "kind": "passed",
@@ -69,13 +70,6 @@
       "timeoutMs": 240000
     }
   },
-  "batteryDefaultModels": {
-    "plain": null,
-    "triggerRate": "sonnet",
-    "triggerRateWithIrrelevant": "sonnet",
-    "abTest": null,
-    "experimental_selectionMatrix": "sonnet"
-  },
   "contextCheck": {
     "default": "on",
     "harnesses": {
@@ -92,16 +86,16 @@
     "claude-code": {
       "plain": "4faaac83391bf80d",
       "triggerRate": "924131498b67d05f",
-      "triggerRateWithIrrelevant": "b3cd49d9b32650f4",
+      "triggerRateWithIrrelevant": "be503896afc00bda",
       "abTest": "e929fbe4caacf389",
-      "experimental_selectionMatrix": "e9711eb90e1275ce"
+      "experimental_selectionMatrix": "717809e0f7c96a89"
     },
     "codex": {
       "plain": "b6125316421d1a69",
       "triggerRate": "44255c520c1b8345",
       "triggerRateWithIrrelevant": null,
       "abTest": "6ff9c6d81513ab60",
-      "experimental_selectionMatrix": "0688586390438916"
+      "experimental_selectionMatrix": "39bf9a46611f84e1"
     },
     "(undeclared)": {
       "plain": null,

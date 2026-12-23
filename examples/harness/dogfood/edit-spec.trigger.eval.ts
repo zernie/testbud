@@ -17,11 +17,11 @@ import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
 const pluginDir = fileURLToPath(new URL("../../../", import.meta.url));
-const skill = "testbud:edit-spec";
+const skill = "edit-spec";
 
 export default defineEval({
   ...triggerRate({
-    plugin: pluginDir,
+    extensions: [{ kind: "plugin", dir: pluginDir }],
     skill,
     // SHOULD fire — requests to change the compiled instruction file via its spec
     // (>= 10 varied phrasings):

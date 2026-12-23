@@ -1088,7 +1088,8 @@ export type RunInterceptDefault = {
 // @public
 export type RunModelDefault = {
     readonly kind: "passed";
-    readonly model: string;
+    readonly model?: string;
+    readonly batteryModel?: string;
 } | {
     readonly kind: "named-only";
     readonly why: string;

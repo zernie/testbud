@@ -117,7 +117,7 @@ describe("`testbud eval` on Claude Code prints what a run that judged no claim m
 const SHOULD_NOT_FIRE =
   `import { defineEval, triggerRate } from "${DIST_DIR}/entries/eval.js";\n` +
   `export default defineEval({\n` +
-  `  ...triggerRate({ plugin: "./plugin", skill: "me:greet", prompts: ["say hi to the team"], irrelevant: ["sum 2 and 3", "list the files here"] }),\n` +
+  `  ...triggerRate({ extensions: [{ kind: "plugin", dir: "./plugin" }], skill: "greet", prompts: ["say hi to the team"], irrelevant: ["sum 2 and 3", "list the files here"] }),\n` +
   `  name: "greet-stays-quiet",\n` +
   `  trials: 2,\n` +
   `  model: "sonnet",\n` +

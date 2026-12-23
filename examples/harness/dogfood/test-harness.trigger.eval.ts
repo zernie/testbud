@@ -22,11 +22,11 @@ import { fileURLToPath } from "node:url";
 // The testbud plugin root (the dir that holds .claude-plugin/), installed
 // natively so its skills activate by description the real way.
 const pluginDir = fileURLToPath(new URL("../../../", import.meta.url));
-const skill = "testbud:test-harness";
+const skill = "test-harness";
 
 export default defineEval({
   ...triggerRate({
-    plugin: pluginDir,
+    extensions: [{ kind: "plugin", dir: pluginDir }],
     skill,
     // SHOULD fire — harness-testing requests in varied phrasings (>= 10):
     prompts: [

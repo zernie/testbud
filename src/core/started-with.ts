@@ -20,11 +20,8 @@
 import * as R from "remeda";
 
 import type { ReportedModelRun, StartedWith } from "./eval-driver.js";
-import {
-  reportedMode,
-  type ModeOrigin,
-  type PlannedRequest,
-} from "./eval-kit/request-mode.js";
+import { reportedMode } from "./eval-kit/request-mode.js";
+import type { ModeOrigin, PlannedRequest } from "./eval-kit/planned-request.js";
 import type { BuiltInToolNames, RunDefaults } from "./live-driver.js";
 
 /** The built-in tools a run asked to exist, and how its harness spells them. */
@@ -123,7 +120,7 @@ function modeDiffers(
   const lead = `the run was to start in permission mode ${asked.mode} and started in ${got}`;
   return asked.by === undefined
     ? `${lead}: the harness did not honour permissionMode, which a managed setting or the account can forbid`
-    : `${lead}: something outside the request chose it, such as the project's, the user's or a managed settings file. State permissionMode in the request or the eval, so the run starts in the mode you mean`;
+    : `${lead}: something outside the request chose it, such as the project's, the user's or a managed settings file. State permissionMode in the harness value of the request, so the run starts in the mode you mean`;
 }
 
 /** A run lost to a start other than the one asked for: the run-loss rule's shape. */

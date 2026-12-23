@@ -5,7 +5,7 @@
  * whether the REAL model *chooses* a skill from its description — across varied
  * phrasings — is a property only a real model can answer, and the #1
  * skill-authoring pain. This eval installs the real, pinned, vendored OMC plugin
- * natively (`plugin`) and measures how reliably its `verify` skill
+ * natively (an extension) and measures how reliably its `verify` skill
  * ("Verify that a change really works before you claim completion") fires on
  * prompts that are about exactly that.
  *
@@ -20,14 +20,14 @@ import { fileURLToPath } from "node:url";
 
 import { defineEval, triggerRate } from "../../dist/entries/eval.js";
 
-const plugin = fileURLToPath(
+const dir = fileURLToPath(
   new URL("../../test/dogfood/oh-my-claudecode@deee3a4", import.meta.url),
 );
 
 export default defineEval({
   ...triggerRate({
-    plugin,
-    skill: "oh-my-claudecode:verify",
+    extensions: [{ kind: "plugin", dir }],
+    skill: "verify",
     // A short walkthrough set. Real evals should use >= 10 varied prompts.
     prompts: [
       "I think the pagination fix is done — can you confirm it actually works?",

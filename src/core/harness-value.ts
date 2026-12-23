@@ -172,6 +172,8 @@ export interface HarnessParts {
   readonly offers: readonly string[];
   /** Why the options cannot stand together, or beside `run`, led by the harness's name. */
   readonly refusal: (run: RunKnown) => string | undefined;
+  /** The same harness with `more` over its options, read and refused as a new value's are. */
+  readonly with: (more: Options) => Harness;
 }
 
 /** Registered, so every copy of testbud reads it. */
@@ -328,6 +330,9 @@ class Parts implements HarnessParts {
   get refusal(): HarnessParts["refusal"] {
     return this.#rest.refusal;
   }
+  get with(): HarnessParts["with"] {
+    return this.#rest.with;
+  }
 }
 
 /** What an adapter's function holds between calls. */
@@ -353,7 +358,22 @@ function partsOf<O extends object>(
       refuse?.(options as O, seal<HarnessRun>(run));
     return why === undefined ? undefined : `${name}: ${why}`;
   };
-  return new Parts({ adapter, options, offers: [...readers.keys()], refusal });
+  return new Parts({
+    adapter,
+    options,
+    offers: [...readers.keys()],
+    refusal,
+    with: (more) =>
+      valueOf({ adapter, definition, readers }, { ...options, ...more }),
+  });
+}
+
+/** The value `raw` makes; throws when its options cannot stand together. */
+function valueOf<O extends object>(offer: Offer<O>, raw: unknown): Harness {
+  const parts = partsOf(offer, raw);
+  const why = parts.refusal({});
+  if (why !== undefined) throw new TypeError(why);
+  return seal<Harness>(new HarnessValue(parts));
 }
 
 /* eslint-disable no-redeclare -- TypeScript function overloads (the base no-redeclare rule flags every signature) */
@@ -406,12 +426,7 @@ export function harnessOf<O extends object>(
     ]),
   );
   const offer = { adapter, definition: known, readers };
-  return (options) => {
-    const parts = partsOf(offer, options);
-    const why = parts.refusal({});
-    if (why !== undefined) throw new TypeError(why);
-    return seal<Harness>(new HarnessValue(parts));
-  };
+  return (options) => valueOf(offer, options);
 }
 
 /* eslint-enable no-redeclare */
@@ -423,6 +438,14 @@ function marked(value: unknown): HarnessParts | undefined {
   return parts?.adapter.name === name ? parts : undefined;
 }
 
+/** Why a value is no harness, after the words for where it stands. */
+export const NOT_MADE =
+  "must be made by an adapter's own function, such as the one testbud/harness/<name> exports, not written by hand and not the adapter itself";
+
+/** Whether an adapter's function made `value`. */
+export const isHarness = (value: unknown): boolean =>
+  marked(value) !== undefined;
+
 /**
  * What the harness value at `where` holds; throws unless an adapter's function
  * made it. The one door from the public value to its adapter and options.
@@ -430,7 +453,5 @@ function marked(value: unknown): HarnessParts | undefined {
 export function harnessParts(value: unknown, where = "harness"): HarnessParts {
   const parts = marked(value);
   if (parts !== undefined) return parts;
-  throw new TypeError(
-    `${where} must be made by an adapter's own function, such as the one testbud/harness/<name> exports, not written by hand and not the adapter itself`,
-  );
+  throw new TypeError(`${where} ${NOT_MADE}`);
 }

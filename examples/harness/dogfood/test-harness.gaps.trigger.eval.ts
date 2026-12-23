@@ -36,7 +36,7 @@ import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
 const pluginDir = fileURLToPath(new URL("../../../", import.meta.url));
-const skill = "testbud:test-harness";
+const skill = "test-harness";
 
 /** The four live misses, in the language they were asked in. */
 const RU = [
@@ -59,7 +59,7 @@ const EN = [
 // the eval is measured, not gated: `testbud eval` prints the report and exits 0.
 export default defineEval({
   ...triggerRate({
-    plugin: pluginDir,
+    extensions: [{ kind: "plugin", dir: pluginDir }],
     skill,
     prompts: [...RU, ...EN],
   }),

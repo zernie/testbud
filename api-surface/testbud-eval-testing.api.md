@@ -26,8 +26,9 @@ export interface FakeIoInput {
     readonly files?: {
         readonly [path: string]: string;
     };
+    readonly instructionFile?: string;
     readonly plugin?: string;
-    readonly skillIds?: readonly string[];
+    readonly projectSkills?: readonly string[];
     readonly skills?: readonly string[];
 }
 

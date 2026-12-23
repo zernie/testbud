@@ -8,10 +8,16 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
 import type { RunPort } from "./core/eval-kit/execute.js";
 import type { Run } from "./core/eval-kit/run.js";
-import type { InputReader } from "./core/eval-kit/samples.js";
+import type { FoundSkill } from "./core/eval-kit/loaded-skills.js";
+import type { KitRunMachine } from "./core/eval-kit/machine.js";
+import type { InputReader, SkillsSetup } from "./core/eval-kit/samples.js";
+import type { HarnessLiveDriver } from "./core/live-driver.js";
+import { alwaysLoadedFiles } from "./surface-discovery-fs.js";
 import { projectHooks } from "./hook-inventory.js";
 import { kitInputReader } from "./eval-kit-inputs.js";
+import { foundSkills } from "./eval-kit-skills.js";
 import { KIT_CALLER } from "./eval-kit-tree.js";
+import { kept } from "./eval-kit-workspace.js";
 import { liveRunPort, type LivePortOptions } from "./eval-kit-live.js";
 import {
   contextCheckPolicy,
@@ -85,15 +91,41 @@ export async function kitRun<C, V, R>(
       `${KIT_CALLER}: the ${adapter.name} harness cannot run an eval: its adapter has no live driver`,
     );
   const live = await adapter.liveDriver();
+  const { instructionFile } = adapter.layout;
   const capture = adapter.runtime.requestCapture;
   const context = contextLedger();
-  const at = { ...wiring, live, requestCapture: capture, context };
-  const port = livePortOf(adapter, def, at);
+  const skills = skillsReader(adapter, live, wiring.machine);
+  const at = { ...wiring, live, requestCapture: capture, context, skills };
+  const inputs = { name: adapter.name, instructionFile, skills };
   return {
-    ...caveatsOf(port),
-    io: kitInputReader(wiring.machine, live),
+    ...caveatsOf(livePortOf(adapter, def, at)),
+    io: kitInputReader(wiring.machine, inputs),
     contextCheck: contextCheckPolicy(capture),
     context,
+  };
+}
+
+/**
+ * The skills a setup loads on `adapter`'s harness, found once per setup: the
+ * plan and every run read one answer.
+ */
+function skillsReader(
+  adapter: Pick<HarnessAdapter, "layout">,
+  live: Pick<HarnessLiveDriver, "skillId">,
+  machine: Pick<KitRunMachine, "view" | "workspace">,
+): (setup: SkillsSetup) => readonly FoundSkill[] {
+  const { layout } = adapter;
+  const at = {
+    live,
+    layout,
+    loadedFiles: (dir: string) => alwaysLoadedFiles(machine.view(dir), layout),
+    workTreeTop: (dir: string) => machine.workspace?.workTreeTop(dir),
+  };
+  const known = new Map<string, readonly FoundSkill[]>();
+  return (setup) => {
+    const { project, extensions, experimental_workspace } = setup;
+    const read = { project, extensions, experimental_workspace };
+    return kept(known, JSON.stringify(read), () => foundSkills(read, at));
   };
 }
 

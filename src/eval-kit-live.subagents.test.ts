@@ -56,7 +56,7 @@ async function readOf(adapter: HarnessAdapter, stdout: string): Promise<Read> {
     declaredHooks: () => [],
     served: servedLedger(),
   });
-  await port.begin?.(1);
+  await port.begin?.(1, []);
   return port.run(
     { prompt: "review app.js" },
     (run) =>

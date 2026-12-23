@@ -837,6 +837,7 @@ export type SkillFacts = {
 export interface SkillFire {
     readonly id: string;
     readonly outcome: CallOutcome;
+    readonly plugin?: string;
     readonly resultText: string;
 }
 

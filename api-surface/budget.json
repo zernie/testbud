@@ -4,12 +4,7 @@
     ".": {
       "ceiling": 28,
       "grandfathered": [],
-      "unnameable": 10,
-      "unnameableRaise": {
-        "from": 8,
-        "to": 10,
-        "reason": "NotCaptured, which testbud/harness/kit owns: a subagent's trace says why the text it returned is missing; Run, which testbud/eval owns: check.* judges an eval's run too, and a name may be exported from one entry only"
-      }
+      "unnameable": 8
     },
     "./spec": {
       "ceiling": 12,
@@ -17,9 +12,19 @@
       "unnameable": 1
     },
     "./eval": {
-      "ceiling": 7,
+      "ceiling": 8,
       "grandfathered": [],
-      "unnameable": 14
+      "unnameable": 17,
+      "raise": {
+        "from": 7,
+        "to": 8,
+        "reason": "joinArm: a comparison of your own must join an arm the way abTest does; `{ ...request, ...arm }` silently drops the request's harness options"
+      },
+      "unnameableRaise": {
+        "from": 14,
+        "to": 17,
+        "reason": "Setup, which the root entry owns: a request and a battery extend the setup a test takes; Harness, which testbud/harness/kit owns: a request names the harness it runs on; Written, internal: it marks a misspelt request field in the type error"
+      }
     },
     "./eval/score": {
       "ceiling": 17,

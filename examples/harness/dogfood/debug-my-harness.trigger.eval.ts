@@ -17,11 +17,11 @@ import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
 const pluginDir = fileURLToPath(new URL("../../../", import.meta.url));
-const skill = "testbud:debug-my-harness";
+const skill = "debug-my-harness";
 
 export default defineEval({
   ...triggerRate({
-    plugin: pluginDir,
+    extensions: [{ kind: "plugin", dir: pluginDir }],
     skill,
     // SHOULD fire — requests to diagnose harness behavior (>= 10 varied):
     prompts: [

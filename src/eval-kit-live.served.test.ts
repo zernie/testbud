@@ -44,7 +44,7 @@ async function portServing(adapter: HarnessAdapter, ids: readonly string[]) {
     declaredHooks: () => [],
     served: servedLedger(),
   });
-  await port.begin?.(ids.length);
+  await port.begin?.(ids.length, []);
   return port;
 }
 

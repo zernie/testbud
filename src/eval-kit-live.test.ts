@@ -7,7 +7,7 @@
  */
 import { expect, it } from "vitest";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import * as Result from "effect/Result";
 
 import type { HarnessAdapter } from "./core/adapter.js";
@@ -22,9 +22,9 @@ import { LostRun, type RunPort } from "./core/eval-kit/execute.js";
 import type { EvalCapability } from "./core/live-driver.js";
 import { fakeIo } from "./core/eval-kit/fake-run.test-support.js";
 import { plan } from "./core/eval-kit/plan.js";
+import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
 import type { Run } from "./core/eval-kit/run.js";
 import { makeTmpDir } from "./core/tmp-root.js";
-import { kitInputReader } from "./eval-kit-inputs.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { experimental_setupFailure } from "./core/start-failure.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
@@ -99,8 +99,10 @@ const pluginCases = (adapter: HarnessAdapter): void => {
       return silent();
     });
     const [a, b] = [greetPlugin(), greetPlugin()];
-    await seen(port, { prompt: "p", plugin: a }, () => undefined);
-    await seen(port, { prompt: "p", plugin: [a, b] }, () => undefined);
+    const one = { kind: "plugin" as const, dir: a };
+    const both = [one, { kind: "plugin" as const, dir: b }];
+    await seen(port, { prompt: "p", extensions: [one] }, () => undefined);
+    await seen(port, { prompt: "p", extensions: both }, () => undefined);
     // Guards: a list of plugins reaches the runner whole, never only its first dir.
     expect(calls.map((c) => c.pluginDirs)).toEqual([[a], [a, b]]);
   });
@@ -223,8 +225,10 @@ const copyCases = (adapter: HarnessAdapter): void => {
         },
       },
     });
-    const text = await seen(port, { prompt: "p", project: src }, (run) =>
-      run.file("d/f.txt"),
+    const text = await seen(
+      port,
+      { prompt: "p", project: { dir: src } },
+      (run) => run.file("d/f.txt"),
     );
     // Guards: a project dir is copied by the machine's own copy, never read in place.
     expect(text).toEqual({ state: "present", text: "from the repo" });
@@ -233,7 +237,7 @@ const copyCases = (adapter: HarnessAdapter): void => {
       machine: { ...evalKitMachine, copyProject: undefined },
     });
     await expect(
-      seen(bare, { prompt: "p", project: src }, () => undefined),
+      seen(bare, { prompt: "p", project: { dir: src } }, () => undefined),
     ).rejects.toThrow();
   });
 
@@ -430,7 +434,7 @@ const refusalCases = (adapter: HarnessAdapter): void => {
     const port = await portOf(adapter, silent);
     const request = {
       prompt: "p",
-      plugin: greetPlugin(),
+      extensions: [{ kind: "plugin" as const, dir: greetPlugin() }],
       stubSkillBodies: true,
     };
     // Guards: every built-in driver installs stubs, so a trigger-rate request runs on each harness.
@@ -438,53 +442,29 @@ const refusalCases = (adapter: HarnessAdapter): void => {
     await expect(seen(port, request, () => "ran")).resolves.toBe("ran");
   });
 
+  it("readies the sandbox a request names, not only the eval's", async () => {
+    const port = await portOf(adapter, silent);
+    const strict: PlannedRequest = { prompt: "p", sandbox: "strict" };
+    // Guards (P0): an eval's own opt-out never lets a run that asks for the
+    // sandbox go without one, and it is refused before anything spends.
+    await expect(port.begin?.(2, [{ prompt: "p" }, strict])).rejects.toThrow();
+    const confined = await portOf(adapter, silent, {
+      place: { sandbox: "strict" },
+    });
+    const open: PlannedRequest = {
+      prompt: "p",
+      sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
+    };
+    // Guards: the eval's sandbox is no refusal of a run that names its own.
+    await expect(seen(confined, open, () => "ran")).resolves.toBe("ran");
+  });
+
   it("refuses a docker env before any run", async () => {
     const port = await portOf(adapter, silent, {
       place: { env: { kind: "docker" } },
     });
     // Guards: the place is parsed before a token is spent.
-    await expect(port.begin?.(1)).rejects.toThrow();
-  });
-};
-
-const inputCases = (adapter: HarnessAdapter): void => {
-  /** A plugin named `plug` with one skill, `greet`. */
-  const plugin = (): string => {
-    const dir = makeTmpDir("kit-plugin");
-    const manifest = join(dir, adapter.layout.manifestPath);
-    mkdirSync(dirname(manifest), { recursive: true });
-    writeFileSync(manifest, JSON.stringify({ name: "plug" }));
-    mkdirSync(join(dir, "skills", "greet"), { recursive: true });
-    writeFileSync(
-      join(dir, "skills", "greet", "SKILL.md"),
-      "---\nname: greet\ndescription: Greets.\n---\nbody\n",
-    );
-    return dir;
-  };
-
-  it("spells each skill id as the harness's live driver spells it", async () => {
-    if (!adapter.harnessTesting) throw new Error("not a live adapter");
-    const live = await adapter.liveDriver();
-    const io = kitInputReader(evalKitMachine, live);
-    // Guards (P0): a skill id spelled by the app, not the adapter, never matches a fire on the other harness.
-    expect(io.skillIds(plugin())).toEqual([
-      live.skillId?.("greet", { name: "plug" }) ?? "greet",
-    ]);
-  });
-
-  it("reads a skill id from the driver it is handed, and the bare name without one", () => {
-    const dir = plugin();
-    const asked: string[] = [];
-    const spelled = kitInputReader(evalKitMachine, {
-      skillId: (skill) => {
-        asked.push(skill);
-        return `spelled:${skill}`;
-      },
-    });
-    // Guards: the reader asks the driver; a driver that does not say leaves the bare name.
-    expect(spelled.skillIds(dir)).toEqual(["spelled:greet"]);
-    expect(asked).toEqual(["greet"]);
-    expect(kitInputReader(evalKitMachine, {}).skillIds(dir)).toEqual(["greet"]);
+    await expect(port.begin?.(1, [{ prompt: "p" }])).rejects.toThrow();
   });
 };
 
@@ -552,5 +532,4 @@ sharedSuite("the six-concept eval's live run port", (adapter) => {
   placeCases(adapter);
   asyncShCases(adapter);
   refusalCases(adapter);
-  inputCases(adapter);
 });

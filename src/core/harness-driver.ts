@@ -105,11 +105,15 @@ export interface ToolCall {
  */
 export interface SkillFire {
   /**
-   * The skill as the harness names it: Claude Code's namespaced
+   * The skill. In an eval's run: the name its author gave it, whatever the
+   * harness, and `<plugin>:<skill>` only where two of the run's skills share
+   * the name. Elsewhere, as the harness names it: Claude Code's
    * `<plugin>:<skill>` (or the bare name for a loose skill), Codex's directory
-   * name.
+   * name. An adapter's parser writes the harness's own spelling.
    */
   readonly id: string;
+  /** The plugin that carries the skill, where testbud installed it for the run. */
+  readonly plugin?: string;
   /** What became of the activation. Only a `succeeded` one is a fire. */
   readonly outcome: CallOutcome;
   /** The activation's result text ("" when none was captured). */

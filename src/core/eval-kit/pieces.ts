@@ -50,11 +50,6 @@ export interface EvalParts<C, V, R> {
   readonly task: (c: C, io: InputReader) => RunRequest;
   readonly score: Scorer<V, C>;
   readonly report: Aggregator<V, R, C>;
-  /**
-   * The model the battery measures on where neither a request nor the eval's
-   * own `model` names one; never applied on a harness that picks its own.
-   */
-  readonly defaultModel?: string;
 }
 
 // ---------------------------------------------------------------- helpers

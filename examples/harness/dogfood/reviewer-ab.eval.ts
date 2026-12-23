@@ -54,9 +54,14 @@
  * contracts make measurement affordable" thesis, validated on testbud's OWN contract.
  */
 import { abTest, defineEval } from "../../../dist/entries/eval.js";
+import { claudeCode } from "../../../dist/entries/harness/claude-code.js";
 import { fileURLToPath } from "node:url";
 
-const dir = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+const plugin = (p: string) =>
+  ({
+    kind: "plugin",
+    dir: fileURLToPath(new URL(p, import.meta.url)),
+  }) as const;
 
 /** The agent type without its plugin's name (`reviewer-spec:code-reviewer`). */
 const agentOf = (name: string) => name.split(":").at(-1);
@@ -75,8 +80,8 @@ export default defineEval({
       },
     ],
     arms: {
-      prose: { plugin: dir("./reviewer-ab/prose") },
-      spec: { plugin: dir("./reviewer-ab/spec") },
+      prose: { extensions: [plugin("./reviewer-ab/prose")] },
+      spec: { extensions: [plugin("./reviewer-ab/spec")] },
     },
     task: (c) => ({
       prompt: c.prompt,
@@ -90,7 +95,7 @@ export default defineEval({
       // The one tool the run approves in advance. It does not take Read from the
       // lead, so the scorer reads the SUBAGENT's record, and a lead that reviewed
       // the file itself scores false.
-      allowedTools: ["Task"],
+      harness: claudeCode({ allowedTools: ["Task"] }),
     }),
     // All three read the SUBAGENT's record (the contract lives in the SUB, not
     // the lead). A run that started no reviewer scores false on all three.

@@ -5,32 +5,29 @@
 import { describe, expect, it } from "vitest";
 
 import { UNDECLARED_RUN_DEFAULTS } from "../live-driver.js";
-import { FAKE_MODES, onFake } from "./fake-run.test-support.js";
-import { resolveRequest } from "./resolve.js";
-import type { RunRequest } from "./run.js";
+import { FAKE_MODES, fakeHarness, onFake } from "./fake-run.test-support.js";
+import type { HarnessWords } from "./planned-request.js";
+import { resolvePlanned } from "./resolve.js";
 
-type Asked = Pick<RunRequest, "permissionMode" | "settings">;
+type Asked = Pick<HarnessWords, "permissionMode" | "settings">;
 
 const settingsSaying = (mode: unknown): Asked => ({
   settings: { rights: { mode } },
 });
 
-const resolved = (request: Asked, def: { permissionMode?: string } = {}) =>
-  resolveRequest({ prompt: "p", ...request }, def, onFake());
+const resolved = (request: Asked) =>
+  resolvePlanned({ prompt: "p", ...request }, {}, onFake());
 
-const whyOf = (request: Asked, def?: { permissionMode?: string }) => {
-  const r = resolved(request, def);
+const whyOf = (request: Asked) => {
+  const r = resolved(request);
   return "why" in r ? r.why : undefined;
 };
 
 describe("the mode a request resolves to", () => {
   const LOOK = { permissionMode: "look" };
-  it.each([
-    { who: "the request's own", request: LOOK, def: { permissionMode: "ask" } },
-    { who: "the eval's", request: {}, def: LOOK },
-  ])("is $who, and the harness is told it", ({ request, def }) => {
-    const r = resolved(request, def);
-    // Guards (#1402): the order request, eval; and a named mode is the author's.
+  it("is the harness value's own, and the harness is told it", () => {
+    const r = resolved(LOOK);
+    // Guards (#1402): a named mode is the author's.
     expect(r).toMatchObject(LOOK);
     expect(r).not.toHaveProperty("permissionModeBy");
   });
@@ -57,7 +54,7 @@ describe("the mode a request resolves to", () => {
       [UNDECLARED_RUN_DEFAULTS, picks].map(
         (defaults) =>
           "permissionMode" in
-          resolveRequest({ prompt: "p" }, {}, { harness: "h", defaults }),
+          resolvePlanned({ prompt: "p" }, {}, { harness: "h", defaults }),
       ),
     ).toEqual([false, false]);
   });
@@ -74,16 +71,12 @@ describe("a mode that is refused before any run", () => {
     expect(whyOf(request)).toContain(Object.keys(FAKE_MODES.reportedAs)[0]);
   });
 
-  it("is one beside other settings, whether the request or the eval names it", () => {
-    const two = [
-      whyOf({ permissionMode: "ask", ...settingsSaying("look") }),
-      whyOf(settingsSaying("look"), { permissionMode: "ask" }),
-    ];
+  it("is one beside other settings", () => {
+    const two = { permissionMode: "ask", ...settingsSaying("look") };
     // Guards (P1, #1402): one of two modes was silently dropped; the refusal names both places.
-    for (const why of two) {
-      expect(why).toContain("permissionMode");
-      expect(why).toContain("settings.rights.mode");
-    }
+    expect(whyOf(two)).toMatch(/permissionMode.*settings\.rights\.mode/);
+    // Guards: the value itself refuses them, on the line that wrote them.
+    expect(() => fakeHarness(two)).toThrow(/settings\.rights\.mode/);
   });
 
   it("is not two words for one mode, nor settings that name none", () => {

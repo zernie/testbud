@@ -80,7 +80,13 @@ const refused = Schema.Struct({
 
 const RunDefaultsSchema = Schema.Struct({
   model: Schema.Union([
-    Schema.Struct({ kind: Schema.Literal("passed"), model: Schema.String }),
+    Schema.Struct({
+      kind: Schema.Literal("passed"),
+      model: Schema.optionalKey(notBlank("a default model must not be blank")),
+      batteryModel: Schema.optionalKey(
+        notBlank("a battery model must not be blank"),
+      ),
+    }),
     Schema.Struct({
       kind: Schema.Literal("named-only"),
       why: notBlank("a named-only `why` must not be blank"),

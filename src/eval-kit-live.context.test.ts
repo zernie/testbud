@@ -49,7 +49,7 @@ async function seen(
   port: Awaited<ReturnType<typeof portOf>>,
   request: RunRequest,
 ): Promise<unknown> {
-  await port.begin?.(1);
+  await port.begin?.(1, []);
   return port
     .run(request, () => Promise.resolve("scored"), uncancelled())
     .catch((e: unknown) => e);

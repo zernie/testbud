@@ -200,7 +200,7 @@ const conformanceCall = (): RunCall => ({
 async function kitPortProblems(at: PortAt): Promise<readonly string[]> {
   const machine = memoryMachine();
   const port = conformancePort(at, writingRunner(machine), machine);
-  await port.begin?.(1);
+  await port.begin?.(1, []);
   return port
     .run({ prompt: "conformance" }, silentRunProblems, conformanceCall())
     .catch(lostCleanRun);
@@ -236,7 +236,7 @@ async function reachedScorer(
   out: Readonly<RunOut>,
 ): Promise<RunEnd> {
   const port = conformancePort(at, () => Promise.resolve(out));
-  await port.begin?.(1);
+  await port.begin?.(1, []);
   try {
     return await port.run(
       { prompt: "conformance" },

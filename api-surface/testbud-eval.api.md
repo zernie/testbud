@@ -70,6 +70,16 @@ export interface AbTestOptions<C, A extends string, V, B extends string = A> {
     readonly treatment: Exclude<NoInfer<A>, NoInfer<B>>;
 }
 
+// Warning: (ae-forgotten-export) The symbol "Setup" needs to be exported by the entry point eval.d.ts
+//
+// @public
+export interface AgentSetup extends Setup {
+    readonly effort?: string | number;
+    // Warning: (ae-forgotten-export) The symbol "Harness" needs to be exported by the entry point eval.d.ts
+    readonly harness?: Harness;
+    readonly model?: string;
+}
+
 // @public
 export type AgentText = string & {
     readonly [agentBrand]: true;
@@ -208,8 +218,6 @@ export interface EvalDef<C, V, R> {
     readonly cases: (io: InputReader) => readonly C[];
     // (undocumented)
     readonly concurrency?: number;
-    readonly defaultModel?: string;
-    // (undocumented)
     readonly effort?: string | number;
     readonly env?: EvalEnv;
     readonly experimental_services?: EvalServices;
@@ -218,7 +226,6 @@ export interface EvalDef<C, V, R> {
     readonly missing?: number;
     readonly model?: string;
     readonly name?: string;
-    readonly permissionMode?: string;
     // (undocumented)
     readonly report: Aggregator<V, R, C>;
     // Warning: (ae-forgotten-export) The symbol "SandboxOption" needs to be exported by the entry point eval.d.ts
@@ -293,7 +300,6 @@ export type EvalOutcome<R = unknown> = {
 // @public
 export interface EvalParts<C, V, R> {
     readonly cases: (io: InputReader) => readonly C[];
-    readonly defaultModel?: string;
     // (undocumented)
     readonly report: Aggregator<V, R, C>;
     // (undocumented)
@@ -325,10 +331,11 @@ export type Field<V> = keyof V & string;
 export interface InputReader {
     // (undocumented)
     readonly "~unconstructible": never;
+    readonly instructionFile: string;
     pluginName(pluginDir: string): string;
     read(path: string): string;
-    skillIds(pluginDir: string): readonly string[];
     skillNames(pluginDir: string): readonly string[];
+    skills(setup: SkillsSetup): readonly LoadedSkill[];
 }
 
 // @public
@@ -340,6 +347,9 @@ export interface Interval {
     readonly lo: number;
     readonly n: number;
 }
+
+// @public
+export function joinArm(request: RunRequest, arm: AbArm, name?: string): RunRequest;
 
 // @public
 export interface Joint<V extends readonly unknown[] = readonly unknown[]> {
@@ -406,9 +416,19 @@ export interface KeySchema {
 }
 
 // Warning: (ae-forgotten-export) The symbol "IsOneLiteral" needs to be exported by the entry point eval.d.ts
+// Warning: (ae-forgotten-export) The symbol "Written" needs to be exported by the entry point eval.d.ts
 //
 // @public
-export type LiteralSkill<S extends string> = IsOneLiteral<S> extends true ? S & SkillId : S;
+export type LiteralSkill<S extends string> = IsOneLiteral<S> extends true ? S & Written<SkillId> : S;
+
+// @public
+export interface LoadedSkill {
+    // (undocumented)
+    readonly "~unconstructible": never;
+    readonly id: string;
+    readonly name: string;
+    readonly plugin?: string;
+}
 
 // @public
 export interface MeanValue {
@@ -604,35 +624,13 @@ export type RunLoss = {
 };
 
 // @public
-export interface RunProjectFiles {
-    readonly files: {
-        readonly [path: string]: string;
-    };
-}
-
-// @public
-export interface RunRequest {
-    readonly allowedTools?: readonly string[];
-    // (undocumented)
-    readonly effort?: string | number;
+export interface RunRequest extends AgentSetup {
     // Warning: (ae-forgotten-export) The symbol "ToolStub" needs to be exported by the entry point eval.d.ts
     readonly experimental_stubs?: readonly ToolStub[];
     readonly experimental_workspace?: RunWorkspace;
     readonly interceptTools?: readonly ToolIntercept[];
-    // (undocumented)
-    readonly model?: string;
-    readonly permissionMode?: string;
-    readonly plugin?: string | readonly string[];
-    readonly project?: string | RunProjectFiles;
     readonly prompt: string;
-    // (undocumented)
-    readonly settings?: {
-        readonly [key: string]: unknown;
-    };
-    readonly skillsDir?: string;
     readonly stubSkillBodies?: boolean;
-    readonly timeoutMs?: number;
-    readonly tools?: readonly string[];
 }
 
 // @beta
@@ -709,13 +707,11 @@ export interface SelectionCase {
 }
 
 // @public
-export type SelectionMatrixInput<S extends string = string> = {
-    readonly plugin: string;
+export interface SelectionMatrixInput<S extends string = string> extends AgentSetup {
     readonly prompts: {
         readonly [K in S]: readonly string[];
     };
-    readonly allowedTools?: readonly string[];
-};
+}
 
 // @public
 export interface SelectionMatrixReport<S extends string = string> {
@@ -761,6 +757,9 @@ export type SkillId = SkillIdOf<Register>;
 export type SkillIdOf<Reg> = Reg extends {
     readonly skills: infer S extends string;
 } ? S : string;
+
+// @public
+export type SkillsSetup = Partial<Pick<RunRequest, "project" | "extensions" | "experimental_workspace">>;
 
 // @public
 export interface Stat<T> {
@@ -822,36 +821,24 @@ export function triggerRate<const S extends string>(o: TriggerRateOptions<S> & {
 }): EvalParts<TriggerCase, boolean, TriggerReport>;
 
 // @public
-export type TriggerRateOptions<S extends string = string> = {
-    readonly plugin: string;
-    readonly skill: LiteralSkill<S>;
-    readonly prompts: readonly string[];
+export interface TriggerRateOptions<S extends string = string> extends AgentSetup {
     readonly irrelevant?: readonly string[];
-    readonly allowedTools?: readonly string[];
-};
+    readonly prompts: readonly string[];
+    readonly skill: LiteralSkill<S>;
+}
 
 // @public
 export interface TriggerReport {
     // (undocumented)
     readonly "~unconstructible": never;
     readonly competitors: readonly string[];
-    readonly namespace: string;
+    readonly namespace: string | null;
     readonly perPrompt: readonly {
         readonly label: string;
         readonly value: Stat<RateValue>;
     }[];
     readonly rate: Stat<RateValue>;
     readonly usage: UsageValue;
-}
-
-// @public
-export interface TriggerRequest extends RunRequest {
-    // (undocumented)
-    readonly plugin: string;
-    // (undocumented)
-    readonly prompt: string;
-    // (undocumented)
-    readonly stubSkillBodies: true;
 }
 
 // @public

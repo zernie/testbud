@@ -4,7 +4,8 @@
  * A request may leave its model, effort, approved tools and timeout to the eval and the
  * harness. They are filled here, once, in one order that no spread can change:
  *
- *   model   request.model ?? def.model ?? def.defaultModel ?? the harness's default
+ *   model   request.model ?? def.model ?? the harness's battery model, in a battery
+ *           ?? the harness's default
  *   effort  request.effort ?? def.effort
  *   timeout request.timeoutMs ?? the harness's default
  *   allowedTools    request.allowedTools ?? the harness's default
@@ -12,9 +13,10 @@
  *
  * `tools` (which tools exist) has no default to fill: absent, all of them do.
  *
- * `defaultModel` is a battery's preference (`triggerRate` sets one), so an
- * author's own `model` wins wherever it is written. On a harness that picks its
- * own model or approvals there is nothing to fill. A value named for a field the
+ * The battery model is the adapter's word for what a skill's choice is measured
+ * on (`RunDefaults.model`), read where a battery made the eval's parts
+ * (`./battery.ts`). On a harness that picks its own model or approvals, or
+ * takes a model and names none, there is nothing to fill. A value named for a field the
  * harness does not take is refused (`./field-support.ts`): it would change
  * nothing. The lock hashes the requests AS RESOLVED, so it records what a run
  * actually used, and a field the harness picks stays absent.
@@ -24,19 +26,27 @@
 import { futureArm } from "../future.js";
 import type { RunDefaults } from "../live-driver.js";
 import { unsupported, type ResolveTarget } from "./field-support.js";
-import { filledMode, type PlannedRequest } from "./request-mode.js";
+import { filledMode } from "./request-mode.js";
+import { definedOnly } from "../agent-setup.js";
+import { isBattery } from "./battery.js";
+import { opened, type PlannedRequest } from "./planned-request.js";
 import type { RunRequest } from "./run.js";
 
 /** The definition's values a request falls back to. */
 export interface DefFallbacks {
   readonly model?: string;
-  readonly defaultModel?: string;
   readonly effort?: string | number;
-  readonly permissionMode?: string;
 }
 
 /** A request with what the eval and the harness fill in. */
 export type ResolvedRequest = PlannedRequest & { readonly timeoutMs: number };
+
+/** The model of a run nobody named one for: the battery's where a battery made the eval. */
+const unnamedModel = (
+  def: DefFallbacks,
+  model: Extract<RunDefaults["model"], { readonly kind: "passed" }>,
+): string | undefined =>
+  (isBattery(def) ? model.batteryModel : undefined) ?? model.model;
 
 /** The model the eval itself names, before any request: its own, else its battery's. */
 export function evalModel(
@@ -49,7 +59,7 @@ export function evalModel(
     case "named-only":
       return def.model;
     case "passed":
-      return def.model ?? def.defaultModel ?? defaults.model.model;
+      return def.model ?? unnamedModel(def, defaults.model);
     case "~future":
       return futureArm(defaults.model);
   }
@@ -70,35 +80,43 @@ function defaultAllowedTools({
   }
 }
 
-/** `request` with what the eval names for it: what the support table judges. */
-const named = (request: RunRequest, def: DefFallbacks): RunRequest => {
-  const model = request.model ?? def.model;
-  const effort = request.effort ?? def.effort;
-  const permissionMode = request.permissionMode ?? def.permissionMode;
-  return {
-    ...request,
-    ...(model === undefined ? {} : { model }),
-    ...(effort === undefined ? {} : { effort }),
-    ...(permissionMode === undefined ? {} : { permissionMode }),
-  };
-};
+/** The model and effort somebody named for `request`: its own, else the eval's. */
+const named = (request: DefFallbacks, def: DefFallbacks): DefFallbacks =>
+  definedOnly({
+    model: request.model ?? def.model,
+    effort: request.effort ?? def.effort,
+  });
 
-/** `request` as it will run on `on`, or why it cannot. */
+/**
+ * `request`, its harness value opened, as it will run on `on`, or why it
+ * cannot. Its model and effort, the eval's where it names none, are checked
+ * against the harness it runs on.
+ */
 export function resolveRequest(
   request: RunRequest,
   def: DefFallbacks,
   on: ResolveTarget,
 ): ResolvedRequest | { readonly why: string } {
+  const planned = opened(request, named(request, def));
+  return "why" in planned ? planned : resolvePlanned(planned, def, on);
+}
+
+/** An opened request as it will run on `on`, or why it cannot. */
+export function resolvePlanned(
+  request: PlannedRequest,
+  def: DefFallbacks,
+  on: ResolveTarget,
+): ResolvedRequest | { readonly why: string } {
   const { defaults } = on;
-  const asked = named(request, def);
+  const asked = { ...request, ...named(request, def) };
   const why = unsupported(asked, on);
   if (why !== undefined) return { why };
-  const model = asked.model ?? evalModel(def, defaults);
-  const allowedTools = asked.allowedTools ?? defaultAllowedTools(defaults);
   return {
     ...asked,
-    ...(model === undefined ? {} : { model }),
-    ...(allowedTools === undefined ? {} : { allowedTools }),
+    ...definedOnly({
+      model: asked.model ?? evalModel(def, defaults),
+      allowedTools: asked.allowedTools ?? defaultAllowedTools(defaults),
+    }),
     ...filledMode(asked, defaults),
     timeoutMs: asked.timeoutMs ?? defaults.timeoutMs,
   };

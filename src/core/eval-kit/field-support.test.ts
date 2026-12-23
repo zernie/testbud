@@ -9,19 +9,18 @@ import { runDefaultsVerdict } from "../run-defaults-parse.js";
 import { FIELD_SUPPORT, unsupported } from "./field-support.js";
 import { onFake, TAKES_ALL } from "./fake-run.test-support.js";
 import type { HarnessField } from "./request-meaning.js";
-import { resolveRequest } from "./resolve.js";
-import type { RunRequest } from "./run.js";
+import type { PlannedRequest } from "./planned-request.js";
+import { resolvePlanned } from "./resolve.js";
 
 /** One request per field, naming only that field. */
-const NAMING: { readonly [F in HarnessField]: RunRequest } = {
+const NAMING: { readonly [F in HarnessField]: PlannedRequest } = {
   model: { prompt: "p", model: "m" },
   effort: { prompt: "p", effort: "high" },
   tools: { prompt: "p", tools: [], allowedTools: [] },
   allowedTools: { prompt: "p", allowedTools: [] },
   permissionMode: { prompt: "p", permissionMode: "look" },
   settings: { prompt: "p", settings: { a: 1 } },
-  plugin: { prompt: "p", plugin: "./plug" },
-  skillsDir: { prompt: "p", skillsDir: "./skills" },
+  extensions: { prompt: "p", extensions: [{ kind: "plugin", dir: "./plug" }] },
   stubSkillBodies: { prompt: "p", stubSkillBodies: true },
   interceptTools: { prompt: "p", interceptTools: [{ tool: "T" }] },
   experimental_stubs: {
@@ -56,7 +55,7 @@ describe("the support table", () => {
     (field, request) => {
       // Guards (P1, #1403): a field nobody declared reached the lock and the report of a run that dropped it.
       expect(unsupported(request, BARE)).toMatch(new RegExp(`^${field}\\b`));
-      expect(resolveRequest(request, {}, BARE)).toHaveProperty("why");
+      expect(resolvePlanned(request, {}, BARE)).toHaveProperty("why");
     },
   );
 
@@ -69,8 +68,7 @@ describe("the support table", () => {
     ["effort", NAMING.effort],
     ["allowedTools", NAMING.allowedTools],
     ["permissionMode", NAMING.permissionMode],
-    ["plugin", NAMING.plugin],
-    ["skillsDir", NAMING.skillsDir],
+    ["extensions", NAMING.extensions],
   ] as const)("refuses %s an adapter left out", (field, request) => {
     const on = { harness: "h", defaults: REQUIRED_ONLY };
     // Guards (#1403): an optional declaration left out is a refusal, never a silent pass.
@@ -79,16 +77,18 @@ describe("the support table", () => {
 
   it("refuses an effort the eval names, as it refuses the request's own", () => {
     // Guards: `EvalDef.effort` reaches a harness that takes none through the def, not the request.
-    expect(resolveRequest({ prompt: "p" }, { effort: 2 }, BARE)).toHaveProperty(
+    expect(resolvePlanned({ prompt: "p" }, { effort: 2 }, BARE)).toHaveProperty(
       "why",
     );
   });
 
   it("plans a request that names none of them on such an adapter", () => {
     // Guards: the refusal is about a field, never about the adapter.
-    expect(resolveRequest({ prompt: "p" }, {}, BARE)).not.toHaveProperty("why");
+    expect(resolvePlanned({ prompt: "p" }, {}, BARE)).not.toHaveProperty("why");
   });
+});
 
+describe("the support table, by what a field names", () => {
   it.each([
     ["an MCP tool", "mcp__github__create_issue"],
     ["a permission rule", "Bash(git *)"],
@@ -101,6 +101,19 @@ describe("the support table", () => {
     expect(
       unsupported({ prompt: "p", allowedTools: [name] }, onFake()),
     ).toBeUndefined();
+  });
+
+  it("refuses an extension of a kind no eval installs, naming it", () => {
+    const extensions = [{ kind: "acme:theme", dir: "./t" }] as const;
+    // Guards: a harness's own kind reached no install, so the run started without it.
+    expect(unsupported({ prompt: "p", extensions }, onFake())).toContain(
+      '"acme:theme"',
+    );
+  });
+
+  it("takes an empty list of extensions on an adapter that installs none", () => {
+    // Guards: a list that asks for nothing is not a field to refuse.
+    expect(unsupported({ prompt: "p", extensions: [] }, BARE)).toBeUndefined();
   });
 
   it("has fixtures for each row", () => {

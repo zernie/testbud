@@ -11,7 +11,7 @@
  *      setup command before the agent starts.
  *
  * Both hook families are reliable in the deterministic tier (see
- * research/harness-testing.md). Run it:
+ * docs/harness-testing.md). Run it:
  *
  *   npx testbud test examples/harness/policy-gate.harness.ts
  *   npx tsx examples/harness/policy-gate.harness.ts        # standalone

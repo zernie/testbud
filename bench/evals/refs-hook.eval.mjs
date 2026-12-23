@@ -15,6 +15,7 @@
  */
 import { resolve } from "node:path";
 import { abTest, defineEval } from "../../dist/entries/eval.js";
+import { claudeCode } from "../../dist/entries/harness/claude-code.js";
 
 const CLI = resolve("dist/cli.js");
 
@@ -53,19 +54,23 @@ export default defineEval({
       vanilla: { project: { files: shop } },
       gated: {
         project: { files: shop },
-        settings: {
-          hooks: {
-            PostToolUse: [
-              {
-                matcher: "Edit|Write",
-                hooks: [{ type: "command", command: `node ${CLI} refs-hook` }],
-              },
-            ],
+        harness: claudeCode({
+          settings: {
+            hooks: {
+              PostToolUse: [
+                {
+                  matcher: "Edit|Write",
+                  hooks: [
+                    { type: "command", command: `node ${CLI} refs-hook` },
+                  ],
+                },
+              ],
+            },
           },
-        },
+        }),
       },
     },
-    task: (c) => ({ prompt: c.prompt }),
+    task: (c) => ({ prompt: c.prompt, harness: claudeCode() }),
     score: async (run) => {
       const count = async (s) =>
         Number((await out(run, `grep -c '${s}' SKILL.md`)) || 0);

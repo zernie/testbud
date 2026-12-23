@@ -92,8 +92,8 @@ export interface SubagentTrace {
   /** The tools the subagent invoked (events tagged with the Task's id). */
   readonly toolCalls: readonly ToolCall[];
   /**
-   * The subagent's RETURNED text — the dispatch tool_result the orchestrator
-   * receives back. This is where a `result()` contract's `testbud:ok`/`testbud:err`
+   * The subagent's RETURNED text, in its own words: what the orchestrator
+   * receives back, without the frame a harness writes around it. This is where a `result()` contract's `testbud:ok`/`testbud:err`
    * block lands, so `subagent(name, [output(/testbud:ok/)])` can assert the typed
    * outcome. A subagent started in the background returns later than its
    * dispatch's result, and this is that later text, never the launch receipt.

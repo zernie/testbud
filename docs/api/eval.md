@@ -333,10 +333,11 @@ gives a plugin's agent as `<plugin>:<agent>`, such as
 made, each with its result) and `output` (the text it returned to the agent
 that started it, where a [`result()` contract](../railway-subagents.md)'s
 `testbud:ok` or `testbud:err` block lands). `output` is `Reported`: read
-`output.value` once `output.state` is `"reported"`. A subagent that worked in
-the background is reported with the answer it finished with. One that was
-stopped, that failed or that wrote no text is `unreported`, with the reason in
-`output.why`. A subagent that another subagent
+`output.value` once `output.state` is `"reported"`. It holds the
+subagent's own words, in the foreground and in the background, without the frame
+the harness writes around them for the agent. A subagent that was stopped, that
+failed or that wrote no text is `unreported`, with the reason in `output.why`.
+So is one whose words an older Claude Code gives only inside that frame. A subagent that another subagent
 started is not listed: its start is a call in that subagent's `toolCalls`.
 
 A list with no items means no subagent ran. When testbud cannot read the

@@ -112,3 +112,21 @@ export const backgroundStream = (end: object | undefined): string =>
         ]),
     line({ type: "result", num_turns: 2, result: "done" }),
   ].join("\n");
+
+/**
+ * The transcript of a run whose `reviewer` returned in the foreground:
+ * `block` is the dispatch's `tool_result`, and `beside` what its line carries
+ * in `tool_use_result`. Undefined: a CLI that writes no such field.
+ */
+export const foregroundStream = (block: object, beside?: unknown): string =>
+  [
+    ...subagentEvents().slice(0, 1),
+    line({
+      type: "user",
+      message: {
+        content: [{ type: "tool_result", tool_use_id: "t1", ...block }],
+      },
+      ...(beside === undefined ? {} : { tool_use_result: beside }),
+    }),
+    line({ type: "result", num_turns: 2, result: "done" }),
+  ].join("\n");

@@ -206,8 +206,8 @@ function outcomeOf(
 interface StreamCall {
   readonly use: CallUse;
   readonly call: ToolCall;
-  /** The stream holds the call's result. */
-  readonly answered: boolean;
+  /** The call's result, undefined when the stream holds none. */
+  readonly result: CallResult | undefined;
 }
 
 const linesOf = (streamJson: string): readonly Line[] =>
@@ -227,7 +227,7 @@ function streamCalls(lines: readonly Line[]): readonly StreamCall[] {
       outcome: outcomeOf(use, result, refusals),
       ...(shell === undefined ? {} : { shell }),
     };
-    return { use, call, answered: result !== undefined };
+    return { use, call, result };
   });
 }
 
@@ -251,7 +251,7 @@ export function streamSubagents(streamJson: string): readonly SubagentTrace[] {
   const lines = linesOf(streamJson);
   const events = lines.map((l) => l.value);
   const calls = streamCalls(lines);
-  return calls.flatMap(({ use, call, answered }) =>
+  return calls.flatMap(({ use, result }) =>
     use.parent === undefined && isDispatchInput(use.input)
       ? [
           {
@@ -259,11 +259,7 @@ export function streamSubagents(streamJson: string): readonly SubagentTrace[] {
             toolCalls: calls
               .filter((c) => c.use.parent === use.id)
               .map((c) => c.call),
-            ...subagentReturn(
-              events,
-              use.id,
-              answered ? call.resultText : undefined,
-            ),
+            ...subagentReturn(events, use.id, result),
           },
         ]
       : [],

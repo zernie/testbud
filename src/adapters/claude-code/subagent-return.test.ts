@@ -10,6 +10,7 @@ import { parseClaudeRun } from "../../eval-claude-driver.js";
 import {
   SUBAGENT_RETURN,
   backgroundStream,
+  foregroundStream,
   subagentEvents,
   subagentStream,
 } from "../../subagent-stream.test-support.js";
@@ -26,7 +27,23 @@ const REPORT = {
   summary_is_report: true,
 };
 
+/** A return as the CLI frames it for the parent model. */
+const FRAMED = {
+  content: `[Subagent hand-back] The report follows:\n  Found one defect.\nagentId: a1 (use SendMessage)\n<usage>tool_uses: 1</usage>`,
+};
+const own = (...texts: readonly string[]) => ({
+  status: "completed",
+  content: texts.map((text) => ({ type: "text", text })),
+});
+
 describe("subagentReturn", () => {
+  it("reads the subagent's own words, not the frame around them", () => {
+    // Guards (P0): a judge never grades the harness's words as the subagent's.
+    expect(returnsOf(foregroundStream(FRAMED, own(SUBAGENT_RETURN)))).toEqual([
+      { output: SUBAGENT_RETURN, captured: true },
+    ]);
+  });
+
   it("reads the dispatch's result in the foreground, the report in the background", () => {
     const whole = [{ output: SUBAGENT_RETURN, captured: true }];
     // Guards: a foreground return is read where it always was.
@@ -42,6 +59,12 @@ describe("subagentReturn", () => {
     [
       "finished without text",
       backgroundStream({ status: "completed", summary: "review" }),
+    ],
+    ["framed, with no words beside it", foregroundStream(FRAMED)],
+    ["foreground, without text", foregroundStream(FRAMED, own())],
+    [
+      "an error of the harness",
+      foregroundStream({ content: "API error", is_error: true }, "Error: API"),
     ],
     ["no result of the dispatch", subagentEvents().slice(0, 1).join("\n")],
   ];

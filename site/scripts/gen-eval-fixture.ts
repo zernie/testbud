@@ -18,7 +18,7 @@
  */
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { triggerLockView } from "./eval-lock-view";
+import { abLockView } from "./eval-lock-view";
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const FIXTURES = here("../src/components/sections/__fixtures__");
@@ -33,19 +33,20 @@ const FROM =
 /** The lock the site renders, the view it becomes, and how to re-measure it. */
 const LOCKS = [
   {
-    lock: "superpowers-tdd-trigger-rate",
-    out: "tdd-trigger-rate.json",
+    lock: "tdd-skill-works",
+    field: "testFirst",
+    out: "tdd-skill-works.json",
     remeasure:
-      "node dist/cli.js eval examples/harness/skill-trigger-rate.eval.mjs --trials=3 --update",
+      "node dist/cli.js eval examples/evals/tdd-skill-works.eval.ts --update",
   },
 ] as const;
 
 mkdirSync(FIXTURES, { recursive: true });
 let stale = 0;
-for (const { lock, out, remeasure } of LOCKS) {
+for (const { lock, field, out, remeasure } of LOCKS) {
   const to = `${FIXTURES}/${out}`;
   try {
-    const view = triggerLockView(FROM, lock);
+    const view = abLockView(FROM, lock, field);
     writeFileSync(to, `${JSON.stringify(view, null, 2)}\n`);
     console.log(`[gen-eval-fixture] ${FROM}/${lock}.lock.json → ${to}`);
   } catch (e) {

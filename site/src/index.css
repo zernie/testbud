@@ -402,19 +402,8 @@
   }
 }
 
-/* The Evals band: blue marks the one place a real model runs. Text, muted
-   text and rules switch to white on it; terminals stay dark. */
+/* The Evals band: blue marks the one place a real model runs. A pale blue
+   ground with the page's own ink on it, so the numbers are what stands out. */
 .band-blue {
-  background-color: var(--color-blue-700);
-  --foreground: 0 0% 100%;
-  /* White at 92% on blue-700 is 6.0:1, past WCAG AA's 4.5:1 with room. */
-  --muted-foreground: 0 0% 100% / 0.92;
-  --border: 0 0% 100% / 0.3;
-  color: hsl(var(--foreground));
-}
-.band-blue a {
-  text-decoration-color: rgb(255 255 255 / 0.5);
-}
-.band-blue a:hover {
-  text-decoration-color: white;
+  background-color: #edf2fe;
 }

@@ -1,9 +1,9 @@
 import { CommandBlock } from "@/components/CommandBlock";
 import { Section } from "@/components/Section";
-import lock from "./__fixtures__/tdd-trigger-rate.json";
+import lock from "./__fixtures__/tdd-skill-works.json";
 
 // The example cost line is the CLI's own `billLine` over the committed
-// trigger-rate lock's bill (see Evals.tsx), computed when the view is written.
+// eval lock's bill (see Evals.tsx), computed when the view is written.
 const u = lock.usage;
 
 const code = "font-mono text-[13px]";
@@ -49,7 +49,7 @@ export function Start() {
               cost, like{" "}
               <code className={`${code} break-words`}>{u.billLine}</code>. Runs
               are billed to your Claude subscription, $0 metered, unless an API
-              key is set. These numbers come from a real run of 30 prompts.
+              key is set. These numbers come from the eval on this page.
             </p>
           </details>
           <details className="mb-2.5">

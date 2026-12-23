@@ -9,14 +9,14 @@ import { Footer } from "@/components/Footer";
 /**
  * The landing page, top to bottom: six sections in one pattern (the `Section`
  * component), each section headed by its command (test, eval, lint, audit), on
- * bands that alternate white and zinc-50; Evals alone is blue.
+ * bands that alternate white and zinc-50; Evals alone is pale blue.
  *
  *   Hero       — three things: the headline, one sentence, `npx testbud audit`.
  *                Wide screens add, on the right, the real terminal output the
  *                command prints on a small broken setup; a phone goes straight on.
  *   Tests      — `#tests`: a deterministic hook test and its real failure.
- *   Evals      — `#evals`: a real-model skill eval and its committed result, on
- *                the page's one blue band (blue = a real model runs here).
+ *   Evals      — `#evals`: one skill measured with and without it on a real
+ *                model, the committed result, on the page's one blue band (blue = a real model runs here).
  *   Lint       — `#lint`: a rule your linter disabled, and a CLAUDE.md that grows.
  *   DemoAudit  — `#try`, last before Start: grade a public repo in the browser with the same
  *                engine; the input shows from the start, the featured repos are

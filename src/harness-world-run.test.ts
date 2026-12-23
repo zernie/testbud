@@ -184,6 +184,23 @@ const preflightCases = (adapter: HarnessAdapter): void => {
     expect(r.message).toContain("drop x");
     expect(r.left).toEqual([]);
   });
+
+  it("passes on the refusal of an extension the adapter could not install", async () => {
+    const r = await refused(adapter, {
+      driver: {
+        installExtensions: () => ({
+          kind: "adapter-refused",
+          harness: adapter.name,
+          why: "two skills are named review",
+          cure: "rename one",
+        }),
+      },
+    });
+    // Guards (P0): a clash stops the run, never one skill in the other's place.
+    expect(r.refusal.kind).toBe("adapter-refused");
+    expect(r.message).toContain("two skills are named review");
+    expect(r.left).toEqual([]);
+  });
 };
 
 const passThroughCases = (adapter: HarnessAdapter): void => {
@@ -214,14 +231,14 @@ const passThroughCases = (adapter: HarnessAdapter): void => {
       {
         prompt: "p",
         model: [],
-        project: { dir, overlay: { "a.txt": "x" } },
-        extensions: [{ kind: "any", dir }],
+        project: { dir, overlay: { "skills/greet/SKILL.md": "x" } },
+        extensions: [{ kind: "plugin", dir }],
       },
       { files: {} },
     );
     // Guards: one snapshot and one digest, never a second copy of the repo.
     expect(world.extensions).toEqual([
-      { kind: "any", dir: world.projectDir, digest: world.digest },
+      { kind: "plugin", dir: world.projectDir, digest: world.digest },
     ]);
     worldHost.remove(world.runDir);
   });

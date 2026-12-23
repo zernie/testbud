@@ -177,3 +177,16 @@ describe("runDefaultsVerdict: whether the harness starts its agent in a workspac
     expect(runDefaultsVerdict("acme", WORKSPACE(how)).kind).toBe("refused");
   });
 });
+
+it("reads a named-only model, whose why must say something", () => {
+  const raw = (why: string) => ({
+    ...PASSED,
+    model: { kind: "named-only", why },
+  });
+  // Guards: a harness that runs a named model, and picks its own without one, can say so.
+  expect(runDefaultsVerdict("acme", raw("its config"))).toEqual({
+    kind: "read",
+    defaults: raw("its config"),
+  });
+  expect(why(raw(" "))).toContain("acme");
+});

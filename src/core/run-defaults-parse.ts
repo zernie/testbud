@@ -81,6 +81,10 @@ const refused = Schema.Struct({
 const RunDefaultsSchema = Schema.Struct({
   model: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("passed"), model: Schema.String }),
+    Schema.Struct({
+      kind: Schema.Literal("named-only"),
+      why: notBlank("a named-only `why` must not be blank"),
+    }),
     picks,
   ]),
   tools: Schema.Union([

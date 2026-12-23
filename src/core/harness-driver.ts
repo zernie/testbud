@@ -324,6 +324,16 @@ export type PreparedWorld =
     };
 
 /**
+ * What came of {@link HarnessTestDriver.installExtensions}: the extensions are
+ * where the harness reads them, or the refusal, as data.
+ *
+ * @public
+ */
+export type ExtensionInstall =
+  | { readonly kind: "ready" }
+  | Extract<PreparedWorld, { readonly kind: "adapter-refused" }>;
+
+/**
  * A running scripted mock model: the URL to point the binary at + the record.
  *
  * @public
@@ -351,6 +361,12 @@ export interface HarnessMockHandle {
    * `parseRun` returns none; absent, `parseRun` reads them off the output.
    */
   readonly toolCalls?: readonly ToolCall[];
+  /**
+   * What the agent loaded, read off what it sent the mock: for a harness whose
+   * output carries no load list. When present the run reports these instead of
+   * `parseRun`'s.
+   */
+  readonly loaded?: LoadFacts;
   /** Stop the mock server. */
   close(): void | Promise<void>;
 }
@@ -438,6 +454,12 @@ export interface HarnessTestDriver {
    * runner writes `writes`.
    */
   prepareWorld(world: HarnessWorld): PreparedWorld;
+  /**
+   * Put the run's extensions into the project copy, for a harness that has no
+   * flag to load one from its own dir ({@link HarnessDriverContext.extensions}).
+   * It never overwrites a file of the copy: a clash is refused.
+   */
+  installExtensions?(world: HarnessWorld): ExtensionInstall;
   /**
    * The extensions the project copy DECLARES (enables) that none of the
    * delivered snapshots provides — each would silently not load in a clean

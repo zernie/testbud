@@ -275,3 +275,13 @@ describe("experimental_workspace resolves only where the agent starts in the run
     expect("why" in r ? r.why : "").toContain("it ignores cwd");
   });
 });
+
+it("evalModel passes only a named model where testbud has no default for the harness", () => {
+  const named: RunDefaults = {
+    ...PASSED,
+    model: { kind: "named-only", why: "its config names one" },
+  };
+  // Guards: the eval's model reaches the run; a battery's, another harness's word, does not.
+  expect(evalModel({ model: "m", defaultModel: "d" }, named)).toBe("m");
+  expect(evalModel({ defaultModel: "d" }, named)).toBeUndefined();
+});

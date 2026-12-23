@@ -175,6 +175,10 @@ export interface HarnessLiveDriver {
  * that names a model is refused before any run, since the name would change
  * nothing; `why` is the sentence that refusal prints.
  *
+ * `named-only` — the harness runs the model an eval or request names, and
+ * picks its own when neither does: testbud has no default to pass, and a
+ * battery's `defaultModel` is not applied; `why` says so.
+ *
  * New kinds may be added in a minor release. Its `~future` arm, which no value
  * holds, stands for them: a `switch` without a `default` branch does not
  * compile.
@@ -183,6 +187,7 @@ export interface HarnessLiveDriver {
  */
 export type RunModelDefault =
   | { readonly kind: "passed"; readonly model: string }
+  | { readonly kind: "named-only"; readonly why: string }
   | { readonly kind: "harness-picks"; readonly why: string }
   | { readonly kind: "~future"; readonly "~unconstructible": never };
 

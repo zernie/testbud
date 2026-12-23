@@ -146,6 +146,7 @@ function firingClosed(f: SkillFiringSignal): string {
 function modelClosed(m: RunModelDefault): string {
   switch (m.kind) {
     case "passed":
+    case "named-only":
     case "harness-picks":
       return m.kind;
   }

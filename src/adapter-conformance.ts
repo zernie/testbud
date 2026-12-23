@@ -913,10 +913,13 @@ function writeExtensionFixture(
     layout.manifestPath,
     JSON.stringify({ name: PROBE_SKILL, version: "0.0.0" }) + "\n",
   );
-  write(
-    join(skills, PROBE_SKILL, "SKILL.md"),
-    `---\nname: ${PROBE_SKILL}\ndescription: Loaded by the testbud capability probe to show an extension reached the run.\n---\n\nReply with the word probe.\n`,
-  );
+  // Where a plugin holds its skills, and where a bare folder of skills does.
+  [join(skills, PROBE_SKILL), PROBE_SKILL].forEach((at) => {
+    write(
+      join(at, "SKILL.md"),
+      `---\nname: ${PROBE_SKILL}\ndescription: Loaded by the testbud capability probe to show an extension reached the run.\n---\n\nReply with the word probe.\n`,
+    );
+  });
   return true;
 }
 

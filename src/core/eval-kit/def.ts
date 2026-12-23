@@ -114,8 +114,9 @@ export interface EvalHome {
 
 /**
  * The eval, as declared: every field `defineEval` takes in the six-concept
- * form. Read it to see what a description may hold; each field is a promise,
- * so the add-only gate compares this declaration like any other.
+ * form. No entry exports it (`KitEvalInput` names it for a wrapper of
+ * `defineEval`), so the add-only gate does not see its fields; each is still a
+ * promise, and `test/types/eval-options.ts` holds them.
  *
  * @public
  */

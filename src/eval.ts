@@ -16,6 +16,7 @@
  * Real model → real cost + statistical, not deterministic. For fast, free,
  * deterministic checks of hook *logic*, see `harness-test.ts`.
  */
+import { seal } from "./core/future.js";
 import { homeRefusal } from "./core/run-home.js";
 import type { FiredSet } from "./core/skill-fired.js";
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -222,7 +223,7 @@ function traceOf(
   run: FinishedTimed,
 ): { readonly trace: Trace; readonly usage: RunUsage } {
   const p = parsedRun(run);
-  const trace: Trace = {
+  const trace = seal<Trace>({
     get turns() {
       return turnsOf(p);
     },
@@ -239,7 +240,7 @@ function traceOf(
     },
     file: (path) =>
       textOrAbsent(() => readFileSync(resolve(cwd, path), "utf-8")),
-  };
+  });
   return { trace, usage: { ...p.usage, durationMs: run.wallMs } };
 }
 

@@ -21,7 +21,7 @@
  * What one event's matcher selects: the tool a call names, or one of a closed
  * list of sources the harness reports for that event.
  *
- * @public
+ * @beta
  */
 export type HookMatcherSubject =
   | { readonly kind: "tool-name" }
@@ -31,7 +31,7 @@ export type HookMatcherSubject =
  * The events whose matcher subject is recorded, with the vendor artifact the
  * table was read from.
  *
- * @public
+ * @beta
  */
 export interface HookMatcherSubjects {
   /** Each judged event and what its matcher selects; an event left out is not judged. */

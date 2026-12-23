@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { seal } from "../../core/future.js";
 import { check } from "../../check.js";
 import type { Trace } from "../../core/eval-driver.js";
 import { parseClaudeRun } from "../../eval-claude-driver.js";
@@ -78,7 +79,7 @@ describe("subagentReturn", () => {
 describe("check.subagent over a background subagent", () => {
   const traceOf = (stdout: string): Trace => {
     const run = parseClaudeRun({ code: 0, stdout });
-    return {
+    return seal<Trace>({
       toolCalls: run.toolCalls,
       hooks: run.hooks,
       output: run.output,
@@ -87,7 +88,7 @@ describe("check.subagent over a background subagent", () => {
       turns: 1,
       subagents: run.subagents,
       file: () => null,
-    };
+    });
   };
   const verdictOf = (stdout: string) =>
     check

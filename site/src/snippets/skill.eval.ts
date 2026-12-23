@@ -1,17 +1,30 @@
-import { defineEval, triggerRate } from "testbud/eval";
+import { abTest, defineEval } from "testbud/eval";
+import { wroteTestFirst } from "./score";
 
-// Asked for test-first work, does
-// the model pick the TDD skill?
+// Does the TDD skill change the work?
 export default defineEval({
-  ...triggerRate({
-    plugin: "./plugins/superpowers",
-    skill: "superpowers:test-driven-development",
-    // Ten phrasings of one request.
-    prompts: [
-      "Fix the off-by-one in paginate(); add a regression test first.",
-      "Add retry-with-backoff to the API client, tests leading.",
-      // ...8 more
+  ...abTest({
+    // 5 tasks. None mentions tests.
+    cases: () => [
+      { prompt: "Add debounce(fn, ms) in src/timing.js." },
+      { prompt: "Add slugify(title) to src/text.js." },
+      // ...3 more
     ],
+    arms: {
+      without: {},
+      with: {
+        extensions: [{ kind: "skills", dir: "./skills" }],
+      },
+    },
+    task: (c) => ({
+      prompt: c.prompt,
+      project: { dir: "./app" },
+    }),
+    // Your check, on what Claude did.
+    score: (run) => ({ testFirst: wroteTestFirst(run) }),
+    baseline: "without",
+    treatment: "with",
+    better: { testFirst: "higher" },
   }),
-  trials: 3,
+  trials: 2,
 });

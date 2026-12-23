@@ -238,6 +238,10 @@ export function experimental_outputStyleArms(
 // --- the eval kit: describe an eval as cases, a task, a scorer and a report ---
 // Free: each piece builds a value, and only `testbud eval` (or `paid_runEval`)
 // spends.
+// The type of an argument a user only writes inline (what `abTest`, `stat` or a
+// claim takes) is NOT exported: a name for it would make every later widening a
+// change of a public type. `test/types/eval-options.ts` holds the members each
+// one promises. A type a user's own wrapper, battery or piece names is exported.
 export { defineEval } from "../eval-define.js";
 export { scorer, aggregator } from "../core/eval-kit/def.js";
 export { stat } from "../core/eval-kit/stat-build.js";
@@ -255,13 +259,9 @@ export type {
 } from "../core/eval-kit/run.js";
 export type {
   Aggregator,
-  EvalDef,
   EvalHome,
-  EvalLockSettings,
-  EvalServices,
   ScoreContext,
   Scorer,
-  UnconfinedSh,
 } from "../core/eval-kit/def.js";
 export type { AgentSetup } from "../core/agent-setup.js";
 export type { LoadedSkill } from "../core/eval-kit/loaded-skills.js";
@@ -283,17 +283,16 @@ export type {
   ReduceInput,
   Sample,
   Samples,
-  SkillsSetup,
 } from "../core/eval-kit/samples.js";
 export type { Stat } from "../core/eval-kit/stat.js";
 export type { Joint } from "../core/eval-kit/stat.js";
-export type { Claim, ClaimOptions } from "../core/eval-kit/claim.js";
+export type { Claim } from "../core/eval-kit/claim.js";
 export type { Claims } from "../core/eval-kit/gate-types.js";
 export type { CoverageCounts } from "../core/eval-kit/stat-store.js";
 export type { DropReason, RunLoss } from "../core/eval-kit/samples.js";
 export type { EvalEnv } from "../core/eval-kit/def.js";
 export type { EvalCapability } from "../core/live-driver.js";
-export type { StatFn, StatMeta } from "../core/eval-kit/stat-build.js";
+export type { StatFn } from "../core/eval-kit/stat-build.js";
 export type {
   KeyIssue,
   KeyResult,
@@ -303,6 +302,7 @@ export type {
 export type {
   AbCases,
   AbDeltaValue,
+  AbVerdict,
   Better,
 } from "../core/eval-kit/ab-delta.js";
 export type {
@@ -315,12 +315,7 @@ export type {
 export { abTest } from "../core/eval-kit/ab-test.js";
 export { joinArm } from "../core/eval-kit/arm.js";
 export type { AbArm } from "../core/eval-kit/arm.js";
-export type {
-  AbReport,
-  AbTestOptions,
-  ArmedCase,
-  Field,
-} from "../core/eval-kit/ab-test.js";
+export type { AbReport, ArmedCase, Field } from "../core/eval-kit/ab-test.js";
 export { triggerRate } from "../eval-trigger-rate.js";
 export type {
   LiteralSkill,
@@ -329,12 +324,10 @@ export type {
   SkillIdOf,
   TriggerCase,
   TriggerReport,
-  TriggerRateOptions,
   TriggerWithFprReport,
 } from "../eval-trigger-rate.js";
 export { experimental_selectionMatrix } from "../eval-selection-matrix.js";
 export type {
   SelectionCase,
-  SelectionMatrixInput,
   SelectionMatrixReport,
 } from "../eval-selection-matrix.js";

@@ -17,8 +17,9 @@ npx testbud test [files...]         # Run *.harness.{mjs,ts} deterministic harne
 npx testbud test --changed=origin/main  # Run only the harness files a change since that ref can reach
 npx testbud test --changed          # The same, with the base decided: the PR's base in CI, the default branch locally
 npx testbud eval [files...]         # Run *.eval.{mjs,ts} real-model harness evals (--trials=N) — local, on your subscription
+npx testbud eval x.eval.ts::greet   # Run one eval of a file that exports several under keys
 npx testbud eval --all              # Run ALL discovered evals — a bare no-target `eval` asks first (it spends model quota)
-npx testbud eval --update           # Record each named eval's result to a committed .testbud/eval-locks/<name>.lock.json (local)
+npx testbud eval --update           # Record each eval's result to a committed lock in .testbud/eval-locks/ (local)
 npx testbud eval --check            # Verify committed eval results against current inputs WITHOUT a model — the CI staleness gate
 npx testbud audit [dir]              # Lighthouse for your harness: category rings + fixes (a deterministic read); writes .testbud/report/testbud-report.html + .json
                                      # the executing checks (your hooks · live MCP · do skills FIRE?) run only interactively — a plain audit asks each run
@@ -616,7 +617,7 @@ harness-neutral, so it lives in testbud's own dir, not `.claude/`), then:
 - `--harness=codex` merges a Codex `config.toml` `[[hooks.<event>]]` block (an
   anchored-regex matcher) instead of the Claude Code JSON. The same typed program
   compiles to either. Codex does not run these blocks yet
-  ([#1040](https://github.com/zernie/testbud/issues/1040)); `compile` says so.
+  ([#1040](https://github.com/zernie/testbud/issues/1040)), and `compile` says so.
 - **Context providers.** A gate can decide on external state by declaring
   `needs: ["git.branch"]` (built-ins: `git.branch`/`git.isDirty`/`git.root`/`cwd`/
   `os.platform`/`env.isCI`), or an inline `provide(name, cmd)` / `dangerously(name,

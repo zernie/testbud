@@ -94,11 +94,12 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 ### Harness value
 
 - `harnessOf`: make the function your users call to choose your harness, with its options: `harnessOf<AcmeOptions>(acmeAdapter, { options })`. `claudeCode` and `codex` are made with it.
-- `Harness`: what that function returns: a harness with its options, already checked. Only its `name` is readable. No runner takes one yet.
+- What that function returns is a [`Harness`](testbud.md#types-evals), exported from `testbud`: a harness with its options, already checked. Only its `name` is readable. It is the first argument of `runHarnessTest`.
 - `HarnessDefinition`: your options, and `refuse`, which says why they cannot stand together or beside what the run says.
 - `HarnessOptionReaders`: one entry per option. An option several harnesses share takes its vocabulary (`tools` the tool names, `permissionMode` the modes) or `true`. An option of your own takes a function that reads it.
 - `SharedHarnessOptions`: the options several harnesses have, each with one meaning everywhere. `Pick` the ones your CLI has.
 - `HarnessRun`: what `refuse` is told of the run: its `level`, `model` and `effort`, each absent until it is known.
+- `RunLevel`: that `level`, `"test"` or `"eval"`. A minor release may add one: compare with the levels you know, and let the rest run.
 - `OfferedModes`: what `permissionMode` takes in the definition: the `passed` arm of your `RunPermissionModeDefault`.
 
 ### Format ports
@@ -203,13 +204,14 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 ### Drivers
 
 - `HarnessTestDriver`: what a harness brings so `runHarnessTest` can drive it: arguments, mock, parser.
-- `HarnessDriverContext`: what `buildArgs` receives to build the argv of one run.
+- `HarnessDriverContext`: what `buildArgs` receives to build the argv of one run: `prompt`, `cwd` (the project copy), `runDir` (where `prepareWorld` put its files), `options`, `extensions` and `mockArgs`.
 - `HarnessMockHandle`: what `startMock` returns: the URL to point the binary at and the requests it recorded.
 - `ParsedRun`: what `parseRun` returns: the binary's stdout as the unified `Trace` fields.
 - `HookSignals`: what `observeHooks` reads hook facts from: the run's output, the accepted version and the declared hooks.
-- `HarnessWorld`: the world the runner lays out for one run, with absolute paths and HOME beside the project copy, which `prepareWorld` receives.
-- `HarnessRunOptions`: the harness's own options for one run, which `HarnessWorld` and `HarnessDriverContext` carry.
+- `HarnessWorld`: the world the runner lays out for one run, with absolute paths and HOME beside the project copy, which `prepareWorld` receives: `runDir`, `projectDir`, `homeDir`, `extensions`, `options`, and `skillsNamespace`, the name to give the plugin you generate around loose skills.
+- `HarnessRunOptions`: the harness's own options for one run, which `HarnessWorld` and `HarnessDriverContext` carry. `outputStyle` is not among them: the runner delivers it. A driver acts on every option its harness offers, or refuses the run.
 - `PreparedWorld`: what `prepareWorld` returns: the files to write and the env to run with, or a refusal.
+- `ExtensionInstall`: what the optional `installExtensions(world)` of a `HarnessTestDriver` returns: `{ kind: "ready" }`, or a refusal with `why` and `cure`. Write it when your CLI has no flag that loads an extension: it puts each one into the project copy, and refuses rather than overwrite a file.
 - `FileRead`: a reader rooted at one directory, returning the text at a relative path or `undefined`.
 - `EvalDriver`: what a harness brings for the paid runners: a runner, an output parser, and an optional experimental caveat. Its optional `experimental_runLoss(out)` names why a run was lost (`rate-limited`, `setup-failed` or `harness-error`, with why), or returns `null` for no opinion. It is asked of every run that started and cannot make a lost run evidence. Return `rate-limited` or `setup-failed` only for a cause every later run would meet: either stops the eval. Experimental.
 - `experimental_setupFailure(why)`: the error a runner throws when it refuses a run for a reason every run shares (a setting the harness cannot honour, a login it lacks), so the eval stops and names `why` instead of failing every trial the same way. Experimental.
@@ -686,7 +688,7 @@ under-claim. See [authoring an adapter](../authoring-an-adapter.md#prove-what-yo
 The registry is how the **CLI** picks an adapter for a repo: the highest
 `detect` score wins, Claude Code when nothing matches, and `--harness <name>`
 overrides. It is the CLI's composition root, so it is not exported (since v50):
-the library takes the adapter object you pass (`{ adapter }`).
+the library takes the harness or the adapter you pass.
 
 ---
 

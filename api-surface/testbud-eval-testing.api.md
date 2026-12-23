@@ -67,6 +67,14 @@ export interface FakeSampleInput<C, V> {
     readonly value: V;
 }
 
+// Warning: (ae-forgotten-export) The symbol "Trace" needs to be exported by the entry point testing.d.ts
+//
+// @public
+export function fakeTrace(partial?: FakeTraceInput): Trace;
+
+// @public
+export type FakeTraceInput = Partial<Trace>;
+
 // Warning: (ae-forgotten-export) The symbol "Aggregator" needs to be exported by the entry point testing.d.ts
 // Warning: (ae-forgotten-export) The symbol "Dropped" needs to be exported by the entry point testing.d.ts
 //

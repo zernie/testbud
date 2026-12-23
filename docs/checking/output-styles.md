@@ -42,7 +42,7 @@ it — happens after the agent is done. A test can show the agent printed two
 status blocks for one user message; whether a reader sees them as one message
 is the client's rendering, outside any harness.
 
-## Harness tier: `runHarnessTest(adapter, { outputStyle })`
+## Harness tier: `claudeCode({ outputStyle })`
 
 Pass the style **file**. testbud writes it where the harness keeps styles and
 selects it by the name the harness reads from the file — you never type the
@@ -50,24 +50,28 @@ name, so you cannot mistype it.
 
 ```ts
 import { runHarnessTest } from "testbud";
-import { claudeCodeAdapter } from "testbud/harness/claude-code";
+import { claudeCode } from "testbud/harness/claude-code";
 
-const r = await runHarnessTest(claudeCodeAdapter, {
-  project: { files: {} },
-  outputStyle: ".claude/output-styles/status-footer.md",
-  prompt: "hi",
-  model: [{ text: "done\n---\n**Status** idle" }],
-});
+const r = await runHarnessTest(
+  claudeCode({ outputStyle: ".claude/output-styles/status-footer.md" }),
+  {
+    project: { files: {} },
+    prompt: "hi",
+    model: [{ text: "done\n---\n**Status** idle" }],
+  },
+);
 // Reaching here means the style reached the model: when no request carries
 // it, runHarnessTest throws instead of returning, and keeps the work dir.
 ```
 
 It refuses before running when:
 
-- the harness has no output styles (Codex);
-- the fixture already has a file where the style goes;
-- the fixture's `userSettings` already pick a style;
+- the project already has a file where the style goes;
+- `userSettings` already picks a style;
 - the harness cannot tell the style's name from the file.
+
+Codex has no output styles, so `codex({ outputStyle })` is a type error, and in
+JavaScript it throws before the run.
 
 ### Every reply: `replies`
 
@@ -77,32 +81,37 @@ the agent writes on its way to a tool call is narration, not a reply, and is lef
 out. The stream is always captured; a run that captured none makes a check over `replies` throw.
 
 ```ts
-import { claudeCodeAdapter } from "testbud/harness/claude-code";
+import { claudeCode } from "testbud/harness/claude-code";
 import { runHarnessTest } from "testbud";
-const r = await runHarnessTest(claudeCodeAdapter, {
-  project: { files: {} },
-  outputStyle: ".claude/output-styles/status-footer.md",
-  userSettings: {
-    hooks: {
-      Stop: [
-        /* a hook that blocks the first stop */
-      ],
+const r = await runHarnessTest(
+  claudeCode({
+    outputStyle: ".claude/output-styles/status-footer.md",
+    userSettings: {
+      hooks: {
+        Stop: [
+          /* a hook that blocks the first stop */
+        ],
+      },
     },
+  }),
+  {
+    project: { files: {} },
+    model: [
+      { text: "first\n---\n**Status** A" },
+      { text: "second\n---\n**Status** B" },
+    ],
   },
-  model: [
-    { text: "first\n---\n**Status** A" },
-    { text: "second\n---\n**Status** B" },
-  ],
-});
+);
 r.output; // "second\n---\n**Status** B"
-r.replies; // ["first\n---\n**Status** A", "second\n---\n**Status** B"]
-const footers = (r.replies ?? []).filter((t) => t.includes("**Status**"));
+if (!r.replies.observable) throw new Error(r.replies.why);
+r.replies.items; // ["first\n---\n**Status** A", "second\n---\n**Status** B"]
+const footers = r.replies.items.filter((t) => t.includes("**Status**"));
 // footers.length === 2: one user message, two status blocks
 ```
 
-`replies` is absent when the run was not streamed, or on a harness whose run
-output does not tell replies apart. The reply checks then fail and say so, rather
-than pass on nothing.
+`replies.observable` is `false`, with a `why`, on a harness whose run output does
+not tell replies apart (Codex). A reply check then cannot tell, and `assertChecks`
+throws rather than pass on nothing.
 
 ## Eval tier: does a real model follow it?
 

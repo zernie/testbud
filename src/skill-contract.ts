@@ -24,6 +24,7 @@
  */
 import { readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { seal } from "./core/future.js";
 
 import type { Check } from "./check.js";
 import { onlyToolsVerdict, skill, type CheckResult } from "./check.js";
@@ -61,6 +62,7 @@ export interface SkillContractOptions {
  * @public
  */
 export interface SkillContract {
+  readonly "~unconstructible": never;
   /** The skill's `name:` (falls back to its directory name). */
   readonly name: string;
   /** What `skill()` matches — `<plugin>:<name>`, or bare `name` if unresolvable. */
@@ -311,7 +313,7 @@ export function readSkillContract(
     buildSurface({ path, malformed, undeclared, declared, id }),
   ];
 
-  return {
+  return seal<SkillContract>({
     name,
     id,
     declared,
@@ -319,5 +321,5 @@ export function readSkillContract(
     surface,
     undeclared,
     malformed,
-  };
+  });
 }

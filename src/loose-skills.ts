@@ -8,6 +8,7 @@ import * as R from "remeda";
 import { join } from "node:path";
 
 import {
+  SESSION_SKILL_FILE,
   sessionSkillDirs,
   skillDiscoveryOf,
   type PluginLayout,
@@ -31,10 +32,10 @@ function skillsIn(
   const discovery = skillDiscoveryOf(layout);
   return disk
     .list(copy)
-    .filter((name) =>
-      disk
-        .list(join(copy, name))
-        .some((file) => sessionSkillDirs(`${name}/${file}`, discovery)),
+    .filter(
+      (name) =>
+        sessionSkillDirs(`${name}/${SESSION_SKILL_FILE}`, discovery) !== null &&
+        disk.exists(join(copy, name, SESSION_SKILL_FILE)),
     );
 }
 

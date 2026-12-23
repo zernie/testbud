@@ -117,6 +117,7 @@ export interface SubagentTrace {
  * @public
  */
 export interface Trace {
+  readonly "~unconstructible": never;
   /**
    * The tools the agent invoked, each paired with its result — parsed from the
    * transcript, which both tiers always capture. Lets a test assert on the

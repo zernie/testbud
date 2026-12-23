@@ -38,6 +38,7 @@
  */
 import type { EventCapabilityTable, HookChannel } from "./event-capability.js";
 import { capabilityOf } from "./event-capability.js";
+import { seal } from "./future.js";
 
 /**
  * A route by which hook text reached the model.
@@ -60,6 +61,7 @@ export type DeliveryChannel =
  * @public
  */
 export interface StrandedOutput {
+  readonly "~unconstructible": never;
   readonly stream: "stdout" | "stderr";
   readonly bytes: number;
   /** Why it went nowhere — phrased as an instruction, not a verdict. */
@@ -150,7 +152,10 @@ const strand = (
   stream: StrandedOutput["stream"],
   text: string,
   why: string,
-): Part => ({ via: [], stranded: [{ stream, bytes: byteLength(text), why }] });
+): Part => ({
+  via: [],
+  stranded: [seal<StrandedOutput>({ stream, bytes: byteLength(text), why })],
+});
 
 /** True iff the JSON or the exit code expresses a veto under this protocol. */
 function vetoExpressed(e: HookEmission, f: DeliveryFacts): boolean {

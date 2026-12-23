@@ -56,9 +56,9 @@ check for a phrase only your file has.
 
 ```ts
 import { runHarnessTest, check, assertChecks } from "testbud";
-import { claudeCodeAdapter } from "testbud/harness/claude-code";
+import { claudeCode } from "testbud/harness/claude-code";
 
-const r = await runHarnessTest(claudeCodeAdapter, {
+const r = await runHarnessTest(claudeCode(), {
   project: { files: { "CLAUDE.md": "Never edit generated/." } },
   prompt: "hi",
   model: [{ text: "ok" }],

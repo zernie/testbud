@@ -9,7 +9,7 @@ import type { AnyNonEmptyArray } from 'ts-essentials';
 // Warning: (ae-forgotten-export) The symbol "Harness" needs to be exported by the entry point codex.d.ts
 //
 // @public
-export const codex: (options?: CodexOptions) => Harness;
+export const codex: (options?: CodexOptions | undefined) => Harness;
 
 // Warning: (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point codex.d.ts
 //
@@ -32,6 +32,8 @@ export const codexAdapter: CodexAdapter;
 
 // @public
 export interface CodexMockHandle {
+    // (undocumented)
+    readonly "~unconstructible": never;
     close(): Promise<void>;
     // (undocumented)
     readonly port: number;
@@ -48,6 +50,8 @@ export interface CodexOptions extends Pick<SharedHarnessOptions, "settings" | "u
 
 // @public
 export interface CodexRequest {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly model: string;
     // (undocumented)

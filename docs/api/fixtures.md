@@ -44,7 +44,7 @@ export default defineEval({
   trials: 5,
   task: (c) => ({
     prompt: c.prompt,
-    plugin: "./my-plugin",
+    extensions: [{ kind: "plugin", dir: "./my-plugin" }],
     experimental_stubs: [gh],
   }),
   score: (run) => filed.eval(run).verdict === "pass",

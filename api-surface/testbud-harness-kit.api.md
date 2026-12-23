@@ -25,20 +25,20 @@ export interface AdapterCapabilities {
     readonly subagents: boolean;
 }
 
-// @public
+// @beta
 export interface AgentFileOnDisk {
     readonly content: string;
     readonly name: string | null;
     readonly path: string;
 }
 
-// @public
+// @beta
 export interface AgentFileRules {
     readonly capturedFrom: string;
     readonly unnamed: Readonly<Record<AgentFileScope, UnnamedAgentFile>>;
 }
 
-// @public
+// @beta
 export type AgentFileScope = "project" | "plugin";
 
 // @public
@@ -67,6 +67,7 @@ export interface AgentRunArgs {
 export type AgentRunner = (args: AgentRunArgs) => Promise<RunOut>;
 
 // Warning: (ae-forgotten-export) The symbol "TestableAdapter" needs to be exported by the entry point kit.d.ts
+// Warning: (ae-forgotten-export) The symbol "Harness" needs to be exported by the entry point kit.d.ts
 //
 // @public
 export function assertHarness(adapter: TestableAdapter, harness: () => Harness): void;
@@ -117,6 +118,8 @@ export const conformance: ConformanceKit;
 
 // @public
 export interface ConformanceKit {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly assert: (adapter: HarnessAdapter) => void;
     readonly assertLoadsHooks: (adapter: HarnessAdapter) => void;
     readonly run: (adapter: HarnessAdapter) => ConformanceResult;
@@ -124,6 +127,8 @@ export interface ConformanceKit {
 
 // @public
 export interface ConformanceResult {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly failures: readonly string[];
     // (undocumented)
@@ -222,10 +227,10 @@ export type ExtensionInstall = {
 // @public
 export type FileRead = (relPath: string) => string | undefined;
 
-// @public
+// @beta
 export type ForkOpenReason = "missing" | "unloadable" | "ambiguous" | "spawns" | "outside-project";
 
-// @public
+// @beta
 export type ForkReading = {
     readonly kind: "not-forked";
 } | {
@@ -240,10 +245,10 @@ export type ForkReading = {
     readonly why: ForkOpenReason;
 };
 
-// @public
+// @beta
 export type FrontmatterLeniency = "quote-plain-value" | "tab-indented-list-item" | "last-duplicate-key-wins";
 
-// @public
+// @beta
 export type FrontmatterLoadRules = {
     readonly kind: "strict";
 } | {
@@ -251,13 +256,6 @@ export type FrontmatterLoadRules = {
     readonly leniencies: readonly FrontmatterLeniency[];
     readonly capturedFrom: string;
 };
-
-// @public
-export interface Harness {
-    // (undocumented)
-    readonly "~unconstructible": never;
-    readonly name: string;
-}
 
 // @public
 export type HarnessAdapter = AdapterBase & TestingPorts & ShellHookPorts;
@@ -366,7 +364,7 @@ export interface HarnessRun {
     // (undocumented)
     readonly "~unconstructible": never;
     readonly effort?: string | number;
-    readonly level?: "test" | "eval";
+    readonly level?: RunLevel;
     readonly model?: string;
 }
 
@@ -486,7 +484,7 @@ export type HookFailurePolicy = "block" | "continue";
 // @public
 export type HookFailureWiring = "handler-field" | "shell-ending";
 
-// @public
+// @beta
 export type HookMatcherSubject = {
     readonly kind: "tool-name";
 } | {
@@ -494,7 +492,7 @@ export type HookMatcherSubject = {
     readonly values: readonly string[];
 };
 
-// @public
+// @beta
 export interface HookMatcherSubjects {
     readonly capturedFrom: string;
     readonly events: Readonly<Record<string, HookMatcherSubject>>;
@@ -632,6 +630,8 @@ export type KeptHomeFile = string | {
 
 // @public
 export interface LayoutHelpers {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly claims: (layout: PluginLayout, path: string) => boolean;
     readonly executableSourceDirs: (layout: PluginLayout) => readonly string[];
     readonly surfaceDirs: (layout: PluginLayout) => readonly string[];
@@ -1086,6 +1086,11 @@ export type RunInterceptDefault = {
 };
 
 // @public
+export type RunLevel = "test" | "eval" | ("~future" & {
+    readonly "~unconstructible": never;
+});
+
+// @public
 export type RunModelDefault = {
     readonly kind: "passed";
     readonly model?: string;
@@ -1213,6 +1218,8 @@ export interface SettingsCodec {
 
 // @public
 export interface SettingsCodecs {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly json: SettingsCodec;
     readonly toml: SettingsCodec;
 }
@@ -1277,7 +1284,7 @@ export interface SkillFenceRequest {
     readonly skillPath: string;
 }
 
-// @public
+// @beta
 export interface SkillFileOnDisk {
     // (undocumented)
     readonly content: string;
@@ -1356,7 +1363,7 @@ export interface UnloadedInstruction extends LoadedInstruction {
     readonly reason: NotLoadedReason;
 }
 
-// @public
+// @beta
 export type UnnamedAgentFile = "documentation" | "agent";
 
 // @public

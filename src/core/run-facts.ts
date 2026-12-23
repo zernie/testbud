@@ -33,6 +33,7 @@ import type {
   SkillFire,
   ToolCall,
 } from "./harness-driver.js";
+import { seal } from "./future.js";
 import { reported, unreported, type Reported } from "./reported.js";
 
 /** The two kinds of agent run a check judges. */
@@ -298,7 +299,7 @@ const inSubagent = (what: string): Gap => ({
  */
 export const traceOfSubagent = (sub: SubagentTrace): Trace => {
   const partial = inSubagent("only its tool calls and its returned text");
-  return {
+  return seal<Trace>({
     toolCalls: sub.toolCalls,
     hooks: {
       observable: false,
@@ -317,5 +318,5 @@ export const traceOfSubagent = (sub: SubagentTrace): Trace => {
       return notCaptured("subagents are", partial);
     },
     file: () => notCaptured("the final tree is", partial),
-  };
+  });
 };

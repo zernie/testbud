@@ -227,6 +227,23 @@ const skillsCases = (adapter: HarnessAdapter): void => {
     expect(r.left).toEqual([]);
   });
 
+  it("refuses one skill's own folder given as the folder of skills", async () => {
+    const dir = join(looseSkills("tdd"), "tdd");
+    const r = await refused(adapter, {
+      spec: { extensions: [skillsFrom(dir)] },
+    });
+    expect(r.refusal.kind).toBe("no-skills-in-extension");
+  });
+
+  it("reads past a plain file beside the skills", async () => {
+    const [a, b] = [looseSkills("tdd"), looseSkills("tdd")];
+    writeFileSync(join(a, "README.md"), "about these skills");
+    const extensions = [skillsFrom(a), skillsFrom(b)];
+    const r = await refused(adapter, { spec: { extensions } });
+    // Guards: a README in a skills folder never stops the run by itself.
+    expect(r.refusal.kind).toBe("skill-in-two-extensions");
+  });
+
   it("refuses one skill name in two skills extensions, naming both", async () => {
     const [a, b] = [looseSkills("tdd", "one"), looseSkills("tdd")];
     const extensions = [skillsFrom(a), skillsFrom(b)];

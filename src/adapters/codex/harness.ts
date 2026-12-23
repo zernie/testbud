@@ -5,7 +5,6 @@
  */
 import {
   harnessOf,
-  type Harness,
   type SharedHarnessOptions,
 } from "../../entries/harness/kit.js";
 import { codexAdapter } from "./adapter.js";
@@ -44,12 +43,11 @@ const noUserSettings = (
  *
  * @public
  */
-export const codex: (options?: CodexOptions) => Harness =
-  harnessOf<CodexOptions>(codexAdapter, {
-    options: { settings: true, userSettings: true },
-    refuse: ({ settings, userSettings }, { level, model, effort }) =>
-      codexRunRefusal({ model, effort, settings }) ??
-      (level === "eval" ? noUserSettings(userSettings) : undefined) ??
-      codexTestRefusal(userSettings, "userSettings") ??
-      (level === "test" ? codexTestRefusal(settings, "settings") : undefined),
-  });
+export const codex = harnessOf<CodexOptions>(codexAdapter, {
+  options: { settings: true, userSettings: true },
+  refuse: ({ settings, userSettings }, { level, model, effort }) =>
+    codexRunRefusal({ model, effort, settings }) ??
+    (level === "eval" ? noUserSettings(userSettings) : undefined) ??
+    codexTestRefusal(userSettings, "userSettings") ??
+    (level === "test" ? codexTestRefusal(settings, "settings") : undefined),
+});

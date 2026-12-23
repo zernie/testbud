@@ -191,7 +191,8 @@ export default defineEval({
             ".claude/skills/terse-handoff/SKILL.md": THE_SKILL,
           },
         },
-        // or: plugin: "./some-plugin"
+        // or an installed plugin, beside the same files:
+        // extensions: [{ kind: "plugin", dir: "./some-plugin" }]
       },
     },
     task: (c) => ({ prompt: c.prompt }),
@@ -221,8 +222,11 @@ export default defineEval({
 
 An arm is a set of request fields: any field of the request `task` returns but `prompt`. Each arm runs in a copy of its project, so arms never see each other. The [`env`](#where-a-trial-runs-env) you pick decides whether it also sees your machine.
 
-- **`project`**: `{ files: { … } }` (files you write) or a directory such as `"."` (your working tree). Drop a `SKILL.md` or config into the files: the clean A/B-able shape for an injectable skill.
-- **`plugin`**: a plugin directory loaded natively, so its skills and hooks register the real way. Use this for "plugin on vs off."
+- **`project`**: `{ files: { … } }` (files you write) or `{ dir: "." }` (your working tree). Drop a `SKILL.md` or config into the files: the clean A/B-able shape for an injectable skill.
+- **`extensions`**: what is installed beside the project. `{ kind: "plugin", dir }` loads a plugin natively, so its skills and hooks register the real way: use it for "plugin on vs off". `{ kind: "skills", dir }` loads a folder of loose skills.
+- **`harness`**: options only one harness understands, such as `claudeCode({ settings })` for a hook.
+
+**An arm replaces a field whole, it does not merge it.** An arm that names `project` does not keep the request's files, which is why `skill` above spreads `BASE`. The full rule: [how an arm joins the request](api/eval.md#abtest-options).
 
 ## Comparing arms and the cheaper-model floor
 
@@ -245,10 +249,10 @@ export default defineEval({
   ...abTest({
     cases: () => [{ prompt: "Add a unit test for sum() in sum.test.js" }],
     arms: {
-      off: { project: "fixtures/sum" },
-      on: { project: "fixtures/sum", plugin: "." },
+      off: {},
+      on: { extensions: [{ kind: "plugin", dir: "." }] },
     },
-    task: (c) => ({ prompt: c.prompt }),
+    task: (c) => ({ prompt: c.prompt, project: { dir: "fixtures/sum" } }),
     score: async (run) => ({
       tested: (await run.file("sum.test.js")).state === "present",
     }),
@@ -302,10 +306,10 @@ export default defineEval({
   ...abTest({
     cases: () => [{ prompt: "Add a unit test for sum() in sum.test.js" }],
     arms: {
-      strong: { model: "sonnet", project: "fixtures/sum" },
-      cheap: { model: "haiku", project: "fixtures/sum" },
+      strong: { model: "sonnet" },
+      cheap: { model: "haiku" },
     },
-    task: (c) => ({ prompt: c.prompt }),
+    task: (c) => ({ prompt: c.prompt, project: { dir: "fixtures/sum" } }),
     score: async (run) => ({
       tested: (await run.file("sum.test.js")).state === "present",
     }),
@@ -342,8 +346,8 @@ trails inside the margin.
 - **A skill's firing is a different floor.** Whether a skill fires can differ
   between models, so measure it directly with `triggerRate`, not through this
   recipe ([Is a cheaper model a valid floor?](eval-measurements.md#is-a-cheaper-model-a-valid-floor)).
-- **Codex picks its own model.** Naming `model` on an arm is refused there, so
-  this recipe runs on Claude Code ([what works on Codex](harnesses.md#what-works-on-codex)).
+- **On Codex** the same recipe works with that harness's model names. Codex reports
+  no USD cost, so there is no cost claim to pair it with.
 
 ## Eval files describe their eval
 
@@ -355,7 +359,11 @@ to run itself.
 import { defineEval, triggerRate } from "testbud/eval";
 
 export default defineEval({
-  ...triggerRate({ plugin: ".", skill: "me:greet", prompts: ["say hi"] }),
+  ...triggerRate({
+    extensions: [{ kind: "plugin", dir: "." }],
+    skill: "greet",
+    prompts: ["say hi"],
+  }),
   name: "greet-fires",
   trials: 3,
   assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
@@ -378,7 +386,50 @@ No guard can close it: under `node -e 'import(f)'` there is no `process.argv[1]`
 so nothing distinguishes it from a legitimate runner doing the same import. A
 description has nothing to run, which is a different kind of answer.
 
-Three consequences worth knowing up front:
+### Several evals in one file
+
+Evals that share fixtures can share a file. Default-export an object, one key per
+eval:
+
+<!-- testbud:check -->
+
+```ts
+import { defineEval, triggerRate } from "testbud/eval";
+
+const extensions = [{ kind: "plugin", dir: "." }] as const;
+
+export default {
+  greet: defineEval({
+    ...triggerRate({ extensions, skill: "greet", prompts: ["say hi"] }),
+    trials: 3,
+    assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
+  }),
+  wave: defineEval({
+    ...triggerRate({ extensions, skill: "wave", prompts: ["wave at me"] }),
+    trials: 3,
+    assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
+  }),
+};
+```
+
+```bash
+npx testbud eval evals/skills.eval.ts          # every eval in the file
+npx testbud eval evals/skills.eval.ts::greet   # one of them
+```
+
+- **They run one after another.** One that fails does not stop the next, and the
+  command's exit code is the worst of them.
+- **Each has its own verdict and its own [lock](eval-lock.md#several-evals-in-one-file)**,
+  so changing one leaves the others' results valid.
+- **The key is the name.** Do not set `name` too. A key is letters, digits, `_`
+  and `-`; `default`, `config` and two keys that differ only in case are refused.
+- **Every eval of the file is in that object**, one level deep. A list, a promise,
+  a function, an empty object, the same eval under two keys, or an eval exported
+  by its own name is refused with the shape to write.
+- **`::key` is for a file with keys.** A file that exports one eval has no key to
+  pick.
+
+### What follows from a description
 
 - **`node x.eval.ts` fails loudly** and tells you to run `testbud eval`. It
   does not quietly do nothing, which would be the same defect in a new place.
@@ -455,7 +506,7 @@ export default defineEval({
   trials: 5,
   task: (c) => ({
     prompt: c.prompt,
-    plugin: "./my-plugin",
+    extensions: [{ kind: "plugin", dir: "./my-plugin" }],
     experimental_stubs: [gh],
   }),
   // the precondition, measured: did this run create an issue at all?
@@ -604,7 +655,7 @@ try {
       // behind, crediting the skill for free (per-arm reset is a later increment).
       task: (c) => ({
         prompt: c.prompt,
-        plugin: "./skills/migrator",
+        extensions: [{ kind: "plugin", dir: "./skills/migrator" }],
         // migration.sql must be in the project for the agent to read it
         project: {
           files: { "migration.sql": "ALTER TABLE users ADD COLUMN age int;" },
@@ -664,14 +715,14 @@ against the harness loaded the way a user installs it. See
 
 ### Concept mapping
 
-| promptfoo                                                | testbud                                               | Notes                                                    |
-| -------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------- |
-| `providers: [anthropic:messages:claude-…]` (metered API) | `model: "sonnet"` on the sub (`apiKeySource: "none"`) | The cost win, your own `claude` CLI, no metered billing. |
-| `prompts:` + `tests[].vars`                              | `cases` and `task` (+ `triggerRate` prompts)          | One prompt or a varied set.                              |
-| a `test` with `assert:`                                  | one eval whose `score` returns a record               | Each assertion becomes a field of the score.             |
-| baseline vs skill (two providers/configs)                | `defineEval({ ...abTest({ arms: { … }, … }) })`       | The A/B is first-class. The delta is the signal.         |
-| "did the skill even get used?"                           | `triggerRate` eval (recall + precision)               | The CC-specific question promptfoo can't cleanly answer. |
-| a whole skill dir installed                              | `plugin: dir` in the request or on the arm            | Loads the real plugin (skills + hooks) natively.         |
+| promptfoo                                                | testbud                                                              | Notes                                                    |
+| -------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------- |
+| `providers: [anthropic:messages:claude-…]` (metered API) | `model: "sonnet"` on the sub (`apiKeySource: "none"`)                | The cost win, your own `claude` CLI, no metered billing. |
+| `prompts:` + `tests[].vars`                              | `cases` and `task` (+ `triggerRate` prompts)                         | One prompt or a varied set.                              |
+| a `test` with `assert:`                                  | one eval whose `score` returns a record                              | Each assertion becomes a field of the score.             |
+| baseline vs skill (two providers/configs)                | `defineEval({ ...abTest({ arms: { … }, … }) })`                      | The A/B is first-class. The delta is the signal.         |
+| "did the skill even get used?"                           | `triggerRate` eval (recall + precision)                              | The CC-specific question promptfoo can't cleanly answer. |
+| a whole skill dir installed                              | `extensions: [{ kind: "plugin", dir }]` in the request or on the arm | Loads the real plugin (skills + hooks) natively.         |
 
 ### Assertion mapping
 
@@ -773,7 +824,7 @@ Like promptfoo's YAML, the file is a **description**: `npx testbud eval
 summary.eval.mjs` runs it. Unlike a JS file that calls the runner at the top
 level, importing it cannot spend anything.
 
-To A/B a skill against no-skill, spread `abTest` with `arms: { baseline: {}, skill: { plugin: "./skills/my-skill" } }`, `baseline: "baseline"`, `treatment: "skill"` and a `better` direction per field, then claim `r.deltas.<field>.equals("better", (v) => v.verdict)` ([`abTest`](eval-measurements.md#abtest-does-a-change-move-a-metric)).
+To A/B a skill against no-skill, spread `abTest` with `arms: { baseline: {}, skill: { extensions: [{ kind: "skills", dir: "./skills" }] } }`, `baseline: "baseline"`, `treatment: "skill"` and a `better` direction per field, then claim `r.deltas.<field>.equals("better", (v) => v.verdict)` ([`abTest`](eval-measurements.md#abtest-does-a-change-move-a-metric)).
 
 ### What moves cleanly, and what doesn't yet
 

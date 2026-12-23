@@ -6,6 +6,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
+import { seal } from "./core/future.js";
 import { experimental_stub } from "./stub.js";
 import type { Trace } from "./harness-test.js";
 import type { StubCall } from "./core/stub-rules.js";
@@ -13,16 +14,17 @@ import { fakeRun } from "./core/eval-kit/fake.js";
 
 const { rest } = experimental_stub;
 
-const trace = (stubCalls: readonly StubCall[] | undefined): Trace => ({
-  replies: { observable: true, items: [] },
-  toolCalls: [],
-  hooks: { observable: true, declared: [], fired: [] },
-  output: "",
-  modelRequests: [],
-  turns: 0,
-  file: () => null,
-  ...(stubCalls === undefined ? {} : { stubCalls }),
-});
+const trace = (stubCalls: readonly StubCall[] | undefined): Trace =>
+  seal<Trace>({
+    replies: { observable: true, items: [] },
+    toolCalls: [],
+    hooks: { observable: true, declared: [], fired: [] },
+    output: "",
+    modelRequests: [],
+    turns: 0,
+    file: () => null,
+    ...(stubCalls === undefined ? {} : { stubCalls }),
+  });
 
 const CREATE: StubCall = {
   tool: "gh",

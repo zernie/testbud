@@ -606,6 +606,15 @@ describe("action.yml — the audit summary", () => {
     assert.ok(r.summary.includes(SECTION), r.summary);
   });
 
+  it("heads the report with testbud, linked to its site", () => {
+    const r = runStep({});
+    assert.equal(
+      r.summary.split("\n")[0],
+      "## [testbud](https://testbud.dev)",
+      r.summary,
+    );
+  });
+
   it("off: runs no audit and adds no section", () => {
     const r = runStep({ TESTBUD_AUDIT_SUMMARY: "false" });
     assert.equal(r.status, 0);

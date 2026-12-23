@@ -25,6 +25,7 @@ import type {
   CrossRepoSetup,
 } from "./guardrail-target-repo.js";
 import { allow, deny, experimental_defineHook } from "./core/hook-program.js";
+import { provide } from "./core/hook-providers.js";
 import { ADAPTERS } from "./adapter-registry.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 
@@ -375,9 +376,7 @@ test("experimental_crossRepo settles the forms when it is built, before any repo
 test("a compiled gate whose non-built-in need ctx does not supply is refused before any repository is built", () => {
   const gate = experimental_defineHook({
     on: "PreToolUse",
-    needs: [
-      { kind: "inline", name: "pr.state", run: "gh pr view", dangerous: false },
-    ],
+    needs: [provide("pr.state", "gh pr view")],
     decide: () => allow(),
   });
   assert.throws(

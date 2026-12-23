@@ -9,6 +9,7 @@
  * `adapters/<harness>/trace-facts.test.ts`; here it runs over `ToolCall.shell`
  * directly, which is all it reads.
  */
+import { seal } from "./core/future.js";
 import { reported } from "./core/reported.js";
 import { describe, test } from "vitest";
 import assert from "node:assert/strict";
@@ -21,20 +22,13 @@ import {
   skill,
   output,
 } from "./check.js";
+import { fakeTrace } from "./core/eval-kit/fake.js";
 import { checksRecorded } from "./check-count.js";
 import type { Trace, ToolCall, HookFire } from "./harness-test.js";
 
 function makeTrace(over: Partial<Trace> = {}): Trace {
-  return {
-    replies: { observable: true, items: [] },
-    toolCalls: [],
-    hooks: { observable: true, declared: [], fired: [] },
-    output: "",
-    modelRequests: [],
-    turns: 0,
-    file: () => null,
-    ...over,
-  };
+  const replies = { observable: true, items: [] } as const;
+  return fakeTrace({ replies, turns: 0, ...over });
 }
 
 const call = (name: string, over: Partial<ToolCall> = {}): ToolCall => ({
@@ -371,9 +365,11 @@ describe("check.runs — the compiled-hook shell parser over ToolCall.shell", ()
 // --- the members that replaced the last throwing assertions over a run ------
 
 import type { HookRunResult } from "./run-hook.js";
+import type { StrandedOutput } from "./core/hook-delivery.js";
+import { egressAttempt } from "./sandbox.js";
 
 function hookResult(over: Partial<HookRunResult> = {}): HookRunResult {
-  return {
+  return seal<HookRunResult>({
     exitCode: 0,
     stdout: "",
     stderr: "",
@@ -389,8 +385,14 @@ function hookResult(over: Partial<HookRunResult> = {}): HookRunResult {
     conditionReason: "no condition declared",
     delivery: { kind: "silent" },
     ...over,
-  };
+  });
 }
+
+const DEAD_STREAM = seal<StrandedOutput>({
+  stream: "stderr",
+  bytes: 237,
+  why: "dead stream",
+});
 
 describe("check.delivered — a nudge's text reached the model", () => {
   test("passes on delivered; each other verdict fails with its own cause", () => {
@@ -411,7 +413,7 @@ describe("check.delivered — a nudge's text reached the model", () => {
     assert.match(
       why({
         kind: "undelivered",
-        stranded: [{ stream: "stderr", bytes: 237, why: "dead stream" }],
+        stranded: [DEAD_STREAM],
       }),
       /237 bytes on stderr: dead stream/,
     );
@@ -439,8 +441,8 @@ describe("check.delivered — a nudge's text reached the model", () => {
 describe("check.egress / check.writes — a confined run's effects", () => {
   const reached = hookResult({
     egress: [
-      { host: "registry.npmjs.org", port: 443, ts: 1 },
-      { host: "evil.example", port: 80, ts: 2 },
+      egressAttempt({ host: "registry.npmjs.org", port: 443, ts: 1 }),
+      egressAttempt({ host: "evil.example", port: 80, ts: 2 }),
     ],
     filesWritten: [".omc/state/x.json", "out.txt"],
   });

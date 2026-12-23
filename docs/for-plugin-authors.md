@@ -71,8 +71,8 @@ npx testbud audit ./my-plugin --prompts=prompts.json
 
 **For automation / CI** (no human to consent), declare the measurement in a `*.eval.mjs` file and run it with `npx testbud eval`:
 
-- **`defineEval({ ...triggerRate({ plugin, skill, prompts, irrelevant }) })`** — recall across varied prompts, plus precision when you supply irrelevant ones, so a too-broad description that hijacks unrelated work fails too. Claim over it in `assert`: `r.rate.atLeast(…)` and `r.falsePositiveRate.atMost(…)`.
-- **`defineEval({ ...experimental_selectionMatrix({ plugin, prompts }) })`** — the selection-collision matrix as an assertable value: give each skill the prompts it should take, then claim `r.collision.every((c) => c.atMost(0.2, (v) => v.rate))` to **fail the build when one skill hijacks a sibling's prompt**. A run whose harness cannot report which skill fired is unknown, never a pass.
+- **`defineEval({ ...triggerRate({ extensions, skill, prompts, irrelevant }) })`** — recall across varied prompts, plus precision when you supply irrelevant ones, so a too-broad description that hijacks unrelated work fails too. Claim over it in `assert`: `r.rate.atLeast(…)` and `r.falsePositiveRate.atMost(…)`.
+- **`defineEval({ ...experimental_selectionMatrix({ extensions, prompts }) })`** — the selection-collision matrix as an assertable value: give each skill the prompts it should take, then claim `r.collision.every((c) => c.atMost(0.2, (v) => v.rate))` to **fail the build when one skill hijacks a sibling's prompt**. A run whose harness cannot report which skill fired is unknown, never a pass.
 
 That's the designed path for testing skills in a script. Every way to test a skill, cheapest first, is on one page: [Checking skills](checking/skills.md). See also [evals](evals.md) and the [testing API](api/README.md#picking-a-runner).
 

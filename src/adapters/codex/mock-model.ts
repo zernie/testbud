@@ -31,6 +31,13 @@ import {
   type CodexToolTurn,
 } from "./tool-turns.js";
 
+/** The one mint of this module's sealed outputs: `never` holds no value, so nothing else can write one down. */
+const sealed = <T extends { readonly "~unconstructible": never }>(
+  fields: Omit<T, "~unconstructible">,
+): T =>
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the sealing member is `never`; an adapter mints its own outputs, as a third-party one does
+  fields as T;
+
 /**
  * One scripted assistant turn: the text answer codex should emit, or a tool it
  * should call (`{ tool: "shell", input: { command } }` runs a shell command).
@@ -57,6 +64,7 @@ export type CodexTurn =
  * @public
  */
 export interface CodexRequest {
+  readonly "~unconstructible": never;
   readonly prompt: string;
   readonly model: string;
   readonly toolNames: readonly string[];
@@ -69,6 +77,7 @@ export interface CodexRequest {
  * @public
  */
 export interface CodexMockHandle {
+  readonly "~unconstructible": never;
   readonly url: string;
   readonly port: number;
   /** Every `/v1/responses` request the mock received, in order. */
@@ -129,20 +138,12 @@ function joinInputText(content: unknown): string {
  * the declared function-tool names. Tolerates malformed JSON (returns an empty
  * prompt). Pure and exported so request capture is testable without the server.
  */
-export function parseResponsesRequest(body: string): {
-  prompt: string;
-  model: string;
-  toolNames: string[];
-} {
-  let parsed: {
-    model?: unknown;
-    input?: unknown;
-    tools?: unknown;
-  } = {};
+export function parseResponsesRequest(body: string): CodexRequest {
+  let parsed: { model?: unknown; input?: unknown; tools?: unknown } = {};
   try {
     parsed = JSON.parse(body) as typeof parsed;
   } catch {
-    return { prompt: "", model: "", toolNames: [] };
+    return sealed<CodexRequest>({ prompt: "", model: "", toolNames: [] });
   }
 
   const input = Array.isArray(parsed.input)
@@ -166,7 +167,7 @@ export function parseResponsesRequest(body: string): {
         .filter((n) => n.length > 0)
     : [];
 
-  return { prompt, model, toolNames };
+  return sealed<CodexRequest>({ prompt, model, toolNames });
 }
 
 /** A tool call the mock served, to be joined with the result codex sends back. */
@@ -342,7 +343,7 @@ export function startCodexMock(
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => {
       const { port } = server.address() as AddressInfo;
-      resolve({
+      const handle = sealed<CodexMockHandle>({
         url: `http://127.0.0.1:${String(port)}`,
         port,
         get requests() {
@@ -358,6 +359,7 @@ export function startCodexMock(
             });
           }),
       });
+      resolve(handle);
     });
   });
 }

@@ -1,5 +1,6 @@
 /**
- * Test doubles for an eval's own pieces: a finished `Run` for a scorer, an
+ * Test doubles for an eval's own pieces: a finished `Run` for a scorer, a
+ * `Trace` for a check, an
  * `InputReader` for `cases` and `task`, and a `Sample` for a report, so a user
  * unit-tests what they wrote without a model run. `Run`, `Sample` and the
  * other outputs are sealed (no literal of them compiles), so these are the
@@ -14,7 +15,8 @@ import { cannotTell } from "./cannot-tell.js";
 import type { ScoreContext } from "./def.js";
 import type { JudgeOptions, JudgeResult } from "../judge-result.js";
 import { JudgeUnavailableError } from "./judge.js";
-import type { RunUsage } from "../eval-driver.js";
+import type { RunUsage, Trace } from "../eval-driver.js";
+import { notCaptured } from "../run-facts.js";
 import { loadedSkills, type LoadedSkill } from "./loaded-skills.js";
 import { awaitOnly, finishedRun, type Run, type ShResult } from "./run.js";
 import type { InputReader, Sample } from "./samples.js";
@@ -88,6 +90,53 @@ export function fakeRun(partial: FakeRunInput = {}): Run {
       awaitOnly(Promise.resolve(NO_WORKSPACE), "run.experimental_changes"),
     file: () => awaitOnly(Promise.resolve({ state: "absent" }), "run.file"),
     sh: noShell,
+    ...partial,
+    output,
+  });
+}
+
+/** Why a fact nobody gave a fake trace cannot be read. */
+const NO_TRACE_FACT = { harness: "fakeTrace", why: "the test did not give it" };
+
+/**
+ * What {@link fakeTrace} takes: any field of a `Trace`, and every one it is
+ * not given has a default.
+ *
+ * @public
+ */
+export type FakeTraceInput = Partial<Trace>;
+
+/**
+ * A `Trace` for a unit test of a check: a run in which nothing happened (no
+ * tool call, no hook, no reply, no model request, no subagent, no file), with
+ * the fields you give in `partial` instead. `output` you give is also the one
+ * reply, unless you give `replies`.
+ *
+ * What a run can fail to record is unknown until you give it, never a zero:
+ * reading `turns` throws the `CannotTellError` a real run throws. Without
+ * `skills`, a skill check reads `toolCalls`.
+ *
+ * ```ts
+ * const t = fakeTrace({ output: "done", file: (p) => (p === "out.txt" ? "x" : null) });
+ * assertChecks(t, [check.writes({ include: ["out.txt"] })]);
+ * ```
+ *
+ * @param partial - the fields the test is about
+ *
+ * @public
+ */
+export function fakeTrace(partial: FakeTraceInput = {}): Trace {
+  const output = partial.output ?? "";
+  return seal<Trace>({
+    toolCalls: [],
+    hooks: { observable: true, declared: [], fired: [] },
+    replies: { observable: true, items: output === "" ? [] : [output] },
+    modelRequests: [],
+    subagents: [],
+    get turns(): number {
+      return notCaptured("the turn count is", NO_TRACE_FACT);
+    },
+    file: () => null,
     ...partial,
     output,
   });

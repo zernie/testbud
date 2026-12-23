@@ -6,6 +6,7 @@
  * accepted). A third-party adapter author runs `conformance.assert(myAdapter)`
  * in their test suite. See `docs/authoring-an-adapter.md`.
  */
+import { seal } from "./core/future.js";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 
@@ -59,9 +60,16 @@ const CROSS_TOOL_INSTRUCTIONS = "AGENTS.md";
  * @public
  */
 export interface ConformanceResult {
+  readonly "~unconstructible": never;
   readonly ok: boolean;
   readonly failures: readonly string[];
 }
+
+/** The verdict over `failures`: the one maker of a {@link ConformanceResult}. */
+export const conformanceResult = (
+  failures: readonly string[],
+): ConformanceResult =>
+  seal<ConformanceResult>({ ok: failures.length === 0, failures });
 
 /** Every optional path a layout names, with the field it sits in. */
 function optionalPaths(
@@ -182,6 +190,7 @@ function initHookProblems(
  * @public
  */
 export interface ConformanceKit {
+  readonly "~unconstructible": never;
   /** Throws, naming every port of `adapter` that does not hold. Call it in your adapter's test. */
   readonly assert: (adapter: HarnessAdapter) => void;
   /** Returns the findings `assert` would throw, so you can print or filter them yourself. */
@@ -581,7 +590,7 @@ export function runAdapterConformance(
     );
   }
 
-  return { ok: failures.length === 0, failures };
+  return conformanceResult(failures);
 }
 
 /**

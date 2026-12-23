@@ -11,6 +11,7 @@
 import { describe, test } from "vitest";
 import assert from "node:assert/strict";
 
+import { seal } from "../../core/future.js";
 import { bashCommandOf, streamSkillFacts } from "./trace-facts.js";
 import { parseClaudeRun } from "../../harness-test.js";
 import { parseClaudeRun as parseClaudeEvalRun } from "../../eval.js";
@@ -64,7 +65,7 @@ function stream(...uses: Use[]): string {
 }
 
 function traceOf(p: ParsedRun): Trace {
-  return {
+  return seal<Trace>({
     replies: { observable: true, items: [] },
     toolCalls: p.toolCalls,
     hooks: { observable: true, declared: [], fired: [] },
@@ -73,7 +74,7 @@ function traceOf(p: ParsedRun): Trace {
     turns: 1,
     ...(p.skills === undefined ? {} : { skills: p.skills }),
     file: () => null,
-  };
+  });
 }
 
 describe("ToolCall.shell", () => {

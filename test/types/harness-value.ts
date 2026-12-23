@@ -14,11 +14,11 @@ import { codex, type CodexOptions } from "../../dist/entries/harness/codex.js";
 import {
   assertHarness,
   harnessOf,
-  type Harness,
   type HarnessAdapter,
   type HarnessDefinition,
   type SharedHarnessOptions,
 } from "../../dist/entries/harness/kit.js";
+import type { Harness } from "../../dist/entries/index.js";
 
 declare const adapter: HarnessAdapter & { readonly harnessTesting: true };
 

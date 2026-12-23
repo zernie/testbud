@@ -9,6 +9,7 @@
 import { describe, it } from "vitest";
 import assert from "node:assert/strict";
 
+import { seal } from "./future.js";
 import {
   checkMonotonicity,
   latticeJoin,
@@ -534,10 +535,11 @@ describe("propertyTest", () => {
 // Fitness function
 // ---------------------------------------------------------------------------
 
-const mkSpec = (rules: Record<string, Rule>): InstructionFileSpec => ({
-  _specType: "claude",
-  rules,
-});
+const mkSpec = (rules: Record<string, Rule>): InstructionFileSpec =>
+  seal<InstructionFileSpec>({
+    _specType: "claude",
+    rules,
+  });
 
 describe("fitness", () => {
   it("returns 0 for empty spec", () => {

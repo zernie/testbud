@@ -10,7 +10,7 @@ repo root. (The BUILD pipeline — `api-extractor.mjs`, `build-report.mjs` — l
 
 - **`refresh-vendor.sh`** — re-fetch + re-pin the SHA-pinned vendored plugin
   snapshots under `test/dogfood/`. **Run when:** bumping a vendored plugin to a
-  newer upstream commit. See `research/dogfood-corpus.md`.
+  newer upstream commit.
 - **`dogfood-sweep.sh`** — run `testbud audit` across a pinned list of real OSS
   Claude Code plugins and tally what the detectors find. **Run when:** before a
   release or after a detector change, to prove no false-positive regression on
@@ -71,10 +71,11 @@ repo root. (The BUILD pipeline — `api-extractor.mjs`, `build-report.mjs` — l
 
 ## Migration — once per tree
 
-- **`codemod-harness-test-spec.ts`** — move call sites to the adapter-typed
-  `runHarnessTest(adapter, spec)`: `files` → `project: { files }`,
-  `plugin` / `pluginDir` → `extensions`, the options' `adapter` → the first
-  argument, `CheckResult.pass` → `verdict`, `HookFacts` array reads → the
+- **`codemod-harness-test-spec.ts`** — move call sites to
+  `runHarnessTest(claudeCode({ … }), spec)` or `codex({ … })`: an adapter → the function
+  that makes its harness, `tools`, `allowedTools`, `permissionMode`, `settings`,
+  `userSettings`, `outputStyle` → its options, `files` → `project: { files }`,
+  `plugin` / `pluginDir` → `extensions`, `CheckResult.pass` → `verdict`, `HookFacts` array reads → the
   throwing `firedHooks()`, and the `hooks` / `exitCode` literals typed as the new
   shapes. Covers `src/`, `examples/`, `test/` (never `test/dogfood/`), `bench/`
   and the ts/js code blocks of `docs/`, `skills/` and `README.md`. A site it

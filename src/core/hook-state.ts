@@ -201,6 +201,7 @@
  * I/O lives in the trusted runtime and is injected, so the whole model is
  * testable against a fake store with no filesystem.
  */
+import { seal } from "./future.js";
 
 /**
  * A duration a freshness test is measured against: `"90s"`, `"30m"`, `"1h"`, `"7d"`.
@@ -364,6 +365,7 @@ export function record(name: string, value = ""): StateWrite {
  * @public
  */
 export interface StateNeed<Name extends string = string> {
+  readonly "~unconstructible": never;
   readonly kind: "state";
   readonly name: Name;
 }
@@ -382,7 +384,7 @@ export function state<const Name extends string>(name: Name): StateNeed<Name> {
       `invalid state key "${name}" — must match ${String(STATE_KEY)}.`,
     );
   }
-  return { kind: "state", name };
+  return seal<StateNeed<Name>>({ kind: "state", name });
 }
 
 /** True iff a `needs` entry is a {@link StateNeed}. */

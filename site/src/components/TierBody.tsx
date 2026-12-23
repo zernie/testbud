@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { RunExample, type Run } from "@/components/RunExample";
 
 /**
- * The body of the Tests and Evals sections: up to three things the tier
+ * The body of the Tests section: up to three things the tier
  * checks, then one example with its real output, then the section's link.
  * Wide: the list on the left, the example beside it. Phone: one column.
  */

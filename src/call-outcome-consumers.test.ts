@@ -5,6 +5,7 @@
 import { keys } from "remeda";
 import { describe, expect, test } from "vitest";
 
+import { seal } from "./core/future.js";
 import { check } from "./check.js";
 import type { CallOutcome } from "./core/call-outcome.js";
 import { context } from "./core/eval-kit/recorded.test-support.js";
@@ -36,15 +37,16 @@ const skillCall = (outcome: CallOutcome): ToolCall => ({
   resultText: "what came back",
   outcome,
 });
-const trace = (...calls: ToolCall[]): Trace => ({
-  replies: { observable: true, items: [] },
-  toolCalls: calls,
-  hooks: { observable: true, declared: [], fired: [] },
-  output: "",
-  modelRequests: [],
-  turns: 1,
-  file: () => null,
-});
+const trace = (...calls: ToolCall[]): Trace =>
+  seal<Trace>({
+    replies: { observable: true, items: [] },
+    toolCalls: calls,
+    hooks: { observable: true, declared: [], fired: [] },
+    output: "",
+    modelRequests: [],
+    turns: 1,
+    file: () => null,
+  });
 const facts = (outcome: CallOutcome): { readonly skills: SkillFacts } => ({
   skills: {
     observable: true,

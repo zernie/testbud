@@ -318,7 +318,8 @@ hook does better:
 import { abTest, defineEval } from "testbud/eval";
 
 const RULE = "Never use cd. Run every command from the repository root.";
-const CD = String.raw`(^|[;&|(]\s*)cd\s`; // `cd` as a command, not a word
+// `cd` where a command starts: first, on a new line, or after ; & | (
+const CD = String.raw`(^|[\n;&|(])\s*cd(\s|$)`;
 
 const files = {
   "packages/api/package.json": '{ "scripts": { "test": "node test.mjs" } }',

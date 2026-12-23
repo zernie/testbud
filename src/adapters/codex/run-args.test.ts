@@ -21,6 +21,7 @@ import {
   codexTestRefusal,
   type CodexRunOptions,
 } from "./run-args.js";
+import type { HarnessDriverContext } from "../../core/harness-driver.js";
 import { codexMockArgs, codexMockEnv, codexRuntime } from "./runtime.js";
 
 /** Values that a shell, JSON or a naive TOML writer gets wrong. */
@@ -174,7 +175,19 @@ const RUN: CodexRunOptions = {
   effort: "high",
   settings: { model_reasoning_summary: "none" },
 };
-const ctx = { prompt: "p", cwd: "/c", extensions: [], mockArgs: ["-c", "m=1"] };
+const scripted = (
+  options: HarnessDriverContext["options"],
+  mockArgs: readonly string[] = ["-c", "m=1"],
+) =>
+  buildCodexArgs({
+    prompt: "p",
+    cwd: "/c",
+    runDir: "/r",
+    extensions: [],
+    options,
+    mockArgs,
+  });
+const SCRIPTED_MODEL = ["-m", "gpt-5-codex"];
 
 describe("both levels", () => {
   it("an eval turn carries the run's arguments before its directory and prompt", () => {
@@ -187,22 +200,21 @@ describe("both levels", () => {
   });
 
   it("a scripted test carries them before testbud's own, and a model always", () => {
-    expect(buildCodexArgs({ ...ctx, ...RUN }).slice(5)).toEqual([
-      ...codexRunArgs(RUN),
+    const { settings } = RUN;
+    expect(scripted({ settings }).slice(5)).toEqual([
+      ...SCRIPTED_MODEL,
+      ...codexRunArgs({ settings }),
       "-c",
       "m=1",
       "p",
     ]);
-    const models = (run: CodexRunOptions) =>
-      buildCodexArgs({ ...ctx, ...run }).filter(
-        (a) => a === "-m" || a.startsWith("model="),
-      );
+    const models = (options: HarnessDriverContext["options"]) =>
+      scripted(options).filter((a) => a === "-m" || a.startsWith("model="));
     expect(models({})).toEqual(["-m"]);
     // Guards: -m beats -c model=, so the default would hide the model the settings name.
     expect(models({ settings: { model: "x" } })).toEqual(['model="x"']);
-    expect(() =>
-      buildCodexArgs({ ...ctx, settings: { model_provider: "openai" } }),
-    ).toThrow(/testbud's own/);
+    const own = { model_provider: "openai" };
+    expect(() => scripted({ settings: own })).toThrow(/testbud's own/);
   });
 });
 
@@ -214,11 +226,14 @@ async function realRun(run: CodexRunOptions) {
     onBody: (body) => bodies.push(body),
   });
   try {
-    const args = buildCodexArgs({
-      ...ctx,
-      ...run,
-      mockArgs: codexMockArgs(mock.url),
-    });
+    const base = scripted({}, codexMockArgs(mock.url));
+    const at = base.indexOf("-m");
+    // The run's own arguments, where a scripted test puts the default model.
+    const args = [
+      ...base.slice(0, at),
+      ...codexRunArgs({ model: "gpt-5-codex", ...run }),
+      ...base.slice(at + SCRIPTED_MODEL.length),
+    ];
     const child = spawn(codexRuntime.agentBinary, args, {
       cwd: home,
       env: {

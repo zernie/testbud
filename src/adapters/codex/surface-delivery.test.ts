@@ -11,10 +11,10 @@ import {
   describeSurfaces,
   type SurfaceProof,
 } from "../../testing/surface-matrix.test-support.js";
-import { codexAdapter } from "./adapter.js";
+import { codex } from "./harness.js";
 import { codexRuntime } from "./runtime.js";
 
-type Spec = Parameters<typeof runHarnessTest<typeof codexAdapter>>[1];
+type Spec = Parameters<typeof runHarnessTest>[1];
 type Files = Readonly<Record<string, string>>;
 
 const shell = (command: string): Partial<Spec> => ({
@@ -24,7 +24,7 @@ const shell = (command: string): Partial<Spec> => ({
 const seen = (shows: string, files: Files, spec: Partial<Spec> = {}) => ({
   shows,
   run: () =>
-    runHarnessTest(codexAdapter, {
+    runHarnessTest(codex(), {
       project: { files },
       prompt: "hi",
       model: [{ text: "ok" }],

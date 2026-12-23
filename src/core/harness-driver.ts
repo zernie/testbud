@@ -16,6 +16,9 @@
  * `ModelTurn`/`ModelRequest` for back-compat.
  */
 import type { CallOutcome } from "./call-outcome.js";
+import type { StartedWith } from "./eval-driver.js";
+import type { SharedHarnessOptions } from "./harness-value.js";
+import type { Reported } from "./reported.js";
 import type { HarnessRuntime } from "./runtime.js";
 
 /**
@@ -270,6 +273,28 @@ export interface HookSignals {
 export type FileRead = (relPath: string) => string | undefined;
 
 /**
+ * The options of the harness value a run was given, as its driver reads them:
+ * the shared ones by their names, and the adapter's own beside them, each
+ * already checked by the reader the adapter declared for it. An option that
+ * was not given is absent, and the driver then applies its own default.
+ *
+ * A driver delivers every option its adapter offers, or refuses the run: an
+ * option it leaves unread would let a test pass over a run that was not the
+ * one asked for. `outputStyle` is the one the runner delivers itself, as a
+ * file in the project and a selection merged into `userSettings`, so it is
+ * never here.
+ *
+ * @public
+ */
+export interface HarnessRunOptions extends Omit<
+  SharedHarnessOptions,
+  "outputStyle"
+> {
+  /** An option of the adapter's own, as its reader returned it. */
+  readonly [option: string]: unknown;
+}
+
+/**
  * The world one harness-test run gets, laid out by the runner before the
  * adapter is asked to prepare it. Every path is absolute; HOME sits BESIDE the
  * project copy, never inside it.
@@ -288,8 +313,10 @@ export interface HarnessWorld {
     readonly kind: string;
     readonly dir: string;
   }[];
-  /** User-layer settings to write into the throwaway HOME. */
-  readonly settings?: Readonly<Record<string, unknown>>;
+  /** The harness's options for this run: `userSettings` goes into the throwaway HOME. */
+  readonly options: HarnessRunOptions;
+  /** The name to give the generated plugin that holds a run's loose skills. */
+  readonly skillsNamespace: string;
 }
 
 /**
@@ -381,19 +408,11 @@ export interface HarnessDriverContext {
   readonly prompt: string;
   /** The temp working dir the binary runs in. */
   readonly cwd: string;
-  /**
-   * Which tools EXIST in the session, when the spec lists them (CC: `--tools`);
-   * undefined = every tool exists. A driver whose harness has no such concept
-   * (Codex) throws on one rather than ignore it.
-   */
-  readonly tools?: readonly string[];
-  /**
-   * Which tools are PRE-APPROVED (CC: `--allowedTools`); undefined = the
-   * default four. It never removes a tool. A driver with no such concept
-   * ignores it.
-   */
-  readonly allowedTools?: readonly string[];
-  /** The extension snapshots to load for this run (CC: one `--plugin-dir` each). */
+  /** The run's own directory, where `prepareWorld` put the files the argv names. */
+  readonly runDir: string;
+  /** The harness's options for this run (see {@link HarnessRunOptions}). */
+  readonly options: HarnessRunOptions;
+  /** The extension snapshots to load for this run. */
   readonly extensions: readonly {
     readonly kind: string;
     readonly dir: string;
@@ -425,6 +444,14 @@ export interface ParsedRun {
   readonly skills?: SkillFacts;
   /** What the harness reports it loaded (see {@link LoadFacts}). */
   readonly loaded: LoadFacts;
+  /**
+   * What the harness's output says the run started with, or why it does not
+   * say. Compared with the `tools` and `permissionMode` the run asked for: a
+   * difference fails the test. Absent reads as unreported.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_startedWith?: Reported<StartedWith>;
 }
 
 /**

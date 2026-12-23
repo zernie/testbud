@@ -162,6 +162,7 @@ export {
 export type {
   HarnessTestDriver,
   HarnessDriverContext,
+  HarnessRunOptions,
   FileRead,
   HookSignals,
   ParsedRun,
@@ -315,4 +316,4 @@ export const conformance: ConformanceKit = {
 };
 // The registry the CLI detects through (`ADAPTERS`, `detectAdapter`, …) is the
 // CLI's composition root, not an authoring tool: an adapter is a value you pass
-// (`runHarnessTest(spec, { adapter })`), so it is not exported.
+// (`harnessOf(adapter)`), so it is not exported.

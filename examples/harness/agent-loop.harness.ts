@@ -14,7 +14,7 @@
  * Needs the `claude` CLI and a built dist/ (`npm run build`).
  */
 import { scriptModel, claudeAvailable } from "../../dist/harness-test.js";
-import { claudeCodeAdapter } from "../../dist/entries/harness/claude-code.js";
+import { claudeCode } from "../../dist/entries/harness/claude-code.js";
 import { runHarnessTest } from "../../dist/entries/index.js";
 import { skip } from "../../dist/harness-assert.js";
 
@@ -52,27 +52,26 @@ const gatedProject = (gate: string) => ({
       ".testbud/active-skill.json": '{"skill":"skills/demo/SKILL.md"}\n',
     },
   },
-  userSettings: {
-    hooks: {
-      Stop: [
-        {
-          hooks: [
-            { type: "command", command: `node ${CLI} hook-runtime skill` },
-          ],
-        },
-      ],
-    },
-  },
 });
+
+/** The user settings that run the result gate when the agent stops. */
+const stopGate = {
+  hooks: {
+    Stop: [
+      {
+        hooks: [{ type: "command", command: `node ${CLI} hook-runtime skill` }],
+      },
+    ],
+  },
+};
 
 await run([
   [
     "tool loop: the tool runs, its result reaches the model, the next turn is the final answer",
     async () => {
-      const r = await runHarnessTest(claudeCodeAdapter, {
+      const r = await runHarnessTest(claudeCode({ allowedTools: ["Bash"] }), {
         project: { files: {} },
         prompt: "run the bash tool",
-        allowedTools: ["Bash"],
         model: scriptModel([
           { tool: "Bash", input: { command: "echo TOOLRAN | tee RAN" } },
           { text: "E2E_TOOL_OK_beta" },
@@ -105,7 +104,7 @@ await run([
   [
     "Stop-hook result gate: a passing gate lets the agent stop on its first turn",
     async () => {
-      const r = await runHarnessTest(claudeCodeAdapter, {
+      const r = await runHarnessTest(claudeCode({ userSettings: stopGate }), {
         ...gatedProject("true"),
         model: scriptModel([{ text: "done" }]),
       });
@@ -122,7 +121,7 @@ await run([
   [
     "Stop-hook result gate: a failing gate blocks completion until it passes",
     async () => {
-      const r = await runHarnessTest(claudeCodeAdapter, {
+      const r = await runHarnessTest(claudeCode({ userSettings: stopGate }), {
         ...gatedProject("test -f GATE_OPEN"),
         model: scriptModel([
           { text: "done" }, // gate closed: Stop is blocked, the reason goes back

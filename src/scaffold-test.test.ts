@@ -13,9 +13,9 @@ import {
   type ScaffoldInput,
 } from "./scaffold-test.js";
 
-/** The adapter the CLI would resolve; any binding works, the generator only spells it. */
+/** The harness function to import; any binding works, the generator only spells it. */
 const adapter = {
-  binding: "someAdapter",
+  binding: "someHarness",
   specifier: "testbud/harness/some-harness",
 } as const;
 
@@ -276,14 +276,14 @@ describe("scaffoldTest — agent (harness tier)", () => {
     expect(content).toContain("Read, Grep");
   });
 
-  // Guards: the generated runHarnessTest call speaks the CURRENT API (adapter first,
+  // Guards: the generated runHarnessTest call speaks the CURRENT API (the harness first,
   // a minted `project`, no removed keys) and imports every name it uses, so the
   // scaffold cannot rot behind a string template the compiler never sees.
-  it("emits a runHarnessTest call in the adapter-typed API", () => {
+  it("emits a runHarnessTest call that names its harness first", () => {
     const { call, imported } = readHarnessTestCall(
       scaffoldTest({ ...input, tools: null }).content,
     );
-    expect(call?.arguments[0]?.getText()).toBe(adapter.binding);
+    expect(call?.arguments[0]?.getText()).toBe(`${adapter.binding}()`);
     const spec = call?.arguments[1];
     const keys =
       spec && ts.isObjectLiteralExpression(spec) ? specKeys(spec) : [];

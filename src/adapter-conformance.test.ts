@@ -20,6 +20,7 @@ import type { HookMatcherSubjects } from "./core/matcher-subjects.js";
 import { defaultHarnessTestAdapter } from "./adapter-registry.js";
 import { ADAPTERS, adapterForInstructionFile } from "./adapter-registry.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { harnessOf } from "./core/harness-value.js";
 import {
   CAPABILITY_KEYS,
   runAdapterConformance,
@@ -107,11 +108,17 @@ const refusing = (kind: string): CapabilityRunner =>
   );
 
 const probe = (
-  adapter: HarnessAdapter,
+  adapter: TestableAdapter,
   key: CapabilityKey,
   runner: CapabilityRunner,
 ): Promise<CapabilityProbeResult> =>
-  experimental_runCapabilityProbe(adapter, key, runner);
+  experimental_runCapabilityProbe(
+    harnessOf<{ tools: readonly string[] }>(adapter, {
+      options: { tools: { name: /./, why: "any name", reportedAs: {} } },
+    }),
+    key,
+    runner,
+  );
 
 /** The probe failed, and said why. Which words it used is not the contract. */
 const expectFailed = (r: CapabilityProbeResult): void => {
@@ -144,21 +151,6 @@ test("a probe drives the binary only for what it must run", () => {
   expect(probeDrivesBinary(withCaps({ replies: undefined }), "replies")).toBe(
     false,
   );
-});
-
-test("a reference-only adapter has nothing to probe", async () => {
-  const refOnly: HarnessAdapter = {
-    ...omit(base, [
-      "harnessTest",
-      "runtime",
-      "modelMock",
-      "harnessTestDriver",
-      "liveDriver",
-    ]),
-    harnessTesting: false,
-  };
-  const r = await probe(refOnly, "replies", answering({}).runner);
-  expectFailed(r);
 });
 
 describe("a capability declared absent must be refused by the runner", () => {
@@ -293,7 +285,9 @@ describe("extensionKinds declared present", () => {
     answering({ loaded: { ...fakeRun().loaded, skills: s } }).runner;
 
   test("proven for every declared kind when the fixture's skill loads", async () => {
-    const two = withCaps({ extensionKinds: ["plugin", "bundle"] });
+    const two = withCaps({
+      extensionKinds: ["plugin", "skills", "acme:bundle"],
+    });
     const r = await probe(
       two,
       "extensionKinds",

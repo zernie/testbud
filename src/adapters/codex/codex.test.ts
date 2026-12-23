@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { harnessOn } from "../../testing/harnesses.test-support.js";
 import { codexAdapter } from "./adapter.js";
 import * as door from "../../entries/harness/codex.js";
 import { codexDialect } from "./dialect.js";
@@ -273,10 +274,9 @@ test("a codex scan says n/a for output styles instead of staying silent", () => 
 
 test("a codex harness test refuses an output style before running anything", async () => {
   await assert.rejects(
-    runHarnessTest(codexAdapter, {
+    runHarnessTest(harnessOn(codexAdapter, { outputStyle: "any/style.md" }), {
       project: { files: {} },
       sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
-      outputStyle: "any/style.md",
       model: [],
     }),
     /outputStyle: this harness has no output styles/,

@@ -22,8 +22,9 @@ import {
 export { CLAUDE_TOOL_NAMES, toolAvailabilityList } from "./tool-flags.js";
 export {
   CLAUDE_APPROVED_TOOLS,
-  CLAUDE_TEST_APPROVED_TOOLS,
+  claudePluginDirs,
   claudeRunFlags,
+  claudeSettingsFile,
 } from "./run-args.js";
 export { CLAUDE_PERMISSION_MODES } from "./permission-modes.js";
 

@@ -19,6 +19,7 @@ import type { HarnessRuntime } from "./runtime.js";
 import type { HookProtocol } from "./hook-protocol.js";
 import type { ModelMock } from "./model-mock.js";
 import type { HarnessTestDriver } from "./harness-driver.js";
+import type { ExtensionKind } from "./run-setup.js";
 import type { HarnessLiveDriver } from "./live-driver.js";
 
 /**
@@ -222,19 +223,18 @@ export interface InstallReader {
 
 /**
  * What one harness-test run on a harness can be asked for, as data the adapter
- * owns (measured against its driver, never guessed). Keep the adapter
- * `as const satisfies HarnessAdapter` and these literals type the spec; widen
- * it and the spec type is open, with the run-time schema deciding from the
- * same record.
+ * owns (measured against its driver, never guessed). A run that asks for what
+ * the record denies is refused before the agent starts.
  *
  * @public
  */
 export interface HarnessTestCaps {
   /**
    * Extension kinds this harness can load for ONE run without touching the
-   * project (Claude Code: `"plugin"`, one `--plugin-dir` each). `[]` = none.
+   * project (Claude Code: `"plugin"` and `"skills"`). A kind only this adapter
+   * knows is spelled `"<vendor>:<kind>"`. `[]` = none.
    */
-  readonly extensionKinds: readonly string[];
+  readonly extensionKinds: readonly ExtensionKind[];
   /** Can a run restrict which tools EXIST (Claude Code `--tools`)? */
   readonly toolSelection: boolean;
   /** Does the scripted mock serve tool-call turns, or only text? */
@@ -271,12 +271,10 @@ export type TestingPorts =
   | {
       readonly harnessTesting: true;
       /**
-       * What one harness-test run on this harness can be ASKED for. The same
-       * record types `runHarnessTest(adapter, spec)`'s spec (a field the
-       * harness cannot honour does not compile while the adapter keeps its
-       * literal type) and builds the run-time schema that refuses it for a JS
-       * caller or a widened adapter. Required, so a testable adapter cannot
-       * leave its capabilities unknown.
+       * What one harness-test run on this harness can be ASKED for:
+       * `runHarnessTest` refuses a spec or an option it does not list, before
+       * the agent starts. Required, so a testable adapter cannot leave its
+       * capabilities unknown.
        */
       readonly harnessTest: HarnessTestCaps;
       /** Transport axis: the agent binary to spawn + the mock-model env. */

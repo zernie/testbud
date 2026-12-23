@@ -23,10 +23,8 @@ import { codexModelMock } from "./model-mock.js";
  * The type of {@link codexAdapter}: a `HarnessAdapter` whose capability flags
  * are literals.
  *
- * The literals are the point. `runHarnessTest(codexAdapter, spec)` reads the
- * spec's type off `harnessTest`, so a `tools` list or an extension of a
- * third kind does not compile on Codex, because this type says `false` and
- * names the two kinds, not `boolean` and `string[]`.
+ * The literals say what Codex can do: this type says `false` and names the two
+ * extension kinds, not `boolean` and `string[]`, so a program can read them.
  *
  * @public
  */

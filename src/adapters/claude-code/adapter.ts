@@ -43,10 +43,10 @@ const claudeCodePorts = {
   // `a.capabilities.x` — nesting them is what made "declares the capability,
   // ships no port" expressible at all.
   harnessTesting: true,
-  // `--plugin-dir` loads a plugin for one run; `--tools` selects which tools
+  // `--plugin-dir` loads a plugin, or a manifest over loose skills, for one run; `--tools` selects which tools
   // exist; the Anthropic mock serves tool-call turns.
   harnessTest: {
-    extensionKinds: ["plugin"],
+    extensionKinds: ["plugin", "skills"],
     toolSelection: true,
     scriptedToolCalls: true,
     replies: true,
@@ -143,11 +143,8 @@ const claudeCodePorts = {
  * The type of {@link claudeCodeAdapter}: a `HarnessAdapter` whose capability
  * flags are literals, plus the Claude Code tool catalog as data.
  *
- * The literals are the point. `runHarnessTest(claudeCodeAdapter, spec)` reads
- * the spec's type off `harnessTest`, so a plugin extension, a `tools` list and
- * a scripted tool-call turn compile here because this type says `true`, not
- * `boolean`. A wrapper that takes `ClaudeCodeAdapter` keeps that, where one
- * that takes `HarnessAdapter` gets the open spec.
+ * To run on Claude Code, use `claudeCode()`; the adapter is for code that
+ * reads a harness's layout or drives its ports.
  *
  * @public
  */
@@ -155,7 +152,7 @@ export type ClaudeCodeAdapter = HarnessAdapter & {
   readonly name: "claude-code";
   readonly harnessTesting: true;
   readonly harnessTest: {
-    readonly extensionKinds: readonly ["plugin"];
+    readonly extensionKinds: readonly ["plugin", "skills"];
     readonly toolSelection: true;
     readonly scriptedToolCalls: true;
     readonly replies: true;

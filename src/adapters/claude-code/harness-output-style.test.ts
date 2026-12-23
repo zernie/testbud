@@ -1,5 +1,5 @@
 /**
- * `runHarnessTest({ outputStyle })` against the REAL `claude` binary and the
+ * `claudeCode({ outputStyle })` against the REAL `claude` binary and the
  * scripted mock model — no key, no cost; skipped where the CLI is absent.
  *
  * The option exists because of one measured trap, reproduced here as the
@@ -14,8 +14,10 @@ import { describe, expect, test } from "vitest";
 import { styleReached } from "../../core/output-style.js";
 import { runHarnessTest } from "../../entries/index.js";
 import { claudeCodeRuntime } from "./runtime.js";
+import { harnessOn } from "../../testing/harnesses.test-support.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";
 import { claudeCodeAdapter } from "./adapter.js";
+import { claudeCode } from "./harness.js";
 import { claudeCodeLayout } from "./layout.js";
 import { claudeCodeOutputStyles as rules } from "./output-style.js";
 
@@ -51,12 +53,14 @@ const STOP_ONCE = {
 /** One run with a hand-written `outputStyle` name and the style file in place. */
 async function runNamed(outputStyle: string) {
   const style = rules.read(AT, TEXT);
-  const r = await runHarnessTest(claudeCodeAdapter, {
-    ...RUN,
-    project: { files: { [AT]: TEXT } },
-    userSettings: { outputStyle },
-    model: [{ text: "done" }],
-  });
+  const r = await runHarnessTest(
+    claudeCode({ userSettings: { outputStyle } }),
+    {
+      ...RUN,
+      project: { files: { [AT]: TEXT } },
+      model: [{ text: "done" }],
+    },
+  );
   r.cleanup();
   return {
     exitCode: r.exitCode,
@@ -64,14 +68,13 @@ async function runNamed(outputStyle: string) {
   };
 }
 
-describe("runHarnessTest outputStyle on Claude Code (real binary, scripted model)", () => {
+describe("claudeCode({ outputStyle }) on Claude Code (real binary, scripted model)", () => {
   maybe(
     "writes the style, selects it by the name in the file, and the style reaches the model",
     async () => {
-      const r = await runHarnessTest(claudeCodeAdapter, {
+      const r = await runHarnessTest(claudeCode({ outputStyle: STYLE }), {
         ...RUN,
         project,
-        outputStyle: STYLE,
         model: [{ text: "done" }],
       });
       try {
@@ -119,10 +122,9 @@ describe("what a style test can catch on Claude Code (real binary)", () => {
         },
       };
       await expect(
-        runHarnessTest(blind, {
+        runHarnessTest(harnessOn(blind, { outputStyle: STYLE }), {
           ...RUN,
           project,
-          outputStyle: STYLE,
           model: [{ text: "done" }],
         }),
       ).rejects.toThrow(
@@ -135,16 +137,17 @@ describe("what a style test can catch on Claude Code (real binary)", () => {
   maybe(
     "replies holds both replies of a turn a Stop hook continued; output only the last",
     async () => {
-      const r = await runHarnessTest(claudeCodeAdapter, {
-        ...RUN,
-        project,
-        outputStyle: STYLE,
-        userSettings: STOP_ONCE,
-        model: [
-          { text: "first\n---\n**Status** A" },
-          { text: "second\n---\n**Status** B" },
-        ],
-      });
+      const r = await runHarnessTest(
+        claudeCode({ outputStyle: STYLE, userSettings: STOP_ONCE }),
+        {
+          ...RUN,
+          project,
+          model: [
+            { text: "first\n---\n**Status** A" },
+            { text: "second\n---\n**Status** B" },
+          ],
+        },
+      );
       try {
         expect(r.replies).toEqual({
           observable: true,
@@ -166,16 +169,20 @@ describe("what a style test can catch on Claude Code (real binary)", () => {
   );
 });
 
-describe("runHarnessTest outputStyle refuses before running", () => {
+describe("claudeCode({ outputStyle }) refuses before running", () => {
   test("when the fixture's settings already pick a style", async () => {
     await expect(
-      runHarnessTest(claudeCodeAdapter, {
-        ...RUN,
-        project,
-        outputStyle: STYLE,
-        userSettings: { outputStyle: "Other" },
-        model: [],
-      }),
+      runHarnessTest(
+        claudeCode({
+          outputStyle: STYLE,
+          userSettings: { outputStyle: "Other" },
+        }),
+        {
+          ...RUN,
+          project,
+          model: [],
+        },
+      ),
     ).rejects.toThrow(
       /outputStyle: the fixture's settings already set "outputStyle"/,
     );
@@ -183,10 +190,9 @@ describe("runHarnessTest outputStyle refuses before running", () => {
 
   test("when the file does not exist", async () => {
     await expect(
-      runHarnessTest(claudeCodeAdapter, {
+      runHarnessTest(claudeCode({ outputStyle: "nope/missing.md" }), {
         ...RUN,
         project,
-        outputStyle: "nope/missing.md",
         model: [],
       }),
     ).rejects.toThrow(/outputStyle: no such file: nope\/missing\.md/);

@@ -40,7 +40,7 @@ export interface ResultContract {
 
 /** What the generator needs to know about a surface to scaffold its test. */
 export interface AdapterImport {
-  /** The adapter's exported binding, e.g. what `runHarnessTest` takes first. */
+  /** The harness's own function, called with no options as `runHarnessTest`'s first argument. */
   readonly binding: string;
   /** The package entry that exports it. */
   readonly specifier: string;
@@ -245,7 +245,7 @@ import { experimental_agent, experimental_assertAgentOk } from "testbud/spec";\n
 
 // Reconstructed from ${input.name}'s ## Output contract (its compiled .md) — the
 // typed result() the spec wrote. experimental_assertAgentOk parses + validates the outcome
-// with NO model judge; swap \`okOutput\` for a real \`runHarnessTest(claudeCodeAdapter, …)\` turn (Part B in
+// with NO model judge; swap \`okOutput\` for a real \`runHarnessTest(<harness>(), …)\` turn (Part B in
 // examples/harness/railway-result.harness.ts) to assert REAL behaviour.
 const contract = ${renderContractBuilder(contract)};
 
@@ -271,7 +271,7 @@ function fallbackSection(input: ScaffoldInput): string {
   return `// ${input.name} has no result() contract, so its outcome can't be asserted
 // deterministically — add one (result() on its experimental_agent() spec) for a no-judge
 // outcome test. For now, assert it reaches for the right tool.
-const r = await runHarnessTest(${input.adapter.binding}, {
+const r = await runHarnessTest(${input.adapter.binding}(), {
   // The test runs in a COPY of your repo as git sees it; the agent loads its own
   // settings, hooks and subagents natively, under a clean throwaway HOME.
   project: { dir: "." },

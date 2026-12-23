@@ -174,7 +174,10 @@ export type { Interval } from "../core/evidence.js";
 // with the battery it feeds.
 import { outputStyleArmsWith } from "../output-style-arms.js";
 import type { AbArm } from "../core/eval-kit/ab-test.js";
-import { defaultAdapter } from "../adapter-registry.js";
+import {
+  defaultAdapter,
+  defaultHarnessTestAdapter,
+} from "../adapter-registry.js";
 import { worldHost } from "../host/world-host.io.js";
 
 /**
@@ -195,7 +198,7 @@ import { worldHost } from "../host/world-host.io.js";
 export function experimental_outputStyleArms(
   path: string,
 ): Promise<{ readonly with: AbArm; readonly without: AbArm }> {
-  return outputStyleArmsWith(path, defaultAdapter, worldHost);
+  return outputStyleArmsWith(path, defaultHarnessTestAdapter, worldHost);
 }
 
 // --- the eval kit: describe an eval as cases, a task, a scorer and a report ---

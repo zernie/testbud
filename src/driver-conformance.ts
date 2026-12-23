@@ -49,7 +49,8 @@ const WORLD = {
   projectDir: `${RUN_DIR}/project`,
   homeDir: `${RUN_DIR}/home`,
   extensions: [],
-  settings: { testbudConformance: "{cwd}" },
+  skillsNamespace: "testbud-conformance",
+  options: { userSettings: { testbudConformance: "{cwd}" } },
 } as const;
 const DECLARED: readonly DeclaredHook[] = [
   { event: "PreToolUse", source: "conformance" },

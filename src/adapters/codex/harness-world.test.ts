@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { runHarnessTest } from "../../entries/index.js";
-import { codexAdapter } from "./adapter.js";
+import { codex } from "./harness.js";
 import { codexRuntime } from "./runtime.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";
 import {
@@ -28,11 +28,16 @@ const world = {
   projectDir: "/r/project",
   homeDir: "/r/home",
   extensions: [],
+  options: {},
+  skillsNamespace: "loose",
 };
 
 test("prepareWorld trusts the copy in a throwaway CODEX_HOME beside it", () => {
   // Guards: without the trust entry no project hook runs, silently (0.153.0).
-  const p = prepareWorld({ ...world, settings: { y: "m", x: "{cwd}" } });
+  const p = prepareWorld({
+    ...world,
+    options: { userSettings: { y: "m", x: "{cwd}" } },
+  });
   assert.equal(p.kind, "ready");
   if (p.kind !== "ready") return;
   assert.equal(p.env["CODEX_HOME"], "/r/codex-home");
@@ -46,9 +51,12 @@ test("prepareWorld trusts the copy in a throwaway CODEX_HOME beside it", () => {
   assert.ok(text.includes('x = "/r/project"'));
 });
 
-test("a projects key in the settings is refused: testbud owns trust", () => {
+test("user settings that name projects are refused", () => {
   // Guards: a test cannot untrust its own copy and read "no hook fired".
-  const p = prepareWorld({ ...world, settings: { projects: {} } });
+  const p = prepareWorld({
+    ...world,
+    options: { userSettings: { projects: {} } },
+  });
   assert.equal(p.kind, "adapter-refused");
 });
 
@@ -139,7 +147,7 @@ realCodex(
       // This adapter declares no confined run, so its harness test takes the
       // direct path, which CI's TESTBUD_EXPECT_SANDBOX=1 would refuse.
       vi.stubEnv("TESTBUD_EXPECT_SANDBOX", "");
-      const r = await runHarnessTest(codexAdapter, {
+      const r = await runHarnessTest(codex(), {
         project: { dir: dir },
         model: [{ text: "never served" }],
       });

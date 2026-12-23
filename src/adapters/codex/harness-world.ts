@@ -40,8 +40,9 @@ export const codexHomeOf = (world: Pick<HarnessWorld, "runDir">): string =>
 
 /** The user-layer settings with `{cwd}` naming the copy. */
 function settingsFor(world: HarnessWorld): Readonly<Record<string, unknown>> {
-  if (world.settings === undefined) return {};
-  const text = JSON.stringify(world.settings).replaceAll(
+  const { userSettings } = world.options;
+  if (userSettings === undefined) return {};
+  const text = JSON.stringify(userSettings).replaceAll(
     "{cwd}",
     world.projectDir,
   );
@@ -53,7 +54,7 @@ function settingsFor(world: HarnessWorld): Readonly<Record<string, unknown>> {
 
 /** Trust the copy in a throwaway `CODEX_HOME`; the settings go in its config. */
 export function prepareWorld(world: HarnessWorld): PreparedWorld {
-  const why = codexTestRefusal(world.settings, "userSettings");
+  const why = codexTestRefusal(world.options.userSettings, "userSettings");
   if (why !== undefined)
     return {
       kind: "adapter-refused",

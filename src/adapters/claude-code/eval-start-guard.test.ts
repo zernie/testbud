@@ -44,7 +44,8 @@ describe("the tool list on the command line", () => {
   it("an empty list leaves the flag out, in the harness tier", () => {
     const argv = buildClaudeArgs({
       prompt: "hi",
-      allowedTools: [],
+      runDir: "/r",
+      options: { allowedTools: [] },
       extensions: [],
     });
     expect(argv).not.toContain("--allowedTools");

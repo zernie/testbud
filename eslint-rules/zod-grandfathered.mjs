@@ -34,7 +34,6 @@ export const ZOD_GRANDFATHERED = [
   "src/core/eslint-inventory.ts",
   "src/core/eval-sandbox.ts",
   "src/core/eval-spec-parse.ts",
-  "src/core/harness-test-spec.ts",
   "src/core/json-text.ts",
   "src/core/last-audit.ts",
   "src/core/legacy-baseline.ts",

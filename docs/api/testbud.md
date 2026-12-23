@@ -343,25 +343,25 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 
 ### Types: inputs and options
 
-| Type                   | What it describes                                                                      |
-| ---------------------- | -------------------------------------------------------------------------------------- |
-| `HarnessTestSpec`      | The input of `runHarnessTest`.                                                         |
-| `UserSettingsField`    | `HarnessTestSpec.userSettings`: open on one harness, refused over two.                 |
-| `Refused`              | A field type that no value satisfies. Its type argument says why.                      |
-| `TestableAdapter`      | A harness adapter that `runHarnessTest` can drive; its first argument.                 |
-| `Project`              | The repo a run copies: `DirProject` or `FilesProject`.                                 |
-| `DirProject`           | A directory to copy: `dir`, with `includeIgnored`, `overlay` and `ref`.                |
-| `FilesProject`         | A project written from a path-to-contents map: `files`.                                |
-| `Extension`            | One plugin or skill directory loaded beside the project, typed by the adapter's kinds. |
-| `RunScriptOptions`     | Options of `runScript` (cwd, env, stdin, sandbox, egress).                             |
-| `EgressAllowlist`      | The `egress` option: the hosts a confined run may reach.                               |
-| `RunHookOptions`       | Options of `runHook`.                                                                  |
-| `HookInput`            | The event object piped to a hook.                                                      |
-| `HookOutput`           | The JSON a hook may print.                                                             |
-| `HomeSeed`             | Files seeded into a throwaway HOME.                                                    |
-| `HomeFiles`            | Path-to-contents map used by `HomeSeed`.                                               |
-| `SkillContract`        | What `readSkillContract` returns: ready checks built from the skill's frontmatter.     |
-| `SkillContractOptions` | Options of `readSkillContract`.                                                        |
+| Type                   | What it describes                                                                                               |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `HarnessTestSpec`      | The second argument of `runHarnessTest`: a `Setup` with the scripted `model` and the `prompt`.                  |
+| `Setup`                | What a run is set up with, in the same words on every harness: `project`, `extensions`, `timeoutMs`, `sandbox`. |
+| `TestableAdapter`      | A harness adapter that can drive a harness test.                                                                |
+| `Project`              | The repo a run copies: `DirProject` or `FilesProject`.                                                          |
+| `DirProject`           | A directory to copy: `dir`, with `includeIgnored`, `overlay` and `ref`.                                         |
+| `FilesProject`         | A project written from a path-to-contents map: `files`.                                                         |
+| `Extension`            | One plugin, or one folder of skills, loaded beside the project: `{ kind, dir }`.                                |
+| `ExtensionKind`        | What an `Extension` holds: `"plugin"`, `"skills"`, or an adapter's own `"<harness>:<kind>"`.                    |
+| `RunScriptOptions`     | Options of `runScript` (cwd, env, stdin, sandbox, egress).                                                      |
+| `EgressAllowlist`      | The `egress` option: the hosts a confined run may reach.                                                        |
+| `RunHookOptions`       | Options of `runHook`.                                                                                           |
+| `HookInput`            | The event object piped to a hook.                                                                               |
+| `HookOutput`           | The JSON a hook may print.                                                                                      |
+| `HomeSeed`             | Files seeded into a throwaway HOME.                                                                             |
+| `HomeFiles`            | Path-to-contents map used by `HomeSeed`.                                                                        |
+| `SkillContract`        | What `readSkillContract` returns: ready checks built from the skill's frontmatter.                              |
+| `SkillContractOptions` | Options of `readSkillContract`.                                                                                 |
 
 ### Types: hook delivery
 

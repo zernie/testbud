@@ -15,9 +15,11 @@
  * caller's environment beyond the OS essentials.
  */
 import type { HarnessAdapter } from "./core/adapter.js";
+import type { TestableAdapter } from "./core/harness-test-spec.js";
 import type { AbArm } from "./core/eval-kit/ab-test.js";
+import { harnessOf } from "./core/harness-value.js";
 import type { WorldHost } from "./core/world-host.js";
-import { outputStyleFixture, runHarnessTestOn } from "./harness-test.js";
+import { outputStyleFixture, runHarnessTestWith } from "./harness-test.js";
 
 /**
  * The style on (`with`: the style file in `project.files`, selected in
@@ -37,18 +39,23 @@ export interface StyleArms {
  */
 export async function outputStyleArmsWith(
   path: string,
-  adapter: HarnessAdapter,
+  adapter: TestableAdapter,
   host: WorldHost,
 ): Promise<StyleArms> {
   // Every harness-test run has a throwaway HOME: this run happens on every
   // import of an eval file (even `testbud eval --check`), so it must not read
   // the machine's user config or run as the session that imported it.
-  const preflight = await runHarnessTestOn(host, adapter, {
-    project: { files: {} },
-    outputStyle: path,
-    prompt: "hi",
-    model: [{ text: "ok" }],
+  const styled = harnessOf<{ outputStyle: string }>(adapter, {
+    options: { outputStyle: true },
   });
+  const preflight = await runHarnessTestWith(
+    host,
+    styled({ outputStyle: path }),
+    {
+      prompt: "hi",
+      model: [{ text: "ok" }],
+    },
+  );
   preflight.cleanup();
   return styleArms(path, adapter);
 }

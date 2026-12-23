@@ -97,19 +97,19 @@ it("every option of codex() reaches the run it is given for", () => {
     }),
   );
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the parts keep the options untyped; codex() read them
-  const { settings, userSettings } = options as CodexOptions;
+  const { settings } = options as CodexOptions;
   // Guards (P0): an option codex() accepts is never dropped on the way to the binary.
   const given = `${reaches.settings}="none"`;
-  const turn = { cwd: "/c", settings };
-  expect(codexEvalArgs({ ...turn, task: "p" })).toContain(given);
+  expect(codexEvalArgs({ cwd: "/c", settings, task: "p" })).toContain(given);
+  const run = { runDir: "/r", extensions: [], options };
   expect(
-    buildCodexArgs({ ...turn, prompt: "p", extensions: [], mockArgs: [] }),
+    buildCodexArgs({ ...run, cwd: "/c", prompt: "p", mockArgs: [] }),
   ).toContain(given);
-  const world = { runDir: "/r", projectDir: "/r/p", homeDir: "/r/h" };
   const laid = prepareWorld({
-    ...world,
-    extensions: [],
-    settings: userSettings,
+    ...run,
+    projectDir: "/r/p",
+    homeDir: "/r/h",
+    skillsNamespace: "loose",
   });
   expect(laid.kind === "ready" && laid.writes[0]?.text).toContain(
     `${reaches.userSettings} = true`,

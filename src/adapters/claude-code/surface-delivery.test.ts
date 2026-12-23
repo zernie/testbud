@@ -15,12 +15,15 @@ import {
   describeSurfaces,
   type SurfaceProof,
 } from "../../testing/surface-matrix.test-support.js";
-import { claudeCodeAdapter } from "./adapter.js";
+import { claudeCode, type ClaudeCodeOptions } from "./harness.js";
 import { claudeCodeRuntime } from "./runtime.js";
 
-type Spec = Parameters<typeof runHarnessTest<typeof claudeCodeAdapter>>[1];
+type Spec = Parameters<typeof runHarnessTest>[1];
 type Files = Readonly<Record<string, string>>;
 type Turns = Spec["model"];
+interface RunSetup extends Partial<Spec> {
+  readonly options?: ClaudeCodeOptions;
+}
 
 const DONE: Turns = [{ text: "ok" }];
 const calls = (tool: string, input: Record<string, unknown>): Turns => [
@@ -48,11 +51,15 @@ function plugin(name: string, files: Files): Partial<Spec> {
   return { extensions: [{ kind: "plugin", dir }] };
 }
 
-const runs = (shows: string, files: Files, spec: Partial<Spec> = {}) => ({
+const runs = (
+  shows: string,
+  files: Files,
+  { options, ...spec }: RunSetup = {},
+) => ({
   kind: "run" as const,
   shows,
   run: () =>
-    runHarnessTest(claudeCodeAdapter, {
+    runHarnessTest(claudeCode(options), {
       project: { files },
       prompt: "hi",
       model: DONE,
@@ -116,8 +123,8 @@ describeSurfaces(
         }),
       },
       {
-        allowedTools: ["Write"],
         model: calls("Write", { file_path: "x.txt", content: "x" }),
+        options: { allowedTools: ["Write"] },
       },
     ),
     quietHooks: {
@@ -197,8 +204,9 @@ describeSurfaces(
             },
           }),
         }),
-        allowedTools: ["mcp__plugin_mp_fx__ping"],
+
         model: calls("mcp__plugin_mp_fx__ping", {}),
+        options: { allowedTools: ["mcp__plugin_mp_fx__ping"] },
       },
     ),
     mods: proves(
@@ -221,8 +229,8 @@ describeSurfaces(
             "export const meta = { name: 'w', description: 'MARK_WORKFLOW' }\nreturn 1",
         },
         {
-          allowedTools: ["Workflow"],
           model: [...calls("Workflow", { name: "w" }), { text: "ok" }],
+          options: { allowedTools: ["Workflow"] },
         },
       ),
       mark: "🟡",

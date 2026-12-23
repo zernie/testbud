@@ -5,7 +5,7 @@
  * (`./served-model.ts`). Its own module so the loss rule
  * stays one rule; `./run-loss.ts` re-exports it for every caller.
  */
-import type { RunRequest } from "./eval-kit/run.js";
+import type { PlannedRequest } from "./eval-kit/request-mode.js";
 import type { DeclaredHook } from "./harness-driver.js";
 import type { RunDefaults } from "./live-driver.js";
 import { noWatch, scopeOf, type ServedScope } from "./served-model.js";
@@ -49,7 +49,7 @@ export type RunExpectation = Omit<RunWorld, "declared">;
  */
 export const expectedOf = (
   served: Parameters<typeof scopeOf>[0],
-  request: RunRequest,
+  request: PlannedRequest,
   defaults: RunDefaults,
 ): RunExpectation => ({
   served: scopeOf(served, request.model),

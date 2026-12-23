@@ -104,6 +104,12 @@ export interface EvalDef<C, V, R> {
    */
   readonly defaultModel?: string;
   readonly effort?: string | number;
+  /**
+   * The permission mode every run starts in unless its request names one
+   * (`RunRequest.permissionMode`). Refused beside a request whose `settings`
+   * name another.
+   */
+  readonly permissionMode?: string;
   /** The run to make for one case: a request the harness executes as written. */
   readonly task: (c: C, io: InputReader) => RunRequest;
   readonly score: Scorer<V, C>;
@@ -331,6 +337,7 @@ const DefSchema = Schema.Struct({
   model: Schema.optional(Schema.String),
   defaultModel: Schema.optional(Schema.String),
   effort: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
+  permissionMode: Schema.optional(Schema.String),
   skipIf: Schema.optional(fn("skipIf")),
   concurrency: Schema.optional(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),

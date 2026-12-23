@@ -22,6 +22,7 @@ import { noDiskIO, refusalAt } from "../spec-field.js";
 import type { EvalCapability, HarnessLiveDriver } from "../live-driver.js";
 import { schemaWhy, type EvalDef } from "./def.js";
 import type { ResolveTarget } from "./field-support.js";
+import type { PlannedRequest } from "./request-mode.js";
 import { resolveRequest } from "./resolve.js";
 import { asyncRefusal } from "./sync-only.js";
 import { pluginsOf, RunRequestSchema, type RunRequest } from "./run.js";
@@ -30,7 +31,7 @@ import type { InputReader } from "./samples.js";
 /** The runs an eval plans: its cases and one request each. */
 export interface Plan<C> {
   readonly cases: readonly C[];
-  readonly requests: readonly RunRequest[];
+  readonly requests: readonly PlannedRequest[];
   readonly trials: number;
 }
 
@@ -175,7 +176,7 @@ function resolvedOn<C, V, R>(
   requests: readonly RunRequest[],
   def: EvalDef<C, V, R>,
   target: PlanTarget,
-): { readonly requests: readonly RunRequest[] } | { readonly why: string } {
+): { readonly requests: readonly PlannedRequest[] } | { readonly why: string } {
   const resolved = requests.map((r) => resolveRequest(r, def, target));
   const bad = resolved.find((r) => "why" in r);
   if (bad !== undefined && "why" in bad) return bad;

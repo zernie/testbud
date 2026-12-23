@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { TAKES_TOOLS } from "./eval-kit/fake-run.test-support.js";
+import { FAKE_MODES, TAKES_TOOLS } from "./eval-kit/fake-run.test-support.js";
 import { UNDECLARED_RUN_DEFAULTS, type RunDefaults } from "./live-driver.js";
 import { runDefaultsVerdict } from "./run-defaults-parse.js";
 
@@ -12,6 +12,7 @@ const PASSED: RunDefaults = {
   model: { kind: "passed", model: "m" },
   tools: TAKES_TOOLS,
   allowedTools: { kind: "passed", tools: ["T"] },
+  permissionMode: FAKE_MODES,
   settings: { kind: "passed" },
   timeoutMs: 1000,
 };
@@ -80,6 +81,17 @@ describe("runDefaultsVerdict", () => {
     const v = runDefaultsVerdict("acme", { ...PASSED, extra: 1 });
     // Guards: what the kit trusts is exactly the declared shape.
     expect(v).toEqual({ kind: "read", defaults: PASSED });
+  });
+});
+
+describe("runDefaultsVerdict: the modes a harness starts in", () => {
+  it.each([
+    ["a default the harness does not list", { default: "other" }],
+    ["no settings key", { settingsKey: [] }],
+  ])("refuses %s", (_, patch) => {
+    const permissionMode = { ...FAKE_MODES, ...patch };
+    // Guards (#1402): every run would be held to a mode no harness reports.
+    expect(why({ ...PASSED, permissionMode })).toContain("acme");
   });
 });
 

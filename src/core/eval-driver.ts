@@ -236,9 +236,16 @@ export interface AgentRunArgs {
    */
   readonly allowedTools?: readonly string[];
   /**
+   * The permission mode the run must start in (`claude --permission-mode`).
+   * Absent when nobody named one: the runner then names none, and the harness
+   * starts in the mode its settings say, else its own default. A runner that
+   * cannot set a mode must refuse a run that sets it.
+   */
+  readonly permissionMode?: string;
+  /**
    * When true, the run has no tool at all and accepts no edit: on Claude Code,
    * `--tools ""`, `--strict-mcp-config` and `--permission-mode dontAsk`, and
-   * `availableTools` and `allowedTools` are ignored. An empty `availableTools`
+   * `availableTools`, `allowedTools` and `permissionMode` are ignored. An empty `availableTools`
    * leaves the tools of the MCP servers the run configures. Set by the judge
    * turn, which reads untrusted agent output. A runner that cannot remove every tool must
    * refuse a run that sets it rather than run with tools.
@@ -338,6 +345,8 @@ export interface ServedId {
 export interface StartedWith {
   /** Every tool the harness offered the agent, MCP tools included, as it prints each name. */
   readonly tools?: readonly string[];
+  /** The permission mode the run started in, as the harness prints it. */
+  readonly permissionMode?: string;
 }
 
 /**

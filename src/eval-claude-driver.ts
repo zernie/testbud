@@ -45,6 +45,7 @@ import {
   skillCalls,
   streamSkillFacts,
   toolCallGap,
+  CLAUDE_PERMISSION_MODES,
   CLAUDE_TOOL_NAMES,
   type Trace,
 } from "./harness-test.js";
@@ -337,6 +338,7 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
       kind: "passed",
       tools: ["Read", "Edit", "Write", "NotebookEdit", "Bash", "Skill"],
     },
+    permissionMode: CLAUDE_PERMISSION_MODES,
     settings: { kind: "passed" },
     effort: { kind: "passed" },
     plugin: { kind: "passed" },

@@ -61,7 +61,7 @@ These make the lock stale, so `--check` fails until you run `--update`:
   reads by content (a plain path string is text, so another checkout is
   stale);
 - a value on the definition that steers a run: `model`, `effort`,
-  `maxCostUsd`, `env`, `sandbox`, `unconfinedSh`, a request's `timeoutMs`;
+  `permissionMode`, `maxCostUsd`, `env`, `sandbox`, `unconfinedSh`, a request's `timeoutMs`;
 - the eval file itself (except its `assert` and `skipIf`), the code it imports
   and the files its code reads ([what is tracked](#what-the-lock-tracks-besides-the-spec));
 - the [context check](#the-context-check-the-runs-ran-under) the runs ran

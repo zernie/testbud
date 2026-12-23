@@ -521,6 +521,7 @@ const pickedCases = (adapter: HarnessAdapter): void => {
   it.each([
     ["tools", { tools: ["Read"], allowedTools: [] }],
     ["allowedTools", { allowedTools: ["Read"] }],
+    ["permissionMode", { permissionMode: "plan" }],
     ["settings", { settings: { a: 1 } }],
   ] as const)(
     "a request's %s run where the harness takes them, and are refused before any run where it picks",

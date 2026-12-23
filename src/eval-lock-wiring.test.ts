@@ -15,6 +15,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 
 import { type AgentRunArgs, type TriggerRateSpec } from "./eval.js";
 import { measureTriggerRateWith } from "./eval.test-support.js";
+import {
+  FAKE_MODES,
+  TAKES_ALL,
+} from "./core/eval-kit/fake-run.test-support.js";
 import { readLock } from "./eval-lock.js";
 import { skill } from "./check.js";
 
@@ -348,13 +352,21 @@ test("trigger-rate lock check after a HARNESS switch: fails 'stale' (driver is a
 
 const ALT_MODEL = "claude-opus-4-8-20260101";
 
+/** Where a trigger measurement runs, beside its spec. */
+type TriggerAt = Parameters<typeof measureTriggerRateWith>[2];
+
+const STARTS_ELSEWHERE = {
+  ...TAKES_ALL,
+  permissionMode: { ...FAKE_MODES, default: "look" },
+};
+
 type SpecFields = Readonly<Record<string, unknown>>;
 
-/** One change of one input that steers the run, and the harness when it moved. */
+/** One change of one input that steers the run, and where it runs when that moved. */
 const CHANGES: Readonly<
   Record<
     string,
-    readonly [change: (spec: SpecFields) => SpecFields, harness?: string]
+    readonly [change: (spec: SpecFields) => SpecFields, at?: TriggerAt]
   >
 > = {
   prompts: [(s) => ({ ...s, prompts: ["totally different ask here"] })],
@@ -363,7 +375,9 @@ const CHANGES: Readonly<
   ],
   model: [(s) => ({ ...s, model: ALT_MODEL })],
   allowedTools: [(s) => ({ ...s, allowedTools: ["Read"] })],
-  harness: [(s) => s, "codex"], // the driver/harness identity
+  harness: [(s) => s, { harness: "codex" }], // the driver/harness identity
+  // A run starts in its harness's default mode, so another default is another run.
+  permissionMode: [(s) => s, { defaults: STARTS_ELSEWHERE }],
 };
 
 test("COMPLETENESS: every model-facing trigger-rate input changes the lock hash", async () => {
@@ -384,17 +398,17 @@ test("COMPLETENESS: every model-facing trigger-rate input changes the lock hash"
   });
   const hashOf = async (
     mut: (s: SpecFields) => SpecFields,
-    harness?: string,
+    at?: TriggerAt,
   ): Promise<string> => {
     const dir = mkdtempSync(join(root, "ht-"));
     const s = mut(baseSpec(dir));
-    await fakeTrigger(s as never, countingRunner().run, { harness });
+    await fakeTrigger(s as never, countingRunner().run, at);
     return readLock(dir, "ctrigger")?.inputsHash ?? "";
   };
   try {
     const baseHash = await hashOf((s) => s);
-    for (const [field, [mut, harness]] of Object.entries(CHANGES)) {
-      const h = await hashOf(mut, harness);
+    for (const [field, [mut, at]] of Object.entries(CHANGES)) {
+      const h = await hashOf(mut, at);
       assert.notEqual(
         h,
         baseHash,

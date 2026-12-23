@@ -52,6 +52,7 @@ export interface AgentRunArgs {
     readonly experimental_noTools?: true;
     readonly maxBudgetUsd?: number;
     readonly model?: string;
+    readonly permissionMode?: string;
     readonly pluginDirs?: readonly string[];
     readonly replaceEnv?: boolean;
     readonly settingsFile?: string;
@@ -961,6 +962,7 @@ export interface RunDefaults {
     readonly experimental_workspace?: RunWorkspaceDefault;
     // (undocumented)
     readonly model: RunModelDefault;
+    readonly permissionMode?: RunPermissionModeDefault;
     readonly plugin?: RunPluginDefault;
     readonly settings: RunSettingsDefault;
     readonly timeoutMs: number;
@@ -1020,6 +1022,22 @@ export interface RunOut {
     stdout: string;
     timedOut?: boolean;
 }
+
+// @public
+export type RunPermissionModeDefault = {
+    readonly kind: "passed";
+    readonly default: string;
+    readonly reportedAs: {
+        readonly [mode: string]: string;
+    };
+    readonly settingsKey: readonly string[];
+} | {
+    readonly kind: "harness-picks";
+    readonly why: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
+};
 
 // @public
 export type RunPluginDefault = {
@@ -1186,6 +1204,7 @@ export interface SkillListingRules {
 
 // @beta
 export interface StartedWith {
+    readonly permissionMode?: string;
     readonly tools?: readonly string[];
 }
 

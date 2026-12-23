@@ -200,6 +200,8 @@ export interface RunDefaults {
   readonly tools: RunToolsDefault;
   /** The tools a run approves in advance when its request names none. */
   readonly allowedTools?: RunAllowedToolsDefault;
+  /** The permission mode a run starts in when nobody names one, and the modes a request may name. */
+  readonly permissionMode?: RunPermissionModeDefault;
   /** Whether a request's `settings` reach the harness. */
   readonly settings: RunSettingsDefault;
   /** How long a run may go before it is killed and lost, in milliseconds. */
@@ -382,6 +384,37 @@ export interface BuiltInToolNames {
  */
 export type RunAllowedToolsDefault =
   | { readonly kind: "passed"; readonly tools: readonly string[] }
+  | { readonly kind: "harness-picks"; readonly why: string }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
+
+/**
+ * The permission mode a run starts in, which decides the calls that run
+ * without asking beside `allowedTools`.
+ *
+ * `passed` — the runner gets a mode somebody named
+ * (`AgentRunArgs.permissionMode`), and none when nobody did: the run then
+ * starts in the mode its settings name at `settingsKey`, else in `default`.
+ * `reportedAs` lists every mode a request may name, each by the name the
+ * harness reports it under. testbud compares the mode the harness says it
+ * started in (`StartedWith.permissionMode`) with the one the run asked for.
+ *
+ * `harness-picks` — the harness starts in a mode of its own, so a request that
+ * names `permissionMode` is refused before any run; `why` is the sentence that
+ * refusal prints.
+ *
+ * New kinds may be added in a minor release. Its `~future` arm, which no value
+ * holds, stands for them: a `switch` without a `default` branch does not
+ * compile.
+ *
+ * @public
+ */
+export type RunPermissionModeDefault =
+  | {
+      readonly kind: "passed";
+      readonly default: string;
+      readonly reportedAs: { readonly [mode: string]: string };
+      readonly settingsKey: readonly string[];
+    }
   | { readonly kind: "harness-picks"; readonly why: string }
   | { readonly kind: "~future"; readonly "~unconstructible": never };
 

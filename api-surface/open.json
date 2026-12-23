@@ -3,6 +3,6 @@
   "open": {
     "testbud.api.md": ["Reported", "CallOutcome"],
     "testbud-eval.api.md": ["EvalOutcome", "RunLoss", "DropReason", "ShResult", "RunFile", "EvalEnv", "EvalCapability"],
-    "testbud-harness-kit.api.md": ["SkillFiringSignal", "RunModelDefault", "RunToolsDefault", "RunAllowedToolsDefault", "RunSettingsDefault", "RunEffortDefault", "RunPluginDefault"]
+    "testbud-harness-kit.api.md": ["SkillFiringSignal", "RunModelDefault", "RunToolsDefault", "RunAllowedToolsDefault", "RunPermissionModeDefault", "RunSettingsDefault", "RunEffortDefault", "RunPluginDefault"]
   }
 }

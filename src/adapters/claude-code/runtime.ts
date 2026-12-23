@@ -24,6 +24,7 @@ export {
   claudeToolFlags,
   toolAvailabilityList,
 } from "./tool-flags.js";
+export { CLAUDE_PERMISSION_MODES } from "./permission-modes.js";
 
 /** Where Claude Code's login file lives, HOME-relative. */
 export const CLAUDE_CREDENTIALS_FILE = ".claude/.credentials.json";

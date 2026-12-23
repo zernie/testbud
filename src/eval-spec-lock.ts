@@ -30,6 +30,7 @@ import { hashDir } from "./dir-hash.js";
 import type { TriggerRateSpec } from "./eval.js";
 import type { EvalLock, LockDecision } from "./eval-lock.js";
 import * as R from "remeda";
+import type { PlannedRequest } from "./core/eval-kit/request-mode.js";
 import { pluginsOf, type RunRequest } from "./core/eval-kit/run.js";
 import { dirsOnlyIO } from "./core/spec-field.js";
 import type { LockedPlan } from "./core/eval-kit/engine.js";
@@ -93,6 +94,7 @@ const KIT_REQUEST_FIELDS = {
   effort: v.optional(v.data()),
   tools: v.optional(v.list(v.text())),
   allowedTools: v.optional(v.list(v.text())),
+  permissionMode: v.optional(v.text()),
   stubSkillBodies: v.optional(v.bool()),
   // How long a run may go before it is killed and lost: a tighter one loses runs a looser one scores.
   timeoutMs: v.optional(v.number()),
@@ -128,10 +130,13 @@ const lockedProject = ({ project }: RunRequest): object =>
     ? {}
     : { project: typeof project === "string" ? { dir: project } : project };
 
-/** A request as {@link KIT_REQUEST} reads it. */
-function lockedRequest(r: RunRequest): unknown {
+/**
+ * A request as {@link KIT_REQUEST} reads it. The mode it runs in is hashed, and
+ * not who named it: the runs are the same either way.
+ */
+function lockedRequest(r: PlannedRequest): unknown {
   return {
-    ...R.omit(r, ["project", "plugin"]),
+    ...R.omit(r, ["project", "plugin", "permissionModeBy"]),
     ...lockedPlugins(r),
     ...lockedProject(r),
   };

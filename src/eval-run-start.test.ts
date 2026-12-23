@@ -23,7 +23,13 @@ const cases = (adapter: HarnessAdapter): void => {
     const said = by?.kind === "passed" ? { allowedTools: by.tools } : {};
     // Guards (#1401): a trigger run told a harness that picks its tools a list of another's.
     expect(runStart(on).args).toEqual(said);
-    expect(runStart(on).asked).toEqual(NOTHING_ASKED);
+    const { permissionMode: modes } = on.defaults;
+    // Guards (#1402): a run testbud starts itself is held to the harness's default mode, as an eval's is.
+    expect(runStart(on).asked).toEqual(
+      modes?.kind === "passed"
+        ? { permissionMode: { mode: modes.default, by: "harness" } }
+        : NOTHING_ASKED,
+    );
   });
 
   it("approves nothing for a run that needs no tool, without refusing it", async () => {

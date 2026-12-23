@@ -222,6 +222,7 @@ export interface EvalDef<C, V, R> {
     readonly missing?: number;
     readonly model?: string;
     readonly name?: string;
+    readonly permissionMode?: string;
     // (undocumented)
     readonly report: Aggregator<V, R, C>;
     // Warning: (ae-forgotten-export) The symbol "SandboxOption" needs to be exported by the entry point eval.d.ts
@@ -602,6 +603,7 @@ export interface RunRequest {
     readonly interceptTools?: readonly ToolIntercept[];
     // (undocumented)
     readonly model?: string;
+    readonly permissionMode?: string;
     readonly plugin?: string | readonly string[];
     readonly project?: string | {
         readonly files: {

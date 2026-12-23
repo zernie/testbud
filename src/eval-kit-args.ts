@@ -7,12 +7,17 @@
  * Pure.
  */
 import type { AgentRunArgs } from "./core/eval-driver.js";
-import type { RunRequest } from "./core/eval-kit/run.js";
+import type { PlannedRequest } from "./core/eval-kit/request-mode.js";
 
 /** The runner arguments a request sets itself. */
 type RequestArgs = Pick<
   AgentRunArgs,
-  "task" | "model" | "effort" | "availableTools" | "allowedTools"
+  | "task"
+  | "model"
+  | "effort"
+  | "availableTools"
+  | "allowedTools"
+  | "permissionMode"
 >;
 
 /** `value` under `key`, or nothing where it is absent. */
@@ -24,10 +29,14 @@ const given = <K extends string, V>(
   value === undefined ? {} : ({ [key]: value } as { readonly [P in K]: V });
 
 /** The runner arguments `request` sets. */
-export const requestArgs = (request: RunRequest): RequestArgs => ({
+export const requestArgs = (request: PlannedRequest): RequestArgs => ({
   task: request.prompt,
   ...given("model", request.model),
   ...given("effort", request.effort),
   ...given("availableTools", request.tools),
   ...given("allowedTools", request.allowedTools),
+  // Told only when its author named one (`ModeOrigin`).
+  ...(request.permissionModeBy === undefined
+    ? given("permissionMode", request.permissionMode)
+    : {}),
 });

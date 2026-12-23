@@ -70,6 +70,7 @@ export type {
   RunStubsDefault,
   RunToolsDefault,
   RunAllowedToolsDefault,
+  RunPermissionModeDefault,
   BuiltInToolNames,
   RunWorkspaceDefault,
   SkillFiringSignal,

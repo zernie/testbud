@@ -20,6 +20,7 @@ import type {
 import type { Reported } from "../../dist/entries/index.js";
 import type {
   RunAllowedToolsDefault,
+  RunPermissionModeDefault,
   RunEffortDefault,
   RunModelDefault,
   RunPluginDefault,
@@ -156,6 +157,15 @@ function toolsClosed(t: RunToolsDefault): string {
 
 // @ts-expect-error -- the ~future arm leaves a path with no return.
 function allowedToolsClosed(t: RunAllowedToolsDefault): string {
+  switch (t.kind) {
+    case "passed":
+    case "harness-picks":
+      return t.kind;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function permissionModeClosed(t: RunPermissionModeDefault): string {
   switch (t.kind) {
     case "passed":
     case "harness-picks":

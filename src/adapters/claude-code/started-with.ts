@@ -1,11 +1,13 @@
 /**
  * What Claude Code says a run started with, read off the `system`/`init` line
- * that opens its stream-json: the tools it offers the agent.
+ * that opens its stream-json: the tools it offers the agent, and the
+ * permission mode it starts in.
  *
  * Pure: a function of the stdout text.
  */
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as R from "remeda";
 
 import type { ParsedModelRun } from "../../entries/harness/kit.js";
 
@@ -16,6 +18,7 @@ const InitLine = Schema.Struct({
   type: Schema.Literal("system"),
   subtype: Schema.Literal("init"),
   tools: Schema.optional(Schema.Array(Schema.String)),
+  permissionMode: Schema.optional(Schema.String),
 });
 const decodeLine = Schema.decodeUnknownOption(Schema.fromJsonString(InitLine));
 
@@ -34,6 +37,6 @@ export function startedWithOf(stdout: string): Started {
     };
   return {
     state: "reported",
-    value: { ...(init.tools === undefined ? {} : { tools: init.tools }) },
+    value: R.pickBy(R.pick(init, ["tools", "permissionMode"]), R.isDefined),
   };
 }

@@ -12,7 +12,7 @@ fields.
 
 | Before                                                   | After                                                         |
 | -------------------------------------------------------- | ------------------------------------------------------------- |
-| `tools: ["Bash"]` in a request or an arm                 | `allowedTools: ["Bash"]`: the same run as before              |
+| `tools: ["Bash"]` in a request or an arm                 | `allowedTools: ["Bash"]`                                      |
 | `tools` meant to limit the agent                         | `tools: ["Read"], allowedTools: ["Read"]`: only `Read` exists |
 | `tools` in `triggerRate`, `experimental_selectionMatrix` | `allowedTools`                                                |
 | no `tools`, and a run that needed `NotebookEdit`         | nothing: `NotebookEdit` joined the approved tools             |
@@ -23,6 +23,19 @@ permission rule (`Bash(git *)`) belongs in `allowedTools`, and to remove an MCP
 tool you remove its server. On Codex, `runHarnessTest` now refuses
 `allowedTools`, as evals do: Codex runs with every call already approved.
 
+### For an eval author: a run keeps the permission mode you gave it
+
+testbud passed `--permission-mode acceptEdits` to every Claude Code eval run. It
+replaced a mode the request's `settings` named, and it accepted edits that
+`allowedTools` left out. Now testbud passes a mode only when you name one, and a
+run starts in Claude Code's `default` mode otherwise.
+
+| Before                                                         | After                                                              |
+| -------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `settings: { permissions: { defaultMode: "plan" } }`, ignored  | honoured; or write `permissionMode: "plan"`                        |
+| an approval list without `Edit` or `Write`, and edits that ran | add them to `allowedTools`, or set `permissionMode: "acceptEdits"` |
+| a project or user settings file with its own `defaultMode`     | the eval stops as a setup failure: set `permissionMode`            |
+
 ### For an adapter author: declare what your runner acts on
 
 An eval refuses a request field your driver does not declare. Before, a field
@@ -32,6 +45,7 @@ your runner ignored was still written to the lock and the report.
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | no `runDefaults`; `plugin` or `settings` in an eval ran      | declare `runDefaults`, or every such field is refused before a run                                                                                           |
 | `runDefaults` with no word on `effort`                       | `effort: { kind: "passed" }`, or `harness-picks` with the reason                                                                                             |
+| `runDefaults` with no word on the permission mode            | `permissionMode: { kind: "passed", default, reportedAs, settingsKey }`, or `harness-picks` with the reason                                                   |
 | `runDefaults` with no word on plugins                        | `plugin: { kind: "passed" }`, or `harness-picks` with the reason                                                                                             |
 | a runner that reads `args.model === ""`                      | `args.model` is absent when nobody named one                                                                                                                 |
 | a runner that reads `args.tools`                             | `args.allowedTools`, absent when nobody named any; `args.availableTools` limits which tools exist                                                            |

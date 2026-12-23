@@ -153,6 +153,7 @@ const ServedModelSchema = open({
 /** The `StartedWith` a parser reports: the fields the harness printed. */
 const StartedWithSchema = open({
   tools: Schema.optional(Schema.Array(Schema.String)),
+  permissionMode: Schema.optional(Schema.String),
 });
 
 /**

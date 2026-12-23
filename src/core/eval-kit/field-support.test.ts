@@ -18,6 +18,7 @@ const NAMING: { readonly [F in HarnessField]: RunRequest } = {
   effort: { prompt: "p", effort: "high" },
   tools: { prompt: "p", tools: [], allowedTools: [] },
   allowedTools: { prompt: "p", allowedTools: [] },
+  permissionMode: { prompt: "p", permissionMode: "look" },
   settings: { prompt: "p", settings: { a: 1 } },
   plugin: { prompt: "p", plugin: "./plug" },
   skillsDir: { prompt: "p", skillsDir: "./skills" },
@@ -67,6 +68,7 @@ describe("the support table", () => {
   it.each([
     ["effort", NAMING.effort],
     ["allowedTools", NAMING.allowedTools],
+    ["permissionMode", NAMING.permissionMode],
     ["plugin", NAMING.plugin],
     ["skillsDir", NAMING.skillsDir],
   ] as const)("refuses %s an adapter left out", (field, request) => {

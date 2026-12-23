@@ -23,7 +23,8 @@ import {
   type RunCall,
   type RunPort,
 } from "./core/eval-kit/execute.js";
-import { finishedRun, type Run, type RunRequest } from "./core/eval-kit/run.js";
+import type { PlannedRequest } from "./core/eval-kit/request-mode.js";
+import { finishedRun, type Run } from "./core/eval-kit/run.js";
 import {
   withParsedDefaults,
   type LivePortOptions,
@@ -95,7 +96,7 @@ interface Slot {
 /** Start the agent on `request` in `at`, through the driver's runner, placed. */
 function started(
   o: ParsedPortOptions,
-  request: RunRequest,
+  request: PlannedRequest,
   at: Slot,
 ): Promise<TimedOut> {
   const cap = at.call.limits.maxBudgetUsd;
@@ -163,7 +164,7 @@ function runOf(
  */
 async function runIn(
   o: ParsedPortOptions,
-  request: RunRequest,
+  request: PlannedRequest,
   at: Slot,
 ): Promise<Run> {
   const begun = performance.now();
@@ -223,7 +224,7 @@ function finishedOrThrow(
  */
 function laidOut(
   o: ParsedPortOptions,
-  request: RunRequest,
+  request: PlannedRequest,
   at: { readonly base: string; readonly lay: LayWorkspace },
 ): Pick<Slot, "cwd" | "settingsFile" | "changes"> {
   const cwd = join(at.base, "project");
@@ -240,7 +241,7 @@ function laidOut(
 const runOnce = <T>(
   o: ParsedPortOptions,
   at: Pick<Slot, "place" | "call" | "expects"> & {
-    readonly request: RunRequest;
+    readonly request: PlannedRequest;
   },
   use: (run: Run) => Promise<T>,
 ): Promise<T> =>
@@ -254,7 +255,7 @@ const runOnce = <T>(
 async function runLaid<T>(
   o: ParsedPortOptions,
   at: Pick<Slot, "place" | "call" | "expects" | "stubs"> & {
-    readonly request: RunRequest;
+    readonly request: PlannedRequest;
     readonly lay: LayWorkspace;
   },
   use: (run: Run) => Promise<T>,

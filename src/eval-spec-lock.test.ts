@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Result from "effect/Result";
 
+import type { PlannedRequest } from "./core/eval-kit/request-mode.js";
 import type { RunRequest } from "./core/eval-kit/run.js";
 import { ARGV_REST } from "./core/stub-rules.js";
 import {
@@ -202,21 +203,21 @@ test("trigger rate: a `fired` read from the env goes stale when the env moves", 
   expect(moved.calls).toEqual([]);
 });
 
-describe("a six-concept request's plugin dirs", () => {
-  /** The plan hash of one request. */
-  const planHash = (request: RunRequest): string =>
-    hashOf(
-      KIT_PLAN_LOCK_SPEC,
-      kitLockValue({
-        plan: { cases: [{}], requests: [request], trials: 1 },
-        missing: 0,
-        pieces: {
-          score: { id: null, key: null },
-          report: { id: null, key: null },
-        },
-      }),
-    );
+/** The plan hash of one request. */
+const planHash = (request: PlannedRequest): string =>
+  hashOf(
+    KIT_PLAN_LOCK_SPEC,
+    kitLockValue({
+      plan: { cases: [{}], requests: [request], trials: 1 },
+      missing: 0,
+      pieces: {
+        score: { id: null, key: null },
+        report: { id: null, key: null },
+      },
+    }),
+  );
 
+describe("a six-concept request's plugin dirs", () => {
   test("one dir hashes the same written as a string or a list of one", () => {
     // Guards: a lock recorded with `plugin: "./a"` stays valid when the task writes `plugin: ["./a"]`.
     expect(planHash({ prompt: "p", plugin: ["./a"] })).toBe(
@@ -235,19 +236,17 @@ describe("a six-concept request's plugin dirs", () => {
   });
 });
 
+test("a six-concept request's permission mode moves the hash, and who chose it does not", () => {
+  const plain = planHash({ prompt: "p", permissionMode: "a" });
+  // Guards (#1402): a lock recorded in one mode is never replayed for another.
+  expect(planHash({ prompt: "p", permissionMode: "b" })).not.toBe(plain);
+  // Guards: the same run hashes the same, and the marker is never an unhashable key.
+  expect(
+    planHash({ prompt: "p", permissionMode: "a", permissionModeBy: "harness" }),
+  ).toBe(plain);
+});
+
 describe("a six-concept request's interceptTools", () => {
-  const planHash = (request: RunRequest): string =>
-    hashOf(
-      KIT_PLAN_LOCK_SPEC,
-      kitLockValue({
-        plan: { cases: [{}], requests: [request], trials: 1 },
-        missing: 0,
-        pieces: {
-          score: { id: null, key: null },
-          report: { id: null, key: null },
-        },
-      }),
-    );
   const BASE: RunRequest = { prompt: "p", tools: ["Read"], settings: { a: 1 } };
 
   test("a request without it hashes as it did before the field existed", () => {

@@ -1013,6 +1013,7 @@ export async function measureTriggerRateSpec(
             model: cfg.model,
             effort: cfg.effort,
             allowedTools: sorted(start.args.allowedTools),
+            permissionMode: start.asked.permissionMode?.mode,
             fixture: spec.fixture,
             competitors,
             // The harness the driver runs is a model-facing input — a Claude vs

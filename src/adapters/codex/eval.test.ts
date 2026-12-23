@@ -339,6 +339,7 @@ test.each([
   ["allowedTools", { allowedTools: [] }],
   ["allowedTools", { allowedTools: ["Read"] }],
   ["availableTools", { availableTools: ["Read"] }],
+  ["permissionMode", { permissionMode: "plan" }],
 ])("the runner refuses %s before it starts codex: %o", (field, said) => {
   const args = { task: "t", cwd: "/tmp/x", model: "m", timeoutMs: 1000 };
   // Guards (#1401): the runner took the list and ran every tool, so a result described another run.

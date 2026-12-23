@@ -57,6 +57,22 @@ const BuiltIn = Schema.Struct({
   reportedAs: Schema.Record(Schema.String, Schema.String),
 });
 
+/** The modes a harness starts in: `default` is one of them. */
+const Modes = Schema.Struct({
+  kind: Schema.Literal("passed"),
+  default: Schema.String,
+  reportedAs: Schema.Record(Schema.String, Schema.String),
+  settingsKey: Schema.Array(notBlank("a settingsKey part must not be blank")),
+}).check(
+  Schema.makeFilter((m) => {
+    if (!Object.hasOwn(m.reportedAs, m.default))
+      return `the default permission mode ${JSON.stringify(m.default)} is missing from \`reportedAs\`, which lists every mode`;
+    return m.settingsKey.length > 0
+      ? undefined
+      : "`settingsKey` must name the settings key that holds a permission mode";
+  }),
+);
+
 const RunDefaultsSchema = Schema.Struct({
   model: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("passed"), model: Schema.String }),
@@ -75,6 +91,7 @@ const RunDefaultsSchema = Schema.Struct({
       picks,
     ]),
   ),
+  permissionMode: Schema.optional(Schema.Union([Modes, picks])),
   settings: PassedOrPicks,
   effort: Schema.optional(PassedOrPicks),
   plugin: Schema.optional(PassedOrPicks),

@@ -259,6 +259,8 @@ const NOT_TAKEN = {
   availableTools: "it has no per-run tool list",
   allowedTools:
     "testbud runs it with approvals bypassed, so every call is already approved",
+  permissionMode:
+    "testbud runs it with approvals bypassed, the one mode it runs in",
 } as const satisfies Partial<Record<keyof AgentRunArgs, string>>;
 
 /**

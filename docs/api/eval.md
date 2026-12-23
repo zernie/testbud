@@ -184,6 +184,7 @@ The fields are the type `EvalDef`.
 | `missing`         |          | the share of each case's runs that may leave no evidence, 0 <= `missing` < 1 (default 0); a run a stop never started is never inside it                                                                                                                                                                                                                                                                                                                |
 | `model`, `effort` |          | the model and reasoning effort every run uses; a request's own wins, and on a harness that picks its own model a `model` is refused                                                                                                                                                                                                                                                                                                                    |
 | `defaultModel`    |          | the model a battery prefers (`triggerRate` and `experimental_selectionMatrix` set `"sonnet"`): used only where neither a request nor `model` names one, and ignored on a harness that picks its own model                                                                                                                                                                                                                                              |
+| `permissionMode`  |          | the permission mode every run starts in; a request's own wins. Refused beside a request whose `settings` name another, and on a harness that picks its own                                                                                                                                                                                                                                                                                             |
 | `concurrency`     |          | how many runs go at once                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `maxCostUsd`      |          | a spend ceiling over the reported cost: each run is capped at its share of what is left, split over the runs in flight, so together they stay under it; a lost run that reported no cost counts as its whole share, and a finished run with none is not counted, and stderr says so; on a harness that never reports cost (Codex) the cap is refused before any run; a run it stops never starts, and the eval ends incomplete whatever `missing` says |
 | `skipIf`          |          | `() => string \| undefined`: a reason to skip, printed as `⊘ SKIPPED`                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -201,7 +202,7 @@ and the fix.
 A `task` returns a `RunRequest`: `prompt` (required), `plugin` (a plugin dir,
 or a list of them), `skillsDir`, `project` (a directory, or
 `{ files: { path: text } }`), `settings`, `model`, `effort`, `allowedTools`,
-`tools`, `stubSkillBodies`, `timeoutMs`, `interceptTools`, `experimental_stubs`,
+`tools`, `permissionMode`, `stubSkillBodies`, `timeoutMs`, `interceptTools`, `experimental_stubs`,
 `experimental_workspace`. A key outside that list is
 refused before any run, and so is a request that could not run as written: a
 blank `prompt`, a `timeoutMs` of 0 or less, `plugin` beside `skillsDir`, an
@@ -224,6 +225,14 @@ empty `plugin` list, `stubSkillBodies` with neither `plugin` nor
   A name Claude Code does not know is dropped by it silently, so testbud compares
   the tools the run started with against the list and stops the eval on a
   difference.
+- **`permissionMode`** is the mode the run starts in: on Claude Code `default`,
+  `acceptEdits`, `auto`, `bypassPermissions`, `dontAsk`, `plan` or `manual`.
+  Left out, it is the eval's `permissionMode`, else the one the request's
+  `settings` name (`permissions.defaultMode`), else `default`. A run that starts
+  in another mode stops the eval, also when you named none: a project's or your
+  own settings file chose it, so name the mode you mean. The agent can leave the
+  mode later in the run (a plan it accepts, for example), and testbud does not
+  check that.
 - **`skillsDir`** installs a folder of loose skills under the namespace
   `testbud-loose-skills`, so a skill's id is `testbud-loose-skills:<skill>`.
 - **`project`** as a directory in a git work tree is copied as git sees it:
@@ -376,8 +385,8 @@ export default defineEval({
 });
 ```
 
-`model`, `effort`, `allowedTools`, `tools` and `settings` are the harness's own
-vocabulary, passed as written. Where the harness takes no such value from testbud (Codex
+`model`, `effort`, `allowedTools`, `tools`, `permissionMode` and `settings` are
+the harness's own vocabulary, passed as written. Where the harness takes no such value from testbud (Codex
 picks its own model and tools, and reads only its own config), naming one is
 refused before any run, and the lock records nothing for it. What every field
 means on each harness is in

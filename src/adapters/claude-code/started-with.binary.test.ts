@@ -5,7 +5,7 @@
  * the line holds is pinned on the binary, not on a written stream.
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect } from "vitest";
@@ -25,14 +25,25 @@ import { startedWithOf } from "./started-with.js";
 const NO_MODEL = "http://127.0.0.1:9";
 
 /** What `claude` prints it started with, for `said` in a home of its own. */
-function started(said: Partial<AgentRunArgs>): StartedWith {
+function started(
+  said: Partial<AgentRunArgs>,
+  settings: { readonly project?: object; readonly run?: object } = {},
+): StartedWith {
   const cwd = mkdtempSync(join(tmpdir(), "started-with-"));
+  const settingsFile = join(cwd, "run-settings.json");
+  mkdirSync(join(cwd, ".claude"));
+  writeFileSync(
+    join(cwd, ".claude", "settings.json"),
+    JSON.stringify(settings.project ?? {}),
+  );
+  writeFileSync(settingsFile, JSON.stringify(settings.run ?? {}));
   try {
     const args: AgentRunArgs = {
       task: "say ok",
       cwd,
       model: "claude-sonnet-5-5",
       timeoutMs: 60_000,
+      settingsFile,
       ...said,
     };
     const { stdout } = spawnSync(
@@ -60,13 +71,15 @@ function started(said: Partial<AgentRunArgs>): StartedWith {
   }
 }
 
+const DEFAULTS = runDefaultsOf(claudeCodeLiveDriver);
+
 /** Why a run asking for `tools` is lost on the real binary, or undefined. */
 function lossOn(tools: readonly string[]): string | undefined {
   const request: RunRequest = { prompt: "p", tools, allowedTools: [] };
   const value = started({ availableTools: tools, allowedTools: [] });
   return startLoss(
     { experimental_startedWith: { state: "reported", value } },
-    askedStart(request, runDefaultsOf(claudeCodeLiveDriver)),
+    askedStart(request, DEFAULTS),
   )?.why;
 }
 
@@ -89,5 +102,48 @@ describe("the tools the real claude starts with", () => {
   gate("a name the CLI drops loses the run", () => {
     // Guards (P1, #1401): the CLI starts such a run without the tool, exit 0.
     expect(lossOn(["Read", "Bsah"])).toMatch(/Bsah/);
+  });
+});
+
+const PLAN = { permissions: { defaultMode: "plan" } };
+
+describe("the permission mode the real claude starts in", () => {
+  gate("is its default when nobody names one", () => {
+    // Guards: silent on correct: a plain run is never lost to the harness's own default.
+    expect(started({}).permissionMode).toBe("default");
+  });
+
+  gate("is the one the run's settings name, with no flag beside them", () => {
+    // Guards (P1, #1402): testbud's own flag replaced the mode a request's settings asked for.
+    expect(started({}, { run: PLAN }).permissionMode).toBe("plan");
+  });
+
+  gate("is the project's when nobody names one, which loses the run", () => {
+    const value = started({}, { project: PLAN });
+    const request = {
+      permissionMode: "default",
+      permissionModeBy: "harness",
+    } as const;
+    const loss = startLoss(
+      { experimental_startedWith: { state: "reported", value } },
+      askedStart(request, DEFAULTS),
+    );
+    // Guards (P1, #1402): a project's own mode is refused, never silently measured.
+    expect(loss?.why).toMatch(/State permissionMode/);
+  });
+
+  gate("is each word a request may name, reported as the adapter says", () => {
+    const by = DEFAULTS.permissionMode;
+    if (by?.kind !== "passed") throw new Error("claude declares its modes");
+    // The CLI refuses to bypass permissions as root, so that word is not run here.
+    const modes = Object.keys(by.reportedAs).filter(
+      (mode) => mode !== "bypassPermissions",
+    );
+    const got = modes.map((permissionMode) => [
+      permissionMode,
+      started({ permissionMode }, { project: PLAN }).permissionMode,
+    ]);
+    // Guards (#1402): a word the CLI reports under another name would lose every run that names it.
+    expect(got).toEqual(modes.map((mode) => [mode, by.reportedAs[mode]]));
   });
 });

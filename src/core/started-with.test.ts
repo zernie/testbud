@@ -68,9 +68,48 @@ describe("the built-in tools a run started with", () => {
   it("ask nothing of a harness that picks its own", () => {
     const picks = { kind: "harness-picks", why: "w" } as const;
     // Guards: a list no harness got is never compared with what it started with.
-    expect(askedStart({ tools: ["Read"] }, { tools: picks })).toBe(
+    expect(askedStart({ tools: ["Read"] }, { tools: picks })).toEqual(
       NOTHING_ASKED,
     );
     expect(onFake().defaults.tools).toBe(TAKES_TOOLS);
+  });
+});
+
+describe("the permission mode a run started in", () => {
+  const byHarness = {
+    permissionMode: "ask",
+    permissionModeBy: "harness",
+  } as const;
+  const why = (request: Parameters<typeof askedStart>[0], got: string) =>
+    startLoss(
+      {
+        experimental_startedWith: {
+          state: "reported",
+          value: { permissionMode: got },
+        },
+      },
+      askedStart(request, TAKES_ALL),
+    )?.why;
+
+  it("loses the run when it differs, also when nobody named one, and says what to state", () => {
+    // Guards (P1, #1402): a project's own mode silently changed what an eval measured.
+    expect(why(byHarness, "look")).toContain("State permissionMode");
+    expect(
+      why({ permissionMode: "look", permissionModeBy: "settings" }, "ask"),
+    ).toContain("State permissionMode");
+  });
+
+  it("loses a run whose named mode the harness did not honour, without telling its author to name it", () => {
+    const said = why({ permissionMode: "look" }, "ask");
+    // Guards: the fix named is one the author has not already done.
+    expect(said).toBeDefined();
+    expect(said).not.toContain("State permissionMode");
+  });
+
+  it("passes on the same mode, one reported under another name, and one not printed", () => {
+    // Guards: silent on correct.
+    expect(why(byHarness, "ask")).toBeUndefined();
+    expect(why({ permissionMode: "same" }, "ask")).toBeUndefined();
+    expect(lossOf({ permissionMode: "look" }, {})).toBeUndefined();
   });
 });

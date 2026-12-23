@@ -150,6 +150,7 @@ export const RunRequestSchema = Schema.Struct({
   effort: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
   tools: Schema.optional(Schema.Array(Schema.String)),
   allowedTools: Schema.optional(Schema.Array(Schema.String)),
+  permissionMode: Schema.optional(Schema.String),
   stubSkillBodies: Schema.optional(Schema.Boolean),
   timeoutMs: Schema.optional(TIMEOUT_MS),
   interceptTools: Schema.optional(Schema.Array(TOOL_INTERCEPT)),
@@ -203,6 +204,14 @@ export interface RunRequest {
    * which tools exist. Absent: the harness's default list; `[]`: none.
    */
   readonly allowedTools?: readonly string[];
+  /**
+   * The permission mode the run STARTS in, one of the harness's own (Claude
+   * Code: `default`, `acceptEdits`, `plan`, `dontAsk`, ...). Absent: the eval's
+   * `permissionMode`, else the one `settings` name, else the harness's default.
+   * A run that starts in another mode is a setup failure, never a score, also
+   * when nobody named one. The agent may leave the mode later in the run.
+   */
+  readonly permissionMode?: string;
   /** Install each skill with its body stubbed: needs `plugin` or `skillsDir`. */
   readonly stubSkillBodies?: boolean;
   /** How long the run may go, in ms, above 0; absent: the harness's default. */

@@ -7,7 +7,8 @@
  *   model   request.model ?? def.model ?? def.defaultModel ?? the harness's default
  *   effort  request.effort ?? def.effort
  *   timeout request.timeoutMs ?? the harness's default
- *   allowedTools  request.allowedTools ?? the harness's default
+ *   allowedTools    request.allowedTools ?? the harness's default
+ *   permissionMode  the order of `./request-mode.ts`
  *
  * `tools` (which tools exist) has no default to fill: absent, all of them do.
  *
@@ -23,6 +24,7 @@
 import { futureArm } from "../future.js";
 import type { RunDefaults } from "../live-driver.js";
 import { unsupported, type ResolveTarget } from "./field-support.js";
+import { filledMode, type PlannedRequest } from "./request-mode.js";
 import type { RunRequest } from "./run.js";
 
 /** The definition's values a request falls back to. */
@@ -30,10 +32,11 @@ export interface DefFallbacks {
   readonly model?: string;
   readonly defaultModel?: string;
   readonly effort?: string | number;
+  readonly permissionMode?: string;
 }
 
 /** A request with what the eval and the harness fill in. */
-export type ResolvedRequest = RunRequest & { readonly timeoutMs: number };
+export type ResolvedRequest = PlannedRequest & { readonly timeoutMs: number };
 
 /** The model the eval itself names, before any request: its own, else its battery's. */
 export function evalModel(
@@ -69,10 +72,12 @@ function defaultAllowedTools({
 const named = (request: RunRequest, def: DefFallbacks): RunRequest => {
   const model = request.model ?? def.model;
   const effort = request.effort ?? def.effort;
+  const permissionMode = request.permissionMode ?? def.permissionMode;
   return {
     ...request,
     ...(model === undefined ? {} : { model }),
     ...(effort === undefined ? {} : { effort }),
+    ...(permissionMode === undefined ? {} : { permissionMode }),
   };
 };
 
@@ -92,6 +97,7 @@ export function resolveRequest(
     ...asked,
     ...(model === undefined ? {} : { model }),
     ...(allowedTools === undefined ? {} : { allowedTools }),
+    ...filledMode(asked, defaults),
     timeoutMs: asked.timeoutMs ?? defaults.timeoutMs,
   };
 }

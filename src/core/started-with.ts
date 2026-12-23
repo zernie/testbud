@@ -20,7 +20,11 @@
 import * as R from "remeda";
 
 import type { ReportedModelRun, StartedWith } from "./eval-driver.js";
-import type { RunRequest } from "./eval-kit/run.js";
+import {
+  reportedMode,
+  type ModeOrigin,
+  type PlannedRequest,
+} from "./eval-kit/request-mode.js";
 import type { BuiltInToolNames, RunDefaults } from "./live-driver.js";
 
 /** The built-in tools a run asked to exist, and how its harness spells them. */
@@ -29,10 +33,19 @@ interface AskedTools {
   readonly builtIn: BuiltInToolNames;
 }
 
+/** The permission mode a run is to start in, as its harness reports it. */
+interface AskedMode {
+  readonly mode: string;
+  /** Who chose it, when not the author ({@link ModeOrigin}). */
+  readonly by: ModeOrigin["permissionModeBy"];
+}
+
 /** What a run asked its harness to start with, of what a harness may print. */
 export interface AskedStart {
   /** The built-in tools that exist; absent: every tool the harness has. */
   readonly tools?: AskedTools;
+  /** The mode it starts in; absent where the harness picks its own. */
+  readonly permissionMode?: AskedMode;
 }
 
 /** A run that asked for nothing its harness could contradict. */
@@ -40,12 +53,28 @@ export const NOTHING_ASKED: AskedStart = {};
 
 /** What `request` asks a harness declaring `defaults` to start with. */
 export const askedStart = (
-  request: Pick<RunRequest, "tools">,
-  { tools }: Pick<RunDefaults, "tools">,
-): AskedStart =>
-  request.tools === undefined || tools.kind !== "passed"
-    ? NOTHING_ASKED
-    : { tools: { names: request.tools, builtIn: tools.builtIn } };
+  request: Pick<
+    PlannedRequest,
+    "tools" | "permissionMode" | "permissionModeBy"
+  >,
+  {
+    tools,
+    permissionMode: modes,
+  }: Pick<RunDefaults, "tools" | "permissionMode">,
+): AskedStart => {
+  const mode =
+    modes?.kind === "passed"
+      ? reportedMode(request.permissionMode, modes)
+      : undefined;
+  return {
+    ...(request.tools === undefined || tools.kind !== "passed"
+      ? {}
+      : { tools: { names: request.tools, builtIn: tools.builtIn } }),
+    ...(mode === undefined
+      ? {}
+      : { permissionMode: { mode, by: request.permissionModeBy } }),
+  };
+};
 
 /** `names` as one sorted set, each spelled as the harness reports it. */
 const asReported = (
@@ -84,6 +113,19 @@ function toolsDiffer(
     : `the run asked for the built-in tools ${listed(want)} and started with ${listed(have)}: a name the harness does not know is dropped silently, so check each name in tools`;
 }
 
+/** Why the mode the harness started in is not the one the run was to start in, or undefined. */
+function modeDiffers(
+  asked: AskedMode | undefined,
+  got: StartedWith["permissionMode"],
+): string | undefined {
+  if (asked === undefined || got === undefined || asked.mode === got)
+    return undefined;
+  const lead = `the run was to start in permission mode ${asked.mode} and started in ${got}`;
+  return asked.by === undefined
+    ? `${lead}: the harness did not honour permissionMode, which a managed setting or the account can forbid`
+    : `${lead}: something outside the request chose it, such as the project's, the user's or a managed settings file. State permissionMode in the request or the eval, so the run starts in the mode you mean`;
+}
+
 /** A run lost to a start other than the one asked for: the run-loss rule's shape. */
 export interface StartLoss {
   readonly cause: { readonly kind: "setup-failed" };
@@ -97,6 +139,8 @@ export function startLoss(
 ): StartLoss | null {
   const said = parsed.experimental_startedWith;
   if (said?.state !== "reported") return null;
-  const why = toolsDiffer(asked.tools, said.value.tools);
+  const why =
+    modeDiffers(asked.permissionMode, said.value.permissionMode) ??
+    toolsDiffer(asked.tools, said.value.tools);
   return why === undefined ? null : { cause: { kind: "setup-failed" }, why };
 }

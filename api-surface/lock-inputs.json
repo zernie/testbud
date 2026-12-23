@@ -17,6 +17,23 @@
           "Skill"
         ]
       },
+      "permissionMode": {
+        "kind": "passed",
+        "default": "default",
+        "reportedAs": {
+          "default": "default",
+          "manual": "default",
+          "acceptEdits": "acceptEdits",
+          "auto": "auto",
+          "bypassPermissions": "bypassPermissions",
+          "dontAsk": "dontAsk",
+          "plan": "plan"
+        },
+        "settingsKey": [
+          "permissions",
+          "defaultMode"
+        ]
+      },
       "settings": {
         "kind": "passed"
       },
@@ -30,6 +47,10 @@
       "allowedTools": {
         "kind": "harness-picks",
         "why": "testbud runs `codex exec` with approvals bypassed, so every call is already approved"
+      },
+      "permissionMode": {
+        "kind": "harness-picks",
+        "why": "testbud runs `codex exec` with approvals bypassed, the one mode it runs in"
       },
       "settings": {
         "kind": "harness-picks",
@@ -70,11 +91,11 @@
   },
   "batteries": {
     "claude-code": {
-      "plain": "9828f605ba21d886",
-      "triggerRate": "d1b6ea8cd40c25ca",
-      "triggerRateWithIrrelevant": "2ce59ce929dc55fa",
-      "abTest": "fa14af23d192a7e8",
-      "experimental_selectionMatrix": "6a924683f2fe1d57"
+      "plain": "4faaac83391bf80d",
+      "triggerRate": "924131498b67d05f",
+      "triggerRateWithIrrelevant": "b3cd49d9b32650f4",
+      "abTest": "e929fbe4caacf389",
+      "experimental_selectionMatrix": "e9711eb90e1275ce"
     },
     "codex": {
       "plain": "b6125316421d1a69",

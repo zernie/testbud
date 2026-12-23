@@ -1,7 +1,7 @@
 /**
  * What a Codex run gets when neither its request nor its eval names it
  * (`HarnessLiveDriver.runDefaults`). `codexEvalRunner` passes no `-m`, no
- * effort, no tool list and no settings: Codex runs on what its own config
+ * effort, no tool list, no permission mode and no settings: Codex runs on what its own config
  * names, so an eval that names one of them is refused before any run rather
  * than silently ignored.
  */
@@ -22,6 +22,10 @@ export const codexRunDefaults: RunDefaults = {
   allowedTools: {
     kind: PICKS,
     why: "testbud runs `codex exec` with approvals bypassed, so every call is already approved",
+  },
+  permissionMode: {
+    kind: PICKS,
+    why: "testbud runs `codex exec` with approvals bypassed, the one mode it runs in",
   },
   settings: {
     kind: PICKS,

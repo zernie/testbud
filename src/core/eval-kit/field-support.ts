@@ -21,6 +21,7 @@
 import { futureArm } from "../future.js";
 import type { RunDefaults } from "../live-driver.js";
 import type { HarnessField } from "./request-meaning.js";
+import { modeWhy } from "./request-mode.js";
 import type { RunRequest } from "./run.js";
 
 /** The harness a request resolves on: its name, and what it declares of a run. */
@@ -41,6 +42,7 @@ type PassedOrPicks = RunDefaults[
   | "model"
   | "tools"
   | "allowedTools"
+  | "permissionMode"
   | "settings"
   | "effort"];
 
@@ -192,6 +194,13 @@ const toolsRefusal: Support = (request, on) => {
   );
 };
 
+const modeTaken = taken("permissionMode", (d) => d.permissionMode);
+
+/** Why the harness on `on` cannot start in the mode `request` or its settings name, or undefined. */
+const modeRefusal: Support = (request, on) =>
+  modeTaken(request, on) ??
+  modeWhy(request, on.defaults.permissionMode, on.harness);
+
 /** Why the harness on `on` cannot install stubbed skill bodies, or undefined. */
 const stubBodiesRefusal: Support = (request, on) =>
   request.stubSkillBodies === true && on.installsStubs !== true
@@ -204,6 +213,7 @@ export const FIELD_SUPPORT = {
   effort: taken("effort", (d) => d.effort),
   tools: toolsRefusal,
   allowedTools: taken("allowedTools", (d) => d.allowedTools),
+  permissionMode: modeRefusal,
   settings: taken("settings", (d) => d.settings),
   plugin: taken("plugin", (d) => d.plugin),
   skillsDir: taken("skillsDir", (d) => d.plugin),

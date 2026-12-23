@@ -24,7 +24,8 @@ import { cannotTell } from "./cannot-tell.js";
 import type { EvalDef, ScoreContext } from "./def.js";
 import type { ResolveTarget } from "./field-support.js";
 import type { Plan } from "./plan.js";
-import type { Run, RunRequest } from "./run.js";
+import type { PlannedRequest } from "./request-mode.js";
+import type { Run } from "./run.js";
 import type { RunLoss } from "./samples.js";
 import { rememberWorldLoss, worldStop } from "./world-stop.js";
 import { settle, take, type Hold } from "./budget.js";
@@ -71,7 +72,7 @@ export interface RunPort extends ResolveTarget {
    */
   readonly judge?: JudgePort;
   run<T>(
-    request: RunRequest,
+    request: PlannedRequest,
     use: (run: Run) => Promise<T>,
     call: RunCall,
   ): Promise<T>;
@@ -235,7 +236,7 @@ const notRun = (
 
 interface Planned<C> extends Slot {
   readonly c: C;
-  readonly request: RunRequest;
+  readonly request: PlannedRequest;
 }
 
 /** A planned run, and the signal that fires when the eval no longer needs it. */

@@ -153,10 +153,13 @@ test("buildAgentArgs: a no-tool run (the judge turn) has no tool, no MCP server 
   assert.equal(args.includes("--strict-mcp-config"), true);
   // Guards: a tool list beside the flag approves nothing.
   assert.equal(args.includes("--allowedTools"), false);
-  // Guards: an ordinary run keeps its edit-accepting mode and its allowlist.
+  // Guards (P1, #1402): an ordinary run names no mode, so nothing replaces the one its settings say.
   const plain = buildAgentArgs(base);
   assert.equal(plain.includes("--tools"), false);
-  assert.equal(plain[plain.indexOf("--permission-mode") + 1], "acceptEdits");
+  assert.equal(plain.includes("--permission-mode"), false);
+  // Guards: a mode somebody named reaches the CLI.
+  const named = buildAgentArgs({ ...base, permissionMode: "plan" });
+  assert.equal(named[named.indexOf("--permission-mode") + 1], "plan");
   assert.equal(plain.includes("--allowedTools"), true);
 });
 

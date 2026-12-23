@@ -73,6 +73,14 @@ export const TAKES_TOOLS = {
   },
 } as const satisfies RunDefaults["tools"];
 
+/** A harness that starts in `ask`, and reports its mode `same` as `ask`. */
+export const FAKE_MODES = {
+  kind: "passed",
+  default: "ask",
+  reportedAs: { ask: "ask", same: "ask", look: "look" },
+  settingsKey: ["rights", "mode"],
+} as const satisfies RunDefaults["permissionMode"];
+
 /** A harness that takes every field of a request, and names no model or tools of its own. */
 export const TAKES_ALL: RunDefaults = {
   model: { kind: "passed", model: "fake-model" },
@@ -80,6 +88,7 @@ export const TAKES_ALL: RunDefaults = {
   plugin: { kind: "passed" },
   tools: TAKES_TOOLS,
   allowedTools: { kind: "passed", tools: ["FakeTool"] },
+  permissionMode: FAKE_MODES,
   settings: { kind: "passed" },
   timeoutMs: 1000,
   experimental_interceptTools: {

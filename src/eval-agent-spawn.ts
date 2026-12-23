@@ -209,18 +209,26 @@ const NO_TOOL_FLAGS: readonly string[] = [
   "--strict-mcp-config",
 ];
 
-/** What the run may do with tools: none at all, or the eval's edit-accepting mode and its allowlist. Pure. */
+/**
+ * What the run may do with tools: none at all, or its tool lists, in the mode
+ * somebody named. With none named no mode is passed, so the CLI starts in the
+ * mode its settings say, which the init line then reports. Pure.
+ */
 function permissionFlags(
   a: Pick<
     AgentRunArgs,
-    "availableTools" | "allowedTools" | "experimental_noTools"
+    | "availableTools"
+    | "allowedTools"
+    | "permissionMode"
+    | "experimental_noTools"
   >,
 ): readonly string[] {
   if (a.experimental_noTools === true) return NO_TOOL_FLAGS;
   const { availableTools: tools, allowedTools = [] } = a;
   return [
-    "--permission-mode",
-    "acceptEdits",
+    ...(a.permissionMode === undefined
+      ? []
+      : ["--permission-mode", a.permissionMode]),
     ...claudeToolFlags({ tools, allowedTools }),
   ];
 }

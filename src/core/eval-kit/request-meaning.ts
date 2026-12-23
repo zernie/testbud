@@ -12,7 +12,7 @@
  *   a shim first on the run's PATH; the agent starts in a workspace copy).
  * - `harness-vocabulary` — passed verbatim, never translated; a harness that
  *   takes no such value refuses it before any run (a model, an effort, a tool
- *   list, settings, stubbed skill bodies).
+ *   list, a permission mode, settings, stubbed skill bodies).
  *
  * Every field that is not neutral needs a row in the support table
  * (`./field-support.ts`), which says when a harness refuses it.
@@ -40,6 +40,7 @@ export const REQUEST_FIELD_MEANING = {
   effort: VOCABULARY,
   tools: VOCABULARY,
   allowedTools: VOCABULARY,
+  permissionMode: VOCABULARY,
   settings: VOCABULARY,
   stubSkillBodies: VOCABULARY,
   // A hook in the harness's own settings shape, written by its HookProtocol;

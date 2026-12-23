@@ -72,6 +72,7 @@ import { overrunMessageFor } from "./core/script-overrun.js";
 import { probeTrace } from "./coverage-probe.js";
 
 import {
+  CLAUDE_PERMISSION_MODES,
   CLAUDE_TOOL_NAMES,
   claudeCodeRuntime,
   claudeToolFlags,
@@ -104,6 +105,7 @@ export {
   skillCalls,
   streamSkillFacts,
   toolCallGap,
+  CLAUDE_PERMISSION_MODES,
   CLAUDE_TOOL_NAMES,
 };
 import { defaultAdapter } from "./adapter-registry.js";

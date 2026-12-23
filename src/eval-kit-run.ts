@@ -164,7 +164,7 @@ const lockFor = (
       model: lockModel(def, at.run.port.defaults),
       served: at.served.tally,
       ...R.pick(at.run, ["contextCheck", "context"]),
-      workspaces: w.machine?.workspace,
+      machine: w.machine,
     },
     w,
   );

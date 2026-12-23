@@ -55,7 +55,9 @@ replay with no model call:
 
 These make the lock stale, so `--check` fails until you run `--update`:
 
-- the skill, plugin or project files the eval loads, by content;
+- the skill, plugin or project files the eval loads, by content. That is the
+  copy a run loads: a file git ignores counts only when `includeIgnored` names
+  it, so a local build does not make the lock stale in CI;
 - a case, a prompt, the `task`, the harness and its options, the checks, and a
   piece's options. A
   piece's `key` is how its options reach the lock: put every option your piece

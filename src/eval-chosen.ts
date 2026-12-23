@@ -98,9 +98,13 @@ function pickedOf(
     const of = picks.filter((p) => p.name === e.key);
     return of.length === 0 ? [] : [narrowed(e, of)];
   });
-  const why = chosen.flatMap((c) =>
-    noTarget(c.only ?? [], targetNames(c.def), `"${c.key}"`),
-  )[0];
+  const why = chosen
+    .flatMap(
+      (c) =>
+        // `?? []`: an eval whose targets are right must not hide a wrong one after it.
+        noTarget(c.only ?? [], targetNames(c.def), `"${c.key}"`) ?? [],
+    )
+    .at(0);
   return why === undefined
     ? { kind: "evals", evals: chosen }
     : refusedPick(why);

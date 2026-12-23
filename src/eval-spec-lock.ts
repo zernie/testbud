@@ -29,6 +29,7 @@ import {
 } from "./core/spec-encode.js";
 import { EvalSpecRefusalError } from "./eval-refusal.js";
 import { hashDir } from "./dir-hash.js";
+import { CopiedDir } from "./eval-copied-dir.js";
 import type { TriggerRateSpec } from "./eval.js";
 import type { EvalLock, LockDecision } from "./eval-lock.js";
 import * as R from "remeda";
@@ -84,10 +85,10 @@ const KIT_REQUEST_FIELDS = {
   prompt: v.text(),
   // As `plugin(s)` and `skillsDir(s)`, each by its content (`lockedExtensions`).
   extensions: COVERED,
-  // A directory by its content, a commit by its tree, literal files by value (`lockedProject`).
+  // A directory by the content of a run's copy, a commit by its tree, literal files by value (`lockedProject`).
   project: v.optional(
     v.struct({
-      dir: v.optional(v.dir()),
+      dir: v.optional(v.copy()),
       commit: v.optional(v.workspace()),
       ignored: v.optional(v.list(v.dir())),
       overlay: v.optional(v.record(v.text())),
@@ -120,43 +121,61 @@ const KIT_REQUEST_FIELDS = {
 /**
  * One planned request of a six-concept eval: every value that steers the run.
  * One plugin dir is `plugin` and several are `plugins`, one loose dir is
- * `skillsDir` and several `skillsDirs`, each by its content: the names a lock
+ * `skillsDir` and several `skillsDirs`, each by the content of the copy a run
+ * loads (`./eval-copy-hash.ts`): the names a lock
  * recorded before `extensions` existed holds, so it still matches.
  */
 const KIT_REQUEST = v.struct({
   ...KIT_REQUEST_FIELDS,
-  plugin: v.optional(v.dir()),
-  plugins: v.optional(v.list(v.dir())),
-  skillsDir: v.optional(v.dir()),
-  skillsDirs: v.optional(v.list(v.dir())),
+  plugin: v.optional(v.copy()),
+  plugins: v.optional(v.list(v.copy())),
+  skillsDir: v.optional(v.copy()),
+  skillsDirs: v.optional(v.list(v.copy())),
 });
 
 /** `dirs` under `one` when there is one of them, under `many` when there are several. */
 const lockedDirs = (
-  dirs: readonly string[],
+  dirs: readonly CopiedDir[],
   [one, many]: readonly [string, string],
 ): object => {
   if (dirs.length === 0) return {};
   return dirs.length === 1 ? { [one]: dirs[0] } : { [many]: dirs };
 };
 
-/** A request's extensions as {@link KIT_REQUEST} reads them. An ignored path is in its dir's content. */
-function lockedExtensions({ extensions = [] }: PlannedRequest): object {
-  const dirsOf = (kind: string) =>
-    extensions.flatMap((e) => (e.kind === kind ? e.dir : []));
+/** A request's extensions as {@link KIT_REQUEST} reads them, laid beside its project where that is a directory. */
+function lockedExtensions({
+  project,
+  extensions = [],
+}: PlannedRequest): object {
+  const setup =
+    project?.dir === undefined ? { extensions } : { project, extensions };
+  const dirsOf = (kind: string): readonly CopiedDir[] =>
+    extensions.flatMap((e, of) =>
+      e.kind === kind ? [new CopiedDir(setup, of)] : [],
+    );
   return {
     ...lockedDirs(dirsOf("plugin"), ["plugin", "plugins"]),
     ...lockedDirs(dirsOf("skills"), ["skillsDir", "skillsDirs"]),
   };
 }
 
-/** A directory project as {@link KIT_REQUEST} reads it: its content, or its commit's when it names one. */
-function lockedDir({ dir, ref, includeIgnored, overlay }: DirProject): object {
+/** The project's content as copied, or its commit's, with the ignored paths it carries, when it names one. */
+function lockedTree(project: DirProject): object {
+  const { dir, ref, includeIgnored } = project;
+  if (ref === undefined) return { dir: new CopiedDir({ project }, "project") };
   return {
-    ...(ref === undefined ? { dir } : { commit: { dir, ref } }),
+    commit: { dir, ref },
     ...(includeIgnored === undefined
       ? {}
       : { ignored: includeIgnored.map((path) => join(dir, path)) }),
+  };
+}
+
+/** A directory project as {@link KIT_REQUEST} reads it. */
+function lockedDir(project: DirProject): object {
+  const { overlay } = project;
+  return {
+    ...lockedTree(project),
     ...(overlay === undefined ? {} : { overlay }),
   };
 }
@@ -204,7 +223,7 @@ export function kitLockValue(planned: LockedPlan): unknown {
   };
 }
 
-/** A directory by its content, on this machine's disk; a workspace is refused. */
+/** A directory by its content, on this machine's disk; a copied one and a workspace are refused. */
 export const DISK_SPEC_IO: SpecIO = dirsOnlyIO(hashDir, "a spec");
 
 /** A spec, with the declaration it is read through. */

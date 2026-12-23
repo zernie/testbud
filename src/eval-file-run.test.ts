@@ -3,6 +3,7 @@
  * how the file ends when they end differently, and which locks they keep.
  * The CLI cases run the built CLI on a fake agent binary, calling no model.
  */
+import { fakeHarness } from "./core/eval-kit/fake-run.test-support.js";
 import { afterAll, describe, expect, test } from "vitest";
 
 import { defineEval } from "./eval-define.js";
@@ -92,6 +93,19 @@ test("picking from a file that holds one eval, or not that one, says what it hol
   expect(whyOf(named, [{ name: "a", target: "x" }])).toBe(
     '"a" has no targets: run it without `::x`',
   );
+  const on = (key: string) => ({
+    key,
+    def: { ...def, targets: { x: { harness: fakeHarness() } } },
+  });
+  const two = { kind: "named", evals: [on("a"), on("b")] } as const;
+  // Guards (P1): a right target on one eval never hides a wrong one on the next,
+  // which would run nothing of that eval and say nothing.
+  expect(
+    whyOf(two, [
+      { name: "a", target: "x" },
+      { name: "b", target: "typo" },
+    ]),
+  ).toBe('"b" has no target "typo": it has x');
 });
 
 const projects = new EvalProjects();

@@ -29,6 +29,7 @@ import { join } from "node:path";
 
 import { ADAPTERS } from "./adapter-registry.js";
 import { check } from "./check.js";
+import { copiedDir, namedDir } from "./eval-copied-dir.js";
 import type { ParsedMeta } from "./core/eval-kit/piece.js";
 import { aggregator, scorer, type EvalDef } from "./core/eval-kit/def.js";
 import { fakeIo } from "./core/eval-kit/fake.js";
@@ -59,6 +60,7 @@ const MOVED =
 /** A directory hashes as its path: the fixtures pin testbud's encoding, not a disk. */
 const FIXED_IO: SpecIO = {
   dirHash: (path) => `dir:${path}`,
+  copyHash: (copied) => `dir:${namedDir(copiedDir(copied)).dir ?? ""}`,
   workspaceHash: (ws) => `ws:${JSON.stringify(ws)}`,
 };
 
@@ -441,7 +443,11 @@ const hashInCheckout =
   (checkout: string): string =>
     lockedSpecHash({
       ...kitLockedSpecOf(definition(parts(checkout))),
-      io: { ...FIXED_IO, dirHash: () => "dir:content" },
+      io: {
+        ...FIXED_IO,
+        dirHash: () => "dir:content",
+        copyHash: () => "dir:content",
+      },
     });
 
 /** The plugin as `checkout` holds it. */
@@ -494,7 +500,11 @@ describe("a lock key", () => {
       const at = (content: string) =>
         lockedSpecHash({
           ...kitLockedSpecOf(definition(parts(CHECKOUTS[0]))),
-          io: { ...FIXED_IO, dirHash: () => `dir:${content}` },
+          io: {
+            ...FIXED_IO,
+            dirHash: () => `dir:${content}`,
+            copyHash: () => `dir:${content}`,
+          },
         });
       // Guards: silent on a path is not blind to content: another plugin is another lock.
       expect(at("one")).not.toBe(at("two"));

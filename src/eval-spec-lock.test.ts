@@ -13,6 +13,7 @@ import * as Result from "effect/Result";
 
 import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
 import { ARGV_REST } from "./core/stub-rules.js";
+import { copiedDir, namedDir } from "./eval-copied-dir.js";
 import {
   DISK_SPEC_IO,
   KIT_PLAN_LOCK_SPEC,
@@ -26,8 +27,15 @@ import { readLock, LOCK_VERSION } from "./eval-lock.js";
 import { skill } from "./check.js";
 
 const MODEL = "claude-sonnet-4-6-20260101";
+/** A copied directory by the path and the ignored paths its author gave. */
+function copyHash(copied: unknown): string {
+  const { dir = "", includeIgnored = [] } = namedDir(copiedDir(copied));
+  return [`dir:${dir}`, ...includeIgnored].join();
+}
+
 const IO = {
   dirHash: (p: string) => `dir:${p}`,
+  copyHash,
   workspaceHash: (ws: unknown) => `ws:${JSON.stringify(ws)}`,
 };
 

@@ -24,10 +24,8 @@ import type {
   LockedPlan,
 } from "./core/eval-kit/engine.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
-import {
-  workspaceHashOn,
-  type KitWorkspaceHost,
-} from "./core/eval-kit/workspace.js";
+import type { KitRunMachine } from "./core/eval-kit/machine.js";
+import { workspaceHashOn } from "./core/eval-kit/workspace.js";
 import type { SpecIO } from "./core/spec-field.js";
 import {
   comparedEntry,
@@ -35,6 +33,7 @@ import {
   type JudgedBy,
   type LockEntry,
 } from "./core/eval-kit/record.js";
+import { copyHasher } from "./eval-copy-hash.js";
 import { lockDirOf, resolveLock, withEvalLock } from "./eval-lock-run.js";
 import type { EvalContext, EvalProcess } from "./eval-process.js";
 import {
@@ -81,8 +80,8 @@ export interface KitLockKey {
    * data beside the report, never in the hash, and `--check` hands it back.
    */
   readonly context: Pick<ContextLedger, "tally" | "replayed">;
-  /** What reads a request's workspace repository; none refuses one. */
-  readonly workspaces: KitWorkspaceHost | undefined;
+  /** What copies the directories a request names and reads its workspace; none refuses both. */
+  readonly machine: KitRunMachine | undefined;
 }
 
 /**
@@ -188,19 +187,25 @@ const lockOf = (def: KitLockKey["def"], proc: EvalProcess) =>
 
 /**
  * Directories and workspaces by their content, on this machine's disk:
- * `workspaces` reads a run request's repository (none refuses one), leaving
- * out `lockDir`, which the lock writes into that repository.
+ * `machine` copies a directory as a run does and reads a run request's
+ * repository (none refuses both), leaving out `lockDir`, which the lock
+ * writes into either.
  */
 export const diskSpecIO = (
-  workspaces: KitWorkspaceHost | undefined,
+  machine: KitRunMachine | undefined,
   lockDir: string,
-): SpecIO =>
-  workspaces === undefined
-    ? DISK_SPEC_IO
-    : {
-        ...DISK_SPEC_IO,
-        workspaceHash: (raw) => workspaceHashOn(workspaces, raw, [lockDir]),
-      };
+): SpecIO => {
+  if (machine === undefined) return DISK_SPEC_IO;
+  const { workspace } = machine;
+  return {
+    ...DISK_SPEC_IO,
+    copyHash: copyHasher(machine, lockDir),
+    ...(workspace && {
+      workspaceHash: (raw: unknown) =>
+        workspaceHashOn(workspace, raw, [lockDir]),
+    }),
+  };
+};
 
 /** The `withEvalLock` arguments for `key` and `planned`. */
 const lockArgs = (
@@ -216,7 +221,7 @@ const lockArgs = (
     inputs: { measurement: "eval-kit", ...R.pick(key, ["harness", "judge"]) },
     spec: {
       ...kitLockedSpec(key.def, planned, key.contextCheck),
-      io: diskSpecIO(key.workspaces, lock.dir),
+      io: diskSpecIO(key.machine, lock.dir),
     },
     ...(key.runtime && { runtime: key.runtime }),
     ...R.pick(key, ["model", "served"]),

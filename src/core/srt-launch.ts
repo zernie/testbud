@@ -105,13 +105,16 @@ const SCRIPTS: Readonly<Record<SrtLauncher, string>> = {
     RESTORE_HELD,
     'pgid_file="$VIG_SRT_PGID"; deadline="$VIG_SRT_DEADLINE"; cmd="$VIG_SRT_CMD"',
     "unset VIG_SRT_LAUNCHED VIG_SRT_TMP VIG_SRT_START VIG_SRT_DEADLINE VIG_SRT_PGID VIG_SRT_CMD no_proxy NO_PROXY",
+    // Before the command starts, so no signal can find it running and the trap
+    // not yet set. `$!` stands in for a name bash has not assigned yet.
+    "job=; dog=",
+    'trap \'job="${job:-$!}"; [ -z "$job" ] || { kill -KILL -"$job"; kill -- -"${dog:-$!}"; } 2>/dev/null; exit 143\' TERM INT HUP',
     "set -m",
     'sh -c "$cmd" & job=$!',
     'printf %s "$job" > "$pgid_file"',
     '( sleep "$deadline" && kill -KILL -"$job" ) >/dev/null 2>&1 </dev/null & dog=$!',
     // Both are in their own groups now; without job control bash prints no job notices.
     "set +m",
-    'trap \'kill -KILL -"$job" 2>/dev/null; kill -- -"$dog" 2>/dev/null; exit 143\' TERM INT HUP',
     'wait "$job"; rc=$?',
     // A background child the command left in its group goes with the run.
     'kill -KILL -"$job" 2>/dev/null; kill -- -"$dog" 2>/dev/null',

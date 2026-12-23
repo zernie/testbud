@@ -10,7 +10,8 @@
  * its own mechanics are held on Linux too.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { once } from "node:events";
+import { closeSync, constants, existsSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, test } from "vitest";
@@ -37,6 +38,17 @@ function alive(secs: number): number {
     encoding: "utf-8",
   });
   return r.stdout.split("\n").filter((l) => l.trim() !== "").length;
+}
+
+/** The processes of `sleep <secs>` with their parents and groups, for a failure message. */
+function survivors(secs: number): string {
+  const r = spawnSync("ps", ["-axo", "pid,ppid,pgid,etime,command"], {
+    encoding: "utf-8",
+  });
+  const left = r.stdout
+    .split("\n")
+    .filter((l) => l.includes(`sleep ${String(secs)}`));
+  return ["still running:", ...left].join("\n");
 }
 
 /** Kill what a test left (a documented survivor), so the next run starts clean. */
@@ -166,7 +178,8 @@ describe.skipIf(where.kind !== "found")("the caller is signalled", () => {
       const { child, secs } = await started(mode, 60_000);
       process.kill(-groupOf(child), "SIGINT");
       // Guards: srt is never detached, so the terminal's SIGINT reaches it.
-      expect(await until(() => alive(secs) === 0, 1000)).toBe(true);
+      const gone = await until(() => alive(secs) === 0, 1000);
+      expect(gone, gone ? "" : survivors(secs)).toBe(true);
     },
   );
 
@@ -209,6 +222,30 @@ describe.skipIf(where.kind !== "found")("after the command exits", () => {
   });
 });
 
+/**
+ * Run the job-group launcher and send it SIGINT between the two steps "start
+ * the command" and "write its group id". The group id file is a pipe with no
+ * reader, which holds the launcher at that write until the signal is sent.
+ */
+async function interruptAtStart(
+  env: Readonly<Record<string, string>> & { readonly VIG_SRT_PGID: string },
+  running: () => boolean,
+): Promise<void> {
+  const [shell = "", ...args] = launchArgv("job-group");
+  spawnSync("mkfifo", [env.VIG_SRT_PGID]);
+  const child = spawn(shell, args, { env, stdio: "ignore" });
+  const closed = once(child, "close");
+  expect(await until(running, 5000), "the command never started").toBe(true);
+  child.kill("SIGINT");
+  // Non-blocking: a launcher that is already dead never opens the other end.
+  const reader = openSync(
+    env.VIG_SRT_PGID,
+    constants.O_RDONLY | constants.O_NONBLOCK,
+  );
+  await closed;
+  closeSync(reader);
+}
+
 describe("the job-group launcher under plain bash", () => {
   const io = makeTmpDir("job-group");
   // The env srt hands the launcher always carries HOME (`srtEnv`); without it,
@@ -232,6 +269,19 @@ describe("the job-group launcher under plain bash", () => {
       encoding: "utf-8",
     });
     expect([r.status, r.stdout, r.stderr]).toEqual([7, "IN", ""]);
+  });
+
+  test("a Ctrl-C right after the command starts kills it too", async () => {
+    const secs = uniqueSleep();
+    const pgid = join(io, "held.pgid");
+    await interruptAtStart(
+      { ...env(`sleep ${String(secs)}`, 30), VIG_SRT_PGID: pgid },
+      () => alive(secs) === 1,
+    );
+    // Guards: the trap is set before the command starts.
+    const gone = await until(() => alive(secs) === 0, 1000);
+    reap(secs);
+    expect(gone).toBe(true);
   });
 
   test("a TERM kills the whole job group", async () => {

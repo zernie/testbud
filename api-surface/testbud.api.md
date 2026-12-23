@@ -47,7 +47,7 @@ export class CannotTellError extends Error {
 
 // @public
 export interface Check<T> {
-    eval(target: T): CheckResult;
+    readonly eval: (target: T) => CheckResult;
     readonly kind: string;
     toJSON(): CheckJSON;
 }

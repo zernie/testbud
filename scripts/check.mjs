@@ -186,6 +186,7 @@ const PARALLEL = [
   { name: "types:test", cmd: "npx tsc --noEmit -p test/types/tsconfig.json" },
   // The published `.d.ts`, and every TypeScript example, on the compiler a user
   // may have: the repo stays on 5.9 (typescript-eslint's peer range, #1202).
+  // TODO(#1202): move the repo to TypeScript 7; then this extra pass checks 5.9.
   // `npx -p` keeps the pinned compiler out of package.json; move the pin
   // deliberately, with the output read (#1215).
   {

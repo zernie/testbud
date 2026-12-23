@@ -67,6 +67,11 @@ export const median: <C = unknown>() => Aggregator<number, Stat<MedianValue>, C>
 export function onCase<V, In, C, D>(s: Scorer<V, C, In>, f: (d: D) => C): Scorer<V, D, In>;
 
 // @public
+export function over<const K extends string, W, R, C = unknown>(field: K, agg: Aggregator<W, R, C>): Aggregator<{
+    readonly [P in K]: W;
+}, R, C>;
+
+// @public
 export const paid_judged: <C = unknown>(rubric: string, options?: JudgedOptions) => Scorer<boolean, C, Pick<Run, "output">>;
 
 // @public

@@ -30,6 +30,7 @@ export {
   cross,
   groupBy,
   onCase,
+  over,
   passes,
   summary,
   where,

@@ -519,28 +519,15 @@ a fact only one run can show, such as "both on the same run", which two
 separate rates cannot recover.
 
 ```ts
+import { defineEval } from "testbud/eval";
 import {
-  aggregator,
-  defineEval,
-  type RateValue,
-  type Stat,
-} from "testbud/eval";
-import { experimental_skillFired, rate, summary } from "testbud/eval/score";
+  experimental_skillFired,
+  over,
+  rate,
+  summary,
+} from "testbud/eval/score";
 
 const tddFired = experimental_skillFired("superpowers:test-driven-development");
-
-type Both = { fired: boolean; solved: boolean; both: boolean };
-
-// One rate over one field of the record score.
-const rateOf = (field: keyof Both) =>
-  aggregator<Both, Stat<RateValue>>(
-    { id: `acme:rateOf.${field}` },
-    (samples, info) =>
-      rate()(
-        samples.map((v) => v[field]),
-        info,
-      ),
-  );
 
 export default defineEval({
   name: "tdd-skill-fires-and-fixes",
@@ -558,19 +545,19 @@ export default defineEval({
     return { fired: fire, solved, both: fire && solved };
   },
   report: summary({
-    fired: rateOf("fired"),
-    solved: rateOf("solved"),
-    both: rateOf("both"),
+    fired: over("fired", rate()),
+    solved: over("solved", rate()),
+    both: over("both", rate()),
   }),
   assert: (r) => r.both.atLeast(0.5, (v) => v.interval.lo),
 });
 ```
 
-`samples.map(f)` projects each scored value. It returns the engine's samples
-again, so the lost runs travel with the projection and the statistic still
-counts them. If one field could not be scored for a run, return
-`ctx.cannotTell(why)` for the whole run: it is then lost for every field and
-counts against `missing`.
+`over(field, statistic)` runs a statistic on one field of the score. A misspelt
+field, or a field of the wrong type, does not compile. The lost runs travel
+with the field, so the statistic still counts them. If one field could not be
+scored for a run, return `ctx.cannotTell(why)` for the whole run: it is then
+lost for every field and counts against `missing`.
 
 ### Recipe: your own scorer and statistic
 
@@ -775,7 +762,7 @@ A battery whose report is one `Stat` is gated on it directly:
 | ----------- | ---------------------------------------------------------------------------- |
 | scorers     | `experimental_skillFired(id)`, `whichSkill()`, `cost()`, `passes(check)`     |
 | statistics  | `rate()`, `mean()`, `median()`, `usage()`, `abDelta({ arm, case }, options)` |
-| combinators | `summary`, `where`, `groupBy`, `onCase`, `cross`                             |
+| combinators | `summary`, `over`, `where`, `groupBy`, `onCase`, `cross`                     |
 | tests       | `wilson(k, n, alpha?)`, `welch(a, b)`                                        |
 
 - `experimental_skillFired(id)` is `true` when skill `id` fired without an
@@ -794,6 +781,8 @@ A battery whose report is one `Stat` is gated on it directly:
   own scorer returns. One run that is far more expensive than the rest moves the
   mean and leaves the median, so report both when runs vary a lot. For pass or
   fail use `rate()`, which also gives an interval.
+- `over(field, agg)` reports one field of a record score. A run whose score
+  lacks the field is cannot tell.
 - `where(keep, agg)` reports over only the cases `keep` accepts, their lost runs
   included. `groupBy(label, groups, agg)` gives one aggregate per group, and a
   group with no run is unmeasured, never left out.

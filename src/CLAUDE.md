@@ -1,4 +1,4 @@
-<!-- testbud:sha256:38dd4a177fe60923 compiled from src/CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:e695a90aab45780c compiled from src/CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -31,6 +31,10 @@ Each new port method gets a case in the conformance kit (`src/adapter-conformanc
 ### Safety Matrix Stays True
 
 **Guidance only** — Any change to what runs confined, unconfined, or refuses updates the docs/safety.md matrix in the same PR. [Details](../docs/contributing/rules.md#safety-matrix-stays-true)
+
+### Coverage Table Stays True
+
+**Guidance only** — Any change to what a test or an eval can check on a surface or a harness updates the "What's covered today" table in docs/harness-testing.md, and its proof in the adapter's surface-delivery.test.ts, in the same PR. [Details](../docs/contributing/rules.md#coverage-table-stays-true)
 
 ### Safe By Default
 

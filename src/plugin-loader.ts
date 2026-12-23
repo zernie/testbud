@@ -1234,11 +1234,11 @@ function keysNoPluginReads(
 }
 
 /**
- * Flag surfaces present-but-not-deterministically-exercisable. Subagents
- * (`agents/`) and slash commands (`commands/`) are materialized into the sandbox
- * but only run under a real model (Task / slash invocation), so they belong to
- * the eval tier. MCP servers aren't wired by the loader at all. And a plugin
- * that yields neither hooks nor files would otherwise be a silent empty machine.
+ * Flag surfaces a run holds but does not exercise by itself. A subagent
+ * (`agents/`) runs only when the model calls it, a slash command (`commands/`)
+ * only when the prompt names it, and an MCP server is not among the loaded
+ * files. A plugin that yields neither hooks nor files would otherwise be a
+ * silent empty machine.
  */
 function pluginWarnings(
   view: FileView,
@@ -1253,17 +1253,17 @@ function pluginWarnings(
   if (multiScope !== undefined) warnings.push(multiScope);
   if (counts.agents) {
     warnings.push(
-      `plugin defines ${String(counts.agents)} subagent file(s) under agents/ — these run only under a real model; test them at the eval tier (defineEval), not the deterministic mock.`,
+      `plugin defines ${String(counts.agents)} subagent file(s) under agents/ — one runs only when the model calls it: script that call in runHarnessTest, or run an eval.`,
     );
   }
   if (counts.commands) {
     warnings.push(
-      `plugin defines ${String(counts.commands)} slash-command file(s) under commands/ — slash-command invocation needs a real model; test at the eval tier.`,
+      `plugin defines ${String(counts.commands)} slash-command file(s) under commands/ — one runs only when the prompt is its slash command.`,
     );
   }
   if (hasMcp(view, read)) {
     warnings.push(
-      `plugin declares MCP server(s) (${layout.mcpManifestKey} / ${layout.mcpConfigFile}) — the loader does not wire MCP; bring the server up yourself if your test needs it.`,
+      `plugin declares MCP server(s) (${layout.mcpManifestKey} / ${layout.mcpConfigFile}) — the loaded files do not start it; pass the plugin in \`extensions\` and the run does.`,
     );
   }
   if (!hooks && Object.keys(files).length === 0) {

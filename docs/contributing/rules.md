@@ -441,6 +441,14 @@ THIS REPO IS PUBLIC (open-source on GitHub) — every file in it, including this
 
 **Status words.** "blocked, tested" only when a test makes the attempt through the real sandbox; "blocked" when the sandbox or the container stops it with no test of ours; "open", "not measured", "refused" otherwise. Never upgrade a cell without the test.
 
+## coverage-table-stays-true
+
+"What's covered today" in `docs/harness-testing.md` is the one table of what testbud checks: a row for each surface an agent loads, and a Test and an Eval column for each harness. People pick testbud, or a harness, from it. It once said MCP servers were "not wired in" and slash commands "not invoked" while both worked.
+
+**What holds it.** `LAYOUT_ROWS` in `src/testing/surface-matrix.test-support.ts` maps every `PluginLayout` field to a row or to a reason there is none, so a new field does not compile without one. Each adapter's `surface-delivery.test.ts` states, per row, a run that proves the Test cell, a test file, or a gap with its issue, and fails when the cell says otherwise. A gap that has a run fails the day it starts working.
+
+**What nothing holds, so the PR does it by hand.** An Eval cell: ✅ only after a real-model run. A new kind of file in a harness release that no layout field declares: add its row and its proof when we learn of it. The table states what works now and links issues for gaps; it holds no plans.
+
 ## safe-by-default
 
 By default, the API never runs code the agent wrote, or a stranger's code, on the user's machine: the safe path is the default and the unsafe one is a named opt-in.

@@ -1,0 +1,123 @@
+/**
+ * What a test on Codex really covers, surface by surface: the real `codex`
+ * runs against a scripted model, and the text of each file must come back in
+ * the trace. It holds the "Codex: test" column of `docs/harness-testing.md`.
+ *
+ * A `gap` with a run asserts the gap: when it closes, the test fails and names
+ * the cell to change.
+ */
+import { runHarnessTest } from "../../entries/index.js";
+import {
+  describeSurfaces,
+  type SurfaceProof,
+} from "../../testing/surface-matrix.test-support.js";
+import { codexAdapter } from "./adapter.js";
+import { codexRuntime } from "./runtime.js";
+
+type Spec = Parameters<typeof runHarnessTest<typeof codexAdapter>>[1];
+type Files = Readonly<Record<string, string>>;
+
+const shell = (command: string): Partial<Spec> => ({
+  model: [{ tool: "shell", input: { cmd: command } }, { text: "ok" }],
+});
+
+const seen = (shows: string, files: Files, spec: Partial<Spec> = {}) => ({
+  shows,
+  run: () =>
+    runHarnessTest(codexAdapter, {
+      project: { files },
+      prompt: "hi",
+      model: [{ text: "ok" }],
+      timeoutMs: 100_000,
+      ...spec,
+    }),
+});
+
+const absent: SurfaceProof = { kind: "absent" };
+
+/** The trace keeps only the prompt, so text Codex did send is not in it. */
+const TRACE_GAP = 1424;
+
+describeSurfaces(
+  { title: "Codex", binary: codexRuntime.agentBinary },
+  {
+    hooks: {
+      kind: "run",
+      mark: "🟡",
+      ...seen(
+        "MARK_HOOK",
+        {
+          "deny.sh": "echo MARK_HOOK >&2; exit 2",
+          ".codex/hooks.json": JSON.stringify({
+            hooks: {
+              PreToolUse: [
+                {
+                  matcher: "^Bash$",
+                  hooks: [{ type: "command", command: "sh deny.sh" }],
+                },
+              ],
+            },
+          }),
+        },
+        shell("echo hi"),
+      ),
+    },
+    editHooks: { kind: "gap", issue: 936 },
+    quietHooks: { kind: "untried", issue: 1428 },
+    instructions: {
+      kind: "gap",
+      issue: TRACE_GAP,
+      ...seen("MARK_ROOT", { "AGENTS.md": "MARK_ROOT" }),
+    },
+    folderInstructions: { kind: "gap", issue: TRACE_GAP },
+    scopedRules: absent,
+    skills: {
+      kind: "run",
+      mark: "🟡",
+      ...seen(
+        "MARK_SKILL",
+        {
+          ".agents/skills/s/SKILL.md":
+            "---\nname: s\ndescription: d\n---\nMARK_SKILL",
+        },
+        { prompt: "$s go" },
+      ),
+    },
+    subagents: {
+      kind: "gap",
+      issue: TRACE_GAP,
+      ...seen("MARK_AGENT", {
+        ".codex/agents/a.toml":
+          'name="a"\ndescription="MARK_AGENT"\ndeveloper_instructions="x"\n',
+      }),
+    },
+    subagentMemory: absent,
+    outputStyles: absent,
+    commands: {
+      kind: "gap",
+      issue: 1428,
+      ...seen(
+        "MARK_PROMPT",
+        { ".codex/prompts/hey.md": "MARK_PROMPT" },
+        { prompt: "/hey" },
+      ),
+    },
+    mcp: { kind: "gap", issue: 1425 },
+    mods: absent,
+    workflows: absent,
+    settings: {
+      kind: "run",
+      mark: "✅",
+      ...seen(
+        "MARK_ENV",
+        {
+          ".codex/config.toml":
+            '[shell_environment_policy]\nset = { FX = "MARK_ENV" }\n',
+        },
+        shell("echo $FX"),
+      ),
+    },
+    bin: { kind: "untried", issue: 1428 },
+    lsp: absent,
+  },
+);

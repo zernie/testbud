@@ -212,10 +212,10 @@ import { defineEval, experimental_selectionMatrix } from "testbud/eval";
 
 export default defineEval({
   ...experimental_selectionMatrix({
-    plugin: "./my-plugin",
+    extensions: [{ kind: "plugin", dir: "./my-plugin" }],
     prompts: {
-      "my-plugin:greet": ["say hi to the team", "greet the new hire"],
-      "my-plugin:wave": ["wave at the camera"],
+      greet: ["say hi to the team", "greet the new hire"],
+      wave: ["wave at the camera"],
     },
   }),
   trials: 1,

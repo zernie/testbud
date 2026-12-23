@@ -38,10 +38,10 @@ their exit codes. Most of the churn is in the library API underneath it.
     `stat`, the batteries `triggerRate` and `abTest`, the runners
     `paid_runEval` (which takes the description and, with `{ adapter }`, the
     harness it runs on), and the types they
-    speak (`Run`, `RunRequest`, `Stat`, `EvalOutcome`, …). Each battery may
-    set a default model (`defaultModel`): `triggerRate` and
-    `experimental_selectionMatrix` measure on Sonnet, everything else on the
-    harness's default; the eval's own `model`, and a task's request, win.
+    speak (`Run`, `RunRequest`, `Stat`, `EvalOutcome`, …). On Claude Code
+    `triggerRate` and `experimental_selectionMatrix` measure on Sonnet, and
+    everything else on the harness's default; the eval's own `model`, and a
+    task's request, win.
     A model spawns only inside a testbud runner since v57 ([migration](docs/api/migrating.md#migrating-to-v57)).
   - `testbud/eval/score` and `testbud/eval/testing` — the scorers, statistics
     and combinators an eval reduces its runs with, and `runReport` to test them
@@ -362,8 +362,8 @@ only shrinks.
 
 ### What an eval's lock and request promise
 
-- **What testbud hashes into a lock** (each harness's run defaults, each
-  battery's `defaultModel`, each piece's key, and the context check the runs
+- **What testbud hashes into a lock** (each harness's run defaults, its
+  model for a battery included, each piece's key, and the context check the runs
   ran under: on or off, and whether the harness can check) is pinned in
   [`api-surface/lock-inputs.json`](api-surface/lock-inputs.json). Changing one
   moves every committed lock that uses it, so it ships only in a major

@@ -58,7 +58,8 @@ export default defineEval({
             ".claude/skills/terse-handoff/SKILL.md": THE_SKILL,
           },
         },
-        // or: plugin: "./some-plugin"
+        // or an installed plugin, beside the same files:
+        // extensions: [{ kind: "plugin", dir: "./some-plugin" }]
       },
     },
     task: (c) => ({ prompt: c.prompt }),

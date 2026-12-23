@@ -11,10 +11,15 @@ export default defineEval({
       // ...3 more
     ],
     arms: {
-      without: { project: "./app" },
-      with: { project: "./app", skillsDir: "./skills" },
+      without: {},
+      with: {
+        extensions: [{ kind: "skills", dir: "./skills" }],
+      },
     },
-    task: (c) => ({ prompt: c.prompt }),
+    task: (c) => ({
+      prompt: c.prompt,
+      project: { dir: "./app" },
+    }),
     // Your check, on what Claude did.
     score: (run) => ({ testFirst: wroteTestFirst(run) }),
     baseline: "without",

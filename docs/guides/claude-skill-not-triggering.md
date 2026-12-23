@@ -33,8 +33,13 @@ import { defineEval, triggerRate } from "testbud/eval";
 
 export default defineEval({
   ...triggerRate({
-    plugin: fileURLToPath(new URL("./superpowers", import.meta.url)),
-    skill: "superpowers:test-driven-development",
+    extensions: [
+      {
+        kind: "plugin",
+        dir: fileURLToPath(new URL("./superpowers", import.meta.url)),
+      },
+    ],
+    skill: "test-driven-development",
     prompts: [
       "Implement a stack class in stack.js. Use TDD.",
       "Fix the off-by-one in paginate(); add a regression test first.",

@@ -10,7 +10,7 @@ repo root. (The BUILD pipeline — `api-extractor.mjs`, `build-report.mjs` — l
 
 - **`refresh-vendor.sh`** — re-fetch + re-pin the SHA-pinned vendored plugin
   snapshots under `test/dogfood/`. **Run when:** bumping a vendored plugin to a
-  newer upstream commit. See `research/dogfood-corpus.md`.
+  newer upstream commit.
 - **`dogfood-sweep.sh`** — run `testbud audit` across a pinned list of real OSS
   Claude Code plugins and tally what the detectors find. **Run when:** before a
   release or after a detector change, to prove no false-positive regression on

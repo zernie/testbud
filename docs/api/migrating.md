@@ -4,36 +4,107 @@ The migration tables for names the testing API and the adapter kit renamed or mo
 
 ## Migrating to v82
 
+### For an eval author: an eval takes the setup a test takes
+
+A request, an arm and a battery now name the project, the extensions and the
+harness the way `runHarnessTest` does. What only one harness understands goes in
+its harness value: `claudeCode({ … })` from `testbud/harness/claude-code`, or
+`codex({ … })` from `testbud/harness/codex`.
+
+<!-- testbud:ignore -->
+
+```ts
+// before
+task: (c) => ({
+  prompt: c.prompt,
+  project: "fixtures/sum",
+  plugin: ".",
+  allowedTools: ["Read"],
+  settings,
+}),
+
+// after
+task: (c) => ({
+  prompt: c.prompt,
+  project: { dir: "fixtures/sum" },
+  extensions: [{ kind: "plugin", dir: "." }],
+  harness: claudeCode({ allowedTools: ["Read"], settings }),
+}),
+```
+
+**In a request, an arm or a battery:**
+
+| Before                                                  | After                                                                                                                                    |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `plugin: "."`                                           | `extensions: [{ kind: "plugin", dir: "." }]`                                                                                             |
+| `plugin: ["./a", "./b"]`                                | one entry each: `extensions: [{ kind: "plugin", dir: "./a" }, { kind: "plugin", dir: "./b" }]`                                           |
+| `skillsDir: "./skills"`                                 | `extensions: [{ kind: "skills", dir: "./skills" }]`; it can stand beside a plugin                                                        |
+| `project: "fixtures/sum"`                               | `project: { dir: "fixtures/sum" }`; `{ files: { … } }` stays                                                                             |
+| `settings`, `allowedTools`, `tools`, `permissionMode`   | the same name inside `harness: claudeCode({ … })`                                                                                        |
+| `settings` for Codex                                    | `harness: codex({ settings })`                                                                                                           |
+| a plugin's files copied before the runs                 | the plugin is loaded in place: do not edit it while its eval runs                                                                        |
+| an arm with `settings`, over a request with other tools | `harness` in both: two values of one harness join option by option, every other field is replaced whole ([arms](eval.md#abtest-options)) |
+
+**In the eval, and in what it reports:**
+
+| Before                                                                   | After                                                                                                               |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `permissionMode` on `defineEval`                                         | `harness: claudeCode({ permissionMode })` in the request                                                            |
+| `defaultModel` on `defineEval` or a battery's parts                      | `model`; `triggerRate` and `experimental_selectionMatrix` still run on Sonnet on Claude Code when nothing names one |
+| `skill: "my-plugin:greet"`, `experimental_skillFired("my-plugin:greet")` | `"greet"`; the plugin in front is needed only when two loaded skills share a name                                   |
+| `prompts: { "my-plugin:greet": […] }` in the matrix                      | `prompts: { greet: […] }`                                                                                           |
+| `run.skills.fired[].id === "my-plugin:greet"`                            | `=== "greet"`, on every harness; `my-plugin:greet` only when two loaded skills share the name                       |
+| `report.namespace`, always a string                                      | `null` for a skill of the project itself                                                                            |
+| `io.skillIds(dir)` in a `task` or a scorer                               | `io.skills({ extensions })`: a list of `LoadedSkill`, each with `id`, `name` and `plugin`                           |
+| `fakeIo({ skillIds })`                                                   | `fakeIo({ plugin, skills, projectSkills })`: the names, and `io.skills` builds the list from them                   |
+| the types `RunProjectFiles` and `TriggerRequest`                         | `RunRequest["project"]` and `RunRequest`                                                                            |
+
+An old field is refused before any run, and the message names its new place.
+⚠️ TypeScript does not flag one inside what a `task` arrow returns, so run
+`testbud eval` once after the change.
+
+### For an eval author: the new lock, and several evals in one file
+
+- **Record every lock again.** `testbud eval --check` refuses a lock an older
+  testbud wrote and says to run `testbud eval --update`. That runs the evals, so
+  it spends quota.
+- **One file can hold several evals**:
+  `export default { greet: defineEval(…), wave: defineEval(…) }`. Each has its own
+  verdict and lock, and `testbud eval file::greet` runs one
+  ([how](../evals.md#several-evals-in-one-file)).
+- ⚠️ **Moving a file's only eval into such an object gives it a new lock**, so its runs are
+  bought again. Do it in the same change as the `--update` above to pay once.
+
 ### For an eval author: `tools` limits, `allowedTools` approves
 
 `tools` used to approve tools and limit nothing, so an eval with
 `tools: ["Read"]` still offered the agent `Bash`. The two facts now have two
-fields.
+options of `claudeCode()`.
 
-| Before                                                   | After                                                         |
-| -------------------------------------------------------- | ------------------------------------------------------------- |
-| `tools: ["Bash"]` in a request or an arm                 | `allowedTools: ["Bash"]`                                      |
-| `tools` meant to limit the agent                         | `tools: ["Read"], allowedTools: ["Read"]`: only `Read` exists |
-| `tools` in `triggerRate`, `experimental_selectionMatrix` | `allowedTools`                                                |
-| no `tools`, and a run that needed `NotebookEdit`         | nothing: `NotebookEdit` joined the approved tools             |
+| Before                                              | After                                                                         |
+| --------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `tools: ["Bash"]` in a request, an arm or a battery | `claudeCode({ allowedTools: ["Bash"] })`                                      |
+| `tools` meant to limit the agent                    | `claudeCode({ tools: ["Read"], allowedTools: ["Read"] })`: only `Read` exists |
+| no `tools`, and a run that needed `NotebookEdit`    | nothing: `NotebookEdit` joined the approved tools                             |
 
 A request with `tools` and no `allowedTools` is refused before any run, so an
 old eval cannot change meaning silently. `tools` takes built-in names only: a
 permission rule (`Bash(git *)`) belongs in `allowedTools`, and to remove an MCP
-tool you remove its server. `codex()` has no `allowedTools` option, and an eval on Codex refuses the field: Codex runs with every call already approved.
+tool you remove its server. `codex()` has neither option: Codex runs with every
+call already approved.
 
 ### For an eval author: a run keeps the permission mode you gave it
 
 testbud passed `--permission-mode acceptEdits` to every Claude Code eval run. It
-replaced a mode the request's `settings` named, and it accepted edits that
+replaced a mode the request's settings named, and it accepted edits that
 `allowedTools` left out. Now testbud passes a mode only when you name one, and a
 run starts in Claude Code's `default` mode otherwise.
 
-| Before                                                         | After                                                              |
-| -------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `settings: { permissions: { defaultMode: "plan" } }`, ignored  | honoured; or write `permissionMode: "plan"`                        |
-| an approval list without `Edit` or `Write`, and edits that ran | add them to `allowedTools`, or set `permissionMode: "acceptEdits"` |
-| a project or user settings file with its own `defaultMode`     | the eval stops as a setup failure: set `permissionMode`            |
+| Before                                                         | After                                                                                     |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `settings: { permissions: { defaultMode: "plan" } }`, ignored  | honoured in `claudeCode({ settings })`; or write `claudeCode({ permissionMode: "plan" })` |
+| an approval list without `Edit` or `Write`, and edits that ran | add them to `allowedTools`, or set `permissionMode: "acceptEdits"`                        |
+| a project or user settings file with its own `defaultMode`     | the eval stops as a setup failure: set `permissionMode`                                   |
 
 ### For an eval author: `passes` takes every check, and a check that cannot tell says so
 
@@ -83,7 +154,7 @@ JavaScript a refusal that names the new place.
 | `userSettings: { … }` in the spec                                            | `claudeCode({ userSettings: { … } })` or `codex({ userSettings: { … } })`                                         |
 | `outputStyle: "<file>"` in the spec                                          | `claudeCode({ outputStyle: "<file>" })`                                                                           |
 | no way to set a value above the project's own settings                       | `settings` in `claudeCode()` or `codex()`                                                                         |
-| a folder of loose skills, written into `project: { files }`                  | `extensions: [{ kind: "skills", dir }]`; the id on Claude Code is `testbud-loose-skills:<name>`                   |
+| a folder of loose skills, written into `project: { files }`                  | `extensions: [{ kind: "skills", dir }]`; Claude Code shows such a skill as `testbud-loose-skills:<name>`          |
 | `codex({ userSettings: { model } })`                                         | `codex({ settings: { model } })`                                                                                  |
 | `approval_policy`, `sandbox_mode` or `model_provider` in Codex user settings | drop it: testbud sets it or Codex ignores it, so it is refused ([the list](../harness-testing-codex.md#settings)) |
 | `check.received(…)` on Codex, over the prompt text alone                     | the same check sees the whole request; look for a phrase only your file has                                       |
@@ -105,7 +176,7 @@ your runner ignored was still written to the lock and the report.
 
 | Before                                                       | After                                                                                                                                                        |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| no `runDefaults`; `plugin` or `settings` in an eval ran      | declare `runDefaults`, or every such field is refused before a run                                                                                           |
+| no `runDefaults`; a plugin or settings in an eval ran        | declare `runDefaults`, or every such field is refused before a run                                                                                           |
 | `runDefaults` with no word on `effort`                       | `effort: { kind: "passed" }`, or `harness-picks` with the reason                                                                                             |
 | `runDefaults` with no word on the permission mode            | `permissionMode: { kind: "passed", default, reportedAs, settingsKey }`, or `harness-picks` with the reason                                                   |
 | `runDefaults` with no word on plugins                        | `plugin: { kind: "passed" }`, or `harness-picks` with the reason                                                                                             |
@@ -227,14 +298,13 @@ import { defineEval, triggerRate } from "testbud/eval";
 
 export default defineEval({
   ...triggerRate({
-    plugin: ".",
-    skill: "my-plugin:greet",
+    extensions: [{ kind: "plugin", dir: "." }],
+    skill: "greet",
     prompts: ["say hi to the team", "greet the new hire"],
     irrelevant: ["sum 2 and 3"],
   }),
   name: "greet-fires",
   trials: 5,
-  model: "sonnet", // measureTriggerRate ran on sonnet; triggerRate defaults to it too
   assert: (r) => [
     r.rate.atLeast(0.8, (v) => v.rate),
     r.falsePositiveRate.atMost(0.1, (v) => v.rate),
@@ -244,50 +314,49 @@ export default defineEval({
 
 ### Old to new, one construct at a time
 
-| Before                                                                           | After                                                                                                                                           |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `measureTriggerRate: { pluginDir, prompts, trials }`                             | `...triggerRate({ plugin, skill, prompts })`, with `trials` beside it                                                                           |
-| `fired: check.skill("my-plugin:greet")`                                          | `skill: "my-plugin:greet"`, checked against the plugin's skills before any run                                                                  |
-| `irrelevantPrompts: ["…"]`                                                       | `irrelevant: ["…"]`                                                                                                                             |
-| `stubSkillBodies: true` in a trigger-rate spec                                   | nothing: `triggerRate` always stubs skill bodies                                                                                                |
-| the trigger-rate default model, `"sonnet"`                                       | the same: the battery runs on `"sonnet"` unless `model` is written after the spread                                                             |
-| `minModel`: a run below sonnet refused                                           | no floor: nothing refuses a weaker model, so set `model` yourself                                                                               |
-| `skillsDir: ".claude/skills"` or `fixture: { … }`                                | a hand-written eval: `task: (c) => ({ prompt: c.prompt, skillsDir, project: { files } })`                                                       |
-| `runEval: { arms, task, measure, trials }`                                       | `...abTest({ cases, arms, task, score, baseline, treatment, better })`                                                                          |
-| `task: "…"` (one string)                                                         | `cases: () => [{ prompt: "…" }]` and `task: (c) => ({ prompt: c.prompt })`                                                                      |
-| `project: { dir: "." }`                                                          | `project: "."` in the request `task` returns                                                                                                    |
-| `extensions: [{ kind: "plugin", dir: "./p" }]`                                   | `plugin: "./p"` in the request                                                                                                                  |
-| `name` inside the measurement spec                                               | `name` on `defineEval`                                                                                                                          |
-| `measure: (ctx) => ({ ok: ctx.file("a") !== null })`                             | `score: async (run) => ({ ok: (await run.file("a")).state === "present" })`                                                                     |
-| `checks: [check.skill(id)]` with no `arms`                                       | `score: experimental_skillFired(id)`, `report: summary({ rate: rate() })`                                                                       |
-| `checks: [paid_judged(rubric)]`                                                  | `score: paid_judged(rubric)` from `testbud/eval/score`, `report: summary({ rate: rate() })`                                                     |
-| `ctx.usage` and a cost gate                                                      | `score: cost()`, `report: usage()`, `assert: (r) => r.cost.atMost(0.05, (v) => v.mean)`                                                         |
-| `assertRates(report, { min: 0.8 })`                                              | `r.rate.atLeast(0.8, (v) => v.rate)`; `(v) => v.interval.lo` is the `bound: "lower"` form                                                       |
-| `assertRates(report, { maxFalsePositive: 0.1 })`                                 | `r.falsePositiveRate.atMost(0.1, (v) => v.rate)`                                                                                                |
-| `assertImproves(report, { arm, metric, significant: true })`                     | `r.deltas.<metric>.equals("better", (v) => v.verdict)`                                                                                          |
-| `measureSelectionMatrix: { pluginDir, prompts: { greet: { prompts } }, trials }` | `...experimental_selectionMatrix({ plugin, prompts: { "my-plugin:greet": prompts } })`, with `trials` beside it: a skill is spelled as it fires |
-| `measureSelectionMatrix` with no `prompts` (derived from the descriptions)       | write the prompts: the battery derives none                                                                                                     |
-| the selection-matrix default model, `"sonnet"`                                   | the same: the battery runs on `"sonnet"` unless `model` is written after the spread                                                             |
-| `assertNoCollision(report)` or `assertNoCollision(report, { maxOffDiagonal })`   | `r.collision.every((c) => c.atMost(max, (v) => v.rate))`, `max` 0 for the bare call                                                             |
-| `assertNoCollision(report, { maxPluginCollision })`                              | `r.collisionRate.atMost(max, (v) => v.rate)`                                                                                                    |
-| `report.matrix[i][j]` (a count, by position in `report.skills`)                  | `r.matrix[row][column]` by skill id, a `Stat<RateValue>`: `k` is the count, `rate` its share; the columns are every skill of the plugin         |
-| `import { defineEval } from "testbud"`                                           | `import { defineEval } from "testbud/eval"`                                                                                                     |
-| `paid_judged` imported from `testbud/eval`                                       | `paid_judged` from `testbud/eval/score`                                                                                                         |
-| `compare(report, base, arm)[metric].gap`                                         | `r.deltas.<metric>.atLeast(min, (v) => v.delta)`, treatment minus baseline                                                                      |
-| `compare(report, base, arm)[metric].verdict`                                     | `r.deltas.<metric>.equals("better", (v) => v.verdict)`                                                                                          |
-| `lowerIsBetter: ["cost"]`                                                        | `better: { cost: "lower" }` on the `abTest`                                                                                                     |
-| two trigger-rate reports on two models, compared                                 | two arms that differ in `model` ([the cheaper-model floor](../evals.md#is-a-cheaper-model-good-enough-the-floor))                               |
-| `evalDriver: paid_claudeEvalDriver` or `paid_codexEvalDriver`                    | `testbud eval --harness=<name>`, or `paid_runEval(def, { adapter })`                                                                            |
-| `env` inside `runEval`                                                           | `env` on the definition: `{ kind: "local", … }`                                                                                                 |
-| `env: { kind: "inherit" }` or `{ kind: "ephemeral" }`                            | `env: { kind: "local", inherit: "all", reason }` or `{ kind: "local", inherit: "none" }`                                                        |
-| `cache`, `cacheDir`                                                              | the [eval lock](../eval-lock.md): `testbud eval --check` checks a recorded result with no model                                                 |
-| `stubs: [gh]` and `ctx.stubCalls`                                                | `experimental_stubs: [gh]` in the request, and `run.experimental_stubCalls`                                                                     |
-| `interceptTools`                                                                 | `interceptTools` in the request ([`RunRequest`](eval.md#runrequest-and-run))                                                                    |
-| `experimental_workspace`, with `deps: { kind: "node-modules" }`                  | `experimental_workspace` in the request, with `deps: "node-modules"`                                                                            |
-| `ctx.experimental_workspace`, the diff                                           | `run.experimental_changes()` in `score`                                                                                                         |
-| `check.subagent(name, checks)` in an eval                                        | `passes(check.subagent(name, checks))`, or `run.experimental_subagents` in `score`: each `name`, `toolCalls` and `output` (`Reported`)          |
-| arms from `experimental_outputStyleArms`                                         | the same call: it returns `abTest` arms, `baseline: "without"`, `treatment: "with"`                                                             |
-| `toBeatBaseline` (the vitest / jest matcher)                                     | claims on `r.deltas` in the eval's own `assert`                                                                                                 |
+| Before                                                                           | After                                                                                                                                  |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `measureTriggerRate: { pluginDir, prompts, trials }`                             | `...triggerRate({ extensions, skill, prompts })`, with `trials` beside it                                                              |
+| `fired: check.skill("my-plugin:greet")`                                          | `skill: "greet"`, checked against the skills the setup loads before any run                                                            |
+| `irrelevantPrompts: ["…"]`                                                       | `irrelevant: ["…"]`                                                                                                                    |
+| `stubSkillBodies: true` in a trigger-rate spec                                   | nothing: `triggerRate` always stubs skill bodies                                                                                       |
+| the trigger-rate default model, `"sonnet"`                                       | the same on Claude Code: Sonnet unless `model` names another                                                                           |
+| `minModel`: a run below sonnet refused                                           | no floor: nothing refuses a weaker model, so set `model` yourself                                                                      |
+| `skillsDir: ".claude/skills"` or `fixture: { … }`                                | `extensions: [{ kind: "skills", dir: ".claude/skills" }]` and `project: { files }`                                                     |
+| `runEval: { arms, task, measure, trials }`                                       | `...abTest({ cases, arms, task, score, baseline, treatment, better })`                                                                 |
+| `task: "…"` (one string)                                                         | `cases: () => [{ prompt: "…" }]` and `task: (c) => ({ prompt: c.prompt })`                                                             |
+| `project` and `extensions` in the measurement spec                               | the same fields, in the request `task` returns                                                                                         |
+| `name` inside the measurement spec                                               | `name` on `defineEval`                                                                                                                 |
+| `measure: (ctx) => ({ ok: ctx.file("a") !== null })`                             | `score: async (run) => ({ ok: (await run.file("a")).state === "present" })`                                                            |
+| `checks: [check.skill(id)]` with no `arms`                                       | `score: experimental_skillFired(id)`, `report: summary({ rate: rate() })`                                                              |
+| `checks: [paid_judged(rubric)]`                                                  | `score: paid_judged(rubric)` from `testbud/eval/score`, `report: summary({ rate: rate() })`                                            |
+| `ctx.usage` and a cost gate                                                      | `score: cost()`, `report: usage()`, `assert: (r) => r.cost.atMost(0.05, (v) => v.mean)`                                                |
+| `assertRates(report, { min: 0.8 })`                                              | `r.rate.atLeast(0.8, (v) => v.rate)`; `(v) => v.interval.lo` is the `bound: "lower"` form                                              |
+| `assertRates(report, { maxFalsePositive: 0.1 })`                                 | `r.falsePositiveRate.atMost(0.1, (v) => v.rate)`                                                                                       |
+| `assertImproves(report, { arm, metric, significant: true })`                     | `r.deltas.<metric>.equals("better", (v) => v.verdict)`                                                                                 |
+| `measureSelectionMatrix: { pluginDir, prompts: { greet: { prompts } }, trials }` | `...experimental_selectionMatrix({ extensions, prompts: { greet: prompts } })`, with `trials` beside it                                |
+| `measureSelectionMatrix` with no `prompts` (derived from the descriptions)       | write the prompts: the battery derives none                                                                                            |
+| the selection-matrix default model, `"sonnet"`                                   | the same on Claude Code: Sonnet unless `model` names another                                                                           |
+| `assertNoCollision(report)` or `assertNoCollision(report, { maxOffDiagonal })`   | `r.collision.every((c) => c.atMost(max, (v) => v.rate))`, `max` 0 for the bare call                                                    |
+| `assertNoCollision(report, { maxPluginCollision })`                              | `r.collisionRate.atMost(max, (v) => v.rate)`                                                                                           |
+| `report.matrix[i][j]` (a count, by position in `report.skills`)                  | `r.matrix[row][column]` by skill id, a `Stat<RateValue>`: `k` is the count, `rate` its share; the columns are every loaded skill       |
+| `import { defineEval } from "testbud"`                                           | `import { defineEval } from "testbud/eval"`                                                                                            |
+| `paid_judged` imported from `testbud/eval`                                       | `paid_judged` from `testbud/eval/score`                                                                                                |
+| `compare(report, base, arm)[metric].gap`                                         | `r.deltas.<metric>.atLeast(min, (v) => v.delta)`, treatment minus baseline                                                             |
+| `compare(report, base, arm)[metric].verdict`                                     | `r.deltas.<metric>.equals("better", (v) => v.verdict)`                                                                                 |
+| `lowerIsBetter: ["cost"]`                                                        | `better: { cost: "lower" }` on the `abTest`                                                                                            |
+| two trigger-rate reports on two models, compared                                 | two arms that differ in `model` ([the cheaper-model floor](../evals.md#is-a-cheaper-model-good-enough-the-floor))                      |
+| `evalDriver: paid_claudeEvalDriver` or `paid_codexEvalDriver`                    | `testbud eval --harness=<name>`, or `paid_runEval(def, { adapter })`                                                                   |
+| `env` inside `runEval`                                                           | `env` on the definition: `{ kind: "local", … }`                                                                                        |
+| `env: { kind: "inherit" }` or `{ kind: "ephemeral" }`                            | `env: { kind: "local", inherit: "all", reason }` or `{ kind: "local", inherit: "none" }`                                               |
+| `cache`, `cacheDir`                                                              | the [eval lock](../eval-lock.md): `testbud eval --check` checks a recorded result with no model                                        |
+| `stubs: [gh]` and `ctx.stubCalls`                                                | `experimental_stubs: [gh]` in the request, and `run.experimental_stubCalls`                                                            |
+| `interceptTools`                                                                 | `interceptTools` in the request ([`RunRequest`](eval.md#runrequest-and-run))                                                           |
+| `experimental_workspace`, with `deps: { kind: "node-modules" }`                  | `experimental_workspace` in the request, with `deps: "node-modules"`                                                                   |
+| `ctx.experimental_workspace`, the diff                                           | `run.experimental_changes()` in `score`                                                                                                |
+| `check.subagent(name, checks)` in an eval                                        | `passes(check.subagent(name, checks))`, or `run.experimental_subagents` in `score`: each `name`, `toolCalls` and `output` (`Reported`) |
+| arms from `experimental_outputStyleArms`                                         | the same call: it returns `abTest` arms, `baseline: "without"`, `treatment: "with"`                                                    |
+| `toBeatBaseline` (the vitest / jest matcher)                                     | claims on `r.deltas` in the eval's own `assert`                                                                                        |
 
 ### An eval file that ran itself (v57)
 
@@ -307,7 +376,7 @@ assertRates(report, { min: 0.8 });
 ```js
 // after
 export default defineEval({
-  ...triggerRate({ plugin, skill, prompts }),
+  ...triggerRate({ extensions, skill, prompts }),
   trials: 3,
   model: "sonnet",
   assert: (r) => r.rate.atLeast(0.8, (v) => v.rate),
@@ -425,16 +494,16 @@ byte copy of that project, under a clean throwaway HOME; the harness loads the
 project's own settings, hooks and skills natively. There are no aliases: the old
 keys are a type error, and a refusal in plain JavaScript.
 
-| Removed                                        | Write instead                                                                             |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `runHarnessTest({ … })` with no adapter        | `runHarnessTest(claudeCode(), { … })`                                                     |
-| `runHarnessTest({ adapter: codexAdapter, … })` | `runHarnessTest(codex(), { … })`                                                          |
-| `plugin: "./p"` / `pluginDir: "./p"`           | `extensions: [{ kind: "plugin", dir: "./p" }]`                                            |
-| `skillsDir: ".claude/skills"`                  | `project: { dir: "." }` (the project's own skills load natively)                          |
-| `fixture: { "a.txt": "…" }`                    | `project: { files: { "a.txt": "…" } }`                                                    |
-| your repo as the working directory             | `project: { dir: "." }`                                                                   |
-| `transcript: true`                             | nothing: the stream is always captured                                                    |
-| a check that passed on a run it could not read | the check is _unknown_ and the assertion throws; `verdict: "pass" \| "fail" \| "unknown"` |
+| Removed                                        | Write instead                                                                                                |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `runHarnessTest({ … })` with no adapter        | `runHarnessTest(claudeCode(), { … })`                                                                        |
+| `runHarnessTest({ adapter: codexAdapter, … })` | `runHarnessTest(codex(), { … })`                                                                             |
+| `plugin: "./p"` / `pluginDir: "./p"`           | `extensions: [{ kind: "plugin", dir: "./p" }]`                                                               |
+| `skillsDir: ".claude/skills"`                  | `project: { dir: "." }` (the project's own skills load natively), or `extensions: [{ kind: "skills", dir }]` |
+| `fixture: { "a.txt": "…" }`                    | `project: { files: { "a.txt": "…" } }`                                                                       |
+| your repo as the working directory             | `project: { dir: "." }`                                                                                      |
+| `transcript: true`                             | nothing: the stream is always captured                                                                       |
+| a check that passed on a run it could not read | the check is _unknown_ and the assertion throws; `verdict: "pass" \| "fail" \| "unknown"`                    |
 
 ## Migrating to v66
 

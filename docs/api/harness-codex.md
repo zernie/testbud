@@ -68,8 +68,8 @@ Some keys are refused, each with its reason
 A cases/task/score/report eval runs on Codex with `testbud eval --harness=codex`,
 or from a script with `paid_runEval(def, { adapter: codexAdapter })`. The
 `triggerRate` battery runs there too. A Codex repo keeps its skills at
-`.agents/skills/<name>/SKILL.md`, so the eval names `.agents` as its `plugin`,
-and the skill by its bare name. Each run installs the skills with stub bodies:
+`.agents/skills/<name>/SKILL.md`, so the eval loads that folder as loose skills.
+Each run installs the skills with stub bodies:
 Codex lists a skill from its frontmatter alone, and a fire is a read of its
 `SKILL.md`, so the body never changes what is measured.
 
@@ -90,7 +90,7 @@ import { defineEval, triggerRate } from "testbud/eval";
 
 export default defineEval({
   ...triggerRate({
-    plugin: ".agents",
+    extensions: [{ kind: "skills", dir: ".agents/skills" }],
     skill: "greet",
     prompts: ["say hi to the team", "greet the new hire"],
     irrelevant: ["sum 2 and 3"],

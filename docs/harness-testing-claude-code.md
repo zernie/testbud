@@ -140,8 +140,10 @@ import { defineEval, triggerRate } from "testbud/eval";
 
 export default defineEval({
   ...triggerRate({
-    plugin: "test/dogfood/oh-my-claudecode@deee3a4",
-    skill: "oh-my-claudecode:verify",
+    extensions: [
+      { kind: "plugin", dir: "test/dogfood/oh-my-claudecode@deee3a4" },
+    ],
+    skill: "verify",
     prompts: [
       "I think the pagination fix is done — can you confirm it actually works?",
       "Before I mark this complete, prove the new endpoint really behaves.",
@@ -159,7 +161,7 @@ This is the **one** tier that needs model auth, so — unlike Tiers 0–2 — it
 
 **Multi-skill plugin? Also gate _selection collision_.** `triggerRate`
 tests one skill in isolation; for a plugin where several skills do similar things,
-`defineEval({ ...experimental_selectionMatrix({ plugin, prompts }), trials, assert })`
+`defineEval({ ...experimental_selectionMatrix({ extensions, prompts }), trials, assert })`
 catches one skill hijacking a sibling's prompt: claim
 `r.collision.every((c) => c.atMost(0.2, (v) => v.rate))`. See
 [catch one skill stealing a sibling's prompts](api/harness-claude-code.md#catch-one-skill-stealing-a-siblings-prompts).

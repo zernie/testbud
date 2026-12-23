@@ -16,7 +16,7 @@
  *
  * The surface is unstable (every name carries `experimental_`); the
  * eval composition is shown in measure-with-service.mjs.
- * See docs/evals.md § Experimental and research/r3-disposable-services.md.
+ * See docs/evals.md § Experimental.
  */
 import {
   experimental_startServices,

@@ -70,6 +70,7 @@ export const SURFACES = [
       "aggregator",
       "stat",
       "abTest",
+      "joinArm",
       "triggerRate",
       "experimental_selectionMatrix",
       // Marks a directory in a piece's key; it runs nothing.

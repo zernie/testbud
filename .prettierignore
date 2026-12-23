@@ -74,3 +74,6 @@ test/golden/
 # A repository exactly as the last vigiles release wrote it (the input of
 # src/migrate.test.ts): formatting it would change the stamped bytes.
 test/fixtures/vigiles-era/
+
+# Eval locks: `testbud eval --update` writes these files, plain JSON.stringify output.
+.testbud/eval-locks/

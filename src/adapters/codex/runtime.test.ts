@@ -2,7 +2,7 @@
  * The Codex runtime port's declarations that decide what an eval may ask of
  * it. Its mock-model wiring is tested in `mock-model.test.ts`.
  */
-import { test } from "vitest";
+import { expect, test } from "vitest";
 import assert from "node:assert/strict";
 
 import { registeredHarnessSecrets } from "../../adapter-registry.js";
@@ -45,6 +45,14 @@ test("codexMockArgs: the mock provider never retries, so a script overrun fails 
   // timeout instead of failing the run on the first one.
   assert.ok(args.includes("model_providers.mock.request_max_retries=0"));
   assert.ok(args.includes("model_providers.mock.stream_max_retries=0"));
+});
+
+test("codexMockArgs: a mock run downloads no plugin catalogue", () => {
+  const args = codexMockArgs("http://127.0.0.1:1");
+  const flag = args.indexOf("features.plugins=false");
+  // Guards: codex clones its plugin catalogue into CODEX_HOME in the
+  // background, and deleting that folder then fails with ENOTEMPTY (#1030).
+  expect(args[flag - 1]).toBe("-c");
 });
 
 test("Codex's login file is denied to every confined run", () => {

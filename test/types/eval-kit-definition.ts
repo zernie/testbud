@@ -8,6 +8,7 @@
  * `// @ts-expect-error` marks must-NOT-compile cases.
  */
 import { abTest, defineEval, paid_runEval } from "../../dist/entries/eval.js";
+import { over, rate as share, summary } from "../../dist/entries/eval/score.js";
 import { stat } from "../../dist/core/eval-kit/stat-build.js";
 
 const rate = stat<number, number, { readonly want: string }>(
@@ -126,6 +127,29 @@ export function promptsEval<C extends { readonly p: string }>(
     report: () => ({}),
   });
 }
+
+// Guards: over() reads one field of a record score, by a name and type it has.
+const record = {
+  cases: () => [{ q: "x" }],
+  trials: 1,
+  task: (c: { readonly q: string }) => ({ prompt: c.q }),
+  score: () => ({ solved: true, cost: 1 }),
+};
+defineEval({
+  ...record,
+  report: summary({ solved: over("solved", share()) }),
+  assert: (r) => r.solved.atLeast(0.5, (v) => v.rate),
+});
+// @ts-expect-error a misspelt field
+defineEval({
+  ...record,
+  report: summary({ solved: over("slved", share()) }),
+});
+// @ts-expect-error a rate over a number
+defineEval({
+  ...record,
+  report: summary({ cost: over("cost", share()) }),
+});
 
 // Guards: a battery's armed cases infer through defineEval (abTest).
 defineEval({

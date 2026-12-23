@@ -720,17 +720,8 @@ tests:
 
 ```javascript
 // free: a description cannot spend. ctx.judge calls a model when a run is scored.
-import { aggregator, defineEval } from "testbud/eval";
-import { rate, summary } from "testbud/eval/score";
-
-// One rate per field of the record score.
-const rateOf = (field) =>
-  aggregator({ id: `summary:rateOf.${field}` }, (samples, info) =>
-    rate()(
-      samples.map((v) => v[field]),
-      info,
-    ),
-  );
+import { defineEval } from "testbud/eval";
+import { over, rate, summary } from "testbud/eval/score";
 
 export default defineEval({
   name: "summary: one accurate sentence, mentions the invoice, cheap",
@@ -766,9 +757,9 @@ export default defineEval({
     };
   },
   report: summary({
-    invoice: rateOf("invoice"),
-    summary: rateOf("summary"),
-    cheap: rateOf("cheap"),
+    invoice: over("invoice", rate()),
+    summary: over("summary", rate()),
+    cheap: over("cheap", rate()),
   }),
   // promptfoo passes/fails a run; testbud reports a RATE across trials and
   // claims over each one (the scored equivalent of `assert`).

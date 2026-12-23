@@ -18,30 +18,15 @@
  *   npx testbud eval examples/harness/from-promptfoo.eval.ts   # needs claude + model auth
  *
  * Real model → real work (but $0 beyond your subscription, apiKeySource "none").
- * External users import from the package: `defineEval` and `aggregator` from
- * `"testbud/eval"`, `rate` and `summary` from `"testbud/eval/score"`. The
+ * External users import from the package: `defineEval` from
+ * `"testbud/eval"`, `over`, `rate` and `summary` from `"testbud/eval/score"`. The
  * llm-rubric is `ctx.judge`, the scorer's own judge: billed with the eval and
  * held inside `maxCostUsd`.
  *
  *   npx testbud eval examples/harness/from-promptfoo.eval.ts
  */
-import {
-  aggregator,
-  defineEval,
-  type Samples,
-} from "../../dist/entries/eval.js";
-import { rate, summary } from "../../dist/entries/eval/score.js";
-
-// One rate per field of the record score.
-const rateOf = <K extends string>(field: K) =>
-  aggregator(
-    { id: `summary:rateOf.${field}` },
-    (samples: Samples<unknown, Record<K, boolean>>, info) =>
-      rate()(
-        samples.map((v) => v[field]),
-        info,
-      ),
-  );
+import { defineEval } from "../../dist/entries/eval.js";
+import { over, rate, summary } from "../../dist/entries/eval/score.js";
 
 // The testbud counterpart of a promptfooconfig.yaml: this file DESCRIBES the
 // eval and `testbud eval` runs it. Like the YAML — and unlike a script that
@@ -80,9 +65,9 @@ export default defineEval({
     };
   },
   report: summary({
-    invoice: rateOf("invoice"),
-    summary: rateOf("summary"),
-    cheap: rateOf("cheap"),
+    invoice: over("invoice", rate()),
+    summary: over("summary", rate()),
+    cheap: over("cheap", rate()),
   }),
   // promptfoo passes/fails a run; testbud reports a RATE across trials and
   // claims over each one (the scored equivalent of `assert`).

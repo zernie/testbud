@@ -8,8 +8,8 @@
  * - scorers: `passes` (a check as a boolean scorer), `onCase` (re-key a scorer
  *   onto a wider case);
  * - cases: `cross` (cases × variants: an A/B is this, not a concept);
- * - aggregators: `where` (a subset of cases), `groupBy` (one aggregate per
- *   label).
+ * - aggregators: `over` (one field of a record score), `where` (a subset of
+ *   cases), `groupBy` (one aggregate per label).
  *
  * "Cannot tell" passes THROUGH a combinator, never into a value.
  *
@@ -274,6 +274,42 @@ export function cross<C, const A extends string>(
 }
 
 // ---------------------------------------------------------------- aggregators
+
+/** Untyped callers reach here too: a score may be null, or lack the field. */
+const holds = (score: unknown, field: string): boolean =>
+  typeof score === "object" && score !== null && field in score;
+
+/**
+ * Aggregate one field of a record score. A run whose score lacks the field is
+ * "cannot tell", never a value.
+ *
+ * @param field - the field's name in the score
+ * @param agg - the aggregator over that field's values
+ *
+ * @example
+ * ```ts
+ * report: summary({ solved: over("solved", rate()), cost: over("cost", median()) })
+ * ```
+ *
+ * @public
+ */
+export function over<const K extends string, W, R, C = unknown>(
+  field: K,
+  agg: Aggregator<W, R, C>,
+): Aggregator<{ readonly [P in K]: W }, R, C> {
+  return aggregator(
+    fold("testbud:over", { agg }, field),
+    (samples: Samples<C, { readonly [P in K]: W }>, info) =>
+      agg(
+        samples.map((score) =>
+          holds(score, field)
+            ? score[field]
+            : info.cannotTell(`the score has no field "${field}"`),
+        ),
+        info,
+      ),
+  );
+}
 
 /**
  * Aggregate only the cases `keep` keeps; their dropped runs go with them.

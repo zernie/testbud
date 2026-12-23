@@ -49,7 +49,9 @@ your runner ignored was still written to the lock and the report.
 | `runDefaults` with no word on plugins                        | `plugin: { kind: "passed" }`, or `harness-picks` with the reason                                                                                             |
 | a runner that reads `args.model === ""`                      | `args.model` is absent when nobody named one                                                                                                                 |
 | a runner that reads `args.tools`                             | `args.allowedTools`, absent when nobody named any; `args.availableTools` limits which tools exist                                                            |
-| `tools: { kind: "passed", default: [...] }` in `runDefaults` | `allowedTools: { kind: "passed", tools: [...] }` for the approved tools, and `tools: { kind: "passed", builtIn }` if your runner can limit which tools exist |
+| `tools: { kind: "passed", tools: [...] }` in `runDefaults`   | `allowedTools: { kind: "passed", tools: [...] }` for the approved tools, and `tools: { kind: "passed", builtIn }` if your runner can limit which tools exist |
+| an eval with `env.home`, on a driver that says nothing of it | `experimental_home: { kind: "seeded" }` if your agent reads the run's `HOME`, or `refused` with the reason                                                   |
+| `recipe` and `egressProbe` in `containerImage`               | `experimental_recipe` and `experimental_egressProbe`, both optional                                                                                          |
 
 ## Migrating to v81
 
@@ -221,7 +223,7 @@ export default defineEval({
 | `interceptTools`                                                                 | `interceptTools` in the request ([`RunRequest`](eval.md#runrequest-and-run))                                                                    |
 | `experimental_workspace`, with `deps: { kind: "node-modules" }`                  | `experimental_workspace` in the request, with `deps: "node-modules"`                                                                            |
 | `ctx.experimental_workspace`, the diff                                           | `run.experimental_changes()` in `score`                                                                                                         |
-| `check.subagent(name, checks)` in an eval                                        | `run.experimental_subagents` in `score`: each `name`, `toolCalls` and `output`                                                                  |
+| `check.subagent(name, checks)` in an eval                                        | `run.experimental_subagents` in `score`: each `name`, `toolCalls` and `output` (`Reported`)                                                     |
 | arms from `experimental_outputStyleArms`                                         | the same call: it returns `abTest` arms, `baseline: "without"`, `treatment: "with"`                                                             |
 | `toBeatBaseline` (the vitest / jest matcher)                                     | claims on `r.deltas` in the eval's own `assert`                                                                                                 |
 

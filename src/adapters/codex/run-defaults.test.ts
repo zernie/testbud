@@ -21,6 +21,11 @@ describe("the Codex run defaults", () => {
     expect(codexRunDefaults.experimental_stubs?.kind).toBe("refused");
   });
 
+  it("refuse env.home while the Codex runner takes no run environment", () => {
+    // Guards (P1): with no env on the runner's input, codex reads the person's own home.
+    expect(codexRunDefaults.experimental_home?.kind).toBe("refused");
+  });
+
   it("refuse a workspace copy, saying why", () => {
     // Guards: a request with experimental_workspace on Codex is refused before any run, with a reason.
     const how = codexRunDefaults.experimental_workspace;

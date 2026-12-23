@@ -24,6 +24,14 @@
  * holds no JSON line at all (a runner that prints plain text) is matched by
  * the pattern: there is no structure to read.
  *
+ * A run prints a `result` each time its agent stops, so one that left work in
+ * the background has several: the LAST is judged, and an error in an earlier
+ * one was recovered from. Its `subagent_stats.killed` counts the background
+ * subagents stopped by who stopped them (measured on 2.1.357): `system` is
+ * the harness itself, which waits for them only up to a ceiling; `parent` is
+ * the agent's own choice and loses nothing. A release that prints no
+ * `subagent_stats` leaves no opinion.
+ *
  * Each field is decoded on its own, so a field of another type reads as
  * absent rather than losing the run. Pure.
  */
@@ -59,6 +67,7 @@ const LineSchema = Schema.Struct({
   usage: Schema.optional(Schema.Unknown),
   result: Schema.optional(Schema.Unknown),
   error: Schema.optional(Schema.Unknown),
+  subagent_stats: Schema.optional(Schema.Unknown),
 });
 const isLine = Schema.is(LineSchema);
 type Line = typeof LineSchema.Type;
@@ -159,6 +168,24 @@ function resultLoss(r: Line): ClaudeRunLoss | null {
   return { kind: "harness-error", why };
 }
 
+const hasKilled = Schema.is(
+  Schema.Struct({ killed: Schema.Struct({ system: Schema.Finite }) }),
+);
+
+/** Why a `result` event says the harness stopped subagents that had not finished, or null. */
+export function cutWhy(r: Line): string | null {
+  const stats = r.subagent_stats;
+  return hasKilled(stats) && stats.killed.system > 0
+    ? `the harness stopped ${String(stats.killed.system)} subagent(s) that had not finished, so the answer was given without their work`
+    : null;
+}
+
+/** The loss of a run whose subagents were cut, or null. */
+function cutLoss(r: Line): ClaudeRunLoss | null {
+  const why = cutWhy(r);
+  return why === null ? null : { kind: "subagents-cut", why };
+}
+
 /** A limit said by a run that printed no `result`: a raw error line, or plain text. */
 function unresultLoss(
   out: Readonly<RunOut>,
@@ -178,16 +205,19 @@ function unresultLoss(
 
 /**
  * Why a Claude Code run is lost, or null for no opinion: a rate or usage
- * limit, a setup every run meets (logged out, a bad key or model), or an
- * error the result reports for this turn. The driver's
+ * limit, a setup every run meets (logged out, a bad key or model), an
+ * error the result reports for this turn, or subagents the harness stopped
+ * before they finished. The driver's
  * `experimental_runLoss`.
  */
 export function claudeRunLoss(out: Readonly<RunOut>): ClaudeRunLoss | null {
   const lines = streamLines(out.stdout);
-  const result = lines.find(isResult);
-  return result === undefined ? unresultLoss(out, lines) : resultLoss(result);
+  const result = lines.filter(isResult).at(-1);
+  return result === undefined
+    ? unresultLoss(out, lines)
+    : (resultLoss(result) ?? cutLoss(result));
 }
 
-/** The first `result` event of a run, decoded, or undefined when it printed none. */
+/** The last `result` event of a run, decoded, or undefined when it printed none. */
 export const claudeResultOf = (out: Readonly<RunOut>): Line | undefined =>
-  streamLines(out.stdout).find(isResult);
+  streamLines(out.stdout).filter(isResult).at(-1);

@@ -4,6 +4,7 @@
  * once, at the boundary.
  */
 import type { HarnessLiveDriver, RunDefaults } from "./core/live-driver.js";
+import type { UnconfinedSh } from "./core/eval-kit/def.js";
 import { parsedRunDefaults } from "./core/run-defaults-parse.js";
 import type { NoWatch, ServedLedger } from "./core/served-model.js";
 import type { DeclaredHook } from "./core/harness-driver.js";
@@ -31,7 +32,7 @@ export interface LivePortOptions extends Pick<ProbeAt, "host" | "proc"> {
   /** The eval's own `env` and `sandbox`, parsed as a measurement's are. */
   readonly place: { readonly env?: unknown; readonly sandbox?: unknown };
   /** The eval's `unconfinedSh`: `run.sh` may run on the host where there is no sandbox. */
-  readonly unconfinedSh?: { readonly reason: string };
+  readonly unconfinedSh?: UnconfinedSh;
   /** The `host:port` of each service the eval declares (`experimental_services`); none when absent. */
   readonly services?: readonly string[];
   /** The machine each run's tree lives on. */

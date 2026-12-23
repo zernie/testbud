@@ -103,7 +103,7 @@ export interface CheckVocabulary {
         readonly egress: readonly EgressAttempt[];
     }>;
     // Warning: (ae-forgotten-export) The symbol "OutputContract" needs to be exported by the entry point index.d.ts
-    readonly experimental_agentResult: (expect: AgentResultExpectation, contract?: OutputContract) => Check<Pick<Trace, "output">>;
+    readonly experimental_agentResult: (expect: AgentResultExpectation, contract?: OutputContract) => Check<Pick<Trace, "output" | "outputNotCaptured">>;
     readonly hook: (event: string | Readonly<RegExp>, opts?: HookFiredOptions) => Check<Pick<Trace, "hooks"> | (Pick<HookRunResult, "ran" | "verdict" | "exitCode" | "event"> & Partial<Pick<HookRunResult, "decision" | "stderr">>)>;
     readonly latency: (opts: {
         readonly maxMs: number;
@@ -227,6 +227,11 @@ export interface DirProject {
     readonly includeIgnored?: readonly string[];
     readonly overlay?: Readonly<Record<string, string>>;
     readonly ref?: string;
+}
+
+// @public
+export interface EgressAllowlist {
+    readonly allow: readonly string[];
 }
 
 // @public
@@ -700,9 +705,7 @@ export function runScript(command: string, opts?: RunScriptOptions): ScriptRunRe
 // @public
 export interface RunScriptOptions {
     readonly cwd?: string;
-    readonly egress?: {
-        readonly allow: readonly string[];
-    };
+    readonly egress?: EgressAllowlist;
     readonly env?: Record<string, string>;
     readonly recordEgress?: boolean;
     readonly sandbox?: SandboxOption;
@@ -898,6 +901,8 @@ export interface StubRule {
 export interface SubagentTrace {
     readonly name: string;
     readonly output: string;
+    // Warning: (ae-forgotten-export) The symbol "NotCaptured" needs to be exported by the entry point index.d.ts
+    readonly outputNotCaptured?: NotCaptured;
     readonly toolCalls: readonly ToolCall[];
 }
 
@@ -1003,6 +1008,7 @@ export interface Trace {
     readonly hooks: HookFacts;
     readonly modelRequests: readonly ModelRequest[];
     readonly output: string;
+    readonly outputNotCaptured?: NotCaptured;
     readonly replies: Facts<string>;
     readonly skills?: SkillFacts;
     readonly stubCalls?: readonly StubCall[];

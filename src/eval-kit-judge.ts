@@ -2,7 +2,7 @@
  * The LIVE RUN PORT's judge (`ctx.judge`, `./core/eval-kit/judge.ts`): one
  * judge turn on the eval's own harness, through the same runner and parser
  * its runs use, placed where they go (a throwaway HOME, a scrubbed env, the
- * sandbox), in an empty tree of its own with no tool at all, awaited rather
+ * sandbox) but without the eval's `env.home` files, in an empty tree of its own with no tool at all, awaited rather
  * than blocking the event loop. Its reply is read by the one judge reader
  * (`readJudgeReply`), and its cost is what the harness reported, never 0.
  *
@@ -106,6 +106,17 @@ export const judgeMembers = (
   judge: liveJudge(at, place),
 });
 
+/**
+ * Where the judge of runs placed at `runs` goes: the same place and login,
+ * without the files the eval lays in their HOME (`env.home`). Those are often
+ * the user-level instructions under test, and a judge that read them would
+ * grade under them. An eval on the real HOME (`inherit: "all"`) judges there.
+ */
+const judgePlace = (runs: ProbePlace): ProbePlace =>
+  runs.env.inherit === "none"
+    ? { ...runs, env: { kind: "local", inherit: "none" } }
+    : runs;
+
 /** The port's judge on `at`'s harness: a turn of its own, read, and billed. */
 const liveJudge =
   (at: JudgeAt, place: PlaceOf): JudgePort =>
@@ -113,7 +124,10 @@ const liveJudge =
     const refused = judgeRefusal(at.defaults, at.harness);
     if (refused !== undefined) throw new JudgeUnavailableError(refused);
     const model = judgeModel(o, at);
-    const runner = placedRunner(await place(), at.live.evalDriver.runner);
+    const runner = placedRunner(
+      judgePlace(await place()),
+      at.live.evalDriver.runner,
+    );
     const base = at.machine.tree();
     try {
       const cwd = join(base, "judge");

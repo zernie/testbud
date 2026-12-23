@@ -83,6 +83,10 @@ function lossClosed(l: RunLoss): string {
     case "setup-failed":
     case "rate-limited":
     case "model-substituted":
+    case "stub-unanswered":
+    case "instructions-missing":
+    case "subagents-cut":
+    case "intercept-not-enforced":
       return l.kind;
   }
 }
@@ -230,6 +234,7 @@ export {
   modelClosed,
   toolsClosed,
   allowedToolsClosed,
+  permissionModeClosed,
   settingsClosed,
   effortClosed,
   pluginClosed,

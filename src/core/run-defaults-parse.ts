@@ -73,6 +73,11 @@ const Modes = Schema.Struct({
   }),
 );
 
+const refused = Schema.Struct({
+  kind: Schema.Literal("refused"),
+  why: notBlank("a refused `why` must not be blank"),
+});
+
 const RunDefaultsSchema = Schema.Struct({
   model: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("passed"), model: Schema.String }),
@@ -102,19 +107,13 @@ const RunDefaultsSchema = Schema.Struct({
         event: notBlank("an intercept `event` must not be blank"),
         hooksOff: Schema.Array(Schema.String),
       }),
-      Schema.Struct({
-        kind: Schema.Literal("refused"),
-        why: notBlank("a refused `why` must not be blank"),
-      }),
+      refused,
     ]),
   ),
   experimental_stubs: Schema.optional(
     Schema.Union([
       Schema.Struct({ kind: Schema.Literal("path-stubs") }),
-      Schema.Struct({
-        kind: Schema.Literal("refused"),
-        why: notBlank("a refused `why` must not be blank"),
-      }),
+      refused,
     ]),
   ),
   experimental_workspace: Schema.optional(
@@ -123,11 +122,11 @@ const RunDefaultsSchema = Schema.Struct({
         kind: Schema.Literal("in-cwd"),
         laidPaths: Schema.Array(notBlank("a laid path must not be blank")),
       }),
-      Schema.Struct({
-        kind: Schema.Literal("refused"),
-        why: notBlank("a refused `why` must not be blank"),
-      }),
+      refused,
     ]),
+  ),
+  experimental_home: Schema.optional(
+    Schema.Union([Schema.Struct({ kind: Schema.Literal("seeded") }), refused]),
   ),
   timeoutMs: Schema.Number.check(
     Schema.makeFilter((n) =>

@@ -51,4 +51,8 @@ export const codexRunDefaults: RunDefaults = {
     kind: "refused",
     why: "a workspace copy is not supported on Codex yet",
   },
+  experimental_home: {
+    kind: "refused",
+    why: "testbud starts `codex exec` with its own environment, not the run's, so it reads your own `~/.codex`",
+  },
 };

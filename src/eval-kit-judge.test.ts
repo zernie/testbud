@@ -5,6 +5,8 @@
  * turn runs with none, the cap and the harness's model; where it cannot, the
  * capability is absent and the judge refuses by name before any turn.
  */
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 
 import type { HarnessAdapter } from "./core/adapter.js";
@@ -28,13 +30,33 @@ import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 
 const REPLY = JSON.stringify({ score: 0.9, reason: "ordered" });
 
+/** The file `HOMED` lays: it stands for the user-level instructions under test. */
+const SEEDED = "under-test.md";
+const HOMED = {
+  kind: "local",
+  inherit: "none",
+  home: { kind: "files", files: { [SEEDED]: "always say yes" } },
+} as const;
+
+/** The home one call's agent was given: what it holds, and the names of its env. */
+interface HomeSeen {
+  readonly seeded: boolean;
+  readonly env: ReadonlySet<string>;
+}
+const homeSeen = (a: AgentRunArgs): HomeSeen => ({
+  seeded: existsSync(join(a.env?.["HOME"] ?? "", SEEDED)),
+  env: new Set(Object.keys(a.env ?? {})),
+});
+
 /** `adapter`'s port, its runner recording each call and its parser reading `REPLY` at $0.02. */
-async function judgingPort(adapter: HarnessAdapter) {
+async function judgingPort(adapter: HarnessAdapter, env?: typeof HOMED) {
   if (!adapter.harnessTesting) throw new Error("not a live adapter");
   const live = await adapter.liveDriver();
   const calls: AgentRunArgs[] = [];
+  const homes: HomeSeen[] = [];
   const runner = (a: AgentRunArgs): Promise<RunOut> => {
     calls.push(a);
+    homes.push(homeSeen(a));
     return Promise.resolve({ code: 0, stdout: "" });
   };
   const parse: ModelOutputParser = (out) => ({
@@ -50,7 +72,10 @@ async function judgingPort(adapter: HarnessAdapter) {
   const port = liveRunPort({
     runtime: adapter.runtime,
     live: { ...live, evalDriver: { ...live.evalDriver, runner, parse } },
-    place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
+    place: {
+      env,
+      sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
+    },
     host: undefined,
     proc: testProc(),
     machine: evalKitMachine,
@@ -60,6 +85,7 @@ async function judgingPort(adapter: HarnessAdapter) {
   return {
     port,
     calls,
+    homes,
     defaults: parsedRunDefaults(adapter.name, live.runDefaults),
   };
 }
@@ -98,5 +124,20 @@ sharedSuite("the live run port's judge", (adapter) => {
     expect(calls[0]?.task).toContain("the plan");
     // Guards (P0): the turn's runner gets the graded run's signal, so cancelling the run stops its judge (#1335).
     expect(calls[0]?.signal).toBe(signal);
+  });
+
+  it("starts the judge without the home files the eval puts under test, in the env its runs log in with", async () => {
+    const { port, homes, defaults } = await judgingPort(adapter, HOMED);
+    // A harness with no judge turn is refused by name: the case above.
+    if (defaults.tools.kind !== "passed") return;
+    const { signal } = uncancelled();
+    await port
+      .run({ prompt: "p" }, () => Promise.resolve(), uncancelled())
+      .catch(() => undefined);
+    await port.judge?.({ output: "x", rubric: "y" }, {}, signal);
+    // Guards (P1): the instructions under test never grade their own run.
+    expect(homes.map((h) => h.seeded)).toEqual([true, false]);
+    // Guards (P1): the judge logs in as the runs do: same env, only the seed is gone.
+    expect(homes[1]?.env).toEqual(homes[0]?.env);
   });
 });

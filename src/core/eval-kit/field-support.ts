@@ -20,6 +20,7 @@
  */
 import { futureArm } from "../future.js";
 import type { RunDefaults } from "../live-driver.js";
+import { mechanismRefusal } from "./mechanism.js";
 import type { HarnessField } from "./request-meaning.js";
 import { modeWhy } from "./request-mode.js";
 import type { RunRequest } from "./run.js";
@@ -75,25 +76,6 @@ const taken =
   (request, { defaults, harness }) =>
     takenRefusal(field, request[field], { by: by(defaults), harness });
 
-/** A field whose mechanism an adapter declares, or refuses with its reason. */
-interface Mechanism {
-  readonly field: HarnessField;
-  /** What the harness cannot do, as the refusal says it. */
-  readonly cannot: string;
-  readonly how:
-    | RunDefaults["experimental_stubs"]
-    | RunDefaults["experimental_workspace"]
-    | RunDefaults["experimental_interceptTools"];
-}
-
-/** Why the harness has no way to do what `m` asks, or undefined. */
-function mechanismRefusal(m: Mechanism, harness: string): string | undefined {
-  const lead = `${m.field}: the ${harness} harness cannot ${m.cannot} here`;
-  if (m.how === undefined)
-    return `${lead}: its adapter declares no way to (\`runDefaults.${m.field.startsWith("experimental_") ? "" : "experimental_"}${m.field}\`)`;
-  return m.how.kind === "refused" ? `${lead}: ${m.how.why}` : undefined;
-}
-
 /**
  * Why the harness on `on` cannot answer the commands `request` stubs, or
  * undefined: a request that runs without its stubs runs the real tool.
@@ -105,9 +87,9 @@ export const stubsRefusal: Support = (request, on) =>
         {
           field: "experimental_stubs",
           cannot: "answer a stubbed command",
-          how: on.defaults.experimental_stubs,
+          declaredAs: "experimental_stubs",
         },
-        on.harness,
+        on,
       );
 
 /**
@@ -121,9 +103,9 @@ export const workspaceRefusal: Support = (request, on) =>
         {
           field: "experimental_workspace",
           cannot: "start its agent in a workspace copy",
-          how: on.defaults.experimental_workspace,
+          declaredAs: "experimental_workspace",
         },
-        on.harness,
+        on,
       );
 
 /**
@@ -136,8 +118,12 @@ export const interceptRefusal: Support = (request, on) => {
   const how = on.defaults.experimental_interceptTools;
   return (
     mechanismRefusal(
-      { field: "interceptTools", cannot: "deny a tool call", how },
-      on.harness,
+      {
+        field: "interceptTools",
+        cannot: "deny a tool call",
+        declaredAs: "experimental_interceptTools",
+      },
+      on,
     ) ??
     (how?.kind === "settings-hook"
       ? settingsHookRefusal(request.settings, how.hooksOff, on)

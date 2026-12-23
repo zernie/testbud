@@ -220,6 +220,19 @@ function noReplies(
   );
 }
 
+/** "Cannot tell", when the trace says its `output` was not captured; else null. */
+function noOutput(
+  t: Pick<Trace, "output" | "outputNotCaptured">,
+): CheckResult | null {
+  const gap = t.outputNotCaptured;
+  return gap === undefined
+    ? null
+    : cannot(`cannot tell what the output was: ${gap.why}`, {
+        harness: "subagent",
+        ...gap,
+      });
+}
+
 /** Why a `{ min, max }` bound cannot mean anything, or null when it can. */
 function boundsProblem(opts: {
   readonly min?: number;
@@ -634,6 +647,8 @@ export function output(
   return {
     kind: "output",
     eval: (t) => {
+      const gap = noOutput(t);
+      if (gap !== null) return gap;
       const pass = matches(matcher, t.output);
       return pass
         ? ok(`output matched ${show(matcher)}`)
@@ -1330,6 +1345,9 @@ function subTrace(sub: SubagentTrace): Trace {
       why: "a subagent's trace carries only its returned text",
     },
     output: sub.output,
+    ...(sub.outputNotCaptured === undefined
+      ? {}
+      : { outputNotCaptured: sub.outputNotCaptured }),
     modelRequests: [],
     turns: 0,
     subagents: [],
@@ -1627,7 +1645,7 @@ export type AgentResultExpectation =
 function experimental_agentResult(
   expect: AgentResultExpectation,
   contract?: OutputContract,
-): Check<Pick<Trace, "output">> {
+): Check<Pick<Trace, "output" | "outputNotCaptured">> {
   const want =
     typeof expect === "string"
       ? `an ${expect} result`
@@ -1635,6 +1653,8 @@ function experimental_agentResult(
   return {
     kind: "agentResult",
     eval: (t) => {
+      const gap = noOutput(t);
+      if (gap !== null) return gap;
       const r = parseAgentResult(t.output, contract);
       const detail = r.kind === "malformed" ? ` (${r.reason})` : "";
       const held = holds(expect, r);
@@ -1762,7 +1782,7 @@ export interface CheckVocabulary {
   readonly experimental_agentResult: (
     expect: AgentResultExpectation,
     contract?: OutputContract,
-  ) => Check<Pick<Trace, "output">>;
+  ) => Check<Pick<Trace, "output" | "outputNotCaptured">>;
 }
 
 /**

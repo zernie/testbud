@@ -84,7 +84,7 @@ test("ephemeral env: an eval-injected name cannot smuggle identity back in", () 
 });
 
 test("default (inherited) spawn env: the parent's identity is removed, the rest is inherited", () => {
-  const env = resolveSpawnEnv({ env: { X: "1" } }, parentEnv);
+  const env = resolveSpawnEnv({ env: { X: "1" }, timeoutMs: 1 }, parentEnv);
   for (const k of identityNames) assert.equal(env[k], undefined, k);
   assert.equal(env.X, "1");
   assert.equal(env.HOME, "/home/real"); // not scrubbed: the inherited env
@@ -93,7 +93,10 @@ test("default (inherited) spawn env: the parent's identity is removed, the rest 
 });
 
 test("a REAL child process started with the default spawn env sees no parent identity", () => {
-  const env = resolveSpawnEnv({}, { ...process.env, ...PARENT_IDENTITY });
+  const env = resolveSpawnEnv(
+    { timeoutMs: 1 },
+    { ...process.env, ...PARENT_IDENTITY },
+  );
   const r = spawnSync(
     process.execPath,
     ["-e", "process.stdout.write(JSON.stringify(Object.keys(process.env)))"],

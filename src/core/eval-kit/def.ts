@@ -34,7 +34,8 @@ export interface ScoreContext<C> {
   cannotTell(why: string): CannotTell;
   /**
    * Grade `o.output` against `o.rubric` with a model, on the eval's harness:
-   * placed as a run is, no tool approved, its cost on the bill
+   * placed as a run is but without the eval's `env.home` files, no tool
+   * approved, its cost on the bill
    * (`judgeCostUsd`) and inside `maxCostUsd`. A judge with no verdict throws
    * `CannotTellError` (the run is lost, never scored 0); where no judge can run
    * it throws `JudgeUnavailableError` at the first call. `paid_judged` is the
@@ -70,6 +71,48 @@ export type Aggregator<V, R, C = unknown> = ((
 };
 
 /**
+ * The eval lock's settings (`EvalDef.lock`).
+ *
+ * @public
+ */
+export interface EvalLockSettings {
+  /** The environment variables the result depends on, by name; never a secret's. */
+  readonly env?: readonly string[];
+}
+
+/**
+ * The statement that lets `run.sh` run on the host (`EvalDef.unconfinedSh`).
+ *
+ * @public
+ */
+export interface UnconfinedSh {
+  /** Why it is safe here, not blank. */
+  readonly reason: string;
+}
+
+/**
+ * The services each run's agent must reach (`EvalDef.experimental_services`).
+ *
+ * @experimental
+ * @beta
+ */
+export interface EvalServices {
+  /** Each service as `host:port`. */
+  readonly endpoints: readonly string[];
+}
+
+/**
+ * What an eval's throwaway HOME is seeded with (`home` of {@link EvalEnv}).
+ *
+ * @public
+ */
+export interface EvalHome {
+  readonly kind: "files";
+  /** Each file's text, by its path under HOME. */
+  readonly files: { readonly [path: string]: string };
+}
+
+/**
  * The eval, as declared: every field `defineEval` takes in the six-concept
  * form. Read it to see what a description may hold; each field is a promise,
  * so the add-only gate compares this declaration like any other.
@@ -85,7 +128,7 @@ export interface EvalDef<C, V, R> {
    * stale when one changes. Never name a secret: a hash of a short value can
    * be guessed.
    */
-  readonly lock?: { readonly env?: readonly string[] };
+  readonly lock?: EvalLockSettings;
   /**
    * The cases to run, built from the declared inputs `io` reads; each runs
    * `trials` times. Each case is plain data (the lock hashes it): one holding
@@ -128,7 +171,8 @@ export interface EvalDef<C, V, R> {
   readonly skipIf?: () => string | undefined;
   readonly concurrency?: number;
   /**
-   * The eval's spend cap in USD: once reported cost reaches it, no further run
+   * The eval's spend cap in USD, over what every agent of every run spent,
+   * subagents included: once reported cost reaches it, no further run
    * starts, and the eval ends incomplete.
    */
   readonly maxCostUsd?: number;
@@ -141,7 +185,7 @@ export interface EvalDef<C, V, R> {
    */
   readonly sandbox?: SandboxOption;
   /** Let `run.sh` run on the host where the trial has no sandbox. */
-  readonly unconfinedSh?: { readonly reason: string };
+  readonly unconfinedSh?: UnconfinedSh;
   /**
    * The services each run's agent must reach: the session
    * `experimental_startServices` returned, or `{ endpoints: ["host:port"] }`.
@@ -154,7 +198,7 @@ export interface EvalDef<C, V, R> {
    *
    * @experimental
    */
-  readonly experimental_services?: { readonly endpoints: readonly string[] };
+  readonly experimental_services?: EvalServices;
 }
 
 /**
@@ -172,10 +216,7 @@ export type EvalEnv =
   | {
       readonly kind: "local";
       readonly inherit: "none";
-      readonly home?: {
-        readonly kind: "files";
-        readonly files: { readonly [path: string]: string };
-      };
+      readonly home?: EvalHome;
     }
   | {
       readonly kind: "local";

@@ -22,8 +22,8 @@ import { modelEgressOf, type MachineSandboxSlot } from "./eval-host-ready.js";
 import { ContainerRefusalError } from "./eval-refusal.js";
 
 const IMAGE: ContainerImageDeclaration = {
-  recipe: () => undefined,
-  egressProbe: () => "https://api.acme.test",
+  experimental_recipe: () => undefined,
+  experimental_egressProbe: () => "https://api.acme.test",
   authEnv: ["ACME_TOKEN", "ACME_KEY"],
   authCure: "acme login --token",
 };

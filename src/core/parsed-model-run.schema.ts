@@ -79,6 +79,7 @@ const SubagentSchema = open({
   name: Schema.String,
   toolCalls: Schema.Array(ToolCallSchema),
   output: Schema.String,
+  outputNotCaptured: Schema.optional(open({ why: Schema.String })),
 });
 
 const SkillFactsSchema = Schema.Union([

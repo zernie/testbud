@@ -229,15 +229,24 @@ export function decisionJson(
       return contextJson(event, nudge.text);
     case "block":
       return event === "PreToolUse"
-        ? line({
-            hookSpecificOutput: {
-              hookEventName: event,
-              permissionDecision: accepted(protocol, "deny"),
-              permissionDecisionReason: nudge.reason,
-            },
-          })
+        ? denyCallJson(accepted(protocol, "deny"), nudge.reason)
         : line({ decision: accepted(protocol, "block"), reason: nudge.reason });
   }
+}
+
+/**
+ * A PreToolUse hook's answer that denies the call: printed with exit 0,
+ * it gives the model `reason` without the hook's command, which the exit-2
+ * path puts before it.
+ */
+export function denyCallJson(decision: string, reason: string): string {
+  return line({
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: decision,
+      permissionDecisionReason: reason,
+    },
+  });
 }
 
 /** Context injected into the agent: the same shape on every harness that honours it. */

@@ -56,7 +56,9 @@ statistics, gather them with `summary({ ... })`.
 Four words recur below:
 
 - A **trial** is one real agent session on your subscription. The engine runs
-  every case `trials` times.
+  every case `trials` times, going round: trial 1 of every case, then trial 2
+  of every case. So the arms of a comparison share the same hours, and an eval
+  that stops early leaves both about equally measured.
 - A **statistic** (`Stat`) is a report value that remembers how much evidence is
   behind it: how many runs were planned, scored, errored or could not tell.
 - A **claim** is one statement about a statistic, such as "the lower bound of
@@ -130,13 +132,13 @@ npx testbud eval greet.eval.ts   # 3 prompts × 5 trials = 15 runs
 
 The options:
 
-| Option         | What it is                                                                     |
-| -------------- | ------------------------------------------------------------------------------ |
-| `plugin`       | the plugin directory whose skill is measured                                   |
-| `skill`        | the skill as it fires on the eval's harness: `<plugin>:<skill>` on Claude Code |
-| `prompts`      | prompts the skill should fire on, at least one: they measure **recall**        |
-| `irrelevant`   | prompts it should not fire on, optional: they add the false-positive side      |
-| `allowedTools` | tools that run without asking; the harness's default when left out             |
+| Option         | What it is                                                                           |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `plugin`       | the plugin directory whose skill is measured                                         |
+| `skill`        | the skill as it fires on the harness the run uses: `<plugin>:<skill>` on Claude Code |
+| `prompts`      | prompts the skill should fire on, at least one: they measure **recall**              |
+| `irrelevant`   | prompts it should not fire on, optional: they add the false-positive side            |
+| `allowedTools` | tools that run without asking; the harness's default when left out                   |
 
 - `skill` is spelled as it fires. A bare `greet` is refused with the list of
   the plugin's skills, because an id that matches nothing would read as "never
@@ -471,35 +473,49 @@ A scorer gets the finished `Run` and a context with the case, the trial and
 | `skills`                 | `{ observable: true, fired }`, or `{ observable: false, why }` on a blind harness                                                                                                                                                    |
 | `turns`                  | `{ state: "reported", value }`, or `{ state: "unreported", why }`                                                                                                                                                                    |
 | `usage`                  | `costUsd` and `tokens` (each reported or not, never a fake 0) and `durationMs`                                                                                                                                                       |
-| `cwd`                    | the run's working directory                                                                                                                                                                                                          |
+| `cwd`                    | the run's working directory: a path where the agent ran. Read files with `file(path)`, not with `fs`                                                                                                                                 |
 | `file(path)`             | a Promise of a file in the final tree: `present` with its `text`, `absent`, or `unreadable` with `why`                                                                                                                               |
-| `sh(command)`            | a Promise: runs a command in the final tree, inside the trial's sandbox                                                                                                                                                              |
+| `sh(command)`            | a Promise: runs a command in the final tree, where the agent ran (in a confined trial, inside its sandbox)                                                                                                                           |
 | `experimental_stubCalls` | each call the request's `experimental_stubs` answered, in order, or `{ observable: false, why }` when it stubbed nothing                                                                                                             |
 | `experimental_changes()` | a Promise of the files the agent added, modified or deleted in the request's `experimental_workspace` copy (one the `.gitignore` hides marked `ignored: true`), computed when called; `{ observable: false, why }` with no workspace |
-| `experimental_subagents` | each subagent the run's own agent started: its `name`, its own `toolCalls` and the `output` it returned; `{ observable: false, why }` where testbud cannot read subagents                                                            |
+| `experimental_subagents` | each subagent the run's own agent started: its `name`, its own `toolCalls` and the `output` it returned (`Reported`: in the background too, or why there is none); `{ observable: false, why }` where testbud cannot read subagents  |
 
-Only a run that completed reaches a scorer: one the timeout killed, one that
-crashed and one whose turn the harness marked failed are dropped as `errored`
-first, each with its `cause` (`timed-out`, `exited`, `signal`,
+`output`, `turns`, `usage`, `timeoutMs` and `maxCostUsd` are about the whole
+run, up to the moment its last subagent ends:
+
+- `output` is the last answer. An agent that starts a background subagent often
+  answers twice, once while it waits and once with the result.
+- `usage` adds up every agent the run started.
+- `turns` counts the run's own agent only, over all its answers.
+- `timeoutMs` is the one time limit: Claude Code would otherwise stop a
+  background subagent after a wait of its own and answer without it.
+- `maxCostUsd` caps what all the agents spend together.
+
+A run that did not complete is dropped before the scorer sees it: one the
+timeout killed, one that crashed and one whose turn the harness marked failed
+are `errored`, each with its `cause` (`timed-out`, `exited`, `signal`,
 `harness-error`, …), so a run carries no exit code of its own.
+A later release may score a run that was stopped by a limit its own request set.
 
-Five more causes say the run says nothing about the agent:
+Seven more causes say the run says nothing about the agent:
 
-| `cause`                | When                                                                                                                      |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `instructions-missing` | the model's first request did not carry an instruction file the harness loads from the run's project; `files` names each  |
-| `hook-not-launched`    | a hook the project registers exited 126 or 127: the shell could not run it (not executable, missing interpreter, no file) |
-| `hook-launch-unknown`  | the project registers hooks, but the harness's output cannot show whether they ran                                        |
-| `parse-failed`         | the harness's output could not be read as a run                                                                           |
-| `stub-unanswered`      | the agent ran a command the request stubs (`experimental_stubs`) and no rule answered it; `tool` names the command        |
+| `cause`                  | When                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `instructions-missing`   | the model's first request did not carry an instruction file the harness loads from the run's project; `files` names each  |
+| `hook-not-launched`      | a hook the project registers exited 126 or 127: the shell could not run it (not executable, missing interpreter, no file) |
+| `hook-launch-unknown`    | the project registers hooks, but the harness's output cannot show whether they ran                                        |
+| `parse-failed`           | the harness's output could not be read as a run                                                                           |
+| `subagents-cut`          | the harness stopped a background subagent before it finished, so the agent answered without that work                     |
+| `intercept-not-enforced` | a tool call the request denies (`interceptTools`) ran all the same; `tool` names the tool                                 |
+| `stub-unanswered`        | the agent ran a command the request stubs (`experimental_stubs`) and no rule answered it; `tool` names the command        |
 
 Three causes say the run never reached the agent's work at all:
 
-| `cause`        | When                                                                                                        |
-| -------------- | ----------------------------------------------------------------------------------------------------------- |
-| `not-started`  | the harness process never started (the binary is missing, the sandbox did not start); `code` is the spawn's |
-| `setup-failed` | the harness refused the run before calling the model (logged out, a rejected key or model, an unknown flag) |
-| `rate-limited` | the model API refused the run with a rate or usage limit that outlived the harness's own retries            |
+| `cause`        | When                                                                                                                                                                                          |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `not-started`  | the harness process never started (the binary is missing, the sandbox did not start); `code` is the spawn's                                                                                   |
+| `setup-failed` | the harness refused the run before calling the model (logged out, a rejected key or model, an unknown flag), or it started with other tools or another permission mode than the run asked for |
+| `rate-limited` | the model API refused the run with a rate or usage limit that outlived the harness's own retries                                                                                              |
 
 One cause says the run was answered by a model other than the one the eval was measuring:
 
@@ -538,11 +554,11 @@ and `--check` replays both
 Some causes would repeat on every later run, so testbud does not start those
 runs: they would only spend, and fail the same way.
 
-| What it stops               | Causes                                                                                                                              |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| every later run of the eval | `rate-limited`, `setup-failed`, `model-substituted`, and `not-started` (a missing binary, a sandbox that did not start)             |
-| that case's later trials    | `hook-not-launched`, `hook-launch-unknown`, `instructions-missing`, and `not-started` for a prompt too long to pass                 |
-| only the run itself         | everything else: a timeout, a signal, a crash, a refused connection, a server error, a spawn the machine refused for now (`EAGAIN`) |
+| What it stops               | Causes                                                                                                                                        |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| every later run of the eval | `rate-limited`, `setup-failed`, `model-substituted`, and `not-started` (a missing binary, a sandbox that did not start)                       |
+| that case's later trials    | `hook-not-launched`, `hook-launch-unknown`, `instructions-missing`, `intercept-not-enforced`, and `not-started` for a prompt too long to pass |
+| only the run itself         | everything else: a timeout, a signal, a crash, a refused connection, a server error, a spawn the machine refused for now (`EAGAIN`)           |
 
 Each run that was not started is still listed, lost to the same cause, with
 `not run:` and the run it follows, so an arm never shrinks silently and the
@@ -877,6 +893,9 @@ A battery whose report is one `Stat` is gated on it directly:
   error, `false` when it did not fire or every call errored, and cannot tell on
   a harness that cannot see skills fire. Its id is checked against the skills
   the planned runs load before any run starts.
+  It counts a skill the model chose, a subagent's choice included. A skill your
+  prompt starts itself (`/greet`) is not a choice: Claude Code reports no skill
+  call for it, so it scores `false`. Ask for the task in plain words instead.
 - `whichSkill()` returns the first skill that fired as the harness names it, or
   `null` when none did. On a harness that cannot see skills fire it is cannot
   tell, never `null`.
@@ -1080,7 +1099,7 @@ skipped claim fails the gate.
 
 - Your own scorer for any fact in the run's output, replies, tool calls, files,
   turns or skills.
-- Your tests, run after the trial with `run.sh`, inside the trial's sandbox.
+- Your tests, run after the trial with `run.sh`, where the agent ran.
 - Several scores on one run, as a record, reported field by field.
 - Your own statistic, built with `stat()`, and tested with `runReport`.
 - Your own battery, as a function that returns `cases`, `task`, `score` and `report`.

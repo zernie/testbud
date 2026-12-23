@@ -149,12 +149,20 @@ interface Walked {
   readonly reach: ReadonlyMap<string, ReadonlySet<Direction>>;
   /** Local names a handed-out function returns. */
   readonly minted: ReadonlySet<string>;
+  /** The inline object types a user writes (reached BUILT). */
+  readonly written: ReadonlySet<ts.TypeLiteralNode>;
 }
 
-/** The directions each declaration of `report` is reached in, by exported name. */
-function walk(report: Report): Walked {
+/**
+ * The directions each declaration of `report` is reached in, by exported name.
+ * `assumeWritten`: a stable type no export is seen to give or take (`EvalDef`,
+ * whose door names it through a type the report does not declare; a port an
+ * adapter implements) is then walked as one the user writes.
+ */
+function walk(report: Report, assumeWritten = false): Walked {
   const reach = new Map<string, Set<Direction>>();
   const mints = new Set<string>();
+  const written = new Set<ts.TypeLiteralNode>();
   /** Per declaration and direction: the directions its type parameters were used in. */
   const done = new Map<string, Scope>();
 
@@ -273,6 +281,7 @@ function walk(report: Report): Walked {
     } else if (ts.isFunctionTypeNode(t) || ts.isConstructorTypeNode(t)) {
       signature(t, dir, scope, false);
     } else if (ts.isTypeLiteralNode(t)) {
+      if (dir === "built") written.add(t);
       for (const m of t.members) member(m, dir, scope);
     } else {
       ts.forEachChild(t, (c) => {
@@ -282,8 +291,23 @@ function walk(report: Report): Walked {
   };
 
   for (const root of report.roots) statement(root, "given", new Map(), true);
-  return { reach, minted: mints };
+  if (assumeWritten)
+    for (const d of report.byLocal.values()) {
+      const dirs = reach.get(d.name);
+      const known = dirs?.has("given") === true || dirs?.has("built") === true;
+      if (d.stable && !known && !d.nodes.some(isRuntime)) decl(d, "built");
+    }
+  return { reach, minted: mints, written };
 }
+
+/**
+ * The inline object types of one report a user writes: reached BUILT, by the
+ * module header's directions, a type of unknown direction read as written
+ * (`api-inline.ts` judges where each one stands).
+ */
+export const writtenLiterals = (
+  markdown: string,
+): ReadonlySet<ts.TypeLiteralNode> => walk(readReport(markdown), true).written;
 
 /** Is `d` an interface carrying the sealing member? */
 const sealedInterface = (d: Declared): boolean =>

@@ -165,6 +165,16 @@ export function pluginsOf(r: Pick<RunRequest, "plugin">): readonly string[] {
 }
 
 /**
+ * A project given as literal files (`RunRequest.project`).
+ *
+ * @public
+ */
+export interface RunProjectFiles {
+  /** Each file's text, by its path in the project. */
+  readonly files: { readonly [path: string]: string };
+}
+
+/**
  * The request for one agent run. Written out rather than derived from
  * {@link RunRequestSchema}, so a public eval's types carry no schema library;
  * `run.test.ts` fails tsc when the two drift.
@@ -182,9 +192,7 @@ export interface RunRequest {
   /** A loose dir of `<name>/SKILL.md` skills, installed as one plugin. Not beside `plugin`. */
   readonly skillsDir?: string;
   /** The project the agent starts in: a dir, or literal files. */
-  readonly project?:
-    | string
-    | { readonly files: { readonly [path: string]: string } };
+  readonly project?: string | RunProjectFiles;
   readonly settings?: { readonly [key: string]: unknown };
   readonly model?: string;
   readonly effort?: string | number;
@@ -214,7 +222,10 @@ export interface RunRequest {
   readonly permissionMode?: string;
   /** Install each skill with its body stubbed: needs `plugin` or `skillsDir`. */
   readonly stubSkillBodies?: boolean;
-  /** How long the run may go, in ms, above 0; absent: the harness's default. */
+  /**
+   * How long the whole run may go, in ms, above 0, every subagent it starts
+   * included; absent: the harness's default.
+   */
   readonly timeoutMs?: number;
   /**
    * Tool calls the run denies instead of running: each call that matches is
@@ -310,9 +321,10 @@ export type RunFile =
   | { readonly state: "~future"; readonly "~unconstructible": never };
 
 /**
- * What one finished run carries. Only a run that COMPLETED reaches a scorer
- * (one the timeout killed, a crash, a turn the harness marked failed is
- * dropped as errored first), so there is no exit code or timeout flag here.
+ * What one finished run carries. A run that did not complete (one the timeout
+ * killed, a crash, a turn the harness marked failed) is dropped as errored
+ * before the scorer sees it, so there is no exit code or timeout flag here. A
+ * later release may score a run stopped by a limit its own request set.
  * Fields are added in minor releases: build a test's run with `fakeRun`
  * (`testbud/eval/testing`) rather than a literal of every field.
  *
@@ -322,11 +334,23 @@ export interface Run {
   readonly "~unconstructible": never;
   /** The tools the agent called, or why the harness captured none (a run that was not streamed). */
   readonly toolCalls: Facts<ToolCall>;
+  /**
+   * The answer the agent ended the run with. An agent that waited for
+   * background work and then answered again ends with the later answer.
+   */
   readonly output: AgentText;
   readonly replies: Facts<string>;
-  /** The harness's turn count, or why it reported none (a run the timeout killed). */
+  /**
+   * The model turns the run's own agent took, from its start to its end, or
+   * why the harness reported none (a run the timeout killed). A subagent's
+   * turns are not among them; `usage` does count what they spent.
+   */
   readonly turns: Reported<number>;
   readonly skills: SkillFacts;
+  /**
+   * The run's working directory: a path where the agent ran, which need not
+   * exist on the machine that scores. Read files with `file`, not with `fs`.
+   */
   readonly cwd: string;
   readonly usage: RunUsage;
   /**
@@ -336,7 +360,8 @@ export interface Run {
    */
   file(path: string): Promise<RunFile>;
   /**
-   * A command in the final tree, inside the trial's sandbox. Await it: it
+   * A command in the final tree, run where the agent ran (in a confined
+   * trial, inside its sandbox). Await it: it
    * runs without blocking other trials, and reading `state` off the promise
    * itself throws. A scorer that tests the promise itself
    * (`run.sh(x) ? 1 : 0`) is not caught: a Promise is always truthy.

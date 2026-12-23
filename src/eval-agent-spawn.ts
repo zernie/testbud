@@ -62,15 +62,27 @@ export const EVAL_RUNTIME: HarnessRuntime = claudeCodeRuntime;
  * environment into an untrusted, model-driven run.
  */
 export function resolveSpawnEnv(
-  a: Pick<AgentRunArgs, "env" | "replaceEnv" | "effort">,
+  a: Pick<AgentRunArgs, "env" | "replaceEnv" | "effort" | "timeoutMs">,
   base: Readonly<NodeJS.ProcessEnv>,
 ): NodeJS.ProcessEnv {
   const resolved = a.replaceEnv ? (a.env ?? {}) : { ...base, ...a.env };
-  return pinEffortEnv(
-    withoutSessionIdentity(resolved, EVAL_RUNTIME.runEnv),
-    a.effort,
-  );
+  return {
+    ...pinEffortEnv(
+      withoutSessionIdentity(resolved, EVAL_RUNTIME.runEnv),
+      a.effort,
+    ),
+    [SUBAGENT_WAIT_ENV_VAR]: String(Math.ceil(a.timeoutMs)),
+  };
 }
+
+/**
+ * How long, in ms after the agent's last turn, `claude -p` waits for the
+ * subagents still working in the background before it stops them and exits 0.
+ * Pinned to the run's own time limit, over whatever the shell or the eval's
+ * env says: `timeoutMs` is then the one limit a run has, and a run that
+ * exceeds it is lost as `timed-out` rather than answered without its helpers.
+ */
+export const SUBAGENT_WAIT_ENV_VAR = "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS";
 
 /**
  * The env var name the harness reads for the reasoning budget. It sits ABOVE the

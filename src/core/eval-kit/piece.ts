@@ -95,7 +95,7 @@ export interface PieceLabel {
   /** `testbud:<x>` for built-ins, `<pkg>:<x>` for third parties; the report label. */
   readonly id?: string;
   /**
-   * Capabilities the eval's harness must offer, or the eval is refused
+   * Capabilities every harness of the eval must offer, or the eval is refused
    * before any run: `"skillFiring"` (which skill fired, read off a selection
    * event), `"skillFiringInferred"` (whether it fired, possibly deduced), or
    * a `<vendor>:<name>` ({@link EvalCapability}).

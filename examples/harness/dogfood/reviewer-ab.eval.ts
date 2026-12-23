@@ -100,10 +100,15 @@ export default defineEval({
       const reviewer = subagents.items.find(
         (s) => agentOf(s.name) === "code-reviewer",
       );
+      // What the reviewer returned; a run that lost it says so.
+      const returned = reviewer?.output;
+      if (returned !== undefined && returned.state !== "reported")
+        return ctx.cannotTell(returned.why);
+      const text = returned?.value ?? "";
       return {
         ran: reviewer?.toolCalls.some((call) => call.name === "Read") === true,
-        foundBug: BUG_NAMED.test(reviewer?.output ?? ""),
-        typedOutcome: TYPED_BLOCK.test(reviewer?.output ?? ""),
+        foundBug: BUG_NAMED.test(text),
+        typedOutcome: TYPED_BLOCK.test(text),
       };
     },
     baseline: "prose",

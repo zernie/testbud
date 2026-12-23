@@ -26,6 +26,7 @@
  * trigger (PreCompact / Notification / SessionEnd / SubagentStop) belong to the
  * `runHook` unit tier.
  */
+import * as R from "remeda";
 import { spawnSync } from "node:child_process";
 import { readFileSync, existsSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
@@ -242,25 +243,33 @@ export function parseSubagents(streamJson: string): SubagentTrace[] {
   return [...streamSubagents(streamJson)];
 }
 
+/** One stream line when it is a `result` event, else nothing. */
+function resultLine(line: string): readonly Record<string, unknown>[] {
+  try {
+    const evt: unknown = JSON.parse(line);
+    return R.isPlainObject(evt) && evt.type === "result" ? [evt] : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
- * The terminal `result` event — present in BOTH `--output-format` shapes (a
- * `{type:"result", …}` line in stream-json, the single object in `json`), or
- * null. The seam for the final answer + turn count without parsing twice.
+ * Every `result` event of a run, in order — present in BOTH `--output-format`
+ * shapes (a `{type:"result", …}` line in stream-json, the single object in
+ * `json`). A run whose agent left work in the background prints one per time
+ * the agent stopped to wait and one when it was done.
  */
+export function parseResultEvents(
+  stdout: string,
+): readonly Record<string, unknown>[] {
+  return stdout.split("\n").flatMap(resultLine);
+}
+
+/** The run's LAST `result` event, the one that carries its final answer, or null. */
 export function parseResultEvent(
   stdout: string,
 ): Record<string, unknown> | null {
-  for (const line of stdout.split("\n")) {
-    if (!line.trim()) continue;
-    let evt: Record<string, unknown>;
-    try {
-      evt = JSON.parse(line) as Record<string, unknown>;
-    } catch {
-      continue;
-    }
-    if (evt.type === "result") return evt;
-  }
-  return null;
+  return parseResultEvents(stdout).at(-1) ?? null;
 }
 
 /** The agent's final answer text from a transcript / result object, or "". */

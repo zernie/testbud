@@ -274,7 +274,8 @@ cannot deny a call this way (Codex reads no hook testbud writes, and a
 third-party adapter that declares nothing is refused too), and beside a
 setting that turns every hook off (`settings: { disableAllHooks: true }` on
 Claude Code). If the hook cannot read its list at run time, it denies the
-call rather than let it run. An `abTest` arm may name `interceptTools`, with
+call rather than let it run, and a run in which a matching call ran anyway is
+lost as `intercept-not-enforced`. An `abTest` arm may name `interceptTools`, with
 `RegExp` values in `when`.
 
 `experimental_stubs` (experimental) is a list of `ToolStub`s, each built with
@@ -352,7 +353,12 @@ gives a plugin's agent as `<plugin>:<agent>`, such as
 `reviewer-spec:code-reviewer`), `toolCalls` (the calls the subagent itself
 made, each with its result) and `output` (the text it returned to the agent
 that started it, where a [`result()` contract](../railway-subagents.md)'s
-`testbud:ok` or `testbud:err` block lands). A subagent that another subagent
+`testbud:ok` or `testbud:err` block lands). `output` is `Reported`: read
+`output.value` once `output.state` is `"reported"`. It holds the
+subagent's own words, in the foreground and in the background, without the frame
+the harness writes around them for the agent. A subagent that was stopped, that
+failed or that wrote no text is `unreported`, with the reason in `output.why`.
+So is one whose words an older Claude Code gives only inside that frame. A subagent that another subagent
 started is not listed: its start is a call in that subagent's `toolCalls`.
 
 A list with no items means no subagent ran. When testbud cannot read the
@@ -407,13 +413,13 @@ The table with every field: [what a run carries](../eval-measurements.md#what-a-
 
 ### `triggerRate` options
 
-| Option         | What it is                                                                     |
-| -------------- | ------------------------------------------------------------------------------ |
-| `plugin`       | the plugin directory whose skill is measured                                   |
-| `skill`        | the skill as it fires on the eval's harness: `<plugin>:<skill>` on Claude Code |
-| `prompts`      | prompts it should fire on, at least one                                        |
-| `irrelevant`   | prompts it should not fire on; none, or at least one                           |
-| `allowedTools` | tools that run without asking; the harness's default when left out             |
+| Option         | What it is                                                                           |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `plugin`       | the plugin directory whose skill is measured                                         |
+| `skill`        | the skill as it fires on the harness the run uses: `<plugin>:<skill>` on Claude Code |
+| `prompts`      | prompts it should fire on, at least one                                              |
+| `irrelevant`   | prompts it should not fire on; none, or at least one                                 |
+| `allowedTools` | tools that run without asking; the harness's default when left out                   |
 
 Returns `EvalParts` whose report is a `TriggerReport`: `rate`, `perPrompt`
 (`{ label, value }` per relevant prompt), `usage`, `competitors` and
@@ -425,11 +431,11 @@ skills before any run.
 
 ### `experimental_selectionMatrix` options
 
-| Option         | What it is                                                                                                                     |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `plugin`       | the plugin directory whose skills compete                                                                                      |
-| `prompts`      | each skill, as it fires on the eval's harness, to the prompts it should take, at least one each; a prompt belongs to one skill |
-| `allowedTools` | tools that run without asking; the harness's default when left out                                                             |
+| Option         | What it is                                                                                                                           |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `plugin`       | the plugin directory whose skills compete                                                                                            |
+| `prompts`      | each skill, as it fires on the harness the run uses, to the prompts it should take, at least one each; a prompt belongs to one skill |
+| `allowedTools` | tools that run without asking; the harness's default when left out                                                                   |
 
 Returns `EvalParts` whose report is a `SelectionMatrixReport`, keyed by the
 skills `prompts` names (the rows):
@@ -533,11 +539,11 @@ A statistic built with `stat()` refuses anything that is not the engine's
 
 ### Types
 
-- The description: `EvalDef`, every field `defineEval` takes, and `EvalEnv`, the `env` an eval runs in (more kinds may be added, so a `switch` keeps a `default`).
+- The description: `EvalDef`, every field `defineEval` takes, and `EvalEnv`, the `env` an eval runs in (more kinds may be added, so a `switch` keeps a `default`). The objects its fields hold: `EvalLockSettings` (`lock`), `EvalHome` (`env.home`), `UnconfinedSh` (`unconfinedSh`), `EvalServices` (`experimental_services`).
 - The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`, `StatMeta` (a statistic's id, options and `show`), and `EvalCapability`, what a piece's `requires` names: `"skillFiring"`, `"skillFiringInferred"`, or an adapter's own `<vendor>:<name>`.
 - Sealed outputs: `Run`, `Sample`, `Samples`, `Stat`, `ScoreContext`, `ReduceInput`, `InputReader`, the values, the reports and `JudgeResult` cannot be written as a literal, so a minor release may add a field to them. A test builds one with the doubles in `testbud/eval/testing` ([eval-score.md](eval-score.md)). See [STABILITY.md](../../STABILITY.md#outputs-that-may-gain-fields).
-- The run: `Run`, `RunRequest`, `ToolIntercept` (one entry of a request's `interceptTools`), `RunWorkspace` (a request's `experimental_workspace`), `RunChange` (one entry of `run.experimental_changes()`), `RunSubagent` (one entry of `run.experimental_subagents`), `ShResult`, `RunFile`, `AgentText`. The stub types a request's `experimental_stubs` holds (`ToolStub`, `StubCall`) are on the root, `testbud`.
-- The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `stub-unanswered`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
+- The run: `Run`, `RunRequest`, `RunProjectFiles` (a request's `project`, given as files), `ToolIntercept` (one entry of a request's `interceptTools`), `RunWorkspace` (a request's `experimental_workspace`), `RunChange` (one entry of `run.experimental_changes()`), `RunSubagent` (one entry of `run.experimental_subagents`), `ShResult`, `RunFile`, `AgentText`. The stub types a request's `experimental_stubs` holds (`ToolStub`, `StubCall`) are on the root, `testbud`.
+- The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `stub-unanswered`, `subagents-cut`, `intercept-not-enforced`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
 - The verdict: `Stat`, `Joint`, `Claim`, `Claims`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).
 - The values: `RateValue`, `MetricValue`, `MeanValue`, `MedianValue`, `UsageValue`, `AbDeltaValue`, `AbCases`, `Better`, `Interval`.

@@ -48,7 +48,8 @@ export interface EvalUsage {
 }
 
 /**
- * What one run spent, as the six-concept eval's `Run` reads it. The cost and
+ * What one run spent, every agent it started included, as the six-concept
+ * eval's `Run` reads it. The cost and
  * the token counts are what the HARNESS reported (each `unreported`, with the
  * reason, when it wrote none, never 0); the duration is the engine's own wall
  * clock around the run, so it exists for every harness and for a run the
@@ -61,7 +62,11 @@ export interface RunUsage {
   readonly costUsd: Reported<number>;
   /** Wall-clock ms the engine measured around the run. */
   readonly durationMs: number;
-  /** Fresh (uncached) input tokens, billed at full input price, and output tokens. */
+  /**
+   * Fresh (uncached) input tokens, billed at full input price, and output
+   * tokens. A harness that counts only some of the run's agents leaves the
+   * pair unreported.
+   */
   readonly tokens: Reported<{
     readonly input: number;
     readonly output: number;
@@ -87,12 +92,19 @@ export interface SubagentTrace {
   /** The tools the subagent invoked (events tagged with the Task's id). */
   readonly toolCalls: readonly ToolCall[];
   /**
-   * The subagent's RETURNED text — the dispatch tool_result the orchestrator
-   * receives back. This is where a `result()` contract's `testbud:ok`/`testbud:err`
+   * The subagent's RETURNED text, in its own words: what the orchestrator
+   * receives back, without the frame a harness writes around it. This is where a `result()` contract's `testbud:ok`/`testbud:err`
    * block lands, so `subagent(name, [output(/testbud:ok/)])` can assert the typed
-   * outcome. "" if not captured.
+   * outcome. A subagent started in the background returns later than its
+   * dispatch's result, and this is that later text, never the launch receipt.
    */
   readonly output: string;
+  /**
+   * Set when the run's output does not hold what the subagent returned (it was
+   * stopped, it failed, it wrote no text): `output` is then "" for that
+   * reason. Absent: `output` is what it returned.
+   */
+  readonly outputNotCaptured?: NotCaptured;
 }
 
 /**
@@ -120,6 +132,12 @@ export interface Trace {
   readonly hooks: HookFacts;
   /** The agent's final answer text (the terminal `result` event), or "". */
   readonly output: string;
+  /**
+   * Set when `output` was not captured: it is "" for that reason, and a check
+   * that reads it cannot tell. A subagent's trace carries it
+   * (`SubagentTrace.outputNotCaptured`).
+   */
+  readonly outputNotCaptured?: NotCaptured;
   /**
    * Every reply the agent ended a turn with, in order — the `output` is only
    * the last. A run a Stop hook continued has two, and anything the first one
@@ -169,7 +187,7 @@ export interface Trace {
 }
 
 /**
- * The raw output of one trial: the agent's exit code + captured streams.
+ * The raw output of one start of the agent: its exit code + captured streams.
  *
  * @public
  */
@@ -198,7 +216,12 @@ export interface RunOut {
 }
 
 /**
- * The per-trial arguments handed to an {@link AgentRunner}.
+ * The arguments of one start of the agent, handed to an {@link AgentRunner}.
+ *
+ * A minor release may add optional fields. testbud sends a new one only to an
+ * adapter that declares it can honour it, so a runner may ignore a field it
+ * does not know. A runner that wraps another one must pass on the whole
+ * object: a field it drops is one the inner runner's adapter still claims.
  *
  * @public
  */
@@ -272,8 +295,8 @@ export interface AgentRunArgs {
    */
   readonly signal?: AbortSignal;
   /**
-   * The most this one run may spend, in USD, handed to the harness as its own
-   * per-run cap (`claude --max-budget-usd`). Set by an eval's `maxCostUsd`
+   * The most this one start of the agent may spend, in USD, handed to the
+   * harness as its own cap (`claude --max-budget-usd`). Set by an eval's `maxCostUsd`
    * to the budget still unspent and unreserved, so a run that would cross the
    * ceiling ends itself with a cost report instead of being killed without one.
    */
@@ -290,7 +313,8 @@ export interface AgentRunArgs {
 }
 
 /**
- * Runs one trial and returns its raw output. The default (`spawnAgent`)
+ * Starts the agent once and returns its raw output. One run may start it more
+ * than once. The default (`spawnAgent`)
  * drives the real `claude` CLI; the runners take one explicitly, so the eval
  * orchestration is testable without a model (pass a fake returning canned
  * stream-json) and a custom runtime can be plugged in.
@@ -350,11 +374,25 @@ export interface StartedWith {
 }
 
 /**
+ * Why a run's output holds no record of one thing
+ * (`ParsedModelRun.toolCallsNotCaptured`, `subagentsNotCaptured`,
+ * `SubagentTrace.outputNotCaptured`).
+ *
+ * @public
+ */
+export interface NotCaptured {
+  readonly why: string;
+}
+
+/**
  * The harness-specific half of a run trace: how a real model's raw stdout maps
  * to the common fields. Claude Code's `parseClaudeRun` reads its stream-json; a
  * second harness (Codex) supplies its own parser of `codex exec --json` JSONL, so
  * the eval tier isn't bound to Claude's format.
  * The non-harness fields (cwd/exitCode/stdout/file/sh) stay in `makeContext`.
+ *
+ * It covers ONE START of the agent, the output it was given, and not a whole
+ * run: one run may start the agent more than once.
  *
  * TWO SHAPES ARE ACCEPTED for the run's turn count and spend, so a parser
  * written before they could say "not reported" keeps compiling and keeps its
@@ -366,8 +404,8 @@ export interface StartedWith {
  */
 export interface ParsedModelRun {
   /**
-   * The model turns the harness reported for the run, or why it reported
-   * none. A plain number is read as reported.
+   * The model turns the harness reported for this start of the agent, or why
+   * it reported none. A plain number is read as reported.
    */
   readonly turns: number | Reported<number>;
   readonly output: string;
@@ -377,7 +415,7 @@ export interface ParsedModelRun {
    * streamed): `toolCalls` is then empty for that reason, never because the
    * agent used none. Absent: `toolCalls` is what the run did.
    */
-  readonly toolCallsNotCaptured?: { readonly why: string };
+  readonly toolCallsNotCaptured?: NotCaptured;
   readonly hooks: HookFacts;
   /** Each subagent the run's own agent started, as a nested trace. */
   readonly subagents: SubagentTrace[];
@@ -386,20 +424,22 @@ export interface ParsedModelRun {
    * `subagents` is then empty for that reason, never because none ran, and
    * must be empty. Absent: `subagents` is what the run started.
    */
-  readonly subagentsNotCaptured?: { readonly why: string };
+  readonly subagentsNotCaptured?: NotCaptured;
   /** Every reply, in order, as this harness can tell them apart. */
   readonly replies: Facts<string>;
   /** Which skills fired, as this harness can tell (see `SkillFacts`). */
   readonly skills?: SkillFacts;
   /**
-   * What the harness reported the run spent. The duration is not read: the
+   * What the harness reported for this start of the agent. When the start
+   * resumed a session, the cost may be the whole session's so far: give the
+   * number the harness printed. The duration is not read: the
    * engine times the run itself (see {@link RunUsage}). The {@link EvalUsage}
    * form reads every count as reported, its cost too unless `costObserved` is
    * false.
    */
   readonly usage: EvalUsage | Omit<RunUsage, "durationMs">;
   /**
-   * For the {@link EvalUsage} form: whether the run reported what it cost.
+   * For the {@link EvalUsage} form: whether the start reported what it cost.
    * False when the harness wrote no cost (a run killed before its final
    * `result`, or a harness that reports no USD): `usage.costUsd` is then read
    * as unreported, not as 0 spent. Absent means true.
@@ -488,12 +528,17 @@ export interface EvalDriver {
    * cause of a run that exited non-zero (a rate limit, a setup failure) and
    * add a loss to one that exited 0, and it can never make a lost run
    * evidence. `rate-limited` and `setup-failed` stop the eval: return them
-   * only for a cause every later run would meet. A throw loses the run as a
+   * only for a cause every later run would meet. `subagents-cut` says the
+   * harness stopped a background subagent before it finished. A throw loses the run as a
    * `harness-error`. When it has no opinion on a run that exited 0, `runError`
    * is still asked, so a driver that overrides only `runError` keeps it.
    */
   readonly experimental_runLoss?: (out: Readonly<RunOut>) => {
-    readonly kind: "rate-limited" | "setup-failed" | "harness-error";
+    readonly kind:
+      | "rate-limited"
+      | "setup-failed"
+      | "harness-error"
+      | "subagents-cut";
     readonly why: string;
   } | null;
   /**

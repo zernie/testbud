@@ -186,7 +186,7 @@ function claudeModelEgress(
  * (`modelTarget`), and nothing under a cloud backend.
  */
 const claudeCodeContainerImage: ContainerImageDeclaration = {
-  recipe(rawVersion: string): HarnessImageRecipe | undefined {
+  experimental_recipe(rawVersion: string): HarnessImageRecipe | undefined {
     const version = rawVersion.trim().split(" ").find(isFullVersion);
     return version === undefined
       ? undefined
@@ -196,7 +196,7 @@ const claudeCodeContainerImage: ContainerImageDeclaration = {
           binary: "claude",
         };
   },
-  egressProbe(env) {
+  experimental_egressProbe(env) {
     const t = modelTarget(env);
     return t.kind === "url" ? t.url : undefined;
   },

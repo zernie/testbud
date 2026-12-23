@@ -355,6 +355,12 @@ sealed yet are listed, each with its reason, in
 [`api-surface/unsealed.json`](api-surface/unsealed.json); a required field
 added to one of them is a breaking change.
 
+An object you write inside such an interface (an eval's `lock`, a request's
+`project: { files }`) has a name of its own, so it can gain an optional field
+the same way. The few still written inline are listed, each with its reason, in
+[`api-surface/inline-inputs.json`](api-surface/inline-inputs.json); that list
+only shrinks.
+
 ### What an eval's lock and request promise
 
 - **What testbud hashes into a lock** (each harness's run defaults, each

@@ -74,7 +74,10 @@ export function subagentFacts(
 ): Facts<RunSubagent> {
   const gap = p.toolCallsNotCaptured ?? p.subagentsNotCaptured;
   return gap === undefined
-    ? { observable: true, items: p.subagents.map(runSubagentOf) }
+    ? {
+        observable: true,
+        items: p.subagents.map((s) => runSubagentOf(harness, s)),
+      }
     : { observable: false, harness, ...gap };
 }
 

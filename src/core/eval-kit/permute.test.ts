@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import * as R from "remeda";
 
 import type { NonEmpty } from "../harness-evidence.js";
+import { passFailP } from "./pass-fail-odds.js";
 import { permute, type PairedCase } from "./permute.js";
 
 const near = (a: number, b: number): void => {
@@ -44,19 +45,64 @@ test("what the scores have in common changes nothing, and rounding is not a diff
 });
 
 test("a drawn p-value agrees with the counted one", () => {
-  // 1 case, 8 against 8 has 12,870 arrangements, so they are drawn; Fisher's exact test gives the answer.
+  // 1 case, 8 against 8 has 12,870 arrangements, and scores of 0 and 2 are not
+  // pass/fail, so they are drawn; Fisher's exact test gives the answer.
   const c: PairedCase = [
-    [0, 1],
-    [0, 1],
-    [0, 1],
-    [0, 1],
-    [0, 1],
-    [0, 1],
-    [1, 0],
-    [1, 0],
+    [0, 2],
+    [0, 2],
+    [0, 2],
+    [0, 2],
+    [0, 2],
+    [0, 2],
+    [2, 0],
+    [2, 0],
   ];
   // Guards: a draw that prefers some arrangements. 2 × (C(8,6)·C(8,2) + C(8,7)·C(8,1) + 1) / 12870.
   assert.ok(Math.abs(permute([c]).p - (2 * (28 * 28 + 64 + 1)) / 12870) < 0.02);
+});
+
+/** One case of pass/fail scores: `b` of `n` baseline runs passed, and `t` of `n` treatment runs. */
+const passed = (n: number, b: number, t: number): PairedCase => {
+  const pair = (i: number): readonly [number, number] => [
+    Number(i < b),
+    Number(i < t),
+  ];
+  return [pair(0), ...R.times(n - 1, (i) => pair(i + 1))];
+};
+
+test("pass/fail is counted exactly, however many arrangements there are", () => {
+  // Guards (P1): 3 of 10 against 8 of 10 was estimated from draws; Fisher's exact
+  // test: 2 × (C(11,1)·C(9,9) + C(11,2)·C(9,8) + C(11,3)·C(9,7)) / C(20,10).
+  near(permute([passed(10, 3, 8)]).p, (2 * (11 + 55 * 9 + 165 * 36)) / 184_756);
+  // Every pass on one side: 2 of the 184,756 arrangements.
+  near(permute([passed(10, 0, 10)]).p, 2 / 184_756);
+  // No difference, over a case far too large to write its arrangements down.
+  near(permute([passed(2_000, 900, 900)]).p, 1);
+});
+
+test("over cases of unlike sizes, the pass/fail count is the one every arrangement gives", () => {
+  const cases: NonEmpty<PairedCase> = [
+    passed(4, 0, 3),
+    passed(3, 1, 2),
+    passed(2, 0, 1),
+  ];
+  // 8,400 arrangements: `permute` writes every one down.
+  const listed = permute(cases).p;
+  const odds = passFailP([
+    { runs: 4, passes: 3, baselinePasses: 0 },
+    { runs: 3, passes: 3, baselinePasses: 1 },
+    { runs: 2, passes: 1, baselinePasses: 0 },
+  ]);
+  // Guards (P0): the two ways of counting are one test, so a verdict never depends on which ran.
+  near(odds ?? Number.NaN, listed);
+});
+
+test("a count that would take too long is drawn, never awaited", () => {
+  // Runs per arm with no common factor: the sums fall on a lattice too fine to list.
+  const sizes = [101, 103, 107, 109, 113] as const;
+  const runs = sizes.map((n) => ({ runs: n, passes: n, baselinePasses: 40 }));
+  // Guards: the count refuses rather than hang an eval that already paid for its runs.
+  assert.equal(passFailP(runs), undefined);
 });
 
 /** A fixed stream of numbers, so the measured rates are the same on every run. */

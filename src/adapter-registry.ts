@@ -281,10 +281,12 @@ import {
 
 export {
   basisText,
+  enterDefaults,
   harnessLine,
   harnessRefusal,
   isNeedsChoice,
   selectedAdapter,
+  soleCandidate,
   type HarnessAdapterSet,
   type HarnessBasis,
   type HarnessSelection,

@@ -13,49 +13,22 @@
  * So the two are different spellings of different things: comparing them
  * would call a clean run with a dated snapshot "substituted".
  */
-import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { describe, expect } from "vitest";
-import { type AgentRunArgs, type RunOut } from "../../eval.js";
-import {
-  buildAgentArgs,
-  closedRun,
-  resolveSpawnEnv,
-} from "../../eval-agent-spawn.js";
+import type { RunOut } from "../../eval.js";
 import { startMock } from "../../mock-model.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";
+import { runAgainst } from "./run-against.test-support.js";
 import { claudeCodeRuntime } from "./runtime.js";
 import {
   startServedIdProxy,
   type ServedIdFor,
 } from "./served-id-proxy.test-support.js";
 import { servedModelOf } from "./served-model.js";
-
-/** One `claude -p` run against `baseUrl`, the way `spawnAgent` starts it. */
-function runAgainst(baseUrl: string, a: AgentRunArgs): Promise<RunOut> {
-  return new Promise<RunOut>((done) => {
-    const env = {
-      ...resolveSpawnEnv(a, process.env),
-      ...claudeCodeRuntime.wireMock(baseUrl).env,
-    };
-    const child = spawn(claudeCodeRuntime.agentBinary, buildAgentArgs(a), {
-      cwd: a.cwd,
-      env,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (d: Buffer) => (stdout += d.toString()));
-    child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
-    child.on("close", (code, signal) => {
-      done(closedRun({ code, signal, timedOut: false, stdout, stderr }));
-    });
-  });
-}
 
 /** A one-turn script: the model says "ok". */
 const SAY_OK = Array.from({ length: 4 }, () => ({ text: "ok" }));

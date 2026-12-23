@@ -132,24 +132,73 @@ export function harnessLine(name: string, basis: HarnessBasis): string {
   return `Harness: ${name} (from ${basisText(basis)})`;
 }
 
+/** `path` for inside single quotes: each `'` closes, escapes itself, reopens. */
+const escapeQuotes = (path: string): string => path.replaceAll("'", `'\\''`);
+
+/** `path` as one shell word: as it is when it holds nothing a shell reads, else quoted. */
+const shellWord = (path: string): string =>
+  /^[\w./:@%+-]+$/.test(path) ? path : `'${escapeQuotes(path)}'`;
+
 /**
- * The one line a command prints when it cannot choose a harness, built from
- * the candidates (never a hard-coded name) and from WHERE the fix applies: the
- * config read is the cwd's, so for a target elsewhere the fix is to run from
- * there, or to name the harness.
+ * The command that ends a `needs-choice` for good, one per candidate, each
+ * runnable exactly as printed: `init` with that harness named, which records
+ * it. The config a command reads is the cwd's, so a target elsewhere is
+ * entered first.
+ */
+function harnessFixes(
+  sel: NeedsChoice,
+  where: Readonly<{ target: string; cwd: string }>,
+): readonly string[] {
+  const enter =
+    where.target === where.cwd ? "" : `cd ${shellWord(where.target)} && `;
+  return sel.candidates.map(
+    (a) => `${enter}npx testbud init --harness=${a.name}`,
+  );
+}
+
+/**
+ * What a command prints when it cannot choose a harness: why, how to choose
+ * for one run, then one command per candidate, alone on its line
+ * ({@link harnessFixes}), so a reader copies it whole. Built from the
+ * candidates, never a hard-coded name. It names no command without its
+ * `--harness=`: a bare `testbud init` refuses in the same repository (#1165).
  */
 export function harnessRefusal(
   sel: NeedsChoice,
   where: Readonly<{ target: string; cwd: string }>,
 ): string {
-  const names = sel.candidates.map((a) => a.name).join("|");
   const reason =
     sel.reason === "shared-only"
-      ? `cannot tell which harness this repo targets: only files several tools read (${sel.paths.join(", ")})`
-      : "cannot tell which harness this repo targets: no harness's own files found";
-  return where.target === where.cwd
-    ? `✗ ${reason} — pass --harness=${names} or add "harnesses" to .testbudrc.json (testbud init writes it)`
-    : `✗ ${reason} — run testbud from ${where.target}, or pass --harness=${names}`;
+      ? `only files several tools read (${sel.paths.join(", ")})`
+      : "no harness's own files found";
+  return [
+    `✗ cannot tell which harness this repo targets: ${reason}. Set it up for one (or add --harness=<name> to your command, for one run):`,
+    ...harnessFixes(sel, where).map((c) => `  ${c}`),
+  ].join("\n");
+}
+
+/**
+ * The harness Enter accepts at a terminal: the only candidate, when there is
+ * exactly one. With several, Enter names none of them.
+ */
+export function soleCandidate(sel: NeedsChoice): HarnessAdapter | undefined {
+  const [only, ...rest] = sel.candidates;
+  return rest.length === 0 ? only : undefined;
+}
+
+/**
+ * What Enter accepts at `init`'s question: the harnesses with own files, else
+ * the only one that could be meant. Never used headless: a shared file decides
+ * nothing without a person's Enter.
+ */
+export function enterDefaults(
+  evidence: HarnessEvidence,
+  all: NonEmpty<HarnessAdapter>,
+): readonly HarnessAdapter[] {
+  if (evidence.kind === "own") return evidence.found.map((e) => e.adapter);
+  const sel = selectionOf(evidence, all);
+  const sole = isNeedsChoice(sel) ? soleCandidate(sel) : undefined;
+  return sole === undefined ? [] : [sole];
 }
 
 /** The adapter a selection runs with, or `undefined` when it needs a choice. */

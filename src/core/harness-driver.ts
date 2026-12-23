@@ -293,6 +293,17 @@ export interface HarnessWorld {
 }
 
 /**
+ * One file an adapter writes to prepare a world (`PreparedWorld.writes`).
+ *
+ * @public
+ */
+export interface WorldWrite {
+  /** Under the run dir. */
+  readonly path: string;
+  readonly text: string;
+}
+
+/**
  * How an adapter prepares a world: the files it writes (under the run dir
  * only), and the env the agent runs with — or a refusal, as data, so a
  * harness-specific refusal never needs a word in core.
@@ -302,10 +313,7 @@ export interface HarnessWorld {
 export type PreparedWorld =
   | {
       readonly kind: "ready";
-      readonly writes: readonly {
-        readonly path: string;
-        readonly text: string;
-      }[];
+      readonly writes: readonly WorldWrite[];
       readonly env: Readonly<Record<string, string>>;
     }
   | {

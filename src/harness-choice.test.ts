@@ -9,6 +9,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  ADAPTERS,
   adapterForInstructionFile,
   resolveHarnessSelection,
   type NeedsChoice,
@@ -20,6 +21,7 @@ import {
   type HarnessChoiceIo,
   type HarnessPromptContext,
 } from "./harness-choice.js";
+import { selectionOf } from "./harness-selection.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 
 /** The selection an AGENTS.md-only repo gives: needs a choice. */
@@ -79,17 +81,40 @@ test("a person at a terminal auditing the cwd is asked once, and the answer is w
   assert.deepEqual(io.written, [[here, agentsReader.name]]);
 });
 
-test("declining (Enter, or a name that is no candidate) writes nothing and refuses with the fix", async () => {
-  for (const answer of ["", "not-a-harness"]) {
+/** The same question with a second candidate, as an empty repo gives. */
+function severalCandidates(): NeedsChoice {
+  const sel = selectionOf({ kind: "none" }, ADAPTERS);
+  if (sel.kind !== "needs-choice") throw new Error("unreachable");
+  assert.ok(sel.candidates.length > 1);
+  return sel;
+}
+
+test("Enter accepts the only candidate and remembers it", async () => {
+  const io = recordingIo("");
+  const sel = sharedOnlySelection();
+  assert.equal(sel.candidates.length, 1);
+  const choice = await chooseHarness(sel, atTerminal, io);
+  // Guards: #1165 — at the prompt naming one harness, Enter refused.
+  assert.equal(choice.kind === "chosen" && choice.adapter, sel.candidates[0]);
+  assert.deepEqual(io.written, [[here, sel.candidates[0].name]]);
+});
+
+test("Enter among several, or a name that is no candidate, writes nothing and refuses with the fix", async () => {
+  for (const [answer, sel] of [
+    ["", severalCandidates()],
+    ["not-a-harness", severalCandidates()],
+    ["not-a-harness", sharedOnlySelection()],
+  ] as const) {
     const io = recordingIo(answer);
-    const choice = await chooseHarness(sharedOnlySelection(), atTerminal, io);
+    const choice = await chooseHarness(sel, atTerminal, io);
+    // Guards: a choice among several is the person's, never the first in the registry.
     assert.equal(choice.kind, "refused", answer);
     assert.match(choice.kind === "refused" ? choice.message : "", /--harness=/);
     assert.deepEqual(io.written, [], answer);
   }
 });
 
-test("auditing ANOTHER directory never asks and never writes — the fix says to run from there (v1 R#1)", async () => {
+test("auditing ANOTHER directory never asks and never writes — the fix enters it first (v1 R#1)", async () => {
   const io = recordingIo(agentsReader?.name ?? "");
   const choice = await chooseHarness(
     sharedOnlySelection(),
@@ -98,10 +123,7 @@ test("auditing ANOTHER directory never asks and never writes — the fix says to
   );
   // Guards: an answer about ../other written to the cwd's config would decide this repo's harness for good.
   assert.equal(choice.kind, "refused");
-  assert.match(
-    choice.kind === "refused" ? choice.message : "",
-    /run testbud from \/other/,
-  );
+  assert.match(choice.kind === "refused" ? choice.message : "", /cd \/other /);
   assert.deepEqual(io.asked, []);
   assert.deepEqual(io.written, []);
 });

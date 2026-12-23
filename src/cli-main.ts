@@ -35,6 +35,7 @@ import { injectableEventsOf } from "./core/event-capability.js";
 import { eventRoot, runtimeRoot as rootOfHookRun } from "./runtime-root.js";
 import {
   contextJson,
+  denyCallJson,
   isInstructionFile,
   NO_NUDGE,
   parseEditEvent,
@@ -331,6 +332,7 @@ import {
   basisText,
   harnessLine,
   harnessRefusal,
+  enterDefaults,
   isNeedsChoice,
   harnessEvidenceAt,
   resolveHarnessSelection,
@@ -6828,7 +6830,8 @@ type InitHarnesses =
  * list, else an EXISTING `.testbudrc.json#harnesses`, else the repository's
  * OWN files (#1025) — at a terminal as the pre-selected answer to one
  * question, headless as the answer. With no own files, headless refuses: a
- * shared `AGENTS.md` (or nothing) never chooses, and `--yes` never picks.
+ * shared `AGENTS.md` (or nothing) never chooses, and `--yes` never picks; at a
+ * terminal Enter accepts the only harness that shared file could mean.
  * `ask` is present only when this run prompts.
  */
 async function resolveHarnesses(
@@ -6867,19 +6870,18 @@ function pinnedHarnesses(
     : undefined;
 }
 
-/** No pin: ask (pre-selected from the repo's own files), else read them. */
+/** No pin: ask (Enter takes {@link enterDefaults}), else read the repo's own files. */
 async function harnessesFromRepo(
   cwd: string,
   ask: AskFn | undefined,
 ): Promise<InitHarnesses> {
   const evidence = harnessEvidenceAt(cwd);
-  const own = evidence.kind === "own" ? evidence.found : [];
   const answer =
     ask === undefined
       ? undefined
       : await collectHarnessAnswer(ask, {
           known: ADAPTERS.map((a) => a.name),
-          defaults: own.map((e) => e.adapter.name),
+          defaults: enterDefaults(evidence, ADAPTERS).map((a) => a.name),
           normalize: normalizeHarnessName,
         });
   return answer === undefined
@@ -11054,8 +11056,8 @@ function readInterceptList(path: string): InterceptListRead {
  * tool-call spy. Reads the intercept list of a `RunRequest.interceptTools` run
  * from `list-file` (fail closed: src/intercept-list.ts), decides
  * whether the called tool should be intercepted, and if so denies the real
- * execution (exit 2) with a block message — the call is intercepted (prevented),
- * NOT executed. Allowing (return) lets the tool run for real. The model still
+ * execution with the harness's deny answer on stdout and exit 0, so the model
+ * reads the reason without this command — the call is intercepted (prevented), NOT executed. Allowing (return) lets the tool run for real. The model still
  * emits the `tool_use`, so its arguments land in the Trace for
  * `check.tool(name, { with })` to assert on. See src/tool-intercept.ts.
  */
@@ -11074,10 +11076,8 @@ function interceptToolHookCommand(listFile: string | undefined): void {
         : readInterceptList(listFile),
     ),
   );
-  if (decision.intercept) {
-    console.error(decision.denyReason);
-    stopRun(EXIT.hookDeny);
-  }
+  if (decision.intercept)
+    console.log(denyCallJson("deny", decision.denyReason).trimEnd());
 }
 
 /**

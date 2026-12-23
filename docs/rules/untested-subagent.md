@@ -42,7 +42,8 @@ triggerRate({ plugin: <agents-only plugin>,       → TypeError: skill "ag:rev" 
 has no API for it yet.
 
 In an eval, score the subagent from `run.experimental_subagents`: each one's
-`name`, `toolCalls` and returned `output`
+`name`, `toolCalls` and returned `output` (`Reported`: the text, or why the run
+has none)
 ([`testbud/eval`](../api/eval.md#runrequest-and-run)). On a harness other than
 Claude Code the eval tier has no public dispatch for a subagent yet. Codex has no
 subagent dir at all (its layout names no `agent` surface), so in practice this

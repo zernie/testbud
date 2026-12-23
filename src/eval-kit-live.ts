@@ -61,6 +61,7 @@ import {
   withLaidStubs,
   type LaidStubs,
 } from "./eval-kit-stubs.js";
+import { refuseRanIntercept } from "./eval-kit-intercept-check.js";
 import type { StubCall } from "./core/stub-rules.js";
 import { withRunWorkspace, type LayWorkspace } from "./eval-kit-workspace.js";
 import type { FinishedTimed, TimedOut } from "./eval-timed-run.js";
@@ -173,11 +174,10 @@ async function runIn(
   });
   const { out, parsed } = finishedOrThrow(o, timed, at);
   const finished = { out, wallMs: timed.wallMs, parsed };
-  const stubCalls = answeredStubCalls(at.stubs, {
-    harness: o.harness,
-    toolCalls: parsed.toolCalls,
-    billed: () => billedOf(o, finished),
-  });
+  const billed = (): RunUsage => billedOf(o, finished);
+  const ended = { harness: o.harness, toolCalls: parsed.toolCalls, billed };
+  refuseRanIntercept(request, ended);
+  const stubCalls = answeredStubCalls(at.stubs, ended);
   const timeoutMs = request.timeoutMs ?? o.defaults.timeoutMs;
   return runOf(o, finished, { ...at, timeoutMs, stubCalls });
 }

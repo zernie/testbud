@@ -168,6 +168,32 @@ function losing(cause: ConstructorParameters<typeof LostRun>[2]) {
   return { port, started };
 }
 
+it("runs trial 1 of every case, then trial 2 of every case", async () => {
+  const started: unknown[] = [];
+  const port: RunPort = {
+    harness: "fake",
+    defaults: TAKES_ALL,
+    run: (request, use) => {
+      started.push(request.prompt);
+      return use(fakeRun("yes"));
+    },
+  };
+  const out = await execute(def({ cases: () => [null, null] }), port, {
+    cases: [null, null],
+    requests: [{ prompt: "baseline" }, { prompt: "treatment" }],
+    trials: 2,
+  });
+  // Guards (P1): a slow hour or a limit met half-way falls on both arms, not on the later one.
+  expect(started).toEqual(["baseline", "treatment", "baseline", "treatment"]);
+  // Guards: each outcome still names the case and trial it is of.
+  expect(out.map((o) => [o.index, o.trial])).toEqual([
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ]);
+});
+
 describe("a run lost to its world stops its case's later trials (#651)", () => {
   it("a hook that never launched: the case's later trials never start, the other case runs whole", async () => {
     const { port, started } = losing(NEVER_LAUNCHED);
@@ -179,7 +205,7 @@ describe("a run lost to its world stops its case's later trials (#651)", () => {
     // Guards: trials 2-3 of the broken case would be lost the same way, so they never spend.
     expect(started).toEqual(["broken", "fine", "fine", "fine"]);
     // Guards: the trials not started are not-run with the same typed cause, and say so.
-    const broken = out.slice(0, 3);
+    const broken = out.filter((o) => o.index === 0);
     expect(broken.map((o) => ("cause" in o ? o.cause : o))).toEqual([
       NEVER_LAUNCHED,
       NEVER_LAUNCHED,
@@ -193,7 +219,7 @@ describe("a run lost to its world stops its case's later trials (#651)", () => {
     expect(
       broken.map((o) => o.kind === "not-run" && o.why.startsWith("not run:")),
     ).toEqual([false, true, true]);
-    expect(out.slice(3).map((o) => o.kind)).toEqual([
+    expect(out.filter((o) => o.index === 1).map((o) => o.kind)).toEqual([
       "scored",
       "scored",
       "scored",

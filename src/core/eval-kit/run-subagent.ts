@@ -9,6 +9,7 @@
 import type { SubagentTrace } from "../eval-driver.js";
 import { seal } from "../future.js";
 import type { ToolCall } from "../harness-driver.js";
+import { reported, unreported, type Reported } from "../reported.js";
 import { agentText, type AgentText } from "./run.js";
 
 /**
@@ -29,18 +30,29 @@ export interface RunSubagent {
   readonly toolCalls: readonly ToolCall[];
   /**
    * The text the subagent returned to the agent that started it (where a
-   * `result()` contract's `testbud:ok` or `testbud:err` block lands), or ""
-   * when the run captured no return.
+   * `result()` contract's `testbud:ok` or `testbud:err` block lands), in the
+   * foreground or in the background. `unreported`, with the reason, when the
+   * run's output does not hold it: the subagent was stopped, it failed, or it
+   * wrote no text.
    */
-  readonly output: AgentText;
+  readonly output: Reported<AgentText>;
   /** testbud builds every subagent, so a later release may add a field. */
   readonly "~unconstructible": never;
 }
 
-/** A subagent the harness's parser recovered, as a scorer reads it. */
-export const runSubagentOf = (trace: SubagentTrace): RunSubagent =>
+/** What the subagent returned, or why `harness`'s output does not hold it. */
+const returnOf = (harness: string, t: SubagentTrace): Reported<AgentText> =>
+  t.outputNotCaptured === undefined
+    ? reported(agentText(t.output))
+    : unreported(harness, t.outputNotCaptured.why);
+
+/** A subagent `harness`'s parser recovered, as a scorer reads it. */
+export const runSubagentOf = (
+  harness: string,
+  trace: SubagentTrace,
+): RunSubagent =>
   seal<RunSubagent>({
     name: trace.name,
     toolCalls: trace.toolCalls,
-    output: agentText(trace.output),
+    output: returnOf(harness, trace),
   });

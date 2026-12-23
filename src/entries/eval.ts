@@ -210,6 +210,7 @@ export type {
   RunFile,
   Run,
   RunChange,
+  RunProjectFiles,
   RunSubagent,
   RunRequest,
   RunWorkspace,
@@ -219,8 +220,12 @@ export type {
 export type {
   Aggregator,
   EvalDef,
+  EvalHome,
+  EvalLockSettings,
+  EvalServices,
   ScoreContext,
   Scorer,
+  UnconfinedSh,
 } from "../core/eval-kit/def.js";
 export type { Bill, UsageSummary } from "../core/eval-kit/bill.js";
 export type { CannotTell, Scored } from "../core/eval-kit/cannot-tell.js";

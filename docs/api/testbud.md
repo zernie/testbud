@@ -423,13 +423,12 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 `claudeCode(…)`, `codex(…)` and a third-party adapter's own function return. Name
 it when your own function takes one: `function run(h: Harness)`.
 
-| Type                | What it describes                                                                          |
-| ------------------- | ------------------------------------------------------------------------------------------ |
-| `KitEvalInput`      | What `defineEval` (`testbud/eval`) accepts: `cases`, `task`, `score`, `report`, `assert`.  |
-| `KitEvalDefinition` | What `defineEval` returns; `testbud eval` and `paid_runEval` run it.                       |
-| `EvalUsage`         | Cost, duration and token counts of one eval run.                                           |
-| `RunUsage`          | What one run spent, each count `Reported`: the kit's `Run.usage`.                          |
-| `ServedTally`       | A report's `experimental_served`: which model served its runs, or why that is mixed. Beta. |
-| `ServedGroup`       | One requested model, its run count, and the model that served them. Beta.                  |
-| `ServedRequested`   | The model a group asked for: `passed` with its id, or `harness-picks`. Beta.               |
-| `ServedState`       | What served a group: `reported` with the model id, or `unreported` with why. Beta.         |
+| Type              | What it describes                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------ |
+| `KitEvalInput`    | What `defineEval` (`testbud/eval`) accepts: `cases`, `task`, `score`, `report`, `assert`.  |
+| `EvalUsage`       | Cost, duration and token counts of one eval run.                                           |
+| `RunUsage`        | What one run spent, each count `Reported`: the kit's `Run.usage`.                          |
+| `ServedTally`     | A report's `experimental_served`: which model served its runs, or why that is mixed. Beta. |
+| `ServedGroup`     | One requested model, its run count, and the model that served them. Beta.                  |
+| `ServedRequested` | The model a group asked for: `passed` with its id, or `harness-picks`. Beta.               |
+| `ServedState`     | What served a group: `reported` with the model id, or `unreported` with why. Beta.         |

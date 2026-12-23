@@ -322,6 +322,25 @@ export const acme: (options?: AcmeOptions) => Harness = harnessOf<AcmeOptions>(
 An option you do not declare is a type error for your users, and in JavaScript it
 throws a line that lists the options you have.
 
+### Say early that a run cannot start
+
+Your eval driver's runner may carry `refusal(env)`. Return why it would start
+nothing on this machine, such as a missing login, or `undefined`:
+
+<!-- testbud:ignore -->
+
+```ts
+const runner: AgentRunner = Object.assign(startAgent, {
+  refusal: (env) =>
+    env.MY_CLI_TOKEN
+      ? undefined
+      : "MY_CLI_TOKEN is not set: run `my-cli login`",
+});
+```
+
+testbud asks before the first run. An eval on several targets is then refused
+before one of them spends.
+
 ### Let the driver act on the options
 
 Your driver must act on every option you offer, or refuse the run. This is where

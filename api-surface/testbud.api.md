@@ -586,15 +586,17 @@ export type JudgeFn = (opts: {
     reason?: string;
 };
 
+// Warning: (ae-forgotten-export) The symbol "EvalTargets" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "EvalDef" needs to be exported by the entry point index.d.ts
 //
 // @public
-export type KitEvalDefinition<C, V, R> = EvalDef<C, V, R> & {
-    readonly [EVAL_DEFINITION]: true;
-};
-
-// @public
-export type KitEvalInput<C, V, R> = EvalDef<C, V, R>;
+export type KitEvalInput<C, V, R, T extends EvalTargets = never> = EvalDef<C, V, R> & ({
+    readonly targets?: undefined;
+} | {
+    readonly targets: T;
+    readonly model?: undefined;
+    readonly effort?: undefined;
+});
 
 // @public
 export interface LoadedExtension {

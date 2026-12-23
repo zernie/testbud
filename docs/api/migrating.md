@@ -75,6 +75,12 @@ An old field is refused before any run, and the message names its new place.
 - ⚠️ **Moving a file's only eval into such an object gives it a new lock**, so its runs are
   bought again. Do it in the same change as the `--update` above to pay once.
 
+- **One eval can run on several harnesses or models** with
+  [`targets`](../evals.md#one-eval-on-several-harnesses-or-models). `--harness=` is
+  refused for such an eval: name a target with `file::key::target`.
+- **`defineEval` returns an `Eval`**, which has no field to read. The type
+  `KitEvalDefinition` is gone: write `Eval` from `testbud/eval`.
+
 ### For an eval author: `tools` limits, `allowedTools` approves
 
 `tools` used to approve tools and limit nothing, so an eval with
@@ -184,6 +190,7 @@ your runner ignored was still written to the lock and the report.
 | a runner that reads `args.tools`                             | `args.allowedTools`, absent when nobody named any; `args.availableTools` limits which tools exist                                                            |
 | `tools: { kind: "passed", tools: [...] }` in `runDefaults`   | `allowedTools: { kind: "passed", tools: [...] }` for the approved tools, and `tools: { kind: "passed", builtIn }` if your runner can limit which tools exist |
 | an eval with `env.home`, on a driver that says nothing of it | `experimental_home: { kind: "seeded" }` if your agent reads the run's `HOME`, or `refused` with the reason                                                   |
+| `AgentRunner` as a function type                             | an interface you call the same way, with an optional `refusal(env)`: why it could start nothing here                                                         |
 | `recipe` and `egressProbe` in `containerImage`               | `experimental_recipe` and `experimental_egressProbe`, both optional                                                                                          |
 
 ## Migrating to v81

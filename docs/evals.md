@@ -429,6 +429,60 @@ npx testbud eval evals/skills.eval.ts::greet   # one of them
 - **`::key` is for a file with keys.** A file that exports one eval has no key to
   pick.
 
+### One eval on several harnesses or models
+
+To ask the same question of Claude Code and Codex, or of two models, give the
+eval `targets`:
+
+```ts
+import { abTest, defineEval } from "testbud/eval";
+import { claudeCode } from "testbud/harness/claude-code";
+import { codex } from "testbud/harness/codex";
+
+const tddSkill = { kind: "skills", dir: "./skills" } as const;
+
+export default {
+  tdd: defineEval({
+    ...abTest({
+      cases: () => [{ prompt: "Add a unit test for sum() in sum.test.js" }],
+      arms: { off: {}, on: { extensions: [tddSkill] } },
+      baseline: "off",
+      treatment: "on",
+      task: (c) => ({ prompt: c.prompt, project: { dir: "fixtures/sum" } }),
+      score: async (run) => ({
+        tested: (await run.file("sum.test.js")).state === "present",
+      }),
+      better: { tested: "higher" },
+    }),
+    trials: 4,
+    targets: {
+      claude: { harness: claudeCode(), model: "opus" },
+      codex: { harness: codex(), model: "gpt-5.5" },
+    },
+  }),
+};
+```
+
+```bash
+npx testbud eval evals/tdd.eval.ts::tdd          # both targets
+npx testbud eval evals/tdd.eval.ts::tdd::codex   # one of them
+```
+
+In a file that exports one eval, there is no key: `evals/tdd.eval.ts::codex`.
+
+- **Each target is a run of its own**, with its own verdict and its own lock. The
+  numbers of two targets are never mixed into one.
+- **The target names who runs it.** A `harness`, `model` or `effort` anywhere else
+  in the eval is refused beside `targets`.
+- **Every target is planned before the first run**, so a target that cannot run
+  costs nothing.
+- **`maxCostUsd` holds for each target**, not for their sum. It is refused when a
+  target is Codex, which reports no cost.
+
+To compare two models **with a test**, use two
+[arms](#comparing-arms-and-the-cheaper-model-floor) instead: targets are judged
+apart.
+
 ### What follows from a description
 
 - **`node x.eval.ts` fails loudly** and tells you to run `testbud eval`. It

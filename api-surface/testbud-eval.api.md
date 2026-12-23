@@ -167,11 +167,12 @@ export interface CoverageCounts {
     readonly scored: number;
 }
 
+// Warning: (ae-forgotten-export) The symbol "EvalTargets" needs to be exported by the entry point eval.d.ts
 // Warning: (ae-forgotten-export) The symbol "KitEvalInput" needs to be exported by the entry point eval.d.ts
-// Warning: (ae-forgotten-export) The symbol "KitEvalDefinition" needs to be exported by the entry point eval.d.ts
+// Warning: (ae-forgotten-export) The symbol "NamesOf" needs to be exported by the entry point eval.d.ts
 //
 // @public
-export function defineEval<C, V, R>(def: KitEvalInput<C, V, R>): KitEvalDefinition<C, V, R>;
+export function defineEval<C, V, R, const T extends EvalTargets = never>(def: KitEvalInput<C, V, R, T>): Eval<R, NamesOf<T>>;
 
 // @public
 export type Dropped<C> = {
@@ -190,6 +191,14 @@ export type Dropped<C> = {
 export type DropReason = "cannot-tell" | "errored" | "excluded" | ("~future" & {
     readonly "~unconstructible": never;
 });
+
+// @public
+export interface Eval<out R = unknown, out T extends string = never> {
+    readonly "~report"?: R;
+    readonly "~targets"?: T;
+    // (undocumented)
+    readonly "~unconstructible": never;
+}
 
 // @public
 export type EvalCapability = "skillFiring" | "skillFiringInferred" | `${string}:${string}` | ("~future" & {
@@ -258,6 +267,16 @@ export interface EvalParts<C, V, R> {
     // (undocumented)
     readonly score: Scorer<V, C>;
     readonly task: (c: C, io: InputReader) => RunRequest;
+}
+
+// @public
+export interface EvalTargetsOutcome<R = unknown, T extends string = string> {
+    // (undocumented)
+    readonly "~unconstructible": never;
+    // (undocumented)
+    readonly targets: {
+        readonly [Name in T]: EvalOutcome<R>;
+    };
 }
 
 // @beta
@@ -417,10 +436,16 @@ export interface MetricValue {
 }
 
 // @public
-export function paid_runEval<C, V, R>(definition: KitEvalDefinition<C, V, R>, options?: {
+export function paid_runEval<R>(definition: Eval<R>, options?: {
     readonly trials?: number;
     readonly adapter?: HarnessAdapter;
 }): Promise<EvalOutcome<R>>;
+
+// @public
+export function paid_runEval<R, T extends string>(definition: Eval<R, T>, options?: {
+    readonly trials?: number;
+    readonly adapter?: undefined;
+}): Promise<EvalTargetsOutcome<R, T>>;
 
 // @public
 export type ParsedMeta = PieceLabel & {
@@ -811,7 +836,7 @@ export type WithMeta<F> = F & {
 
 // Warnings were encountered during analysis:
 //
-// src/entries/eval.ts:114:5 - (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point eval.d.ts
+// src/entries/eval.ts:125:5 - (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point eval.d.ts
 
 // (No @packageDocumentation comment for this package)
 

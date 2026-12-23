@@ -4,7 +4,7 @@
     ".": {
       "ceiling": 28,
       "grandfathered": [],
-      "unnameable": 7
+      "unnameable": 8
     },
     "./spec": {
       "ceiling": 12,
@@ -14,7 +14,7 @@
     "./eval": {
       "ceiling": 8,
       "grandfathered": [],
-      "unnameable": 21,
+      "unnameable": 22,
       "raise": {
         "from": 7,
         "to": 8,
@@ -22,8 +22,8 @@
       },
       "unnameableRaise": {
         "from": 14,
-        "to": 21,
-        "reason": "AbTestOptions, ClaimOptions, SelectionMatrixInput, SkillsSetup, StatMeta and TriggerRateOptions, internal on purpose: a user only writes each inline as an argument, so a later option is not a change of a public type (test/types/eval-options.ts holds their members); Setup and Harness, which the root entry owns: a request and a battery extend the setup a test takes and name the harness they run on; Written, internal: how an author may write a skill, by its id or by its bare name"
+        "to": 22,
+        "reason": "AbTestOptions, ClaimOptions, SelectionMatrixInput, SkillsSetup, StatMeta and TriggerRateOptions, internal on purpose: a user only writes each inline as an argument, so a later option is not a change of a public type (test/types/eval-options.ts holds their members); Setup and Harness, which the root entry owns: a request and a battery extend the setup a test takes and name the harness they run on; Written, internal: how an author may write a skill, by its id or by its bare name; EvalTargets and NamesOf, internal: `targets` is only written inline, and the keys written there come back as the names of the outcome's `targets`"
       }
     },
     "./eval/score": {

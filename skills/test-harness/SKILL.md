@@ -148,7 +148,8 @@ without being asked:
 
    A file with several evals gets one lock each, in a folder named after the
    file. `--update` on the file runs all of them again; `<file>::<key> --update`
-   pays for one.
+   pays for one. An eval with `targets` (one question asked of several harnesses or
+   models) gets one lock per target; `<file>::<key>::<target>` runs one.
 
    Then commit the lock. CI runs `testbud eval --check` (no model) to verify it
    still matches the inputs — so a later edit that forgets to re-eval fails loud

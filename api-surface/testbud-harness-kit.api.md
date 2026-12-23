@@ -64,7 +64,11 @@ export interface AgentRunArgs {
 }
 
 // @public
-export type AgentRunner = (args: AgentRunArgs) => Promise<RunOut>;
+export interface AgentRunner {
+    // (undocumented)
+    (args: AgentRunArgs): Promise<RunOut>;
+    readonly refusal?: (env: Readonly<Record<string, string | undefined>>) => string | undefined;
+}
 
 // Warning: (ae-forgotten-export) The symbol "TestableAdapter" needs to be exported by the entry point kit.d.ts
 // Warning: (ae-forgotten-export) The symbol "Harness" needs to be exported by the entry point kit.d.ts

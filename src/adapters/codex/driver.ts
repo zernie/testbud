@@ -34,6 +34,20 @@ import {
 import { codexRuntime } from "./runtime.js";
 import { startCodexMock, type CodexTurn } from "./mock-model.js";
 
+/** Refuse a tool list `codex exec` would ignore, so no test reads as limited by it. */
+function refuseToolLists(
+  ctx: Pick<HarnessDriverContext, "tools" | "allowedTools">,
+): void {
+  if (ctx.tools !== undefined)
+    throw new Error(
+      "tools is not supported for codex: it has no per-run tool availability, and a list that withheld nothing would let a test pass over a run where nothing was withheld. Drop tools, or assert on what the agent did.",
+    );
+  if (ctx.allowedTools !== undefined)
+    throw new Error(
+      "allowedTools is not supported for codex: testbud runs `codex exec` with approvals bypassed, so every call is already approved and the list would change nothing. Drop allowedTools, or assert on what the agent did.",
+    );
+}
+
 /**
  * The non-interactive `codex exec` argv. The mock-wiring `-c` flags
  * (`ctx.mockArgs`, from `runtime.wireMock`) MUST follow `exec` — placed before
@@ -47,17 +61,13 @@ import { startCodexMock, type CodexTurn } from "./mock-model.js";
  * runs the copy's hooks without a per-hash approval. The host's `~/.codex` is
  * out because HOME and `CODEX_HOME` are the run's own. The prompt is the
  * trailing positional.
- * `ctx.allowedTools` is ignored: `codex exec` runs with approvals bypassed, so
- * everything is already approved. `ctx.tools` is refused (throws): Codex has no
- * per-run tool availability.
+ * `ctx.tools` and `ctx.allowedTools` are refused (throws): Codex has no per-run
+ * tool list, and runs here with approvals bypassed, so neither would change
+ * the run a test reports on.
  * Pure, so the arg shape is unit-tested.
  */
 export function buildCodexArgs(ctx: HarnessDriverContext): string[] {
-  if (ctx.tools !== undefined) {
-    throw new Error(
-      "tools is not supported for codex: it has no per-run tool availability, and a list that withheld nothing would let a test pass over a run where nothing was withheld. Drop tools, or assert on what the agent did.",
-    );
-  }
+  refuseToolLists(ctx);
   return [
     "exec",
     "--skip-git-repo-check",

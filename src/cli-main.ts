@@ -233,7 +233,7 @@ import {
   staleMeasureWarning,
   type ExecuteDecision,
 } from "./scan-trigger-suggest.js";
-import type { ModelAccess } from "./core/live-driver.js";
+import type { HarnessLiveDriver, ModelAccess } from "./core/live-driver.js";
 import {
   adapterTriggerRateRoute,
   triggerRateEvalRemedy,
@@ -457,7 +457,6 @@ import {
   DraftRunFailed,
   type AdoptabilityResult,
 } from "./adoptability.js";
-import type { EvalDriver } from "./core/eval-driver.js";
 
 import {
   compileInstructionFile,
@@ -12236,12 +12235,12 @@ function measureContext(): EvalContext {
  * exactly that; anything else is a real bug and is left to propagate.
  */
 async function adoptabilityStep(
-  driver: EvalDriver,
+  live: HarnessLiveDriver,
   at: { readonly instructionPath: string; readonly root: string },
 ): Promise<AdoptabilityStep> {
   try {
     return await withTestbudRunner("audit-measure", async () => {
-      const place = await placeDrafter(driver, {
+      const place = await placeDrafter(live, {
         host: evalHost,
         proc: measureContext().proc,
       });
@@ -13439,13 +13438,10 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         let adoptabilityResult: AdoptabilityResult | undefined;
         if (execute && surfaces.adoptableRefs) {
           if (modelAccess.kind !== "none" && adapter.harnessTesting) {
-            const step = await adoptabilityStep(
-              (await adapter.liveDriver()).evalDriver,
-              {
-                instructionPath: resolve(root, adapter.layout.instructionFile),
-                root,
-              },
-            );
+            const step = await adoptabilityStep(await adapter.liveDriver(), {
+              instructionPath: resolve(root, adapter.layout.instructionFile),
+              root,
+            });
             if (step.kind === "drafted") adoptabilityResult = step.result;
             if (!quiet)
               console.log(

@@ -22,10 +22,10 @@ export {
 } from "./run-workspace.js";
 export type { RunSubagent } from "./run-subagent.js";
 import type { RunSubagent } from "./run-subagent.js";
+import { requestClash } from "./request-clash.js";
 import * as Schema from "effect/Schema";
 import {
   RunWorkspaceSchema,
-  workspaceClash,
   type RunChange,
   type RunWorkspace,
 } from "./run-workspace.js";
@@ -129,27 +129,6 @@ const TOOL_STUBS = listParsedBy<ToolStub>(
   "a list of tool stubs",
 );
 
-/** Why two fields of a request cannot stand together, or undefined. */
-function requestClash(r: {
-  readonly plugin?: unknown;
-  readonly skillsDir?: unknown;
-  readonly stubSkillBodies?: boolean;
-  readonly project?: unknown;
-  readonly experimental_workspace?: unknown;
-}): string | undefined {
-  const workspace = workspaceClash(r);
-  if (workspace !== undefined) return workspace;
-  if (r.plugin !== undefined && r.skillsDir !== undefined)
-    return "plugin and skillsDir are both set: a run installs a plugin dir or a loose skills dir; keep one";
-  if (
-    r.stubSkillBodies === true &&
-    r.plugin === undefined &&
-    r.skillsDir === undefined
-  )
-    return "stubSkillBodies is set, but the request installs no skills to stub: add plugin or skillsDir, or drop stubSkillBodies";
-  return undefined;
-}
-
 /**
  * The harness-neutral request for one agent run, as a schema: every request a
  * task returns is decoded with it when the run is PLANNED, unknown keys
@@ -170,6 +149,7 @@ export const RunRequestSchema = Schema.Struct({
   model: Schema.optional(Schema.String),
   effort: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
   tools: Schema.optional(Schema.Array(Schema.String)),
+  allowedTools: Schema.optional(Schema.Array(Schema.String)),
   stubSkillBodies: Schema.optional(Schema.Boolean),
   timeoutMs: Schema.optional(TIMEOUT_MS),
   interceptTools: Schema.optional(Schema.Array(TOOL_INTERCEPT)),
@@ -207,7 +187,22 @@ export interface RunRequest {
   readonly settings?: { readonly [key: string]: unknown };
   readonly model?: string;
   readonly effort?: string | number;
+  /**
+   * The built-in tools that EXIST in the run, by name: the agent is offered no
+   * other, whatever the project's settings say. Absent: every tool the harness
+   * has; `[]`: none. An MCP tool is not a built-in one and is not listed here.
+   * Needs `allowedTools` beside it, since a tool that exists may still need
+   * approval. A run whose harness says it started with other tools is a setup
+   * failure, never a score.
+   */
   readonly tools?: readonly string[];
+  /**
+   * The tools the run approves in advance: a call to one runs without asking,
+   * and in a run with nobody to ask any other call that needs approval is
+   * refused. An entry may be a permission rule (`Bash(git *)`). It never limits
+   * which tools exist. Absent: the harness's default list; `[]`: none.
+   */
+  readonly allowedTools?: readonly string[];
   /** Install each skill with its body stubbed: needs `plugin` or `skillsDir`. */
   readonly stubSkillBodies?: boolean;
   /** How long the run may go, in ms, above 0; absent: the harness's default. */

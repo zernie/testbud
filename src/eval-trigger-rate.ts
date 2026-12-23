@@ -176,8 +176,8 @@ export type TriggerRateOptions<S extends string = string> = {
   readonly prompts: readonly string[];
   /** Prompts it should not fire on: none, or at least one. */
   readonly irrelevant?: readonly string[];
-  /** The tools the agent may use; the harness's default when left out. */
-  readonly tools?: readonly string[];
+  /** The tools a run approves in advance; the harness's default when left out. */
+  readonly allowedTools?: readonly string[];
 };
 
 const Prompt = Schema.String.check(
@@ -204,7 +204,7 @@ const KeyFields = {
   skill: Schema.String,
   prompts: Prompts,
   irrelevant: Schema.optional(Prompts),
-  tools: Schema.optional(Schema.Array(Schema.String)),
+  allowedTools: Schema.optional(Schema.Array(Schema.String)),
 };
 /** Every option, parsed when `triggerRate(...)` is called. */
 const Options = Schema.Struct({ plugin: Schema.String, ...KeyFields }).check(
@@ -343,7 +343,7 @@ const casesOf =
  * `model` wins, and a harness that picks its own model ignores it.
  *
  * @param o - the plugin, the skill as it fires, the prompts it should and
- *   should not fire on, and the tools the agent may use
+ *   should not fire on, and the tools a run approves
  *
  * @public
  */
@@ -354,7 +354,7 @@ export function triggerRate<const S extends string>(
  * Measure how often a skill fires on the prompts that should fire it.
  *
  * @param o - the plugin, the skill as it fires, the prompts it should fire on,
- *   and the tools the agent may use
+ *   and the tools a run approves
  *
  * @public
  */
@@ -370,7 +370,7 @@ export function triggerRate(
     task: (c): TriggerRequest => ({
       prompt: c.prompt,
       plugin: o.plugin,
-      ...(o.tools === undefined ? {} : { tools: o.tools }),
+      ...(o.allowedTools === undefined ? {} : { allowedTools: o.allowedTools }),
       stubSkillBodies: true,
     }),
     score: experimental_skillFired<TriggerCase>(o.skill),

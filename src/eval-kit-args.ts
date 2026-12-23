@@ -10,7 +10,10 @@ import type { AgentRunArgs } from "./core/eval-driver.js";
 import type { RunRequest } from "./core/eval-kit/run.js";
 
 /** The runner arguments a request sets itself. */
-type RequestArgs = Pick<AgentRunArgs, "task" | "model" | "effort" | "tools">;
+type RequestArgs = Pick<
+  AgentRunArgs,
+  "task" | "model" | "effort" | "availableTools" | "allowedTools"
+>;
 
 /** `value` under `key`, or nothing where it is absent. */
 const given = <K extends string, V>(
@@ -25,5 +28,6 @@ export const requestArgs = (request: RunRequest): RequestArgs => ({
   task: request.prompt,
   ...given("model", request.model),
   ...given("effort", request.effort),
-  ...given("tools", request.tools),
+  ...given("availableTools", request.tools),
+  ...given("allowedTools", request.allowedTools),
 });

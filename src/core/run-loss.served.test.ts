@@ -17,6 +17,7 @@ import {
   type LossReader,
   type RunWorld,
 } from "./run-loss.js";
+import { NOTHING_ASKED } from "./started-with.js";
 import { liveCheck, noWatch, servedWatch } from "./served-model.js";
 
 const done: RunOut = { code: 0, stdout: "ok" };
@@ -50,10 +51,13 @@ const answeredBy = (...ids: [string, ...string[]]) =>
 
 /** A world that places its run in one eval, under `requested`. */
 const inEval = (requested = "m"): RunWorld =>
-  emptyWorld(liveCheck(servedWatch(), requested));
+  emptyWorld(liveCheck(servedWatch(), requested), NOTHING_ASKED);
 
 /** A world with no eval around its run: only the run itself is read. */
-const ALONE: RunWorld = emptyWorld(noWatch("a unit test's one run"));
+const ALONE: RunWorld = emptyWorld(
+  noWatch("a unit test's one run"),
+  NOTHING_ASKED,
+);
 
 describe("classifyRun: the model that served the run", () => {
   it("a run two models answered is lost as model-substituted, and stops the eval", () => {

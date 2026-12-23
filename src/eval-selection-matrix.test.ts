@@ -9,6 +9,7 @@
  * plugin-namespaced id (`<plugin>:<skill>`) and the bare skill name.
  */
 import { seal } from "./core/future.js";
+import { TAKES_TOOLS } from "./core/eval-kit/fake-run.test-support.js";
 import { evalModel } from "./core/eval-kit/resolve.js";
 import type { RunDefaults } from "./core/live-driver.js";
 import { describe, expect, test } from "vitest";
@@ -187,7 +188,11 @@ describe("experimental_selectionMatrix parses every option when it is called", (
     // Guards: a typo for an option silently ignored.
     ["an option it does not know", { tool: ["Read"] }, /tool/],
     ["no plugin", { plugin: undefined }, /plugin/],
-    ["a function in the options", { tools: [() => "Read"] }, /^experimental/],
+    [
+      "a function in the options",
+      { allowedTools: [() => "Read"] },
+      /^experimental/,
+    ],
   ])("%s is refused", (_, over, message) => {
     // As a JavaScript caller calls it: `over` may hold anything.
     const call = (): unknown =>
@@ -201,17 +206,17 @@ describe("experimental_selectionMatrix parses every option when it is called", (
 
   test("editing the caller's options after the call changes no part", () => {
     const prompts = { "demo:greet": ["a"], "demo:wave": ["b"] };
-    const o = { plugin: ".", prompts, tools: ["Read"] };
+    const o = { plugin: ".", prompts, allowedTools: ["Read"] };
     const parts = selectionMatrix(o);
     prompts["demo:greet"].push("c");
-    o.tools.length = 0;
+    o.allowedTools.length = 0;
     o.plugin = "elsewhere";
     // Guards: the parts read the caller's live object.
     expect(parts.cases(NAMESPACED.io).map((c) => c.prompt)).toEqual(["a", "b"]);
     const c = parts.cases(NAMESPACED.io)[0];
     expect(c && parts.task(c, NAMESPACED.io)).toMatchObject({
       plugin: ".",
-      tools: ["Read"],
+      allowedTools: ["Read"],
     });
   });
 });
@@ -382,15 +387,18 @@ test("the request installs the plugin with stubbed bodies, and tools only when g
     plugin: ".",
     stubSkillBodies: true,
   });
-  const tooled = selectionMatrix({ ...valid(NAMESPACED), tools: ["Skill"] });
-  expect(tooled.task(c, NAMESPACED.io).tools).toEqual(["Skill"]);
+  const tooled = selectionMatrix({
+    ...valid(NAMESPACED),
+    allowedTools: ["Skill"],
+  });
+  expect(tooled.task(c, NAMESPACED.io).allowedTools).toEqual(["Skill"]);
 });
 
 test("the battery runs on Sonnet, and the eval's own model wins in either spread order", () => {
   const parts = selectionMatrix(valid(NAMESPACED));
   const passed: RunDefaults = {
     model: { kind: "passed", model: "harness-default" },
-    tools: { kind: "passed", tools: [] },
+    tools: TAKES_TOOLS,
     settings: { kind: "passed" },
     timeoutMs: 1,
   };
@@ -499,7 +507,9 @@ describe("through defineEval, the engine and the eval lock", () => {
         prompts: { "demo:greet": ["say hi"], "demo:wave": ["wave"] },
       }),
     ).not.toBe(base);
-    expect(hashed({ ...valid(NAMESPACED), tools: ["Skill"] })).not.toBe(base);
+    expect(hashed({ ...valid(NAMESPACED), allowedTools: ["Skill"] })).not.toBe(
+      base,
+    );
   });
 });
 

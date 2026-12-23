@@ -24,11 +24,18 @@ import {
   validateDirRef,
 } from "./core/compile.js";
 import { assertNever } from "./core/hash.js";
-import type { AgentRunArgs, EvalDriver, RunOut } from "./eval.js";
+import type { AgentRunArgs, RunOut } from "./eval.js";
 import type { ConfinedAgentRunner, ProbeAt } from "./eval-probe-place.js";
 import { confinedOrRefused } from "./scan-behavioral.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
 import { classifyRun, noEval, type LossReader } from "./core/run-loss.js";
+import type { HarnessLiveDriver } from "./core/live-driver.js";
+import { draftPrompt } from "./adoptability-prompt.js";
+import {
+  nothingApproved,
+  startTarget,
+  type RunStart,
+} from "./eval-run-start.js";
 
 /**
  * The harness CLI did not run, as distinct from running and finding nothing.
@@ -164,30 +171,6 @@ function extractJsonArray(text: string): string | null {
   return text.slice(start, end + 1);
 }
 
-/** The drafting prompt — reuse the strengthen/adopt-spec mapping intent. */
-function draftPrompt(content: string): string {
-  return [
-    "You are evaluating whether a coding-agent instruction file's references can be",
-    "machine-verified. Read the instruction file and identify every reference to a",
-    "CONCRETE, VERIFIABLE artifact:",
-    '- a linter rule (kind "enforce", ref like "eslint/no-console" or',
-    '  "@typescript-eslint/no-floating-promises") — INCLUDING prose intent you can',
-    '  confidently map to a real rule (e.g. "always await promises" ->',
-    '  "@typescript-eslint/no-floating-promises", "no console.log" -> "eslint/no-console").',
-    '- a file path (kind "file", ref like "src/index.ts").',
-    '- an npm script (kind "cmd", ref like "npm run build" or "npm test").',
-    '- a directory (kind "dir", ref like "src/components").',
-    "",
-    'Output ONLY a JSON array of {"kind","ref"} objects — no markdown, no prose. If',
-    "none, output []. Do not invent references that aren't grounded in the text.",
-    "",
-    "Instruction file:",
-    "---",
-    content,
-    "---",
-  ].join("\n");
-}
-
 /** The parts of a harness's eval driver the draft reads besides its runner. */
 export type DraftReader = LossReader;
 
@@ -223,7 +206,11 @@ async function startDraft(
 async function draftIn(
   runner: ConfinedAgentRunner,
   reader: DraftReader,
-  at: { readonly content: string; readonly model: string },
+  at: {
+    readonly content: string;
+    readonly model: string;
+    readonly start: RunStart;
+  },
 ): Promise<readonly DraftedRef[]> {
   const cwd = makeTmpDir("draft");
   try {
@@ -231,10 +218,10 @@ async function draftIn(
       task: draftPrompt(at.content),
       cwd,
       model: at.model,
-      tools: [], // the content is inline — no file tools needed (deterministic-ish)
+      ...at.start.args,
       timeoutMs: DRAFT_TIMEOUT_MS,
     });
-    return readDraft(out, reader);
+    return readDraft(out, reader, at.start);
   } finally {
     removeTrees([cwd]); // never throws (#626)
   }
@@ -257,6 +244,7 @@ async function draftIn(
 function readDraft(
   out: Readonly<RunOut>,
   reader: DraftReader,
+  { asked }: Pick<RunStart, "asked">,
 ): readonly DraftedRef[] {
   if (out.code !== 0) {
     throw new DraftRunFailed(
@@ -264,7 +252,7 @@ function readDraft(
     );
   }
   // The draft runs in an empty throwaway directory: its world registers no hook.
-  const classified = classifyRun(out, reader, noEval("a lone draft"));
+  const classified = classifyRun(out, reader, noEval("a lone draft", asked));
   if (classified.kind === "lost") throw new DraftRunFailed(classified.loss.why);
   return parseDraftJson(classified.parsed.output);
 }
@@ -286,9 +274,11 @@ export type Drafter = (content: string) => Promise<readonly DraftedRef[]>;
 export function confinedDrafter(
   runner: ConfinedAgentRunner,
   reader: DraftReader,
-  model = "sonnet",
+  how: { readonly start: RunStart; readonly model?: string },
 ): Drafter {
-  return (content: string) => draftIn(runner, reader, { content, model });
+  const { start, model = "sonnet" } = how;
+  return (content: string) =>
+    draftIn(runner, reader, { content, model, start });
 }
 
 /** The drafter, or why the draft step does not run here. */
@@ -303,9 +293,10 @@ export type DraftPlace =
  * option runs it on the host.
  */
 export async function placeDrafter(
-  driver: EvalDriver,
+  live: Pick<HarnessLiveDriver, "evalDriver" | "runDefaults">,
   at: Pick<ProbeAt, "host" | "proc"> & { readonly model?: string },
 ): Promise<DraftPlace> {
+  const driver = live.evalDriver;
   const placed = await confinedOrRefused(driver.runner, {
     ...at,
     budgetMs: DRAFT_TIMEOUT_MS,
@@ -314,7 +305,11 @@ export async function placeDrafter(
     ? placed
     : {
         kind: "confined",
-        draft: confinedDrafter(placed.runner, driver, at.model),
+        draft: confinedDrafter(placed.runner, driver, {
+          // The content is inline, so the draft needs no tool approved.
+          start: nothingApproved(startTarget(live)),
+          ...(at.model === undefined ? {} : { model: at.model }),
+        }),
       };
 }
 

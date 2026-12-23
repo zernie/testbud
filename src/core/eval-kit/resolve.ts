@@ -1,17 +1,19 @@
 /**
  * RESOLVE: each planned request as the harness will run it, before any run.
  *
- * A request may leave its model, effort, tools and timeout to the eval and the
+ * A request may leave its model, effort, approved tools and timeout to the eval and the
  * harness. They are filled here, once, in one order that no spread can change:
  *
  *   model   request.model ?? def.model ?? def.defaultModel ?? the harness's default
  *   effort  request.effort ?? def.effort
- *   tools   request.tools ?? the harness's default
  *   timeout request.timeoutMs ?? the harness's default
+ *   allowedTools  request.allowedTools ?? the harness's default
+ *
+ * `tools` (which tools exist) has no default to fill: absent, all of them do.
  *
  * `defaultModel` is a battery's preference (`triggerRate` sets one), so an
  * author's own `model` wins wherever it is written. On a harness that picks its
- * own model or tools there is nothing to fill. A value named for a field the
+ * own model or approvals there is nothing to fill. A value named for a field the
  * harness does not take is refused (`./field-support.ts`): it would change
  * nothing. The lock hashes the requests AS RESOLVED, so it records what a run
  * actually used, and a field the harness picks stays absent.
@@ -48,15 +50,18 @@ export function evalModel(
   }
 }
 
-/** The tools a request runs with when it names none, or undefined where the harness picks. */
-function defaultTools(defaults: RunDefaults): readonly string[] | undefined {
-  switch (defaults.tools.kind) {
+/** The tools a request approves when it names none, or undefined where the harness picks. */
+function defaultAllowedTools({
+  allowedTools,
+}: RunDefaults): readonly string[] | undefined {
+  switch (allowedTools?.kind) {
+    case undefined:
     case "harness-picks":
       return undefined;
     case "passed":
-      return defaults.tools.tools;
+      return allowedTools.tools;
     case "~future":
-      return futureArm(defaults.tools);
+      return futureArm(allowedTools);
   }
 }
 
@@ -82,11 +87,11 @@ export function resolveRequest(
   const why = unsupported(asked, on);
   if (why !== undefined) return { why };
   const model = asked.model ?? evalModel(def, defaults);
-  const tools = asked.tools ?? defaultTools(defaults);
+  const allowedTools = asked.allowedTools ?? defaultAllowedTools(defaults);
   return {
     ...asked,
     ...(model === undefined ? {} : { model }),
-    ...(tools === undefined ? {} : { tools }),
+    ...(allowedTools === undefined ? {} : { allowedTools }),
     timeoutMs: asked.timeoutMs ?? defaults.timeoutMs,
   };
 }

@@ -224,17 +224,23 @@ export interface AgentRunArgs {
    */
   readonly effort?: string | number;
   /**
-   * The tools the run approves in advance (`claude --allowedTools`); an empty
-   * list approves none. Absent where the harness picks its own.
+   * The built-in tools that exist in the run (`claude --tools`); an empty list
+   * leaves none. Absent: every tool the harness has. A runner that cannot limit
+   * them must refuse a run that sets it.
    */
-  readonly tools?: readonly string[];
+  readonly availableTools?: readonly string[];
+  /**
+   * The tools the run approves in advance (`claude --allowedTools`); an empty
+   * list approves none. It never limits which tools exist. Absent where the
+   * harness picks its own.
+   */
+  readonly allowedTools?: readonly string[];
   /**
    * When true, the run has no tool at all and accepts no edit: on Claude Code,
-   * `--tools ""`, `--strict-mcp-config` and `--permission-mode dontAsk` in place
-   * of the eval's `acceptEdits`, and `tools` is ignored. An empty `tools`
-   * only approves nothing in advance; the tools still exist, and the eval's
-   * edit-accepting mode still lets the agent edit. Set by the judge turn, which
-   * reads untrusted agent output. A runner that cannot remove every tool must
+   * `--tools ""`, `--strict-mcp-config` and `--permission-mode dontAsk`, and
+   * `availableTools` and `allowedTools` are ignored. An empty `availableTools`
+   * leaves the tools of the MCP servers the run configures. Set by the judge
+   * turn, which reads untrusted agent output. A runner that cannot remove every tool must
    * refuse a run that sets it rather than run with tools.
    *
    * @experimental The shape may change.
@@ -321,6 +327,20 @@ export interface ServedId {
 }
 
 /**
+ * What a harness's own output says the run started with, as distinct from what
+ * the run asked for: testbud compares the two, and a run that started with
+ * something else is a setup failure, never a score. A field is present only
+ * when the harness printed it.
+ *
+ * @experimental A parser reports it as `experimental_startedWith`; the shape may change.
+ * @beta
+ */
+export interface StartedWith {
+  /** Every tool the harness offered the agent, MCP tools included, as it prints each name. */
+  readonly tools?: readonly string[];
+}
+
+/**
  * The harness-specific half of a run trace: how a real model's raw stdout maps
  * to the common fields. Claude Code's `parseClaudeRun` reads its stream-json; a
  * second harness (Codex) supplies its own parser of `codex exec --json` JSONL, so
@@ -384,6 +404,14 @@ export interface ParsedModelRun {
    * @experimental The shape may change.
    */
   readonly experimental_servedModel?: Reported<ServedModel>;
+  /**
+   * What the harness's output says the run started with, or why it does not
+   * say (see {@link StartedWith}). Absent reads as unreported, and nothing is
+   * then compared with what the run asked for.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_startedWith?: Reported<StartedWith>;
 }
 
 /**

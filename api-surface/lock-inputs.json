@@ -6,12 +6,13 @@
         "kind": "passed",
         "model": "haiku"
       },
-      "tools": {
+      "allowedTools": {
         "kind": "passed",
         "tools": [
           "Read",
           "Edit",
           "Write",
+          "NotebookEdit",
           "Bash",
           "Skill"
         ]
@@ -26,9 +27,9 @@
         "kind": "harness-picks",
         "why": "`codex exec` runs on the model its own config names, and testbud passes none"
       },
-      "tools": {
+      "allowedTools": {
         "kind": "harness-picks",
-        "why": "`codex exec` has no per-run tool list: it runs every tool its own config allows"
+        "why": "testbud runs `codex exec` with approvals bypassed, so every call is already approved"
       },
       "settings": {
         "kind": "harness-picks",
@@ -40,10 +41,6 @@
       "model": {
         "kind": "harness-picks",
         "why": "its adapter declares no run defaults, so testbud names no model"
-      },
-      "tools": {
-        "kind": "harness-picks",
-        "why": "its adapter declares no run defaults, so testbud names no tools"
       },
       "settings": {
         "kind": "harness-picks",
@@ -73,11 +70,11 @@
   },
   "batteries": {
     "claude-code": {
-      "plain": "88e75b356bb49c6c",
-      "triggerRate": "f1fa6a4290f6b037",
-      "triggerRateWithIrrelevant": "d23b1f46e12b403f",
-      "abTest": "c497dce991324d0a",
-      "experimental_selectionMatrix": "b3f3f6b7bf029089"
+      "plain": "9828f605ba21d886",
+      "triggerRate": "d1b6ea8cd40c25ca",
+      "triggerRateWithIrrelevant": "2ce59ce929dc55fa",
+      "abTest": "fa14af23d192a7e8",
+      "experimental_selectionMatrix": "6a924683f2fe1d57"
     },
     "codex": {
       "plain": "b6125316421d1a69",

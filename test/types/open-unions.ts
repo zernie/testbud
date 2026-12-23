@@ -19,6 +19,7 @@ import type {
 } from "../../dist/entries/eval.js";
 import type { Reported } from "../../dist/entries/index.js";
 import type {
+  RunAllowedToolsDefault,
   RunEffortDefault,
   RunModelDefault,
   RunPluginDefault,
@@ -154,6 +155,15 @@ function toolsClosed(t: RunToolsDefault): string {
 }
 
 // @ts-expect-error -- the ~future arm leaves a path with no return.
+function allowedToolsClosed(t: RunAllowedToolsDefault): string {
+  switch (t.kind) {
+    case "passed":
+    case "harness-picks":
+      return t.kind;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
 function settingsClosed(t: RunSettingsDefault): string {
   switch (t.kind) {
     case "passed":
@@ -209,6 +219,7 @@ export {
   firingClosed,
   modelClosed,
   toolsClosed,
+  allowedToolsClosed,
   settingsClosed,
   effortClosed,
   pluginClosed,

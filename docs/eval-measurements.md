@@ -129,13 +129,13 @@ npx testbud eval greet.eval.ts   # 3 prompts × 5 trials = 15 runs
 
 The options:
 
-| Option       | What it is                                                                     |
-| ------------ | ------------------------------------------------------------------------------ |
-| `plugin`     | the plugin directory whose skill is measured                                   |
-| `skill`      | the skill as it fires on the eval's harness: `<plugin>:<skill>` on Claude Code |
-| `prompts`    | prompts the skill should fire on, at least one: they measure **recall**        |
-| `irrelevant` | prompts it should not fire on, optional: they add the false-positive side      |
-| `tools`      | the tools the agent may use; the harness's default when left out               |
+| Option         | What it is                                                                     |
+| -------------- | ------------------------------------------------------------------------------ |
+| `plugin`       | the plugin directory whose skill is measured                                   |
+| `skill`        | the skill as it fires on the eval's harness: `<plugin>:<skill>` on Claude Code |
+| `prompts`      | prompts the skill should fire on, at least one: they measure **recall**        |
+| `irrelevant`   | prompts it should not fire on, optional: they add the false-positive side      |
+| `allowedTools` | tools that run without asking; the harness's default when left out             |
 
 - `skill` is spelled as it fires. A bare `greet` is refused with the list of
   the plugin's skills, because an id that matches nothing would read as "never
@@ -278,8 +278,8 @@ export default defineEval({
 ```
 
 - An arm sets any field of the run request except `prompt`, which is the
-  case's: `project`, `plugin`, `settings`, `model`, `effort`, `tools` and the
-  rest. The arm's fields override what `task` returns.
+  case's: `project`, `plugin`, `settings`, `model`, `effort`,
+  `allowedTools` and the rest. The arm's fields override what `task` returns.
 - `better` is required for every scored field. A field with no direction does
   not compile, because a falling cost is not "worse" by default.
 - The report holds `arms` (per arm, per field: mean, spread and counts),
@@ -571,11 +571,13 @@ and failed".
 
 The request a `task` returns takes `prompt` (required), `plugin` (one plugin
 dir, or a list), `skillsDir`, `project` (a directory, or
-`{ files: { path: text } }`), `settings`, `model`, `effort`, `tools`,
-`stubSkillBodies` and `timeoutMs`. A key outside that list is refused when the
+`{ files: { path: text } }`), `settings`, `model`, `effort`,
+`allowedTools` (which tools run without asking), `tools` (which built-in tools
+exist, with `allowedTools` beside it), `stubSkillBodies` and `timeoutMs`. A key outside that list is refused when the
 eval is planned, before any run, and so is a request that could not run as
 written: a blank `prompt`, a `timeoutMs` of 0 or less, `plugin` beside
-`skillsDir`, and `stubSkillBodies` with no skills to stub.
+`skillsDir`, `stubSkillBodies` with no skills to stub, and `tools` without
+`allowedTools`.
 
 ### Recipe: cost and duration
 

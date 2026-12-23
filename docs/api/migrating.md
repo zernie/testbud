@@ -4,17 +4,38 @@ The migration tables for names the testing API and the adapter kit renamed or mo
 
 ## Migrating to v82
 
+### For an eval author: `tools` limits, `allowedTools` approves
+
+`tools` used to approve tools and limit nothing, so an eval with
+`tools: ["Read"]` still offered the agent `Bash`. The two facts now have two
+fields.
+
+| Before                                                   | After                                                         |
+| -------------------------------------------------------- | ------------------------------------------------------------- |
+| `tools: ["Bash"]` in a request or an arm                 | `allowedTools: ["Bash"]`: the same run as before              |
+| `tools` meant to limit the agent                         | `tools: ["Read"], allowedTools: ["Read"]`: only `Read` exists |
+| `tools` in `triggerRate`, `experimental_selectionMatrix` | `allowedTools`                                                |
+| no `tools`, and a run that needed `NotebookEdit`         | nothing: `NotebookEdit` joined the approved tools             |
+
+A request with `tools` and no `allowedTools` is refused before any run, so an
+old eval cannot change meaning silently. `tools` takes built-in names only: a
+permission rule (`Bash(git *)`) belongs in `allowedTools`, and to remove an MCP
+tool you remove its server. On Codex, `runHarnessTest` now refuses
+`allowedTools`, as evals do: Codex runs with every call already approved.
+
 ### For an adapter author: declare what your runner acts on
 
 An eval refuses a request field your driver does not declare. Before, a field
 your runner ignored was still written to the lock and the report.
 
-| Before                                                     | After                                                              |
-| ---------------------------------------------------------- | ------------------------------------------------------------------ |
-| no `runDefaults`; `plugin` or `settings` in an eval ran    | declare `runDefaults`, or every such field is refused before a run |
-| `runDefaults` with no word on `effort`                     | `effort: { kind: "passed" }`, or `harness-picks` with the reason   |
-| `runDefaults` with no word on plugins                      | `plugin: { kind: "passed" }`, or `harness-picks` with the reason   |
-| a runner that reads `args.model === ""`, `args.tools` `[]` | `args.model` and `args.tools` are absent when nobody named them    |
+| Before                                                       | After                                                                                                                                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| no `runDefaults`; `plugin` or `settings` in an eval ran      | declare `runDefaults`, or every such field is refused before a run                                                                                           |
+| `runDefaults` with no word on `effort`                       | `effort: { kind: "passed" }`, or `harness-picks` with the reason                                                                                             |
+| `runDefaults` with no word on plugins                        | `plugin: { kind: "passed" }`, or `harness-picks` with the reason                                                                                             |
+| a runner that reads `args.model === ""`                      | `args.model` is absent when nobody named one                                                                                                                 |
+| a runner that reads `args.tools`                             | `args.allowedTools`, absent when nobody named any; `args.availableTools` limits which tools exist                                                            |
+| `tools: { kind: "passed", default: [...] }` in `runDefaults` | `allowedTools: { kind: "passed", tools: [...] }` for the approved tools, and `tools: { kind: "passed", builtIn }` if your runner can limit which tools exist |
 
 ## Migrating to v81
 

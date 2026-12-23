@@ -39,6 +39,7 @@ export const REQUEST_FIELD_MEANING = {
   model: VOCABULARY,
   effort: VOCABULARY,
   tools: VOCABULARY,
+  allowedTools: VOCABULARY,
   settings: VOCABULARY,
   stubSkillBodies: VOCABULARY,
   // A hook in the harness's own settings shape, written by its HookProtocol;

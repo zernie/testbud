@@ -19,7 +19,7 @@ const RUN: AgentRunArgs = {
   task: "t",
   cwd: "/w",
   model: "m",
-  tools: [],
+  allowedTools: [],
   timeoutMs: 1,
   env: { STALE: "1" },
 };

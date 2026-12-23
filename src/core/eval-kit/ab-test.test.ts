@@ -8,6 +8,7 @@ import { seal } from "../future.js";
 import { describe, expect, test } from "vitest";
 
 import { abTest, type AbArm, type ArmedCase } from "./ab-test.js";
+import { TAKES_TOOLS } from "./fake-run.test-support.js";
 import type { AbDeltaValue, Better } from "./ab-delta.js";
 import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
@@ -239,7 +240,7 @@ describe("an arm may intercept a tool by a RegExp", () => {
     harness: "h",
     defaults: {
       model: { kind: "passed", model: "m" },
-      tools: { kind: "passed", tools: [] },
+      tools: TAKES_TOOLS,
       settings: { kind: "passed" },
       timeoutMs: 10,
       experimental_interceptTools: {
@@ -295,7 +296,7 @@ const STUBS_ON_PATH = {
   harness: "h",
   defaults: {
     model: { kind: "passed", model: "m" },
-    tools: { kind: "passed", tools: [] },
+    tools: TAKES_TOOLS,
     settings: { kind: "passed" },
     timeoutMs: 10,
     experimental_stubs: { kind: "path-stubs" },

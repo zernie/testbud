@@ -91,7 +91,7 @@ sharedSuite("the live run port's judge", (adapter) => {
     expect(call.costUsd).toEqual(reported(0.02));
     // Guards (P0): the judge turn approves no tool and cannot spend past its share.
     expect(calls).toHaveLength(1);
-    expect(calls.flatMap((c) => c.tools ?? [])).toEqual([]);
+    expect(calls.flatMap((c) => c.allowedTools ?? [])).toEqual([]);
     // Guards (P0): no tool exists in the judge turn, so injected text in the graded output finds none to call.
     expect(calls[0]?.experimental_noTools).toBe(true);
     expect(calls[0]?.maxBudgetUsd).toBe(0.1);

@@ -334,3 +334,16 @@ test("the codex eval runner refuses a run with no tool before it spawns anything
     { message: CODEX_NO_TOOLS },
   );
 });
+
+test.each([
+  ["allowedTools", { allowedTools: [] }],
+  ["allowedTools", { allowedTools: ["Read"] }],
+  ["availableTools", { availableTools: ["Read"] }],
+])("the runner refuses %s before it starts codex: %o", (field, said) => {
+  const args = { task: "t", cwd: "/tmp/x", model: "m", timeoutMs: 1000 };
+  // Guards (#1401): the runner took the list and ran every tool, so a result described another run.
+  assert.throws(
+    () => codexEvalDriver.runner({ ...args, ...said }),
+    new RegExp(field),
+  );
+});

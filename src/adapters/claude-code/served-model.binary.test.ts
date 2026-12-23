@@ -77,7 +77,7 @@ async function servedRun(
       task: "say ok",
       cwd,
       model,
-      tools: ["Read"],
+      allowedTools: ["Read"],
       timeoutMs: 120_000,
     });
   } finally {

@@ -16,7 +16,8 @@ import type { RunRequest } from "./run.js";
 const NAMING: { readonly [F in HarnessField]: RunRequest } = {
   model: { prompt: "p", model: "m" },
   effort: { prompt: "p", effort: "high" },
-  tools: { prompt: "p", tools: [] },
+  tools: { prompt: "p", tools: [], allowedTools: [] },
+  allowedTools: { prompt: "p", allowedTools: [] },
   settings: { prompt: "p", settings: { a: 1 } },
   plugin: { prompt: "p", plugin: "./plug" },
   skillsDir: { prompt: "p", skillsDir: "./skills" },
@@ -65,6 +66,7 @@ describe("the support table", () => {
 
   it.each([
     ["effort", NAMING.effort],
+    ["allowedTools", NAMING.allowedTools],
     ["plugin", NAMING.plugin],
     ["skillsDir", NAMING.skillsDir],
   ] as const)("refuses %s an adapter left out", (field, request) => {
@@ -83,6 +85,20 @@ describe("the support table", () => {
   it("plans a request that names none of them on such an adapter", () => {
     // Guards: the refusal is about a field, never about the adapter.
     expect(resolveRequest({ prompt: "p" }, {}, BARE)).not.toHaveProperty("why");
+  });
+
+  it.each([
+    ["an MCP tool", "mcp__github__create_issue"],
+    ["a permission rule", "Bash(git *)"],
+    ["a word that is no tool's name", "default"],
+  ])("refuses %s in tools before any run, naming it", (_what, name) => {
+    const request = { prompt: "p", tools: ["Read", name], allowedTools: [] };
+    // Guards (P1, #1401): a harness may drop such a name silently and start the run without the tool.
+    expect(unsupported(request, onFake())).toContain(JSON.stringify(name));
+    // Guards: the same name is fine where it only approves.
+    expect(
+      unsupported({ prompt: "p", allowedTools: [name] }, onFake()),
+    ).toBeUndefined();
   });
 
   it("has fixtures for each row", () => {

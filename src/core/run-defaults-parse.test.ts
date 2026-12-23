@@ -4,12 +4,14 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { TAKES_TOOLS } from "./eval-kit/fake-run.test-support.js";
 import { UNDECLARED_RUN_DEFAULTS, type RunDefaults } from "./live-driver.js";
 import { runDefaultsVerdict } from "./run-defaults-parse.js";
 
 const PASSED: RunDefaults = {
   model: { kind: "passed", model: "m" },
-  tools: { kind: "passed", tools: ["T"] },
+  tools: TAKES_TOOLS,
+  allowedTools: { kind: "passed", tools: ["T"] },
   settings: { kind: "passed" },
   timeoutMs: 1000,
 };
@@ -44,11 +46,28 @@ describe("runDefaultsVerdict", () => {
     // Guards: the older shape is named, never left to crash on a missing `kind`.
     expect(w).toContain("acme");
     expect(w).toContain('model: { kind: "passed", model: "haiku" }');
-    expect(w).toContain('tools: { kind: "passed", tools: [...] }');
+    // Guards (#1401): a list under `tools` was the default approvals, so the hint names their new field.
+    expect(w).toContain('allowedTools: { kind: "passed", tools: [...] }');
     expect(w).toContain('settings: { kind: "passed" }');
   });
 
+  it("refuses the list of approvals under its old field, naming the new one", () => {
+    const old = { ...PASSED, tools: { kind: "passed", tools: ["Read"] } };
+    // Guards (#1401): an adapter from before the split would limit every run to its old approvals.
+    expect(why(old)).toMatch(/acme.*allowedTools/s);
+  });
+
   it.each([
+    [
+      "a stateful name pattern",
+      {
+        ...PASSED,
+        tools: {
+          kind: "passed",
+          builtIn: { ...TAKES_TOOLS.builtIn, name: /x/g },
+        },
+      },
+    ],
     ["a blank why", { ...PASSED, tools: { kind: "harness-picks", why: " " } }],
     ["a zero timeout", { ...PASSED, timeoutMs: 0 }],
     ["an unknown kind", { ...PASSED, settings: { kind: "maybe" } }],

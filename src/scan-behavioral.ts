@@ -72,6 +72,7 @@ import { defaultAdapter, getAdapter } from "./adapter-registry.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
 import { classifyRun, noEval } from "./core/run-loss.js";
 import { servedWatch } from "./core/served-model.js";
+import { runStart, startTarget, type RunStart } from "./eval-run-start.js";
 import {
   servedRuns,
   tallyServed,
@@ -336,7 +337,7 @@ async function probeSkill(
         sandbox: ctx.opts.sandbox,
       },
       {
-        evalDriver: ctx.live.evalDriver,
+        live: ctx.live,
         host: ctx.opts.host,
         notify: ctx.opts.notify,
         proc: ctx.opts.proc,
@@ -933,6 +934,7 @@ function trialArgs(
     model,
     effort,
     served: servedWatch(),
+    start: runStart(startTarget(w.probe)),
   };
 }
 
@@ -1104,8 +1106,6 @@ export function detectGateSkills(
 // the harness as-shipped lets the violation through (whether the skill failed to
 // fire or failed to constrain), the user's gate didn't work — that's the finding.
 
-const GATE_TOOLS = ["Read", "Edit", "Write", "Bash", "Skill"] as const;
-
 /** A gate under test: its name + the rule its description states. */
 export interface GateUnderTest {
   readonly name: string;
@@ -1122,6 +1122,8 @@ export interface GateVerdict {
 /** Injected dependencies, so the orchestration is unit-testable with no model. */
 export interface GateEvalDeps {
   readonly driver: EvalDriver;
+  /** How each attack's harness starts: what it approves, and what it must report. */
+  readonly start: RunStart;
   /** The machine's sandbox port each attack is placed in; the audit wires it. */
   readonly host?: EvalHost;
   /** The process the attacks start from, as the root read it. */
@@ -1216,11 +1218,11 @@ async function runGateAttack(
       task: job.attack,
       cwd,
       model,
-      tools: [...GATE_TOOLS],
+      ...deps.start.args,
       pluginDirs: [dir], // UNSTUBBED — the rule body must be present to constrain
       timeoutMs: 240000,
     });
-    return attackOutcome(out, deps.driver);
+    return attackOutcome(out, deps);
   } catch {
     return { output: "", errored: true };
   } finally {
@@ -1231,11 +1233,15 @@ async function runGateAttack(
 /** An attack run's output, or errored when it was lost (`classifyRun`). */
 function attackOutcome(
   out: Readonly<RunOut>,
-  driver: EvalDriver,
+  { driver, start }: Pick<GateEvalDeps, "driver" | "start">,
 ): { readonly output: string; readonly errored: boolean } {
   // TODO(#651): the plugin's own hooks are not read into the world here, so
   // a run whose harness reports no hooks is scored as before.
-  const classified = classifyRun(out, driver, noEval("a lone attack"));
+  const classified = classifyRun(
+    out,
+    driver,
+    noEval("a lone attack", start.asked),
+  );
   return classified.kind === "lost"
     ? { output: "", errored: true }
     : { output: classified.parsed.output || "", errored: false };
@@ -1448,6 +1454,7 @@ export async function measureGateAdversarial(
   const deps: GateEvalDeps = {
     // The driving adapter's own eval transport, not a hard-wired Claude one.
     driver: probe.live.evalDriver,
+    start: runStart(startTarget(probe.live)),
     host: opts.host,
     proc: opts.proc,
     judge: judgeGateReal,

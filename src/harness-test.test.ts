@@ -26,6 +26,7 @@ import type { TestableAdapter } from "./core/harness-test-spec.js";
 import type { MockRoute } from "./core/runtime.js";
 import { worldHost } from "./host/world-host.io.js";
 import { classifyRun, emptyWorld } from "./core/run-loss.js";
+import { NOTHING_ASKED } from "./core/started-with.js";
 import { noWatch } from "./core/served-model.js";
 import { claudeRunError, parseClaudeRun } from "./eval.js";
 import {
@@ -507,7 +508,6 @@ import {
   parseHooks,
   parseSubagents,
   buildClaudeArgs,
-  toolAvailabilityList,
   unsupportedToolsFlag,
   unofferedScriptedTool,
   firedHooks,
@@ -693,22 +693,6 @@ test("buildClaudeArgs: tools alone says which tools exist and approves no more t
   );
 });
 
-test("toolAvailabilityList: bare names are deduped, a permission rule is refused", () => {
-  assert.deepEqual(toolAvailabilityList(["Read", "Bash", "Read", " Write "]), [
-    "Read",
-    "Bash",
-    "Write",
-  ]);
-  assert.deepEqual(toolAvailabilityList([]), []);
-  // `--tools "Bash(git *)"` makes the CLI offer nothing (measured on 2.1.292), and
-  // quietly reducing it to `Bash` would offer more than the author wrote. The
-  // rule belongs in allowedTools; tools takes names.
-  assert.throws(
-    () => toolAvailabilityList(["Read", "Bash(git *)"]),
-    /tools takes bare tool names, and "Bash\(git \*\)" is a permission rule — put the rule in allowedTools and the name \("Bash"\) in tools/,
-  );
-});
-
 async function refusesPermissionRuleInTools(
   adapter: TestableAdapter,
 ): Promise<void> {
@@ -719,7 +703,7 @@ async function refusesPermissionRuleInTools(
       tools: ["Bash(git *)"],
       model: [{ text: "done" }],
     }),
-    /tools takes bare tool names/,
+    /Bash\(git \*\).*allowedTools/,
   );
 }
 
@@ -1229,7 +1213,7 @@ async function unlaunchedHookLosesRun(adapter: TestableAdapter): Promise<void> {
     const classified = classifyRun(
       { code: 0, stdout: r.stdout },
       { parse: parseClaudeRun, runError: claudeRunError },
-      emptyWorld(noWatch("one run, in no eval")),
+      emptyWorld(noWatch("one run, in no eval"), NOTHING_ASKED),
     );
     // Guards (P0): the real stream of a hook that never launched is a lost
     // run with its typed cause, never a score.
@@ -2129,7 +2113,7 @@ sharedSuite("a scripted run on the real agent binary", (adapter) => {
 });
 
 // Not yet on Codex, though its mock serves tool turns: these tests are about
-// `tools` (refused, `toolSelection: false`) and `allowedTools` (ignored: codex
+// `tools` (refused, `toolSelection: false`) and `allowedTools` (refused: codex
 // runs with approvals bypassed, so nothing is ever unapproved), and the two
 // left over script Claude Code's tools. A misnamed scripted tool comes back
 // from codex 0.153.0 as `unsupported call: <name>` and the run goes on, which

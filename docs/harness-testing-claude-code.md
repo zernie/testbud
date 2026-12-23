@@ -260,9 +260,9 @@ bare names: `Bash(git *)` is refused, since the rule belongs in `allowedTools`.
 `tools: []` is refused: an agent with no tools is never served a scripted turn. An
 MCP tool is not a built-in, so `--tools` does not withhold it. A scripted call to
 any tool the CLI does not know (a typo such as `Bsh`, an `mcp__` server that is not
-configured) fails the run with the tool's name, whether or not `tools` is set. The
-Codex driver ignores `allowedTools` (`codex exec` runs with approvals bypassed) and
-a run there refuses `tools`, which has no equivalent.
+configured) fails the run with the tool's name, whether or not `tools` is set. A
+run on Codex refuses both fields: `codex exec` runs with approvals bypassed, so a
+list would change nothing.
 
 **Assert on the agent's _actions_, not stdout.** `r.toolCalls` is the parsed list of tools the agent invoked (each paired with its
 result). The checks `check.tool(name|/regex/)`, `check.tool(name, { max: 0 })` (the safety

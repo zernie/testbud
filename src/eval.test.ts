@@ -60,6 +60,7 @@ const skillResolved = (t: Trace, id: string): boolean =>
   check.skill(id).eval(t).verdict === "pass";
 import { erroredInReport } from "./core/eval-report-failures.js";
 import { noWatch, servedWatch } from "./core/served-model.js";
+import { NOTHING_ASKED } from "./core/started-with.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 
 /**
@@ -388,24 +389,26 @@ test("measureTriggerRate dispatches a custom { evalDriver } (the codex seam)", a
       sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
     },
     {
-      evalDriver: {
-        runner: () => Promise.resolve({ code: 0, stdout: "OK" }),
-        parse: (out) => ({
-          turns: { state: "reported", value: 1 },
-          output: out.stdout,
-          replies: { observable: true, items: [] },
-          toolCalls: [
-            {
-              name: "Skill",
-              input: {},
-              resultText: "",
-              outcome: { state: "succeeded" },
-            },
-          ],
-          hooks: { observable: true, declared: [], fired: [] },
-          subagents: [],
-          usage: NO_USAGE_RUN,
-        }),
+      live: {
+        evalDriver: {
+          runner: () => Promise.resolve({ code: 0, stdout: "OK" }),
+          parse: (out) => ({
+            turns: { state: "reported", value: 1 },
+            output: out.stdout,
+            replies: { observable: true, items: [] },
+            toolCalls: [
+              {
+                name: "Skill",
+                input: {},
+                resultText: "",
+                outcome: { state: "succeeded" },
+              },
+            ],
+            hooks: { observable: true, declared: [], fired: [] },
+            subagents: [],
+            usage: NO_USAGE_RUN,
+          }),
+        },
       },
       ...testContext(),
     },
@@ -1335,7 +1338,7 @@ test("the start guard's refusal is typed setup-failed, with the harness's own wo
     task: "t",
     cwd: ".",
     model: "m",
-    tools: [],
+    allowedTools: [],
     timeoutMs: 1000,
   }).then(
     () => undefined,
@@ -1363,6 +1366,9 @@ const NO_USAGE_RUN = {
   tokens: NOT_REPORTED,
   cacheTokens: NOT_REPORTED,
 } as const;
+
+/** A trial that tells its harness nothing of its tools. */
+const NOTHING_SAID = { args: {}, asked: NOTHING_ASKED } as const;
 
 /** A call that ran. */
 const ranCall = (name: string, input: unknown): ToolCall => ({
@@ -1401,6 +1407,7 @@ test("runSkillSelectionTrial reports which skills fired — deduped, excluding e
     model: "sonnet",
     fixture: { "seed.txt": "x" }, // also exercises the fixture-seeding branch
     served: noWatch("one trial, in no measurement"),
+    start: NOTHING_SAID,
   });
   assert.equal(r.errored, false);
   assert.deepEqual([...r.fired].sort(), ["p:a"]);
@@ -1430,6 +1437,7 @@ test("runSkillSelectionTrial leaves out a run that does not say what became of a
     reader: { parse },
     model: "sonnet",
     served: noWatch("one trial, in no measurement"),
+    start: NOTHING_SAID,
   });
   // Guards (P0): "cannot tell" is excluded, never counted as "no skill fired".
   assert.deepEqual(r, { fired: [], errored: true });
@@ -1454,6 +1462,7 @@ test("runSkillSelectionTrial flags an errored run (excluded, not a clean miss)",
     },
     model: "sonnet",
     served: noWatch("one trial, in no measurement"),
+    start: NOTHING_SAID,
   });
   assert.deepEqual(r, { fired: [], errored: true });
 });
@@ -1484,6 +1493,7 @@ test("runSkillSelectionTrial and measureTriggerRateWith error a run another mode
       reader: { parse },
       model: "sonnet",
       served,
+      start: NOTHING_SAID,
     });
   assert.equal((await trial("m-1 go")).errored, false);
   // Guards (P0): a selection run answered by another model is never counted.

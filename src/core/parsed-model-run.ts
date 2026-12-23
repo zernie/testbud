@@ -26,6 +26,7 @@
  *
  * Pure, apart from the registry of built-in reads.
  */
+import * as R from "remeda";
 import * as Schema from "effect/Schema";
 
 import type {
@@ -196,6 +197,15 @@ function repliesOf(
   return isReplyFacts(replies) ? replies : { observable: true, items: replies };
 }
 
+/** The optional facts a parser's result carries over as they are; one it left out stays out. */
+const CARRIED = [
+  "toolCallsNotCaptured",
+  "subagentsNotCaptured",
+  "skills",
+  "experimental_servedModel",
+  "experimental_startedWith",
+] as const satisfies readonly (keyof ParserOutput)[];
+
 /**
  * `raw`, a parser's result, decoded and normalised: the turn count and spend
  * as `Reported` facts, hooks and replies in their current spelling. `harness`
@@ -210,19 +220,10 @@ export function reportedModelRun(
   return {
     output: p.output,
     toolCalls: p.toolCalls,
-    ...(p.toolCallsNotCaptured === undefined
-      ? {}
-      : { toolCallsNotCaptured: p.toolCallsNotCaptured }),
     hooks: hooksOf(p.hooks, harness),
     subagents: p.subagents,
-    ...(p.subagentsNotCaptured === undefined
-      ? {}
-      : { subagentsNotCaptured: p.subagentsNotCaptured }),
     replies: repliesOf(p.replies, harness),
-    ...(p.skills === undefined ? {} : { skills: p.skills }),
-    ...(p.experimental_servedModel === undefined
-      ? {}
-      : { experimental_servedModel: p.experimental_servedModel }),
+    ...R.pickBy(R.pick(p, CARRIED), R.isDefined),
     turns: countOf(p.turns, "turn count", harness),
     usage: usageOf(p, harness),
   };

@@ -7,6 +7,7 @@
  * id (`<plugin>:<skill>`) and the bare skill name.
  */
 import { seal } from "./core/future.js";
+import { TAKES_TOOLS } from "./core/eval-kit/fake-run.test-support.js";
 import { describe, expect, test } from "vitest";
 
 import {
@@ -312,9 +313,9 @@ test("the request carries the prompt and the plugin, and tools only when given",
   });
   const tooled = triggerRate({
     ...valid(NAMESPACED),
-    tools: ["Read", "Skill"],
+    allowedTools: ["Read", "Skill"],
   });
-  expect(tooled.task(c, NAMESPACED.io).tools).toEqual(["Read", "Skill"]);
+  expect(tooled.task(c, NAMESPACED.io).allowedTools).toEqual(["Read", "Skill"]);
 });
 
 test("the score needs a firing the harness can at least infer, nothing more", () => {
@@ -345,7 +346,7 @@ test("the battery measures on Sonnet, and the eval's own model wins in either sp
   const parts = triggerRate(valid(NAMESPACED));
   const passed: RunDefaults = {
     model: { kind: "passed", model: "harness-default" },
-    tools: { kind: "passed", tools: [] },
+    tools: TAKES_TOOLS,
     settings: { kind: "passed" },
     timeoutMs: 1,
   };

@@ -50,16 +50,17 @@ test("buildCodexArgs: the run leaves no session behind and runs outside a git re
   expect(args).toContain("--skip-git-repo-check");
 });
 
-test("buildCodexArgs: allowedTools does not change the argv (approvals are bypassed)", () => {
-  const ctx = {
-    prompt: "do it",
-    cwd: "/tmp/x",
-    extensions: [],
-    mockArgs: ["-c", "model_provider=mock"],
-  };
-  expect(buildCodexArgs({ ...ctx, allowedTools: ["Bash"] })).toEqual(
-    buildCodexArgs(ctx),
+test("buildCodexArgs refuses allowedTools, an empty list too", () => {
+  const ctx = { prompt: "do it", cwd: "/tmp/x", extensions: [], mockArgs: [] };
+  // Guards (#1401): the list was ignored, so a test read as limited by one that did nothing.
+  expect(() => buildCodexArgs({ ...ctx, allowedTools: ["Bash"] })).toThrow(
+    /allowedTools/,
   );
+  expect(() => buildCodexArgs({ ...ctx, allowedTools: [] })).toThrow(
+    /allowedTools/,
+  );
+  // Guards: silent on correct.
+  expect(() => buildCodexArgs(ctx)).not.toThrow();
 });
 
 // Codex has no per-run tool availability. A `tools` list that did nothing would

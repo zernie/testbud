@@ -17,7 +17,10 @@ import {
 import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 
-import { claudeCodeRuntime } from "./adapters/claude-code/runtime.js";
+import {
+  claudeCodeRuntime,
+  claudeToolFlags,
+} from "./adapters/claude-code/runtime.js";
 import type { ChildRun } from "./core/child-run.js";
 import type { AgentRunArgs, AgentRunner, RunOut } from "./core/eval-driver.js";
 import { refuseOutsideRunner } from "./core/eval-load-phase.js";
@@ -206,19 +209,20 @@ const NO_TOOL_FLAGS: readonly string[] = [
   "--strict-mcp-config",
 ];
 
-/**
- * The permission allowlist of a run: an empty one approves nothing, so the
- * flag is left out (a bare `--allowedTools` exits before any model turn). Pure.
- */
-const allowedFlag = (tools: readonly string[]): readonly string[] =>
-  tools.length === 0 ? [] : ["--allowedTools", ...tools];
-
 /** What the run may do with tools: none at all, or the eval's edit-accepting mode and its allowlist. Pure. */
 function permissionFlags(
-  a: Pick<AgentRunArgs, "tools" | "experimental_noTools">,
+  a: Pick<
+    AgentRunArgs,
+    "availableTools" | "allowedTools" | "experimental_noTools"
+  >,
 ): readonly string[] {
   if (a.experimental_noTools === true) return NO_TOOL_FLAGS;
-  return ["--permission-mode", "acceptEdits", ...allowedFlag(a.tools ?? [])];
+  const { availableTools: tools, allowedTools = [] } = a;
+  return [
+    "--permission-mode",
+    "acceptEdits",
+    ...claudeToolFlags({ tools, allowedTools }),
+  ];
 }
 
 /**

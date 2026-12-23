@@ -37,7 +37,12 @@ export interface ResolveTarget {
 type Support = (request: RunRequest, on: ResolveTarget) => string | undefined;
 
 /** A field a harness takes from testbud or picks for itself, as an adapter declares it. */
-type PassedOrPicks = RunDefaults["model" | "tools" | "settings" | "effort"];
+type PassedOrPicks = RunDefaults[
+  | "model"
+  | "tools"
+  | "allowedTools"
+  | "settings"
+  | "effort"];
 
 /** Why `value`, named for `field`, changes nothing where the adapter declares `by`, or undefined. */
 function takenRefusal(
@@ -159,6 +164,34 @@ function settingsHookRefusal(
     : `interceptTools beside settings.${off}: true: that setting stops every hook, the deny hook included, so each intercepted tool would run: drop one of the two`;
 }
 
+const toolsTaken = taken("tools", (d) => d.tools);
+
+/** The first name of `request.tools` that is no built-in tool of a harness that spells them `by`. */
+const notBuiltIn = (
+  request: RunRequest,
+  by: RunDefaults["tools"],
+): { readonly name: string; readonly why: string } | undefined => {
+  if (by.kind !== "passed") return undefined;
+  const { builtIn } = by;
+  const name = request.tools?.find((tool) => !builtIn.name.test(tool));
+  return name === undefined ? undefined : { name, why: builtIn.why };
+};
+
+/**
+ * Why the harness on `on` cannot offer `request.tools` alone, or undefined: it
+ * takes no list, or one name is not a built-in tool's, which a harness may
+ * drop without a word.
+ */
+const toolsRefusal: Support = (request, on) => {
+  const other = notBuiltIn(request, on.defaults.tools);
+  return (
+    toolsTaken(request, on) ??
+    (other === undefined
+      ? undefined
+      : `tools ${JSON.stringify(other.name)} is not the name of a built-in tool on the ${on.harness} harness: ${other.why}`)
+  );
+};
+
 /** Why the harness on `on` cannot install stubbed skill bodies, or undefined. */
 const stubBodiesRefusal: Support = (request, on) =>
   request.stubSkillBodies === true && on.installsStubs !== true
@@ -169,7 +202,8 @@ const stubBodiesRefusal: Support = (request, on) =>
 export const FIELD_SUPPORT = {
   model: taken("model", (d) => d.model),
   effort: taken("effort", (d) => d.effort),
-  tools: taken("tools", (d) => d.tools),
+  tools: toolsRefusal,
+  allowedTools: taken("allowedTools", (d) => d.allowedTools),
   settings: taken("settings", (d) => d.settings),
   plugin: taken("plugin", (d) => d.plugin),
   skillsDir: taken("skillsDir", (d) => d.plugin),

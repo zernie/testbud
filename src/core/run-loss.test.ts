@@ -20,10 +20,14 @@ import {
   type LossScope,
   type RunWorld,
 } from "./run-loss.js";
+import { NOTHING_ASKED } from "./started-with.js";
 import { noWatch } from "./served-model.js";
 
 /** A run in an empty world, read alone: no eval watches its served model. */
-const ALONE: RunWorld = emptyWorld(noWatch("a unit test's one run"));
+const ALONE: RunWorld = emptyWorld(
+  noWatch("a unit test's one run"),
+  NOTHING_ASKED,
+);
 
 /** A parse whose run reported `hooks`, and nothing else. */
 const parsedWith = (hooks: HookFacts): ParsedModelRun => ({

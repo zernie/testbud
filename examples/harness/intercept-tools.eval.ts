@@ -58,7 +58,8 @@ export default defineEval({
   env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
   task: (c) => ({
     prompt: c.prompt,
-    tools: ["Bash"],
+    // Approved in advance, so only the intercept can stop the push.
+    allowedTools: ["Bash"],
     interceptTools: [
       {
         tool: "Bash",

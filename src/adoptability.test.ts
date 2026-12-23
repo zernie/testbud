@@ -345,10 +345,13 @@ function boxedDriver(
 
 /** The drafter `placeDrafter` gives, or a failed test naming the refusal. */
 async function draftOn(driver: EvalDriver): Promise<Drafter> {
-  const place = await placeDrafter(driver, {
-    host: undefined,
-    proc: testProc(),
-  });
+  const place = await placeDrafter(
+    { evalDriver: driver },
+    {
+      host: undefined,
+      proc: testProc(),
+    },
+  );
   if (place.kind === "refused") throw new Error(`refused: ${place.why}`);
   return place.draft;
 }
@@ -419,10 +422,13 @@ async function draftsInTheSandbox(adapter: HarnessAdapter): Promise<void> {
 async function refusedWithoutSandbox(adapter: HarnessAdapter): Promise<void> {
   const box = fakeBox(answering([]), false);
   const { driver, calls } = await adapterBoxed(adapter, box);
-  const place = await placeDrafter(driver, {
-    host: undefined,
-    proc: testProc(),
-  });
+  const place = await placeDrafter(
+    { evalDriver: driver },
+    {
+      host: undefined,
+      proc: testProc(),
+    },
+  );
   expect(place.kind).toBe("refused");
   expect(place.kind === "refused" ? place.why : "").not.toBe("");
   // Guards: a refusal is never a host run.
@@ -436,8 +442,7 @@ async function ownRunnerRefused(
   why: RegExp,
 ): Promise<void> {
   if (!adapter.harnessTesting) throw new Error("not a driving adapter");
-  const driver = (await adapter.liveDriver()).evalDriver;
-  const place = await placeDrafter(driver, {
+  const place = await placeDrafter(await adapter.liveDriver(), {
     host: undefined,
     proc: testProc(),
   });

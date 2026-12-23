@@ -167,7 +167,7 @@ const BATTERIES = {
       skill: "greet",
       prompts: ["say hi"],
       irrelevant: ["sum 2 and 2"],
-      tools: ["Read"],
+      allowedTools: ["Read"],
     }),
   ),
   abTest: definition(
@@ -327,7 +327,7 @@ function batteryHashes(
  * (`experimental_interceptTools`), whether it can answer a stubbed command
  * (`experimental_stubs`) and whether it starts its agent in a workspace copy
  * (`experimental_workspace`), and whether an effort or a plugin reaches it
- * (`effort`, `plugin`) are left out: each only refuses a request or lets it run, and is hashed into no lock, which the battery hashes below pin.
+ * (`effort`, `plugin`), and which built-in tools a request may limit it to (`tools`), are left out: each only refuses a request or lets it run, and is hashed into no lock, which the battery hashes below pin.
  */
 const lockedDefaults = ({
   experimental_interceptTools: _deny,
@@ -335,6 +335,7 @@ const lockedDefaults = ({
   experimental_workspace: _workspace,
   effort: _effort,
   plugin: _plugin,
+  tools: _tools,
   ...hashed
 }: RunDefaults): Omit<
   RunDefaults,
@@ -343,6 +344,7 @@ const lockedDefaults = ({
   | "experimental_workspace"
   | "effort"
   | "plugin"
+  | "tools"
 > => hashed;
 
 /** What testbud contributes to a lock, as the file records it. */

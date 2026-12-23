@@ -28,13 +28,14 @@ import { resolve, dirname } from "node:path";
 
 import { appendObservation } from "./observe.js";
 import { getAdapter } from "./adapter-registry.js";
+import type { HarnessLiveDriver, RunDefaults } from "./core/live-driver.js";
+import { runStart, startTarget, type RunStart } from "./eval-run-start.js";
 import { type RunEnv } from "./core/run-env.js";
 import { emitCostSummary, costFromArm } from "./eval-cost.js";
 import type { EvalContext } from "./eval-process.js";
 import { driverCaveat, logLine } from "./eval-notices.js";
 import type {
   AgentRunner,
-  EvalDriver,
   ModelOutputParser,
   RunUsage,
 } from "./core/eval-driver.js";
@@ -108,7 +109,7 @@ import type { SandboxOption } from "./core/confinement.js";
 import { claudeRunLoss } from "./eval-run-loss.js";
 export { claudeRunLoss };
 import {
-  claudeEvalDriver,
+  claudeCodeLiveDriver as DEFAULT_LIVE,
   claudeRunError,
   parseClaudeRun,
   whichSkillsFired,
@@ -244,7 +245,8 @@ export interface SelectionTrialArgs {
   readonly reader?: LossReader;
   readonly model: string;
   readonly effort?: string | number;
-  readonly tools?: readonly string[];
+  /** How the trial's harness starts: what it approves, and what it must report. */
+  readonly start: RunStart;
   readonly timeoutMs?: number;
   readonly fixture?: Record<string, string>;
   /**
@@ -294,7 +296,7 @@ export async function selectionTrialStep(
       cwd,
       model: args.model,
       effort: args.effort,
-      tools: args.tools ?? ["Read", "Edit", "Write", "Bash", "Skill"],
+      ...args.start.args,
       pluginDirs: [args.pluginDir],
       timeoutMs: args.timeoutMs ?? 240000,
     });
@@ -308,6 +310,7 @@ export async function selectionTrialStep(
         args.served.kind === "no-watch"
           ? args.served
           : liveCheck(args.served, args.model),
+        args.start.asked,
       ),
     );
     if (classified.kind === "lost")
@@ -687,7 +690,8 @@ interface TriggerRunConfig {
   readonly trials: number;
   readonly model: string;
   readonly effort?: string | number;
-  readonly tools: readonly string[];
+  /** How each run's harness starts: what it approves, and what it must report. */
+  readonly start: RunStart;
   readonly timeoutMs: number;
   readonly spacing: number;
   readonly pluginDir: string;
@@ -721,7 +725,7 @@ async function runTriggerTrial(
       cwd,
       model: cfg.model,
       effort: cfg.effort,
-      tools: cfg.tools,
+      ...cfg.start.args,
       pluginDirs: [cfg.pluginDir],
       timeoutMs: cfg.timeoutMs,
     });
@@ -751,7 +755,7 @@ function triggerOutcome(
   const classified = classifyTimed(
     run,
     cfg.reader,
-    emptyWorld(liveCheck(cfg.served, cfg.model)),
+    emptyWorld(liveCheck(cfg.served, cfg.model), cfg.start.asked),
   );
   if (classified.kind === "lost")
     return stepOf(
@@ -908,12 +912,20 @@ function assertTriggerDiversity(spec: TriggerRateSpec): void {
   }
 }
 
+/** `names` in one order, so a list's order never moves a lock. */
+const sorted = (
+  names: readonly string[] | undefined,
+): readonly string[] | undefined =>
+  names === undefined ? undefined : [...names].sort();
+
 /** What a trigger-rate measurement runs with besides its runner. */
 export interface TriggerWiring extends EvalContext {
   /** The driver's parser and its own reasons a run is lost. */
   readonly reader: LossReader;
   /** The harness the driver runs: a model-facing input of the lock. */
   readonly harness: string;
+  /** What the harness's adapter declares of a run: the default a run approves. */
+  readonly defaults: RunDefaults;
   /** The machine's sandbox port; the `testbud/eval` entry and the audit wire it. */
   readonly host: EvalHost | undefined;
 }
@@ -930,7 +942,7 @@ export async function measureTriggerRateSpec(
   runner: AgentRunner,
   wiring: TriggerWiring,
 ): Promise<TriggerRateReport> {
-  const { reader, harness, host, notify, proc } = wiring;
+  const { reader, harness, defaults, host, notify, proc } = wiring;
   assertKnownKeys(spec, TRIGGER_RATE_SPEC_KEYS, {
     caller: "measureTriggerRate",
     type: "TriggerRateSpec",
@@ -962,6 +974,8 @@ export async function measureTriggerRateSpec(
         "(raise the model, or lower `minModel` for a deliberately cheap run).",
     );
 
+  // Refused before a skillsDir is packaged: a list the harness does not take.
+  const start = runStart({ harness, defaults }, spec.allowedTools);
   const { pluginDir, packaged, competitors, namespace } =
     resolveTriggerPluginDir(spec);
   const cfg: TriggerRunConfig = {
@@ -970,7 +984,7 @@ export async function measureTriggerRateSpec(
     // under-selects, producing false-negative recall (see TriggerRateSpec.model).
     model,
     effort: spec.effort,
-    tools: spec.allowedTools ?? ["Read", "Edit", "Write", "Bash", "Skill"],
+    start,
     timeoutMs: spec.timeoutMs ?? 240000,
     spacing: (spec.spacingSec ?? 4) * 1000,
     pluginDir,
@@ -998,7 +1012,7 @@ export async function measureTriggerRateSpec(
               : undefined,
             model: cfg.model,
             effort: cfg.effort,
-            tools: [...cfg.tools].sort(),
+            allowedTools: sorted(start.args.allowedTools),
             fixture: spec.fixture,
             competitors,
             // The harness the driver runs is a model-facing input — a Claude vs
@@ -1080,21 +1094,22 @@ export async function measureTriggerRateSpec(
 /* v8 ignore start -- real claude subprocess; thin wrapper over measureTriggerRateSpec */
 /**
  * Measure a skill/behaviour's real trigger rate across prompts × trials. Defaults
- * to the real `claude` CLI (`claudeEvalDriver`); the audit passes the
- * `evalDriver` of the harness it reads. Requires that harness's binary + auth.
+ * to the real `claude` CLI (`claudeCodeLiveDriver`); the audit passes the
+ * `live` driver of the harness it reads. Requires that harness's binary + auth.
  */
 export async function measureTriggerRate(
   spec: TriggerRateSpec,
   opts: EvalContext & {
-    readonly evalDriver?: EvalDriver;
+    readonly live?: Pick<HarnessLiveDriver, "evalDriver" | "runDefaults">;
     readonly host?: EvalHost;
   },
 ): Promise<TriggerRateReport> {
   const { notify, proc } = opts;
-  const d = opts.evalDriver ?? claudeEvalDriver;
+  const live = opts.live ?? DEFAULT_LIVE;
+  const d = live.evalDriver;
   const measured = await measureTriggerRateSpec(spec, d.runner, {
     reader: d,
-    harness: d.harness ?? "claude-code",
+    ...startTarget(live),
     host: opts.host,
     notify,
     proc,

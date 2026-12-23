@@ -44,18 +44,37 @@ const PassedOrPicks = Schema.Union([
   picks,
 ]);
 
+/** How the harness spells its built-in tools; a stateful RegExp would skip names. */
+const BuiltIn = Schema.Struct({
+  name: Schema.instanceOf(RegExp).check(
+    Schema.makeFilter((re) =>
+      re.global || re.sticky
+        ? "a builtIn `name` RegExp with a `g` or `y` flag keeps state between names: drop the flag"
+        : undefined,
+    ),
+  ),
+  why: notBlank("a builtIn `why` must not be blank"),
+  reportedAs: Schema.Record(Schema.String, Schema.String),
+});
+
 const RunDefaultsSchema = Schema.Struct({
   model: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("passed"), model: Schema.String }),
     picks,
   ]),
   tools: Schema.Union([
-    Schema.Struct({
-      kind: Schema.Literal("passed"),
-      tools: Schema.Array(Schema.String),
-    }),
+    Schema.Struct({ kind: Schema.Literal("passed"), builtIn: BuiltIn }),
     picks,
   ]),
+  allowedTools: Schema.optional(
+    Schema.Union([
+      Schema.Struct({
+        kind: Schema.Literal("passed"),
+        tools: Schema.Array(Schema.String),
+      }),
+      picks,
+    ]),
+  ),
   settings: PassedOrPicks,
   effort: Schema.optional(PassedOrPicks),
   plugin: Schema.optional(PassedOrPicks),
@@ -117,6 +136,16 @@ const Loose = Schema.Struct({
 
 const decodeLoose = Schema.decodeUnknownExit(Loose);
 
+/** The tools default before what exists and what is approved were two fields. */
+const isOldToolsDefault = Schema.is(
+  Schema.Struct({
+    kind: Schema.Literal("passed"),
+    tools: Schema.Array(Schema.String),
+  }),
+);
+const TOOLS_MOVED =
+  'a tools list is the older shape: the tools a run approves are now allowedTools: { kind: "passed", tools: [...] }, and tools says which built-in tools a request may name: tools: { kind: "passed", builtIn: { name, why, reportedAs } }';
+
 /** The older shape, by the fields that hold it: what to write instead. */
 function olderShapeHints(raw: unknown): readonly string[] {
   const r = decodeLoose(raw);
@@ -128,11 +157,7 @@ function olderShapeHints(raw: unknown): readonly string[] {
           `a bare model name is the older shape: write model: { kind: "passed", model: ${JSON.stringify(model)} }`,
         ]
       : []),
-    ...(Array.isArray(tools)
-      ? [
-          'a plain tools list is the older shape: write tools: { kind: "passed", tools: [...] }',
-        ]
-      : []),
+    ...(Array.isArray(tools) || isOldToolsDefault(tools) ? [TOOLS_MOVED] : []),
     ...(settings === undefined
       ? ['settings is required: write settings: { kind: "passed" }']
       : []),

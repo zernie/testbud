@@ -5,12 +5,14 @@
  */
 import { describe, expect, it } from "vitest";
 import type { RunDefaults } from "../live-driver.js";
+import { TAKES_TOOLS } from "./fake-run.test-support.js";
 import type { RunRequest } from "./run.js";
 import { evalModel, resolveRequest } from "./resolve.js";
 
 const PASSED: RunDefaults = {
   model: { kind: "passed", model: "harness-default" },
-  tools: { kind: "passed", tools: ["T"] },
+  tools: TAKES_TOOLS,
+  allowedTools: { kind: "passed", tools: ["T"] },
   settings: { kind: "passed" },
   effort: { kind: "passed" },
   timeoutMs: 10,
@@ -19,6 +21,7 @@ const PASSED: RunDefaults = {
 const PICKS: RunDefaults = {
   model: { kind: "harness-picks", why: "its config names one" },
   tools: { kind: "harness-picks", why: "its config names the tools" },
+  allowedTools: { kind: "harness-picks", why: "it approves every call" },
   settings: { kind: "harness-picks", why: "it reads its own config" },
   timeoutMs: 20,
 };
@@ -54,16 +57,16 @@ describe("resolveRequest", () => {
     expect(resolved({ prompt: "p", ...req }, def)).toMatchObject({ model });
   });
 
-  it("fills tools, timeout and effort, and keeps what the request names", () => {
+  it("fills allowedTools, timeout and effort, and keeps what the request names", () => {
     // Guards: the lock hashes what the run gets, not the gaps the task left.
     expect(resolved({ prompt: "p" }, { effort: "high" })).toMatchObject({
-      tools: ["T"],
+      allowedTools: ["T"],
       timeoutMs: 10,
       effort: "high",
     });
     expect(
-      resolved({ prompt: "p", tools: [], timeoutMs: 5, effort: 1 }, {}),
-    ).toMatchObject({ tools: [], timeoutMs: 5, effort: 1 });
+      resolved({ prompt: "p", allowedTools: [], timeoutMs: 5, effort: 1 }, {}),
+    ).toMatchObject({ allowedTools: [], timeoutMs: 5, effort: 1 });
   });
 
   it("fills no model where the harness picks its own, and ignores a battery's", () => {
@@ -89,6 +92,11 @@ describe("resolveRequest", () => {
 describe("resolveRequest on a harness that picks", () => {
   it.each([
     ["tools", { tools: [] }, /^tools \[\]: .*its config names the tools/],
+    [
+      "allowedTools",
+      { allowedTools: [] },
+      /^allowedTools \[\]: .*it approves every call/,
+    ],
     ["settings", { settings: { a: 1 } }, /^settings .*reads its own config/],
   ])(
     "refuses %s a request names where the harness picks its own",
@@ -102,7 +110,7 @@ describe("resolveRequest on a harness that picks", () => {
   it("fills no tools where the harness picks them, so the lock records none", () => {
     const r = resolved({ prompt: "p" }, {}, PICKS);
     // Guards: a lock on such a harness never claims a tool list the run did not get.
-    expect("tools" in r).toBe(false);
+    expect("tools" in r || "allowedTools" in r).toBe(false);
   });
 
   it("keeps settings where the harness takes them", () => {
@@ -115,7 +123,7 @@ describe("resolveRequest on a harness that picks", () => {
   it("throws on a defaults kind from a later release", () => {
     // Guards: an unknown kind is never read as one of today's.
     expect(() =>
-      resolved({ prompt: "p" }, {}, { ...PASSED, tools: LATER }),
+      resolved({ prompt: "p" }, {}, { ...PASSED, allowedTools: LATER }),
     ).toThrow(/later release/);
     expect(() => evalModel({}, { ...PASSED, model: LATER })).toThrow(
       /later release/,

@@ -5448,9 +5448,6 @@
     },
     "sonarjs/cognitive-complexity": {
       "count": 2
-    },
-    "sonarjs/super-linear-regex": {
-      "count": 1
     }
   },
   "src/hook-assertions.ts": {

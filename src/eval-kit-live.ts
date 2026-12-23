@@ -34,8 +34,8 @@ import { judgeMembers } from "./eval-kit-judge.js";
 import { firingFacts, liveCapabilities } from "./core/live-driver.js";
 import { billedUsageOf } from "./core/parsed-model-run.js";
 import { classifyRun, type ClassifiedRun } from "./core/run-loss.js";
+import { expectedOf, type RunExpectation } from "./core/run-world.js";
 import type { RunUsage } from "./core/eval-driver.js";
-import { scopeOf, type ServedScope } from "./core/served-model.js";
 import { startLossOf } from "./core/start-failure.js";
 import type { Facts } from "./core/harness-driver.js";
 import {
@@ -82,8 +82,8 @@ interface Slot {
   readonly pluginDirs: readonly string[];
   /** What the run may spend, and the signal that stops its agent when the eval no longer needs it. */
   readonly call: RunCall;
-  /** The run's place in its eval (one port per eval): its first served model. */
-  readonly check: ServedScope;
+  /** The run's place in its eval (one port per eval), and what it asked the harness to start with. */
+  readonly expects: RunExpectation;
   /** The context check of this run: the env and directory its channel needs. */
   readonly context: TrialContextCapture;
   /** The run's stubs, first on its PATH; absent when it stubs nothing. */
@@ -200,7 +200,7 @@ function finishedOrThrow(
   timed: TimedOut,
   at: Slot,
 ): ClassifiedRun & { readonly kind: "finished" } {
-  const world = { declared: o.declaredHooks(at.cwd), served: at.check };
+  const world = { declared: o.declaredHooks(at.cwd), ...at.expects };
   const reader = { ...o.live.evalDriver, harness: o.harness };
   const classified = classifyRun(timed.out, reader, world);
   // Read only for a lost run: the parser runs once per finished one.
@@ -239,7 +239,7 @@ function laidOut(
  */
 const runOnce = <T>(
   o: ParsedPortOptions,
-  at: Pick<Slot, "place" | "call" | "check"> & {
+  at: Pick<Slot, "place" | "call" | "expects"> & {
     readonly request: RunRequest;
   },
   use: (run: Run) => Promise<T>,
@@ -253,7 +253,7 @@ const runOnce = <T>(
 /** {@link runOnce}, its stubs laid and its workspace ready. */
 async function runLaid<T>(
   o: ParsedPortOptions,
-  at: Pick<Slot, "place" | "call" | "check" | "stubs"> & {
+  at: Pick<Slot, "place" | "call" | "expects" | "stubs"> & {
     readonly request: RunRequest;
     readonly lay: LayWorkspace;
   },
@@ -322,8 +322,8 @@ export function liveRunPort(given: LivePortOptions): RunPort {
     },
     async run(request, use, call) {
       const place = await placeOf();
-      const check = scopeOf(o.served, request.model);
-      return runOnce(o, { place, request, call, check }, use);
+      const expects = expectedOf(o.served, request, o.defaults);
+      return runOnce(o, { place, request, call, expects }, use);
     },
   };
   return port;

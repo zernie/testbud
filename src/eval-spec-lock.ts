@@ -92,6 +92,7 @@ const KIT_REQUEST_FIELDS = {
   model: v.optional(v.text()),
   effort: v.optional(v.data()),
   tools: v.optional(v.list(v.text())),
+  allowedTools: v.optional(v.list(v.text())),
   stubSkillBodies: v.optional(v.bool()),
   // How long a run may go before it is killed and lost: a tighter one loses runs a looser one scores.
   timeoutMs: v.optional(v.number()),

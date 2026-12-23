@@ -57,6 +57,10 @@
  * two served ids in one run, or one that is not the eval's first under the
  * same request (`RunWorld.served`), lose the run and stop the eval.
  *
+ * A RUN THAT STARTED WITH SOMETHING ELSE (`setup-failed`, `./started-with.ts`):
+ * the harness says it started with other tools than the run asked for
+ * (`RunWorld.asked`), so the run measured another configuration.
+ *
  * ESLint refuses a read of `runError` or `experimental_runLoss` anywhere else
  * in `src/`, so a new path that scores runs cannot consult the driver's hook
  * on its own again.
@@ -69,9 +73,10 @@ import type { Opaque } from "ts-essentials";
 import { spawnFailure, type SpawnFailure } from "./child-run.js";
 import type { EvalDriver, ReportedModelRun, RunOut } from "./eval-driver.js";
 import type { RunLoss } from "./eval-kit/samples.js";
-import { unlaunchedHook } from "./hook-launch.js";
+import { hookLoss } from "./hook-loss.js";
 import { readModelRun } from "./parsed-model-run.js";
 import { servedLoss } from "./served-model.js";
+import { startLoss } from "./started-with.js";
 import type { RunWorld } from "./run-world.js";
 
 export { emptyWorld, noEval, type RunWorld } from "./run-world.js";
@@ -334,25 +339,6 @@ function earlyLoss(out: Readonly<RunOut>, driver: LossReader): Loss | null {
   return driverLoss(out, driver, end.code) ?? exitLoss(end.code);
 }
 
-/** Why a completed run's hooks make it no evidence, or null. */
-function hookLoss(parsed: ReportedModelRun, world: RunWorld): Loss | null {
-  const launch = unlaunchedHook(parsed.hooks, world.declared);
-  switch (launch.kind) {
-    case "launched":
-    case "none-declared":
-      return null;
-    case "not-launched": {
-      const { hook, event, exit } = launch;
-      return {
-        cause: { kind: "hook-not-launched", hook, event, exit },
-        why: `${launch.why}. The run measured a harness without that hook`,
-      };
-    }
-    case "cannot-tell":
-      return { cause: { kind: "hook-launch-unknown" }, why: launch.why };
-  }
-}
-
 /**
  * A run read by the driver's parser, decoded and normalised once, or why it
  * could not be: the parser threw, or returned a result outside the port's
@@ -398,7 +384,8 @@ export type ClassifiedRun =
 
 /**
  * Classify `out`: the process facts first, then the driver's own cause (which
- * can name why a lost run was lost, never clear it), then the model its
+ * can name why a lost run was lost, never clear it), then what its parser says
+ * the harness started with against what the run asked for, then the model its
  * parser says answered it (against the eval's earlier runs when `world`
  * places it in one), then what its parser reads of the run's hooks against
  * what its `world` registers. The one door to a {@link FinishedOut}.
@@ -413,7 +400,9 @@ export function classifyRun(
   const read = readRun(out, driver);
   if (read.kind === "lost") return { kind: "lost", loss: read.loss, out };
   const late =
-    servedLoss(read.parsed, world.served) ?? hookLoss(read.parsed, world);
+    startLoss(read.parsed, world.asked) ??
+    servedLoss(read.parsed, world.served) ??
+    hookLoss(read.parsed, world);
   return late === null
     ? // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the brand's one door: every loss above just found this run finished.
       { kind: "finished", out: out as FinishedOut, parsed: read.parsed }

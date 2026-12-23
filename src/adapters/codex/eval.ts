@@ -27,6 +27,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import * as R from "remeda";
 import { refuseUnderForeignRunner } from "../../core/foreign-runner.js";
 import { refuseOutsideRunner } from "../../core/eval-load-phase.js";
 import type { HarnessLiveDriver } from "../../core/live-driver.js";
@@ -253,6 +254,27 @@ export function refuseCodexEffort(effort: string | number | undefined): void {
   );
 }
 
+/** The run fields `codex exec` has no way to take, beside `effort`, and why. */
+const NOT_TAKEN = {
+  availableTools: "it has no per-run tool list",
+  allowedTools:
+    "testbud runs it with approvals bypassed, so every call is already approved",
+} as const satisfies Partial<Record<keyof AgentRunArgs, string>>;
+
+/**
+ * Refuse a field this runner would drop. The planner already refuses each one
+ * a request names (`./run-defaults.ts`); this holds for a caller that builds
+ * the arguments itself, so the run it gets is the run it asked for.
+ */
+function refuseCodexFields(args: AgentRunArgs): void {
+  refuseCodexEffort(args.effort);
+  const dropped = R.keys(NOT_TAKEN).find((field) => args[field] !== undefined);
+  if (dropped !== undefined)
+    throw setupFailure(
+      `${dropped} is not supported on the Codex adapter: ${NOT_TAKEN[dropped]}, so the run would not be the one the result describes. Drop ${dropped} for this harness.`,
+    );
+}
+
 /* v8 ignore start -- real codex subprocess; validated against the binary, not the unit gate */
 /**
  * The Codex eval-tier `AgentRunner`: install the run's skills into `.agents/skills`
@@ -260,7 +282,7 @@ export function refuseCodexEffort(effort: string | number | undefined): void {
  * `codex exec --json` turn. The seam the eval tier dispatches through.
  */
 export function codexEvalAgentRunner(args: AgentRunArgs): Promise<RunOut> {
-  refuseCodexEffort(args.effort);
+  refuseCodexFields(args);
   refuseCodexPluginParts(args.pluginDirs ?? []);
   (args.pluginDirs ?? []).forEach((dir) => installCodexSkills(dir, args.cwd));
   return Promise.resolve(

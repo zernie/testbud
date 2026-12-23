@@ -4,8 +4,10 @@
  * mode and the billing), and notices printed plainly on the terminal. A test
  * that asserts on a notice passes its own recording `notify` instead.
  */
+import { TAKES_ALL } from "./core/eval-kit/fake-run.test-support.js";
 import type { EvalHost } from "./core/eval-host.js";
 import type { LossReader } from "./core/run-loss.js";
+import type { RunDefaults } from "./core/live-driver.js";
 import type { Notice, Notify } from "./core/notice.js";
 import {
   CLAUDE_READER,
@@ -61,6 +63,7 @@ export function recording(): {
 export interface TriggerAt {
   readonly reader?: LossReader;
   readonly harness?: string;
+  readonly defaults?: RunDefaults;
   readonly host?: EvalHost;
   readonly notify?: Notify;
 }
@@ -75,6 +78,7 @@ export function measureTriggerRateWith(
     ...testContext(at.notify),
     reader: at.reader ?? CLAUDE_READER,
     harness: at.harness ?? CLAUDE_READER.harness,
+    defaults: at.defaults ?? TAKES_ALL,
     host: at.host,
   });
 }

@@ -69,6 +69,8 @@ export type {
   RunSettingsDefault,
   RunStubsDefault,
   RunToolsDefault,
+  RunAllowedToolsDefault,
+  BuiltInToolNames,
   RunWorkspaceDefault,
   SkillFiringSignal,
 } from "../../core/live-driver.js";
@@ -156,6 +158,7 @@ export type {
   RunOut,
   ServedId,
   ServedModel,
+  StartedWith,
 } from "../../core/eval-driver.js";
 // The derived readers. They are part of the port's surface, not helpers: an
 // adapter author reads a layout through them, and they are what replaced the

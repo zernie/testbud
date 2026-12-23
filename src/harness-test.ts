@@ -71,7 +71,12 @@ import { recordCheck } from "./check-count.js";
 import { overrunMessageFor } from "./core/script-overrun.js";
 import { probeTrace } from "./coverage-probe.js";
 
-import { claudeCodeRuntime } from "./adapters/claude-code/runtime.js";
+import {
+  CLAUDE_TOOL_NAMES,
+  claudeCodeRuntime,
+  claudeToolFlags,
+  toolAvailabilityList,
+} from "./adapters/claude-code/runtime.js";
 
 import { startMock, scriptUnconsumedWarning } from "./mock-model.js";
 import {
@@ -83,6 +88,7 @@ import {
   loadFacts,
   observeHooksWith,
   servedModelOf,
+  startedWithOf,
   skillCalls,
   streamSkillFacts,
   toolCallGap,
@@ -94,9 +100,11 @@ export {
   replyFacts,
   reachedModel,
   servedModelOf,
+  startedWithOf,
   skillCalls,
   streamSkillFacts,
   toolCallGap,
+  CLAUDE_TOOL_NAMES,
 };
 import { defaultAdapter } from "./adapter-registry.js";
 import { planStyleRun, styleReached } from "./core/output-style.js";
@@ -347,26 +355,6 @@ export const HOOK_EVENTS_FLAG = "--include-hook-events";
 const HOOK_EVENTS_FLAG_MIN_CLAUDE = "2.1.89";
 
 /**
- * The names `--tools` takes for a `tools` list: trimmed and deduplicated.
- * `--allowedTools` takes permission rules (`Bash(git *)`); `--tools` takes tool
- * NAMES, and a rule there makes the CLI offer no tools at all. Reducing it to
- * `Bash` would offer more than the author wrote, so a rule is refused: it
- * belongs in `allowedTools`. Pure.
- */
-export function toolAvailabilityList(
-  tools: readonly string[],
-): readonly string[] {
-  const names = tools.map((entry) => entry.trim()).filter((n) => n !== "");
-  const rule = names.find((name) => name.includes("("));
-  if (rule !== undefined) {
-    throw new Error(
-      `tools takes bare tool names, and "${rule}" is a permission rule — put the rule in allowedTools and the name ("${rule.replace(/\(.*$/, "")}") in tools`,
-    );
-  }
-  return [...new Set(names)];
-}
-
-/**
  * A scripted call to a tool an EXPLICIT `tools` list leaves out. The CLI answers
  * it with "No such tool available" and the run goes on, so a test that scripts
  * the call and then asserts on something else passes over a step that never
@@ -465,6 +453,9 @@ export function unsupportedToolsFlag(stderr: string): string | undefined {
     : undefined;
 }
 
+/** What a scripted-model test approves when it names no `allowedTools`. */
+const HARNESS_TEST_APPROVED = ["Read", "Edit", "Write", "Bash"];
+
 /**
  * The `claude` CLI argv for a harness run (shared by the direct and sandboxed
  * paths). The stream is always on, with the hook-event flag, so whether hook
@@ -479,7 +470,6 @@ export function buildClaudeArgs(
     "prompt" | "tools" | "allowedTools" | "extensions"
   >,
 ): string[] {
-  const approved = ctx.allowedTools ?? ["Read", "Edit", "Write", "Bash"];
   return [
     "-p",
     ctx.prompt,
@@ -490,15 +480,10 @@ export function buildClaudeArgs(
     "--model",
     "claude-sonnet-4-5",
     ...ctx.extensions.flatMap((e) => ["--plugin-dir", e.dir]),
-    // `tools` = which tools EXIST (`--tools`, the availability list). Omitted:
-    // nothing is withheld.
-    ...(ctx.tools === undefined
-      ? []
-      : ["--tools", toolAvailabilityList(ctx.tools).join(",")]),
-    // `allowedTools` = which are PRE-APPROVED (`--allowedTools`); it never
-    // restricts. An empty list approves nothing, so the flag is left out (a bare
-    // `--allowedTools` exits before any model turn).
-    ...(approved.length === 0 ? [] : ["--allowedTools", ...approved]),
+    ...claudeToolFlags({
+      tools: ctx.tools,
+      allowedTools: ctx.allowedTools ?? HARNESS_TEST_APPROVED,
+    }),
   ];
 }
 

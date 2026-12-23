@@ -200,8 +200,8 @@ and the fix.
 
 A `task` returns a `RunRequest`: `prompt` (required), `plugin` (a plugin dir,
 or a list of them), `skillsDir`, `project` (a directory, or
-`{ files: { path: text } }`), `settings`, `model`, `effort`, `tools`,
-`stubSkillBodies`, `timeoutMs`, `interceptTools`, `experimental_stubs`,
+`{ files: { path: text } }`), `settings`, `model`, `effort`, `allowedTools`,
+`tools`, `stubSkillBodies`, `timeoutMs`, `interceptTools`, `experimental_stubs`,
 `experimental_workspace`. A key outside that list is
 refused before any run, and so is a request that could not run as written: a
 blank `prompt`, a `timeoutMs` of 0 or less, `plugin` beside `skillsDir`, an
@@ -212,6 +212,18 @@ empty `plugin` list, `stubSkillBodies` with neither `plugin` nor
   testbud removes an inherited one, so your shell's level never leaks into an
   eval. An unknown level fails the run loudly. Codex refuses `effort` before
   any run.
+- **`allowedTools`** lists the tools that run without asking. It removes
+  nothing: a tool left out still exists, and a run in an eval has nobody to ask,
+  so Claude Code denies the calls it would have asked about. Left out, a Claude
+  Code run approves `Read`, `Edit`, `Write`, `NotebookEdit`, `Bash` and
+  `Skill`. `[]` approves none. A permission rule (`Bash(git *)`) is a
+  valid entry.
+- **`tools`** lists the built-in tools that exist. It needs `allowedTools` beside
+  it, because it says nothing about approval. `[]` removes every built-in. It
+  limits subagents too, and leaves MCP tools alone: remove the server instead.
+  A name Claude Code does not know is dropped by it silently, so testbud compares
+  the tools the run started with against the list and stops the eval on a
+  difference.
 - **`skillsDir`** installs a folder of loose skills under the namespace
   `testbud-loose-skills`, so a skill's id is `testbud-loose-skills:<skill>`.
 - **`project`** as a directory in a git work tree is copied as git sees it:
@@ -364,8 +376,8 @@ export default defineEval({
 });
 ```
 
-`model`, `effort`, `tools` and `settings` are the harness's own vocabulary,
-passed as written. Where the harness takes no such value from testbud (Codex
+`model`, `effort`, `allowedTools`, `tools` and `settings` are the harness's own
+vocabulary, passed as written. Where the harness takes no such value from testbud (Codex
 picks its own model and tools, and reads only its own config), naming one is
 refused before any run, and the lock records nothing for it. What every field
 means on each harness is in
@@ -386,13 +398,13 @@ The table with every field: [what a run carries](../eval-measurements.md#what-a-
 
 ### `triggerRate` options
 
-| Option       | What it is                                                                     |
-| ------------ | ------------------------------------------------------------------------------ |
-| `plugin`     | the plugin directory whose skill is measured                                   |
-| `skill`      | the skill as it fires on the eval's harness: `<plugin>:<skill>` on Claude Code |
-| `prompts`    | prompts it should fire on, at least one                                        |
-| `irrelevant` | prompts it should not fire on; none, or at least one                           |
-| `tools`      | the tools the agent may use; the harness's default when left out               |
+| Option         | What it is                                                                     |
+| -------------- | ------------------------------------------------------------------------------ |
+| `plugin`       | the plugin directory whose skill is measured                                   |
+| `skill`        | the skill as it fires on the eval's harness: `<plugin>:<skill>` on Claude Code |
+| `prompts`      | prompts it should fire on, at least one                                        |
+| `irrelevant`   | prompts it should not fire on; none, or at least one                           |
+| `allowedTools` | tools that run without asking; the harness's default when left out             |
 
 Returns `EvalParts` whose report is a `TriggerReport`: `rate`, `perPrompt`
 (`{ label, value }` per relevant prompt), `usage`, `competitors` and
@@ -404,11 +416,11 @@ skills before any run.
 
 ### `experimental_selectionMatrix` options
 
-| Option    | What it is                                                                                                                     |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `plugin`  | the plugin directory whose skills compete                                                                                      |
-| `prompts` | each skill, as it fires on the eval's harness, to the prompts it should take, at least one each; a prompt belongs to one skill |
-| `tools`   | the tools the agent may use; the harness's default when left out                                                               |
+| Option         | What it is                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `plugin`       | the plugin directory whose skills compete                                                                                      |
+| `prompts`      | each skill, as it fires on the eval's harness, to the prompts it should take, at least one each; a prompt belongs to one skill |
+| `allowedTools` | tools that run without asking; the harness's default when left out                                                             |
 
 Returns `EvalParts` whose report is a `SelectionMatrixReport`, keyed by the
 skills `prompts` names (the rows):

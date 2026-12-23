@@ -43,6 +43,8 @@ export type AgentFileScope = "project" | "plugin";
 
 // @public
 export interface AgentRunArgs {
+    readonly allowedTools?: readonly string[];
+    readonly availableTools?: readonly string[];
     // (undocumented)
     readonly cwd: string;
     readonly effort?: string | number;
@@ -58,7 +60,6 @@ export interface AgentRunArgs {
     readonly task: string;
     // (undocumented)
     readonly timeoutMs: number;
-    readonly tools?: readonly string[];
 }
 
 // @public
@@ -67,6 +68,15 @@ export type AgentRunner = (args: AgentRunArgs) => Promise<RunOut>;
 // @public
 export interface BuiltInEvalDriver extends EvalDriver {
     readonly parse: (out: Readonly<RunOut>) => PlainParsedModelRun;
+}
+
+// @public
+export interface BuiltInToolNames {
+    readonly name: RegExp;
+    readonly reportedAs: {
+        readonly [asked: string]: string;
+    };
+    readonly why: string;
 }
 
 // @public
@@ -793,6 +803,7 @@ export interface OutputStyleRules {
 export interface ParsedModelRun {
     readonly costObserved?: boolean;
     readonly experimental_servedModel?: Reported<ServedModel>;
+    readonly experimental_startedWith?: Reported<StartedWith>;
     // (undocumented)
     readonly hooks: HookFacts;
     // (undocumented)
@@ -930,7 +941,20 @@ export interface RetiredTerm {
 }
 
 // @public
+export type RunAllowedToolsDefault = {
+    readonly kind: "passed";
+    readonly tools: readonly string[];
+} | {
+    readonly kind: "harness-picks";
+    readonly why: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
+};
+
+// @public
 export interface RunDefaults {
+    readonly allowedTools?: RunAllowedToolsDefault;
     readonly effort?: RunEffortDefault;
     readonly experimental_interceptTools?: RunInterceptDefault;
     readonly experimental_stubs?: RunStubsDefault;
@@ -1030,7 +1054,7 @@ export type RunStubsDefault = {
 // @public
 export type RunToolsDefault = {
     readonly kind: "passed";
-    readonly tools: readonly string[];
+    readonly builtIn: BuiltInToolNames;
 } | {
     readonly kind: "harness-picks";
     readonly why: string;
@@ -1158,6 +1182,11 @@ export interface SkillListingRules {
     readonly budget?: SkillListingBudget;
     readonly capturedFrom: string;
     readonly entry: (skill: ListedSkill, settings: Readonly<Record<string, unknown>>) => string | null;
+}
+
+// @beta
+export interface StartedWith {
+    readonly tools?: readonly string[];
 }
 
 // @public

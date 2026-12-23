@@ -196,8 +196,10 @@ export interface RunDefaults {
   readonly effort?: RunEffortDefault;
   /** Whether a request's `plugin` and `skillsDir` are installed for the run. */
   readonly plugin?: RunPluginDefault;
-  /** The tools a run may use when its request names none. */
+  /** Whether a request's `tools` (which built-in tools exist) reach the harness. */
   readonly tools: RunToolsDefault;
+  /** The tools a run approves in advance when its request names none. */
+  readonly allowedTools?: RunAllowedToolsDefault;
   /** Whether a request's `settings` reach the harness. */
   readonly settings: RunSettingsDefault;
   /** How long a run may go before it is killed and lost, in milliseconds. */
@@ -321,15 +323,16 @@ export const runDefaultsOf = (
 ): RunDefaults => live.runDefaults ?? UNDECLARED_RUN_DEFAULTS;
 
 /**
- * The tools a run may use when its request names none.
+ * Whether a request's `tools`, the built-in tools that EXIST in the run, reach
+ * the harness. A request that names none leaves every tool in place.
  *
- * `passed` — the harness is told this tool list.
+ * `passed` — the runner gets the list (`AgentRunArgs.availableTools`) and the
+ * harness offers the agent no other built-in tool. `builtIn` says which names
+ * a request may list.
  *
- * `harness-picks` — the harness takes no tool list from testbud and uses what
- * its own configuration allows. Its runner gets no `tools`, the lock records
- * no list, and a request that names tools is
- * refused before any run, since the list would change nothing; `why` is the
- * sentence that refusal prints.
+ * `harness-picks` — the harness offers what its own configuration allows, so a
+ * request that names tools is refused before any run, since the list would
+ * change nothing; `why` is the sentence that refusal prints.
  *
  * New kinds may be added in a minor release. Its `~future` arm, which no value
  * holds, stands for them: a `switch` without a `default` branch does not
@@ -338,6 +341,46 @@ export const runDefaultsOf = (
  * @public
  */
 export type RunToolsDefault =
+  | { readonly kind: "passed"; readonly builtIn: BuiltInToolNames }
+  | { readonly kind: "harness-picks"; readonly why: string }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
+
+/**
+ * How a harness spells its built-in tools: which names a request's `tools` may
+ * list, and which of the names the harness says it started with are built in.
+ *
+ * @public
+ */
+export interface BuiltInToolNames {
+  /**
+   * Matches the whole name of a built-in tool, and no permission rule, MCP
+   * tool or keyword. No `g` or `y` flag.
+   */
+  readonly name: RegExp;
+  /** The sentence printed when a request lists a name this does not match: what to write instead. */
+  readonly why: string;
+  /** Each name the harness accepts for a tool it reports under another name, by the name it reports. */
+  readonly reportedAs: { readonly [asked: string]: string };
+}
+
+/**
+ * The tools a run approves in advance when its request names none: a call to
+ * one runs without asking. It never limits which tools exist.
+ *
+ * `passed` — the runner gets this list (`AgentRunArgs.allowedTools`), or the
+ * request's own.
+ *
+ * `harness-picks` — the harness approves by its own configuration, so a
+ * request that names `allowedTools` is refused before any run; `why` is the
+ * sentence that refusal prints.
+ *
+ * New kinds may be added in a minor release. Its `~future` arm, which no value
+ * holds, stands for them: a `switch` without a `default` branch does not
+ * compile.
+ *
+ * @public
+ */
+export type RunAllowedToolsDefault =
   | { readonly kind: "passed"; readonly tools: readonly string[] }
   | { readonly kind: "harness-picks"; readonly why: string }
   | { readonly kind: "~future"; readonly "~unconstructible": never };

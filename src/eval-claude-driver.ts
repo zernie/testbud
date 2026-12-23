@@ -5,6 +5,8 @@
  * `src/eval.ts` so the eval kit's executing tier never loads the audit's
  * trigger-rate measurement.
  */
+import * as R from "remeda";
+
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import {
   hasModelAccess,
@@ -39,9 +41,11 @@ import {
   replyFacts,
   parseSubagents,
   servedModelOf,
+  startedWithOf,
   skillCalls,
   streamSkillFacts,
   toolCallGap,
+  CLAUDE_TOOL_NAMES,
   type Trace,
 } from "./harness-test.js";
 import { EVAL_RUNTIME, spawnAgent } from "./eval-agent-spawn.js";
@@ -209,6 +213,7 @@ export function parseClaudeRun(out: RunOut): ReportedModelRun {
     subagents: parseSubagents(out.stdout),
     replies: replyFacts(out.stdout),
     experimental_servedModel: servedModelOf(out.stdout),
+    experimental_startedWith: startedWithOf(out.stdout),
     usage: usageFrom(result),
   };
 }
@@ -235,9 +240,10 @@ export const parseClaudeRunPlain = withReportedRead(
       hooks: run.hooks,
       subagents: run.subagents,
       replies: run.replies,
-      ...(run.experimental_servedModel === undefined
-        ? {}
-        : { experimental_servedModel: run.experimental_servedModel }),
+      ...R.pickBy(
+        R.pick(run, ["experimental_servedModel", "experimental_startedWith"]),
+        R.isDefined,
+      ),
       turns: typeof result?.num_turns === "number" ? result.num_turns : 0,
       usage:
         result === null ? streamUsage(out.stdout) : legacyUsageFrom(result),
@@ -323,9 +329,13 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
   // and a battery that measures selection sets its own (`defaultModel`).
   runDefaults: {
     model: { kind: "passed", model: "haiku" },
-    tools: {
+    tools: { kind: "passed", builtIn: CLAUDE_TOOL_NAMES },
+    // With nobody to ask, a call that is not approved is refused, so the
+    // default holds every tool that edits or runs: an agent that cannot edit
+    // would score 0 on every eval that needs one.
+    allowedTools: {
       kind: "passed",
-      tools: ["Read", "Edit", "Write", "Bash", "Skill"],
+      tools: ["Read", "Edit", "Write", "NotebookEdit", "Bash", "Skill"],
     },
     settings: { kind: "passed" },
     effort: { kind: "passed" },

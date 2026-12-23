@@ -124,7 +124,7 @@ test("buildAgentArgs hands the per-run cap to the CLI only when there is one", (
     task: "t",
     cwd: "/tmp/x",
     model: "haiku",
-    tools: [],
+    allowedTools: [],
     timeoutMs: 1000,
   };
   const args = buildAgentArgs({ ...base, maxBudgetUsd: 0.25 });
@@ -137,7 +137,7 @@ test("buildAgentArgs: a no-tool run (the judge turn) has no tool, no MCP server 
     task: "t",
     cwd: "/tmp/x",
     model: "haiku",
-    tools: ["Read", "Edit"],
+    allowedTools: ["Read", "Edit"],
     timeoutMs: 1000,
   };
   const args = buildAgentArgs({ ...base, experimental_noTools: true });
@@ -170,7 +170,7 @@ test("buildAgentArgs asks claude for hook events, so trace.hooks is not empty by
     task: "t",
     cwd: "/tmp/x",
     model: "haiku",
-    tools: [],
+    allowedTools: [],
     timeoutMs: 1000,
   });
   // Guards: without the flag the stream carries no hook_response events, so
@@ -183,7 +183,7 @@ test("buildAgentArgs loads each extension dir and the settings file beside the c
     task: "t",
     cwd: "/tmp/x",
     model: "haiku",
-    tools: [],
+    allowedTools: [],
     timeoutMs: 1000,
     pluginDirs: ["/run/ext/0", "/run/ext/1"],
     settingsFile: "/run/settings.json",
@@ -199,7 +199,7 @@ test("buildAgentArgs loads each extension dir and the settings file beside the c
     task: "t",
     cwd: "/tmp/x",
     model: "haiku",
-    tools: [],
+    allowedTools: [],
     timeoutMs: 1000,
   });
   assert.equal(bare.includes("--plugin-dir"), false);

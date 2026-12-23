@@ -593,6 +593,7 @@ export type RunLoss = {
 
 // @public
 export interface RunRequest {
+    readonly allowedTools?: readonly string[];
     // (undocumented)
     readonly effort?: string | number;
     // Warning: (ae-forgotten-export) The symbol "ToolStub" needs to be exported by the entry point eval.d.ts
@@ -615,7 +616,6 @@ export interface RunRequest {
     readonly skillsDir?: string;
     readonly stubSkillBodies?: boolean;
     readonly timeoutMs?: number;
-    // (undocumented)
     readonly tools?: readonly string[];
 }
 
@@ -698,7 +698,7 @@ export type SelectionMatrixInput<S extends string = string> = {
     readonly prompts: {
         readonly [K in S]: readonly string[];
     };
-    readonly tools?: readonly string[];
+    readonly allowedTools?: readonly string[];
 };
 
 // @public
@@ -811,7 +811,7 @@ export type TriggerRateOptions<S extends string = string> = {
     readonly skill: LiteralSkill<S>;
     readonly prompts: readonly string[];
     readonly irrelevant?: readonly string[];
-    readonly tools?: readonly string[];
+    readonly allowedTools?: readonly string[];
 };
 
 // @public

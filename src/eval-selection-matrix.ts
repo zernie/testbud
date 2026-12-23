@@ -107,8 +107,8 @@ export type SelectionMatrixInput<S extends string = string> = {
    * eval's harness: at least one skill, at least one prompt each.
    */
   readonly prompts: { readonly [K in S]: readonly string[] };
-  /** The tools the agent may use; the harness's default when left out. */
-  readonly tools?: readonly string[];
+  /** The tools a run approves in advance; the harness's default when left out. */
+  readonly allowedTools?: readonly string[];
 };
 
 const Prompt = Schema.String.check(
@@ -143,7 +143,7 @@ const Options = Schema.Struct({
     Schema.String.check(Schema.makeFilter(notEvery)),
     Schema.Array(Prompt).check(Schema.isMinLength(1)),
   ).check(someRow, noRepeat),
-  tools: Schema.optional(Schema.Array(Schema.String)),
+  allowedTools: Schema.optional(Schema.Array(Schema.String)),
 });
 type Parsed = Schema.Schema.Type<typeof Options>;
 /**
@@ -324,7 +324,7 @@ const taskOf =
   (c: SelectionCase): RunRequest => ({
     prompt: c.prompt,
     plugin: o.plugin,
-    ...(o.tools === undefined ? {} : { tools: o.tools }),
+    ...(o.allowedTools === undefined ? {} : { allowedTools: o.allowedTools }),
     stubSkillBodies: true,
   });
 
@@ -342,7 +342,7 @@ const taskOf =
  * ignores it.
  *
  * @param o - the plugin, the prompts written for each skill (keyed by the
- *   skill as it fires), and the tools the agent may use
+ *   skill as it fires), and the tools a run approves
  *
  * @experimental The report's shape (a record per skill, the matrix keyed by
  * column) and the default model have met one plugin; they may change.

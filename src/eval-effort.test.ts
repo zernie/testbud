@@ -31,7 +31,7 @@ const baseArgs: AgentRunArgs = {
   task: "t",
   cwd: "/tmp/x",
   model: "claude-sonnet-5",
-  tools: ["Read"],
+  allowedTools: ["Read"],
   timeoutMs: 1000,
 };
 

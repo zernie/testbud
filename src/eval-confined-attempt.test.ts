@@ -28,6 +28,7 @@ import {
   withStartGuard,
 } from "./eval-agent-spawn.js";
 import { classifyRun, emptyWorld, lossScope } from "./core/run-loss.js";
+import { NOTHING_ASKED } from "./core/started-with.js";
 import { noWatch } from "./core/served-model.js";
 import { realConfiner } from "./host/real-confiner.io.js";
 
@@ -37,7 +38,7 @@ const preflight = confinedPreflight(process.execPath);
 const ARGS: AgentRunArgs = {
   task: "say hi",
   model: "haiku",
-  tools: [],
+  allowedTools: [],
   cwd: "/runs/1/project",
   timeoutMs: 1234,
   env: { HOME: "/runs/1/home" },
@@ -201,7 +202,7 @@ test("a sandbox that never started, through the guards a trial runs under, is no
   const c = classifyRun(
     out,
     claudeEvalDriver,
-    emptyWorld(noWatch("one run, in no eval")),
+    emptyWorld(noWatch("one run, in no eval"), NOTHING_ASKED),
   );
   const cause = c.kind === "lost" ? c.loss.cause : undefined;
   // Guards (P0): the guard lets the runner's own "never started" through to

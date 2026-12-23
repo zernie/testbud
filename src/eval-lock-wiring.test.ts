@@ -348,6 +348,24 @@ test("trigger-rate lock check after a HARNESS switch: fails 'stale' (driver is a
 
 const ALT_MODEL = "claude-opus-4-8-20260101";
 
+type SpecFields = Readonly<Record<string, unknown>>;
+
+/** One change of one input that steers the run, and the harness when it moved. */
+const CHANGES: Readonly<
+  Record<
+    string,
+    readonly [change: (spec: SpecFields) => SpecFields, harness?: string]
+  >
+> = {
+  prompts: [(s) => ({ ...s, prompts: ["totally different ask here"] })],
+  irrelevantPrompts: [
+    (s) => ({ ...s, irrelevantPrompts: ["a brand new irrelevant prompt"] }),
+  ],
+  model: [(s) => ({ ...s, model: ALT_MODEL })],
+  allowedTools: [(s) => ({ ...s, allowedTools: ["Read"] })],
+  harness: [(s) => s, "codex"], // the driver/harness identity
+};
+
 test("COMPLETENESS: every model-facing trigger-rate input changes the lock hash", async () => {
   const root = tmp();
   const pluginDir = makeSkillPlugin(join(root, "plugin"));
@@ -365,7 +383,7 @@ test("COMPLETENESS: every model-facing trigger-rate input changes the lock hash"
     lock: { mode: "update" as const, dir, evalApiVersion: 1 },
   });
   const hashOf = async (
-    mut: (s: ReturnType<typeof baseSpec>) => Record<string, unknown>,
+    mut: (s: SpecFields) => SpecFields,
     harness?: string,
   ): Promise<string> => {
     const dir = mkdtempSync(join(root, "ht-"));
@@ -375,18 +393,7 @@ test("COMPLETENESS: every model-facing trigger-rate input changes the lock hash"
   };
   try {
     const baseHash = await hashOf((s) => s);
-    const variants: Record<
-      string,
-      [(s: ReturnType<typeof baseSpec>) => Record<string, unknown>, string?]
-    > = {
-      prompts: [(s) => ({ ...s, prompts: ["totally different ask here"] })],
-      irrelevantPrompts: [
-        (s) => ({ ...s, irrelevantPrompts: ["a brand new irrelevant prompt"] }),
-      ],
-      model: [(s) => ({ ...s, model: ALT_MODEL })],
-      harness: [(s) => s, "codex"], // the driver/harness identity
-    };
-    for (const [field, [mut, harness]] of Object.entries(variants)) {
+    for (const [field, [mut, harness]] of Object.entries(CHANGES)) {
       const h = await hashOf(mut, harness);
       assert.notEqual(
         h,

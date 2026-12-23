@@ -41,8 +41,9 @@
  *   - the sub's `result()` testbud:ok/err block lands in its RETURN — the dispatch's
  *     top-level tool_result — NOT in the lead's text and NOT in the sub's own assistant
  *     messages. So all three fields read the sub's `output` and `toolCalls`;
- *   - sonnet won't DELEGATE on a soft task (it reviews inline), so `tools: ["Task"]`
- *     forces it (the lead has no Read; the sub keeps its own).
+ *   - sonnet won't DELEGATE on a soft task (it reviews inline), so the prompt orders it
+ *     to. `tools: ["Task"]` is no way to force it: that list limits the subagent too,
+ *     which would then have no Read.
  * VERDICT (2026-06-20, on the older eval shape, sonnet, 2 trials/arm):
  *   field          prose   spec
  *   (1) sub ran     100%    100%   ← fair A/B (only the contract differs)
@@ -86,10 +87,10 @@ export default defineEval({
             "function add(a, b) { return a - b; } // should add\nmodule.exports = { add };\n",
         },
       },
-      // Force delegation: the LEAD may only spawn a subagent (no Read/Grep of its
-      // own), so it cannot review inline — it MUST dispatch code-reviewer (which
-      // has its own Read). Removes the "lead reviewed it itself" confound.
-      tools: ["Task"],
+      // The one tool the run approves in advance. It does not take Read from the
+      // lead, so the scorer reads the SUBAGENT's record, and a lead that reviewed
+      // the file itself scores false.
+      allowedTools: ["Task"],
     }),
     // All three read the SUBAGENT's record (the contract lives in the SUB, not
     // the lead). A run that started no reviewer scores false on all three.

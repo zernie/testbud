@@ -63,12 +63,23 @@ export function fakeRun(
   });
 }
 
+/** A harness that takes a request's `tools`, and spells a built-in tool's name with a capital. */
+export const TAKES_TOOLS = {
+  kind: "passed",
+  builtIn: {
+    name: /^[A-Z][A-Za-z]*$/,
+    why: "tools lists bare tool names",
+    reportedAs: { Alias: "Renamed" },
+  },
+} as const satisfies RunDefaults["tools"];
+
 /** A harness that takes every field of a request, and names no model or tools of its own. */
 export const TAKES_ALL: RunDefaults = {
   model: { kind: "passed", model: "fake-model" },
   effort: { kind: "passed" },
   plugin: { kind: "passed" },
-  tools: { kind: "passed", tools: ["FakeTool"] },
+  tools: TAKES_TOOLS,
+  allowedTools: { kind: "passed", tools: ["FakeTool"] },
   settings: { kind: "passed" },
   timeoutMs: 1000,
   experimental_interceptTools: {

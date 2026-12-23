@@ -519,7 +519,8 @@ const modelCases = (adapter: HarnessAdapter): void => {
 
 const pickedCases = (adapter: HarnessAdapter): void => {
   it.each([
-    ["tools", { tools: ["Read"] }],
+    ["tools", { tools: ["Read"], allowedTools: [] }],
+    ["allowedTools", { allowedTools: ["Read"] }],
     ["settings", { settings: { a: 1 } }],
   ] as const)(
     "a request's %s run where the harness takes them, and are refused before any run where it picks",
@@ -539,7 +540,7 @@ const pickedCases = (adapter: HarnessAdapter): void => {
       });
       const by = d[field];
       // Guards (P1): a value a harness ignores passed silently, and the lock recorded it as used.
-      if (by.kind === "harness-picks") {
+      if (by?.kind === "harness-picks") {
         assert.equal(outcome.kind, "refused");
         assert.equal(runs.length, 0);
       } else assert.equal(outcome.kind, "passed");

@@ -17,6 +17,14 @@ import {
   type VersionCheck,
 } from "../../core/version-check.js";
 
+// How a run's tools are said on the command line (`tool-flags.ts`), re-exported
+// because this is the module the runners already read the CLI's facts from.
+export {
+  CLAUDE_TOOL_NAMES,
+  claudeToolFlags,
+  toolAvailabilityList,
+} from "./tool-flags.js";
+
 /** Where Claude Code's login file lives, HOME-relative. */
 export const CLAUDE_CREDENTIALS_FILE = ".claude/.credentials.json";
 

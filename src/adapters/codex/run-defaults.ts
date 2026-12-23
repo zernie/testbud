@@ -19,6 +19,10 @@ export const codexRunDefaults: RunDefaults = {
     kind: PICKS,
     why: "`codex exec` has no per-run tool list: it runs every tool its own config allows",
   },
+  allowedTools: {
+    kind: PICKS,
+    why: "testbud runs `codex exec` with approvals bypassed, so every call is already approved",
+  },
   settings: {
     kind: PICKS,
     why: "`codex exec` reads only its own config, and a request's settings are another harness's vocabulary",

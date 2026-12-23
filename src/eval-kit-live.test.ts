@@ -20,56 +20,15 @@ import type {
 import { scorer } from "./core/eval-kit/def.js";
 import { LostRun, type RunPort } from "./core/eval-kit/execute.js";
 import type { EvalCapability } from "./core/live-driver.js";
-import { fakeIo, uncancelled } from "./core/eval-kit/fake-run.test-support.js";
+import { fakeIo } from "./core/eval-kit/fake-run.test-support.js";
 import { plan } from "./core/eval-kit/plan.js";
-import type { Run, RunRequest } from "./core/eval-kit/run.js";
+import type { Run } from "./core/eval-kit/run.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 import { kitInputReader } from "./eval-kit-inputs.js";
-import { liveRunPort, type LivePortOptions } from "./eval-kit-live.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { experimental_setupFailure } from "./core/start-failure.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
-import { servedLedger } from "./core/served-model.js";
-import { testProc } from "./eval.test-support.js";
-
-/** The live driver of `adapter`. */
-async function liveOf(adapter: HarnessAdapter) {
-  if (!adapter.harnessTesting) throw new Error("not a live adapter");
-  return adapter.liveDriver();
-}
-
-/** The port of `adapter`, its runner replaced by `runner`. */
-async function portOf(
-  adapter: HarnessAdapter,
-  runner: (a: AgentRunArgs) => Promise<RunOut>,
-  patch: Partial<LivePortOptions> = {},
-) {
-  if (!adapter.harnessTesting) throw new Error("not a live adapter");
-  const live = await adapter.liveDriver();
-  return liveRunPort({
-    runtime: adapter.runtime,
-    live: { ...live, evalDriver: { ...live.evalDriver, runner } },
-    place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
-    host: undefined,
-    proc: testProc(),
-    machine: evalKitMachine,
-    declaredHooks: () => [],
-    served: servedLedger(),
-    ...patch,
-  });
-}
-
-const silent = (): Promise<RunOut> => Promise.resolve({ code: 0, stdout: "" });
-
-/** Run `request` through `port` and keep what the scorer saw, read while live. */
-async function seen<T>(
-  port: Awaited<ReturnType<typeof portOf>>,
-  request: RunRequest,
-  read: (run: Run) => T,
-): Promise<T> {
-  await port.begin?.(1);
-  return port.run(request, (run) => Promise.resolve(read(run)), uncancelled());
-}
+import { liveOf, portOf, seen, silent } from "./eval-kit-live.test-support.js";
 
 const reportCases = (adapter: HarnessAdapter): void => {
   it("a run that printed nothing reports no usage and no turn count, never 0", async () => {
@@ -99,7 +58,13 @@ const reportCases = (adapter: HarnessAdapter): void => {
     });
     await seen(
       port,
-      { prompt: "do it", model: "def-model", tools: ["Read"], timeoutMs: 1234 },
+      {
+        prompt: "do it",
+        model: "def-model",
+        tools: ["Read", "Bash"],
+        allowedTools: ["Read"],
+        timeoutMs: 1234,
+      },
       () => undefined,
     );
     // Guards: the request reaches the driver the adapter declares, not a second runner.
@@ -107,7 +72,9 @@ const reportCases = (adapter: HarnessAdapter): void => {
     expect(calls[0]).toMatchObject({
       task: "do it",
       model: "def-model",
-      tools: ["Read"],
+      // Guards (#1401): which tools exist and which are approved reach the runner apart.
+      availableTools: ["Read", "Bash"],
+      allowedTools: ["Read"],
       timeoutMs: 1234,
     });
   });

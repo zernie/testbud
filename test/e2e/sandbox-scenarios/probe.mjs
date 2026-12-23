@@ -255,10 +255,10 @@ function batteryObs(fn) {
  * run does not answer, so the harness file's exit code says whether the run worked.
  */
 async function mockModel() {
-  const { claudeCodeAdapter, scriptModel } =
+  const { claudeCode, scriptModel } =
     await import("testbud/harness/claude-code");
   const { runHarnessTest } = await import("testbud");
-  const r = await runHarnessTest(claudeCodeAdapter, {
+  const r = await runHarnessTest(claudeCode(), {
     project: { files: {} },
     prompt: "say the word",
     model: scriptModel([{ text: "VIG_MOCK_OK" }]),

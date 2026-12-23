@@ -32,6 +32,7 @@ import { ADAPTERS } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { runHarnessTest } from "./entries/index.js";
 import { testWithBinary } from "./testing/binaries.test-support.js";
+import { harnessOn } from "./testing/harnesses.test-support.js";
 
 /** A subagent whose whole job is one observable side effect. */
 const ECHOER = `---
@@ -81,55 +82,59 @@ for (const adapter of ADAPTERS.filter((a) => a.subagents))
     const it = testWithBinary(adapter.runtime.agentBinary);
 
     it("a subagent's Bash is delivered AND blocked, while the parent's identical Bash runs", async () => {
-      const r = await runHarnessTest(adapter, {
-        project: {
-          files: {
-            [`${agentsDir(adapter)}/echoer.md`]: ECHOER,
-            "deny-subagent.cjs": DENY_SUBAGENT_HOOK,
-          },
-        },
-        userSettings: {
-          hooks: {
-            PreToolUse: [
-              {
-                matcher: "*",
-                hooks: [
-                  {
-                    type: "command",
-                    command:
-                      "node {cwd}/deny-subagent.cjs {cwd}/hook-log.ndjson",
-                  },
-                ],
-              },
-            ],
-          },
-        },
-        model: scriptModel([
-          {
-            tool: "Agent",
-            input: {
-              subagent_type: "echoer",
-              description: "run echoer",
-              prompt: "Run your one Bash command now.",
-              run_in_background: false,
+      const r = await runHarnessTest(
+        harnessOn(adapter, {
+          userSettings: {
+            hooks: {
+              PreToolUse: [
+                {
+                  matcher: "*",
+                  hooks: [
+                    {
+                      type: "command",
+                      command:
+                        "node {cwd}/deny-subagent.cjs {cwd}/hook-log.ndjson",
+                    },
+                  ],
+                },
+              ],
             },
           },
-          {
-            tool: "Bash",
-            input: { command: "echo SUBAGENT_RAN > subagent-ran.txt" },
+          allowedTools: ["Read", "Edit", "Write", "Bash", "Agent"],
+        }),
+        {
+          project: {
+            files: {
+              [`${agentsDir(adapter)}/echoer.md`]: ECHOER,
+              "deny-subagent.cjs": DENY_SUBAGENT_HOOK,
+            },
           },
-          { text: "echoer done" },
-          {
-            tool: "Bash",
-            input: { command: "echo PARENT_RAN > parent-ran.txt" },
-          },
-          { text: "parent done" },
-        ]),
-        prompt: "Dispatch the echoer subagent, then run your own echo.",
-        allowedTools: ["Read", "Edit", "Write", "Bash", "Agent"],
-        timeoutMs: 180_000,
-        sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
-      });
+          model: scriptModel([
+            {
+              tool: "Agent",
+              input: {
+                subagent_type: "echoer",
+                description: "run echoer",
+                prompt: "Run your one Bash command now.",
+                run_in_background: false,
+              },
+            },
+            {
+              tool: "Bash",
+              input: { command: "echo SUBAGENT_RAN > subagent-ran.txt" },
+            },
+            { text: "echoer done" },
+            {
+              tool: "Bash",
+              input: { command: "echo PARENT_RAN > parent-ran.txt" },
+            },
+            { text: "parent done" },
+          ]),
+          prompt: "Dispatch the echoer subagent, then run your own echo.",
+          timeoutMs: 180_000,
+          sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
+        },
+      );
 
       const events = (r.file("hook-log.ndjson") ?? "")
         .split("\n")

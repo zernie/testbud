@@ -40,7 +40,7 @@ import { expect } from "vitest";
 
 import { scriptModel } from "./harness-test.js";
 import type { TestableAdapter } from "./core/harness-test-spec.js";
-import { suite } from "./testing/harnesses.test-support.js";
+import { harnessOn, suite } from "./testing/harnesses.test-support.js";
 import { runHarnessTest } from "./entries/index.js";
 import { onPathClaudeVersion } from "./adapters/claude-code/dialect-drift.js";
 import { testWithBinary } from "./testing/binaries.test-support.js";
@@ -82,22 +82,26 @@ const matchAll =
     const it = testWithBinary(adapter.runtime.agentBinary);
 
     it(`\`.*\` fires on a ${probe.call.tool} call and \`**\` does not`, async () => {
-      const r = await runHarnessTest(adapter, {
-        project: { files: { "marker.cjs": MARKER_SCRIPT } },
-        userSettings: {
-          hooks: {
-            PreToolUse: [
-              { matcher: ".*", hooks: [markerHook("control")] },
-              { matcher: "**", hooks: [markerHook("glob")] },
-            ],
+      const r = await runHarnessTest(
+        harnessOn(adapter, {
+          ...(probe.allowedTools && { allowedTools: probe.allowedTools }),
+          userSettings: {
+            hooks: {
+              PreToolUse: [
+                { matcher: ".*", hooks: [markerHook("control")] },
+                { matcher: "**", hooks: [markerHook("glob")] },
+              ],
+            },
           },
+        }),
+        {
+          project: { files: { "marker.cjs": MARKER_SCRIPT } },
+          model: scriptModel([probe.call, { text: "done" }]),
+          prompt: "Run one echo.",
+          timeoutMs: 120_000,
+          sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
         },
-        model: scriptModel([probe.call, { text: "done" }]),
-        prompt: "Run one echo.",
-        ...(probe.allowedTools && { allowedTools: probe.allowedTools }),
-        timeoutMs: 120_000,
-        sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
-      });
+      );
 
       const fired = (r.file("fired.ndjson") ?? "").split("\n").filter(Boolean);
 

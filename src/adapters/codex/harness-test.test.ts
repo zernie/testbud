@@ -15,14 +15,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runHarnessTest } from "../../entries/index.js";
 import { codexAdapter } from "./adapter.js";
+import { codex } from "./harness.js";
 import { buildCodexArgs, codexTurnOf, parseCodexRun } from "./driver.js";
 import { codexRuntime } from "./runtime.js";
+import { harnessOn } from "../../testing/harnesses.test-support.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";
 
 test("buildCodexArgs: exec flags, mock flags after exec, prompt last", () => {
   const args = buildCodexArgs({
     prompt: "do it",
     cwd: "/tmp/x",
+    runDir: "/r",
+    options: {},
     extensions: [],
     mockArgs: ["-c", "model_provider=mock"],
   });
@@ -40,6 +44,8 @@ test("buildCodexArgs: the run leaves no session behind and runs outside a git re
   const args = buildCodexArgs({
     prompt: "do it",
     cwd: "/tmp/x",
+    runDir: "/r",
+    options: {},
     extensions: [],
     mockArgs: [],
   });
@@ -50,50 +56,33 @@ test("buildCodexArgs: the run leaves no session behind and runs outside a git re
   expect(args).toContain("--skip-git-repo-check");
 });
 
-test("buildCodexArgs refuses allowedTools, an empty list too", () => {
-  const ctx = { prompt: "do it", cwd: "/tmp/x", extensions: [], mockArgs: [] };
+// An option Codex cannot honour would let a test pass over a run where nothing
+// was limited, so its function refuses it before there is a run.
+test.each([
+  ["tools", { tools: ["Read"] }],
+  ["allowedTools", { allowedTools: ["Bash"] }],
+  ["allowedTools", { allowedTools: [] }],
+  ["outputStyle", { outputStyle: "any/style.md" }],
+  ["permissionMode", { permissionMode: "plan" }],
+])("codex() refuses %s by name", (option, options: object) => {
   // Guards (#1401): the list was ignored, so a test read as limited by one that did nothing.
-  expect(() => buildCodexArgs({ ...ctx, allowedTools: ["Bash"] })).toThrow(
-    /allowedTools/,
-  );
-  expect(() => buildCodexArgs({ ...ctx, allowedTools: [] })).toThrow(
-    /allowedTools/,
-  );
-  // Guards: silent on correct.
-  expect(() => buildCodexArgs(ctx)).not.toThrow();
+  expect(() => codex(options)).toThrow(`codex has no option "${option}"`);
 });
 
-// Codex has no per-run tool availability. A `tools` list that did nothing would
-// make a "this tool is withheld" test pass over a run where nothing was
-// withheld, so the driver refuses it.
-test("buildCodexArgs refuses tools", () => {
-  expect(() =>
-    buildCodexArgs({
-      prompt: "do it",
-      cwd: "/tmp/x",
-      extensions: [],
-      mockArgs: [],
-      tools: ["Read"],
-    }),
-  ).toThrow(/tools is not supported for codex/);
-});
-
-test("runHarnessTest refuses tools on Codex and leaves no temp dir behind", async () => {
+test("the runner refuses tools on Codex and leaves no temp dir behind", async () => {
   const before = process.env.TMPDIR;
   const tmp = mkdtempSync(join(tmpdir(), "codex-tools-refusal-"));
   process.env.TMPDIR = tmp;
   try {
     await expect(
-      runHarnessTest(codexAdapter, {
+      runHarnessTest(harnessOn(codexAdapter, { tools: ["Read"] }), {
         project: { files: {} },
         sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
-        // Guards: the type refuses `tools` on Codex; the runtime refusal below holds for untyped callers.
-        // @ts-expect-error tools: a harness this spec runs on has no tool selection
-        tools: ["Read"],
         model: [{ text: "done" }],
       }),
+      // Guards: the adapter's record decides, whatever the function let through.
     ).rejects.toThrow(/tools: codex has no per-run tool selection/);
-    // Guards: a refused spec leaves nothing behind in the temp root.
+    // Guards: a refused run leaves nothing behind in the temp root.
     expect(readdirSync(tmp)).toEqual([]);
   } finally {
     if (before === undefined) delete process.env.TMPDIR;
@@ -127,7 +116,7 @@ const maybe = testWithBinary(codexRuntime.agentBinary);
 maybe(
   "a scripted shell call runs on real codex and the run records it",
   async () => {
-    const r = await runHarnessTest(codexAdapter, {
+    const r = await runHarnessTest(codex(), {
       project: { files: {} },
       model: [
         { tool: "shell", input: { command: "printf RAN > ran.txt; echo out" } },
@@ -159,7 +148,7 @@ maybe(
 maybe(
   "runHarnessTest drives real codex via codexAdapter",
   async () => {
-    const r = await runHarnessTest(codexAdapter, {
+    const r = await runHarnessTest(codex(), {
       project: { files: {} },
       prompt: "say exactly HELLO_CODEX and nothing else",
       model: [{ text: "HELLO_CODEX" }],

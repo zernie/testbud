@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 
 import { runHarnessTest } from "../../entries/index.js";
-import { claudeCodeAdapter } from "./adapter.js";
+import type { HarnessWorld } from "../../core/harness-driver.js";
+import { claudeCode } from "./harness.js";
 import { claudeCodeRuntime } from "./runtime.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";
 import {
@@ -35,7 +36,8 @@ test("user-layer settings land in the throwaway HOME, never in the copy", () => 
     projectDir: "/r/project",
     homeDir: "/r/home",
     extensions: [],
-    settings: { hooks: { cmd: "{cwd}/x" } },
+    skillsNamespace: "loose",
+    options: { userSettings: { hooks: { cmd: "{cwd}/x" } } },
   };
   const p = prepareWorld(world);
   assert.equal(p.kind, "ready");
@@ -48,9 +50,51 @@ test("user-layer settings land in the throwaway HOME, never in the copy", () => 
     ),
   );
   assert.ok(!p.writes.some((w) => w.path.startsWith("/r/project")));
-  assert.deepEqual(
-    prepareWorld({ ...world, settings: undefined }).kind,
-    "ready",
+  assert.deepEqual(prepareWorld({ ...world, options: {} }).kind, "ready");
+});
+
+const written = (world: Partial<HarnessWorld>) => {
+  const p = prepareWorld({
+    runDir: "/r",
+    projectDir: "/r/project",
+    homeDir: "/r/home",
+    extensions: [],
+    options: {},
+    skillsNamespace: "loose",
+    ...world,
+  });
+  assert.equal(p.kind, "ready");
+  return new Map(
+    p.kind === "ready" ? p.writes.map((w) => [w.path, w.text] as const) : [],
+  );
+};
+
+test("settings land in the file --settings names, beside the copy and the HOME", () => {
+  const files = written({ options: { settings: { x: "{cwd}" } } });
+  // Guards: `settings` stay above the project's own, so never in either's file.
+  assert.equal(
+    files.get(join("/r", "settings.json")),
+    JSON.stringify({ x: "/r/project" }, null, 2),
+  );
+  assert.ok(!files.has(join("/r/home", ".claude", "settings.json")));
+  assert.ok(!written({}).has(join("/r", "settings.json")));
+});
+
+test("every loose skills folder is listed in one plugin manifest", () => {
+  const manifestAt = join("/r", ".claude-plugin", "plugin.json");
+  const skills = (dir: string) => ({ kind: "skills", dir }) as const;
+  const files = written({
+    extensions: [skills("/r/ext-0"), skills("/r/project/skills")],
+  });
+  const manifest: unknown = JSON.parse(files.get(manifestAt) ?? "null");
+  // Guards: two folders are one plugin, never two that shadow each other.
+  assert.deepEqual(manifest, {
+    name: "loose",
+    version: "0.0.0",
+    skills: ["./ext-0", "./project/skills"],
+  });
+  assert.ok(
+    !written({ extensions: [{ kind: "plugin", dir: "/p" }] }).has(manifestAt),
   );
 });
 
@@ -62,6 +106,8 @@ test("Claude Code's scratch directory is created inside the throwaway HOME", () 
     projectDir: "/r/project",
     homeDir: "/r/home",
     extensions: [],
+    options: {},
+    skillsNamespace: "loose",
   });
   assert.equal(p.kind, "ready");
   if (p.kind !== "ready") return;
@@ -162,7 +208,7 @@ realClaude(
         ],
       },
     };
-    const r = await runHarnessTest(claudeCodeAdapter, {
+    const r = await runHarnessTest(claudeCode(), {
       project: { files: { ".claude/settings.json": JSON.stringify(settings) } },
       prompt: "run ls",
       model: [{ tool: "Bash", input: { command: "ls" } }, { text: "done" }],

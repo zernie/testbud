@@ -2,7 +2,7 @@
  * Canonical example — test the *whole assembled machine*, not one hook.
  *
  * The unit that matters in a plugin/repo is cohesion: do the hooks, settings,
- * CLAUDE.md and skills work *together*? `runHarnessTest(adapter, { extensions })` loads the
+ * CLAUDE.md and skills work *together*? `extensions` of `runHarnessTest` loads the
  * real harness from a plugin's `.claude-plugin/plugin.json` (resolving
  * `${CLAUDE_PLUGIN_ROOT}` to the real scripts), plus its CLAUDE.md and skills —
  * so you test what ships, not a hand-retyped subset.

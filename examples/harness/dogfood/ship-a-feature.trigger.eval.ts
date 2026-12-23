@@ -17,14 +17,13 @@
 import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
-// `.claude/` read as a plugin: its skills are `.claude/skills/<name>/SKILL.md`,
-// and with no manifest they fire as `testbud-loose-skills:<name>`.
+// `.claude/` read as a plugin: its skills are `.claude/skills/<name>/SKILL.md`.
 const pluginDir = fileURLToPath(new URL("../../../.claude/", import.meta.url));
-const skill = "testbud-loose-skills:ship-a-feature";
+const skill = "ship-a-feature";
 
 export default defineEval({
   ...triggerRate({
-    plugin: pluginDir,
+    extensions: [{ kind: "plugin", dir: pluginDir }],
     skill,
     // SHOULD fire — a new capability is about to exist (>= 10):
     prompts: [

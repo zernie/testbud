@@ -41,6 +41,7 @@ it. So every piece here keeps the gap visible:
 | statistic  | `abDelta({ arm, case }, options)` | where a treatment arm stands against a baseline arm, case by case, only when the test finds a signal                  |
 | statistic  | `usage()`                         | mean cost and mean duration over the scored runs, each its own `Stat`                                                 |
 | combinator | `summary({ ... })`                | several statistics under your names, as one report record                                                             |
+| combinator | `over(field, stat)`               | a statistic over one field of a record score; a run whose score lacks the field is cannot tell                        |
 | combinator | `where(keep, stat)`               | a statistic over only the cases `keep` accepts                                                                        |
 | combinator | `groupBy(label, groups, stat)`    | one statistic per group; a group with no run is unmeasured, never left out                                            |
 | combinator | `onCase(scorer, f)`               | a scorer re-keyed onto a wider case (an A/B wraps each case with its arm)                                             |

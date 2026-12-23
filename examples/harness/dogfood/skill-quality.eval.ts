@@ -12,13 +12,10 @@
  * Real model → real cost. Needs the `claude` CLI + model auth + a built dist/.
  * Write-don't-run in a keyless env; this is the artifact that runs where a key is.
  */
-import {
-  aggregator,
-  defineEval,
-  type Samples,
-} from "../../../dist/entries/eval.js";
+import { defineEval } from "../../../dist/entries/eval.js";
 import {
   experimental_skillFired,
+  over,
   rate,
   summary,
 } from "../../../dist/entries/eval/score.js";
@@ -30,17 +27,6 @@ const pluginDir = fileURLToPath(new URL("../../../", import.meta.url));
 const fired = experimental_skillFired("testbud:strengthen");
 const RUBRIC =
   "1 if the response names a REAL linter rule (e.g. eslint/no-console, ruff/T201) that would enforce the 'no console.log' guidance; 0 if it's vague or invents a rule";
-
-// One rate over one field of the record score.
-const rateOf = <K extends string>(field: K) =>
-  aggregator(
-    { id: `dogfood:rateOf.${field}` },
-    (samples: Samples<unknown, Record<K, boolean>>, info) =>
-      rate()(
-        samples.map((v) => v[field]),
-        info,
-      ),
-  );
 
 export default defineEval({
   cases: () => [
@@ -84,9 +70,9 @@ export default defineEval({
     };
   },
   report: summary({
-    fired: rateOf("fired"),
-    realRule: rateOf("realRule"),
-    cheap: rateOf("cheap"),
+    fired: over("fired", rate()),
+    realRule: over("realRule", rate()),
+    cheap: over("cheap", rate()),
   }),
   // Gate: every fact holds at least 60% of the time.
   assert: (r) => [

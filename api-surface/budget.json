@@ -17,12 +17,12 @@
       "unnameable": 14
     },
     "./eval/score": {
-      "ceiling": 16,
+      "ceiling": 17,
       "grandfathered": [],
       "raise": {
-        "from": 14,
-        "to": 16,
-        "reason": "mean and median: numeric scores had no plain summary, and a statistic has one home, beside rate"
+        "from": 16,
+        "to": 17,
+        "reason": "over: every eval with a record score hand-wrote the same aggregator to report one field"
       },
       "unnameable": 17,
       "unnameableRaise": {

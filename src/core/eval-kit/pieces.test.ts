@@ -10,9 +10,17 @@ import assert from "node:assert/strict";
 import { isCannotTell } from "./cannot-tell.js";
 import { scorer } from "./def.js";
 import { context as ctx, field, untyped } from "./recorded.test-support.js";
-import { cross, groupBy, onCase, passes, summary, where } from "./pieces.js";
+import {
+  cross,
+  groupBy,
+  onCase,
+  over,
+  passes,
+  summary,
+  where,
+} from "./pieces.js";
 import { runReport } from "./run-report.js";
-import { rate } from "./statistics.js";
+import { mean, rate } from "./statistics.js";
 import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
 import type { PassCheck } from "./pieces.js";
@@ -159,4 +167,32 @@ test("groupBy: one aggregate per group; a group no case carries is unmeasured, n
   assert.ok(after !== undefined);
   assert.equal(state(after), "unmeasured");
   assert.deepEqual(field(g.meta?.key, "extra"), ["before", "after"]);
+});
+
+test("over: a statistic reads one field of a record score, and its lost runs stay counted", () => {
+  const r = runReport(
+    summary({ solved: over("solved", rate()), cost: over("cost", mean()) }),
+    [
+      sample({}, 0, { solved: true, cost: 1 }),
+      sample({}, 1, { solved: false, cost: 3 }),
+    ],
+    [],
+  );
+  assert.equal(r.solved.need().rate, 0.5);
+  assert.equal(r.cost.need().mean, 2);
+});
+
+test("over: a score without the field is cannot tell, never a value or a crash", () => {
+  const solved: unknown = over("solved", rate());
+  const scores: readonly unknown[] = [{ slved: true }, null, "solved"];
+  for (const score of scores) {
+    // Guards: a misspelt field in JavaScript never reads as a rate of 0.
+    const r = runReport(untyped(solved), [sample({}, 0, score)], []);
+    assert.equal(state(untyped(r)), "unmeasured");
+  }
+});
+
+test("over: the field is part of the lock key", () => {
+  // Guards: reading another field is another measurement.
+  assert.notDeepEqual(over("a", rate()).meta?.key, over("b", rate()).meta?.key);
 });

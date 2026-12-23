@@ -102,6 +102,8 @@ evals/skills.eval.ts::wave   →  .testbud/eval-locks/evals/skills.eval.ts/wave.
   `testbud eval evals/skills.eval.ts::greet --update`.
 - ⚠️ **Moving a file's only eval into an object buys its runs again.** Its lock has a new
   path, so there is no result to replay. Renaming a key does the same.
+- **An eval with [`targets`](evals.md#one-eval-on-several-harnesses-or-models) has
+  one lock per target**: `greet.claude.lock.json` and `greet.codex.lock.json`.
 - **A lock whose eval is gone is reported**: delete the file, or restore the eval.
 
 ## What a lock holds

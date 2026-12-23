@@ -52,11 +52,25 @@ const Unobservable = {
   why: Schema.String,
 };
 
+const States = Schema.Literals(["succeeded", "failed", "denied"]);
+
+/**
+ * A call's `CallOutcome`. A parser written before it still sends `isError`,
+ * which cannot say "refused", so the missing key is refused by name.
+ */
+const OutcomeSchema = Schema.Union([
+  open({ state: States }),
+  open({ state: Schema.Literal("unknown"), why: Schema.String }),
+]).annotateKey({
+  messageMissingKey:
+    "`outcome` is missing: it replaced `isError`, so send `outcome: { state }`",
+});
+
 const ToolCallSchema = open({
   name: Schema.String,
   input: Schema.Unknown,
   resultText: Schema.String,
-  isError: Schema.Boolean,
+  outcome: OutcomeSchema,
   shell: Schema.optional(Schema.String),
 });
 
@@ -72,7 +86,7 @@ const SkillFactsSchema = Schema.Union([
     fired: Schema.Array(
       open({
         id: Schema.String,
-        isError: Schema.Boolean,
+        outcome: OutcomeSchema,
         resultText: Schema.String,
       }),
     ),

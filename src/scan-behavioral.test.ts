@@ -120,6 +120,19 @@ function plugin(): string {
   return dir;
 }
 
+/** The line that answers each of `ids`: the call ran. */
+const answered = (...ids: string[]): string =>
+  JSON.stringify({
+    type: "user",
+    message: {
+      content: ids.map((id) => ({
+        type: "tool_result",
+        tool_use_id: id,
+        content: "ok",
+      })),
+    },
+  });
+
 // Fires the Skill tool for "myplugin:foo" iff the task contains "fire".
 const fakeRunner = (
   a: AgentRunArgs,
@@ -138,6 +151,8 @@ const fakeRunner = (
           ],
         },
       }) +
+      "\n" +
+      answered("t1") +
       "\n" +
       JSON.stringify({ type: "result", num_turns: 1 })
     : JSON.stringify({ type: "result", num_turns: 1 });
@@ -294,6 +309,8 @@ const multiRunner = (
   }));
   const stdout =
     JSON.stringify({ type: "assistant", message: { content } }) +
+    "\n" +
+    answered(...content.map((c) => c.id)) +
     "\n" +
     JSON.stringify({ type: "result", num_turns: 1 });
   return Promise.resolve({ code: 0, stdout });

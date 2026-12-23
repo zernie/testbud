@@ -41,7 +41,7 @@ const call = (name: string, over: Partial<ToolCall> = {}): ToolCall => ({
   name,
   input: {},
   resultText: "",
-  isError: false,
+  outcome: { state: "succeeded" },
   ...over,
 });
 

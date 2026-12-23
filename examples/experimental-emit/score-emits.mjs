@@ -46,7 +46,7 @@ for (const row of rows) {
       name: row.name,
       input: row.input,
       resultText: "recorded",
-      isError: false,
+      outcome: { state: "succeeded" },
     },
   ];
   const parsed = experimental_parseEmitted(toolCalls, CONTRACT);
@@ -73,7 +73,7 @@ if (rows.length >= 2) {
     name: row.name,
     input: row.input,
     resultText: "recorded",
-    isError: false,
+    outcome: { state: "succeeded" },
   }));
   const r = experimental_parseEmitted(two, CONTRACT);
   console.log(

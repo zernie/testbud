@@ -31,7 +31,14 @@ test("testbudMatchers register and work under jest", () => {
 
 test("the check veneer (toPass / toPassAll) works under jest", () => {
   const trace = {
-    toolCalls: [{ name: "Bash", input: {}, resultText: "", isError: false }],
+    toolCalls: [
+      {
+        name: "Bash",
+        input: {},
+        resultText: "",
+        outcome: { state: "succeeded" },
+      },
+    ],
     hooks: { observable: true, declared: [], fired: [] },
     output: "done",
     modelRequests: [],

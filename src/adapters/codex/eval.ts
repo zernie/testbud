@@ -46,7 +46,8 @@ import {
   type BuiltInEvalDriver,
 } from "../../entries/harness/kit.js";
 import { codexRunLoss, codexRunOut } from "./eval-loss.js";
-import type { ToolCall } from "../../core/harness-driver.js";
+import { didFire, firedAnswer } from "../../core/skill-fired.js";
+import { itemOutcome } from "./item-outcome.js";
 import {
   codexCaptureFacts,
   codexShell,
@@ -56,6 +57,8 @@ import { refuseUnconfinedCodexEval } from "./eval-gate.io.js";
 import { plainCodexRun } from "./eval-plain.js";
 import { refuseCodexPluginParts } from "./plugin-parts.io.js";
 import { codexRunDefaults } from "./run-defaults.js";
+
+type ToolCall = ReportedModelRun["toolCalls"][number];
 
 /** A line of `codex exec --json` output. */
 interface CodexEvent {
@@ -67,7 +70,6 @@ interface CodexEvent {
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const num = (v: unknown): number => (typeof v === "number" ? v : 0);
 
 /** Parse the JSONL stream, skipping blank / non-JSON / malformed lines. */
 function parseLines(stdout: string): CodexEvent[] {
@@ -98,7 +100,7 @@ function buildCall(item: Record<string, unknown>, itemType: string): ToolCall {
     name: command || str(item.name) || itemType,
     input: item,
     resultText: str(item.aggregated_output),
-    isError: num(item.exit_code) !== 0 && item.exit_code != null,
+    outcome: itemOutcome(item),
     // The harness-neutral fact `runs()` reads: a command_execution IS a shell
     // command, whatever the call's display name.
     ...(itemType === "command_execution" && command !== ""
@@ -225,8 +227,8 @@ export function codexRunError(out: { stdout: string }): string | null {
 export function codexSkillFired(
   run: { toolCalls: readonly ToolCall[] },
   name: string,
-): boolean {
-  return codexSkillFires(run.toolCalls).some((f) => f.id === name);
+): boolean | "unknown" {
+  return firedAnswer(didFire(codexSkillFires(run.toolCalls), name));
 }
 
 /**
@@ -378,7 +380,7 @@ export const codexLiveDriver: HarnessLiveDriver = {
   skillId: (skill) => skill,
   firedFor:
     (skill) =>
-    (t): boolean =>
+    (t): boolean | "unknown" =>
       codexSkillFired(t, skill),
   // Stub bodies measure the same thing here as the real ones: Codex lists a
   // skill from its frontmatter alone, and a fire is a read of

@@ -21,7 +21,13 @@ import type { HarnessTestResult, ToolCall, HookFire } from "./harness-test.js";
 import type { HookRunResult } from "./run-hook.js";
 
 function call(name: string, over: Partial<ToolCall> = {}): ToolCall {
-  return { name, input: {}, resultText: "", isError: false, ...over };
+  return {
+    name,
+    input: {},
+    resultText: "",
+    outcome: { state: "succeeded" },
+    ...over,
+  };
 }
 
 function hook(name: string, blocked = false): HookFire {
@@ -170,13 +176,13 @@ const ROWS: readonly Row[] = [
       toolCalls: [
         call("Skill", {
           input: { skill: "demo:x" },
-          isError: true,
+          outcome: { state: "failed" },
           resultText: "Unknown skill: demo:x",
         }),
       ],
     }),
     check: check.skill("demo:x"),
-    facts: ["demo:x", "errored", "Unknown skill: demo:x"],
+    facts: ["demo:x", "failed", "Unknown skill: demo:x"],
   }),
   row<HarnessTestResult>({
     old: "assertOutputContains",

@@ -109,13 +109,28 @@ const r = await runHarnessTest(codexAdapter, {
   ],
 });
 
-r.toolCalls[0]?.isError; // true: the hook blocked the call
+r.toolCalls[0]?.outcome.state; // "denied": the hook blocked the call
 r.toolCalls[0]?.resultText; // "Command blocked by PreToolUse hook: no. …"
 r.hooks.observable && r.hooks.fired.map((h) => h.event); // ["PreToolUse"]
 ```
 
 A call to a name Codex does not offer is still sent: Codex answers it with
-`unsupported call: <name>`, and the run records that call with `isError: true`.
+`unsupported call: <name>`, and the run records that call as `failed`.
+
+`outcome.state` tells a refused call (`denied`) from one that ran and failed
+(`failed`). Codex reports this only in the text it hands the model, so some calls
+are `unknown`, with the reason in `outcome.why`:
+
+- a command still running when Codex read its result
+- an MCP tool's result: Codex 0.153.0 prints an error in the same form as a success
+- a refusal in wording testbud does not know yet
+
+A PostToolUse hook replaces a call's result text, so one that writes Codex's own
+refusal text is read as a refusal. A sandbox that stops a command from inside is
+`failed`, because the command ran: assert on the file that must not exist.
+
+In an eval on a real model, `codex exec --json` prints no item for a call a hook
+or a rule refused, so that call is missing from `run.toolCalls`.
 
 **Keyless.** `codex exec` is pointed at the in-process Responses mock via the
 keyless `-c model_providers.mock.*` flag recipe (`codexMockArgs` / `codexMockEnv`

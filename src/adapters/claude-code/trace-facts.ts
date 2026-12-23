@@ -13,7 +13,11 @@
  *   the log (`node verify-cites.mjs`) is a miss no parser can recover.
  * - a shell command = the `Bash` tool's `input.command`.
  */
-import type { SkillFacts, ToolCall } from "../../core/harness-driver.js";
+import type {
+  SkillFacts,
+  SkillFire,
+  ToolCall,
+} from "../../core/harness-driver.js";
 import { isStreamOutput } from "./replies.js";
 
 /** The shell command a Claude Code tool call ran, or undefined for any other call. */
@@ -48,6 +52,17 @@ export const toolCallGap = (
         },
       };
 
+/** The `Skill` tool calls among `toolCalls`, as skill activations. */
+export const skillCalls = (
+  toolCalls: readonly ToolCall[],
+): readonly SkillFire[] =>
+  toolCalls.flatMap((c) => {
+    const id = c.name === "Skill" ? skillIdOf(c.input) : undefined;
+    return id === undefined
+      ? []
+      : [{ id, outcome: c.outcome, resultText: c.resultText }];
+  });
+
 /**
  * Which skills fired in a Claude Code run. Not observable when the run was not
  * streamed: the plain `json` result carries no tool calls, so "no `Skill` call"
@@ -63,13 +78,5 @@ export function streamSkillFacts(
       harness: "claude-code",
       why: "the run produced no stream, so no tool call was captured",
     };
-  return {
-    observable: true,
-    fired: toolCalls.flatMap((c) => {
-      const id = c.name === "Skill" ? skillIdOf(c.input) : undefined;
-      return id === undefined
-        ? []
-        : [{ id, isError: c.isError, resultText: c.resultText }];
-    }),
-  };
+  return { observable: true, fired: skillCalls(toolCalls) };
 }

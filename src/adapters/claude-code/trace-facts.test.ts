@@ -58,6 +58,7 @@ function stream(...uses: Use[]): string {
         },
       }),
     ]),
+    JSON.stringify({ type: "result", result: "", permission_denials: [] }),
     JSON.stringify({ type: "result", result: "done", num_turns: 1 }),
   ].join("\n");
 }
@@ -108,7 +109,11 @@ describe("Trace.skills — only a Skill tool call fires a skill", () => {
     assert.deepEqual(p.skills, {
       observable: true,
       fired: [
-        { id: "demo:verify-citations", isError: false, resultText: "ok" },
+        {
+          id: "demo:verify-citations",
+          outcome: { state: "succeeded" },
+          resultText: "ok",
+        },
       ],
     });
     assert.equal(
@@ -128,7 +133,7 @@ describe("Trace.skills — only a Skill tool call fires a skill", () => {
     );
     const r = skill("demo:x").eval(traceOf(p));
     assert.equal(r.verdict, "fail");
-    assert.match(r.message, /invoked but errored: Unknown skill/);
+    assert.match(r.message, /was invoked but failed: Unknown skill/);
   });
 });
 

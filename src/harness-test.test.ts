@@ -997,7 +997,7 @@ async function unapprovedToolRefused(adapter: TestableAdapter): Promise<void> {
     assert.match(session ?? "", /"Bash"/, "Bash exists in the session");
     const bash = r.toolCalls.find((c) => c.name === "Bash");
     assert.ok(bash, "the Bash call reached the CLI");
-    assert.equal(bash.isError, true, bash.resultText);
+    assert.equal(bash.outcome.state, "denied", bash.resultText);
     assert.doesNotMatch(bash.resultText, /no such tool/i);
     // The refusal's wording differs by CLI version: 2.1.294 says "needs
     // approval", 2.1.187 (the CI pin) says "was blocked. For security …".
@@ -1025,7 +1025,7 @@ async function emptyAllowedTools(adapter: TestableAdapter): Promise<void> {
   try {
     const bash = r.toolCalls.find((c) => c.name === "Bash");
     assert.ok(bash, "the Bash call reached the CLI");
-    assert.equal(bash.isError, true, bash.resultText);
+    assert.equal(bash.outcome.state, "denied", bash.resultText);
     assert.equal(r.file("DENIED-PROBE"), null);
   } finally {
     r.cleanup();
@@ -1092,7 +1092,7 @@ async function skillWithNoTools(adapter: TestableAdapter): Promise<void> {
     const skill = r.toolCalls.find((c) => c.name === "Skill");
     assert.ok(skill, "the Skill call reached the CLI");
     assert.doesNotMatch(skill.resultText, /no such tool/i);
-    assert.equal(skill.isError, false, skill.resultText);
+    assert.equal(skill.outcome.state, "succeeded", skill.resultText);
   } finally {
     r.cleanup();
   }
@@ -1245,6 +1245,49 @@ async function unlaunchedHookLosesRun(adapter: TestableAdapter): Promise<void> {
   }
 }
 
+/**
+ * A hook refuses one shell call and lets the next one run and exit 1: the two
+ * a boolean could not tell apart. `tool` is the harness's name for its shell.
+ */
+const refusedThenFailed =
+  (tool: string, matcher: string) =>
+  async (adapter: TestableAdapter): Promise<void> => {
+    const guard = `if grep -q DENIED; then echo 'no touching' >&2; exit 2; fi`;
+    const r = await runHarnessTest(adapter, {
+      project: { files: {} },
+      sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
+      userSettings: {
+        hooks: {
+          PreToolUse: [
+            { matcher, hooks: [{ type: "command", command: guard }] },
+          ],
+        },
+      },
+      model: scriptModel([
+        { tool, input: { command: "touch DENIED" } },
+        { tool, input: { command: "exit 1" } },
+        { tool, input: { command: "echo fine" } },
+        { text: "done" },
+      ]),
+      timeoutMs: 90000,
+    });
+    try {
+      assert.equal(r.file("DENIED"), null, "the refused call did not run");
+      // Guards (P0): on the real binary, a guard's refusal is never the same
+      // fact as a command that broke by itself.
+      assert.deepEqual(
+        r.toolCalls.map((c) => c.outcome.state),
+        ["denied", "failed", "succeeded"],
+        JSON.stringify(r.toolCalls),
+      );
+    } finally {
+      r.cleanup();
+    }
+  };
+
+const REFUSED_THEN_FAILED =
+  "a call a hook refused is denied, one that ran and exited 1 is failed";
+
 async function stopHookKeepsWorking(adapter: TestableAdapter): Promise<void> {
   // The Stop hook blocks completion until a DONE file exists; the scripted
   // agent creates it on the second turn, so the run must take >1 turn.
@@ -1345,11 +1388,11 @@ async function preToolUseBlocksShell(
     assert.match(r.file("pre.log") ?? "", /RAN/, "the PreToolUse hook ran");
     assert.equal(r.file("DENIED"), null, "the blocked call left no file");
     const [call] = r.toolCalls;
-    // Guards: the blocked call is still in the run, as an error carrying the
+    // Guards: the blocked call is still in the run, denied, carrying the
     // hook's reason — the shape a blocked Claude Code call has.
     assert.ok(call, "the blocked call is in the run");
     assert.equal(call.name, "shell");
-    assert.equal(call.isError, true, call.resultText);
+    assert.equal(call.outcome.state, "denied", call.resultText);
     assert.match(call.resultText, /blocked by PreToolUse hook: no touching/);
     assert.deepEqual(
       firedHooks(r.hooks).map((h) => [h.event, h.blocked]),
@@ -1534,7 +1577,7 @@ test("parseToolCalls: pairs tool_use with tool_result from a stream-json transcr
   assert.equal(calls.length, 1);
   assert.equal(calls[0]?.name, "Skill");
   assert.equal(calls[0]?.resultText, "ran");
-  assert.equal(calls[0]?.isError, false);
+  assert.deepEqual(calls[0]?.outcome, { state: "succeeded" });
   assert.equal(parseToolCalls("{not stream json}").length, 0);
 });
 
@@ -1575,12 +1618,12 @@ test("parseToolCalls: covers id / content-shape / error / no-result branches", (
   assert.equal(calls.length, 3); // A, NoId, C (the no-name tool_use is skipped)
   const a = calls.find((c) => c.name === "A");
   assert.equal(a?.resultText, "plain"); // string content
-  assert.equal(a?.isError, true);
+  assert.equal(a?.outcome.state, "unknown"); // an error in a run with no result event
   // The no-id tool_use and the no-id tool_result both key on "" and so pair up;
   // the array content ["x", {text:"y"}, {no text}] joins to "xy".
   const noid = calls.find((c) => c.name === "NoId");
   assert.equal(noid?.resultText, "xy");
-  assert.equal(noid?.isError, false);
+  assert.deepEqual(noid?.outcome, { state: "succeeded" });
   const c = calls.find((c) => c.name === "C");
   assert.equal(c?.resultText, ""); // non-string/array content (42) → ""
 });
@@ -2152,6 +2195,7 @@ suite("hooks around a scripted tool call on the real agent binary", {
       "a hook that never launched (0644) loses the run on the eval tier's reader",
       unlaunchedHookLosesRun,
     )(adapter);
+    onBinary(REFUSED_THEN_FAILED, refusedThenFailed("Bash", "Bash"))(adapter);
   },
   codex: (adapter) => {
     onBinary(
@@ -2172,6 +2216,10 @@ suite("hooks around a scripted tool call on the real agent binary", {
     onBinary(
       "a blocking Stop hook forces the agent to keep working",
       stopHookKeepsShellWorking,
+    )(adapter);
+    onBinary(
+      REFUSED_THEN_FAILED,
+      refusedThenFailed("shell", SHELL_HOOK_MATCHER),
     )(adapter);
   },
 });

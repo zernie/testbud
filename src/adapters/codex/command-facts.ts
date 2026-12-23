@@ -19,6 +19,8 @@ import type {
   ToolCall,
 } from "../../core/harness-driver.js";
 
+type CallOutcome = ToolCall["outcome"];
+
 /** The shells Codex wraps a command in. */
 const WRAPPING_SHELLS = new Set(["bash", "sh", "zsh"]);
 
@@ -116,6 +118,14 @@ interface SkillReads {
 }
 
 /**
+ * What became of the read, from what became of the command. A failed command
+ * marks the read failed only when the read was all it ran: in
+ * `cat …/SKILL.md; false` the skill was printed, and `false` set the status.
+ */
+const readOutcome = (command: CallOutcome, alone: boolean): CallOutcome =>
+  command.state === "failed" && !alone ? { state: "succeeded" } : command;
+
+/**
  * Every skill activation in a Codex run. Codex has no discrete skill-selection
  * event: when a skill triggers, the model READS its `…/<name>/SKILL.md` with a
  * `command_execution`. So an activation is a command, parsed by the shell parser
@@ -131,13 +141,10 @@ export function codexSkillFires(
   // `shell` existed still reads; a function-style name parses to nothing.
   return calls.flatMap((c) => {
     const reads = skillsReadBy(c.shell ?? codexShell(c.name));
-    // A failed command marks the read failed only when the read was all it
-    // ran: in `cat …/SKILL.md; false` the skill was printed, and `false` set
-    // the status. Otherwise the read counts, as the substring test did.
-    const isError = c.isError && reads.alone;
+    const outcome = readOutcome(c.outcome, reads.alone);
     return reads.names.map((id) => ({
       id,
-      isError,
+      outcome,
       resultText: c.resultText,
     }));
   });

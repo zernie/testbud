@@ -7,16 +7,17 @@
  * Pure.
  */
 import * as Schema from "effect/Schema";
-import { firedOk } from "../harness-driver.js";
+import { firstFired, skillFired } from "../skill-fired.js";
 import { scorer, type Scorer } from "./def.js";
 import type { Run } from "./run.js";
 import { reportedOr } from "../reported.js";
 import type { CannotTell } from "./cannot-tell.js";
 
 /**
- * Which skill fired first, as the harness names it, or `null` when none did;
- * "cannot tell" on an adapter that does not observe skill firing (never "none
- * fired").
+ * Which skill fired first, as the harness names it, or `null` when none did (a
+ * failed or refused activation is not a fire); "cannot tell" on an adapter that
+ * does not observe skill firing, or when the harness did not say what became of
+ * the activation (never "none fired").
  *
  * @public
  */
@@ -27,10 +28,10 @@ export const whichSkill = <C = unknown>(): Scorer<
 > =>
   scorer<string | null, C, Pick<Run, "skills">>(
     { id: "testbud:whichSkill", requires: ["skillFiring"] },
-    (run, ctx) =>
-      run.skills.observable
-        ? (run.skills.fired[0]?.id ?? null)
-        : ctx.cannotTell(run.skills.why),
+    (run, ctx) => {
+      const first = firstFired(run.skills);
+      return first.kind === "known" ? first.id : ctx.cannotTell(first.why);
+    },
   );
 
 /**
@@ -51,9 +52,10 @@ const FiredKey = Schema.toStandardSchemaV1(
 /**
  * Whether skill `id` fired on the run, as the harness names it
  * (`<plugin>:<skill>` on Claude Code, the directory name on Codex): `true` when
- * at least one activation came back without an error, `false` when none did or
- * every one errored (an errored call is not a fire), "cannot tell" with the
- * harness's reason on an adapter that does not observe skill firing.
+ * at least one activation succeeded, `false` when none did or every one failed
+ * or was refused (neither is a fire), "cannot tell" with the harness's reason
+ * on an adapter that does not observe skill firing or when it did not say what
+ * became of the activation.
  *
  * Reach for it in an eval's `score` instead of reading `run.skills` by hand;
  * an id no planned run loads is refused before any run starts. It runs on a
@@ -76,10 +78,12 @@ export const experimental_skillFired = <C = unknown>(
       schema: FiredKey,
       requires: ["skillFiringInferred"],
     },
-    (run, ctx) =>
-      run.skills.observable
-        ? firedOk(run.skills.fired, id)
-        : ctx.cannotTell(run.skills.why),
+    (run, ctx) => {
+      const fired = skillFired(run.skills, id);
+      return fired.kind === "unknown"
+        ? ctx.cannotTell(fired.why)
+        : fired.kind === "fired";
+    },
   );
 
 /**

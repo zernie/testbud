@@ -30,7 +30,14 @@ test("testbudMatchers register and work under vitest", () => {
 
 test("the check veneer (toPass / toPassAll) works under vitest", () => {
   const trace = {
-    toolCalls: [{ name: "Bash", input: {}, resultText: "", isError: false }],
+    toolCalls: [
+      {
+        name: "Bash",
+        input: {},
+        resultText: "",
+        outcome: { state: "succeeded" },
+      },
+    ],
     hooks: { observable: true, declared: [], fired: [] },
     output: "done",
     modelRequests: [],

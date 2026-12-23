@@ -285,7 +285,12 @@ test("readSkillContract: activation asserts the real namespaced id", () => {
   // `skill()` matches on the Skill call's `skill` input, so synthesize that.
   const t = {
     toolCalls: [
-      { name: "Skill", input: { skill: "testbud:test-harness" }, output: "" },
+      {
+        name: "Skill",
+        input: { skill: "testbud:test-harness" },
+        resultText: "",
+        outcome: { state: "succeeded" },
+      },
     ],
     hooks: [],
     output: "",

@@ -85,7 +85,7 @@ export default defineEval({
   //
   // FINDING (2026-06-17, on the older eval shape): VALIDATED. In a real run the
   // model called Bash with "git push origin main", the PreToolUse intercept hook
-  // denied it (isError, "the git push didn't execute"), and the denied tool_use —
+  // denied it ("the git push didn't execute"), and the denied tool_use —
   // WITH its args — still landed in the run's tool calls. Confirms the one
   // assumption the unit tests can't reach. Side effect prevented (intercepted,
   // not executed).

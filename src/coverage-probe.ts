@@ -76,6 +76,8 @@
  */
 import { recordSurfaceProbe, type SurfaceProbe } from "./check-count.js";
 import { leafArgvSource } from "./core/bash-effects.js";
+import { callSucceeded } from "./core/call-outcome.js";
+import type { ToolCall } from "./core/harness-driver.js";
 
 /**
  * A whole word that spells a program file. Same extension set as the hook-script
@@ -661,11 +663,8 @@ const DISPATCH_TOOLS = new Set(["Task", "Agent"]);
 
 /** The transcript shape this module reads — structural, so it imports no tier. */
 export interface ProbeableTrace {
-  readonly toolCalls: readonly {
-    readonly name: string;
-    readonly input?: unknown;
-    readonly isError?: boolean;
-  }[];
+  readonly toolCalls: readonly (Pick<ToolCall, "name" | "outcome"> &
+    Partial<Pick<ToolCall, "input">>)[];
   readonly hooks?: readonly { readonly name: string }[];
 }
 
@@ -673,7 +672,7 @@ export interface ProbeableTrace {
  * The surfaces a run's transcript shows ACTIVATING — resolved `Skill` calls and
  * reporting hooks.
  *
- * An errored `Skill` call is excluded, matching `check.skill`/`whichSkillsFired`:
+ * A `Skill` call that did not succeed is excluded, matching `check.skill`/`whichSkillsFired`:
  * the tool was reached and the skill was not. Counting it would make "the skill
  * is broken" indistinguishable from "the skill ran".
  */
@@ -688,7 +687,7 @@ export function traceRefs(trace: ProbeableTrace): SurfaceProbe[] {
     out.push({ how, ref: trimmed });
   };
   for (const call of trace.toolCalls) {
-    if (call.isError === true) continue;
+    if (!callSucceeded(call)) continue;
     const input = call.input as
       | { skill?: unknown; subagent_type?: unknown }
       | undefined;

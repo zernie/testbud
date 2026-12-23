@@ -60,7 +60,13 @@ function firedHooks(...fired: HookFire[]): Trace["hooks"] {
 }
 
 function toolCall(name: string, over: Partial<ToolCall> = {}): ToolCall {
-  return { name, input: {}, resultText: "", isError: false, ...over };
+  return {
+    name,
+    input: {},
+    resultText: "",
+    outcome: { state: "succeeded" },
+    ...over,
+  };
 }
 
 function hook(event: string): HookFire {
@@ -205,7 +211,10 @@ test("skill(): resolves on a non-error Skill call with the right id", () => {
   // errored Skill call doesn't count
   const errored = makeTrace({
     toolCalls: [
-      toolCall("Skill", { input: { skill: "vig:x" }, isError: true }),
+      toolCall("Skill", {
+        input: { skill: "vig:x" },
+        outcome: { state: "failed" },
+      }),
     ],
   });
   assert.equal(skill("vig:x").eval(errored).verdict, "fail");
@@ -217,21 +226,24 @@ test("skill(): an errored activation fails with what it returned", () => {
     toolCalls: [
       toolCall("Skill", {
         input: { skill: "vig:x" },
-        isError: true,
+        outcome: { state: "failed" },
         resultText: "Unknown skill: vig:x",
       }),
     ],
   });
   assert.match(
     skill("vig:x").eval(errored).message,
-    /invoked but errored: Unknown skill: vig:x/,
+    /was invoked but failed: Unknown skill: vig:x/,
   );
 });
 
 test("skill(): a call that resolved after an errored one passes, as the experimental_skillFired scorer reads it", () => {
   const retried = makeTrace({
     toolCalls: [
-      toolCall("Skill", { input: { skill: "vig:x" }, isError: true }),
+      toolCall("Skill", {
+        input: { skill: "vig:x" },
+        outcome: { state: "failed" },
+      }),
       toolCall("Skill", { input: { skill: "vig:x" } }),
     ],
   });
@@ -245,7 +257,7 @@ test("skill(): reads the adapter's Trace.skills, not one harness's tool name", (
     toolCalls: [toolCall("read-the-skill-file")],
     skills: {
       observable: true,
-      fired: [{ id: "x", isError: false, resultText: "" }],
+      fired: [{ id: "x", outcome: { state: "succeeded" }, resultText: "" }],
     },
   });
   assert.equal(skill("x").eval(reported).verdict, "pass");

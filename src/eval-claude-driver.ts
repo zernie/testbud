@@ -19,6 +19,12 @@ import type {
   RunOut,
   RunUsage,
 } from "./core/eval-driver.js";
+import {
+  didFire,
+  firedAnswer,
+  firedSet,
+  type FiredSet,
+} from "./core/skill-fired.js";
 import { experimental_withReportedRead as withReportedRead } from "./core/parsed-model-run.js";
 import {
   reported,
@@ -33,6 +39,7 @@ import {
   replyFacts,
   parseSubagents,
   servedModelOf,
+  skillCalls,
   streamSkillFacts,
   toolCallGap,
   type Trace,
@@ -241,24 +248,15 @@ export const parseClaudeRunPlain = withReportedRead(
 );
 
 /**
- * The set of skills that RESOLVED (the `Skill` tool fired without error) in a run,
- * by their namespaced id (e.g. `superpowers:test-driven-development`). The
- * multi-skill generalization of {@link check.skill}: where a trigger-rate run
- * asks "did skill X fire?", a SELECTION-collision run asks "which skills fired?" —
- * so a single pass over the plugin's prompts reveals whether one skill's prompt
- * wrongly activates a SIBLING (the behavioral confirmation of the deterministic
- * `description-overlap` proxy). Errored Skill calls are excluded, like
- * `check.skill`.
+ * The skills that RESOLVED (a `Skill` call that succeeded) in a run, by their
+ * namespaced id (e.g. `superpowers:test-driven-development`), or why the set
+ * cannot be told. The multi-skill form of `check.skill`, by the same definition
+ * of "fired": a SELECTION-collision run asks "which skills fired?", so one pass
+ * over the plugin's prompts shows whether one skill's prompt wrongly activates
+ * a SIBLING.
  */
-export function whichSkillsFired(trace: Trace): string[] {
-  const ids = new Set<string>();
-  for (const c of trace.toolCalls) {
-    if (c.name !== "Skill" || c.isError) continue;
-    const id = (c.input as { skill?: string } | undefined)?.skill;
-    if (typeof id === "string" && id.length > 0) ids.add(id);
-  }
-  return [...ids];
-}
+export const whichSkillsFired = (trace: Trace): FiredSet =>
+  firedSet(skillCalls(trace.toolCalls));
 
 /**
  * The default (Claude Code) eval driver: real `claude` + stream-json parsing.
@@ -314,8 +312,10 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
   skillId: namespacedSkillId,
   firedFor:
     (skill, plugin) =>
-    (t): boolean =>
-      whichSkillsFired(t).includes(namespacedSkillId(skill, plugin)),
+    (t): boolean | "unknown" =>
+      firedAnswer(
+        didFire(skillCalls(t.toolCalls), namespacedSkillId(skill, plugin)),
+      ),
   // The probe may rebuild the plugin to skills-only stubs: this is the harness
   // whose plugin shape testbud packages, so a stubbed rebuild is validated.
   installsStubs: true,

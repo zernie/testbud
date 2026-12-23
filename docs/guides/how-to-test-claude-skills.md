@@ -38,7 +38,7 @@ const r = await runHarnessTest(claudeCodeAdapter, {
 });
 const call = r.toolCalls.find((c) => c.name === "Skill");
 r.cleanup();
-if (!call || call.isError)
+if (call?.outcome.state !== "succeeded")
   throw new Error(`my-skill never activated (${call?.resultText})`);
 ```
 

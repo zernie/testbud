@@ -77,7 +77,7 @@ Every tier produces one **`Trace`**: the observable record of a run. A
 
 | Field           | What it holds                                                                                   |
 | --------------- | ----------------------------------------------------------------------------------------------- |
-| `toolCalls`     | every tool the agent invoked (name + input)                                                     |
+| `toolCalls`     | every tool the agent invoked: name, input, result, `outcome`                                    |
 | `hooks`         | each `HookFire` — `name`, `event`, `exitCode`, `blocked`, `output`                              |
 | `output`        | the agent's final answer                                                                        |
 | `modelRequests` | what actually reached the model (did injected context land?)                                    |

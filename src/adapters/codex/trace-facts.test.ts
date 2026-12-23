@@ -96,7 +96,13 @@ describe("Trace.skills — a SKILL.md read is an activation", () => {
     const t = traceOf(stream(REAL_READ));
     assert.deepEqual(t.skills, {
       observable: true,
-      fired: [{ id: "testbud-marker", isError: false, resultText: "" }],
+      fired: [
+        {
+          id: "testbud-marker",
+          outcome: { state: "succeeded" },
+          resultText: "",
+        },
+      ],
     });
     assert.equal(skill("testbud-marker").eval(t).verdict, "pass");
     assert.equal(skill("other").eval(t).verdict, "fail");
@@ -169,7 +175,7 @@ describe("Trace.skills — whether the read itself failed", () => {
     assert.equal(r.verdict, "fail");
     assert.match(
       r.message,
-      /invoked but errored: cat: skills\/x\/SKILL.md: No such file/,
+      /was invoked but failed: cat: skills\/x\/SKILL.md: No such file/,
     );
   });
 });
@@ -222,7 +228,7 @@ describe("codexSkillFired — the same fact, asked about one name", () => {
       name: "sed -n 1,80p .codex/skills/x/SKILL.md",
       input: {},
       resultText: "",
-      isError: false,
+      outcome: { state: "succeeded" },
     };
     assert.equal(codexSkillFired({ toolCalls: [legacy] }, "x"), true);
     assert.deepEqual(

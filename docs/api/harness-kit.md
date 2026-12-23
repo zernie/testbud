@@ -571,7 +571,7 @@ to a sentence naming the field.
 harness-neutral facts in the trace, so a check reads the fact instead of
 knowing your harness's tools:
 
-- `skills` — `{ observable: true, fired: [{ id, isError, resultText }] }` for
+- `skills` — `{ observable: true, fired: [{ id, outcome, resultText }] }` for
   every skill activation the run shows (possibly none), or `{ observable:
 false, harness, why }` when this run cannot show one (it was not streamed,
   the tier captures no commands). `check.skill(id)` reads it, and a "not observable"
@@ -579,6 +579,21 @@ false, harness, why }` when this run cannot show one (it was not streamed,
   out and the contract suite fails.
 - `shell` on each `ToolCall` that ran a shell command — the command the agent
   asked for, without any wrapper your harness adds to run it.
+
+**What became of a call.** `outcome` on each `ToolCall` and each fired skill is
+required. A run without it is refused with a message that names the field:
+
+| `outcome.state` | Send it when                                                                           |
+| --------------- | -------------------------------------------------------------------------------------- |
+| `succeeded`     | the call ran and did not come back as an error                                         |
+| `failed`        | the harness did not refuse it, and it came back as an error                            |
+| `denied`        | the harness refused it before it ran: a hook, a rule, no approval                      |
+| `unknown`       | the harness did not say which; `why` names what is missing, and the reader cannot tell |
+
+Send `unknown` rather than guess: a guard test reads `denied` as proof. A later
+release may split new states out of `unknown`, never out of `failed` or `denied`,
+and may add an optional field to a state. So compare `outcome.state` in your
+tests, not the whole object.
 
 The layer-2 runners refuse a non-`harnessTesting` adapter up front; that guard
 is internal (it was exported as `assertHarnessTestable` before v50).

@@ -26,7 +26,14 @@ const quiet: ReportedModelRun = {
 
 const reviewer = {
   name: "reviewer-spec:code-reviewer",
-  toolCalls: [{ name: "Read", input: {}, resultText: "body", isError: false }],
+  toolCalls: [
+    {
+      name: "Read",
+      input: {},
+      resultText: "body",
+      outcome: { state: "succeeded" as const },
+    },
+  ],
   output: "```testbud:ok\n{}\n```",
 };
 

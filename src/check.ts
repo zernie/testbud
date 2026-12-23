@@ -24,7 +24,9 @@ import type {
 } from "./harness-test.js";
 import type { HookRunResult, EgressAttempt } from "./run-hook.js";
 import type { CheckJSON } from "./core/eval-report.js";
-import { firedOk, type SkillFacts } from "./core/harness-driver.js";
+import { callOutcome } from "./core/call-outcome.js";
+import type { SkillFacts, SkillFire } from "./core/harness-driver.js";
+import { didFire } from "./core/skill-fired.js";
 import { parseShellCommand } from "./core/hook-program.js";
 import { fireLaunch, launchOf } from "./core/hook-launch.js";
 import { CannotTellError } from "./core/cannot-tell-error.js";
@@ -539,12 +541,42 @@ function skillFactsOf(t: SkillTrace): SkillFacts {
       return [
         {
           id: typeof id === "string" ? id : "?",
-          isError: c.isError,
+          outcome: callOutcome(c),
           resultText: c.resultText,
         },
       ];
     }),
   };
+}
+
+/** Why skill `id` did not fire: refused, failed, or never invoked. */
+function notFired(fired: readonly SkillFire[], id: string): string {
+  const fire = fired.find((f) => f.id === id);
+  if (fire === undefined) {
+    const ids = fired.map((f) => f.id);
+    return `expected skill "${id}" to resolve; it did not (skills invoked: ${ids.length > 0 ? `[${ids.join(", ")}]` : "none"})`;
+  }
+  const what =
+    callOutcome(fire).state === "denied"
+      ? "was denied before it ran"
+      : "was invoked but failed";
+  return `skill "${id}" ${what}: ${fire.resultText.slice(0, 200) || "(no result text)"}`;
+}
+
+/** What the activations a run recorded say of skill `id`. */
+function firedResult(fires: readonly SkillFire[], id: string): CheckResult {
+  const fired = didFire(fires, id);
+  switch (fired.kind) {
+    case "fired":
+      return ok(`skill "${id}" resolved`);
+    case "unknown":
+      return cannot(`cannot tell whether skill "${id}" fired: ${fired.why}`, {
+        harness: "the harness of this run",
+        why: fired.why,
+      });
+    case "not-fired":
+      return no(notFired(fires, id));
+  }
 }
 
 /**
@@ -565,16 +597,7 @@ export function skill(id: string): Check<SkillTrace> {
           `cannot tell whether skill "${id}" fired: skill activations are not observable on ${facts.harness} in this run (${facts.why})`,
           facts,
         );
-      if (firedOk(facts.fired, id)) return ok(`skill "${id}" resolved`);
-      const fire = facts.fired.find((f) => f.id === id);
-      if (fire !== undefined)
-        return no(
-          `skill "${id}" was invoked but errored: ${fire.resultText.slice(0, 200) || "(no result text)"}`,
-        );
-      const ids = facts.fired.map((f) => f.id);
-      return no(
-        `expected skill "${id}" to resolve; it did not (skills invoked: ${ids.length > 0 ? `[${ids.join(", ")}]` : "none"})`,
-      );
+      return firedResult(facts.fired, id);
     },
     toJSON: () => ({ kind: "skill", id }),
   };

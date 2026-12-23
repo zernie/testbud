@@ -15,6 +15,7 @@
     "smoke.jest.ts",
     "purity.ts",
     "composition.ts",
+    "call-outcome.ts",
     "hook-fired.ts",
     "check-options.ts",
     "eval-kit-definition.ts",

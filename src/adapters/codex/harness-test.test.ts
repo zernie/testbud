@@ -144,7 +144,7 @@ maybe(
       expect(r.toolCalls[0]).toMatchObject({
         name: "shell",
         shell: "printf RAN > ran.txt; echo out",
-        isError: false,
+        outcome: { state: "succeeded" },
       });
       expect(r.toolCalls[0]?.resultText).toMatch(/Output:\nout\n/);
       expect(r.output).toBe("done");

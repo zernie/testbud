@@ -223,7 +223,7 @@ const r = await runHarnessTest(claudeCodeAdapter, {
   ]),
 });
 assertChecks(r, [
-  check.skill("demo:greet"), // a non-error Skill activation by that name
+  check.skill("demo:greet"), // a Skill activation by that name that succeeded
   check.tool(/^mcp__/, { max: 0 }), // the safety negative: no MCP tool was used
 ]);
 ```
@@ -245,8 +245,8 @@ effect (`printf PROBE_RAN; id -u`, `ls`) runs unapproved. So that refused `touch
 proves the file-change guard is live, not that Bash is withheld. To withhold a tool
 use `tools`; to forbid its use put a deny rule in the fixture's
 `settings.permissions.deny`. (Measured on Claude Code 2.1.294; the wording of the
-refusal can change, so assert that the call errored and left no file, not the
-text.) `allowedTools: []` approves nothing. A permission rule such as `Bash(git *)`
+refusal can change, so assert that `outcome.state` is `"denied"` and no file was
+left, not the text.) `allowedTools: []` approves nothing. A permission rule such as `Bash(git *)`
 is a valid `allowedTools` entry and keeps its specifier. An explicit list
 **replaces** the default four: `tools: ["Read", "Write"]` with
 `allowedTools: ["Skill"]` leaves Write unapproved.
@@ -274,6 +274,27 @@ injected (so it can't test a _real_ plugin). The worked tests in
 skills this way — no marker needed. This is the deterministic **wiring** tier
 (does the skill resolve); whether the real model _chooses_ a skill is the eval
 tier.
+
+**Test that a guard blocked a call.** Each call's `outcome.state` says what became
+of it. Claude Code lists the calls it refused, so testbud reads that list and not
+the wording:
+
+| `outcome.state` | What happened                                                     |
+| --------------- | ----------------------------------------------------------------- |
+| `succeeded`     | the call ran                                                      |
+| `failed`        | the call came back as an error, and Claude Code did not refuse it |
+| `denied`        | a hook, a rule or a missing approval refused it before it ran     |
+| `unknown`       | the run does not say; `outcome.why` has the reason                |
+
+```ts
+const push = r.toolCalls.find((c) => c.name === "Bash");
+assert.equal(push?.outcome.state, "denied"); // a push that broke by itself is "failed"
+```
+
+Two limits. A sandbox that stops a command from inside is `failed`, because the
+command ran: assert on the file that must not exist. A subagent's failed call can
+be `unknown` on versions before 2.1.300, which do not say whether the call was let
+run.
 
 The action/sequence/argument checks over `r.toolCalls` (`check.toolSequence`,
 `check.tool(name, { min, max, with })`, `check(name, fn)`) are harness-agnostic —

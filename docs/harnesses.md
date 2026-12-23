@@ -54,16 +54,18 @@ A **shared file** never decides:
 
 A repo with only shared files, or none, needs you to name the harness. What each verb does then:
 
-| Verb                        | At a terminal                                                                                            | Headless (`--json`, `--md`, CI, `--no-interactive`)                                |
-| --------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `audit`                     | asks once and writes your answer to `.testbudrc.json`, only when you audit the directory you run it from | exits `2` with one line naming the fix                                             |
-| `lint`                      | exits `2` with the fix (`lint --summary` prints it and exits `0`)                                        | same                                                                               |
-| `init`                      | asks, pre-selected from the own files it found                                                           | uses the own files, or exits `2` and writes nothing; `--yes` never picks a harness |
-| `compile`, `generate types` | never refuse                                                                                             | never refuse                                                                       |
+| Verb                        | At a terminal                                                                                                                                      | Headless (`--json`, `--md`, CI, `--no-interactive`)                                |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `audit`                     | asks once (Enter accepts the only possible harness) and writes your answer to `.testbudrc.json`, only when you audit the directory you run it from | exits `2` with the fix                                                             |
+| `lint`                      | exits `2` with the fix (`lint --summary` prints it and exits `0`)                                                                                  | same                                                                               |
+| `init`                      | asks; Enter accepts the own files it found, or the only possible harness                                                                           | uses the own files, or exits `2` and writes nothing; `--yes` never picks a harness |
+| `compile`, `generate types` | never refuse                                                                                                                                       | never refuse                                                                       |
+
+The fix is one command per harness the repo could be for, ready to copy: `npx testbud init --harness=<name>`. It records the harness, so the next run does not stop. To choose for one run only, add `--harness=<name>` to the command you ran.
 
 `compile` stops only where it would write harness-specific files: a hook's wiring, or an opted-in `harness.gen.ts`. The compiled hook runtime never asks and never refuses, so it cannot lock a session.
 
-Auditing another directory (`testbud audit ../other`) never asks: an answer written to your current directory's config would not be read when you run testbud there. The fix line says to run testbud from that directory, or to pass `--harness=`.
+Auditing another directory (`testbud audit ../other`) never asks: an answer written to your current directory's config would not be read when you run testbud there. Its fix commands enter that directory first; to read it without writing there, pass `--harness=<name>` instead.
 
 A repo declaring several harnesses gets a byte-identical `CLAUDE.md`⇄`AGENTS.md` mirror on compile when no sync tool already fans it out.
 

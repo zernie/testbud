@@ -66,6 +66,11 @@ export interface AgentRunArgs {
 // @public
 export type AgentRunner = (args: AgentRunArgs) => Promise<RunOut>;
 
+// Warning: (ae-forgotten-export) The symbol "TestableAdapter" needs to be exported by the entry point kit.d.ts
+//
+// @public
+export function assertHarness(adapter: TestableAdapter, harness: () => Harness): void;
+
 // @public
 export interface BuiltInEvalDriver extends EvalDriver {
     readonly parse: (out: Readonly<RunOut>) => PlainParsedModelRun;
@@ -101,7 +106,6 @@ export type CapabilityProbeResult = {
     readonly why: string;
 };
 
-// Warning: (ae-forgotten-export) The symbol "TestableAdapter" needs to be exported by the entry point kit.d.ts
 // Warning: (ae-forgotten-export) The symbol "HarnessTestSpec" needs to be exported by the entry point kit.d.ts
 // Warning: (ae-forgotten-export) The symbol "HarnessTestResult" needs to be exported by the entry point kit.d.ts
 //
@@ -242,7 +246,20 @@ export type FrontmatterLoadRules = {
 };
 
 // @public
+export interface Harness {
+    // (undocumented)
+    readonly "~unconstructible": never;
+    readonly name: string;
+}
+
+// @public
 export type HarnessAdapter = AdapterBase & TestingPorts & ShellHookPorts;
+
+// @public
+export interface HarnessDefinition<O extends object> {
+    readonly options: HarnessOptionReaders<O>;
+    readonly refuse?: (options: O, run: HarnessRun) => string | undefined;
+}
 
 // @public
 export interface HarnessDialect {
@@ -322,6 +339,26 @@ export interface HarnessMockHandle {
     // Warning: (ae-forgotten-export) The symbol "ToolCall" needs to be exported by the entry point kit.d.ts
     readonly toolCalls?: readonly ToolCall[];
     readonly url: string;
+}
+
+// @public
+export function harnessOf(adapter: TestableAdapter): () => Harness;
+
+// @public
+export function harnessOf<O extends object>(adapter: TestableAdapter, definition: HarnessDefinition<O>): (options?: O) => Harness;
+
+// @public
+export type HarnessOptionReaders<O extends object> = {
+    readonly [K in keyof O]-?: K extends keyof SharedHarnessOptions ? O[K] extends SharedHarnessOptions[K] ? K extends "tools" ? BuiltInToolNames : K extends "permissionMode" ? OfferedModes<Extract<O[K], string>> : true : never : (value: unknown) => Exclude<O[K], undefined>;
+};
+
+// @public
+export interface HarnessRun {
+    // (undocumented)
+    readonly "~unconstructible": never;
+    readonly effort?: string | number;
+    readonly level?: "test" | "eval";
+    readonly model?: string;
 }
 
 // @public
@@ -796,6 +833,15 @@ export type NotLoadedReason =
 };
 
 // @public
+export type OfferedModes<Mode extends string = string> = Extract<RunPermissionModeDefault, {
+    readonly kind: "passed";
+}> & {
+    readonly reportedAs: {
+        readonly [M in Mode]: string;
+    };
+};
+
+// @public
 export interface OnDemandFileLimit {
     readonly capturedFrom: string;
     readonly excludeSetting: ExcludeSetting;
@@ -1151,6 +1197,20 @@ export interface SettingsCodecs {
 
 // @public
 export const settingsCodecs: SettingsCodecs;
+
+// @public
+export interface SharedHarnessOptions<Tool extends string = string, Mode extends string = string> {
+    readonly allowedTools?: readonly string[];
+    readonly outputStyle?: string;
+    readonly permissionMode?: Mode;
+    readonly settings?: {
+        readonly [key: string]: unknown;
+    };
+    readonly tools?: readonly Tool[];
+    readonly userSettings?: {
+        readonly [key: string]: unknown;
+    };
+}
 
 // @public
 export type ShellHookPorts = {

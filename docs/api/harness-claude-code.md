@@ -139,6 +139,12 @@ experimental_agent({
 - `claudeCodeAdapter`: the Claude Code adapter; its ports (`layout`, `dialect`, `runtime`, `hookProtocol`, `modelMock`, `harnessTestDriver()`) and its tool catalog (`builtinAgentTools`, `sideEffectingTools`, `unboundedTools`) are fields of it. Pass it to the runners as `{ adapter }`.
 - `ClaudeCodeAdapter`: the type of `claudeCodeAdapter`, a `HarnessAdapter` with literal capability flags plus the tool catalog. Type a wrapper's parameter with it, and `runHarnessTest` keeps checking the spec against Claude Code's capabilities.
 
+### Harness value
+
+- `claudeCode`: Claude Code as the harness of a run, with its own options: `claudeCode({ allowedTools: ["Read"], permissionMode: "plan" })`. It throws one line for an option, a tool or a mode Claude Code does not have. It returns a [`Harness`](harness-kit.md#harness-value), which no runner takes yet.
+- `ClaudeCodeOptions`: those options: `tools` (which built-in tools exist), `allowedTools` (which calls run without asking), `permissionMode`, `settings` (above the project's own), `userSettings` (below them) and `outputStyle`.
+- `ClaudeCodePermissionMode`: the modes `permissionMode` takes.
+
 ### Plugin loader
 
 - `loadPlugin`: read a plugin or repository directory into hooks settings, materialized files, and warnings.

@@ -91,6 +91,16 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `HarnessTestCaps`: the `harnessTest` record: what one harness-test run can be asked for, measured against the driver. Keep the adapter `as const satisfies HarnessAdapter` and these literals type the spec.
 - `ShellHookPorts`: the shell-hook port, present exactly when `shellHooks` is `true`.
 
+### Harness value
+
+- `harnessOf`: make the function your users call to choose your harness, with its options: `harnessOf<AcmeOptions>(acmeAdapter, { options })`. `claudeCode` and `codex` are made with it.
+- `Harness`: what that function returns: a harness with its options, already checked. Only its `name` is readable. No runner takes one yet.
+- `HarnessDefinition`: your options, and `refuse`, which says why they cannot stand together or beside what the run says.
+- `HarnessOptionReaders`: one entry per option. An option several harnesses share takes its vocabulary (`tools` the tool names, `permissionMode` the modes) or `true`. An option of your own takes a function that reads it.
+- `SharedHarnessOptions`: the options several harnesses have, each with one meaning everywhere. `Pick` the ones your CLI has.
+- `HarnessRun`: what `refuse` is told of the run: its `level`, `model` and `effort`, each absent until it is known.
+- `OfferedModes`: what `permissionMode` takes in the definition: the `passed` arm of your `RunPermissionModeDefault`.
+
 ### Format ports
 
 - `HarnessDialect`: the built-in tool catalog, hook event names, instruction targets, skill frontmatter keys and plugin-root token.
@@ -241,6 +251,7 @@ For a harness whose mock speaks the OpenAI Responses API, as Codex's does.
 - `ConformanceKit`: the type of `conformance`.
 - `ConformanceResult`: `ok` and the list of `failures`.
 - `experimental_runCapabilityProbe`: check one key of the adapter's `harnessTest` record against a real run (declared present: it shows up. Declared absent: the runner refuses it by name). Takes the runner, so pass `runHarnessTest`. Experimental.
+- `assertHarness`: check the function your users call to choose your harness, `assertHarness(acmeAdapter, acme)`: it returns a harness of your adapter, refuses an unknown option, and offers nothing the adapter says it cannot do. It throws, listing every problem.
 - `CapabilityKey`: a key of the `harnessTest` record (`scriptedToolCalls`, `toolSelection`, `extensionKinds`, `replies`).
 - `CapabilityProbeResult`: `proven` with evidence, `refused` with the refusal, or `failed` with why.
 - `CapabilityRunner`: the runner a probe drives, shaped like `runHarnessTest`.

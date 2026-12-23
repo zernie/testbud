@@ -9,6 +9,11 @@ import type { AnyNonEmptyArray } from 'ts-essentials';
 // @public
 export function claudeAvailable(): boolean;
 
+// Warning: (ae-forgotten-export) The symbol "Harness" needs to be exported by the entry point claude-code.d.ts
+//
+// @public
+export const claudeCode: (options?: ClaudeCodeOptions) => Harness;
+
 // Warning: (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point claude-code.d.ts
 //
 // @public
@@ -38,6 +43,15 @@ export type ClaudeCodeBoundedTool = Exclude<ClaudeCodeBuiltinTool, ClaudeCodeUnb
 
 // @public
 export type ClaudeCodeBuiltinTool = ClaudeCodeAdapter["builtinAgentTools"][number];
+
+// Warning: (ae-forgotten-export) The symbol "SharedHarnessOptions" needs to be exported by the entry point claude-code.d.ts
+//
+// @public
+export interface ClaudeCodeOptions extends Pick<SharedHarnessOptions<ClaudeCodeBuiltinTool | (Capitalize<string> & {}), ClaudeCodePermissionMode>, "tools" | "allowedTools" | "permissionMode" | "settings" | "userSettings" | "outputStyle"> {
+}
+
+// @public
+export type ClaudeCodePermissionMode = "default" | "manual" | "acceptEdits" | "auto" | "bypassPermissions" | "dontAsk" | "plan";
 
 // @public
 export type ClaudeCodeReadOnlyTool = Exclude<ClaudeCodeBuiltinTool, ClaudeCodeSideEffectingTool>;

@@ -6,6 +6,11 @@
 
 import type { AnyNonEmptyArray } from 'ts-essentials';
 
+// Warning: (ae-forgotten-export) The symbol "Harness" needs to be exported by the entry point codex.d.ts
+//
+// @public
+export const codex: (options?: CodexOptions) => Harness;
+
 // Warning: (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point codex.d.ts
 //
 // @public
@@ -33,6 +38,12 @@ export interface CodexMockHandle {
     readonly requests: readonly CodexRequest[];
     // (undocumented)
     readonly url: string;
+}
+
+// Warning: (ae-forgotten-export) The symbol "SharedHarnessOptions" needs to be exported by the entry point codex.d.ts
+//
+// @public
+export interface CodexOptions extends Pick<SharedHarnessOptions, "settings" | "userSettings"> {
 }
 
 // @public

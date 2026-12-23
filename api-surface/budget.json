@@ -77,18 +77,43 @@
       "unnameable": 4
     },
     "./harness/claude-code": {
-      "ceiling": 7,
-      "grandfathered": [],
-      "unnameable": 14
-    },
-    "./harness/codex": {
-      "ceiling": 2,
-      "grandfathered": [],
-      "unnameable": 1
-    },
-    "./harness/kit": {
       "ceiling": 8,
       "grandfathered": [],
+      "raise": {
+        "from": 7,
+        "to": 8,
+        "reason": "claudeCode: one value says which agent CLI runs and with which of its options, where a run took the adapter and a loose set of fields each tier read its own way"
+      },
+      "unnameable": 16,
+      "unnameableRaise": {
+        "from": 14,
+        "to": 16,
+        "reason": "Harness and SharedHarnessOptions, which testbud/harness/kit owns: every adapter's own function returns the one and picks its options from the other; a name may be exported from one entry only"
+      }
+    },
+    "./harness/codex": {
+      "ceiling": 3,
+      "grandfathered": [],
+      "raise": {
+        "from": 2,
+        "to": 3,
+        "reason": "codex: the same value for Codex, with the options Codex has, as claudeCode is for Claude Code"
+      },
+      "unnameable": 3,
+      "unnameableRaise": {
+        "from": 1,
+        "to": 3,
+        "reason": "Harness and SharedHarnessOptions, which testbud/harness/kit owns: every adapter's own function returns the one and picks its options from the other; a name may be exported from one entry only"
+      }
+    },
+    "./harness/kit": {
+      "ceiling": 10,
+      "grandfathered": [],
+      "raise": {
+        "from": 8,
+        "to": 10,
+        "reason": "harnessOf: a third-party adapter makes its own claudeCode() with the function the built-in ones are made with, or it could not be chosen the way they are; assertHarness: the conformance check of that function, since a member of the stable ConformanceKit cannot take a second parameter without a major"
+      },
       "unnameable": 19,
       "unnameableRaise": {
         "from": 17,

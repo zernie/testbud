@@ -253,7 +253,8 @@ cannot deny a call this way (Codex reads no hook testbud writes, and a
 third-party adapter that declares nothing is refused too), and beside a
 setting that turns every hook off (`settings: { disableAllHooks: true }` on
 Claude Code). If the hook cannot read its list at run time, it denies the
-call rather than let it run. An `abTest` arm may name `interceptTools`, with
+call rather than let it run, and a run in which a matching call ran anyway is
+lost as `intercept-not-enforced`. An `abTest` arm may name `interceptTools`, with
 `RegExp` values in `when`.
 
 `experimental_stubs` (experimental) is a list of `ToolStub`s, each built with
@@ -516,7 +517,7 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`, `StatMeta` (a statistic's id, options and `show`), and `EvalCapability`, what a piece's `requires` names: `"skillFiring"`, `"skillFiringInferred"`, or an adapter's own `<vendor>:<name>`.
 - Sealed outputs: `Run`, `Sample`, `Samples`, `Stat`, `ScoreContext`, `ReduceInput`, `InputReader`, the values, the reports and `JudgeResult` cannot be written as a literal, so a minor release may add a field to them. A test builds one with the doubles in `testbud/eval/testing` ([eval-score.md](eval-score.md)). See [STABILITY.md](../../STABILITY.md#outputs-that-may-gain-fields).
 - The run: `Run`, `RunRequest`, `ToolIntercept` (one entry of a request's `interceptTools`), `RunWorkspace` (a request's `experimental_workspace`), `RunChange` (one entry of `run.experimental_changes()`), `RunSubagent` (one entry of `run.experimental_subagents`), `ShResult`, `RunFile`, `AgentText`. The stub types a request's `experimental_stubs` holds (`ToolStub`, `StubCall`) are on the root, `testbud`.
-- The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `stub-unanswered`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
+- The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `stub-unanswered`, `subagents-cut`, `intercept-not-enforced`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
 - The verdict: `Stat`, `Joint`, `Claim`, `Claims`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).
 - The values: `RateValue`, `MetricValue`, `MeanValue`, `MedianValue`, `UsageValue`, `AbDeltaValue`, `AbCases`, `Better`, `Interval`.

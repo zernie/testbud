@@ -34,7 +34,8 @@ export interface ScoreContext<C> {
   cannotTell(why: string): CannotTell;
   /**
    * Grade `o.output` against `o.rubric` with a model, on the eval's harness:
-   * placed as a run is, no tool approved, its cost on the bill
+   * placed as a run is but without the eval's `env.home` files, no tool
+   * approved, its cost on the bill
    * (`judgeCostUsd`) and inside `maxCostUsd`. A judge with no verdict throws
    * `CannotTellError` (the run is lost, never scored 0); where no judge can run
    * it throws `JudgeUnavailableError` at the first call. `paid_judged` is the

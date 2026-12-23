@@ -212,7 +212,7 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
     },
     settings: { kind: "passed" },
     timeoutMs: 240_000,
-    // A PreToolUse hook that exits 2 blocks the call; `disableAllHooks: true`
+    // A PreToolUse hook that answers "deny" blocks the call; `disableAllHooks: true`
     // in the run's settings would stop every hook, the deny hook included.
     experimental_interceptTools: {
       kind: "settings-hook",

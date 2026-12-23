@@ -236,3 +236,57 @@ describe("check.runs over a Claude Code run", () => {
     );
   });
 });
+
+describe("Trace.skills — who opened the skill", () => {
+  test("a subagent's Skill call counts; a skill the prompt opened by /name does not", () => {
+    const delegated = [
+      { type: "system", subtype: "init", slash_commands: ["greet"] },
+      {
+        type: "assistant",
+        parent_tool_use_id: "t0",
+        message: {
+          content: [
+            {
+              type: "tool_use",
+              id: "s1",
+              name: "Skill",
+              input: { skill: "greet" },
+            },
+          ],
+        },
+      },
+      {
+        type: "user",
+        parent_tool_use_id: "t0",
+        message: {
+          content: [
+            { type: "tool_result", tool_use_id: "s1", content: "Launching" },
+          ],
+        },
+      },
+      { type: "result", result: "done", num_turns: 1 },
+    ];
+    const run = (events: readonly object[]) =>
+      parseClaudeEvalRun({
+        code: 0,
+        stdout: events.map((e) => JSON.stringify(e)).join("\n"),
+      }).skills;
+    // Guards: a skill the agent's helper chose is a choice the run made.
+    assert.deepEqual(run(delegated), {
+      observable: true,
+      fired: [
+        {
+          id: "greet",
+          outcome: { state: "succeeded" },
+          resultText: "Launching",
+        },
+      ],
+    });
+    // Guards: a run opened by `/greet` streams no Skill call, so it reads as
+    // "the model chose none", which is what the docs say it means.
+    assert.deepEqual(run([delegated[0] ?? {}, delegated[3] ?? {}]), {
+      observable: true,
+      fired: [],
+    });
+  });
+});

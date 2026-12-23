@@ -490,21 +490,23 @@ run, up to the moment its last subagent ends:
   background subagent after a wait of its own and answer without it.
 - `maxCostUsd` caps what all the agents spend together.
 
-Only a run that completed reaches a scorer: one the timeout killed, one that
-crashed and one whose turn the harness marked failed are dropped as `errored`
-first, each with its `cause` (`timed-out`, `exited`, `signal`,
+A run that did not complete is dropped before the scorer sees it: one the
+timeout killed, one that crashed and one whose turn the harness marked failed
+are `errored`, each with its `cause` (`timed-out`, `exited`, `signal`,
 `harness-error`, …), so a run carries no exit code of its own.
+A later release may score a run that was stopped by a limit its own request set.
 
-Six more causes say the run says nothing about the agent:
+Seven more causes say the run says nothing about the agent:
 
-| `cause`                | When                                                                                                                      |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `instructions-missing` | the model's first request did not carry an instruction file the harness loads from the run's project; `files` names each  |
-| `hook-not-launched`    | a hook the project registers exited 126 or 127: the shell could not run it (not executable, missing interpreter, no file) |
-| `hook-launch-unknown`  | the project registers hooks, but the harness's output cannot show whether they ran                                        |
-| `parse-failed`         | the harness's output could not be read as a run                                                                           |
-| `subagents-cut`        | the harness stopped a background subagent before it finished, so the agent answered without that work                     |
-| `stub-unanswered`      | the agent ran a command the request stubs (`experimental_stubs`) and no rule answered it; `tool` names the command        |
+| `cause`                  | When                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `instructions-missing`   | the model's first request did not carry an instruction file the harness loads from the run's project; `files` names each  |
+| `hook-not-launched`      | a hook the project registers exited 126 or 127: the shell could not run it (not executable, missing interpreter, no file) |
+| `hook-launch-unknown`    | the project registers hooks, but the harness's output cannot show whether they ran                                        |
+| `parse-failed`           | the harness's output could not be read as a run                                                                           |
+| `subagents-cut`          | the harness stopped a background subagent before it finished, so the agent answered without that work                     |
+| `intercept-not-enforced` | a tool call the request denies (`interceptTools`) ran all the same; `tool` names the tool                                 |
+| `stub-unanswered`        | the agent ran a command the request stubs (`experimental_stubs`) and no rule answered it; `tool` names the command        |
 
 Three causes say the run never reached the agent's work at all:
 
@@ -551,11 +553,11 @@ and `--check` replays both
 Some causes would repeat on every later run, so testbud does not start those
 runs: they would only spend, and fail the same way.
 
-| What it stops               | Causes                                                                                                                              |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| every later run of the eval | `rate-limited`, `setup-failed`, `model-substituted`, and `not-started` (a missing binary, a sandbox that did not start)             |
-| that case's later trials    | `hook-not-launched`, `hook-launch-unknown`, `instructions-missing`, and `not-started` for a prompt too long to pass                 |
-| only the run itself         | everything else: a timeout, a signal, a crash, a refused connection, a server error, a spawn the machine refused for now (`EAGAIN`) |
+| What it stops               | Causes                                                                                                                                        |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| every later run of the eval | `rate-limited`, `setup-failed`, `model-substituted`, and `not-started` (a missing binary, a sandbox that did not start)                       |
+| that case's later trials    | `hook-not-launched`, `hook-launch-unknown`, `instructions-missing`, `intercept-not-enforced`, and `not-started` for a prompt too long to pass |
+| only the run itself         | everything else: a timeout, a signal, a crash, a refused connection, a server error, a spawn the machine refused for now (`EAGAIN`)           |
 
 Each run that was not started is still listed, lost to the same cause, with
 `not run:` and the run it follows, so an arm never shrinks silently and the
@@ -887,6 +889,9 @@ A battery whose report is one `Stat` is gated on it directly:
   error, `false` when it did not fire or every call errored, and cannot tell on
   a harness that cannot see skills fire. Its id is checked against the skills
   the planned runs load before any run starts.
+  It counts a skill the model chose, a subagent's choice included. A skill your
+  prompt starts itself (`/greet`) is not a choice: Claude Code reports no skill
+  call for it, so it scores `false`. Ask for the task in plain words instead.
 - `whichSkill()` returns the first skill that fired as the harness names it, or
   `null` when none did. On a harness that cannot see skills fire it is cannot
   tell, never `null`.

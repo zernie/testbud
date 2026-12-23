@@ -13,11 +13,13 @@
  * case is a list of [baseline, treatment] scores, so an unbalanced one cannot
  * be written down.
  *
- * Deterministic: every arrangement is counted when there are few, else a fixed
- * sequence of draws, so one set of scores has one p-value. Pure.
+ * Deterministic: every arrangement is counted when there are few or when every
+ * score is 0 or 1 (`./pass-fail-odds.ts`), else a fixed sequence of draws, so
+ * one set of scores has one p-value. Pure.
  */
 import * as R from "remeda";
 import type { NonEmpty } from "../harness-evidence.js";
+import { passFailP } from "./pass-fail-odds.js";
 
 /** One case's scores, equally many per arm by construction: [baseline, treatment]. */
 export type PairedCase = NonEmpty<readonly [number, number]>;
@@ -32,7 +34,7 @@ export interface Permuted {
   readonly least: number;
 }
 
-/** Up to this many arrangements every one is counted; above it, this many are drawn. */
+/** Up to this many arrangements every one is counted; above it, this many are drawn, unless the scores are pass/fail. */
 const LIMIT = 10_000;
 const SEED = 1;
 
@@ -144,6 +146,34 @@ function drawnTotals(
   return [seen, ...drawn];
 }
 
+/** The exact p of `cases` whose every score is 0 or 1, or undefined. */
+const passFailOf = (cases: readonly PairedCase[]): number | undefined =>
+  cases.every((c) => c.flat().every((x) => x === 0 || x === 1))
+    ? passFailP(
+        cases.map((c) => ({
+          runs: c.length,
+          passes: R.sum(c.flat()),
+          baselinePasses: R.sum(baselines(c)),
+        })),
+      )
+    : undefined;
+
+/** The share of the listed (or drawn) arrangements at least as far apart as `seen`. */
+function listedP(
+  centred: readonly Centred[],
+  seen: number,
+  ways: number,
+): number {
+  const pairs = centred.map((c) => c.pairs);
+  const totals = ways <= LIMIT ? everyTotal(pairs) : drawnTotals(pairs, seen);
+  // Each case's own rounding, and one more per case for adding the cases up.
+  const slack =
+    R.sumBy(centred, (c) => c.slack) +
+    Number.EPSILON * centred.length * R.sumBy(centred, (c) => c.size);
+  const far = totals.filter((x) => Math.abs(x) >= Math.abs(seen) - slack);
+  return far.length / totals.length;
+}
+
 /**
  * Test the arms of `cases` against each other.
  *
@@ -151,15 +181,10 @@ function drawnTotals(
  */
 export function permute(cases: NonEmpty<PairedCase>): Permuted {
   const centred = R.map(cases, centre);
-  const pairs = centred.map((c) => c.pairs);
   const seen = R.sumBy(centred, gapOf);
   const ways = cases.reduce((n, c) => n * splits(c.length), 1);
-  const totals = ways <= LIMIT ? everyTotal(pairs) : drawnTotals(pairs, seen);
-  // Each case's own rounding, and one more per case for adding the cases up.
-  const slack =
-    R.sumBy(centred, (c) => c.slack) +
-    Number.EPSILON * cases.length * R.sumBy(centred, (c) => c.size);
-  const far = totals.filter((x) => Math.abs(x) >= Math.abs(seen) - slack);
-  const p = far.length / totals.length;
+  const counted =
+    ways <= LIMIT ? undefined : passFailOf(centred.map((c) => c.pairs));
+  const p = counted ?? listedP(centred, seen, ways);
   return { delta: seen / cases.length, p, least: 2 / ways };
 }

@@ -588,6 +588,9 @@ export type RunLoss = {
 } | {
     readonly kind: "subagents-cut";
 } | {
+    readonly kind: "intercept-not-enforced";
+    readonly tool: string;
+} | {
     readonly kind: "~future";
     readonly "~unconstructible": never;
 };

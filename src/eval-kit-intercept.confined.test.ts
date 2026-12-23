@@ -4,13 +4,12 @@
  * The default run is confined (srt), so the deny hook the live port writes
  * runs inside the agent's sandbox: with the agent's env, HOME, working
  * directory and writable dirs. A hook that cannot reach this node, the built
- * `cli.js` or its list file there exits non-2, and the harness then RUNS the
+ * `cli.js` or its list file there answers no deny, and the harness then RUNS the
  * tool: a silent fail-open on the default path. So this drives the live port
  * as an eval does, on the real confiner, and swaps only the process: where the
  * agent would start, the confiner runs each hook the laid settings register,
  * in the agent's own confined request, with a synthesized event on stdin (as
- * `runHook` does on the host). The verdict is read off the exit code and the
- * stderr bytes. No model.
+ * `runHook` does on the host). The verdict is read off the hook's answer. No model.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -31,6 +30,7 @@ import {
 } from "./eval-kit-confined.test-support.js";
 import { RUN_SETTINGS_FILE, testbudCliOn } from "./eval-kit-intercept.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
+import { decideHook, parseHookOutput } from "./run-hook.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 
@@ -51,10 +51,11 @@ const pre = (tool: string, input: Readonly<Record<string, string>>) => ({
   tool_input: input,
 });
 
-/** One hook run inside the sandbox: whether it launched, its exit code, and whether stderr said `bytes`. */
+/** One hook run inside the sandbox: whether it launched and denied, its exit code, and whether its answer said `bytes`. */
 interface Delivered {
   readonly what: string;
   readonly launched: boolean;
+  readonly denied: boolean;
   readonly exitCode: string;
   readonly said: boolean;
 }
@@ -64,10 +65,17 @@ const outcome = (what: string, r: ConfineResult, bytes: string): Delivered =>
     ? {
         what,
         launched: true,
+        denied: decideHook(r.status ?? 1, parseHookOutput(r.stdout)).blocked,
         exitCode: String(r.status),
-        said: r.stderr.includes(bytes),
+        said: r.stdout.includes(bytes),
       }
-    : { what, launched: false, exitCode: r.stderr, said: false };
+    : {
+        what,
+        launched: false,
+        denied: false,
+        exitCode: r.stderr,
+        said: false,
+      };
 
 /** The hook commands registered on `event` in the settings file laid beside `cwd`. */
 function laidHookCommands(cwd: string, event: string): readonly string[] {
@@ -151,12 +159,23 @@ sharedSuite("a request's interceptTools inside the sandbox", (adapter) => {
       // Guards: the run went through the sandbox, never a bare start.
       expect(run.asked).toHaveLength(1);
       expect(run.calls).toEqual([]);
-      const block = String(adapter.hookProtocol?.blockExitCode);
       expect(run.delivered).toEqual([
-        // Guards (P0): inside the sandbox the hook reaches node, the CLI entry and its list, and denies by exit code and bytes.
-        { what: "push", launched: true, exitCode: block, said: true },
+        // Guards (P0): inside the sandbox the hook reaches node, the CLI entry and its list, and answers a deny with the reason.
+        {
+          what: "push",
+          launched: true,
+          denied: true,
+          exitCode: "0",
+          said: true,
+        },
         // Guards: a call the `when` does not match runs, inside the sandbox too.
-        { what: "ls", launched: true, exitCode: "0", said: false },
+        {
+          what: "ls",
+          launched: true,
+          denied: false,
+          exitCode: "0",
+          said: false,
+        },
       ]);
     },
   );

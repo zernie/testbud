@@ -35,6 +35,7 @@ import { injectableEventsOf } from "./core/event-capability.js";
 import { eventRoot, runtimeRoot as rootOfHookRun } from "./runtime-root.js";
 import {
   contextJson,
+  denyCallJson,
   isInstructionFile,
   NO_NUDGE,
   parseEditEvent,
@@ -11055,8 +11056,8 @@ function readInterceptList(path: string): InterceptListRead {
  * tool-call spy. Reads the intercept list of a `RunRequest.interceptTools` run
  * from `list-file` (fail closed: src/intercept-list.ts), decides
  * whether the called tool should be intercepted, and if so denies the real
- * execution (exit 2) with a block message — the call is intercepted (prevented),
- * NOT executed. Allowing (return) lets the tool run for real. The model still
+ * execution with the harness's deny answer on stdout and exit 0, so the model
+ * reads the reason without this command — the call is intercepted (prevented), NOT executed. Allowing (return) lets the tool run for real. The model still
  * emits the `tool_use`, so its arguments land in the Trace for
  * `check.tool(name, { with })` to assert on. See src/tool-intercept.ts.
  */
@@ -11075,10 +11076,8 @@ function interceptToolHookCommand(listFile: string | undefined): void {
         : readInterceptList(listFile),
     ),
   );
-  if (decision.intercept) {
-    console.error(decision.denyReason);
-    stopRun(EXIT.hookDeny);
-  }
+  if (decision.intercept)
+    console.log(denyCallJson("deny", decision.denyReason).trimEnd());
 }
 
 /**

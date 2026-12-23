@@ -309,9 +309,10 @@ export type RunFile =
   | { readonly state: "~future"; readonly "~unconstructible": never };
 
 /**
- * What one finished run carries. Only a run that COMPLETED reaches a scorer
- * (one the timeout killed, a crash, a turn the harness marked failed is
- * dropped as errored first), so there is no exit code or timeout flag here.
+ * What one finished run carries. A run that did not complete (one the timeout
+ * killed, a crash, a turn the harness marked failed) is dropped as errored
+ * before the scorer sees it, so there is no exit code or timeout flag here. A
+ * later release may score a run stopped by a limit its own request set.
  * Fields are added in minor releases: build a test's run with `fakeRun`
  * (`testbud/eval/testing`) rather than a literal of every field.
  *

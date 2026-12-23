@@ -104,6 +104,9 @@ export type DropReason =
  *   subagent that had not finished, so the agent answered without that work.
  *   Only that run is lost. A harness that does not say so is never lost this
  *   way.
+ * - `intercept-not-enforced`: it completed, and a tool call its request
+ *   denies (`interceptTools`) ran. `tool` names the tool. The deny hook would
+ *   fail the same way again, so the case's other trials are not started.
  *
  * New kinds may be added in a minor release. Its `~future` arm, which no value
  * holds, stands for them: a `switch` without a `default` branch does not
@@ -134,6 +137,7 @@ export type RunLoss =
   | { readonly kind: "instructions-missing"; readonly files: readonly string[] }
   | { readonly kind: "stub-unanswered"; readonly tool: string }
   | { readonly kind: "subagents-cut" }
+  | { readonly kind: "intercept-not-enforced"; readonly tool: string }
   | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**

@@ -53,6 +53,8 @@ const LOSS_SCOPE: { readonly [K in RunLoss["kind"]]: LossScope } = {
   "stub-unanswered": "run",
   // How long a subagent works is the model's doing: a later trial may finish.
   "subagents-cut": "run",
+  // A deny hook that did not hold would not hold on the next trial either.
+  "intercept-not-enforced": "case",
   "~future": "eval",
 };
 

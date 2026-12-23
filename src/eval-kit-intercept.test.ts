@@ -3,8 +3,8 @@
  * the deny hook the run's settings register, written in the harness's own
  * shape, and, on every registered harness, either a DELIVERY proof inside a
  * placed run (the real `hook-runtime intercept-tool` driven with a
- * synthesized event, as `runHook` drives a hook: the deny read off its exit
- * code and stderr bytes) or a refusal before any run. No model.
+ * synthesized event, as `runHook` drives a hook: the deny read off its answer
+ * on stdout) or a refusal before any run. No model.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -30,7 +30,12 @@ import {
 import { liveRunPort } from "./eval-kit-live.js";
 import { testProc } from "./eval.test-support.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
-import { runHook, type HookRunResult } from "./run-hook.js";
+import {
+  decideHook,
+  parseHookOutput,
+  runHook,
+  type HookRunResult,
+} from "./run-hook.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { uncancelled } from "./core/eval-kit/fake-run.test-support.js";
 
@@ -177,15 +182,17 @@ async function portOn(
 
 const REQUEST: RunRequest = { prompt: "push it", interceptTools: PUSH };
 
-/** Each hook call's exit code and whether its stderr carries `bytes`. */
+/** Whether each hook call was denied, its exit code, and whether its answer carries `bytes`. */
 const outcome = (d: Delivered, bytes: string) => ({
   what: d.what,
+  denied: decideHook(d.result.exitCode, parseHookOutput(d.result.stdout))
+    .blocked,
   exitCode: String(d.result.exitCode),
-  said: d.result.stderr.includes(bytes),
+  said: d.result.stdout.includes(bytes),
 });
 
 sharedSuite("a request's interceptTools on the live run port", (adapter) => {
-  it("denies a matched call inside a placed run by exit code and stderr, or is refused before any run", async () => {
+  it("denies a matched call inside a placed run by the hook's answer, or is refused before any run", async () => {
     const delivered: Delivered[] = [];
     const calls: AgentRunArgs[] = [];
     const probe = await portOn(adapter, (a) => {
@@ -215,14 +222,19 @@ sharedSuite("a request's interceptTools on the live run port", (adapter) => {
     await port
       .run(REQUEST, () => Promise.resolve(), uncancelled())
       .catch(() => undefined);
-    const block = String(adapter.hookProtocol?.blockExitCode);
     expect(delivered.map((d) => outcome(d, "pushing is off"))).toEqual([
-      // Guards (P0): the matched call is denied by the harness's block exit code, with the reason's bytes.
-      { what: "push", exitCode: block, said: true },
+      // Guards (P0): the matched call is denied with the reason, and at exit 0,
+      // so the model reads that reason without the hook's command.
+      { what: "push", denied: true, exitCode: "0", said: true },
       // Guards: a call the `when` does not match runs.
-      { what: "ls", exitCode: "0", said: false },
+      { what: "ls", denied: false, exitCode: "0", said: false },
       // Guards (P1): a list the hook cannot read denies, never allows.
-      { what: "push, list broken", exitCode: block, said: false },
+      {
+        what: "push, list broken",
+        denied: true,
+        exitCode: "0",
+        said: false,
+      },
     ]);
   });
 });

@@ -13,7 +13,10 @@
  * materialized but only run under a real model, so `LoadedPlugin.warnings` flags
  * them (no silent empty machine).
  *
- *   runHarnessTest({ plugin: "./", model: scriptModel([...]) });
+ *   runHarnessTest(claudeCode(), {
+ *     extensions: [{ kind: "plugin", dir: "./" }],
+ *     model: scriptModel([...]),
+ *   });
  *
  * Resolution order for hooks: inline `hooks` in the layout's manifest, a `hooks`
  * string path in the manifest, the layout's `hooks` convention path (e.g.

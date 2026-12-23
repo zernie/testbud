@@ -208,18 +208,3 @@ export function projectSource(p: Project): ProjectSource {
     ...(p.ref === undefined ? {} : { ref: p.ref }),
   };
 }
-
-/**
- * An extension loaded for one run beside the project — a Claude Code plugin
- * dir. `kind` is the adapter's own word, from its `harnessTest.extensionKinds`.
- * The dir is snapshotted the same way as a `{ dir }` project, never loaded in
- * place.
- *
- * @public
- */
-export interface Extension<K extends string = string> {
-  readonly kind: K;
-  readonly dir: string;
-  /** Ignored paths of the extension's own work tree to carry, as in {@link DirProject}. */
-  readonly includeIgnored?: readonly string[];
-}

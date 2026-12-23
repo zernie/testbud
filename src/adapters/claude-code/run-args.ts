@@ -5,6 +5,9 @@
  *
  * Pure.
  */
+import { join } from "node:path";
+
+import type { HarnessWorld } from "../../entries/harness/kit.js";
 import { claudeToolFlags } from "./tool-flags.js";
 
 /**
@@ -22,12 +25,25 @@ export const CLAUDE_APPROVED_TOOLS: readonly string[] = [
   "Skill",
 ];
 
-/** Approved in an eval, and not in a `runHarnessTest` that names no `allowedTools`. */
-const EVAL_ONLY: ReadonlySet<string> = new Set(["NotebookEdit", "Skill"]);
+/** The file a scripted test's `settings` are written to, for `--settings`: beside the project copy, never in it. */
+export const claudeSettingsFile = (runDir: string): string =>
+  join(runDir, "settings.json");
 
-/** What `runHarnessTest` approves when its spec names no `allowedTools`. */
-export const CLAUDE_TEST_APPROVED_TOOLS: readonly string[] =
-  CLAUDE_APPROVED_TOOLS.filter((tool) => !EVAL_ONLY.has(tool));
+/**
+ * What `--plugin-dir` takes for a scripted test's extensions: each plugin's own
+ * directory, and the run directory once for all the loose skills, whose
+ * manifest there lists them (`prepareWorld`).
+ */
+export const claudePluginDirs = ({
+  runDir,
+  extensions,
+}: Pick<HarnessWorld, "runDir" | "extensions">): readonly string[] => {
+  const plugins = extensions.filter((e) => e.kind !== "skills");
+  return [
+    ...plugins.map((e) => e.dir),
+    ...(plugins.length === extensions.length ? [] : [runDir]),
+  ];
+};
 
 /** The options of a run that `claude` takes as flags. */
 export interface ClaudeRunOptions {

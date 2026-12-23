@@ -6,7 +6,8 @@
  *   "trusted"`) and carries the test's user-layer settings. Measured on Codex
  *   0.153.0: without that trust entry, or with `--ignore-user-config`, no
  *   project hook runs and nothing says so. A `projects` key in the settings is
- *   refused: testbud owns trust in a test run.
+ *   refused: testbud owns trust in a test run. `settings`, the layer above the
+ *   project's, is refused: nothing passes it to a scripted run yet.
  * - `declaredExtensions`: none. Codex loads no extension per run, so a copy
  *   cannot declare one this run would fail to deliver.
  * - `observeHooks`: the plain-mode stderr status lines `hook: <Event>`, then
@@ -38,8 +39,9 @@ export const codexHomeOf = (world: Pick<HarnessWorld, "runDir">): string =>
 
 /** The user-layer settings with `{cwd}` naming the copy. */
 function settingsFor(world: HarnessWorld): Readonly<Record<string, unknown>> {
-  if (world.settings === undefined) return {};
-  const text = JSON.stringify(world.settings).replaceAll(
+  const { userSettings } = world.options;
+  if (userSettings === undefined) return {};
+  const text = JSON.stringify(userSettings).replaceAll(
     "{cwd}",
     world.projectDir,
   );
@@ -49,15 +51,31 @@ function settingsFor(world: HarnessWorld): Readonly<Record<string, unknown>> {
     : {};
 }
 
-/** Trust the copy in a throwaway `CODEX_HOME`; the settings go in its config. */
-export function prepareWorld(world: HarnessWorld): PreparedWorld {
-  if (world.settings !== undefined && "projects" in world.settings)
+/** Why the options' settings cannot be honoured, and what to write instead. */
+function settingsRefusal({
+  settings,
+  userSettings,
+}: HarnessWorld["options"]):
+  | { readonly why: string; readonly cure: string }
+  | undefined {
+  if (settings !== undefined)
     return {
-      kind: "adapter-refused",
-      harness: HARNESS,
-      why: "settings.projects: a test run's project trust is set by testbud, for the copy",
+      why: "settings do not reach a scripted test: its codex exec reads the run's own config.toml",
+      cure: "give them as userSettings, which are written there, below the project's own",
+    };
+  if (userSettings !== undefined && "projects" in userSettings)
+    return {
+      why: "userSettings.projects: a test run's project trust is set by testbud, for the copy",
       cure: "drop the projects key; the copy is trusted for every run",
     };
+  return undefined;
+}
+
+/** Trust the copy in a throwaway `CODEX_HOME`; the settings go in its config. */
+export function prepareWorld(world: HarnessWorld): PreparedWorld {
+  const refusal = settingsRefusal(world.options);
+  if (refusal !== undefined)
+    return { kind: "adapter-refused", harness: HARNESS, ...refusal };
   const codexHome = codexHomeOf(world);
   const config = {
     ...settingsFor(world),

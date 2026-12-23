@@ -20,6 +20,7 @@ import {
 import { join, resolve } from "node:path";
 
 import { stubSkillBody } from "./core/eval-skill-files.js";
+import { LOOSE_SKILLS_NAMESPACE } from "./core/run-setup.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 
 /**
@@ -252,8 +253,8 @@ export function packageInstallSet(opts: {
 // was the only one that knew about loose dirs (issue #307).
 // ---------------------------------------------------------------------------
 
-/** The plugin name a packaged loose skills dir installs under. */
-export const LOOSE_SKILLS_NAMESPACE = "testbud-loose-skills";
+/** The plugin name a packaged loose skills dir installs under, in a test and an eval alike. */
+export { LOOSE_SKILLS_NAMESPACE };
 
 /** Where the skills come from: a complete plugin, or a loose skills dir. */
 export interface SkillSource {

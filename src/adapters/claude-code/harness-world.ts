@@ -1,10 +1,13 @@
 /**
  * The Claude Code half of a harness-test world, all pure:
  *
- * - `prepareWorld`: the user-layer settings go into the throwaway HOME's
+ * - `prepareWorld`: `userSettings` go into the throwaway HOME's
  *   `~/.claude/settings.json`, never into the project copy, so the project's
- *   own settings still override them. Nothing else is needed: Claude Code
- *   trusts a `-p` run's cwd.
+ *   own settings still override them; `settings` go into a file beside the
+ *   copy that `--settings` names, above the project's. Loose skills get a
+ *   plugin manifest in the run directory that lists each `skills` extension,
+ *   so they load without a copy. Nothing else is needed: Claude Code trusts a
+ *   `-p` run's cwd.
  * - `declaredExtensions`: the plugins the copy's project settings enable
  *   (`enabledPlugins`) that no delivered plugin provides. Measured: Claude
  *   Code then loads nothing and says nothing (`plugins: []`, exit 0).
@@ -13,7 +16,7 @@
  *   `claude_code_version` is at least the first version that streams them;
  *   each load fact is observable only when init carried its key.
  */
-import { join } from "node:path";
+import { join, posix, relative, sep } from "node:path";
 
 import type {
   Facts,
@@ -24,8 +27,10 @@ import type {
   HookSignals,
   LoadFacts,
   PreparedWorld,
+  WorldWrite,
 } from "../../core/harness-driver.js";
 import { versionAtLeast } from "../../core/version-check.js";
+import { claudeSettingsFile } from "./run-args.js";
 import { CLAUDE_HOOK_EVENTS_MIN } from "./runtime.js";
 
 const HARNESS = "claude-code";
@@ -38,23 +43,60 @@ const HARNESS = "claude-code";
  */
 export const SCRATCH_ENV = "CLAUDE_CODE_TMPDIR";
 
-/** Write user-layer settings into the throwaway HOME; `{cwd}` names the copy. */
+/** `settings` as the file at `path`, `{cwd}` naming the copy; nothing when there are none. */
+const settingsAt = (
+  path: string,
+  settings: Readonly<Record<string, unknown>> | undefined,
+  { projectDir }: HarnessWorld,
+): readonly WorldWrite[] =>
+  settings === undefined
+    ? []
+    : [
+        {
+          path,
+          text: JSON.stringify(settings, null, 2).replaceAll(
+            "{cwd}",
+            projectDir,
+          ),
+        },
+      ];
+
+/**
+ * The manifest that makes the run directory one plugin over every `skills`
+ * extension. Measured on 2.1.357: a manifest's `skills` takes several
+ * directories, each of `<name>/SKILL.md`, and their skills load as
+ * `<namespace>:<name>`.
+ */
+function looseSkillsManifest({
+  runDir,
+  extensions,
+  skillsNamespace: name,
+}: HarnessWorld): readonly WorldWrite[] {
+  const skills = extensions
+    .filter((e) => e.kind === "skills")
+    .map((e) => `./${relative(runDir, e.dir).split(sep).join(posix.sep)}`);
+  if (skills.length === 0) return [];
+  const manifest = { name, version: "0.0.0", skills };
+  return [
+    {
+      path: join(runDir, ".claude-plugin", "plugin.json"),
+      text: JSON.stringify(manifest, null, 2),
+    },
+  ];
+}
+
+/** The files a scripted run reads beside the copy, and where it keeps its scratch files. */
 export function prepareWorld(world: HarnessWorld): PreparedWorld {
   const scratch = join(world.homeDir, "tmp");
-  const settings =
-    world.settings === undefined
-      ? []
-      : [
-          {
-            path: join(world.homeDir, ".claude", "settings.json"),
-            text: JSON.stringify(world.settings, null, 2).replaceAll(
-              "{cwd}",
-              world.projectDir,
-            ),
-          },
-        ];
-  // A file inside creates the directory: writes are the world's only mkdir.
-  const writes = [...settings, { path: join(scratch, ".keep"), text: "" }];
+  const { settings, userSettings } = world.options;
+  const userFile = join(world.homeDir, ".claude", "settings.json");
+  const writes = [
+    ...settingsAt(userFile, userSettings, world),
+    ...settingsAt(claudeSettingsFile(world.runDir), settings, world),
+    ...looseSkillsManifest(world),
+    // A file inside creates the directory: writes are the world's only mkdir.
+    { path: join(scratch, ".keep"), text: "" },
+  ];
   return { kind: "ready", writes, env: { [SCRATCH_ENV]: scratch } };
 }
 

@@ -35,14 +35,14 @@ import { codexRuntime } from "./runtime.js";
 import { startCodexMock, type CodexTurn } from "./mock-model.js";
 
 /** Refuse a tool list `codex exec` would ignore, so no test reads as limited by it. */
-function refuseToolLists(
-  ctx: Pick<HarnessDriverContext, "tools" | "allowedTools">,
-): void {
-  if (ctx.tools !== undefined)
+function refuseToolLists({
+  options,
+}: Pick<HarnessDriverContext, "options">): void {
+  if (options.tools !== undefined)
     throw new Error(
       "tools is not supported for codex: it has no per-run tool availability, and a list that withheld nothing would let a test pass over a run where nothing was withheld. Drop tools, or assert on what the agent did.",
     );
-  if (ctx.allowedTools !== undefined)
+  if (options.allowedTools !== undefined)
     throw new Error(
       "allowedTools is not supported for codex: testbud runs `codex exec` with approvals bypassed, so every call is already approved and the list would change nothing. Drop allowedTools, or assert on what the agent did.",
     );
@@ -61,7 +61,7 @@ function refuseToolLists(
  * runs the copy's hooks without a per-hash approval. The host's `~/.codex` is
  * out because HOME and `CODEX_HOME` are the run's own. The prompt is the
  * trailing positional.
- * `ctx.tools` and `ctx.allowedTools` are refused (throws): Codex has no per-run
+ * `tools` and `allowedTools` are refused (throws): Codex has no per-run
  * tool list, and runs here with approvals bypassed, so neither would change
  * the run a test reports on.
  * Pure, so the arg shape is unit-tested.

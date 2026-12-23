@@ -6,8 +6,10 @@
 import { afterAll, describe, expect, test } from "vitest";
 
 import { defineEval } from "./eval-define.js";
-import { chosenOf, fileEnd, summaryLines } from "./eval-file-run.js";
+import { chosenOf } from "./eval-chosen.js";
+import { fileEnd, summaryLines } from "./eval-file-run.js";
 import type { EvalOutcome } from "./eval-outcome.js";
+import { definitionIn } from "./eval.test-support.js";
 import {
   EvalProjects,
   evalText,
@@ -71,23 +73,24 @@ const whyOf = (...args: Parameters<typeof chosenOf>): string => {
 };
 
 test("picking from a file that holds one eval, or not that one, says what it holds", () => {
-  const def = {
-    ...defineEval({
+  const def = definitionIn(
+    defineEval({
       cases: () => [1],
       trials: 1,
       task: () => ({ prompt: "x" }),
       score: () => 1,
       report: () => ({}),
     }),
-    task: () => ({ prompt: "x" }),
-    report: () => ({}),
-    score: () => 1,
-  };
-  expect(whyOf({ kind: "lone", def }, ["tdd"])).toMatch(
+  );
+  expect(whyOf({ kind: "lone", def }, [{ name: "tdd" }])).toMatch(
     /holds one eval, with no name: run it without `::tdd`/u,
   );
-  expect(whyOf({ kind: "named", evals: [{ key: "a", def }] }, ["b"])).toBe(
+  const named = { kind: "named", evals: [{ key: "a", def }] } as const;
+  expect(whyOf(named, [{ name: "b" }])).toBe(
     'the file has no eval "b": it has a',
+  );
+  expect(whyOf(named, [{ name: "a", target: "x" }])).toBe(
+    '"a" has no targets: run it without `::x`',
   );
 });
 

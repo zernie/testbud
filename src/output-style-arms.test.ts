@@ -20,6 +20,7 @@ import {
 } from "./core/eval-kit/fake-run.test-support.js";
 import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
 import { defineEval } from "./eval-define.js";
+import { definitionIn } from "./eval.test-support.js";
 import { styleArms, type StyleArms } from "./output-style-arms.js";
 import { suite } from "./testing/harnesses.test-support.js";
 
@@ -84,7 +85,9 @@ async function eachArmsRequest(adapter: HarnessAdapter): Promise<void> {
   const rules = adapter.layout.outputStyles;
   if (rules === undefined) throw new Error("this harness has output styles");
   const port = { ...fakePort(() => fakeRun("ok")), harness: adapter.name };
-  const def = defineEval({ ...styleAb(styleArms(STYLE, adapter)), trials: 1 });
+  const def = definitionIn(
+    defineEval({ ...styleAb(styleArms(STYLE, adapter)), trials: 1 }),
+  );
   await runKitEval(def, { port, io: fakeIo() });
   const withRuns = port.ran.filter((r) => filesOf(r).length > 0);
   const withoutRuns = port.ran.filter((r) => filesOf(r).length === 0);

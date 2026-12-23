@@ -27,6 +27,8 @@ import { notADescriptionMessage, refusalText } from "./eval-entry.js";
 import { unreadKeyWhy } from "./eval-migration.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
+import type { KitEnv } from "./core/eval-kit/engine.js";
+import type { NamedTarget } from "./core/eval-kit/targets.js";
 import type { KitRunMachine } from "./eval-kit-live.js";
 import { isKitForm, runKitForm } from "./eval-kit-run.js";
 import { errorText } from "./eval-outcome.js";
@@ -63,6 +65,10 @@ export interface RunDefinitionOptions {
   readonly print: Printer;
   /** The process the run starts from, as the root read it. */
   readonly proc: EvalProcess;
+  /** The one of the eval's targets this run is for (`./eval-targets.ts`). */
+  readonly target?: NamedTarget;
+  /** Asked before the first run of a ready plan; see `KitEnv.gate`. */
+  readonly gate?: NonNullable<KitEnv["gate"]>;
 }
 
 /**

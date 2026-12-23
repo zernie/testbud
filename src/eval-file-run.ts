@@ -4,8 +4,9 @@
  * (`./eval-file.ts`) and runs each, or the ones the command picked.
  *
  * Several evals run one after another in the file's own process, each through
- * the same {@link runDefinition} a lone eval goes through, under its own label
- * and its own lock. One that fails, or whose evidence is lost, stops none of
+ * the same step a lone eval goes through ({@link runEval}), under its own label
+ * and its own lock; an eval with `targets` runs once per target the same way
+ * (`./eval-targets.ts`). One that fails, or whose evidence is lost, stops none of
  * the others and is never hidden by them: the exit code is the worst of theirs
  * ({@link fileEnd}), and a summary names how each one ended.
  */
@@ -18,13 +19,12 @@ import {
   withTestbudRunner,
   type CallSite,
 } from "./core/eval-load-phase.js";
-import { withLockTracking, type LockTracking } from "./core/eval-tracked.js";
 import {
-  evalFileOf,
-  type AnyEval,
-  type DeclaredEval,
-  type EvalFile,
-} from "./eval-file.js";
+  withLockTracking,
+  type LockTracking,
+  type TrackedEval,
+} from "./core/eval-tracked.js";
+import { evalFileOf, type DeclaredEval, type EvalFile } from "./eval-file.js";
 import {
   KEY_MARK,
   namedLockId,
@@ -38,24 +38,27 @@ import { lockWarning, logLine } from "./eval-notices.js";
 import {
   exitCodeOf,
   INCOMPLETE_EXIT_CODE,
+  worstExitOf,
   type EvalOutcome,
 } from "./eval-outcome.js";
 import type { EvalProcess } from "./eval-process.js";
-import { runDefinition, type RunDefinitionOptions } from "./eval-run.js";
+import { chosenOf, type Chosen } from "./eval-chosen.js";
+import type { EvalPick } from "./eval-pick.js";
+import { runEval, targetNames, type EvalRunOptions } from "./eval-targets.js";
 
 /** What the program hands a file's run besides what each eval's run needs. */
 export interface EvalFileOptions extends Omit<
-  RunDefinitionOptions,
-  "label" | "proc" | "lockFile"
+  EvalRunOptions,
+  "label" | "proc" | "lockFile" | "only"
 > {
-  /** The keys the command picked, or undefined for the whole file. */
-  readonly picks?: readonly string[];
+  /** What the command picked, or undefined for the whole file. */
+  readonly picks?: readonly EvalPick[];
   /**
    * The lock's view of the machine for this file: what its code reads. Called
    * once, after the file is imported; what it returns is called before each
-   * eval, with its key when it has one.
+   * eval, and its answer serves every target of that eval.
    */
-  readonly tracking: (file: string) => (key?: string) => LockTracking;
+  readonly tracking: (file: string) => (of: TrackedEval) => LockTracking;
   /** Whether the running call was made from `file`'s own code. */
   readonly calledFrom: (file: string) => CallSite | undefined;
   /**
@@ -96,54 +99,7 @@ async function load(file: string, o: EvalFileOptions): Promise<EvalFile> {
   }
 }
 
-/** One eval to run: its key when it has one, and the description, or whatever the file exports in its place. */
-interface Chosen {
-  readonly key?: string;
-  readonly def: AnyEval | undefined;
-}
-
-/** The evals a command runs of a file, or why none can be. */
-type Choice =
-  | { readonly kind: "evals"; readonly evals: readonly Chosen[] }
-  | { readonly kind: "refused"; readonly why: string };
-
-/** The evals of `held` that `picks` name: every one without picks. Pure. */
-export function chosenOf(
-  held: EvalFile,
-  picks: readonly string[] | undefined,
-): Choice {
-  switch (held.kind) {
-    case "refused":
-      return held;
-    case "none":
-      return { kind: "evals", evals: [{ def: undefined }] };
-    case "lone":
-      return picks === undefined
-        ? { kind: "evals", evals: [{ def: held.def }] }
-        : {
-            kind: "refused",
-            why: `the file holds one eval, with no name: run it without \`${KEY_MARK}${picks[0] ?? ""}\``,
-          };
-    case "named":
-      return pickedOf(held.evals, picks);
-  }
-}
-
-function pickedOf(
-  evals: readonly { readonly key: string; readonly def: AnyEval }[],
-  picks: readonly string[] | undefined,
-): Choice {
-  if (picks === undefined) return { kind: "evals", evals };
-  const missing = picks.find((p) => !evals.some((e) => e.key === p));
-  return missing === undefined
-    ? { kind: "evals", evals: evals.filter((e) => picks.includes(e.key)) }
-    : {
-        kind: "refused",
-        why: `the file has no eval "${missing}": it has ${evals.map((e) => e.key).join(", ")}`,
-      };
-}
-
-/** How one eval of a file ended. */
+/** How one eval of a file, or one target of it, ended. */
 export interface EvalEnd {
   readonly label: string;
   readonly outcome: EvalOutcome;
@@ -155,17 +111,6 @@ export interface FileEnd {
   readonly end?: RunEnd;
 }
 
-const SKIP = 77;
-
-/** The exit code of a file whose evals exited with `codes`: a failure, then an unjudged claim, then a pass, then a skip. */
-function worstOf(codes: readonly number[]): number {
-  const failed = codes.find(
-    (c) => ![0, INCOMPLETE_EXIT_CODE, SKIP].includes(c),
-  );
-  if (failed !== undefined) return failed;
-  return [INCOMPLETE_EXIT_CODE, 0].find((c) => codes.includes(c)) ?? SKIP;
-}
-
 /**
  * How a file ends when its evals ended as `outcomes`. A false claim outranks
  * lost evidence, which outranks a pass, so no eval hides a worse one; a file is
@@ -173,7 +118,7 @@ function worstOf(codes: readonly number[]): number {
  * that ran declared no `assert`. Pure.
  */
 export function fileEnd(outcomes: readonly EvalOutcome[]): FileEnd {
-  const code = worstOf(outcomes.map(exitCodeOf));
+  const code = worstExitOf(outcomes);
   const kinds = outcomes.map((o) => o.kind).filter((k) => k !== "skipped");
   if (code === INCOMPLETE_EXIT_CODE)
     return {
@@ -201,7 +146,7 @@ export function summaryLines(ends: readonly EvalEnd[]): readonly string[] {
   return ends.length < 2
     ? []
     : [
-        `\n${String(ends.length)} evals:`,
+        `\n${String(ends.length)} results:`,
         ...ends.map((e) => `  ${ENDING[e.outcome.kind]}: ${e.label}`),
       ];
 }
@@ -216,28 +161,42 @@ interface FileRun {
 const labelOf = (file: string, key: string | undefined): string =>
   key === undefined ? file : `${file}${KEY_MARK}${key}`;
 
+type LockWords = Readonly<Record<"lockName" | "lockFile", string>>;
+
 /** The lock a named eval keeps, in place of the file's own. */
 function lockOf(
   { lockName }: EvalFileOptions,
   key: string | undefined,
-): Pick<RunDefinitionOptions, "lockName" | "lockFile"> {
+): Partial<LockWords> {
   if (lockName === undefined || key === undefined) return {};
   const { name, file } = namedLockId(lockName, key);
   return { lockName: name, lockFile: file };
 }
 
-/** Run one eval of a file, under its own label, lock and view of what its code reads. */
+/** Run one eval of a file, under its own label, lock and view of what its code reads: how it ended, on each target it has. */
 async function runOne(
-  { key, def }: Chosen,
+  { key, def, only }: Chosen,
   { file, o, proc }: FileRun,
   tracking: LockTracking,
-): Promise<EvalEnd> {
+): Promise<readonly EvalEnd[]> {
   const label = labelOf(file, key);
-  const outcome = await withLockTracking(tracking, () =>
-    runDefinition(def, { ...o, ...lockOf(o, key), proc, label }),
+  const picked = only === undefined ? {} : { only };
+  const ended = await withLockTracking(tracking, () =>
+    runEval(def, { ...o, ...lockOf(o, key), ...picked, proc, label }),
   );
-  return { label, outcome };
+  return ended.kind === "one"
+    ? [{ label, outcome: ended.outcome }]
+    : ended.ends.map(({ name, outcome }) => ({
+        label: labelOf(label, name),
+        outcome,
+      }));
 }
+
+/** What the lock tracks of the eval `one`. */
+const trackedAs = ({ key, def }: Chosen): TrackedEval => ({
+  ...(key === undefined ? {} : { key }),
+  onTargets: targetNames(def).length > 0,
+});
 
 /** Run the evals in order, each to its end, whatever the one before it did. */
 async function runEach(
@@ -245,29 +204,42 @@ async function runEach(
   run: FileRun,
 ): Promise<readonly EvalEnd[]> {
   const trackingOf = run.o.tracking(run.file);
-  const announce = (key: string | undefined): void => {
-    if (evals.length > 1) run.o.print.say(`\n▶ ${labelOf(run.file, key)}`);
+  // An eval with targets heads each target's own lines instead.
+  const announce = ({ key, def }: Chosen): void => {
+    if (evals.length > 1 && targetNames(def).length === 0)
+      run.o.print.say(`\n▶ ${labelOf(run.file, key)}`);
   };
   return evals.reduce<Promise<readonly EvalEnd[]>>(async (before, one) => {
     const ends = await before;
-    announce(one.key);
-    return [...ends, await runOne(one, run, trackingOf(one.key))];
+    announce(one);
+    const tracking = trackingOf(trackedAs(one));
+    return [...ends, ...(await runOne(one, run, tracking))];
   }, Promise.resolve([]));
 }
 
-/** What `held` holds, as its locks see it; undefined for a file that holds no eval. */
-function evalsNow(held: EvalFile): EvalsNow | undefined {
-  if (held.kind === "lone") return { kind: "lone" };
+/** What the file named `lockName` holds, as its locks see it; undefined for a file that holds no eval. */
+function evalsNow(held: EvalFile, lockName: string): EvalsNow | undefined {
+  if (held.kind === "lone")
+    return {
+      kind: "lone",
+      name: held.def.name ?? lockName,
+      targets: targetNames(held.def),
+    };
   return held.kind === "named"
-    ? { kind: "named", keys: held.evals.map((e) => e.key) }
+    ? {
+        kind: "named",
+        evals: Object.fromEntries(
+          held.evals.map((e) => [e.key, targetNames(e.def)]),
+        ),
+      }
     : undefined;
 }
 
 /** Warn about each lock of the file that no eval in it claims. */
 function warnOrphans(held: EvalFile, { o, proc }: FileRun): void {
-  const now = evalsNow(held);
-  if (proc.lockMode === "off" || now === undefined || o.lockName === undefined)
-    return;
+  if (proc.lockMode === "off" || o.lockName === undefined) return;
+  const now = evalsNow(held, o.lockName);
+  if (now === undefined) return;
   orphansOfFile(storedLocks(lockDirOf(undefined, proc)), o.lockName, now)
     .map(lockWarning)
     .forEach(o.print.notify);

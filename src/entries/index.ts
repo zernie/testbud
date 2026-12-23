@@ -296,7 +296,7 @@ export type { SkillContract, SkillContractOptions } from "../skill-contract.js";
 
 // --- the shapes an eval speaks ---
 // `defineEval` and `paid_runEval` are on `testbud/eval`.
-export type { KitEvalDefinition, KitEvalInput } from "../eval-define.js";
+export type { Eval, KitEvalInput } from "../eval-define.js";
 export type { EvalUsage, RunUsage } from "../eval.js";
 // Named in RunUsage and ParsedModelRun: a fact the harness may not report.
 export type { Reported } from "../core/reported.js";

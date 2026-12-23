@@ -35,9 +35,10 @@ import {
 import type { ScoreContext } from "./core/eval-kit/def.js";
 import { fakeContext, fakeIo } from "./core/eval-kit/fake.js";
 import type { SkillFacts } from "./core/harness-driver.js";
-import { evalModel, type DefFallbacks } from "./core/eval-kit/resolve.js";
+import { evalModel } from "./core/eval-kit/resolve.js";
 import type { RunDefaults } from "./core/live-driver.js";
-import { defineEval } from "./eval-define.js";
+import { defineEval, type Eval } from "./eval-define.js";
+import { definitionIn } from "./eval.test-support.js";
 
 const io = fakeIo({ plugin: "demo", skills: ["greet", "other"] });
 /** One way to write the plugin's `greet`, which a run's `skills.fired` calls by its bare name. */
@@ -391,7 +392,7 @@ test("the battery measures on the adapter's battery model, and the eval's own wi
     settings: { kind: "passed" },
     timeoutMs: 1,
   };
-  const at = (def: DefFallbacks) => evalModel(def, passed);
+  const at = (e: Eval) => evalModel(definitionIn(e), passed);
   // Guards: firing measured on the harness's cheapest model reads as a weaker description.
   expect(at(defineEval({ ...parts, trials: 1 }))).toBe("b");
   // Guards: an author's model wins wherever it is written.

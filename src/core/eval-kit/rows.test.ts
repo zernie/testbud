@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { fakeIo, silentUsage } from "./fake-run.test-support.js";
+import { reported, unreported } from "../reported.js";
+import { fakeIo, paidUsage, silentUsage } from "./fake-run.test-support.js";
 import { cross } from "./pieces.js";
 import { rowsOf } from "./rows.js";
 import type { Sound } from "./sound.js";
@@ -113,6 +114,69 @@ describe("how a run ended", () => {
       "not-evidence",
     ]);
     expect(JSON.stringify(rows)).not.toContain("project");
+  });
+});
+
+describe("what a run reported spending", () => {
+  it("is in its row, turns included", () => {
+    const o: Sound = {
+      ...base(0, 0),
+      kind: "scored",
+      value: 1,
+      usage: paidUsage(0.25, 1200),
+      turns: reported(3),
+    };
+    // Guards: a paid run's numbers cannot be read again once its lock is written.
+    expect(rowsOf([o], [{}]).at(0)?.usage).toEqual({
+      costUsd: { state: "reported", value: 0.25 },
+      durationMs: 1200,
+      tokens: { state: "reported", value: { input: 100, output: 20 } },
+      cacheTokens: { state: "reported", value: { creation: 0, read: 0 } },
+      turns: { state: "reported", value: 3 },
+    });
+  });
+
+  it("is unreported where the harness said nothing, never a zero, and without its words", () => {
+    const why = "stderr: /home/me/project said no";
+    const usage = {
+      ...paidUsage(0.25),
+      costUsd: unreported<number>("a harness", why),
+    };
+    const rows = rowsOf(
+      [{ ...base(0, 0), kind: "scored", value: 1, usage }],
+      [{}],
+    );
+    // Guards: a run of unknown cost never reads as a free one.
+    expect(rows.at(0)?.usage?.costUsd).toEqual({ state: "unreported" });
+    // Guards (P0): the reason may quote a path or the agent.
+    expect(JSON.stringify(rows)).not.toMatch(/project|a harness/);
+  });
+});
+
+describe("what a lost run reported spending", () => {
+  it("is kept, and absent for a run that never started", () => {
+    const usage = paidUsage(0.5);
+    const why = "x";
+    const rows = rowsOf(
+      [
+        {
+          ...base(0, 0),
+          kind: "errored",
+          cause: { kind: "timed-out" },
+          why,
+          usage,
+        },
+        { ...base(0, 1), kind: "cannot-tell", why, usage },
+        { ...base(0, 2), kind: "not-run", cause: { kind: "over-budget" }, why },
+      ],
+      [{}],
+    );
+    // Guards: a lost run is billed, so its row says what it spent.
+    expect(rows.map((r) => r.usage?.costUsd)).toEqual([
+      { state: "reported", value: 0.5 },
+      { state: "reported", value: 0.5 },
+      undefined,
+    ]);
   });
 });
 

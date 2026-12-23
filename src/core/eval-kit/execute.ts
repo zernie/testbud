@@ -19,7 +19,7 @@ import { runEffect } from "../effect-run.js";
 import * as R from "remeda";
 import type { RunUsage } from "../eval-driver.js";
 import type { EvalCapability, HarnessLiveDriver } from "../live-driver.js";
-import { unreported } from "../reported.js";
+import { unreported, type Reported } from "../reported.js";
 import { cannotTell } from "./cannot-tell.js";
 import type { EvalDef, ScoreContext } from "./def.js";
 import type { ResolveTarget } from "./field-support.js";
@@ -85,6 +85,8 @@ interface Slot {
 
 interface Base extends Slot {
   readonly usage: RunUsage;
+  /** Its model turns; absent when the run ended before its scorer saw it. */
+  readonly turns?: Reported<number>;
   /** What its scorer's judge calls reported spending; absent when none ran. */
   readonly judgeCostUsd?: number;
   /** The agent's own strings of this run (the report's provenance rule). */
@@ -189,6 +191,7 @@ async function scoreRun<C, V, R>(
     index: at.index,
     trial: at.trial,
     usage: at.run.usage,
+    turns: at.run.turns,
     agent: agentOf(at.run),
     ...(judged === undefined ? {} : { judgeCostUsd: judged }),
     ...ended,

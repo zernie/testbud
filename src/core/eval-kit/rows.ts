@@ -1,8 +1,9 @@
 /**
  * ROWS: one row per planned run in the eval lock, beside the report: which
- * case it ran (a hash, never the case), under which arm, which trial, and what
- * its scorer returned or why it has no score. They let one recorded run be
- * compared with another, case by case, and be scored again without paying.
+ * case it ran (a hash, never the case), under which arm, which trial, what its
+ * scorer returned or why it has no score, and what it reported spending. They
+ * let one recorded run be compared with another, case by case, and a report be
+ * computed again without paying.
  *
  * Locks are committed to public repositories, so a row holds no text a prompt,
  * a file or the agent wrote: a string in a scored value is kept only when it
@@ -18,6 +19,7 @@ import * as R from "remeda";
 import { sha256short } from "../hash.js";
 import { encodeSpecValue, vocab, type SpecIO } from "../spec-encode.js";
 import { noDiskIO } from "../spec-field.js";
+import { RowUsageSchema, rowUsageOf } from "./row-usage.js";
 import { unusable } from "./samples.js";
 import type { Sound } from "./sound.js";
 
@@ -29,6 +31,8 @@ const At = {
   /** The arm of an A/B; absent where the eval compares none. */
   arm: Schema.optional(Schema.String),
   trial: Schema.Number,
+  /** What the run reported spending, a lost one too; absent when it never started. */
+  usage: Schema.optional(RowUsageSchema),
 };
 
 /**
@@ -67,7 +71,10 @@ const decodeArmed = Schema.decodeUnknownResult(ArmedSchema, {
 });
 
 /** Which case a run ran: an A/B's case under an arm is the author's case, plus the arm. */
-function placeOf(c: unknown, index: number): Omit<RunRow, "trial"> {
+function placeOf(
+  c: unknown,
+  index: number,
+): Pick<RunRow, "case" | "caseIndex" | "arm"> {
   const armed = Result.getOrUndefined(decodeArmed(c));
   return armed === undefined
     ? { case: hashOfCase(c), caseIndex: index }
@@ -142,6 +149,10 @@ function endingOf(o: Sound): Ending {
   }
 }
 
+/** A run a stop never started spent nothing, which is no measurement of it. */
+const spentBy = (o: Sound): Pick<RunRow, "usage"> =>
+  o.kind === "not-run" ? {} : { usage: rowUsageOf(o.usage, o.turns) };
+
 /** One row per planned run, in case, arm and trial order: `cases` are the plan's. */
 export const rowsOf = (
   outcomes: readonly Sound[],
@@ -155,4 +166,5 @@ export const rowsOf = (
     ...placeOf(cases.at(o.index), o.index),
     trial: o.trial,
     ...endingOf(o),
+    ...spentBy(o),
   }));

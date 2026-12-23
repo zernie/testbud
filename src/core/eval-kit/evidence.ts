@@ -12,14 +12,32 @@
  *   null, an array or plain record of those; `null` and `[]` are data).
  * The value is then handed to the selector behind a strict view: a read of a
  * field or an item the value does not have throws, and the claim is UNKNOWN.
+ *
+ * An UNKNOWN also says which of two different things happened: the evidence
+ * was LOST (runs that left none), or the runs are there and gave no answer.
+ * It is read off the coverage a statistic carries, which the eval lock has
+ * always recorded, so an older lock replays with the same cause.
  */
-import { innerOf, type CoverageCounts, type StatInner } from "./stat-store.js";
+import {
+  innerOf,
+  type CaseLedger,
+  type CoverageCounts,
+  type StatInner,
+} from "./stat-store.js";
+
+/** Why a claim could not be judged: its runs were lost, or they are there and gave no answer. */
+export type UnknownCause = "lost" | "inconclusive";
 
 /** A Kleene truth value and why it is not TRUE. */
-export interface K3 {
-  readonly v: "true" | "false" | "unknown";
-  readonly why: string;
-}
+export type K3 =
+  | { readonly v: "true" | "false"; readonly why: string }
+  | {
+      readonly v: "unknown";
+      readonly why: string;
+      readonly cause: UnknownCause;
+    };
+
+type Unknown = Extract<K3, { readonly v: "unknown" }>;
 
 /** What the engine knows when it judges a claim. */
 export interface ClaimCtx {
@@ -30,7 +48,21 @@ export interface ClaimCtx {
 }
 
 /** UNKNOWN, for `why`. */
-export const unknownK3 = (why: string): K3 => ({ v: "unknown", why });
+export const unknownK3 = (why: string, cause: UnknownCause): Unknown => ({
+  v: "unknown",
+  why,
+  cause,
+});
+
+/** The UNKNOWN that answers for `ks`, or undefined: lost evidence outranks no answer. */
+export function unknownOf(
+  ks: readonly (K3 | { readonly value: unknown })[],
+): Unknown | undefined {
+  const unknowns = ks.flatMap((k) =>
+    "v" in k && k.v === "unknown" ? [k] : [],
+  );
+  return unknowns.find((k) => k.cause === "lost") ?? unknowns.at(0);
+}
 
 const n = (x: number): string => String(x);
 
@@ -42,69 +74,60 @@ interface Shares {
   readonly excluded: number;
 }
 
+/** Why a statistic is no evidence, or undefined. */
 type Check = (
   inner: StatInner<unknown>,
   ctx: ClaimCtx,
   excluded: number,
-) => K3 | undefined;
+) => string | undefined;
 
 const lineage: Check = (inner, ctx) =>
   inner.root === ctx.root
     ? undefined
-    : unknownK3(`${inner.of} was computed over runs this report did not plan`);
+    : `${inner.of} was computed over runs this report did not plan`;
 
 const measured: Check = (inner) =>
   inner.result.state === "unmeasured"
-    ? unknownK3(`${inner.of} is unmeasured: ${inner.result.why}`)
+    ? `${inner.of} is unmeasured: ${inner.result.why}`
     : undefined;
 
 function stratum(
   of: string,
   part: readonly [string, CoverageCounts],
   s: Shares,
-): K3 | undefined {
+): string | undefined {
   const [name, c] = part;
   const where = name === "" ? "" : ` in stratum "${name}"`;
   if ((c.errored + c.cannotTell) / c.planned > s.missing)
-    return unknownK3(`${of} has no evidence for ${counts(c)}${where}`);
+    return `${of} has no evidence for ${counts(c)}${where}`;
   if (c.excluded / c.planned > s.excluded)
-    return unknownK3(
-      `${of} excludes ${n(c.excluded)} of ${n(c.planned)} planned runs${where}; accept the share with { excluded }`,
-    );
+    return `${of} excludes ${n(c.excluded)} of ${n(c.planned)} planned runs${where}; accept the share with { excluded }`;
   return undefined;
 }
 
-const shares: Check = (inner, ctx, excluded) => {
-  const parts: readonly (readonly [string, CoverageCounts])[] = [
-    ["", inner.coverage],
-    ...Object.entries(inner.coverage.strata ?? {}),
-  ];
-  return parts
+/** The pooled counts, named "", then each stratum's. */
+const partsOf = (
+  inner: StatInner<unknown>,
+): readonly (readonly [string, CoverageCounts])[] => [
+  ["", inner.coverage],
+  ...Object.entries(inner.coverage.strata ?? {}),
+];
+
+const shares: Check = (inner, ctx, excluded) =>
+  partsOf(inner)
     .map((p) => stratum(inner.of, p, { missing: ctx.missing, excluded }))
     .find((r) => r !== undefined);
-};
 
 function oneCase(
   of: string,
-  entry: readonly [
-    number,
-    {
-      readonly planned: number;
-      readonly lost: number;
-      readonly excluded: number;
-    },
-  ],
+  entry: readonly [number, CaseLedger],
   s: Shares,
-): K3 | undefined {
+): string | undefined {
   const [i, c] = entry;
   if (c.excluded / c.planned > s.excluded)
-    return unknownK3(
-      `${of} excludes ${n(c.excluded)} of the ${n(c.planned)} planned runs of case ${n(i)} (accepted share ${n(s.excluded)} per case)`,
-    );
+    return `${of} excludes ${n(c.excluded)} of the ${n(c.planned)} planned runs of case ${n(i)} (accepted share ${n(s.excluded)} per case)`;
   if (c.lost / c.planned > s.missing)
-    return unknownK3(
-      `${of} has no evidence for case ${n(i)}: ${n(c.lost)} of its ${n(c.planned)} planned runs lost what this statistic reads (declared share ${n(s.missing)})`,
-    );
+    return `${of} has no evidence for case ${n(i)}: ${n(c.lost)} of its ${n(c.planned)} planned runs lost what this statistic reads (declared share ${n(s.missing)})`;
   return undefined;
 }
 
@@ -148,7 +171,7 @@ export function notAllowed(
 const valueData: Check = (inner) => {
   if (inner.result.state === "unmeasured") return undefined;
   const bad = notAllowed(inner.result.value, "value");
-  return bad === undefined ? undefined : unknownK3(`${inner.of}: ${bad}`);
+  return bad === undefined ? undefined : `${inner.of}: ${bad}`;
 };
 
 const passThrough = (k: string | symbol): boolean =>
@@ -184,24 +207,44 @@ const CHECKS: readonly Check[] = [
   valueData,
 ];
 
+/**
+ * Whether `inner` lost the evidence a claim needs: more runs than `missing`
+ * accepts, or every scored run of the whole or of one stratum. A run an
+ * aggregator excluded is not lost.
+ */
+function lostEvidence(inner: StatInner<unknown>, missing: number): boolean {
+  const short = ([, c]: readonly [string, CoverageCounts]): boolean => {
+    const lost = c.errored + c.cannotTell;
+    return lost > 0 && (c.scored === 0 || lost / c.planned > missing);
+  };
+  return (
+    partsOf(inner).some(short) ||
+    [...inner.cases.values()].some((c) => c.lost / c.planned > missing)
+  );
+}
+
 /** One statistic as a claim sees it: its value behind a strict view, or why it is not evidence. */
 export function statFor(
   s: unknown,
   ctx: ClaimCtx,
   excluded: number,
-): { readonly value: unknown } | K3 {
+): { readonly value: unknown } | Unknown {
   const inner = innerOf(s);
   if (inner === undefined)
     return unknownK3(
       `a claim reads statistics, got ${typeof s === "object" ? "a plain value" : typeof s}`,
+      "inconclusive",
     );
-  const problem = CHECKS.reduce<K3 | undefined>(
+  // One place says the cause, from the coverage alone, whichever check spoke first.
+  const unknown = (why: string): Unknown =>
+    unknownK3(why, lostEvidence(inner, ctx.missing) ? "lost" : "inconclusive");
+  const problem = CHECKS.reduce<string | undefined>(
     (found, check) => found ?? check(inner, ctx, excluded),
     undefined,
   );
-  if (problem !== undefined) return problem;
+  if (problem !== undefined) return unknown(problem);
   const r = inner.result;
   return r.state === "unmeasured"
-    ? unknownK3(r.why)
+    ? unknown(r.why)
     : { value: strictView(r.value, `${inner.of} value`) };
 }

@@ -19,11 +19,17 @@ import { recording, testRunOptions } from "./eval.test-support.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
 import { billOf } from "./core/eval-kit/bill.js";
-import { paidUsage } from "./core/eval-kit/fake-run.test-support.js";
+import { cannotTell } from "./core/eval-kit/cannot-tell.js";
+import type { KitOutcome, RunFacts } from "./core/eval-kit/engine.js";
+import { fakeIo, paidUsage } from "./core/eval-kit/fake-run.test-support.js";
+import { makeSamples, type ReduceInput } from "./core/eval-kit/samples.js";
+import { stat } from "./core/eval-kit/stat-build.js";
+import { seal } from "./core/future.js";
 import { unreported } from "./core/reported.js";
 import { detectBilling, KEY_VARS } from "./eval-cost.js";
 import { evalProcessOf } from "./eval-process.js";
 import {
+  billLine,
   budgetWarning,
   inheritNote,
   kitVerdict,
@@ -31,34 +37,45 @@ import {
 } from "./eval-kit-run.js";
 import { exitCodeOf, INCOMPLETE_EXIT_CODE } from "./eval-outcome.js";
 
+const passedWith = (run: RunFacts<unknown>) =>
+  ({ kind: "passed", claims: 1, run }) as const;
+
 test("a six-concept outcome counts each claim its gate judged as a check", () => {
   const bill = billOf([paidUsage(1)]);
+  const none = { bill, report: undefined };
   const checks = [
-    kitVerdict({ kind: "passed", bill, claims: 2, report: {} }, "x"),
-    kitVerdict({ kind: "failed", why: "f", bill, claims: 3 }, "x"),
-    kitVerdict({ kind: "measured", bill, report: {} }, "x"),
-    kitVerdict({ kind: "incomplete", why: "lost", bill }, "x"),
+    kitVerdict({ kind: "passed", claims: 2, run: { bill, report: {} } }, "x"),
+    kitVerdict({ kind: "failed", why: "f", claims: 3, run: none }, "x"),
+    kitVerdict({ kind: "measured", run: { bill, report: {} } }, "x"),
+    kitVerdict({ kind: "incomplete", why: "lost", run: none }, "x"),
+    kitVerdict(
+      { kind: "inconclusive", why: "tie", run: { bill, report: {} } },
+      "x",
+    ),
   ].map((v) => v.checks);
   // Guards: a gated pass reads as checks made; no gate or no report makes none.
-  assert.deepEqual(checks, [2, 3, 0, 0]);
+  assert.deepEqual(checks, [2, 3, 0, 0, 0]);
 });
 
 test("budgetWarning: a cap over runs that reported no cost says so, once", () => {
   const silent = billOf([
     { ...paidUsage(0), costUsd: unreported("h", "no cost") },
   ]);
-  const ran = { kind: "passed", bill: silent, claims: 1, report: {} } as const;
+  const ran = passedWith({ bill: silent, report: {} });
   // Guards: a cap the runner could not hold is loud, never silent.
   assert.equal(budgetWarning(1, ran).length, 1);
   assert.deepEqual(budgetWarning(undefined, ran), []);
-  assert.deepEqual(budgetWarning(1, { ...ran, replayed: true }), []);
-  const paid = { ...ran, bill: billOf([paidUsage(0.5)]) };
+  assert.deepEqual(
+    budgetWarning(1, passedWith({ ...ran.run, replayed: true })),
+    [],
+  );
+  const paid = passedWith({ bill: billOf([paidUsage(0.5)]), report: {} });
   assert.deepEqual(budgetWarning(1, paid), []);
 });
 
 test("meteredWarning: names the key and the whole spend, and stays silent when nothing was metered", () => {
   const bill = billOf([paidUsage(0.5)], [0.25]);
-  const ran = { kind: "passed", bill, claims: 1, report: {} } as const;
+  const ran = passedWith({ bill, report: {} });
   const keyed = detectBilling({ ANTHROPIC_API_KEY: "k" });
   const keep = [...KEY_VARS];
   // Guards: the judge's calls are billed to the key too.
@@ -66,18 +83,22 @@ test("meteredWarning: names the key and the whole spend, and stays silent when n
   assert.match(said, /ANTHROPIC_API_KEY.*\$0\.75/);
   const silent = billOf([{ ...paidUsage(0), costUsd: unreported("h", "no") }]);
   // Guards: an unreported cost never reads as $0 paid.
-  const unpriced = meteredWarning(keyed, keep, { ...ran, bill: silent }).join();
+  const unpriced = meteredWarning(
+    keyed,
+    keep,
+    passedWith({ bill: silent, report: {} }),
+  ).join();
   assert.match(unpriced, /ANTHROPIC_API_KEY/);
   assert.doesNotMatch(unpriced, /\$0/);
   assert.deepEqual(meteredWarning(detectBilling({}), keep, ran), []);
   // Guards: a replay paid nothing, whatever this machine's environment holds (#647).
-  const replay = { ...ran, replayed: true } as const;
+  const replay = passedWith({ ...ran.run, replayed: true });
   assert.deepEqual(meteredWarning(keyed, keep, replay), []);
 });
 
 test("inheritNote: only a run on the real HOME says so", () => {
   const bill = billOf([paidUsage(1)]);
-  const ran = { kind: "passed", bill, claims: 1, report: {} } as const;
+  const ran = passedWith({ bill, report: {} });
   const own = {
     kind: "local",
     inherit: "all",
@@ -89,21 +110,70 @@ test("inheritNote: only a run on the real HOME says so", () => {
     [],
   );
   // Guards: a replay touched no HOME.
-  assert.deepEqual(inheritNote({ env: own }, { ...ran, replayed: true }), []);
+  assert.deepEqual(
+    inheritNote({ env: own }, passedWith({ ...ran.run, replayed: true })),
+    [],
+  );
 });
 
-test("an incomplete eval reads as its own outcome and exit code, never as a failed claim", () => {
+test("an eval that judged no claim reads as its own outcome and exit code, never as a failed claim", () => {
   const bill = billOf([paidUsage(1)]);
-  const lost = kitVerdict({ kind: "incomplete", why: "lost", bill }, "x");
-  const failed = kitVerdict({ kind: "failed", why: "f", bill, claims: 1 }, "x");
-  // Guards: "the evidence is missing" and "the claim is false" stay apart for a caller and for CI (#1268).
-  assert.equal(lost.outcome.kind, "incomplete");
-  assert.equal(exitCodeOf(lost.outcome), INCOMPLETE_EXIT_CODE);
-  assert.notEqual(exitCodeOf(lost.outcome), exitCodeOf(failed.outcome));
+  const run = { bill, report: {} };
+  const failed = kitVerdict({ kind: "failed", why: "f", claims: 1, run }, "x");
+  (["incomplete", "inconclusive"] as const).forEach((kind) => {
+    const v = kitVerdict({ kind, why: "w", run }, "x");
+    // Guards: "nothing was decided" and "the claim is false" stay apart for a
+    // caller and for CI (#1268), and lost runs apart from no answer (#1389).
+    assert.equal(v.outcome.kind, kind);
+    assert.equal(exitCodeOf(v.outcome), INCOMPLETE_EXIT_CODE);
+    assert.notEqual(exitCodeOf(v.outcome), exitCodeOf(failed.outcome));
+    // Guards: a caller of paid_runEval reads the scores off the outcome.
+    assert.equal("report" in v.outcome && v.outcome.report, run.report);
+  });
   assert.notEqual(
     INCOMPLETE_EXIT_CODE,
     exitCodeOf({ kind: "passed", report: {} }),
   );
+});
+
+/** A one-statistic report over one run. */
+const scored = (value: number): unknown => ({
+  score: stat<number, number, null>({ id: "t:value" }, () => value)(
+    makeSamples(
+      [seal({ case: null, index: 0, trial: 0, usage: paidUsage(1), value })],
+      [],
+      {},
+    ),
+    seal<ReduceInput>({
+      trials: 1,
+      usage: billOf([]),
+      io: fakeIo(),
+      cannotTell,
+    }),
+  ),
+});
+
+test("every outcome that started runs prints its bill and its scores, whatever its kind", () => {
+  const run = { bill: billOf([paidUsage(1)]), report: scored(7) };
+  const outcomes: readonly KitOutcome<unknown>[] = [
+    { kind: "passed", claims: 1, run },
+    { kind: "failed", why: "f", claims: 1, run },
+    { kind: "measured", run },
+    { kind: "incomplete", why: "lost", run },
+    { kind: "inconclusive", why: "tie", run },
+  ];
+  outcomes.forEach((o) => {
+    const { lines } = kitVerdict(o, "x");
+    // Guards (#1388): `testbud eval` printed a cost and no number it bought.
+    assert.equal(lines[0], billLine(run.bill), o.kind);
+    assert.match(lines[1] ?? "", /score 7/, o.kind);
+  });
+});
+
+test("an eval that started no run prints neither", () => {
+  const { lines } = kitVerdict({ kind: "refused", why: "no" }, "x");
+  // Guards: silent on correct, before the lines above.
+  assert.deepEqual(lines, []);
 });
 
 /** `base` with every run a clean, silent exit and its channel set to `capture`. */

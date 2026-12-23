@@ -55,6 +55,7 @@ function outcomeClosed(o: EvalOutcome<unknown>): number {
     case "measured":
     case "failed":
     case "incomplete":
+    case "inconclusive":
     case "skipped":
     case "refused":
       return 0;

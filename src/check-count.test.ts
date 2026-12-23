@@ -17,7 +17,7 @@ import {
   recordSurfaceProbe,
   surfacesRecorded,
   parseCheckReport,
-  recordUngated,
+  recordEnd,
 } from "./check-count.js";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
@@ -234,22 +234,29 @@ test("a hook command that names no program attributes nothing", () => {
   assert.deepEqual(surfacesRecorded(), [], "…and invents no surface");
 });
 
-test("an eval with no `assert` says so in its report, and the reader keeps it", () => {
-  const f = fakes({ [CHECK_COUNT_ENV]: "/tmp/ungated.count" });
-  armCheckReport(f.deps);
-  recordCheck();
-  recordUngated();
-  f.exit();
-  // Guards: #422 — the runner can only stop counting an ungated eval as passed
-  // if the eval can tell it so.
-  assert.deepEqual(parseCheckReport(f.written[0].contents), {
-    checks: 1,
-    surfaces: [],
-    ungated: true,
-  });
-  // The quiet half: a gated report carries no such field, in either form.
-  assert.deepEqual(parseCheckReport('{"checks":1,"surfaces":[]}'), {
-    checks: 1,
-    surfaces: [],
-  });
+test.each(["measured", "incomplete", "inconclusive"] as const)(
+  "an eval that ended %s says so in its report, and the reader keeps it",
+  (end) => {
+    const f = fakes({ [CHECK_COUNT_ENV]: "/tmp/end.count" });
+    armCheckReport(f.deps);
+    recordEnd(end);
+    f.exit();
+    // Guards: #422, #1389 — the runner can only say that no claim was judged,
+    // and why, if the eval can tell it so.
+    assert.deepEqual(parseCheckReport(f.written[0].contents), {
+      checks: 0,
+      surfaces: [],
+      end,
+    });
+  },
+);
+
+test("a report with no end, or a word this version does not know, has none", () => {
+  const plain = { checks: 1, surfaces: [] };
+  // Guards: another version's word is never read as a verdict.
+  assert.deepEqual(parseCheckReport('{"checks":1,"surfaces":[]}'), plain);
+  assert.deepEqual(
+    parseCheckReport('{"checks":1,"surfaces":[],"end":"later"}'),
+    plain,
+  );
 });

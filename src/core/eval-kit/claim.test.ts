@@ -172,6 +172,53 @@ describe("Kleene AND", () => {
   });
 });
 
+describe("why a claim is UNKNOWN", () => {
+  const cause = (c: Parameters<typeof judgeClaim>[0], ctx = at()) => {
+    const r = judgeClaim(c, ctx);
+    return r.v === "unknown" ? r.cause : r.v;
+  };
+  const over = (runs: Sample<Case, number>[], gone: Dropped<Case>[]) =>
+    rate(makeSamples(runs, gone, plan), info).atLeast(0.5, (v) => v.rate);
+  const lostAll = over([], [lost(0)]);
+  const silent = stat<number, number, Case>({ id: "t:tie" }, (_x, _s, i) =>
+    i.cannotTell("no signal"),
+  );
+  const tie = silent(makeSamples([ok(0)], [], plan), info).atLeast(0);
+  const no = full.atLeast(2, (v) => v.rate);
+
+  it("is lost when runs left no evidence, inconclusive when they are all there", () => {
+    // Guards (#1389): the two have opposite cures: run again, or change the
+    // cases. One word for both sent readers to the wrong one.
+    expect(cause(lostAll)).toBe("lost");
+    expect(cause(over([ok(0)], [lost(0)]))).toBe("lost");
+    expect(cause(over([ok(0)], [lost(0, 1, "cannot-tell")]))).toBe("lost");
+    expect(cause(tie)).toBe("inconclusive");
+    expect(cause(and([]))).toBe("inconclusive");
+    expect(cause(full.atLeast(0, typoSel))).toBe("inconclusive");
+    // A run an aggregator filtered out is there; nothing was lost.
+    expect(cause(over([ok(0)], [lost(0, 1, "excluded")]))).toBe("inconclusive");
+  });
+
+  it("is inconclusive when the lost share was accepted and there is still no answer", () => {
+    const s = silent(makeSamples([ok(0)], [lost(0)], plan), info).atLeast(0);
+    // Guards: a loss the author declared acceptable is not the reason.
+    expect(cause(s, at(0.5))).toBe("inconclusive");
+    expect(cause(s, at(0.4))).toBe("lost");
+  });
+
+  it("is lost when both are present, in either order, and FALSE outranks both", () => {
+    // Guards: an outage is never reported as "your cases show no difference".
+    expect(cause(and([tie, lostAll]))).toBe("lost");
+    expect(cause(and([lostAll, tie]))).toBe("lost");
+    // Guards (P0): a false claim is never hidden behind one nobody judged.
+    expect(cause(and([tie, lostAll, no]))).toBe("false");
+    const joined = silent(makeSamples([ok(0)], [], plan), info)
+      .with(rate(makeSamples([], [lost(0)], plan), info))
+      .atLeast(0, (a) => a);
+    expect(cause(joined)).toBe("lost");
+  });
+});
+
 describe("a claim is parsed when built", () => {
   it("refuses a bar that is not a finite number", () => {
     // Guards: `x >= NaN` is always false and `x <= NaN` too: a NaN bar would gate nothing.

@@ -2,6 +2,25 @@
 
 The migration tables for names the testing API and the adapter kit renamed or moved, with what to write instead.
 
+## Migrating to v79
+
+v79 splits the eval outcome `incomplete` in two. Both still exit `3`.
+
+| `outcome.kind`                       | When                                                                               | What to do                          |
+| ------------------------------------ | ---------------------------------------------------------------------------------- | ----------------------------------- |
+| `incomplete`                         | evidence was lost: more runs failed or could not be scored than `missing` allows   | run it again, or fix what lost them |
+| `inconclusive` (was in `incomplete`) | the runs are there and gave no answer: an A/B with no signal, a claim over no case | change the cases or raise `trials`  |
+
+A `switch` or an `if` that handled `incomplete` as "no claim was judged" now
+handles both kinds. Each carries `message` and `report`; the report of an
+`incomplete` eval covers the runs that are left, and is `undefined` when it
+could not be built.
+
+`testbud eval` also prints more: each eval's scores under its cost line, and
+`inconclusive` and `incomplete` files in the summary under their own names, not
+as `failed`. A lock recorded earlier replays to the same verdict; its lines show
+each statistic's raw fields until the next `--update`.
+
 ## Migrating to v76
 
 v76 removes the older eval shape: an eval file that declares one measurement key
@@ -320,7 +339,7 @@ import { paid_runEval } from "testbud/eval";
 const outcome = await paid_runEval(defineEval({ runEval: spec, assert }), {
   trials: 3,
 });
-// outcome.kind: "passed" | "measured" | "failed" | "skipped" | "refused" | "incomplete",
+// outcome.kind: "passed" | "measured" | "failed" | "skipped" | "refused" | "incomplete" | "inconclusive",
 // and more may come in a minor release: branch on the kinds you handle, then a default
 ```
 

@@ -5,7 +5,9 @@
  * Its one promise: missing evidence never becomes a number or a pass.
  * - The LEDGER is counted from the plan, per case, before `report` runs: a case
  *   whose lost runs exceed the declared `missing` share, or any run a stop never
- *   started, makes the eval incomplete, whatever the statistics say (`./ledger.ts`).
+ *   started, makes the eval incomplete, whatever the statistics say
+ *   (`./ledger.ts`). The report is then still built, to be printed; no claim
+ *   is judged over it.
  * - `report` gets the engine's Samples (frozen, over a copy of the cases) and the
  *   bill (totals only); a number outside a Stat in what it returns, or one of the
  *   agent's own strings, fails the eval.
@@ -40,7 +42,7 @@ import {
 } from "./samples.js";
 
 export type { RunPort, Outcome } from "./execute.js";
-export type { KitOutcome } from "./outcome.js";
+export type { KitOutcome, RunFacts } from "./outcome.js";
 export type {
   KitLock,
   KitLocked,
@@ -255,7 +257,12 @@ async function runPlanned<C, V, R>(
   );
   const checked = soundOf(all);
   if ("why" in checked)
-    return { kind: "failed", why: checked.why, bill, claims: 0 };
+    return {
+      kind: "failed",
+      why: checked.why,
+      run: { bill, report: undefined },
+      claims: 0,
+    };
   return ledgered(def, { p, outcomes: checked.sound, bill, io: env.io, root });
 }
 
@@ -268,9 +275,12 @@ function ledgered<C, V, R>(
   const short =
     notRunWhy(run.outcomes) ??
     ledgerWhy(run.outcomes, run.p.cases.length, missing);
-  if (short !== undefined)
-    return { kind: "incomplete", why: short, bill: run.bill };
-  return reduceAndGate(def, run, missing);
+  if (short === undefined) return reduceAndGate(def, run, missing);
+  // For printing only: each statistic says what share it stands on, and one
+  // that cannot be built over what is left is left out.
+  const r = reduce(def, run);
+  const report = "report" in r ? r.report : undefined;
+  return { kind: "incomplete", why: short, run: { bill: run.bill, report } };
 }
 
 function reduceAndGate<C, V, R>(
@@ -280,10 +290,15 @@ function reduceAndGate<C, V, R>(
 ): KitOutcome<R> {
   const r = reduce(def, run);
   if ("why" in r)
-    return { kind: "failed", why: r.why, bill: run.bill, claims: 0 };
-  return gated(def.assert, r.report, {
-    bill: run.bill,
-    root: run.root,
-    missing,
-  });
+    return {
+      kind: "failed",
+      why: r.why,
+      run: { bill: run.bill, report: undefined },
+      claims: 0,
+    };
+  return gated(
+    def.assert,
+    { bill: run.bill, report: r.report },
+    { root: run.root, missing },
+  );
 }

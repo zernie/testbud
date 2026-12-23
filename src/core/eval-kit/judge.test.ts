@@ -117,7 +117,7 @@ describe("ctx.judge through the run port", () => {
       port,
       io: fakeIo(),
     });
-    const bill = "bill" in out ? out.bill : undefined;
+    const bill = "run" in out ? out.run.bill : undefined;
     // Guards: the judge's spend is billed beside the runs', never folded away.
     expect(bill?.judgeCostUsd).toBeCloseTo(0.04);
     expect(bill?.totalCostUsd).toBeCloseTo(0.2);

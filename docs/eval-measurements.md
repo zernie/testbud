@@ -287,8 +287,10 @@ export default defineEval({
   mean cost and duration).
 - A delta's verdict is `better` or `worse`, and only when the test finds a
   signal, comparing the arms case by case. Without a signal the delta is
-  unmeasured, the claim over it is unknown, and the eval ends incomplete (exit
-  `3`): raise `trials` or add cases. With one case it takes at least 4 of 4
+  unmeasured, the claim over it is unknown, and the eval ends inconclusive (exit
+  `3`): raise `trials` or add cases. When both arms scored the same on every
+  case, more trials are unlikely to part them: try a case the baseline gets
+  wrong. With one case it takes at least 4 of 4
   against 0 of 4. A result of 3 of 3 against 0 of 3 is still no signal.
 - "Better" means better on the cases that ran. The delta's `cases` says how many
   got better and how many worse.
@@ -611,10 +613,14 @@ const cleanRefactor = (paths: readonly string[]) =>
   );
 
 // The median of numeric scores. `stat` never calls this on zero runs.
-const median = stat<number, number>({ id: "acme:median" }, (scored) => {
-  const xs = scored.map((x) => x.value).sort((a, b) => a - b);
-  return xs[Math.floor((xs.length - 1) / 2)] ?? scored[0].value;
-});
+// `show` is how its value reads on the line `testbud eval` prints.
+const median = stat<number, number>(
+  { id: "acme:median", show: (turns) => `median ${turns}` },
+  (scored) => {
+    const xs = scored.map((x) => x.value).sort((a, b) => a - b);
+    return xs[Math.floor((xs.length - 1) / 2)] ?? scored[0].value;
+  },
+);
 
 export default defineEval({
   name: "clean-refactor",
@@ -648,6 +654,10 @@ Two rules keep your piece honest:
   `NaN`, an infinity or `undefined` makes the statistic unmeasured, and so does
   returning `info.cannotTell("why")`. A report may not hold a bare number
   outside a `Stat`.
+
+`show` is optional and only for reading: without it, or when it throws, the
+value's fields are printed. No claim reads it, and changing it does not make a
+lock stale.
 
 ### Test your own statistic without a model
 
@@ -819,8 +829,16 @@ Only true passes. A claim is unknown when:
 - its selector throws, or returns anything that is not a finite number (for
   `atLeast` and `atMost`) or a string (for `equals`).
 
-An unknown claim judges nothing: the eval ends **incomplete** (exit `3`, never
-the exit `1` of a false claim) and prints the claim with its reason. The
+An unknown claim judges nothing, so the eval exits `3`, never the `1` of a false
+claim, and prints the claim with its reason:
+
+- **incomplete** when the claim's evidence was lost: more runs than `missing`
+  allows failed or could not be scored. Run it again, or fix what lost them;
+- **inconclusive** when the runs are there and gave no answer: an A/B with no
+  signal, a claim over no item, a selector that reads nothing. Running the same
+  thing again will not help.
+
+With both at once the eval is incomplete, and a false claim beats either. The
 report is typed in `assert`, so a key the report does not hold, an index,
 `.map` and a spread over a list do not compile. Use `every` for "each". A claim
 over no item is unknown, never true. A gate that returns a promise,
@@ -829,6 +847,43 @@ over no item is unknown, never true. A gate that returns a promise,
 `r.x.value` and `r.x.kind` throw when read, with a sentence that says to use a
 claim. A bar must be a finite number: `NaN`, an infinity or `undefined` throws
 when the claim is built.
+
+### What an eval prints
+
+Every eval that ran prints its cost, then its report: one line per group of
+statistics, the group's path first. This A/B of a rule against a hook ran on a
+scripted agent, so its costs are made up:
+
+```text
+20 run(s) · $0.0690 · 25s
+  arms.rule    followed 0/10
+  arms.hook    followed 10/10
+  deltas       followed better, +1.00 (p < 0.001)
+  usage.rule   cost $0.0034 · duration 1.2s
+  usage.hook   cost $0.0035 · duration 1.2s
+
+  ✓ hook-vs-rule.eval.mjs
+
+1 passed.
+```
+
+With both arms following every time, the same eval decides nothing. It says so,
+and the summary does not call it failed:
+
+```text
+  arms.rule    followed 10/10
+  arms.hook    followed 10/10
+  deltas       followed no verdict: no signal: both arms scored the same on every case (10 run(s) per arm over 1 case(s)), so more trials are unlikely to part them; try a case the baseline gets wrong and the treatment should get right
+
+  ? hook-vs-rule.eval.mjs — INCONCLUSIVE (exit 3)
+
+0 passed, 1 inconclusive.
+```
+
+- `no verdict: <why>` stands where a statistic has no value.
+- `(8 of 10 runs)` after a value means it stands on 8 of its 10 planned runs.
+- A statistic of your own prints its fields, or the words its
+  [`show`](#recipe-your-own-scorer-and-statistic) gives.
 
 ## What testbud promises about missing runs
 
@@ -890,10 +945,12 @@ What this covers, concretely:
   at once, naming the case and trial, and `missing` never absorbs it;
 - an eval that lost more than its `missing` share ends **incomplete**, not
   failed: `paid_runEval` returns `{ kind: "incomplete" }` and the eval file
-  exits `3`, so CI can tell an outage from a claim that is false;
-- a claim that cannot be judged (an `abDelta` with no signal, a statistic
-  over no scored run) is unknown, and the eval ends **incomplete** the same
-  way, never failed: exit `1` stays the code for a claim that is false.
+  exits `3`, so CI can tell an outage from a claim that is false. Its report
+  is still printed, each statistic with the runs it stands on
+  (`8/8 (8 of 10 runs)`), and no claim is judged over it;
+- a claim that has its runs and still cannot be judged (an `abDelta` with no
+  signal) is unknown, and the eval ends **inconclusive**, never failed: exit `1`
+  stays the code for a claim that is false.
 
 **What it cannot promise.** If your own code turns "nothing" into a number, for
 example a statistic that returns `0` for an empty list or a gate that reads

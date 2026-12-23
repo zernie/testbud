@@ -10,6 +10,7 @@ import {
   DIST_DIR,
   kitCliCases,
   kitCliStopCases,
+  kitCliUnjudgedCases,
   locksIn,
   runEvalFile,
   type KitCliFake,
@@ -103,6 +104,10 @@ describe("`testbud eval` runs the six-concept form on Claude Code", () => {
 
 describe("`testbud eval` on Claude Code stops on a loss every run would meet", () => {
   kitCliStopCases(FAKE);
+});
+
+describe("`testbud eval` on Claude Code prints what a run that judged no claim measured", () => {
+  kitCliUnjudgedCases(FAKE);
 });
 
 /**

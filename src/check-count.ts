@@ -72,6 +72,7 @@
  * plain pass rather than a wrong verdict. Silence stays silence.
  */
 import { writeFileSync } from "node:fs";
+import { EXIT, exitCodeFor } from "./core/exit-code.js";
 
 /**
  * Env var naming the file a script writes its check count to. Set per-script by
@@ -114,11 +115,39 @@ export interface SurfaceProbe {
   readonly ref: string;
 }
 
+/**
+ * How an eval ended when it judged no claim, which its exit code alone does not
+ * say: it `measured` and declared no `assert`, so nothing could fail it
+ * (testbud#422, exit 0); its evidence was lost (`incomplete`, exit 3); or the
+ * evidence is there and gave no answer (`inconclusive`, exit 3 too).
+ */
+export type RunEnd = "measured" | "incomplete" | "inconclusive";
+
+const RUN_ENDS: readonly RunEnd[] = ["measured", "incomplete", "inconclusive"];
+
+/** `x` as a {@link RunEnd}, or undefined: another version's word is no report of this one's. */
+export const runEndOf = (x: unknown): RunEnd | undefined =>
+  RUN_ENDS.find((e) => e === x);
+
+/** The exit code each end goes with. */
+const END_CODE: Readonly<Record<RunEnd, number>> = {
+  measured: exitCodeFor(EXIT.ok),
+  incomplete: exitCodeFor(EXIT.incomplete),
+  inconclusive: exitCodeFor(EXIT.incomplete),
+};
+
+/** `end`, unless the file's exit code says something else happened after it was reported. */
+export const endGiven = (
+  code: number,
+  end: RunEnd | undefined,
+): RunEnd | undefined =>
+  end !== undefined && END_CODE[end] === code ? end : undefined;
+
 interface CountState {
   count: number;
   armed: boolean;
-  /** An eval with no `assert` ran (testbud#422): it measured, nothing could fail it. */
-  ungated?: boolean;
+  /** How an eval ended without a verdict, when it did — see {@link recordEnd}. */
+  end?: RunEnd;
   /** Deduped probes, keyed `how\0ref`, in first-seen order. */
   surfaces: Map<string, SurfaceProbe>;
 }
@@ -148,13 +177,13 @@ export function recordCheck(n = 1): void {
 }
 
 /**
- * Record that this run MEASURED but declared nothing that could fail it — an
- * eval file with no `assert` (testbud#422). The runner then prints it as
- * "measured, not gated" and leaves it out of the pass tally, instead of a `✓`
- * on a rate that may be 0%. Called by the eval runner, never by an author.
+ * Record that this eval file judged no claim, and how. The runner then says so
+ * and leaves the file out of the pass and fail tallies, instead of a `✓` on a
+ * rate that may be 0% or a `✗` on a claim nobody judged. Called by the eval
+ * runner, never by an author.
  */
-export function recordUngated(): void {
-  state().ungated = true;
+export function recordEnd(end: RunEnd): void {
+  state().end = end;
 }
 
 /** How many checks this process has recorded so far. */
@@ -193,7 +222,7 @@ export function resetCheckCount(): void {
   Object.assign(state(), {
     count: 0,
     armed: false,
-    ungated: false,
+    end: undefined,
     surfaces: new Map(),
   });
 }
@@ -202,8 +231,8 @@ export function resetCheckCount(): void {
 export interface CheckReport {
   readonly checks: number;
   readonly surfaces: readonly SurfaceProbe[];
-  /** Present only on an eval that declared no `assert` — see {@link recordUngated}. */
-  readonly ungated?: true;
+  /** Present only on an eval that judged no claim — see {@link recordEnd}. */
+  readonly end?: RunEnd;
 }
 
 /**
@@ -213,7 +242,7 @@ export interface CheckReport {
  * an attribution to make spends a JSON object on it.
  */
 export function formatCheckReport(report: CheckReport): string {
-  if (report.surfaces.length === 0 && report.ungated !== true)
+  if (report.surfaces.length === 0 && report.end === undefined)
     return String(report.checks);
   return JSON.stringify(report);
 }
@@ -248,13 +277,13 @@ export function parseCheckReport(raw: string): CheckReport | undefined {
   return {
     checks,
     surfaces,
-    ...ungatedField(Reflect.get(obj, "ungated")),
+    ...endField(runEndOf(Reflect.get(obj, "end"))),
   };
 }
 
-/** The `ungated` field of a report: present only when the flag is exactly `true`. */
-export function ungatedField(flag: unknown): Pick<CheckReport, "ungated"> {
-  return flag === true ? { ungated: true } : {};
+/** The `end` field of a report: absent when the run has none to tell. */
+export function endField(end: RunEnd | undefined): Pick<CheckReport, "end"> {
+  return end === undefined ? {} : { end };
 }
 
 /** One serialized probe, or null for anything that isn't one. */
@@ -299,7 +328,7 @@ export function armCheckReport(deps: CheckReportEnv): boolean {
         formatCheckReport({
           checks: s.count,
           surfaces: [...s.surfaces.values()],
-          ...ungatedField(s.ungated),
+          ...endField(s.end),
         }),
       );
     } catch {

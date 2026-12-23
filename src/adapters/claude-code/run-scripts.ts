@@ -26,8 +26,10 @@ import { globSync } from "glob";
 import {
   CHECK_COUNT_ENV,
   parseCheckReport,
-  ungatedField,
+  endField,
+  endGiven,
   type CheckReport,
+  type RunEnd,
   type SurfaceProbe,
 } from "../../check-count.js";
 
@@ -62,12 +64,13 @@ export interface ScriptRunResult {
    */
   readonly surfaces?: readonly SurfaceProbe[];
   /**
-   * An eval file that declared no `assert` (testbud#422): it ran and measured,
-   * and nothing in it could fail. Its status stays `pass` — exit code, coverage
-   * and `--json` are unchanged — but the summary prints it as "measured, not
-   * gated" and leaves it out of the pass tally.
+   * How an eval file ended when it judged no claim. The status stays what the
+   * exit code says (`pass` for `measured`, `fail` for the other two), so
+   * coverage and `--json` are unchanged; the summary names it apart and leaves
+   * it out of the pass and fail tallies. Absent when the exit code contradicts
+   * it: a process that crashed after reporting is a plain failure.
    */
-  readonly ungated?: true;
+  readonly end?: RunEnd;
 }
 
 /**
@@ -116,6 +119,11 @@ export interface LoadEvidence {
  * `assertNoWrite` already draws: "nobody looked" must not read as "nothing
  * happened".
  *
+ * AND AN EVAL WITH NO GATE IS NOT EMPTY. It reports zero checks and that it
+ * `measured`: it ran its trials and has a report. That is handed in as
+ * `"measured"` instead of the zero, and is a `pass` the summary prints as
+ * "measured, not gated".
+ *
  * 🔴 DID IT LOAD? A non-zero exit from a script whose module was marked and
  * never linked is did-not-load: `"skip"` with the loader's exit code, which
  * keeps its coverage (`fail` RETRACTS it, see `runsFromResults`). A module that
@@ -137,7 +145,7 @@ export interface LoadEvidence {
  */
 export function statusFor(
   code: number,
-  checks: number | undefined,
+  checks: number | "measured" | undefined,
   load?: LoadEvidence,
 ): ScriptStatus {
   if (code === SKIP_EXIT_CODE) return "skip";
@@ -479,17 +487,18 @@ export async function runScripts(
         const output = Buffer.concat(chunks).toString("utf8");
         echo(output);
         const report = readCheckReport(countFile);
+        const end = endGiven(code, report?.end);
         resolveRun({
           file,
           code,
           status: statusFor(
             code,
-            report?.checks,
+            end === "measured" ? end : report?.checks,
             readLoadEvidence(seenFile, loadedFile),
           ),
           checks: report?.checks,
           ...(report ? { surfaces: report.surfaces } : {}),
-          ...ungatedField(report?.ungated),
+          ...endField(end),
         });
       };
       // `error` fires when the process could not be spawned at all; without this
@@ -608,18 +617,19 @@ const MARK: Record<ScriptStatus, string> = {
 };
 
 /**
- * What a file counts as in the summary: its status, except that a clean run of
- * an eval with no `assert` is `ungated` — measured, and nothing could fail it.
+ * What a file counts as in the summary: how it ended when it judged no claim,
+ * else its status.
  */
-type SummaryKind = ScriptStatus | "ungated";
+type SummaryKind = ScriptStatus | RunEnd;
 
-const summaryKind = (r: ScriptRunResult): SummaryKind =>
-  r.status === "pass" && r.ungated === true ? "ungated" : r.status;
+const summaryKind = (r: ScriptRunResult): SummaryKind => r.end ?? r.status;
 
 /** One file's line: its mark, its name, and why when it did not pass. */
 const LINE: Readonly<Record<SummaryKind, (r: ScriptRunResult) => string>> = {
   pass: (r) => `  ${MARK.pass} ${r.file}`,
-  ungated: (r) => `  ◦ ${r.file} — measured, not gated (no \`assert\`)`,
+  measured: (r) => `  ◦ ${r.file} — measured, not gated (no \`assert\`)`,
+  incomplete: (r) => `  ? ${r.file} — INCOMPLETE (exit ${String(r.code)})`,
+  inconclusive: (r) => `  ? ${r.file} — INCONCLUSIVE (exit ${String(r.code)})`,
   skip: (r) => `  ${MARK.skip} ${r.file} — SKIPPED`,
   fail: (r) => `  ${MARK.fail} ${r.file} (exit ${String(r.code)})`,
   vacuous: (r) =>
@@ -629,7 +639,9 @@ const LINE: Readonly<Record<SummaryKind, (r: ScriptRunResult) => string>> = {
 /** The tally, in print order; `passed` is always shown, the rest when non-zero. */
 const TALLY: readonly (readonly [SummaryKind, string])[] = [
   ["pass", "passed"],
-  ["ungated", "measured but not gated"],
+  ["measured", "measured but not gated"],
+  ["incomplete", "incomplete"],
+  ["inconclusive", "inconclusive"],
   ["skip", "skipped"],
   ["vacuous", "with 0 checks"],
   ["fail", "failed"],
@@ -639,7 +651,7 @@ const TALLY: readonly (readonly [SummaryKind, string])[] = [
 // DEFINES tests and never calls them, and the usual second cause is a harness
 // asserting some other way, which the runner cannot see.
 const NOTE: Readonly<Partial<Record<SummaryKind, string>>> = {
-  ungated:
+  measured:
     `  ◦ = the eval declares no \`assert\`, so no rate can fail it. Gate it, e.g. ` +
     `\`assert: (r) => r.<stat>.atLeast(0.8)\` on a stat your \`report\` returns.`,
   vacuous:
@@ -648,10 +660,11 @@ const NOTE: Readonly<Partial<Record<SummaryKind, string>>> = {
     `case call recordCheck() from testbud so those count.`,
 };
 
-/** One line per file + an explicit pass/ungated/skip/vacuous/fail tally. Skips,
+/** One line per file + an explicit tally per {@link SummaryKind}. Skips,
  * ungated evals and vacuous runs are SHOWN, never folded into "passed" — a
  * `⊘ SKIPPED` is loud, not a silent green, and so is a file that verified
- * nothing or an eval that gated nothing. */
+ * nothing or an eval that gated nothing. An eval that judged no claim is not
+ * folded into "failed" either: nothing in it was false. */
 export function formatScriptSummary(
   results: readonly ScriptRunResult[],
 ): string {

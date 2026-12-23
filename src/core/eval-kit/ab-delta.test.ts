@@ -10,6 +10,7 @@ import * as R from "remeda";
 import { runReport } from "./run-report.js";
 import { errored, runs, times, untyped } from "./recorded.test-support.js";
 import { abDelta } from "./ab-delta.js";
+import { reportLines } from "./report-lines.js";
 import type { Stat } from "./stat.js";
 
 const json = (s: Stat<unknown>): Readonly<Record<string, unknown>> =>
@@ -340,4 +341,29 @@ test("abDelta refuses to be built without the case key, by type and in JavaScrip
     () => abDelta({ arm: (c: Arm) => c.arm }, options),
     /\{ arm, case \}/,
   );
+});
+
+test("abDelta: arms that scored the same on every case are told apart from too few runs", () => {
+  for (const n of [2, 30]) {
+    const why = (): unknown =>
+      runReport(higher, ab(times(n, true), times(n, true)), []).need();
+    // Guards (#1389): "raise trials" was the advice for two arms that agree
+    // everywhere, and more of the same paid runs cannot part them.
+    assert.throws(why, /scored the same on every case/, String(n));
+    assert.throws(why, (e) => !/raise trials/.test(String(e)), String(n));
+  }
+  // Guards: arms that differ on some case still get the old advice.
+  const cancelled = runReport(higher, ab([true, false], [false, true]), []);
+  const differ = runReport(higher, ab([true], [false]), []);
+  assert.throws(() => differ.need(), /raise trials/);
+  assert.equal(json(cancelled).state, "unmeasured");
+});
+
+test("abDelta says its verdict, its signed difference and its p", () => {
+  const [line = ""] = reportLines({
+    d: runReport(higher, ab(times(30, false), times(30, true)), []),
+  });
+  // Guards: a p-value is never rounded to an impossible 0.
+  assert.match(line, /d better, \+1\.00 \(p < 0\.001\)/);
+  assert.doesNotMatch(line, /p = 0\.000/);
 });

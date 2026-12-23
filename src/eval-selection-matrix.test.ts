@@ -475,7 +475,7 @@ describe("through defineEval, the engine and the eval lock", () => {
     // Guards (#644): `--check` replays a selection matrix and never starts the harness.
     expect(port.ran).toHaveLength(0);
     expect(first.kind).toBe("passed");
-    expect(again.kind === "passed" && again.replayed).toBe(true);
+    expect(again.kind === "passed" && again.run.replayed).toBe(true);
   });
 
   test("what the lock hashes moves with the prompts and the tools", () => {

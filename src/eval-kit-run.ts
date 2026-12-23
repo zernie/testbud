@@ -2,15 +2,23 @@
  * `testbud eval` on a six-concept description (`cases`, `task`, `score`,
  * `report`): the engine (`src/core/eval-kit/`) plans, runs and gates it on the
  * harness's live run port (`./eval-kit-live.ts`), and this maps how it ended
- * to a run's outcome and the lines it prints. Missing evidence (`incomplete`,
- * exit 3) and a claim that is not TRUE (`failed`, exit 1) both fail the run,
- * and stay apart so CI can tell them apart.
+ * to a run's outcome and the lines it prints. A claim that is false (`failed`,
+ * exit 1) and one nothing could judge (`incomplete` or `inconclusive`, exit 3)
+ * both fail the run, and stay apart so CI can tell them apart.
+ *
+ * Whatever started runs prints what they left, in ONE place ({@link runLines}
+ * over the outcome's `run`): the bill, then a line per record of statistics.
  */
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalHost } from "./core/eval-host.js";
 import type { UsageSummary } from "./core/eval-kit/bill.js";
 import { isKitDef, type EvalDef } from "./core/eval-kit/def.js";
-import { runKitEval, type KitOutcome } from "./core/eval-kit/engine.js";
+import {
+  runKitEval,
+  type KitOutcome,
+  type RunFacts,
+} from "./core/eval-kit/engine.js";
+import { reportLines } from "./core/eval-kit/report-lines.js";
 import { evalModel } from "./core/eval-kit/resolve.js";
 import type { RunDefaults } from "./core/live-driver.js";
 import type { KitRunMachine } from "./eval-kit-live.js";
@@ -161,6 +169,15 @@ const lockModel = (
   defaults === undefined ? def.model : evalModel(def, defaults);
 
 /**
+ * What this process spent: the bill of the runs `outcome` started. None when
+ * it started none, a replay included: its bill is the recorded one. Pure.
+ */
+const spentHere = (outcome: KitOutcome<unknown>): UsageSummary | undefined =>
+  "run" in outcome && outcome.run.replayed !== true
+    ? outcome.run.bill
+    : undefined;
+
+/**
  * The line that says `maxCostUsd` did not count a run whose harness reported
  * no cost: the cap holds only over what was reported. None for a replay. Pure.
  */
@@ -168,10 +185,8 @@ export function budgetWarning(
   maxCostUsd: number | undefined,
   outcome: KitOutcome<unknown>,
 ): readonly string[] {
-  if (maxCostUsd === undefined || !("bill" in outcome)) return [];
-  // A replay started no run: its bill is the recorded one.
-  const n = "replayed" in outcome ? 0 : outcome.bill.costUnreportedRuns;
-  if (n === 0) return [];
+  const n = spentHere(outcome)?.costUnreportedRuns ?? 0;
+  if (maxCostUsd === undefined || n === 0) return [];
   return [
     `⚠ maxCostUsd ${String(maxCostUsd)}: ${String(n)} run(s) reported no cost, so the cap did not count them and the spend may be above it`,
   ];
@@ -187,7 +202,7 @@ export function inheritNote(
   outcome: KitOutcome<unknown>,
 ): readonly string[] {
   if (env?.kind !== "local" || env.inherit !== "all") return [];
-  if (!("bill" in outcome) || "replayed" in outcome) return [];
+  if (spentHere(outcome) === undefined) return [];
   return [`  env: inherited your HOME and environment — ${env.reason}`];
 }
 
@@ -203,8 +218,9 @@ export function meteredWarning(
 ): readonly string[] {
   const { keyVar } = billing;
   if (keyVar === null || !keep.includes(keyVar)) return [];
-  if (!("bill" in outcome) || "replayed" in outcome) return [];
-  const { runs, costUnreportedRuns, totalCostUsd, judgeCostUsd } = outcome.bill;
+  const bill = spentHere(outcome);
+  if (bill === undefined) return [];
+  const { runs, costUnreportedRuns, totalCostUsd, judgeCostUsd } = bill;
   const known = costUnreportedRuns < runs || judgeCostUsd !== undefined;
   return [
     meteredText(keyVar, known ? totalCostUsd + (judgeCostUsd ?? 0) : undefined),
@@ -213,84 +229,65 @@ export function meteredWarning(
 
 const UNGATED = "ungated: this eval declares no assert, so nothing failed it";
 
-/** How the engine's outcome reads as a run's. Pure. */
+/**
+ * How the engine's outcome reads as a run's. Every outcome that has a `run`
+ * prints it here, whatever its kind. Pure.
+ */
 export function kitVerdict(
   outcome: KitOutcome<unknown>,
   label: string,
 ): KitVerdict {
   const checks =
     outcome.kind === "passed" || outcome.kind === "failed" ? outcome.claims : 0;
-  return { ...endOf(outcome, label), checks, warnings: [] };
+  const ran = "run" in outcome ? runLines(outcome.run) : [];
+  return {
+    outcome: endOf(outcome, label),
+    lines: [...ran, ...ownLines(outcome)],
+    checks,
+    warnings: [],
+  };
 }
 
-/** The outcome and lines of how the engine's run ended. */
-function endOf(
-  outcome: KitOutcome<unknown>,
-  label: string,
-): Omit<KitVerdict, "checks" | "warnings"> {
+/** What a kind says besides its run and its message. */
+const ownLines = (outcome: KitOutcome<unknown>): readonly string[] => {
+  if (outcome.kind === "skipped") return [`SKIPPED: ${outcome.why}`];
+  return outcome.kind === "measured" ? [UNGATED] : [];
+};
+
+/** The engine's ending as the public one. */
+function endOf(outcome: KitOutcome<unknown>, label: string): EvalOutcome {
   switch (outcome.kind) {
     case "skipped":
-      return {
-        outcome: { kind: "skipped", reason: outcome.why },
-        lines: [`SKIPPED: ${outcome.why}`],
-      };
+      return { kind: "skipped", reason: outcome.why };
     case "refused":
-      return {
-        outcome: { kind: "refused", message: `✗ ${label}: ${outcome.why}` },
-        lines: [],
-      };
+      return { kind: "refused", message: `✗ ${label}: ${outcome.why}` };
     case "incomplete":
-      return incomplete(outcome, label);
+    case "inconclusive":
+      return {
+        kind: outcome.kind,
+        message: `✗ ${label}: ${outcome.kind}, not a failed claim: ${outcome.why}`,
+        report: outcome.run.report,
+      };
     case "failed":
-      return lost(outcome, `✗ ${label}: ${outcome.why}`, outcome.report);
+      return {
+        kind: "failed",
+        code: 1,
+        message: `✗ ${label}: ${outcome.why}`,
+        report: outcome.run.report,
+      };
     case "measured":
     case "passed":
-      return ran(outcome);
+      return { kind: outcome.kind, report: outcome.run.report };
   }
 }
 
-/** Runs were lost beyond the declared share: no claim was judged (exit 3). */
-const incomplete = (
-  o: Readonly<{ why: string; bill: UsageSummary }>,
-  label: string,
-): Omit<KitVerdict, "checks" | "warnings"> => ({
-  outcome: {
-    kind: "incomplete",
-    message: `✗ ${label}: incomplete, not a failed claim: ${o.why}`,
-  },
-  lines: [spentLine(o)],
-});
-
 const REPLAYED = "replayed from the eval lock: no run started";
 
-/** What the run spent, or that the eval lock answered and nothing ran. */
-const spentLine = (o: {
-  readonly bill: UsageSummary;
-  readonly replayed?: true;
-}): string => (o.replayed === true ? REPLAYED : billLine(o.bill));
-
-/** A run that measured: `passed` under its gate, `measured` with none. */
-function ran(
-  o: Extract<KitOutcome<unknown>, { readonly kind: "measured" | "passed" }>,
-): Omit<KitVerdict, "checks" | "warnings"> {
-  const bill = spentLine(o);
-  return {
-    outcome: { kind: o.kind, report: o.report },
-    lines: o.kind === "measured" ? [bill, UNGATED] : [bill],
-  };
-}
-
-/** A failed run, exit 1: a claim was not TRUE. */
-function lost(
-  spent: { readonly bill: UsageSummary; readonly replayed?: true },
-  message: string,
-  report?: unknown,
-): Omit<KitVerdict, "checks" | "warnings"> {
-  return {
-    outcome: { kind: "failed", code: 1, message, report },
-    lines: [spentLine(spent)],
-  };
-}
+/** What the runs left: what they spent, or that the eval lock answered and nothing ran, then the report's scores. */
+const runLines = (run: RunFacts<unknown>): readonly string[] => [
+  run.replayed === true ? REPLAYED : billLine(run.bill),
+  ...reportLines(run.report),
+];
 
 /** What the runs spent, as the harness reported it: never a cost it did not print. Pure. */
 export function billLine(b: UsageSummary): string {

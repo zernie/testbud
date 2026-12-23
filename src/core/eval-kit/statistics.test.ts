@@ -17,6 +17,7 @@ import {
 import { mean, median, rate, usage } from "./statistics.js";
 import type { Dropped, Sample } from "./samples.js";
 import type { Stat } from "./stat.js";
+import { reportLines } from "./report-lines.js";
 
 const json = (s: Stat<unknown>): Readonly<Record<string, unknown>> =>
   s.toJSON();
@@ -146,4 +147,32 @@ test("usage: a run with no reported cost is a cannot-tell run of cost only, neve
   assert.equal(json(u.cost).state, "unmeasured");
   assert.equal(u.cost.coverage.cannotTell, 4);
   assert.deepEqual(u.duration.need(), { mean: 2000, n: 4 });
+});
+
+// ---------------------------------------------------------------- the words
+
+test("each built-in says its value in a few words", () => {
+  const n = runs({}, [1, 2, 6]);
+  const u = runReport(
+    usage(),
+    runs({}, [1], { u: usageOf(0.0034, 14100) }),
+    [],
+  );
+  const said = reportLines({
+    rate: runReport(rate(), runs({}, [true, true, false]), []),
+    mean: runReport(mean(), n, []),
+    median: runReport(median(), n, []),
+    small: runReport(mean(), runs({}, [0.00012]), []),
+    usage: u,
+  }).join("\n");
+  // Guards (#1388): the numbers a run paid for, read at a glance, with units.
+  assert.match(said, /rate 2\/3/);
+  assert.match(said, /mean mean 3\.00/);
+  assert.match(said, /median median 2\.00/);
+  assert.match(said, /cost \$0\.0034 · duration 14\.1s/);
+  const tiny = runs({}, [1], { u: usageOf(0.000012, 17) });
+  const [cheap = ""] = reportLines({ u: runReport(usage(), tiny, []) });
+  // Guards: a small number is never shown as 0.
+  assert.match(said, /small mean 0\.000120/);
+  assert.match(cheap, /cost \$0\.000012 · duration 17ms/);
 });

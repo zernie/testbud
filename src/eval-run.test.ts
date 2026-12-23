@@ -143,9 +143,12 @@ const kitVerdictCases = (adapter: HarnessAdapter): void => {
 
 test("a replayed six-concept outcome prints no bill: nothing ran", () => {
   const bill = billOf([paidUsage(1)]);
-  const ran = kitVerdict({ kind: "passed", bill, claims: 1, report: {} }, "x");
+  const ran = kitVerdict(
+    { kind: "passed", claims: 1, run: { bill, report: {} } },
+    "x",
+  );
   const replayed = kitVerdict(
-    { kind: "passed", bill, claims: 1, report: {}, replayed: true },
+    { kind: "passed", claims: 1, run: { bill, report: {}, replayed: true } },
     "x",
   );
   // Guards: --check never reports the recorded spend as if it had just run.

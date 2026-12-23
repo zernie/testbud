@@ -68,7 +68,7 @@ export default defineEval({
   }),
   name: "skill-outcome",
   // One case at 3 trials per arm cannot give a verdict, even at 3/3 vs 0/3, so
-  // the eval would end incomplete. At 5 per arm 5/5 vs 0/5 is a verdict, and so
+  // the eval would end inconclusive. At 5 per arm 5/5 vs 0/5 is a verdict, and so
   // is one miss (4/5 vs 0/5); two misses are not. Raise trials to gate on less.
   trials: 5,
   model: "haiku",

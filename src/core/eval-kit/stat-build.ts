@@ -6,6 +6,9 @@
  * when at least one run was scored. `fn` may return `info.cannotTell(why)`;
  * NaN, ±Infinity or `undefined` anywhere in its result makes the Stat
  * unmeasured, naming the path; a Stat inside the result is refused.
+ *
+ * `meta.show` says the value in words. The text is computed here, once, so the
+ * eval lock records it and a replay prints what the run printed.
  */
 import { seal } from "../future.js";
 import type { NonEmpty } from "../harness-evidence.js";
@@ -43,6 +46,23 @@ export type StatFn<C, V, T> = (
   from: Samples<C, V>,
   info: ReduceInput,
 ) => Scored<T>;
+
+/**
+ * A statistic's meta: a piece's, and how its value reads on the line
+ * `testbud eval` prints.
+ *
+ * @public
+ */
+export type StatMeta<T> = PieceMeta & {
+  /**
+   * The value in a few words (`8/10`, `$0.0034`). Display only: no claim reads
+   * it, and it is not part of the eval lock's key. Without it, or when it
+   * throws, the value's fields are printed.
+   */
+  readonly show?: (value: T) => string;
+};
+
+type Show<T> = (value: T) => string;
 
 const childPath = (x: object, path: string, k: string): string =>
   Array.isArray(x) ? `${path}[${k}]` : `${path}.${k}`;
@@ -111,8 +131,25 @@ const noScoreWhy = (c: CoverageCounts, first: string | undefined): string => {
   return `no planned run was scored (${String(c.errored)} errored, ${String(c.cannotTell)} cannot tell, ${String(c.excluded)} excluded${tail})`;
 };
 
+/**
+ * What `show` says of `value`, or nothing: words that fail never cost a paid
+ * run its verdict, and the reader prints the value's fields instead.
+ */
+function shownAs<T>(
+  show: Show<T> | undefined,
+  value: T,
+): { readonly text?: string } {
+  if (show === undefined) return {};
+  try {
+    const text: unknown = show(value);
+    return typeof text === "string" ? { text } : {};
+  } catch {
+    return {};
+  }
+}
+
 function resultOf<T>(
-  of: string,
+  { of, show }: Pick<Piece<never, never, T>, "of" | "show">,
   v: Scored<T>,
   c: CoverageCounts,
 ): StatResult<T> {
@@ -128,11 +165,16 @@ function resultOf<T>(
       state: "unmeasured",
       why: `${bad}: the statistic has no value over these runs`,
     };
-  return { state: c.scored < c.planned ? "partial" : "measured", value: v };
+  return {
+    state: c.scored < c.planned ? "partial" : "measured",
+    value: v,
+    ...shownAs(show, v),
+  };
 }
 
 interface Piece<C, V, T> {
   readonly of: string;
+  readonly show?: Show<T>;
   readonly strata?: (c: C) => string;
   readonly fn: StatFn<C, V, T>;
 }
@@ -154,7 +196,7 @@ function compute<C, V, T>(
   const runs: readonly Run<C>[] = [...s.scored, ...s.dropped];
   const coverage = coverageOf(runs, piece.strata);
   const result: StatResult<T> = R.hasAtLeast(s.scored, 1)
-    ? resultOf(piece.of, piece.fn(s.scored, s, info), coverage)
+    ? resultOf(piece, piece.fn(s.scored, s, info), coverage)
     : { state: "unmeasured", why: noScoreWhy(coverage, s.dropped[0]?.why) };
   return new StatHandle(STAT_MINT, {
     of: piece.of,
@@ -166,17 +208,21 @@ function compute<C, V, T>(
 }
 
 /**
- * The one way to build a statistic; `strata` counts the coverage per stratum too.
+ * The one way to build a statistic; `strata` counts the coverage per stratum
+ * too, and `meta.show` says its value in words where `testbud eval` prints it.
  *
  * @public
  */
 export function stat<V, T, C = unknown>(
-  meta: PieceMeta,
+  meta: StatMeta<T>,
   fn: StatFn<C, V, T>,
   strata?: (c: C) => string,
 ): WithMeta<(samples: Samples<C, V>, info: ReduceInput) => Stat<T>> {
-  const of = meta.id ?? "a statistic";
-  return withMeta(meta, (samples: Samples<C, V>, info: ReduceInput) =>
-    compute({ of, strata, fn }, samples, info),
+  const { show, ...piece } = meta;
+  const of = piece.id ?? "a statistic";
+  if (show !== undefined && typeof show !== "function")
+    throw new TypeError(`${of}: meta.show must be a function of the value`);
+  return withMeta(piece, (samples: Samples<C, V>, info: ReduceInput) =>
+    compute({ of, show, strata, fn }, samples, info),
   );
 }

@@ -39,10 +39,14 @@ export interface CaseLedger {
   readonly excluded: number;
 }
 
-/** A statistic's result: a value over every planned run, over some, or none. */
+/**
+ * A statistic's result: a value over every planned run, over some, or none.
+ * `text` is the value in the statistic's own words (its `show`); without it a
+ * reader prints the value's fields. No claim reads it.
+ */
 export type StatResult<T> =
-  | { readonly state: "measured"; readonly value: T }
-  | { readonly state: "partial"; readonly value: T }
+  | { readonly state: "measured"; readonly value: T; readonly text?: string }
+  | { readonly state: "partial"; readonly value: T; readonly text?: string }
   | { readonly state: "unmeasured"; readonly why: string };
 
 /** Everything a claim reads of a statistic. */

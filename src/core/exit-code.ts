@@ -30,7 +30,7 @@ export const EXIT = {
   cannotRun: "cannot-run",
   /** A `hook-runtime` gate refused the tool call; exit 2 is the harness's block signal. */
   hookDeny: "hook-deny",
-  /** `eval` lost the evidence of a claim (a run lost, a trial unscored), so no claim was judged; none was judged false. */
+  /** `eval` judged no claim, and none was false: the evidence was lost (a run lost, a trial unscored), or it is there and gave no answer. */
   incomplete: "incomplete",
 } as const;
 

@@ -59,8 +59,9 @@ defineEval({
     arms: { off: {}, on: {} },
     baseline: "off",
     treatment: "on",
-    score: () => 1,
-    better: "higher",
+    task: (c) => ({ prompt: c.prompt }),
+    score: () => ({ ok: true }),
+    better: { ok: "higher" },
   }),
   trials: 4,
   targets: { claude: { harness: claudeCode(), model: "opus" } },
@@ -71,7 +72,7 @@ defineEval({
   cases: () => [{ want: "yes" }],
   trials: 1,
   task: (c) => ({ prompt: c.want }),
-  score: (run) => (run.output === "ok" ? 1 : 0),
+  score: (run) => run.output === "ok",
   report: rate(),
   targets: { claude: { harness: claudeCode() } },
 });
@@ -86,13 +87,14 @@ defineEval({ ...pieces, model: "opus", targets: { claude } });
 // @ts-expect-error -- nor an effort.
 defineEval({ ...pieces, effort: "high", targets: { claude } });
 
-// prettier-ignore
-// @ts-expect-error -- the target says the harness, so a task cannot.
-defineEval({ ...pieces, task: () => ({ prompt: "x", harness: codex() }), targets: { claude } });
-
-// prettier-ignore
-// @ts-expect-error -- nor the model.
-defineEval({ ...pieces, task: () => ({ prompt: "x", model: "opus" }), targets: { claude } });
+// A task that names a harness or model beside targets compiles: a battery's
+// own task returns any request. The plan refuses it before any run
+// (`src/core/eval-kit/targets.test.ts`).
+defineEval({
+  ...pieces,
+  task: () => ({ prompt: "x", model: "opus" }),
+  targets: { claude },
+});
 
 // prettier-ignore
 // @ts-expect-error -- a target needs a harness.

@@ -551,5 +551,6 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - The skills a run loads: `SkillsSetup` (the part of a request `io.skills` reads) and `LoadedSkill` (one skill it returns: its `id`, `name` and `plugin`).
 - The batteries: `TriggerRateOptions`, `TriggerCase`, `TriggerReport`, `TriggerWithFprReport`, `AbTestOptions`, `AbArm`, `ArmedCase`, `AbReport`, `Field`, `SelectionMatrixInput`, `SelectionCase`, `SelectionMatrixReport`.
 - A piece's options: `PieceMeta`, `PieceLabel`, `ParsedMeta`, `WithMeta`, `KeyData`, `KeySchema`, `KeyResult`, `KeyIssue`, and `KeyDir`, what `experimental_keyDir(path)` returns: a directory in a key, which the lock hashes by content rather than by path.
+- `AbVerdict`: the `verdict` of an `AbDeltaValue`, `"better"` or `"worse"` (more may be added, so a `switch` keeps a `default`).
 - `EvalOutcome`, `JudgeOptions`, `JudgeResult`.
 - Skill ids: `SkillId` (this project's skill ids), `SkillIdOf` (the generated union, or `string` before `generate types` has run), `Register` (the interface `generate types` fills), `LiteralSkill` (one literal id is checked against them).

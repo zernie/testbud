@@ -9,6 +9,7 @@
  * `// @ts-expect-error` marks must-NOT-compile cases.
  */
 import type {
+  AbVerdict,
   DropReason,
   EvalEnv,
   EvalOutcome,
@@ -40,6 +41,16 @@ function envClosed(e: EvalEnv): string {
   switch (e.kind) {
     case "local":
       return e.inherit;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+export function abVerdictClosed(v: AbVerdict): number {
+  switch (v) {
+    case "better":
+      return 1;
+    case "worse":
+      return -1;
   }
 }
 

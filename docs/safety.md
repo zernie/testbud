@@ -591,7 +591,7 @@ An unconfined run leaves `filesWritten` as `undefined`, which is not `[]`:
 | `undefined` | nobody looked: writes were never recorded |
 | `[]`        | looked, and it wrote nothing              |
 
-`check.writes` fails on `undefined` instead of passing, because a write
+`check.writes` cannot tell on `undefined`, and `assertChecks` throws: a write
 assertion that inspected no evidence must not pass.
 
 Dogfood: `src/run-hook.test.ts` confines oh-my-claudecode's `keyword-detector`

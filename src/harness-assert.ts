@@ -17,7 +17,15 @@
  */
 import type { HarnessTestResult } from "./harness-test.js";
 import type { HookRunResult } from "./run-hook.js";
-import { CannotTellError, evalChecks, type Check } from "./check.js";
+import {
+  CannotTellError,
+  evalChecks,
+  evalNow,
+  failuresOf,
+  type Check,
+} from "./check.js";
+import { isEvalRun, notCaptured } from "./core/run-facts.js";
+import { filesNow } from "./core/run-files.js";
 
 /**
  * Mark the current `*.harness.*` / `*.eval.*` SCRIPT as SKIPPED and exit, so
@@ -73,6 +81,23 @@ function decidedBlock(r: HookRunResult): boolean {
 }
 
 /**
+ * Whether a harness test left a file at `path`. An eval's run is refused: its
+ * `file` answers through a promise, which reads as a file that is there. A
+ * path that cannot be read throws, so neither form of the matcher is green.
+ */
+function leftFile(received: HarnessTestResult, path: string): boolean {
+  if (isEvalRun(received))
+    throw new TypeError(
+      "toHaveCreated reads a harness test's result: in an eval, score passes(check.writes({ include: [...] })) or await run.file(path)",
+    );
+  return filesNow(received, [path]).every((f) =>
+    f.state === "unreadable"
+      ? notCaptured(`the file ${path} is`, { harness: "disk", why: f.why })
+      : f.state === "present",
+  );
+}
+
+/**
  * Custom matchers compatible with both vitest and jest. Register once:
  *
  *   import { expect } from "vitest"; // or "@jest/globals"
@@ -86,7 +111,7 @@ function decidedBlock(r: HookRunResult): boolean {
 export const testbudMatchers = {
   /** Assert a harness-test run left a file at `path` in its world, e.g. the artifact a skill should produce. */
   toHaveCreated(received: HarnessTestResult, path: string): MatcherOutput {
-    const pass = received.file(path) !== null;
+    const pass = leftFile(received, path);
     return {
       pass,
       message: () => `expected the run ${pass ? "not " : ""}to create ${path}`,
@@ -111,7 +136,7 @@ export const testbudMatchers = {
   // whatever `.not` says, so "cannot tell" never reads as green.
   /** Assert one check passes on the value, failing with the check's own message; a check that cannot tell throws. */
   toPass<T>(received: T, check: Check<T>): MatcherOutput {
-    const r = check.eval(received);
+    const r = evalNow(received, check);
     if (r.verdict === "unknown") throw new CannotTellError([r]);
     return { pass: r.verdict === "pass", message: () => r.message };
   },
@@ -120,7 +145,7 @@ export const testbudMatchers = {
     const results = evalChecks(received, checks);
     const unknown = results.filter((x) => x.verdict === "unknown");
     if (unknown.length > 0) throw new CannotTellError(unknown);
-    const failed = results.filter((x) => x.verdict === "fail");
+    const failed = failuresOf(results);
     return {
       pass: failed.length === 0,
       message: () =>

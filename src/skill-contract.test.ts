@@ -16,6 +16,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { onlyTools } from "./check.js";
+import { fakeRun } from "./core/eval-kit/fake.js";
 import { readSkillContract } from "./skill-contract.js";
 import type { Trace } from "./harness-test.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
@@ -84,11 +85,11 @@ test("onlyTools matches a RESTRICTED declaration by its base tool name", () => {
   assert.match(bad.message, /WebFetch/);
 });
 
-test("onlyTools FAILS on a trace that recorded nothing (we didn't look != it was clean)", () => {
+test("onlyTools cannot tell on a trace that recorded nothing (we didn't look != it was clean)", () => {
   // The `assertWroteOnly` discipline: an uncaptured run is indistinguishable
   // from a tool-free one, so passing it would assert nothing.
   const r = onlyTools(["Read"]).eval(trace([]));
-  assert.equal(r.verdict, "fail");
+  assert.equal(r.verdict, "unknown");
   assert.match(r.message, /recorded no tool calls/);
   assert.match(r.message, /nothing was captured/);
 });
@@ -318,5 +319,35 @@ test("readSkillContract falls back to the directory name with no plugin manifest
   assert.equal(c.name, "bare");
   assert.equal(c.id, "bare"); // unnamespaced — nothing to namespace it with
   assert.equal(c.undeclared, true);
+  cleanupTmpDir(dir);
+});
+
+test("the contract cannot tell where the calls after the activation are not known", () => {
+  const dir = makeTmpDir("skill-contract-window");
+  const contract = readSkillContract(
+    writeSkill(dir, "foo", "description: d\nallowed-tools: Read\n"),
+  );
+  const [surface] = contract.surface;
+  const fired = fakeRun({
+    toolCalls: { observable: true, items: [] },
+    skills: {
+      observable: true,
+      fired: [
+        {
+          id: contract.id,
+          outcome: { state: "succeeded" },
+          resultText: "",
+        },
+      ],
+    },
+  });
+  // Guards (P0): a skill that fired without a `Skill` call did activate, so
+  // "never activated" would be false, and "stayed inside" would be a guess.
+  assert.equal(surface?.eval(fired).verdict, "unknown");
+  const blind = fakeRun({
+    toolCalls: { observable: false, harness: "some-harness", why: "none" },
+  });
+  assert.equal(surface?.eval(blind).verdict, "unknown");
+  assert.equal(surface?.eval(fakeRun()).verdict, "fail");
   cleanupTmpDir(dir);
 });

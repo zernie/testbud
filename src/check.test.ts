@@ -51,7 +51,8 @@ function makeTrace(over: Partial<Trace> = {}): Trace {
 
 /** The score of a result that has one: an unknown result has none. */
 function scoreOf(r: CheckResult): number {
-  if (r.verdict === "unknown") throw new Error(`no score: ${r.message}`);
+  if (r.verdict !== "pass" && r.verdict !== "fail")
+    throw new Error(`no score: ${r.message}`);
   return r.score;
 }
 
@@ -392,7 +393,7 @@ test("check.writes({ none }) on an agent run: the side-effect-boundary negative"
   });
 });
 
-test("check.writes on an agent run refuses `only` and patterns rather than passing", () => {
+test("check.writes on an agent run cannot tell for `only` and patterns, rather than passing", () => {
   // What a JavaScript caller can hand these: an agent run (it has `file`) where
   // the types would only let a recorded run through.
   const jsTrace = { file: () => null, filesWritten: undefined };
@@ -401,7 +402,7 @@ test("check.writes on an agent run refuses `only` and patterns rather than passi
     check.writes({ none: [/env/] }),
   ]) {
     const r = c.eval(jsTrace);
-    assert.equal(r.verdict, "fail");
+    assert.equal(r.verdict, "unknown");
     assert.match(r.message, /cannot list every file written/);
   }
   assert.throws(() => check.writes({}), /give `only`, `none` or `include`/);

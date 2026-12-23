@@ -100,12 +100,12 @@ test(".called counts ANSWERED calls only: a call no rule answered did not 'file'
   assert.match(created.eval(trace([noRule, CREATE])).message, /called 1 time/);
 });
 
-test(".called on a trace with NO stub log fails — 'max: 0' must not pass because nothing was recorded", () => {
+test(".called on a trace with NO stub log cannot tell — 'max: 0' must not pass because nothing was recorded", () => {
   const never = experimental_stub.called("gh", ["issue", "create", rest], {
     max: 0,
   });
   const r = never.eval(trace(undefined));
-  assert.equal(r.verdict, "fail");
+  assert.equal(r.verdict, "unknown");
   assert.match(r.message, /no stub log/);
 });
 
@@ -121,7 +121,7 @@ test(".called reads a six-concept run's experimental_stubCalls the way it reads 
   assert.equal(created.eval(run([READ])).verdict, "fail");
   assert.equal(never.eval(run([READ])).verdict, "pass");
   // Guards (P1): a run that stubbed nothing has no log, and 'max: 0' must not pass on it.
-  assert.equal(never.eval(fakeRun()).verdict, "fail");
+  assert.equal(never.eval(fakeRun()).verdict, "unknown");
 });
 
 test(".called serialises for reports", () => {

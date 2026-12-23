@@ -171,8 +171,17 @@ A hook or script run records `filesWritten`, the full list, so it takes
 `only` ("nothing but these"), `none` and `include`, each a list of exact paths
 or RegExps. An agent run can only look a path up in its work dir, so it takes
 `include` / `none` with exact paths: `only`, or a RegExp, against a `Trace` is a
-TypeScript error, and a JavaScript caller gets a failing check naming why —
+TypeScript error, and a JavaScript caller gets `CannotTellError` naming why —
 never a pass that inspected nothing.
+
+**A check never guesses.** Each check reads named facts of the run. A fact the
+run did not capture makes the verdict `unknown`, and `assertChecks` throws
+`CannotTellError`: the check neither passed nor failed. A file that exists but
+cannot be read is `unknown` too, not "absent".
+
+**The same checks score an eval**, through `passes(check)`. A few need what only
+a test records and are refused there:
+[which checks can score a run](eval-score.md#which-checks-can-score-a-run).
 
 The flat check functions (`tool`, `skill`, `wrote`, …), the `assertToolUsed`-style
 functions and the boolean predicates (`usedTool`, `skillResolved`, …) were removed
@@ -257,29 +266,29 @@ Names in `code` are the exact export names. Every name below is exported from `t
 
 ### The members of `check`
 
-| Check                                                  | Holds when…                                                                               | Over                      |
-| ------------------------------------------------------ | ----------------------------------------------------------------------------------------- | ------------------------- |
-| `check.tool(name)`                                     | the agent used that tool                                                                  | Trace                     |
-| `check.tool(name, { min, max })`                       | that tool was used a number of times in bounds (`{ max: 0 }`: never)                      | Trace                     |
-| `check.tool(name, { with: args })`                     | a call's input matched `args` (with `max: 0`, no call did)                                | Trace                     |
-| `check.onlyTools([a, b])`                              | the agent used only tools from that allow-list (names, not arguments)                     | Trace                     |
-| `check.toolSequence([a, b])`                           | those tools ran in that order (gaps allowed)                                              | Trace                     |
-| `check.runs(program, { force? })`                      | a shell command ran `program` — read by the compiled-hook parser, any spelling            | Trace                     |
-| `check(name, fn)`                                      | your own predicate holds — named, serialized and scored like the rest                     | anything                  |
-| `check.skill(id)`                                      | the skill `id` resolved (no error), as the harness's adapter reports it                   | Trace                     |
-| `check.mcp(server, tool)`                              | the agent used `mcp__server__tool`                                                        | Trace                     |
-| `check.subagent(name, [checks])`                       | the `Task` subagent ran + passed nested checks                                            | Trace (nested)            |
-| `check.output(str \| /re/)`                            | the final answer contains/matches (`{ eachReply: true }`: every reply does)               | Trace                     |
-| `check.received(str \| /re/)`                          | text reached the model (slash-command / injected)                                         | Trace (mock)              |
-| `check.hook(event \| /re/, { blocked? })`              | a hook fired for that event or label (and blocked / allowed)                              | Trace or `runHook` result |
-| `check.turns({ min, max, matching? })`                 | the agent took N turns (with `matching`: N replies matched)                               | Trace                     |
-| `check.writes({ include, none })`                      | a file is / is not at each exact path in the work dir                                     | Trace or confined run     |
-| `check.experimental_agentResult(expect, contract?)`    | the output ends with a result block on the `"ok"` / `"err"` track, or meets a predicate   | Trace                     |
-| `check.cost({ maxUsd })` / `check.latency({ maxMs })`  | the run stayed under budget                                                               | run usage (eval)          |
-| `check.tokens({ max, maxInput, maxOutput, maxCache })` | each given token class stayed under its cap (total, fresh input, output, prompt cache)    | run usage (eval)          |
-| `check.delivered()`                                    | the hook's text reached the model (not just stderr)                                       | `runHook` result          |
-| `check.egress({ only: [...] })` / `({ none: true })`   | every egress attempt went to an allowed host; `none` = no egress at all                   | confined run              |
-| `check.writes({ only, none, include })`                | every write is in `only`; none in `none`; each of `include` written (fails if unrecorded) | confined run              |
+| Check                                                  | Holds when…                                                                                   | Over                      |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------- | ------------------------- |
+| `check.tool(name)`                                     | the agent used that tool                                                                      | Trace                     |
+| `check.tool(name, { min, max })`                       | that tool was used a number of times in bounds (`{ max: 0 }`: never)                          | Trace                     |
+| `check.tool(name, { with: args })`                     | a call's input matched `args` (with `max: 0`, no call did)                                    | Trace                     |
+| `check.onlyTools([a, b])`                              | the agent used only tools from that allow-list (names, not arguments)                         | Trace                     |
+| `check.toolSequence([a, b])`                           | those tools ran in that order (gaps allowed)                                                  | Trace                     |
+| `check.runs(program, { force? })`                      | a shell command ran `program` — read by the compiled-hook parser, any spelling                | Trace                     |
+| `check(name, fn)`                                      | your own predicate holds — named, serialized and scored like the rest                         | anything                  |
+| `check.skill(id)`                                      | the skill `id` resolved (no error), as the harness's adapter reports it                       | Trace                     |
+| `check.mcp(server, tool)`                              | the agent used `mcp__server__tool`                                                            | Trace                     |
+| `check.subagent(name, [checks])`                       | the `Task` subagent ran + passed nested checks                                                | Trace (nested)            |
+| `check.output(str \| /re/)`                            | the final answer contains/matches (`{ eachReply: true }`: every reply does)                   | Trace                     |
+| `check.received(str \| /re/)`                          | text reached the model (slash-command / injected)                                             | Trace (mock)              |
+| `check.hook(event \| /re/, { blocked? })`              | a hook fired for that event or label (and blocked / allowed)                                  | Trace or `runHook` result |
+| `check.turns({ min, max, matching? })`                 | the agent took N turns (with `matching`: N replies matched)                                   | Trace                     |
+| `check.writes({ include, none })`                      | a file is / is not at each exact path in the work dir                                         | Trace or confined run     |
+| `check.experimental_agentResult(expect, contract?)`    | the output ends with a result block on the `"ok"` / `"err"` track, or meets a predicate       | Trace                     |
+| `check.cost({ maxUsd })` / `check.latency({ maxMs })`  | the run stayed under budget                                                                   | run usage (eval)          |
+| `check.tokens({ max, maxInput, maxOutput, maxCache })` | each given token class stayed under its cap (total, fresh input, output, prompt cache)        | run usage (eval)          |
+| `check.delivered()`                                    | the hook's text reached the model (not just stderr)                                           | `runHook` result          |
+| `check.egress({ only: [...] })` / `({ none: true })`   | every egress attempt went to an allowed host; `none` = no egress at all                       | confined run              |
+| `check.writes({ only, none, include })`                | every write is in `only`; none in `none`; each of `include` written (unrecorded: cannot tell) | confined run              |
 
 ### Typed results, emit channel (experimental)
 
@@ -365,25 +374,26 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 
 ### Types: checks
 
-| Type                     | What it describes                                                                                   |
-| ------------------------ | --------------------------------------------------------------------------------------------------- |
-| `Check`                  | One declarative assertion over a result.                                                            |
-| `CheckVocabulary`        | The type of `check`: its call signature for a named custom check and one member per built-in check. |
-| `CheckResult`            | The verdict of a check: `pass`, `fail`, or `unknown` with the harness and reason.                   |
-| `CheckJSON`              | A check serialized to JSON.                                                                         |
-| `ArgMatcher`             | Argument patterns for `check.tool({ with })`.                                                       |
-| `ToolOptions`            | Options of `check.tool`.                                                                            |
-| `HookFiredOptions`       | Options of `check.hook`.                                                                            |
-| `OutputOptions`          | Options of `check.output`.                                                                          |
-| `TurnsOptions`           | Options of `check.turns`.                                                                           |
-| `WritesOptions`          | Options of `check.writes` on a recorded run.                                                        |
-| `PathWritesOptions`      | Options of `check.writes` on an agent run.                                                          |
-| `WritePath`              | An exact path or a RegExp.                                                                          |
-| `TokenBudget`            | Caps of `check.tokens`.                                                                             |
-| `EgressOptions`          | Options of `check.egress`: `only` the allowed hosts, or `none: true`.                               |
-| `JudgeFn`                | The grader function type behind model-judged checks.                                                |
-| `AgentResultExpectation` | `"ok"`, `"err"` or a predicate, for `check.experimental_agentResult`.                               |
-| `ParsedAgentResult`      | The parsed result block a predicate receives.                                                       |
+| Type                     | What it describes                                                                                                                              |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Check`                  | One declarative assertion over a result.                                                                                                       |
+| `CheckVocabulary`        | The type of `check`: its call signature for a named custom check and one member per built-in check.                                            |
+| `CheckResult`            | The verdict of a check, by `score`: `pass`, `fail`, or `unknown` with the harness and reason. May gain a kind, so give a `switch` a `default`. |
+| `PathWritesCheck`        | What `check.writes` returns for exact paths: it answers at once on a test's run and through a Promise on an eval's run.                        |
+| `CheckJSON`              | A check serialized to JSON.                                                                                                                    |
+| `ArgMatcher`             | Argument patterns for `check.tool({ with })`.                                                                                                  |
+| `ToolOptions`            | Options of `check.tool`.                                                                                                                       |
+| `HookFiredOptions`       | Options of `check.hook`.                                                                                                                       |
+| `OutputOptions`          | Options of `check.output`.                                                                                                                     |
+| `TurnsOptions`           | Options of `check.turns`.                                                                                                                      |
+| `WritesOptions`          | Options of `check.writes` on a recorded run.                                                                                                   |
+| `PathWritesOptions`      | Options of `check.writes` on an agent run.                                                                                                     |
+| `WritePath`              | An exact path or a RegExp.                                                                                                                     |
+| `TokenBudget`            | Caps of `check.tokens`.                                                                                                                        |
+| `EgressOptions`          | Options of `check.egress`: `only` the allowed hosts, or `none: true`.                                                                          |
+| `JudgeFn`                | The grader function type behind model-judged checks.                                                                                           |
+| `AgentResultExpectation` | `"ok"`, `"err"` or a predicate, for `check.experimental_agentResult`.                                                                          |
+| `ParsedAgentResult`      | The parsed result block a predicate receives.                                                                                                  |
 
 ### Types: tool stubs
 

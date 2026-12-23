@@ -30,6 +30,7 @@ import {
   measureTriggerRate,
   runSkillSelectionTrial,
   type AgentRunArgs,
+  type TriggerRateSpec,
   type AgentRunner,
   type RunOut,
   type ParsedModelRun,
@@ -224,6 +225,53 @@ test("measureTriggerRateWith reads a parser in the earlier spelling as it meant"
   assert.equal(report.usage.costUnreportedRuns, 1);
   assert.equal(report.usage.totalInputTokens, 15);
   assert.equal(report.usage.tokensUnreportedRuns, 0);
+});
+
+test("measureTriggerRateWith: a `fired` that reads a fact the run lacks leaves the run out", async () => {
+  const runner = (a: AgentRunArgs): Promise<RunOut> =>
+    Promise.resolve({ code: 0, stdout: a.task });
+  // Every run lacks its turn count and its subagents.
+  const parse: ModelOutputParser = (out) => ({
+    turns: { state: "unreported", harness: "some-harness", why: "killed" },
+    output: out.stdout,
+    replies: { observable: true, items: [] },
+    toolCalls: [],
+    hooks: { observable: true, declared: [], fired: [] },
+    subagents: [],
+    subagentsNotCaptured: { why: "it prints none" },
+    usage: NO_USAGE_RUN,
+  });
+  const erroredWith = async (
+    fired: TriggerRateSpec["fired"],
+  ): Promise<number> => {
+    const report = await fakeTrigger(
+      {
+        pluginDir: "/p",
+        stubSkillBodies: false,
+        prompts: ["fire a"],
+        minPrompts: 1,
+        minDistance: 0,
+        fired,
+        trials: 1,
+        spacingSec: 0,
+      },
+      runner,
+      { reader: { parse } },
+    );
+    return report.errored ?? 0;
+  };
+  // Guards (P0): 0 turns, no subagent and no request were read as facts, so
+  // each of these said "did not fire" about a run nobody could judge.
+  assert.equal(await erroredWith((t) => t.turns > 1), 1);
+  assert.equal(await erroredWith((t) => t.subagents?.length === 1), 1);
+  assert.equal(await erroredWith((t) => t.modelRequests.length > 0), 1);
+  // Guards: a predicate's own bug is not a gap in the run.
+  await assert.rejects(
+    erroredWith(() => {
+      throw new Error("a bug in the predicate");
+    }),
+    /a bug in the predicate/,
+  );
 });
 
 test("measureTriggerRateWith excludes errored/rate-limited runs (not misses)", async () => {

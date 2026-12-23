@@ -166,6 +166,7 @@ export type {
   HookFiredOptions,
   JudgeFn,
   OutputOptions,
+  PathWritesCheck,
   PathWritesOptions,
   TokenBudget,
   ToolOptions,

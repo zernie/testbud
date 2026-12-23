@@ -11,6 +11,11 @@
  * and `assertChecks` throw {@link CannotTellError} on it, whatever `.not`
  * says, and a measured rate leaves it out of both numerator and denominator.
  *
+ * New verdicts may be added in a minor release. The `~future` arm, which no
+ * value holds, stands for them: a `switch` without a `default` branch does not
+ * compile. Ask whether the verdict IS `pass`, never whether it is not `fail`:
+ * a verdict you do not know has not held.
+ *
  * @public
  */
 export type CheckResult =
@@ -28,4 +33,9 @@ export type CheckResult =
       readonly harness: string;
       /** Why the fact is not observable in this run. */
       readonly why: string;
+    }
+  | {
+      readonly verdict: "~future";
+      readonly message: string;
+      readonly "~unconstructible": never;
     };

@@ -23,6 +23,9 @@ import ts from "typescript";
  */
 const EXPANDED = new Set(["check", "conformance", "layouts", "settingsCodecs"]);
 
+/** The member that seals an object only testbud builds; it holds no value, so it is no way in. */
+const SEAL = "~unconstructible";
+
 /** The source file an `exports` value was compiled from. */
 function sourceOf(root, value) {
   const target =
@@ -92,6 +95,7 @@ export function entryExports(root) {
                 .getTypeOfSymbolAtLocation(target, decl)
                 .getProperties()
                 .map((p) => p.getName())
+                .filter((member) => member !== SEAL)
             : [];
         if (props.length > 0) members.set(name, props.sort());
       }

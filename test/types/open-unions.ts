@@ -17,7 +17,8 @@ import type {
   ShResult,
   CoverageCounts,
 } from "../../dist/entries/eval.js";
-import type { Reported } from "../../dist/entries/index.js";
+import type { PassVerdict } from "../../dist/entries/eval/score.js";
+import type { CheckResult, Reported } from "../../dist/entries/index.js";
 import type {
   RunAllowedToolsDefault,
   RunPermissionModeDefault,
@@ -204,6 +205,36 @@ function pluginClosed(t: RunPluginDefault): string {
   }
 }
 
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function checkClosed(r: CheckResult): number {
+  switch (r.verdict) {
+    case "pass":
+    case "fail":
+      return r.score;
+    case "unknown":
+      return 0;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function passClosed(r: PassVerdict): string {
+  switch (r.verdict) {
+    case "pass":
+    case "fail":
+      return r.verdict;
+    case "unknown":
+      return r.why;
+  }
+}
+
+// Guards: "not unknown" is no longer "it has a score": a later verdict may
+// have none. Asking for the pass or the fail reads the score as before.
+export const scoreOf = (r: CheckResult): number =>
+  // @ts-expect-error -- the ~future arm has no score.
+  r.verdict === "unknown" ? 0 : r.score;
+export const passedScore = (r: CheckResult): number =>
+  r.verdict === "pass" || r.verdict === "fail" ? r.score : 0;
+
 // Guards: no value of the ~future arm can be built, object or string.
 // @ts-expect-error -- "~unconstructible" is missing, and it can hold no value.
 const builtEnv: EvalEnv = { kind: "~future" };
@@ -238,6 +269,8 @@ export {
   settingsClosed,
   effortClosed,
   pluginClosed,
+  checkClosed,
+  passClosed,
   builtEnv,
   builtReason,
   allCounted,

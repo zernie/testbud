@@ -29,6 +29,7 @@
 import * as R from "remeda";
 import { spawnSync } from "node:child_process";
 import { readFileSync, existsSync, rmSync } from "node:fs";
+import { textOrAbsent } from "./core/tree-file.js";
 import { resolve } from "node:path";
 
 import * as Result from "effect/Result";
@@ -722,10 +723,8 @@ function makeResult(
     ...(parsed.skills === undefined ? {} : { skills: parsed.skills }),
     modelRequests,
     subagents: parseSubagents(out.stdout),
-    file: (p: string): string | null => {
-      const f = resolve(cwd, p);
-      return existsSync(f) ? readFileSync(f, "utf-8") : null;
-    },
+    file: (p: string): string | null =>
+      textOrAbsent(() => readFileSync(resolve(cwd, p), "utf-8")),
     ...disposableRun(world.runDir),
   };
 }

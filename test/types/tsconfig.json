@@ -18,6 +18,7 @@
     "call-outcome.ts",
     "hook-fired.ts",
     "check-options.ts",
+    "check-on-eval-run.ts",
     "eval-kit-definition.ts",
     "run-env.ts",
     "stub.ts",

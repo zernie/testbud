@@ -573,8 +573,8 @@ anything: stopping on it would end the eval incomplete for nothing.
 without blocking the other trials, and a scorer that reads `state` off the
 promise itself, without `await`, fails with "run.sh returns a Promise: await
 it" rather than reading `undefined`. That throw, like any scorer bug, fails
-the eval at the first run that meets it, and no later run starts. A `passes`
-check may answer through a Promise for the same reason.
+the eval at the first run that meets it, and no later run starts. A file check
+in `passes`, such as `check.writes`, waits for the file by itself.
 
 What the guard cannot catch: a scorer that tests the promise itself, such as
 `run.sh(x) ? 1 : 0` or `if (run.file(p))`, reads no field, and a Promise is
@@ -899,11 +899,12 @@ A battery whose report is one `Stat` is gated on it directly:
 - `whichSkill()` returns the first skill that fired as the harness names it, or
   `null` when none did. On a harness that cannot see skills fire it is cannot
   tell, never `null`.
-- `passes(check)` turns a per-run check into a boolean scorer: pass is `true`,
-  fail is `false`, unknown is cannot tell. `check.writes(...)` from `testbud`
-  fits it. `check.skill`, `check.tool` and `check.output` are typed for a
-  harness-test trace and do not type-check as an eval scorer; for skill firing,
-  use `experimental_skillFired(id)` or `triggerRate`.
+- `passes(check)` turns any `check.*` from `testbud` into a boolean scorer: pass
+  is `true`, fail is `false`, unknown is cannot tell. A fact the run did not
+  capture is cannot tell too, never `false`. A few checks need what only a test
+  records, such as `check.received`: they do not type-check here, and a
+  JavaScript eval stops with the reason. See
+  [what each check reads](api/eval-score.md#which-checks-can-score-a-run).
 - `mean()` and `median()` read numeric scores, such as `cost()` or a number your
   own scorer returns. One run that is far more expensive than the rest moves the
   mean and leaves the median, so report both when runs vary a lot. For pass or
@@ -1090,7 +1091,9 @@ skipped claim fails the gate.
   field, with each arm's cost and duration (`abTest`).
 - Whether a skill fired on a run, an errored call not counted
   (`experimental_skillFired`), and which skill fired first (`whichSkill`).
-- Whether a run wrote the files you name, as a boolean per run (`passes(check.writes(...))`).
+- Whether a run used a tool, wrote a file, or answered with a text, as a boolean
+  per run (`passes(check.tool(...))`, `passes(check.writes(...))`,
+  `passes(check.output(...))`).
 - Cost and duration, per run and as means over the eval (`cost`, `usage`).
 - A rate with its Wilson interval, over every case, a subset or per group
   (`rate`, `where`, `groupBy`).

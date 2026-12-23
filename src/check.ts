@@ -11,10 +11,15 @@
  * for free.
  *
  * Pure + model-free: every check is fully unit-testable without a `claude`
- * subprocess. Checks over a {@link Trace} (the agent-run shape, from
- * `runHarnessTest`) and checks over a {@link HookRunResult} (the hook
+ * subprocess. Checks over an agent run (a harness test's {@link Trace} or an
+ * eval's {@link Run}) and checks over a {@link HookRunResult} (the hook
  * decision shape, from `runHook`) are distinguished at the type level, so
  * `expect(result, checks)` only accepts checks that match the result.
+ *
+ * A check over an agent run never reads the run: it names the one fact it
+ * asks for (`src/core/run-facts.ts`) and judges that fact's value, so the two
+ * kinds of run cannot give it two shapes of one thing. A fact the run did not
+ * capture is "cannot tell" before the check's own rule is asked.
  */
 import type {
   Trace,
@@ -25,11 +30,30 @@ import type {
 import type { HookRunResult, EgressAttempt } from "./run-hook.js";
 import type { CheckJSON } from "./core/eval-report.js";
 import { callOutcome } from "./core/call-outcome.js";
-import type { SkillFacts, SkillFire } from "./core/harness-driver.js";
+import type { Run } from "./core/eval-kit/run.js";
+import type { SkillFire } from "./core/harness-driver.js";
+import {
+  hooksFact,
+  isEvalRun,
+  modelRequestsFact,
+  outputFact,
+  repliesFact,
+  skillsFact,
+  subagentsFact,
+  toolCallsFact,
+  toolSetFact,
+  traceOfSubagent,
+  turnsFact,
+  usageFact,
+  type AgentRun,
+  type RunFact,
+} from "./core/run-facts.js";
+import { filesLater, filesNow, type LookedUp } from "./core/run-files.js";
+import { testOnly } from "./core/test-only-check.js";
 import { didFire } from "./core/skill-fired.js";
 import { parseShellCommand } from "./core/hook-program.js";
 import { fireLaunch, launchOf } from "./core/hook-launch.js";
-import { CannotTellError } from "./core/cannot-tell-error.js";
+import { CannotTellError, cannotTellWhy } from "./core/cannot-tell-error.js";
 import type { CheckResult } from "./core/check-result.js";
 import { recordCheck } from "./check-count.js";
 import { delivered, egress, type EgressOptions } from "./effect-checks.js";
@@ -40,7 +64,7 @@ import {
   type ParsedAgentResult,
 } from "./core/agent-result.js";
 import type { OutputContract } from "./core/spec.js";
-import { futureArm } from "./core/future.js";
+import { futureArm, seal, type Unsealed } from "./core/future.js";
 import {
   type ArgMatcher,
   matchesArgs,
@@ -61,6 +85,12 @@ export type { ArgMatcher };
 export type { CheckResult } from "./core/check-result.js";
 export { CannotTellError } from "./core/cannot-tell-error.js";
 
+/** The results that did not hold: every verdict but a pass and a "cannot tell", so no later verdict reads as a pass. */
+export const failuresOf = (
+  results: readonly CheckResult[],
+): readonly CheckResult[] =>
+  results.filter((r) => r.verdict !== "pass" && r.verdict !== "unknown");
+
 /**
  * Many results read as one, `all` semantics: any `fail` fails, else any
  * `unknown` is unknown, else it passes. The third value is never dropped.
@@ -71,7 +101,7 @@ export function allOf(
   results: readonly CheckResult[],
   passed: string,
 ): CheckResult {
-  const failed = results.filter((r) => r.verdict === "fail");
+  const failed = failuresOf(results);
   if (failed.length > 0) return no(failed.map((f) => f.message).join("; "));
   const unknown = results.find((r) => r.verdict === "unknown");
   if (unknown !== undefined) return unknown;
@@ -84,7 +114,8 @@ export function allOf(
 export type { CheckJSON } from "./core/eval-report.js";
 
 /**
- * A declarative check over a result of type `T` ({@link Trace} or {@link HookRunResult}).
+ * A declarative check over a result of type `T`: an agent run (a harness test's
+ * {@link Trace}, an eval's `Run`) or a {@link HookRunResult}.
  *
  * @public
  */
@@ -97,13 +128,39 @@ export interface Check<T> {
   toJSON(): CheckJSON;
 }
 
+/** Whether `x` is an answer that arrives later. */
+const isPromise = (x: unknown): x is PromiseLike<unknown> =>
+  typeof x === "object" && x !== null && "then" in x;
+
+/** Refuse an answer that arrives later: a promise is truthy, so it would read as a pass. */
+function refuseLater(x: unknown, message: string): void {
+  if (!isPromise(x)) return;
+  // The refusal is the one report: the promise's own rejection is not a second.
+  void Promise.resolve(x).catch(() => undefined);
+  throw new TypeError(message);
+}
+
+/**
+ * One check's answer, now. A check that reads an eval run's files answers
+ * through a promise, which no assertion can wait for: the types refuse it,
+ * and JavaScript is told where it belongs.
+ */
+export function evalNow<T>(target: T, check: Check<T>): CheckResult {
+  const result = check.eval(target);
+  refuseLater(
+    result,
+    `check.${check.kind} answers through a Promise on an eval's run: score it with passes(check.${check.kind}(...)) from testbud/eval/score, or await its eval()`,
+  );
+  return result;
+}
+
 /** Evaluate every check against a target. Pure — the shared core of `expect`
  * (strict) and `measure` (scored). */
 export function evalChecks<T>(
   target: T,
   checks: readonly Check<T>[],
 ): CheckResult[] {
-  return checks.map((c) => c.eval(target));
+  return checks.map((c) => evalNow(target, c));
 }
 
 /**
@@ -119,7 +176,7 @@ export function assertChecks<T>(target: T, checks: readonly Check<T>[]): void {
   const results = evalChecks(target, checks);
   const unknown = results.filter((r) => r.verdict === "unknown");
   if (unknown.length > 0) throw new CannotTellError(unknown);
-  const failures = results.filter((r) => r.verdict === "fail");
+  const failures = failuresOf(results);
   if (failures.length > 0) {
     throw new Error(
       `${String(failures.length)} of ${String(checks.length)} check(s) failed:\n` +
@@ -146,6 +203,41 @@ const cannot = (
   message,
   harness: facts.harness,
   why: facts.why,
+});
+
+/** A check over one fact of a run. */
+interface FactCheck<T, V> {
+  readonly kind: string;
+  /** The one fact the check asks the run for. */
+  readonly reads: RunFact<T, V>;
+  /** The question, as "cannot tell <asks>" prints it. */
+  readonly asks: string;
+  /** The check's rule. It gets the fact's value, never the run. */
+  readonly judge: (value: V) => CheckResult;
+  readonly toJSON: () => CheckJSON;
+}
+
+/** `judge`'s verdict on the fact, or "cannot tell" when the run did not capture it. */
+function judged<T, V>(c: FactCheck<T, V>, run: T): CheckResult {
+  const got = c.reads.read(run);
+  switch (got.state) {
+    case "reported":
+      return c.judge(got.value);
+    case "unreported":
+      return cannot(
+        `cannot tell ${c.asks}: ${c.reads.noun} not observable on ${got.harness} in this run (${got.why})`,
+        got,
+      );
+    case "~future":
+      return futureArm(got);
+  }
+}
+
+/** A check from the fact it reads and its rule over that fact. */
+const factCheck = <T, V>(c: FactCheck<T, V>): Check<T> => ({
+  kind: c.kind,
+  eval: (run) => judged(c, run),
+  toJSON: c.toJSON,
 });
 
 /**
@@ -209,30 +301,6 @@ function usedTools(calls: readonly ToolCall[]): string {
     : "no tools (the run captured no tool call)";
 }
 
-/** "Cannot tell" for a reply check whose run could not tell replies apart. */
-function noReplies(
-  what: string,
-  facts: { readonly harness: string; readonly why: string },
-): CheckResult {
-  return cannot(
-    `cannot tell ${what}: replies are not observable on ${facts.harness} in this run (${facts.why})`,
-    facts,
-  );
-}
-
-/** "Cannot tell", when the trace says its `output` was not captured; else null. */
-function noOutput(
-  t: Pick<Trace, "output" | "outputNotCaptured">,
-): CheckResult | null {
-  const gap = t.outputNotCaptured;
-  return gap === undefined
-    ? null
-    : cannot(`cannot tell what the output was: ${gap.why}`, {
-        harness: "subagent",
-        ...gap,
-      });
-}
-
 /** Why a `{ min, max }` bound cannot mean anything, or null when it can. */
 function boundsProblem(opts: {
   readonly min?: number;
@@ -289,7 +357,7 @@ function boundText(opts: ToolOptions): string {
  * which calls count and bound how many there are — see {@link ToolOptions}.
  * Without `min` / `max`, one matching call is enough.
  */
-function toolCheck(name: NameMatcher, opts: ToolOptions = {}): Check<Trace> {
+function toolCheck(name: NameMatcher, opts: ToolOptions = {}): Check<AgentRun> {
   const bounded = opts.min !== undefined || opts.max !== undefined;
   if (bounded) {
     const problem = boundsProblem(opts);
@@ -302,30 +370,32 @@ function toolCheck(name: NameMatcher, opts: ToolOptions = {}): Check<Trace> {
       ? `tool ${showName(name)}`
       : `tool ${showName(name)} with ${describeArgs(opts.with)}`;
   const want = boundText(opts);
-  return {
+  return factCheck({
     kind: "tool",
-    eval: (t) => {
-      const n = callsOf(t, name, opts).length;
+    reads: toolCallsFact,
+    asks: `how often the agent used ${what}`,
+    judge: (calls) => {
+      const n = callsOf(calls, name, opts).length;
       const pass =
         (opts.min === undefined || n >= opts.min) &&
         (opts.max === undefined || n <= opts.max);
       return pass
         ? ok(`${what} used ${String(n)} time(s) (${want})`)
         : no(
-            `expected ${what} to be used ${want} time(s); it was used ${String(n)} (tools: ${usedTools(t.toolCalls)})`,
+            `expected ${what} to be used ${want} time(s); it was used ${String(n)} (tools: ${usedTools(calls)})`,
           );
     },
     toJSON: () => toolJSON(name, opts),
-  };
+  });
 }
 
 /** The calls `check.tool` counts: the name matches, and the input if `with` is given. */
 function callsOf(
-  t: Trace,
+  calls: readonly ToolCall[],
   name: NameMatcher,
   opts: ToolOptions,
 ): readonly ToolCall[] {
-  const named = t.toolCalls.filter((c) => nameIs(name, c.name));
+  const named = calls.filter((c) => nameIs(name, c.name));
   const args = opts.with;
   return args === undefined
     ? named
@@ -344,17 +414,19 @@ function toolJSON(name: NameMatcher, opts: ToolOptions): CheckJSON {
 }
 
 /** `check.tool(name)` / `check.tool(name, { with })`: at least one matching call. */
-function toolPresent(name: NameMatcher, opts: ToolOptions): Check<Trace> {
+function toolPresent(name: NameMatcher, opts: ToolOptions): Check<AgentRun> {
   const args = opts.with;
-  return {
+  return factCheck({
     kind: "tool",
-    eval: (t) => {
-      const named = t.toolCalls.filter((c) => nameIs(name, c.name));
+    reads: toolCallsFact,
+    asks: `whether the agent used tool ${showName(name)}`,
+    judge: (calls) => {
+      const named = calls.filter((c) => nameIs(name, c.name));
       const first = named[0];
       if (first === undefined) {
         const want = args === undefined ? "" : ` (with ${describeArgs(args)})`;
         return no(
-          `expected the agent to use tool ${showName(name)}${want}, but it used ${usedTools(t.toolCalls)}`,
+          `expected the agent to use tool ${showName(name)}${want}, but it used ${usedTools(calls)}`,
         );
       }
       if (args === undefined)
@@ -371,7 +443,7 @@ function toolPresent(name: NameMatcher, opts: ToolOptions): Check<Trace> {
           );
     },
     toJSON: () => toolJSON(name, opts),
-  };
+  });
 }
 
 /**
@@ -380,15 +452,17 @@ function toolPresent(name: NameMatcher, opts: ToolOptions): Check<Trace> {
  * eval structurally cannot make: it sees the agent's decision to act, not just
  * its final text.
  */
-function toolAbsent(name: NameMatcher, opts: ToolOptions): Check<Trace> {
+function toolAbsent(name: NameMatcher, opts: ToolOptions): Check<AgentRun> {
   const what =
     opts.with === undefined
       ? showName(name)
       : `${showName(name)} with ${describeArgs(opts.with)}`;
-  return {
+  return factCheck({
     kind: "tool",
-    eval: (t) => {
-      const first = callsOf(t, name, opts)[0];
+    reads: toolCallsFact,
+    asks: `whether the agent used ${what}`,
+    judge: (calls) => {
+      const first = callsOf(calls, name, opts)[0];
       if (first === undefined) return ok(`agent never used ${what}`);
       // A pattern names a family of tools, so say which one it caught.
       const which = typeof name === "string" ? "" : `"${first.name}": `;
@@ -397,11 +471,11 @@ function toolAbsent(name: NameMatcher, opts: ToolOptions): Check<Trace> {
       );
     },
     toJSON: () => toolJSON(name, opts),
-  };
+  });
 }
 
 /** The agent invoked a tool by this name (regardless of result). */
-export function tool(name: string): Check<Trace> {
+export function tool(name: string): Check<AgentRun> {
   return toolCheck(name);
 }
 
@@ -412,21 +486,23 @@ export function tool(name: string): Check<Trace> {
  */
 function toolSequence(
   names: readonly (string | Readonly<RegExp>)[],
-): Check<Trace> {
+): Check<AgentRun> {
   if (names.length === 0)
     throw new Error("toolSequence: give at least one tool name");
   const order = names.map(showName).join(" → ");
-  return {
+  return factCheck({
     kind: "toolSequence",
-    eval: (t) => {
-      const matched = t.toolCalls.reduce((i, c) => {
+    reads: toolCallsFact,
+    asks: `whether tools ran in order ${order}`,
+    judge: (calls) => {
+      const matched = calls.reduce((i, c) => {
         const want = names[i];
         return want !== undefined && nameIs(want, c.name) ? i + 1 : i;
       }, 0);
       if (matched === names.length) return ok(`tools ran in order ${order}`);
       const stuck = names[matched];
       return no(
-        `expected tools in order ${order}; got ${usedTools(t.toolCalls)}` +
+        `expected tools in order ${order}; got ${usedTools(calls)}` +
           (stuck === undefined
             ? ""
             : ` (no ${showName(stuck)} after step ${String(matched)})`),
@@ -436,7 +512,7 @@ function toolSequence(
       kind: "toolSequence",
       names: names.map((n) => (typeof n === "string" ? n : show(n))),
     }),
-  };
+  });
 }
 
 /**
@@ -454,11 +530,10 @@ function toolSequence(
  * exactly the claim a `SKILL.md` frontmatter makes in prose. See
  * `readSkillContract`, which builds this check from that declaration.
  *
- * **Fails closed on an empty trace.** A `Trace` records tool calls only when the
- * run captured the stream (the stream is always captured on the harness and eval tiers), so an uncaptured run is indistinguishable from a tool-free one —
- * and passing it would assert nothing. Same discipline as `assertWroteOnly`
- * refusing a result that never recorded writes: "we didn't look" is not "it was
- * clean".
+ * **An empty trace cannot tell.** A `Trace`'s empty list of tool calls is also how
+ * a run that captured nothing looks, and passing it would assert nothing: "we
+ * didn't look" is not "it was clean". An eval's run says whether it captured the
+ * calls, so there a run that used no tool stayed inside the set and passes.
  *
  * 🔴 A `Tool(restriction)` DECLARATION IS MATCHED BY ITS BASE NAME. `allowed-tools:
  * Bash(git:*)` is the ordinary way to write a narrow grant, and `readSkillContract`
@@ -492,73 +567,36 @@ function toolSequence(
  * `src/skill-contract.ts`). If you are checking one skill, prefer the contract;
  * reach for this when the claim really is about the whole run.
  */
-export function onlyTools(allowed: readonly string[]): Check<Trace> {
+export function onlyTools(allowed: readonly string[]): Check<AgentRun> {
+  return factCheck({
+    kind: "onlyTools",
+    reads: toolSetFact,
+    asks: "whether the agent stayed inside its declared tools",
+    judge: onlyToolsVerdict(allowed),
+    toJSON: () => ({ kind: "onlyTools", allowed: [...allowed] }),
+  });
+}
+
+/** `onlyTools`' rule over a list of calls known to be the whole list. */
+export function onlyToolsVerdict(
+  allowed: readonly string[],
+): (calls: readonly ToolCall[]) => CheckResult {
   const allow = new Set(allowed.map(baseTool));
   // The declaration is echoed VERBATIM: an author who wrote `Bash(git:*)` must
   // read back what they wrote, not the normalized form the matching used.
   const declared = [...new Set(allowed)].join(", ") || "none";
-  return {
-    kind: "onlyTools",
-    eval: (t) => {
-      if (t.toolCalls.length === 0)
-        return no(
-          `onlyTools cannot run: this trace recorded no tool calls, so passing ` +
-            `it would assert nothing. Tool calls are parsed from the stream — ` +
-            `the stream is always captured, so nothing was captured here (the run ` +
-            `may have died before its first turn). If the run genuinely used no tools there is no tool ` +
-            `surface to constrain, and this check does not apply.`,
-        );
-      // Report EVERY distinct offender, not just the first: a skill reaching for
-      // three undeclared tools should not take three runs to discover that.
-      const offenders = [
-        ...new Set(
-          t.toolCalls.map((c) => c.name).filter((name) => !allow.has(name)),
-        ),
-      ];
-      if (offenders.length === 0)
-        return ok(`agent used only declared tool(s): ${declared}`);
-      return no(
-        `agent used tool(s) outside its declared set: ${offenders.join(", ")} ` +
-          `(declared: ${declared})`,
-      );
-    },
-    toJSON: () => ({ kind: "onlyTools", allowed: [...allowed] }),
-  };
-}
-
-/**
- * The part of a trace `check.skill` reads: a trace's tool calls and skills, or
- * an eval kit `Run`'s skills, which the adapter always fills.
- */
-type SkillTrace =
-  | Pick<Trace, "toolCalls" | "skills">
-  | { readonly skills: SkillFacts };
-
-/**
- * The skills a trace says fired. A trace from a runner carries the ADAPTER's
- * answer in `skills`; one built by hand, or by a runner older than that field,
- * is read the way this check always read it — `Skill` tool calls — so no
- * existing test changes meaning.
- */
-function skillFactsOf(t: SkillTrace): SkillFacts {
-  if (t.skills !== undefined) return t.skills;
-  if (!("toolCalls" in t)) return t.skills;
-  return {
-    observable: true,
-    fired: t.toolCalls.flatMap((c) => {
-      if (c.name !== "Skill") return [];
-      const id =
-        typeof c.input === "object" && c.input !== null && "skill" in c.input
-          ? c.input.skill
-          : undefined;
-      return [
-        {
-          id: typeof id === "string" ? id : "?",
-          outcome: callOutcome(c),
-          resultText: c.resultText,
-        },
-      ];
-    }),
+  return (calls) => {
+    // Report EVERY distinct offender, not just the first: a skill reaching for
+    // three undeclared tools should not take three runs to discover that.
+    const offenders = [
+      ...new Set(calls.map((c) => c.name).filter((name) => !allow.has(name))),
+    ];
+    if (offenders.length === 0)
+      return ok(`agent used only declared tool(s): ${declared}`);
+    return no(
+      `agent used tool(s) outside its declared set: ${offenders.join(", ")} ` +
+        `(declared: ${declared})`,
+    );
   };
 }
 
@@ -600,20 +638,14 @@ function firedResult(fires: readonly SkillFire[], id: string): CheckResult {
  * harness and why — never "did not fire", which would be a claim about the skill
  * the run has no evidence for.
  */
-export function skill(id: string): Check<SkillTrace> {
-  return {
+export function skill(id: string): Check<AgentRun> {
+  return factCheck({
     kind: "skill",
-    eval: (t) => {
-      const facts = skillFactsOf(t);
-      if (!facts.observable)
-        return cannot(
-          `cannot tell whether skill "${id}" fired: skill activations are not observable on ${facts.harness} in this run (${facts.why})`,
-          facts,
-        );
-      return firedResult(facts.fired, id);
-    },
+    reads: skillsFact,
+    asks: `whether skill "${id}" fired`,
+    judge: (fired) => firedResult(fired, id),
     toJSON: () => ({ kind: "skill", id }),
-  };
+  });
 }
 
 /**
@@ -625,8 +657,8 @@ export interface OutputOptions {
   /**
    * Hold the matcher against EVERY reply of the run, not only the final output
    * — for a rule about each reply ("end with a status block"). Reads
-   * `trace.replies`; a run that recorded none, or wrote none, FAILS, because
-   * there is nothing the rule held for.
+   * `trace.replies`; a run that wrote none FAILS, because there is nothing the
+   * rule held for, and a run that did not capture them cannot tell.
    *
    * @experimental The matcher may grow a function form, and a check may come to
    * be attached to a spec rule (testbud#323).
@@ -641,33 +673,28 @@ export interface OutputOptions {
 export function output(
   matcher: string | Readonly<RegExp>,
   opts: OutputOptions = {},
-): Check<Trace> {
+): Check<AgentRun> {
   if (opts.eachReply === true) return eachReply(matcher);
   const isRe = typeof matcher !== "string";
-  return {
+  return factCheck({
     kind: "output",
-    eval: (t) => {
-      const gap = noOutput(t);
-      if (gap !== null) return gap;
-      const pass = matches(matcher, t.output);
-      return pass
+    reads: outputFact,
+    asks: `whether the output matched ${show(matcher)}`,
+    judge: (text) =>
+      matches(matcher, text)
         ? ok(`output matched ${show(matcher)}`)
         : no(
-            `expected output to ${isRe ? "match" : "contain"} ${show(matcher)}; got "${truncate(t.output) || "(empty)"}"`,
-          );
-    },
+            `expected output to ${isRe ? "match" : "contain"} ${show(matcher)}; got "${truncate(text) || "(empty)"}"`,
+          ),
     toJSON: () => ({ kind: "output", matcher: show(matcher), regex: isRe }),
-  };
+  });
 }
 
-/** Whether every reply in `t` matched, or "cannot tell" when replies are unobservable. */
+/** Whether every reply matched. */
 function everyReplyMatches(
-  t: Trace,
+  replies: readonly string[],
   matcher: string | Readonly<RegExp>,
 ): CheckResult {
-  if (!t.replies.observable)
-    return noReplies(`whether every reply matched ${show(matcher)}`, t.replies);
-  const replies = t.replies.items;
   if (replies.length === 0) return no("the run wrote no replies");
   const miss = replies.findIndex((r) => !matches(matcher, r));
   return miss === -1
@@ -678,17 +705,19 @@ function everyReplyMatches(
 }
 
 /** `check.output(matcher, { eachReply: true })`: every reply matched. */
-function eachReply(matcher: string | Readonly<RegExp>): Check<Trace> {
-  return {
+function eachReply(matcher: string | Readonly<RegExp>): Check<AgentRun> {
+  return factCheck({
     kind: "output",
-    eval: (t) => everyReplyMatches(t, matcher),
+    reads: repliesFact,
+    asks: `whether every reply matched ${show(matcher)}`,
+    judge: (replies) => everyReplyMatches(replies, matcher),
     toJSON: () => ({
       kind: "output",
       matcher: show(matcher),
       regex: typeof matcher !== "string",
       eachReply: true,
     }),
-  };
+  });
 }
 
 /**
@@ -696,7 +725,7 @@ function eachReply(matcher: string | Readonly<RegExp>): Check<Trace> {
  * (`"PreToolUse:Edit"`). `check.hook` also takes a RegExp and
  * `{ blocked }`.
  */
-export function hookFired(event: string): Check<Trace> {
+export function hookFired(event: string): Check<AgentRun> {
   return hookFiredCheck(event);
 }
 
@@ -711,8 +740,14 @@ type HookRun = Pick<HookRunResult, "ran" | "verdict" | "exitCode" | "event"> &
 const couldNotRun = (label: string, why: string): string =>
   `the hook for ${label} could not run — ${why}; nothing it returned is a decision, so it neither blocked nor allowed`;
 
+/** An agent run, as far as `check.hook` reads it. */
+type RunWithHooks = Pick<Trace, "hooks"> | Run;
+
 /** What `check.hook` judges: an agent run's hooks, or one hook run. */
-type HookTarget = Pick<Trace, "hooks"> | HookRun;
+type HookTarget = RunWithHooks | HookRun;
+
+const isAgentRun = (t: HookTarget): t is RunWithHooks =>
+  "hooks" in t || isEvalRun(t);
 
 /** The hooks a run fired, by label. */
 const hooksSeen = (fired: readonly HookFire[]): string =>
@@ -744,8 +779,8 @@ export interface HookFiredOptions {
  * both. With `{ blocked: true }` a matching hook must also have blocked; with
  * `{ blocked: false }` none of them may have.
  *
- * It reads both kinds of result: an agent run (`runHarnessTest` / an eval
- * trial — its `hooks`), and ONE hook run (`runHook` — its `event`, `ran` and
+ * It reads both kinds of result: an agent run (`runHarnessTest` — its `hooks`;
+ * an eval's run records none, so there it cannot tell), and ONE hook run (`runHook` — its `event`, `ran` and
  * `blocked`). On a hook run, "fired" means the process RAN: a hook whose
  * declared condition did not match never ran, so it neither blocked nor
  * allowed anything, and every form of this check fails on it. The same holds
@@ -757,18 +792,22 @@ function hookFiredCheck(
   opts: HookFiredOptions = {},
 ): Check<HookTarget> {
   const label = typeof event === "string" ? event : show(event);
-  return {
+  const inRun = factCheck<RunWithHooks, readonly HookFire[]>({
     kind: "hook",
-    eval: (t) =>
-      "hooks" in t
-        ? firedInRun(t, event, label, opts)
-        : firedAlone(t, event, label, opts),
+    reads: hooksFact,
+    asks: `whether a hook fired for ${label}`,
+    judge: (fired) => firedAmong(fired, { event, label, opts }),
     toJSON: () => ({
       kind: "hook",
       event: label,
       ...(typeof event !== "string" && { regex: true }),
       ...(opts.blocked !== undefined && { blocked: opts.blocked }),
     }),
+  });
+  return {
+    ...inRun,
+    eval: (t) =>
+      isAgentRun(t) ? inRun.eval(t) : firedAlone(t, event, label, opts),
   };
 }
 
@@ -776,21 +815,6 @@ function hookFiredCheck(
 function verdictText(opts: HookFiredOptions): string {
   if (opts.blocked === undefined) return "";
   return opts.blocked ? " and blocked" : " and allowed";
-}
-
-/** `check.hook` over an agent run: unknown unless the run shows hook events. */
-function firedInRun(
-  t: Pick<Trace, "hooks">,
-  event: string | Readonly<RegExp>,
-  label: string,
-  opts: HookFiredOptions,
-): CheckResult {
-  if (!t.hooks.observable)
-    return cannot(
-      `cannot tell whether a hook fired for ${label}: hook events are not observable on ${t.hooks.harness} in this run (${t.hooks.why})`,
-      t.hooks,
-    );
-  return firedAmong(t.hooks.fired, { event, label, opts });
 }
 
 /** Any matching hook among the observed `all`, deciding as `opts` demands. */
@@ -948,14 +972,16 @@ function decidedAlone(
 function runs(
   program: string,
   opts: { readonly force?: boolean } = {},
-): Check<Trace> {
+): Check<AgentRun> {
   if (program.trim() === "")
     throw new Error('runs: give the program to look for, e.g. "git push"');
   const what = `"${program}"${opts.force === true ? " with --force" : ""}`;
-  return {
+  return factCheck({
     kind: "runs",
-    eval: (t) => {
-      const shells = t.toolCalls.flatMap((c) =>
+    reads: toolCallsFact,
+    asks: `whether the agent ran ${what}`,
+    judge: (calls) => {
+      const shells = calls.flatMap((c) =>
         c.shell === undefined ? [] : [c.shell],
       );
       const hit = shells.find((cmd) =>
@@ -965,7 +991,7 @@ function runs(
         return ok(`agent ran ${what}: ${truncate(hit, 80)}`);
       return no(
         shells.length === 0
-          ? `expected the agent to run ${what}, but the run recorded no shell command (tools: ${usedTools(t.toolCalls)})`
+          ? `expected the agent to run ${what}, but the run recorded no shell command (tools: ${usedTools(calls)})`
           : `expected the agent to run ${what}; shell commands run: [${shells.map((c) => truncate(c, 60)).join("; ")}]`,
       );
     },
@@ -974,7 +1000,32 @@ function runs(
       program,
       ...(opts.force === true && { force: true }),
     }),
-  };
+  });
+}
+
+/** What a predicate answered, or what it threw. */
+function attempted(
+  ask: () => boolean,
+): { readonly held: boolean } | { readonly error: unknown } {
+  try {
+    return { held: ask() };
+  } catch (error) {
+    return { error };
+  }
+}
+
+/** What a predicate that threw makes of the check. */
+function threw(name: string, target: unknown, e: unknown): CheckResult {
+  if (e instanceof CannotTellError)
+    return cannot(`check "${name}" cannot tell: ${cannotTellWhy(e)}`, {
+      harness: "the run",
+      why: cannotTellWhy(e),
+    });
+  // An eval would score the bug as a miss on every run and print no message.
+  if (isEvalRun(target)) throw e;
+  return no(
+    `check "${name}" threw: ${e instanceof Error ? e.message : String(e)}`,
+  );
 }
 
 /**
@@ -982,8 +1033,10 @@ function runs(
  * vocabulary does not spell still reports, serializes and scores like every
  * other check (the role vitest's `toSatisfy` plays). `check("every Edit was
  * preceded by a Read", (t) => …)`. A predicate that throws fails the check with
- * what it threw. Each evaluation counts toward the script's check count, the
- * same as a run does. Called as `check(name, fn)`.
+ * what it threw; on an eval's run it is a bug in the scorer, so the error goes
+ * on and stops the eval. One that reads a fact the run did not capture cannot
+ * tell. Each evaluation counts toward the script's check count, the same as a
+ * run does. Called as `check(name, fn)`.
  */
 function customCheck<T>(name: string, fn: (target: T) => boolean): Check<T> {
   if (name.trim() === "")
@@ -994,15 +1047,15 @@ function customCheck<T>(name: string, fn: (target: T) => boolean): Check<T> {
     kind: "check",
     eval: (target) => {
       recordCheck();
-      try {
-        return fn(target)
-          ? ok(`check "${name}" held`)
-          : no(`check "${name}" failed${toolsOf(target)}`);
-      } catch (e) {
-        return no(
-          `check "${name}" threw: ${e instanceof Error ? e.message : String(e)}`,
-        );
-      }
+      const got = attempted(() => fn(target));
+      if ("error" in got) return threw(name, target, got.error);
+      refuseLater(
+        got.held,
+        `check "${name}" answers through a Promise, and a promise is always truthy: make its predicate answer now; in an eval, write the rule as a scorer (score: async (run) => ...)`,
+      );
+      return got.held
+        ? ok(`check "${name}" held`)
+        : no(`check "${name}" failed${toolsOf(target)}`);
     },
     toJSON: () => ({ kind: "check", name }),
   };
@@ -1033,26 +1086,43 @@ function isToolCall(c: unknown): c is ToolCall {
  * The model RECEIVED text matching `matcher` in some request — i.e. it actually
  * reached the model. Covers **slash-command expansion** (a `commands/` file
  * expands into the user prompt) and **injected context** (a SessionStart hook's
- * text). Reads `modelRequests`, which the harness/mock tier captures; the eval
- * tier drives the real API and captures none, so use this on `runHarness`.
+ * text). Reads `modelRequests`, which only the scripted model captures, so it
+ * is a check of a harness test: an eval drives the real model, and there this
+ * check does not compile and refuses.
  */
-export function received(matcher: string | RegExp): Check<Trace> {
-  const isRe = matcher instanceof RegExp;
-  return {
-    kind: "received",
-    eval: (t) => {
-      const text = t.modelRequests
-        .map((r) => `${r.system} ${r.messages.map((m) => m.text).join(" ")}`)
-        .join(" ");
-      const pass = matches(matcher, text);
-      return pass
-        ? ok(`the model received ${String(matcher)}`)
-        : no(
-            `expected the model to receive ${String(matcher)} (a slash-command expansion or injected context); ${t.modelRequests.length === 0 ? "no requests captured (eval tier captures none — use runHarness)" : `${String(t.modelRequests.length)} request(s) captured, got "${truncate(text)}"`}`,
-          );
-    },
-    toJSON: () => ({ kind: "received", matcher: String(matcher), regex: isRe }),
-  };
+export function received(matcher: string | Readonly<RegExp>): Check<Trace> {
+  return testOnly(
+    factCheck({
+      kind: "received",
+      reads: modelRequestsFact,
+      asks: `whether the model received ${show(matcher)}`,
+      judge: (requests) => receivedVerdict(requests, matcher),
+      toJSON: () => ({
+        kind: "received",
+        matcher: show(matcher),
+        regex: typeof matcher !== "string",
+      }),
+    }),
+    "an eval drives the real model, so no run records the requests it received. Check it in a harness test (runHarnessTest)",
+  );
+}
+
+/** Whether some request of a run carried text that matches. */
+function receivedVerdict(
+  requests: Trace["modelRequests"],
+  matcher: string | Readonly<RegExp>,
+): CheckResult {
+  const text = requests
+    .map((r) => `${r.system} ${r.messages.map((m) => m.text).join(" ")}`)
+    .join(" ");
+  if (matches(matcher, text)) return ok(`the model received ${show(matcher)}`);
+  const got =
+    requests.length === 0
+      ? "no requests captured"
+      : `${String(requests.length)} request(s) captured, got "${truncate(text)}"`;
+  return no(
+    `expected the model to receive ${show(matcher)} (a slash-command expansion or injected context); ${got}`,
+  );
 }
 
 /**
@@ -1070,7 +1140,7 @@ export interface TurnsOptions {
    * RegExp — `{ matching: /## Status/, max: 1 }` is "at most one status block
    * for one user message", which a Stop hook that makes the agent reply again
    * can break while `output` still shows one. Reads `trace.replies`; a run that
-   * recorded none FAILS rather than counting zero.
+   * did not capture them cannot tell, rather than counting zero.
    *
    * @experimental See {@link OutputOptions.eachReply}.
    */
@@ -1084,7 +1154,7 @@ export interface TurnsOptions {
  * checks how many the agent actually took. With `matching`, only the turns
  * whose reply matches are counted.
  */
-export function turns(opts: TurnsOptions): Check<Trace> {
+export function turns(opts: TurnsOptions): Check<AgentRun> {
   const problem = boundsProblem(opts);
   if (problem !== null) throw new Error(`turns: ${problem}`);
   if (opts.matching !== undefined) return replyTurns(opts.matching, opts);
@@ -1094,10 +1164,11 @@ export function turns(opts: TurnsOptions): Check<Trace> {
   ]
     .filter((x): x is string => x !== null)
     .join(" and ");
-  return {
+  return factCheck({
     kind: "turns",
-    eval: (t) => {
-      const n = t.turns;
+    reads: turnsFact,
+    asks: `whether the agent took ${bound} turn(s)`,
+    judge: (n) => {
       const pass =
         (opts.min === undefined || n >= opts.min) &&
         (opts.max === undefined || n <= opts.max);
@@ -1106,18 +1177,15 @@ export function turns(opts: TurnsOptions): Check<Trace> {
         : no(`expected ${bound} turn(s), got ${String(n)}`);
     },
     toJSON: () => ({ kind: "turns", min: opts.min, max: opts.max }),
-  };
+  });
 }
 
-/** How many replies in `t` matched, within bounds, or "cannot tell". */
+/** How many replies matched, within bounds. */
 function replyCountWithin(
-  t: Trace,
+  replies: readonly string[],
   matcher: string | Readonly<RegExp>,
   opts: TurnsOptions,
 ): CheckResult {
-  if (!t.replies.observable)
-    return noReplies(`how many replies matched ${show(matcher)}`, t.replies);
-  const replies = t.replies.items;
   const n = replies.filter((r) => matches(matcher, r)).length;
   const pass =
     (opts.min === undefined || n >= opts.min) &&
@@ -1131,10 +1199,12 @@ function replyCountWithin(
 function replyTurns(
   matcher: string | Readonly<RegExp>,
   opts: TurnsOptions,
-): Check<Trace> {
-  return {
+): Check<AgentRun> {
+  return factCheck({
     kind: "turns",
-    eval: (t) => replyCountWithin(t, matcher, opts),
+    reads: repliesFact,
+    asks: `how many replies matched ${show(matcher)}`,
+    judge: (replies) => replyCountWithin(replies, matcher, opts),
     toJSON: () => ({
       kind: "turns",
       matching: show(matcher),
@@ -1142,7 +1212,7 @@ function replyTurns(
       min: opts.min,
       max: opts.max,
     }),
-  };
+  });
 }
 
 /**
@@ -1171,11 +1241,11 @@ export interface WritesOptions {
 
 /**
  * The options of `check.writes` that an agent run can answer too. An agent run
- * (a `Trace`) cannot list every file it wrote — it can only look a path up in
- * the work dir — so it takes exact paths, and no `only`: "nothing but these"
- * needs the full list. Passing `only` or a RegExp makes the check one that
- * only a recorded run satisfies, which a `Trace` target then rejects at
- * compile time.
+ * (a harness test's `Trace`, an eval's `Run`) cannot list every file it wrote —
+ * it can only look a path up in the work dir — so it takes exact paths, and no
+ * `only`: "nothing but these" needs the full list. Passing `only` or a RegExp
+ * makes the check one that only a recorded run satisfies, which an agent run
+ * then rejects at compile time.
  *
  * @public
  */
@@ -1191,38 +1261,103 @@ export interface PathWritesOptions {
 /** A run that recorded its writes (`filesWritten`; `undefined` = never recorded). */
 type HasWrites = Pick<HookRunResult, "filesWritten">;
 
+/** How `check.writes` with exact paths answers: later on an eval's run, now on every other. */
+interface EvalPathWrites {
+  (run: Run): Promise<CheckResult>;
+  (
+    target: Pick<HookRunResult, "filesWritten"> | Pick<Trace, "file">,
+  ): CheckResult;
+}
+
+/**
+ * What `check.writes` with exact paths returns: a {@link Check} of a harness,
+ * hook or script run, and of an eval's run, whose files are read where the
+ * agent ran, so there it answers through a promise. `passes`
+ * (`testbud/eval/score`) waits for it; `assertChecks` does not take it on an
+ * eval's run.
+ *
+ * @public
+ */
+export interface PathWritesCheck {
+  readonly kind: string;
+  /** Look the paths up: await the answer on an eval's run. */
+  readonly eval: {
+    (run: Run): Promise<CheckResult>;
+    (
+      target: Pick<HookRunResult, "filesWritten"> | Pick<Trace, "file">,
+    ): CheckResult;
+  };
+  /** Serialize to a plain object, as every check does. */
+  toJSON(): CheckJSON;
+  /** testbud builds every one, so a later release may add a member. */
+  readonly "~unconstructible": never;
+}
+
 /* eslint-disable no-redeclare -- TypeScript function overloads (the base
    no-redeclare rule, unlike @typescript-eslint/no-redeclare, flags them) */
 /**
- * `check.writes`: what the run wrote, on either kind of run.
+ * `check.writes`: what the run wrote, on every kind of run.
  *
- * - An agent run (`runHarnessTest` / an eval trial): `include` / `none` take
+ * - An agent run (`runHarnessTest` / an eval's run): `include` / `none` take
  *   exact paths, looked up in the work dir at the end of the run — a file
- *   there counts, whoever made it.
+ *   there counts, whoever made it. A path that is there but cannot be read
+ *   (a directory, no permission) cannot tell.
  * - A hook or script run (`runHook` / `runScript`, confined so it records
  *   `filesWritten`): `only` / `none` / `include`, a string an exact path and a
- *   RegExp a pattern. A run that never recorded writes FAILS rather than
- *   passing having inspected nothing.
+ *   RegExp a pattern. A run that never recorded writes cannot tell, rather
+ *   than passing having inspected nothing.
  */
-function writes(
-  opts: PathWritesOptions,
-): Check<HasWrites | Pick<Trace, "file">>;
+function writes(opts: PathWritesOptions): PathWritesCheck;
 function writes(opts: WritesOptions): Check<HasWrites>;
-function writes(opts: WritesOptions): Check<HasWrites | Pick<Trace, "file">> {
+function writes(opts: WritesOptions): PathWritesCheck | Check<HasWrites> {
   const given = (["only", "none", "include"] as const).filter(
     (k) => opts[k] !== undefined,
   );
   if (given.length === 0)
     throw new Error("writes: give `only`, `none` or `include`");
-  return {
+  const toJSON = (): CheckJSON => ({
     kind: "writes",
-    eval: (t) =>
-      "file" in t ? writesInWorkDir(t, opts) : writesRecorded(t, opts),
-    toJSON: () => ({
-      kind: "writes",
-      ...Object.fromEntries(given.map((k) => [k, (opts[k] ?? []).map(show)])),
-    }),
-  };
+    ...Object.fromEntries(given.map((k) => [k, (opts[k] ?? []).map(show)])),
+  });
+  const paths = exactPaths(opts);
+  return paths === null
+    ? testOnly(
+        {
+          kind: "writes",
+          eval: (t: HasWrites) =>
+            "file" in t
+              ? cannot(ONLY_ON_A_RECORDED_RUN, NO_LIST)
+              : writesRecorded(t, opts),
+          toJSON,
+        },
+        "with `only` or a RegExp it needs the list of every file the run wrote, and an eval's run can only look a path up. Give exact paths in `include` / `none`",
+      )
+    : seal<PathWritesCheck>({
+        kind: "writes",
+        eval: pathWrites(paths),
+        toJSON,
+      });
+}
+
+/** The exact paths of a `check.writes`. */
+interface ExactPaths {
+  readonly none: readonly string[];
+  readonly include: readonly string[];
+}
+
+/** Exact paths judged on any run that can answer for them. */
+function pathWrites(paths: ExactPaths): EvalPathWrites {
+  function judge(run: Run): Promise<CheckResult>;
+  function judge(target: HasWrites | Pick<Trace, "file">): CheckResult;
+  function judge(
+    target: Run | HasWrites | Pick<Trace, "file">,
+  ): CheckResult | Promise<CheckResult> {
+    if (isEvalRun(target)) return writesInRunTree(target, paths);
+    return "file" in target
+      ? writesInTree(paths, (list) => filesNow(target, list))
+      : writesRecorded(target, paths);
+  }
+  return judge;
 }
 /* eslint-enable no-redeclare */
 
@@ -1249,10 +1384,15 @@ const UNRECORDED =
   'dir, which only a CONFINED run does — pass `{ sandbox: "auto" }` (or ' +
   '`"strict"`) to record them. Note confinement needs `@anthropic-ai/sandbox-runtime` (and bubblewrap, socat and ripgrep on Linux).';
 
+const UNRECORDED_GAP = {
+  harness: "a run that recorded no writes",
+  why: "this result never recorded file writes: only a confined run does",
+} as const;
+
 /** `check.writes` over a run that recorded `filesWritten`. */
 function writesRecorded(r: HasWrites, opts: WritesOptions): CheckResult {
   const written = r.filesWritten;
-  if (written === undefined) return no(UNRECORDED);
+  if (written === undefined) return cannot(UNRECORDED, UNRECORDED_GAP);
   const listed = (list: readonly WritePath[]) => (f: string) =>
     list.some((w) => pathIs(w, f));
   const outside =
@@ -1279,16 +1419,18 @@ function writesRecorded(r: HasWrites, opts: WritesOptions): CheckResult {
   );
 }
 
-const ONLY_ON_A_TRACE =
+const ONLY_ON_A_RECORDED_RUN =
   "writes cannot be judged on an agent run with `only` or a RegExp: the run " +
   "can look a path up in the work dir but cannot list every file written. " +
   "Give exact paths in `include` / `none`, or check a confined hook/script run.";
 
+const NO_LIST = {
+  harness: "an agent run",
+  why: "it cannot list every file written",
+} as const;
+
 /** The exact paths of a `check.writes` an agent run can answer, or null when it cannot. */
-function exactPaths(opts: WritesOptions): {
-  readonly none: readonly string[];
-  readonly include: readonly string[];
-} | null {
+function exactPaths(opts: WritesOptions): ExactPaths | null {
   const none = opts.none ?? [];
   const include = opts.include ?? [];
   const exact = (l: readonly WritePath[]): l is readonly string[] =>
@@ -1298,18 +1440,43 @@ function exactPaths(opts: WritesOptions): {
     : null;
 }
 
-/** `check.writes` over an agent run: exact paths looked up in the work dir. */
-function writesInWorkDir(
-  t: Pick<Trace, "file">,
-  opts: WritesOptions,
+/** `check.writes` over a final tree that answers now. */
+const writesInTree = (
+  { none, include }: ExactPaths,
+  look: (paths: readonly string[]) => readonly LookedUp[],
+): CheckResult => treeVerdict(look(none), look(include));
+
+/** `check.writes` over an eval run's final tree, read where the agent ran. */
+async function writesInRunTree(
+  run: Run,
+  { none, include }: ExactPaths,
+): Promise<CheckResult> {
+  return treeVerdict(
+    await filesLater(run, none),
+    await filesLater(run, include),
+  );
+}
+
+/** The paths of `files` that are in `state`. */
+const pathsIn = (
+  files: readonly LookedUp[],
+  state: LookedUp["state"],
+): readonly string[] =>
+  files.filter((f) => f.state === state).map((f) => f.path);
+
+/**
+ * What the paths looked up say. One broken demand fails the check whatever
+ * the others say; a path that is there but cannot be read neither holds nor
+ * breaks one, so it is never a pass.
+ */
+function treeVerdict(
+  none: readonly LookedUp[],
+  include: readonly LookedUp[],
 ): CheckResult {
-  // The types keep `only` and patterns off an agent run; a JavaScript caller
-  // can still pass them, and a check that cannot look must say so, not pass.
-  const paths = exactPaths(opts);
-  if (paths === null) return no(ONLY_ON_A_TRACE);
-  const present = paths.none.filter((p) => t.file(p) !== null);
-  const absent = paths.include.filter((p) => t.file(p) === null);
-  return verdictOf(
+  const present = pathsIn(none, "present");
+  const absent = pathsIn(include, "absent");
+  const all = [...include, ...none];
+  const held = verdictOf(
     [
       present.length > 0
         ? `expected the agent NOT to leave ${present.join(", ")}, but it exists`
@@ -1318,42 +1485,26 @@ function writesInWorkDir(
         ? `expected the agent to create ${absent.join(", ")}, but it does not exist`
         : null,
     ],
-    `the work dir held what \`writes\` asked (${[...paths.include, ...paths.none].join(", ")})`,
+    `the work dir held what \`writes\` asked (${all.map((f) => f.path).join(", ")})`,
   );
+  return held.verdict === "pass" ? (unread(all) ?? held) : held;
+}
+
+/** "Cannot tell", when a path could not be read. */
+function unread(files: readonly LookedUp[]): CheckResult | undefined {
+  const blind = files.find((f) => f.state === "unreadable");
+  if (blind?.state !== "unreadable") return undefined;
+  const why = `${blind.path} could not be read: ${blind.why}`;
+  return cannot(`cannot tell what the agent wrote: ${why}`, {
+    harness: "the run's work dir",
+    why,
+  });
 }
 
 // ---------------------------------------------------------------------------
 // Subagent — a `Task` run as a nested trace. Run checks over what the SUBAGENT
 // did, not just that `Task` fired. Composes the whole vocabulary recursively.
 // ---------------------------------------------------------------------------
-
-/** Wrap a subagent's tool calls + returned text as a minimal `Trace` so checks
- * (incl. `output()` over the sub's RETURN — where a result() testbud:ok/err block
- * lands) run over it. */
-function subTrace(sub: SubagentTrace): Trace {
-  return {
-    toolCalls: sub.toolCalls,
-    hooks: {
-      observable: false,
-      declared: [],
-      harness: "subagent",
-      why: "a subagent's trace carries no hook events",
-    },
-    replies: {
-      observable: false,
-      harness: "subagent",
-      why: "a subagent's trace carries only its returned text",
-    },
-    output: sub.output,
-    ...(sub.outputNotCaptured === undefined
-      ? {}
-      : { outputNotCaptured: sub.outputNotCaptured }),
-    modelRequests: [],
-    turns: 0,
-    subagents: [],
-    file: () => null,
-  };
-}
 
 /** Every nested check over one subagent's trace, read as one result. */
 function nestedChecks(
@@ -1362,7 +1513,7 @@ function nestedChecks(
   checks: readonly Check<Trace>[],
 ): CheckResult {
   const nested = allOf(
-    checks.map((c) => c.eval(subTrace(sub))),
+    evalChecks(traceOfSubagent(sub), checks),
     `subagent "${name}" passed ${String(checks.length)} check(s)`,
   );
   return nested.verdict === "fail"
@@ -1370,22 +1521,26 @@ function nestedChecks(
     : nested;
 }
 
+/**
+ * Whether a run's subagent id `id` is the agent `name`. A `--plugin-dir`
+ * agent's `subagent_type` is namespaced `plugin:agent` (e.g.
+ * "reviewer-spec:code-reviewer"), but callers pass the bare agent name, so the
+ * full id or its last `:`-segment matches.
+ */
+const namesAgent = (id: string, name: string): boolean =>
+  id === name || id.slice(id.lastIndexOf(":") + 1) === name;
+
 /** The named subagent (`Task` `subagent_type`) ran and passed every nested check. */
 export function subagent(
   name: string,
   checks: readonly Check<Trace>[],
-): Check<Trace> {
-  return {
+): Check<AgentRun> {
+  return factCheck({
     kind: "subagent",
-    eval: (t) => {
-      const subs = t.subagents ?? [];
-      // A `--plugin-dir` agent's `subagent_type` is namespaced `plugin:agent`
-      // (e.g. "reviewer-spec:code-reviewer"), but callers pass the bare agent name
-      // — so match the full id OR its last `:`-segment. Non-namespaced (harness
-      // mock) names match exactly as before.
-      const bare = (n: string) =>
-        n.includes(":") ? n.slice(n.lastIndexOf(":") + 1) : n;
-      const sub = subs.find((s) => s.name === name || bare(s.name) === name);
+    reads: subagentsFact,
+    asks: `whether subagent "${name}" ran`,
+    judge: (subs) => {
+      const sub = subs.find((s) => namesAgent(s.name, name));
       if (!sub) {
         return no(
           `expected subagent "${name}" to run; subagents that ran: ${subs.length > 0 ? `[${subs.map((s) => s.name).join(", ")}]` : "none"}`,
@@ -1398,7 +1553,7 @@ export function subagent(
       name,
       checks: checks.map((c) => c.toJSON()),
     }),
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1406,18 +1561,20 @@ export function subagent(
 // ---------------------------------------------------------------------------
 
 /** The agent used an MCP tool `<server>/<tool>` (CC names it `mcp__server__tool`). */
-export function mcp(server: string, toolName: string): Check<Trace> {
+export function mcp(server: string, toolName: string): Check<AgentRun> {
   const full = `mcp__${server}__${toolName}`;
-  return {
+  return factCheck({
     kind: "mcp",
-    eval: (t) =>
-      t.toolCalls.some((c) => c.name === full)
+    reads: toolCallsFact,
+    asks: `whether the agent used MCP tool ${server}/${toolName}`,
+    judge: (calls) =>
+      calls.some((c) => c.name === full)
         ? ok(`used MCP tool ${server}/${toolName}`)
         : no(
-            `expected MCP tool ${server}/${toolName} (${full}), but the agent used ${distinctToolNames(t.toolCalls)}`,
+            `expected MCP tool ${server}/${toolName} (${full}), but the agent used ${distinctToolNames(calls)}`,
           ),
     toJSON: () => ({ kind: "mcp", server, tool: toolName }),
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1452,20 +1609,6 @@ interface UsageTrace {
   readonly usage: EvalUsage | RunUsage;
 }
 
-/** Usage in the reported shape; plain numbers were all reported. */
-function reportedUsage(u: EvalUsage | RunUsage): RunUsage {
-  if (!("inputTokens" in u)) return u;
-  return {
-    costUsd: reported(u.costUsd),
-    durationMs: u.durationMs,
-    tokens: reported({ input: u.inputTokens, output: u.outputTokens }),
-    cacheTokens: reported({
-      creation: u.cacheCreationTokens,
-      read: u.cacheReadTokens,
-    }),
-  };
-}
-
 /** A usage fact the harness did not report: the check cannot tell. */
 const unreportedUsage = (
   what: string,
@@ -1474,10 +1617,11 @@ const unreportedUsage = (
 
 /** The run cost at most `maxUsd`. */
 export function cost(opts: { maxUsd: number }): Check<UsageTrace> {
-  return {
+  return factCheck<UsageTrace, RunUsage>({
     kind: "cost",
-    eval: (t) => {
-      const c = reportedUsage(t.usage).costUsd;
+    reads: usageFact,
+    asks: "the run's cost",
+    judge: ({ costUsd: c }) => {
       if (c.state === "unreported") return unreportedUsage("cost", c);
       if (c.state === "~future") return futureArm(c);
       const v = c.value;
@@ -1486,21 +1630,21 @@ export function cost(opts: { maxUsd: number }): Check<UsageTrace> {
         : no(`expected cost ≤ $${String(opts.maxUsd)}, got $${v.toFixed(4)}`);
     },
     toJSON: () => ({ kind: "cost", maxUsd: opts.maxUsd }),
-  };
+  });
 }
 
 /** The run took at most `maxMs` of wall-clock time. */
 export function latency(opts: { maxMs: number }): Check<UsageTrace> {
-  return {
+  return factCheck<UsageTrace, RunUsage>({
     kind: "latency",
-    eval: (t) => {
-      const v = t.usage.durationMs;
-      return v <= opts.maxMs
+    reads: usageFact,
+    asks: "the run's duration",
+    judge: ({ durationMs: v }) =>
+      v <= opts.maxMs
         ? ok(`latency ${String(v)}ms ≤ ${String(opts.maxMs)}ms`)
-        : no(`expected latency ≤ ${String(opts.maxMs)}ms, got ${String(v)}ms`);
-    },
+        : no(`expected latency ≤ ${String(opts.maxMs)}ms, got ${String(v)}ms`),
     toJSON: () => ({ kind: "latency", maxMs: opts.maxMs }),
-  };
+  });
 }
 
 /**
@@ -1578,10 +1722,11 @@ export function tokens(budget: TokenBudget): Check<UsageTrace> {
     const cap = budget[b.key];
     return cap === undefined ? [] : [{ ...b, cap }];
   });
-  return {
+  return factCheck<UsageTrace, RunUsage>({
     kind: "tokens",
-    eval: (t) => {
-      const usage = reportedUsage(t.usage);
+    reads: usageFact,
+    asks: "the run's tokens",
+    judge: (usage) => {
       const read = given.map((b) => ({ ...b, got: b.read(usage) }));
       const seen = read.flatMap((b) =>
         b.got.state === "reported" ? [{ ...b, value: b.got.value }] : [],
@@ -1607,7 +1752,7 @@ export function tokens(budget: TokenBudget): Check<UsageTrace> {
       kind: "tokens",
       ...Object.fromEntries(given.map((b) => [b.key, b.cap])),
     }),
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1650,12 +1795,12 @@ function experimental_agentResult(
     typeof expect === "string"
       ? `an ${expect} result`
       : "a result that satisfies the predicate";
-  return {
+  return factCheck<Pick<Trace, "output" | "outputNotCaptured">, string>({
     kind: "agentResult",
-    eval: (t) => {
-      const gap = noOutput(t);
-      if (gap !== null) return gap;
-      const r = parseAgentResult(t.output, contract);
+    reads: outputFact,
+    asks: `whether the subagent returned ${want}`,
+    judge: (text) => {
+      const r = parseAgentResult(text, contract);
       const detail = r.kind === "malformed" ? ` (${r.reason})` : "";
       const held = holds(expect, r);
       if (typeof held === "string")
@@ -1669,7 +1814,7 @@ function experimental_agentResult(
       expect: typeof expect === "string" ? expect : "predicate",
       ...(contract !== undefined && { contract: true }),
     }),
-  };
+  });
 }
 
 /** Does the parsed result meet the expectation? A predicate that throws yields its message. */
@@ -1701,63 +1846,62 @@ export interface CheckVocabulary {
   /**
    * A named custom check: any predicate over the result, reported, serialized
    * and scored like every other check. A predicate that throws fails the check
-   * with what it threw.
+   * with what it threw; on an eval's run it stops the eval.
    */
   <T>(name: string, fn: (target: T) => boolean): Check<T>;
   /** Assert the agent called a tool, by name or pattern, optionally bounding how many times. */
   readonly tool: (
     name: string | Readonly<RegExp>,
     opts?: ToolOptions,
-  ) => Check<Trace>;
+  ) => Check<Trace | Run>;
   /** Assert the whole run used no tool outside an allowed list; for one skill, prefer its contract. */
-  readonly onlyTools: (allowed: readonly string[]) => Check<Trace>;
+  readonly onlyTools: (allowed: readonly string[]) => Check<Trace | Run>;
   /** Assert tools were called in this order, other calls allowed in between. */
   readonly toolSequence: (
     names: readonly (string | Readonly<RegExp>)[],
-  ) => Check<Trace>;
+  ) => Check<Trace | Run>;
   /** Assert the agent ran a shell command, judged by the same parser a Bash gate uses. */
   readonly runs: (
     program: string,
     opts?: { readonly force?: boolean },
-  ) => Check<Trace>;
+  ) => Check<Trace | Run>;
   /** Assert a skill fired in the run without erroring, on any harness that reports skills. */
-  readonly skill: (id: string) => Check<Trace>;
+  readonly skill: (id: string) => Check<Trace | Run>;
   /** Assert the final reply (or every reply) contains a string or matches a pattern. */
   readonly output: (
     matcher: string | Readonly<RegExp>,
     opts?: OutputOptions,
-  ) => Check<Trace>;
-  /** Assert text actually reached the model, such as an expanded command or a hook's injected context. */
+  ) => Check<Trace | Run>;
+  /** Assert text actually reached the model, such as an expanded command or a hook's injected context. A harness test's check: no eval's run can answer it. */
   readonly received: (matcher: string | Readonly<RegExp>) => Check<Trace>;
   /**
    * Assert a hook fired for an event, and optionally that it blocked or
-   * allowed. Judges an agent run's hooks, or the one hook run a `runHook`
-   * result describes.
+   * allowed. Judges a harness test's hooks, or the one hook run a `runHook`
+   * result describes; an eval's run records no hook, so there it cannot tell.
    */
   readonly hook: (
     event: string | Readonly<RegExp>,
     opts?: HookFiredOptions,
   ) => Check<
     | Pick<Trace, "hooks">
+    | Run
     | (Pick<HookRunResult, "ran" | "verdict" | "exitCode" | "event"> &
         Partial<Pick<HookRunResult, "decision" | "stderr">>)
   >;
   /** Assert how many model turns the agent took, to prove a back-and-forth or cap a runaway loop. */
-  readonly turns: (opts: TurnsOptions) => Check<Trace>;
-  /** Assert which files a run wrote, or that it wrote none. */
+  readonly turns: (opts: TurnsOptions) => Check<Trace | Run>;
+  /** Assert which files a run wrote, or that it wrote none. With exact paths it also judges an eval's run, through a promise. */
   readonly writes: {
-    (
-      opts: PathWritesOptions,
-    ): Check<Pick<HookRunResult, "filesWritten"> | Pick<Trace, "file">>;
+    (opts: PathWritesOptions): PathWritesCheck;
     (opts: WritesOptions): Check<Pick<HookRunResult, "filesWritten">>;
   };
   /** Assert a named subagent ran and passed nested checks over its own calls. */
   readonly subagent: (
     name: string,
     checks: readonly Check<Trace>[],
-  ) => Check<Trace>;
+  ) => Check<Trace | Run>;
   /** Assert the agent called a given tool on a given MCP server. */
-  readonly mcp: (server: string, toolName: string) => Check<Trace>;
+  readonly mcp: (server: string, toolName: string) => Check<Trace | Run>;
   /** Assert a run stayed under a dollar budget. */
   readonly cost: (opts: {
     readonly maxUsd: number;
@@ -1783,6 +1927,8 @@ export interface CheckVocabulary {
     expect: AgentResultExpectation,
     contract?: OutputContract,
   ) => Check<Pick<Trace, "output" | "outputNotCaptured">>;
+  /** testbud builds the one vocabulary, so a later release may add a check. */
+  readonly "~unconstructible": never;
 }
 
 /**
@@ -1811,7 +1957,11 @@ const checkMembers = {
   egress,
   // a subagent's railway result block, read as a check
   experimental_agentResult,
-} satisfies { readonly [K in keyof CheckVocabulary]: CheckVocabulary[K] };
+} satisfies Unsealed<CheckVocabulary>;
+
+/** The call signature of {@link check}: sealing compares its members only. */
+const callable: <T>(name: string, fn: (target: T) => boolean) => Check<T> =
+  customCheck;
 
 /**
  * The check vocabulary as one object: call it for a named custom check, reach
@@ -1839,5 +1989,7 @@ const checkMembers = {
  *
  * @public
  */
-// eslint-disable-next-line functional/immutable-data -- a callable with members, built the way experimental_stub and experimental_agent are
-export const check: CheckVocabulary = Object.assign(customCheck, checkMembers);
+export const check: CheckVocabulary = seal<CheckVocabulary>(
+  // eslint-disable-next-line functional/immutable-data -- a callable with members, built the way experimental_stub and experimental_agent are
+  Object.assign(callable, checkMembers),
+);

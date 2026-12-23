@@ -1,7 +1,8 @@
 {
   "$comment": "Stable unions that may gain a new kind in a minor release, by report file. The add-only gate reads this list from the base commit (scripts/lib/api-open.ts says what a new kind must look like); adding a name here is itself a breaking change.",
   "open": {
-    "testbud.api.md": ["Reported", "CallOutcome"],
+    "testbud.api.md": ["Reported", "CallOutcome", "CheckResult"],
+    "testbud-eval-score.api.md": ["PassVerdict"],
     "testbud-eval.api.md": ["EvalOutcome", "RunLoss", "DropReason", "ShResult", "RunFile", "EvalEnv", "EvalCapability"],
     "testbud-harness-kit.api.md": ["SkillFiringSignal", "RunModelDefault", "RunToolsDefault", "RunAllowedToolsDefault", "RunPermissionModeDefault", "RunSettingsDefault", "RunEffortDefault", "RunPluginDefault"]
   }

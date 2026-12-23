@@ -88,10 +88,15 @@ export type CheckResult = {
     readonly message: string;
     readonly harness: string;
     readonly why: string;
+} | {
+    readonly verdict: "~future";
+    readonly message: string;
+    readonly "~unconstructible": never;
 };
 
 // @public
 export interface CheckVocabulary {
+    readonly "~unconstructible": never;
     <T>(name: string, fn: (target: T) => boolean): Check<T>;
     readonly cost: (opts: {
         readonly maxUsd: number;
@@ -104,29 +109,30 @@ export interface CheckVocabulary {
     }>;
     // Warning: (ae-forgotten-export) The symbol "OutputContract" needs to be exported by the entry point index.d.ts
     readonly experimental_agentResult: (expect: AgentResultExpectation, contract?: OutputContract) => Check<Pick<Trace, "output" | "outputNotCaptured">>;
-    readonly hook: (event: string | Readonly<RegExp>, opts?: HookFiredOptions) => Check<Pick<Trace, "hooks"> | (Pick<HookRunResult, "ran" | "verdict" | "exitCode" | "event"> & Partial<Pick<HookRunResult, "decision" | "stderr">>)>;
+    readonly hook: (event: string | Readonly<RegExp>, opts?: HookFiredOptions) => Check<Pick<Trace, "hooks"> | Run | (Pick<HookRunResult, "ran" | "verdict" | "exitCode" | "event"> & Partial<Pick<HookRunResult, "decision" | "stderr">>)>;
     readonly latency: (opts: {
         readonly maxMs: number;
     }) => Check<{
         readonly usage: EvalUsage | RunUsage;
     }>;
-    readonly mcp: (server: string, toolName: string) => Check<Trace>;
-    readonly onlyTools: (allowed: readonly string[]) => Check<Trace>;
-    readonly output: (matcher: string | Readonly<RegExp>, opts?: OutputOptions) => Check<Trace>;
+    readonly mcp: (server: string, toolName: string) => Check<Trace | Run>;
+    readonly onlyTools: (allowed: readonly string[]) => Check<Trace | Run>;
+    readonly output: (matcher: string | Readonly<RegExp>, opts?: OutputOptions) => Check<Trace | Run>;
     readonly received: (matcher: string | Readonly<RegExp>) => Check<Trace>;
     readonly runs: (program: string, opts?: {
         readonly force?: boolean;
-    }) => Check<Trace>;
-    readonly skill: (id: string) => Check<Trace>;
-    readonly subagent: (name: string, checks: readonly Check<Trace>[]) => Check<Trace>;
+    }) => Check<Trace | Run>;
+    readonly skill: (id: string) => Check<Trace | Run>;
+    readonly subagent: (name: string, checks: readonly Check<Trace>[]) => Check<Trace | Run>;
     readonly tokens: (budget: TokenBudget) => Check<{
         readonly usage: EvalUsage | RunUsage;
     }>;
-    readonly tool: (name: string | Readonly<RegExp>, opts?: ToolOptions) => Check<Trace>;
-    readonly toolSequence: (names: readonly (string | Readonly<RegExp>)[]) => Check<Trace>;
-    readonly turns: (opts: TurnsOptions) => Check<Trace>;
+    // Warning: (ae-forgotten-export) The symbol "Run" needs to be exported by the entry point index.d.ts
+    readonly tool: (name: string | Readonly<RegExp>, opts?: ToolOptions) => Check<Trace | Run>;
+    readonly toolSequence: (names: readonly (string | Readonly<RegExp>)[]) => Check<Trace | Run>;
+    readonly turns: (opts: TurnsOptions) => Check<Trace | Run>;
     readonly writes: {
-        (opts: PathWritesOptions): Check<Pick<HookRunResult, "filesWritten"> | Pick<Trace, "file">>;
+        (opts: PathWritesOptions): PathWritesCheck;
         (opts: WritesOptions): Check<Pick<HookRunResult, "filesWritten">>;
     };
 }
@@ -651,6 +657,18 @@ export type ParsedAgentResult<S = Record<string, unknown>, E = Record<string, un
 };
 
 // @public
+export interface PathWritesCheck {
+    readonly "~unconstructible": never;
+    readonly eval: {
+        (run: Run): Promise<CheckResult>;
+        (target: Pick<HookRunResult, "filesWritten"> | Pick<Trace, "file">): CheckResult;
+    };
+    // (undocumented)
+    readonly kind: string;
+    toJSON(): CheckJSON;
+}
+
+// @public
 export interface PathWritesOptions {
     readonly include?: readonly string[];
     readonly none?: readonly string[];
@@ -797,12 +815,12 @@ export type ServedTally = {
 
 // @public
 export interface SkillContract {
-    readonly activation: Check<Trace>;
+    readonly activation: Check<Trace | Run>;
     readonly declared: readonly string[];
     readonly id: string;
     readonly malformed: boolean;
     readonly name: string;
-    readonly surface: readonly Check<Trace>[];
+    readonly surface: readonly Check<Trace | Run>[];
     readonly undeclared: boolean;
 }
 

@@ -4,11 +4,11 @@
     ".": {
       "ceiling": 28,
       "grandfathered": [],
-      "unnameable": 9,
+      "unnameable": 10,
       "unnameableRaise": {
         "from": 8,
-        "to": 9,
-        "reason": "NotCaptured, which testbud/harness/kit owns: a subagent's trace says why the text it returned is missing"
+        "to": 10,
+        "reason": "NotCaptured, which testbud/harness/kit owns: a subagent's trace says why the text it returned is missing; Run, which testbud/eval owns: check.* judges an eval's run too, and a name may be exported from one entry only"
       }
     },
     "./spec": {

@@ -153,11 +153,14 @@ export interface Trace {
    * what actually reached the model (a SessionStart hook's injected context, a
    * slash command's expansion), not just that a hook fired. **Harness tier
    * only**: the mock sees the requests, so this is populated by `runHarnessTest`;
-   * the eval tier drives the real API, so its
-   * `modelRequests` is always empty.
+   * the eval tier drives the real API and records none, so reading it there
+   * throws `CannotTellError`.
    */
   readonly modelRequests: readonly ModelRequest[];
-  /** Number of model turns. */
+  /**
+   * Number of model turns. Reading it throws `CannotTellError` on a run whose
+   * harness reported no count, and on a subagent's trace.
+   */
   readonly turns: number;
   /**
    * Sub-agent (`Task`) runs as nested traces, keyed by `subagent_type`. A
@@ -182,7 +185,11 @@ export interface Trace {
    * way it always did.
    */
   readonly skills?: SkillFacts;
-  /** Final contents of a file under the working dir, or null if absent. */
+  /**
+   * Final contents of a file under the working dir, or null if absent. A path
+   * that is there and cannot be read (a directory, no permission) throws the
+   * disk's error; `check.writes` then cannot tell.
+   */
   file(path: string): string | null;
 }
 

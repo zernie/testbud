@@ -45,7 +45,6 @@
     },
     "testbud.api.md": {
       "CaBundle": "predates the sealing rule: sealing it is a breaking change of its own",
-      "CheckVocabulary": "predates the sealing rule: sealing it is a breaking change of its own",
       "DeclaredHook": "predates the sealing rule: sealing it is a breaking change of its own",
       "EgressAttempt": "predates the sealing rule: sealing it is a breaking change of its own",
       "HarnessTestResult": "predates the sealing rule: sealing it is a breaking change of its own",

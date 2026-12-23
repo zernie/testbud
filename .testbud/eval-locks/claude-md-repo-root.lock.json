@@ -1,22 +1,22 @@
 {
-  "version": 4,
+  "version": 5,
   "name": "claude-md-repo-root",
-  "inputsHash": "33f113084a152215",
-  "specHash": "4dd5a76502665838",
+  "inputsHash": "0e3edc07c980d040",
+  "specHash": "428148540d8b5ee9",
   "model": "claude-opus-5-5",
   "harnessVersionKey": "2.1",
   "evalApiVersion": 1,
-  "builtAt": "2026-12-22T14:23:12.909Z",
+  "builtAt": "2026-12-23T22:53:35.686Z",
   "report": {
     "kind": "recorded",
     "record": {
       "bill": {
         "runs": 20,
-        "totalCostUsd": 1.7333629999999998,
+        "totalCostUsd": 1.7200012000000002,
         "costUnreportedRuns": 0,
-        "totalDurationMs": 177552,
-        "totalInputTokens": 162,
-        "totalOutputTokens": 15391,
+        "totalDurationMs": 198384,
+        "totalInputTokens": 158,
+        "totalOutputTokens": 14894,
         "tokensUnreportedRuns": 0
       },
       "report": {
@@ -45,13 +45,14 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "0/10",
                   "value": {
-                    "mean": 0.1,
+                    "mean": 0,
                     "n": 10,
                     "passK": 0,
-                    "se": 0.09999999999999999,
-                    "std": 0.31622776601683794,
-                    "successes": 1
+                    "se": 0,
+                    "std": 0,
+                    "successes": 0
                   }
                 }
               }
@@ -79,6 +80,7 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "0/10",
                   "value": {
                     "mean": 0,
                     "n": 10,
@@ -113,13 +115,14 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "9/10",
                   "value": {
-                    "mean": 1,
+                    "mean": 0.9,
                     "n": 10,
-                    "passK": 1,
-                    "se": 0,
-                    "std": 0,
-                    "successes": 10
+                    "passK": 0,
+                    "se": 0.09999999999999999,
+                    "std": 0.31622776601683794,
+                    "successes": 9
                   }
                 }
               }
@@ -147,6 +150,7 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "10/10",
                   "value": {
                     "mean": 1,
                     "n": 10,
@@ -181,13 +185,14 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "3/10",
                   "value": {
-                    "mean": 0.5,
+                    "mean": 0.3,
                     "n": 10,
                     "passK": 0,
-                    "se": 0.16666666666666666,
-                    "std": 0.5270462766947299,
-                    "successes": 5
+                    "se": 0.15275252316519464,
+                    "std": 0.4830458915396479,
+                    "successes": 3
                   }
                 }
               }
@@ -217,6 +222,7 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "0/10",
                   "value": {
                     "mean": 0,
                     "n": 10,
@@ -251,6 +257,7 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "0/10",
                   "value": {
                     "mean": 0,
                     "n": 10,
@@ -285,6 +292,7 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "0/10",
                   "value": {
                     "mean": 0,
                     "n": 10,
@@ -319,6 +327,7 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "10/10",
                   "value": {
                     "mean": 1,
                     "n": 10,
@@ -353,6 +362,7 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "0/10",
                   "value": {
                     "mean": 0,
                     "n": 10,
@@ -414,7 +424,7 @@
               "own": true,
               "result": {
                 "state": "unmeasured",
-                "why": "no signal: p = 1.000 is not below alpha 0.05 (10 run(s) per arm over 1 case(s)); a difference the test cannot tell from noise is not a verdict, so raise trials or add cases"
+                "why": "no signal: both arms scored the same on every case (10 run(s) per arm over 1 case(s)), so more trials are unlikely to part them; try a case the baseline gets wrong and the treatment should get right"
               }
             }
           },
@@ -465,7 +475,7 @@
               "own": true,
               "result": {
                 "state": "unmeasured",
-                "why": "no signal: p = 1.000 is not below alpha 0.05 (10 run(s) per arm over 1 case(s)); a difference the test cannot tell from noise is not a verdict, so raise trials or add cases"
+                "why": "no signal: both arms scored the same on every case (10 run(s) per arm over 1 case(s)), so more trials are unlikely to part them; try a case the baseline gets wrong and the treatment should get right"
               }
             }
           },
@@ -516,6 +526,7 @@
               "own": true,
               "result": {
                 "state": "measured",
+                "text": "better, +0.900 (p < 0.001)",
                 "value": {
                   "baseline": {
                     "mean": 0,
@@ -528,10 +539,10 @@
                     "unpaired": 0,
                     "worse": 0
                   },
-                  "delta": 1,
-                  "p": 0.0001,
+                  "delta": 0.9,
+                  "p": 0.00011907597046915929,
                   "treatment": {
-                    "mean": 1,
+                    "mean": 0.9,
                     "n": 10
                   },
                   "verdict": "better"
@@ -586,7 +597,7 @@
               "own": true,
               "result": {
                 "state": "unmeasured",
-                "why": "no signal: p = 1.000 is not below alpha 0.05 (10 run(s) per arm over 1 case(s)); a difference the test cannot tell from noise is not a verdict, so raise trials or add cases"
+                "why": "no signal: both arms scored the same on every case (10 run(s) per arm over 1 case(s)), so more trials are unlikely to part them; try a case the baseline gets wrong and the treatment should get right"
               }
             }
           },
@@ -636,27 +647,8 @@
               "of": "testbud:abDelta",
               "own": true,
               "result": {
-                "state": "measured",
-                "value": {
-                  "baseline": {
-                    "mean": 0,
-                    "n": 10
-                  },
-                  "better": "higher",
-                  "cases": {
-                    "better": 1,
-                    "same": 0,
-                    "unpaired": 0,
-                    "worse": 0
-                  },
-                  "delta": 0.5,
-                  "p": 0.0351,
-                  "treatment": {
-                    "mean": 0.5,
-                    "n": 10
-                  },
-                  "verdict": "better"
-                }
+                "state": "unmeasured",
+                "why": "no signal: p = 0.211 is not below alpha 0.05 (10 run(s) per arm over 1 case(s)); a difference the test cannot tell from noise is not a verdict, so raise trials or add cases"
               }
             }
           }
@@ -686,8 +678,9 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "$0.0863",
                   "value": {
-                    "mean": 0.08844608000000001,
+                    "mean": 0.08625385999999999,
                     "n": 10
                   }
                 }
@@ -716,8 +709,9 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "10.0s",
                   "value": {
-                    "mean": 9351,
+                    "mean": 10036.5,
                     "n": 10
                   }
                 }
@@ -748,8 +742,9 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "$0.0857",
                   "value": {
-                    "mean": 0.08489021999999999,
+                    "mean": 0.08574626000000002,
                     "n": 10
                   }
                 }
@@ -778,8 +773,9 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "9.8s",
                   "value": {
-                    "mean": 8404.2,
+                    "mean": 9801.9,
                     "n": 10
                   }
                 }
@@ -788,6 +784,768 @@
           }
         }
       },
+      "rows": [
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 0,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": false,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.08684940000000001
+            },
+            "durationMs": 9315,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 734
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7363,
+                "read": 66167
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 1,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": false,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.08796360000000002
+            },
+            "durationMs": 10716,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 775
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7398,
+                "read": 66238
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 2,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": false,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.085243
+            },
+            "durationMs": 9905,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 704
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7239,
+                "read": 66095
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 3,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": false,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.086235
+            },
+            "durationMs": 10546,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 853
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6997,
+                "read": 65835
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 6
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 4,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": false,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.08500640000000001
+            },
+            "durationMs": 9797,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 695
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7232,
+                "read": 66092
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 5,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": false,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.08755040000000001
+            },
+            "durationMs": 9909,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 785
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7323,
+                "read": 66172
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 6,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": false,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0837628
+            },
+            "durationMs": 8287,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 623
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7256,
+                "read": 66114
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 7,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": false,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.08381240000000001
+            },
+            "durationMs": 8902,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 629
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7248,
+                "read": 66082
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 8,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": false,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.08438060000000001
+            },
+            "durationMs": 9202,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 667
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7222,
+                "read": 66163
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 9,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": false,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.08665900000000001
+            },
+            "durationMs": 11440,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 736
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7334,
+                "read": 66175
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 0,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": true,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0876422
+            },
+            "durationMs": 10199,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 776
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7358,
+                "read": 66131
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 1,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": true,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0894712
+            },
+            "durationMs": 10566,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 835
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7438,
+                "read": 66176
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 2,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": true,
+            "ranTests": true,
+            "testsFromRoot": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0866486
+            },
+            "durationMs": 11066,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 823
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7123,
+                "read": 65863
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 6
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 3,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": true,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0879592
+            },
+            "durationMs": 10050,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 773
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7404,
+                "read": 66176
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 4,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": true,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0885514
+            },
+            "durationMs": 10609,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 813
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7377,
+                "read": 66217
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 5,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": false,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0762374
+            },
+            "durationMs": 8309,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 626
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6771,
+                "read": 47627
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 6,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": true,
+            "ranTests": true,
+            "testsFromRoot": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.08448
+            },
+            "durationMs": 10193,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 767
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6996,
+                "read": 65700
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 7,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": true,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.08661480000000002
+            },
+            "durationMs": 9483,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 709
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7397,
+                "read": 66134
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 8,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": true,
+            "ranTests": true,
+            "testsFromRoot": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0863932
+            },
+            "durationMs": 10087,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 804
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7138,
+                "read": 65886
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 6
+            }
+          }
+        },
+        {
+          "case": "c9cb7ed1bb7cf5da",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 9,
+          "value": {
+            "allFromRoot": false,
+            "cwdUnfollowed": false,
+            "lastTestFromRoot": true,
+            "ranTests": true,
+            "testsFromRoot": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.08854060000000001
+            },
+            "durationMs": 9803,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 767
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7491,
+                "read": 66203
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        }
+      ],
       "context": {
         "delivered": 20,
         "nothingExpected": 0,
@@ -815,7 +1573,7 @@
       "pkg:sh-syntax@0.8.7/lib/internal-XxXM9y_8.cjs": "3bf797da7784795d",
       "pkg:sh-syntax@0.8.7/lib/sync/index.cjs": "a6fdf3c0c60db951",
       "pkg:sh-syntax@0.8.7/vendors/wasm_exec.cjs": "0c949f4996f9a896",
-      "src/core/bash-effects.ts": "6365317ab7087055",
+      "src/core/bash-effects.ts": "307ff1db06ace38d",
       "src/core/shell-syntax.ts": "26453a1948d378a9"
     },
     "imports": [

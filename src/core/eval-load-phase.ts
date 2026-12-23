@@ -49,11 +49,18 @@ import { AsyncLocalStorage } from "node:async_hooks";
 /** Who entered the runner. Each is a composition point that owns an exit. */
 export type RunnerKind = "eval-cli" | "eval-programmatic" | "audit-measure";
 
+/** A call that stands in the eval file itself, and its line when it is the author's. */
+export interface CallSite {
+  readonly line?: number;
+}
+
 /** The phase of the run the current async chain is in. */
 interface RunnerState {
   readonly kind: RunnerKind;
   /** True while an eval file is being imported: no model may be spawned. */
   readonly loading: boolean;
+  /** Told of each eval `defineEval` builds while the file is imported. */
+  readonly declared?: (def: object) => void;
 }
 
 const KEY = Symbol.for("testbud.runner");
@@ -77,6 +84,10 @@ const KINDS: readonly string[] = [
   "audit-measure",
 ];
 
+/** Whether `declared` is a listener or absent: another copy's state may name another thing so. */
+const listensOrNot = (v: object): boolean =>
+  !("declared" in v) || typeof v.declared === "function";
+
 function isRunnerState(v: unknown): v is RunnerState {
   return (
     typeof v === "object" &&
@@ -85,7 +96,8 @@ function isRunnerState(v: unknown): v is RunnerState {
     typeof v.kind === "string" &&
     KINDS.includes(v.kind) &&
     "loading" in v &&
-    typeof v.loading === "boolean"
+    typeof v.loading === "boolean" &&
+    listensOrNot(v)
   );
 }
 
@@ -102,21 +114,36 @@ function current(): RunnerState | undefined {
  * runner must not reopen spawning there (Codex on #587).
  */
 export function withTestbudRunner<T>(kind: RunnerKind, fn: () => T): T {
-  const state: RunnerState = { kind, loading: current()?.loading === true };
+  const outer = current();
+  const state: RunnerState = {
+    ...outer,
+    kind,
+    loading: outer?.loading === true,
+  };
   return store().run(state, fn);
 }
 
 /**
  * Run `fn` — the runner's own `import()` of an eval file — in the load phase:
  * any model spawn inside it refuses. Only inside a runner, because only a
- * runner imports eval files.
+ * runner imports eval files. `declared` is told of each eval built meanwhile, so
+ * the runner can name one the file declares and does not export.
  */
-export function withEvalLoad<T>(fn: () => T): T {
+export function withEvalLoad<T>(
+  fn: () => T,
+  declared?: (def: object) => void,
+): T {
   const state: RunnerState = {
     kind: current()?.kind ?? "eval-cli",
     loading: true,
+    ...(declared === undefined ? {} : { declared }),
   };
   return store().run(state, fn);
+}
+
+/** `defineEval` built `def`: tell the runner importing its file, if one is. */
+export function noteDeclared(def: object): void {
+  current()?.declared?.(def);
 }
 
 /** Whether the current async chain is loading an eval file. */

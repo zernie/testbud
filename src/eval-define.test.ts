@@ -16,7 +16,6 @@ import { join, resolve } from "node:path";
 import {
   defineEval,
   isEvalDefinition,
-  moduleDefault,
   ranAsEntry,
   ranAsEntryRefusal,
 } from "./eval-define.js";
@@ -59,29 +58,6 @@ test("a runner can answer WHETHER a file declares an eval without running it —
   // that declares nothing becomes impossible.
   assert.equal(isEvalDefinition(undefined), false);
   assert.equal(isEvalDefinition(throwingKitDef()), false); // a bare object is not a declaration
-});
-
-test("moduleDefault reaches through CJS interop — the three shapes an eval file can compile to", () => {
-  const def = define(throwingKitDef());
-  // real ESM: `mod.default` is the definition
-  assert.equal(moduleDefault({ default: def }), def);
-  // `module.exports = defineEval(…)` in a .cjs: import() puts it at `.default`
-  assert.equal(moduleDefault({ default: def, __esModule: undefined }), def);
-  // `export default …` in a .ts transpiled to CJS: one level deeper
-  assert.equal(
-    moduleDefault({ default: { __esModule: true, default: def } }),
-    def,
-  );
-  // The quiet half — it must not invent a definition, and must not skip PAST a
-  // real one that happens to carry its own `default` field.
-  assert.equal(moduleDefault({ default: 42 }), 42);
-  assert.equal(moduleDefault({}), undefined);
-  assert.equal(moduleDefault(undefined), undefined);
-  // A field named `default` on the definition itself.
-  const withOwnDefault = Object.assign(Object(define(throwingKitDef())), {
-    default: "not a definition",
-  }) as unknown;
-  assert.equal(moduleDefault({ default: withOwnDefault }), withOwnDefault);
 });
 
 // --- the entry-point refusal -------------------------------------------------

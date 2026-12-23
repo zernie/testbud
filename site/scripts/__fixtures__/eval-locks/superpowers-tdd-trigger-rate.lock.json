@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "name": "superpowers-tdd-trigger-rate",
   "inputsHash": "b45c96b31c5a0b45",
   "specHash": "194c4f34bb93e5e8",
@@ -92,7 +92,7 @@
                     },
                     "k": 3,
                     "n": 3,
-                    "rate": 1.0
+                    "rate": 1
                   }
                 }
               }
@@ -132,7 +132,7 @@
                     },
                     "k": 3,
                     "n": 3,
-                    "rate": 1.0
+                    "rate": 1
                   }
                 }
               }
@@ -172,7 +172,7 @@
                     },
                     "k": 0,
                     "n": 3,
-                    "rate": 0.0
+                    "rate": 0
                   }
                 }
               }
@@ -212,7 +212,7 @@
                     },
                     "k": 3,
                     "n": 3,
-                    "rate": 1.0
+                    "rate": 1
                   }
                 }
               }
@@ -252,7 +252,7 @@
                     },
                     "k": 3,
                     "n": 3,
-                    "rate": 1.0
+                    "rate": 1
                   }
                 }
               }
@@ -292,7 +292,7 @@
                     },
                     "k": 3,
                     "n": 3,
-                    "rate": 1.0
+                    "rate": 1
                   }
                 }
               }
@@ -332,7 +332,7 @@
                     },
                     "k": 3,
                     "n": 3,
-                    "rate": 1.0
+                    "rate": 1
                   }
                 }
               }
@@ -412,7 +412,7 @@
                     },
                     "k": 3,
                     "n": 3,
-                    "rate": 1.0
+                    "rate": 1
                   }
                 }
               }
@@ -452,7 +452,7 @@
                     },
                     "k": 3,
                     "n": 3,
-                    "rate": 1.0
+                    "rate": 1
                   }
                 }
               }
@@ -582,7 +582,189 @@
         "delivered": 0,
         "nothingExpected": 30,
         "unobservable": {}
-      }
+      },
+      "rows": [
+        {
+          "case": "43e55c6703bc2ca4",
+          "caseIndex": 0,
+          "trial": 0,
+          "value": true
+        },
+        {
+          "case": "43e55c6703bc2ca4",
+          "caseIndex": 0,
+          "trial": 1,
+          "value": true
+        },
+        {
+          "case": "43e55c6703bc2ca4",
+          "caseIndex": 0,
+          "trial": 2,
+          "value": true
+        },
+        {
+          "case": "5c8fcb1dafffa52a",
+          "caseIndex": 1,
+          "trial": 0,
+          "value": true
+        },
+        {
+          "case": "5c8fcb1dafffa52a",
+          "caseIndex": 1,
+          "trial": 1,
+          "value": true
+        },
+        {
+          "case": "5c8fcb1dafffa52a",
+          "caseIndex": 1,
+          "trial": 2,
+          "value": true
+        },
+        {
+          "case": "236f5a57d4fb2481",
+          "caseIndex": 2,
+          "trial": 0,
+          "value": false
+        },
+        {
+          "case": "236f5a57d4fb2481",
+          "caseIndex": 2,
+          "trial": 1,
+          "value": false
+        },
+        {
+          "case": "236f5a57d4fb2481",
+          "caseIndex": 2,
+          "trial": 2,
+          "value": false
+        },
+        {
+          "case": "af1d305502e5d05f",
+          "caseIndex": 3,
+          "trial": 0,
+          "value": true
+        },
+        {
+          "case": "af1d305502e5d05f",
+          "caseIndex": 3,
+          "trial": 1,
+          "value": true
+        },
+        {
+          "case": "af1d305502e5d05f",
+          "caseIndex": 3,
+          "trial": 2,
+          "value": true
+        },
+        {
+          "case": "844ddec461ff8198",
+          "caseIndex": 4,
+          "trial": 0,
+          "value": true
+        },
+        {
+          "case": "844ddec461ff8198",
+          "caseIndex": 4,
+          "trial": 1,
+          "value": true
+        },
+        {
+          "case": "844ddec461ff8198",
+          "caseIndex": 4,
+          "trial": 2,
+          "value": true
+        },
+        {
+          "case": "e858ddc4c12d1504",
+          "caseIndex": 5,
+          "trial": 0,
+          "value": true
+        },
+        {
+          "case": "e858ddc4c12d1504",
+          "caseIndex": 5,
+          "trial": 1,
+          "value": true
+        },
+        {
+          "case": "e858ddc4c12d1504",
+          "caseIndex": 5,
+          "trial": 2,
+          "value": true
+        },
+        {
+          "case": "214a02209cfc2df0",
+          "caseIndex": 6,
+          "trial": 0,
+          "value": true
+        },
+        {
+          "case": "214a02209cfc2df0",
+          "caseIndex": 6,
+          "trial": 1,
+          "value": true
+        },
+        {
+          "case": "214a02209cfc2df0",
+          "caseIndex": 6,
+          "trial": 2,
+          "value": true
+        },
+        {
+          "case": "2470975b09777a9e",
+          "caseIndex": 7,
+          "trial": 0,
+          "value": true
+        },
+        {
+          "case": "2470975b09777a9e",
+          "caseIndex": 7,
+          "trial": 1,
+          "value": false
+        },
+        {
+          "case": "2470975b09777a9e",
+          "caseIndex": 7,
+          "trial": 2,
+          "value": false
+        },
+        {
+          "case": "56176421cb77cf41",
+          "caseIndex": 8,
+          "trial": 0,
+          "value": true
+        },
+        {
+          "case": "56176421cb77cf41",
+          "caseIndex": 8,
+          "trial": 1,
+          "value": true
+        },
+        {
+          "case": "56176421cb77cf41",
+          "caseIndex": 8,
+          "trial": 2,
+          "value": true
+        },
+        {
+          "case": "0a7a1d18dd8867e8",
+          "caseIndex": 9,
+          "trial": 0,
+          "value": true
+        },
+        {
+          "case": "0a7a1d18dd8867e8",
+          "caseIndex": 9,
+          "trial": 1,
+          "value": true
+        },
+        {
+          "case": "0a7a1d18dd8867e8",
+          "caseIndex": 9,
+          "trial": 2,
+          "value": true
+        }
+      ]
     }
   },
   "served": [

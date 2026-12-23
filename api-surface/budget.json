@@ -23,7 +23,7 @@
       "unnameableRaise": {
         "from": 14,
         "to": 17,
-        "reason": "Setup, which the root entry owns: a request and a battery extend the setup a test takes; Harness, which testbud/harness/kit owns: a request names the harness it runs on; Written, internal: it marks a misspelt request field in the type error"
+        "reason": "Setup, which the root entry owns: a request and a battery extend the setup a test takes; Harness, which testbud/harness/kit owns: a request names the harness it runs on; Written, internal: how an author may write a skill, by its id or by its bare name"
       }
     },
     "./eval/score": {
@@ -119,11 +119,11 @@
         "to": 10,
         "reason": "harnessOf: a third-party adapter makes its own claudeCode() with the function the built-in ones are made with, or it could not be chosen the way they are; assertHarness: the conformance check of that function, since a member of the stable ConformanceKit cannot take a second parameter without a major"
       },
-      "unnameable": 19,
+      "unnameable": 20,
       "unnameableRaise": {
         "from": 17,
-        "to": 19,
-        "reason": "ParsedModelRun accepts both spellings of a run's spend so an earlier parser keeps compiling: it names EvalUsage as before, and Reported and RunUsage beside it, all three owned by the root entry; a name may be exported from one entry only"
+        "to": 20,
+        "reason": "ParsedModelRun accepts both spellings of a run's spend so an earlier parser keeps compiling: it names EvalUsage as before, and Reported and RunUsage beside it, all three owned by the root entry; ExtensionInstall names ExtensionKind, which the root entry owns too; a name may be exported from one entry only"
       }
     },
     "./vitest": {

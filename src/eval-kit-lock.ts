@@ -28,6 +28,7 @@ import {
 } from "./core/eval-kit/workspace.js";
 import type { SpecIO } from "./core/spec-field.js";
 import {
+  comparedEntry,
   recordOfEntry,
   type ContextTally,
   type LockEntry,
@@ -53,6 +54,8 @@ export interface KitLockKey {
   readonly def: EvalDef<unknown, unknown, unknown>;
   /** The eval's `name`, else its file's path; none outside `testbud eval`. */
   readonly name: string | undefined;
+  /** The lock's file under the lock directory, where it is not the slug of `name`. */
+  readonly file?: string;
   /** The harness the runs drive: a lock recorded on one never replays on another. */
   readonly harness: string;
   /** The model the eval runs on, or undefined where the harness picks its own; its effort is the definition's. */
@@ -193,6 +196,7 @@ const lockArgs = (
   const lock = lockOf(key.def, proc);
   return {
     name: key.name,
+    ...(key.file === undefined ? {} : { file: key.file }),
     unnamed: UNNAMED,
     inputs: { measurement: "eval-kit", harness: key.harness },
     spec: {
@@ -204,6 +208,7 @@ const lockArgs = (
     lock,
     refuse: (e: LockEntry) => (e.kind === "unrecorded" ? e.why : undefined),
     served: key.served,
+    compared: comparedEntry,
     notify,
   };
 };
@@ -235,7 +240,7 @@ export function kitLock(key: KitLockKey, ctx: EvalContext): KitLock {
     const live = isObject(entry) ? fresh.get(entry) : undefined;
     if (live !== undefined) return { kind: "ran", outcome: live };
     const record = recordOfEntry(entry);
-    // A lock written before the tally was recorded claims none.
+    // A record with no tally claims none.
     if (record.context !== undefined) key.context.replayed(record.context);
     return { kind: "replayed", record };
   };

@@ -12,12 +12,8 @@
 import { gated, type KitOutcome } from "./outcome.js";
 import type { ParsedMeta } from "./piece.js";
 import type { Plan } from "./plan.js";
-import {
-  billOfRecord,
-  restoredReport,
-  type KitRecord,
-  type LockEntry,
-} from "./record.js";
+import { billOfRecord, type KitRecord, type LockEntry } from "./record.js";
+import { restoredReport } from "./restored-report.js";
 
 /** A piece as the eval lock hashes it: its id and its parsed options. */
 export interface LockedPiece {

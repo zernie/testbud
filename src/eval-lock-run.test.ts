@@ -4,7 +4,7 @@
  * so "refused before the first run" is read off the count. The lock over a
  * real measurement is in `./eval-lock-wiring.test.ts`.
  */
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
 import type { TrackedInputs } from "./core/eval-tracked.js";
@@ -14,7 +14,12 @@ import { tallyServed } from "./core/served-tally.js";
 import { vocab as v } from "./core/spec-encode.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 import { withEvalLock, type ResolvedLock } from "./eval-lock-run.js";
-import { readLock, type LockMode } from "./eval-lock.js";
+import {
+  LOCK_VERSION,
+  lockPath,
+  readLock,
+  type LockMode,
+} from "./eval-lock.js";
 import { lockWarning } from "./eval-notices.js";
 import { DISK_SPEC_IO, SpecValueRefusalError } from "./eval-spec-lock.js";
 
@@ -116,6 +121,43 @@ it.each([
   // Guards: the downgrade is refused before a paid run, and the tracked lock stays.
   expect(at.seen.runs).toBe(1);
   expect(readLock(at.dir, NAME)?.tracked).toEqual(TRACKED);
+});
+
+/** The committed lock as a testbud of an earlier lock version left it. */
+function ageLock(dir: string): string {
+  const path = lockPath(dir, NAME);
+  const text = readFileSync(path, "utf-8").replace(
+    `"version": ${String(LOCK_VERSION)}`,
+    `"version": ${String(LOCK_VERSION - 1)}`,
+  );
+  writeFileSync(path, text);
+  return text;
+}
+
+it("a lock of an earlier version fails --check with the fix, and --update replaces it", async () => {
+  const at = lockAt();
+  await withLockTracking(tracking(), () => at.run("update"));
+  ageLock(at.dir);
+  // Guards (P0): an old lock is never replayed, though its hashes still match.
+  await expect(
+    withLockTracking(tracking(), () => at.run("check")),
+  ).rejects.toThrow(/older testbud.*testbud eval --update/);
+  expect(at.seen.runs).toBe(1);
+  await withLockTracking(tracking(), () => at.run("update"));
+  expect(readLock(at.dir, NAME)?.version).toBe(LOCK_VERSION);
+  expect(at.seen.notices.map((n) => n.text).join("\n")).toMatch(
+    /replacing a lock an older testbud recorded/,
+  );
+});
+
+it("an untracked update never overwrites a tracked lock of an earlier version", async () => {
+  const at = lockAt();
+  await withLockTracking(tracking(), () => at.run("update"));
+  const old = ageLock(at.dir);
+  await expect(at.run("update")).rejects.toThrow("tracks the eval's code");
+  // Guards: the version bump opens no way to lose the tracking, or to pay for it.
+  expect(at.seen.runs).toBe(1);
+  expect(readFileSync(lockPath(at.dir, NAME), "utf-8")).toBe(old);
 });
 
 it("a tracked lock replays while nothing moved, and is stale on what did", async () => {

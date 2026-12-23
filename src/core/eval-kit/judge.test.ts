@@ -211,7 +211,7 @@ it("onCase hands the judge through to the scorer it wraps", async () => {
   expect(seen).toEqual(["3"]);
 });
 
-it("a lock record written before judges were billed still decodes", () => {
+it("a lock record of an eval that called no judge decodes, and a billed judge is kept", () => {
   const entry = {
     kind: "recorded",
     record: {
@@ -225,9 +225,10 @@ it("a lock record written before judges were billed still decodes", () => {
         tokensUnreportedRuns: 0,
       },
       report: {},
+      rows: [],
     },
   };
-  // Guards: Bill.judgeCostUsd is optional in the lock, so every existing lock decodes.
+  // Guards: Bill.judgeCostUsd is optional in the lock: most evals call no judge.
   expect(recordOfEntry(entry).bill.judgeCostUsd).toBeUndefined();
   const judged = {
     ...entry,

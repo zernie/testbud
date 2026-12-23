@@ -44,6 +44,9 @@ import { hashRead, trackedReads, type Reads } from "./eval-reads.io.js";
 /** testbud's own built files: the walk over the eval's code stops at them. */
 const SELF_DIST = pathToFileURL(resolve(import.meta.dirname, "..")).href + "/";
 
+/** Whether `url` is a file of testbud itself. */
+export const isOwnCode = (url: string): boolean => url.startsWith(SELF_DIST);
+
 /** A run with nothing recorded: the recorder was not loaded. */
 const EMPTY_RUN: RecordedRun = {
   hooks: false,
@@ -52,13 +55,15 @@ const EMPTY_RUN: RecordedRun = {
   reads: new Map(),
   env: new Map(),
   envEnumerated: new Set(),
+  startFrom: () => undefined,
 };
 
 function isRecordedRun(v: unknown): v is RecordedRun {
   return typeof v === "object" && v !== null && "edges" in v && "reads" in v;
 }
 
-function recorded(): RecordedRun | undefined {
+/** What the recorder has seen so far, or undefined where none was loaded. */
+export function recorded(): RecordedRun | undefined {
   const slot: unknown = Reflect.get(globalThis, RECORDER_SLOT);
   return isRecordedRun(slot) ? slot : undefined;
 }
@@ -77,18 +82,24 @@ export function lockTrackingFor(
     path === entry
       ? sha256short(withoutHooks(entry, readFileSync(path, "utf8")))
       : sha256short(readFileSync(path));
-  const at = { entry, root, hashFile };
-  return {
-    readiness: () => readinessOf(recorded()),
-    record: (declaredEnv) =>
-      recordRun(recorded() ?? EMPTY_RUN, { ...at, declaredEnv }),
-    drift: (tracked, declaredEnv) =>
-      driftOf(
-        tracked,
-        currentInputs(tracked, { ...at, declaredEnv }, resolverFor(root)),
-      ),
-  };
+  const at = { entry, root, hashFile, own: (r: RecordedRun) => r, notes: [] };
+  return trackingAt(at, () => resolverFor(root));
 }
+
+/** The lock tracking of the eval at `at`. */
+export const trackingAt = (
+  at: Place,
+  resolver: () => Resolver | undefined,
+): LockTracking => ({
+  readiness: () => readinessOf(recorded()),
+  record: (declaredEnv) =>
+    recordRun(recorded() ?? EMPTY_RUN, { ...at, declaredEnv }),
+  drift: (tracked, declaredEnv) =>
+    driftOf(
+      tracked,
+      currentInputs(tracked, { ...at, declaredEnv }, resolver()),
+    ),
+});
 
 function readinessOf(run: RecordedRun | undefined): TrackingReadiness {
   if (run === undefined)
@@ -114,10 +125,18 @@ function readinessOf(run: RecordedRun | undefined): TrackingReadiness {
       };
 }
 
-interface At {
+/** One eval's place: its file, the root its lock's keys start from, and how it is tracked. */
+export interface Place {
   readonly entry: string;
   readonly root: string;
   readonly hashFile: (path: string) => string;
+  /** The part of a recorded run that is this eval's. */
+  readonly own: (run: RecordedRun) => RecordedRun;
+  /** What `--update` says about how the eval is tracked. */
+  readonly notes: readonly string[];
+}
+
+interface At extends Place {
   readonly declaredEnv: readonly string[];
 }
 
@@ -125,12 +144,20 @@ const ENUMERATED_NOTE =
   "the eval's code enumerates process.env (a spread, or a child process's env): " +
   "a change to a variable it passes on replays the old result; only lock.env is locked";
 
-function recordRun(r: RecordedRun, at: At): ReturnType<LockTracking["record"]> {
-  const closure = closureOf(
+/** The modules `entry` loads, however far, stopping at testbud. */
+const closureFrom = (r: RecordedRun, entry: string): readonly string[] =>
+  closureOf(
     r.edges.map(([from, , to]) => [from, to] as const),
-    pathToFileURL(at.entry).href,
-    (u) => u.startsWith(SELF_DIST),
+    pathToFileURL(entry).href,
+    isOwnCode,
   );
+
+function recordRun(
+  all: RecordedRun,
+  at: At,
+): ReturnType<LockTracking["record"]> {
+  const r = at.own(all);
+  const closure = closureFrom(r, at.entry);
   const inClosure = new Set(closure);
   const reads = trackedReads(r, at.root, inClosure);
   const projectCode = new Set(
@@ -139,6 +166,7 @@ function recordRun(r: RecordedRun, at: At): ReturnType<LockTracking["record"]> {
   const envUnlocked = unlockedEnv(r.env, projectCode, at.declaredEnv);
   const envEnumerated = enumeratesEnv(r.envEnumerated, projectCode);
   const notes = [
+    ...at.notes,
     ...reads.notes,
     ...envNotes(envUnlocked),
     ...(envEnumerated ? [ENUMERATED_NOTE] : []),

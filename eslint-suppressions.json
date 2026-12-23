@@ -2464,11 +2464,6 @@
       "count": 2
     }
   },
-  "src/core/eval-kit/record.ts": {
-    "local/no-hand-rolled-guard": {
-      "count": 2
-    }
-  },
   "src/core/eval-kit/report-rule.ts": {
     "local/no-hand-rolled-guard": {
       "count": 1
@@ -4990,14 +4985,9 @@
       "count": 1
     }
   },
-  "src/eval-define.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
   "src/eval-define.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
+      "count": 1
     },
     "functional/immutable-data": {
       "count": 1
@@ -5073,9 +5063,6 @@
     },
     "no-restricted-syntax": {
       "count": 2
-    },
-    "sonarjs/no-misleading-array-reverse": {
-      "count": 1
     }
   },
   "src/eval-lock.ts": {
@@ -5085,29 +5072,17 @@
     "boundaries/dependencies": {
       "count": 1
     },
-    "functional/immutable-data": {
-      "count": 3
-    },
     "functional/no-let": {
-      "count": 2
-    },
-    "functional/no-loop-statements": {
-      "count": 3
+      "count": 1
     },
     "functional/prefer-immutable-types": {
-      "count": 7
+      "count": 1
     },
     "max-params": {
-      "count": 4
-    },
-    "max-statements": {
       "count": 1
     },
     "no-restricted-syntax": {
       "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 2
     },
     "sonarjs/super-linear-regex": {
       "count": 1

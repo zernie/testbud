@@ -303,7 +303,7 @@ const EARLIER_LOCK = {
 };
 
 const earlierLockCases = (adapter: HarnessAdapter): void => {
-  it("--check reads a lock of the earlier eval shape as stale, without a run", async () => {
+  it("--check of a lock an earlier testbud recorded names its cure, without a run", async () => {
     const runs: RunOut[] = [];
     const clean = { code: 0, stdout: "" };
     const live = await harnessReturning(adapter, clean, {
@@ -316,10 +316,10 @@ const earlierLockCases = (adapter: HarnessAdapter): void => {
       writeFileSync(path, JSON.stringify(EARLIER_LOCK));
       const outcome = await locked(shouldNot(), live);
       // Guards (P0): a report of another shape is never replayed as this
-      // eval's, and never a crash: it is stale, with the command that re-records.
+      // eval's, and never a crash: --check names the command that re-records.
       assert.equal(outcome.kind, "failed");
       const message = outcome.kind === "failed" ? outcome.message : "";
-      assert.match(message, /STALE/);
+      assert.match(message, /older testbud/);
       assert.match(message, /testbud eval --update/);
       assert.equal(runs.length, 0);
     });
@@ -368,7 +368,7 @@ const contextTallyCases = (adapter: HarnessAdapter): void => {
     });
   });
 
-  it("--check of a lock recorded before the context tally replays with no note", async () => {
+  it("--check of a lock with no context tally replays with no note", async () => {
     const runs: RunOut[] = [];
     const clean = { code: 0, stdout: "" };
     const live = bodiless(

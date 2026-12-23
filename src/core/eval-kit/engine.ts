@@ -31,15 +31,10 @@ import { gated, type KitOutcome } from "./outcome.js";
 import { plan, type Plan, type Planned } from "./plan.js";
 import { refusingAsync } from "./sync-only.js";
 import { lockEntryOf } from "./record.js";
+import { rowsOf, type RunRow } from "./rows.js";
+import { samplesOf, soundOf, type Sound } from "./sound.js";
 import { agentTextPath, bareNumberPath } from "./report-rule.js";
-import {
-  makeSamples,
-  type Dropped,
-  type Samples,
-  type InputReader,
-  type ReduceInput,
-  type Sample,
-} from "./samples.js";
+import { type InputReader, type ReduceInput } from "./samples.js";
 
 export type { RunPort, Outcome } from "./execute.js";
 export type { KitOutcome, RunFacts } from "./outcome.js";
@@ -61,75 +56,6 @@ export interface KitEnv {
 
 const message = (e: unknown): string =>
   e instanceof Error ? e.message : String(e);
-
-/** A lost outcome as the samples keep it: an errored or never-started one with what ended it. */
-const droppedOf = <C>([o, c]: readonly [Lost, C]): Dropped<C> => ({
-  case: c,
-  index: o.index,
-  trial: o.trial,
-  ...(o.kind === "cannot-tell"
-    ? { reason: o.kind }
-    : { reason: "errored" as const, cause: o.cause }),
-  why: o.why,
-});
-
-/** An outcome the ledger can count: scored, or lost for a reason the eval allows. */
-type Sound = Exclude<Outcome, { readonly kind: "broken" | "halted" }>;
-type Scored = Extract<Outcome, { readonly kind: "scored" }>;
-type Lost = Exclude<Sound, { readonly kind: "scored" }>;
-
-const isScored = (o: Sound): o is Scored => o.kind === "scored";
-const isLost = (o: Sound): o is Lost => o.kind !== "scored";
-
-/**
- * The outcomes when no scorer broke, or why one did: a scorer that threw
- * anything but "cannot tell" is a bug in the eval, so it fails the eval
- * outright instead of being counted as a lost run under `missing`.
- */
-function soundOf(
-  outcomes: readonly Outcome[],
-): { readonly sound: readonly Sound[] } | { readonly why: string } {
-  const broken = outcomes.find((o) => o.kind === "broken");
-  if (broken !== undefined)
-    return {
-      why: `${broken.why} (case ${String(broken.index)}, trial ${String(broken.trial)}): a bug in the eval, not a lost run`,
-    };
-  return {
-    sound: outcomes.flatMap((o) =>
-      o.kind === "broken" || o.kind === "halted" ? [] : [o],
-    ),
-  };
-}
-
-function withCase<O extends Outcome, C>(
-  os: readonly O[],
-  p: Plan<C>,
-): readonly (readonly [O, C])[] {
-  return os.flatMap((o) => {
-    const c = p.cases.at(o.index);
-    return c === undefined ? [] : [[o, c] as const];
-  });
-}
-
-function samplesOf<C, V>(
-  outcomes: readonly Sound[],
-  p: Plan<C>,
-  root: object,
-): Samples<C, V> {
-  const scored = withCase(outcomes.filter(isScored), p).map(
-    ([o, c]): Sample<C, V> =>
-      seal<Sample<C, V>>({
-        case: c,
-        index: o.index,
-        trial: o.trial,
-        usage: o.usage,
-        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- def.score produced it, so it is the scorer's V; badLeaf in makeSamples checks it is evidence.
-        value: o.value as V,
-      }),
-  );
-  const dropped = withCase(outcomes.filter(isLost), p).map(droppedOf);
-  return makeSamples(scored, dropped, root);
-}
 
 interface Reduced<C> {
   readonly p: Plan<C>;
@@ -228,11 +154,14 @@ export async function runKitEval<C, V, R>(
   const ready = prepare(def, env);
   if ("kind" in ready) return ready;
   if (env.lock === undefined)
-    return runPlanned(def, env, { p: ready.plan, root: {} });
+    return (await runPlanned(def, env, { p: ready.plan, root: {} })).outcome;
   const go = async (): Promise<KitRan<R>> => {
     const root = {};
-    const outcome = await runPlanned(def, env, { p: ready.plan, root });
-    return { outcome, entry: lockEntryOf(outcome, root) };
+    const ran = await runPlanned(def, env, { p: ready.plan, root });
+    return {
+      outcome: ran.outcome,
+      entry: lockEntryOf(ran.outcome, { root, rows: ran.rows() }),
+    };
   };
   const planned = lockedPlan(def, ready.plan);
   const locked = await env.lock<R>(planned, go);
@@ -241,29 +170,48 @@ export async function runKitEval<C, V, R>(
     : replay(def.assert, locked.record, planned.missing);
 }
 
+/** What the runs spent; one a scorer bug kept from starting is not on the bill. */
+const spentOn = (all: readonly Outcome[]): UsageSummary =>
+  billOf(
+    all.flatMap((o) => (o.kind === "halted" ? [] : [o.usage])),
+    all.flatMap((o) => (o.judgeCostUsd === undefined ? [] : [o.judgeCostUsd])),
+  );
+
+/** What a plan's runs came to, and the row of each: built only for a lock. */
+interface Finished<R> {
+  readonly outcome: KitOutcome<R>;
+  readonly rows: () => readonly RunRow[];
+}
+
+/** An eval that ended with no run to record a row of. */
+const noRows = <R>(outcome: KitOutcome<R>): Finished<R> => ({
+  outcome,
+  rows: () => [],
+});
+
 /** Start the plan's runs, and score, reduce and gate what they left. */
 async function runPlanned<C, V, R>(
   def: EvalDef<C, V, R>,
   env: KitEnv,
   { p, root }: { readonly p: Plan<C>; readonly root: object },
-): Promise<KitOutcome<R>> {
+): Promise<Finished<R>> {
   const start = await started(env.port, p);
-  if (start !== undefined) return { kind: "refused", why: start };
+  if (start !== undefined) return noRows<R>({ kind: "refused", why: start });
   const all = await execute(def, env.port, p);
-  // A run a scorer bug kept from starting spent nothing and is not on the bill.
-  const bill = billOf(
-    all.flatMap((o) => (o.kind === "halted" ? [] : [o.usage])),
-    all.flatMap((o) => (o.judgeCostUsd === undefined ? [] : [o.judgeCostUsd])),
-  );
+  const bill = spentOn(all);
   const checked = soundOf(all);
   if ("why" in checked)
-    return {
+    return noRows<R>({
       kind: "failed",
       why: checked.why,
       run: { bill, report: undefined },
       claims: 0,
-    };
-  return ledgered(def, { p, outcomes: checked.sound, bill, io: env.io, root });
+    });
+  const run = { p, outcomes: checked.sound, bill, io: env.io, root };
+  return {
+    outcome: ledgered(def, run),
+    rows: () => rowsOf(checked.sound, p.cases),
+  };
 }
 
 /** Incomplete when runs were lost beyond the declared share; else reduce and gate. */

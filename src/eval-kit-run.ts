@@ -56,6 +56,8 @@ export interface KitWiring extends EvalContext {
   readonly label: string;
   /** The eval lock's key when the eval has no `name`: its file's path. */
   readonly lockName?: string;
+  /** The lock's file under the lock directory, when the name's slug is not it. */
+  readonly lockFile?: string;
 }
 
 /**
@@ -148,6 +150,7 @@ const lockFor = (
     {
       def,
       name: def.name ?? w.lockName,
+      ...(w.lockFile === undefined ? {} : { file: w.lockFile }),
       harness: at.harness,
       model: lockModel(def, at.run.port.defaults),
       served: at.served.tally,

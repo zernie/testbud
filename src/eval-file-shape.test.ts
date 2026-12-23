@@ -150,6 +150,8 @@ export function declaredForms(sf: ts.SourceFile): string[] {
 const FILES = globSync("**/*.eval.{mjs,cjs,js,mts,cts,ts}", {
   ignore: ["node_modules/**", "dist/**"],
   dot: true,
+  // `.testbud/eval-locks/` holds a folder named after each file of several evals.
+  nodir: true,
 }).sort();
 
 describe("every eval file in this repo describes its eval", () => {

@@ -16,6 +16,7 @@ import { isDatedModel } from "./core/model-id.js";
 import type { Notify } from "./core/notice.js";
 import type { ServedGroup, ServedTally } from "./core/served-tally.js";
 import { harnessVersion } from "./eval-agent-spawn.js";
+import { diffReportNumbers, formatLockUpdate } from "./eval-lock-diff.js";
 import { servedUpdateLines } from "./eval-lock-served.js";
 import {
   declaredEnvOf,
@@ -26,15 +27,15 @@ import {
   buildLock,
   decideLock,
   DEFAULT_LOCK_DIR,
-  diffReportNumbers,
   evalInputsHash,
-  formatLockUpdate,
-  readLock,
+  findLock,
   writeLock,
   type EvalLock,
   type EvalLockOptions,
+  type FoundLock,
   type LockMode,
 } from "./eval-lock.js";
+import { outdatedText } from "./eval-lock-version.js";
 import {
   floatingModelNotice,
   lockNote,
@@ -113,10 +114,10 @@ const NOT_UNDER_TESTBUD_EVAL =
 function recordingOf(
   mode: LockMode,
   tracking: LockTracking | undefined,
-  existing: EvalLock | null,
+  found: FoundLock,
 ): Recording {
   if (tracking === undefined)
-    return untracked(mode, NOT_UNDER_TESTBUD_EVAL, existing);
+    return untracked(mode, NOT_UNDER_TESTBUD_EVAL, found);
   const ready = tracking.readiness();
   switch (ready.kind) {
     case "refused":
@@ -124,20 +125,28 @@ function recordingOf(
     case "ready":
       return { kind: "tracked", tracking };
     case "untracked":
-      return untracked(mode, ready.why, existing);
+      return untracked(mode, ready.why, found);
+  }
+}
+
+/** Whether the committed lock, of any version, names the code it depends on. */
+function tracksCode(found: FoundLock): boolean {
+  switch (found.kind) {
+    case "none":
+      return false;
+    case "outdated":
+      return found.tracks;
+    case "current":
+      return found.lock.tracked !== undefined;
   }
 }
 
 /**
- * An untracked recording, refused over a tracked lock: it would write version
- * 1 over it, and every later `--check` would replay it with only a warning.
+ * An untracked recording, refused over a tracked lock: every later `--check`
+ * would replay what it wrote with only a warning.
  */
-function untracked(
-  mode: LockMode,
-  why: string,
-  existing: EvalLock | null,
-): Recording {
-  if (existing?.tracked !== undefined)
+function untracked(mode: LockMode, why: string, found: FoundLock): Recording {
+  if (tracksCode(found))
     throw new Error(
       `eval lock mode "${mode}": the committed lock tracks the eval's code, ` +
         `reads and env, and this run cannot record them, so it would overwrite ` +
@@ -161,6 +170,27 @@ function recordTracked(
     at.notify(lockWarning(`eval lock "${name}": ${n}`));
   });
   return recorded.tracked;
+}
+
+/**
+ * The committed lock of the eval `name`. One an earlier testbud recorded fails
+ * `--check`, which cannot judge it, and is replaced by `--update`.
+ */
+function committedLock(
+  { mode, dir }: ResolvedLock,
+  { name, file }: { readonly name: string; readonly file: string | undefined },
+  notify: Notify,
+): FoundLock {
+  const found = findLock(dir, name, file);
+  if (found.kind !== "outdated") return found;
+  if (mode === "check")
+    throw new Error(outdatedText(`for "${name}"`, found.version));
+  notify(
+    lockNote(
+      `eval lock "${name}": replacing a lock an older testbud recorded (lock version ${String(found.version)})`,
+    ),
+  );
+  return found;
 }
 
 /** What `--check` says to an eval with no lock name: `unnamed`, or the spec's `name`. */
@@ -209,19 +239,20 @@ function modelMoved(
 function writeRecorded(
   dir: string,
   built: EvalLock,
-  at: { readonly existing: EvalLock | null; readonly notify: Notify },
+  at: {
+    readonly file: string | undefined;
+    readonly existing: EvalLock | null;
+    readonly compared: ((report: unknown) => unknown) | undefined;
+    readonly notify: Notify;
+  },
 ): void {
-  const { existing } = at;
+  const { existing, compared = (report: unknown) => report } = at;
   const deltas = existing
-    ? diffReportNumbers(existing.report, built.report)
+    ? diffReportNumbers(compared(existing.report), compared(built.report))
     : [];
-  writeLock(dir, built);
+  writeLock(dir, built, at.file);
   const update = formatLockUpdate(built.name, deltas, existing === null);
-  const served = servedUpdateLines(
-    built.name,
-    built.served ?? [],
-    existing?.served,
-  );
+  const served = servedUpdateLines(built.name, built.served, existing?.served);
   at.notify(lockNote([update, ...served].join("\n")));
 }
 
@@ -254,6 +285,8 @@ function recordable(
 export async function withEvalLock<R>(
   args: {
     readonly name: string | undefined;
+    /** The lock's file under the lock directory, where it is not the slug of `name`. */
+    readonly file?: string;
     /** What `--check` says to an eval with no `name`; the spec's `name` by default. */
     readonly unnamed?: string;
     readonly inputs: unknown;
@@ -279,6 +312,8 @@ export async function withEvalLock<R>(
      * without saying which model it measured.
      */
     readonly served: (report: R) => ServedTally;
+    /** What of a report `--update` compares with the lock it replaces; all of it by default. */
+    readonly compared?: (report: unknown) => unknown;
     /** Appended when `--check` finds no lock: how an eval that never had one migrates. */
     readonly missing?: string;
     /** Where each lock notice goes, as it arises: before a stale lock throws, too. */
@@ -320,7 +355,12 @@ export async function withEvalLock<R>(
   });
   // Refused here, before the lock is read or a run starts.
   const specHash = lockedSpecHash(args.spec);
-  const existing = readLock(lock.dir, args.name);
+  const found = committedLock(
+    lock,
+    { name: args.name, file: args.file },
+    notify,
+  );
+  const existing = found.kind === "current" ? found.lock : null;
   const tracking = currentLockTracking();
   const decision = staleOnDrift(
     staleOnSpec(
@@ -341,7 +381,7 @@ export async function withEvalLock<R>(
     );
   if (decision.kind === "replay")
     return replayLock(args.name, existing, decision.report, notify) as R;
-  const recording = recordingOf(lock.mode, tracking, existing);
+  const recording = recordingOf(lock.mode, tracking, found);
   const report = await produce();
   const verdict = recordable(args.refuse?.(report), args.served(report));
   if (verdict.kind === "refused") {
@@ -369,6 +409,11 @@ export async function withEvalLock<R>(
     tracked,
     served: verdict.groups,
   });
-  writeRecorded(lock.dir, builtLock, { existing, notify });
+  writeRecorded(lock.dir, builtLock, {
+    file: args.file,
+    existing,
+    compared: args.compared,
+    notify,
+  });
   return report;
 }

@@ -40,6 +40,7 @@
  */
 import { basename } from "node:path";
 import { isKitDef, parseDef, type EvalDef } from "./core/eval-kit/def.js";
+import { noteDeclared } from "./core/eval-load-phase.js";
 import { refuseUnreadKey } from "./eval-migration.js";
 import { isEvalScript } from "./source-kinds.js";
 
@@ -79,35 +80,6 @@ export function isEvalDefinition(
     v !== null &&
     (v as Record<symbol, unknown>)[EVAL_DEFINITION] === true
   );
-}
-
-/**
- * The definition a module namespace carries, through the CJS/ESM interop layer.
- *
- * 🔴 THE SECOND `.default` IS NOT DEFENSIVE — it is the only way a TypeScript
- * eval file works, and it was found by a test, not by reading. Three shapes
- * reach this function and they are genuinely different objects:
- *
- *   x.eval.mjs   real ESM        → `mod.default` IS the definition
- *   x.eval.cjs   `module.exports = defineEval(…)`
- *                                → `mod.default` is `module.exports`, the definition
- *   x.eval.ts    `export default …`, transpiled to CJS by tsx
- *                                → `mod.default` is `module.exports`, and the
- *                                  definition sits at `mod.default.default`
- *
- * Measured 2026-08-18: without the unwrap a `.eval.ts` file reported
- * "no `export default defineEval({…})` found" — a correct file, refused, with a
- * message that sent its author looking in the wrong place.
- *
- * Brand-directed rather than shape-directed: it reaches deeper ONLY when the
- * outer value is not a definition, so a definition that happens to carry a
- * `default` field of its own is never skipped over.
- */
-export function moduleDefault(mod: unknown): unknown {
-  const outer = (mod as { default?: unknown } | undefined)?.default;
-  if (isEvalDefinition(outer)) return outer;
-  const inner = (outer as { default?: unknown } | undefined)?.default;
-  return isEvalDefinition(inner) ? inner : outer;
 }
 
 /**
@@ -173,5 +145,7 @@ export function defineEval<C, V, R>(
     throw new Error(ranAsEntryRefusal(argv1));
   refuseUnreadKey(def);
   if (isKitDef(def)) parseDef(def);
-  return { ...def, [EVAL_DEFINITION]: true };
+  const definition = { ...def, [EVAL_DEFINITION]: true } as const;
+  noteDeclared(definition);
+  return definition;
 }

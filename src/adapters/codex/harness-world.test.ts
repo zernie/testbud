@@ -32,7 +32,7 @@ const world = {
 
 test("prepareWorld trusts the copy in a throwaway CODEX_HOME beside it", () => {
   // Guards: without the trust entry no project hook runs, silently (0.153.0).
-  const p = prepareWorld({ ...world, settings: { model: "m", x: "{cwd}" } });
+  const p = prepareWorld({ ...world, settings: { y: "m", x: "{cwd}" } });
   assert.equal(p.kind, "ready");
   if (p.kind !== "ready") return;
   assert.equal(p.env["CODEX_HOME"], "/r/codex-home");

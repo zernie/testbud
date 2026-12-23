@@ -1,6 +1,6 @@
 /**
  * Tests for `--effort` support across the eval tier — the flag, the env pin, the
- * fail-closed rejection guard, both hashes, and the Codex deferral. Model-free.
+ * fail-closed rejection guard and both hashes. Model-free.
  *
  * The load-bearing case is the ENV PIN. Effort has three inputs (flag, settings
  * key, `CLAUDE_CODE_EFFORT_LEVEL`) and the env var outranks the flag, while
@@ -22,10 +22,6 @@ import {
   EFFORT_ENV_VAR,
 } from "./eval-agent-spawn.js";
 import { evalInputsHash } from "./eval-lock.js";
-import {
-  refuseCodexEffort,
-  codexEvalAgentRunner,
-} from "./adapters/codex/eval.js";
 
 const baseArgs: AgentRunArgs = {
   task: "t",
@@ -170,31 +166,6 @@ test("an absent effort leaves the LOCK hash byte-identical — old locks replay"
   assert.equal(
     evalInputsHash({ ...lockBase, effort: undefined }),
     evalInputsHash(lockBase),
-  );
-});
-
-/* ------------------------------------------------------- the Codex deferral */
-
-test("Codex REFUSES a declared effort loudly rather than dropping it", () => {
-  assert.throws(() => {
-    refuseCodexEffort("low");
-  }, /not supported on the Codex adapter/);
-});
-
-test("Codex is silent when no effort is declared", () => {
-  assert.doesNotThrow(() => {
-    refuseCodexEffort(undefined);
-  });
-});
-
-test("the Codex runner refuses BEFORE it spawns anything", async () => {
-  // Asserts the CALL site, not just `refuseCodexEffort` itself — the refusal is
-  // the first statement, so this throws without reaching the binary.
-  await assert.rejects(
-    Promise.resolve().then(() =>
-      codexEvalAgentRunner({ ...baseArgs, effort: "low" }),
-    ),
-    /not supported on the Codex adapter/,
   );
 });
 

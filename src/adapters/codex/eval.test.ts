@@ -321,7 +321,11 @@ test("codexLiveDriver: the trigger-rate route is the current battery", () => {
 const installOnlyRunner =
   (installed: string[]) =>
   (a: AgentRunArgs): Promise<RunOut> => {
-    (a.pluginDirs ?? []).forEach((d) => installCodexSkills(d, a.cwd));
+    const sources = (a.pluginDirs ?? []).map((dir) => ({
+      kind: "plugin",
+      dir,
+    }));
+    installCodexSkills(sources, a.cwd);
     const at = join(a.cwd, ".agents", "skills", "greet", "SKILL.md");
     installed.push(readFileSync(at, "utf-8"));
     return Promise.resolve({ code: 0, stdout: "" });
@@ -388,6 +392,34 @@ test("the codex eval runner refuses a run with no tool before it spawns anything
       }),
     { message: CODEX_NO_TOOLS },
   );
+});
+
+test("the runner refuses an effort, settings or skills codex cannot take before it starts codex", () => {
+  const dir = mkdtempSync(join(tmpdir(), "codex-refuse-"));
+  try {
+    const args = { task: "t", cwd: join(dir, "run"), timeoutMs: 1000 };
+    const settingsFile = join(dir, "settings.json");
+    writeFileSync(settingsFile, JSON.stringify({ sandbox_mode: "read-only" }));
+    // Guards (P0): each reaches the run or stops it, never a run that dropped it.
+    assert.throws(() => codexEvalDriver.runner({ ...args, effort: 9 }), {
+      message: /effort 9/,
+    });
+    assert.throws(() => codexEvalDriver.runner({ ...args, settingsFile }), {
+      message: /settings\.sandbox_mode/,
+    });
+    writeFileSync(settingsFile, "[]");
+    assert.throws(() => codexEvalDriver.runner({ ...args, settingsFile }), {
+      message: /record of settings/,
+    });
+    assert.throws(
+      () => codexEvalDriver.runner({ ...args, pluginDirs: [dir] }),
+      {
+        message: /holds no skill Codex can load/,
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test.each([

@@ -781,9 +781,6 @@
   "src/adapters/codex/driver.ts": {
     "boundaries/dependencies": {
       "count": 2
-    },
-    "functional/prefer-immutable-types": {
-      "count": 1
     }
   },
   "src/adapters/codex/eval.test.ts": {
@@ -805,10 +802,10 @@
       "count": 2
     },
     "functional/prefer-immutable-types": {
-      "count": 10
+      "count": 9
     },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     },
     "max-statements": {
       "count": 1
@@ -5013,11 +5010,6 @@
     },
     "sonarjs/different-types-comparison": {
       "count": 1
-    }
-  },
-  "src/eval-effort.test.ts": {
-    "local/no-harness-names": {
-      "count": 9
     }
   },
   "src/eval-file-shape.test.ts": {

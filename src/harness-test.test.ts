@@ -1458,6 +1458,30 @@ async function pluginSkillResolves(adapter: TestableAdapter): Promise<void> {
   }
 }
 
+async function pluginSkillOffered(adapter: TestableAdapter): Promise<void> {
+  const pluginDir = join(
+    import.meta.dirname,
+    "../examples/harness/fixture-skill-plugin",
+  );
+  const r = await runHarnessTest(adapter, {
+    project: { files: {} },
+    extensions: [{ kind: "plugin", dir: pluginDir }],
+    sandbox: { dangerouslyUnsandboxed: "an in-repo fixture we authored" },
+    model: [{ text: "ok" }],
+    timeoutMs: 90000,
+  });
+  try {
+    const { skills } = r.loaded;
+    // Guards: the plugin's skill reached the agent, and the run can say so.
+    assert.ok(
+      skills.observable && skills.items.includes("greet"),
+      JSON.stringify(skills),
+    );
+  } finally {
+    r.cleanup();
+  }
+}
+
 // Grounded in REAL vendored plugins — the payoff of toolCalls: you can assert a
 // real plugin's skill activates with NO marker injected into it (marker-grep only
 // works on fixtures you control). Both skills resolve via --plugin-dir.
@@ -2208,8 +2232,8 @@ suite("hooks around a scripted tool call on the real agent binary", {
   },
 });
 
-// Not yet on Codex: it loads no extension in a test run
-// (`harnessTest.extensionKinds: []`), and it has no Skill tool to script.
+// Codex has no Skill tool to script, so there the skill is read off what the
+// run loaded.
 suite("plugin skills on the real agent binary", {
   "claude-code": (adapter) => {
     onBinary(
@@ -2226,5 +2250,10 @@ suite("plugin skills on the real agent binary", {
       )(adapter);
     });
   },
-  codex: notYet("#1015"),
+  codex: (adapter) => {
+    onBinary(
+      "a plugin's skill is offered to the model under its own name",
+      pluginSkillOffered,
+    )(adapter);
+  },
 });

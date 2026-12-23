@@ -32,7 +32,7 @@ import type { Stat } from "./core/eval-kit/stat.js";
 import { stat } from "./core/eval-kit/stat-build.js";
 import { exitCodeOf, runDefinition } from "./eval-run.js";
 import type { EvalOutcome } from "./eval-outcome.js";
-import { runDefaultsOf } from "./core/live-driver.js";
+import { runDefaultsOf, type RunDefaults } from "./core/live-driver.js";
 import { DEFAULT_LOCK_DIR, lockPath } from "./eval-lock.js";
 import {
   withLockTracking,
@@ -476,6 +476,24 @@ async function recheck(
   return { outcome, runs: runs.length };
 }
 
+/** How `--check` ends once the eval names "another-model", and what it says. */
+function movedModelEnds(model: RunDefaults["model"]): {
+  readonly kind: EvalOutcome["kind"];
+  readonly says: readonly string[];
+} {
+  switch (model.kind) {
+    case "passed":
+      // Guards: the stale line names the recorded model and the new one.
+      return { kind: "failed", says: [`"${model.model}"`, `"another-model"`] };
+    case "named-only":
+      // Guards: no model was recorded, so naming one is stale, never a replay.
+      return { kind: "failed", says: ["STALE"] };
+    default:
+      // Guards: a model that would change nothing is refused before any run.
+      return { kind: "refused", says: "why" in model ? [model.why] : [] };
+  }
+}
+
 const modelCases = (adapter: HarnessAdapter): void => {
   it("--check replays when the eval now names the model its runs already used", async () => {
     if (!adapter.harnessTesting) throw new Error("not a live adapter");
@@ -503,17 +521,12 @@ const modelCases = (adapter: HarnessAdapter): void => {
       outcome.kind === "failed" || outcome.kind === "refused"
         ? outcome.message
         : "";
+    const want = movedModelEnds(d.model);
     assert.equal(runs, 0);
-    if (d.model.kind === "passed") {
-      // Guards: the stale line names the recorded model and the new one.
-      assert.equal(outcome.kind, "failed");
-      assert.ok(message.includes(`"${d.model.model}"`), message);
-      assert.ok(message.includes(`"another-model"`), message);
-    } else if (d.model.kind === "harness-picks") {
-      // Guards: a model that would change nothing is refused before any run.
-      assert.equal(outcome.kind, "refused");
-      assert.ok(message.includes(d.model.why), message);
-    }
+    assert.equal(outcome.kind, want.kind);
+    want.says.forEach((words) => {
+      assert.ok(message.includes(words), message);
+    });
   });
 };
 

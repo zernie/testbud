@@ -24,9 +24,9 @@ import { codexModelMock } from "./model-mock.js";
  * are literals.
  *
  * The literals are the point. `runHarnessTest(codexAdapter, spec)` reads the
- * spec's type off `harnessTest`, so an extension, a `tools` list or a scripted
- * tool-call turn does not compile on Codex, because this type says `false` and
- * `[]`, not `boolean` and `string[]`.
+ * spec's type off `harnessTest`, so a `tools` list or an extension of a
+ * third kind does not compile on Codex, because this type says `false` and
+ * names the two kinds, not `boolean` and `string[]`.
  *
  * @public
  */
@@ -34,7 +34,7 @@ export type CodexAdapter = HarnessAdapter & {
   readonly name: "codex";
   readonly harnessTesting: true;
   readonly harnessTest: {
-    readonly extensionKinds: readonly [];
+    readonly extensionKinds: readonly ["plugin", "skills"];
     readonly toolSelection: false;
     readonly scriptedToolCalls: true;
     readonly replies: false;
@@ -55,13 +55,14 @@ export const codexAdapter: CodexAdapter = {
   // Full convergence with Claude Code: mockable (Responses SSE) + shell hooks
   // with veto (permissionDecision/exit 2). Both pillars, all tiers.
   harnessTesting: true,
-  // No per-run plugin flag (plugins need a marketplace and a trusted
-  // config.toml) and no per-run tool availability (`buildCodexArgs` refuses
+  // A plugin's skills and a folder of skills, copied to where Codex reads a
+  // project's (`./install-skills.io.ts`): it has no per-run plugin flag. No
+  // per-run tool availability (`buildCodexArgs` refuses
   // `tools`). The Responses mock serves a scripted tool turn as the function
   // call codex executes (`./tool-turns.ts`), and the run reports the call with
   // the result codex sent back.
   harnessTest: {
-    extensionKinds: [],
+    extensionKinds: ["plugin", "skills"],
     toolSelection: false,
     scriptedToolCalls: true,
     replies: false,

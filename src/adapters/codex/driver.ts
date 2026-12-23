@@ -17,7 +17,10 @@
 import { spawnSync } from "node:child_process";
 
 import type {
+  ExtensionInstall,
   HarnessDriverContext,
+  HarnessWorld,
+  ModelRequest,
   ModelTurn,
   ParsedRun,
 } from "../../core/harness-driver.js";
@@ -31,8 +34,19 @@ import {
   observeHooks,
   prepareWorld,
 } from "./harness-world.js";
+import { installCodexSkills } from "./install-skills.io.js";
+import {
+  codexRunArgs,
+  codexTestRefusal,
+  type CodexRunOptions,
+} from "./run-args.js";
 import { codexRuntime } from "./runtime.js";
-import { startCodexMock, type CodexTurn } from "./mock-model.js";
+import {
+  startCodexMock,
+  type CodexRequest,
+  type CodexTurn,
+} from "./mock-model.js";
+import { listedSkills } from "./offered-skills.js";
 
 /** Refuse a tool list `codex exec` would ignore, so no test reads as limited by it. */
 function refuseToolLists(
@@ -49,10 +63,26 @@ function refuseToolLists(
 }
 
 /**
+ * The model of a run that names none: one Codex offers its shell tool to on
+ * every version, so a scripted shell call has a tool to land on.
+ */
+const SCRIPTED_MODEL = "gpt-5-codex";
+
+/** The run's model, effort and settings as arguments, a model always among them. */
+function scriptedRunArgs(run: CodexRunOptions): readonly string[] {
+  const why = codexTestRefusal(run.settings, "settings");
+  if (why !== undefined) throw new Error(`codex: ${why}`);
+  const named = run.model ?? run.settings?.["model"];
+  return codexRunArgs(
+    named === undefined ? { ...run, model: SCRIPTED_MODEL } : run,
+  );
+}
+
+/**
  * The non-interactive `codex exec` argv. The mock-wiring `-c` flags
  * (`ctx.mockArgs`, from `runtime.wireMock`) MUST follow `exec` — placed before
  * `exec` they're parsed as global flags and ignored (codex falls back to the
- * real OpenAI provider). `--ephemeral` +
+ * real OpenAI provider), and after the run's own settings. `--ephemeral` +
  * `--dangerously-bypass-approvals-and-sandbox` make it run unattended;
  * `--skip-git-repo-check` lets it run in a bare temp dir. The user config is
  * READ, never ignored: it is the run's throwaway `CODEX_HOME`, whose trust
@@ -66,7 +96,9 @@ function refuseToolLists(
  * the run a test reports on.
  * Pure, so the arg shape is unit-tested.
  */
-export function buildCodexArgs(ctx: HarnessDriverContext): string[] {
+export function buildCodexArgs(
+  ctx: HarnessDriverContext & CodexRunOptions,
+): readonly string[] {
   refuseToolLists(ctx);
   return [
     "exec",
@@ -74,9 +106,8 @@ export function buildCodexArgs(ctx: HarnessDriverContext): string[] {
     "--dangerously-bypass-hook-trust",
     "--ephemeral",
     "--dangerously-bypass-approvals-and-sandbox",
+    ...scriptedRunArgs(ctx),
     ...ctx.mockArgs,
-    "-c",
-    'model="gpt-5-codex"',
     ctx.prompt,
   ];
 }
@@ -131,23 +162,34 @@ function codexAvailable(): boolean {
   }
 }
 
+/**
+ * Codex requests carry the flattened prompt and the offered tool names; adapt
+ * to ModelRequest.
+ */
+const modelRequestOf = (r: CodexRequest): ModelRequest => ({
+  system: "",
+  messages: [{ role: "user", text: r.prompt }],
+  tools: r.toolNames,
+});
+
 async function startCodexMockHandle(
   script: readonly ModelTurn[],
 ): Promise<HarnessMockHandle> {
-  const mock = await startCodexMock(script.map(codexTurnOf));
+  // eslint-disable-next-line functional/no-let -- set once, by the server's own callback
+  let first: string | undefined;
+  const mock = await startCodexMock(script.map(codexTurnOf), {
+    onBody: (body) => (first ??= body),
+  });
   return {
     url: mock.url,
+    get loaded() {
+      return { ...loadFacts(), skills: listedSkills(first) };
+    },
     get toolCalls() {
       return mock.toolCalls;
     },
     get requests() {
-      // Codex requests carry the flattened prompt and the offered tool names;
-      // adapt to ModelRequest.
-      return mock.requests.map((r) => ({
-        system: "",
-        messages: [{ role: "user", text: r.prompt }],
-        tools: r.toolNames,
-      }));
+      return mock.requests.map(modelRequestOf);
     },
     get count() {
       // Turns SERVED: a request past the end of the script gets a 400.
@@ -157,6 +199,14 @@ async function startCodexMockHandle(
   };
 }
 
+/** Install the run's extensions into the project copy, where Codex reads skills. */
+function installExtensions(world: HarnessWorld): ExtensionInstall {
+  const done = installCodexSkills(world.extensions, world.projectDir);
+  return done.kind === "installed"
+    ? { kind: "ready" }
+    : { ...done, kind: "adapter-refused", harness: codexRuntime.name };
+}
+
 export const codexDriver: HarnessTestDriver = {
   runtime: codexRuntime,
   buildArgs: buildCodexArgs,
@@ -164,6 +214,7 @@ export const codexDriver: HarnessTestDriver = {
   parseRun: parseCodexRun,
   observeHooks,
   prepareWorld,
+  installExtensions,
   declaredExtensions,
   available: codexAvailable,
 };

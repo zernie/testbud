@@ -20,7 +20,7 @@ test("CodexAdapter is a testable adapter with literal capability flags", () => {
   >().toEqualTypeOf<false>();
   expectTypeOf<
     CodexAdapter["harnessTest"]["extensionKinds"][number]
-  >().toBeNever();
+  >().toEqualTypeOf<"plugin" | "skills">();
   // Guards: the named type still reaches the runner's `TestableAdapter` bound.
   expectTypeOf(codexAdapter).toExtend<TestableAdapter>();
 });

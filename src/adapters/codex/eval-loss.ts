@@ -116,6 +116,25 @@ function completedAfterError(events: readonly TurnEvent[]): boolean {
 }
 
 /**
+ * What Codex prints on stderr when it will not start on the config it was
+ * given: `Error loading config.toml: ...`, or an `Error: ...` that names the
+ * configuration (0.180.0 words an unknown key so), to the next blank line.
+ */
+const REFUSED_CONFIG =
+  /^Error(?: loading config\.toml: |: (?=.*\bconfig))(?<why>.+(?:\n.+)*)/m;
+
+/**
+ * A run Codex refused to start: it printed no event, exited non-zero and named
+ * its config. Every run gets the same config, so it stops the eval.
+ */
+function configLoss(out: Readonly<RunOut>): CodexRunLoss | null {
+  const why = REFUSED_CONFIG.exec(out.stderr ?? "")?.groups?.["why"];
+  return out.code === 0 || why === undefined
+    ? null
+    : { kind: "setup-failed", why: `codex: ${why.replaceAll("\n", " ")}` };
+}
+
+/**
  * Why a Codex run is lost, or null for no opinion: a rate or usage limit on a
  * turn that failed, or this turn's own error. The driver's
  * `experimental_runLoss`.
@@ -123,7 +142,7 @@ function completedAfterError(events: readonly TurnEvent[]): boolean {
 export function codexRunLoss(out: Readonly<RunOut>): CodexRunLoss | null {
   const events = turnEvents(out.stdout);
   const said = messages(events);
-  if (said.length === 0) return null;
+  if (said.length === 0) return configLoss(out);
   if (events.some((e) => e.kind === "failed") || out.code !== 0)
     return failedLoss(said);
   // An `error` on a run that exited 0 and never failed its turn: one run's

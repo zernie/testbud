@@ -50,8 +50,13 @@ import { refuseUnconfinedCodexEval } from "./eval-gate.io.js";
 import { plainCodexRun } from "./eval-plain.js";
 import { codexUsage, NO_USD, unreportedHere } from "./eval-usage.js";
 import { installCodexSkills } from "./install-skills.io.js";
-import { refuseCodexPluginParts } from "./plugin-parts.io.js";
+import {
+  codexRunArgs,
+  codexRunRefusal,
+  type CodexRunOptions,
+} from "./run-args.js";
 import { codexRunDefaults } from "./run-defaults.js";
+import { runSettings } from "./run-settings.io.js";
 
 type ToolCall = ReportedModelRun["toolCalls"][number];
 
@@ -210,36 +215,7 @@ export function codexSkillFired(
   return firedAnswer(didFire(codexSkillFires(run.toolCalls), name));
 }
 
-/**
- * Refuse an `effort` this adapter cannot honour, LOUDLY.
- *
- * The Claude runner pins the reasoning budget through `--effort` plus the env var
- * it sits under. Codex exposes no mapping we have measured — its config carries a
- * `model_reasoning_effort` key, but nothing here has driven the real binary
- * through it, so claiming support would assert something unverified.
- *
- * The alternative — forwarding `task`/`cwd`/`timeoutMs` and dropping `effort` on
- * the floor, as this runner does today — is the silent CC-only path the
- * harness-parity rule forbids: a spec would declare `effort: "low"`, the lock
- * would RECORD `low`, and the run would happen at whatever Codex defaults to.
- * A stale number is recoverable; a confidently mislabelled one is not.
- *
- * Pure so the deferral itself is tested rather than living inside the ignored
- * subprocess region.
- */
-export function refuseCodexEffort(effort: string | number | undefined): void {
-  if (effort === undefined) return;
-  // A setup failure: every trial would be refused the same way, so the eval
-  // stops and names it instead of failing each trial.
-  throw setupFailure(
-    `effort (${JSON.stringify(effort)}) is not supported on the Codex adapter: ` +
-      `testbud has not measured a mapping for it, so honouring the spec here ` +
-      `would record an effort the run did not use. Drop \`effort\` for this ` +
-      `harness, or run the eval on Claude Code.`,
-  );
-}
-
-/** The run fields `codex exec` has no way to take, beside `effort`, and why. */
+/** The run fields `codex exec` has no way to take, and why. */
 const NOT_TAKEN = {
   availableTools: "it has no per-run tool list",
   allowedTools:
@@ -254,12 +230,50 @@ const NOT_TAKEN = {
  * the arguments itself, so the run it gets is the run it asked for.
  */
 function refuseCodexFields(args: AgentRunArgs): void {
-  refuseCodexEffort(args.effort);
   const dropped = R.keys(NOT_TAKEN).find((field) => args[field] !== undefined);
   if (dropped !== undefined)
     throw setupFailure(
       `${dropped} is not supported on the Codex adapter: ${NOT_TAKEN[dropped]}, so the run would not be the one the result describes. Drop ${dropped} for this harness.`,
     );
+}
+
+/** What one `codex exec` turn is asked. */
+interface CodexTurnArgs extends CodexRunOptions {
+  readonly task: string;
+  readonly cwd: string;
+}
+
+/**
+ * The `codex exec` argv of one eval turn. CONFIRMED flags (codex 0.139.0):
+ * `--json` for the event stream, `--skip-git-repo-check` for a bare cwd, the
+ * approvals/sandbox bypass so the turn runs unattended, `-C <cwd>` for the
+ * working dir, the prompt as the trailing positional. A model, effort or
+ * settings Codex cannot take stop the eval here, before anything starts: every
+ * trial would be refused the same way.
+ */
+export function codexEvalArgs(turn: CodexTurnArgs): readonly string[] {
+  const why = codexRunRefusal(turn);
+  if (why !== undefined) throw setupFailure(`codex: ${why}`);
+  return [
+    "exec",
+    "--json",
+    "--skip-git-repo-check",
+    "--dangerously-bypass-approvals-and-sandbox",
+    ...codexRunArgs(turn),
+    "-C",
+    turn.cwd,
+    turn.task,
+  ];
+}
+
+/** Install a run's skills, or stop the eval with the reason. */
+function installOrStop(args: AgentRunArgs): void {
+  const done = installCodexSkills(
+    (args.pluginDirs ?? []).map((dir) => ({ kind: "plugin", dir })),
+    args.cwd,
+  );
+  if (done.kind === "refused")
+    throw setupFailure(`codex: ${done.why}: ${done.cure}`);
 }
 
 /* v8 ignore start -- real codex subprocess; validated against the binary, not the unit gate */
@@ -270,15 +284,13 @@ function refuseCodexFields(args: AgentRunArgs): void {
  */
 export function codexEvalAgentRunner(args: AgentRunArgs): Promise<RunOut> {
   refuseCodexFields(args);
-  refuseCodexPluginParts(args.pluginDirs ?? []);
-  (args.pluginDirs ?? []).forEach((dir) => installCodexSkills(dir, args.cwd));
-  return Promise.resolve(
-    codexEvalRunner({
-      task: args.task,
-      cwd: args.cwd,
-      timeoutMs: args.timeoutMs,
-    }),
-  );
+  const { task, cwd, timeoutMs, model, effort } = args;
+  const settings = runSettings(args.settingsFile);
+  const turn = { task, cwd, model, effort, settings };
+  // Refused before a skill is copied, as well as before codex starts.
+  codexEvalArgs(turn);
+  installOrStop(args);
+  return Promise.resolve(codexEvalRunner({ ...turn, timeoutMs }));
 }
 
 /**
@@ -377,19 +389,16 @@ export const CODEX_NO_TOOLS =
 
 /**
  * Spawn real `codex exec --json` for the eval tier (real model, the user's codex
- * auth — NOT the mock). CONFIRMED flags (codex 0.139.0): `--json` for the event
- * stream, `--skip-git-repo-check` for a bare cwd, the approvals/sandbox bypass so
- * the turn runs unattended, `-C <cwd>` for the working dir, prompt as the trailing
- * positional, and stdin = /dev/null (`stdio: ["ignore",…]`) — codex otherwise
- * blocks on "Reading additional input from stdin…". Needs ChatGPT/API auth +
- * network egress to the model backend.
+ * auth — NOT the mock), with {@link codexEvalArgs} and stdin = /dev/null
+ * (`stdio: ["ignore",…]`) — codex otherwise blocks on "Reading additional input
+ * from stdin…". Needs ChatGPT/API auth + network egress to the model backend.
  */
-export function codexEvalRunner(args: {
-  task: string;
-  cwd: string;
-  timeoutMs: number;
-  experimental_noTools?: true;
-}): RunOut {
+export function codexEvalRunner(
+  args: CodexTurnArgs & {
+    readonly timeoutMs: number;
+    readonly experimental_noTools?: true;
+  },
+): RunOut {
   // `codex exec` cannot run a turn with no tool, so a run that needs none is
   // refused here rather than run with every tool and the sandbox bypassed.
   if (args.experimental_noTools === true) throw new Error(CODEX_NO_TOOLS);
@@ -400,25 +409,13 @@ export function codexEvalRunner(args: {
   refuseOutsideRunner("driving `codex exec`");
   // Codex's own sandbox is bypassed below and srt does not wrap it.
   refuseUnconfinedCodexEval();
-  const r = spawnSync(
-    "codex",
-    [
-      "exec",
-      "--json",
-      "--skip-git-repo-check",
-      "--dangerously-bypass-approvals-and-sandbox",
-      "-C",
-      args.cwd,
-      args.task,
-    ],
-    {
-      cwd: args.cwd,
-      encoding: "utf-8",
-      timeout: args.timeoutMs,
-      stdio: ["ignore", "pipe", "pipe"],
-      maxBuffer: 64 * 1024 * 1024,
-    },
-  );
+  const r = spawnSync("codex", codexEvalArgs(args), {
+    cwd: args.cwd,
+    encoding: "utf-8",
+    timeout: args.timeoutMs,
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: 64 * 1024 * 1024,
+  });
   return codexRunOut(r);
 }
 /* v8 ignore stop */

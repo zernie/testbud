@@ -10,7 +10,8 @@
  * its own mechanics are held on Linux too.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { once } from "node:events";
+import { closeSync, constants, existsSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, test } from "vitest";
@@ -232,6 +233,29 @@ describe("the job-group launcher under plain bash", () => {
       encoding: "utf-8",
     });
     expect([r.status, r.stdout, r.stderr]).toEqual([7, "IN", ""]);
+  });
+
+  test("a Ctrl-C right after the command starts kills it too", async () => {
+    const secs = uniqueSleep();
+    // The launcher starts the command, then writes its group id. A pipe with
+    // no reader holds it at that write, so the signal always lands there.
+    const pgid = join(io, "held.pgid");
+    spawnSync("mkfifo", [pgid]);
+    const child = spawn(shell, args, {
+      env: { ...env(`sleep ${String(secs)}`, 30), VIG_SRT_PGID: pgid },
+      stdio: "ignore",
+    });
+    const closed = once(child, "close");
+    expect(await until(() => alive(secs) === 1, 5000)).toBe(true);
+    child.kill("SIGINT");
+    // O_NONBLOCK: a launcher that is already dead never opens the other end.
+    const reader = openSync(pgid, constants.O_RDONLY | constants.O_NONBLOCK);
+    await closed;
+    closeSync(reader);
+    // Guards: the trap is set before the command starts.
+    const gone = await until(() => alive(secs) === 0, 1000);
+    reap(secs);
+    expect(gone).toBe(true);
   });
 
   test("a TERM kills the whole job group", async () => {

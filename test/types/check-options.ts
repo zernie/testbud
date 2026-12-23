@@ -44,3 +44,21 @@ assertChecks(trace, [
   check.experimental_agentResult("err"),
   check.experimental_agentResult((r) => r.kind === "ok"),
 ]);
+
+// A hand-built run: each check asks only for the fields it reads, so a trace
+// with a `file` answers `writes`, and a check of the whole trace refuses it,
+// also beside one that accepts it (zernie/testbud#1384).
+const handBuilt = {
+  output: "done",
+  turns: 1,
+  hooks: [],
+  toolCalls: [],
+  file: () => null,
+};
+const wroteNoSecret = check.writes({ none: ["secrets.env"] });
+const ranNoShell = check.tool("Bash", { max: 0 });
+assertChecks(handBuilt, [wroteNoSecret]);
+// @ts-expect-error -- `tool` reads a whole Trace: `replies` and `modelRequests` are missing
+assertChecks(handBuilt, [ranNoShell]);
+// @ts-expect-error -- the same check in a mixed list
+assertChecks(handBuilt, [wroteNoSecret, ranNoShell]);

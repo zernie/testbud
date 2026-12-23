@@ -145,6 +145,17 @@ export type {
   SkillListingBudget,
   SkillListingRules,
 } from "../../core/skill-listing.js";
+// The function a user chooses this harness with (`claudeCode(...)` is one), and
+// what an adapter declares of its options to make it.
+export {
+  harnessOf,
+  type Harness,
+  type HarnessDefinition,
+  type HarnessOptionReaders,
+  type HarnessRun,
+  type OfferedModes,
+  type SharedHarnessOptions,
+} from "../../core/harness-value.js";
 // The driver PORTS: what `harnessTestDriver()` returns (the free test tier)
 // and what an eval driver supplies (the paid tiers). An adapter implements
 // them, so their types live on this door.
@@ -272,6 +283,8 @@ export type {
   ConformanceKit,
   ConformanceResult,
 } from "../../adapter-conformance.js";
+// The same for the function a user calls to choose the harness (`harnessOf`).
+export { assertHarness } from "../../harness-value-conformance.js";
 // The capability probes: each key of the adapter's `harnessTest` record proven
 // on the real binary (declared present) or refused by the runner (declared
 // absent). The runner is passed in: `runHarnessTest` from `testbud`.

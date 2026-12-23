@@ -17,7 +17,9 @@
  * listed in `api-surface/unsealed.json` (`sealProblems`): a sealed output may
  * gain a required member in a minor release. The same exit refuses an inline
  * object type in a member a user writes, unless it is one of the leftovers in
- * `api-surface/inline-inputs.json`, which only shrinks (`inlineProblems`).
+ * `api-surface/inline-inputs.json`, which only shrinks (`inlineProblems`), and
+ * a closed list of words added to an output, unless the `closed` part of
+ * `unsealed.json` names it (`closedProblems`).
  *
  * Usage: node scripts/check-api-breaking.ts --base <ref> [--title "<pr title>"]
  * Exit: 0 no breaking change (or a breaking title), 1 a breaking change, 2 usage or git.
@@ -35,6 +37,7 @@ import {
   openRegistryProblems,
 } from "./lib/api-breaking.ts";
 import type { OpenRegistry } from "./lib/api-open.ts";
+import { closedProblems } from "./lib/api-closed.ts";
 import { inlineProblems, type InlineList } from "./lib/api-inline.ts";
 import { sealProblems, type UnsealedList } from "./lib/api-sealed.ts";
 import { analyzerOptions, judge } from "./check-pr-title.ts";
@@ -98,21 +101,27 @@ function openAt(commit: string): OpenRegistry {
  * (`scripts/lib/api-sealed.ts`). Read from the working tree: it is exact, so
  * an entry is a reviewed line in the diff, never a way past the gate.
  */
+const Reasons = Schema.Record(
+  Schema.String,
+  Schema.Record(Schema.String, Schema.String),
+);
+
 const UnsealedFile = Schema.Struct({
   $comment: Schema.String,
-  unsealed: Schema.Record(
-    Schema.String,
-    Schema.Record(Schema.String, Schema.String),
-  ),
+  /** New closed lists of words left closed on purpose (`scripts/lib/api-closed.ts`). */
+  closed: Reasons,
+  unsealed: Reasons,
 });
 
-function unsealedOnDisk(root: string): UnsealedList {
+function unsealedOnDisk(
+  root: string,
+): Readonly<Record<"closed" | "unsealed", UnsealedList>> {
   const path = join(root, DIR, "unsealed.json");
   return existsSync(path)
     ? Schema.decodeUnknownSync(UnsealedFile)(
         JSON.parse(readFileSync(path, "utf8")),
-      ).unsealed
-    : {};
+      )
+    : { closed: {}, unsealed: {} };
 }
 
 /**
@@ -189,16 +198,19 @@ async function main(): Promise<number> {
     return 2;
   }
   const head = reportsOnDisk(process.cwd());
+  const base = reportsAt(mergeBase);
+  const left = unsealedOnDisk(process.cwd());
   const open = { base: openAt(mergeBase), head: openOnDisk(process.cwd()) };
   const problems = [
     ...openRegistryProblems(head, open.head),
-    ...sealProblems(head, unsealedOnDisk(process.cwd())),
+    ...sealProblems(head, left.unsealed),
+    ...closedProblems(head, left.closed, base),
     ...inlineProblems(head, inlineOnDisk(process.cwd()), inlineAt(mergeBase)),
   ];
   for (const p of problems) console.error(`✗ api-breaking: ${p}`);
   if (problems.length > 0) return 2;
   const findings = [
-    ...breakingChanges(reportsAt(mergeBase), head, open),
+    ...breakingChanges(base, head, open),
     ...lockInputChanges(
       lockInputsAt(mergeBase),
       lockInputsOnDisk(process.cwd()),

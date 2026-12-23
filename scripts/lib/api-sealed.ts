@@ -151,6 +151,8 @@ interface Walked {
   readonly minted: ReadonlySet<string>;
   /** The inline object types a user writes (reached BUILT). */
   readonly written: ReadonlySet<ts.TypeLiteralNode>;
+  /** The union types reached, by direction. */
+  readonly unions: Readonly<Record<Direction, ReadonlySet<ts.UnionTypeNode>>>;
 }
 
 /**
@@ -163,6 +165,11 @@ function walk(report: Report, assumeWritten = false): Walked {
   const reach = new Map<string, Set<Direction>>();
   const mints = new Set<string>();
   const written = new Set<ts.TypeLiteralNode>();
+  const unions = {
+    built: new Set<ts.UnionTypeNode>(),
+    given: new Set<ts.UnionTypeNode>(),
+    called: new Set<ts.UnionTypeNode>(),
+  };
   /** Per declaration and direction: the directions its type parameters were used in. */
   const done = new Map<string, Scope>();
 
@@ -284,6 +291,7 @@ function walk(report: Report, assumeWritten = false): Walked {
       if (dir === "built") written.add(t);
       for (const m of t.members) member(m, dir, scope);
     } else {
+      if (ts.isUnionTypeNode(t)) unions[dir].add(t);
       ts.forEachChild(t, (c) => {
         if (ts.isTypeNode(c)) type(c, dir, scope);
       });
@@ -297,7 +305,7 @@ function walk(report: Report, assumeWritten = false): Walked {
       const known = dirs?.has("given") === true || dirs?.has("built") === true;
       if (d.stable && !known && !d.nodes.some(isRuntime)) decl(d, "built");
     }
-  return { reach, minted: mints, written };
+  return { reach, minted: mints, written, unions };
 }
 
 /**
@@ -308,6 +316,21 @@ function walk(report: Report, assumeWritten = false): Walked {
 export const writtenLiterals = (
   markdown: string,
 ): ReadonlySet<ts.TypeLiteralNode> => walk(readReport(markdown), true).written;
+
+/**
+ * The unions of one report a user only reads: handed out by testbud, and never
+ * part of what a user writes (`api-closed.ts` judges which of them can grow).
+ */
+export function readUnions(markdown: string): ReadonlySet<ts.UnionTypeNode> {
+  const { given, built } = walk(readReport(markdown)).unions;
+  return new Set([...given].filter((u) => !built.has(u)));
+}
+
+/** Every union one report's exports reach, in any direction. */
+export function everyUnion(markdown: string): ReadonlySet<ts.UnionTypeNode> {
+  const { given, built, called } = walk(readReport(markdown)).unions;
+  return new Set([...given, ...built, ...called]);
+}
 
 /** Is `d` an interface carrying the sealing member? */
 const sealedInterface = (d: Declared): boolean =>

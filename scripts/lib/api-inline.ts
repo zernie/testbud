@@ -67,8 +67,11 @@ const step = (n: ts.Node, s: ts.SourceFile): readonly string[] =>
 const ancestry = (n: ts.Node): readonly ts.Node[] =>
   ts.isSourceFile(n.parent) ? [n] : [...ancestry(n.parent), n];
 
-/** `Owner.member.member` of an inline object, or undefined where nothing is promised. */
-function placeOf(t: ts.TypeLiteralNode): string | undefined {
+/**
+ * `Owner.member.member` of a type inside a declaration's member, or undefined
+ * where nothing is promised or the type is in no member.
+ */
+export function placeOf(t: ts.TypeNode): string | undefined {
   const s = t.getSourceFile();
   const [stmt, ...inner] = ancestry(t);
   const local = stmt && declaredName(stmt as ts.Statement);

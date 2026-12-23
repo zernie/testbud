@@ -62,6 +62,7 @@ export type { OnDemandFileLimit } from "../../core/on-demand-limits.js";
 export type {
   ModelAccess,
   RunDefaults,
+  RunHomeDefault,
   RunInterceptDefault,
   RunModelDefault,
   RunSettingsDefault,

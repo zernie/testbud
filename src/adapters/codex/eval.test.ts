@@ -102,11 +102,14 @@ test("the plain parse's result decodes through the parser port, as a wrapping ad
 test("parseCodexEvalRun reads a plain turn (agent_message + usage)", () => {
   const r = parseCodexEvalRun({ stdout: PLAIN });
   assert.equal(r.output, "HELLO_CODEX");
-  assert.deepEqual(r.turns, { state: "reported", value: 1 });
+  // Guards (P0): `turn.completed` is printed once per run, whatever the agent
+  // did in it, so it is not the count of model turns `turns` names.
+  assert.equal(r.turns.state, "unreported");
   assert.deepEqual(r.toolCalls, []);
+  // Guards (P0): `input` is the fresh tokens; Codex's 11625 holds 4992 cached.
   assert.deepEqual(r.usage.tokens, {
     state: "reported",
-    value: { input: 11625, output: 8 },
+    value: { input: 6633, output: 8 },
   });
   // Guards (P0): Codex reports cached reads but never cache writes, so the
   // cache pair is unreported rather than a write count of 0.
@@ -122,6 +125,57 @@ test("parseCodexEvalRun reads a tool turn, deduping item.started/completed", () 
   assert.deepEqual(r.toolCalls[0].outcome, { state: "succeeded" });
   assert.equal(r.output, "It printed TESTBUD_TOOL_TEST");
 });
+
+test("parseCodexEvalRun's output is the last message, not what the agent said on the way", () => {
+  // Guards (P0): narration before a tool call never reads as part of the answer.
+  assert.equal(
+    parseCodexEvalRun({ stdout: SKILL }).output,
+    "SKILL_FIRED_XYZZY",
+  );
+});
+
+test("parseCodexEvalRun: a run whose agent said nothing has no answer, never its own event lines", () => {
+  const silent = JSON.stringify({ type: "turn.started" });
+  // Guards (P0): a scorer that reads `output` never grades the transport.
+  assert.equal(parseCodexEvalRun({ stdout: silent }).output, "");
+});
+
+/** A turn's usage block, and the same run with a subagent in it. */
+const turnOf = (usage: object) => ({ type: "turn.completed", usage });
+const SPAWN = {
+  type: "item.completed",
+  item: {
+    id: "item_0",
+    type: "collab_tool_call",
+    tool: "spawn_agent",
+    receiver_thread_ids: ["t2"],
+    status: "completed",
+  },
+};
+
+test.each([
+  ["no cached count", [turnOf({ input_tokens: 10, output_tokens: 2 })]],
+  [
+    "more cached than input",
+    [turnOf({ input_tokens: 10, cached_input_tokens: 11, output_tokens: 2 })],
+  ],
+  [
+    "a subagent, whose tokens Codex leaves out",
+    [
+      SPAWN,
+      turnOf({ input_tokens: 10, cached_input_tokens: 0, output_tokens: 2 }),
+    ],
+  ],
+])(
+  "parseCodexEvalRun: %s: tokens are unreported, with the reason",
+  (_name, events) => {
+    const { tokens } = parseCodexEvalRun({
+      stdout: events.map((e) => JSON.stringify(e)).join("\n"),
+    }).usage;
+    // Guards (P0): a count of part of the run is never printed as the run's.
+    assert.ok(tokens.state === "unreported" && tokens.why.length > 0);
+  },
+);
 
 test("codexSkillFired detects a skill via its SKILL.md read", () => {
   const r = parseCodexEvalRun({ stdout: SKILL });
@@ -207,7 +261,8 @@ test("codexEvalDriver.parse returns the plain numbers a wrapping adapter reads",
   assert.deepEqual(plain.usage, {
     costUsd: 0,
     durationMs: 0,
-    inputTokens: 23704,
+    // Guards: fresh input, as the field's own doc says: 23704 less 16640 cached.
+    inputTokens: 7064,
     outputTokens: 110,
     cacheCreationTokens: 0,
     cacheReadTokens: 16640,
@@ -258,7 +313,7 @@ test("parseCodexEvalRun says the run reported no cost", () => {
   const done = parseCodexEvalRun({
     stdout: JSON.stringify({
       type: "turn.completed",
-      usage: { input_tokens: 10, output_tokens: 2 },
+      usage: { input_tokens: 10, cached_input_tokens: 0, output_tokens: 2 },
     }),
   });
   // Guards (P0): no USD from Codex is unreported, never $0.

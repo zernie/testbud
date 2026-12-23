@@ -314,20 +314,23 @@ function batteryHashes(
 /**
  * The run defaults a lock is resolved with. How a harness denies a tool call
  * (`experimental_interceptTools`), whether it can answer a stubbed command
- * (`experimental_stubs`) and whether it starts its agent in a workspace copy
- * (`experimental_workspace`) are left out: each only refuses a request or
+ * (`experimental_stubs`), whether it starts its agent in a workspace copy
+ * (`experimental_workspace`) and whether it reads `env.home`
+ * (`experimental_home`) are left out: each only refuses a request or
  * lets it run, and is hashed into no lock, which the battery hashes below pin.
  */
 const lockedDefaults = ({
   experimental_interceptTools: _deny,
   experimental_stubs: _stubs,
   experimental_workspace: _workspace,
+  experimental_home: _home,
   ...hashed
 }: RunDefaults): Omit<
   RunDefaults,
   | "experimental_interceptTools"
   | "experimental_stubs"
   | "experimental_workspace"
+  | "experimental_home"
 > => hashed;
 
 /** What testbud contributes to a lock, as the file records it. */

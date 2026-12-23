@@ -16,6 +16,7 @@
  * Real model → real cost + statistical, not deterministic. For fast, free,
  * deterministic checks of hook *logic*, see `harness-test.ts`.
  */
+import { homeRefusal } from "./core/run-home.js";
 import type { FiredSet } from "./core/skill-fired.js";
 import {
   mkdirSync,
@@ -918,6 +919,16 @@ export interface TriggerWiring extends EvalContext {
   readonly host: EvalHost | undefined;
 }
 
+/** Refuse, before any run, a declared home the driven harness never reads. */
+async function assertHomeRead(
+  spec: Pick<TriggerRateSpec, "env">,
+  harness: string,
+): Promise<void> {
+  const defaults = (await getAdapter(harness)?.liveDriver?.())?.runDefaults;
+  const why = homeRefusal(spec.env, { harness, defaults });
+  if (why !== undefined) throw new Error(`measureTriggerRate: ${why}`);
+}
+
 /**
  * `measureTriggerRate` over any runner: every prompt × trial, the `fired`
  * predicate evaluated per run and aggregated into an overall + per-prompt rate.
@@ -943,6 +954,7 @@ export async function measureTriggerRateSpec(
     "measureTriggerRate",
     probeRuntimeOf(getAdapter(harness) ?? { name: harness }),
   );
+  await assertHomeRead(spec, harness);
   // Tell the CLI runner this script exercised the harness (see check-count.ts).
   recordCheck();
   // Deterministic gate FIRST — before spending a token (or packaging a skillsDir).

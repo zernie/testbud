@@ -933,6 +933,7 @@ export interface RetiredTerm {
 
 // @public
 export interface RunDefaults {
+    readonly experimental_home?: RunHomeDefault;
     readonly experimental_interceptTools?: RunInterceptDefault;
     readonly experimental_stubs?: RunStubsDefault;
     readonly experimental_workspace?: RunWorkspaceDefault;
@@ -949,6 +950,14 @@ export interface RunEnvPolicy {
     readonly keepHomeFiles: readonly KeptHomeFile[];
     readonly sessionIdentity: readonly string[];
 }
+
+// @beta
+export type RunHomeDefault = {
+    readonly kind: "seeded";
+} | {
+    readonly kind: "refused";
+    readonly why: string;
+};
 
 // @beta
 export type RunInterceptDefault = {

@@ -225,6 +225,8 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
     // `claude` starts in the cwd testbud spawns it in and writes nothing
     // there before the agent: the run's settings go beside it, by flag.
     experimental_workspace: { kind: "in-cwd", laidPaths: [] },
+    // `claude` starts with the run's HOME, where testbud lays `env.home`.
+    experimental_home: { kind: "seeded" },
   },
   // `claude -p --output-format stream-json` ends with `total_cost_usd`.
   costUsd: { kind: "reported" },

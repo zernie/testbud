@@ -417,7 +417,7 @@ env: {
 },
 ```
 
-Seed paths are relative to HOME, stay inside it, and may not overwrite the harness's own auth file. Two paths that cannot both exist (`a` as a file and `a/b` beneath it, or `.claude` as a file beside the harness's `.claude/.credentials.json`) are refused too. A bad seed is refused before any trial runs, naming the paths. The HOME is a directory beside the trial's working dir, not inside it. `home` does not exist on `inherit: "all"`, so a seed can never be written into your real HOME. Changing the env kind or a seed's contents makes a committed lock stale. Rewording an `inherit: "all"` reason does not.
+Seed paths are relative to HOME, stay inside it, and may not overwrite the harness's own auth file. Two paths that cannot both exist (`a` as a file and `a/b` beneath it, or `.claude` as a file beside the harness's `.claude/.credentials.json`) are refused too. A bad seed is refused before any trial runs, naming the paths. The HOME is a directory beside the trial's working dir, not inside it. `home` does not exist on `inherit: "all"`, so a seed can never be written into your real HOME. On Codex an eval with a seed is refused before any run: its agent reads your own home. Changing the env kind or a seed's contents makes a committed lock stale. Rewording an `inherit: "all"` reason does not.
 
 ## Stubbing a CLI the agent calls: `experimental_stub`
 

@@ -55,6 +55,7 @@ import {
 } from "./command-facts.js";
 import { refuseUnconfinedCodexEval } from "./eval-gate.io.js";
 import { plainCodexRun } from "./eval-plain.js";
+import { codexUsage, NO_USD, unreportedHere } from "./eval-usage.js";
 import { refuseCodexPluginParts } from "./plugin-parts.io.js";
 import { codexRunDefaults } from "./run-defaults.js";
 
@@ -109,48 +110,27 @@ function buildCall(item: Record<string, unknown>, itemType: string): ToolCall {
   };
 }
 
-type HarnessUsage = ReportedModelRun["usage"];
-
-const NO_USD =
-  "`codex exec --json` reports tokens, never a USD cost for the run";
-const NO_CACHE_WRITES =
-  "`codex exec --json` reports cached input reads, never cache writes";
-const NO_TURN = "the run printed no `turn.completed` event";
 const NO_SUBAGENTS =
   "testbud does not read subagents from `codex exec --json` output yet";
 const NO_MODEL_ID =
   "`codex exec --json` prints no model id, so which model served the run cannot be read";
 
-const unreportedHere = (why: string) =>
-  ({ state: "unreported", harness: "codex", why }) as const;
-
-/** Map a `turn.completed` usage block to what Codex reports of a run. */
-function usageFrom(u: Readonly<Record<string, unknown>>): HarnessUsage {
-  const [input, output] = [u.input_tokens, u.output_tokens];
-  return {
-    costUsd: unreportedHere(NO_USD),
-    tokens:
-      typeof input === "number" && typeof output === "number"
-        ? { state: "reported", value: { input, output } }
-        : unreportedHere("the `turn.completed` event carries no token counts"),
-    cacheTokens: unreportedHere(NO_CACHE_WRITES),
-  };
-}
-
-/** A run with no `turn.completed` event reported nothing it spent. */
-const SILENT_USAGE: HarnessUsage = {
-  costUsd: unreportedHere(NO_USD),
-  tokens: unreportedHere(NO_TURN),
-  cacheTokens: unreportedHere(NO_CACHE_WRITES),
-};
+/**
+ * The run's answer: the last message its agent wrote, which is what `codex
+ * exec` itself prints as the final one. Output with no event in it (a runner
+ * that prints plain text) is the answer as it stands.
+ */
+const answerOf = (
+  texts: readonly string[],
+  events: readonly CodexEvent[],
+  stdout: string,
+): string => (events.length === 0 ? stdout.trim() : (texts.at(-1) ?? ""));
 
 /** Parse `codex exec --json` stdout into the common trace fields (confirmed schema). */
 export function parseCodexEvalRun(out: { stdout: string }): ReportedModelRun {
   const texts: string[] = [];
   const toolCalls: ToolCall[] = [];
   const events = parseLines(out.stdout);
-  const turns = events.filter((e) => e.type === "turn.completed");
-  const metered = turns.flatMap((e) => (e.usage ? [e.usage] : [])).at(-1);
   for (const e of events) {
     // Count COMPLETED items only — item.started carries the same id mid-flight.
     if (e.type !== "item.completed" || !e.item) continue;
@@ -163,12 +143,8 @@ export function parseCodexEvalRun(out: { stdout: string }): ReportedModelRun {
     }
   }
   return {
-    // Fallback to trimmed stdout if no agent_message was seen (keeps output non-empty).
-    output: texts.join("\n") || out.stdout.trim(),
-    turns:
-      turns.length === 0
-        ? unreportedHere(NO_TURN)
-        : { state: "reported", value: turns.length },
+    ...codexUsage(events),
+    output: answerOf(texts, events, out.stdout),
     toolCalls,
     // Each `agent_message` item is one message the agent wrote; `--json` does
     // not say which of them ended a turn rather than narrating before a tool
@@ -192,7 +168,6 @@ export function parseCodexEvalRun(out: { stdout: string }): ReportedModelRun {
     // "cannot tell", never "none ran".
     subagentsNotCaptured: { why: NO_SUBAGENTS },
     experimental_servedModel: unreportedHere(NO_MODEL_ID),
-    usage: metered === undefined ? SILENT_USAGE : usageFrom(metered),
   };
 }
 

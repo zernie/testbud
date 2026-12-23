@@ -216,7 +216,32 @@ export interface RunDefaults {
    * @experimental The shape may change.
    */
   readonly experimental_workspace?: RunWorkspaceDefault;
+  /**
+   * Whether the files an eval's `env.home` declares reach the agent. Absent:
+   * an eval that declares any is refused before any run, since nothing says
+   * the agent reads the home testbud lays.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_home?: RunHomeDefault;
 }
+
+/**
+ * Whether an eval's `env.home` reaches the harness: which home its agent reads.
+ *
+ * `seeded` — the agent starts with the run's own HOME, where testbud lays the
+ * declared files.
+ *
+ * `refused` — the agent reads another home, so an eval that declares
+ * `env.home` is refused before any run; `why` is the sentence that refusal
+ * prints.
+ *
+ * @experimental The shape may change.
+ * @beta
+ */
+export type RunHomeDefault =
+  | { readonly kind: "seeded" }
+  | { readonly kind: "refused"; readonly why: string };
 
 /**
  * Whether a request's `experimental_workspace` reaches the harness: whether

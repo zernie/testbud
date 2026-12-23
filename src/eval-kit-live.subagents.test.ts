@@ -110,6 +110,19 @@ const QUIET_JSONL = [
   .map((e) => JSON.stringify(e))
   .join("\n");
 
+/** The same harness's run that handed work to a subagent, then answered. */
+const COLLAB_JSONL = [
+  { type: "item.completed", item: { type: "agent_message", text: "working" } },
+  { type: "item.completed", item: { type: "collab_tool_call", tool: "wait" } },
+  { type: "item.completed", item: { type: "agent_message", text: "LAST" } },
+  {
+    type: "turn.completed",
+    usage: { input_tokens: 9, cached_input_tokens: 2, output_tokens: 1 },
+  },
+]
+  .map((e) => JSON.stringify(e))
+  .join("\n");
+
 suite("a run that starts subagents, through the live run port", {
   "claude-code": (adapter) => {
     it("the scorer reads the last answer and every agent's tokens", async () => {
@@ -156,6 +169,13 @@ suite("a run that starts subagents, through the live run port", {
         observable: false,
         harness: adapter.name,
       });
+    });
+    it("the scorer reads the last answer, and no token count that leaves a subagent out", async () => {
+      const read = await readOf(adapter, COLLAB_JSONL);
+      // Guards (P0): a scorer never grades what the agent said while waiting.
+      expect(read.output).toBe("LAST");
+      // Guards (P1): the run's own agent's tokens are never shown as the run's.
+      expect(read.tokens.state).toBe("unreported");
     });
   },
 });

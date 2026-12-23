@@ -7,8 +7,9 @@
  * that no planned plugin loads (a check that can never match reads every run as
  * "did not fire"), and a request that cannot run as resolved on the harness
  * (`./resolve.ts`: a model named where the harness picks its own), a
- * piece whose `requires` names a capability the harness does not offer, and
- * a `maxCostUsd` on a harness that reports no cost for a run.
+ * piece whose `requires` names a capability the harness does not offer,
+ * a `maxCostUsd` on a harness that reports no cost for a run, and an
+ * `env.home` on a harness whose agent reads another home.
  */
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -18,6 +19,7 @@ import {
   vocab,
   type SpecIO,
 } from "../spec-encode.js";
+import { homeRefusal } from "../run-home.js";
 import { noDiskIO, refusalAt } from "../spec-field.js";
 import type {
   EvalCapability,
@@ -173,7 +175,8 @@ const unscorable = <C, V, R>(
 ): string | undefined =>
   skillNotLoaded(def.score.meta?.key, runs.requests, runs.io) ??
   missingCapability(def, target) ??
-  uncountedCap(def, target);
+  uncountedCap(def, target) ??
+  (target === undefined ? undefined : homeRefusal(def.env, target));
 
 /**
  * Why a request intercepts tools, stubs commands or names a workspace on a

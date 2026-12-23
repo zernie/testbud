@@ -615,7 +615,8 @@ harness-neutral, so it lives in testbud's own dir, not `.claude/`), then:
   and [upgrading](compiled-hooks.md#upgrading-from-a-testbud-that-compiled-every-file).
 - `--harness=codex` merges a Codex `config.toml` `[[hooks.<event>]]` block (an
   anchored-regex matcher) instead of the Claude Code JSON. The same typed program
-  compiles to either. The gate runtime is shared (Codex vetoes via `exit 2`).
+  compiles to either. Codex does not run these blocks yet
+  ([#1040](https://github.com/zernie/testbud/issues/1040)); `compile` says so.
 - **Context providers.** A gate can decide on external state by declaring
   `needs: ["git.branch"]` (built-ins: `git.branch`/`git.isDirty`/`git.root`/`cwd`/
   `os.platform`/`env.isCI`), or an inline `provide(name, cmd)` / `dangerously(name,

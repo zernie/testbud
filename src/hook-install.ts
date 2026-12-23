@@ -35,7 +35,7 @@ import {
   type HookRuntime,
 } from "./core/hook-command.js";
 import { HOOKS_DIR, hookDirEntry, hookStampRef } from "./core/hook-paths.js";
-import type { HookFailurePolicy } from "./core/hook-protocol.js";
+import type { HookFailurePolicy, HookProtocol } from "./core/hook-protocol.js";
 import { createRequire } from "node:module";
 // ES module: `require` does not exist; this one keeps the lazy, synchronous loads.
 const require = createRequire(import.meta.url);
@@ -400,6 +400,19 @@ export function normalizeHookRef(
   const rel = relative(cwd, abs);
   const chosen = rel === "" || rel.startsWith("..") ? abs : rel;
   return chosen.split(sep).join("/");
+}
+
+/**
+ * The line `init` and `compile` print after writing a hook for a harness that
+ * does not run it yet; none where written hooks run.
+ */
+export function writtenHookNotice(
+  protocol: Pick<HookProtocol, "name" | "writtenHooksDoNotRun"> | undefined,
+): readonly string[] {
+  const why = protocol?.writtenHooksDoNotRun;
+  return protocol === undefined || why === undefined
+    ? []
+    : [`${protocol.name} does not run the hooks testbud writes yet: ${why}.`];
 }
 
 /** {@link hookRuntimeFor} over `<cwd>/package.json`; no or unreadable manifest is a consumer. */

@@ -18,7 +18,7 @@ export type CodexAdapter = HarnessAdapter & {
     readonly name: "codex";
     readonly harnessTesting: true;
     readonly harnessTest: {
-        readonly extensionKinds: readonly [];
+        readonly extensionKinds: readonly ["plugin", "skills"];
         readonly toolSelection: false;
         readonly scriptedToolCalls: true;
         readonly replies: false;

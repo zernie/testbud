@@ -23,6 +23,7 @@ import { compileAgent, compileSkill } from "../../core/compile.js";
 import { experimental_agent, experimental_skill } from "../../core/spec.js";
 // The generic, layout-driven loader lives at the composition root; the Codex
 // adapter reuses it with codexLayout (no cross-adapter import).
+import { writtenHookNotice } from "../../hook-install.js";
 import { loadPlugin } from "../../plugin-loader.js";
 import { formatScanReport, scanPlugin } from "../../scan.js";
 import { scanFiles } from "../../scan-files.js";
@@ -418,4 +419,13 @@ test("testbud/harness/codex: Codex has no agent surface, so a disallowedTools ag
   // Guards: the agent-path fix is not applicable to Codex; it reports no agents.
   assert.deepEqual(r.agents, []);
   cleanupTmpDir(dir);
+});
+
+// TODO(#1040): goes when Codex runs the hooks testbud writes.
+test("codex says why the hooks testbud writes do not run, with both issues", () => {
+  const notice = writtenHookNotice(codexAdapter.hookProtocol);
+  // Guards: one line that names the harness and links what to follow.
+  assert.equal(notice.length, 1);
+  for (const part of ["codex", "/issues/1040", "/issues/1070"])
+    assert.ok(notice.join("").includes(part), part);
 });

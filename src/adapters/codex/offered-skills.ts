@@ -9,39 +9,16 @@
  * request without the block, or with an entry this does not read, is "cannot
  * tell", never "none loaded".
  */
-import * as Schema from "effect/Schema";
-
 import type { ParsedRun } from "../../entries/harness/kit.js";
+import { codexModelRequest } from "./model-request.js";
 
 type SkillFacts = ParsedRun["loaded"]["skills"];
-
-const RequestSchema = Schema.Struct({
-  input: Schema.Array(Schema.Unknown),
-});
-const isRequest = Schema.is(RequestSchema);
-const isMessage = Schema.is(
-  Schema.Struct({ content: Schema.Array(Schema.Unknown) }),
-);
-const isPart = Schema.is(Schema.Struct({ text: Schema.String }));
 
 const blind = (why: string): SkillFacts => ({
   observable: false,
   harness: "codex",
   why,
 });
-
-/** The texts of a request's messages, in order. */
-function textsOf(body: string): readonly string[] {
-  try {
-    const request: unknown = JSON.parse(body);
-    if (!isRequest(request)) return [];
-    return request.input
-      .flatMap((item) => (isMessage(item) ? item.content : []))
-      .flatMap((part) => (isPart(part) ? [part.text] : []));
-  } catch {
-    return [];
-  }
-}
 
 const OPEN = "<skills_instructions>";
 const CLOSE = "</skills_instructions>";
@@ -65,7 +42,9 @@ function sectionOf(texts: readonly string[]): readonly string[] | undefined {
 /** The skills `request`, the body of Codex's first one, listed for the model. */
 export function listedSkills(request: string | undefined): SkillFacts {
   if (request === undefined) return blind("codex sent the model no request");
-  const section = sectionOf(textsOf(request)) ?? ["no section"];
+  const section = sectionOf(
+    codexModelRequest(request).messages.map((m) => m.text),
+  ) ?? ["no section"];
   const items = section.flatMap((line) => ENTRY.exec(line)?.[1] ?? []);
   return items.length === section.length
     ? { observable: true, items }

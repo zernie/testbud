@@ -110,7 +110,7 @@ export type CapabilityProbeResult = {
 // Warning: (ae-forgotten-export) The symbol "HarnessTestResult" needs to be exported by the entry point kit.d.ts
 //
 // @beta
-export type CapabilityRunner = (adapter: TestableAdapter, spec: HarnessTestSpec) => Promise<HarnessTestResult>;
+export type CapabilityRunner = (harness: Harness, spec: HarnessTestSpec) => Promise<HarnessTestResult>;
 
 // @public
 export const conformance: ConformanceKit;
@@ -204,13 +204,20 @@ export function experimental_renderResponsesStream(output: ResponsesOutput, mode
 export function experimental_responsesCallOutputs(body: string): ReadonlyMap<string, string>;
 
 // @beta
-export function experimental_runCapabilityProbe(adapter: HarnessAdapter, key: CapabilityKey, runner: CapabilityRunner): Promise<CapabilityProbeResult>;
+export function experimental_runCapabilityProbe(harness: () => Harness, key: CapabilityKey, runner: CapabilityRunner): Promise<CapabilityProbeResult>;
 
 // @beta
 export function experimental_setupFailure(why: string): Error;
 
 // @beta
 export function experimental_withReportedRead<P extends ModelOutputParser>(parse: P, read: (out: Readonly<RunOut>) => ReportedModelRun): P;
+
+// @public
+export type ExtensionInstall = {
+    readonly kind: "ready";
+} | Extract<PreparedWorld, {
+    readonly kind: "adapter-refused";
+}>;
 
 // @public
 export type FileRead = (relPath: string) => string | undefined;
@@ -292,15 +299,15 @@ export interface HarnessDialect {
 
 // @public
 export interface HarnessDriverContext {
-    readonly allowedTools?: readonly string[];
     readonly cwd: string;
     readonly extensions: readonly {
         readonly kind: string;
         readonly dir: string;
     }[];
     readonly mockArgs: readonly string[];
+    readonly options: HarnessRunOptions;
     readonly prompt: string;
-    readonly tools?: readonly string[];
+    readonly runDir: string;
 }
 
 // @beta
@@ -333,6 +340,8 @@ export interface HarnessLiveDriver {
 export interface HarnessMockHandle {
     close(): void | Promise<void>;
     readonly count: number;
+    // Warning: (ae-forgotten-export) The symbol "LoadFacts" needs to be exported by the entry point kit.d.ts
+    readonly loaded?: LoadFacts;
     // Warning: (ae-forgotten-export) The symbol "ModelRequest" needs to be exported by the entry point kit.d.ts
     readonly requests: readonly ModelRequest[];
     readonly sideChannelCount?: number;
@@ -362,6 +371,11 @@ export interface HarnessRun {
 }
 
 // @public
+export interface HarnessRunOptions extends Omit<SharedHarnessOptions, "outputStyle"> {
+    readonly [option: string]: unknown;
+}
+
+// @public
 export interface HarnessRuntime {
     readonly agentBinary: string;
     readonly confinedEnv?: Readonly<Record<string, string>>;
@@ -384,7 +398,8 @@ export interface HarnessRuntime {
 
 // @public
 export interface HarnessTestCaps {
-    readonly extensionKinds: readonly string[];
+    // Warning: (ae-forgotten-export) The symbol "ExtensionKind" needs to be exported by the entry point kit.d.ts
+    readonly extensionKinds: readonly ExtensionKind[];
     readonly replies?: boolean;
     readonly scriptedToolCalls: boolean;
     readonly toolSelection: boolean;
@@ -395,6 +410,7 @@ export interface HarnessTestDriver {
     available(): boolean;
     buildArgs(ctx: HarnessDriverContext): readonly string[];
     declaredExtensions(project: FileRead, delivered: readonly FileRead[]): readonly string[];
+    installExtensions?(world: HarnessWorld): ExtensionInstall;
     // Warning: (ae-forgotten-export) The symbol "HookFacts" needs to be exported by the entry point kit.d.ts
     observeHooks(signals: HookSignals): HookFacts;
     parseRun(stdout: string): ParsedRun;
@@ -420,9 +436,10 @@ export interface HarnessWorld {
         readonly dir: string;
     }[];
     readonly homeDir: string;
+    readonly options: HarnessRunOptions;
     readonly projectDir: string;
     readonly runDir: string;
-    readonly settings?: Readonly<Record<string, unknown>>;
+    readonly skillsNamespace: string;
 }
 
 // @public
@@ -506,6 +523,7 @@ export interface HookProtocol {
     onFailure?: HookFailurePolicy): {
         readonly hooks: Readonly<Record<string, readonly unknown[]>>;
     };
+    readonly writtenHooksDoNotRun?: string;
 }
 
 // @public
@@ -896,7 +914,7 @@ export interface ParsedModelRun {
 
 // @public
 export interface ParsedRun {
-    // Warning: (ae-forgotten-export) The symbol "LoadFacts" needs to be exported by the entry point kit.d.ts
+    readonly experimental_startedWith?: Reported<StartedWith>;
     readonly loaded: LoadFacts;
     readonly output: string;
     readonly replies: Facts<string>;
@@ -1071,6 +1089,9 @@ export type RunInterceptDefault = {
 export type RunModelDefault = {
     readonly kind: "passed";
     readonly model: string;
+} | {
+    readonly kind: "named-only";
+    readonly why: string;
 } | {
     readonly kind: "harness-picks";
     readonly why: string;

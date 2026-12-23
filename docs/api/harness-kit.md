@@ -153,7 +153,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `HomeFileSanitizer`: turns a real auth file into the copy a throwaway HOME gets, or refuses a file the run cannot use.
 - `SanitizedHomeFile`: what a sanitizer returns: the copy, or a refusal with its cure.
 - `ModelEgress`: what `HarnessRuntime.modelEgress` returns: the model hosts a confined eval may reach, or why they cannot be named.
-- `HookProtocol`: how a hook signals block, deny and injection, and how hooks are registered.
+- `HookProtocol`: how a hook signals block, deny and injection, and how hooks are registered. Set the optional `writtenHooksDoNotRun` to the reason when your harness does not run the hooks testbud writes: `init` and `compile` print it.
 - `InitHookRow`: one hook row `testbud init` writes into the harness's settings (`HookProtocol.initHooks`): an event, a matcher and which kind of testbud hook runs.
 - `InitHookKind`: that kind: `pre-edit`, `post-edit` or `session-start`.
 - `InitRowFacts`: the pure facts behind those rows (`initHooks`, `projectDirExpr`, `projectDirBase`, `legacyInitHooks`); an adapter spreads one value into its `HookProtocol` and sets it as `PluginLayout.initRows`, so the scan reads the rows `init` writes as testbud's own wiring.

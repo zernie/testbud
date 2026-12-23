@@ -81,6 +81,23 @@ r.modelRequests.flatMap((q) => q.messages.map((m) => m.text)).join("\n");
 
 It needs the `codex` CLI on `PATH`, and no key.
 
+### What the model received
+
+`modelRequests` holds each whole request, so `check.received` finds text from any
+file Codex sent:
+
+| Where to look                      | What is there                                                              |
+| ---------------------------------- | -------------------------------------------------------------------------- |
+| `system`                           | Codex's own built-in prompt                                                |
+| a message of role `user`           | `AGENTS.md`, your prompt                                                   |
+| a message of role `developer`      | `developer_instructions`, the list of skills                               |
+| a message of role `tool`           | what a tool call returned                                                  |
+| the first message, of role `tools` | the descriptions of your subagents and of your MCP servers and their tools |
+
+The descriptions of Codex's built-in tools are left out, so a check cannot pass on
+them. A test starts at the project root, where Codex does not load a subfolder's
+`AGENTS.md`.
+
 ### A scripted shell call, and a hook that blocks it
 
 Script the call as `{ tool: "shell", input: { command } }`, the name the Codex

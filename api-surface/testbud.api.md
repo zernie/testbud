@@ -342,13 +342,14 @@ export interface ExperimentalEmitTool {
 }
 
 // @public
-export interface Extension<K extends string = string> {
-    // (undocumented)
+export interface Extension {
     readonly dir: string;
     readonly includeIgnored?: readonly string[];
-    // (undocumented)
-    readonly kind: K;
+    readonly kind: ExtensionKind;
 }
+
+// @public
+export type ExtensionKind = "plugin" | "skills" | `${string}:${string}`;
 
 // @public
 export type Facts<T> = {
@@ -386,25 +387,11 @@ export interface HarnessTestResult extends Trace {
     readonly turns: number;
 }
 
-// Warning: (ae-forgotten-export) The symbol "ToolsField" needs to be exported by the entry point index.d.ts
-//
 // @public
-export type HarnessTestSpec<A extends TestableAdapter = TestableAdapter> = {
-    readonly project: Project;
-    readonly extensions?: ExtensionsField<A>;
-    readonly model: readonly ScriptedTurn<A>[];
+export interface HarnessTestSpec extends Setup {
+    readonly model: readonly (TextTurn | ToolTurn)[];
     readonly prompt?: string;
-    readonly allowedTools?: readonly string[];
-    readonly timeoutMs?: number;
-    readonly sandbox?: SandboxOption;
-    readonly outputStyle?: string;
-} & ToolsField<A> &
-/**
-* User-level settings, written into the throwaway HOME's user layer (Claude
-* Code `~/.claude/settings.json`; Codex `$CODEX_HOME/config.toml`), never into
-* the project copy — so the project's own settings still override them.
-*/
-UserSettingsField<A>;
+}
 
 // @public
 export interface HarnessTestSubject {
@@ -685,12 +672,6 @@ export function readSkillContract(skillDir: string, options?: SkillContractOptio
 export function recordCheck(n?: number): void;
 
 // @public
-export interface Refused<Why extends string> {
-    // (undocumented)
-    readonly [noValue]: Why;
-}
-
-// @public
 export type Reported<T> = {
     readonly state: "reported";
     readonly value: T;
@@ -704,8 +685,10 @@ export type Reported<T> = {
     readonly "~unconstructible": never;
 };
 
+// Warning: (ae-forgotten-export) The symbol "Harness" needs to be exported by the entry point index.d.ts
+//
 // @public
-export function runHarnessTest<const A extends TestableAdapter>(adapter: A, spec: HarnessTestSpec<A>): Promise<HarnessTestResult>;
+export function runHarnessTest(harness: Harness, spec: HarnessTestSpec): Promise<HarnessTestResult>;
 
 // @public
 export function runHook(command: string, input: HookInput, opts?: RunHookOptions): HookRunResult;
@@ -812,6 +795,14 @@ export type ServedTally = {
     readonly kind: "mixed";
     readonly why: string;
 };
+
+// @public
+export interface Setup {
+    readonly extensions?: readonly Extension[];
+    readonly project?: Project;
+    readonly sandbox?: SandboxOption;
+    readonly timeoutMs?: number;
+}
 
 // @public
 export interface SkillContract {
@@ -1013,7 +1004,7 @@ export interface ToolStub {
 // @public
 export interface ToolTurn {
     // (undocumented)
-    readonly input: Record<string, unknown>;
+    readonly input: Readonly<Record<string, unknown>>;
     // (undocumented)
     readonly text?: never;
     // (undocumented)
@@ -1081,13 +1072,6 @@ export type UnobservableWhy =
 | "replayed-without-evidence";
 
 // @public
-export type UserSettingsField<A extends TestableAdapter, All extends TestableAdapter = A> = true extends (A extends unknown ? [All["name"]] extends [A["name"]] ? false : true : never) ? {
-    readonly userSettings?: Refused<"userSettings: a settings record is one harness's format; this spec runs on several harnesses">;
-} : {
-    readonly userSettings?: Readonly<Record<string, unknown>>;
-};
-
-// @public
 export type Writable =
 /** Only scratch; the command starts in `startDir`, which it may read but not write. */
     {
@@ -1121,8 +1105,6 @@ export interface WritesOptions {
 
 // Warnings were encountered during analysis:
 //
-// src/core/harness-test-spec.ts:158:3 - (ae-forgotten-export) The symbol "ExtensionsField" needs to be exported by the entry point index.d.ts
-// src/core/harness-test-spec.ts:160:3 - (ae-forgotten-export) The symbol "ScriptedTurn" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:105:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:114:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
 

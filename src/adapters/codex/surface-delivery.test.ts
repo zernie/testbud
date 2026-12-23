@@ -35,9 +35,6 @@ const seen = (shows: string, files: Files, spec: Partial<Spec> = {}) => ({
 
 const absent: SurfaceProof = { kind: "absent" };
 
-/** The trace keeps only the prompt, so text Codex did send is not in it. */
-const TRACE_GAP = 1424;
-
 describeSurfaces(
   { title: "Codex", binary: codexRuntime.agentBinary },
   {
@@ -65,11 +62,20 @@ describeSurfaces(
     editHooks: { kind: "gap", issue: 936 },
     quietHooks: { kind: "untried", issue: 1428 },
     instructions: {
-      kind: "gap",
-      issue: TRACE_GAP,
+      kind: "run",
+      mark: "✅",
       ...seen("MARK_ROOT", { "AGENTS.md": "MARK_ROOT" }),
     },
-    folderInstructions: { kind: "gap", issue: TRACE_GAP },
+    // A test starts at the root, where Codex loads no folder's file
+    // (`model-request.test.ts` asserts that half).
+    folderInstructions: {
+      kind: "run",
+      mark: "🟡",
+      ...seen("MARK_LOCAL", {
+        "AGENTS.md": "root",
+        "AGENTS.override.md": "MARK_LOCAL",
+      }),
+    },
     scopedRules: absent,
     skills: {
       kind: "run",
@@ -83,9 +89,10 @@ describeSurfaces(
         { prompt: "$s go" },
       ),
     },
+    // Codex offers the subagent; no test here runs one.
     subagents: {
-      kind: "gap",
-      issue: TRACE_GAP,
+      kind: "run",
+      mark: "🟡",
       ...seen("MARK_AGENT", {
         ".codex/agents/a.toml":
           'name="a"\ndescription="MARK_AGENT"\ndeveloper_instructions="x"\n',

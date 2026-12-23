@@ -512,6 +512,7 @@ import {
   discoveredHookArgs,
   discoverProviderFiles,
   readHookRuntime,
+  writtenHookNotice,
   normalizeHookRef,
   partitionHookArgs,
   invalidArgMessage,
@@ -6608,7 +6609,9 @@ function wireHarnessRows(
     console.log(`  No testbud hook rows for ${name}: ${rows.why}.`);
     return [];
   }
-  return writeRows(rows);
+  const written = writeRows(rows);
+  printIndented(writtenHookNotice(rows.protocol).map((line) => `⚠ ${line}`));
+  return written;
 }
 
 /** Write one harness's merged settings, unless they already hold the rows. */
@@ -11638,6 +11641,13 @@ async function installHookFile(
   };
 }
 
+/** Warnings about the hooks `compile` wired; none of them fails it. */
+function printHookWarnings(warnings: readonly string[]): void {
+  warnings.forEach((w) => {
+    console.warn(`⚠ ${w}`);
+  });
+}
+
 /**
  * Compile + install every hook (explicit paths, else discovered under
  * `.testbud/hooks/`) into EVERY enabled harness's config. A typed hook is
@@ -11696,7 +11706,7 @@ async function installHooks(
         `gate refuses every command. Run ${runtime.cure}.`,
     );
   }
-  let ok = true;
+  let failed = 0;
   for (const file of hookFiles) {
     try {
       // Fan out: the same compiled hook lands in each enabled harness's config.
@@ -11710,9 +11720,7 @@ async function installHooks(
         console.log(
           `✓ ${file} → ${r.settingsPath} (role: ${r.role}, harness: ${adapter.name})`,
         );
-        r.warnings.forEach((w) => {
-          console.warn(`⚠ ${w}`);
-        });
+        printHookWarnings(r.warnings);
       }
     } catch (e) {
       if (e instanceof HookCompileError) {
@@ -11730,14 +11738,18 @@ async function installHooks(
               "entire capability surface.",
           );
         }
-        ok = false;
+        failed += 1;
       } else {
         throw e;
       }
     }
   }
   installHookCheck(adapters);
-  return ok;
+  if (failed < hookFiles.length)
+    printHookWarnings(
+      adapters.flatMap((a) => writtenHookNotice(a.hookProtocol)),
+    );
+  return failed === 0;
 }
 
 /** A written report's path as the user types it: cwd-relative when inside cwd. */

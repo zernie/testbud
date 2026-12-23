@@ -41,8 +41,8 @@
     },
     "codex": {
       "model": {
-        "kind": "harness-picks",
-        "why": "`codex exec` runs on the model its own config names, and testbud passes none"
+        "kind": "named-only",
+        "why": "`codex exec` runs on the model its own config names unless the eval names one"
       },
       "allowedTools": {
         "kind": "harness-picks",
@@ -53,8 +53,7 @@
         "why": "testbud runs `codex exec` with approvals bypassed, the one mode it runs in"
       },
       "settings": {
-        "kind": "harness-picks",
-        "why": "`codex exec` reads only its own config, and a request's settings are another harness's vocabulary"
+        "kind": "passed"
       },
       "timeoutMs": 240000
     },
@@ -101,7 +100,7 @@
       "plain": "b6125316421d1a69",
       "triggerRate": "44255c520c1b8345",
       "triggerRateWithIrrelevant": null,
-      "abTest": null,
+      "abTest": "6ff9c6d81513ab60",
       "experimental_selectionMatrix": "0688586390438916"
     },
     "(undeclared)": {

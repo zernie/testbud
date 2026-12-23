@@ -20,6 +20,7 @@ import {
   resolveAdapter,
   getAdapter,
 } from "../../adapter-registry.js";
+import { writtenHookNotice } from "../../hook-install.js";
 import type { HarnessAdapter } from "../../core/adapter.js";
 import { makeTmpDir, cleanupTmpDir } from "../../core/test-utils.js";
 
@@ -431,4 +432,9 @@ test("advisories() says nothing about a repo that does not depend on testbud", (
     !lines.some((l) => l.includes("NOT reachable")),
     `advisories() nagged a non-consumer: ${lines.join(" / ")}`,
   );
+});
+
+test("claude-code runs the hooks testbud writes, so init and compile print no notice", () => {
+  // Guards: a user told their Claude Code hooks do not run.
+  assert.deepEqual(writtenHookNotice(claudeCodeAdapter.hookProtocol), []);
 });

@@ -10,9 +10,11 @@
  * shape, confirmed against the official Codex hooks docs
  * (developers.openai.com/codex/hooks): supported on SessionStart, UserPromptSubmit,
  * PreToolUse, PostToolUse, SubagentStart. (Earlier docs called this "deferred" —
- * it is not.) So testbud's PostToolUse nudges + SessionStart summary deliver on
- * Codex unchanged. Caveats: Stop/SubagentStop/PreCompact carry no context, and
+ * it is not.) Caveats: Stop/SubagentStop/PreCompact carry no context, and
  * Codex marks a hook run failed if it emits an unsupported field for the event.
+ *
+ * None of it reaches an agent from a hook testbud WRITES: Codex skips the entry
+ * `registration` builds (`writtenHooksDoNotRun`).
  */
 import { codexCanaryTable } from "./canary.js";
 import type { HookProtocol } from "../../core/hook-protocol.js";
@@ -39,6 +41,13 @@ export const codexHookProtocol: HookProtocol = {
     "SubagentStart",
   ],
   ...codexInitRows,
+  // Measured on codex-cli 0.153.0: a flat entry never runs, and a nested one
+  // runs only once the user has approved it.
+  // TODO(#1040): drop this when compile and init write the nested entry and
+  // say how to approve it (#1070).
+  writtenHooksDoNotRun:
+    "it ignores the format testbud writes (https://github.com/zernie/testbud/issues/1040), " +
+    "and skips every new hook until you approve it (https://github.com/zernie/testbud/issues/1070)",
   eventEnvVars: [
     "session_id",
     "cwd",

@@ -21,7 +21,7 @@ export type ClaudeCodeAdapter = HarnessAdapter & {
     readonly name: "claude-code";
     readonly harnessTesting: true;
     readonly harnessTest: {
-        readonly extensionKinds: readonly ["plugin"];
+        readonly extensionKinds: readonly ["plugin", "skills"];
         readonly toolSelection: true;
         readonly scriptedToolCalls: true;
         readonly replies: true;
@@ -197,11 +197,11 @@ export interface TurnInfo {
 
 // Warnings were encountered during analysis:
 //
-// src/adapters/claude-code/adapter.ts:166:3 - (ae-forgotten-export) The symbol "SkillFencePort" needs to be exported by the entry point claude-code.d.ts
-// src/adapters/claude-code/adapter.ts:172:3 - (ae-forgotten-export) The symbol "claudeCodeBuiltinAgentTools" needs to be exported by the entry point claude-code.d.ts
-// src/adapters/claude-code/adapter.ts:174:3 - (ae-forgotten-export) The symbol "claudeCodeSideEffectingTools" needs to be exported by the entry point claude-code.d.ts
-// src/adapters/claude-code/adapter.ts:176:3 - (ae-forgotten-export) The symbol "claudeCodeUnboundedTools" needs to be exported by the entry point claude-code.d.ts
-// src/adapters/claude-code/adapter.ts:183:3 - (ae-forgotten-export) The symbol "SkillTarget" needs to be exported by the entry point claude-code.d.ts
+// src/adapters/claude-code/adapter.ts:163:3 - (ae-forgotten-export) The symbol "SkillFencePort" needs to be exported by the entry point claude-code.d.ts
+// src/adapters/claude-code/adapter.ts:169:3 - (ae-forgotten-export) The symbol "claudeCodeBuiltinAgentTools" needs to be exported by the entry point claude-code.d.ts
+// src/adapters/claude-code/adapter.ts:171:3 - (ae-forgotten-export) The symbol "claudeCodeSideEffectingTools" needs to be exported by the entry point claude-code.d.ts
+// src/adapters/claude-code/adapter.ts:173:3 - (ae-forgotten-export) The symbol "claudeCodeUnboundedTools" needs to be exported by the entry point claude-code.d.ts
+// src/adapters/claude-code/adapter.ts:180:3 - (ae-forgotten-export) The symbol "SkillTarget" needs to be exported by the entry point claude-code.d.ts
 
 // (No @packageDocumentation comment for this package)
 

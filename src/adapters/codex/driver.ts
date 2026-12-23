@@ -20,7 +20,6 @@ import type {
   ExtensionInstall,
   HarnessDriverContext,
   HarnessWorld,
-  ModelRequest,
   ModelTurn,
   ParsedRun,
 } from "../../core/harness-driver.js";
@@ -37,11 +36,8 @@ import {
 import { installCodexSkills } from "./install-skills.io.js";
 import { codexRunArgs, codexTestRefusal } from "./run-args.js";
 import { codexRuntime } from "./runtime.js";
-import {
-  startCodexMock,
-  type CodexRequest,
-  type CodexTurn,
-} from "./mock-model.js";
+import { startCodexMock, type CodexTurn } from "./mock-model.js";
+import { codexModelRequest } from "./model-request.js";
 import { listedSkills } from "./offered-skills.js";
 
 /** Refuse a tool list `codex exec` would ignore, so no test reads as limited by it. */
@@ -159,38 +155,28 @@ function codexAvailable(): boolean {
   }
 }
 
-/**
- * Codex requests carry the flattened prompt and the offered tool names; adapt
- * to ModelRequest.
- */
-const modelRequestOf = (r: CodexRequest): ModelRequest => ({
-  system: "",
-  messages: [{ role: "user", text: r.prompt }],
-  tools: r.toolNames,
-});
-
 async function startCodexMockHandle(
   script: readonly ModelTurn[],
 ): Promise<HarnessMockHandle> {
-  // eslint-disable-next-line functional/no-let -- set once, by the server's own callback
-  let first: string | undefined;
+  // eslint-disable-next-line functional/no-let -- replaced by the server's own callback
+  let bodies: readonly string[] = [];
   const mock = await startCodexMock(script.map(codexTurnOf), {
-    onBody: (body) => (first ??= body),
+    onBody: (body) => (bodies = [...bodies, body]),
   });
   return {
     url: mock.url,
     get loaded() {
-      return { ...loadFacts(), skills: listedSkills(first) };
+      return { ...loadFacts(), skills: listedSkills(bodies.at(0)) };
     },
     get toolCalls() {
       return mock.toolCalls;
     },
     get requests() {
-      return mock.requests.map(modelRequestOf);
+      return bodies.map(codexModelRequest);
     },
     get count() {
       // Turns SERVED: a request past the end of the script gets a 400.
-      return Math.min(mock.requests.length, script.length);
+      return Math.min(bodies.length, script.length);
     },
     close: () => mock.close(),
   };

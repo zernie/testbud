@@ -465,7 +465,8 @@ profile, the subagent tool catalog) is resolved deterministically:
 
 1. The **spec's own path**. `CLAUDE.md.spec.ts` is claude-code's and
    `AGENTS.md.spec.ts` is codex's, whatever else is said. A skill or subagent
-   spec belongs to the harnesses that load the folder it compiles into.
+   spec belongs to the harnesses you named that load the folder it compiles
+   into, and to all you named when none of them loads it.
 2. `--harness=<name>` for every other spec (`claude-code`/`codex`; `claude` is
    an alias).
 3. The **`harnesses` key** in `.testbudrc.json` (written by `init`). The order of

@@ -60,6 +60,13 @@ describe("the spec's own path names its harnesses", () => {
     expect(under("AGENTS.md", "claude")).toEqual(names(agents, thirdHarness));
   });
 
+  it("an instruction file two of three read is the selected reader's alone", () => {
+    // Guards: a harness nobody selected refusing the file.
+    expect(under("AGENTS.md", "claude", chosen([thirdHarness]))).toEqual(
+      names(thirdHarness),
+    );
+  });
+
   it("an instruction file stays its reader's whatever harness was typed", () => {
     const typed = chosen([agents], { kind: "flag" });
     // Guards: CLAUDE.md.spec.ts compiled as another harness's file (#1438).
@@ -82,9 +89,21 @@ describe("the spec's own path names its harnesses", () => {
     );
   });
 
-  it("the harness typed decides for a skill", () => {
-    const typed = chosen([md], { kind: "flag" });
-    expect(under(skillOf(agents), "skill", typed)).toEqual(names(md));
+  it.each<{ basis: HarnessBasis }>([
+    { basis: { kind: "flag" } },
+    { basis: { kind: "config" } },
+  ])("the harness named by $basis.kind decides for a skill", ({ basis }) => {
+    // Guards: a folder only another harness loads picking a harness the
+    // repository did not name.
+    const named = chosen([md], basis);
+    expect(under(skillOf(agents), "skill", named)).toEqual(names(md));
+  });
+
+  it("with none named, a folder only another harness loads is that one's", () => {
+    const found = chosen([md], { kind: "evidence", path: "CLAUDE.md" });
+    expect(under(skillOf(agents), "skill", found)).toEqual(
+      names(agents, thirdHarness),
+    );
   });
 });
 

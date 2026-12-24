@@ -115,10 +115,10 @@
     "commands": 0,
     "outputStyles": 0,
     "instructionImportsChecked": 0,
-    "untested": 2,
-    "untestedHarness": 2,
-    "unevaluated": 2,
-    "evaluable": 2,
+    "untested": 4,
+    "untestedHarness": 4,
+    "unevaluated": 4,
+    "evaluable": 4,
     "coverageEvidence": {
       "executed": 0,
       "colocated": 0,
@@ -480,7 +480,7 @@
           "weight": 1,
           "advisory": true,
           "findings": [
-            "2 surfaces with no testbud harness (deterministic, free)"
+            "4 surfaces with no testbud harness (deterministic, free)"
           ]
         },
         {
@@ -490,7 +490,7 @@
           "advisory": true,
           "notMeasured": true,
           "findings": [
-            "2 surfaces never measured with a real model",
+            "4 surfaces never measured with a real model",
             "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` that spreads `triggerRate({ plugin, skill, prompts, irrelevant })` from `testbud/eval` into `defineEval` (`irrelevant` measures the precision side)"
           ]
         }
@@ -515,9 +515,9 @@
       "hooks": 0,
       "commands": 0,
       "mcp": false,
-      "untested": 2,
-      "untestedHarness": 2,
-      "unevaluated": 2,
+      "untested": 4,
+      "untestedHarness": 4,
+      "unevaluated": 4,
       "coverageEvidence": {
         "executed": 0,
         "colocated": 0,

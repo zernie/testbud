@@ -30,8 +30,10 @@ import { harnessWithBasis } from "./single-harness.js";
 /** The harnesses one spec compiles under; never none. */
 export type SpecHarnesses = NonEmpty<HarnessAdapter>;
 
-/** `--harness=` chose this harness, so it is the only one the run may use. */
-const isTyped = (h: SelectedHarness): boolean => h.basis.kind === "flag";
+/** Somebody named the harnesses, by `--harness=` or in the config. */
+const isNamed = (sel: HarnessSelection): boolean =>
+  sel.kind === "chosen" &&
+  sel.harnesses.every((h) => h.basis.kind !== "evidence");
 
 /** Several harnesses read off the repository's files, with none declared. */
 const isUndeclared = (harnesses: readonly SelectedHarness[]): boolean =>
@@ -53,15 +55,6 @@ export function undeclaredRefusal(sel: HarnessSelection): string | undefined {
     `  Declare the ones you target in .testbudrc.json: ${harnessesSnippet(names)}`,
     `  or name one for this run: ${flags}`,
   ].join("\n");
-}
-
-/** Those of `loaders` that are selected, or all of them when none is. */
-function selectedFirst(
-  loaders: readonly HarnessAdapter[],
-  selected: NonEmpty<HarnessAdapter>,
-): NonEmpty<HarnessAdapter> {
-  const both = loaders.filter((a) => selected.includes(a));
-  return nonEmpty(both) ?? nonEmpty(loaders) ?? selected;
 }
 
 /** The adapters of a selection, or every candidate when nothing was chosen. */
@@ -95,8 +88,10 @@ export interface SpecTarget {
 }
 
 /**
- * The harnesses a spec compiles under. An instruction file is its own
- * harness's whatever was typed; `--harness=` decides for every other spec.
+ * The harnesses a spec compiles under: the selected ones that load its path.
+ * When none of them does, an instruction file is still its own harness's, any
+ * other spec is for the harnesses somebody named, and with none named it is for
+ * those that load the path.
  */
 export function harnessesOfSpec(
   { target, kind }: SpecTarget,
@@ -104,12 +99,12 @@ export function harnessesOfSpec(
   registered: readonly HarnessAdapter[],
 ): NonEmpty<HarnessAdapter> {
   const selected = selectedAdapters(sel);
-  const typed = sel.kind === "chosen" && sel.harnesses.some(isTyped);
-  const readers =
-    typed && instructionReadersOf(target, registered).length === 0
-      ? selected
-      : selectedFirst(harnessesLoading(target, registered), selected);
-  return withSurfaceOf(kind, readers);
+  const loaders = harnessesLoading(target, registered);
+  const both = nonEmpty(loaders.filter((a) => selected.includes(a)));
+  const pathDecides =
+    instructionReadersOf(target, registered).length > 0 || !isNamed(sel);
+  const otherwise = pathDecides ? nonEmpty(loaders) : undefined;
+  return withSurfaceOf(kind, both ?? otherwise ?? selected);
 }
 
 /** What one harness's compile of a spec found; its bytes are read by the caller. */

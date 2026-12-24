@@ -97,6 +97,22 @@ describe("measureFiring", () => {
   });
 });
 
+describe("what measureFiring answers", () => {
+  it("counts as measured whichever harness measured", async () => {
+    const measured = await Promise.all(
+      NAMES.map((only) =>
+        measureFiring({
+          drivers: withAccess(FREE),
+          report: report(),
+          say: () => undefined,
+          run: (_own, { name }) => Promise.resolve(name === only),
+        }),
+      ),
+    );
+    expect(measured).toEqual(NAMES.map(() => true));
+  });
+});
+
 const found = (ref: string): AdoptabilityResult => ({
   total: 2,
   broken: 1,

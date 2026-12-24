@@ -378,25 +378,20 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     assert.match(r.stdout, /n\/a: no selected agent has subagents \(codex\)/);
   });
 
-  it("mixed repo: warns it matches both harnesses, and --harness overrides", async () => {
+  it("mixed repo: names every harness it read, and --harness narrows it to one", async () => {
     const auto = await run(`audit ${join(root, "mixed")}`);
     assert.equal(auto.exitCode, 0, auto.stdout + auto.stderr);
-    // The stronger own file decides: a manifest outranks an instruction file.
-    assert.match(
-      auto.stdout,
-      new RegExp(`Harness: ${AGENTS_HARNESS} \\(from ${AGENTS_MANIFEST}\\)`),
-    );
     // Guards: half of the repository goes unread without a word.
     assert.match(
       auto.stdout,
       new RegExp(
-        `repo has several harnesses: ${MD_HARNESS} .*, ${AGENTS_HARNESS} `,
+        `Harnesses: ${MD_HARNESS} \\(from .*\\), ${AGENTS_HARNESS} \\(from ${AGENTS_MANIFEST}\\)`,
       ),
     );
 
     const forced = await run(`audit ${join(root, "mixed")} ${HARNESS}`);
     assert.match(forced.stdout, new RegExp(`Harness: ${MD_HARNESS} \\(from `));
-    assert.doesNotMatch(forced.stdout, /several harnesses/); // override silences it
+    assert.doesNotMatch(forced.stdout, new RegExp(AGENTS_HARNESS));
   });
 
   it("an unknown --harness fails with a clean message, not a stack trace (dogfood C2)", async () => {

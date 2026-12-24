@@ -102,7 +102,8 @@ The instruction files to check. Relative to the repo root.
 ### `harnesses`
 
 Which agent tools this repo is written for, and where each one should look.
-Leave it out and testbud works the tool out from what it finds.
+Leave it out and testbud works the tools out from what it finds. The order of the
+names means nothing.
 
 > Default: detected from the repo
 
@@ -125,9 +126,9 @@ path that does not start with `./` or leaves the plugin is reported as not
 loaded. A plugin that ships only LSP servers (`lspServers` or `.lsp.json`) has
 nothing testbud checks, so it is not scored rather than graded F.
 
-Name two and both are graded in one report: Claude Code's `CLAUDE.md` and
-`.claude/skills`, Codex's `AGENTS.md` and `.agents/skills`. A file that both
-tools read is counted once, not twice.
+Declare every tool the repo is for. `compile` stops in a repo that has files of
+two and declares neither, because it cannot tell which to write for
+([what each command does with several](harnesses.md#a-repo-several-harnesses-read)).
 
 #### `harnesses.<name>.roots`
 

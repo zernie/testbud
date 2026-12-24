@@ -56,14 +56,14 @@ instead of running the verb.
 
 ### Exit codes
 
-| Code | Verbs                                                                                                | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ---- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `0`  | all                                                                                                  | ran, nothing blocking, `warn` findings are printed but leave the exit at `0` (the last `lint` line reads `N findings: X errors, Y warnings (exit 0)`); a badly graded `audit` is still `0`                                                                                                                                                                                                                                                 |
-| `1`  | `test`, `eval`, `--check`, `--fail-on-widen` (only with that flag, when the capability diff widened) | ran, and what you asked about is bad, a failing harness script, a stale `--check`, a widened capability                                                                                                                                                                                                                                                                                                                                    |
-| `2`  | `lint`                                                                                               | found a finding at `error` severity ([which ones](#which-lint-findings-fail-the-build))                                                                                                                                                                                                                                                                                                                                                    |
-| `2`  | all                                                                                                  | could not do what you asked, unknown flag, unknown harness, no harness named (a repo with no harness's own files: the message prints the `testbud init --harness=<name>` command for each harness it could be; [how the CLI picks one](harnesses.md#how-the-cli-picks-a-harness)), nothing to audit (`audit` also: a path that does not exist, two output formats, `--compare` without `--format=md`, `--single` with several directories) |
-| `2`  | `init`                                                                                               | an unknown harness name, reported only after `init` has written its files, so check `git status` before re-running                                                                                                                                                                                                                                                                                                                         |
-| `3`  | `eval`                                                                                               | ran, but an eval file judged no claim: it lost its evidence (runs lost beyond its `missing` share, a trial unscored), or the runs gave no answer (an A/B with no signal); a failed claim in another file makes it `1` (details below)                                                                                                                                                                                                      |
+| Code | Verbs                                                                                                | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | all                                                                                                  | ran, nothing blocking, `warn` findings are printed but leave the exit at `0` (the last `lint` line reads `N findings: X errors, Y warnings (exit 0)`); a badly graded `audit` is still `0`                                                                                                                                                                                                                                                                                                                                 |
+| `1`  | `test`, `eval`, `--check`, `--fail-on-widen` (only with that flag, when the capability diff widened) | ran, and what you asked about is bad, a failing harness script, a stale `--check`, a widened capability                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `2`  | `lint`                                                                                               | found a finding at `error` severity ([which ones](#which-lint-findings-fail-the-build))                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `2`  | all                                                                                                  | could not do what you asked, unknown flag, unknown harness, no harness named (`compile` and `eval` also: a repo of several harnesses that does not say which; a repo with no harness's own files: the message prints the `testbud init --harness=<name>` command for each harness it could be; [how the CLI picks one](harnesses.md#how-the-cli-picks-a-harness)), nothing to audit (`audit` also: a path that does not exist, two output formats, `--compare` without `--format=md`, `--single` with several directories) |
+| `2`  | `init`                                                                                               | an unknown harness name; nothing is written                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `3`  | `eval`                                                                                               | ran, but an eval file judged no claim: it lost its evidence (runs lost beyond its `missing` share, a trial unscored), or the runs gave no answer (an A/B with no signal); a failed claim in another file makes it `1` (details below)                                                                                                                                                                                                                                                                                      |
 
 `lint`'s two kinds of `2` share a code. To tell them apart in CI, run
 `lint --json`: a run that checked anything prints its JSON report; a usage error
@@ -461,43 +461,50 @@ See [Installing testbud](install.md).
 
 `compile` renders each `.spec.ts` to its instruction file / `SKILL.md` /
 subagent. Which **harness dialect** it renders (the `SKILL.md` frontmatter
-profile, the subagent tool catalog) is resolved deterministically. No cwd
-sniffing:
+profile, the subagent tool catalog) is resolved deterministically:
 
-1. `--harness=<name>` flag wins (`claude-code`/`codex`. `claude` is an alias).
-2. The **spec's own target** for an instruction file: a `CLAUDE.md.spec.ts` is
-   claude-code, an `AGENTS.md.spec.ts` is codex.
-3. The **`harnesses` key** in `.testbudrc.json` (written by `init`):
-   `{ "codex": {} }`, or `{ "claude-code": {}, "codex": {} }` to declare a
-   multi-harness repo. For a single-dialect operation like `compile` the FIRST
-   key is used, with a loud notice. Override per run with `--harness=`.
-4. The repo's own files ([how](harnesses.md#how-the-cli-picks-a-harness)),
-   warning when they name several harnesses. `compile` never refuses for want of
-   a harness, except where it writes harness-specific files: a hook's wiring, or
-   an opted-in `harness.gen.ts`.
+1. The **spec's own path**. `CLAUDE.md.spec.ts` is claude-code's and
+   `AGENTS.md.spec.ts` is codex's, whatever else is said. A skill or subagent
+   spec belongs to the harnesses that load the folder it compiles into.
+2. `--harness=<name>` for every other spec (`claude-code`/`codex`; `claude` is
+   an alias).
+3. The **`harnesses` key** in `.testbudrc.json` (written by `init`). The order of
+   its keys means nothing.
+4. The repo's own files ([how](harnesses.md#how-the-cli-picks-a-harness)).
+
+**A path several harnesses load is compiled under each of them.** Every
+harness's findings are reported, and the file is written only when they all want
+the same bytes. When they do not, `compile` exits `1` with `harness-conflict`:
+move the spec to a folder only one of them loads, or name one with `--harness=`.
+
+**Files of several harnesses and none declared: `compile` exits `2`** before it
+writes anything, and prints the `harnesses` line to add. A repo whose files name
+no harness still compiles, except where that writes harness-specific files: a
+hook's wiring, or an opted-in `harness.gen.ts`.
 
 ```bash
-npx testbud compile                      # all specs, harness from config/detect
+npx testbud compile                      # all specs, each for its own harnesses
 npx testbud compile --harness=codex      # force the Codex dialect for this run
 ```
 
-Two multi-harness behaviours:
+What a multi-harness repo gets:
 
 - **Instruction-file mirror.** When `harnesses` declares ≥2 harnesses and no sync
   tool (Ruler/rulesync) or existing mirror fans the file out, `compile` writes a
   **byte-identical** `CLAUDE.md`⇄`AGENTS.md` copy. It carries the source's
   integrity hash, so a hand-edit of the mirror trips the `integrity` check. It
   never clobbers a target that has its own spec.
-- **Frontmatter-drop warning.** A skill that sets Claude-Code-only frontmatter
-  (`disable-model-invocation`, `argument-hint`) in a repo that also declares a
-  `minimal`-profile harness (Codex/OpenCode) gets a warning, those keys are
-  dropped there, so the constraint won't apply.
+- **Dropped frontmatter is never silent.** A skill that sets Claude-Code-only
+  frontmatter (`disable-model-invocation`, `argument-hint`) for a harness that
+  has no such key gets a warning. Where both harnesses load the file, that is a
+  `harness-conflict`.
 - **Auto-refreshes `harness.gen.ts`.** If the repo already has a whole-harness
   registry (see [`generate-harness`](#generate-harness-dir-out)), `compile` keeps
   it in sync as a side effect, so you never hand-run that generator. It's gated
   on the file existing (compile maintains a registry you opted into, never imposes
   one) and cheap (parsing specs, no linter spawn). A duplicate agent name fails
-  the compile.
+  the compile. When the declared harnesses would give the subagents different
+  capabilities, `generate harness` refuses and asks for `--harness=`.
 
 `lint` reads both `CLAUDE.md` and `AGENTS.md` whatever the harness: reference
 verification is harness-agnostic. Its layout-driven rules need a harness, though,
@@ -708,7 +715,7 @@ npx testbud eval --check            # CI: verify committed results, no model
 | `--all`, `--yes`, `--no-interactive` | run every matched eval without asking                                                       |
 | `--min=<n>`                          | fail unless at least `n` evals ran; `--min=0` lets an empty match pass                      |
 | `--no-skip`                          | fail an eval that cannot run here instead of reporting it as skipped                        |
-| `--harness=<name>`                   | run under this harness instead of auto-detecting it                                         |
+| `--harness=<name>`                   | the harness to run; needed when the repo has several and the eval names no `targets`        |
 
 ### `lint [files...]`
 

@@ -324,6 +324,6 @@ export const conformance: ConformanceKit = seal<ConformanceKit>({
     assertAdapterLoadsHooksWith(adapter, diskView);
   },
 });
-// The registry the CLI detects through (`ADAPTERS`, `detectAdapter`, …) is the
-// CLI's composition root, not an authoring tool: an adapter is a value you pass
+// The registry the CLI selects from (`ADAPTERS`, `resolveHarnessSelection`, …) is
+// the CLI's composition root, not an authoring tool: an adapter is a value you pass
 // (`harnessOf(adapter)`), so it is not exported.

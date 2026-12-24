@@ -69,11 +69,11 @@ jobs:
         if: inputs.test != ''
         run: |
           cp src/core/srt-launch.ts /tmp/with.ts
-          sed 's# TMPPREFIX="$VIG_SRT_TMP/zsh"##' /tmp/with.ts > /tmp/without.ts
-          if cmp -s /tmp/with.ts /tmp/without.ts; then echo "the line was not removed"; exit 1; fi
-          for i in $(seq 1 25); do for v in without with; do
+          cp src/core/srt-launch.old.txt /tmp/without.ts
+          if cmp -s /tmp/with.ts /tmp/without.ts; then echo same; exit 1; fi
+          for i in $(seq 1 45); do for v in without with; do
             cp /tmp/$v.ts src/core/srt-launch.ts
-            if npx vitest run src/host/srt-launch.io.test.ts -t "Ctrl-C to the caller" > /tmp/o.txt 2>&1; then echo "LOOP $v pass"; else echo "LOOP $v FAIL"; grep -A3 -E "still running|AssertionError|Tests " /tmp/o.txt; fi
+            if npx vitest run src/host/srt-launch.io.test.ts -t "Ctrl-C to the caller|a TERM kills the whole" > /tmp/o.txt 2>&1; then echo "LOOP $v pass"; else echo "LOOP $v FAIL"; grep -E "FAIL |sleep [0-9]+$|Tests " /tmp/o.txt; fi
           done; done
           cp /tmp/with.ts src/core/srt-launch.ts
           npx vitest run $TEST --reporter=default --reporter=json --outputFile=macos-probe.json

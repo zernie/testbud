@@ -284,14 +284,19 @@ describe("the job-group launcher under plain bash", () => {
     expect(gone).toBe(true);
   });
 
-  test("a TERM kills the whole job group", async () => {
+  test("a TERM kills the whole job group, even one still starting processes", async () => {
     const secs = uniqueSleep();
     spawnSync(shell, args, {
-      env: env(`sleep ${String(secs)} & sleep ${String(secs)}`, 30),
-      timeout: 1000,
+      env: env(`while :; do sleep ${String(secs)} & sleep 0.01; done`, 30),
+      timeout: 500,
       killSignal: "SIGTERM",
     });
-    expect(await until(() => alive(secs) === 0, 1000)).toBe(true);
+    // Guards: the group is killed until it is empty; on macOS one kill misses
+    // a process that is being started.
+    const gone = await until(() => alive(secs) === 0, 1000);
+    const left = gone ? "" : survivors(secs);
+    reap(secs);
+    expect(left).toBe("");
   });
 
   test("the deadline kills the job group when nobody else does", async () => {

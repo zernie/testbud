@@ -1,6 +1,6 @@
 /**
  * Canonical example — a skill *selection-collision* eval
- * (`defineEval({ ...experimental_selectionMatrix({ plugin, prompts }) })`).
+ * (`defineEval({ ...experimental_selectionMatrix({ extensions, prompts }) })`).
  *
  * Per-skill trigger-rate asks each skill in ISOLATION. It can't see the failure
  * that actually breaks a MULTI-skill plugin: one skill hijacking a SIBLING's
@@ -11,8 +11,9 @@
  *
  *   npx testbud eval examples/harness/skill-selection-collision.eval.ts
  *
- * Skills are spelled as they fire on Claude Code (`<plugin>:<skill>`). The
- * battery runs on Sonnet unless `model` is written after the spread. Real model
+ * Skills are named by their folder, on every harness; `<plugin>:<skill>` where
+ * two of the set share a name. The battery runs on the harness's battery model
+ * (Sonnet on Claude Code) unless the eval names a `model`. Real model
  * → real cost; needs `claude` + auth + a built dist/.
  */
 import {
@@ -22,19 +23,19 @@ import {
 import { fileURLToPath } from "node:url";
 
 // A real, pinned vendored plugin with several skills — the case collisions matter.
-const plugin = fileURLToPath(
+const dir = fileURLToPath(
   new URL("../../test/dogfood/superpowers@6fd4507", import.meta.url),
 );
 
 export default defineEval({
   ...experimental_selectionMatrix({
-    plugin,
+    extensions: [{ kind: "plugin", dir }],
     prompts: {
-      "superpowers:systematic-debugging": [
+      "systematic-debugging": [
         "The checkout test started failing after the last merge; find out why.",
         "Requests to /api/orders hang about one time in ten. What is going on?",
       ],
-      "superpowers:test-driven-development": [
+      "test-driven-development": [
         "Add an `isEven(n)` function to utils.js — write it test-first.",
         "Implement a stack class in stack.js. Use TDD.",
       ],

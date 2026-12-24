@@ -38,10 +38,10 @@ their exit codes. Most of the churn is in the library API underneath it.
     `stat`, the batteries `triggerRate` and `abTest`, the runners
     `paid_runEval` (which takes the description and, with `{ adapter }`, the
     harness it runs on), and the types they
-    speak (`Run`, `RunRequest`, `Stat`, `EvalOutcome`, …). Each battery may
-    set a default model (`defaultModel`): `triggerRate` and
-    `experimental_selectionMatrix` measure on Sonnet, everything else on the
-    harness's default; the eval's own `model`, and a task's request, win.
+    speak (`Run`, `RunRequest`, `Stat`, `EvalOutcome`, …). On Claude Code
+    `triggerRate` and `experimental_selectionMatrix` measure on Sonnet, and
+    everything else on the harness's default; the eval's own `model`, and a
+    task's request, win.
     A model spawns only inside a testbud runner since v57 ([migration](docs/api/migrating.md#migrating-to-v57)).
   - `testbud/eval/score` and `testbud/eval/testing` — the scorers, statistics
     and combinators an eval reduces its runs with, and `runReport` to test them
@@ -61,8 +61,7 @@ their exit codes. Most of the churn is in the library API underneath it.
     `testbud/harness/codex` is a beta entry, and its names carry no
     `experimental_` prefix: the whole entry may change in a minor release
     until the Codex gaps below are closed or written down as permanent. It is built and tested for what the capability probes prove:
-    text turns and scripted shell calls through `runHarnessTest`, with `tools`,
-    `extensions` and per-reply checks refused by name
+    text turns and scripted shell calls through `runHarnessTest`, plugins and skill folders, with a tool list and per-reply checks refused by name
     ([what the probes cover](docs/harnesses.md#what-the-codex-probes-cover)).
     Codex support is experimental: confined runs and evals have no Codex parity,
     and some gaps are silent ([every known gap](docs/harnesses.md#every-known-gap-on-codex)).
@@ -346,7 +345,8 @@ minor release may then add a required field to it without breaking you, since
 your code only reads it.
 
 To build one in a test, use the doubles in `testbud/eval/testing`:
-`fakeRun`, `fakeSample`, `fakeContext`, `fakeIo` and `fakeJudgeResult`. Each
+`fakeRun`, `fakeTrace`, `fakeSample`, `fakeContext`, `fakeIo` and
+`fakeJudgeResult`. Each
 gives a default for every field a release adds.
 
 An interface you build yourself and pass in (options, a request, a case) is
@@ -355,10 +355,20 @@ sealed yet are listed, each with its reason, in
 [`api-surface/unsealed.json`](api-surface/unsealed.json); a required field
 added to one of them is a breaking change.
 
+A list of words in an output is open: its type keeps a last member no code can
+write, so a `switch` over it needs a `default`. The lists that stay closed are in
+the same file under `closed`, each with its reason.
+
+An object you write inside such an interface (an eval's `lock`, a request's
+`project: { files }`) has a name of its own, so it can gain an optional field
+the same way. The few still written inline are listed, each with its reason, in
+[`api-surface/inline-inputs.json`](api-surface/inline-inputs.json); that list
+only shrinks.
+
 ### What an eval's lock and request promise
 
-- **What testbud hashes into a lock** (each harness's run defaults, each
-  battery's `defaultModel`, each piece's key, and the context check the runs
+- **What testbud hashes into a lock** (each harness's run defaults, its
+  model for a battery included, each piece's key, and the context check the runs
   ran under: on or off, and whether the harness can check) is pinned in
   [`api-surface/lock-inputs.json`](api-surface/lock-inputs.json). Changing one
   moves every committed lock that uses it, so it ships only in a major

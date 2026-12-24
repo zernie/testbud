@@ -5,10 +5,9 @@
  * the only code that knows the channel.
  */
 import type { Notice } from "./core/notice.js";
-import { servedReplayLines, servedReplayNotes } from "./eval-lock-served.js";
+import { servedReplayLines } from "./eval-lock-served.js";
 import { replayNotes } from "./eval-lock-tracked.js";
 import type { EvalLock } from "./eval-lock.js";
-import { specReplayNotes } from "./eval-spec-lock.js";
 
 /** A message about the eval lock the reader must not miss: a warning annotation on Actions. */
 export const lockWarning = (text: string): Notice => ({
@@ -38,11 +37,7 @@ export const floatingModelNotice = (model: string): Notice =>
 /** What a replayed lock cannot see, as warnings, then which models served it. */
 export function replayNotices(name: string, lock: EvalLock): readonly Notice[] {
   return [
-    ...[
-      ...replayNotes(name, lock),
-      ...specReplayNotes(name, lock),
-      ...servedReplayNotes(name, lock),
-    ].map(lockWarning),
+    ...replayNotes(name, lock).map(lockWarning),
     ...servedReplayLines(name, lock).map(lockNote),
   ];
 }

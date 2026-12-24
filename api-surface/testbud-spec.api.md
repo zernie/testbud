@@ -211,6 +211,8 @@ export function instructionFile(spec: InstructionFileSpecInput): InstructionFile
 
 // @public
 export interface InstructionFileSpec {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly commands?: Record<string, string>;
     // @deprecated
     readonly keyFiles?: Record<string, string>;
@@ -352,6 +354,8 @@ export function ref(path: string): SkillRef;
 
 // @public
 export interface RoleGate {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly _ref: "role";
     // (undocumented)

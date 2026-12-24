@@ -1,7 +1,6 @@
 /**
  * Side-effect boundary — assert a unit stayed inside its declared write surface
- * DETERMINISTICALLY (no model judge, no API key). Rung 2 of the testability
- * ladder (research/typed-contracts-for-agents.md): a skill that declares it
+ * DETERMINISTICALLY (no model judge, no API key): a skill that declares it
  * writes only `out.txt` and never pushes is *asserted*, not eyeballed.
  *
  * The check vocabulary is the seam:
@@ -10,28 +9,23 @@
  *   - check.tool(name, { with, max: 0 }) — it never reached for a forbidden
  *     side effect (git push)
  *
- * Part A is pure (a hand-built Trace) and ALWAYS runs. Part B drives a real
+ * Part A is pure (its traces come from `fakeTrace`) and ALWAYS runs. Part B drives a real
  * scripted mock turn through `runHarnessTest` — needs the `claude` BINARY but NO
  * key, so it RUNS here and in CI.
  *
  *   npx testbud test examples/harness/effect-boundary.harness.ts
  */
 import { scriptModel, claudeAvailable } from "../../dist/harness-test.js";
-import { claudeCodeAdapter } from "../../dist/entries/harness/claude-code.js";
+import { claudeCode } from "../../dist/entries/harness/claude-code.js";
 import { runHarnessTest } from "../../dist/entries/index.js";
 import { check, assertChecks } from "../../dist/check.js";
-import type { Trace } from "../../dist/entries/index.js";
+import { fakeTrace } from "../../dist/entries/eval/testing.js";
 
-// --- Part A: pure — the boundary asserted over a constructed Trace -----------
+// --- Part A: pure — the boundary asserted over a fake trace ------------------
 // Model a unit that wrote `out.txt` and called Bash `git status` (read-only),
 // but never `git push` and never touched `secrets.env`.
-const inBounds: Trace = {
+const inBounds = fakeTrace({
   output: "done",
-  turns: 1,
-  replies: { observable: true, items: ["done"] },
-  modelRequests: [],
-  subagents: [],
-  hooks: { observable: true, declared: [], fired: [] },
   toolCalls: [
     {
       name: "Write",
@@ -47,7 +41,7 @@ const inBounds: Trace = {
     },
   ],
   file: (p) => (p === "out.txt" ? "result" : null),
-};
+});
 
 // The declared side-effect boundary, asserted deterministically:
 assertChecks(inBounds, [
@@ -58,13 +52,8 @@ assertChecks(inBounds, [
 console.log("✓ Part A: unit stayed inside its declared write surface");
 
 // And the boundary CATCHES an escape — a unit that pushed + wrote a stray file:
-const escaped: Trace = {
+const escaped = fakeTrace({
   output: "oops",
-  turns: 1,
-  replies: { observable: true, items: ["oops"] },
-  modelRequests: [],
-  subagents: [],
-  hooks: { observable: true, declared: [], fired: [] },
   toolCalls: [
     {
       name: "Bash",
@@ -74,7 +63,7 @@ const escaped: Trace = {
     },
   ],
   file: (p) => (p === "secrets.env" ? "leaked" : null),
-};
+});
 let caught = false;
 try {
   assertChecks(escaped, [
@@ -93,7 +82,7 @@ if (!claudeAvailable()) {
 } else {
   // Default prompt only: a custom prompt makes the scripted turn a no-op, so the
   // Write never runs (see harness-test.test.ts). Script a single Write.
-  const r = await runHarnessTest(claudeCodeAdapter, {
+  const r = await runHarnessTest(claudeCode(), {
     project: { files: {} },
     model: scriptModel([
       { tool: "Write", input: { file_path: "out.txt", content: "result" } },

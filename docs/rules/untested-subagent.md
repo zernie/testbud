@@ -30,19 +30,19 @@ helpers are model-free by design — see
 `triggerRate` measures skill **selection**: it installs `<name>/SKILL.md`
 **skills** and reads whether one fired, so an agent is not a surface it can
 address. On a plugin that ships only agents it refuses before any run, because
-the skill it is given is not among the plugin's skills (measured against this
-build, no model spent):
+the plugin loads no skill (measured against this build, no model spent):
 
 ```
-triggerRate({ plugin: <agents-only plugin>,       → TypeError: skill "ag:rev" is not
-  skill: "ag:rev", … })                              a skill of ag; … one of: (none)
+triggerRate({ extensions: [<agents-only plugin>], skill: "rev", … })
+  → the setup loads no skill "rev"; it loads none: name them in extensions or project
 ```
 
 "Does Claude pick this subagent when it should?" is a real question — testbud
 has no API for it yet.
 
 In an eval, score the subagent from `run.experimental_subagents`: each one's
-`name`, `toolCalls` and returned `output`
+`name`, `toolCalls` and returned `output` (`Reported`: the text, or why the run
+has none)
 ([`testbud/eval`](../api/eval.md#runrequest-and-run)). On a harness other than
 Claude Code the eval tier has no public dispatch for a subagent yet. Codex has no
 subagent dir at all (its layout names no `agent` surface), so in practice this

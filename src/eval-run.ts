@@ -1,15 +1,15 @@
 /**
- * The ONE place an eval description runs. `testbud eval` spawns
- * `src/eval-program.ts`, which calls {@link main} here; the programmatic door
- * `paid_runEval(definition)` calls {@link runDefinition}. Both go through the same
+ * The ONE place an eval description runs. `testbud eval` reaches it through a
+ * file's own run (`./eval-file-run.ts`), the programmatic door
+ * `paid_runEval(definition)` calls it directly. Both go through the same
  * function, so the two cannot disagree about a broken trial (testbud#416).
  *
  * ## What a run does, in order
  *
- *   1. `main` only: enters the runner and imports the file in its LOAD PHASE,
- *      so a top-level runner call in the file throws with a migration message
- *      instead of quietly billing (`core/eval-load-phase.ts`), and a file
- *      written for an earlier testbud is refused in one line
+ *   1. the file's run only: enters the runner and imports the file in its LOAD
+ *      PHASE, so a top-level runner call in the file throws with a migration
+ *      message instead of quietly billing (`core/eval-load-phase.ts`), and a
+ *      file written for an earlier testbud is refused in one line
  *      (`./eval-migration.ts`);
  *   2. reads the description — a pure function of a value, so "this is not a
  *      description" is answered before a cent is spent;
@@ -21,21 +21,17 @@
  *      (exit 3). With no `assert` the run ends `measured`, never `passed`
  *      (testbud#422).
  */
-import { pathToFileURL } from "node:url";
-import { resolve } from "node:path";
-
-import { withEvalLoad, withTestbudRunner } from "./core/eval-load-phase.js";
-import { withLockTracking, type LockTracking } from "./core/eval-tracked.js";
 import type { EvalHost } from "./core/eval-host.js";
-import { isEvalDefinition, moduleDefault } from "./eval-define.js";
+import { isEvalDefinition } from "./eval-define.js";
 import { notADescriptionMessage, refusalText } from "./eval-entry.js";
-import { loadRefusal, unreadKeyWhy } from "./eval-migration.js";
-import { recordEnd, runEndOf } from "./check-count.js";
+import { unreadKeyWhy } from "./eval-migration.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
+import type { KitEnv } from "./core/eval-kit/engine.js";
+import type { NamedTarget } from "./core/eval-kit/targets.js";
 import type { KitRunMachine } from "./eval-kit-live.js";
 import { isKitForm, runKitForm } from "./eval-kit-run.js";
-import { errorText, exitCodeOf } from "./eval-outcome.js";
+import { errorText } from "./eval-outcome.js";
 import type { EvalOutcome } from "./eval-outcome.js";
 import type { Printer } from "./core/notice.js";
 import type { EvalProcess } from "./eval-process.js";
@@ -59,6 +55,8 @@ export interface RunDefinitionOptions {
    * `--check` refuses it.
    */
   readonly lockName?: string;
+  /** The lock's file under the lock directory, where it is not the slug of its name: one of several evals in a file. */
+  readonly lockFile?: string;
   /** The harness the eval runs on; without it the run is refused. */
   readonly adapter?: HarnessAdapter;
   /** The machine the runs lay their trees out on; without it the run is refused. */
@@ -67,11 +65,15 @@ export interface RunDefinitionOptions {
   readonly print: Printer;
   /** The process the run starts from, as the root read it. */
   readonly proc: EvalProcess;
+  /** The one of the eval's targets this run is for (`./eval-targets.ts`). */
+  readonly target?: NamedTarget;
+  /** Asked before the first run of a ready plan; see `KitEnv.gate`. */
+  readonly gate?: NonNullable<KitEnv["gate"]>;
 }
 
 /**
  * Run one eval DESCRIPTION — the value an eval file default-exports — and say
- * how it ended. THE ONE place an eval runs: `testbud eval` (through {@link main})
+ * how it ended. THE ONE place an eval runs: `testbud eval` (through a file's run)
  * and the programmatic door `paid_runEval(definition)` both call it, so the two
  * cannot disagree about a broken trial (testbud#416: the old direct call returned
  * a report and exited 0 where the CLI exited 1). It prints what the CLI always
@@ -149,75 +151,4 @@ function warned<const E extends { readonly message: string }>(
 
 function refused(o: Says, message: string): EvalOutcome<never> {
   return warned(o, { kind: "refused", message });
-}
-
-/** What importing an eval file gave: its module, or the one line that refuses it. */
-type Loaded =
-  | { readonly kind: "module"; readonly module: unknown }
-  | { readonly kind: "refused"; readonly why: string };
-
-/**
- * Import `file` in the load phase, where no model may be spawned. Only a file
- * written for an earlier testbud is refused here; every other error is the
- * file's own, and is thrown as Node raised it.
- */
-async function load(file: string): Promise<Loaded> {
-  try {
-    const module: unknown = await withEvalLoad(
-      () => import(pathToFileURL(resolve(file)).href),
-    );
-    return { kind: "module", module };
-  } catch (err) {
-    const why = loadRefusal(err);
-    if (why === undefined) throw err;
-    return { kind: "refused", why };
-  }
-}
-
-/**
- * Tell `testbud eval` how the file ended when no claim was judged: its exit
- * code says neither that nothing was gated nor why nothing was decided. Only
- * the file's own run reports it, never a `paid_runEval` inside a script, whose
- * end is that script's.
- */
-function reportEnd(outcome: EvalOutcome): void {
-  const end = runEndOf(outcome.kind);
-  if (end !== undefined) recordEnd(end);
-}
-
-/**
- * What `testbud eval` does with one file: import it inside the runner (its
- * module body in the load phase, where no model may be spawned), run the
- * description it exports, and answer with the exit code. The program root,
- * `src/eval-program.ts`, reads `argv` and the environment and exits with it.
- */
-export async function main(
-  file: string,
-  o: Omit<RunDefinitionOptions, "label" | "proc"> & {
-    /** The lock's view of the machine for this file: what its code reads. */
-    readonly tracking: (file: string) => LockTracking;
-    /**
-     * Read the process the run starts from. Called once, AFTER the file is
-     * imported: an eval file may set its environment or working directory at
-     * import time (`import "dotenv/config"`), and the lock mode and the epoch
-     * must see what it set.
-     */
-    readonly readProcess: () => EvalProcess;
-  },
-): Promise<number> {
-  const { tracking, readProcess, ...run } = o;
-  return withLockTracking(tracking(file), () =>
-    withTestbudRunner("eval-cli", async () => {
-      const loaded = await load(file);
-      if (loaded.kind === "refused")
-        return exitCodeOf(refused(run, `✗ ${file}: ${loaded.why}`));
-      const outcome = await runDefinition(moduleDefault(loaded.module), {
-        ...run,
-        proc: readProcess(),
-        label: file,
-      });
-      reportEnd(outcome);
-      return exitCodeOf(outcome);
-    }),
-  );
 }

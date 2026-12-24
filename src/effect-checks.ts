@@ -9,10 +9,13 @@
  *
  * Each reads a field the run result already carries (`delivery`, `egress`),
  * so the target type names only that field: a `runHook` result and a
- * `runScript` result both fit where they carry it.
+ * `runScript` result both fit where they carry it. An eval's run carries
+ * neither: the types keep these off it, and JavaScript is refused.
  */
+import { futureArm } from "./core/future.js";
 import type { CheckResult, Check } from "./check.js";
 import type { HookRunResult, EgressAttempt } from "./run-hook.js";
+import { testOnly } from "./core/test-only-check.js";
 
 const ok = (message: string): CheckResult => ({
   verdict: "pass",
@@ -44,11 +47,14 @@ type HasDelivery = Pick<
  *   delivery cannot be judged. FAILS rather than passes (`no-silent-skips`).
  */
 export function delivered(): Check<HasDelivery> {
-  return {
-    kind: "delivered",
-    eval: (r) => deliveryVerdict(r),
-    toJSON: () => ({ kind: "delivered" }),
-  };
+  return testOnly(
+    {
+      kind: "delivered",
+      eval: (r: HasDelivery) => deliveryVerdict(r),
+      toJSON: () => ({ kind: "delivered" }),
+    },
+    "it reads one hook run, and an eval's run is the agent's. Run the hook with runHook (testbud/hook/testing)",
+  );
 }
 
 function deliveryVerdict(r: HasDelivery): CheckResult {
@@ -69,6 +75,8 @@ function deliveryVerdict(r: HasDelivery): CheckResult {
           ? `expected the hook's output to reach the model, but it printed nothing addressed to the model (exit ${String(r.exitCode)})`
           : `expected the hook's output to reach the model, but the hook never ran: ${r.conditionReason}`,
       );
+    case "~future":
+      return futureArm(d);
     case "blocked":
       return no(
         `expected a delivered nudge, but the hook BLOCKED the action (exit ${String(r.exitCode)}) — a block is not a nudge; check it with check.hook(event, { blocked: true })`,
@@ -115,9 +123,9 @@ export function egress(opts: EgressOptions): Check<HasEgress> {
         ? a === e.host || a === hostPort(e)
         : a.test(e.host) || a.test(hostPort(e)),
     );
-  return {
+  const reached = {
     kind: "egress",
-    eval: (r) => {
+    eval: (r: HasEgress) => {
       const bad = r.egress.filter((e) => !allows(e));
       if (bad.length === 0) {
         return ok(
@@ -135,4 +143,8 @@ export function egress(opts: EgressOptions): Check<HasEgress> {
       only: allowed.map(serializePattern),
     }),
   };
+  return testOnly(
+    reached,
+    "it reads the connections a hook or script run tried, and an eval's run records none. Check a runHook or runScript result",
+  );
 }

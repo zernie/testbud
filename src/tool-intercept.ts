@@ -19,8 +19,8 @@
  * - `serializeIntercepts` — the list file (incl. RegExp matchers) the hook
  *   subprocess reads back.
  *
- * The hook denies via exit 2 + a stderr message (the same block mechanism the
- * agent rail uses). IMPORTANT — Claude Code surfaces that to the model as a
+ * The hook denies with a `permissionDecision: "deny"` answer on stdout and exit
+ * 0, so the model reads the reason without the hook's command. IMPORTANT — Claude Code surfaces that to the model as a
  * *blocked* call: the tool is intercepted (prevented), NOT executed, and the model
  * is NOT handed a faked successful return. So this is **intercept-and-prevent +
  * observe the attempt**, not a faithful tool mock: it's sound for "did the agent

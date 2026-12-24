@@ -15,7 +15,11 @@
  * every eval lock that moved is breaking too (`lockInputChanges`). And it
  * refuses (exit 2) an output testbud only hands out that is not sealed and not
  * listed in `api-surface/unsealed.json` (`sealProblems`): a sealed output may
- * gain a required member in a minor release.
+ * gain a required member in a minor release. The same exit refuses an inline
+ * object type in a member a user writes, unless it is one of the leftovers in
+ * `api-surface/inline-inputs.json`, which only shrinks (`inlineProblems`), and
+ * a closed list of words in an output, unless the `closed` part of
+ * `unsealed.json` names it (`closedProblems`).
  *
  * Usage: node scripts/check-api-breaking.ts --base <ref> [--title "<pr title>"]
  * Exit: 0 no breaking change (or a breaking title), 1 a breaking change, 2 usage or git.
@@ -33,6 +37,8 @@ import {
   openRegistryProblems,
 } from "./lib/api-breaking.ts";
 import type { OpenRegistry } from "./lib/api-open.ts";
+import { closedProblems } from "./lib/api-closed.ts";
+import { inlineProblems, type InlineList } from "./lib/api-inline.ts";
 import { sealProblems, type UnsealedList } from "./lib/api-sealed.ts";
 import { analyzerOptions, judge } from "./check-pr-title.ts";
 
@@ -95,21 +101,57 @@ function openAt(commit: string): OpenRegistry {
  * (`scripts/lib/api-sealed.ts`). Read from the working tree: it is exact, so
  * an entry is a reviewed line in the diff, never a way past the gate.
  */
+const Reasons = Schema.Record(
+  Schema.String,
+  Schema.Record(Schema.String, Schema.String),
+);
+
 const UnsealedFile = Schema.Struct({
   $comment: Schema.String,
-  unsealed: Schema.Record(
+  /** Closed lists of words left closed on purpose (`scripts/lib/api-closed.ts`). */
+  closed: Reasons,
+  unsealed: Reasons,
+});
+
+function unsealedOnDisk(
+  root: string,
+): Readonly<Record<"closed" | "unsealed", UnsealedList>> {
+  const path = join(root, DIR, "unsealed.json");
+  return existsSync(path)
+    ? Schema.decodeUnknownSync(UnsealedFile)(
+        JSON.parse(readFileSync(path, "utf8")),
+      )
+    : { closed: {}, unsealed: {} };
+}
+
+/**
+ * `api-surface/inline-inputs.json`: the inline input objects left, each with
+ * why (`scripts/lib/api-inline.ts`).
+ */
+const InlineFile = Schema.Struct({
+  $comment: Schema.String,
+  inline: Schema.Record(
     Schema.String,
     Schema.Record(Schema.String, Schema.String),
   ),
 });
 
-function unsealedOnDisk(root: string): UnsealedList {
-  const path = join(root, DIR, "unsealed.json");
-  return existsSync(path)
-    ? Schema.decodeUnknownSync(UnsealedFile)(
-        JSON.parse(readFileSync(path, "utf8")),
-      ).unsealed
-    : {};
+const INLINE = "inline-inputs.json";
+
+const parseInline = (text: string): InlineList =>
+  Schema.decodeUnknownSync(InlineFile)(JSON.parse(text)).inline;
+
+function inlineOnDisk(root: string): InlineList {
+  const path = join(root, DIR, INLINE);
+  return existsSync(path) ? parseInline(readFileSync(path, "utf8")) : {};
+}
+
+/** The list at a commit, which the working tree's may only shrink from; undefined where it has none. */
+function inlineAt(commit: string): InlineList | undefined {
+  const names = git("ls-tree", "--name-only", `${commit}:${DIR}`).split("\n");
+  return names.includes(INLINE)
+    ? parseInline(git("show", `${commit}:${DIR}/${INLINE}`))
+    : undefined;
 }
 
 /** `api-surface/lock-inputs.json` at a commit, parsed, or undefined where it has none. */
@@ -156,10 +198,13 @@ async function main(): Promise<number> {
     return 2;
   }
   const head = reportsOnDisk(process.cwd());
+  const left = unsealedOnDisk(process.cwd());
   const open = { base: openAt(mergeBase), head: openOnDisk(process.cwd()) };
   const problems = [
     ...openRegistryProblems(head, open.head),
-    ...sealProblems(head, unsealedOnDisk(process.cwd())),
+    ...sealProblems(head, left.unsealed),
+    ...closedProblems(head, left.closed),
+    ...inlineProblems(head, inlineOnDisk(process.cwd()), inlineAt(mergeBase)),
   ];
   for (const p of problems) console.error(`✗ api-breaking: ${p}`);
   if (problems.length > 0) return 2;

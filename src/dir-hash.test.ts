@@ -36,3 +36,17 @@ test("hashDir digests content, sensitive to edit/add, path-aware, skips junk dir
   assert.notEqual(hashDir(dir), h3);
   cleanupTmpDir(dir);
 });
+
+test("hashDir of a path that is one file is that file's content", () => {
+  const dir = makeTmpDir("one-file");
+  const file = join(dir, "a.md");
+  writeFileSync(file, "body");
+  const before = hashDir(file);
+  writeFileSync(join(dir, "b.md"), "body");
+  // Guards: the digest is the content alone, not the name.
+  assert.equal(hashDir(join(dir, "b.md")), before);
+  writeFileSync(file, "body changed");
+  // Guards: an edit to the file moves the digest, so a stale lock is seen.
+  assert.notEqual(hashDir(file), before);
+  cleanupTmpDir(dir);
+});

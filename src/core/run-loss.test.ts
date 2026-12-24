@@ -20,10 +20,14 @@ import {
   type LossScope,
   type RunWorld,
 } from "./run-loss.js";
+import { NOTHING_ASKED } from "./started-with.js";
 import { noWatch } from "./served-model.js";
 
 /** A run in an empty world, read alone: no eval watches its served model. */
-const ALONE: RunWorld = emptyWorld(noWatch("a unit test's one run"));
+const ALONE: RunWorld = emptyWorld(
+  noWatch("a unit test's one run"),
+  NOTHING_ASKED,
+);
 
 /** A parse whose run reported `hooks`, and nothing else. */
 const parsedWith = (hooks: HookFacts): ParsedModelRun => ({
@@ -399,6 +403,7 @@ describe("lossScope", () => {
     [{ kind: "signal", signal: "SIGKILL" }, "run"],
     [{ kind: "harness-error" }, "run"],
     [{ kind: "parse-failed" }, "run"],
+    [{ kind: "subagents-cut" }, "run"],
   ] satisfies [LossCause, LossScope][])("%j reaches %s", (cause, scope) => {
     // Guards (P0): only a fact every later run shares stops more than its run;
     // a signal, a crash or one odd output never stops the eval.
@@ -443,6 +448,7 @@ const VERDICTS: readonly [
   ["rate-limited", () => ({ kind: "rate-limited", why: "429" })],
   ["setup-failed", () => ({ kind: "setup-failed", why: "401" })],
   ["harness-error", () => ({ kind: "harness-error", why: "x" })],
+  ["subagents-cut", () => ({ kind: "subagents-cut", why: "x" })],
 ];
 
 describe("classifyRun: every end against every verdict", () => {

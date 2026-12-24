@@ -17,6 +17,8 @@ npx testbud test                     # runs every *.harness.* file; exit 0 = all
 
 Between `lint` and `test`, write one `*.harness.ts` test for a hook or skill of the user's (start from the `testbud.harness.ts` that `init` writes).
 
+If a command exits `2` saying it cannot tell which harness the repository targets (only an `AGENTS.md`, say), it prints one `npx testbud init --harness=<name>` command per possible harness. Run the one for the harness you are, then go on; to read the grade without writing anything, use `npx testbud audit --json --no-open --harness=<name>`.
+
 `init` ends by suggesting `npx testbud compile`. Skip it unless the user wants the typed spec: `lint` and `test` work without it.
 
 ## Exit codes
@@ -28,7 +30,7 @@ Every step exits `0` when it ran and found nothing blocking:
 | `audit`  | `0` whatever the grade; with `--json`, `2` when there is nothing to audit |
 | `lint`   | `2` on a finding at `error`                                               |
 | `test`   | `1` on a failing test, no `*.harness.*` file, or no sandbox               |
-| any verb | `2` on a bad flag                                                         |
+| any verb | `2` on a bad flag, or when no harness is named and none can be told       |
 
 The full table, including `init`, is [Exit codes](cli.md#exit-codes).
 

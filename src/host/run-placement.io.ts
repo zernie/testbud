@@ -3,6 +3,7 @@
  * and which dir's writes are reported: the request's `Writable` laid out on
  * disk. Read by the srt confiner (`./srt-confiner.io.ts`).
  */
+import { futureArm } from "../core/future.js";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -53,6 +54,8 @@ export function place(w: Writable, ioDir: string): Placement {
     }
     case "throwaway":
       return at(w.dirs[0], w.dirs);
+    case "~future":
+      return futureArm(w);
   }
 }
 

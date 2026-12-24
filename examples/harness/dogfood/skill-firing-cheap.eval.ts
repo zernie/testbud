@@ -43,10 +43,10 @@ export default defineEval({
   env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
   task: (c) => ({
     prompt: c.prompt,
-    plugin: pluginDir,
+    extensions: [{ kind: "plugin", dir: pluginDir }],
     stubSkillBodies: true, // measure SELECTION only — bodies stubbed, ~18x cheaper
   }),
-  score: experimental_skillFired("testbud:strengthen"), // the right skill fired
+  score: experimental_skillFired("strengthen"), // the right skill fired
   report: summary({ fired: rate(), usage: usage() }),
   // Gate: the skill fires reliably, and a stubbed firing run stays fast (no
   // procedure runs), read as the mean duration over the scored runs.

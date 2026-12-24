@@ -3,6 +3,7 @@
  * without one, the refusals, and the eval report line. Pure, so each wording
  * is tested once and every caller prints the same words.
  */
+import { futureArm, type Known } from "./future.js";
 import type { NonEmpty } from "./harness-evidence.js";
 
 import type { Answer, Confinement, Missing } from "./confinement.js";
@@ -173,7 +174,7 @@ export const EXTERNAL_UNCONFIRMED_LINE =
  * Every line a run prints about how it ran: the sandbox line, plus the
  * unconfirmed line for an `external` nothing here confirms.
  */
-export function sandboxLines(c: Confinement): readonly string[] {
+export function sandboxLines(c: Known<Confinement>): readonly string[] {
   const unconfirmed =
     c.kind === "unconfined" && c.why.kind === "external" && !c.why.confirmed;
   return unconfirmed
@@ -182,7 +183,7 @@ export function sandboxLines(c: Confinement): readonly string[] {
 }
 
 /** The eval report's sandbox line. */
-export function evalSandboxLine(c: Confinement): string {
+export function evalSandboxLine(c: Known<Confinement>): string {
   if (c.kind === "confined") {
     const hosts = c.network.kind === "allow" ? c.network.hosts.join(", ") : "";
     return `sandbox: srt (isolated), egress allowed: ${hosts || "none"}`;
@@ -196,6 +197,8 @@ export function evalSandboxLine(c: Confinement): string {
       return `sandbox: none (${missingText(c.why.missing)})`;
     case "model-hosts-unknown":
       return `sandbox: none (${c.why.why})`;
+    case "~future":
+      return futureArm(c.why);
   }
 }
 

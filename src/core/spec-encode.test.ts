@@ -22,6 +22,9 @@ const NO_DIRS: SpecIO = {
   dirHash: (p) => {
     throw new Error(`no directory expected, got ${p}`);
   },
+  copyHash: () => {
+    throw new Error("no copied directory expected");
+  },
   workspaceHash: () => {
     throw new Error("no workspace expected");
   },

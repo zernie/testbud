@@ -20,7 +20,7 @@ const args: AgentRunArgs = {
   task: "t",
   cwd: "/tmp/x",
   model: "sonnet",
-  tools: ["Read"],
+  allowedTools: ["Read"],
   timeoutMs: 1000,
 };
 const RESULT = JSON.stringify({ type: "result", result: "ok", num_turns: 1 });
@@ -36,7 +36,7 @@ describe("the tool list on the command line", () => {
   // pre-approves nothing, so the flag is left out; a bare `--allowedTools` is a
   // usage error that exits before calling the model.
   it("an empty list leaves the flag out, in the eval tier", () => {
-    const argv = buildAgentArgs({ ...args, tools: [] });
+    const argv = buildAgentArgs({ ...args, allowedTools: [] });
     expect(argv).not.toContain("--allowedTools");
     expect(argv).not.toContain("--tools");
   });
@@ -44,14 +44,15 @@ describe("the tool list on the command line", () => {
   it("an empty list leaves the flag out, in the harness tier", () => {
     const argv = buildClaudeArgs({
       prompt: "hi",
-      allowedTools: [],
+      runDir: "/r",
+      options: { allowedTools: [] },
       extensions: [],
     });
     expect(argv).not.toContain("--allowedTools");
   });
 
   it("a non-empty list is allowed as before", () => {
-    const argv = buildAgentArgs({ ...args, tools: ["Read", "Edit"] });
+    const argv = buildAgentArgs({ ...args, allowedTools: ["Read", "Edit"] });
     expect(argv.slice(-3)).toEqual(["--allowedTools", "Read", "Edit"]);
   });
 });

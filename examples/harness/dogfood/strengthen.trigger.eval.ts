@@ -17,11 +17,11 @@ import { defineEval, triggerRate } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
 const pluginDir = fileURLToPath(new URL("../../../", import.meta.url));
-const skill = "testbud:strengthen";
+const skill = "strengthen";
 
 export default defineEval({
   ...triggerRate({
-    plugin: pluginDir,
+    extensions: [{ kind: "plugin", dir: pluginDir }],
     skill,
     // SHOULD fire — requests to harden/strengthen testbud rules (>= 10 varied):
     prompts: [

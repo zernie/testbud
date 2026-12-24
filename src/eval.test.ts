@@ -3,6 +3,7 @@
  * model): an injected runner answers with canned stream-json, so the loop, the
  * `fired` predicate and the aggregation run here without the real `claude`.
  */
+import { seal } from "./core/future.js";
 import type { ToolCall } from "./core/harness-driver.js";
 import { test } from "vitest";
 import assert from "node:assert/strict";
@@ -30,6 +31,7 @@ import {
   measureTriggerRate,
   runSkillSelectionTrial,
   type AgentRunArgs,
+  type TriggerRateSpec,
   type AgentRunner,
   type RunOut,
   type ParsedModelRun,
@@ -60,6 +62,7 @@ const skillResolved = (t: Trace, id: string): boolean =>
   check.skill(id).eval(t).verdict === "pass";
 import { erroredInReport } from "./core/eval-report-failures.js";
 import { noWatch, servedWatch } from "./core/served-model.js";
+import { NOTHING_ASKED } from "./core/started-with.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 
 /**
@@ -225,6 +228,61 @@ test("measureTriggerRateWith reads a parser in the earlier spelling as it meant"
   assert.equal(report.usage.tokensUnreportedRuns, 0);
 });
 
+test("measureTriggerRateWith: a `fired` that reads a fact the run lacks leaves the run out", async () => {
+  const runner = (a: AgentRunArgs): Promise<RunOut> =>
+    Promise.resolve({ code: 0, stdout: a.task });
+  // Every run lacks its turn count and its subagents.
+  const parse: ModelOutputParser = (out) => ({
+    turns: { state: "unreported", harness: "some-harness", why: "killed" },
+    output: out.stdout,
+    replies: { observable: true, items: [] },
+    toolCalls: [],
+    hooks: { observable: true, declared: [], fired: [] },
+    subagents: [],
+    ...(out.stdout.includes("no gap")
+      ? {}
+      : { subagentsNotCaptured: { why: "it prints none" } }),
+    usage: NO_USAGE_RUN,
+  });
+  const erroredWith = async (
+    fired: TriggerRateSpec["fired"],
+    prompt = "fire a",
+  ): Promise<number> => {
+    const report = await fakeTrigger(
+      {
+        pluginDir: "/p",
+        stubSkillBodies: false,
+        prompts: [prompt],
+        minPrompts: 1,
+        minDistance: 0,
+        fired,
+        trials: 1,
+        spacingSec: 0,
+      },
+      runner,
+      { reader: { parse } },
+    );
+    return report.errored ?? 0;
+  };
+  // Guards (P0): 0 turns, no subagent and no request were read as facts, so
+  // each of these said "did not fire" about a run nobody could judge.
+  assert.equal(await erroredWith((t) => t.turns > 1), 1);
+  assert.equal(await erroredWith((t) => t.subagents?.length === 1), 1);
+  assert.equal(await erroredWith((t) => t.modelRequests.length > 0), 1);
+  // Guards: a parser that reads subagents has its empty list read as "none ran".
+  const noSubagent: TriggerRateSpec["fired"] = (t) => t.subagents?.length === 1;
+  assert.equal(await erroredWith(noSubagent, "no gap"), 0);
+  // Guards: a predicate that says it cannot tell is not read as "did not fire".
+  assert.equal(await erroredWith(() => "unknown"), 1);
+  // Guards: a predicate's own bug is not a gap in the run.
+  await assert.rejects(
+    erroredWith(() => {
+      throw new Error("a bug in the predicate");
+    }),
+    /a bug in the predicate/,
+  );
+});
+
 test("measureTriggerRateWith excludes errored/rate-limited runs (not misses)", async () => {
   // A "boom" prompt errors; runError flags it. It must be dropped from n, not
   // scored as a recall-0 miss — the Codex usage-limit class of bug.
@@ -388,24 +446,26 @@ test("measureTriggerRate dispatches a custom { evalDriver } (the codex seam)", a
       sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
     },
     {
-      evalDriver: {
-        runner: () => Promise.resolve({ code: 0, stdout: "OK" }),
-        parse: (out) => ({
-          turns: { state: "reported", value: 1 },
-          output: out.stdout,
-          replies: { observable: true, items: [] },
-          toolCalls: [
-            {
-              name: "Skill",
-              input: {},
-              resultText: "",
-              outcome: { state: "succeeded" },
-            },
-          ],
-          hooks: { observable: true, declared: [], fired: [] },
-          subagents: [],
-          usage: NO_USAGE_RUN,
-        }),
+      live: {
+        evalDriver: {
+          runner: () => Promise.resolve({ code: 0, stdout: "OK" }),
+          parse: (out) => ({
+            turns: { state: "reported", value: 1 },
+            output: out.stdout,
+            replies: { observable: true, items: [] },
+            toolCalls: [
+              {
+                name: "Skill",
+                input: {},
+                resultText: "",
+                outcome: { state: "succeeded" },
+              },
+            ],
+            hooks: { observable: true, declared: [], fired: [] },
+            subagents: [],
+            usage: NO_USAGE_RUN,
+          }),
+        },
       },
       ...testContext(),
     },
@@ -620,10 +680,13 @@ test("claudeEvalDriver.parse returns the plain numbers a wrapping adapter reads"
     num_turns: 1,
     total_cost_usd: 0.02,
     duration_ms: 1000,
-    usage: {
-      input_tokens: 100,
-      output_tokens: 50,
-      cache_read_input_tokens: 10,
+    modelUsage: {
+      "model-a": {
+        inputTokens: 100,
+        outputTokens: 50,
+        cacheCreationInputTokens: 0,
+        cacheReadInputTokens: 10,
+      },
     },
   });
   const out = { code: 0, stdout: stream };
@@ -1046,11 +1109,13 @@ const RESULT_EVENT = {
   result: "ok",
   total_cost_usd: 0.02,
   duration_ms: 900,
-  usage: {
-    input_tokens: 120,
-    output_tokens: 30,
-    cache_creation_input_tokens: 250,
-    cache_read_input_tokens: 400,
+  modelUsage: {
+    "model-a": {
+      inputTokens: 120,
+      outputTokens: 30,
+      cacheCreationInputTokens: 250,
+      cacheReadInputTokens: 400,
+    },
   },
 };
 
@@ -1077,20 +1142,12 @@ test("parseUsage reports nothing as unreported, never 0, when there is no result
 });
 
 test("parseUsage leaves a field the result event lacks unreported", () => {
-  // Guards (P0): absent cache fields are not "no cache use".
+  // Guards (P0): an absent cost is not $0, and hides no count beside it.
   const u = parseUsage(
-    JSON.stringify({
-      ...RESULT_EVENT,
-      total_cost_usd: undefined,
-      usage: { input_tokens: 80, output_tokens: 30 },
-    }),
+    JSON.stringify({ ...RESULT_EVENT, total_cost_usd: undefined }),
   );
   assert.equal(u.costUsd.state, "unreported");
-  assert.equal(u.cacheTokens.state, "unreported");
-  assert.deepEqual(u.tokens, {
-    state: "reported",
-    value: { input: 80, output: 30 },
-  });
+  assert.equal(u.tokens.state, "reported");
 });
 
 test("parseClaudeRun reports turns only when the result event names them", () => {
@@ -1335,7 +1392,7 @@ test("the start guard's refusal is typed setup-failed, with the harness's own wo
     task: "t",
     cwd: ".",
     model: "m",
-    tools: [],
+    allowedTools: [],
     timeoutMs: 1000,
   }).then(
     () => undefined,
@@ -1363,6 +1420,9 @@ const NO_USAGE_RUN = {
   tokens: NOT_REPORTED,
   cacheTokens: NOT_REPORTED,
 } as const;
+
+/** A trial that tells its harness nothing of its tools. */
+const NOTHING_SAID = { args: {}, asked: NOTHING_ASKED } as const;
 
 /** A call that ran. */
 const ranCall = (name: string, input: unknown): ToolCall => ({
@@ -1401,6 +1461,7 @@ test("runSkillSelectionTrial reports which skills fired — deduped, excluding e
     model: "sonnet",
     fixture: { "seed.txt": "x" }, // also exercises the fixture-seeding branch
     served: noWatch("one trial, in no measurement"),
+    start: NOTHING_SAID,
   });
   assert.equal(r.errored, false);
   assert.deepEqual([...r.fired].sort(), ["p:a"]);
@@ -1430,6 +1491,7 @@ test("runSkillSelectionTrial leaves out a run that does not say what became of a
     reader: { parse },
     model: "sonnet",
     served: noWatch("one trial, in no measurement"),
+    start: NOTHING_SAID,
   });
   // Guards (P0): "cannot tell" is excluded, never counted as "no skill fired".
   assert.deepEqual(r, { fired: [], errored: true });
@@ -1454,6 +1516,7 @@ test("runSkillSelectionTrial flags an errored run (excluded, not a clean miss)",
     },
     model: "sonnet",
     served: noWatch("one trial, in no measurement"),
+    start: NOTHING_SAID,
   });
   assert.deepEqual(r, { fired: [], errored: true });
 });
@@ -1484,6 +1547,7 @@ test("runSkillSelectionTrial and measureTriggerRateWith error a run another mode
       reader: { parse },
       model: "sonnet",
       served,
+      start: NOTHING_SAID,
     });
   assert.equal((await trial("m-1 go")).errored, false);
   // Guards (P0): a selection run answered by another model is never counted.
@@ -1611,22 +1675,23 @@ test("claudeCodeLiveDriver.firedFor NAMESPACES the skill when the plugin has a m
   // Claude Code records a plugin's skill as `<plugin>:<skill>`, so the bare name
   // must NOT match — a false negative here reads as a skill that never fired,
   // which is the measurement the whole trigger tier reports.
-  const trace = (id: string): Trace => ({
-    turns: 1,
-    output: "",
-    hooks: { observable: true, declared: [], fired: [] },
-    modelRequests: [],
-    file: () => null,
-    replies: { observable: true, items: [] },
-    toolCalls: [
-      {
-        name: "Skill",
-        input: { skill: id },
-        outcome: { state: "succeeded" },
-        resultText: "",
-      },
-    ],
-  });
+  const trace = (id: string): Trace =>
+    seal<Trace>({
+      turns: 1,
+      output: "",
+      hooks: { observable: true, declared: [], fired: [] },
+      modelRequests: [],
+      file: () => null,
+      replies: { observable: true, items: [] },
+      toolCalls: [
+        {
+          name: "Skill",
+          input: { skill: id },
+          outcome: { state: "succeeded" },
+          resultText: "",
+        },
+      ],
+    });
   const fired = claudeCodeLiveDriver.firedFor("foo", { name: "myplugin" });
   assert.equal(fired(trace("myplugin:foo")), true);
   assert.equal(fired(trace("foo")), false);
@@ -1637,22 +1702,23 @@ test("claudeCodeLiveDriver.firedFor uses the BARE name when there is no manifest
   // A standalone skill directory has no plugin manifest to namespace it. The
   // manifest name is handed in by the DOMAIN precisely so this method reads no
   // disk, so `null` is a value it must handle rather than go looking for.
-  const trace = (id: string): Trace => ({
-    turns: 1,
-    output: "",
-    hooks: { observable: true, declared: [], fired: [] },
-    modelRequests: [],
-    file: () => null,
-    replies: { observable: true, items: [] },
-    toolCalls: [
-      {
-        name: "Skill",
-        input: { skill: id },
-        outcome: { state: "succeeded" },
-        resultText: "",
-      },
-    ],
-  });
+  const trace = (id: string): Trace =>
+    seal<Trace>({
+      turns: 1,
+      output: "",
+      hooks: { observable: true, declared: [], fired: [] },
+      modelRequests: [],
+      file: () => null,
+      replies: { observable: true, items: [] },
+      toolCalls: [
+        {
+          name: "Skill",
+          input: { skill: id },
+          outcome: { state: "succeeded" },
+          resultText: "",
+        },
+      ],
+    });
   const fired = claudeCodeLiveDriver.firedFor("foo", { name: null });
   assert.equal(fired(trace("foo")), true);
   const [call] = trace("foo").toolCalls;

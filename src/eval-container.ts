@@ -64,6 +64,14 @@ import {
 
 export { CONTAINER, ContainerRefusalError, oneLine } from "./eval-refusal.js";
 
+/** A declaration that says which image to build. */
+type ImageWithRecipe = ContainerImageDeclaration &
+  Required<Pick<ContainerImageDeclaration, "experimental_recipe">>;
+
+const hasRecipe = (
+  image: ContainerImageDeclaration | undefined,
+): image is ImageWithRecipe => image?.experimental_recipe !== undefined;
+
 /** Where a run's agent process runs, once its harness and machine are known. */
 export type ExecutionPlan =
   | {
@@ -80,7 +88,7 @@ export type ExecutionPlan =
   | {
       readonly kind: "container";
       readonly options: ContainerOptions;
-      readonly image: ContainerImageDeclaration;
+      readonly image: ImageWithRecipe;
       /** The harness's kept auth files: the container's HOME is seeded with them too. */
       readonly homeFiles: readonly KeptHomeFile[];
       /** The harness binary (`agentBinary`), named in the refusals. */
@@ -191,8 +199,7 @@ function containerPlan(
   host: EvalHost | undefined,
 ): ContainerPlan {
   const image = runtime.containerImage;
-  if (image === undefined)
-    throw new ContainerRefusalError(noImage(runtime.name));
+  if (!hasRecipe(image)) throw new ContainerRefusalError(noImage(runtime.name));
   const port = host?.container;
   if (port === undefined) throw new ContainerRefusalError(NO_ADAPTER);
   return {
@@ -280,7 +287,7 @@ export async function readyExecution(
       mounts: probe.mounts,
       recipe,
       options: plan.options,
-      egressProbe: plan.image.egressProbe(machine.env),
+      egressProbe: plan.image.experimental_egressProbe?.(machine.env),
     });
     refuseIf(preflightRefusal(answer));
   } finally {
@@ -319,7 +326,7 @@ function recipeOrRefuse(
         `from testbud/eval, ${RERUN}`,
     );
   const rawVersion = readVersion();
-  const recipe = plan.image.recipe(rawVersion);
+  const recipe = plan.image.experimental_recipe(rawVersion);
   if (recipe !== undefined) return recipe;
   throw new ContainerRefusalError(
     `${CONTAINER} builds its image with the host's ${plan.binary} version, and \`${plan.binary} --version\` ` +

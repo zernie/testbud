@@ -17,8 +17,9 @@ npx testbud test [files...]         # Run *.harness.{mjs,ts} deterministic harne
 npx testbud test --changed=origin/main  # Run only the harness files a change since that ref can reach
 npx testbud test --changed          # The same, with the base decided: the PR's base in CI, the default branch locally
 npx testbud eval [files...]         # Run *.eval.{mjs,ts} real-model harness evals (--trials=N) — local, on your subscription
+npx testbud eval x.eval.ts::greet   # Run one eval of a file that exports several under keys
 npx testbud eval --all              # Run ALL discovered evals — a bare no-target `eval` asks first (it spends model quota)
-npx testbud eval --update           # Record each named eval's result to a committed .testbud/eval-locks/<name>.lock.json (local)
+npx testbud eval --update           # Record each eval's result to a committed lock in .testbud/eval-locks/ (local)
 npx testbud eval --check            # Verify committed eval results against current inputs WITHOUT a model — the CI staleness gate
 npx testbud audit [dir]              # Lighthouse for your harness: category rings + fixes (a deterministic read); writes .testbud/report/testbud-report.html + .json
                                      # the executing checks (your hooks · live MCP · do skills FIRE?) run only interactively — a plain audit asks each run
@@ -55,14 +56,14 @@ instead of running the verb.
 
 ### Exit codes
 
-| Code | Verbs                                                                                                | Meaning                                                                                                                                                                                                                                                                                                                                       |
-| ---- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | all                                                                                                  | ran, nothing blocking, `warn` findings are printed but leave the exit at `0` (the last `lint` line reads `N findings: X errors, Y warnings (exit 0)`); a badly graded `audit` is still `0`                                                                                                                                                    |
-| `1`  | `test`, `eval`, `--check`, `--fail-on-widen` (only with that flag, when the capability diff widened) | ran, and what you asked about is bad, a failing harness script, a stale `--check`, a widened capability                                                                                                                                                                                                                                       |
-| `2`  | `lint`                                                                                               | found a finding at `error` severity ([which ones](#which-lint-findings-fail-the-build))                                                                                                                                                                                                                                                       |
-| `2`  | all                                                                                                  | could not do what you asked, unknown flag, unknown harness, no harness named (a repo with no harness's own files: [how the CLI picks one](harnesses.md#how-the-cli-picks-a-harness)), nothing to audit (`audit` also: a path that does not exist, two output formats, `--compare` without `--format=md`, `--single` with several directories) |
-| `2`  | `init`                                                                                               | an unknown harness name, reported only after `init` has written its files, so check `git status` before re-running                                                                                                                                                                                                                            |
-| `3`  | `eval`                                                                                               | ran, but an eval file judged no claim: it lost its evidence (runs lost beyond its `missing` share, a trial unscored), or the runs gave no answer (an A/B with no signal); a failed claim in another file makes it `1` (details below)                                                                                                         |
+| Code | Verbs                                                                                                | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `0`  | all                                                                                                  | ran, nothing blocking, `warn` findings are printed but leave the exit at `0` (the last `lint` line reads `N findings: X errors, Y warnings (exit 0)`); a badly graded `audit` is still `0`                                                                                                                                                                                                                                                 |
+| `1`  | `test`, `eval`, `--check`, `--fail-on-widen` (only with that flag, when the capability diff widened) | ran, and what you asked about is bad, a failing harness script, a stale `--check`, a widened capability                                                                                                                                                                                                                                                                                                                                    |
+| `2`  | `lint`                                                                                               | found a finding at `error` severity ([which ones](#which-lint-findings-fail-the-build))                                                                                                                                                                                                                                                                                                                                                    |
+| `2`  | all                                                                                                  | could not do what you asked, unknown flag, unknown harness, no harness named (a repo with no harness's own files: the message prints the `testbud init --harness=<name>` command for each harness it could be; [how the CLI picks one](harnesses.md#how-the-cli-picks-a-harness)), nothing to audit (`audit` also: a path that does not exist, two output formats, `--compare` without `--format=md`, `--single` with several directories) |
+| `2`  | `init`                                                                                               | an unknown harness name, reported only after `init` has written its files, so check `git status` before re-running                                                                                                                                                                                                                                                                                                                         |
+| `3`  | `eval`                                                                                               | ran, but an eval file judged no claim: it lost its evidence (runs lost beyond its `missing` share, a trial unscored), or the runs gave no answer (an A/B with no signal); a failed claim in another file makes it `1` (details below)                                                                                                                                                                                                      |
 
 `lint`'s two kinds of `2` share a code. To tell them apart in CI, run
 `lint --json`: a run that checked anything prints its JSON report; a usage error
@@ -74,7 +75,7 @@ surface at all**: there was nothing to measure. With a harness named
 (`--harness=` or a `harnesses` key), `audit --json` still prints a report on
 stdout, with grade `F` and `score.empty: true`, so read the exit code before the
 grade. Without one, an empty directory names no harness either, so `audit` stops
-earlier with the fix line and prints no report. That is
+earlier, prints the commands that name one, and gives no report. That is
 deliberately distinct from a harness that was audited and scored badly (exit
 `0`). A script must be able to tell "this repo is unhealthy" from "I was
 pointed at the wrong directory".
@@ -501,8 +502,9 @@ Two multi-harness behaviours:
 `lint` reads both `CLAUDE.md` and `AGENTS.md` whatever the harness: reference
 verification is harness-agnostic. Its layout-driven rules need a harness, though,
 so on a repo whose own files name none (only an `AGENTS.md`, say) it exits `2`
-with one line naming the fix: `--harness=<name>`, or a `harnesses` key in
-`.testbudrc.json` ([flags](#lint-files)).
+and prints, for each harness it could be, the command that settles it:
+`npx testbud init --harness=<name>`. To choose for one run, pass
+`--harness=<name>` to `lint` ([flags](#lint-files)).
 
 ### `eject [file]`: adopting a spec is never a one-way door
 
@@ -614,7 +616,8 @@ harness-neutral, so it lives in testbud's own dir, not `.claude/`), then:
   and [upgrading](compiled-hooks.md#upgrading-from-a-testbud-that-compiled-every-file).
 - `--harness=codex` merges a Codex `config.toml` `[[hooks.<event>]]` block (an
   anchored-regex matcher) instead of the Claude Code JSON. The same typed program
-  compiles to either. The gate runtime is shared (Codex vetoes via `exit 2`).
+  compiles to either. Codex does not run these blocks yet
+  ([#1040](https://github.com/zernie/testbud/issues/1040)), and `compile` says so.
 - **Context providers.** A gate can decide on external state by declaring
   `needs: ["git.branch"]` (built-ins: `git.branch`/`git.isDirty`/`git.root`/`cwd`/
   `os.platform`/`env.isCI`), or an inline `provide(name, cmd)` / `dangerously(name,
@@ -891,8 +894,8 @@ directory is yours, so testbud does not ignore it for you.
 `audit` reports **harness-specific structure** (plugin layout, hook resolution),
 so it needs a harness: it prints the one it read (`Harness: <name> (from <what>)`),
 warns when the repo has own files of several, and takes `--harness=<name>` to
-override. When the repo's own files name none, `audit` at a terminal asks once,
-and only for the directory you run it from, and writes the answer to
+override. When the repo's own files name none, `audit` at a terminal asks once
+(Enter accepts the harness when only one is possible), and only for the directory you run it from, and writes the answer to
 `.testbudrc.json`. That and the executing-checks consent are the only answers
 `audit` remembers. Headless, it exits `2` with the fix
 ([how the CLI picks a harness](harnesses.md#how-the-cli-picks-a-harness)).

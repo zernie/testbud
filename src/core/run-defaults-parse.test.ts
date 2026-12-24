@@ -4,12 +4,15 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { FAKE_MODES, TAKES_TOOLS } from "./eval-kit/fake-run.test-support.js";
 import { UNDECLARED_RUN_DEFAULTS, type RunDefaults } from "./live-driver.js";
 import { runDefaultsVerdict } from "./run-defaults-parse.js";
 
 const PASSED: RunDefaults = {
   model: { kind: "passed", model: "m" },
-  tools: { kind: "passed", tools: ["T"] },
+  tools: TAKES_TOOLS,
+  allowedTools: { kind: "passed", tools: ["T"] },
+  permissionMode: FAKE_MODES,
   settings: { kind: "passed" },
   timeoutMs: 1000,
 };
@@ -44,11 +47,28 @@ describe("runDefaultsVerdict", () => {
     // Guards: the older shape is named, never left to crash on a missing `kind`.
     expect(w).toContain("acme");
     expect(w).toContain('model: { kind: "passed", model: "haiku" }');
-    expect(w).toContain('tools: { kind: "passed", tools: [...] }');
+    // Guards (#1401): a list under `tools` was the default approvals, so the hint names their new field.
+    expect(w).toContain('allowedTools: { kind: "passed", tools: [...] }');
     expect(w).toContain('settings: { kind: "passed" }');
   });
 
+  it("refuses the list of approvals under its old field, naming the new one", () => {
+    const old = { ...PASSED, tools: { kind: "passed", tools: ["Read"] } };
+    // Guards (#1401): an adapter from before the split would limit every run to its old approvals.
+    expect(why(old)).toMatch(/acme.*allowedTools/s);
+  });
+
   it.each([
+    [
+      "a stateful name pattern",
+      {
+        ...PASSED,
+        tools: {
+          kind: "passed",
+          builtIn: { ...TAKES_TOOLS.builtIn, name: /x/g },
+        },
+      },
+    ],
     ["a blank why", { ...PASSED, tools: { kind: "harness-picks", why: " " } }],
     ["a zero timeout", { ...PASSED, timeoutMs: 0 }],
     ["an unknown kind", { ...PASSED, settings: { kind: "maybe" } }],
@@ -61,6 +81,17 @@ describe("runDefaultsVerdict", () => {
     const v = runDefaultsVerdict("acme", { ...PASSED, extra: 1 });
     // Guards: what the kit trusts is exactly the declared shape.
     expect(v).toEqual({ kind: "read", defaults: PASSED });
+  });
+});
+
+describe("runDefaultsVerdict: the modes a harness starts in", () => {
+  it.each([
+    ["a default the harness does not list", { default: "other" }],
+    ["no settings key", { settingsKey: [] }],
+  ])("refuses %s", (_, patch) => {
+    const permissionMode = { ...FAKE_MODES, ...patch };
+    // Guards (#1402): every run would be held to a mode no harness reports.
+    expect(why({ ...PASSED, permissionMode })).toContain("acme");
   });
 });
 
@@ -145,4 +176,17 @@ describe("runDefaultsVerdict: whether the harness starts its agent in a workspac
     // Guards: a declaration the kit would misread is refused before any run.
     expect(runDefaultsVerdict("acme", WORKSPACE(how)).kind).toBe("refused");
   });
+});
+
+it("reads a named-only model, whose why must say something", () => {
+  const raw = (why: string) => ({
+    ...PASSED,
+    model: { kind: "named-only", why },
+  });
+  // Guards: a harness that runs a named model, and picks its own without one, can say so.
+  expect(runDefaultsVerdict("acme", raw("its config"))).toEqual({
+    kind: "read",
+    defaults: raw("its config"),
+  });
+  expect(why(raw(" "))).toContain("acme");
 });

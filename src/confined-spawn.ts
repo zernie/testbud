@@ -3,9 +3,10 @@
  * confinement, and the confiner's answer read back as a spawn result. Split
  * from `src/run-script.ts`, which routes the run and dispatches here.
  */
-import type { EgressAttempt } from "./sandbox.js";
+import { egressAttempt, type EgressAttempt } from "./sandbox.js";
 import type { ConfineRequest, Confiner } from "./core/confine.js";
 import type { Confinement } from "./core/confinement.js";
+import { known } from "./core/future.js";
 import type { RunScriptOptions, ScriptSpawnResult } from "./run-script.js";
 
 /** One confined run's command, input and options. */
@@ -28,7 +29,7 @@ function confineRequest(c: Confined, run: ConfinedRun): ConfineRequest {
     timeoutMs: run.opts.timeoutMs ?? 10000,
     writable: c.writable,
     extraWritable: run.extraWritable,
-    baseEnv: c.env,
+    baseEnv: known(c.env),
   };
 }
 
@@ -56,7 +57,7 @@ export function confinedSpawn(
     stdout: r.stdout,
     stderr: r.stderr,
     filesWritten: r.filesWritten,
-    egress: r.egress,
+    egress: r.egress.map(egressAttempt),
     egressDropped:
       c.network.kind === "allow" ? refusedCount(r.egress) : undefined,
     timedOut: r.timedOut,
@@ -66,7 +67,7 @@ export function confinedSpawn(
 }
 
 /** Allowlist mode: how many requests the proxy refused. */
-function refusedCount(egress: readonly EgressAttempt[]): {
+function refusedCount(egress: ReadonlyArray<Pick<EgressAttempt, "allowed">>): {
   readonly packets: number;
   readonly bytes: number;
 } {

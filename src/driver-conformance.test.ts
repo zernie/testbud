@@ -6,6 +6,7 @@
  */
 import { it } from "vitest";
 import assert from "node:assert/strict";
+import * as R from "remeda";
 
 import type { HarnessTestDriver } from "./core/harness-driver.js";
 import type { TestableAdapter } from "./core/harness-test-spec.js";
@@ -192,6 +193,27 @@ const plantedVerdict = (base: TestableAdapter): void => {
     assert.ok(r.failures.some((f) => f.includes("rate-limited")));
   });
 };
+
+const undeclaredRunDefaults = (base: TestableAdapter): void => {
+  it("a driver that declares no run defaults conforms", async () => {
+    const live = R.omit(await base.liveDriver(), ["runDefaults"]);
+    const adapter: TestableAdapter = {
+      ...base,
+      liveDriver: () => Promise.resolve(live),
+    };
+    // Guards (#1403): declaring nothing is allowed; what it costs is that a
+    // request naming a field is refused (`core/eval-kit/field-support.test.ts`).
+    assert.deepEqual(await runDriverConformance(adapter, testProc()), {
+      ok: true,
+      failures: [],
+    });
+  });
+};
+
+sharedSuite(
+  "driver conformance: a driver that declares no run defaults",
+  undeclaredRunDefaults,
+);
 
 const olderRunDefaults = (base: TestableAdapter): void => {
   it("run defaults in the older shape are a finding naming the adapter, never a crash", async () => {

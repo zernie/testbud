@@ -32,7 +32,8 @@ const NO_INPUTS = seal<InputReader>({
   skillNames: () => [],
   pluginName: () => "",
   read: () => "",
-  skillIds: () => [],
+  skills: () => [],
+  instructionFile: "",
 });
 
 const HARNESS = "runReport";

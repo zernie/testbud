@@ -16,6 +16,9 @@
  * `ModelTurn`/`ModelRequest` for back-compat.
  */
 import type { CallOutcome } from "./call-outcome.js";
+import type { StartedWith } from "./eval-driver.js";
+import type { SharedHarnessOptions } from "./harness-value.js";
+import type { Reported } from "./reported.js";
 import type { HarnessRuntime } from "./runtime.js";
 
 /**
@@ -102,11 +105,15 @@ export interface ToolCall {
  */
 export interface SkillFire {
   /**
-   * The skill as the harness names it: Claude Code's namespaced
+   * The skill. In an eval's run: the name its author gave it, whatever the
+   * harness, and `<plugin>:<skill>` only where two of the run's skills share
+   * the name. Elsewhere, as the harness names it: Claude Code's
    * `<plugin>:<skill>` (or the bare name for a loose skill), Codex's directory
-   * name.
+   * name. An adapter's parser writes the harness's own spelling.
    */
   readonly id: string;
+  /** The plugin that carries the skill, where testbud installed it for the run. */
+  readonly plugin?: string;
   /** What became of the activation. Only a `succeeded` one is a fire. */
   readonly outcome: CallOutcome;
   /** The activation's result text ("" when none was captured). */
@@ -270,6 +277,28 @@ export interface HookSignals {
 export type FileRead = (relPath: string) => string | undefined;
 
 /**
+ * The options of the harness value a run was given, as its driver reads them:
+ * the shared ones by their names, and the adapter's own beside them, each
+ * already checked by the reader the adapter declared for it. An option that
+ * was not given is absent, and the driver then applies its own default.
+ *
+ * A driver delivers every option its adapter offers, or refuses the run: an
+ * option it leaves unread would let a test pass over a run that was not the
+ * one asked for. `outputStyle` is the one the runner delivers itself, as a
+ * file in the project and a selection merged into `userSettings`, so it is
+ * never here.
+ *
+ * @public
+ */
+export interface HarnessRunOptions extends Omit<
+  SharedHarnessOptions,
+  "outputStyle"
+> {
+  /** An option of the adapter's own, as its reader returned it. */
+  readonly [option: string]: unknown;
+}
+
+/**
  * The world one harness-test run gets, laid out by the runner before the
  * adapter is asked to prepare it. Every path is absolute; HOME sits BESIDE the
  * project copy, never inside it.
@@ -288,8 +317,21 @@ export interface HarnessWorld {
     readonly kind: string;
     readonly dir: string;
   }[];
-  /** User-layer settings to write into the throwaway HOME. */
-  readonly settings?: Readonly<Record<string, unknown>>;
+  /** The harness's options for this run: `userSettings` goes into the throwaway HOME. */
+  readonly options: HarnessRunOptions;
+  /** The name to give the generated plugin that holds a run's loose skills. */
+  readonly skillsNamespace: string;
+}
+
+/**
+ * One file an adapter writes to prepare a world (`PreparedWorld.writes`).
+ *
+ * @public
+ */
+export interface WorldWrite {
+  /** Under the run dir. */
+  readonly path: string;
+  readonly text: string;
 }
 
 /**
@@ -302,10 +344,7 @@ export interface HarnessWorld {
 export type PreparedWorld =
   | {
       readonly kind: "ready";
-      readonly writes: readonly {
-        readonly path: string;
-        readonly text: string;
-      }[];
+      readonly writes: readonly WorldWrite[];
       readonly env: Readonly<Record<string, string>>;
     }
   | {
@@ -314,6 +353,16 @@ export type PreparedWorld =
       readonly why: string;
       readonly cure: string;
     };
+
+/**
+ * What came of {@link HarnessTestDriver.installExtensions}: the extensions are
+ * where the harness reads them, or the refusal, as data.
+ *
+ * @public
+ */
+export type ExtensionInstall =
+  | { readonly kind: "ready" }
+  | Extract<PreparedWorld, { readonly kind: "adapter-refused" }>;
 
 /**
  * A running scripted mock model: the URL to point the binary at + the record.
@@ -343,6 +392,12 @@ export interface HarnessMockHandle {
    * `parseRun` returns none; absent, `parseRun` reads them off the output.
    */
   readonly toolCalls?: readonly ToolCall[];
+  /**
+   * What the agent loaded, read off what it sent the mock: for a harness whose
+   * output carries no load list. When present the run reports these instead of
+   * `parseRun`'s.
+   */
+  readonly loaded?: LoadFacts;
   /** Stop the mock server. */
   close(): void | Promise<void>;
 }
@@ -357,19 +412,11 @@ export interface HarnessDriverContext {
   readonly prompt: string;
   /** The temp working dir the binary runs in. */
   readonly cwd: string;
-  /**
-   * Which tools EXIST in the session, when the spec lists them (CC: `--tools`);
-   * undefined = every tool exists. A driver whose harness has no such concept
-   * (Codex) throws on one rather than ignore it.
-   */
-  readonly tools?: readonly string[];
-  /**
-   * Which tools are PRE-APPROVED (CC: `--allowedTools`); undefined = the
-   * default four. It never removes a tool. A driver with no such concept
-   * ignores it.
-   */
-  readonly allowedTools?: readonly string[];
-  /** The extension snapshots to load for this run (CC: one `--plugin-dir` each). */
+  /** The run's own directory, where `prepareWorld` put the files the argv names. */
+  readonly runDir: string;
+  /** The harness's options for this run (see {@link HarnessRunOptions}). */
+  readonly options: HarnessRunOptions;
+  /** The extension snapshots to load for this run. */
   readonly extensions: readonly {
     readonly kind: string;
     readonly dir: string;
@@ -401,6 +448,14 @@ export interface ParsedRun {
   readonly skills?: SkillFacts;
   /** What the harness reports it loaded (see {@link LoadFacts}). */
   readonly loaded: LoadFacts;
+  /**
+   * What the harness's output says the run started with, or why it does not
+   * say. Compared with the `tools` and `permissionMode` the run asked for: a
+   * difference fails the test. Absent reads as unreported.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_startedWith?: Reported<StartedWith>;
 }
 
 /**
@@ -430,6 +485,12 @@ export interface HarnessTestDriver {
    * runner writes `writes`.
    */
   prepareWorld(world: HarnessWorld): PreparedWorld;
+  /**
+   * Put the run's extensions into the project copy, for a harness that has no
+   * flag to load one from its own dir ({@link HarnessDriverContext.extensions}).
+   * It never overwrites a file of the copy: a clash is refused.
+   */
+  installExtensions?(world: HarnessWorld): ExtensionInstall;
   /**
    * The extensions the project copy DECLARES (enables) that none of the
    * delivered snapshots provides — each would silently not load in a clean

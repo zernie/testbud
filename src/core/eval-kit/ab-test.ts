@@ -8,9 +8,9 @@
  * (`cases`, `task`, `score`, `report`) reads one frozen copy of the parsed
  * options. A check that lived in one part would be skipped by a definition
  * that replaced that part, so there is none: a bad config throws before any
- * part exists. An arm is a STRICT struct of the request fields an arm may set,
- * so a typo (`modle`) cannot run both arms on one request, and `prompt`, which
- * is the case's, cannot be overridden by an arm.
+ * part exists. An arm (`./arm.ts`) is a STRICT struct of the request fields an
+ * arm may set, so a typo (`modle`) cannot run both arms on one request, and
+ * `prompt`, which is the case's, cannot be overridden by an arm.
  *
  * Missing evidence never becomes a verdict: an arm whose runs were lost is
  * unmeasured, a delta the test cannot tell from noise is "cannot tell", and a
@@ -20,19 +20,20 @@
  */
 import { seal } from "../future.js";
 import * as Schema from "effect/Schema";
-import { fromKeys, mapValues, omit } from "remeda";
+import { fromKeys, mapValues } from "remeda";
 import {
   AB_TEST,
   abDelta,
   type AbDeltaValue,
   type Better,
 } from "./ab-delta.js";
+import { joinArm, parsedArm, type AbArm } from "./arm.js";
 import { aggregator, type Aggregator, type Scorer } from "./def.js";
 import { frozenCopy, isKeyData, regExpsAsData, type KeyData } from "./piece.js";
 import { cross, Derived, onCase, type EvalParts } from "./pieces.js";
 import { syncOnly } from "./sync-only.js";
 import { requestAsKey } from "./request-key.js";
-import { RunRequestSchema, type RunRequest } from "./run.js";
+import type { RunRequest } from "./run.js";
 import type { Samples, InputReader, ReduceInput } from "./samples.js";
 import { stat } from "./stat-build.js";
 import type { Stat } from "./stat.js";
@@ -63,14 +64,6 @@ export interface ArmedCase<C, A extends string> {
 }
 
 /**
- * What an arm may set: every field of a run request but `prompt`, which is the
- * case's.
- *
- * @public
- */
-export type AbArm = Partial<Omit<RunRequest, "prompt">>;
-
-/**
  * A scored field of a record score.
  *
  * @public
@@ -99,9 +92,6 @@ export interface AbReport<V, A extends string> {
   readonly usage: Readonly<Partial<Record<A, UsageValue>>>;
 }
 
-/** An arm: the request fields it may set (the request's own schema, less the case's `prompt`), and no other. */
-const Arm = Schema.Struct(omit(RunRequestSchema.fields, ["prompt"]));
-
 const twoArms = Schema.makeFilter(
   (o: { readonly baseline: string; readonly treatment: string }) =>
     o.baseline === o.treatment
@@ -123,7 +113,8 @@ const declaredArms = Schema.makeFilter(
 );
 /** The data options: everything but the three functions. */
 const OptionsSchema = Schema.Struct({
-  arms: Schema.Record(Schema.String, Arm),
+  // Each arm was read by `parsedArm`.
+  arms: Schema.Record(Schema.String, Schema.Unknown),
   baseline: Schema.String,
   treatment: Schema.String,
   better: Schema.Record(Schema.String, Schema.Literals(["higher", "lower"])),
@@ -148,6 +139,14 @@ function parseOptions(data: unknown): Parsed {
     });
   }
 }
+
+/** Each arm, read from a frozen copy. */
+const armsOf = (
+  raw: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, AbArm>> =>
+  mapValues(raw, (arm, name) =>
+    parsedArm(frozenCopy(arm), `abTest: arm ${JSON.stringify(name)}`),
+  );
 
 /**
  * The options as the report's lock key: data only, or a `TypeError`. A RegExp
@@ -296,7 +295,7 @@ export interface AbTestOptions<C, A extends string, V, B extends string = A> {
   readonly cases: (io: InputReader) => readonly C[];
   /** Each arm's request fields, by arm name. */
   readonly arms: { readonly [K in A]: AbArm };
-  /** A case's run request; an arm's fields override it. */
+  /** A case's run request; an arm's fields go over it, as `joinArm` joins them. */
   readonly task: (c: C, io: InputReader) => RunRequest;
   /** One run's record of fields. */
   readonly score: Scorer<V, C>;
@@ -310,14 +309,23 @@ export interface AbTestOptions<C, A extends string, V, B extends string = A> {
   readonly alpha?: number;
 }
 
+/** The task of an armed case: the case's own request with its arm joined on. */
+const armedTask =
+  <C, A extends string>(
+    task: AbTestOptions<C, A, unknown>["task"],
+    arms: Readonly<Record<string, AbArm>>,
+  ) =>
+  (c: ArmedCase<C, A>, io: InputReader): RunRequest =>
+    joinArm(syncOnly(task(c.case, io), "task"), arms[c.arm] ?? {}, c.arm);
+
 /**
  * Compare two arms of a run request over the same cases, field by field. The
  * options are parsed now: an arm against itself, an arm that is not declared,
  * an arm field that is not a request field, an `alpha` outside (0, 1) or an
  * option `abTest` does not know is a `TypeError` here, before any eval exists.
  *
- * Each case runs once per arm; the arm's fields override the request `task`
- * returns. `better` names the direction of EVERY scored field.
+ * Each case runs once per arm: the arm's fields go over the request `task`
+ * returns, as {@link joinArm} joins them. `better` names the direction of EVERY scored field.
  *
  * @param o - the cases, the arms, the task and the score, which two arms to
  *   compare, which way each field is better, and the test's level
@@ -333,16 +341,18 @@ export function abTest<
   refuseNonFunctions(o);
   const { cases, task, score, ...data } = o;
   const p = parseOptions(data);
+  const arms = armsOf(p.arms);
   const plan = planOf<V, A>(o, p);
   return {
     cases: cross(cases, plan.names),
-    task: (c, io) => ({
-      ...syncOnly(task(c.case, io), "task"),
-      ...p.arms[c.arm],
-    }),
+    task: armedTask(task, arms),
     score: onCase(score, (d: ArmedCase<C, A>) => d.case),
     report: aggregator(
-      { id: "testbud:abTest", key: keyOfOptions(data), schema: Derived },
+      {
+        id: "testbud:abTest",
+        key: keyOfOptions({ ...data, arms }),
+        schema: Derived,
+      },
       abReport<V, A, C>(plan),
     ),
   };

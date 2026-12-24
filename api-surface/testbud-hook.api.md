@@ -17,7 +17,9 @@ export type AnyHook = HookProgram<ErasedNeeds> | FileGateHook<ErasedNeeds> | Pro
 export const ask: (reason: string) => Decision;
 
 // @public
-export type BashEffect = "read-only" | "side-effecting" | "undecidable";
+export type BashEffect = "read-only" | "side-effecting" | "undecidable" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export interface BashReactEvent<N extends readonly NeedSpec[] = readonly ProviderName[]> extends ToolReactEvent<N> {
@@ -150,6 +152,8 @@ export interface InjectHook<N extends readonly NeedSpec[] = readonly ProviderNam
 // @public
 export interface Injection {
     // (undocumented)
+    readonly "~unconstructible": never;
+    // (undocumented)
     readonly context: string;
     // (undocumented)
     readonly kind: "inject";
@@ -158,6 +162,8 @@ export interface Injection {
 
 // @public
 export interface InlineProvider<Name extends string = string> {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly dangerous: boolean;
     // (undocumented)
@@ -251,6 +257,8 @@ export function record(name: string, value?: string): StateWrite;
 // @public
 export interface RegisteredProvider<Name extends string = string> {
     // (undocumented)
+    readonly "~unconstructible": never;
+    // (undocumented)
     readonly dangerous: boolean;
     // (undocumented)
     readonly kind: "provider-def";
@@ -263,6 +271,8 @@ export interface RegisteredProvider<Name extends string = string> {
 // @public
 export interface RegisteredRef<Name extends string = string> {
     // (undocumented)
+    readonly "~unconstructible": never;
+    // (undocumented)
     readonly kind: "provider-ref";
     // (undocumented)
     readonly name: Name;
@@ -270,6 +280,8 @@ export interface RegisteredRef<Name extends string = string> {
 
 // @public
 export interface ResponseView {
+    // (undocumented)
+    readonly "~unconstructible": never;
     contains(needle: string): boolean;
     isError(): boolean;
     readonly raw: string;
@@ -283,6 +295,8 @@ export const run: (command: string, ...records: readonly StateWrite[]) => RunRea
 
 // @public
 export interface RunReaction {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly command: string;
     // (undocumented)
@@ -330,6 +344,8 @@ export interface StateFact {
 
 // @public
 export interface StateNeed<Name extends string = string> {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly kind: "state";
     // (undocumented)

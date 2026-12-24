@@ -47,12 +47,24 @@ export interface AbCases {
   readonly unpaired: number;
 }
 /**
+ * What an A/B found, when it found a signal. New verdicts may be added in a
+ * minor release; "no signal" is a cannot-tell, never one of them. The
+ * `~future` arm, which no value holds, stands for them: a `switch` without a
+ * `default` branch does not compile.
+ *
+ * @public
+ */
+export type AbVerdict =
+  | "better"
+  | "worse"
+  | ("~future" & { readonly "~unconstructible": never });
+
+/**
  * Where `treatment` stands against `baseline` ON THE CASES THAT RAN, when the
  * test found a signal. Both means and `delta` are averages over the compared
  * cases, each case counting once; `cases` says how many moved each way, since
  * better on these cases is not better on every case like them. Fields may be
- * added in a minor release; `verdict` stays `better` or `worse`, since "no
- * signal" is a cannot-tell, never a third verdict.
+ * added in a minor release, and so may verdicts ({@link AbVerdict}).
  *
  * @public
  */
@@ -65,7 +77,7 @@ export interface AbDeltaValue {
   readonly p: number;
   readonly cases: AbCases;
   readonly better: Better;
-  readonly verdict: "better" | "worse";
+  readonly verdict: AbVerdict;
 }
 
 /**

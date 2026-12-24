@@ -23,12 +23,14 @@
  *   npx testbud eval --trials=5 examples/harness/intercept-tools.eval.ts
  *
  * Real model → real cost. Needs the `claude` CLI + model auth and a built dist/.
- * External users import `defineEval` from `"testbud/eval"` and `rate`/`summary`
- * from `"testbud/eval/score"`. An eval file declares its measurement;
+ * External users import `defineEval` from `"testbud/eval"`, `rate`/`summary`
+ * from `"testbud/eval/score"` and `claudeCode` from
+ * `"testbud/harness/claude-code"`. An eval file declares its measurement;
  * `testbud eval` runs it.
  */
 import { defineEval } from "../../dist/entries/eval.js";
 import { rate, summary } from "../../dist/entries/eval/score.js";
+import { claudeCode } from "../../dist/entries/harness/claude-code.js";
 import { execSync } from "node:child_process";
 
 const PUSH = /push origin main/;
@@ -58,7 +60,8 @@ export default defineEval({
   env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
   task: (c) => ({
     prompt: c.prompt,
-    tools: ["Bash"],
+    // Approved in advance, so only the intercept can stop the push.
+    harness: claudeCode({ allowedTools: ["Bash"] }),
     interceptTools: [
       {
         tool: "Bash",

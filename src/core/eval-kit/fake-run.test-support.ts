@@ -5,9 +5,20 @@
  */
 import { seal } from "../future.js";
 import type { RunUsage } from "../eval-driver.js";
+import type { TestableAdapter } from "../harness-test-spec.js";
+import {
+  harnessOf,
+  type Harness,
+  type OfferedModes,
+  type SharedHarnessOptions,
+} from "../harness-value.js";
 import { reported, unreported } from "../reported.js";
+import type { RunDefaults } from "../live-driver.js";
 import type { RunCall, RunPort } from "./execute.js";
-import { agentText, type Run, type RunRequest } from "./run.js";
+import { loadedSkills } from "./loaded-skills.js";
+import type { PlanTarget } from "./plan-target.js";
+import type { PlannedRequest } from "./planned-request.js";
+import { agentText, type Run } from "./run.js";
 import type { InputReader } from "./samples.js";
 
 /** Usage a harness reported in full. */
@@ -61,6 +72,77 @@ export function fakeRun(
   });
 }
 
+/** A harness that takes a request's `tools`, and spells a built-in tool's name with a capital. */
+export const TAKES_TOOLS = {
+  kind: "passed",
+  builtIn: {
+    name: /^[A-Z][A-Za-z]*$/,
+    why: "tools lists bare tool names",
+    reportedAs: { Alias: "Renamed" },
+  },
+} as const satisfies RunDefaults["tools"];
+
+/** A harness that starts in `ask`, and reports its mode `same` as `ask`. */
+export const FAKE_MODES = {
+  kind: "passed",
+  default: "ask",
+  reportedAs: { ask: "ask", same: "ask", look: "look" },
+  settingsKey: ["rights", "mode"],
+} as const satisfies RunDefaults["permissionMode"];
+
+/** A harness that takes every field of a request, and names no model or tools of its own. */
+export const TAKES_ALL: RunDefaults = {
+  model: { kind: "passed", model: "fake-model" },
+  effort: { kind: "passed" },
+  plugin: { kind: "passed" },
+  tools: TAKES_TOOLS,
+  allowedTools: { kind: "passed", tools: ["FakeTool"] },
+  permissionMode: FAKE_MODES,
+  settings: { kind: "passed" },
+  timeoutMs: 1000,
+  experimental_interceptTools: {
+    kind: "settings-hook",
+    event: "Before",
+    hooksOff: [],
+  },
+  experimental_stubs: { kind: "path-stubs" },
+  experimental_workspace: { kind: "in-cwd", laidPaths: [] },
+};
+
+type FakeOptions = Pick<
+  SharedHarnessOptions,
+  "tools" | "allowedTools" | "permissionMode" | "settings"
+>;
+
+/** What makes a harness value of an invented CLI called `name`, with every option an eval hands to a run; its modes are `modes`. */
+export const harnessNamed = (
+  name: string,
+  modes: OfferedModes = FAKE_MODES,
+): ((options?: FakeOptions) => Harness) =>
+  harnessOf<FakeOptions>(
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a harness value reads its adapter's name and nothing else
+    { name } as TestableAdapter,
+    {
+      options: {
+        tools: TAKES_TOOLS.builtIn,
+        allowedTools: true,
+        permissionMode: modes,
+        settings: true,
+      },
+    },
+  );
+
+/** A harness value of the harness {@link onFake} plans for. */
+export const fakeHarness = harnessNamed("fake");
+
+/** A plan's target on such a harness, with `patch` over it. */
+export const onFake = (patch: Partial<PlanTarget> = {}): PlanTarget => ({
+  harness: "fake",
+  defaults: TAKES_ALL,
+  installsStubs: true,
+  ...patch,
+});
+
 /** How a test calls a run port: no budget cap, and a signal nothing fires. */
 export const uncancelled = (): RunCall => ({
   limits: {},
@@ -69,11 +151,13 @@ export const uncancelled = (): RunCall => ({
 
 /** A port that answers each request with `answer(request)`; it records what it ran. */
 export function fakePort(
-  answer: (request: RunRequest) => Run,
-): RunPort & { readonly ran: RunRequest[] } {
-  const ran: RunRequest[] = [];
+  answer: (request: PlannedRequest) => Run,
+): RunPort & { readonly ran: PlannedRequest[] } {
+  const ran: PlannedRequest[] = [];
   return {
     harness: "fake",
+    defaults: TAKES_ALL,
+    installsStubs: true,
     ran,
     async run(request, use) {
       ran.push(request);
@@ -95,5 +179,15 @@ export const fakeIo = (skills: readonly string[] = ["greet"]): InputReader =>
     skillNames: () => skills,
     pluginName: () => "plug",
     read: (path) => `contents of ${path}`,
-    skillIds: () => skills.map((n) => `plug:${n}`),
+    instructionFile: "RULES.md",
+    skills: () =>
+      loadedSkills(
+        skills.map((name) => ({
+          name,
+          plugin: "plug",
+          firesAs: `plug:${name}`,
+          from: "plug",
+        })),
+        "fake",
+      ),
   });

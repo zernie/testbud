@@ -9,9 +9,23 @@
  */
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { codexEvalRunner } from "./eval.js";
+import type { CodexRunOptions } from "./run-args.js";
 import { codexRunDefaults } from "./run-defaults.js";
 
 describe("the Codex run defaults", () => {
+  it("say a named model, an effort and settings reach the run", () => {
+    // Guards: each is in the runner's input, so the plan lets it through rather than refusing it.
+    expectTypeOf<
+      Parameters<typeof codexEvalRunner>[0]
+    >().toExtend<CodexRunOptions>();
+    expectTypeOf<Parameters<typeof codexEvalRunner>[0]>().toHaveProperty(
+      "settings",
+    );
+    expect(codexRunDefaults.model.kind).toBe("named-only");
+    expect(codexRunDefaults.effort?.kind).toBe("passed");
+    expect(codexRunDefaults.settings.kind).toBe("passed");
+  });
+
   it("refuse experimental_stubs while the Codex runner takes no run environment", () => {
     // Guards (P1): the runner's input has no env, so the run's PATH never reaches codex.
     expectTypeOf<Parameters<typeof codexEvalRunner>[0]>().not.toHaveProperty(
@@ -19,6 +33,11 @@ describe("the Codex run defaults", () => {
     );
     // Guards (P1): so stubs are refused, never laid where codex cannot see them.
     expect(codexRunDefaults.experimental_stubs?.kind).toBe("refused");
+  });
+
+  it("refuse env.home while the Codex runner takes no run environment", () => {
+    // Guards (P1): with no env on the runner's input, codex reads the person's own home.
+    expect(codexRunDefaults.experimental_home?.kind).toBe("refused");
   });
 
   it("refuse a workspace copy, saying why", () => {

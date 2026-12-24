@@ -19,6 +19,8 @@ import {
   summary,
   where,
 } from "./pieces.js";
+import { fakeRun } from "./fake.js";
+import type { Run } from "./run.js";
 import { runReport } from "./run-report.js";
 import { mean, rate } from "./statistics.js";
 import type { RunUsage } from "../eval-driver.js";
@@ -46,10 +48,11 @@ const io: InputReader = seal({
   skillNames: () => [],
   pluginName: () => "",
   read: () => "",
-  skillIds: () => [],
+  skills: () => [],
+  instructionFile: "RULES.md",
 });
 
-const check = (verdict: "pass" | "fail" | "unknown"): PassCheck<unknown> => ({
+const check = (verdict: "pass" | "fail" | "unknown"): PassCheck<Run> => ({
   kind: "t",
   requires: ["skillFiring"],
   eval: () =>
@@ -58,16 +61,16 @@ const check = (verdict: "pass" | "fail" | "unknown"): PassCheck<unknown> => ({
 });
 
 test("passes: pass → true, fail → false, unknown → cannot tell; the check's capabilities ride on the scorer", async () => {
-  assert.equal(await passes(check("pass"))({}, ctx({})), true);
-  assert.equal(await passes(check("fail"))({}, ctx({})), false);
+  assert.equal(await passes(check("pass"))(fakeRun(), ctx({})), true);
+  assert.equal(await passes(check("fail"))(fakeRun(), ctx({})), false);
   // Guards: an unobservable check is never a fail.
-  assert.ok(isCannotTell(await passes(check("unknown"))({}, ctx({}))));
+  assert.ok(isCannotTell(await passes(check("unknown"))(fakeRun(), ctx({}))));
   // Guards: a check that reads the run's files answers through a promise.
-  const reading: PassCheck<unknown> = {
+  const reading: PassCheck<Run> = {
     ...check("pass"),
     eval: () => Promise.resolve({ verdict: "fail" }),
   };
-  assert.equal(await passes(reading)({}, ctx({})), false);
+  assert.equal(await passes(reading)(fakeRun(), ctx({})), false);
   assert.deepEqual(passes(check("pass")).meta?.requires, ["skillFiring"]);
 });
 

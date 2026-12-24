@@ -45,7 +45,6 @@
  * dirs isn't fetched" cases. Unless a case produces a WRONG GRADE (not just an
  * advisory discrepancy) AND isn't already covered by the too-large/error bail-outs
  * above, it is the ACCEPTED COST of the rate-limit-safe approximation, not a new bug.
- * Full rationale + the edge-case ledger: research/browser-demo-fetch-limits.md.
  * ────────────────────────────────────────────────────────────────────────────
  */
 import { executableSourceDirs } from "@engine/core/layout";

@@ -8,18 +8,18 @@
  * piece a function, and no key the definition does not know. A piece's own
  * options are not here: each piece parsed its own when it was built.
  */
-import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import type { CannotTell, Scored } from "./cannot-tell.js";
 import type { JudgeOptions, JudgeResult } from "../judge-result.js";
 import type { Claims, GateView } from "./gate-types.js";
 import type { SandboxOption } from "../confinement.js";
-import { SandboxOptionSchema } from "../script-options.js";
+import { movedFieldWhy } from "./moved-fields.js";
 import { withMeta, type ParsedMeta, type PieceMeta } from "./piece.js";
 import type { RunRequest, Run } from "./run.js";
 import type { Samples, InputReader, ReduceInput } from "./samples.js";
-import { ownFields } from "../own-fields.js";
 import { inertWhy, Share } from "./share.js";
+import { targetsWhy, type EvalTargets } from "./targets.js";
+import { SandboxField, schemaWhy, told } from "./told.js";
 
 /**
  * What a scorer gets beside the run.
@@ -34,7 +34,8 @@ export interface ScoreContext<C> {
   cannotTell(why: string): CannotTell;
   /**
    * Grade `o.output` against `o.rubric` with a model, on the eval's harness:
-   * placed as a run is, no tool approved, its cost on the bill
+   * placed as a run is but without the eval's `env.home` files, no tool
+   * approved, its cost on the bill
    * (`judgeCostUsd`) and inside `maxCostUsd`. A judge with no verdict throws
    * `CannotTellError` (the run is lost, never scored 0); where no judge can run
    * it throws `JudgeUnavailableError` at the first call. `paid_judged` is the
@@ -70,9 +71,52 @@ export type Aggregator<V, R, C = unknown> = ((
 };
 
 /**
+ * The eval lock's settings (`EvalDef.lock`).
+ *
+ * @public
+ */
+export interface EvalLockSettings {
+  /** The environment variables the result depends on, by name; never a secret's. */
+  readonly env?: readonly string[];
+}
+
+/**
+ * The statement that lets `run.sh` run on the host (`EvalDef.unconfinedSh`).
+ *
+ * @public
+ */
+export interface UnconfinedSh {
+  /** Why it is safe here, not blank. */
+  readonly reason: string;
+}
+
+/**
+ * The services each run's agent must reach (`EvalDef.experimental_services`).
+ *
+ * @experimental
+ * @beta
+ */
+export interface EvalServices {
+  /** Each service as `host:port`. */
+  readonly endpoints: readonly string[];
+}
+
+/**
+ * What an eval's throwaway HOME is seeded with (`home` of {@link EvalEnv}).
+ *
+ * @public
+ */
+export interface EvalHome {
+  readonly kind: "files";
+  /** Each file's text, by its path under HOME. */
+  readonly files: { readonly [path: string]: string };
+}
+
+/**
  * The eval, as declared: every field `defineEval` takes in the six-concept
- * form. Read it to see what a description may hold; each field is a promise,
- * so the add-only gate compares this declaration like any other.
+ * form. No entry exports it (`KitEvalInput` names it for a wrapper of
+ * `defineEval`), so the add-only gate does not see its fields; each is still a
+ * promise, and `test/types/eval-options.ts` holds them.
  *
  * @public
  */
@@ -85,7 +129,7 @@ export interface EvalDef<C, V, R> {
    * stale when one changes. Never name a secret: a hash of a short value can
    * be guessed.
    */
-  readonly lock?: { readonly env?: readonly string[] };
+  readonly lock?: EvalLockSettings;
   /**
    * The cases to run, built from the declared inputs `io` reads; each runs
    * `trials` times. Each case is plain data (the lock hashes it): one holding
@@ -94,15 +138,9 @@ export interface EvalDef<C, V, R> {
   readonly cases: (io: InputReader) => readonly C[];
   /** Repetitions per case: required, a whole number >= 1. */
   readonly trials: number;
-  /** The model every run uses unless its request names one; wins over `defaultModel`. */
+  /** The model every run uses unless its request names one; checked against the harness each run is on. */
   readonly model?: string;
-  /**
-   * The model a battery prefers (`triggerRate` sets one): used where neither a
-   * request nor `model` names one, and never on a harness that picks its own.
-   * A separate key from `model`, so an author's `model` wins wherever it is
-   * written, before or after the spread.
-   */
-  readonly defaultModel?: string;
+  /** The reasoning effort every run uses unless its request names one. */
   readonly effort?: string | number;
   /** The run to make for one case: a request the harness executes as written. */
   readonly task: (c: C, io: InputReader) => RunRequest;
@@ -122,7 +160,8 @@ export interface EvalDef<C, V, R> {
   readonly skipIf?: () => string | undefined;
   readonly concurrency?: number;
   /**
-   * The eval's spend cap in USD: once reported cost reaches it, no further run
+   * The eval's spend cap in USD, over what every agent of every run spent,
+   * subagents included: once reported cost reaches it, no further run
    * starts, and the eval ends incomplete.
    */
   readonly maxCostUsd?: number;
@@ -134,8 +173,18 @@ export interface EvalDef<C, V, R> {
    * `{ dangerouslyUnsandboxed: "<why>" }`.
    */
   readonly sandbox?: SandboxOption;
+  /**
+   * The coding agents this eval runs on, by name: one verdict and one lock for
+   * each, from the same cases, scorer and gate. Each target names its harness,
+   * and its model and effort when they are not that harness's default; the eval
+   * itself, its `task` and its arms then name none of the three. Every target
+   * is planned before the first one runs, and `maxCostUsd` caps each on its
+   * own. A name is typed after the eval's own, `file::key::target`: letters,
+   * digits, `_` and `-`.
+   */
+  readonly targets?: EvalTargets;
   /** Let `run.sh` run on the host where the trial has no sandbox. */
-  readonly unconfinedSh?: { readonly reason: string };
+  readonly unconfinedSh?: UnconfinedSh;
   /**
    * The services each run's agent must reach: the session
    * `experimental_startServices` returned, or `{ endpoints: ["host:port"] }`.
@@ -148,7 +197,7 @@ export interface EvalDef<C, V, R> {
    *
    * @experimental
    */
-  readonly experimental_services?: { readonly endpoints: readonly string[] };
+  readonly experimental_services?: EvalServices;
 }
 
 /**
@@ -166,10 +215,7 @@ export type EvalEnv =
   | {
       readonly kind: "local";
       readonly inherit: "none";
-      readonly home?: {
-        readonly kind: "files";
-        readonly files: { readonly [path: string]: string };
-      };
+      readonly home?: EvalHome;
     }
   | {
       readonly kind: "local";
@@ -195,33 +241,6 @@ const Reason = Schema.String.check(
     x.trim().length > 0 ? undefined : "a reason must not be blank",
   ),
 );
-
-const flat = (s: string): string => s.replace(/\s+/g, " ");
-
-/** A failed decode's reason on one line: the schema's own words and where. */
-export const schemaWhy = (cause: Cause.Cause<unknown>): string => {
-  const e = Cause.squash(cause);
-  return flat(e instanceof Error ? e.message : String(e));
-};
-
-/**
- * `schema`, refused in `words` (the field, its spellings, the fix) followed
- * by the schema's own reason, so a refusal says how to write the value
- * rather than which union member it missed.
- */
-const told = (schema: Schema.Decoder<unknown>, words: string) => {
-  const decode = Schema.decodeUnknownExit(schema, {
-    onExcessProperty: "error",
-  });
-  return Schema.Unknown.check(
-    Schema.makeFilter((u) => {
-      const r = decode(ownFields(u));
-      return r._tag === "Success"
-        ? undefined
-        : `${words} (${schemaWhy(r.cause)})`;
-    }),
-  );
-};
 
 const NonBlank = (what: string) =>
   Schema.String.check(
@@ -252,9 +271,6 @@ export const KitEnvSchema = Schema.Union([
 const ENV_WORDS =
   'env must be { kind: "local", inherit: "none", home?: { kind: "files", files } } (a throwaway HOME, the default) ' +
   'or { kind: "local", inherit: "all", reason: "<why>" } (your real HOME and environment): an eval runs its agent locally; leave env out for the default';
-
-const SANDBOX_WORDS =
-  'sandbox must be "auto" (the default), "strict", { external: "<what isolates it>" } or { dangerouslyUnsandboxed: "<why>" }, each statement not blank';
 
 /** `experimental_services` as it is read: its `endpoints`, each a `host:port`. */
 const ServicesSchema = Schema.Struct({
@@ -329,7 +345,6 @@ const DefSchema = Schema.Struct({
   missing: Schema.optional(Share),
   assert: Schema.optional(fn("assert")),
   model: Schema.optional(Schema.String),
-  defaultModel: Schema.optional(Schema.String),
   effort: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
   skipIf: Schema.optional(fn("skipIf")),
   concurrency: Schema.optional(
@@ -337,7 +352,9 @@ const DefSchema = Schema.Struct({
   ),
   maxCostUsd: Schema.optional(Schema.Finite.check(Schema.isGreaterThan(0))),
   env: Schema.optional(told(KitEnvSchema, ENV_WORDS)),
-  sandbox: Schema.optional(told(SandboxOptionSchema, SANDBOX_WORDS)),
+  sandbox: Schema.optional(SandboxField),
+  // Read as a whole beside the eval's own fields (`targetsWhy`), once these have parsed.
+  targets: Schema.optional(Schema.Unknown),
   unconfinedSh: Schema.optional(Schema.Struct({ reason: Reason })),
   experimental_services: Schema.optional(Services),
 }).check(Schema.makeFilter((d) => inertWhy(d.missing ?? 0, d.trials)));
@@ -360,12 +377,16 @@ export function parseDef(def: unknown): void {
       `defineEval takes the eval's definition, an object; got ${shown(def)}`,
     );
   if (PARSED.has(def)) return;
+  const moved = movedFieldWhy(def);
+  if (moved !== undefined) throw new TypeError(`definition: ${moved}`);
   // String keys only: a runner's brand on the definition is a symbol, not a field.
   const r = Schema.decodeUnknownExit(DefSchema, { onExcessProperty: "error" })(
     Object.fromEntries(Object.entries(def)),
   );
   if (r._tag === "Failure")
     throw new TypeError(`definition: ${schemaWhy(r.cause)}`);
+  const why = targetsWhy(def);
+  if (why !== undefined) throw new TypeError(`definition: ${why}`);
   PARSED.add(def);
 }
 

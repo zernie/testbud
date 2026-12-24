@@ -1,5 +1,5 @@
 /**
- * The spec half of an eval lock (version 3): which of a spec's VALUES reach
+ * The spec half of an eval lock: which of a spec's VALUES reach
  * the lock's `specHash`, and what `--check` does with it.
  *
  * The inputs view a runner builds (`inputsHash`) holds what steers the
@@ -13,6 +13,8 @@
  * One encoder (`./core/spec-encode.ts`) serves both `--update`, which writes
  * the hash, and `--check`, which compares it: they cannot disagree.
  */
+import { join } from "node:path";
+
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
@@ -27,10 +29,12 @@ import {
 } from "./core/spec-encode.js";
 import { EvalSpecRefusalError } from "./eval-refusal.js";
 import { hashDir } from "./dir-hash.js";
+import { CopiedDir } from "./eval-copied-dir.js";
 import type { TriggerRateSpec } from "./eval.js";
 import type { EvalLock, LockDecision } from "./eval-lock.js";
 import * as R from "remeda";
-import { pluginsOf, type RunRequest } from "./core/eval-kit/run.js";
+import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
+import type { DirProject } from "./core/project.js";
 import { dirsOnlyIO } from "./core/spec-field.js";
 import type { LockedPlan } from "./core/eval-kit/engine.js";
 
@@ -79,19 +83,30 @@ export const TRIGGER_RATE_LOCK_SPEC = v.struct({
 /** The request's own fields, as the lock reads each. */
 const KIT_REQUEST_FIELDS = {
   prompt: v.text(),
-  plugin: v.optional(v.dir()),
-  skillsDir: v.optional(v.dir()),
-  // A directory by its content, literal files by value (see `kitLockValue`).
+  // As `plugin(s)` and `skillsDir(s)`, each by its content (`lockedExtensions`).
+  extensions: COVERED,
+  // A directory by the content of a run's copy, a commit by its tree, literal files by value (`lockedProject`).
   project: v.optional(
     v.struct({
-      dir: v.optional(v.dir()),
+      dir: v.optional(v.copy()),
+      commit: v.optional(v.workspace()),
+      ignored: v.optional(v.list(v.dir())),
+      overlay: v.optional(v.record(v.text())),
       files: v.optional(v.record(v.text())),
     }),
   ),
+  // Whether a run is confined, as the definition's own `sandbox` is hashed.
+  sandbox: v.optional(v.data()),
+  // The eval's lock is already one harness's; naming it in the request moves nothing.
+  harnessName: COVERED,
+  // The mode a run starts in is hashed, not who named it.
+  permissionModeBy: COVERED,
   settings: v.optional(v.data()),
   model: v.optional(v.text()),
   effort: v.optional(v.data()),
   tools: v.optional(v.list(v.text())),
+  allowedTools: v.optional(v.list(v.text())),
+  permissionMode: v.optional(v.text()),
   stubSkillBodies: v.optional(v.bool()),
   // How long a run may go before it is killed and lost: a tighter one loses runs a looser one scores.
   timeoutMs: v.optional(v.number()),
@@ -101,37 +116,83 @@ const KIT_REQUEST_FIELDS = {
   experimental_stubs: v.optional(v.data()),
   // By the content it copies (tree, patch, deps), so `--check` reads it in any clone holding the commit.
   experimental_workspace: v.optional(v.workspace()),
-} satisfies FieldsOf<RunRequest>;
+} satisfies FieldsOf<PlannedRequest>;
 
 /**
  * One planned request of a six-concept eval: every value that steers the run.
- * One plugin dir is `plugin`, whether the task wrote it as a string or a list
- * of one, so a lock recorded before lists existed still matches; several are
- * `plugins`, each by its content.
+ * One plugin dir is `plugin` and several are `plugins`, one loose dir is
+ * `skillsDir` and several `skillsDirs`, each by the content of the copy a run
+ * loads (`./eval-copy-hash.ts`): the names a lock
+ * recorded before `extensions` existed holds, so it still matches.
  */
 const KIT_REQUEST = v.struct({
   ...KIT_REQUEST_FIELDS,
-  plugins: v.optional(v.list(v.dir())),
+  plugin: v.optional(v.copy()),
+  plugins: v.optional(v.list(v.copy())),
+  skillsDir: v.optional(v.copy()),
+  skillsDirs: v.optional(v.list(v.copy())),
 });
 
-/** A request's plugin dirs as {@link KIT_REQUEST} reads them: one is `plugin`, several `plugins`. */
-function lockedPlugins(r: RunRequest): object {
-  const dirs = pluginsOf(r);
-  if (dirs.length === 1) return { plugin: dirs[0] };
-  return dirs.length > 1 ? { plugins: dirs } : {};
+/** `dirs` under `one` when there is one of them, under `many` when there are several. */
+const lockedDirs = (
+  dirs: readonly CopiedDir[],
+  [one, many]: readonly [string, string],
+): object => {
+  if (dirs.length === 0) return {};
+  return dirs.length === 1 ? { [one]: dirs[0] } : { [many]: dirs };
+};
+
+/** A request's extensions as {@link KIT_REQUEST} reads them, laid beside its project where that is a directory. */
+function lockedExtensions({
+  project,
+  extensions = [],
+}: PlannedRequest): object {
+  const setup =
+    project?.dir === undefined ? { extensions } : { project, extensions };
+  const dirsOf = (kind: string): readonly CopiedDir[] =>
+    extensions.flatMap((e, of) =>
+      e.kind === kind ? [new CopiedDir(setup, of)] : [],
+    );
+  return {
+    ...lockedDirs(dirsOf("plugin"), ["plugin", "plugins"]),
+    ...lockedDirs(dirsOf("skills"), ["skillsDir", "skillsDirs"]),
+  };
 }
 
-/** A request's project as {@link KIT_REQUEST} reads it: a directory is named as one. */
-const lockedProject = ({ project }: RunRequest): object =>
-  project === undefined
-    ? {}
-    : { project: typeof project === "string" ? { dir: project } : project };
+/** The project's content as copied, or its commit's, with the ignored paths it carries, when it names one. */
+function lockedTree(project: DirProject): object {
+  const { dir, ref, includeIgnored } = project;
+  if (ref === undefined) return { dir: new CopiedDir({ project }, "project") };
+  return {
+    commit: { dir, ref },
+    ...(includeIgnored === undefined
+      ? {}
+      : { ignored: includeIgnored.map((path) => join(dir, path)) }),
+  };
+}
+
+/** A directory project as {@link KIT_REQUEST} reads it. */
+function lockedDir(project: DirProject): object {
+  const { overlay } = project;
+  return {
+    ...lockedTree(project),
+    ...(overlay === undefined ? {} : { overlay }),
+  };
+}
+
+/** A request's project as {@link KIT_REQUEST} reads it. */
+const lockedProject = ({ project }: PlannedRequest): object => {
+  if (project === undefined) return {};
+  return {
+    project: project.files === undefined ? lockedDir(project) : project,
+  };
+};
 
 /** A request as {@link KIT_REQUEST} reads it. */
-function lockedRequest(r: RunRequest): unknown {
+function lockedRequest(r: PlannedRequest): unknown {
   return {
-    ...R.omit(r, ["project", "plugin"]),
-    ...lockedPlugins(r),
+    ...R.omit(r, ["extensions", "project", "harnessName", "permissionModeBy"]),
+    ...lockedExtensions(r),
     ...lockedProject(r),
   };
 }
@@ -162,7 +223,7 @@ export function kitLockValue(planned: LockedPlan): unknown {
   };
 }
 
-/** A directory by its content, on this machine's disk; a workspace is refused. */
+/** A directory by its content, on this machine's disk; a copied one and a workspace are refused. */
 export const DISK_SPEC_IO: SpecIO = dirsOnlyIO(hashDir, "a spec");
 
 /** A spec, with the declaration it is read through. */
@@ -196,28 +257,17 @@ export function lockedSpecHash(spec: LockedSpec): string {
 const SpecHashSchema = Schema.NonEmptyString;
 
 /**
- * A lock's `specHash`, parsed: required on a version 3 lock, absent before.
- * Anything else throws with the fix rather than replay on a spec nobody checked.
+ * A lock's `specHash`, parsed. A missing or malformed one throws with the fix
+ * rather than replay on a spec nobody checked.
  */
-export function lockSpecHashOf(
-  path: string,
-  carries: boolean,
-  raw: unknown,
-): string | undefined {
-  const fix = "delete it and re-run `testbud eval --update`";
-  if (!carries && raw === undefined) return undefined;
-  if (!carries)
-    throw new Error(
-      `eval lock: ${path} carries a \`specHash\`, which only a version 3 lock has — ${fix}`,
-    );
-  return Result.getOrThrowWith(
+export const lockSpecHashOf = (path: string, raw: unknown): string =>
+  Result.getOrThrowWith(
     Schema.decodeUnknownResult(SpecHashSchema)(raw),
     () =>
       new Error(
-        `eval lock: ${path} has a missing or malformed \`specHash\` — ${fix}`,
+        `eval lock: ${path} has a missing or malformed \`specHash\` — delete it and re-run \`testbud eval --update\``,
       ),
   );
-}
 
 /** A replay turned stale when a spec value moved since the lock was recorded. */
 export function staleOnSpec(
@@ -236,18 +286,4 @@ export function staleOnSpec(
       `computed from the environment). Re-run \`testbud eval --update\` locally ` +
       `and commit the updated lock.`,
   };
-}
-
-/** The note a replayed lock prints when it predates the spec hash. */
-export function specReplayNotes(
-  name: string,
-  lock: EvalLock,
-): readonly string[] {
-  return lock.specHash === undefined
-    ? [
-        `eval lock "${name}" was recorded before the lock hashed the spec's ` +
-          `values: a change to a check's argument or a value read from the ` +
-          `environment replays the old result. Run \`testbud eval --update\` to cover it.`,
-      ]
-    : [];
 }

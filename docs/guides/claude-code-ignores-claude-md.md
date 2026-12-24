@@ -18,7 +18,7 @@ Two problems look alike. Either the text never reached the model, which you can 
 To prove the text arrives, `runHarnessTest` runs the real `claude` CLI against a scripted model, with no key:
 
 ```ts
-const r = await runHarnessTest(claudeCodeAdapter, {
+const r = await runHarnessTest(claudeCode(), {
   project: { files: { "CLAUDE.md": "Never edit generated/." } },
   prompt: "hi",
   model: [{ text: "ok" }],

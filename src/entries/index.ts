@@ -92,14 +92,21 @@ export type {
   Writable,
   UnconfinedWhy,
   Missing,
+  ConfinedProfile,
+  ConfinedEnv,
+  ConfinedProcesses,
   // Named in Missing.
   SandboxTool,
+  UsernsKnob,
 } from "../core/confinement.js";
+// Named in RunScriptOptions.egress.
+export type { EgressAllowlist } from "../core/script-options.js";
 export type { CaBundle, ConfineNetwork } from "../core/confine.js";
 export type { NonEmpty } from "../core/harness-evidence.js";
 export { runHook } from "../run-hook.js";
 export type {
   HookRunResult,
+  HookDecision,
   // Named in HookRunResult.blockedBy, so a consumer must be able to name it too
   // — a type that appears in a public signature and cannot be imported is a
   // surface you can read but not write against.
@@ -164,6 +171,7 @@ export type {
   HookFiredOptions,
   JudgeFn,
   OutputOptions,
+  PathWritesCheck,
   PathWritesOptions,
   TokenBudget,
   ToolOptions,
@@ -213,16 +221,29 @@ import {
   runHarnessTestWith,
   type HarnessTestResult,
   type HarnessTestSpec,
-  type TestableAdapter,
 } from "../harness-test.js";
+import type { Harness } from "../core/harness-value.js";
 import { worldHost } from "../host/world-host.io.js";
 export { sandboxAvailable } from "../host/real-confiner.io.js";
 
 /**
- * Run the real agent CLI of `adapter` against a scripted mock model, in a world
- * of its own: a byte copy of `spec.project` (`{ dir }` or `{ files }`), a
- * throwaway HOME beside it, and a snapshot of each extension. Free: the model
- * is scripted. Every refusal throws before the agent starts, naming the fix.
+ * Run a real agent CLI against a scripted mock model, in a world of its own: a
+ * byte copy of `spec.project` (`{ dir }` or `{ files }`), a throwaway HOME
+ * beside it, and a snapshot of each extension. Free: the model is scripted.
+ *
+ * ```ts
+ * const r = await runHarnessTest(claudeCode({ permissionMode: "plan" }), {
+ *   project: { dir: "." },
+ *   model: [{ tool: "Bash", input: { command: "ls" } }, { text: "done" }],
+ * });
+ * ```
+ *
+ * `harness` says which CLI runs, with its own options; its function is on the
+ * harness's entry, such as `claudeCode` on `testbud/harness/claude-code`.
+ * Everything in `spec` means the same on every harness. A run that asks for
+ * what the harness cannot do throws before the agent starts, naming the fix;
+ * one that started in another permission mode, or with other tools, throws
+ * too.
  *
  * No warranty: testbud is provided as is (MIT). The sandbox is best effort,
  * not a security boundary; what it stops and what it does not is in
@@ -230,22 +251,24 @@ export { sandboxAvailable } from "../host/real-confiner.io.js";
  *
  * @public
  */
-export function runHarnessTest<const A extends TestableAdapter>(
-  adapter: A,
-  spec: HarnessTestSpec<A>,
+export function runHarnessTest(
+  harness: Harness,
+  spec: HarnessTestSpec,
 ): Promise<HarnessTestResult> {
-  return runHarnessTestWith(worldHost, adapter, spec);
+  return runHarnessTestWith(worldHost, harness, spec);
 }
+
+// What an adapter's function (`claudeCode()`, `codex()`) returns and every runner
+// takes: a helper of the user's own names it as its parameter.
+export type { Harness };
+
+// The words a harness test and an eval share.
+export type { Extension, ExtensionKind, Setup } from "../core/run-setup.js";
 
 // The one project of a run, plain data: `{ dir, includeIgnored?, overlay?, ref? }`
 // copies a work tree as the user's git sees it; `{ files }` is a small world of
 // its own. Both keys together, or a bare path, do not compile.
-export type {
-  DirProject,
-  Extension,
-  FilesProject,
-  Project,
-} from "../core/project.js";
+export type { DirProject, FilesProject, Project } from "../core/project.js";
 export type {
   DeclaredHook,
   Facts,
@@ -257,10 +280,6 @@ export type {
 // `testbud/eval`: what they build is eval arms.
 export type {
   HarnessTestSpec,
-  // Named in HarnessTestSpec: a type a signature uses must be importable too.
-  UserSettingsField,
-  // Named in UserSettingsField.
-  Refused,
   HarnessTestSubject,
   LoadedExtension,
   TestableAdapter,
@@ -286,7 +305,7 @@ export type { SkillContract, SkillContractOptions } from "../skill-contract.js";
 
 // --- the shapes an eval speaks ---
 // `defineEval` and `paid_runEval` are on `testbud/eval`.
-export type { KitEvalDefinition, KitEvalInput } from "../eval-define.js";
+export type { KitEvalInput } from "../eval-define.js";
 export type { EvalUsage, RunUsage } from "../eval.js";
 // Named in RunUsage and ParsedModelRun: a fact the harness may not report.
 export type { Reported } from "../core/reported.js";

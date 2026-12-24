@@ -14,11 +14,15 @@ export type Fired =
   | { readonly kind: "not-fired" }
   | { readonly kind: "unknown"; readonly why: string };
 
+/** Whether `word` names the skill of `f`: by its id, or by its plugin and name. */
+export const answersTo = (f: SkillFire, word: string): boolean =>
+  f.id === word || (f.plugin !== undefined && `${f.plugin}:${f.id}` === word);
+
 const outcomesOf = (
   fired: readonly SkillFire[],
   id: string,
 ): readonly CallOutcome[] =>
-  fired.filter((f) => f.id === id).map((f) => callOutcome(f));
+  fired.filter((f) => answersTo(f, id)).map((f) => callOutcome(f));
 
 /**
  * Whether skill `id` fired in `fired`: at least one activation with that id

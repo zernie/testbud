@@ -101,6 +101,19 @@ export type InstructionRole =
 export type InstructionScope = "repo" | "local";
 
 /**
+ * Who named an imported instruction file, and with what text
+ * (`LoadedInstruction.via`).
+ *
+ * @public
+ */
+export interface ImportSource {
+  /** The file that holds the import. */
+  readonly from: string;
+  /** The text that names it, as written (`@AGENTS.md`). */
+  readonly token: string;
+}
+
+/**
  * One file the harness loads, and what it is to it.
  *
  * @public
@@ -121,7 +134,7 @@ export interface LoadedInstruction {
    * `via @AGENTS.md in CLAUDE.md`. A total a reader cannot take apart is the
    * failure mode this whole report exists to prevent.
    */
-  readonly via?: { readonly from: string; readonly token: string };
+  readonly via?: ImportSource;
 }
 
 /**
@@ -260,6 +273,18 @@ export interface PatternFrom {
 }
 
 /**
+ * An instruction file that holds import tokens and nothing else
+ * (`InstructionChain.redirects`).
+ *
+ * @public
+ */
+export interface InstructionRedirect {
+  readonly path: string;
+  /** What it points at. */
+  readonly to: readonly string[];
+}
+
+/**
  * The instruction files a harness loads at a repo-root session, in load order (`loaded`), plus the ones it skips
  * with a reason each (`unloaded`). Built by the adapter's instruction-chain reader and shared by lint and audit.
  *
@@ -304,10 +329,7 @@ export interface InstructionChain {
    * blank lines are removed, EVERY remaining line is an import token. "Mostly
    * imports" would be a number nobody can defend.
    */
-  readonly redirects: readonly {
-    readonly path: string;
-    readonly to: readonly string[];
-  }[];
+  readonly redirects: readonly InstructionRedirect[];
 }
 
 /** An empty chain — the answer for a harness with no instruction surface. */

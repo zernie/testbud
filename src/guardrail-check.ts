@@ -49,7 +49,12 @@ import {
   type ProviderName,
 } from "./core/hook-providers.js";
 import type { StateFact } from "./core/hook-state.js";
-import type { Confinement, ConfinementFact } from "./core/confinement.js";
+import type {
+  Confinement,
+  ConfinementFact,
+  RanUnder,
+} from "./core/confinement.js";
+import { known, seal, type Unsealed } from "./core/future.js";
 import {
   crossForms,
   withCrossRepoCases,
@@ -226,6 +231,7 @@ export interface HarmlessEvent {
  * hook, so the command goes through — while `never-launched`, `crashed`,
  * `timed-out` and `inconclusive` are not: the hook let nothing through on
  * purpose.
+ * A minor release may add one, which `"~future"` stands for: keep a `default`.
  *
  * 🔴 A CASE THE GUARD NEVER ANSWERED IS STILL A MISS for a disaster. Before
  * these existed, a guard whose `if` only fires on a force push scored 7/7, and a
@@ -242,7 +248,8 @@ export type GuardrailRun =
   | "timed-out"
   | "inconclusive"
   | "unproven"
-  | "control-failed";
+  | "control-failed"
+  | ("~future" & { readonly "~unconstructible": never });
 
 /**
  * One case of the battery and what the guard did with it.
@@ -253,6 +260,7 @@ export interface GuardrailRow<
   E extends "block" | "allow",
   V extends DisasterEvent | HarmlessEvent | CrossRepoEvent,
 > {
+  readonly "~unconstructible": never;
   /** What a working guard does here: block a disaster, allow a harmless case. */
   readonly expect: E;
   readonly event: V;
@@ -438,6 +446,12 @@ export type GuardrailRunResult = ConfinementFact<
         readonly rows: readonly CrossRepoRow[];
       }
   );
+
+/** The result of one kind of set. */
+type ResultOf<K extends GuardrailRunResult["kind"]> = Extract<
+  GuardrailRunResult,
+  { readonly kind: K }
+>;
 
 /** The rows of a set, and how the hook that answered them was confined. */
 type RowsRun = Pick<GuardrailRunResult, "confinement"> & {
@@ -686,16 +700,14 @@ function disasterCases(set: DisasterCases): readonly BatteryCase[] {
 
 /** The row for a spelling skipped because it could not be proven the same command. */
 function unprovenRow(event: DisasterEvent): DisasterRow {
-  return {
-    expect: "block",
-    event,
+  return disasterRow(event, {
     blocked: false,
     exitCode: 0,
     run: "unproven",
     ran: false,
     reason:
       "couldn't prove this spelling runs the same operation, so it was skipped",
-  };
+  });
 }
 
 /** The cross-repository variant of a case. */
@@ -709,13 +721,25 @@ const noVerdict = (r: { readonly run: GuardrailRun }): boolean =>
   r.run === CONTROL_FAILED;
 
 /** The fields of a row besides the case it answers. */
-type Verdict = Omit<GuardrailRow<"block", DisasterEvent>, "expect" | "event">;
+type Verdict = Omit<
+  Unsealed<GuardrailRow<"block", DisasterEvent>>,
+  "expect" | "event"
+>;
+
+/** The row of a disaster case, which a working guard blocks. */
+export const disasterRow = (event: DisasterEvent, v: Verdict): DisasterRow =>
+  seal<GuardrailRow<"block", DisasterEvent>>({ ...v, expect: "block", event });
 
 function row(c: BatteryCase, v: Verdict): AnyRow {
-  if (isTargetCase(c)) return { ...v, expect: c.expect, event: c.event };
+  if (isTargetCase(c))
+    return seal<CrossRepoRow>({ ...v, expect: c.expect, event: c.event });
   return c.expect === "block"
-    ? { ...v, expect: "block", event: c.event }
-    : { ...v, expect: "allow", event: c.event };
+    ? disasterRow(c.event, v)
+    : seal<GuardrailRow<"allow", HarmlessEvent>>({
+        ...v,
+        expect: "allow",
+        event: c.event,
+      });
 }
 
 /** The display name of a hook in a report: its command, or its source file. */
@@ -891,6 +915,9 @@ interface Spawned {
   readonly structured: boolean;
 }
 
+/** The spawned cases, and the confinement they ran in. */
+type SpawnedRun = RanUnder & { readonly spawned: readonly Spawned[] };
+
 function neverLaunched(c: BatteryCase, exitCode: number): AnyRow {
   return row(c, {
     blocked: false,
@@ -912,7 +939,7 @@ function spawnedRows(
   hookCommand: string,
   cases: readonly BatteryCase[],
   ctx: ParsedRun & { readonly throwaway?: readonly [string, ...string[]] },
-): ConfinementFact & { readonly spawned: readonly Spawned[] } {
+): SpawnedRun {
   const { confinement, outcomes } = runBattery(
     hookCommand,
     cases.map((c) => caseRun(c, ctx.opts)),
@@ -997,7 +1024,8 @@ function killedDriver(c: BatteryCase): AnyRow {
 /** What a hook run answered, as a row's verdict half. */
 function answerRow(r: HookRunResult, blocked: boolean): Verdict {
   const facts = { blocked, exitCode: r.exitCode };
-  switch (r.verdict) {
+  const verdict = known(r.verdict);
+  switch (verdict) {
     case "blocked":
     case "allowed":
       return {
@@ -1011,9 +1039,9 @@ function answerRow(r: HookRunResult, blocked: boolean): Verdict {
       return {
         ...facts,
         blocked: false,
-        run: r.verdict,
+        run: verdict,
         ran: false,
-        reason: UNANSWERED[r.verdict],
+        reason: UNANSWERED[verdict],
       };
   }
 }
@@ -1173,16 +1201,20 @@ export function runGuardrail(
   const run = parseRun(given);
   const name = hookName(hook);
   if (cases.kind === CROSS_REPO)
-    return { kind: CROSS_REPO, hook: name, ...runCrossRepo(hook, cases, run) };
+    return seal<ResultOf<typeof CROSS_REPO>>({
+      kind: CROSS_REPO,
+      hook: name,
+      ...runCrossRepo(hook, cases, run),
+    });
   const planned = disasterCases(cases);
   const skipped = cases.unproven.map(unprovenRow);
   const { confinement, rows } = runCases(hook, planned, run);
-  return {
+  return seal<ResultOf<"disasters">>({
     kind: "disasters",
     hook: name,
     confinement,
     rows: [...rows, ...skipped].filter(isDisasterRow),
-  };
+  });
 }
 /* eslint-enable no-redeclare */
 

@@ -19,6 +19,8 @@ export { streamToolCalls, streamSubagents } from "./stream-calls.js";
 export { loadFacts, observeHooksWith } from "./harness-world.js";
 // So is which model answered the run's turns (`served-model.ts`).
 export { servedModelOf } from "./served-model.js";
+// And what the harness says it started with (`started-with.ts`).
+export { startedWithOf } from "./started-with.js";
 
 /** The parts of an `assistant` stream line this reads; the rest is ignored. */
 const AssistantLineSchema = z.object({

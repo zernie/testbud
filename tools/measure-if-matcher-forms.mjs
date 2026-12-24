@@ -39,10 +39,13 @@
  *
  * Run: node tools/measure-if-matcher-forms.mjs   (needs `claude` on PATH)
  */
-import cc from "testbud/harness/claude-code";
-import v from "testbud";
-const { scriptModel, claudeAvailable } = cc;
-const { runHarnessTest } = v;
+import { runHarnessTest } from "testbud";
+import {
+  claudeAvailable,
+  claudeCode,
+  scriptModel,
+} from "testbud/harness/claude-code";
+
 if (!claudeAvailable()) {
   console.log("SKIPPED — no claude");
   process.exit(77);
@@ -85,25 +88,34 @@ const rows = [];
 for (const [fname, cond] of Object.entries(FORMS)) {
   for (const [iname, command] of Object.entries(INPUTS)) {
     const marker = `fired-${fname}-${iname}`;
-    const r = await runHarnessTest({
-      settings: {
-        hooks: {
-          PreToolUse: [
-            {
-              matcher: "Bash",
-              hooks: [
-                { type: "command", if: cond, command: `touch {cwd}/${marker}` },
-              ],
-            },
-          ],
+    const r = await runHarnessTest(
+      claudeCode({
+        userSettings: {
+          hooks: {
+            PreToolUse: [
+              {
+                matcher: "Bash",
+                hooks: [
+                  {
+                    type: "command",
+                    if: cond,
+                    command: `touch {cwd}/${marker}`,
+                  },
+                ],
+              },
+            ],
+          },
         },
+      }),
+      {
+        project: { files: {} },
+        model: scriptModel([
+          { tool: "Bash", input: { command } },
+          { text: "done" },
+        ]),
+        prompt: "run it",
       },
-      model: scriptModel([
-        { tool: "Bash", input: { command } },
-        { text: "done" },
-      ]),
-      task: "run it",
-    });
+    );
     let fired = null;
     try {
       fired = r.file(marker) !== null;

@@ -39,6 +39,14 @@ export function codexEvalGate(
   return { kind: "run", line: `testbud: sandbox: none (Codex eval, ${why})` };
 }
 
+/** Why no Codex eval may start under `env`, or undefined. Pure. */
+export function codexEvalRefusal(
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  const gate = codexEvalGate(env);
+  return gate.kind === "refuse" ? gate.reason : undefined;
+}
+
 /** The lines this process already printed: one per reason, not one per trial. */
 const printed = new Set<string>();
 

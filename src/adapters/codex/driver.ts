@@ -17,7 +17,9 @@
 import { spawnSync } from "node:child_process";
 
 import type {
+  ExtensionInstall,
   HarnessDriverContext,
+  HarnessWorld,
   ModelTurn,
   ParsedRun,
 } from "../../core/harness-driver.js";
@@ -31,14 +33,51 @@ import {
   observeHooks,
   prepareWorld,
 } from "./harness-world.js";
+import { installCodexSkills } from "./install-skills.io.js";
+import { codexRunArgs, codexTestRefusal } from "./run-args.js";
 import { codexRuntime } from "./runtime.js";
 import { startCodexMock, type CodexTurn } from "./mock-model.js";
+import { codexModelRequest } from "./model-request.js";
+import { listedSkills } from "./offered-skills.js";
+
+/** Refuse a tool list `codex exec` would ignore, so no test reads as limited by it. */
+function refuseToolLists({
+  options,
+}: Pick<HarnessDriverContext, "options">): void {
+  if (options.tools !== undefined)
+    throw new Error(
+      "tools is not supported for codex: it has no per-run tool availability, and a list that withheld nothing would let a test pass over a run where nothing was withheld. Drop tools, or assert on what the agent did.",
+    );
+  if (options.allowedTools !== undefined)
+    throw new Error(
+      "allowedTools is not supported for codex: testbud runs `codex exec` with approvals bypassed, so every call is already approved and the list would change nothing. Drop allowedTools, or assert on what the agent did.",
+    );
+}
+
+/**
+ * The model of a run that names none: one Codex offers its shell tool to on
+ * every version, so a scripted shell call has a tool to land on.
+ */
+const SCRIPTED_MODEL = "gpt-5-codex";
+
+/** The run's settings as arguments, a model always among them. */
+function scriptedRunArgs({
+  settings,
+}: HarnessDriverContext["options"]): readonly string[] {
+  const why = codexTestRefusal(settings, "settings");
+  if (why !== undefined) throw new Error(`codex: ${why}`);
+  return codexRunArgs(
+    settings?.["model"] === undefined
+      ? { settings, model: SCRIPTED_MODEL }
+      : { settings },
+  );
+}
 
 /**
  * The non-interactive `codex exec` argv. The mock-wiring `-c` flags
  * (`ctx.mockArgs`, from `runtime.wireMock`) MUST follow `exec` — placed before
  * `exec` they're parsed as global flags and ignored (codex falls back to the
- * real OpenAI provider). `--ephemeral` +
+ * real OpenAI provider), and after the run's own settings. `--ephemeral` +
  * `--dangerously-bypass-approvals-and-sandbox` make it run unattended;
  * `--skip-git-repo-check` lets it run in a bare temp dir. The user config is
  * READ, never ignored: it is the run's throwaway `CODEX_HOME`, whose trust
@@ -47,26 +86,21 @@ import { startCodexMock, type CodexTurn } from "./mock-model.js";
  * runs the copy's hooks without a per-hash approval. The host's `~/.codex` is
  * out because HOME and `CODEX_HOME` are the run's own. The prompt is the
  * trailing positional.
- * `ctx.allowedTools` is ignored: `codex exec` runs with approvals bypassed, so
- * everything is already approved. `ctx.tools` is refused (throws): Codex has no
- * per-run tool availability.
+ * `tools` and `allowedTools` are refused (throws): Codex has no per-run
+ * tool list, and runs here with approvals bypassed, so neither would change
+ * the run a test reports on.
  * Pure, so the arg shape is unit-tested.
  */
-export function buildCodexArgs(ctx: HarnessDriverContext): string[] {
-  if (ctx.tools !== undefined) {
-    throw new Error(
-      "tools is not supported for codex: it has no per-run tool availability, and a list that withheld nothing would let a test pass over a run where nothing was withheld. Drop tools, or assert on what the agent did.",
-    );
-  }
+export function buildCodexArgs(ctx: HarnessDriverContext): readonly string[] {
+  refuseToolLists(ctx);
   return [
     "exec",
     "--skip-git-repo-check",
     "--dangerously-bypass-hook-trust",
     "--ephemeral",
     "--dangerously-bypass-approvals-and-sandbox",
+    ...scriptedRunArgs(ctx.options),
     ...ctx.mockArgs,
-    "-c",
-    'model="gpt-5-codex"',
     ctx.prompt,
   ];
 }
@@ -124,27 +158,36 @@ function codexAvailable(): boolean {
 async function startCodexMockHandle(
   script: readonly ModelTurn[],
 ): Promise<HarnessMockHandle> {
-  const mock = await startCodexMock(script.map(codexTurnOf));
+  // eslint-disable-next-line functional/no-let -- replaced by the server's own callback
+  let bodies: readonly string[] = [];
+  const mock = await startCodexMock(script.map(codexTurnOf), {
+    onBody: (body) => (bodies = [...bodies, body]),
+  });
   return {
     url: mock.url,
+    get loaded() {
+      return { ...loadFacts(), skills: listedSkills(bodies.at(0)) };
+    },
     get toolCalls() {
       return mock.toolCalls;
     },
     get requests() {
-      // Codex requests carry the flattened prompt and the offered tool names;
-      // adapt to ModelRequest.
-      return mock.requests.map((r) => ({
-        system: "",
-        messages: [{ role: "user", text: r.prompt }],
-        tools: r.toolNames,
-      }));
+      return bodies.map(codexModelRequest);
     },
     get count() {
       // Turns SERVED: a request past the end of the script gets a 400.
-      return Math.min(mock.requests.length, script.length);
+      return Math.min(bodies.length, script.length);
     },
     close: () => mock.close(),
   };
+}
+
+/** Install the run's extensions into the project copy, where Codex reads skills. */
+function installExtensions(world: HarnessWorld): ExtensionInstall {
+  const done = installCodexSkills(world.extensions, world.projectDir);
+  return done.kind === "installed"
+    ? { kind: "ready" }
+    : { ...done, kind: "adapter-refused", harness: codexRuntime.name };
 }
 
 export const codexDriver: HarnessTestDriver = {
@@ -154,6 +197,7 @@ export const codexDriver: HarnessTestDriver = {
   parseRun: parseCodexRun,
   observeHooks,
   prepareWorld,
+  installExtensions,
   declaredExtensions,
   available: codexAvailable,
 };

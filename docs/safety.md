@@ -591,7 +591,7 @@ An unconfined run leaves `filesWritten` as `undefined`, which is not `[]`:
 | `undefined` | nobody looked: writes were never recorded |
 | `[]`        | looked, and it wrote nothing              |
 
-`check.writes` fails on `undefined` instead of passing, because a write
+`check.writes` cannot tell on `undefined`, and `assertChecks` throws: a write
 assertion that inspected no evidence must not pass.
 
 Dogfood: `src/run-hook.test.ts` confines oh-my-claudecode's `keyword-detector`
@@ -795,7 +795,7 @@ Read what the agent wrote with `run.file` instead. `unconfinedSh: { reason:
 gets a throwaway working folder, its own throwaway HOME and a scrubbed
 environment, in the sandbox, reaching only the model hosts, and it is refused
 where there is no sandbox. The agent keeps its tools (`Read`, `Edit`, `Write`,
-`Bash`, `Skill` by default), but they reach only that. `inherit: "all"` or
+`NotebookEdit`, `Bash`, `Skill` by default), but they reach only that. `inherit: "all"` or
 `sandbox: { dangerouslyUnsandboxed: "<why>" }` in the eval runs it on your
 machine. The audit's skill-firing and gate checks, run after you say yes to
 measuring, are placed the same way; the audit never opts out, so on a machine

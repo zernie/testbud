@@ -15,6 +15,9 @@ import { futureArm } from "./core/future.js";
  */
 export const INCOMPLETE_EXIT_CODE = 3;
 
+/** The exit code of an eval its author skipped. */
+const SKIPPED_EXIT_CODE = 77;
+
 /**
  * How a run of one eval description ended. Every way it can end is a variant, so
  * a caller cannot read "no report" as "passed": `skipped` and `refused` carry
@@ -68,12 +71,28 @@ export function exitCodeOf(outcome: EvalOutcome): number {
     case "inconclusive":
       return INCOMPLETE_EXIT_CODE;
     case "skipped":
-      return 77;
+      return SKIPPED_EXIT_CODE;
     case "refused":
       return 1;
     case "~future":
       return futureArm(outcome);
   }
+}
+
+/**
+ * The exit code of several outcomes together: a failure outranks an unjudged
+ * claim, which outranks a pass, which outranks a skip. Pure.
+ */
+export function worstExitOf(outcomes: readonly EvalOutcome[]): number {
+  const codes = outcomes.map(exitCodeOf);
+  const failed = codes.find(
+    (c) => ![0, INCOMPLETE_EXIT_CODE, SKIPPED_EXIT_CODE].includes(c),
+  );
+  if (failed !== undefined) return failed;
+  return (
+    [INCOMPLETE_EXIT_CODE, 0].find((c) => codes.includes(c)) ??
+    SKIPPED_EXIT_CODE
+  );
 }
 
 /** A file's end as the verb reads it: its exit code, and what its run reported when it judged no claim. */

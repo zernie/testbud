@@ -236,6 +236,9 @@ describe("gate 3: a function budget per entry", () => {
     assert.ok(root);
     const names = stableBudgetNames(root);
     assert.ok(names.includes("check.tool"), "check.tool is counted");
+    // Guards: the member that seals the object holds no value, so it takes no
+    // function's place in the budget.
+    assert.ok(!names.some((n) => n.includes("~")), "the seal is not counted");
     assert.ok(
       !names.includes("check"),
       "the object itself is the door, not a function",

@@ -4,7 +4,7 @@
  * run: its `--version` answer is handed in.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
@@ -18,18 +18,19 @@ import {
 import { wireHookCommand } from "./core/hook-program.js";
 import type { PluginLayout } from "./core/layout.js";
 import { makeTmpDir } from "./core/tmp-root.js";
+import type { Setup } from "./core/run-setup.js";
 import type { WorldHost } from "./core/world-host.js";
 import {
   WorkspaceRefusalError,
   type WorkspaceRefusal,
 } from "./core/world-refusal.js";
-import type { HarnessTestSpec } from "./harness-test.js";
+
 import { buildHarnessWorld, type WorldAdditions } from "./harness-world-run.js";
 import { worldHost } from "./host/world-host.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
 interface Attempt {
-  readonly spec?: Partial<HarnessTestSpec>;
+  readonly spec?: Setup;
   readonly add?: Partial<WorldAdditions>;
   readonly version?: string;
   readonly driver?: Partial<HarnessTestDriver>;
@@ -55,15 +56,14 @@ async function refused(
       return dir;
     },
   };
-  const spec: HarnessTestSpec = {
-    prompt: "p",
-    model: [],
+  const spec: Setup = {
     project: { files: {} },
     ...attempt.spec,
   };
   try {
     buildHarnessWorld({ adapter, driver, host }, spec, {
       files: {},
+      options: {},
       ...attempt.add,
     });
   } catch (e) {
@@ -140,7 +140,9 @@ const pathCases = (adapter: HarnessAdapter): void => {
 
   it("refuses an extension whose ignored paths cannot be read", async () => {
     const dir = makeTmpDir("plain-extension");
-    const extensions = [{ kind: "any", dir, includeIgnored: ["build"] }];
+    const extensions = [
+      { kind: "acme:any", dir, includeIgnored: ["build"] } as const,
+    ];
     const r = await refused(adapter, { spec: { extensions } });
     // Guards: an extension is never delivered short of what was asked for.
     expect(r.refusal).toMatchObject({ kind: "include-ignored-invalid" });
@@ -184,6 +186,73 @@ const preflightCases = (adapter: HarnessAdapter): void => {
     expect(r.message).toContain("drop x");
     expect(r.left).toEqual([]);
   });
+
+  it("passes on the refusal of an extension the adapter could not install", async () => {
+    const r = await refused(adapter, {
+      driver: {
+        installExtensions: () => ({
+          kind: "adapter-refused",
+          harness: adapter.name,
+          why: "two skills are named review",
+          cure: "rename one",
+        }),
+      },
+    });
+    // Guards (P0): a clash stops the run, never one skill in the other's place.
+    expect(r.refusal.kind).toBe("adapter-refused");
+    expect(r.message).toContain("two skills are named review");
+    expect(r.left).toEqual([]);
+  });
+};
+
+/** A folder of loose skills with these names. */
+function looseSkills(...names: readonly string[]): string {
+  const dir = makeTmpDir("loose-skills");
+  for (const name of names) {
+    mkdirSync(join(dir, name));
+    writeFileSync(join(dir, name, "SKILL.md"), `---\nname: ${name}\n---\n`);
+  }
+  return dir;
+}
+const skillsFrom = (dir: string) => ({ kind: "skills", dir }) as const;
+
+const skillsCases = (adapter: HarnessAdapter): void => {
+  it("refuses a skills extension with no skill in it, naming the folder", async () => {
+    const dir = looseSkills();
+    const extensions = [skillsFrom(dir)];
+    const r = await refused(adapter, { spec: { extensions } });
+    // Guards: a run never reads as "the skill did not fire" when none loaded.
+    expect(r.refusal.kind).toBe("no-skills-in-extension");
+    expect(r.message).toContain(dir);
+    expect(r.left).toEqual([]);
+  });
+
+  it("refuses one skill's own folder given as the folder of skills", async () => {
+    const dir = join(looseSkills("tdd"), "tdd");
+    const r = await refused(adapter, {
+      spec: { extensions: [skillsFrom(dir)] },
+    });
+    expect(r.refusal.kind).toBe("no-skills-in-extension");
+  });
+
+  it("reads past a plain file beside the skills", async () => {
+    const [a, b] = [looseSkills("tdd"), looseSkills("tdd")];
+    writeFileSync(join(a, "README.md"), "about these skills");
+    const extensions = [skillsFrom(a), skillsFrom(b)];
+    const r = await refused(adapter, { spec: { extensions } });
+    // Guards: a README in a skills folder never stops the run by itself.
+    expect(r.refusal.kind).toBe("skill-in-two-extensions");
+  });
+
+  it("refuses one skill name in two skills extensions, naming both", async () => {
+    const [a, b] = [looseSkills("tdd", "one"), looseSkills("tdd")];
+    const extensions = [skillsFrom(a), skillsFrom(b)];
+    const r = await refused(adapter, { spec: { extensions } });
+    // Guards: which of the two ran is never left to the harness's load order.
+    expect(r.refusal.kind).toBe("skill-in-two-extensions");
+    for (const part of ["tdd", a, b]) expect(r.message).toContain(part);
+    expect(r.left).toEqual([]);
+  });
 };
 
 const passThroughCases = (adapter: HarnessAdapter): void => {
@@ -212,16 +281,14 @@ const passThroughCases = (adapter: HarnessAdapter): void => {
         host: { ...worldHost, agentVersion: () => "999.0.0" },
       },
       {
-        prompt: "p",
-        model: [],
-        project: { dir, overlay: { "a.txt": "x" } },
-        extensions: [{ kind: "any", dir }],
+        project: { dir, overlay: { "skills/greet/SKILL.md": "x" } },
+        extensions: [{ kind: "plugin", dir }],
       },
-      { files: {} },
+      { files: {}, options: {} },
     );
     // Guards: one snapshot and one digest, never a second copy of the repo.
     expect(world.extensions).toEqual([
-      { kind: "any", dir: world.projectDir, digest: world.digest },
+      { kind: "plugin", dir: world.projectDir, digest: world.digest },
     ]);
     worldHost.remove(world.runDir);
   });
@@ -232,4 +299,5 @@ sharedSuite("a world refused before the agent starts", (adapter) => {
   versionCases(adapter);
   pathCases(adapter);
   preflightCases(adapter);
+  skillsCases(adapter);
 });

@@ -68,7 +68,7 @@ text as harmless data that must pass.
 against a scripted model, so it proves the hook is wired in, not only that its
 logic is right. → [`runHarnessTest`](../harness-testing.md#test-the-assembled-machine-runharnesstest)
 
-How far 2d reaches, event by event, is in [What's covered today](../harness-testing.md#whats-covered-today): `Edit` / `Write` hooks fire but are asserted by effect, not by `check.hook`, and `PreCompact` / `Notification` / `SessionEnd` are not reachable (test their logic with 2b).
+How far 2d reaches, event by event, is in [What's covered today](../harness-testing.md#whats-covered-today): `PreCompact` / `Notification` / `SessionEnd` are not reachable, so test their logic with 2b.
 
 ## 3. Eval: real model
 

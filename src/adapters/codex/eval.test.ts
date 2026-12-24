@@ -11,7 +11,6 @@ import {
   mkdtempSync,
   mkdirSync,
   writeFileSync,
-  existsSync,
   readFileSync,
   rmSync,
 } from "node:fs";
@@ -22,13 +21,13 @@ import {
   parseCodexEvalRun,
   codexSkillFired,
   codexRunError,
-  installCodexSkills,
   codexEvalDriver,
   CODEX_TRIGGER_RATE_EXPERIMENTAL,
   codexLiveDriver,
   codexEvalRunner,
   CODEX_NO_TOOLS,
 } from "./eval.js";
+import { installCodexSkills } from "./install-skills.io.js";
 import { readModelRun, reportedModelRun } from "../../core/parsed-model-run.js";
 import {
   triggerRateEvalRemedy,
@@ -38,8 +37,10 @@ import type { AgentRunArgs, RunOut } from "../../core/eval-driver.js";
 import { readFrontmatter } from "../../core/frontmatter-read.js";
 import { servedLedger } from "../../core/served-model.js";
 import { triggerRate } from "../../eval-trigger-rate.js";
+import { codexAdapter } from "./adapter.js";
 import { codexRuntime } from "./runtime.js";
 import { kitInputReader } from "../../eval-kit-inputs.js";
+import { foundSkills, pluginSkillsAt } from "../../eval-kit-skills.js";
 import { liveRunPort } from "../../eval-kit-live.js";
 import { testProc } from "../../eval.test-support.js";
 import { evalKitMachine } from "../../host/eval-kit-machine.io.js";
@@ -102,11 +103,14 @@ test("the plain parse's result decodes through the parser port, as a wrapping ad
 test("parseCodexEvalRun reads a plain turn (agent_message + usage)", () => {
   const r = parseCodexEvalRun({ stdout: PLAIN });
   assert.equal(r.output, "HELLO_CODEX");
-  assert.deepEqual(r.turns, { state: "reported", value: 1 });
+  // Guards (P0): `turn.completed` is printed once per run, whatever the agent
+  // did in it, so it is not the count of model turns `turns` names.
+  assert.equal(r.turns.state, "unreported");
   assert.deepEqual(r.toolCalls, []);
+  // Guards (P0): `input` is the fresh tokens; Codex's 11625 holds 4992 cached.
   assert.deepEqual(r.usage.tokens, {
     state: "reported",
-    value: { input: 11625, output: 8 },
+    value: { input: 6633, output: 8 },
   });
   // Guards (P0): Codex reports cached reads but never cache writes, so the
   // cache pair is unreported rather than a write count of 0.
@@ -122,6 +126,57 @@ test("parseCodexEvalRun reads a tool turn, deduping item.started/completed", () 
   assert.deepEqual(r.toolCalls[0].outcome, { state: "succeeded" });
   assert.equal(r.output, "It printed TESTBUD_TOOL_TEST");
 });
+
+test("parseCodexEvalRun's output is the last message, not what the agent said on the way", () => {
+  // Guards (P0): narration before a tool call never reads as part of the answer.
+  assert.equal(
+    parseCodexEvalRun({ stdout: SKILL }).output,
+    "SKILL_FIRED_XYZZY",
+  );
+});
+
+test("parseCodexEvalRun: a run whose agent said nothing has no answer, never its own event lines", () => {
+  const silent = JSON.stringify({ type: "turn.started" });
+  // Guards (P0): a scorer that reads `output` never grades the transport.
+  assert.equal(parseCodexEvalRun({ stdout: silent }).output, "");
+});
+
+/** A turn's usage block, and the same run with a subagent in it. */
+const turnOf = (usage: object) => ({ type: "turn.completed", usage });
+const SPAWN = {
+  type: "item.completed",
+  item: {
+    id: "item_0",
+    type: "collab_tool_call",
+    tool: "spawn_agent",
+    receiver_thread_ids: ["t2"],
+    status: "completed",
+  },
+};
+
+test.each([
+  ["no cached count", [turnOf({ input_tokens: 10, output_tokens: 2 })]],
+  [
+    "more cached than input",
+    [turnOf({ input_tokens: 10, cached_input_tokens: 11, output_tokens: 2 })],
+  ],
+  [
+    "a subagent, whose tokens Codex leaves out",
+    [
+      SPAWN,
+      turnOf({ input_tokens: 10, cached_input_tokens: 0, output_tokens: 2 }),
+    ],
+  ],
+])(
+  "parseCodexEvalRun: %s: tokens are unreported, with the reason",
+  (_name, events) => {
+    const { tokens } = parseCodexEvalRun({
+      stdout: events.map((e) => JSON.stringify(e)).join("\n"),
+    }).usage;
+    // Guards (P0): a count of part of the run is never printed as the run's.
+    assert.ok(tokens.state === "unreported" && tokens.why.length > 0);
+  },
+);
 
 test("codexSkillFired detects a skill via its SKILL.md read", () => {
   const r = parseCodexEvalRun({ stdout: SKILL });
@@ -158,35 +213,6 @@ test("codexRunError detects a rate-limit / errored turn (not a clean miss)", () 
   );
 });
 
-test("installCodexSkills materializes a plugin's skills into <cwd>/.agents/skills", () => {
-  // Guards: the skills land where Codex discovers a project's skills (the
-  // layout's `.agents/skills`), not the `.codex/skills` it never reads.
-  const root = mkdtempSync(join(tmpdir(), "codex-install-"));
-  try {
-    const pluginDir = join(root, "plugin");
-    for (const name of ["alpha", "beta"]) {
-      mkdirSync(join(pluginDir, "skills", name), { recursive: true });
-      writeFileSync(
-        join(pluginDir, "skills", name, "SKILL.md"),
-        `---\nname: ${name}\n---\nbody`,
-      );
-    }
-    const cwd = join(root, "run");
-    mkdirSync(cwd, { recursive: true });
-    const n = installCodexSkills(pluginDir, cwd);
-    assert.equal(n, 2);
-    assert.ok(existsSync(join(cwd, ".agents", "skills", "alpha", "SKILL.md")));
-    assert.match(
-      readFileSync(join(cwd, ".agents", "skills", "beta", "SKILL.md"), "utf-8"),
-      /name: beta/,
-    );
-    // no skills dir → 0, no throw
-    assert.equal(installCodexSkills(join(root, "nope"), cwd), 0);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test("codexEvalDriver wires the codex parser + rate-limit detector", () => {
   assert.equal(codexEvalDriver.runError, codexRunError);
   assert.equal(typeof codexEvalDriver.runner, "function");
@@ -207,7 +233,8 @@ test("codexEvalDriver.parse returns the plain numbers a wrapping adapter reads",
   assert.deepEqual(plain.usage, {
     costUsd: 0,
     durationMs: 0,
-    inputTokens: 23704,
+    // Guards: fresh input, as the field's own doc says: 23704 less 16640 cached.
+    inputTokens: 7064,
     outputTokens: 110,
     cacheCreationTokens: 0,
     cacheReadTokens: 16640,
@@ -258,7 +285,7 @@ test("parseCodexEvalRun says the run reported no cost", () => {
   const done = parseCodexEvalRun({
     stdout: JSON.stringify({
       type: "turn.completed",
-      usage: { input_tokens: 10, output_tokens: 2 },
+      usage: { input_tokens: 10, cached_input_tokens: 0, output_tokens: 2 },
     }),
   });
   // Guards (P0): no USD from Codex is unreported, never $0.
@@ -296,11 +323,35 @@ test("codexLiveDriver: the trigger-rate route is the current battery", () => {
 const installOnlyRunner =
   (installed: string[]) =>
   (a: AgentRunArgs): Promise<RunOut> => {
-    (a.pluginDirs ?? []).forEach((d) => installCodexSkills(d, a.cwd));
+    const sources = (a.pluginDirs ?? []).map((dir) => ({
+      kind: "plugin",
+      dir,
+    }));
+    installCodexSkills(sources, a.cwd);
     const at = join(a.cwd, ".agents", "skills", "greet", "SKILL.md");
     installed.push(readFileSync(at, "utf-8"));
     return Promise.resolve({ code: 0, stdout: "" });
   };
+
+/** The inputs a Codex eval's battery reads, over this machine's disk. */
+function codexIo() {
+  const at = {
+    live: codexLiveDriver,
+    layout: codexAdapter.layout,
+    port: {
+      harness: "codex",
+      proc: testProc(),
+      defaults: {},
+      machine: evalKitMachine,
+    },
+  };
+  return kitInputReader(evalKitMachine, {
+    name: "codex",
+    instructionFile: codexAdapter.layout.instructionFile,
+    skills: (setup) => foundSkills(setup, at),
+    plugin: (dir) => pluginSkillsAt(dir, at),
+  });
+}
 
 test("a triggerRate request on Codex reaches the port and installs the stub into the run's .agents/skills", async () => {
   // A Codex repo keeps its skills at `.agents/skills/<name>/SKILL.md`, so the
@@ -313,10 +364,18 @@ test("a triggerRate request on Codex reaches the port and installs the stub into
     "---\nname: greet\ndescription: Greets the user.\n---\n\nStep 1: run the expensive thing\n",
   );
   const plugin = join(repo, ".agents");
-  const io = kitInputReader(evalKitMachine, codexLiveDriver);
-  // Guards: `plugin: ".agents"` resolves the repo's skills, spelled as they fire on Codex.
-  assert.deepEqual(io.skillIds(plugin), ["greet"]);
-  const parts = triggerRate({ plugin, skill: "greet", prompts: ["say hi"] });
+  const extensions = [{ kind: "plugin" as const, dir: plugin }];
+  const io = codexIo();
+  // Guards: a `.agents` dir as a plugin resolves the repo's skills, named as their author did.
+  assert.deepEqual(
+    io.skills({ extensions }).map((s) => s.id),
+    ["greet"],
+  );
+  const parts = triggerRate({
+    extensions,
+    skill: "greet",
+    prompts: ["say hi"],
+  });
   const request = parts.task({ set: "relevant", prompt: "say hi" }, io);
   const installed: string[] = [];
   const port = liveRunPort({
@@ -335,7 +394,7 @@ test("a triggerRate request on Codex reaches the port and installs the stub into
     declaredHooks: () => [],
     served: servedLedger(),
   });
-  await port.begin?.(1);
+  await port.begin?.(1, []);
   await port.run(request, () => Promise.resolve(undefined), uncancelled());
   // Guards: the stubbed request runs on Codex instead of being refused.
   assert.equal(installed.length, 1);
@@ -362,5 +421,47 @@ test("the codex eval runner refuses a run with no tool before it spawns anything
         experimental_noTools: true,
       }),
     { message: CODEX_NO_TOOLS },
+  );
+});
+
+test("the runner refuses an effort, settings or skills codex cannot take before it starts codex", () => {
+  const dir = mkdtempSync(join(tmpdir(), "codex-refuse-"));
+  try {
+    const args = { task: "t", cwd: join(dir, "run"), timeoutMs: 1000 };
+    const settingsFile = join(dir, "settings.json");
+    writeFileSync(settingsFile, JSON.stringify({ sandbox_mode: "read-only" }));
+    // Guards (P0): each reaches the run or stops it, never a run that dropped it.
+    assert.throws(() => codexEvalDriver.runner({ ...args, effort: 9 }), {
+      message: /effort 9/,
+    });
+    assert.throws(() => codexEvalDriver.runner({ ...args, settingsFile }), {
+      message: /settings\.sandbox_mode/,
+    });
+    writeFileSync(settingsFile, "[]");
+    assert.throws(() => codexEvalDriver.runner({ ...args, settingsFile }), {
+      message: /record of settings/,
+    });
+    assert.throws(
+      () => codexEvalDriver.runner({ ...args, pluginDirs: [dir] }),
+      {
+        message: /holds no skill Codex can load/,
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test.each([
+  ["allowedTools", { allowedTools: [] }],
+  ["allowedTools", { allowedTools: ["Read"] }],
+  ["availableTools", { availableTools: ["Read"] }],
+  ["permissionMode", { permissionMode: "plan" }],
+])("the runner refuses %s before it starts codex: %o", (field, said) => {
+  const args = { task: "t", cwd: "/tmp/x", model: "m", timeoutMs: 1000 };
+  // Guards (#1401): the runner took the list and ran every tool, so a result described another run.
+  assert.throws(
+    () => codexEvalDriver.runner({ ...args, ...said }),
+    new RegExp(field),
   );
 });

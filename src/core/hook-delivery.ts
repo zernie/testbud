@@ -38,9 +38,10 @@
  */
 import type { EventCapabilityTable, HookChannel } from "./event-capability.js";
 import { capabilityOf } from "./event-capability.js";
+import { seal } from "./future.js";
 
 /**
- * A route by which hook text reached the model.
+ * A route by which hook text reached the model. A minor release may add one, which `"~future"` stands for: keep a `default`.
  *
  * @public
  */
@@ -52,7 +53,8 @@ export type DeliveryChannel =
   /** stderr at the block exit code, on an event honouring `feedback`. */
   | "exit-code-feedback"
   /** JSON `decision: "block"` + `reason`, on an event honouring `feedback`. */
-  | "decision-reason";
+  | "decision-reason"
+  | ("~future" & { readonly "~unconstructible": never });
 
 /**
  * Text the hook printed that reached NO channel the model reads.
@@ -60,6 +62,7 @@ export type DeliveryChannel =
  * @public
  */
 export interface StrandedOutput {
+  readonly "~unconstructible": never;
   readonly stream: "stdout" | "stderr";
   readonly bytes: number;
   /** Why it went nowhere — phrased as an instruction, not a verdict. */
@@ -71,6 +74,8 @@ export interface StrandedOutput {
  * causes and a test failure must name the right one (`make-the-distinction-a-type`):
  * the hook said nothing, it said something on a dead stream, it blocked
  * instead, or we do not know this event.
+ * A minor release may add a kind, which `"~future"`
+ * stands for: keep a `default`.
  *
  * @public
  */
@@ -91,7 +96,8 @@ export type HookDelivery =
    */
   | { readonly kind: "silent" }
   /** The table has no row for this event, so delivery cannot be judged. */
-  | { readonly kind: "unknown"; readonly event: string; readonly why: string };
+  | { readonly kind: "unknown"; readonly event: string; readonly why: string }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /** What a finished hook process left behind — the observable half. */
 export interface HookEmission {
@@ -150,7 +156,10 @@ const strand = (
   stream: StrandedOutput["stream"],
   text: string,
   why: string,
-): Part => ({ via: [], stranded: [{ stream, bytes: byteLength(text), why }] });
+): Part => ({
+  via: [],
+  stranded: [seal<StrandedOutput>({ stream, bytes: byteLength(text), why })],
+});
 
 /** True iff the JSON or the exit code expresses a veto under this protocol. */
 function vetoExpressed(e: HookEmission, f: DeliveryFacts): boolean {

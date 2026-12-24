@@ -11,6 +11,7 @@
  * it imports the pure evaluator and the check counter, never the harness runner
  * or the eval tier.
  */
+import { futureArm } from "./core/future.js";
 import {
   hookSource,
   runHookProgram as evaluateHookProgram,
@@ -26,9 +27,16 @@ import { recordCheck, recordSurfaceProbe } from "./check-count.js";
 
 /** Render a {@link HookProgramOutcome} for a check message. */
 function describeOutcome(o: HookProgramOutcome): string {
-  if (o.kind === "decision") return `${o.decision.kind} (a gate decision)`;
-  if (o.kind === "injection") return `an injection`;
-  return `${o.reaction.kind} (a reaction)`;
+  switch (o.kind) {
+    case "decision":
+      return `${o.decision.kind} (a gate decision)`;
+    case "injection":
+      return `an injection`;
+    case "reaction":
+      return `${o.reaction.kind} (a reaction)`;
+    case "~future":
+      return futureArm(o);
+  }
 }
 
 /**

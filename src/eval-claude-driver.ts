@@ -5,6 +5,8 @@
  * `src/eval.ts` so the eval kit's executing tier never loads the audit's
  * trigger-rate measurement.
  */
+import * as R from "remeda";
+
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import {
   hasModelAccess,
@@ -13,11 +15,9 @@ import {
 } from "./adapters/claude-code/model-access.js";
 import type {
   BuiltInEvalDriver,
-  EvalUsage,
   PlainParsedModelRun,
   ReportedModelRun,
   RunOut,
-  RunUsage,
 } from "./core/eval-driver.js";
 import {
   didFire,
@@ -26,40 +26,43 @@ import {
   type FiredSet,
 } from "./core/skill-fired.js";
 import { experimental_withReportedRead as withReportedRead } from "./core/parsed-model-run.js";
-import {
-  reported,
-  reportedNumber,
-  unreported,
-  type Reported,
-} from "./core/reported.js";
+import { reportedOr } from "./core/reported.js";
 import {
   parseToolCalls,
-  parseResultEvent,
+  parseResultEvents,
   streamHookFacts,
   replyFacts,
   parseSubagents,
   servedModelOf,
+  startedWithOf,
   skillCalls,
   streamSkillFacts,
   toolCallGap,
+  CLAUDE_APPROVED_TOOLS,
+  CLAUDE_PERMISSION_MODES,
+  CLAUDE_TOOL_NAMES,
   type Trace,
 } from "./harness-test.js";
-import { EVAL_RUNTIME, spawnAgent } from "./eval-agent-spawn.js";
+import {
+  plainUsage,
+  streamUsage,
+  turnsFrom,
+  usageFrom,
+} from "./claude-usage.js";
+import { spawnAgent } from "./eval-agent-spawn.js";
 import {
   claudeResultOf,
   claudeRunLoss,
+  cutWhy,
   resultErrorWhy,
 } from "./eval-run-loss.js";
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object";
-}
 
 /**
  * Why a Claude Code run errored, or null for one that is evidence. The
  * driver's `runError`, as Codex's `codexRunError` is for Codex: a run
- * the timeout killed, a `result` the harness marked `is_error` (a 429, a
- * 5xx, a refused request), or a non-zero exit with no `result` at all. Each
+ * the timeout killed, a last `result` the harness marked `is_error` (a 429, a
+ * 5xx, a refused request) or that says a subagent was cut, or a non-zero exit
+ * with no `result` at all. Each
  * reads as "the skill did not fire, cost $0" when scored, so a should-not
  * gate would pass on nothing. A run that printed no `result` and exited 0
  * stays evidence. The run-loss rule reads `claudeRunLoss`, its successor,
@@ -69,122 +72,10 @@ export function claudeRunError(out: Readonly<RunOut>): string | null {
   if (out.timedOut === true)
     return "the timeout killed the run before it reported a result";
   const result = claudeResultOf(out);
-  if (result !== undefined) return resultErrorWhy(result);
+  if (result !== undefined) return resultErrorWhy(result) ?? cutWhy(result);
   return out.code === 0
     ? null
     : `the harness exited ${String(out.code)} with no result`;
-}
-
-/** Why a run with no `result` event (one the timeout killed) reports nothing. */
-const NO_RESULT = "the run ended without a result event";
-
-/** Two numeric fields of one record, under new names, reported only when both are numbers. */
-function reportedPair<K extends string>(
-  record: Readonly<Record<string, unknown>>,
-  fields: Readonly<Record<K, string>>,
-  why: string,
-): Reported<Readonly<Record<K, number>>> {
-  const entries = Object.entries<string>(fields).map(
-    ([name, key]) => [name, record[key]] as const,
-  );
-  return entries.every(([, v]) => typeof v === "number")
-    ? reported(Object.fromEntries(entries) as Record<K, number>)
-    : unreported(EVAL_RUNTIME.name, why);
-}
-
-/** The `result` event's `usage` keys behind each reported pair. */
-const TOKEN_FIELDS = { input: "input_tokens", output: "output_tokens" };
-const CACHE_FIELDS = {
-  creation: "cache_creation_input_tokens",
-  read: "cache_read_input_tokens",
-};
-
-/**
- * What a run spent, read from its `result` event. A field the event lacks is
- * `unreported`, and a run with no `result` event reports nothing: its cost is
- * unknown, never $0.
- */
-function usageFrom(
-  result: Record<string, unknown> | null,
-): Omit<RunUsage, "durationMs"> {
-  const usage = isRecord(result?.usage) ? result.usage : {};
-  const why = (text: string): string =>
-    result === null ? NO_RESULT : `the result event carries no ${text}`;
-  return {
-    costUsd: reportedNumber(
-      result?.total_cost_usd,
-      EVAL_RUNTIME.name,
-      why("total_cost_usd"),
-    ),
-    tokens: reportedPair(usage, TOKEN_FIELDS, why("token counts")),
-    cacheTokens: reportedPair(usage, CACHE_FIELDS, why("cache token counts")),
-  };
-}
-
-/** Parse per-run cost and tokens from a stream — pure, model-free. */
-export function parseUsage(stdout: string): Omit<RunUsage, "durationMs"> {
-  return usageFrom(parseResultEvent(stdout));
-}
-
-/** The plain-number usage from a Claude Code `result` event (0 when absent). */
-export function legacyUsageFrom(
-  result: Readonly<Record<string, unknown>>,
-): EvalUsage {
-  const num = (v: unknown): number => (typeof v === "number" ? v : 0);
-  const usage = isRecord(result.usage) ? result.usage : {};
-  return {
-    costUsd: num(result.total_cost_usd),
-    durationMs: num(result.duration_ms),
-    inputTokens: num(usage.input_tokens),
-    outputTokens: num(usage.output_tokens),
-    cacheCreationTokens: num(usage.cache_creation_input_tokens),
-    cacheReadTokens: num(usage.cache_read_input_tokens),
-  };
-}
-
-/** An `assistant` event's message id and usage, or null for any other line. */
-function assistantUsage(
-  line: string,
-): readonly [string, Readonly<Record<string, unknown>>] | null {
-  try {
-    const evt: unknown = JSON.parse(line);
-    if (!isRecord(evt) || evt.type !== "assistant" || !isRecord(evt.message))
-      return null;
-    const { id, usage } = evt.message;
-    return typeof id === "string" && isRecord(usage) ? [id, usage] : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * What a run with no `result` event had spent, read from its `assistant`
- * events: a FLOOR, not a measurement. Each API response is counted once (the
- * events of one response share its message id). Input and cache tokens are
- * exact; `output_tokens` is the count at `message_start`, a placeholder far
- * below the real one, and no USD is reported at all — Claude Code's cost
- * tracking docs say the same of this recovery path.
- */
-export function streamUsage(stdout: string): EvalUsage {
-  const byId = Object.fromEntries(
-    stdout
-      .split("\n")
-      .map(assistantUsage)
-      .filter((e) => e !== null),
-  );
-  const sum = (key: string): number =>
-    Object.values(byId).reduce(
-      (acc, u) => acc + (typeof u[key] === "number" ? u[key] : 0),
-      0,
-    );
-  return {
-    costUsd: 0,
-    durationMs: 0,
-    inputTokens: sum("input_tokens"),
-    outputTokens: sum("output_tokens"),
-    cacheCreationTokens: sum("cache_creation_input_tokens"),
-    cacheReadTokens: sum("cache_read_input_tokens"),
-  };
 }
 
 /**
@@ -193,14 +84,11 @@ export function streamUsage(stdout: string): EvalUsage {
  * @public
  */
 export function parseClaudeRun(out: RunOut): ReportedModelRun {
-  const result = parseResultEvent(out.stdout);
+  const results = parseResultEvents(out.stdout);
+  const result = results.at(-1) ?? null;
   const toolCalls = parseToolCalls(out.stdout);
   return {
-    turns: reportedNumber(
-      result?.num_turns,
-      EVAL_RUNTIME.name,
-      result === null ? NO_RESULT : "the result event carries no num_turns",
-    ),
+    turns: turnsFrom(results),
     output: typeof result?.result === "string" ? result.result : "",
     toolCalls,
     ...toolCallGap(out.stdout),
@@ -209,21 +97,21 @@ export function parseClaudeRun(out: RunOut): ReportedModelRun {
     subagents: parseSubagents(out.stdout),
     replies: replyFacts(out.stdout),
     experimental_servedModel: servedModelOf(out.stdout),
+    experimental_startedWith: startedWithOf(out.stdout),
     usage: usageFrom(result),
   };
 }
 
 /**
  * Claude Code's stream-json in the plain-number spelling: what
- * `claudeEvalDriver.parse` returns, field for field as it always did
- * (`turns` and every count 0 when the run reported none, `costObserved`
- * false when it reported no cost), so an adapter that wraps it keeps reading
- * numbers. testbud's own engine reads the run through {@link parseClaudeRun},
+ * `claudeEvalDriver.parse` returns (`turns` and every count 0 when the run
+ * reported none, `costObserved` false when it reported no cost), so an
+ * adapter that wraps it keeps reading numbers. testbud's own engine reads the run through {@link parseClaudeRun},
  * which says what was not reported.
  */
 export const parseClaudeRunPlain = withReportedRead(
   (out: RunOut): PlainParsedModelRun => {
-    const result = parseResultEvent(out.stdout);
+    const results = parseResultEvents(out.stdout);
     const run = parseClaudeRun(out);
     return {
       output: run.output,
@@ -235,13 +123,16 @@ export const parseClaudeRunPlain = withReportedRead(
       hooks: run.hooks,
       subagents: run.subagents,
       replies: run.replies,
-      ...(run.experimental_servedModel === undefined
-        ? {}
-        : { experimental_servedModel: run.experimental_servedModel }),
-      turns: typeof result?.num_turns === "number" ? result.num_turns : 0,
+      ...R.pickBy(
+        R.pick(run, ["experimental_servedModel", "experimental_startedWith"]),
+        R.isDefined,
+      ),
+      turns: reportedOr(run.turns, () => 0),
       usage:
-        result === null ? streamUsage(out.stdout) : legacyUsageFrom(result),
-      costObserved: typeof result?.total_cost_usd === "number",
+        results.length === 0
+          ? streamUsage(out.stdout)
+          : plainUsage(run.usage, results),
+      costObserved: run.usage.costUsd.state === "reported",
     };
   },
   parseClaudeRun,
@@ -320,16 +211,18 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
   // whose plugin shape testbud packages, so a stubbed rebuild is validated.
   installsStubs: true,
   // `claude` takes `--model`; haiku is the cheapest model that runs a task,
-  // and a battery that measures selection sets its own (`defaultModel`).
+  // and a battery that measures a skill's choice runs on sonnet: a weaker model
+  // under-selects.
   runDefaults: {
-    model: { kind: "passed", model: "haiku" },
-    tools: {
-      kind: "passed",
-      tools: ["Read", "Edit", "Write", "Bash", "Skill"],
-    },
+    model: { kind: "passed", model: "haiku", batteryModel: "sonnet" },
+    tools: { kind: "passed", builtIn: CLAUDE_TOOL_NAMES },
+    allowedTools: { kind: "passed", tools: CLAUDE_APPROVED_TOOLS },
+    permissionMode: CLAUDE_PERMISSION_MODES,
     settings: { kind: "passed" },
+    effort: { kind: "passed" },
+    plugin: { kind: "passed" },
     timeoutMs: 240_000,
-    // A PreToolUse hook that exits 2 blocks the call; `disableAllHooks: true`
+    // A PreToolUse hook that answers "deny" blocks the call; `disableAllHooks: true`
     // in the run's settings would stop every hook, the deny hook included.
     experimental_interceptTools: {
       kind: "settings-hook",
@@ -342,6 +235,8 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
     // `claude` starts in the cwd testbud spawns it in and writes nothing
     // there before the agent: the run's settings go beside it, by flag.
     experimental_workspace: { kind: "in-cwd", laidPaths: [] },
+    // `claude` starts with the run's HOME, where testbud lays `env.home`.
+    experimental_home: { kind: "seeded" },
   },
   // `claude -p --output-format stream-json` ends with `total_cost_usd`.
   costUsd: { kind: "reported" },

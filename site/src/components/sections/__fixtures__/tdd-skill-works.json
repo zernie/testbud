@@ -4,16 +4,16 @@
     "runs": 10
   },
   "with": {
-    "passed": 8,
+    "passed": 10,
     "runs": 10
   },
-  "deltaLine": "  deltas   testFirst better, +0.800 (p = 0.002)",
+  "deltaLine": "  deltas   testFirst better, +1.00 (p < 0.001)",
   "fired": {
-    "passed": 9,
+    "passed": 10,
     "runs": 10
   },
   "usage": {
     "runs": 20,
-    "billLine": "20 run(s) · $1.1435 · 184s"
+    "billLine": "20 run(s) · $1.1626 · 171s"
   }
 }

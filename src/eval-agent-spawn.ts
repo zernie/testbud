@@ -17,7 +17,10 @@ import {
 import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 
-import { claudeCodeRuntime } from "./adapters/claude-code/runtime.js";
+import {
+  claudeCodeRuntime,
+  claudeRunFlags,
+} from "./adapters/claude-code/runtime.js";
 import type { ChildRun } from "./core/child-run.js";
 import type { AgentRunArgs, AgentRunner, RunOut } from "./core/eval-driver.js";
 import { refuseOutsideRunner } from "./core/eval-load-phase.js";
@@ -59,15 +62,27 @@ export const EVAL_RUNTIME: HarnessRuntime = claudeCodeRuntime;
  * environment into an untrusted, model-driven run.
  */
 export function resolveSpawnEnv(
-  a: Pick<AgentRunArgs, "env" | "replaceEnv" | "effort">,
+  a: Pick<AgentRunArgs, "env" | "replaceEnv" | "effort" | "timeoutMs">,
   base: Readonly<NodeJS.ProcessEnv>,
 ): NodeJS.ProcessEnv {
   const resolved = a.replaceEnv ? (a.env ?? {}) : { ...base, ...a.env };
-  return pinEffortEnv(
-    withoutSessionIdentity(resolved, EVAL_RUNTIME.runEnv),
-    a.effort,
-  );
+  return {
+    ...pinEffortEnv(
+      withoutSessionIdentity(resolved, EVAL_RUNTIME.runEnv),
+      a.effort,
+    ),
+    [SUBAGENT_WAIT_ENV_VAR]: String(Math.ceil(a.timeoutMs)),
+  };
 }
+
+/**
+ * How long, in ms after the agent's last turn, `claude -p` waits for the
+ * subagents still working in the background before it stops them and exits 0.
+ * Pinned to the run's own time limit, over whatever the shell or the eval's
+ * env says: `timeoutMs` is then the one limit a run has, and a run that
+ * exceeds it is lost as `timed-out` rather than answered without its helpers.
+ */
+export const SUBAGENT_WAIT_ENV_VAR = "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS";
 
 /**
  * The env var name the harness reads for the reasoning budget. It sits ABOVE the
@@ -179,45 +194,21 @@ export function buildAgentArgs(a: AgentRunArgs): string[] {
     // Each hook's `hook_response` in the stream, so `trace.hooks` records what
     // the hooks did rather than [] by omission (#770).
     HOOK_EVENTS_FLAG,
-    "--model",
-    a.model,
+    ...(a.model === undefined ? [] : ["--model", a.model]),
     ...(a.effort !== undefined ? ["--effort", String(a.effort)] : []),
     // The run's own share of `maxCostUsd`: past it the CLI ends the turn and
     // still reports `total_cost_usd`, which a run killed by the timeout cannot.
     ...(a.maxBudgetUsd !== undefined
       ? ["--max-budget-usd", String(a.maxBudgetUsd)]
       : []),
-    ...permissionFlags(a),
-    ...(a.pluginDirs ?? []).flatMap((d) => ["--plugin-dir", resolve(d)]),
-    ...(a.settingsFile === undefined ? [] : ["--settings", a.settingsFile]),
-  ];
-}
-
-/**
- * A run with no tool (`experimental_noTools`, the judge turn): no built-in
- * tool exists, no MCP server but the built-in ones loads, and any call left
- * is denied rather than accepted.
- */
-const NO_TOOL_FLAGS: readonly string[] = [
-  "--permission-mode",
-  "dontAsk",
-  "--tools",
-  "",
-  // eslint-disable-next-line local/no-rule-ids -- a Claude Code CLI flag that contains the words of a rule id, not the rule
-  "--strict-mcp-config",
-];
-
-/** What the run may do with tools: none at all, or the eval's edit-accepting mode and its allowlist. Pure. */
-function permissionFlags(
-  a: Pick<AgentRunArgs, "tools" | "experimental_noTools">,
-): readonly string[] {
-  if (a.experimental_noTools === true) return NO_TOOL_FLAGS;
-  return [
-    "--permission-mode",
-    "acceptEdits",
-    // A permission allowlist: an empty one approves nothing, so the flag is
-    // left out (a bare `--allowedTools` exits before any model turn).
-    ...(a.tools.length === 0 ? [] : ["--allowedTools", ...a.tools]),
+    ...claudeRunFlags({
+      permissionMode: a.permissionMode,
+      tools: a.availableTools,
+      allowedTools: a.allowedTools,
+      pluginDirs: a.pluginDirs?.map((dir) => resolve(dir)),
+      settingsFile: a.settingsFile,
+      noTools: a.experimental_noTools,
+    }),
   ];
 }
 
@@ -377,37 +368,42 @@ export function runOutOfChild(run: ChildRun): Readonly<RunOut> {
 
 // Moves with #552: the harness version is a Claude Code fact, like the spawn above.
 /* v8 ignore start -- spawns the real harness binary; memoized, cache-path only */
-let cachedRawVersion: string | undefined;
+let rawVersions: Readonly<Record<string, string>> = {};
 /**
- * `claude --version` as printed, memoized (one spawn per process); "unknown"
- * when the binary is absent. A container image installs this exact version.
+ * What `runtime`'s binary prints for `--version`, memoized (one spawn per
+ * binary and process); "unknown" when it is absent. A container image installs
+ * this exact version.
  */
-export function rawHarnessVersion(): string {
-  if (cachedRawVersion === undefined) {
-    try {
-      cachedRawVersion = execSync(`${EVAL_RUNTIME.agentBinary} --version`, {
-        encoding: "utf-8",
-        stdio: ["ignore", "pipe", "ignore"],
-      });
-    } catch {
-      cachedRawVersion = "unknown";
-    }
+export function rawHarnessVersion({
+  agentBinary,
+}: Pick<HarnessRuntime, "agentBinary"> = EVAL_RUNTIME): string {
+  const known = rawVersions[agentBinary] ?? printedVersion(agentBinary);
+  rawVersions = { ...rawVersions, [agentBinary]: known };
+  return known;
+}
+
+function printedVersion(agentBinary: string): string {
+  try {
+    return execSync(`${agentBinary} --version`, {
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    return "unknown";
   }
-  return cachedRawVersion;
 }
 
 /**
- * The harness binary version, reduced to its behaviorally-significant token by
- * the runtime port's {@link HarnessRuntime.versionKey} — so a Claude Code
- * **minor/major** upgrade (new system prompt / tool defs) invalidates a stale
- * replay while patches don't churn it. The reduction is per-harness (CC →
- * `major.minor`, Codex → `""`) and lives on the adapter, not here. Resolved only
- * on the cache path, "unknown" if the binary isn't found (then it doesn't
- * partition the key).
+ * The version of `runtime`'s binary, reduced to its behaviorally-significant
+ * token by the runtime port's {@link HarnessRuntime.versionKey}. The reduction
+ * is per harness and lives on the adapter, not here. A lock records it as
+ * provenance; resolved only on that path, "unknown" if the binary isn't found.
  */
-export function harnessVersion(): string {
-  const raw = rawHarnessVersion();
-  return raw === "unknown" ? "unknown" : EVAL_RUNTIME.versionKey(raw);
+export function harnessVersion(
+  runtime: Pick<HarnessRuntime, "agentBinary" | "versionKey"> = EVAL_RUNTIME,
+): string {
+  const raw = rawHarnessVersion(runtime);
+  return raw === "unknown" ? "unknown" : runtime.versionKey(raw);
 }
 /* v8 ignore stop */
 

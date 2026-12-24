@@ -37,6 +37,11 @@ export type SpecField =
    * `dir` encodes one, so a key holds no machine path.
    */
   | { readonly kind: "keyData" }
+  /**
+   * A directory a run loads a copy of, encoded as `dir` encodes one, by the
+   * content of that copy ({@link SpecIO.copyHash}).
+   */
+  | { readonly kind: "copy" }
   /** A run's workspace, encoded by the content it copies ({@link SpecIO.workspaceHash}). */
   | { readonly kind: "workspace" }
   /** A check (`src/check.ts`), encoded by its `toJSON`. */
@@ -77,6 +82,8 @@ export type Json =
 /** The machine side of the encoder: a directory's content hash, and a workspace's. */
 export interface SpecIO {
   readonly dirHash: (path: string) => string;
+  /** The content of the copy a run loads of a directory; throws why it cannot be copied. */
+  readonly copyHash: (copied: unknown) => string;
   /**
    * The content a run's workspace copies (its commit's tree, its patch, its
    * deps), hashed; throws why it cannot be read (a commit this clone lacks).
@@ -86,13 +93,16 @@ export interface SpecIO {
 
 /**
  * A {@link SpecIO} that hashes directories with `dirHash` and refuses a
- * workspace: a value of `what` names none.
+ * copied one and a workspace: a value of `what` names none.
  */
 export const dirsOnlyIO = (
   dirHash: (path: string) => string,
   what: string,
 ): SpecIO => ({
   dirHash,
+  copyHash: () => {
+    throw new Error(`${what} names no copied directory to hash`);
+  },
   workspaceHash: () => {
     throw new Error(`${what} names no workspace to hash`);
   },
@@ -119,6 +129,7 @@ export const vocab = {
   data: (): SpecField => ({ kind: "data" }),
   dir: (): SpecField => ({ kind: "dir" }),
   keyData: (): SpecField => ({ kind: "keyData" }),
+  copy: (): SpecField => ({ kind: "copy" }),
   workspace: (): SpecField => ({ kind: "workspace" }),
   check: (): SpecField => ({ kind: "check" }),
   predicate: (): SpecField => ({ kind: "predicate" }),

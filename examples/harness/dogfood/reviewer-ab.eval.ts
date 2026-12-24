@@ -41,8 +41,9 @@
  *   - the sub's `result()` testbud:ok/err block lands in its RETURN — the dispatch's
  *     top-level tool_result — NOT in the lead's text and NOT in the sub's own assistant
  *     messages. So all three fields read the sub's `output` and `toolCalls`;
- *   - sonnet won't DELEGATE on a soft task (it reviews inline), so `tools: ["Task"]`
- *     forces it (the lead has no Read; the sub keeps its own).
+ *   - sonnet won't DELEGATE on a soft task (it reviews inline), so the prompt orders it
+ *     to. `tools: ["Task"]` is no way to force it: that list limits the subagent too,
+ *     which would then have no Read.
  * VERDICT (2026-06-20, on the older eval shape, sonnet, 2 trials/arm):
  *   field          prose   spec
  *   (1) sub ran     100%    100%   ← fair A/B (only the contract differs)
@@ -53,9 +54,14 @@
  * contracts make measurement affordable" thesis, validated on testbud's OWN contract.
  */
 import { abTest, defineEval } from "../../../dist/entries/eval.js";
+import { claudeCode } from "../../../dist/entries/harness/claude-code.js";
 import { fileURLToPath } from "node:url";
 
-const dir = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+const plugin = (p: string) =>
+  ({
+    kind: "plugin",
+    dir: fileURLToPath(new URL(p, import.meta.url)),
+  }) as const;
 
 /** The agent type without its plugin's name (`reviewer-spec:code-reviewer`). */
 const agentOf = (name: string) => name.split(":").at(-1);
@@ -74,8 +80,8 @@ export default defineEval({
       },
     ],
     arms: {
-      prose: { plugin: dir("./reviewer-ab/prose") },
-      spec: { plugin: dir("./reviewer-ab/spec") },
+      prose: { extensions: [plugin("./reviewer-ab/prose")] },
+      spec: { extensions: [plugin("./reviewer-ab/spec")] },
     },
     task: (c) => ({
       prompt: c.prompt,
@@ -86,10 +92,10 @@ export default defineEval({
             "function add(a, b) { return a - b; } // should add\nmodule.exports = { add };\n",
         },
       },
-      // Force delegation: the LEAD may only spawn a subagent (no Read/Grep of its
-      // own), so it cannot review inline — it MUST dispatch code-reviewer (which
-      // has its own Read). Removes the "lead reviewed it itself" confound.
-      tools: ["Task"],
+      // The one tool the run approves in advance. It does not take Read from the
+      // lead, so the scorer reads the SUBAGENT's record, and a lead that reviewed
+      // the file itself scores false.
+      harness: claudeCode({ allowedTools: ["Task"] }),
     }),
     // All three read the SUBAGENT's record (the contract lives in the SUB, not
     // the lead). A run that started no reviewer scores false on all three.
@@ -99,10 +105,15 @@ export default defineEval({
       const reviewer = subagents.items.find(
         (s) => agentOf(s.name) === "code-reviewer",
       );
+      // What the reviewer returned; a run that lost it says so.
+      const returned = reviewer?.output;
+      if (returned !== undefined && returned.state !== "reported")
+        return ctx.cannotTell(returned.why);
+      const text = returned?.value ?? "";
       return {
         ran: reviewer?.toolCalls.some((call) => call.name === "Read") === true,
-        foundBug: BUG_NAMED.test(reviewer?.output ?? ""),
-        typedOutcome: TYPED_BLOCK.test(reviewer?.output ?? ""),
+        foundBug: BUG_NAMED.test(text),
+        typedOutcome: TYPED_BLOCK.test(text),
       };
     },
     baseline: "prose",

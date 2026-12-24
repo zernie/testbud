@@ -38,6 +38,8 @@
  */
 
 import type {
+  ImportSource,
+  InstructionRedirect,
   InstructionRole,
   InstructionScope,
   InstructionViews,
@@ -87,7 +89,7 @@ export interface WeighedFile {
    * says `via @AGENTS.md in CLAUDE.md`. A total a reader cannot decompose is the
    * failure this report exists to prevent.
    */
-  readonly via?: { readonly from: string; readonly token: string };
+  readonly via?: ImportSource;
   /**
    * Set when this file pays into {@link InstructionWeight.committedTotal} but
    * NOT into {@link InstructionWeight.effectiveTotal}: a PER-MACHINE file in
@@ -162,10 +164,7 @@ export interface InstructionWeight {
    * describes loads tens of kilobytes, so the number on its own is a confident
    * wrong answer. See `InstructionChain.redirects` for why the shape is common.
    */
-  readonly redirects: readonly {
-    readonly path: string;
-    readonly to: readonly string[];
-  }[];
+  readonly redirects: readonly InstructionRedirect[];
 }
 
 /** Re-exported from its neutral home, where every always-loaded part is sized. */

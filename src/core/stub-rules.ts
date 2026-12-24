@@ -116,6 +116,8 @@ export interface ToolStub {
  * What happened to one invocation. Three cases, because the two ways a call goes
  * unanswered need different fixes: no rule matched (add a rule), or a rule
  * matched but its `inOrder` answers ran out (add an answer).
+ * A minor release may add a kind, which `"~future"`
+ * stands for: keep a `default`.
  *
  * @public
  */
@@ -134,7 +136,8 @@ export type StubOutcome =
    * was not writable from the agent's shell). Never read from a log: the eval
    * derives it from the agent's tool results.
    */
-  | { readonly kind: "unlogged" };
+  | { readonly kind: "unlogged" }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
  * One recorded invocation of a stub.

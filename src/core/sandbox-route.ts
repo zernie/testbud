@@ -6,6 +6,7 @@
  * laptop and on a runner, and only `TESTBUD_EXPECT_SANDBOX` (a promise the
  * caller makes) turns an unconfined run into a refusal.
  */
+import type { Known } from "./future.js";
 import type { AnyNonEmptyArray } from "ts-essentials";
 import type { NonEmpty } from "./harness-evidence.js";
 
@@ -18,7 +19,7 @@ import type {
   Writable,
 } from "./confinement.js";
 import type { EnvRouteFacts } from "./env-route-facts.js";
-import { resolveExternal } from "./external-route.js";
+import { resolveExternal, type OptOutRoute } from "./external-route.js";
 import type { ParsedSandbox, UnconfinedConsent } from "./script-options.js";
 import type { OsRelease } from "./sandbox-cure.js";
 import {
@@ -111,8 +112,8 @@ export interface RouteFacts extends EnvRouteFacts {
  * @public
  */
 export type Route =
-  | { readonly kind: "run"; readonly confinement: Confinement }
-  | { readonly kind: "refuse"; readonly message: string };
+  | OptOutRoute
+  | { readonly kind: "run"; readonly confinement: Confined };
 
 type Confined = Extract<Confinement, { kind: "confined" }>;
 
@@ -210,7 +211,7 @@ function isolated(
 function chosenUnconfined(
   s: RouteSurface,
   option: ParsedSandbox,
-): UnconfinedWhy | undefined {
+): Known<UnconfinedWhy> | undefined {
   if (s.kind === "battery")
     return s.bypass === undefined
       ? undefined
@@ -222,7 +223,7 @@ function chosenUnconfined(
 
 /** `local/all` is the eval's own opt-out; `local/none` asks the machine. */
 const EVAL_ENV: Readonly<
-  Partial<Record<"local/none" | "local/all", UnconfinedWhy>>
+  Partial<Record<"local/none" | "local/all", Known<UnconfinedWhy>>>
 > = {
   "local/all": {
     kind: "opted-out",
@@ -281,7 +282,7 @@ function refuseUnusable(
 
 /** The words for why an unconfined run had no sandbox. */
 function whyText(
-  why: Exclude<UnconfinedWhy, { kind: "opted-out" | "external" }>,
+  why: Exclude<Known<UnconfinedWhy>, { kind: "opted-out" | "external" }>,
 ): string {
   return why.kind === "unavailable" ? missingText(why.missing) : why.why;
 }
@@ -290,7 +291,7 @@ function whyText(
 function unconfined(
   s: RouteSurface,
   option: ParsedSandbox,
-  f: RouteFacts & { readonly why: UnconfinedWhy },
+  f: RouteFacts & { readonly why: Known<UnconfinedWhy> },
 ): Route {
   const why = f.why;
   if (why.kind === "opted-out" || why.kind === "external")

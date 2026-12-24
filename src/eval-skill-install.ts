@@ -14,12 +14,14 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
   type Dirent,
 } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { stubSkillBody } from "./core/eval-skill-files.js";
+import { LOOSE_SKILLS_NAMESPACE } from "./core/run-setup.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 
 /**
@@ -110,6 +112,18 @@ function skillsDirOf(pluginDir: string): string {
   const direct = join(pluginDir, "skills");
   if (existsSync(direct)) return direct;
   return join(pluginDir, ".claude", "skills");
+}
+
+/**
+ * Give `pluginCopy`, a copy made for one run, a `skills/` where it has none:
+ * a link to `home`, the folder the harness keeps a project's skills in, so a
+ * project named as a plugin hands its skills to every harness. Claude Code
+ * loads none of a plugin's `.claude/skills` by itself.
+ */
+export function linkSkills(pluginCopy: string, home: string): void {
+  const direct = join(pluginCopy, "skills");
+  if (!existsSync(direct) && existsSync(join(pluginCopy, home)))
+    symlinkSync(home, direct);
 }
 
 /** A plugin's declared name (from `.claude-plugin/plugin.json`), for the skill
@@ -252,8 +266,8 @@ export function packageInstallSet(opts: {
 // was the only one that knew about loose dirs (issue #307).
 // ---------------------------------------------------------------------------
 
-/** The plugin name a packaged loose skills dir installs under. */
-export const LOOSE_SKILLS_NAMESPACE = "testbud-loose-skills";
+/** The plugin name a packaged loose skills dir installs under, in a test and an eval alike. */
+export { LOOSE_SKILLS_NAMESPACE };
 
 /** Where the skills come from: a complete plugin, or a loose skills dir. */
 export interface SkillSource {
@@ -324,16 +338,13 @@ export function resolveSkillInstall(
   return { pluginDir: dir, packaged: dir, namespace };
 }
 
-/**
- * What a plugin dir installs, read as an install reads it: the namespace its
- * skill ids carry and the names of its `<name>/SKILL.md` skills.
- */
-export function pluginSkills(pluginDir: string): {
-  readonly namespace: string;
-  readonly skills: readonly string[];
-} {
-  const dir = skillsDirOf(pluginDir);
-  const skills = existsSync(dir)
+/** The first of `paths` with nothing at it, or undefined. */
+export const firstMissing = (paths: readonly string[]): string | undefined =>
+  paths.find((path) => !existsSync(path));
+
+/** The names of the `<name>/SKILL.md` skills directly in `dir`; none where there is no such dir. */
+export const skillNamesIn = (dir: string): readonly string[] =>
+  existsSync(dir)
     ? readdirSync(dir, { withFileTypes: true })
         .filter(
           (e) =>
@@ -342,8 +353,20 @@ export function pluginSkills(pluginDir: string): {
         )
         .map((e) => e.name)
     : [];
+
+/**
+ * What a plugin dir installs: the namespace its skill ids carry and the names
+ * of its `<name>/SKILL.md` skills.
+ */
+export interface PluginSkills {
+  readonly namespace: string;
+  readonly skills: readonly string[];
+}
+
+/** What `pluginDir` installs, read as an install reads it. */
+export function pluginSkills(pluginDir: string): PluginSkills {
   return {
     namespace: pluginName(pluginDir) ?? LOOSE_SKILLS_NAMESPACE,
-    skills,
+    skills: skillNamesIn(skillsDirOf(pluginDir)),
   };
 }

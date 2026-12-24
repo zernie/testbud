@@ -12,11 +12,12 @@
  * TWO KINDS OF FIELD, kept apart on purpose:
  *   - STRICT: `output`, `toolCalls`, `subagents`, `replies`, `skills`,
  *     `toolCallsNotCaptured`, `subagentsNotCaptured`, `hooks`,
- *     `experimental_servedModel`. A value outside the published shapes fails
+ *     `experimental_servedModel`, `experimental_startedWith`. A value outside the published shapes fails
  *     the decode, and so does a subagent list beside `subagentsNotCaptured`:
- *     a parser that cannot read subagents has none to give. The served model is
- *     strict because it is new: it has no older spelling to keep, and a
- *     malformed one read as "unreported" would hide a substitution.
+ *     a parser that cannot read subagents has none to give. The served model
+ *     and what the run started with are strict because they are new: they have
+ *     no older spelling to keep, and a malformed one read as "unreported"
+ *     would hide a substitution.
  *   - LENIENT: `turns`, `usage`, `costObserved`. They decode as anything and
  *     are read field by field (`./parsed-model-run.ts`), a value no reader
  *     understands being "unreported", never a lost run. That is the leniency
@@ -38,7 +39,7 @@
  */
 import * as Schema from "effect/Schema";
 
-import { schemaWhy } from "./eval-kit/def.js";
+import { schemaWhy } from "./eval-kit/told.js";
 
 /** A struct that keeps the keys it does not name. */
 const open = <const F extends Schema.Struct.Fields>(fields: F) =>
@@ -78,6 +79,7 @@ const SubagentSchema = open({
   name: Schema.String,
   toolCalls: Schema.Array(ToolCallSchema),
   output: Schema.String,
+  outputNotCaptured: Schema.optional(open({ why: Schema.String })),
 });
 
 const SkillFactsSchema = Schema.Union([
@@ -149,6 +151,12 @@ const ServedModelSchema = open({
   answered: Schema.NonEmptyArray(ServedIdSchema),
 });
 
+/** The `StartedWith` a parser reports: the fields the harness printed. */
+const StartedWithSchema = open({
+  tools: Schema.optional(Schema.Array(Schema.String)),
+  permissionMode: Schema.optional(Schema.String),
+});
+
 /**
  * What a parser may return. `hooks` takes the pre-`HookFacts` list too, and
  * `replies` the pre-`Facts` string list; `turns`, `usage` and `costObserved`
@@ -169,6 +177,7 @@ export const ParserOutputSchema = open({
   usage: Schema.optional(Schema.Unknown),
   costObserved: Schema.optional(Schema.Unknown),
   experimental_servedModel: Schema.optional(ReportedSchema(ServedModelSchema)),
+  experimental_startedWith: Schema.optional(ReportedSchema(StartedWithSchema)),
 }).check(
   Schema.makeFilter((p) =>
     p.subagentsNotCaptured !== undefined && p.subagents.length > 0

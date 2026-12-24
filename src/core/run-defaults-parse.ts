@@ -18,7 +18,7 @@
  */
 import * as Schema from "effect/Schema";
 
-import { schemaWhy } from "./eval-kit/def.js";
+import { schemaWhy } from "./eval-kit/told.js";
 import { UNDECLARED_RUN_DEFAULTS, type RunDefaults } from "./live-driver.js";
 
 const Why = Schema.String.check(
@@ -38,22 +38,78 @@ const picks = Schema.Struct({
   why: Why,
 });
 
+/** A field the harness either takes from testbud or picks for itself. */
+const PassedOrPicks = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("passed") }),
+  picks,
+]);
+
+/** How the harness spells its built-in tools; a stateful RegExp would skip names. */
+const BuiltIn = Schema.Struct({
+  name: Schema.instanceOf(RegExp).check(
+    Schema.makeFilter((re) =>
+      re.global || re.sticky
+        ? "a builtIn `name` RegExp with a `g` or `y` flag keeps state between names: drop the flag"
+        : undefined,
+    ),
+  ),
+  why: notBlank("a builtIn `why` must not be blank"),
+  reportedAs: Schema.Record(Schema.String, Schema.String),
+});
+
+/** The modes a harness starts in: `default` is one of them. */
+const Modes = Schema.Struct({
+  kind: Schema.Literal("passed"),
+  default: Schema.String,
+  reportedAs: Schema.Record(Schema.String, Schema.String),
+  settingsKey: Schema.Array(notBlank("a settingsKey part must not be blank")),
+}).check(
+  Schema.makeFilter((m) => {
+    if (!Object.hasOwn(m.reportedAs, m.default))
+      return `the default permission mode ${JSON.stringify(m.default)} is missing from \`reportedAs\`, which lists every mode`;
+    return m.settingsKey.length > 0
+      ? undefined
+      : "`settingsKey` must name the settings key that holds a permission mode";
+  }),
+);
+
+const refused = Schema.Struct({
+  kind: Schema.Literal("refused"),
+  why: notBlank("a refused `why` must not be blank"),
+});
+
 const RunDefaultsSchema = Schema.Struct({
   model: Schema.Union([
-    Schema.Struct({ kind: Schema.Literal("passed"), model: Schema.String }),
-    picks,
-  ]),
-  tools: Schema.Union([
     Schema.Struct({
       kind: Schema.Literal("passed"),
-      tools: Schema.Array(Schema.String),
+      model: Schema.optionalKey(notBlank("a default model must not be blank")),
+      batteryModel: Schema.optionalKey(
+        notBlank("a battery model must not be blank"),
+      ),
+    }),
+    Schema.Struct({
+      kind: Schema.Literal("named-only"),
+      why: notBlank("a named-only `why` must not be blank"),
     }),
     picks,
   ]),
-  settings: Schema.Union([
-    Schema.Struct({ kind: Schema.Literal("passed") }),
+  tools: Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("passed"), builtIn: BuiltIn }),
     picks,
   ]),
+  allowedTools: Schema.optional(
+    Schema.Union([
+      Schema.Struct({
+        kind: Schema.Literal("passed"),
+        tools: Schema.Array(Schema.String),
+      }),
+      picks,
+    ]),
+  ),
+  permissionMode: Schema.optional(Schema.Union([Modes, picks])),
+  settings: PassedOrPicks,
+  effort: Schema.optional(PassedOrPicks),
+  plugin: Schema.optional(PassedOrPicks),
   experimental_interceptTools: Schema.optional(
     Schema.Union([
       Schema.Struct({
@@ -61,19 +117,13 @@ const RunDefaultsSchema = Schema.Struct({
         event: notBlank("an intercept `event` must not be blank"),
         hooksOff: Schema.Array(Schema.String),
       }),
-      Schema.Struct({
-        kind: Schema.Literal("refused"),
-        why: notBlank("a refused `why` must not be blank"),
-      }),
+      refused,
     ]),
   ),
   experimental_stubs: Schema.optional(
     Schema.Union([
       Schema.Struct({ kind: Schema.Literal("path-stubs") }),
-      Schema.Struct({
-        kind: Schema.Literal("refused"),
-        why: notBlank("a refused `why` must not be blank"),
-      }),
+      refused,
     ]),
   ),
   experimental_workspace: Schema.optional(
@@ -82,11 +132,11 @@ const RunDefaultsSchema = Schema.Struct({
         kind: Schema.Literal("in-cwd"),
         laidPaths: Schema.Array(notBlank("a laid path must not be blank")),
       }),
-      Schema.Struct({
-        kind: Schema.Literal("refused"),
-        why: notBlank("a refused `why` must not be blank"),
-      }),
+      refused,
     ]),
+  ),
+  experimental_home: Schema.optional(
+    Schema.Union([Schema.Struct({ kind: Schema.Literal("seeded") }), refused]),
   ),
   timeoutMs: Schema.Number.check(
     Schema.makeFilter((n) =>
@@ -112,6 +162,16 @@ const Loose = Schema.Struct({
 
 const decodeLoose = Schema.decodeUnknownExit(Loose);
 
+/** The tools default before what exists and what is approved were two fields. */
+const isOldToolsDefault = Schema.is(
+  Schema.Struct({
+    kind: Schema.Literal("passed"),
+    tools: Schema.Array(Schema.String),
+  }),
+);
+const TOOLS_MOVED =
+  'a tools list is the older shape: the tools a run approves are now allowedTools: { kind: "passed", tools: [...] }, and tools says which built-in tools a request may name: tools: { kind: "passed", builtIn: { name, why, reportedAs } }';
+
 /** The older shape, by the fields that hold it: what to write instead. */
 function olderShapeHints(raw: unknown): readonly string[] {
   const r = decodeLoose(raw);
@@ -123,11 +183,7 @@ function olderShapeHints(raw: unknown): readonly string[] {
           `a bare model name is the older shape: write model: { kind: "passed", model: ${JSON.stringify(model)} }`,
         ]
       : []),
-    ...(Array.isArray(tools)
-      ? [
-          'a plain tools list is the older shape: write tools: { kind: "passed", tools: [...] }',
-        ]
-      : []),
+    ...(Array.isArray(tools) || isOldToolsDefault(tools) ? [TOOLS_MOVED] : []),
     ...(settings === undefined
       ? ['settings is required: write settings: { kind: "passed" }']
       : []),

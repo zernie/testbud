@@ -11,6 +11,10 @@
  *   fire — each of those is a measured false positive of a substring detector
  *   (see `trace-facts.test.ts`). A skill that ran but left only its EFFECTS in
  *   the log (`node verify-cites.mjs`) is a miss no parser can recover.
+ *   A subagent's `Skill` call is in the stream and counts, in the foreground and
+ *   in the background. A skill the prompt starts with `/name` does not: the
+ *   harness expands it before the model runs, and the stream names it nowhere
+ *   (both measured on Claude Code 2.1.357 with a scripted model).
  * - a shell command = the `Bash` tool's `input.command`.
  */
 import type {

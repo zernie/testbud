@@ -28,10 +28,14 @@ export type ArgvToken = string | Readonly<RegExp>;
 export function assertChecks<T>(target: T, checks: readonly Check<T>[]): void;
 
 // @public
-export type BlockMechanism = "exit-code" | "deny-decision" | "halt-field";
+export type BlockMechanism = "exit-code" | "deny-decision" | "halt-field" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export interface CaBundle {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly include: readonly string[];
     readonly path: string;
 }
@@ -88,10 +92,15 @@ export type CheckResult = {
     readonly message: string;
     readonly harness: string;
     readonly why: string;
+} | {
+    readonly verdict: "~future";
+    readonly message: string;
+    readonly "~unconstructible": never;
 };
 
 // @public
 export interface CheckVocabulary {
+    readonly "~unconstructible": never;
     <T>(name: string, fn: (target: T) => boolean): Check<T>;
     readonly cost: (opts: {
         readonly maxUsd: number;
@@ -103,45 +112,64 @@ export interface CheckVocabulary {
         readonly egress: readonly EgressAttempt[];
     }>;
     // Warning: (ae-forgotten-export) The symbol "OutputContract" needs to be exported by the entry point index.d.ts
-    readonly experimental_agentResult: (expect: AgentResultExpectation, contract?: OutputContract) => Check<Pick<Trace, "output">>;
-    readonly hook: (event: string | Readonly<RegExp>, opts?: HookFiredOptions) => Check<Pick<Trace, "hooks"> | (Pick<HookRunResult, "ran" | "verdict" | "exitCode" | "event"> & Partial<Pick<HookRunResult, "decision" | "stderr">>)>;
+    readonly experimental_agentResult: (expect: AgentResultExpectation, contract?: OutputContract) => Check<Pick<Trace, "output" | "outputNotCaptured">>;
+    readonly hook: (event: string | Readonly<RegExp>, opts?: HookFiredOptions) => Check<Pick<Trace, "hooks"> | Run | (Pick<HookRunResult, "ran" | "verdict" | "exitCode" | "event"> & Partial<Pick<HookRunResult, "decision" | "stderr">>)>;
     readonly latency: (opts: {
         readonly maxMs: number;
     }) => Check<{
         readonly usage: EvalUsage | RunUsage;
     }>;
-    readonly mcp: (server: string, toolName: string) => Check<Trace>;
-    readonly onlyTools: (allowed: readonly string[]) => Check<Trace>;
-    readonly output: (matcher: string | Readonly<RegExp>, opts?: OutputOptions) => Check<Trace>;
+    readonly mcp: (server: string, toolName: string) => Check<Trace | Run>;
+    readonly onlyTools: (allowed: readonly string[]) => Check<Trace | Run>;
+    readonly output: (matcher: string | Readonly<RegExp>, opts?: OutputOptions) => Check<Trace | Run>;
     readonly received: (matcher: string | Readonly<RegExp>) => Check<Trace>;
     readonly runs: (program: string, opts?: {
         readonly force?: boolean;
-    }) => Check<Trace>;
-    readonly skill: (id: string) => Check<Trace>;
-    readonly subagent: (name: string, checks: readonly Check<Trace>[]) => Check<Trace>;
+    }) => Check<Trace | Run>;
+    readonly skill: (id: string) => Check<Trace | Run>;
+    readonly subagent: (name: string, checks: readonly Check<Trace>[]) => Check<Trace | Run>;
     readonly tokens: (budget: TokenBudget) => Check<{
         readonly usage: EvalUsage | RunUsage;
     }>;
-    readonly tool: (name: string | Readonly<RegExp>, opts?: ToolOptions) => Check<Trace>;
-    readonly toolSequence: (names: readonly (string | Readonly<RegExp>)[]) => Check<Trace>;
-    readonly turns: (opts: TurnsOptions) => Check<Trace>;
+    // Warning: (ae-forgotten-export) The symbol "Run" needs to be exported by the entry point index.d.ts
+    readonly tool: (name: string | Readonly<RegExp>, opts?: ToolOptions) => Check<Trace | Run>;
+    readonly toolSequence: (names: readonly (string | Readonly<RegExp>)[]) => Check<Trace | Run>;
+    readonly turns: (opts: TurnsOptions) => Check<Trace | Run>;
     readonly writes: {
-        (opts: PathWritesOptions): Check<Pick<HookRunResult, "filesWritten"> | Pick<Trace, "file">>;
+        (opts: PathWritesOptions): PathWritesCheck;
         (opts: WritesOptions): Check<Pick<HookRunResult, "filesWritten">>;
     };
 }
 
 // @public
+export type ConfinedEnv = "inherited" | "built" | ("~future" & {
+    readonly "~unconstructible": never;
+});
+
+// @public
+export type ConfinedProcesses = "contained" | "may-outlive" | ("~future" & {
+    readonly "~unconstructible": never;
+});
+
+// @public
+export type ConfinedProfile = "guarded" | "isolated" | ("~future" & {
+    readonly "~unconstructible": never;
+});
+
+// @public
 export type Confinement = {
     readonly kind: "confined";
-    readonly profile: "guarded" | "isolated";
-    readonly env: "inherited" | "built";
+    readonly profile: ConfinedProfile;
+    readonly env: ConfinedEnv;
     readonly writable: Writable;
     readonly network: ConfineNetwork;
-    readonly processes: "contained" | "may-outlive";
+    readonly processes: ConfinedProcesses;
 } | {
     readonly kind: "unconfined";
     readonly why: UnconfinedWhy;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -176,6 +204,9 @@ export type ConfineNetwork =
     readonly host: string;
     readonly mockUrl: string;
     readonly caBundle: CaBundle;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -218,7 +249,9 @@ export type DeliveryChannel =
 /** stderr at the block exit code, on an event honouring `feedback`. */
 | "exit-code-feedback"
 /** JSON `decision: "block"` + `reason`, on an event honouring `feedback`. */
-| "decision-reason";
+| "decision-reason" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export interface DirProject {
@@ -230,7 +263,14 @@ export interface DirProject {
 }
 
 // @public
+export interface EgressAllowlist {
+    readonly allow: readonly string[];
+}
+
+// @public
 export interface EgressAttempt {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly allowed?: boolean;
     readonly bytes?: number;
     // (undocumented)
@@ -331,13 +371,14 @@ export interface ExperimentalEmitTool {
 }
 
 // @public
-export interface Extension<K extends string = string> {
-    // (undocumented)
+export interface Extension {
     readonly dir: string;
     readonly includeIgnored?: readonly string[];
-    // (undocumented)
-    readonly kind: K;
+    readonly kind: ExtensionKind;
 }
+
+// @public
+export type ExtensionKind = "plugin" | "skills" | `${string}:${string}`;
 
 // @public
 export type Facts<T> = {
@@ -359,7 +400,16 @@ export interface FilesProject {
 }
 
 // @public
+export interface Harness {
+    // (undocumented)
+    readonly "~unconstructible": never;
+    readonly name: string;
+}
+
+// @public
 export interface HarnessTestResult extends Trace {
+    // (undocumented)
+    readonly "~unconstructible": never;
     [Symbol.asyncDispose](): Promise<void>;
     cleanup(): void;
     readonly cwd: string;
@@ -375,28 +425,16 @@ export interface HarnessTestResult extends Trace {
     readonly turns: number;
 }
 
-// Warning: (ae-forgotten-export) The symbol "ToolsField" needs to be exported by the entry point index.d.ts
-//
 // @public
-export type HarnessTestSpec<A extends TestableAdapter = TestableAdapter> = {
-    readonly project: Project;
-    readonly extensions?: ExtensionsField<A>;
-    readonly model: readonly ScriptedTurn<A>[];
+export interface HarnessTestSpec extends Setup {
+    readonly model: readonly (TextTurn | ToolTurn)[];
     readonly prompt?: string;
-    readonly allowedTools?: readonly string[];
-    readonly timeoutMs?: number;
-    readonly sandbox?: SandboxOption;
-    readonly outputStyle?: string;
-} & ToolsField<A> &
-/**
-* User-level settings, written into the throwaway HOME's user layer (Claude
-* Code `~/.claude/settings.json`; Codex `$CODEX_HOME/config.toml`), never into
-* the project copy — so the project's own settings still override them.
-*/
-UserSettingsField<A>;
+}
 
 // @public
 export interface HarnessTestSubject {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly digest: string;
     // (undocumented)
@@ -413,6 +451,11 @@ export interface HomeSeed {
     // (undocumented)
     readonly kind: "files";
 }
+
+// @public
+export type HookDecision = "allow" | "deny" | "ask" | "approve" | "block" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export type HookDelivery = {
@@ -442,6 +485,9 @@ export type HookDelivery = {
     readonly kind: "unknown";
     readonly event: string;
     readonly why: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -519,10 +565,12 @@ export interface HookOutput {
 
 // @public
 export interface HookRunResult extends ScriptRunResult {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly blocked: boolean;
     readonly blockedBy: readonly BlockMechanism[];
     readonly conditionReason: string;
-    readonly decision: HookOutput["decision"] | "allow" | "deny" | "ask" | undefined;
+    readonly decision: HookDecision | undefined;
     readonly delivery: HookDelivery;
     readonly event?: string;
     readonly haltsTurn: boolean;
@@ -532,7 +580,9 @@ export interface HookRunResult extends ScriptRunResult {
 }
 
 // @public
-export type HookVerdict = "blocked" | "allowed" | "timed-out" | "inconclusive";
+export type HookVerdict = "blocked" | "allowed" | "timed-out" | "inconclusive" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export type JudgeFn = (opts: {
@@ -545,18 +595,22 @@ export type JudgeFn = (opts: {
     reason?: string;
 };
 
+// Warning: (ae-forgotten-export) The symbol "EvalTargets" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "EvalDef" needs to be exported by the entry point index.d.ts
 //
 // @public
-export type KitEvalDefinition<C, V, R> = EvalDef<C, V, R> & {
-    readonly [EVAL_DEFINITION]: true;
-};
-
-// @public
-export type KitEvalInput<C, V, R> = EvalDef<C, V, R>;
+export type KitEvalInput<C, V, R, T extends EvalTargets = never> = EvalDef<C, V, R> & ({
+    readonly targets?: undefined;
+} | {
+    readonly targets: T;
+    readonly model?: undefined;
+    readonly effort?: undefined;
+});
 
 // @public
 export interface LoadedExtension {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly digest: string;
     readonly dir: string;
     // (undocumented)
@@ -578,8 +632,10 @@ export interface LoadFacts {
 
 // @public
 export interface MatcherOutput {
-    message: () => string;
-    pass: boolean;
+    // (undocumented)
+    readonly "~unconstructible": never;
+    readonly message: () => string;
+    readonly pass: boolean;
 }
 
 // @public
@@ -591,7 +647,7 @@ export type Missing = {
     readonly names: NonEmpty<SandboxTool>;
 } | {
     readonly kind: "userns-sysctl";
-    readonly knob: "user.max_user_namespaces" | "kernel.unprivileged_userns_clone";
+    readonly knob: UsernsKnob;
 } | {
     readonly kind: "userns-apparmor";
 } | {
@@ -605,6 +661,9 @@ export type Missing = {
 | {
     readonly kind: "probe-failed";
     readonly detail: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -646,6 +705,18 @@ export type ParsedAgentResult<S = Record<string, unknown>, E = Record<string, un
 };
 
 // @public
+export interface PathWritesCheck {
+    readonly "~unconstructible": never;
+    readonly eval: {
+        (run: Run): Promise<CheckResult>;
+        (target: Pick<HookRunResult, "filesWritten"> | Pick<Trace, "file">): CheckResult;
+    };
+    // (undocumented)
+    readonly kind: string;
+    toJSON(): CheckJSON;
+}
+
+// @public
 export interface PathWritesOptions {
     readonly include?: readonly string[];
     readonly none?: readonly string[];
@@ -662,12 +733,6 @@ export function readSkillContract(skillDir: string, options?: SkillContractOptio
 export function recordCheck(n?: number): void;
 
 // @public
-export interface Refused<Why extends string> {
-    // (undocumented)
-    readonly [noValue]: Why;
-}
-
-// @public
 export type Reported<T> = {
     readonly state: "reported";
     readonly value: T;
@@ -682,7 +747,7 @@ export type Reported<T> = {
 };
 
 // @public
-export function runHarnessTest<const A extends TestableAdapter>(adapter: A, spec: HarnessTestSpec<A>): Promise<HarnessTestResult>;
+export function runHarnessTest(harness: Harness, spec: HarnessTestSpec): Promise<HarnessTestResult>;
 
 // @public
 export function runHook(command: string, input: HookInput, opts?: RunHookOptions): HookRunResult;
@@ -700,9 +765,7 @@ export function runScript(command: string, opts?: RunScriptOptions): ScriptRunRe
 // @public
 export interface RunScriptOptions {
     readonly cwd?: string;
-    readonly egress?: {
-        readonly allow: readonly string[];
-    };
+    readonly egress?: EgressAllowlist;
     readonly env?: Record<string, string>;
     readonly recordEgress?: boolean;
     readonly sandbox?: SandboxOption;
@@ -739,10 +802,14 @@ export type SandboxOption = "auto" | "strict" | {
 };
 
 // @public
-export type SandboxTool = "bwrap" | "socat" | "bash" | "which" | "ripgrep";
+export type SandboxTool = "bwrap" | "socat" | "bash" | "which" | "ripgrep" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export interface ScriptRunResult {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly confinement?: Confinement;
     readonly createdDangerous?: readonly string[];
     readonly egress: readonly EgressAttempt[];
@@ -793,13 +860,23 @@ export type ServedTally = {
 };
 
 // @public
+export interface Setup {
+    readonly extensions?: readonly Extension[];
+    readonly project?: Project;
+    readonly sandbox?: SandboxOption;
+    readonly timeoutMs?: number;
+}
+
+// @public
 export interface SkillContract {
-    readonly activation: Check<Trace>;
+    // (undocumented)
+    readonly "~unconstructible": never;
+    readonly activation: Check<Trace | Run>;
     readonly declared: readonly string[];
     readonly id: string;
     readonly malformed: boolean;
     readonly name: string;
-    readonly surface: readonly Check<Trace>[];
+    readonly surface: readonly Check<Trace | Run>[];
     readonly undeclared: boolean;
 }
 
@@ -825,6 +902,7 @@ export type SkillFacts = {
 export interface SkillFire {
     readonly id: string;
     readonly outcome: CallOutcome;
+    readonly plugin?: string;
     readonly resultText: string;
 }
 
@@ -833,6 +911,8 @@ export function skip(reason?: string): never;
 
 // @public
 export interface StrandedOutput {
+    // (undocumented)
+    readonly "~unconstructible": never;
     // (undocumented)
     readonly bytes: number;
     // (undocumented)
@@ -875,6 +955,9 @@ export type StubOutcome = {
 */
 | {
     readonly kind: "unlogged";
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -898,6 +981,8 @@ export interface StubRule {
 export interface SubagentTrace {
     readonly name: string;
     readonly output: string;
+    // Warning: (ae-forgotten-export) The symbol "NotCaptured" needs to be exported by the entry point index.d.ts
+    readonly outputNotCaptured?: NotCaptured;
     readonly toolCalls: readonly ToolCall[];
 }
 
@@ -911,6 +996,9 @@ export type Termination = {
 } | {
     readonly kind: "timed-out";
     readonly afterMs: number;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // Warning: (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point index.d.ts
@@ -990,7 +1078,7 @@ export interface ToolStub {
 // @public
 export interface ToolTurn {
     // (undocumented)
-    readonly input: Record<string, unknown>;
+    readonly input: Readonly<Record<string, unknown>>;
     // (undocumented)
     readonly text?: never;
     // (undocumented)
@@ -999,10 +1087,13 @@ export interface ToolTurn {
 
 // @public
 export interface Trace {
+    // (undocumented)
+    readonly "~unconstructible": never;
     file(path: string): string | null;
     readonly hooks: HookFacts;
     readonly modelRequests: readonly ModelRequest[];
     readonly output: string;
+    readonly outputNotCaptured?: NotCaptured;
     readonly replies: Facts<string>;
     readonly skills?: SkillFacts;
     readonly stubCalls?: readonly StubCall[];
@@ -1043,6 +1134,9 @@ export type UnconfinedWhy = {
 | {
     readonly kind: "model-hosts-unknown";
     readonly why: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -1057,11 +1151,9 @@ export type UnobservableWhy =
 | "replayed-without-evidence";
 
 // @public
-export type UserSettingsField<A extends TestableAdapter, All extends TestableAdapter = A> = true extends (A extends unknown ? [All["name"]] extends [A["name"]] ? false : true : never) ? {
-    readonly userSettings?: Refused<"userSettings: a settings record is one harness's format; this spec runs on several harnesses">;
-} : {
-    readonly userSettings?: Readonly<Record<string, unknown>>;
-};
+export type UsernsKnob = "user.max_user_namespaces" | "kernel.unprivileged_userns_clone" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export type Writable =
@@ -1083,6 +1175,9 @@ export type Writable =
 | {
     readonly kind: "throwaway";
     readonly dirs: NonEmpty<string>;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -1097,10 +1192,8 @@ export interface WritesOptions {
 
 // Warnings were encountered during analysis:
 //
-// src/core/harness-test-spec.ts:158:3 - (ae-forgotten-export) The symbol "ExtensionsField" needs to be exported by the entry point index.d.ts
-// src/core/harness-test-spec.ts:160:3 - (ae-forgotten-export) The symbol "ScriptedTurn" needs to be exported by the entry point index.d.ts
-// src/run-hook.ts:105:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
-// src/run-hook.ts:114:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
+// src/run-hook.ts:106:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
+// src/run-hook.ts:115:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

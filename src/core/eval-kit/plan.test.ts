@@ -6,7 +6,8 @@
 import { describe, expect, it } from "vitest";
 import { cannotTell } from "./cannot-tell.js";
 import { aggregator, scorer, type EvalDef } from "./def.js";
-import { callUntyped, fakeIo } from "./fake-run.test-support.js";
+import { UNDECLARED_RUN_DEFAULTS } from "../live-driver.js";
+import { callUntyped, fakeIo, onFake } from "./fake-run.test-support.js";
 import { plan, skillRefs } from "./plan.js";
 
 const keySchema = {
@@ -22,7 +23,10 @@ const def = (
 ): EvalDef<{ n: number }, number, object> => ({
   cases: () => [{ n: 1 }, { n: 2 }],
   trials: 2,
-  task: (c) => ({ prompt: `case ${String(c.n)}`, plugin: "./plug" }),
+  task: (c) => ({
+    prompt: `case ${String(c.n)}`,
+    extensions: [{ kind: "plugin", dir: "./plug" }],
+  }),
   score: () => 1,
   report: () => ({}),
   ...patch,
@@ -38,7 +42,12 @@ describe("plan refuses a case the lock cannot hash", () => {
     ["a bigint", { n: 1, big: 1n }, "cases[0].big"],
     ["a symbol", { n: 1, s: Symbol("s") }, "cases[0].s"],
   ])("refuses a case holding %s, naming its path", (_what, bad, path) => {
-    const p = callUntyped(plan, def({ cases: () => [bad] }), fakeIo());
+    const p = callUntyped(
+      plan,
+      def({ cases: () => [bad] }),
+      fakeIo(),
+      onFake(),
+    );
     const why =
       typeof p === "object" && p !== null && "why" in p ? String(p.why) : "";
     // Guards (P0): a case the lock cannot hash faithfully is refused before a run, by where it is.
@@ -62,6 +71,7 @@ describe("plan refuses a case the lock cannot hash", () => {
       plan,
       def({ cases: () => [{ n: 1, value }] }),
       fakeIo(),
+      onFake(),
     );
     // Guards: every kind the refusal names is one a case may really hold.
     expect(typeof p === "object" && p !== null && "plan" in p).toBe(true);
@@ -72,6 +82,7 @@ describe("plan refuses a case the lock cannot hash", () => {
       plan,
       def({ cases: () => [{ n: 1, at: new Date(0) }] }),
       fakeIo(),
+      onFake(),
     );
     const why =
       typeof p === "object" && p !== null && "why" in p ? String(p.why) : "";
@@ -83,7 +94,7 @@ describe("plan refuses a case the lock cannot hash", () => {
 describe("plan", () => {
   it("decodes one request per case and copies the cases", () => {
     const cases = [{ n: 1 }];
-    const p = plan(def({ cases: () => cases }), fakeIo());
+    const p = plan(def({ cases: () => cases }), fakeIo(), onFake());
     // Guards: the engine plans over its own copy, so the caller cannot change a case mid-run.
     expect("plan" in p && p.plan.cases).toEqual(cases);
     expect("plan" in p && p.plan.cases[0] !== cases[0]).toBe(true);
@@ -96,6 +107,7 @@ describe("plan", () => {
         task: () => typo,
       }),
       fakeIo(),
+      onFake(),
     );
     // Guards: a misspelt request key is refused before the run, not ignored by it.
     expect("why" in p).toBe(true);
@@ -104,8 +116,9 @@ describe("plan", () => {
   it("refuses a task result with no prompt", () => {
     const r = callUntyped(
       plan,
-      { ...def(), task: () => ({ plugin: "./plug" }) },
+      { ...def(), task: () => ({ model: "m" }) },
       fakeIo(),
+      onFake(),
     );
     // Guards: a request with nothing to ask is refused at plan, before any run.
     expect(typeof r === "object" && r !== null && "why" in r).toBe(true);
@@ -118,11 +131,14 @@ describe("plan", () => {
         cases: () => [withFn],
       }),
       fakeIo(),
+      onFake(),
     );
     // Guards: a case is data the engine can copy and encode.
     expect("why" in p).toBe(true);
   });
+});
 
+describe("plan reads what the pieces check", () => {
   it("refuses a checked skill no planned plugin loads", () => {
     const check = (id: string) =>
       scorer(
@@ -133,8 +149,16 @@ describe("plan", () => {
         },
         () => 1,
       );
-    const bad = plan(def({ score: check("plug:gret") }), fakeIo(["greet"]));
-    const good = plan(def({ score: check("plug:greet") }), fakeIo(["greet"]));
+    const bad = plan(
+      def({ score: check("plug:gret") }),
+      fakeIo(["greet"]),
+      onFake(),
+    );
+    const good = plan(
+      def({ score: check("plug:greet") }),
+      fakeIo(["greet"]),
+      onFake(),
+    );
     // Guards: a check that can never match would read every run as "did not fire".
     expect(["why" in bad, "plan" in good]).toEqual([true, true]);
   });
@@ -153,7 +177,7 @@ describe("plan refuses an async cases or task by name", () => {
       /^case 0: task returned a Promise: task is synchronous; load data with a top-level await/,
     ],
   ])("refuses an async %s", (_piece, patch, why) => {
-    const p = callUntyped(plan, { ...def(), ...patch }, fakeIo());
+    const p = callUntyped(plan, { ...def(), ...patch }, fakeIo(), onFake());
     // Guards: an async cases read as "a case is not plain data", and an async task as "not a RunRequest".
     expect(
       typeof p === "object" && p !== null && "why" in p ? String(p.why) : "",
@@ -176,7 +200,7 @@ describe("skillRefs", () => {
 });
 
 describe("plan refuses a piece the harness cannot serve", () => {
-  const target = { harness: "h", capabilities: ["t:seen" as const] };
+  const target = onFake({ capabilities: ["t:seen"] });
   const needs = (c: `t:${string}`) => ({ id: "t:piece", requires: [c] });
 
   it.each([
@@ -199,97 +223,105 @@ describe("plan refuses a piece the harness cannot serve", () => {
   });
 });
 
+/** Requests a JavaScript caller may write, and the field each is refused by. */
+const NOT_AS_WRITTEN: readonly (readonly [string, object, string])[] = [
+  ["a timeout of 0", { prompt: "p", timeoutMs: 0 }, "timeoutMs"],
+  ["a negative timeout", { prompt: "p", timeoutMs: -1 }, "timeoutMs"],
+  ["a blank prompt", { prompt: "  " }, "prompt"],
+  [
+    "stubs with no skills to stub",
+    { prompt: "p", stubSkillBodies: true },
+    "stubSkillBodies",
+  ],
+  [
+    "an extension with a blank dir",
+    { prompt: "p", extensions: [{ kind: "plugin", dir: " " }] },
+    "extensions",
+  ],
+  [
+    "an extension of no kind",
+    { prompt: "p", extensions: [{ dir: "./a" }] },
+    "extensions",
+  ],
+  [
+    "an extension with an unknown key",
+    { prompt: "p", extensions: [{ kind: "skills", dir: "./a", only: "b" }] },
+    "extensions",
+  ],
+  [
+    "an extension's ignored path outside it",
+    {
+      prompt: "p",
+      extensions: [{ kind: "plugin", dir: "./a", includeIgnored: ["../b"] }],
+    },
+    "includeIgnored",
+  ],
+  [
+    "a project given as text",
+    { prompt: "p", project: "./app" },
+    'project: { dir: "./app" }',
+  ],
+  [
+    "a project with an unknown key",
+    { prompt: "p", project: { files: {}, flies: {} } },
+    "flies",
+  ],
+  ["a sandbox of no kind", { prompt: "p", sandbox: "off" }, "sandbox"],
+  [
+    "a harness written by hand",
+    { prompt: "p", harness: { name: "fake" } },
+    "harness must be made by an adapter's own function",
+  ],
+  [
+    "a blank tool to intercept",
+    { prompt: "p", interceptTools: [{ tool: " " }] },
+    "interceptTools",
+  ],
+  [
+    "an intercept whose `when` holds a record",
+    { prompt: "p", interceptTools: [{ tool: "Bash", when: { a: {} } }] },
+    "interceptTools",
+  ],
+  [
+    "an intercept with an unknown key",
+    { prompt: "p", interceptTools: [{ tool: "Bash", deny: "x" }] },
+    "interceptTools",
+  ],
+];
+
 describe("plan refuses a request that could not run as written", () => {
   const why = (request: object): string => {
-    const p = callUntyped(plan, { ...def(), task: () => request }, fakeIo());
+    const p = callUntyped(
+      plan,
+      { ...def(), task: () => request },
+      fakeIo(),
+      onFake(),
+    );
     return typeof p === "object" && p !== null && "why" in p
       ? String(p.why)
       : "";
   };
 
-  it.each([
-    ["a timeout of 0", { prompt: "p", timeoutMs: 0 }, "timeoutMs"],
-    ["a negative timeout", { prompt: "p", timeoutMs: -1 }, "timeoutMs"],
-    ["a blank prompt", { prompt: "  " }, "prompt"],
-    [
-      "a plugin beside a skills dir",
-      { prompt: "p", plugin: "./a", skillsDir: "./b" },
-      "plugin and skillsDir",
-    ],
-    [
-      "stubs with no skills to stub",
-      { prompt: "p", stubSkillBodies: true },
-      "stubSkillBodies",
-    ],
-    ["an empty plugin list", { prompt: "p", plugin: [] }, "plugin"],
-    [
-      "a blank tool to intercept",
-      { prompt: "p", interceptTools: [{ tool: " " }] },
-      "interceptTools",
-    ],
-    [
-      "an intercept whose `when` holds a record",
-      { prompt: "p", interceptTools: [{ tool: "Bash", when: { a: {} } }] },
-      "interceptTools",
-    ],
-    [
-      "an intercept with an unknown key",
-      { prompt: "p", interceptTools: [{ tool: "Bash", deny: "x" }] },
-      "interceptTools",
-    ],
-  ])("refuses %s, naming the field", (_what, request, field) => {
-    // Guards (P2): a request that cannot run as written is refused at plan, by the field to fix.
-    expect(why(request)).toContain(field);
-  });
-});
-
-describe("plan reads one plugin dir or several", () => {
-  it("plans one plugin dir or several", () => {
-    const one = plan(
-      def({ task: () => ({ prompt: "p", plugin: "./a" }) }),
-      fakeIo(),
-    );
-    const many = plan(
-      def({ task: () => ({ prompt: "p", plugin: ["./a", "./b"] }) }),
-      fakeIo(),
-    );
-    // Guards: a list of plugin dirs is a request, beside the one-dir spelling.
-    expect(["plan" in one, "plan" in many]).toEqual([true, true]);
-  });
-
-  it("finds a checked skill in any plugin of a list", () => {
-    const io = {
-      ...fakeIo(),
-      skillIds: (dir: string) => (dir === "./b" ? ["b:greet"] : ["a:other"]),
-    };
-    const check = scorer(
-      {
-        id: "t:fired",
-        key: { fired: { kind: "skill", id: "b:greet" } },
-        schema: keySchema,
-      },
-      () => 1,
-    );
-    const p = plan(
-      def({
-        score: check,
-        task: () => ({ prompt: "p", plugin: ["./a", "./b"] }),
-      }),
-      io,
-    );
-    // Guards: a skill loaded by the second plugin of a list is a skill the run loads.
-    expect("plan" in p).toBe(true);
-  });
+  it.each(NOT_AS_WRITTEN)(
+    "refuses %s, naming the field",
+    (_what, request, field) => {
+      // Guards (P2): a request that cannot run as written is refused at plan, by the field to fix.
+      expect(why(request)).toContain(field);
+    },
+  );
 });
 
 describe("plan refuses a spend cap the harness cannot count", () => {
   const capped = def({ maxCostUsd: 1 });
 
   it("refuses maxCostUsd where runs report no USD cost", () => {
-    const p = plan(capped, fakeIo(), {
-      harness: "h",
-      costUsd: { kind: "unreported", why: "tokens only" },
-    });
+    const p = plan(
+      capped,
+      fakeIo(),
+      onFake({
+        costUsd: { kind: "unreported", why: "tokens only" },
+      }),
+    );
     // Guards (P2): a cap that could count nothing stops the eval before a run, naming the field and why.
     expect("why" in p && p.why).toMatch(
       /^maxCostUsd: .*tokens only.*drop maxCostUsd/,
@@ -297,27 +329,30 @@ describe("plan refuses a spend cap the harness cannot count", () => {
   });
 
   it.each([
-    [
-      "reports its cost",
-      { harness: "h", costUsd: { kind: "reported" as const } },
-    ],
-    ["says nothing of cost", { harness: "h" }],
+    ["reports its cost", onFake({ costUsd: { kind: "reported" } })],
+    ["says nothing of cost", onFake()],
   ])("plans the cap where the harness %s", (_what, target) => {
     // Guards: a cap the runs can count, or may, is not a refusal.
     expect("plan" in plan(capped, fakeIo(), target)).toBe(true);
   });
 
   it("plans an eval with no cap on a harness that reports no cost", () => {
-    const p = plan(def(), fakeIo(), {
-      harness: "h",
-      costUsd: { kind: "unreported", why: "tokens only" },
-    });
+    const p = plan(
+      def(),
+      fakeIo(),
+      onFake({
+        costUsd: { kind: "unreported", why: "tokens only" },
+      }),
+    );
     // Guards: only the cap is refused, never the harness.
     expect("plan" in p).toBe(true);
   });
 });
 
-describe("plan refuses interceptTools on a port that declares no run defaults", () => {
+/** A harness whose adapter declares no run defaults. */
+const UNDECLARED = onFake({ defaults: UNDECLARED_RUN_DEFAULTS });
+
+describe("plan refuses interceptTools on a harness whose adapter declares nothing", () => {
   const intercepting = def({
     task: () => ({
       prompt: "p",
@@ -326,20 +361,19 @@ describe("plan refuses interceptTools on a port that declares no run defaults", 
   });
 
   it("refuses it before any run, rather than run the calls it denies (fail closed)", () => {
-    const p = plan(intercepting, fakeIo(), { harness: "h" });
-    // Guards (P1): a port with no defaults ran requests as written, the intercepted tool included.
-    expect("why" in p ? p.why : "planned").toMatch(
-      /interceptTools: this run port declares no run defaults/,
-    );
+    const p = plan(intercepting, fakeIo(), UNDECLARED);
+    // Guards (P1): an adapter with no run defaults ran requests as written, the intercepted tool included.
+    expect("why" in p ? p.why : "planned").toMatch(/^interceptTools: /);
   });
 
-  it("still plans a request without it on such a port", () => {
-    // Guards: the refusal is about the field, not about the port.
-    expect("plan" in plan(def(), fakeIo(), { harness: "h" })).toBe(true);
+  it("still plans a request without it on such a harness", () => {
+    // Guards: the refusal is about the field, not about the harness.
+    const bare = def({ task: () => ({ prompt: "p" }) });
+    expect("plan" in plan(bare, fakeIo(), UNDECLARED)).toBe(true);
   });
 });
 
-describe("plan refuses experimental_stubs on a port that declares no run defaults", () => {
+describe("plan refuses experimental_stubs on a harness whose adapter declares nothing", () => {
   const stubbing = def({
     task: () => ({
       prompt: "p",
@@ -350,29 +384,19 @@ describe("plan refuses experimental_stubs on a port that declares no run default
   });
 
   it("refuses it before any run, rather than run the real tools (fail closed)", () => {
-    const p = plan(stubbing, fakeIo(), { harness: "h" });
-    // Guards (P1): a port with no defaults ran requests as written, the real `gh` included.
+    const p = plan(stubbing, fakeIo(), UNDECLARED);
+    // Guards (P1): an adapter with no run defaults ran requests as written, the real `gh` included.
     expect("why" in p ? p.why : "planned").toContain("experimental_stubs");
   });
 });
 
-/** A harness that puts stubs on the run's PATH: only the shape can refuse. */
-const STUBS_ON_PATH = {
-  harness: "h",
-  defaults: {
-    model: { kind: "passed", model: "m" },
-    tools: { kind: "passed", tools: [] },
-    settings: { kind: "passed" },
-    timeoutMs: 10,
-    experimental_stubs: { kind: "path-stubs" },
-  },
-} as const;
+/** Why `request` is refused where stubs can run: only its shape can refuse it. */
 const stubsWhy = (request: object): string => {
   const p = callUntyped(
     plan,
     { ...def(), task: () => request },
     fakeIo(),
-    STUBS_ON_PATH,
+    onFake(),
   );
   return typeof p === "object" && p !== null && "why" in p ? String(p.why) : "";
 };
@@ -423,14 +447,14 @@ describe("plan refuses stubs that could not run as written, where stubs can run"
   });
 });
 
-describe("plan refuses experimental_workspace on a port that declares no run defaults", () => {
+describe("plan refuses experimental_workspace on a harness whose adapter declares nothing", () => {
   const copying = def({
     task: () => ({ prompt: "p", experimental_workspace: { dir: "." } }),
   });
 
   it("refuses it before any run, rather than run the agent in another tree (fail closed)", () => {
-    const p = plan(copying, fakeIo(), { harness: "h" });
-    // Guards (P1): a port with no defaults would run the agent outside the copy.
+    const p = plan(copying, fakeIo(), UNDECLARED);
+    // Guards (P1): an adapter with no run defaults would run the agent outside the copy.
     expect("why" in p ? p.why : "planned").toContain("experimental_workspace");
   });
 
@@ -446,13 +470,7 @@ describe("plan refuses experimental_workspace on a port that declares no run def
         }),
       },
       fakeIo(),
-      {
-        harness: "h",
-        defaults: {
-          ...STUBS_ON_PATH.defaults,
-          experimental_workspace: { kind: "in-cwd", laidPaths: [] },
-        },
-      },
+      onFake(),
     );
     // Guards: silent on correct: `project: { files }` is the overlay, not a clash.
     expect(typeof p === "object" && p !== null && "plan" in p).toBe(true);
@@ -463,7 +481,11 @@ describe("plan refuses a workspace that could not run as written", () => {
   it.each([
     [
       "a workspace beside a project dir",
-      { prompt: "p", project: "./p", experimental_workspace: { dir: "." } },
+      {
+        prompt: "p",
+        project: { dir: "./p" },
+        experimental_workspace: { dir: "." },
+      },
       "experimental_workspace and a project dir",
     ],
     [
@@ -477,7 +499,12 @@ describe("plan refuses a workspace that could not run as written", () => {
       "experimental_workspace",
     ],
   ])("refuses %s, naming the field", (_what, request, field) => {
-    const p = callUntyped(plan, { ...def(), task: () => request }, fakeIo());
+    const p = callUntyped(
+      plan,
+      { ...def(), task: () => request },
+      fakeIo(),
+      onFake(),
+    );
     const why = typeof p === "object" && p !== null && "why" in p ? p.why : "";
     // Guards: a workspace that could not run as written is refused at plan, by the field to fix.
     expect(String(why)).toContain(field);

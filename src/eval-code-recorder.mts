@@ -41,6 +41,7 @@ import nodeFs from "node:fs";
 import nodeModule from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolve } from "node:path";
+import type { ReadsSoFar } from "./core/eval-reads-so-far.js";
 import type { RecordedRun } from "./core/eval-tracked.js";
 import { RECORDER_SLOT } from "./core/eval-recorder-slot.js";
 import { RECORDED_FS } from "./core/eval-fs-surface.js";
@@ -253,6 +254,15 @@ function hookResolve(
   return true;
 }
 
+/** Empty `into` and fill it from `seen`, in place: the wrappers hold it by reference. */
+function refill(
+  into: Map<string, Set<string>>,
+  seen: ReadsSoFar["reads"],
+): void {
+  into.clear();
+  for (const [key, by] of seen) into.set(key, new Set(by));
+}
+
 function install(): void {
   const edges: RecordedRun["edges"] = [];
   const unresolved: RecordedRun["unresolved"] = [];
@@ -263,6 +273,12 @@ function install(): void {
     reads: new Map(),
     env: new Map(),
     envEnumerated: new Set(),
+    startFrom(seen) {
+      refill(state.reads, seen.reads);
+      refill(state.env, seen.env);
+      state.envEnumerated.clear();
+      for (const file of seen.envEnumerated) state.envEnumerated.add(file);
+    },
   };
   patchFs(state.reads);
   proxyEnv(state);

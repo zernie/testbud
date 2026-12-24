@@ -52,9 +52,20 @@ function argumentHooks(
   const arg = call.arguments.at(0);
   if (arg === undefined || !ts.isObjectLiteralExpression(arg)) return [];
   return arg.properties
-    .filter((p) => HOOK_KEYS.has(propertyName(p)))
+    .filter(isHook)
     .map((p) => ({ start: p.getStart(sf), end: p.getEnd() }));
 }
+
+/**
+ * Whether a property of a `defineEval` argument is its `targets`, whose values
+ * each target's lock hashes for itself.
+ */
+export const isTargets = (p: Readonly<TS.ObjectLiteralElementLike>): boolean =>
+  propertyName(p) === "targets";
+
+/** Whether a property of a `defineEval` argument is a hook a replay runs again. */
+export const isHook = (p: Readonly<TS.ObjectLiteralElementLike>): boolean =>
+  HOOK_KEYS.has(propertyName(p));
 
 function propertyName(p: Readonly<TS.ObjectLiteralElementLike>): string {
   const name = p.name;

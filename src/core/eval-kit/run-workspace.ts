@@ -28,7 +28,10 @@ export const workspaceClash = (r: {
   readonly project?: unknown;
   readonly experimental_workspace?: unknown;
 }): string | undefined =>
-  r.experimental_workspace !== undefined && typeof r.project === "string"
+  r.experimental_workspace !== undefined &&
+  typeof r.project === "object" &&
+  r.project !== null &&
+  "dir" in r.project
     ? "experimental_workspace and a project dir are both set: the run starts in the workspace's copy, so give project as { files } to write over it, or drop one"
     : undefined;
 
@@ -63,6 +66,19 @@ export interface RunWorkspace {
 }
 
 /**
+ * What happened to a path the agent changed. `modified` covers a content, mode
+ * or type change (a file that became a link). A minor release may add one, which `"~future"` stands for: keep a `default`.
+ *
+ * @experimental The shape may change.
+ * @public
+ */
+export type RunChangeKind =
+  | "added"
+  | "modified"
+  | "deleted"
+  | ("~future" & { readonly "~unconstructible": never });
+
+/**
  * One path the agent changed in its workspace copy
  * (`run.experimental_changes()`), against the tree it started in: the
  * commit, the patch and the request's `project` files.
@@ -73,8 +89,7 @@ export interface RunWorkspace {
 export interface RunChange {
   /** The path, relative to the run's directory: the agent named it. */
   readonly path: AgentText;
-  /** `modified` covers a content, mode or type change (a file that became a link). */
-  readonly kind: "added" | "modified" | "deleted";
+  readonly kind: RunChangeKind;
   /**
    * Whether the start tree's `.gitignore` matches the path, so git does not
    * track it (always an `added` item). A new directory ignored whole is one

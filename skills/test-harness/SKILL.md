@@ -22,7 +22,7 @@ Match what you're testing to the cheapest tier that can answer it:
 | "Does this hook block/allow event X?" — pure hook logic, **every** event type (incl. Edit/Write, PreCompact, SessionEnd, SubagentStop) | **Unit**          | free, milliseconds, no `claude`                  | `runHook`                                                                                                                      |
 | "Is the hook actually **wired into** the assembled plugin and does it fire in a real session?"                                         | **Deterministic** | free, no API key (real `claude` + scripted mock) | `runHarnessTest` + `scriptModel`                                                                                               |
 | "Did the injected context (a SessionStart hook, a `/command`) actually **reach the model**?"                                           | **Deterministic** | free, no API key                                 | `runHarnessTest` → `trace.modelRequests` / `check.received`                                                                    |
-| "Does this skill's **description trigger** when it should (recall) **and stay quiet** when it shouldn't (precision)?"                  | **Eval**          | **paid** (real model)                            | `...triggerRate({ plugin, skill, prompts, irrelevant })` → `r.rate.atLeast(…)`, `r.falsePositiveRate.atMost(…)`                |
+| "Does this skill's **description trigger** when it should (recall) **and stay quiet** when it shouldn't (precision)?"                  | **Eval**          | **paid** (real model)                            | `...triggerRate({ extensions, skill, prompts, irrelevant })` → `r.rate.atLeast(…)`, `r.falsePositiveRate.atMost(…)`            |
 | "Can I measure triggering on a **cheaper model** and trust it as a floor?"                                                             | **Eval**          | **paid** (two arms)                              | `...abTest({ arms: { strong, cheap } })`, arms differing in `model` → `r.arms.strong.f.with(r.arms.cheap.f).atMost(margin, …)` |
 | "Is this exact skill's **output any good**?" — absolute quality, no on/off baseline (the default for testing one skill)                | **Eval**          | **paid** (real model)                            | `defineEval` with `score: paid_judged(rubric)` (`testbud/eval/score`) → `r.rate.atLeast(…)`                                    |
 | "Does this harness change **move what the agent does**, _relative_ to off?" — A/B lift, regression, signal vs noise                    | **Eval**          | **paid** (real model)                            | `...abTest({ arms, baseline, treatment, better })` → `r.deltas.<field>.equals("better", …)`                                    |
@@ -31,14 +31,12 @@ Most harness questions — block/allow, wired-in, context-landed — never need 
 model. Only "does the model trigger / behave differently" needs the eval tier.
 
 ⚠️ **A trigger-rate of 0% on EVERY prompt is a wiring bug until proven otherwise.**
-It reads like a verdict on the description, and three separate setup mistakes
-produce it: a scorer that matches a **bare** id where the run reports the
-namespaced `<plugin>:<skill>` (`triggerRate` refuses a bare `skill` before any
-run); a `plugin` where a loose `.claude/skills` needs **`skillsDir`** in the
-`task`'s request (`triggerRate` takes a plugin only, so write the eval by hand);
-and a missing **`project`**, since a run starts in an empty directory and a
-prompt about a file that isn't there is one the model is right to decline. Rule all three out
-before reporting it. (A partial rate is a real number — don't second-guess it.)
+It reads like a verdict on the description, and two setup mistakes produce it:
+your own scorer comparing `run.skills.fired[].id` with `<plugin>:<skill>`, where
+the run reports the skill's own name (use `experimental_skillFired`, which checks
+the name before any run); and a missing **`project`**, since a run starts in an
+empty directory and a prompt about a file that isn't there is one the model is
+right to decline. Rule both out before reporting it. (A partial rate is a real number — don't second-guess it.)
 
 **Don't tune against a cheaper model until you've checked it's actually a floor.**
 Run the same cases as two `abTest` arms that differ only in `model`, the
@@ -140,14 +138,20 @@ Real-model evals run on the user's subscription — locally, never in CI. So **a
 part of writing an eval, you keep its result fresh for them.** Do these two things
 without being asked:
 
-1. **Give every eval a `name`.** That's what the lock keys on.
+1. **Give every eval a `name`**, or a key when the file holds several. That's
+   what the lock keys on.
 2. **After running it, commit the lock:**
 
    ```bash
    testbud eval --update      # records the result → .testbud/eval-locks/<name>.lock.json
    ```
 
-   Then commit that file. CI runs `testbud eval --check` (no model) to verify it
+   A file with several evals gets one lock each, in a folder named after the
+   file. `--update` on the file runs all of them again; `<file>::<key> --update`
+   pays for one. An eval with `targets` (one question asked of several harnesses or
+   models) gets one lock per target; `<file>::<key>::<target>` runs one.
+
+   Then commit the lock. CI runs `testbud eval --check` (no model) to verify it
    still matches the inputs — so a later edit that forgets to re-eval fails loud
    instead of shipping stale numbers.
 

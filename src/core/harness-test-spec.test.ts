@@ -1,40 +1,23 @@
 /**
- * The adapter-typed harness-test spec, checked twice from one capability
- * record: by tsc (each misuse line sits under `@ts-expect-error`, so a misuse
- * that starts compiling fails `tsc --noEmit`) and by the run-time schema, which
- * must refuse the same misuses for a JS caller and a widened adapter.
+ * The spec of a harness test, checked twice: by tsc (each misuse sits under
+ * `@ts-expect-error`, so one that starts compiling fails `tsc --noEmit`) and
+ * by the boundary, which refuses the same misuses for a JS caller, and what
+ * only the adapter's record can say.
  */
 import * as Result from "effect/Result";
-import { test } from "vitest";
-import assert from "node:assert/strict";
+import { describe, expect, test } from "vitest";
 
 import type { HarnessTestCaps } from "./adapter.js";
 import {
   parseHarnessTestSpec,
+  RETIRED_SPEC_KEYS,
+  toolsIssues,
   type HarnessTestSpec,
-  type TestableAdapter,
+  type SpecIssue,
 } from "./harness-test-spec.js";
 
-// Stand-ins with the shipped adapters' literal capability records: the type
-// only reads `harnessTest`, and importing the adapters would cross the
-// core ⊄ adapter boundary.
-type Cc = TestableAdapter & {
-  readonly harnessTest: {
-    readonly extensionKinds: readonly ["plugin"];
-    readonly toolSelection: true;
-    readonly scriptedToolCalls: true;
-  };
-};
-type Tx = TestableAdapter & {
-  readonly harnessTest: {
-    readonly extensionKinds: readonly [];
-    readonly toolSelection: false;
-    readonly scriptedToolCalls: false;
-  };
-};
-
-const CC: HarnessTestCaps = {
-  extensionKinds: ["plugin"],
+const FULL: HarnessTestCaps = {
+  extensionKinds: ["plugin", "skills"],
   toolSelection: true,
   scriptedToolCalls: true,
 };
@@ -44,173 +27,134 @@ const TEXT_ONLY: HarnessTestCaps = {
   scriptedToolCalls: false,
 };
 
-const p = { dir: "." };
+const model = [{ text: "ok" }] as const;
 
 // ---------------------------------------------------------------- tsc half
-// Valid calls: each must compile.
-export const ok1: HarnessTestSpec<Cc> = {
-  project: p,
-  extensions: [{ kind: "plugin", dir: "./" }],
+export const least: HarnessTestSpec = { model };
+export const most: HarnessTestSpec = {
+  project: { dir: "." },
+  extensions: [
+    { kind: "plugin", dir: "./" },
+    { kind: "skills", dir: "./skills", includeIgnored: ["dist"] },
+  ],
+  timeoutMs: 1000,
+  sandbox: "strict",
+  prompt: "go",
   model: [{ tool: "Bash", input: { command: "ls" } }, { text: "done" }],
-  tools: ["Bash"],
 };
-export const ok2: HarnessTestSpec<Tx> = {
-  project: { files: { "a.txt": "x" } },
-  model: [{ text: "ok" }],
-};
-export const ok3: HarnessTestSpec<Cc | Tx> = {
-  project: p,
-  model: [{ text: "ok" }],
-};
-// A widened adapter gets the OPEN type: tool turns, tools and any kind compile.
-export const okWide: HarnessTestSpec = {
-  project: p,
-  extensions: [{ kind: "bundle", dir: "./b" }],
-  model: [{ tool: "Bash", input: {} }],
-  tools: ["Bash"],
-};
-
-export const bad1: HarnessTestSpec<Tx> = {
-  project: p,
-  // @ts-expect-error — no extension on a harness that loads none per run
-  extensions: [{ kind: "plugin", dir: "./" }],
-  model: [{ text: "ok" }],
-};
-export const bad2: HarnessTestSpec<Tx> = {
-  project: p,
-  model: [{ text: "ok" }],
-  // @ts-expect-error — no tool selection on this harness
-  tools: ["Bash"],
-};
-export const bad3: HarnessTestSpec<Tx> = {
-  project: p,
-  model: [{ text: "ok" }],
-  // @ts-expect-error — the reason string is not a value either
-  tools: "tools: a harness this spec runs on has no tool selection",
-};
-export const bad4: HarnessTestSpec<Tx> = {
-  project: p,
-  // @ts-expect-error — a scripted tool turn on a text-only mock
-  model: [{ tool: "Bash", input: {} }],
-};
-export const bad5: HarnessTestSpec<Cc | Tx> = {
-  project: p,
-  // @ts-expect-error — one spec on both: the kind intersects to never
-  extensions: [{ kind: "plugin", dir: "./" }],
-  model: [{ text: "ok" }],
-};
-export const bad6: HarnessTestSpec<Cc> = {
+export const rawPath: HarnessTestSpec = {
   // @ts-expect-error — a raw path is not a project: write { dir: "." }
   project: ".",
-  model: [{ text: "ok" }],
+  model,
 };
-export const bad7: HarnessTestSpec<Cc> = {
-  project: p,
-  // @ts-expect-error — a kind the adapter does not list
-  extensions: [{ kind: "skills", dir: "./" }],
-  model: [{ text: "ok" }],
+export const bareWord: HarnessTestSpec = {
+  // @ts-expect-error — a third party's kind carries its vendor: "acme:bundle"
+  extensions: [{ kind: "bundle", dir: "./" }],
+  model,
 };
-export const bad8: HarnessTestSpec<Cc> = {
-  project: p,
-  model: [{ text: "ok" }],
-  // @ts-expect-error — the old key is gone
-  plugin: "./",
+export const option: HarnessTestSpec = {
+  model,
+  // @ts-expect-error — an option of the harness, not of the spec
+  tools: ["Bash"],
+};
+export const bothTurns: HarnessTestSpec = {
+  // @ts-expect-error — one turn is text or a tool call, not both
+  model: [{ text: "ok", tool: "Bash", input: {} }],
 };
 
-// ------------------------------------------------------------ schema half
-const kindsOf = (caps: HarnessTestCaps, raw: unknown): readonly string[] => {
+// --------------------------------------------------------------- the boundary
+const issues = (caps: HarnessTestCaps, raw: unknown): readonly SpecIssue[] => {
   const r = parseHarnessTestSpec(caps, "h", raw);
-  return Result.isSuccess(r) ? [] : r.failure.map((i) => i.kind);
+  return Result.isSuccess(r) ? [] : r.failure;
 };
+const kindsAt = (caps: HarnessTestCaps, raw: unknown): readonly string[] =>
+  issues(caps, raw).map((i) => `${i.kind} ${i.path}`);
 
-test("the schema accepts the valid specs tsc accepts", () => {
-  // Guards: the boundary is not stricter than the type.
-  assert.deepEqual(kindsOf(CC, ok1), []);
-  assert.deepEqual(kindsOf(TEXT_ONLY, ok2), []);
-  assert.deepEqual(kindsOf({ ...CC, extensionKinds: ["bundle"] }, okWide), []);
-});
-
-test("the schema refuses each misuse tsc refuses, with its refusal kind", () => {
-  // Guards: a JS caller or a widened adapter gets the same refusal as a
-  // literal adapter gets at tsc.
-  const model = [{ text: "ok" }];
-  const ext = (kind: string) => [{ kind, dir: "." }];
-  const cases: readonly (readonly [HarnessTestCaps, unknown, string])[] = [
-    [
-      TEXT_ONLY,
-      { project: p, model, extensions: ext("plugin") },
-      "extension-not-supported",
-    ],
-    [TEXT_ONLY, { project: p, model, tools: ["Bash"] }, "tools-not-supported"],
-    [
-      TEXT_ONLY,
-      { project: p, model: [{ tool: "Bash", input: {} }] },
-      "tool-turn-not-supported",
-    ],
-    [CC, { project: ".", model }, "not-a-project"],
-    [CC, { project: { dir: ".", files: {} }, model }, "not-a-project"],
-    [CC, { project: {}, model }, "not-a-project"],
-    [CC, { project: { files: { "../x": "" } }, model }, "not-a-project"],
-    [
-      CC,
-      { project: { dir: ".", overlay: { "/x": "" } }, model },
-      "not-a-project",
-    ],
-    [
-      CC,
-      { project: p, model, extensions: ext("skills") },
-      "extension-not-supported",
-    ],
-    [CC, { project: p, model, plugin: "./" }, "retired-key"],
-    [CC, { project: p, model, pluginDir: "./" }, "retired-key"],
-    [CC, { project: p, model, skillsDir: "./" }, "retired-key"],
-    [CC, { project: p, model, files: {} }, "retired-key"],
-    [CC, { project: p, model, cwd: "." }, "retired-key"],
-    [CC, { project: p, model, home: "inherit" }, "retired-key"],
-    [CC, { project: p, model, settings: {} }, "retired-key"],
-  ];
-  for (const [caps, raw, want] of cases) {
-    assert.ok(
-      kindsOf(caps, raw).includes(want),
-      `${JSON.stringify(raw)} → ${kindsOf(caps, raw).join(",")}`,
-    );
-  }
-});
-
-test("sandbox takes either statement and refuses a removed or blank one", () => {
-  const spec = (sandbox: unknown): unknown => ({
-    project: p,
-    extensions: [{ kind: "plugin", dir: "./" }],
-    model: [{ text: "done" }],
-    sandbox,
+describe("parseHarnessTestSpec", () => {
+  test("accepts what tsc accepts, and returns it", () => {
+    for (const spec of [least, most]) {
+      const r = parseHarnessTestSpec(FULL, "h", spec);
+      // Guards: the boundary is not stricter than the type, and drops nothing.
+      expect(Result.isSuccess(r) && r.success).toEqual(spec);
+    }
   });
-  // Guards: both statements are spellings the run-time schema accepts.
-  for (const ok of [
-    { dangerouslyUnsandboxed: "a VM I throw away" },
-    { external: "the CI container" },
-    "strict",
-  ])
-    assert.ok(Result.isSuccess(parseHarnessTestSpec(CC, "cc", spec(ok))));
-  // Guards: a removed, blank or missing statement is not an opt-out.
-  for (const bad of [
-    false,
-    { off: "a VM" },
-    { dangerouslyUnsandboxed: "  " },
-    {},
-  ])
-    assert.ok(Result.isFailure(parseHarnessTestSpec(CC, "cc", spec(bad))));
+
+  test("a field written as undefined is one that is not written", () => {
+    const spec = {
+      project: undefined,
+      extensions: undefined,
+      timeoutMs: undefined,
+      sandbox: undefined,
+      prompt: undefined,
+      tools: undefined,
+      plugin: undefined,
+      model,
+    };
+    const r = parseHarnessTestSpec(FULL, "h", spec);
+    expect(Result.isSuccess(r) && Object.keys(r.success)).toEqual(["model"]);
+  });
+
+  test("a sandbox a prototype carries is not the spec's choice", () => {
+    const base = { sandbox: { dangerouslyUnsandboxed: "someone else's" } };
+    const spec: unknown = Object.assign(Object.create(base), { model });
+    const r = parseHarnessTestSpec(FULL, "h", spec);
+    // Guards (P0): a run is never unsandboxed by a field its author did not write.
+    expect(Result.isSuccess(r) && r.success).toEqual({ model });
+  });
 });
 
-test("a harness test's `settings` is refused by its new name", () => {
-  const r = parseHarnessTestSpec(CC, "cc", {
-    project: p,
-    model: [{ text: "done" }],
-    settings: { model: "x" },
-  });
-  const messages = Result.isSuccess(r) ? [] : r.failure.map((i) => i.message);
-  // Guards: a JS caller's old key names `userSettings`, never "unknown field".
-  assert.ok(
-    messages.some((m) => m.includes("userSettings")),
-    messages.join("\n"),
+describe("parseHarnessTestSpec refuses", () => {
+  test.each([...RETIRED_SPEC_KEYS.keys()])(
+    "%s with the place it goes now",
+    (key) => {
+      const [issue, ...rest] = issues(FULL, { model, [key]: {} });
+      // Guards: an old key is named with its new home, never "unknown field".
+      expect(issue).toMatchObject({ kind: "retired-key", path: key });
+      expect(issue?.message).toBe(RETIRED_SPEC_KEYS.get(key));
+      expect(rest).toEqual([]);
+    },
   );
+
+  test.each([
+    ["no spec", undefined, "invalid "],
+    ["a list", [], "invalid "],
+    ["no model", {}, "invalid model"],
+    ["a turn that is neither", { model: [{ say: "x" }] }, "invalid model.0"],
+    [
+      "a turn that is both",
+      { model: [{ text: "x", tool: "Bash", input: {} }] },
+      "invalid model.0",
+    ],
+    ["a call with no input", { model: [{ tool: "Bash" }] }, "invalid model.0"],
+    ["a prompt that is no text", { model, prompt: 1 }, "invalid prompt"],
+    ["a misspelt field", { model, promt: "x" }, "invalid promt"],
+  ])("%s", (_what, raw, want) => {
+    expect(kindsAt(FULL, raw)).toEqual([want]);
+  });
+
+  test("with every problem at once", () => {
+    const raw = { project: ".", timeoutMs: 0, prompt: 1, model: 1, x: 1 };
+    expect(new Set(issues(FULL, raw).map((i) => i.path))).toEqual(
+      new Set(["project", "timeoutMs", "prompt", "model", "x"]),
+    );
+  });
+
+  test("a tool turn a text-only mock would drop", () => {
+    const raw = { model: [{ text: "a" }, { tool: "Bash", input: {} }] };
+    expect(kindsAt(TEXT_ONLY, raw)).toEqual([
+      "tool-turn-not-supported model.1",
+    ]);
+    expect(issues(FULL, raw)).toEqual([]);
+  });
+});
+
+test("toolsIssues refuses a tool list on a harness that cannot limit its tools", () => {
+  const kinds = (caps: HarnessTestCaps, options: object) =>
+    toolsIssues(caps, "h", { ...options }).map((i) => i.kind);
+  // Guards: "this tool is withheld" is never tested over a run that withheld nothing.
+  expect(kinds(TEXT_ONLY, { tools: ["Bash"] })).toEqual([
+    "tools-not-supported",
+  ]);
+  expect(kinds(TEXT_ONLY, {})).toEqual([]);
+  expect(kinds(FULL, { tools: ["Bash"] })).toEqual([]);
 });

@@ -3,7 +3,8 @@
  * pure table, read by the notice, the refusals, `init` and the CI preflight,
  * so every place that names a cure names the same one.
  */
-import type { Missing, SandboxTool } from "./confinement.js";
+import type { Missing, SandboxTool, UsernsKnob } from "./confinement.js";
+import { futureArm, known, type Known } from "./future.js";
 
 /** The machine, as far as a cure depends on it. */
 export type OsRelease =
@@ -40,7 +41,7 @@ const INSTALL: Readonly<Record<Distro, (pkgs: string, s: Sudo) => string>> = {
 };
 
 /** Each tool in plain words, the same on every distro. */
-const TOOL_LABEL: Readonly<Record<SandboxTool, string>> = {
+const TOOL_LABEL: Readonly<Record<Known<SandboxTool>, string>> = {
   bwrap: "bubblewrap",
   socat: "socat",
   bash: "bash",
@@ -53,14 +54,15 @@ const TOOL_LABEL: Readonly<Record<SandboxTool, string>> = {
  * is in debianutils on Debian and Ubuntu and in busybox on Alpine.
  */
 const PACKAGE_EXCEPTION: Readonly<
-  Partial<Record<Distro, Partial<Record<SandboxTool, string>>>>
+  Partial<Record<Distro, Partial<Record<Known<SandboxTool>, string>>>>
 > = {
   debian: { which: "debianutils" },
   ubuntu: { which: "debianutils" },
   alpine: { which: "busybox" },
 };
 
-function packageName(tool: SandboxTool, distro: Distro): string {
+function packageName(name: SandboxTool, distro: Distro): string {
+  const tool = known(name);
   return PACKAGE_EXCEPTION[distro]?.[tool] ?? TOOL_LABEL[tool];
 }
 
@@ -85,9 +87,7 @@ function apparmorCure(s: Sudo): readonly string[] {
   ];
 }
 
-const SYSCTL_VALUE: Readonly<
-  Record<Extract<Missing, { kind: "userns-sysctl" }>["knob"], string>
-> = {
+const SYSCTL_VALUE: Readonly<Record<Known<UsernsKnob>, string>> = {
   "user.max_user_namespaces": "15000",
   "kernel.unprivileged_userns_clone": "1",
 };
@@ -123,20 +123,27 @@ const CONTAINER_CURE: Readonly<
     OFF_IN_A_THROWAWAY,
 };
 
+const installCure = (
+  names: readonly SandboxTool[],
+  release: OsRelease,
+): string =>
+  INSTALL[distroOf(release)](
+    names.map((n) => packageName(n, distroOf(release))).join(" "),
+    sudoFor(release),
+  );
+
+const sysctlCure = (knob: UsernsKnob, sudo: Sudo): string =>
+  `${sudo}sysctl -w ${knob}=${SYSCTL_VALUE[known(knob)]}`;
+
 /** The commands or steps that fix one missing piece on this machine. */
 export function cureFor(m: Missing, release: OsRelease): readonly string[] {
   switch (m.kind) {
     case "unsupported-os":
       return osCure(m.os);
     case "packages":
-      return [
-        INSTALL[distroOf(release)](
-          m.names.map((n) => packageName(n, distroOf(release))).join(" "),
-          sudoFor(release),
-        ),
-      ];
+      return [installCure(m.names, release)];
     case "userns-sysctl":
-      return [`${sudoFor(release)}sysctl -w ${m.knob}=${SYSCTL_VALUE[m.knob]}`];
+      return [sysctlCure(m.knob, sudoFor(release))];
     case "userns-apparmor":
       return apparmorCure(sudoFor(release));
     case "host-apparmor-userns":
@@ -144,6 +151,8 @@ export function cureFor(m: Missing, release: OsRelease): readonly string[] {
       return [CONTAINER_CURE[m.kind]];
     case "probe-failed":
       return ["fix what the sandbox's own message names"];
+    case "~future":
+      return futureArm(m);
   }
 }
 
@@ -161,7 +170,7 @@ export function describeMissing(m: Missing): string {
     case "unsupported-os":
       return `no sandbox backend for ${m.os}`;
     case "packages":
-      return `${listed(m.names.map((n) => TOOL_LABEL[n]))} not installed`;
+      return `${listed(m.names.map((n) => TOOL_LABEL[known(n)]))} not installed`;
     case "userns-sysctl":
       return `unprivileged user namespaces are off (${m.knob})`;
     case "userns-apparmor":
@@ -172,5 +181,7 @@ export function describeMissing(m: Missing): string {
       return "the host's AppArmor blocks the nested user namespace the sandbox needs";
     case "probe-failed":
       return `the sandbox did not start: ${m.detail}`;
+    case "~future":
+      return futureArm(m);
   }
 }

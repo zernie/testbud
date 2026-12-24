@@ -31,6 +31,13 @@ import {
   type CodexToolTurn,
 } from "./tool-turns.js";
 
+/** The one mint of this module's sealed outputs: `never` holds no value, so nothing else can write one down. */
+const sealed = <T extends { readonly "~unconstructible": never }>(
+  fields: Omit<T, "~unconstructible">,
+): T =>
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the sealing member is `never`; an adapter mints its own outputs, as a third-party one does
+  fields as T;
+
 /**
  * One scripted assistant turn: the text answer codex should emit, or a tool it
  * should call (`{ tool: "shell", input: { command } }` runs a shell command).
@@ -57,6 +64,7 @@ export type CodexTurn =
  * @public
  */
 export interface CodexRequest {
+  readonly "~unconstructible": never;
   readonly prompt: string;
   readonly model: string;
   readonly toolNames: readonly string[];
@@ -69,6 +77,7 @@ export interface CodexRequest {
  * @public
  */
 export interface CodexMockHandle {
+  readonly "~unconstructible": never;
   readonly url: string;
   readonly port: number;
   /** Every `/v1/responses` request the mock received, in order. */
@@ -112,33 +121,7 @@ interface ResponsesInputItem {
   content?: unknown;
 }
 
-/**
- * 🔴 KNOWN BLIND SPOT — NARROW ON PURPOSE, AND THAT IS NOT THE SAME AS COMPLETE.
- * Roadmapped P1 2026-09-10; do not read a `check.received` miss on a Codex trace
- * as "not delivered" until this is closed.
- *
- * This reads `.text` and nothing else, and its caller takes only the LAST input
- * item with `role:"user", type:"message"`. Measured against openai@7.13.0:
- * `ResponseInputItem` has THIRTY-TWO variants and we look at one. The ignored
- * ones include `FunctionCallOutput`, `ShellCallOutput` and `LocalShellCallOutput`
- * — the Responses-API analogues of an Anthropic `tool_result`, i.e. exactly where
- * Claude Code relocated a hook's additionalContext in 2.1.228 and where the same
- * payload would land here.
- *
- * WHY THIS IS A COMMENT AND NOT A FIX. `driver.ts` adapts this into a
- * `ModelRequest`, so it feeds `check.received` — the same predicate whose
- * `.text`-only twin in src/mock-model.ts produced a false "not delivered", a
- * false issue (zernie/testbud#231) and a near-miss upstream report. The trap is
- * armed; nobody has stepped on it only because both delivery harnesses are
- * Claude-Code-only today. Closing it properly means deciding what `prompt` MEANS
- * across 32 item types — a semantic change, not a bug fix, and too large to ride
- * along with the mock-model repair.
- *
- * The Claude Code side now takes `ContentBlockParam` from @anthropic-ai/sdk and
- * fails the BUILD on an unhandled variant (see `flattenBlock` in
- * src/mock-model.ts). openai ships the matching union under Apache-2.0; applying
- * the same construction here is the fix, and it is the roadmapped work.
- */
+/** A message's `content[].text`, joined. */
 function joinInputText(content: unknown): string {
   if (!Array.isArray(content)) return "";
   return content
@@ -155,20 +138,12 @@ function joinInputText(content: unknown): string {
  * the declared function-tool names. Tolerates malformed JSON (returns an empty
  * prompt). Pure and exported so request capture is testable without the server.
  */
-export function parseResponsesRequest(body: string): {
-  prompt: string;
-  model: string;
-  toolNames: string[];
-} {
-  let parsed: {
-    model?: unknown;
-    input?: unknown;
-    tools?: unknown;
-  } = {};
+export function parseResponsesRequest(body: string): CodexRequest {
+  let parsed: { model?: unknown; input?: unknown; tools?: unknown } = {};
   try {
     parsed = JSON.parse(body) as typeof parsed;
   } catch {
-    return { prompt: "", model: "", toolNames: [] };
+    return sealed<CodexRequest>({ prompt: "", model: "", toolNames: [] });
   }
 
   const input = Array.isArray(parsed.input)
@@ -192,7 +167,7 @@ export function parseResponsesRequest(body: string): {
         .filter((n) => n.length > 0)
     : [];
 
-  return { prompt, model, toolNames };
+  return sealed<CodexRequest>({ prompt, model, toolNames });
 }
 
 /** A tool call the mock served, to be joined with the result codex sends back. */
@@ -343,9 +318,8 @@ export function startCodexMock(
     onRequest?: (req: CodexRequest) => void;
     /**
      * The raw `/v1/responses` body, before {@link parseResponsesRequest}
-     * narrows it to the prompt. For a test that must see what the parse drops
-     * — the instructions and developer messages, where Codex puts its skill
-     * listing.
+     * narrows it to the prompt: the instructions, the developer messages and
+     * the tool definitions are only here.
      */
     onBody?: (body: string) => void;
   } = {},
@@ -369,7 +343,7 @@ export function startCodexMock(
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => {
       const { port } = server.address() as AddressInfo;
-      resolve({
+      const handle = sealed<CodexMockHandle>({
         url: `http://127.0.0.1:${String(port)}`,
         port,
         get requests() {
@@ -385,6 +359,7 @@ export function startCodexMock(
             });
           }),
       });
+      resolve(handle);
     });
   });
 }

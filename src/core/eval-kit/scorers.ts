@@ -59,8 +59,9 @@ const FiredKey = Schema.toStandardSchemaV1(
  *
  * Reach for it in an eval's `score` instead of reading `run.skills` by hand;
  * an id no planned run loads is refused before any run starts. It runs on a
- * harness whose firing is inferred (Codex), where `run.skills.inferred` says so. The name may
- * change in any release.
+ * harness whose firing is inferred (Codex), where `run.skills.inferred` says so.
+ * A skill the prompt starts itself with `/name` is `false` on Claude Code: no
+ * choice was made, and no call is reported. The name may change in any release.
  *
  * @param id - the skill, as it fires
  *

@@ -40,6 +40,9 @@
  */
 import { basename } from "node:path";
 import { isKitDef, parseDef, type EvalDef } from "./core/eval-kit/def.js";
+import type { EvalTargets } from "./core/eval-kit/targets.js";
+import { seal } from "./core/future.js";
+import { noteDeclared } from "./core/eval-load-phase.js";
 import { refuseUnreadKey } from "./eval-migration.js";
 import { isEvalScript } from "./source-kinds.js";
 
@@ -56,58 +59,57 @@ export const EVAL_DEFINITION = Symbol.for("testbud.eval.definition");
  * none needs an annotation: `score` gets the run and its case, `report` the
  * samples of what `score` returned, and `assert` the report `report` built.
  *
- * @public
- */
-export type KitEvalInput<C, V, R> = EvalDef<C, V, R>;
-
-/**
- * The branded value {@link defineEval} returns for an eval in the six-concept
- * form; `testbud eval` and `paid_runEval` run it.
+ * It runs on one harness, the one it is started on, or on the `targets` that
+ * name theirs: a model or an effort is never set beside them.
  *
  * @public
  */
-export type KitEvalDefinition<C, V, R> = EvalDef<C, V, R> & {
+export type KitEvalInput<C, V, R, T extends EvalTargets = never> = EvalDef<
+  C,
+  V,
+  R
+> &
+  (
+    | { readonly targets?: undefined }
+    | {
+        readonly targets: T;
+        readonly model?: undefined;
+        readonly effort?: undefined;
+      }
+  );
+
+/** The names of an eval's targets, none for an eval without any. */
+type NamesOf<T extends EvalTargets> = [T] extends [never]
+  ? never
+  : Extract<keyof T, string>;
+
+/**
+ * An eval, as {@link defineEval} returns it: what an eval file exports, and
+ * what `testbud eval` and `paid_runEval` run. `R` is the report its runs give;
+ * `T` is the names of its `targets`, and `never` for an eval without any.
+ *
+ * @public
+ */
+export interface Eval<out R = unknown, out T extends string = never> {
+  readonly "~unconstructible": never;
+  /** Carries `R`; never set. */
+  readonly "~report"?: R;
+  /** Carries `T`; never set. */
+  readonly "~targets"?: T;
+}
+
+/** The same value as testbud reads it: the definition, under its brand. */
+export type KitEvalDefinition = EvalDef<unknown, unknown, unknown> & {
   readonly [EVAL_DEFINITION]: true;
 };
 
 /** Whether a value came from {@link defineEval}. */
-export function isEvalDefinition(
-  v: unknown,
-): v is KitEvalDefinition<unknown, unknown, unknown> {
+export function isEvalDefinition(v: unknown): v is KitEvalDefinition {
   return (
     typeof v === "object" &&
     v !== null &&
     (v as Record<symbol, unknown>)[EVAL_DEFINITION] === true
   );
-}
-
-/**
- * The definition a module namespace carries, through the CJS/ESM interop layer.
- *
- * 🔴 THE SECOND `.default` IS NOT DEFENSIVE — it is the only way a TypeScript
- * eval file works, and it was found by a test, not by reading. Three shapes
- * reach this function and they are genuinely different objects:
- *
- *   x.eval.mjs   real ESM        → `mod.default` IS the definition
- *   x.eval.cjs   `module.exports = defineEval(…)`
- *                                → `mod.default` is `module.exports`, the definition
- *   x.eval.ts    `export default …`, transpiled to CJS by tsx
- *                                → `mod.default` is `module.exports`, and the
- *                                  definition sits at `mod.default.default`
- *
- * Measured 2026-08-18: without the unwrap a `.eval.ts` file reported
- * "no `export default defineEval({…})` found" — a correct file, refused, with a
- * message that sent its author looking in the wrong place.
- *
- * Brand-directed rather than shape-directed: it reaches deeper ONLY when the
- * outer value is not a definition, so a definition that happens to carry a
- * `default` field of its own is never skipped over.
- */
-export function moduleDefault(mod: unknown): unknown {
-  const outer = (mod as { default?: unknown } | undefined)?.default;
-  if (isEvalDefinition(outer)) return outer;
-  const inner = (outer as { default?: unknown } | undefined)?.default;
-  return isEvalDefinition(inner) ? inner : outer;
 }
 
 /**
@@ -164,14 +166,16 @@ export function ranAsEntryRefusal(argv1: string): string {
  *
  * @public
  */
-export function defineEval<C, V, R>(
-  def: KitEvalInput<C, V, R>,
-): KitEvalDefinition<C, V, R> {
+export function defineEval<C, V, R, const T extends EvalTargets = never>(
+  def: KitEvalInput<C, V, R, T>,
+): Eval<R, NamesOf<T>> {
   /* v8 ignore next 3 -- the entry-point branch is exercised through a child process (eval-define.test.ts) */
   const argv1 = process.argv[1];
   if (argv1 !== undefined && ranAsEntry(argv1))
     throw new Error(ranAsEntryRefusal(argv1));
   refuseUnreadKey(def);
   if (isKitDef(def)) parseDef(def);
-  return { ...def, [EVAL_DEFINITION]: true };
+  const definition: object = { ...def, [EVAL_DEFINITION]: true };
+  noteDeclared(definition);
+  return seal<Eval<R, NamesOf<T>>>(definition);
 }

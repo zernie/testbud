@@ -83,8 +83,8 @@ export interface StubCalledBounds {
 
 // Warnings were encountered during analysis:
 //
-// src/stub.ts:192:31 - (ae-forgotten-export) The symbol "ArgvRest" needs to be exported by the entry point fixtures.d.ts
-// src/stub.ts:195:3 - (ae-forgotten-export) The symbol "called" needs to be exported by the entry point fixtures.d.ts
+// src/stub.ts:203:31 - (ae-forgotten-export) The symbol "ArgvRest" needs to be exported by the entry point fixtures.d.ts
+// src/stub.ts:206:3 - (ae-forgotten-export) The symbol "called" needs to be exported by the entry point fixtures.d.ts
 
 // (No @packageDocumentation comment for this package)
 

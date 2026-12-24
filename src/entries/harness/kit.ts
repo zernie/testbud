@@ -12,6 +12,14 @@
  * eval runners call. testbud ships a Claude Code adapter; building your own is welcome and
  * supported — see `docs/authoring-an-adapter.md`.
  *
+ * HOW THE PORTS GROW. An adapter is written against a version of these types
+ * and must keep compiling against the next, so after a release a new member of
+ * a port, of what its methods return, and of what `HarnessAdapter` holds is
+ * OPTIONAL, and an adapter without it means "not declared", never a guess.
+ * What testbud hands an adapter's method may gain members freely. A type
+ * marked `@beta`, and a member named `experimental_…`, is not settled yet and
+ * may change in a minor release.
+ *
  *   import {
  *     type HarnessAdapter, type HarnessDialect, type PluginLayout,
  *     type HarnessRuntime, type HookProtocol, type ModelMock,
@@ -28,6 +36,7 @@ import {
   runAdapterConformance,
   type ConformanceKit,
 } from "../../adapter-conformance.js";
+import { seal } from "../../core/future.js";
 import { diskView } from "../../host/disk-view.io.js";
 
 export type {
@@ -58,15 +67,24 @@ export type {
   HookChannel,
 } from "../../core/event-capability.js";
 export type { InstructionBudget } from "../../core/instruction-weight.js";
-export type { OnDemandFileLimit } from "../../core/on-demand-limits.js";
+export type {
+  ExcludeSetting,
+  OnDemandFileLimit,
+} from "../../core/on-demand-limits.js";
 export type {
   ModelAccess,
   RunDefaults,
+  RunEffortDefault,
+  RunHomeDefault,
   RunInterceptDefault,
   RunModelDefault,
+  RunPluginDefault,
   RunSettingsDefault,
   RunStubsDefault,
   RunToolsDefault,
+  RunAllowedToolsDefault,
+  RunPermissionModeDefault,
+  BuiltInToolNames,
   RunWorkspaceDefault,
   SkillFiringSignal,
 } from "../../core/live-driver.js";
@@ -77,7 +95,10 @@ export type {
   HookConditionVerdict,
 } from "../../core/hook-condition.js";
 // What `liveDriver()` returns, for an adapter with executing audit tiers.
-export type { HarnessLiveDriver } from "../../core/live-driver.js";
+export type {
+  CostReporting,
+  HarnessLiveDriver,
+} from "../../core/live-driver.js";
 export type { HarnessDialect } from "../../core/dialect.js";
 export type {
   FrontmatterLeniency,
@@ -133,27 +154,44 @@ export type {
   SkillListingBudget,
   SkillListingRules,
 } from "../../core/skill-listing.js";
+// The function a user chooses this harness with (`claudeCode(...)` is one), and
+// what an adapter declares of its options to make it. What that function
+// returns, `Harness`, is the root's: a test names it, an adapter need not.
+export {
+  harnessOf,
+  type HarnessDefinition,
+  type HarnessOptionReaders,
+  type HarnessRun,
+  type OfferedModes,
+  type RunLevel,
+  type SharedHarnessOptions,
+} from "../../core/harness-value.js";
 // The driver PORTS: what `harnessTestDriver()` returns (the free test tier)
 // and what an eval driver supplies (the paid tiers). An adapter implements
 // them, so their types live on this door.
 export type {
   HarnessTestDriver,
   HarnessDriverContext,
+  HarnessRunOptions,
   FileRead,
   HookSignals,
   ParsedRun,
   HarnessWorld,
   PreparedWorld,
+  WorldWrite,
+  ExtensionInstall,
 } from "../../core/harness-driver.js";
 export type {
   AgentRunArgs,
   AgentRunner,
   EvalDriver,
   ModelOutputParser,
+  NotCaptured,
   ParsedModelRun,
   RunOut,
   ServedId,
   ServedModel,
+  StartedWith,
 } from "../../core/eval-driver.js";
 // The derived readers. They are part of the port's surface, not helpers: an
 // adapter author reads a layout through them, and they are what replaced the
@@ -166,7 +204,9 @@ export type {
  * outside this package.
  */
 export type {
+  ImportSource,
   InstructionChain,
+  InstructionRedirect,
   InstructionRole,
   InstructionScope,
   LoadedInstruction,
@@ -193,6 +233,7 @@ export type {
   HomeFileSanitizer,
   KeptHomeFile,
   MockRoute,
+  MockWiring,
   MockTrust,
   RequestCapture,
   RequestChannel,
@@ -254,6 +295,8 @@ export type {
   ConformanceKit,
   ConformanceResult,
 } from "../../adapter-conformance.js";
+// The same for the function a user calls to choose the harness (`harnessOf`).
+export { assertHarness } from "../../harness-value-conformance.js";
 // The capability probes: each key of the adapter's `harnessTest` record proven
 // on the real binary (declared present) or refused by the runner (declared
 // absent). The runner is passed in: `runHarnessTest` from `testbud`.
@@ -274,13 +317,13 @@ export {
  *
  * @public
  */
-export const conformance: ConformanceKit = {
+export const conformance: ConformanceKit = seal<ConformanceKit>({
   assert: assertAdapterConformance,
   run: runAdapterConformance,
   assertLoadsHooks: (adapter) => {
     assertAdapterLoadsHooksWith(adapter, diskView);
   },
-};
+});
 // The registry the CLI detects through (`ADAPTERS`, `detectAdapter`, …) is the
 // CLI's composition root, not an authoring tool: an adapter is a value you pass
-// (`runHarnessTest(spec, { adapter })`), so it is not exported.
+// (`harnessOf(adapter)`), so it is not exported.

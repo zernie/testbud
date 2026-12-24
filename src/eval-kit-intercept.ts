@@ -16,7 +16,7 @@ import { join } from "node:path";
 import type { HookProtocol } from "./core/hook-protocol.js";
 import type { KitRunMachine } from "./core/eval-kit/machine.js";
 import type { RunDefaults } from "./core/live-driver.js";
-import type { RunRequest } from "./core/eval-kit/run.js";
+import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
 import { interceptCommand } from "./eval-container-attempt.js";
 import {
   interceptToolsMatcher,
@@ -121,7 +121,7 @@ function denyEvent(at: DenyHookAt): string {
  * deny hook appended on the harness's before-a-tool-call event. Pure.
  */
 export function withDenyHook(
-  request: Pick<RunRequest, "settings" | "interceptTools">,
+  request: Pick<PlannedRequest, "settings" | "interceptTools">,
   at: DenyHookAt,
   listFile: string,
 ): Readonly<Record<string, unknown>> {
@@ -140,7 +140,7 @@ export function withDenyHook(
 
 /** The list file's text: the intercepts, a RegExp `when` as `{ re, flags }`. Pure. */
 export const interceptListText = (
-  request: Pick<RunRequest, "interceptTools">,
+  request: Pick<PlannedRequest, "interceptTools">,
 ): string => serializeIntercepts(request.interceptTools ?? []);
 
 /** What laying out a run's deny hook reads off the live port. */
@@ -155,10 +155,10 @@ export interface DenyHookPort {
 
 /** The settings `request` runs with, deny hook and all. Refuses rather than drop the hook. */
 function runSettings(
-  request: Pick<RunRequest, "settings" | "interceptTools">,
+  request: Pick<PlannedRequest, "settings" | "interceptTools">,
   port: DenyHookPort,
   base: string,
-): RunRequest["settings"] {
+): PlannedRequest["settings"] {
   if (request.interceptTools === undefined) return request.settings;
   const listFile = join(base, INTERCEPT_LIST_FILE);
   const settings = withDenyHook(
@@ -182,7 +182,7 @@ function runSettings(
  * written beside them.
  */
 export function laidSettings(
-  request: Pick<RunRequest, "settings" | "interceptTools">,
+  request: Pick<PlannedRequest, "settings" | "interceptTools">,
   port: DenyHookPort,
   base: string,
 ): string | undefined {

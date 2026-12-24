@@ -11,8 +11,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Result from "effect/Result";
 
-import type { RunRequest } from "./core/eval-kit/run.js";
+import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
 import { ARGV_REST } from "./core/stub-rules.js";
+import { copiedDir, namedDir } from "./eval-copied-dir.js";
 import {
   DISK_SPEC_IO,
   KIT_PLAN_LOCK_SPEC,
@@ -22,12 +23,19 @@ import {
 import { specHashOf, type SpecField } from "./core/spec-encode.js";
 import { type AgentRunArgs } from "./eval.js";
 import { measureTriggerRateWith } from "./eval.test-support.js";
-import { readLock, SERVED_LOCK_VERSION } from "./eval-lock.js";
+import { readLock, LOCK_VERSION } from "./eval-lock.js";
 import { skill } from "./check.js";
 
 const MODEL = "claude-sonnet-4-6-20260101";
+/** A copied directory by the path and the ignored paths its author gave. */
+function copyHash(copied: unknown): string {
+  const { dir = "", includeIgnored = [] } = namedDir(copiedDir(copied));
+  return [`dir:${dir}`, ...includeIgnored].join();
+}
+
 const IO = {
   dirHash: (p: string) => `dir:${p}`,
+  copyHash,
   workspaceHash: (ws: unknown) => `ws:${JSON.stringify(ws)}`,
 };
 
@@ -182,9 +190,7 @@ test("trigger rate: a `fired` read from the env goes stale when the env moves", 
     triggerSpec("update", { TB_SKILL: "demo:foo" }),
     skillRunner("demo:foo").run,
   );
-  expect(readLock(join(dir, "locks"), "env fired")?.version).toBe(
-    SERVED_LOCK_VERSION,
-  );
+  expect(readLock(join(dir, "locks"), "env fired")?.version).toBe(LOCK_VERSION);
   const same = skillRunner("demo:foo");
   await measureTriggerRateWith(
     triggerSpec("check", { TB_SKILL: "demo:foo" }),
@@ -202,53 +208,101 @@ test("trigger rate: a `fired` read from the env goes stale when the env moves", 
   expect(moved.calls).toEqual([]);
 });
 
-describe("a six-concept request's plugin dirs", () => {
-  /** The plan hash of one request. */
-  const planHash = (request: RunRequest): string =>
-    hashOf(
-      KIT_PLAN_LOCK_SPEC,
-      kitLockValue({
-        plan: { cases: [{}], requests: [request], trials: 1 },
-        missing: 0,
-        pieces: {
-          score: { id: null, key: null },
-          report: { id: null, key: null },
-        },
-      }),
-    );
+/** The plan hash of one request. */
+const planHash = (request: PlannedRequest): string =>
+  hashOf(
+    KIT_PLAN_LOCK_SPEC,
+    kitLockValue({
+      plan: { cases: [{}], requests: [request], trials: 1 },
+      missing: 0,
+      pieces: {
+        score: { id: null, key: null },
+        report: { id: null, key: null },
+      },
+    }),
+  );
 
-  test("one dir hashes the same written as a string or a list of one", () => {
-    // Guards: a lock recorded with `plugin: "./a"` stays valid when the task writes `plugin: ["./a"]`.
-    expect(planHash({ prompt: "p", plugin: ["./a"] })).toBe(
-      planHash({ prompt: "p", plugin: "./a" }),
-    );
+/** A request that installs `dirs` as `kind`. */
+const installing = (
+  kind: "plugin" | "skills",
+  ...dirs: readonly string[]
+): PlannedRequest => ({
+  prompt: "p",
+  extensions: dirs.map((dir) => ({ kind, dir })),
+});
+
+describe("a six-concept request's extensions", () => {
+  test("one plugin dir hashes as it did when a request spelled it `plugin`", () => {
+    // Guards (P1): renaming the field moved no lock a user already recorded.
+    // The literal is the hash of `{ prompt: "p", plugin: "./a" }` before
+    // `extensions` existed; the hash IS the contract here (a lock file on disk).
+    expect(planHash(installing("plugin", "./a"))).toBe("1f1eda2ab2a11f23");
   });
 
-  test("several dirs hash by each dir, in order", () => {
-    const two = planHash({ prompt: "p", plugin: ["./a", "./b"] });
-    // Guards: a second plugin moves the hash, and is never dropped as unhashable.
-    expect(two).not.toMatch(/^refused/);
-    expect([
-      two === planHash({ prompt: "p", plugin: "./a" }),
-      two === planHash({ prompt: "p", plugin: ["./b", "./a"] }),
-    ]).toEqual([false, false]);
+  test.each(["plugin", "skills"] as const)(
+    "several %s dirs hash by each dir, in order",
+    (kind) => {
+      const two = planHash(installing(kind, "./a", "./b"));
+      // Guards: a second dir moves the hash, and is never dropped as unhashable.
+      expect(two).not.toMatch(/^refused/);
+      expect([
+        two === planHash(installing(kind, "./a")),
+        two === planHash(installing(kind, "./b", "./a")),
+      ]).toEqual([false, false]);
+    },
+  );
+
+  test("a dir installed as a plugin and as loose skills are two hashes", () => {
+    // Guards: what a dir is installed as changes the run, so it moves the lock.
+    expect(planHash(installing("skills", "./a"))).not.toBe(
+      planHash(installing("plugin", "./a")),
+    );
   });
 });
 
+describe("a six-concept request's project", () => {
+  const on = (project: PlannedRequest["project"]): string =>
+    planHash({ prompt: "p", project });
+
+  test("each thing that changes the copy moves the hash", () => {
+    const hashes = [
+      planHash({ prompt: "p" }),
+      on({ dir: "." }),
+      on({ dir: ".", ref: "v1" }),
+      on({ dir: ".", includeIgnored: ["dist"] }),
+      on({ dir: ".", overlay: { "a.txt": "1" } }),
+      on({ dir: ".", overlay: { "a.txt": "2" } }),
+      on({ files: { "a.txt": "1" } }),
+    ];
+    // Guards (P1): a run on another tree is never replayed from this one's lock.
+    expect(hashes.filter((h) => h.startsWith("refused"))).toEqual([]);
+    expect(new Set(hashes).size).toBe(hashes.length);
+  });
+});
+
+test("a request that names its harness hashes as one that leaves it out", () => {
+  // Guards: a lock is one harness's already, so naming it is no re-record.
+  expect(planHash({ prompt: "p", harnessName: "h" })).toBe(
+    planHash({ prompt: "p" }),
+  );
+});
+
+test("a six-concept request's permission mode moves the hash, and who chose it does not", () => {
+  const plain = planHash({ prompt: "p", permissionMode: "a" });
+  // Guards (#1402): a lock recorded in one mode is never replayed for another.
+  expect(planHash({ prompt: "p", permissionMode: "b" })).not.toBe(plain);
+  // Guards: the same run hashes the same, and the marker is never an unhashable key.
+  expect(
+    planHash({ prompt: "p", permissionMode: "a", permissionModeBy: "harness" }),
+  ).toBe(plain);
+});
+
 describe("a six-concept request's interceptTools", () => {
-  const planHash = (request: RunRequest): string =>
-    hashOf(
-      KIT_PLAN_LOCK_SPEC,
-      kitLockValue({
-        plan: { cases: [{}], requests: [request], trials: 1 },
-        missing: 0,
-        pieces: {
-          score: { id: null, key: null },
-          report: { id: null, key: null },
-        },
-      }),
-    );
-  const BASE: RunRequest = { prompt: "p", tools: ["Read"], settings: { a: 1 } };
+  const BASE: PlannedRequest = {
+    prompt: "p",
+    tools: ["Read"],
+    settings: { a: 1 },
+  };
 
   test("a request without it hashes as it did before the field existed", () => {
     // Guards (P1): adding the field moved no lock a user already recorded. The
@@ -258,7 +312,7 @@ describe("a six-concept request's interceptTools", () => {
   });
 
   test("the intercepts are values: each one, and a pattern's flags, move the hash", () => {
-    const push = (when: RegExp): RunRequest => ({
+    const push = (when: RegExp): PlannedRequest => ({
       ...BASE,
       interceptTools: [{ tool: "Bash", when: { command: when } }],
     });
@@ -275,7 +329,7 @@ describe("a six-concept request's interceptTools", () => {
 });
 
 describe("a six-concept request's experimental_stubs", () => {
-  const planHash = (request: RunRequest): string =>
+  const planHash = (request: PlannedRequest): string =>
     hashOf(
       KIT_PLAN_LOCK_SPEC,
       kitLockValue({
@@ -287,8 +341,12 @@ describe("a six-concept request's experimental_stubs", () => {
         },
       }),
     );
-  const BASE: RunRequest = { prompt: "p", tools: ["Read"], settings: { a: 1 } };
-  const gh = (pr: RegExp, stdout: string): RunRequest => ({
+  const BASE: PlannedRequest = {
+    prompt: "p",
+    tools: ["Read"],
+    settings: { a: 1 },
+  };
+  const gh = (pr: RegExp, stdout: string): PlannedRequest => ({
     ...BASE,
     experimental_stubs: [
       {
@@ -318,33 +376,43 @@ describe("a six-concept request's experimental_stubs", () => {
   });
 });
 
-describe("a six-concept request's experimental_workspace", () => {
-  const planHash = (request: RunRequest): string =>
-    hashOf(
-      KIT_PLAN_LOCK_SPEC,
-      kitLockValue({
-        plan: { cases: [{}], requests: [request], trials: 1 },
-        missing: 0,
-        pieces: {
-          score: { id: null, key: null },
-          report: { id: null, key: null },
-        },
-      }),
-    );
-  const BASE: RunRequest = { prompt: "p", tools: ["Read"], settings: { a: 1 } };
+const workspaceHash = (request: PlannedRequest): string =>
+  hashOf(
+    KIT_PLAN_LOCK_SPEC,
+    kitLockValue({
+      plan: { cases: [{}], requests: [request], trials: 1 },
+      missing: 0,
+      pieces: {
+        score: { id: null, key: null },
+        report: { id: null, key: null },
+      },
+    }),
+  );
+const WORKSPACE_BASE: PlannedRequest = {
+  prompt: "p",
+  tools: ["Read"],
+  settings: { a: 1 },
+};
 
+describe("a six-concept request's experimental_workspace", () => {
   test("a request without it hashes as it did before the field existed", () => {
     // Guards (P1): adding the field moved no lock a user already recorded. The
     // literal is this request's hash before `experimental_workspace` was a
     // field; the hash IS the contract here (a lock file on disk).
-    expect(planHash(BASE)).toBe("d024db00a609345f");
+    expect(workspaceHash(WORKSPACE_BASE)).toBe("d024db00a609345f");
   });
 
   test("the workspace is hashed by what the machine reads of it", () => {
     const hashes = [
-      planHash(BASE),
-      planHash({ ...BASE, experimental_workspace: { dir: "." } }),
-      planHash({ ...BASE, experimental_workspace: { dir: ".", ref: "v1" } }),
+      workspaceHash(WORKSPACE_BASE),
+      workspaceHash({
+        ...WORKSPACE_BASE,
+        experimental_workspace: { dir: "." },
+      }),
+      workspaceHash({
+        ...WORKSPACE_BASE,
+        experimental_workspace: { dir: ".", ref: "v1" },
+      }),
     ];
     // Guards: a workspace reaches the hash through the machine's reader (here a
     // stand-in that sees each value), never refused and never left out.
@@ -359,7 +427,9 @@ describe("a six-concept request's experimental_workspace", () => {
         kitLockValue({
           plan: {
             cases: [{}],
-            requests: [{ ...BASE, experimental_workspace: { dir: "." } }],
+            requests: [
+              { ...WORKSPACE_BASE, experimental_workspace: { dir: "." } },
+            ],
             trials: 1,
           },
           missing: 0,

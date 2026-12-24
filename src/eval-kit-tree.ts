@@ -1,96 +1,38 @@
 /**
- * One six-concept eval run's TREE: the directory the agent starts in, laid
- * out from the request, and what the scorer reads of it afterwards
- * (`run.file`, `run.sh`). The machine is a port (`KitRunMachine`); the disk
+ * One six-concept eval run's TREE as the scorer reads it afterwards
+ * (`run.file`, `run.sh`); `./eval-kit-lay.ts` lays it out from the request.
+ * The machine is a port (`KitRunMachine`); the disk
  * one is `src/host/eval-kit-machine.io.ts`.
  *
- * Every path a request or a scorer names resolves inside the run's tree, and
+ * Every path a scorer names resolves inside the run's tree, and
  * `run.sh` runs where the agent ran: the run's sandbox, the host only with the
  * eval's `unconfinedSh`, otherwise not at all (`not-started`, with the cure).
  */
+import { randomUUID } from "node:crypto";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import * as Result from "effect/Result";
 
 import {
   agentText,
-  pluginsOf,
   awaitOnly,
   shResultOfConfined,
   shResultOfSpawn,
   type RunFile,
-  type RunRequest,
   type ShResult,
 } from "./core/eval-kit/run.js";
-import type { HarnessLiveDriver } from "./core/live-driver.js";
 import { hostShRefusal } from "./core/sandbox-texts.js";
 import type { KitRunMachine, MachineFile } from "./core/eval-kit/machine.js";
 import type { HookReads } from "./core/file-view.js";
-import { describeWorkspaceRefusal } from "./core/world-refusal.js";
+import { mapView } from "./core/map-view.js";
 import type { TrialExecution } from "./eval-container.js";
 import { confinedShellRequest } from "./eval-confined-attempt.js";
-import {
-  resolveSkillInstall,
-  type ResolvedInstall,
-  type SkillSource,
-} from "./eval-skill-install.js";
 
 /** Names the eval in a refusal: the author wrote `defineEval`. */
 export const KIT_CALLER = "defineEval";
 
 export type { KitRunMachine } from "./core/eval-kit/machine.js";
 
-/** The harness a run installs on, for {@link installsOf}: its name, and whether it may stub skill bodies. */
-export interface InstallTarget {
-  readonly harness: string;
-  readonly live: Pick<HarnessLiveDriver, "installsStubs">;
-}
-
-/** Each of `sources` installed; one built before a later one is refused is removed first. */
-function installAll(
-  m: KitRunMachine,
-  sources: readonly SkillSource[],
-  stub: boolean,
-): readonly ResolvedInstall[] {
-  if (sources.length === 0) return [];
-  const [first, ...rest] = sources;
-  const one = resolveSkillInstall(first, { caller: KIT_CALLER, stub });
-  try {
-    return [one, ...installAll(m, rest, stub)];
-  } catch (e) {
-    m.remove([one.packaged]);
-    throw e;
-  }
-}
-
-/**
- * The request's skills, installed as the harness installs them: its loose
- * skills dir, or each plugin dir it names.
- */
-export function installsOf(
-  m: KitRunMachine,
-  request: RunRequest,
-  on: InstallTarget,
-): readonly ResolvedInstall[] {
-  const stub = request.stubSkillBodies ?? false;
-  if (stub && !on.live.installsStubs)
-    throw new Error(
-      `${KIT_CALLER}: stubSkillBodies: the ${on.harness} harness installs the real skill bodies, so a run with stubs cannot be made there`,
-    );
-  const sources =
-    request.skillsDir === undefined
-      ? pluginsOf(request).map((pluginDir) => ({ pluginDir }))
-      : [{ skillsDir: request.skillsDir }];
-  return installAll(m, sources, stub);
-}
-
-/** The plugin dirs `installs` hand the runner. */
-export const installedDirs = (
-  installs: readonly ResolvedInstall[],
-): readonly string[] =>
-  installs.flatMap((i) => (i.pluginDir === undefined ? [] : [i.pluginDir]));
-
-/** `path` inside `root`, or a throw: a run's tree is all a request may write or read. */
-export function inside(root: string, path: string, what: string): string {
+/** `path` inside `root`, or a throw: a run's tree is all a scorer may read. */
+function inside(root: string, path: string, what: string): string {
   const full = resolve(root, path);
   const rel = relative(root, full);
   if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel))
@@ -98,39 +40,6 @@ export function inside(root: string, path: string, what: string): string {
       `${KIT_CALLER}: ${what} ${JSON.stringify(path)} is outside the run's tree`,
     );
   return full;
-}
-
-/** Copy the project directory `dir` into `cwd`, or throw why it cannot be. */
-function copyDir(m: KitRunMachine, dir: string, cwd: string): void {
-  if (m.copyProject === undefined)
-    throw new Error(
-      `${KIT_CALLER}: the request names the project ${JSON.stringify(dir)}, and this runner has no way to copy one: run it with testbud eval`,
-    );
-  const copied = m.copyProject(
-    { kind: "repo", dir: resolve(dir), includeIgnored: [], overlay: [] },
-    cwd,
-  );
-  if (Result.isFailure(copied))
-    throw new Error(
-      `${KIT_CALLER}: the project ${JSON.stringify(dir)} could not be copied: ${describeWorkspaceRefusal(copied.failure)}`,
-    );
-}
-
-/** Lay the request's project out in `cwd`: nothing, literal files, or a copied dir. */
-export function layProject(
-  m: KitRunMachine,
-  project: RunRequest["project"],
-  cwd: string,
-): void {
-  m.makeDir(cwd);
-  if (project === undefined) return;
-  if (typeof project === "string") {
-    copyDir(m, project, cwd);
-    return;
-  }
-  Object.entries(project.files).forEach(([path, text]) => {
-    m.writeFile(inside(cwd, path, "the project file"), text);
-  });
 }
 
 /** What the scorer reads of a file in the run's tree. */
@@ -255,14 +164,21 @@ const memoryTextFiles = (
       .map(([f, text]) => [f.slice(dir.length + 1), text]),
   );
 
+const RUNS_NOTHING = {
+  status: null,
+  signal: null,
+  stdout: "",
+  error: { message: "a memory machine runs nothing" },
+} as const;
+
 /**
- * A machine whose one tree is files in memory: a run that writes nothing to
+ * A machine whose trees are files in memory: a run that writes nothing to
  * disk and runs nothing on the host, for a conformance check and a test.
  */
 export function memoryMachine(): KitRunMachine {
   const files = new Map<string, string>();
   return {
-    tree: () => "/memory/run",
+    tree: () => `/memory/${randomUUID()}`,
     makeDir: () => undefined,
     writeFile: (path, text) => {
       // eslint-disable-next-line functional/immutable-data -- the memory machine's store is its disk.
@@ -272,16 +188,12 @@ export function memoryMachine(): KitRunMachine {
     remove: (paths) => {
       removeUnder(files, paths);
     },
-    hostSh: () =>
-      Promise.resolve({
-        status: null,
-        signal: null,
-        stdout: "",
-        error: { message: "a memory machine runs nothing" },
-      }),
+    hostSh: () => Promise.resolve(RUNS_NOTHING),
     copyProject: undefined,
+    copyExtension: undefined,
     workspace: undefined,
     hookReads: () => memoryHookReads(files),
     textFiles: (dir) => memoryTextFiles(files, dir),
+    view: (dir) => mapView(memoryTextFiles(files, dir), dir),
   };
 }

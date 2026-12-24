@@ -180,3 +180,34 @@ describe("codexRunOut", () => {
     });
   });
 });
+
+// Verbatim stderr of a `codex exec` that would not start on its config: an
+// unknown key on 0.153.0 and on 0.180.0, and a value of the wrong type.
+it.each([
+  [
+    "WARNING: proceeding\nError loading config.toml: unknown configuration field `nope` in -c/--config override\n",
+    "codex: unknown configuration field `nope` in -c/--config override",
+  ],
+  [
+    "Error: unknown configuration field `nope` for -c/--config. Use a dedicated flag or set the key in config.toml.",
+    "codex: unknown configuration field `nope` for -c/--config. Use a dedicated flag or set the key in config.toml.",
+  ],
+  [
+    "Error loading config.toml: invalid type: integer `5`, expected a string\nin `model_reasoning_effort`\n\n",
+    "codex: invalid type: integer `5`, expected a string in `model_reasoning_effort`",
+  ],
+])(
+  "a config codex refuses stops the eval, in its own words: %j",
+  (stderr, why) => {
+    // Guards: every trial was lost to it, one by one, with nothing said of why.
+    expect(codexRunLoss({ code: 1, stdout: "", stderr })).toEqual({
+      kind: "setup-failed",
+      why,
+    });
+    // Guards: silent on a run that started, or that failed on something else.
+    expect(codexRunLoss({ code: 0, stdout: "", stderr })).toBeNull();
+    expect(
+      codexRunLoss({ code: 1, stdout: "", stderr: "Error: broken pipe" }),
+    ).toBeNull();
+  },
+);

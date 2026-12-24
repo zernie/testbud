@@ -19,6 +19,7 @@
 import * as Schema from "effect/Schema";
 
 import type { ParsedModelRun } from "../../entries/harness/kit.js";
+import { subagentReturn } from "./subagent-return.js";
 import { bashCommandOf } from "./trace-facts.js";
 
 type ToolCall = ParsedModelRun["toolCalls"][number];
@@ -205,13 +206,15 @@ function outcomeOf(
 interface StreamCall {
   readonly use: CallUse;
   readonly call: ToolCall;
+  /** The call's result, undefined when the stream holds none. */
+  readonly result: CallResult | undefined;
 }
 
+const linesOf = (streamJson: string): readonly Line[] =>
+  streamJson.split("\n").map((line, at) => ({ at, value: parseJson(line) }));
+
 /** Every tool use of the stream, subagents' included, in order. */
-function streamCalls(streamJson: string): readonly StreamCall[] {
-  const lines = streamJson
-    .split("\n")
-    .map((line, at) => ({ at, value: parseJson(line) }));
+function streamCalls(lines: readonly Line[]): readonly StreamCall[] {
   const results = new Map(lines.flatMap(resultsOf));
   const refusals = refusalsOf(lines);
   return lines.flatMap(usesOf).map((use) => {
@@ -224,13 +227,13 @@ function streamCalls(streamJson: string): readonly StreamCall[] {
       outcome: outcomeOf(use, result, refusals),
       ...(shell === undefined ? {} : { shell }),
     };
-    return { use, call };
+    return { use, call, result };
   });
 }
 
 /** The tools the agent invoked, subagents' included; none for non-stream output. */
 export const streamToolCalls = (streamJson: string): readonly ToolCall[] =>
-  streamCalls(streamJson).map((c) => c.call);
+  streamCalls(linesOf(streamJson)).map((c) => c.call);
 
 /**
  * Recover sub-agent runs as nested traces. A subagent-dispatch tool call (the
@@ -240,13 +243,15 @@ export const streamToolCalls = (streamJson: string): readonly ToolCall[] =>
  * are grouped under their dispatch, named by `subagent_type`. The INPUT FIELD
  * is matched, not the tool name, so a rename cannot break it. Under
  * `--plugin-dir` the value is namespaced `plugin:agent`; `check.subagent`
- * matches the bare name, so the full id is preserved here. The dispatch's own
- * result is the subagent's return. Empty for a harness that emits no
+ * matches the bare name, so the full id is preserved here. What the subagent
+ * returned is read by `./subagent-return.ts`. Empty for a harness that emits no
  * `parent_tool_use_id` (e.g. Codex).
  */
 export function streamSubagents(streamJson: string): readonly SubagentTrace[] {
-  const calls = streamCalls(streamJson);
-  return calls.flatMap(({ use, call }) =>
+  const lines = linesOf(streamJson);
+  const events = lines.map((l) => l.value);
+  const calls = streamCalls(lines);
+  return calls.flatMap(({ use, result }) =>
     use.parent === undefined && isDispatchInput(use.input)
       ? [
           {
@@ -254,7 +259,7 @@ export function streamSubagents(streamJson: string): readonly SubagentTrace[] {
             toolCalls: calls
               .filter((c) => c.use.parent === use.id)
               .map((c) => c.call),
-            output: call.resultText,
+            ...subagentReturn(events, use.id, result),
           },
         ]
       : [],

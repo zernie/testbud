@@ -91,6 +91,17 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `HarnessTestCaps`: the `harnessTest` record: what one harness-test run can be asked for, measured against the driver. Keep the adapter `as const satisfies HarnessAdapter` and these literals type the spec.
 - `ShellHookPorts`: the shell-hook port, present exactly when `shellHooks` is `true`.
 
+### Harness value
+
+- `harnessOf`: make the function your users call to choose your harness, with its options: `harnessOf<AcmeOptions>(acmeAdapter, { options })`. `claudeCode` and `codex` are made with it.
+- What that function returns is a [`Harness`](testbud.md#types-evals), exported from `testbud`: a harness with its options, already checked. Only its `name` is readable. It is the first argument of `runHarnessTest`.
+- `HarnessDefinition`: your options, and `refuse`, which says why they cannot stand together or beside what the run says.
+- `HarnessOptionReaders`: one entry per option. An option several harnesses share takes its vocabulary (`tools` the tool names, `permissionMode` the modes) or `true`. An option of your own takes a function that reads it.
+- `SharedHarnessOptions`: the options several harnesses have, each with one meaning everywhere. `Pick` the ones your CLI has.
+- `HarnessRun`: what `refuse` is told of the run: its `level`, `model` and `effort`, each absent until it is known.
+- `RunLevel`: that `level`, `"test"` or `"eval"`. A minor release may add one: compare with the levels you know, and let the rest run.
+- `OfferedModes`: what `permissionMode` takes in the definition: the `passed` arm of your `RunPermissionModeDefault`.
+
 ### Format ports
 
 - `HarnessDialect`: the built-in tool catalog, hook event names, instruction targets, skill frontmatter keys and plugin-root token.
@@ -112,7 +123,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `HookChannel`: a channel a hook reaches the harness through, such as `veto`, `ask`, `inject` or `feedback`.
 - `DenyShape`: how a deny is spelled on an event: `exit-code` or `permission-decision`.
 - `InstructionBudget`: what the harness counts in its instruction files and what it does past the limit (`HarnessDialect.instructionBudget`).
-- `OnDemandFileLimit`: the per-file cut for files the harness loads after launch (`HarnessDialect.onDemandFileLimit`).
+- `OnDemandFileLimit`: the per-file cut for files the harness loads after launch (`HarnessDialect.onDemandFileLimit`). Its `ExcludeSetting` says where a repository turns such a file off.
 - `FrontmatterLoadRules`: how the harness loads a skill's or subagent's frontmatter block that strict YAML rejects: `strict` drops it, `retry` reads it again with named leniencies and the probe that proved them (`HarnessDialect.experimental_frontmatterLoad`, `strict` when absent). It decides whether `frontmatter-valid` reports a block as dropped or only warns that strict parsers reject it.
 - `FrontmatterLeniency`: one rewrite in a `retry`: `quote-plain-value`, `tab-indented-list-item` or `last-duplicate-key-wins`.
 - `HookMatcherSubjects`: what each hook event's matcher is compared against, with the vendor artifact it was read from (`HarnessDialect.experimental_hookMatcherSubjects`). An event it leaves out is not judged; with no table, every matcher is read as a tool name. `hook-matcher` reads it so a `SessionStart` matcher is judged against the event's sources, not the tool catalog.
@@ -134,7 +145,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 
 ### Transport ports
 
-- `HarnessRuntime`: the agent binary to spawn and how a keyless mock model is reached.
+- `HarnessRuntime`: the agent binary to spawn and how a keyless mock model is reached (`wireMock` returns a `MockWiring`: the args and env to add).
 - `VersionCheck`: what `HarnessRuntime.versionCheck` returns for the binary's version output.
 - `RequestCapture`: how to make a run record its model requests.
 - `RequestChannel`: one run's request channel, from `open()`.
@@ -143,7 +154,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `HomeFileSanitizer`: turns a real auth file into the copy a throwaway HOME gets, or refuses a file the run cannot use.
 - `SanitizedHomeFile`: what a sanitizer returns: the copy, or a refusal with its cure.
 - `ModelEgress`: what `HarnessRuntime.modelEgress` returns: the model hosts a confined eval may reach, or why they cannot be named.
-- `HookProtocol`: how a hook signals block, deny and injection, and how hooks are registered.
+- `HookProtocol`: how a hook signals block, deny and injection, and how hooks are registered. Set the optional `writtenHooksDoNotRun` to the reason when your harness does not run the hooks testbud writes: `init` and `compile` print it.
 - `InitHookRow`: one hook row `testbud init` writes into the harness's settings (`HookProtocol.initHooks`): an event, a matcher and which kind of testbud hook runs.
 - `InitHookKind`: that kind: `pre-edit`, `post-edit` or `session-start`.
 - `InitRowFacts`: the pure facts behind those rows (`initHooks`, `projectDirExpr`, `projectDirBase`, `legacyInitHooks`); an adapter spreads one value into its `HookProtocol` and sets it as `PluginLayout.initRows`, so the scan reads the rows `init` writes as testbud's own wiring.
@@ -156,8 +167,8 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `HookCanaryTable`: the optional `HookProtocol.canary`: which events carry a tool call, a prompt or a stop, and a harmless `tool_input` per tool. A confined deny counts as the hook's decision only when the hook lets this canary through. Absent, every tool gets an empty `tool_input`, a weak canary.
 - `CanaryContext`: where a canary may point a harmless path: the run's start directory and a scratch file.
 - `ModelMock`: the mock model's wire format and endpoints.
-- `ContainerImageDeclaration`: the `HarnessRuntime.containerImage` field: the image a container run is built from, the URL a container must reach, and the auth it needs.
-- `HarnessImageRecipe`: what that declaration resolves to for one run: the base image, the npm packages that put the harness binary in it, and the binary.
+- `ContainerImageDeclaration`: the `HarnessRuntime.containerImage` field: how a run without your login can authenticate (`authEnv`, `authCure`), and, experimental until an eval can run in a container, the image to build (`experimental_recipe`) and the URL a container must reach (`experimental_egressProbe`).
+- `HarnessImageRecipe`: what `experimental_recipe` returns for one run: the base image, the npm packages that put the harness binary in it, and the binary. Experimental.
 
 ### Output styles and skill listing
 
@@ -173,7 +184,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 
 - `SkillFencePort`: how a harness keeps a skill's `purity: "pure"`: the agent globs it resolves a companion against, and `lower`, which fences a skill or refuses. Leave `skillFence` off the adapter when your harness has no way to; compile then refuses such a skill rather than writing it weaker. See [pure skills](../skills.md#pure-skills--purity--experimental).
 - `SkillFenceRequest`: what `lower` is asked: the skill's name, path, promise and this harness's options.
-- `SkillFenceLowering`: `lower`'s answer: the skill fields plus the companion agent to write, or a refusal.
+- `SkillFenceLowering`: `lower`'s answer: the skill fields plus the companion agent to write, or a refusal. Each file is a `WorldWrite`.
 - `SkillFileOnDisk`: a SKILL.md as the scan read it, what `readFork` receives.
 - `AgentFileOnDisk`: an agent file found in the repository, the other input of `readFork`.
 - `ForkReading`: `readFork`'s answer: the skill runs in the session, in a readable agent, or in an agent the scan cannot read.
@@ -181,7 +192,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 
 ### Instruction chain
 
-- `InstructionChain`: every instruction file a harness loads for a directory, with what is not loaded and why.
+- `InstructionChain`: every instruction file a harness loads for a directory, with what is not loaded and why. `ImportSource` says who imported a file, `InstructionRedirect` names a file that holds only imports.
 - `LoadedInstruction`: one loaded file, its role and scope.
 - `UnloadedInstruction`: a file present but not loaded, with the reason.
 - `NotLoadedReason`: why: replaced, on demand, excluded by settings or superseded.
@@ -193,32 +204,39 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 ### Drivers
 
 - `HarnessTestDriver`: what a harness brings so `runHarnessTest` can drive it: arguments, mock, parser.
-- `HarnessDriverContext`: what `buildArgs` receives to build the argv of one run.
+- `HarnessDriverContext`: what `buildArgs` receives to build the argv of one run: `prompt`, `cwd` (the project copy), `runDir` (where `prepareWorld` put its files), `options`, `extensions` and `mockArgs`.
 - `HarnessMockHandle`: what `startMock` returns: the URL to point the binary at and the requests it recorded.
 - `ParsedRun`: what `parseRun` returns: the binary's stdout as the unified `Trace` fields.
 - `HookSignals`: what `observeHooks` reads hook facts from: the run's output, the accepted version and the declared hooks.
-- `HarnessWorld`: the world the runner lays out for one run, with absolute paths and HOME beside the project copy, which `prepareWorld` receives.
+- `HarnessWorld`: the world the runner lays out for one run, with absolute paths and HOME beside the project copy, which `prepareWorld` receives: `runDir`, `projectDir`, `homeDir`, `extensions`, `options`, and `skillsNamespace`, the name to give the plugin you generate around loose skills.
+- `HarnessRunOptions`: the harness's own options for one run, which `HarnessWorld` and `HarnessDriverContext` carry. `outputStyle` is not among them: the runner delivers it. A driver acts on every option its harness offers, or refuses the run.
 - `PreparedWorld`: what `prepareWorld` returns: the files to write and the env to run with, or a refusal.
+- `ExtensionInstall`: what the optional `installExtensions(world)` of a `HarnessTestDriver` returns: `{ kind: "ready" }`, or a refusal with `why` and `cure`. Write it when your CLI has no flag that loads an extension: it puts each one into the project copy, and refuses rather than overwrite a file.
 - `FileRead`: a reader rooted at one directory, returning the text at a relative path or `undefined`.
 - `EvalDriver`: what a harness brings for the paid runners: a runner, an output parser, and an optional experimental caveat. Its optional `experimental_runLoss(out)` names why a run was lost (`rate-limited`, `setup-failed` or `harness-error`, with why), or returns `null` for no opinion. It is asked of every run that started and cannot make a lost run evidence. Return `rate-limited` or `setup-failed` only for a cause every later run would meet: either stops the eval. Experimental.
 - `experimental_setupFailure(why)`: the error a runner throws when it refuses a run for a reason every run shares (a setting the harness cannot honour, a login it lacks), so the eval stops and names `why` instead of failing every trial the same way. Experimental.
 - `BuiltInEvalDriver`: a built-in driver; its `parse` returns `PlainParsedModelRun`, the plain numbers an adapter that wraps it reads (`costObserved` false when the cost was not reported).
 - `ReportedModelRun`: the richer read the engine takes, where each field says whether the harness reported it. `experimental_withReportedRead(parse, read)` attaches it to a plain `parse`, so a driver keeps the shape its wrappers read and the engine still learns what a plain 0 hides.
-- `AgentRunner`: runs one trial and returns its raw output.
-- `AgentRunArgs`: the per-trial arguments an `AgentRunner` receives. Its optional `signal` fires when the eval no longer needs the run, because another trial failed: stop the agent when it fires. The built-in runner kills its process; a runner that ignores the signal runs to its own `timeoutMs`. Its optional `experimental_noTools` asks for a turn with no tool at all and no edit accepted (the judge turn sets it, since it reads untrusted agent output): a runner that cannot remove every tool must refuse such a run, never run it with tools.
-- `ModelOutputParser`: maps a trial's raw output to run facts.
-- `ParsedModelRun`: those facts: output, tool calls, turns, hooks, subagents and usage. Set `toolCallsNotCaptured: { why }` when the output captured no tool call at all (a run that was not streamed), so an eval reads "not captured" rather than "the agent used no tool". Set `experimental_servedModel` to `{ state: "reported", value }` with a `ServedModel` when the output names the model that answered the run, or `{ state: "unreported", why }` when it cannot; left out, the run reads as unreported. Experimental.
+- `AgentRunner`: starts the agent once and returns its raw output. One run may start it more than once. It may carry `refusal(env)`: return why nothing could start on this machine (a missing login), or `undefined`. testbud asks it before the first run, so an eval on several targets is refused before one of them spends. Without it, such a refusal is met at that target's first run.
+- `AgentRunArgs`: the arguments of one start, which an `AgentRunner` receives. A minor release may add optional fields. testbud sends a new one only when your adapter declares it, so your runner may ignore a field it does not know. A runner that wraps another must pass on the whole object. Its optional `availableTools` are the built-in tools that exist in the run, and `allowedTools` the tools that run without asking: an empty list means none, and an absent one that nobody named any. `permissionMode` is present only when somebody named a mode: pass it, and otherwise pass none, so the harness starts in the mode its settings say. `maxBudgetUsd` caps this one start. Its optional `signal` fires when the eval no longer needs the run, because another trial failed: stop the agent when it fires. The built-in runner kills its process; a runner that ignores the signal runs to its own `timeoutMs`. Its optional `experimental_noTools` asks for a turn with no tool at all and no edit accepted (the judge turn sets it, since it reads untrusted agent output): a runner that cannot remove every tool must refuse such a run, never run it with tools.
+- `ModelOutputParser`: maps the raw output of one start to run facts.
+- `ParsedModelRun`: those facts: output, tool calls, turns, hooks, subagents and usage, for one start of the agent. When the start resumed a session, the harness may print the whole session's cost: give the number it printed. Set `toolCallsNotCaptured: { why }` (a `NotCaptured`) when the output captured no tool call at all (a run that was not streamed), so an eval reads "not captured" rather than "the agent used no tool". Set `outputNotCaptured: { why }` on a subagent whose returned text the output does not hold (its `output` is then `""`), so an eval reads the reason and not an empty answer. Set `experimental_servedModel` to `{ state: "reported", value }` with a `ServedModel` when the output names the model that answered the run, or `{ state: "unreported", why }` when it cannot; left out, the run reads as unreported. Experimental.
+- `StartedWith`: what a parser puts in `ParsedModelRun.experimental_startedWith`, as `{ state: "reported", value }`: the `tools` the harness itself says the run started with, MCP tools included, and the `permissionMode` it started in. testbud compares it with what the run asked for, and a difference stops the eval as a setup failure. Return it when your harness prints it: a value your harness dropped silently is then caught. Without it, nothing is compared. Beta.
 - `ServedModel`: what `experimental_servedModel` holds: `answered`, every distinct `ServedId` that answered a main-agent turn in first-seen order, and `asked`, the id the harness printed for what it set out to use. testbud compares the `answered` ids with each other and across the eval's runs, never with `asked` or with the requested model: an alias and its dated snapshot are spelled differently. Beta.
 - `ServedId`: one model id, as `{ model }`. An object, so a later field is an addition. Beta.
-- `RunOut`: a trial's raw output: exit code, streams and timeout flag. A runner that could not start the process sets `experimental_notStarted: { why, code? }`, with the spawn error's code (`ENOENT`, `E2BIG`, ...) when it has one. The code decides whether the eval or only the case stops.
+- `RunOut`: the raw output of one start: exit code, streams and timeout flag. A runner that could not start the process sets `experimental_notStarted: { why, code? }`, with the spawn error's code (`ENOENT`, `E2BIG`, ...) when it has one. The code decides whether the eval or only the case stops.
+- `ExtensionInstall`: what `HarnessTestDriver.installExtensions` answers: nothing when every extension is in place, or why the run is refused. Declare the method when your harness reads plugins or skills from files, not from arguments.
 - `HarnessMockHandle`: a running mock model, what `HarnessTestDriver.startMock` returns: its URL, the requests it received, and the script turns it served. Its optional `toolCalls` is for a harness whose output does not carry its tool calls: the mock joins each scripted call with the result the agent sent back, and the run reports those calls instead of parsing them from the output.
-- `HarnessLiveDriver`: what `liveDriver()` returns, for an adapter whose audit runs executing checks against the real binary.
+- `HarnessLiveDriver`: what `liveDriver()` returns, for an adapter whose audit runs executing checks against the real binary. Its `costUsd` is a `CostReporting`: whether the harness reports a run's cost.
 - `ModelAccess`: what `HarnessLiveDriver.access` returns: whether a real model is reachable, and on whose bill.
 - `SkillFiringSignal`: how a skill firing shows in the harness's trace: a discrete `event`, or `inferred` with a caveat.
-- `RunDefaults`, `RunModelDefault`, `RunToolsDefault`, `RunSettingsDefault`: what `HarnessLiveDriver.runDefaults` declares, the model, tools, settings and timeout a run gets when neither its request nor its eval names them. Each of the model, the tools and the settings is `passed` to the harness, or `harness-picks` where the harness takes none from testbud: a value the eval names for it is then refused before any run, and the lock records none. A driver without `runDefaults` names no model and no tools (the harness picks both), passes settings, and gives a run 240 seconds. The value is read once, when an eval starts on the adapter: one in another shape (a bare model name, a plain tools list) is refused by the adapter's name before any run, with the shape to write, and driver conformance reports it.
+- `RunDefaults`, `RunModelDefault`, `RunEffortDefault`, `RunToolsDefault`, `RunAllowedToolsDefault`, `RunPermissionModeDefault`, `RunSettingsDefault`, `RunPluginDefault`: what `HarnessLiveDriver.runDefaults` declares: the model, approved tools and timeout a run gets when neither its request nor its eval names them, and which request fields reach the harness. Each of the model, the effort, the tools that exist, the approved tools, the permission mode, the settings and the plugins is `passed` to the harness, or `harness-picks` where the harness takes none from testbud: a value the eval names for it is then refused before any run, and the lock records none. A field you leave out is refused when an eval names it, so declare each one your runner acts on. A driver without `runDefaults` gives a run 240 seconds, names nothing, and refuses every field. The value is read once, when an eval starts on the adapter: one in another shape (a bare model name, a plain tools list) is refused by the adapter's name before any run, with the shape to write, and driver conformance reports it.
+- `RunPermissionModeDefault`, beside `passed`, says three things: `default`, the mode a run starts in when nobody names one; `reportedAs`, every mode a request may name, by the name your harness reports it under; and `settingsKey`, the path in its settings that holds a mode, such as `["permissions", "defaultMode"]`. testbud resolves one mode per run, writes it to the lock and compares it with the one your parser reports.
+- `BuiltInToolNames`: what `RunToolsDefault` declares as `builtIn` beside `passed`: `name`, a pattern the whole name of a built-in tool matches and an MCP tool or a permission rule does not, `why`, the sentence a refused name prints, and `reportedAs`, the names your harness accepts for a tool it reports under another name.
 - `RunInterceptDefault` (experimental): what `RunDefaults.experimental_interceptTools` declares, how the harness denies a tool call a request's `interceptTools` names. `settings-hook` names the before-a-tool-call hook event testbud writes its deny hook on, and `hooksOff`, the settings keys that turn every hook off (a request setting one to `true` beside `interceptTools` is refused). `refused` carries the sentence a request with `interceptTools` is refused with. A driver that declares nothing is refused too, so a tool the eval promised to deny never runs.
 - `RunStubsDefault` (experimental): what `RunDefaults.experimental_stubs` declares, whether the harness can answer a command a request's `experimental_stubs` stubs. `path-stubs` says the agent's shell commands run with the run's PATH, so testbud puts the stub binaries first on it. `refused` carries the sentence a request with `experimental_stubs` is refused with. A driver that declares nothing is refused too, so a stubbed command never reaches the real tool.
 - `RunWorkspaceDefault` (experimental): what `RunDefaults.experimental_workspace` declares, whether the harness's agent starts in the run's directory, so a request's `experimental_workspace` copy is what it works on. `in-cwd` says it does, and `laidPaths` lists the paths under that directory testbud itself writes for the harness (an installed skills folder, say), which `run.experimental_changes()` leaves out. `refused` carries the sentence a request with `experimental_workspace` is refused with. A driver that declares nothing is refused too, so an agent never works on some other tree than the copy the lock hashed.
+- `RunHomeDefault` (experimental): what `RunDefaults.experimental_home` declares, whether the harness's agent reads the home testbud lays for a run, so the files an eval's `env.home` declares reach it. `seeded` says it does. `refused` carries the sentence an eval with `env.home` is refused with. A driver that declares nothing is refused too, so declared files are never measured as if the agent had read them.
 
 ### OpenAI Responses wire
 
@@ -237,16 +255,17 @@ For a harness whose mock speaks the OpenAI Responses API, as Codex's does.
 - `ConformanceKit`: the type of `conformance`.
 - `ConformanceResult`: `ok` and the list of `failures`.
 - `experimental_runCapabilityProbe`: check one key of the adapter's `harnessTest` record against a real run (declared present: it shows up. Declared absent: the runner refuses it by name). Takes the runner, so pass `runHarnessTest`. Experimental.
+- `assertHarness`: check the function your users call to choose your harness, `assertHarness(acmeAdapter, acme)`: it returns a harness of your adapter, refuses an unknown option, and offers nothing the adapter says it cannot do. It throws, listing every problem.
 - `CapabilityKey`: a key of the `harnessTest` record (`scriptedToolCalls`, `toolSelection`, `extensionKinds`, `replies`).
 - `CapabilityProbeResult`: `proven` with evidence, `refused` with the refusal, or `failed` with why.
-- `CapabilityRunner`: the runner a probe drives, shaped like `runHarnessTest`.
+- `CapabilityRunner`: the runner a probe drives, shaped like `runHarnessTest`: it takes the harness value and a spec.
 
 ## Stability
 
 The five port interfaces and `HarnessAdapter` are the stable contract; changes
 to them are semver-major. The conformance functions are stable. The registry the
 CLI detects through (`ADAPTERS`, `detectAdapter`, ...) is not exported: an
-adapter is a value you pass, e.g. `runHarnessTest(myAdapter, spec)`. The
+adapter is a value you pass, e.g. `runHarnessTest(myHarness(), spec)`. The
 behaviour _behind_ the descriptors (the renderers, the mock HTTP server) is
 internal and may change between minors.
 
@@ -642,7 +661,7 @@ but the agent would silently run zero hooks.
 
 The same test, in context, is under [Typical tasks](#validate-the-adapter-in-your-test-suite).
 
-### `experimental_runCapabilityProbe(adapter, key, runner): Promise<CapabilityProbeResult>`
+### `experimental_runCapabilityProbe(harness, key, runner): Promise<CapabilityProbeResult>`
 
 Does IO through the `runner` you pass (`runHarnessTest` from `testbud`). Checks
 one key of the adapter's `harnessTest` record against what a run does:
@@ -669,7 +688,7 @@ under-claim. See [authoring an adapter](../authoring-an-adapter.md#prove-what-yo
 The registry is how the **CLI** picks an adapter for a repo: the highest
 `detect` score wins, Claude Code when nothing matches, and `--harness <name>`
 overrides. It is the CLI's composition root, so it is not exported (since v50):
-the library takes the adapter object you pass (`{ adapter }`).
+the library takes the harness or the adapter you pass.
 
 ---
 

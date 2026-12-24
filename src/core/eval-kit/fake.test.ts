@@ -1,11 +1,12 @@
 /**
- * `fakeRun`, `fakeIo` and `fakeSample` (`./fake.ts`): the public doubles a
+ * `fakeRun`, `fakeTrace`, `fakeIo` and `fakeSample` (`./fake.ts`): the public doubles a
  * user tests a scorer, `cases`, `task` and a report with.
  */
 import { describe, expect, it } from "vitest";
 import { experimental_skillFired } from "./scorers.js";
 import { isCannotTell } from "./cannot-tell.js";
-import { fakeContext, fakeIo, fakeRun, fakeSample } from "./fake.js";
+import { fakeContext, fakeIo, fakeRun, fakeSample, fakeTrace } from "./fake.js";
+import { check } from "../../check.js";
 import { runReport } from "./run-report.js";
 import { rate } from "./statistics.js";
 
@@ -49,17 +50,66 @@ describe("fakeRun", () => {
   });
 });
 
+describe("fakeTrace", () => {
+  it("is a run in which nothing happened, and a count nobody gave is unknown", () => {
+    const t = fakeTrace();
+    expect(check.tool("Bash", { max: 0 }).eval(t).verdict).toBe("pass");
+    expect(check.writes({ none: ["a.txt"] }).eval(t).verdict).toBe("pass");
+    // Guards: a turn budget over a trace with no count must not read as 0 turns, a pass.
+    expect(check.turns({ max: 3 }).eval(t).verdict).toBe("unknown");
+  });
+
+  it("takes the fields the test is about", () => {
+    const t = fakeTrace({
+      output: "done",
+      turns: 5,
+      toolCalls: [
+        {
+          name: "Skill",
+          input: { skill: "p:a" },
+          resultText: "",
+          outcome: { state: "succeeded" },
+        },
+      ],
+    });
+    // Guards: a given count replaces the refusing one.
+    expect(check.turns({ max: 3 }).eval(t).verdict).toBe("fail");
+    // Guards: the output is also the reply, so a reply check and an output check agree.
+    expect(check.output("done", { eachReply: true }).eval(t).verdict).toBe(
+      "pass",
+    );
+    // Guards: a skill call in `toolCalls` is not hidden behind "no skill fired".
+    expect(check.skill("p:a").eval(t).verdict).toBe("pass");
+  });
+});
+
 describe("fakeIo", () => {
-  it("reads one plugin's skills as the harness under test spells them", () => {
+  it("reads one plugin's name and its skill folders", () => {
+    const io = fakeIo({ plugin: "demo", skills: ["greet"] });
+    expect(io.skillNames("./any")).toEqual(["greet"]);
+    expect(io.pluginName("./any")).toBe("demo");
+  });
+
+  it("loads the plugin's skills beside the project's, by the names a run reports", () => {
     const io = fakeIo({
       plugin: "demo",
-      skills: ["greet"],
-      skillIds: ["demo:greet"],
+      skills: ["greet", "wave"],
+      projectSkills: ["wave"],
     });
-    // Guards: names and ids are separate facts, as on a real harness.
-    expect(io.skillNames("./any")).toEqual(["greet"]);
-    expect(io.skillIds("./any")).toEqual(["demo:greet"]);
-    expect(io.pluginName("./any")).toBe("demo");
+    // Guards: a double that spelled a skill otherwise than a run does would pass a scorer that never matches.
+    expect(io.skills({}).map((s) => s.id)).toEqual([
+      "wave",
+      "greet",
+      "demo:wave",
+    ]);
+  });
+
+  it("names the harness's instruction file, the one given or a default", () => {
+    // Guards: a task that writes the rules file under test reads its name here.
+    expect(fakeIo().instructionFile).toBe("AGENTS.md");
+    expect(fakeIo({ instructionFile: "RULES.md" }).instructionFile).toBe(
+      "RULES.md",
+    );
   });
 
   it("reads a declared file and refuses one it was not given", () => {

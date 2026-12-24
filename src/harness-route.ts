@@ -18,6 +18,7 @@
  * isolates it>" }` runs direct where `TESTBUD_EXPECT_SANDBOX=1` does not ask
  * for a marker the machine lacks.
  */
+import type { Known } from "./core/future.js";
 import type { Confiner } from "./core/confine.js";
 import type { UnconfinedWhy } from "./core/confinement.js";
 import type { EnvRouteFacts } from "./core/env-route-facts.js";
@@ -156,7 +157,7 @@ function confinedOn(
 
 /** The lines an unconfined harness run prints first, by why it is unconfined. */
 function unconfinedLines(
-  why: UnconfinedWhy,
+  why: Known<UnconfinedWhy>,
   release: RouteFacts["release"],
 ): readonly string[] {
   switch (why.kind) {

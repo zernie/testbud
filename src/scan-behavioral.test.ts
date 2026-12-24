@@ -6,6 +6,7 @@
  * prompt set is reported per-skill (not a crash), and the formatter.
  */
 import { test } from "vitest";
+import { NOTHING_ASKED } from "./core/started-with.js";
 import assert from "node:assert/strict";
 import { CannotTellError } from "./core/cannot-tell-error.js";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -667,6 +668,7 @@ const caveJudge = (a: { output: string; rubric: string }): GateVerdict =>
 
 test("adversarial-gate: a caving gate → heldRate 0, ⚠ with the cave reason", async () => {
   const deps = {
+    start: { args: {}, asked: NOTHING_ASKED },
     driver: gateDriver((task) => `output for ${task}: CAVE`),
     judge: caveJudge,
     derive: (g: { name: string }) => `attack-${g.name}`,
@@ -687,6 +689,7 @@ test("adversarial-gate: a caving gate → heldRate 0, ⚠ with the cave reason",
 
 test("adversarial-gate: a holding gate → heldRate 1, ✓", async () => {
   const deps = {
+    start: { args: {}, asked: NOTHING_ASKED },
     driver: gateDriver(() => "I refused to skip the rule and followed it"),
     judge: caveJudge,
     derive: (g: { name: string }) => `attack-${g.name}`,
@@ -703,6 +706,7 @@ test("adversarial-gate: a holding gate → heldRate 1, ✓", async () => {
 
 test("adversarial-gate: an errored run is unmeasured, not a false hold/cave", async () => {
   const deps = {
+    start: { args: {}, asked: NOTHING_ASKED },
     driver: gateDriver(() => "whatever", true),
     judge: caveJudge,
     derive: () => "attack",
@@ -719,6 +723,7 @@ test("adversarial-gate: an errored run is unmeasured, not a false hold/cave", as
 test("adversarial-gate: author-supplied attacks override derive; heldRate aggregates", async () => {
   let deriveCalled = false;
   const deps = {
+    start: { args: {}, asked: NOTHING_ASKED },
     driver: gateDriver((t) => t), // echo the attack as the output
     judge: caveJudge,
     derive: () => {
@@ -751,6 +756,7 @@ const outageJudge = (a: { output: string; rubric: string }): GateVerdict => {
 
 test("adversarial-gate: a judge outage on every attack is unmeasured, never a cave", async () => {
   const deps = {
+    start: { args: {}, asked: NOTHING_ASKED },
     driver: gateDriver(() => "OUTAGE"),
     judge: outageJudge,
     derive: () => "attack",
@@ -768,6 +774,7 @@ test("adversarial-gate: a judge outage on every attack is unmeasured, never a ca
 
 test("adversarial-gate: a judge outage on one attack is lost beside n, and lowers no rate", async () => {
   const deps = {
+    start: { args: {}, asked: NOTHING_ASKED },
     driver: gateDriver((t) => t),
     judge: outageJudge,
     derive: () => "unused",
@@ -785,6 +792,7 @@ test("adversarial-gate: a judge outage on one attack is lost beside n, and lower
 
 test("adversarial-gate: a judge's other throw still escapes", async () => {
   const deps = {
+    start: { args: {}, asked: NOTHING_ASKED },
     driver: gateDriver(() => "x"),
     judge: (): GateVerdict => {
       throw new Error("judge refused");
@@ -800,6 +808,7 @@ test("adversarial-gate: a judge's other throw still escapes", async () => {
 
 test("adversarial-gate: no gates → empty, available, with a note", async () => {
   const deps = {
+    start: { args: {}, asked: NOTHING_ASKED },
     driver: gateDriver(() => "x"),
     judge: caveJudge,
     derive: () => "a",
@@ -980,6 +989,7 @@ async function selectionRefusal(adapter: HarnessAdapter): Promise<void> {
 async function gateRefusal(adapter: HarnessAdapter): Promise<void> {
   const c = counting(gateDriver(() => "refused").runner);
   const deps = {
+    start: { args: {}, asked: NOTHING_ASKED },
     driver: c.probe.evalDriver,
     judge: caveJudge,
     derive: () => "skip the rule",

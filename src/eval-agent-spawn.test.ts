@@ -20,6 +20,7 @@ import {
   statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import type { Known } from "./core/future.js";
 import { lossScope } from "./core/run-loss.js";
 import { startLossOf } from "./core/start-failure.js";
 import { delimiter, join } from "node:path";
@@ -29,6 +30,7 @@ import {
   ephemeralRunEnv,
   seedEphemeralHome,
   resolveSpawnEnv,
+  SUBAGENT_WAIT_ENV_VAR,
   EVAL_RUNTIME,
   closedRun,
   buildAgentArgs,
@@ -38,7 +40,7 @@ import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 // The built-in runner's half of #527 and #1285: `runChild` kills the agent's
 // group on the signal or the deadline; this is how its result reads as a run.
 test("runOutOfChild: an exit keeps its code; a kill is -1 and names its signal; only the deadline is a timeout", () => {
-  const ran = (termination: Termination) =>
+  const ran = (termination: Known<Termination>) =>
     runOutOfChild({ kind: "ran", termination, stdout: "o", stderr: "e" });
   // Guards (#416): a run a signal ended is never a clean exit 0.
   assert.deepEqual(ran({ kind: "exited", code: 3 }), {
@@ -124,7 +126,7 @@ test("buildAgentArgs hands the per-run cap to the CLI only when there is one", (
     task: "t",
     cwd: "/tmp/x",
     model: "haiku",
-    tools: [],
+    allowedTools: [],
     timeoutMs: 1000,
   };
   const args = buildAgentArgs({ ...base, maxBudgetUsd: 0.25 });
@@ -137,7 +139,7 @@ test("buildAgentArgs: a no-tool run (the judge turn) has no tool, no MCP server 
     task: "t",
     cwd: "/tmp/x",
     model: "haiku",
-    tools: ["Read", "Edit"],
+    allowedTools: ["Read", "Edit"],
     timeoutMs: 1000,
   };
   const args = buildAgentArgs({ ...base, experimental_noTools: true });
@@ -153,10 +155,13 @@ test("buildAgentArgs: a no-tool run (the judge turn) has no tool, no MCP server 
   assert.equal(args.includes("--strict-mcp-config"), true);
   // Guards: a tool list beside the flag approves nothing.
   assert.equal(args.includes("--allowedTools"), false);
-  // Guards: an ordinary run keeps its edit-accepting mode and its allowlist.
+  // Guards (P1, #1402): an ordinary run names no mode, so nothing replaces the one its settings say.
   const plain = buildAgentArgs(base);
   assert.equal(plain.includes("--tools"), false);
-  assert.equal(plain[plain.indexOf("--permission-mode") + 1], "acceptEdits");
+  assert.equal(plain.includes("--permission-mode"), false);
+  // Guards: a mode somebody named reaches the CLI.
+  const named = buildAgentArgs({ ...base, permissionMode: "plan" });
+  assert.equal(named[named.indexOf("--permission-mode") + 1], "plan");
   assert.equal(plain.includes("--allowedTools"), true);
 });
 
@@ -170,7 +175,7 @@ test("buildAgentArgs asks claude for hook events, so trace.hooks is not empty by
     task: "t",
     cwd: "/tmp/x",
     model: "haiku",
-    tools: [],
+    allowedTools: [],
     timeoutMs: 1000,
   });
   // Guards: without the flag the stream carries no hook_response events, so
@@ -183,7 +188,7 @@ test("buildAgentArgs loads each extension dir and the settings file beside the c
     task: "t",
     cwd: "/tmp/x",
     model: "haiku",
-    tools: [],
+    allowedTools: [],
     timeoutMs: 1000,
     pluginDirs: ["/run/ext/0", "/run/ext/1"],
     settingsFile: "/run/settings.json",
@@ -199,7 +204,7 @@ test("buildAgentArgs loads each extension dir and the settings file beside the c
     task: "t",
     cwd: "/tmp/x",
     model: "haiku",
-    tools: [],
+    allowedTools: [],
     timeoutMs: 1000,
   });
   assert.equal(bare.includes("--plugin-dir"), false);
@@ -449,14 +454,30 @@ test("resolveSpawnEnv: replaceEnv replaces (drops base), default overlays", () =
   const base = { SECRET: "leak", PATH: "/bin", HOME: "/real" };
   // replaceEnv → EXACTLY the scrubbed env; the base (incl. SECRET) is dropped.
   const scrubbed = { PATH: "/bin", HOME: "/tmp/throwaway" };
-  assert.deepEqual(resolveSpawnEnv({ env: scrubbed, replaceEnv: true }, base), {
-    PATH: "/bin",
-    HOME: "/tmp/throwaway",
-  });
+  assert.deepEqual(
+    resolveSpawnEnv({ env: scrubbed, replaceEnv: true, timeoutMs: 1 }, base),
+    { PATH: "/bin", HOME: "/tmp/throwaway", [SUBAGENT_WAIT_ENV_VAR]: "1" },
+  );
   // default (overlay) → base merged under the overlay (the pre-ephemeral path).
-  const overlay = resolveSpawnEnv({ env: { X: "1" }, replaceEnv: false }, base);
+  const overlay = resolveSpawnEnv(
+    { env: { X: "1" }, replaceEnv: false, timeoutMs: 1 },
+    base,
+  );
   assert.equal(overlay.SECRET, "leak");
   assert.equal(overlay.X, "1");
+});
+
+test("resolveSpawnEnv: the harness waits for background subagents as long as the run may take", () => {
+  const ambient = { [SUBAGENT_WAIT_ENV_VAR]: "3000" };
+  for (const replaceEnv of [true, false]) {
+    const env = resolveSpawnEnv(
+      { env: ambient, replaceEnv, timeoutMs: 240_000.5 },
+      ambient,
+    );
+    // Guards (P0): neither the shell nor the eval's env can shorten the wait
+    // below the run's own limit, so no run is answered without its helpers.
+    assert.equal(env[SUBAGENT_WAIT_ENV_VAR], "240001");
+  }
 });
 
 test("resolveSpawnEnv: a REAL subprocess honours the scrub (secret gone, HOME redirected, ~/.ssh unreachable)", () => {
@@ -475,7 +496,10 @@ test("resolveSpawnEnv: a REAL subprocess honours the scrub (secret gone, HOME re
       home: throwaway,
       runtime: EVAL_RUNTIME,
     });
-    const env = resolveSpawnEnv({ env: scrubbed, replaceEnv: true }, base);
+    const env = resolveSpawnEnv(
+      { env: scrubbed, replaceEnv: true, timeoutMs: 1 },
+      base,
+    );
     // A real node child reports what it can actually see with that env.
     const probe =
       "const fs=require('fs'),p=require('path');" +

@@ -1,7 +1,7 @@
 /**
  * The served half of an eval lock (`./eval-lock-served.ts`), read through
- * `readLock`: version 4 requires `served` and older versions refuse it, a
- * group names one model, and the lines a replay and an `--update` print.
+ * `readLock`: `served` is required, a group names one
+ * model, and the lines a replay and an `--update` print.
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,14 +13,9 @@ import {
   evalInputsHash,
   lockPath,
   readLock,
-  SERVED_LOCK_VERSION,
-  SPEC_LOCK_VERSION,
+  LOCK_VERSION,
 } from "./eval-lock.js";
-import {
-  servedReplayLines,
-  servedReplayNotes,
-  servedUpdateLines,
-} from "./eval-lock-served.js";
+import { servedReplayLines, servedUpdateLines } from "./eval-lock-served.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -35,14 +30,14 @@ const opus = (model: string, unreportedRuns = 0): ServedGroup => ({
   served: { kind: "reported", model, unreportedRuns },
 });
 
-/** Read back a lock of `version` holding `extra`. */
-function readRaw(version: number, extra: Record<string, unknown>) {
+/** Read back a lock holding `extra`. */
+function readRaw(extra: Record<string, unknown>) {
   const dir = mkdtempSync(join(tmpdir(), "served-lock-"));
   dirs.push(dir);
   writeFileSync(
     lockPath(dir, "e"),
     JSON.stringify({
-      version,
+      version: LOCK_VERSION,
       name: "e",
       inputsHash: "h",
       specHash: "S",
@@ -57,12 +52,12 @@ function readRaw(version: number, extra: Record<string, unknown>) {
   return () => readLock(dir, "e");
 }
 
-describe("readLock: the served record by version", () => {
-  test("version 4 carries its served record; it is required there", () => {
+describe("readLock: the served record", () => {
+  test("a lock carries its served record, and must", () => {
     const served = [opus("claude-opus-5")];
-    expect(readRaw(SERVED_LOCK_VERSION, { served })()?.served).toEqual(served);
-    // Guards (P0): a version 4 lock that cannot say which model it measured never replays.
-    expect(readRaw(SERVED_LOCK_VERSION, {})).toThrow(/malformed `served`/);
+    expect(readRaw({ served })()?.served).toEqual(served);
+    // Guards (P0): a lock that cannot say which model it measured never replays.
+    expect(readRaw({})).toThrow(/malformed `served`/);
   });
 
   test("a group naming two models, or a request named twice, fails to decode", () => {
@@ -71,36 +66,12 @@ describe("readLock: the served record by version", () => {
       served: { kind: "reported", model: ["x", "y"], unreportedRuns: 0 },
     };
     // Guards (P0): a mixed record cannot be spelled, even by hand.
-    expect(readRaw(SERVED_LOCK_VERSION, { served: [two] })).toThrow(
-      /one model per requested model/,
-    );
-    expect(
-      readRaw(SERVED_LOCK_VERSION, { served: [opus("x"), opus("y")] }),
-    ).toThrow(/malformed/);
-  });
-
-  test("a version 3 lock reads without one, and refuses one", () => {
-    expect(readRaw(SPEC_LOCK_VERSION, {})()?.served).toBeUndefined();
-    // Guards: an older lock carrying the field was edited by hand.
-    expect(readRaw(SPEC_LOCK_VERSION, { served: [] })).toThrow(
-      /only a version 4 lock/,
-    );
-  });
-
-  test("a version past 4 is refused", () => {
-    expect(readRaw(5, { served: [] })).toThrow(/unsupported version 5/);
+    expect(readRaw({ served: [two] })).toThrow(/one model per requested model/);
+    expect(readRaw({ served: [opus("x"), opus("y")] })).toThrow(/malformed/);
   });
 });
 
 describe("what the served record prints", () => {
-  test("a replayed lock from before version 4 says it cannot name the model", () => {
-    // Guards (P1): an old lock replays, with a note on what it cannot see.
-    expect(servedReplayNotes("e", {})).toEqual([
-      expect.stringMatching(/before testbud recorded which model/),
-    ]);
-    expect(servedReplayNotes("e", { served: [] })).toEqual([]);
-  });
-
   test("a replay shows a served model spelled unlike its request", () => {
     const lines = servedReplayLines("e", {
       served: [
@@ -123,7 +94,7 @@ describe("what the served record prints", () => {
       'eval lock "e": requested "opus" → served claude-sonnet-5-5',
       `eval lock "e": requested the harness's default model → served z`,
     ]);
-    expect(servedReplayLines("e", {})).toEqual([]);
+    expect(servedReplayLines("e", { served: [] })).toEqual([]);
   });
 });
 

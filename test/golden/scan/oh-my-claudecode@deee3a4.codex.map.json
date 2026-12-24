@@ -32,7 +32,7 @@
     "hookMatcherFindings": [],
     "malformedFrontmatter": [],
     "warnings": [
-      "plugin declares MCP server(s) (mcp_servers / .mcp.json) — the loader does not wire MCP; bring the server up yourself if your test needs it.",
+      "plugin declares MCP server(s) (mcp_servers / .mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
       "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — the deterministic harness would run an effectively empty machine."
     ],
     "instructionWeight": {

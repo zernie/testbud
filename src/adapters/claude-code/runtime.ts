@@ -17,6 +17,17 @@ import {
   type VersionCheck,
 } from "../../core/version-check.js";
 
+// How a run's tools are said on the command line (`tool-flags.ts`), re-exported
+// because this is the module the runners already read the CLI's facts from.
+export { CLAUDE_TOOL_NAMES, toolAvailabilityList } from "./tool-flags.js";
+export {
+  CLAUDE_APPROVED_TOOLS,
+  claudePluginDirs,
+  claudeRunFlags,
+  claudeSettingsFile,
+} from "./run-args.js";
+export { CLAUDE_PERMISSION_MODES } from "./permission-modes.js";
+
 /** Where Claude Code's login file lives, HOME-relative. */
 export const CLAUDE_CREDENTIALS_FILE = ".claude/.credentials.json";
 
@@ -177,7 +188,7 @@ function claudeModelEgress(
  * (`modelTarget`), and nothing under a cloud backend.
  */
 const claudeCodeContainerImage: ContainerImageDeclaration = {
-  recipe(rawVersion: string): HarnessImageRecipe | undefined {
+  experimental_recipe(rawVersion: string): HarnessImageRecipe | undefined {
     const version = rawVersion.trim().split(" ").find(isFullVersion);
     return version === undefined
       ? undefined
@@ -187,7 +198,7 @@ const claudeCodeContainerImage: ContainerImageDeclaration = {
           binary: "claude",
         };
   },
-  egressProbe(env) {
+  experimental_egressProbe(env) {
     const t = modelTarget(env);
     return t.kind === "url" ? t.url : undefined;
   },

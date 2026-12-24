@@ -3,6 +3,9 @@
  * eval delta helpers and the jest/vitest matchers. The pure logic is exercised
  * here with fake result/report objects (no model, no claude).
  */
+import { egressAttempt } from "./sandbox.js";
+import type { StrandedOutput } from "./core/hook-delivery.js";
+import { seal } from "./core/future.js";
 import { experimental_decision, runHookProgram } from "./hook-assertions.js";
 import { test } from "vitest";
 import assert from "node:assert/strict";
@@ -23,7 +26,12 @@ import {
   tools,
 } from "./core/hook-program.js";
 import type { Check } from "./check.js";
-import type { HarnessTestResult, HookFire, Trace } from "./harness-test.js";
+import type {
+  HarnessTestResult,
+  HarnessTestSubject,
+  HookFire,
+  Trace,
+} from "./harness-test.js";
 import type { HookRunResult } from "./run-hook.js";
 
 // The v50 throwing forms, as the checks that replaced them (src/effect-checks.ts):
@@ -53,7 +61,7 @@ const assertWroteOnly = (
 
 /** Minimal HookRunResult stand-in for the run-hook-tier assertions/matcher. */
 function fakeHook(blocked: boolean): HookRunResult {
-  return {
+  return seal<HookRunResult>({
     exitCode: blocked ? 2 : 0,
     stdout: "",
     stderr: "",
@@ -68,7 +76,7 @@ function fakeHook(blocked: boolean): HookRunResult {
     ran: true,
     conditionReason: "no condition declared",
     delivery: blocked ? { kind: "blocked", stranded: [] } : { kind: "silent" },
-  };
+  });
 }
 
 /** Minimal HarnessTestResult stand-in for file()-based assertions. */
@@ -81,13 +89,13 @@ function fakeResult(
     modelRequests?: HarnessTestResult["modelRequests"];
   } = {},
 ): HarnessTestResult {
-  return {
+  return seal<HarnessTestResult>({
     exitCode: 0,
     stdout: "",
     stderr: "",
     cwd: "/tmp/x",
     home: "/tmp/x-home",
-    subject: { digest: "", extensions: [] },
+    subject: seal<HarnessTestSubject>({ digest: "", extensions: [] }),
     loaded: {
       plugins: { observable: true, items: [] },
       skills: { observable: true, items: [] },
@@ -102,7 +110,7 @@ function fakeResult(
     file: (p: string) => (present.includes(p) ? "content" : null),
     cleanup: () => undefined,
     [Symbol.asyncDispose]: () => Promise.resolve(),
-  };
+  });
 }
 
 /** Run a compiled hook in-process and check its outcome (throws on a miss). */
@@ -134,7 +142,13 @@ test("assertDelivered: passes only on delivered, and names the cause of every ot
     assertDelivered(
       withDelivery({
         kind: "undelivered",
-        stranded: [{ stream: "stderr", bytes: 237, why: "dead stream" }],
+        stranded: [
+          seal<StrandedOutput>({
+            stream: "stderr",
+            bytes: 237,
+            why: "dead stream",
+          }),
+        ],
       }),
     );
   }, /237 bytes on stderr: dead stream/);
@@ -162,8 +176,8 @@ test('assertEgressOnly (recordEgress results); [] is "no egress at all"', () => 
 
   const reached = {
     egress: [
-      { host: "registry.npmjs.org", port: 443, ts: 1 },
-      { host: "evil.example", port: 80, ts: 2 },
+      egressAttempt({ host: "registry.npmjs.org", port: 443, ts: 1 }),
+      egressAttempt({ host: "evil.example", port: 80, ts: 2 }),
     ],
   };
   // an empty allowlist names every offender as host:port
@@ -490,7 +504,7 @@ test("a RECORDED-but-empty write list still passes — nothing happened is a rea
 });
 
 // ---------------------------------------------------------------- cannot tell
-const blindTrace: Trace = {
+const blindTrace = seal<Trace>({
   replies: { observable: true, items: [] },
   toolCalls: [],
   hooks: {
@@ -509,7 +523,7 @@ const blindTrace: Trace = {
   turns: 0,
   subagents: [],
   file: () => null,
-};
+});
 
 test("toBlock throws on a hook run that decided nothing, so neither toBlock nor .not.toBlock is green", () => {
   for (const verdict of ["timed-out", "inconclusive"] as const) {

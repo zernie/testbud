@@ -66,8 +66,8 @@ alone on success) silently deletes it and reports a healthy react hook as dead.
 
 **`filesWritten` is `undefined` until something records it.** Writes are captured
 by diffing the work dir, which only a confined run does. `undefined` means
-"nobody looked"; `[]` means "looked, wrote nothing" — `check.writes` fails on
-the former instead of passing vacuously.
+"nobody looked"; `[]` means "looked, wrote nothing" — `check.writes` cannot tell
+on the former, and `assertChecks` throws instead of passing vacuously.
 
 ## The `Trace` model
 
@@ -143,19 +143,19 @@ Two consequences worth stating plainly:
   To forbid spending in CI, match the `paid_*` names, not the door.
 
 **Selecting a harness.** The runners (`runHook`, `runHarnessTest`) are
-harness-agnostic, and `testbud eval` runs an eval on the repository's harness; `runHarnessTest` takes the adapter as its first argument:
+harness-agnostic, and `testbud eval` runs an eval on the repository's harness; `runHarnessTest` takes the harness as its first argument, and the harness's own options go inside it:
 
 ```ts
 import { runHarnessTest } from "testbud";
-import { claudeCodeAdapter } from "testbud/harness/claude-code";
-import { codexAdapter } from "testbud/harness/codex";
+import { claudeCode } from "testbud/harness/claude-code";
+import { codex } from "testbud/harness/codex";
 
 const spec = { project: { dir: "." }, model: [{ text: "done" }] };
-await runHarnessTest(claudeCodeAdapter, spec); // Claude Code
-await runHarnessTest(codexAdapter, spec); // a second harness
+await runHarnessTest(claudeCode({ allowedTools: ["Read"] }), spec);
+await runHarnessTest(codex(), spec); // the same test on a second harness
 ```
 
-`codexAdapter` comes from `testbud/harness/codex`. Nothing in `testbud` changes
+`codex` comes from `testbud/harness/codex`. Nothing in `testbud` changes
 when the harness changes; unused adapters tree-shake out. The CLI can't take an
 import, so it **auto-detects** the harness from the repo. For the full
 adapter/import model and the capability matrix, see

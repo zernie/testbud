@@ -1,23 +1,28 @@
 /**
  * A request is resolved once, in one order: the request, the eval's `model`,
- * the battery's `defaultModel`, the harness's default. A harness that picks
+ * the harness's model for a battery, its default. A harness that picks
  * its own model fills none and refuses one the eval names.
  */
 import { describe, expect, it } from "vitest";
 import type { RunDefaults } from "../live-driver.js";
+import { asBattery } from "./battery.js";
+import { fakeHarness, onFake, TAKES_TOOLS } from "./fake-run.test-support.js";
 import type { RunRequest } from "./run.js";
-import { evalModel, resolveRequest } from "./resolve.js";
+import { evalModel, resolvePlanned, resolveRequest } from "./resolve.js";
 
 const PASSED: RunDefaults = {
-  model: { kind: "passed", model: "harness-default" },
-  tools: { kind: "passed", tools: ["T"] },
+  model: { kind: "passed", model: "harness-default", batteryModel: "b" },
+  tools: TAKES_TOOLS,
+  allowedTools: { kind: "passed", tools: ["T"] },
   settings: { kind: "passed" },
+  effort: { kind: "passed" },
   timeoutMs: 10,
 };
 
 const PICKS: RunDefaults = {
   model: { kind: "harness-picks", why: "its config names one" },
   tools: { kind: "harness-picks", why: "its config names the tools" },
+  allowedTools: { kind: "harness-picks", why: "it approves every call" },
   settings: { kind: "harness-picks", why: "it reads its own config" },
   timeoutMs: 20,
 };
@@ -27,46 +32,46 @@ const PICKS: RunDefaults = {
 const LATER: never = { kind: "~future" } as never;
 
 const resolved = (
-  request: Parameters<typeof resolveRequest>[0],
-  def: Parameters<typeof resolveRequest>[1],
+  request: Parameters<typeof resolvePlanned>[0],
+  def: Parameters<typeof resolvePlanned>[1],
   defaults: RunDefaults = PASSED,
-) => resolveRequest(request, def, { harness: "h", defaults });
+) => resolvePlanned(request, def, { harness: "h", defaults });
 
 describe("resolveRequest", () => {
   it.each([
     {
       who: "the request's",
       req: { model: "r" },
-      def: { model: "m", defaultModel: "d" },
+      def: asBattery({ model: "m" }),
       model: "r",
     },
     {
       who: "the eval's",
       req: {},
-      def: { model: "m", defaultModel: "d" },
+      def: asBattery({ model: "m" }),
       model: "m",
     },
-    { who: "the battery's", req: {}, def: { defaultModel: "d" }, model: "d" },
+    { who: "a battery's", req: {}, def: asBattery({}), model: "b" },
     { who: "the harness's", req: {}, def: {}, model: "harness-default" },
   ])("runs on $who model when it is the first named", ({ req, def, model }) => {
-    // Guards: the precedence request > model > defaultModel > harness default.
+    // Guards: the precedence request > eval > the adapter's battery model > its default.
     expect(resolved({ prompt: "p", ...req }, def)).toMatchObject({ model });
   });
 
-  it("fills tools, timeout and effort, and keeps what the request names", () => {
+  it("fills allowedTools, timeout and effort, and keeps what the request names", () => {
     // Guards: the lock hashes what the run gets, not the gaps the task left.
     expect(resolved({ prompt: "p" }, { effort: "high" })).toMatchObject({
-      tools: ["T"],
+      allowedTools: ["T"],
       timeoutMs: 10,
       effort: "high",
     });
     expect(
-      resolved({ prompt: "p", tools: [], timeoutMs: 5, effort: 1 }, {}),
-    ).toMatchObject({ tools: [], timeoutMs: 5, effort: 1 });
+      resolved({ prompt: "p", allowedTools: [], timeoutMs: 5, effort: 1 }, {}),
+    ).toMatchObject({ allowedTools: [], timeoutMs: 5, effort: 1 });
   });
 
   it("fills no model where the harness picks its own, and ignores a battery's", () => {
-    const r = resolved({ prompt: "p" }, { defaultModel: "d" }, PICKS);
+    const r = resolved({ prompt: "p" }, asBattery({}), PICKS);
     // Guards: a lock on such a harness never claims a model the run did not use.
     expect("model" in r).toBe(false);
     expect(r).toMatchObject({ timeoutMs: 20 });
@@ -85,9 +90,29 @@ describe("resolveRequest", () => {
   );
 });
 
+describe("a request that names its harness", () => {
+  it("resolves with the harness's options beside its own fields", () => {
+    const harness = fakeHarness({ allowedTools: ["Read"], settings: { a: 1 } });
+    // Guards: an option lost between the value and the run.
+    expect(
+      resolveRequest({ prompt: "p", harness }, {}, onFake()),
+    ).toMatchObject({
+      harnessName: "fake",
+      allowedTools: ["Read"],
+      settings: { a: 1 },
+      model: "fake-model",
+    });
+  });
+});
+
 describe("resolveRequest on a harness that picks", () => {
   it.each([
     ["tools", { tools: [] }, /^tools \[\]: .*its config names the tools/],
+    [
+      "allowedTools",
+      { allowedTools: [] },
+      /^allowedTools \[\]: .*it approves every call/,
+    ],
     ["settings", { settings: { a: 1 } }, /^settings .*reads its own config/],
   ])(
     "refuses %s a request names where the harness picks its own",
@@ -101,7 +126,7 @@ describe("resolveRequest on a harness that picks", () => {
   it("fills no tools where the harness picks them, so the lock records none", () => {
     const r = resolved({ prompt: "p" }, {}, PICKS);
     // Guards: a lock on such a harness never claims a tool list the run did not get.
-    expect("tools" in r).toBe(false);
+    expect("tools" in r || "allowedTools" in r).toBe(false);
   });
 
   it("keeps settings where the harness takes them", () => {
@@ -114,7 +139,7 @@ describe("resolveRequest on a harness that picks", () => {
   it("throws on a defaults kind from a later release", () => {
     // Guards: an unknown kind is never read as one of today's.
     expect(() =>
-      resolved({ prompt: "p" }, {}, { ...PASSED, tools: LATER }),
+      resolved({ prompt: "p" }, {}, { ...PASSED, allowedTools: LATER }),
     ).toThrow(/later release/);
     expect(() => evalModel({}, { ...PASSED, model: LATER })).toThrow(
       /later release/,
@@ -125,10 +150,20 @@ describe("resolveRequest on a harness that picks", () => {
 describe("evalModel", () => {
   it("is the eval's own model, else its battery's, else the harness's; none where the harness picks", () => {
     // Guards: the lock key names the model the eval runs on.
-    expect(evalModel({ model: "m", defaultModel: "d" }, PASSED)).toBe("m");
-    expect(evalModel({ defaultModel: "d" }, PASSED)).toBe("d");
+    expect(evalModel(asBattery({ model: "m" }), PASSED)).toBe("m");
+    expect(evalModel(asBattery({}), PASSED)).toBe("b");
     expect(evalModel({}, PASSED)).toBe("harness-default");
     expect(evalModel({ model: "m" }, PICKS)).toBeUndefined();
+  });
+
+  it("is the harness's own where it names none for a battery, and none where it names none at all", () => {
+    const model = { kind: "passed", model: "x" } as const;
+    // Guards: an adapter that says nothing of batteries still names what they run on.
+    expect(evalModel(asBattery({}), { ...PASSED, model })).toBe("x");
+    const silent = { ...PASSED, model: { kind: "passed" } } as const;
+    // Guards: a harness that takes a model and has no default is told none, and the lock says none.
+    expect(evalModel({}, silent)).toBeUndefined();
+    expect(resolved({ prompt: "p" }, {}, silent)).not.toHaveProperty("model");
   });
 });
 
@@ -265,4 +300,14 @@ describe("experimental_workspace resolves only where the agent starts in the run
     // Guards: a harness that cannot names why, before any run.
     expect("why" in r ? r.why : "").toContain("it ignores cwd");
   });
+});
+
+it("evalModel passes only a named model where testbud has no default for the harness", () => {
+  const named: RunDefaults = {
+    ...PASSED,
+    model: { kind: "named-only", why: "its config names one" },
+  };
+  // Guards: the eval's model reaches the run; a battery's, another harness's word, does not.
+  expect(evalModel(asBattery({ model: "m" }), named)).toBe("m");
+  expect(evalModel(asBattery({}), named)).toBeUndefined();
 });

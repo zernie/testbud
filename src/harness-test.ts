@@ -8,7 +8,7 @@
  * the agent's turns are fixed and the outcome is reproducible. No API key, no
  * cost, CI-friendly.
  *
- *   const r = await runHarnessTest(claudeCodeAdapter, {
+ *   const r = await runHarnessTest(claudeCode(), {
  *     project: { dir: "." },             // the repo as it ships, byte-copied
  *     model: scriptModel([
  *       { tool: "Bash", input: { command: "git push --force" } },
@@ -26,8 +26,11 @@
  * trigger (PreCompact / Notification / SessionEnd / SubagentStop) belong to the
  * `runHook` unit tier.
  */
+import { seal, type Known } from "./core/future.js";
+import * as R from "remeda";
 import { spawnSync } from "node:child_process";
 import { readFileSync, existsSync, rmSync } from "node:fs";
+import { textOrAbsent } from "./core/tree-file.js";
 import { resolve } from "node:path";
 
 import * as Result from "effect/Result";
@@ -38,6 +41,7 @@ import type { Termination } from "./core/confinement.js";
 import type {
   HarnessTestDriver,
   HarnessDriverContext,
+  HarnessRunOptions,
   HarnessMockHandle,
   ToolCall,
   HookFacts,
@@ -49,12 +53,26 @@ import type {
 } from "./core/harness-driver.js";
 import {
   parseHarnessTestSpec,
+  toolsIssues,
   type HarnessTestSpec,
   type TestableAdapter,
 } from "./core/harness-test-spec.js";
+import {
+  harnessParts,
+  type Harness,
+  type HarnessParts,
+  type SharedHarnessOptions,
+} from "./core/harness-value.js";
+import { filledMode } from "./core/eval-kit/request-mode.js";
+import { runDefaultsOf } from "./core/live-driver.js";
+import {
+  askedStart,
+  NOTHING_ASKED,
+  startLoss,
+  type AskedStart,
+} from "./core/started-with.js";
 import type { WorldHost } from "./core/world-host.js";
 import { WorkspaceRefusalError } from "./core/world-refusal.js";
-import { ownFields } from "./core/own-fields.js";
 import {
   buildHarnessWorld,
   type BuiltWorld,
@@ -71,7 +89,15 @@ import { recordCheck } from "./check-count.js";
 import { overrunMessageFor } from "./core/script-overrun.js";
 import { probeTrace } from "./coverage-probe.js";
 
-import { claudeCodeRuntime } from "./adapters/claude-code/runtime.js";
+import {
+  CLAUDE_APPROVED_TOOLS,
+  CLAUDE_PERMISSION_MODES,
+  CLAUDE_TOOL_NAMES,
+  claudeCodeRuntime,
+  claudePluginDirs,
+  claudeRunFlags,
+  claudeSettingsFile,
+} from "./adapters/claude-code/runtime.js";
 
 import { startMock, scriptUnconsumedWarning } from "./mock-model.js";
 import {
@@ -83,6 +109,7 @@ import {
   loadFacts,
   observeHooksWith,
   servedModelOf,
+  startedWithOf,
   skillCalls,
   streamSkillFacts,
   toolCallGap,
@@ -94,9 +121,13 @@ export {
   replyFacts,
   reachedModel,
   servedModelOf,
+  startedWithOf,
   skillCalls,
   streamSkillFacts,
   toolCallGap,
+  CLAUDE_APPROVED_TOOLS,
+  CLAUDE_PERMISSION_MODES,
+  CLAUDE_TOOL_NAMES,
 };
 import { defaultAdapter } from "./adapter-registry.js";
 import { planStyleRun, styleReached } from "./core/output-style.js";
@@ -127,8 +158,6 @@ export type {
   TestableAdapter,
   TextTurn,
   ToolTurn,
-  Refused,
-  UserSettingsField,
 } from "./core/harness-test-spec.js";
 export type { LoadedExtension } from "./harness-world-run.js";
 
@@ -140,6 +169,7 @@ export type { LoadedExtension } from "./harness-world-run.js";
  * @public
  */
 export interface HarnessTestSubject {
+  readonly "~unconstructible": never;
   readonly digest: string;
   readonly extensions: readonly LoadedExtension[];
 }
@@ -153,6 +183,7 @@ export interface HarnessTestSubject {
  * @public
  */
 export interface HarnessTestResult extends Trace {
+  readonly "~unconstructible": never;
   /**
    * The agent's exit status; `-1` when it did not exit (the timeout killed it,
    * or a signal did), never `0`. Read {@link HarnessTestResult.termination} to
@@ -163,7 +194,7 @@ export interface HarnessTestResult extends Trace {
    * How the agent ended: `exited` with its code, `signalled`, or `timed-out`
    * when `timeoutMs` passed and testbud killed it. Assert
    * `r.termination?.kind === "exited"` to know the run finished. Always set by
-   * `runHarnessTest`; optional only so a hand-built result still compiles.
+   * `runHarnessTest`.
    */
   readonly termination?: Termination;
   readonly stdout: string;
@@ -188,7 +219,7 @@ export interface HarnessTestResult extends Trace {
   cleanup(): void;
   /**
    * The same cleanup, for explicit resource management:
-   * `await using r = await runHarnessTest(adapter, spec)` removes the directory
+   * `await using r = await runHarnessTest(harness, spec)` removes the directory
    * when `r` leaves scope, even when an assertion throws. Needs TypeScript 5.2+
    * (which lowers the syntax) or Node 24+ for plain `.mjs`; on older Node call
    * `cleanup()` in a `finally`.
@@ -232,25 +263,33 @@ export function parseSubagents(streamJson: string): SubagentTrace[] {
   return [...streamSubagents(streamJson)];
 }
 
+/** One stream line when it is a `result` event, else nothing. */
+function resultLine(line: string): readonly Record<string, unknown>[] {
+  try {
+    const evt: unknown = JSON.parse(line);
+    return R.isPlainObject(evt) && evt.type === "result" ? [evt] : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
- * The terminal `result` event — present in BOTH `--output-format` shapes (a
- * `{type:"result", …}` line in stream-json, the single object in `json`), or
- * null. The seam for the final answer + turn count without parsing twice.
+ * Every `result` event of a run, in order — present in BOTH `--output-format`
+ * shapes (a `{type:"result", …}` line in stream-json, the single object in
+ * `json`). A run whose agent left work in the background prints one per time
+ * the agent stopped to wait and one when it was done.
  */
+export function parseResultEvents(
+  stdout: string,
+): readonly Record<string, unknown>[] {
+  return stdout.split("\n").flatMap(resultLine);
+}
+
+/** The run's LAST `result` event, the one that carries its final answer, or null. */
 export function parseResultEvent(
   stdout: string,
 ): Record<string, unknown> | null {
-  for (const line of stdout.split("\n")) {
-    if (!line.trim()) continue;
-    let evt: Record<string, unknown>;
-    try {
-      evt = JSON.parse(line) as Record<string, unknown>;
-    } catch {
-      continue;
-    }
-    if (evt.type === "result") return evt;
-  }
-  return null;
+  return parseResultEvents(stdout).at(-1) ?? null;
 }
 
 /** The agent's final answer text from a transcript / result object, or "". */
@@ -347,26 +386,6 @@ export const HOOK_EVENTS_FLAG = "--include-hook-events";
 const HOOK_EVENTS_FLAG_MIN_CLAUDE = "2.1.89";
 
 /**
- * The names `--tools` takes for a `tools` list: trimmed and deduplicated.
- * `--allowedTools` takes permission rules (`Bash(git *)`); `--tools` takes tool
- * NAMES, and a rule there makes the CLI offer no tools at all. Reducing it to
- * `Bash` would offer more than the author wrote, so a rule is refused: it
- * belongs in `allowedTools`. Pure.
- */
-export function toolAvailabilityList(
-  tools: readonly string[],
-): readonly string[] {
-  const names = tools.map((entry) => entry.trim()).filter((n) => n !== "");
-  const rule = names.find((name) => name.includes("("));
-  if (rule !== undefined) {
-    throw new Error(
-      `tools takes bare tool names, and "${rule}" is a permission rule — put the rule in allowedTools and the name ("${rule.replace(/\(.*$/, "")}") in tools`,
-    );
-  }
-  return [...new Set(names)];
-}
-
-/**
  * A scripted call to a tool an EXPLICIT `tools` list leaves out. The CLI answers
  * it with "No such tool available" and the run goes on, so a test that scripts
  * the call and then asserts on something else passes over a step that never
@@ -380,16 +399,15 @@ export function unofferedScriptedTool(
   tools: readonly string[] | undefined,
 ): string | undefined {
   if (tools === undefined) return undefined;
-  const exist = toolAvailabilityList(tools);
   const at = model.findIndex(
     (t) =>
       t.tool !== undefined &&
       !t.tool.startsWith("mcp__") &&
-      !exist.includes(t.tool),
+      !tools.includes(t.tool),
   );
   return at < 0
     ? undefined
-    : `scripted call to "${model[at]?.tool ?? ""}" on turn ${String(at + 1)}, but this run's tools are only: ${exist.join(", ")} — add it to tools`;
+    : `scripted call to "${model[at]?.tool ?? ""}" on turn ${String(at + 1)}, but this run's tools are only: ${tools.join(", ")} — add it to tools`;
 }
 
 /**
@@ -468,18 +486,19 @@ export function unsupportedToolsFlag(stderr: string): string | undefined {
 /**
  * The `claude` CLI argv for a harness run (shared by the direct and sandboxed
  * paths). The stream is always on, with the hook-event flag, so whether hook
- * events are observable is a fact of the run, never a caller's choice. Each
- * extension snapshot is one `--plugin-dir`. `ANTHROPIC_BASE_URL` is set by the
+ * events are observable is a fact of the run, never a caller's choice. The
+ * harness's options and the extensions go through `claudeRunFlags`, the one
+ * function an eval's command line is built with too. `ANTHROPIC_BASE_URL` is set by the
  * caller's environment / wrapper, not here. Pure, so the arg shape is
  * unit-tested.
  */
 export function buildClaudeArgs(
   ctx: Pick<
     HarnessDriverContext,
-    "prompt" | "tools" | "allowedTools" | "extensions"
+    "prompt" | "runDir" | "options" | "extensions"
   >,
 ): string[] {
-  const approved = ctx.allowedTools ?? ["Read", "Edit", "Write", "Bash"];
+  const { permissionMode, tools, settings } = ctx.options;
   return [
     "-p",
     ctx.prompt,
@@ -489,16 +508,15 @@ export function buildClaudeArgs(
     HOOK_EVENTS_FLAG,
     "--model",
     "claude-sonnet-4-5",
-    ...ctx.extensions.flatMap((e) => ["--plugin-dir", e.dir]),
-    // `tools` = which tools EXIST (`--tools`, the availability list). Omitted:
-    // nothing is withheld.
-    ...(ctx.tools === undefined
-      ? []
-      : ["--tools", toolAvailabilityList(ctx.tools).join(",")]),
-    // `allowedTools` = which are PRE-APPROVED (`--allowedTools`); it never
-    // restricts. An empty list approves nothing, so the flag is left out (a bare
-    // `--allowedTools` exits before any model turn).
-    ...(approved.length === 0 ? [] : ["--allowedTools", ...approved]),
+    ...claudeRunFlags({
+      permissionMode,
+      tools,
+      allowedTools: ctx.options.allowedTools ?? CLAUDE_APPROVED_TOOLS,
+      pluginDirs: claudePluginDirs(ctx),
+      ...(settings === undefined
+        ? {}
+        : { settingsFile: claudeSettingsFile(ctx.runDir) }),
+    }),
   ];
 }
 
@@ -511,6 +529,7 @@ export function parseClaudeRun(stdout: string): ParsedRun {
     replies: replyFacts(stdout),
     skills: streamSkillFacts(stdout, toolCalls),
     loaded: loadFacts(stdout),
+    experimental_startedWith: startedWithOf(stdout),
   };
 }
 
@@ -626,9 +645,14 @@ export function runProblem(
 function assertRunSound(
   runDir: string,
   out: { readonly stderr: string; readonly requests: readonly ModelRequest[] },
-  spec: Pick<RunnableSpec, "model" | "tools">,
+  spec: Pick<RunnableSpec, "model" | "options">,
 ): void {
-  const problem = runProblem(out.stderr, spec.model, out.requests, spec.tools);
+  const problem = runProblem(
+    out.stderr,
+    spec.model,
+    out.requests,
+    spec.options.tools,
+  );
   if (problem === undefined) return;
   rmSync(runDir, { recursive: true, force: true });
   throw new Error(problem);
@@ -638,8 +662,8 @@ function assertRunSound(
 interface RunnableSpec {
   readonly model: readonly ModelTurn[];
   readonly prompt: string;
-  readonly tools?: readonly string[];
-  readonly allowedTools?: readonly string[];
+  /** The harness's options, an output style already worked in. */
+  readonly options: HarnessRunOptions;
   readonly timeoutMs: number;
   readonly sandbox: ParsedSandbox;
 }
@@ -647,7 +671,7 @@ interface RunnableSpec {
 /** One finished agent process, before it is read into a result. */
 interface FinishedRun {
   readonly out: {
-    readonly termination: Termination;
+    readonly termination: Known<Termination>;
     readonly stdout: string;
     readonly stderr?: string;
   };
@@ -655,6 +679,8 @@ interface FinishedRun {
   readonly modelRequests: readonly ModelRequest[];
   /** The mock's record of the tool calls, for a driver whose output lacks them. */
   readonly toolCalls?: readonly ToolCall[];
+  /** The mock's record of what was loaded, for a driver whose output lacks it. */
+  readonly loaded?: LoadFacts;
 }
 
 /**
@@ -662,7 +688,7 @@ interface FinishedRun {
  * exit, so a killed run can never read as `0` (testbud#743). `-1` is no exit
  * status a process can return. Pure.
  */
-function exitCodeOf(t: Termination): number {
+function exitCodeOf(t: Known<Termination>): number {
   switch (t.kind) {
     case "exited":
       return t.code;
@@ -685,16 +711,18 @@ const finishedRun = (
   turns: mock.count,
   modelRequests,
   ...(mock.toolCalls && { toolCalls: mock.toolCalls }),
+  ...(mock.loaded && { loaded: mock.loaded }),
 });
 
 function makeResult(
-  world: BuiltWorld,
-  driver: HarnessTestDriver,
+  { world, driver, asked }: WorldRun,
   run: FinishedRun,
 ): HarnessTestResult {
   const { out, turns, modelRequests } = run;
   const stderr = out.stderr ?? "";
   const parsed = driver.parseRun(out.stdout);
+  const loss = startLoss(parsed, asked);
+  if (loss !== null) return failRun(world.runDir, loss.why);
   const toolCalls = run.toolCalls ?? parsed.toolCalls;
   const hooks = driver.observeHooks({
     stdout: out.stdout,
@@ -709,15 +737,18 @@ function makeResult(
     hooks: hooks.observable ? hooks.fired : [],
   });
   const cwd = world.projectDir;
-  return {
+  return seal<HarnessTestResult>({
     exitCode: exitCodeOf(out.termination),
     termination: out.termination,
     stdout: out.stdout,
     stderr,
     cwd,
     home: world.homeDir,
-    subject: { digest: world.digest, extensions: world.extensions },
-    loaded: parsed.loaded,
+    subject: seal<HarnessTestSubject>({
+      digest: world.digest,
+      extensions: world.extensions,
+    }),
+    loaded: run.loaded ?? parsed.loaded,
     turns,
     toolCalls,
     hooks,
@@ -726,56 +757,70 @@ function makeResult(
     ...(parsed.skills === undefined ? {} : { skills: parsed.skills }),
     modelRequests,
     subagents: parseSubagents(out.stdout),
-    file: (p: string): string | null => {
-      const f = resolve(cwd, p);
-      return existsSync(f) ? readFileSync(f, "utf-8") : null;
-    },
+    file: (p: string): string | null =>
+      textOrAbsent(() => readFileSync(resolve(cwd, p), "utf-8")),
     ...disposableRun(world.runDir),
-  };
+  });
 }
 
 /**
- * Run the real agent CLI of `adapter` against a scripted mock model, in a
- * world of its own: a byte copy of the `project` (`{ dir }` or `{ files }`), a
- * throwaway HOME beside it, and a snapshot of each extension. Deterministic —
- * same script, same result. Every refusal (a path that leaves the copy, a hook
- * file the copy lacks, a binary too old to report hooks, a field the harness
- * cannot honour) throws before the agent starts, naming the fix.
+ * Run the agent CLI `harness` names, with its options, against a scripted mock
+ * model, in a world of its own: a byte copy of the `project` (`{ dir }` or
+ * `{ files }`), a throwaway HOME beside it, and a snapshot of each extension.
+ * Deterministic: same script, same result. Every refusal (a path that leaves
+ * the copy, a hook file the copy lacks, a binary too old to report hooks, a
+ * field or an option the harness cannot honour) throws before the agent
+ * starts, naming the fix.
  *
  * `host` is the machine the world is built on; the public `runHarnessTest`
  * hands in the real one.
  */
-export async function runHarnessTestWith<const A extends TestableAdapter>(
+export async function runHarnessTestWith(
   host: WorldHost,
-  adapter: A,
-  spec: HarnessTestSpec<A>,
-): Promise<HarnessTestResult> {
-  return runHarnessTestOn(host, adapter, spec);
-}
-
-/**
- * {@link runHarnessTestWith} over any adapter and an unparsed spec: the one
- * path, used by callers that hold a widened adapter. The boundary schema is
- * what refuses here, not the type.
- */
-export async function runHarnessTestOn(
-  host: WorldHost,
-  adapter: HarnessAdapter,
-  raw: unknown,
+  harness: Harness,
+  given: HarnessTestSpec,
 ): Promise<HarnessTestResult> {
   // Tell the CLI runner this script exercised the harness, so a file that runs
   // NOTHING can be told apart from one that ran and passed. See check-count.ts.
   recordCheck();
+  const parts = harnessParts(harness, "runHarnessTest: the first argument");
+  const { adapter } = parts;
   const driver = await requireDriver(adapter);
-  const spec = parsedSpec(adapter, raw);
-  const runnable = runnableOf(spec);
-  refuseUnrunnableSpec(runnable);
-  const style = styleFor(spec, adapter);
+  const { spec, style, runnable } = readRun(parts, given);
+  const asked = await askedOf(adapter, style.options);
   const world = buildHarnessWorld({ adapter, driver, host }, spec, style);
   const alsoDeny = loginsOf(adapter, driver);
   return style.check(
-    await runIn(host, { driver, alsoDeny, spec: runnable, world }),
+    await runIn(host, { driver, alsoDeny, spec: runnable, asked, world }),
   );
+}
+
+/** The run `given` describes on `parts`' harness, or a refusal before anything is built. */
+function readRun(parts: HarnessParts, given: unknown) {
+  const spec = parsedSpec(parts, given);
+  const style = styleFor(parts.options, parts.adapter);
+  const runnable = runnableOf(spec, style.options);
+  refuseUnrunnableSpec(runnable);
+  return { spec, style, runnable };
+}
+
+/**
+ * What the options ask the harness to start with, to compare with what it
+ * says it did. A mode named only in `settings` counts; the harness's own
+ * default does not, since a scripted run passes none and the project may name
+ * one.
+ */
+async function askedOf(
+  adapter: TestableAdapter,
+  { tools, permissionMode, settings }: HarnessRunOptions,
+): Promise<AskedStart> {
+  if ([tools, permissionMode, settings].every((o) => o === undefined))
+    return NOTHING_ASKED;
+  const runDefaults = runDefaultsOf(await adapter.liveDriver());
+  const filled = filledMode({ permissionMode, settings }, runDefaults);
+  const mode =
+    filled.permissionModeBy === "settings" ? filled : { permissionMode };
+  return askedStart({ tools, ...mode }, runDefaults);
 }
 
 /** The login files the adapter and its driver declare, for a confined run to deny (#908). */
@@ -787,52 +832,58 @@ function loginsOf(
   return harnessSecretFiles([...declared, driver.runtime]);
 }
 
-/** The spec through the adapter's boundary schema, or a refusal naming each issue. */
-function parsedSpec(adapter: HarnessAdapter, raw: unknown): HarnessTestSpec {
-  if (!adapter.harnessTesting)
-    throw new Error(`${adapter.name} cannot drive runHarnessTest`);
-  const parsed = parseHarnessTestSpec(adapter.harnessTest, adapter.name, raw);
-  if (Result.isSuccess(parsed)) return parsed.success;
-  throw new WorkspaceRefusalError(
-    { kind: "spec-invalid", issues: parsed.failure },
-    "runHarnessTest",
-  );
+/**
+ * The spec, read against what the adapter's record says a run can do, and the
+ * options beside it; or a refusal naming each issue.
+ */
+function parsedSpec(
+  { adapter, options, refusal }: HarnessParts,
+  given: unknown,
+): HarnessTestSpec {
+  const { name, harnessTest } = adapter;
+  const unlimited = toolsIssues(harnessTest, name, options);
+  const parsed = parseHarnessTestSpec(harnessTest, name, given);
+  const issues = [
+    ...unlimited,
+    ...(Result.isSuccess(parsed) ? [] : parsed.failure),
+  ];
+  if (issues.length > 0)
+    throw new WorkspaceRefusalError(
+      { kind: "spec-invalid", issues },
+      "runHarnessTest",
+    );
+  const why = refusal({ level: "test" });
+  if (why !== undefined) throw new Error(`runHarnessTest: ${why}`);
+  return Result.getOrThrow(parsed);
 }
 
 /** The fields the run reads, with their defaults applied. Pure. */
-function runnableOf(spec: HarnessTestSpec): RunnableSpec {
-  const tools = Array.isArray(spec.tools) ? spec.tools : undefined;
-  return {
-    model: spec.model.flatMap((t) => ("text" in t || "tool" in t ? [t] : [])),
-    prompt: spec.prompt ?? "go",
-    ...(tools === undefined ? {} : { tools }),
-    ...(spec.allowedTools === undefined
-      ? {}
-      : { allowedTools: spec.allowedTools }),
-    timeoutMs: spec.timeoutMs ?? 60000,
-    // Read from the spec's own fields: the parsed spec is a plain object, and
-    // an absent `sandbox` must not fall through to a polluted prototype.
-    sandbox: parseSandboxOption(ownFields(spec).sandbox, "runHarnessTest"),
-  };
-}
+const runnableOf = (
+  spec: HarnessTestSpec,
+  options: HarnessRunOptions,
+): RunnableSpec => ({
+  model: spec.model,
+  prompt: spec.prompt ?? "go",
+  options,
+  timeoutMs: spec.timeoutMs ?? 60000,
+  sandbox: parseSandboxOption(spec.sandbox, "runHarnessTest"),
+});
 
 /**
  * The scripted model tells an agent turn from the CLI's own bookkeeping calls by
  * the tools the request declares (`isMainLoopRequest`). An agent with none is
  * never served a script turn, and the run would decide on nothing.
  */
-function refuseUnrunnableSpec(
-  spec: Pick<RunnableSpec, "model" | "tools">,
-): void {
-  if (
-    spec.tools !== undefined &&
-    toolAvailabilityList(spec.tools).length === 0
-  ) {
+function refuseUnrunnableSpec({
+  model,
+  options: { tools },
+}: Pick<RunnableSpec, "model" | "options">): void {
+  if (tools?.length === 0) {
     throw new Error(
-      "tools: [] leaves the agent with no tools (a list of blank names counts as empty), and the scripted model only serves a turn to a request that declares tools — no script turn would be consumed. Name the tools the agent has.",
+      "tools: [] leaves the agent with no tools, and the scripted model only serves a turn to a request that declares tools — no script turn would be consumed. Name the tools the agent has.",
     );
   }
-  const unoffered = unofferedScriptedTool(spec.model, spec.tools);
+  const unoffered = unofferedScriptedTool(model, tools);
   if (unoffered !== undefined) throw new Error(unoffered);
 }
 
@@ -845,10 +896,8 @@ function driverContext(
   return {
     prompt: spec.prompt,
     cwd: world.projectDir,
-    ...(spec.tools === undefined ? {} : { tools: spec.tools }),
-    ...(spec.allowedTools === undefined
-      ? {}
-      : { allowedTools: spec.allowedTools }),
+    runDir: world.runDir,
+    options: spec.options,
     extensions: world.extensions.map((e) => ({ kind: e.kind, dir: e.dir })),
     mockArgs,
   };
@@ -874,6 +923,8 @@ interface WorldRun {
   /** The adapter's and its driver's declared login files: denied to a confined run (#908). */
   readonly alsoDeny: HarnessSecretFiles;
   readonly spec: RunnableSpec;
+  /** What the options ask the harness to start with. */
+  readonly asked: AskedStart;
   readonly world: BuiltWorld;
 }
 
@@ -975,7 +1026,7 @@ function confinedResult(
   const out = confinedOutcome(where, done.res, reached);
   warnUnconsumed(mock.count, mock.sideChannelCount ?? 0);
   assertRunSound(world.runDir, { stderr: out.stderr, requests }, spec);
-  return makeResult(world, driver, finishedRun(out, mock, requests));
+  return makeResult(run, finishedRun(out, mock, requests));
 }
 
 /** The agent's launch inside the sandbox, wired to the host's mock at `mockUrl` by the runtime's route. */
@@ -1052,7 +1103,7 @@ function confinedTermination(
   runDir: string,
   res: Extract<ConfineResult, { readonly launched: true }>,
   timeoutMs: number,
-): Termination {
+): Known<Termination> {
   try {
     return terminationOfReport(res, timeoutMs);
   } catch (e) {
@@ -1086,7 +1137,7 @@ async function runDirect(
     warnUnconsumed(mock.count, mock.sideChannelCount ?? 0);
     const requests = [...mock.requests];
     assertRunSound(world.runDir, { stderr: out.stderr, requests }, spec);
-    return makeResult(world, driver, finishedRun(out, mock, requests));
+    return makeResult(run, finishedRun(out, mock, requests));
   } finally {
     await mock.close();
   }
@@ -1128,40 +1179,50 @@ async function agentRun(
   return ran;
 }
 
-/** The files and user-layer settings a run adds, and the check its result must pass. */
+/** The files a run adds, the options its driver reads, and the check its result must pass. */
 interface StyleRun {
   readonly files: Readonly<Record<string, string>>;
-  readonly settings?: Readonly<Record<string, unknown>>;
+  readonly options: HarnessRunOptions;
   readonly check: (result: HarnessTestResult) => HarnessTestResult;
 }
 
-/**
- * The output style of `spec`, planned against the adapter's layout: the style
- * file written into the copy, its selection put in the user layer. Without
- * `outputStyle` the settings pass through and the check returns the result.
- */
-function styleFor(
-  spec: Pick<HarnessTestSpec, "outputStyle" | "userSettings">,
-  adapter: HarnessAdapter,
-): StyleRun {
-  const settings = spec.userSettings;
-  if (spec.outputStyle === undefined)
-    return { files: {}, ...(settings && { settings }), check: (r) => r };
-  const { layout } = adapter;
+/** The style at `path`, planned over `userSettings` against the adapter's layout. */
+function plannedStyle(
+  { layout }: HarnessAdapter,
+  path: string,
+  userSettings?: Readonly<Record<string, unknown>>,
+) {
   const rules = layout.outputStyles;
   if (rules === undefined)
     throw new Error("outputStyle: this harness has no output styles");
-  const source = {
-    path: spec.outputStyle,
-    text: readStyleFile(spec.outputStyle),
-  };
-  const plan = planStyleRun(layout, source, { files: {}, settings });
+  const source = { path, text: readStyleFile(path) };
+  const plan = planStyleRun(layout, source, {
+    files: {},
+    settings: userSettings,
+  });
   if (plan.kind === "refused") throw new Error(`outputStyle: ${plan.reason}`);
+  return { ...plan, rules };
+}
+
+/**
+ * The output style the options name: its file written into the copy, its
+ * selection put in the user layer. Without one the options pass through and
+ * the check returns the result.
+ */
+function styleFor(
+  given: HarnessParts["options"],
+  adapter: HarnessAdapter,
+): StyleRun {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- each value came out of the reader the harness declared for its option
+  const { outputStyle, ...options } = given as SharedHarnessOptions;
+  if (outputStyle === undefined) return { files: {}, options, check: (r) => r };
+  const plan = plannedStyle(adapter, outputStyle, options.userSettings);
   return {
     files: plan.files,
-    settings: plan.settings,
+    options: { ...options, userSettings: plan.settings },
     check: (result) => {
-      if (styleReached(rules, plan.style, result.modelRequests)) return result;
+      if (styleReached(plan.rules, plan.style, result.modelRequests))
+        return result;
       throw new Error(
         `outputStyle: "${plan.style.name ?? ""}" never reached the model — ` +
           `no request carried it, so the harness did not load it. ` +
@@ -1172,9 +1233,9 @@ function styleFor(
 }
 
 /**
- * The files and settings a run with `outputStyle` adds — the style at its
- * place, selected by the name the harness reads from it. The same plan
- * `runHarnessTest(adapter, { outputStyle })` runs, so an eval arm built from it gets
+ * The files and settings a run with an output style adds: the style at its
+ * place, selected by the name the harness reads from it. The same plan a run
+ * whose harness has `outputStyle` follows, so an eval arm built from it gets
  * exactly what that run proved reaches the model.
  */
 export function outputStyleFixture(
@@ -1184,7 +1245,7 @@ export function outputStyleFixture(
   readonly files: Readonly<Record<string, string>>;
   readonly settings: unknown;
 } {
-  const { files, settings } = styleFor({ outputStyle }, adapter);
+  const { files, settings } = plannedStyle(adapter, outputStyle);
   return { files, settings };
 }
 

@@ -1,19 +1,38 @@
 {
-  "$comment": "What testbud itself hashes into every six-concept eval lock: each harness's run defaults, each battery's defaultModel, the context check's default and where each harness can check it (each lock hashes that policy, so a lock recorded under another one goes stale), and a golden spec hash per battery and per piece (one per testbud/eval/score export and per check member). src/eval-kit-lock-inputs.test.ts recomputes it. Changing a value here moves every committed lock that uses it, so the API gate treats any edit as a breaking change, bar a battery a harness gains (null to a hash), which no lock held.",
+  "$comment": "What testbud itself hashes into every six-concept eval lock: each harness's run defaults, the model a battery runs on when none is named, the context check's default and where each harness can check it (each lock hashes that policy, so a lock recorded under another one goes stale), and a golden spec hash per battery and per piece (one per testbud/eval/score export and per check member). src/eval-kit-lock-inputs.test.ts recomputes it. Changing a value here moves every committed lock that uses it, so the API gate treats any edit as a breaking change, bar a battery a harness gains (null to a hash), which no lock held.",
   "runDefaults": {
     "claude-code": {
       "model": {
         "kind": "passed",
-        "model": "haiku"
+        "model": "haiku",
+        "batteryModel": "sonnet"
       },
-      "tools": {
+      "allowedTools": {
         "kind": "passed",
         "tools": [
           "Read",
           "Edit",
           "Write",
+          "NotebookEdit",
           "Bash",
           "Skill"
+        ]
+      },
+      "permissionMode": {
+        "kind": "passed",
+        "default": "default",
+        "reportedAs": {
+          "default": "default",
+          "manual": "default",
+          "acceptEdits": "acceptEdits",
+          "auto": "auto",
+          "bypassPermissions": "bypassPermissions",
+          "dontAsk": "dontAsk",
+          "plan": "plan"
+        },
+        "settingsKey": [
+          "permissions",
+          "defaultMode"
         ]
       },
       "settings": {
@@ -23,16 +42,19 @@
     },
     "codex": {
       "model": {
-        "kind": "harness-picks",
-        "why": "`codex exec` runs on the model its own config names, and testbud passes none"
+        "kind": "named-only",
+        "why": "`codex exec` runs on the model its own config names unless the eval names one"
       },
-      "tools": {
+      "allowedTools": {
         "kind": "harness-picks",
-        "why": "`codex exec` has no per-run tool list: it runs every tool its own config allows"
+        "why": "testbud runs `codex exec` with approvals bypassed, so every call is already approved"
+      },
+      "permissionMode": {
+        "kind": "harness-picks",
+        "why": "testbud runs `codex exec` with approvals bypassed, the one mode it runs in"
       },
       "settings": {
-        "kind": "harness-picks",
-        "why": "`codex exec` reads only its own config, and a request's settings are another harness's vocabulary"
+        "kind": "passed"
       },
       "timeoutMs": 240000
     },
@@ -41,22 +63,12 @@
         "kind": "harness-picks",
         "why": "its adapter declares no run defaults, so testbud names no model"
       },
-      "tools": {
-        "kind": "harness-picks",
-        "why": "its adapter declares no run defaults, so testbud names no tools"
-      },
       "settings": {
-        "kind": "passed"
+        "kind": "harness-picks",
+        "why": "its adapter declares no run defaults, so nothing says a request's settings reach it"
       },
       "timeoutMs": 240000
     }
-  },
-  "batteryDefaultModels": {
-    "plain": null,
-    "triggerRate": "sonnet",
-    "triggerRateWithIrrelevant": "sonnet",
-    "abTest": null,
-    "experimental_selectionMatrix": "sonnet"
   },
   "contextCheck": {
     "default": "on",
@@ -72,59 +84,56 @@
   },
   "batteries": {
     "claude-code": {
-      "plain": "88e75b356bb49c6c",
-      "triggerRate": "f1fa6a4290f6b037",
-      "triggerRateWithIrrelevant": "d23b1f46e12b403f",
-      "abTest": "c497dce991324d0a",
-      "experimental_selectionMatrix": "b3f3f6b7bf029089"
+      "plain": "4faaac83391bf80d",
+      "triggerRate": "924131498b67d05f",
+      "triggerRateWithIrrelevant": "be503896afc00bda",
+      "abTest": "e929fbe4caacf389",
+      "experimental_selectionMatrix": "717809e0f7c96a89"
     },
     "codex": {
       "plain": "b6125316421d1a69",
       "triggerRate": "44255c520c1b8345",
       "triggerRateWithIrrelevant": null,
       "abTest": "6ff9c6d81513ab60",
-      "experimental_selectionMatrix": "0688586390438916"
+      "experimental_selectionMatrix": "39bf9a46611f84e1"
     },
     "(undeclared)": {
-      "plain": "b6125316421d1a69",
-      "triggerRate": "44255c520c1b8345",
+      "plain": null,
+      "triggerRate": null,
       "triggerRateWithIrrelevant": null,
-      "abTest": "6ff9c6d81513ab60",
-      "experimental_selectionMatrix": "0688586390438916"
+      "abTest": null,
+      "experimental_selectionMatrix": null
     }
   },
   "pieces": {
-    "score.abDelta": "38884de060f77622",
-    "score.cost": "7b9e12ad2f22dc93",
-    "score.experimental_skillFired": "fc28b91821ebac73",
-    "score.groupBy": "dc43bf11ebd2ab03",
-    "score.mean": "4c4e255a6438dac6",
-    "score.median": "37ab6da6bd894c6a",
-    "score.onCase": "038541640024ee84",
-    "score.over": "7c57b7fb1be16d9d",
-    "score.paid_judged": "2e55ffa0543f5172",
-    "score.rate": "f34f11a8fc5d78ec",
-    "score.summary": "937c4e3aeda58548",
-    "score.usage": "032f7f8c61633b9f",
-    "score.where": "9417c7bde58392e3",
-    "score.whichSkill": "6471d695b1667a80",
-    "check.tool": "68d74447ffc514fe",
-    "check.onlyTools": "a18635e09fc057ae",
-    "check.toolSequence": "876a3d17bf10fb99",
-    "check.runs": "bb51ba73453542b3",
-    "check.skill": "4dd82123266e2a6e",
-    "check.output": "fa0a3f32c550153a",
-    "check.received": "f2445e23ebc728d0",
-    "check.hook": "da7240006fa4488a",
-    "check.turns": "fa46d7dbe7e30db3",
-    "check.writes": "6f0fc3b219a5ad67",
-    "check.subagent": "0625c1159e887e1b",
-    "check.mcp": "6ac6434661e3c048",
-    "check.cost": "44750b28c7c9d8c4",
-    "check.latency": "fb01a4d14080c1e3",
-    "check.tokens": "b7427d2485cff9b0",
-    "check.delivered": "15439d1bbf158275",
-    "check.egress": "1c780b6367d3b16a",
-    "check.experimental_agentResult": "ba6060fc4b803270"
+    "score.abDelta": "fd34356b75aa7768",
+    "score.cost": "2b7e06fadddf8396",
+    "score.experimental_skillFired": "c49cc5b0453b350e",
+    "score.groupBy": "f2e337da9c276b03",
+    "score.mean": "b83ec97e99283b8d",
+    "score.median": "7c39aba254253a98",
+    "score.onCase": "940237acf6e4509e",
+    "score.over": "f1e59717c09256b0",
+    "score.paid_judged": "2c687145a55ec014",
+    "score.rate": "7c5acc45699b78fb",
+    "score.summary": "eeafb89f37facf18",
+    "score.usage": "80fd71dac9a30963",
+    "score.where": "b847bc7f62c33d66",
+    "score.whichSkill": "f7cb461a89fb86bd",
+    "check.tool": "6e6e1ba18bb98e86",
+    "check.onlyTools": "591be439a99fc679",
+    "check.toolSequence": "09037dc247dbb384",
+    "check.runs": "612cd0677301bc40",
+    "check.skill": "317afe2b0185de73",
+    "check.output": "14f66f1cc35fccf1",
+    "check.hook": "d8438616403a1421",
+    "check.turns": "4f83192eaa92f572",
+    "check.writes": "aa9d7dc12fd166b6",
+    "check.subagent": "6e98767bbd386263",
+    "check.mcp": "1e560729c437534d",
+    "check.cost": "0cc49fbcb3b2fb5b",
+    "check.latency": "986c611bdbe98385",
+    "check.tokens": "afeeae407eb03af4",
+    "check.experimental_agentResult": "0da856370b0d3089"
   }
 }

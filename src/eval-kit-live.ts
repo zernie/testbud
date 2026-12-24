@@ -14,27 +14,27 @@
  *
  * The run's tree and `run.sh` are `./eval-kit-tree.ts`.
  */
-import { join } from "node:path";
-
+import { requestArgs } from "./eval-kit-args.js";
 import {
   LostRun,
   silentUsage,
   type RunCall,
   type RunPort,
 } from "./core/eval-kit/execute.js";
-import { finishedRun, type Run, type RunRequest } from "./core/eval-kit/run.js";
+import { firesByName } from "./core/eval-kit/loaded-skills.js";
+import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
+import { finishedRun, type Run } from "./core/eval-kit/run.js";
 import {
   withParsedDefaults,
   type LivePortOptions,
   type ParsedPortOptions,
 } from "./eval-kit-live-options.js";
-import { servicesRefusal } from "./core/eval-sandbox.js";
 import { judgeMembers } from "./eval-kit-judge.js";
 import { firingFacts, liveCapabilities } from "./core/live-driver.js";
 import { billedUsageOf } from "./core/parsed-model-run.js";
 import { classifyRun, type ClassifiedRun } from "./core/run-loss.js";
+import { expectedOf, type RunExpectation } from "./core/run-world.js";
 import type { RunUsage } from "./core/eval-driver.js";
-import { scopeOf, type ServedScope } from "./core/served-model.js";
 import { startLossOf } from "./core/start-failure.js";
 import type { Facts } from "./core/harness-driver.js";
 import {
@@ -42,14 +42,8 @@ import {
   withRunContext,
 } from "./eval-kit-context.js";
 import type { TrialContextCapture } from "./eval-context.js";
-import {
-  fileIn,
-  installedDirs,
-  installsOf,
-  KIT_CALLER,
-  layProject,
-  shOf,
-} from "./eval-kit-tree.js";
+import { laySetup, withInstalls, type LaidExtension } from "./eval-kit-lay.js";
+import { fileIn, shOf } from "./eval-kit-tree.js";
 import { capturedFacts, parsedRun, timedRun } from "./eval-timed-run.js";
 import { laidSettings } from "./eval-kit-intercept.js";
 import {
@@ -59,15 +53,12 @@ import {
   withLaidStubs,
   type LaidStubs,
 } from "./eval-kit-stubs.js";
+import { refuseRanIntercept } from "./eval-kit-intercept-check.js";
 import type { StubCall } from "./core/stub-rules.js";
 import { withRunWorkspace, type LayWorkspace } from "./eval-kit-workspace.js";
 import type { FinishedTimed, TimedOut } from "./eval-timed-run.js";
-import {
-  placedRunner,
-  probePlan,
-  readyProbe,
-  type ProbePlace,
-} from "./eval-probe-place.js";
+import { placeOf, readyAll, sandboxOf } from "./eval-kit-places.js";
+import { placedRunner, type ProbePlace } from "./eval-probe-place.js";
 
 export type { KitRunMachine } from "./eval-kit-tree.js";
 export type { LivePortOptions } from "./eval-kit-live-options.js";
@@ -77,12 +68,12 @@ interface Slot {
   readonly place: ProbePlace;
   readonly cwd: string;
   readonly settingsFile: string | undefined;
-  /** Each plugin dir the run installs. */
+  /** Each plugin dir the run installs: a copy, never the author's dir. */
   readonly pluginDirs: readonly string[];
   /** What the run may spend, and the signal that stops its agent when the eval no longer needs it. */
   readonly call: RunCall;
-  /** The run's place in its eval (one port per eval): its first served model. */
-  readonly check: ServedScope;
+  /** The run's place in its eval (one port per eval), and what it asked the harness to start with. */
+  readonly expects: RunExpectation;
   /** The context check of this run: the env and directory its channel needs. */
   readonly context: TrialContextCapture;
   /** The run's stubs, first on its PATH; absent when it stubs nothing. */
@@ -91,25 +82,17 @@ interface Slot {
   readonly changes: Run["experimental_changes"];
 }
 
-/**
- * Start the agent on `request` in `at`, through the driver's runner, placed.
- * The plan resolved the request (`./core/eval-kit/resolve.ts`); a model or
- * tool list it left unset is one the harness picks, and its runner gets "" or
- * an empty list and ignores it.
- */
+/** Start the agent on `request` in `at`, through the driver's runner, placed. */
 function started(
   o: ParsedPortOptions,
-  request: RunRequest,
+  request: PlannedRequest,
   at: Slot,
 ): Promise<TimedOut> {
   const cap = at.call.limits.maxBudgetUsd;
   const channel = runChannel(at.context, at.stubs);
   return timedRun(placedRunner(at.place, o.live.evalDriver.runner, channel), {
-    task: request.prompt,
+    ...requestArgs(request),
     cwd: at.cwd,
-    model: request.model ?? "",
-    ...(request.effort === undefined ? {} : { effort: request.effort }),
-    tools: request.tools ?? [],
     ...(at.settingsFile === undefined ? {} : { settingsFile: at.settingsFile }),
     ...(at.pluginDirs.length === 0 ? {} : { pluginDirs: at.pluginDirs }),
     timeoutMs: request.timeoutMs ?? o.defaults.timeoutMs,
@@ -130,8 +113,9 @@ function startThrow(harness: string, e: unknown, durationMs: number): unknown {
   return loss ? new LostRun(why, silentUsage(harness, durationMs), loss) : e;
 }
 
-/** What a run adds to its slot once it finished: its timeout, and what its stubs answered. */
+/** What a run adds to its slot once it finished: its request, its timeout, and what its stubs answered. */
 interface RunTail {
+  readonly request: PlannedRequest;
   readonly timeoutMs: number;
   readonly stubCalls: Facts<StubCall>;
 }
@@ -143,12 +127,13 @@ function runOf(
   at: Slot & RunTail,
 ): Run {
   const p = parsedRun(timed);
+  const fired = firingFacts(o.live.firing, o.harness, p.skills);
   return finishedRun({
     ...capturedFacts(o.harness, p),
     output: p.output,
     replies: p.replies,
     turns: p.turns,
-    skills: firingFacts(o.live.firing, o.harness, p.skills),
+    skills: firesByName(fired, o.skills?.(at.request) ?? []),
     cwd: at.cwd,
     usage: { ...p.usage, durationMs: timed.wallMs },
     experimental_stubCalls: at.stubCalls,
@@ -170,7 +155,7 @@ function runOf(
  */
 async function runIn(
   o: ParsedPortOptions,
-  request: RunRequest,
+  request: PlannedRequest,
   at: Slot,
 ): Promise<Run> {
   const begun = performance.now();
@@ -179,13 +164,12 @@ async function runIn(
   });
   const { out, parsed } = finishedOrThrow(o, timed, at);
   const finished = { out, wallMs: timed.wallMs, parsed };
-  const stubCalls = answeredStubCalls(at.stubs, {
-    harness: o.harness,
-    toolCalls: parsed.toolCalls,
-    billed: () => billedOf(o, finished),
-  });
+  const billed = (): RunUsage => billedOf(o, finished);
+  const ended = { harness: o.harness, toolCalls: parsed.toolCalls, billed };
+  refuseRanIntercept(request, ended);
+  const stubCalls = answeredStubCalls(at.stubs, ended);
   const timeoutMs = request.timeoutMs ?? o.defaults.timeoutMs;
-  return runOf(o, finished, { ...at, timeoutMs, stubCalls });
+  return runOf(o, finished, { ...at, request, timeoutMs, stubCalls });
 }
 
 /** What a finished run reported it spent: what a lost one is billed. */
@@ -207,7 +191,7 @@ function finishedOrThrow(
   timed: TimedOut,
   at: Slot,
 ): ClassifiedRun & { readonly kind: "finished" } {
-  const world = { declared: o.declaredHooks(at.cwd), served: at.check };
+  const world = { declared: o.declaredHooks(at.cwd), ...at.expects };
   const reader = { ...o.live.evalDriver, harness: o.harness };
   const classified = classifyRun(timed.out, reader, world);
   // Read only for a lost run: the parser runs once per finished one.
@@ -226,17 +210,22 @@ function finishedOrThrow(
 
 /**
  * Lay out `request`'s tree under `base`: its workspace copy, its project
- * (files over the copy) and its settings file.
+ * (files over the copy), its extensions' copies and its settings file.
  */
 function laidOut(
   o: ParsedPortOptions,
-  request: RunRequest,
+  request: PlannedRequest,
   at: { readonly base: string; readonly lay: LayWorkspace },
-): Pick<Slot, "cwd" | "settingsFile" | "changes"> {
-  const cwd = join(at.base, "project");
-  const changes = at.lay(cwd, at.base);
-  layProject(o.machine, request.project, cwd);
-  return { cwd, changes, settingsFile: laidSettings(request, o, at.base) };
+): Pick<Slot, "cwd" | "settingsFile" | "changes"> & {
+  readonly extensions: readonly LaidExtension[];
+} {
+  const { base } = at;
+  const { skillsHome } = o;
+  const workspace = (cwd: string) => at.lay(cwd, base);
+  const laid = laySetup(o.machine, request, { base, workspace, skillsHome });
+  const { cwd, extensions, workspace: changes } = laid;
+  const settingsFile = laidSettings(request, o, base);
+  return { cwd, changes, extensions, settingsFile };
 }
 
 /**
@@ -246,8 +235,8 @@ function laidOut(
  */
 const runOnce = <T>(
   o: ParsedPortOptions,
-  at: Pick<Slot, "place" | "call" | "check"> & {
-    readonly request: RunRequest;
+  at: Pick<Slot, "place" | "call" | "expects"> & {
+    readonly request: PlannedRequest;
   },
   use: (run: Run) => Promise<T>,
 ): Promise<T> =>
@@ -257,80 +246,67 @@ const runOnce = <T>(
     ),
   );
 
+/** A run's slot and request, before its context check opens. */
+type Installed = Omit<Slot, "context"> & { readonly request: PlannedRequest };
+
+/** Run the agent in `at`, laid and installed, with the context check open. */
+const runInstalled = <T>(
+  o: ParsedPortOptions,
+  at: Installed,
+  use: (run: Run) => Promise<T>,
+): Promise<T> =>
+  withRunContext(
+    o.requestCapture,
+    { machine: o.machine, cwd: at.cwd },
+    async (context) => use(await runIn(o, at.request, { ...at, context })),
+  );
+
 /** {@link runOnce}, its stubs laid and its workspace ready. */
 async function runLaid<T>(
   o: ParsedPortOptions,
-  at: Pick<Slot, "place" | "call" | "check" | "stubs"> & {
-    readonly request: RunRequest;
+  at: Pick<Installed, "place" | "call" | "expects" | "stubs" | "request"> & {
     readonly lay: LayWorkspace;
   },
   use: (run: Run) => Promise<T>,
 ): Promise<T> {
-  const { request, ...where } = at;
-  const installs = installsOf(o.machine, request, o);
-  const base = o.machine.tree();
+  const { lay, ...where } = at;
+  const { machine } = o;
+  const base = machine.tree();
   try {
-    const tree = laidOut(o, request, { base, lay: at.lay });
-    const slot = { ...tree, ...where, pluginDirs: installedDirs(installs) };
-    const machine = o.machine;
-    return await withRunContext(
-      o.requestCapture,
-      { machine, cwd: tree.cwd },
-      async (context) => use(await runIn(o, request, { ...slot, context })),
+    const { extensions, ...tree } = laidOut(o, at.request, { base, lay });
+    const { stubSkillBodies } = at.request;
+    const installs = { extensions, stubSkillBodies };
+    return await withInstalls(machine, installs, (pluginDirs) =>
+      runInstalled(o, { ...tree, ...where, pluginDirs }, use),
     );
   } finally {
-    o.machine.remove([base, ...installs.map((i) => i.packaged)]);
+    machine.remove([base]);
   }
 }
 
 /**
- * Ready the place every run of `o` goes. A place in the sandbox is refused
- * when the eval declares services: no run there could reach them.
- */
-async function readyPlace(
-  o: ParsedPortOptions,
-  runs: number,
-): Promise<ProbePlace> {
-  const plan = probePlan(o.place, KIT_CALLER, o.runtime);
-  const place = await readyProbe(plan, o.live.evalDriver.runner, {
-    host: o.host,
-    budgetMs: Math.max(1, runs) * o.defaults.timeoutMs,
-    proc: o.proc,
-  });
-  const why =
-    place.execution.kind === "confined"
-      ? servicesRefusal(o.services ?? [], KIT_CALLER)
-      : undefined;
-  if (why !== undefined) throw new Error(why);
-  return place;
-}
-
-/** Where every run of a port goes, readied once. */
-const PLACES = new WeakMap<RunPort, Promise<ProbePlace>>();
-
-/**
- * The run port over `o.live`'s eval driver. `begin` readies the place every
- * run goes (a refusal rejects it); a port whose `begin` was not called
- * readies it at its first run.
+ * The run port over `o.live`'s eval driver. `begin` readies the place each
+ * run goes (a refusal rejects it), one per sandbox its requests name; a run
+ * whose place was not readied readies it itself.
  */
 export function liveRunPort(given: LivePortOptions): RunPort {
   const o = withParsedDefaults(given);
-  const placeOf = () => PLACES.get(port) ?? readyPlace(o, 1);
-  const port: RunPort = {
+  const judgePlace = () => placeOf(o, o.place.sandbox);
+  return {
     harness: o.harness,
     defaults: o.defaults,
-    ...judgeMembers(o, placeOf, liveCapabilities(o.live)),
+    installsStubs: o.live.installsStubs,
+    ...judgeMembers(o, judgePlace, liveCapabilities(o.live)),
     ...(o.live.costUsd === undefined ? {} : { costUsd: o.live.costUsd }),
-    async begin(runs) {
-      const place = readyPlace(o, runs);
-      PLACES.set(port, place);
-      await place;
+    begin: async (runs, requests) => {
+      const refused = o.live.evalDriver.runner.refusal?.(o.proc.env);
+      if (refused !== undefined) throw new Error(refused);
+      await readyAll(o, runs, requests);
     },
     async run(request, use, call) {
-      const place = await placeOf();
-      const check = scopeOf(o.served, request.model);
-      return runOnce(o, { place, request, call, check }, use);
+      const place = await placeOf(o, sandboxOf(o, request));
+      const expects = expectedOf(o.served, request, o.defaults);
+      return runOnce(o, { place, request, call, expects }, use);
     },
   };
-  return port;
 }

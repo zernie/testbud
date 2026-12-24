@@ -27,10 +27,17 @@ export {
   claudeCodeAdapter,
   type ClaudeCodeAdapter,
 } from "../../adapters/claude-code/adapter.js";
+export {
+  claudeCode,
+  type ClaudeCodeOptions,
+} from "../../adapters/claude-code/harness.js";
+export type { ClaudeCodePermissionMode } from "../../adapters/claude-code/permission-modes.js";
 export type { ClaudeCodeSkillOptions } from "../../adapters/claude-code/skill-fence.js";
-export type { LoadedPlugin } from "../../plugin-loader.js";
-// Named in LoadedPlugin.notLoaded: why a file or directory was not read.
-export type { ReadFailure, ListFailure } from "../../core/file-view.js";
+// `PluginNotLoadedReason`: why a file or directory in LoadedPlugin.notLoaded was not read.
+export type {
+  LoadedPlugin,
+  PluginNotLoadedReason,
+} from "../../plugin-loader.js";
 export type { ManifestPathProblem } from "../../manifest-surfaces.js";
 
 /**

@@ -8,10 +8,22 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
 import type { RunPort } from "./core/eval-kit/execute.js";
 import type { Run } from "./core/eval-kit/run.js";
+import type { FoundSkill } from "./core/eval-kit/loaded-skills.js";
 import type { InputReader } from "./core/eval-kit/samples.js";
+import { skillsHome } from "./core/layout.js";
+import type { HarnessLiveDriver } from "./core/live-driver.js";
+import { parsedRunDefaults } from "./core/run-defaults-parse.js";
 import { projectHooks } from "./hook-inventory.js";
-import { kitInputReader } from "./eval-kit-inputs.js";
+import { kitInputReader, type InputHarness } from "./eval-kit-inputs.js";
+import {
+  foundSkills,
+  pluginSkillsAt,
+  type SkillPlaces,
+} from "./eval-kit-skills.js";
+import type { PluginSkills } from "./eval-skill-install.js";
 import { KIT_CALLER } from "./eval-kit-tree.js";
+import { kept } from "./eval-kit-workspace.js";
+import { judgeLedger, type JudgeLedger } from "./eval-kit-judge.js";
 import { liveRunPort, type LivePortOptions } from "./eval-kit-live.js";
 import {
   contextCheckPolicy,
@@ -31,6 +43,8 @@ export interface KitRun {
   readonly contextCheck: ContextCheckPolicy;
   /** What the runs showed of their context: the eval's one note. */
   readonly context: ContextLedger;
+  /** Which judges graded the runs, for the lock to record. */
+  readonly judges: Pick<JudgeLedger, "seen">;
   /** Each caveat a run's skill facts carried: firing that was inferred, not observed. */
   readonly caveats: () => readonly string[];
 }
@@ -85,15 +99,40 @@ export async function kitRun<C, V, R>(
       `${KIT_CALLER}: the ${adapter.name} harness cannot run an eval: its adapter has no live driver`,
     );
   const live = await adapter.liveDriver();
-  const capture = adapter.runtime.requestCapture;
-  const context = contextLedger();
-  const at = { ...wiring, live, requestCapture: capture, context };
-  const port = livePortOf(adapter, def, at);
+  const { instructionFile } = adapter.layout;
+  const { requestCapture } = adapter.runtime;
+  const seen = { context: contextLedger(), judges: judgeLedger() };
+  const readers = skillReaders(adapter, live, wiring);
+  const at = { ...wiring, ...seen, live, requestCapture };
+  const inputs = { name: adapter.name, instructionFile, ...readers };
   return {
-    ...caveatsOf(port),
-    io: kitInputReader(wiring.machine, live),
-    contextCheck: contextCheckPolicy(capture),
-    context,
+    ...caveatsOf(livePortOf(adapter, def, { ...at, skills: readers.skills })),
+    io: kitInputReader(wiring.machine, inputs),
+    contextCheck: contextCheckPolicy(requestCapture),
+    ...seen,
+  };
+}
+
+/**
+ * The skills a setup or a plugin loads on `adapter`'s harness, each found
+ * once: finding them makes a copy, and the plan and every run read one answer.
+ */
+function skillReaders(
+  { name, layout }: Pick<HarnessAdapter, "name" | "layout">,
+  live: Pick<HarnessLiveDriver, "skillId" | "runDefaults">,
+  { machine, proc }: Pick<LivePortOptions, "machine" | "proc">,
+): Pick<InputHarness, "skills" | "plugin"> {
+  const defaults = parsedRunDefaults(name, live.runDefaults);
+  const port = { harness: name, proc, defaults, machine };
+  const at: SkillPlaces = { live, layout, port };
+  const setups = new Map<string, readonly FoundSkill[]>();
+  const plugins = new Map<string, PluginSkills>();
+  return {
+    skills: ({ project, extensions, experimental_workspace }) => {
+      const read = { project, extensions, experimental_workspace };
+      return kept(setups, JSON.stringify(read), () => foundSkills(read, at));
+    },
+    plugin: (dir) => kept(plugins, dir, () => pluginSkillsAt(dir, at)),
   };
 }
 
@@ -109,6 +148,7 @@ const livePortOf = <C, V, R>(
   liveRunPort({
     runtime: adapter.runtime,
     place: { env: def.env, sandbox: def.sandbox },
+    skillsHome: skillsHome(adapter.layout) ?? undefined,
     ...(def.unconfinedSh === undefined
       ? {}
       : { unconfinedSh: def.unconfinedSh }),

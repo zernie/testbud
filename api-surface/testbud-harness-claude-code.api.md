@@ -9,6 +9,11 @@ import type { AnyNonEmptyArray } from 'ts-essentials';
 // @public
 export function claudeAvailable(): boolean;
 
+// Warning: (ae-forgotten-export) The symbol "Harness" needs to be exported by the entry point claude-code.d.ts
+//
+// @public
+export const claudeCode: (options?: ClaudeCodeOptions | undefined) => Harness;
+
 // Warning: (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point claude-code.d.ts
 //
 // @public
@@ -16,7 +21,7 @@ export type ClaudeCodeAdapter = HarnessAdapter & {
     readonly name: "claude-code";
     readonly harnessTesting: true;
     readonly harnessTest: {
-        readonly extensionKinds: readonly ["plugin"];
+        readonly extensionKinds: readonly ["plugin", "skills"];
         readonly toolSelection: true;
         readonly scriptedToolCalls: true;
         readonly replies: true;
@@ -38,6 +43,15 @@ export type ClaudeCodeBoundedTool = Exclude<ClaudeCodeBuiltinTool, ClaudeCodeUnb
 
 // @public
 export type ClaudeCodeBuiltinTool = ClaudeCodeAdapter["builtinAgentTools"][number];
+
+// Warning: (ae-forgotten-export) The symbol "SharedHarnessOptions" needs to be exported by the entry point claude-code.d.ts
+//
+// @public
+export interface ClaudeCodeOptions extends Pick<SharedHarnessOptions<ClaudeCodeBuiltinTool | (Capitalize<string> & {}), ClaudeCodePermissionMode>, "tools" | "allowedTools" | "permissionMode" | "settings" | "userSettings" | "outputStyle"> {
+}
+
+// @public
+export type ClaudeCodePermissionMode = "default" | "manual" | "acceptEdits" | "auto" | "bypassPermissions" | "dontAsk" | "plan";
 
 // @public
 export type ClaudeCodeReadOnlyTool = Exclude<ClaudeCodeBuiltinTool, ClaudeCodeSideEffectingTool>;
@@ -95,27 +109,16 @@ export interface FileToolEventOptions {
 export function fileToolEvents(path: string, opts?: FileToolEventOptions): readonly [HookInput, HookInput];
 
 // @public
-export type ListFailure = {
-    readonly kind: "missing";
-} | {
-    readonly kind: "not-a-dir";
-} | {
-    readonly kind: "unreadable";
-    readonly code: string;
-};
-
-// @public
 export interface LoadedPlugin {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly files: Record<string, string>;
     readonly hooksAsWritten?: unknown;
     readonly hooksFile?: string;
     readonly lspServers: boolean;
     readonly notLoaded: readonly {
         readonly path: string;
-        readonly reason: ReadFailure | ListFailure | {
-            readonly kind: "manifest-path";
-            readonly problem: ManifestPathProblem;
-        };
+        readonly reason: PluginNotLoadedReason;
     }[];
     readonly projectOnly?: readonly string[];
     readonly settings: {
@@ -132,10 +135,14 @@ export interface LoadedPlugin {
 export function loadPlugin(pluginPath: string, layout?: PluginLayout): LoadedPlugin;
 
 // @public
-export type ManifestPathProblem = "not-dot-relative" | "escapes-plugin";
+export type ManifestPathProblem = "not-dot-relative" | "escapes-plugin" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export interface MockHandle {
+    // (undocumented)
+    readonly "~unconstructible": never;
     close(): void;
     readonly count: number;
     // Warning: (ae-forgotten-export) The symbol "ModelRequest" needs to be exported by the entry point claude-code.d.ts
@@ -151,13 +158,23 @@ export interface MockHandle {
 export function parseToolCalls(streamJson: string): ToolCall[];
 
 // @public
-export type ReadFailure = {
+export type PluginNotLoadedReason = {
     readonly kind: "missing";
 } | {
     readonly kind: "not-a-file";
 } | {
+    readonly kind: "not-a-dir";
+}
+/** `code`: the system's own error code. */
+| {
     readonly kind: "unreadable";
     readonly code: string;
+} | {
+    readonly kind: "manifest-path";
+    readonly problem: ManifestPathProblem;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // Warning: (ae-forgotten-export) The symbol "ModelTurn" needs to be exported by the entry point claude-code.d.ts
@@ -174,6 +191,8 @@ export function startMock(script: readonly ModelTurn[], opts?: {
 // @public
 export interface TurnInfo {
     // (undocumented)
+    readonly "~unconstructible": never;
+    // (undocumented)
     readonly hasToolResult: boolean;
     // (undocumented)
     readonly n: number;
@@ -183,11 +202,11 @@ export interface TurnInfo {
 
 // Warnings were encountered during analysis:
 //
-// src/adapters/claude-code/adapter.ts:166:3 - (ae-forgotten-export) The symbol "SkillFencePort" needs to be exported by the entry point claude-code.d.ts
-// src/adapters/claude-code/adapter.ts:172:3 - (ae-forgotten-export) The symbol "claudeCodeBuiltinAgentTools" needs to be exported by the entry point claude-code.d.ts
-// src/adapters/claude-code/adapter.ts:174:3 - (ae-forgotten-export) The symbol "claudeCodeSideEffectingTools" needs to be exported by the entry point claude-code.d.ts
-// src/adapters/claude-code/adapter.ts:176:3 - (ae-forgotten-export) The symbol "claudeCodeUnboundedTools" needs to be exported by the entry point claude-code.d.ts
-// src/adapters/claude-code/adapter.ts:183:3 - (ae-forgotten-export) The symbol "SkillTarget" needs to be exported by the entry point claude-code.d.ts
+// src/adapters/claude-code/adapter.ts:163:3 - (ae-forgotten-export) The symbol "SkillFencePort" needs to be exported by the entry point claude-code.d.ts
+// src/adapters/claude-code/adapter.ts:169:3 - (ae-forgotten-export) The symbol "claudeCodeBuiltinAgentTools" needs to be exported by the entry point claude-code.d.ts
+// src/adapters/claude-code/adapter.ts:171:3 - (ae-forgotten-export) The symbol "claudeCodeSideEffectingTools" needs to be exported by the entry point claude-code.d.ts
+// src/adapters/claude-code/adapter.ts:173:3 - (ae-forgotten-export) The symbol "claudeCodeUnboundedTools" needs to be exported by the entry point claude-code.d.ts
+// src/adapters/claude-code/adapter.ts:180:3 - (ae-forgotten-export) The symbol "SkillTarget" needs to be exported by the entry point claude-code.d.ts
 
 // (No @packageDocumentation comment for this package)
 

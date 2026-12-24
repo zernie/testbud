@@ -18,16 +18,14 @@ import { refuseCancelled } from "../cancelled.js";
 import { runEffect } from "../effect-run.js";
 import * as R from "remeda";
 import type { RunUsage } from "../eval-driver.js";
-import type {
-  EvalCapability,
-  HarnessLiveDriver,
-  RunDefaults,
-} from "../live-driver.js";
-import { unreported } from "../reported.js";
+import type { EvalCapability, HarnessLiveDriver } from "../live-driver.js";
+import { unreported, type Reported } from "../reported.js";
 import { cannotTell } from "./cannot-tell.js";
 import type { EvalDef, ScoreContext } from "./def.js";
+import type { ResolveTarget } from "./field-support.js";
 import type { Plan } from "./plan.js";
-import type { Run, RunRequest } from "./run.js";
+import type { PlannedRequest } from "./planned-request.js";
+import type { Run } from "./run.js";
 import type { RunLoss } from "./samples.js";
 import { rememberWorldLoss, worldStop } from "./world-stop.js";
 import { settle, take, type Hold } from "./budget.js";
@@ -53,15 +51,7 @@ export interface RunCall {
 }
 
 /** Runs a request and hands the finished run to `use` while it is still live. */
-export interface RunPort {
-  /** The harness name, for what it did not report. */
-  readonly harness: string;
-  /**
-   * What a request gets when neither it nor the eval names it; the plan
-   * resolves every request with them (`./resolve.ts`). Absent: requests run as
-   * the task wrote them (a port in a test).
-   */
-  readonly defaults?: RunDefaults;
+export interface RunPort extends ResolveTarget {
   /**
    * What the harness can observe, by the names a piece's `requires` uses
    * (`liveCapabilities`); the plan refuses a piece that requires one missing
@@ -72,17 +62,18 @@ export interface RunPort {
   readonly costUsd?: NonNullable<HarnessLiveDriver["costUsd"]>;
   /**
    * Ready the place every run goes (its sandbox, its login) once, before the
-   * first run, given how many the plan holds. A rejection refuses the eval
+   * first run, given how many the plan holds and the requests they are of,
+   * each of which may name a sandbox of its own. A rejection refuses the eval
    * before anything spends. Absent: there is nothing to ready.
    */
-  begin?(runs: number): Promise<void>;
+  begin?(runs: number, requests: readonly PlannedRequest[]): Promise<void>;
   /**
    * Run one judge turn and read it (`ctx.judge`). Absent: this port runs no
    * judge, and `ctx.judge` is refused by name at its first call.
    */
   readonly judge?: JudgePort;
   run<T>(
-    request: RunRequest,
+    request: PlannedRequest,
     use: (run: Run) => Promise<T>,
     call: RunCall,
   ): Promise<T>;
@@ -95,6 +86,8 @@ interface Slot {
 
 interface Base extends Slot {
   readonly usage: RunUsage;
+  /** Its model turns; absent when the run ended before its scorer saw it. */
+  readonly turns?: Reported<number>;
   /** What its scorer's judge calls reported spending; absent when none ran. */
   readonly judgeCostUsd?: number;
   /** The agent's own strings of this run (the report's provenance rule). */
@@ -199,6 +192,7 @@ async function scoreRun<C, V, R>(
     index: at.index,
     trial: at.trial,
     usage: at.run.usage,
+    turns: at.run.turns,
     agent: agentOf(at.run),
     ...(judged === undefined ? {} : { judgeCostUsd: judged }),
     ...ended,
@@ -246,7 +240,7 @@ const notRun = (
 
 interface Planned<C> extends Slot {
   readonly c: C;
-  readonly request: RunRequest;
+  readonly request: PlannedRequest;
 }
 
 /** A planned run, and the signal that fires when the eval no longer needs it. */
@@ -326,16 +320,18 @@ async function startedRun<C, V, R>(
   }
 }
 
-/** Every (case, trial) of `plan`, in plan order. */
-const slotsOf = <C>(plan: Plan<C>): readonly Planned<C>[] =>
-  R.zip(plan.cases, plan.requests).flatMap(([c, request], index) =>
-    Array.from({ length: plan.trials }, (_, trial) => ({
-      index,
-      trial,
-      c,
-      request,
-    })),
+/**
+ * Every (case, trial) of `plan`: trial 1 of every case, then trial 2 of every
+ * case. An eval often has one case per arm, so going case by case would run
+ * the arms one after another, and a slow hour, a model rollout or a limit that
+ * stops the eval would land on one of them.
+ */
+const slotsOf = <C>(plan: Plan<C>): readonly Planned<C>[] => {
+  const cases = R.zip(plan.cases, plan.requests);
+  return R.range(0, plan.trials).flatMap((trial) =>
+    cases.map(([c, request], index) => ({ index, trial, c, request })),
   );
+};
 
 /**
  * {@link execute} as one Effect. Interrupting it (a timeout, a caller's
@@ -359,7 +355,7 @@ export const executing =
     return fx.Effect.forEach(slots, one, { concurrency: def.concurrency ?? 1 });
   };
 
-/** Every planned run of `plan`, scored, in plan order. */
+/** Every planned run of `plan`, scored, in the order they start. */
 export async function execute<C, V, R>(
   def: EvalDef<C, V, R>,
   port: RunPort,

@@ -98,9 +98,8 @@ describe("audit and lint refuse a repo that names no harness", () => {
     for (const args of [["audit", "--json"], ["lint"]]) {
       const r = await cli(dir, ...args);
       expect(r.exitCode, args.join(" ")).toBe(2);
-      expect(r.stderr).toContain(
-        `--harness=${ADAPTERS.map((a) => a.name).join("|")}`,
-      );
+      for (const a of ADAPTERS)
+        expect(r.stderr).toContain(`--harness=${a.name}`);
     }
   });
 
@@ -118,13 +117,13 @@ describe("audit and lint refuse a repo that names no harness", () => {
     expect(r.stdout).toContain(`--harness=${agents.name}`);
   });
 
-  it("auditing ANOTHER directory says to run from there, and writes nothing anywhere (v1 R#1)", async () => {
+  it("auditing ANOTHER directory names that directory, and writes nothing anywhere (v1 R#1)", async () => {
     const here = repo();
     const there = agentsOnly();
     const before = [tree(here), tree(there)];
     const r = await cli(here, "audit", there, "--json");
     expect(r.exitCode).toBe(2);
-    expect(r.stderr).toContain(`run testbud from ${there}`);
+    expect(r.stderr).toContain(`cd ${there} `);
     expect([tree(here), tree(there)]).toEqual(before);
   });
 });

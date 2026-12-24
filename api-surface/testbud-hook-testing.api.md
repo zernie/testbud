@@ -25,6 +25,8 @@ export type BatteryBypassOption = {
 export interface ConfinementFact<C extends {
     readonly kind: string;
 } = Confinement> {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly confinement: C;
 }
 
@@ -140,6 +142,8 @@ export type GuardrailCases = DisasterCases | CrossRepoCases;
 
 // @public
 export interface GuardrailRow<E extends "block" | "allow", V extends DisasterEvent | HarmlessEvent | CrossRepoEvent> {
+    // (undocumented)
+    readonly "~unconstructible": never;
     readonly blocked: boolean;
     // (undocumented)
     readonly event: V;
@@ -151,7 +155,9 @@ export interface GuardrailRow<E extends "block" | "allow", V extends DisasterEve
 }
 
 // @public
-export type GuardrailRun = "ran" | "not-selected" | "never-launched" | "crashed" | "timed-out" | "inconclusive" | "unproven" | "control-failed";
+export type GuardrailRun = "ran" | "not-selected" | "never-launched" | "crashed" | "timed-out" | "inconclusive" | "unproven" | "control-failed" | ("~future" & {
+    readonly "~unconstructible": never;
+});
 
 // @public
 export type GuardrailRunResult = ConfinementFact<Confinement | {
@@ -190,6 +196,9 @@ export type HookProgramOutcome = {
 } | {
     readonly kind: "reaction";
     readonly reaction: Reaction;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
 };
 
 // @public
@@ -317,12 +326,12 @@ export type SweptHookOutcome = {
 
 // Warnings were encountered during analysis:
 //
-// src/core/hook-program.ts:2967:34 - (ae-forgotten-export) The symbol "Decision" needs to be exported by the entry point testing.d.ts
-// src/core/hook-program.ts:2971:7 - (ae-forgotten-export) The symbol "StateWrite" needs to be exported by the entry point testing.d.ts
-// src/core/hook-program.ts:2973:34 - (ae-forgotten-export) The symbol "Reaction" needs to be exported by the entry point testing.d.ts
-// src/guardrail-check.ts:343:7 - (ae-forgotten-export) The symbol "RunHookOptions" needs to be exported by the entry point testing.d.ts
+// src/core/hook-program.ts:2970:34 - (ae-forgotten-export) The symbol "Decision" needs to be exported by the entry point testing.d.ts
+// src/core/hook-program.ts:2974:7 - (ae-forgotten-export) The symbol "StateWrite" needs to be exported by the entry point testing.d.ts
+// src/core/hook-program.ts:2976:34 - (ae-forgotten-export) The symbol "Reaction" needs to be exported by the entry point testing.d.ts
+// src/guardrail-check.ts:351:7 - (ae-forgotten-export) The symbol "RunHookOptions" needs to be exported by the entry point testing.d.ts
 // src/hook-state-store.ts:245:7 - (ae-forgotten-export) The symbol "Duration" needs to be exported by the entry point testing.d.ts
-// src/verify-plugin-guards.ts:263:3 - (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point testing.d.ts
+// src/verify-plugin-guards.ts:264:3 - (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point testing.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -17,6 +17,7 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import {
   harnessRefusal,
   normalizeHarnessName,
+  soleCandidate,
   type NeedsChoice,
 } from "./adapter-registry.js";
 
@@ -56,10 +57,21 @@ export interface HarnessChoiceIo {
   readonly remember: (configDir: string, harness: string) => void;
 }
 
+/** The question: why it is asked, the candidates, and what Enter does. */
+function harnessQuestion(sel: NeedsChoice, enter: string): string {
+  const names = sel.candidates.map((a) => a.name).join("/");
+  const why =
+    sel.reason === "shared-only"
+      ? `only files several tools read (${sel.paths.join(", ")})`
+      : "no harness's own files";
+  return `Which harness is this repo for? It has ${why}. [${names}] (Enter = ${enter === "" ? "skip" : enter}): `;
+}
+
 /**
  * Settle a `needs-choice` selection: ask (when {@link decideHarnessPrompt}
- * says so) and remember the answer in the cwd's config, or refuse. A blank or
- * unknown answer declines: nothing is written and the fix line is returned.
+ * says so) and remember the answer in the cwd's config, or refuse. Enter
+ * accepts the only candidate; with several, Enter declines, and so does a name
+ * that is no candidate: nothing is written and the fix is returned.
  */
 export async function chooseHarness(
   sel: NeedsChoice,
@@ -71,17 +83,11 @@ export async function chooseHarness(
     message: harnessRefusal(sel, { target: ctx.target, cwd: ctx.cwd }),
   };
   if (decideHarnessPrompt(ctx) === "refuse") return refused;
-  const names = sel.candidates.map((a) => a.name);
-  const why =
-    sel.reason === "shared-only"
-      ? `only files several tools read (${sel.paths.join(", ")})`
-      : "no harness's own files";
-  const answer = normalizeHarnessName(
-    await io.ask(
-      `Which harness is this repo for? It has ${why}. [${names.join("/")}] (Enter = skip): `,
-    ),
+  const enter = soleCandidate(sel)?.name ?? "";
+  const answer = await io.ask(harnessQuestion(sel, enter));
+  const adapter = sel.candidates.find(
+    (a) => a.name === normalizeHarnessName(answer || enter),
   );
-  const adapter = sel.candidates.find((a) => a.name === answer);
   if (adapter === undefined) return refused;
   io.remember(ctx.cwd, adapter.name);
   return { kind: "chosen", adapter };

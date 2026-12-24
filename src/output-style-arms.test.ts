@@ -10,15 +10,17 @@ import { resolve } from "node:path";
 import { expect, it } from "vitest";
 
 import type { HarnessAdapter } from "./core/adapter.js";
-import { abTest, type AbArm } from "./core/eval-kit/ab-test.js";
+import { abTest } from "./core/eval-kit/ab-test.js";
+import type { AbArm } from "./core/eval-kit/arm.js";
 import { runKitEval } from "./core/eval-kit/engine.js";
 import {
   fakeIo,
   fakePort,
   fakeRun,
 } from "./core/eval-kit/fake-run.test-support.js";
-import type { RunRequest } from "./core/eval-kit/run.js";
+import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
 import { defineEval } from "./eval-define.js";
+import { definitionIn } from "./eval.test-support.js";
 import { styleArms, type StyleArms } from "./output-style-arms.js";
 import { suite } from "./testing/harnesses.test-support.js";
 
@@ -76,14 +78,16 @@ function acceptedByAbTest(adapter: HarnessAdapter): void {
 }
 
 /** The files a request writes into its project. */
-const filesOf = (r: RunRequest): readonly (readonly [string, string])[] =>
-  typeof r.project === "object" ? Object.entries(r.project.files) : [];
+const filesOf = (r: PlannedRequest): readonly (readonly [string, string])[] =>
+  Object.entries(r.project?.files ?? {});
 
 async function eachArmsRequest(adapter: HarnessAdapter): Promise<void> {
   const rules = adapter.layout.outputStyles;
   if (rules === undefined) throw new Error("this harness has output styles");
-  const port = fakePort(() => fakeRun("ok"));
-  const def = defineEval({ ...styleAb(styleArms(STYLE, adapter)), trials: 1 });
+  const port = { ...fakePort(() => fakeRun("ok")), harness: adapter.name };
+  const def = definitionIn(
+    defineEval({ ...styleAb(styleArms(STYLE, adapter)), trials: 1 }),
+  );
   await runKitEval(def, { port, io: fakeIo() });
   const withRuns = port.ran.filter((r) => filesOf(r).length > 0);
   const withoutRuns = port.ran.filter((r) => filesOf(r).length === 0);
@@ -98,8 +102,8 @@ async function eachArmsRequest(adapter: HarnessAdapter): Promise<void> {
   ]);
   // Guards: the without arm carries no file and switches every style off, so
   // a style the user set for all projects cannot load in both arms.
-  expect(withoutRuns).toEqual([
-    { prompt: PROMPT, project: { files: {} }, settings: rules.selectNone },
+  expect(withoutRuns.map((r) => [r.prompt, r.project, r.settings])).toEqual([
+    [PROMPT, { files: {} }, rules.selectNone],
   ]);
 }
 

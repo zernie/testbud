@@ -17,6 +17,12 @@
 import { describe, expect, it } from "vitest";
 
 import { ADAPTERS } from "../adapter-registry.js";
+import type { TestableAdapter } from "../core/harness-test-spec.js";
+import {
+  harnessOf,
+  type Harness,
+  type SharedHarnessOptions,
+} from "../core/harness-value.js";
 import {
   bindHarnessSuite,
   bindSharedSuite,
@@ -57,3 +63,26 @@ export const suite = bindHarnessSuite(vitestRegistrar, ADAPTERS);
 
 /** `sharedSuite(title, body)`: the same body as every registered adapter's cell. */
 export const sharedSuite = bindSharedSuite(vitestRegistrar, ADAPTERS);
+
+/** The options {@link harnessOn} takes; a mode is each harness's own vocabulary. */
+export type HarnessTestOptions = Omit<SharedHarnessOptions, "permissionMode">;
+
+/**
+ * `adapter` as the harness of a run, for a body several harnesses share or one
+ * that swaps a port of the adapter for a stand-in. It takes any tool name, so
+ * what the runner refuses is seen; a harness's own words are tested on the
+ * function it ships.
+ */
+export const harnessOn = (
+  adapter: TestableAdapter,
+  options: HarnessTestOptions = {},
+): Harness =>
+  harnessOf<HarnessTestOptions>(adapter, {
+    options: {
+      tools: { name: /./, why: "any name", reportedAs: {} },
+      allowedTools: true,
+      settings: true,
+      userSettings: true,
+      outputStyle: true,
+    },
+  })(options);

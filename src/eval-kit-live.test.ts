@@ -6,8 +6,14 @@
  * place of the binary: no model, no key, the adapter's real parser.
  */
 import { expect, it } from "vitest";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
 import * as Result from "effect/Result";
 
 import type { HarnessAdapter } from "./core/adapter.js";
@@ -20,56 +26,15 @@ import type {
 import { scorer } from "./core/eval-kit/def.js";
 import { LostRun, type RunPort } from "./core/eval-kit/execute.js";
 import type { EvalCapability } from "./core/live-driver.js";
-import { fakeIo, uncancelled } from "./core/eval-kit/fake-run.test-support.js";
+import { fakeIo } from "./core/eval-kit/fake-run.test-support.js";
 import { plan } from "./core/eval-kit/plan.js";
-import type { Run, RunRequest } from "./core/eval-kit/run.js";
+import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
+import type { Run } from "./core/eval-kit/run.js";
 import { makeTmpDir } from "./core/tmp-root.js";
-import { kitInputReader } from "./eval-kit-inputs.js";
-import { liveRunPort, type LivePortOptions } from "./eval-kit-live.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { experimental_setupFailure } from "./core/start-failure.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
-import { servedLedger } from "./core/served-model.js";
-import { testProc } from "./eval.test-support.js";
-
-/** The live driver of `adapter`. */
-async function liveOf(adapter: HarnessAdapter) {
-  if (!adapter.harnessTesting) throw new Error("not a live adapter");
-  return adapter.liveDriver();
-}
-
-/** The port of `adapter`, its runner replaced by `runner`. */
-async function portOf(
-  adapter: HarnessAdapter,
-  runner: (a: AgentRunArgs) => Promise<RunOut>,
-  patch: Partial<LivePortOptions> = {},
-) {
-  if (!adapter.harnessTesting) throw new Error("not a live adapter");
-  const live = await adapter.liveDriver();
-  return liveRunPort({
-    runtime: adapter.runtime,
-    live: { ...live, evalDriver: { ...live.evalDriver, runner } },
-    place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
-    host: undefined,
-    proc: testProc(),
-    machine: evalKitMachine,
-    declaredHooks: () => [],
-    served: servedLedger(),
-    ...patch,
-  });
-}
-
-const silent = (): Promise<RunOut> => Promise.resolve({ code: 0, stdout: "" });
-
-/** Run `request` through `port` and keep what the scorer saw, read while live. */
-async function seen<T>(
-  port: Awaited<ReturnType<typeof portOf>>,
-  request: RunRequest,
-  read: (run: Run) => T,
-): Promise<T> {
-  await port.begin?.(1);
-  return port.run(request, (run) => Promise.resolve(read(run)), uncancelled());
-}
+import { liveOf, portOf, seen, silent } from "./eval-kit-live.test-support.js";
 
 const reportCases = (adapter: HarnessAdapter): void => {
   it("a run that printed nothing reports no usage and no turn count, never 0", async () => {
@@ -99,7 +64,13 @@ const reportCases = (adapter: HarnessAdapter): void => {
     });
     await seen(
       port,
-      { prompt: "do it", model: "def-model", tools: ["Read"], timeoutMs: 1234 },
+      {
+        prompt: "do it",
+        model: "def-model",
+        tools: ["Read", "Bash"],
+        allowedTools: ["Read"],
+        timeoutMs: 1234,
+      },
       () => undefined,
     );
     // Guards: the request reaches the driver the adapter declares, not a second runner.
@@ -107,35 +78,39 @@ const reportCases = (adapter: HarnessAdapter): void => {
     expect(calls[0]).toMatchObject({
       task: "do it",
       model: "def-model",
-      tools: ["Read"],
+      // Guards (#1401): which tools exist and which are approved reach the runner apart.
+      availableTools: ["Read", "Bash"],
+      allowedTools: ["Read"],
       timeoutMs: 1234,
     });
   });
 };
 
-/** A plugin dir with one skill, `greet`. */
-function greetPlugin(): string {
+/** A plugin dir with one skill, `name`. */
+function pluginWith(name: string): string {
   const dir = makeTmpDir("kit-plugin");
-  mkdirSync(join(dir, "skills", "greet"), { recursive: true });
+  mkdirSync(join(dir, "skills", name), { recursive: true });
   writeFileSync(
-    join(dir, "skills", "greet", "SKILL.md"),
-    "---\nname: greet\ndescription: Greets.\n---\nbody\n",
+    join(dir, "skills", name, "SKILL.md"),
+    `---\nname: ${name}\ndescription: Does it.\n---\nbody\n`,
   );
   return dir;
 }
 
 const pluginCases = (adapter: HarnessAdapter): void => {
   it("installs every plugin dir a request names, one or several", async () => {
-    const calls: AgentRunArgs[] = [];
-    const port = await portOf(adapter, (a) => {
-      calls.push(a);
+    const calls: (readonly string[])[] = [];
+    const port = await portOf(adapter, ({ pluginDirs = [] }) => {
+      calls.push(pluginDirs.flatMap((dir) => readdirSync(join(dir, "skills"))));
       return silent();
     });
-    const [a, b] = [greetPlugin(), greetPlugin()];
-    await seen(port, { prompt: "p", plugin: a }, () => undefined);
-    await seen(port, { prompt: "p", plugin: [a, b] }, () => undefined);
+    const [a, b] = [pluginWith("greet"), pluginWith("wave")];
+    const one = { kind: "plugin" as const, dir: a };
+    const both = [one, { kind: "plugin" as const, dir: b }];
+    await seen(port, { prompt: "p", extensions: [one] }, () => undefined);
+    await seen(port, { prompt: "p", extensions: both }, () => undefined);
     // Guards: a list of plugins reaches the runner whole, never only its first dir.
-    expect(calls.map((c) => c.pluginDirs)).toEqual([[a], [a, b]]);
+    expect(calls).toEqual([["greet"], ["greet", "wave"]]);
   });
 };
 
@@ -256,8 +231,10 @@ const copyCases = (adapter: HarnessAdapter): void => {
         },
       },
     });
-    const text = await seen(port, { prompt: "p", project: src }, (run) =>
-      run.file("d/f.txt"),
+    const text = await seen(
+      port,
+      { prompt: "p", project: { dir: src } },
+      (run) => run.file("d/f.txt"),
     );
     // Guards: a project dir is copied by the machine's own copy, never read in place.
     expect(text).toEqual({ state: "present", text: "from the repo" });
@@ -266,7 +243,7 @@ const copyCases = (adapter: HarnessAdapter): void => {
       machine: { ...evalKitMachine, copyProject: undefined },
     });
     await expect(
-      seen(bare, { prompt: "p", project: src }, () => undefined),
+      seen(bare, { prompt: "p", project: { dir: src } }, () => undefined),
     ).rejects.toThrow();
   });
 
@@ -459,29 +436,33 @@ const startCases = (adapter: HarnessAdapter): void => {
 sharedSuite("live run port: a run that never reached the model", startCases);
 
 const refusalCases = (adapter: HarnessAdapter): void => {
-  /** What a stubbed request on `adapter` comes to, with `live` patched by `patch`. */
-  const stubbed = async (patch: { readonly installsStubs?: boolean } = {}) => {
-    const live = await liveOf(adapter);
-    const evalDriver = { ...live.evalDriver, runner: silent };
-    const patched = { ...live, evalDriver, ...patch };
-    const port = await portOf(adapter, silent, { live: patched });
-    return seen(
-      port,
-      { prompt: "p", plugin: greetPlugin(), stubSkillBodies: true },
-      () => "ran",
-    );
-  };
-
-  it("refuses stubbed skill bodies on a third-party driver that installs the real ones", async () => {
-    // Guards: a request the driver cannot honour is refused, never run as something else.
-    await expect(stubbed({ installsStubs: false })).rejects.toThrow(
-      /installs the real skill bodies/,
-    );
+  it("runs stubbed skill bodies on the harness's own driver", async () => {
+    const port = await portOf(adapter, silent);
+    const request = {
+      prompt: "p",
+      extensions: [{ kind: "plugin" as const, dir: pluginWith("greet") }],
+      stubSkillBodies: true,
+    };
+    // Guards: every built-in driver installs stubs, so a trigger-rate request runs on each harness.
+    expect(port.installsStubs).toBe(true);
+    await expect(seen(port, request, () => "ran")).resolves.toBe("ran");
   });
 
-  it("runs stubbed skill bodies on the harness's own driver", async () => {
-    // Guards: every built-in driver installs stubs, so a trigger-rate request runs on each harness.
-    await expect(stubbed()).resolves.toBe("ran");
+  it("readies the sandbox a request names, not only the eval's", async () => {
+    const port = await portOf(adapter, silent);
+    const strict: PlannedRequest = { prompt: "p", sandbox: "strict" };
+    // Guards (P0): an eval's own opt-out never lets a run that asks for the
+    // sandbox go without one, and it is refused before anything spends.
+    await expect(port.begin?.(2, [{ prompt: "p" }, strict])).rejects.toThrow();
+    const confined = await portOf(adapter, silent, {
+      place: { sandbox: "strict" },
+    });
+    const open: PlannedRequest = {
+      prompt: "p",
+      sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
+    };
+    // Guards: the eval's sandbox is no refusal of a run that names its own.
+    await expect(seen(confined, open, () => "ran")).resolves.toBe("ran");
   });
 
   it("refuses a docker env before any run", async () => {
@@ -489,48 +470,7 @@ const refusalCases = (adapter: HarnessAdapter): void => {
       place: { env: { kind: "docker" } },
     });
     // Guards: the place is parsed before a token is spent.
-    await expect(port.begin?.(1)).rejects.toThrow();
-  });
-};
-
-const inputCases = (adapter: HarnessAdapter): void => {
-  /** A plugin named `plug` with one skill, `greet`. */
-  const plugin = (): string => {
-    const dir = makeTmpDir("kit-plugin");
-    const manifest = join(dir, adapter.layout.manifestPath);
-    mkdirSync(dirname(manifest), { recursive: true });
-    writeFileSync(manifest, JSON.stringify({ name: "plug" }));
-    mkdirSync(join(dir, "skills", "greet"), { recursive: true });
-    writeFileSync(
-      join(dir, "skills", "greet", "SKILL.md"),
-      "---\nname: greet\ndescription: Greets.\n---\nbody\n",
-    );
-    return dir;
-  };
-
-  it("spells each skill id as the harness's live driver spells it", async () => {
-    if (!adapter.harnessTesting) throw new Error("not a live adapter");
-    const live = await adapter.liveDriver();
-    const io = kitInputReader(evalKitMachine, live);
-    // Guards (P0): a skill id spelled by the app, not the adapter, never matches a fire on the other harness.
-    expect(io.skillIds(plugin())).toEqual([
-      live.skillId?.("greet", { name: "plug" }) ?? "greet",
-    ]);
-  });
-
-  it("reads a skill id from the driver it is handed, and the bare name without one", () => {
-    const dir = plugin();
-    const asked: string[] = [];
-    const spelled = kitInputReader(evalKitMachine, {
-      skillId: (skill) => {
-        asked.push(skill);
-        return `spelled:${skill}`;
-      },
-    });
-    // Guards: the reader asks the driver; a driver that does not say leaves the bare name.
-    expect(spelled.skillIds(dir)).toEqual(["spelled:greet"]);
-    expect(asked).toEqual(["greet"]);
-    expect(kitInputReader(evalKitMachine, {}).skillIds(dir)).toEqual(["greet"]);
+    await expect(port.begin?.(1, [{ prompt: "p" }])).rejects.toThrow();
   });
 };
 
@@ -598,5 +538,4 @@ sharedSuite("the six-concept eval's live run port", (adapter) => {
   placeCases(adapter);
   asyncShCases(adapter);
   refusalCases(adapter);
-  inputCases(adapter);
 });

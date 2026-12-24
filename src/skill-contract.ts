@@ -5,7 +5,7 @@
  * nothing ever verified that a run stayed inside it. That is the product's own
  * thesis pointed at its own file format: the declaration is prose until
  * something mechanical reads it. This module does the reading; every check it
- * hands back is an existing one (`skill`, {@link onlyTools}), so there is no new
+ * hands back is an existing one (`skill`, `onlyTools`), so there is no new
  * assertion machinery here — only the wiring from a declaration to the vocabulary.
  *
  * 🔴 WHAT THIS DOES AND DOES NOT PROVE (corrected 2026-08-11). `allowed-tools:` is
@@ -19,14 +19,24 @@
  * that reads it is `lethal-trifecta` (see `src/core/lethal-trifecta.ts`).
  *
  * Deliberately NOT a third entry point: a `SkillContract` is a bag of ordinary
- * `Check<Trace>`s, so it composes into the deterministic tier (`runHarnessTest`)
- * and an eval's `score` unchanged.
+ * checks over an agent run, so it composes into the deterministic tier
+ * (`runHarnessTest`) and an eval's `score` (`passes`) unchanged.
  */
 import { readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { seal } from "./core/future.js";
 
 import type { Check } from "./check.js";
-import { onlyTools, skill } from "./check.js";
+import { onlyToolsVerdict, skill, type CheckResult } from "./check.js";
+import type { Run } from "./core/eval-kit/run.js";
+import type { ToolCall } from "./core/harness-driver.js";
+import {
+  skillsFact,
+  subagentsFact,
+  toolCallsFact,
+  type AgentRun,
+} from "./core/run-facts.js";
+import { answersTo } from "./core/skill-fired.js";
 import type { Trace } from "./harness-test.js";
 import { readFrontmatter, frontmatterScalar } from "./core/frontmatter-read.js";
 import { parseAgentToolList } from "./adapters/claude-code/agent-tools.js";
@@ -53,6 +63,7 @@ export interface SkillContractOptions {
  * @public
  */
 export interface SkillContract {
+  readonly "~unconstructible": never;
   /** The skill's `name:` (falls back to its directory name). */
   readonly name: string;
   /** What `skill()` matches — `<plugin>:<name>`, or bare `name` if unresolvable. */
@@ -60,9 +71,9 @@ export interface SkillContract {
   /** `allowed-tools:` exactly as declared. Empty when undeclared or malformed. */
   readonly declared: readonly string[];
   /** The skill activated at all. */
-  readonly activation: Check<Trace>;
+  readonly activation: Check<Trace | Run>;
   /** The run stayed inside the declared surface. */
-  readonly surface: readonly Check<Trace>[];
+  readonly surface: readonly Check<Trace | Run>[];
   /**
    * No `allowed-tools:` line — nothing was claimed, so there is no declared
    * surface a run can be held to. (Every skill inherits every tool the session
@@ -83,7 +94,7 @@ export interface SkillContract {
 const ACTIVATION_TOOL = "Skill";
 
 /** A check that always fails — used when there is no declaration to verify. */
-function unverifiable(kind: string, message: string): Check<Trace> {
+function unverifiable(kind: string, message: string): Check<AgentRun> {
   return {
     kind,
     eval: () => ({ verdict: "fail", score: 0, message }),
@@ -102,7 +113,7 @@ function buildSurface(d: {
   readonly undeclared: boolean;
   readonly declared: readonly string[];
   readonly id: string;
-}): Check<Trace> {
+}): Check<AgentRun> {
   const { path, malformed, undeclared, declared, id } = d;
   if (malformed)
     return unverifiable(
@@ -126,7 +137,7 @@ function buildSurface(d: {
 }
 
 /**
- * {@link onlyTools}, scoped to the window in which THIS skill was active.
+ * `onlyTools`, scoped to the window in which THIS skill was active.
  *
  * 🔴 IT USED TO SPAN THE WHOLE TRACE, and a contract violation is an ACCUSATION
  * about someone's skill. A harness that reads a fixture before activating the
@@ -152,60 +163,98 @@ function buildSurface(d: {
  * the skill also made itself. That direction drops an accusation rather than
  * inventing one.
  *
- * ⚠️ NO ACTIVATION IN THE TRACE → FAIL, not a silent pass. The module refuses
+ * ⚠️ NO ACTIVATION IN THE RUN → FAIL, not a silent pass. The module refuses
  * vacuous passes everywhere else (a malformed or absent declaration fails), and
- * "no violations" from a run where the skill never ran would mean nothing.
+ * "no violations" from a run where the skill never ran would mean nothing. A
+ * harness that says the skill fired but records no `Skill` call shows no window
+ * to hold the calls to, so there the check cannot tell.
  */
-function duringSkill(id: string, allowed: readonly string[]): Check<Trace> {
-  const inner = onlyTools(allowed);
+function duringSkill(id: string, allowed: readonly string[]): Check<AgentRun> {
+  const inside = onlyToolsVerdict(allowed);
   return {
     kind: "onlyTools",
-    eval: (t) => {
-      const calls = t.toolCalls;
-      const isSkill = (c: Trace["toolCalls"][number]) => c.name === "Skill";
-      const starts = calls
-        .map((c, i) => ({ c, i }))
-        .filter(
-          ({ c }) =>
-            isSkill(c) && (c.input as { skill?: string })?.skill === id,
-        )
-        .map(({ i }) => i);
-      if (starts.length === 0)
-        return {
-          verdict: "fail",
-          score: 0,
-          message:
-            `onlyTools cannot run: skill "${id}" never activated in this trace, ` +
-            `so there is no window to hold to its contract — "no violations" ` +
-            `would only mean "the skill never ran". Assert activation first ` +
-            `(the contract's \`activation\` check), or point the run at a task ` +
-            `that triggers it.`,
-        };
-      const nested = new Set(
-        (t.subagents ?? []).flatMap((s) =>
-          s.toolCalls.map((c) => `${c.name}\u0000${JSON.stringify(c.input)}`),
-        ),
-      );
-      const scoped: Trace["toolCalls"][number][] = [];
-      for (const start of starts) {
-        for (let i = start + 1; i < calls.length; i++) {
-          const c = calls[i];
-          if (c === undefined || isSkill(c)) break; // another activation ends it
-          if (nested.has(`${c.name}\u0000${JSON.stringify(c.input)}`)) continue;
-          scoped.push(c);
-        }
-      }
-      // The activation itself is inside the window by definition, and keeping it
-      // makes the "recorded no tool calls" arm of `onlyTools` unreachable here —
-      // a skill that activated and did nothing else PASSES, which is correct: it
-      // stayed inside its declared set.
-      const activation = calls[starts[0]];
-      return inner.eval({
-        ...t,
-        toolCalls: activation ? [activation, ...scoped] : scoped,
-      });
+    eval: (run) => {
+      const calls = toolCallsFact.read(run);
+      if (calls.state !== "reported")
+        return cannotTell(`its tool calls are not observable`, calls);
+      const window = callsDuring(id, calls.value, nestedCalls(run));
+      // The activation itself is not in the window: a skill that activated and
+      // did nothing else PASSES, because it stayed inside its declared set.
+      return window === undefined ? noWindow(id, run) : inside(window);
     },
     toJSON: () => ({ kind: "onlyTools", allowed: [...allowed], during: id }),
+  };
+}
+
+const cannotTell = (
+  what: string,
+  gap: { readonly harness?: string; readonly why: string },
+): CheckResult => ({
+  verdict: "unknown",
+  message: `cannot tell whether the skill stayed inside its declared tools: ${what} (${gap.why})`,
+  harness: gap.harness ?? "the harness of this run",
+  why: gap.why,
+});
+
+/** One call, by value: a trace gives a call no id to tell two apart. */
+const callKey = (c: ToolCall): string =>
+  `${c.name}\u0000${JSON.stringify(c.input)}`;
+
+/** The calls the run's subagents made; none where the run shows no subagent. */
+function nestedCalls(run: AgentRun): ReadonlySet<string> {
+  const subs = subagentsFact.read(run);
+  return new Set(
+    subs.state === "reported"
+      ? subs.value.flatMap((s) => s.toolCalls.map(callKey))
+      : [],
+  );
+}
+
+/** The id a `Skill` call activates, or undefined for any other call. */
+function activated(c: ToolCall): unknown {
+  if (c.name !== "Skill") return undefined;
+  const { input } = c;
+  return typeof input === "object" && input !== null && "skill" in input
+    ? input.skill
+    : null;
+}
+
+/** The skill's own calls in its windows, or undefined when it opened none. */
+function callsDuring(
+  id: string,
+  calls: readonly ToolCall[],
+  nested: ReadonlySet<string>,
+): readonly ToolCall[] | undefined {
+  // Each activation, and the calls up to the next one of any skill.
+  const starts = calls
+    .map((c, at) => ({ at, skill: activated(c) }))
+    .filter((s) => s.skill !== undefined);
+  const windows = starts
+    .map(({ at, skill }, n) => ({
+      skill,
+      calls: calls.slice(at + 1, starts[n + 1]?.at),
+    }))
+    .filter((w) => w.skill === id);
+  if (windows.length === 0) return undefined;
+  return windows.flatMap((w) => w.calls).filter((c) => !nested.has(callKey(c)));
+}
+
+/** No window to judge: the skill never ran, or the harness shows no call that opened one. */
+function noWindow(id: string, run: AgentRun): CheckResult {
+  const fired = skillsFact.read(run);
+  if (fired.state === "reported" && fired.value.some((f) => answersTo(f, id)))
+    return cannotTell(`skill "${id}" fired`, {
+      why: "this harness records no `Skill` call, so which calls came after the skill activated is not known",
+    });
+  return {
+    verdict: "fail",
+    score: 0,
+    message:
+      `onlyTools cannot run: skill "${id}" never activated in this trace, ` +
+      `so there is no window to hold to its contract — "no violations" ` +
+      `would only mean "the skill never ran". Assert activation first ` +
+      `(the contract's \`activation\` check), or point the run at a task ` +
+      `that triggers it.`,
   };
 }
 
@@ -261,11 +310,11 @@ export function readSkillContract(
   const undeclared = parsed === null;
   const declared = parsed ?? [];
 
-  const surface: Check<Trace>[] = [
+  const surface: Check<AgentRun>[] = [
     buildSurface({ path, malformed, undeclared, declared, id }),
   ];
 
-  return {
+  return seal<SkillContract>({
     name,
     id,
     declared,
@@ -273,5 +322,5 @@ export function readSkillContract(
     surface,
     undeclared,
     malformed,
-  };
+  });
 }

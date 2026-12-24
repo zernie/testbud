@@ -30,6 +30,30 @@ export function futureArm(arm: Unconstructible): never {
   );
 }
 
+/**
+ * An open list of words, or an open union of objects, as this release knows it:
+ * without the `~future` arm. testbud's own tables, switches and values on their
+ * way to a result use it, so a new kind still fails to compile until each of
+ * them handles it.
+ */
+export type Known<Open> = Exclude<Open, Unconstructible>;
+
+/** Is `word` one this release knows? Always, for a word this release made. */
+const isKnown = <Word extends string>(word: Word): word is Known<Word> =>
+  word !== "~future";
+
+/**
+ * `word` as this release knows it, for a switch or a table of testbud's own. It
+ * drops the `~future` arm, which holds no value; it does not check the word
+ * against the list, which has no value to check against.
+ */
+export function known<Word extends string>(word: Word): Known<Word> {
+  if (isKnown(word)) return word;
+  throw new Error(
+    `testbud met a word from a later release of itself (${word}): upgrade testbud`,
+  );
+}
+
 /** A sealed type's fields, without the sealing member: what testbud fills in. */
 export type Unsealed<T> = Omit<T, "~unconstructible">;
 

@@ -8,31 +8,20 @@
 import { it } from "vitest";
 import assert from "node:assert/strict";
 import { omit } from "remeda";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { EVAL_DEFINITION } from "./eval-define.js";
-import { evalKitMachine } from "./host/eval-kit-machine.io.js";
+import {
+  FAKE_MODES,
+  harnessNamed,
+} from "./core/eval-kit/fake-run.test-support.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalDriver, RunOut } from "./core/eval-driver.js";
 import type { RequestCapture } from "./core/runtime.js";
-import type { GateView } from "./core/eval-kit/gate-types.js";
-import type { Run } from "./core/eval-kit/run.js";
-import type { Samples, ReduceInput } from "./core/eval-kit/samples.js";
-import type { Stat } from "./core/eval-kit/stat.js";
-import { stat } from "./core/eval-kit/stat-build.js";
-import { exitCodeOf, runDefinition } from "./eval-run.js";
+import { exitCodeOf } from "./eval-run.js";
 import type { EvalOutcome } from "./eval-outcome.js";
-import { runDefaultsOf } from "./core/live-driver.js";
+import { runDefaultsOf, type RunDefaults } from "./core/live-driver.js";
 import { DEFAULT_LOCK_DIR, lockPath } from "./eval-lock.js";
 import {
   withLockTracking,
@@ -40,30 +29,13 @@ import {
   type TrackedInputs,
 } from "./core/eval-tracked.js";
 import type { Printer } from "./core/notice.js";
-import { recording, testRunOptions } from "./eval.test-support.js";
-
-const NAME = "evals/kit.eval.mjs";
-
-const fired = stat<number, number, { readonly n: number }>(
-  { id: "t:fired" },
-  (xs) => xs.filter((x) => x.value === 1).length / xs.length,
-);
-
-/** A should-not eval: it passes while the skill fires on at most 10% of runs. */
-const shouldNot = (patch: object = {}) => ({
-  [EVAL_DEFINITION]: true,
-  cases: () => [{ n: 0 }],
-  trials: 2,
-  sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
-  task: () => ({ prompt: "do not fire" }),
-  score: (run: Run) => (run.output.includes("fired") ? 1 : 0),
-  report: (s: Samples<{ readonly n: number }, number>, i: ReduceInput) => ({
-    fired: fired(s, i),
-  }),
-  assert: (r: GateView<{ readonly fired: Stat<number> }>) =>
-    r.fired.atMost(0.1),
-  ...patch,
-});
+import { recording } from "./eval.test-support.js";
+import {
+  inScratch,
+  locked,
+  NAME,
+  shouldNot,
+} from "./eval-kit-lock.test-support.js";
 
 /** `base` with every live run returning `out`, its driver's `runError` kept or dropped. */
 async function harnessReturning(
@@ -87,39 +59,6 @@ async function harnessReturning(
     liveDriver: () => Promise.resolve({ ...live, evalDriver }),
   };
 }
-
-/** Run `body` in a scratch folder with the lock in `mode`, then put both back. */
-async function inScratch(
-  mode: "check" | "update",
-  body: (dir: string) => Promise<void>,
-): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), "tb-kit-lock-"));
-  const saved = { cwd: process.cwd(), mode: process.env["TESTBUD_EVAL_LOCK"] };
-  process.chdir(dir);
-  process.env["TESTBUD_EVAL_LOCK"] = mode;
-  try {
-    await body(dir);
-  } finally {
-    process.chdir(saved.cwd);
-    if (saved.mode === undefined) delete process.env["TESTBUD_EVAL_LOCK"];
-    else process.env["TESTBUD_EVAL_LOCK"] = saved.mode;
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-const locked = (
-  definition: object,
-  adapter: HarnessAdapter,
-  print: Printer = testRunOptions().print,
-) =>
-  runDefinition(definition, {
-    label: NAME,
-    ...testRunOptions(),
-    print,
-    lockName: NAME,
-    adapter,
-    machine: evalKitMachine,
-  });
 
 /** A run that never completed, as a stand-in runner returns it. */
 const UNFINISHED: readonly (readonly [string, RunOut])[] = [
@@ -299,7 +238,7 @@ const EARLIER_LOCK = {
 };
 
 const earlierLockCases = (adapter: HarnessAdapter): void => {
-  it("--check reads a lock of the earlier eval shape as stale, without a run", async () => {
+  it("--check of a lock an earlier testbud recorded names its cure, without a run", async () => {
     const runs: RunOut[] = [];
     const clean = { code: 0, stdout: "" };
     const live = await harnessReturning(adapter, clean, {
@@ -312,10 +251,10 @@ const earlierLockCases = (adapter: HarnessAdapter): void => {
       writeFileSync(path, JSON.stringify(EARLIER_LOCK));
       const outcome = await locked(shouldNot(), live);
       // Guards (P0): a report of another shape is never replayed as this
-      // eval's, and never a crash: it is stale, with the command that re-records.
+      // eval's, and never a crash: --check names the command that re-records.
       assert.equal(outcome.kind, "failed");
       const message = outcome.kind === "failed" ? outcome.message : "";
-      assert.match(message, /STALE/);
+      assert.match(message, /older testbud/);
       assert.match(message, /testbud eval --update/);
       assert.equal(runs.length, 0);
     });
@@ -364,7 +303,7 @@ const contextTallyCases = (adapter: HarnessAdapter): void => {
     });
   });
 
-  it("--check of a lock recorded before the context tally replays with no note", async () => {
+  it("--check of a lock with no context tally replays with no note", async () => {
     const runs: RunOut[] = [];
     const clean = { code: 0, stdout: "" };
     const live = bodiless(
@@ -476,16 +415,34 @@ async function recheck(
   return { outcome, runs: runs.length };
 }
 
+/** How `--check` ends once the eval names "another-model", and what it says. */
+function movedModelEnds(model: RunDefaults["model"]): {
+  readonly kind: EvalOutcome["kind"];
+  readonly says: readonly string[];
+} {
+  switch (model.kind) {
+    case "passed":
+      // Guards: the stale line names the recorded model and the new one.
+      return { kind: "failed", says: [`"${model.model}"`, `"another-model"`] };
+    case "named-only":
+      // Guards: no model was recorded, so naming one is stale, never a replay.
+      return { kind: "failed", says: ["STALE"] };
+    default:
+      // Guards: a model that would change nothing is refused before any run.
+      return { kind: "refused", says: "why" in model ? [model.why] : [] };
+  }
+}
+
 const modelCases = (adapter: HarnessAdapter): void => {
   it("--check replays when the eval now names the model its runs already used", async () => {
     if (!adapter.harnessTesting) throw new Error("not a live adapter");
     const d = runDefaultsOf(await adapter.liveDriver());
     // The same run spelled differently: the harness default named outright,
-    // or, where the harness picks its own, a battery preference it ignores.
+    // or, where the harness picks its own, a field written as undefined.
     const patch =
       d.model.kind === "passed"
         ? { model: d.model.model }
-        : { defaultModel: "a-battery-preference" };
+        : { model: undefined };
     const { outcome, runs } = await recheck(adapter, patch);
     // Guards (P1): the lock hashes each request as resolved, so naming the
     // model a run already used is a replay, never a false stale.
@@ -503,23 +460,23 @@ const modelCases = (adapter: HarnessAdapter): void => {
       outcome.kind === "failed" || outcome.kind === "refused"
         ? outcome.message
         : "";
+    const want = movedModelEnds(d.model);
     assert.equal(runs, 0);
-    if (d.model.kind === "passed") {
-      // Guards: the stale line names the recorded model and the new one.
-      assert.equal(outcome.kind, "failed");
-      assert.ok(message.includes(`"${d.model.model}"`), message);
-      assert.ok(message.includes(`"another-model"`), message);
-    } else if (d.model.kind === "harness-picks") {
-      // Guards: a model that would change nothing is refused before any run.
-      assert.equal(outcome.kind, "refused");
-      assert.ok(message.includes(d.model.why), message);
-    }
+    assert.equal(outcome.kind, want.kind);
+    want.says.forEach((words) => {
+      assert.ok(message.includes(words), message);
+    });
   });
 };
 
+/** The modes of a harness value that may name `plan`: whether the harness takes it is what is tested. */
+const PLANS = { ...FAKE_MODES, reportedAs: { ask: "ask", plan: "plan" } };
+
 const pickedCases = (adapter: HarnessAdapter): void => {
   it.each([
-    ["tools", { tools: ["Read"] }],
+    ["tools", { tools: ["Read"], allowedTools: [] }],
+    ["allowedTools", { allowedTools: ["Read"] }],
+    ["permissionMode", { permissionMode: "plan" }],
     ["settings", { settings: { a: 1 } }],
   ] as const)(
     "a request's %s run where the harness takes them, and are refused before any run where it picks",
@@ -532,14 +489,15 @@ const pickedCases = (adapter: HarnessAdapter): void => {
         { driver: "own", runs },
       );
       const d = runDefaultsOf(await adapter.liveDriver());
-      const task = () => ({ prompt: "do not fire", ...named });
+      const harness = harnessNamed(adapter.name, PLANS)(named);
+      const task = () => ({ prompt: "do not fire", harness });
       let outcome: EvalOutcome = { kind: "skipped", reason: "" };
       await inScratch("update", async () => {
         outcome = await locked(shouldNot({ task }), live);
       });
       const by = d[field];
       // Guards (P1): a value a harness ignores passed silently, and the lock recorded it as used.
-      if (by.kind === "harness-picks") {
+      if (by?.kind === "harness-picks") {
         assert.equal(outcome.kind, "refused");
         assert.equal(runs.length, 0);
       } else assert.equal(outcome.kind, "passed");

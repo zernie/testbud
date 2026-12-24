@@ -2,8 +2,8 @@
  * What testbud itself puts into every six-concept eval lock, pinned.
  *
  * A user's lock is keyed by a hash of the plan AS RESOLVED (each request with
- * the harness's default model, tools and timeout filled in), the battery's
- * `defaultModel`, each piece's id and key encoding (`passes(check.*)`
+ * the harness's default model (a battery's own where the adapter names one),
+ * tools and timeout filled in), each piece's id and key encoding (`passes(check.*)`
  * keys its check's `toJSON()`), and the context check's policy on the
  * harness (on by default; whether the harness can check): it decides which
  * runs count, so it moves only on purpose. Every one of those is testbud's,
@@ -29,12 +29,17 @@ import { join } from "node:path";
 
 import { ADAPTERS } from "./adapter-registry.js";
 import { check } from "./check.js";
+import { copiedDir, namedDir } from "./eval-copied-dir.js";
 import type { ParsedMeta } from "./core/eval-kit/piece.js";
 import { aggregator, scorer, type EvalDef } from "./core/eval-kit/def.js";
 import { fakeIo } from "./core/eval-kit/fake.js";
+import { harnessNamed } from "./core/eval-kit/fake-run.test-support.js";
 import { lockedPlan } from "./core/eval-kit/lock-port.js";
-import { plan, type Plan, type PlanTarget } from "./core/eval-kit/plan.js";
+import { plan, type Plan } from "./core/eval-kit/plan.js";
+import type { PlanTarget } from "./core/eval-kit/plan-target.js";
 import type { PassCheck } from "./core/eval-kit/pieces.js";
+import type { Run } from "./core/eval-kit/run.js";
+import type { Unsealed } from "./core/future.js";
 import { abTest } from "./core/eval-kit/ab-test.js";
 import type { RunDefaults } from "./core/live-driver.js";
 import type { SpecIO } from "./core/spec-encode.js";
@@ -55,6 +60,7 @@ const MOVED =
 /** A directory hashes as its path: the fixtures pin testbud's encoding, not a disk. */
 const FIXED_IO: SpecIO = {
   dirHash: (path) => `dir:${path}`,
+  copyHash: (copied) => `dir:${namedDir(copiedDir(copied)).dir ?? ""}`,
   workspaceHash: (ws) => `ws:${JSON.stringify(ws)}`,
 };
 
@@ -69,10 +75,13 @@ interface Piece {
 const scoreOf = (piece: Piece) =>
   Object.assign(() => 0, piece.meta === undefined ? {} : { meta: piece.meta });
 
+/** The one plugin the fixtures install. */
+const PLUGIN = [{ kind: "plugin" as const, dir: "plugin" }];
+
 const BASE: EvalDef<unknown, unknown, unknown> = {
   cases: () => [{ n: 1 }],
   trials: 1,
-  task: () => ({ prompt: "fixture task", plugin: "plugin" }),
+  task: () => ({ prompt: "fixture task", extensions: PLUGIN }),
   score: scorer({ id: "fixture:score" }, () => 0),
   report: aggregator({ id: "fixture:report" }, () => ({})),
 };
@@ -95,10 +104,21 @@ const POLICIES: Readonly<Record<string, ContextCheckPolicy>> =
 const policyOn = (harness: string): ContextCheckPolicy =>
   POLICIES[harness] ?? UNCHECKED;
 
+/**
+ * The target pieces are hashed on: it installs plugins and picks everything
+ * else, so a piece's hash moves with the piece and never with a harness's
+ * default.
+ */
+const PIECES_ON: PlanTarget = {
+  harness: "pieces",
+  defaults: { ...UNDECLARED_RUN_DEFAULTS, plugin: { kind: "passed" } },
+  installsStubs: true,
+};
+
 /** `def`'s spec hash as planned on `target`, the hash its lock would carry. */
 function hashOf(
   def: EvalDef<unknown, unknown, unknown>,
-  target: PlanTarget | undefined,
+  target: PlanTarget,
   policy: ContextCheckPolicy = UNCHECKED,
 ): string {
   const planned = plan(def, IO, target);
@@ -120,9 +140,9 @@ function batteryHash(
     : hashOfPlanned(def, planned.plan, policyOn(target.harness));
 }
 
-/** `def`'s lock spec as planned with no target: its declaration and value. */
+/** `def`'s lock spec as planned on {@link PIECES_ON}: its declaration and value. */
 function kitLockedSpecOf(def: EvalDef<unknown, unknown, unknown>) {
-  const planned = plan(def, IO);
+  const planned = plan(def, IO, PIECES_ON);
   if ("why" in planned) throw new Error(planned.why);
   return kitLockedSpec(def, lockedPlan(def, planned.plan), UNCHECKED);
 }
@@ -144,19 +164,19 @@ const definition = (parts: object): EvalDef<unknown, unknown, unknown> => ({
   ...parts,
 });
 
-/** Each battery, spread into a definition as its docs show. */
-const BATTERIES = {
+/** Each battery, spread into a definition as its docs show, its harness value one of `harness`. */
+const batteriesOn = (harness: string) => ({
   plain: BASE,
   triggerRate: definition(
-    triggerRate({ plugin: "plugin", skill: "greet", prompts: ["say hi"] }),
+    triggerRate({ extensions: PLUGIN, skill: "greet", prompts: ["say hi"] }),
   ),
   triggerRateWithIrrelevant: definition(
     triggerRate({
-      plugin: "plugin",
+      extensions: PLUGIN,
       skill: "greet",
       prompts: ["say hi"],
       irrelevant: ["sum 2 and 2"],
-      tools: ["Read"],
+      harness: harnessNamed(harness)({ allowedTools: ["Read"] }),
     }),
   ),
   abTest: definition(
@@ -172,11 +192,11 @@ const BATTERIES = {
   ),
   experimental_selectionMatrix: definition(
     experimental_selectionMatrix({
-      plugin: "plugin",
+      extensions: PLUGIN,
       prompts: { greet: ["say hi"], other: ["say bye"] },
     }),
   ),
-} as const;
+});
 
 /** Why an export of `testbud/eval/score` is not a piece the lock keys. */
 type NotAPiece = { readonly notAPiece: string };
@@ -230,10 +250,13 @@ const SCORE_EXPORTS: {
 /**
  * One fixture per `check.*` member, scored through `passes`: its key is the
  * check's `kind` and `toJSON()`. Keyed by the vocabulary, so a new member
- * does not compile until it is listed.
+ * does not compile until it is listed. A check no eval's run can answer
+ * reaches no lock: `passes` does not take it.
  */
 const CHECKS: {
-  readonly [K in keyof typeof check]: () => PassCheck<never>;
+  readonly [K in keyof Unsealed<typeof check>]:
+    | (() => PassCheck<Run>)
+    | { readonly testOnly: string };
 } = {
   tool: () => check.tool(/^Re/, { min: 1, max: 2 }),
   onlyTools: () => check.onlyTools(["Read", "Edit"]),
@@ -241,7 +264,7 @@ const CHECKS: {
   runs: () => check.runs("git push", { force: true }),
   skill: () => check.skill("greet"),
   output: () => check.output(/done/i),
-  received: () => check.received("expanded"),
+  received: { testOnly: "an eval records no model request" },
   hook: () => check.hook("PreToolUse", { blocked: true }),
   turns: () => check.turns({ min: 1, max: 3, matching: /## Status/ }),
   writes: () => check.writes({ include: ["out.txt"], none: ["secret"] }),
@@ -250,8 +273,8 @@ const CHECKS: {
   cost: () => check.cost({ maxUsd: 0.5 }),
   latency: () => check.latency({ maxMs: 60_000 }),
   tokens: () => check.tokens({ max: 10_000, maxOutput: 2_000 }),
-  delivered: () => check.delivered(),
-  egress: () => check.egress({ only: ["api.example.com", /\.example\.org$/] }),
+  delivered: { testOnly: "it reads one hook run" },
+  egress: { testOnly: "it reads a hook or script run's connections" },
   experimental_agentResult: () => check.experimental_agentResult("ok"),
 };
 
@@ -263,19 +286,22 @@ const pieceDef = (
     ? { ...BASE, score: scoreOf(slot.score) }
     : { ...BASE, report: Object.assign(() => ({}), scoreOf(slot.report)) };
 
-/** The pieces' hashes: on no harness, since a piece keys the same on each. */
+/** The pieces' hashes: on one fixed target, since a piece keys the same on each harness. */
 function pieceHashes(): Record<string, string> {
   const pieces = Object.entries(SCORE_EXPORTS).flatMap(([name, slot]) =>
     "notAPiece" in slot
       ? []
-      : [[`score.${name}`, hashOf(pieceDef(slot), undefined)] as const],
+      : [[`score.${name}`, hashOf(pieceDef(slot), PIECES_ON)] as const],
   );
-  const checks = Object.entries(CHECKS).map(
-    ([name, build]) =>
-      [
-        `check.${name}`,
-        hashOf(pieceDef({ score: score.passes(build()) }), undefined),
-      ] as const,
+  const checks = Object.entries(CHECKS).flatMap(([name, build]) =>
+    typeof build === "function"
+      ? [
+          [
+            `check.${name}`,
+            hashOf(pieceDef({ score: score.passes(build()) }), PIECES_ON),
+          ] as const,
+        ]
+      : [],
   );
   return Object.fromEntries([...pieces, ...checks]);
 }
@@ -302,9 +328,9 @@ function batteryHashes(
     Object.entries(defaults).map(([harness, d]) => [
       harness,
       Object.fromEntries(
-        Object.entries(BATTERIES).map(([name, def]) => [
+        Object.entries(batteriesOn(harness)).map(([name, def]) => [
           name,
-          batteryHash(def, { harness, defaults: d }),
+          batteryHash(def, { harness, defaults: d, installsStubs: true }),
         ]),
       ),
     ]),
@@ -312,23 +338,21 @@ function batteryHashes(
 }
 
 /**
- * The run defaults a lock is resolved with. How a harness denies a tool call
- * (`experimental_interceptTools`), whether it can answer a stubbed command
- * (`experimental_stubs`) and whether it starts its agent in a workspace copy
- * (`experimental_workspace`) are left out: each only refuses a request or
- * lets it run, and is hashed into no lock, which the battery hashes below pin.
+/**
+ * The run defaults a lock hashes, and no other field of them: a field that
+ * only refuses a request or lets it run is hashed into no lock, and the
+ * battery hashes below move if one ever is.
  */
 const lockedDefaults = ({
-  experimental_interceptTools: _deny,
-  experimental_stubs: _stubs,
-  experimental_workspace: _workspace,
-  ...hashed
-}: RunDefaults): Omit<
+  model,
+  allowedTools,
+  permissionMode,
+  settings,
+  timeoutMs,
+}: RunDefaults): Pick<
   RunDefaults,
-  | "experimental_interceptTools"
-  | "experimental_stubs"
-  | "experimental_workspace"
-> => hashed;
+  "model" | "allowedTools" | "permissionMode" | "settings" | "timeoutMs"
+> => ({ model, allowedTools, permissionMode, settings, timeoutMs });
 
 /** What testbud contributes to a lock, as the file records it. */
 async function lockInputs(): Promise<unknown> {
@@ -336,12 +360,6 @@ async function lockInputs(): Promise<unknown> {
   return {
     runDefaults: Object.fromEntries(
       Object.entries(defaults).map(([h, d]) => [h, lockedDefaults(d)]),
-    ),
-    batteryDefaultModels: Object.fromEntries(
-      Object.entries(BATTERIES).map(([name, def]) => [
-        name,
-        def.defaultModel ?? null,
-      ]),
     ),
     contextCheck: {
       default: CONTEXT_CHECK_DEFAULT,
@@ -369,7 +387,7 @@ function recorded(): unknown {
 
 describe("the lock inputs testbud owns", () => {
   it("are the ones api-surface/lock-inputs.json pins", async () => {
-    // Guards: a default, a battery's defaultModel or a piece's key encoding
+    // Guards: a default, a battery's model or a piece's key encoding
     // that moved stales every committed lock; it must move only on purpose.
     expect(await lockInputs(), MOVED).toEqual(recorded());
   });
@@ -381,16 +399,16 @@ describe("the lock inputs testbud owns", () => {
       { ...on, harness: "not-checked" },
       { ...on, state: "off" },
     ];
-    const hashes = policies.map((policy) => hashOf(BASE, undefined, policy));
+    const hashes = policies.map((policy) => hashOf(BASE, PIECES_ON, policy));
     // Guards (P1): runs recorded without the check, or with it off, never
     // replay as checked runs: each policy keys its own lock.
     expect(new Set(hashes).size).toBe(hashes.length);
-    expect(hashOf(BASE, undefined, { ...on })).toBe(hashes[0]);
+    expect(hashOf(BASE, PIECES_ON, { ...on })).toBe(hashes[0]);
   });
 
   it("move with paid_judged's rubric, threshold and model", () => {
     const judgedHash = (...args: Parameters<typeof score.paid_judged>) =>
-      hashOf(pieceDef({ score: score.paid_judged(...args) }), undefined);
+      hashOf(pieceDef({ score: score.paid_judged(...args) }), PIECES_ON);
     const hashes = [
       judgedHash("lists the steps in order"),
       judgedHash("lists the steps in any order"),
@@ -425,14 +443,23 @@ const hashInCheckout =
   (checkout: string): string =>
     lockedSpecHash({
       ...kitLockedSpecOf(definition(parts(checkout))),
-      io: { ...FIXED_IO, dirHash: () => "dir:content" },
+      io: {
+        ...FIXED_IO,
+        dirHash: () => "dir:content",
+        copyHash: () => "dir:content",
+      },
     });
+
+/** The plugin as `checkout` holds it. */
+const pluginIn = (checkout: string) => [
+  { kind: "plugin" as const, dir: `${checkout}/test/dogfood/plugin` },
+];
 
 /** Each battery whose options name a plugin dir, built in one checkout. */
 const PLUGIN_BATTERIES = {
   triggerRate: (checkout: string) =>
     triggerRate({
-      plugin: `${checkout}/test/dogfood/plugin`,
+      extensions: pluginIn(checkout),
       skill: "greet",
       prompts: ["say hi"],
     }),
@@ -443,7 +470,7 @@ const PLUGIN_BATTERIES = {
       score: scorer({ id: "fixture:ab" }, () => ({ solved: true })),
       arms: {
         base: {},
-        reviewer: { plugin: `${checkout}/test/dogfood/plugin` },
+        reviewer: { extensions: pluginIn(checkout) },
       },
       baseline: "base",
       treatment: "reviewer",
@@ -451,7 +478,7 @@ const PLUGIN_BATTERIES = {
     }),
   selectionMatrix: (checkout: string) =>
     experimental_selectionMatrix({
-      plugin: `${checkout}/test/dogfood/plugin`,
+      extensions: pluginIn(checkout),
       prompts: { greet: ["say hi"], other: ["say bye"] },
     }),
 } as const;
@@ -473,7 +500,11 @@ describe("a lock key", () => {
       const at = (content: string) =>
         lockedSpecHash({
           ...kitLockedSpecOf(definition(parts(CHECKOUTS[0]))),
-          io: { ...FIXED_IO, dirHash: () => `dir:${content}` },
+          io: {
+            ...FIXED_IO,
+            dirHash: () => `dir:${content}`,
+            copyHash: () => `dir:${content}`,
+          },
         });
       // Guards: silent on a path is not blind to content: another plugin is another lock.
       expect(at("one")).not.toBe(at("two"));

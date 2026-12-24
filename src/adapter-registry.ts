@@ -32,7 +32,7 @@ import { codexAdapter } from "./adapters/codex/adapter.js";
 
 /**
  * The default adapter on its harness-testing arm, for a harness-agnostic test
- * that drives `runHarnessTest(adapter, spec)` without naming a harness.
+ * that drives a run without naming a harness.
  */
 export const defaultHarnessTestAdapter =
   claudeCodeAdapter satisfies TestableAdapter;
@@ -281,10 +281,12 @@ import {
 
 export {
   basisText,
+  enterDefaults,
   harnessLine,
   harnessRefusal,
   isNeedsChoice,
   selectedAdapter,
+  soleCandidate,
   type HarnessAdapterSet,
   type HarnessBasis,
   type HarnessSelection,

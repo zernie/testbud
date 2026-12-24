@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtempSync, writeFileSync } from "node:fs";
 
+import { egressAttempt } from "./sandbox.js";
 import { check, assertChecks, CannotTellError } from "./check.js";
 import { claudeCodeHookProtocol } from "./adapters/claude-code/hook-protocol.js";
 import type { EventCapabilityTable } from "./core/event-capability.js";
@@ -564,7 +565,12 @@ test("runHookWith routes egress:{allow} to the egress seam, refuses when unavail
         used = "egress";
         return spawnRes({
           egress: [
-            { host: "registry.npmjs.org", port: 0, ts: 1, allowed: true },
+            egressAttempt({
+              host: "registry.npmjs.org",
+              port: 0,
+              ts: 1,
+              allowed: true,
+            }),
           ],
           egressDropped: { packets: 0, bytes: 0 },
         });

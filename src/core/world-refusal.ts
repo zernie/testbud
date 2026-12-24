@@ -66,6 +66,17 @@ export type WorkspaceRefusal =
       readonly paths: readonly string[];
     }
   | {
+      /** A `skills` extension whose directory holds no `<name>/SKILL.md`. */
+      readonly kind: "no-skills-in-extension";
+      readonly dir: string;
+    }
+  | {
+      /** One skill name in two `skills` extensions: the harness would load one and say nothing. */
+      readonly kind: "skill-in-two-extensions";
+      readonly skill: string;
+      readonly dirs: readonly string[];
+    }
+  | {
       readonly kind: "harness-too-old";
       readonly harness: string;
       readonly version: string;
@@ -147,11 +158,23 @@ function describeWorldRefusal(r: WorkspaceRefusal): string | undefined {
   }
 }
 
+/** The refusals of loose skills, or undefined for another kind. */
+function describeSkillsRefusal(r: WorkspaceRefusal): string | undefined {
+  switch (r.kind) {
+    case "no-skills-in-extension":
+      return `extension { kind: "skills", dir: "${r.dir}" } holds no skill, so it would load nothing; name the directory that holds the skills' own directories`;
+    case "skill-in-two-extensions":
+      return `the skill "${r.skill}" is in two skills extensions (${r.dirs.join(", ")}), and only one of them would load; drop one`;
+    default:
+      return undefined;
+  }
+}
+
 /** The run-time refusals of a harness test, or undefined for another kind. */
 function describeRunRefusal(r: WorkspaceRefusal): string | undefined {
   switch (r.kind) {
     case "extension-not-supported":
-      return `extension kind "${r.extension}": ${r.harness} loads ${loads(r.supported)} in a test run`;
+      return `extension kind "${r.extension}": ${r.harness} loads ${loads(r.supported)} for one run`;
     case "declared-extension-not-delivered":
       return `the project enables ${r.extensions.join(", ")}, which the clean HOME does not have, so the run would silently load none of it; deliver each with extensions: [{ kind, dir }]`;
     case "hook-file-missing":
@@ -167,7 +190,7 @@ function describeRunRefusal(r: WorkspaceRefusal): string | undefined {
         .map((i) => (i.path === "" ? i.message : `${i.path}: ${i.message}`))
         .join("; ");
     default:
-      return undefined;
+      return describeSkillsRefusal(r);
   }
 }
 

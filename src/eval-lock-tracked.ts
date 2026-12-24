@@ -1,5 +1,5 @@
 /**
- * The tracked half of an eval lock (version 2): parsing `tracked` and
+ * The tracked half of an eval lock: parsing `tracked` and
  * `lock.env`, turning what moved into a stale decision, and the notes a
  * replay prints about what the lock cannot see. The recording and hashing
  * happen on the machine side and arrive here through {@link LockTracking}.
@@ -16,26 +16,20 @@ import {
 import type { EvalLock, LockDecision } from "./eval-lock.js";
 
 /**
- * A lock's `tracked` field, parsed: required on a version 2 lock, absent on a
- * version 1 lock. A malformed one, or one on a version 1 lock, throws with
- * the fix rather than replay on inputs nobody checked.
+ * A lock's `tracked` field, parsed, or undefined for a lock recorded outside
+ * `testbud eval`. A malformed one throws with the fix rather than replay on
+ * inputs nobody checked.
  */
 export function trackedOf(
   path: string,
-  tracks: boolean,
   raw: unknown,
 ): TrackedInputs | undefined {
-  if (!tracks && raw === undefined) return undefined;
-  const fix = `delete it and re-run \`testbud eval --update\``;
-  if (!tracks)
-    throw new Error(
-      `eval lock: ${path} is a version 1 lock carrying a \`tracked\` field, which only version 2 has — ${fix}`,
-    );
+  if (raw === undefined) return undefined;
   try {
     return Schema.decodeUnknownSync(TrackedInputsSchema)(raw);
   } catch {
     throw new Error(
-      `eval lock: ${path} has a malformed \`tracked\` field — ${fix}`,
+      `eval lock: ${path} has a malformed \`tracked\` field — delete it and re-run \`testbud eval --update\``,
     );
   }
 }

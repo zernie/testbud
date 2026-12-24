@@ -21,10 +21,20 @@ import { SECRET_HOME_PATHS } from "./srt-policy.js";
 import type { EnvRouteFacts } from "./env-route-facts.js";
 import type { HarnessSecretFiles } from "./harness-secrets.js";
 
+/**
+ * The hosts a confined run may reach (the `egress` option).
+ *
+ * @public
+ */
+export interface EgressAllowlist {
+  /** Host names, each reachable through testbud's proxy; every other host is refused. */
+  readonly allow: readonly string[];
+}
+
 /** The raw options this module reads besides `sandbox`, which is parsed at the door. */
 export interface ScriptSandboxInput {
   readonly recordEgress?: boolean;
-  readonly egress?: { readonly allow: readonly string[] };
+  readonly egress?: EgressAllowlist;
   readonly writable?: readonly string[];
 }
 

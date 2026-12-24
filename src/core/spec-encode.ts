@@ -225,6 +225,7 @@ const SCALARS: Readonly<Record<Scalar, Each>> = {
   bool: (v, at) => when(typeof v === "boolean", v === true, "a boolean")(v, at),
   data,
   dir: dirOf,
+  copy: (v, at) => hashedBy(at, "$dir", () => at.io.copyHash(v)),
   keyData,
   workspace: (v, at) =>
     hashedBy(at, "$workspace", () => at.io.workspaceHash(v)),

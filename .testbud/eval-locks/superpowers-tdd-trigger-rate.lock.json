@@ -1,26 +1,28 @@
 {
-  "version": 4,
+  "version": 5,
   "name": "superpowers-tdd-trigger-rate",
-  "inputsHash": "8288772a8176d228",
-  "specHash": "d2c01b96d1108985",
+  "inputsHash": "e3da320d5344c679",
+  "specHash": "0f375979e34cf460",
   "model": "sonnet",
   "harnessVersionKey": "2.1",
   "evalApiVersion": 1,
-  "builtAt": "2026-12-21T17:40:10.090Z",
+  "builtAt": "2026-12-23T22:47:21.751Z",
   "report": {
     "kind": "recorded",
     "record": {
       "bill": {
         "runs": 30,
-        "totalCostUsd": 1.0556111,
+        "totalCostUsd": 1.0525603000000001,
         "costUnreportedRuns": 0,
-        "totalDurationMs": 184750,
-        "totalInputTokens": 182,
-        "totalOutputTokens": 21012,
+        "totalDurationMs": 145722,
+        "totalInputTokens": 186,
+        "totalOutputTokens": 16527,
         "tokensUnreportedRuns": 0
       },
       "report": {
-        "competitors": ["superpowers:systematic-debugging"],
+        "competitors": [
+          "systematic-debugging"
+        ],
         "falsePositiveRate": {
           "$$stat": {
             "cases": [],
@@ -66,6 +68,7 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "3/3",
                   "value": {
                     "interval": {
                       "hi": 1,
@@ -106,6 +109,7 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "3/3",
                   "value": {
                     "interval": {
                       "hi": 1,
@@ -146,16 +150,17 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "3/3",
                   "value": {
                     "interval": {
-                      "hi": 0.561497032152052,
-                      "k": 0,
-                      "lo": 0,
+                      "hi": 1,
+                      "k": 3,
+                      "lo": 0.43850296784794796,
                       "n": 3
                     },
-                    "k": 0,
+                    "k": 3,
                     "n": 3,
-                    "rate": 0
+                    "rate": 1
                   }
                 }
               }
@@ -186,6 +191,7 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "3/3",
                   "value": {
                     "interval": {
                       "hi": 1,
@@ -226,6 +232,7 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "3/3",
                   "value": {
                     "interval": {
                       "hi": 1,
@@ -266,6 +273,7 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "3/3",
                   "value": {
                     "interval": {
                       "hi": 1,
@@ -306,6 +314,7 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "3/3",
                   "value": {
                     "interval": {
                       "hi": 1,
@@ -346,6 +355,7 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "3/3",
                   "value": {
                     "interval": {
                       "hi": 1,
@@ -386,16 +396,17 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "3/3",
                   "value": {
                     "interval": {
-                      "hi": 0.9385080553510952,
-                      "k": 2,
-                      "lo": 0.20765960059822075,
+                      "hi": 1,
+                      "k": 3,
+                      "lo": 0.43850296784794796,
                       "n": 3
                     },
-                    "k": 2,
+                    "k": 3,
                     "n": 3,
-                    "rate": 0.6666666666666666
+                    "rate": 1
                   }
                 }
               }
@@ -426,16 +437,17 @@
                 "own": true,
                 "result": {
                   "state": "measured",
+                  "text": "2/3",
                   "value": {
                     "interval": {
-                      "hi": 0.561497032152052,
-                      "k": 0,
-                      "lo": 0,
+                      "hi": 0.9385080553510952,
+                      "k": 2,
+                      "lo": 0.20765960059822075,
                       "n": 3
                     },
-                    "k": 0,
+                    "k": 2,
                     "n": 3,
-                    "rate": 0
+                    "rate": 0.6666666666666666
                   }
                 }
               }
@@ -636,16 +648,17 @@
             "own": true,
             "result": {
               "state": "measured",
+              "text": "29/30",
               "value": {
                 "interval": {
-                  "hi": 0.8820761186204488,
-                  "k": 23,
-                  "lo": 0.5907167382668989,
+                  "hi": 0.9940914096250735,
+                  "k": 29,
+                  "lo": 0.8332960899277848,
                   "n": 30
                 },
-                "k": 23,
+                "k": 29,
                 "n": 30,
-                "rate": 0.7666666666666667
+                "rate": 0.9666666666666667
               }
             }
           }
@@ -746,8 +759,9 @@
               "own": true,
               "result": {
                 "state": "measured",
+                "text": "$0.0351",
                 "value": {
-                  "mean": 0.035187036666666664,
+                  "mean": 0.03508534333333334,
                   "n": 30
                 }
               }
@@ -848,8 +862,9 @@
               "own": true,
               "result": {
                 "state": "measured",
+                "text": "4.9s",
                 "value": {
-                  "mean": 6158.333333333333,
+                  "mean": 4857.4,
                   "n": 30
                 }
               }
@@ -857,6 +872,938 @@
           }
         }
       },
+      "rows": [
+        {
+          "case": "64987b1df347bf62",
+          "caseIndex": 0,
+          "trial": 0,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0328067
+            },
+            "durationMs": 4115,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 393
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6468,
+                "read": 29927
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "64987b1df347bf62",
+          "caseIndex": 0,
+          "trial": 1,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0318079
+            },
+            "durationMs": 3093,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 286
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6486,
+                "read": 29919
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "64987b1df347bf62",
+          "caseIndex": 0,
+          "trial": 2,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0326264
+            },
+            "durationMs": 3717,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 377
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6463,
+                "read": 29924
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "f56132798f9fe78f",
+          "caseIndex": 1,
+          "trial": 0,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0335499
+            },
+            "durationMs": 4205,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 473
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6454,
+                "read": 29919
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "f56132798f9fe78f",
+          "caseIndex": 1,
+          "trial": 1,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0333298
+            },
+            "durationMs": 4282,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 449
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6459,
+                "read": 29918
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "f56132798f9fe78f",
+          "caseIndex": 1,
+          "trial": 2,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0338298
+            },
+            "durationMs": 4418,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 489
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6484,
+                "read": 29918
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "351e4cff1293e7b6",
+          "caseIndex": 2,
+          "trial": 0,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.033556300000000004
+            },
+            "durationMs": 4322,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 480
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6438,
+                "read": 29923
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "351e4cff1293e7b6",
+          "caseIndex": 2,
+          "trial": 1,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0336281
+            },
+            "durationMs": 4408,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 476
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6466,
+                "read": 29921
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "351e4cff1293e7b6",
+          "caseIndex": 2,
+          "trial": 2,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0339338
+            },
+            "durationMs": 4761,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 521
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6430,
+                "read": 29918
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "ee0c11b8ebeb5a03",
+          "caseIndex": 3,
+          "trial": 0,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0338877
+            },
+            "durationMs": 4632,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 478
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6526,
+                "read": 29917
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "ee0c11b8ebeb5a03",
+          "caseIndex": 3,
+          "trial": 1,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.034797800000000004
+            },
+            "durationMs": 4871,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 555
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6561,
+                "read": 29918
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "ee0c11b8ebeb5a03",
+          "caseIndex": 3,
+          "trial": 2,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0314653
+            },
+            "durationMs": 2941,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 235
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6528,
+                "read": 29913
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "cd4743d2d8966521",
+          "caseIndex": 4,
+          "trial": 0,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0311478
+            },
+            "durationMs": 2848,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 246
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6421,
+                "read": 29918
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "cd4743d2d8966521",
+          "caseIndex": 4,
+          "trial": 1,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0331497
+            },
+            "durationMs": 4155,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 447
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6419,
+                "read": 29917
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "cd4743d2d8966521",
+          "caseIndex": 4,
+          "trial": 2,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0331618
+            },
+            "durationMs": 4175,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 421
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6487,
+                "read": 29918
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "fadc5eb177624f4d",
+          "caseIndex": 5,
+          "trial": 0,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0355298
+            },
+            "durationMs": 5533,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 631
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6554,
+                "read": 29918
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "fadc5eb177624f4d",
+          "caseIndex": 5,
+          "trial": 1,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0355737
+            },
+            "durationMs": 5924,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 641
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6540,
+                "read": 29917
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "fadc5eb177624f4d",
+          "caseIndex": 5,
+          "trial": 2,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0368796
+            },
+            "durationMs": 6474,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 768
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6549,
+                "read": 29916
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "82a3f67597199185",
+          "caseIndex": 6,
+          "trial": 0,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0334953
+            },
+            "durationMs": 4527,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 478
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6428,
+                "read": 29913
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "82a3f67597199185",
+          "caseIndex": 6,
+          "trial": 1,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0335394
+            },
+            "durationMs": 4266,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 482
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6429,
+                "read": 29914
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "82a3f67597199185",
+          "caseIndex": 6,
+          "trial": 2,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0336155
+            },
+            "durationMs": 4271,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 490
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6428,
+                "read": 29915
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "03c7213a17892dd3",
+          "caseIndex": 7,
+          "trial": 0,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.033147499999999996
+            },
+            "durationMs": 4013,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 442
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6431,
+                "read": 29915
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "03c7213a17892dd3",
+          "caseIndex": 7,
+          "trial": 1,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.033554
+            },
+            "durationMs": 4339,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 481
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6435,
+                "read": 29920
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "03c7213a17892dd3",
+          "caseIndex": 7,
+          "trial": 2,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0330497
+            },
+            "durationMs": 4141,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 441
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6409,
+                "read": 29917
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "38094816ed2bc570",
+          "caseIndex": 8,
+          "trial": 0,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.031764099999999997
+            },
+            "durationMs": 3125,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 284
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6480,
+                "read": 29921
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "38094816ed2bc570",
+          "caseIndex": 8,
+          "trial": 1,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0338957
+            },
+            "durationMs": 4264,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 458
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6578,
+                "read": 29917
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "38094816ed2bc570",
+          "caseIndex": 8,
+          "trial": 2,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0335002
+            },
+            "durationMs": 4458,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 454
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6489,
+                "read": 29922
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "abb3ab632842ad0a",
+          "caseIndex": 9,
+          "trial": 0,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0371111
+            },
+            "durationMs": 5756,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 613
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6539,
+                "read": 48091
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "abb3ab632842ad0a",
+          "caseIndex": 9,
+          "trial": 1,
+          "value": false,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.07606390000000002
+            },
+            "durationMs": 19077,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 3136
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 9456,
+                "read": 68639
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 7
+            }
+          }
+        },
+        {
+          "case": "abb3ab632842ad0a",
+          "caseIndex": 9,
+          "trial": 2,
+          "value": true,
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.035162
+            },
+            "durationMs": 4611,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 402
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6579,
+                "read": 48100
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        }
+      ],
       "context": {
         "delivered": 0,
         "nothingExpected": 30,
@@ -873,14 +1820,14 @@
       "runs": 30,
       "served": {
         "kind": "reported",
-        "model": "claude-sonnet-5-5",
+        "model": "claude-sonnet-5-6",
         "unreportedRuns": 0
       }
     }
   ],
   "tracked": {
     "code": {
-      "examples/harness/skill-trigger-rate.eval.mjs": "4aa1566a6fc0e3f4"
+      "examples/harness/skill-trigger-rate.eval.mjs": "3fc8203c1bc904fc"
     },
     "imports": [],
     "unresolved": [],

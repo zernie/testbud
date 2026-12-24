@@ -27,7 +27,7 @@ import { sessionSkills } from "../../core/always-loaded.js";
 import { styleReached } from "../../core/output-style.js";
 import { claudeCodeRuntime } from "./runtime.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";
-import { claudeCodeAdapter } from "./adapter.js";
+import { claudeCode } from "./harness.js";
 import { runHarnessTest } from "../../entries/index.js";
 import { onPathClaudeVersion, VALIDATED_CC_VERSION } from "./dialect-drift.js";
 import { claudeCodeLayout } from "./layout.js";
@@ -70,12 +70,11 @@ describe("Claude Code skill listing and output style, as the binary sends them",
   maybe(
     "every rendered entry and the style body reach the model verbatim",
     async () => {
-      const r = await runHarnessTest(claudeCodeAdapter, {
+      const r = await runHarnessTest(claudeCode({ userSettings: SETTINGS }), {
         project: { files: FILES },
         sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
         timeoutMs: 120_000,
         prompt: "hi",
-        userSettings: SETTINGS,
         model: [{ text: "done" }],
       });
       // Every message names the release that answered and the one modelled.

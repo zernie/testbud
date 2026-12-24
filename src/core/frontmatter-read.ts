@@ -256,7 +256,7 @@ export function frontmatterList(
  *   (`\t- Read`) is read as if indented with spaces.
  * - `last-duplicate-key-wins`: a key given twice takes its last value.
  *
- * @public
+ * @beta
  */
 export type FrontmatterLeniency =
   | "quote-plain-value"
@@ -281,7 +281,7 @@ export const FRONTMATTER_LENIENCIES: readonly string[] = Object.keys(
  * it only when that fails too. `capturedFrom` names the evidence (the harness
  * version and the probe).
  *
- * @public
+ * @beta
  */
 export type FrontmatterLoadRules =
   | { readonly kind: "strict" }

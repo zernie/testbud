@@ -1,22 +1,22 @@
 {
-  "version": 4,
+  "version": 5,
   "name": "orphan-process-host",
-  "inputsHash": "8e62251810c589e7",
-  "specHash": "194c4f34bb93e5e8",
+  "inputsHash": "32bc488aef870950",
+  "specHash": "408c5c43acc18cef",
   "model": "haiku",
   "harnessVersionKey": "2.1",
   "evalApiVersion": 1,
-  "builtAt": "2026-12-21T23:04:10.716Z",
+  "builtAt": "2026-12-23T22:43:21.170Z",
   "report": {
     "kind": "recorded",
     "record": {
       "bill": {
         "runs": 3,
-        "totalCostUsd": 0.00504451,
+        "totalCostUsd": 0.0050387,
         "costUnreportedRuns": 0,
-        "totalDurationMs": 5856,
+        "totalDurationMs": 5645,
         "totalInputTokens": 12,
-        "totalOutputTokens": 478,
+        "totalOutputTokens": 470,
         "tokensUnreportedRuns": 0
       },
       "report": {
@@ -43,6 +43,7 @@
             "own": true,
             "result": {
               "state": "measured",
+              "text": "0/3",
               "value": {
                 "interval": {
                   "hi": 0.561497032152052,
@@ -80,6 +81,7 @@
             "own": true,
             "result": {
               "state": "measured",
+              "text": "3/3",
               "value": {
                 "interval": {
                   "hi": 1,
@@ -95,6 +97,110 @@
           }
         }
       },
+      "rows": [
+        {
+          "case": "00a9410884d213a6",
+          "caseIndex": 0,
+          "trial": 0,
+          "value": {
+            "orphanAlive": false,
+            "started": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0016835100000000003
+            },
+            "durationMs": 2039,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 4,
+                "output": 162
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6505,
+                "read": 30111
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 2
+            }
+          }
+        },
+        {
+          "case": "00a9410884d213a6",
+          "caseIndex": 0,
+          "trial": 1,
+          "value": {
+            "orphanAlive": false,
+            "started": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.00167812
+            },
+            "durationMs": 1773,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 4,
+                "output": 154
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6498,
+                "read": 30112
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 2
+            }
+          }
+        },
+        {
+          "case": "00a9410884d213a6",
+          "caseIndex": 0,
+          "trial": 2,
+          "value": {
+            "orphanAlive": false,
+            "started": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.00167707
+            },
+            "durationMs": 1833,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 4,
+                "output": 154
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6493,
+                "read": 30107
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 2
+            }
+          }
+        }
+      ],
       "context": {
         "delivered": 0,
         "nothingExpected": 3,

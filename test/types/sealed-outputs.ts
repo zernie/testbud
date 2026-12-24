@@ -16,9 +16,16 @@ import type {
   Sample,
 } from "../../dist/entries/eval.js";
 import {
+  check,
+  type CheckVocabulary,
+  type PathWritesCheck,
+  type Trace,
+} from "../../dist/entries/index.js";
+import {
   fakeJudgeResult,
   fakeRun,
   fakeSample,
+  fakeTrace,
 } from "../../dist/entries/eval/testing.js";
 
 const usage = fakeRun().usage;
@@ -47,12 +54,36 @@ export const interval: Interval = { lo: 0, hi: 1, k: 1, n: 1 };
 // @ts-expect-error -- JudgeResult is sealed: build it with fakeJudgeResult.
 export const verdict: JudgeResult = { score: 1, pass: true, reason: "" };
 
+// @ts-expect-error -- Trace is sealed: build it with fakeTrace.
+export const trace: Trace = {
+  toolCalls: [],
+  hooks: { observable: true, declared: [], fired: [] },
+  output: "",
+  replies: { observable: true, items: [] },
+  modelRequests: [],
+  turns: 1,
+  file: () => null,
+};
+
 // Guards: the doubles build each one, so a user's test has a way that compiles.
-export const built: readonly [Sample<null, number>, Run, JudgeResult] = [
+export const built: readonly [Sample<null, number>, Run, JudgeResult, Trace] = [
   fakeSample({ case: null, value: 1 }),
   fakeRun(),
   fakeJudgeResult({ score: 1, pass: true }),
+  fakeTrace({ output: "done" }),
 ];
 
 // Guards: a sealed value read back keeps every field a user reads.
 export const read = (s: Sample<null, number>): number => s.value + s.index;
+
+// Guards: the vocabulary is sealed, so a check added later breaks no literal
+// of it; and what check.writes returns may gain a member.
+const { tool, writes } = check;
+// @ts-expect-error -- CheckVocabulary is sealed.
+export const vocabulary: CheckVocabulary = Object.assign(
+  () => tool("Read"),
+  Object.fromEntries([["tool", tool]]),
+);
+const { kind, eval: look, toJSON } = writes({ none: ["a"] });
+// @ts-expect-error -- PathWritesCheck is sealed: check.writes returns one.
+export const writesCheck: PathWritesCheck = { kind, eval: look, toJSON };

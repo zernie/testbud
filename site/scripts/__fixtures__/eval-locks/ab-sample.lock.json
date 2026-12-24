@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "name": "ab-sample",
   "inputsHash": "8288772a8176d228",
   "specHash": "9ae3892862951fef",
@@ -1078,7 +1078,8 @@
         "delivered": 0,
         "nothingExpected": 20,
         "unobservable": {}
-      }
+      },
+      "rows": []
     }
   },
   "served": [

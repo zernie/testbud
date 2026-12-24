@@ -92,28 +92,38 @@ for how CI checks a result.
 
 ## What's covered today
 
-What a test and an eval can check today, by surface. This table is the one home for it, and the README and testbud.dev link here. Claude Code is the reference adapter. The last row is Codex.
+What testbud can check today: each kind of file an agent loads, on each harness. This table is the one home for it, and the README and testbud.dev link here. CI holds the **test** columns to real runs of each CLI.
 
-| Surface                                                                   | Unit / static                           | Integration (no key)                     | Eval (real model)               |
-| ------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------- | ------------------------------- |
-| [Hooks](checking/hooks.md), Bash / SessionStart / Stop / UserPromptSubmit | ✅ logic                                | ✅ fires                                 | ✅                              |
-| [Hooks](checking/hooks.md), Edit / Write                                  | ✅ logic                                | ✅ fires (assert by effect)              | ✅                              |
-| [Hooks](checking/hooks.md), PreCompact / Notification / SessionEnd        | ✅ logic                                | n/a (mock can't trigger)                 | 🟡                              |
-| [Instruction file](checking/instruction-files.md) (CLAUDE.md / AGENTS.md) | ✅ refs                                 | 🟡 present, not behaviour                | ✅ behaviour                    |
-| [Skills](checking/skills.md)                                              | ✅ loads + description                  | ✅ resolves as a plugin extension        | ✅ activation                   |
-| [Subagents](checking/subagents.md) (`agents/`)                            | ✅ tool rail                            | 🟡 rail not live-armed                   | ✅ via Task                     |
-| [Output styles](checking/output-styles.md)                                | ✅ has a test (`untested-output-style`) | ✅ reaches the model                     | ✅ followed (with/without arms) |
-| MCP servers                                                               | ✅ tool refs (`testbud:mcp`)            | 🔴 not wired in                          | 🔴 no live eval                 |
-| settings.json                                                             | 🟡 assert merged                        | ✅ applied                               | ✅                              |
-| Slash commands (`commands/`)                                              | 🔴                                      | 🔴 loaded, not invoked                   | 🔴                              |
-| Any surface, on [Codex](harnesses.md#what-works-on-codex)                 | ✅ refs (`lint`)                        | 🟡 `runHook`, text turns, scripted shell | 🟡 unconfined, opt-in           |
+| Surface                                                                      | Lint                                                      | Claude Code: test                                                                               | Claude Code: eval                                                   | Codex: test                                                                                                                  | Codex: eval                                                         |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| [Hooks](checking/hooks.md): Bash, SessionStart, Stop, UserPromptSubmit       | ✅                                                        | ✅                                                                                              | ✅                                                                  | 🟡 your own `.codex/hooks.json`; the hooks testbud writes do not run, [#1040](https://github.com/zernie/testbud/issues/1040) | 🟡 [#1429](https://github.com/zernie/testbud/issues/1429)           |
+| [Hooks](checking/hooks.md): Edit, Write                                      | ✅                                                        | ✅                                                                                              | ✅                                                                  | 🔴 a hook sees no path, [#936](https://github.com/zernie/testbud/issues/936)                                                 | 🔴 not tried [#1429](https://github.com/zernie/testbud/issues/1429) |
+| [Hooks](checking/hooks.md): PreCompact, Notification, SessionEnd             | ✅                                                        | n/a: a scripted model cannot trigger them                                                       | 🟡 [#1427](https://github.com/zernie/testbud/issues/1427)           | 🔴 not tried [#1428](https://github.com/zernie/testbud/issues/1428)                                                          | 🔴 not tried [#1429](https://github.com/zernie/testbud/issues/1429) |
+| [Instruction file](checking/instruction-files.md) (`CLAUDE.md`, `AGENTS.md`) | ✅ references                                             | ✅ reaches the model                                                                            | ✅ is followed                                                      | ✅ reaches the model                                                                                                         | 🟡 [#1429](https://github.com/zernie/testbud/issues/1429)           |
+| Folder, local and imported instruction files                                 | ✅ references                                             | ✅                                                                                              | 🟡 [#1427](https://github.com/zernie/testbud/issues/1427)           | 🟡 `AGENTS.override.md` at the root; not a folder's `AGENTS.md`, which Codex loads only when started in that folder          | 🟡 [#1429](https://github.com/zernie/testbud/issues/1429)           |
+| Path-scoped rules (`.claude/rules/`)                                         | ✅ references                                             | ✅ arrives after a matching file is read                                                        | 🟡 [#1427](https://github.com/zernie/testbud/issues/1427)           | n/a: no such surface                                                                                                         | n/a                                                                 |
+| [Skills](checking/skills.md)                                                 | ✅                                                        | ✅ loads                                                                                        | ✅ fires                                                            | 🟡 only when the prompt names it, [#1333](https://github.com/zernie/testbud/issues/1333)                                     | 🟡 [#1333](https://github.com/zernie/testbud/issues/1333)           |
+| [Subagents](checking/subagents.md)                                           | ✅                                                        | 🟡 runs; testbud's own tool limits do not, [#836](https://github.com/zernie/testbud/issues/836) | ✅                                                                  | 🟡 its description reaches the model; running one is not tried                                                               | 🔴 not tried [#1429](https://github.com/zernie/testbud/issues/1429) |
+| Subagent memory                                                              | 🔴 [#1426](https://github.com/zernie/testbud/issues/1426) | ✅                                                                                              | 🟡 [#1427](https://github.com/zernie/testbud/issues/1427)           | n/a: no such surface                                                                                                         | n/a                                                                 |
+| [Output styles](checking/output-styles.md)                                   | ✅ has a test                                             | ✅ reaches the model                                                                            | ✅ is followed                                                      | n/a: no such surface                                                                                                         | n/a                                                                 |
+| Slash commands                                                               | 🔴 [#1426](https://github.com/zernie/testbud/issues/1426) | ✅ expands, with its arguments                                                                  | 🟡 [#1427](https://github.com/zernie/testbud/issues/1427)           | 🔴 not expanded, [#1428](https://github.com/zernie/testbud/issues/1428)                                                      | 🔴 not tried [#1429](https://github.com/zernie/testbud/issues/1429) |
+| MCP servers (local)                                                          | ✅ tool names                                             | ✅ a local server starts, and its tools answer                                                  | 🟡 [#1427](https://github.com/zernie/testbud/issues/1427)           | 🔴 [#1425](https://github.com/zernie/testbud/issues/1425)                                                                    | 🔴 not tried [#1429](https://github.com/zernie/testbud/issues/1429) |
+| Mods (plugin code: `modules` in `hooks/hooks.json`)                          | 🔴 [#1426](https://github.com/zernie/testbud/issues/1426) | ✅ what it blocks or rewrites, from Claude Code 2.1.286                                         | 🟡 [#1427](https://github.com/zernie/testbud/issues/1427)           | n/a: no such surface                                                                                                         | n/a                                                                 |
+| Workflows                                                                    | 🔴 [#1426](https://github.com/zernie/testbud/issues/1426) | 🟡 starts; its result is not read, [#402](https://github.com/zernie/testbud/issues/402)         | 🟡 [#1427](https://github.com/zernie/testbud/issues/1427)           | n/a: no such surface                                                                                                         | n/a                                                                 |
+| Settings (permissions, `env`)                                                | 🟡 checked for hooks and permissions, not in full         | ✅                                                                                              | ✅                                                                  | ✅                                                                                                                           | 🟡 [#1429](https://github.com/zernie/testbud/issues/1429)           |
+| Plugin executables (`bin/`)                                                  | 🔴 [#1426](https://github.com/zernie/testbud/issues/1426) | ✅                                                                                              | 🟡 [#1427](https://github.com/zernie/testbud/issues/1427)           | 🔴 not tried [#1428](https://github.com/zernie/testbud/issues/1428)                                                          | 🔴 not tried [#1429](https://github.com/zernie/testbud/issues/1429) |
+| LSP servers                                                                  | 🔴 [#1110](https://github.com/zernie/testbud/issues/1110) | 🔴 not tried [#1430](https://github.com/zernie/testbud/issues/1430)                             | 🔴 not tried [#1430](https://github.com/zernie/testbud/issues/1430) | n/a: no such surface                                                                                                         | n/a                                                                 |
 
-✅ shipped · 🟡 partial · 🔴 gap · n/a: not applicable.
+✅ works · 🟡 partial · 🔴 gap, or nobody has tried it · n/a: not applicable.
 
-Notes on the partial cells, by tier:
+In an **eval** column, 🟡 on Claude Code means the eval takes the same setup as the test, and nobody has run that surface on a real model yet ([#1427](https://github.com/zernie/testbud/issues/1427)). On Codex, evals run without the sandbox, so you opt in by name ([#1078](https://github.com/zernie/testbud/issues/1078)).
 
-- **Edit / Write hooks**: the scripted model can call them and the hook fires, but Claude Code reports no hook event for these tools in its headless stream, so assert by the effect (a file the hook wrote, a file left unchanged), not by `check.hook`. **PreCompact / Notification / SessionEnd / SubagentStop** hooks have logic you can unit-test with `runHook`, but the scripted mock model cannot make them fire.
-- **Subagents** (`agents/`) are materialized by the plugin loader but the rail is not live-armed, and **slash commands** (`commands/`) are materialized but not invoked. **MCP servers** are not wired into the machine (the loader warns). Bring your own for an eval.
+Notes on the partial cells:
+
+- **PreCompact, Notification, SessionEnd and SubagentStop hooks**: unit-test their logic with `runHook`. The scripted model cannot make them fire.
+- **MCP servers**: a server from the project's `.mcp.json` (with `enableAllProjectMcpServers` in its settings) or from a plugin starts for the run. Name its tools in `claudeCode({ allowedTools })`: `mcp__<server>__<tool>`, or `mcp__plugin_<plugin>_<server>__<tool>` for a plugin's server. Not yet: remote (HTTP) servers ([#1431](https://github.com/zernie/testbud/issues/1431)) and a fake server you script ([#888](https://github.com/zernie/testbud/issues/888)).
+- **Mods**: the test sees what a mod does to a call or a prompt, not what it draws. For the drawing, use Claude Code's own `claude plugin test`.
+- **Themes, status lines and key bindings** are not in the table: they change what a person sees, and the model never gets them.
 - `loadPlugin(...).warnings` surfaces these cells for a given plugin, so a "load the whole plugin" test never silently runs an empty machine (for example a subagents-only plugin such as wshobson/agents `tdd-workflows`, which ships 2 agents + 4 commands and **no** hooks).
 - Below the three runtime tiers sits a **static, model-free floor**: skills load and resolve with a usable `description` (`src/adapters/claude-code/skills-dogfood.test.ts`), and `testbud lint`'s per-kind [`untested-skill`](rules/untested-skill.md) / [`untested-subagent`](rules/untested-subagent.md) / [`untested-hook`](rules/untested-hook.md) / [`untested-output-style`](rules/untested-output-style.md) rules flag any skill, hook, subagent or output style that ships with no test or eval at all. That is the "is there even a test?" check that precedes "does the test pass?".
 - The **subagent tool-contract rail** (`hook-runtime agent`) makes the `agents/` Hook-unit cell green: the generated `PreToolUse` hook that enforces an agent's declared `tools:` is `runHook`-testable like any other hook, and the declared list and the enforced rail are compiled from one source (proven by a round-trip test). The deterministic cell stays partial for an honest reason: Claude Code does not surface the active subagent to hooks, so arming the rail in a live session (`.testbud/active-agent.json`) is still unsolved. The logic is proven at the unit tier, not yet end-to-end in a real dispatch.
@@ -181,17 +191,17 @@ no key) and `npx testbud eval` (real model) discover and run `*.harness.mjs` /
 
 Start here. Pick the row that matches your question, each links to its section.
 
-| I want to check…                                                                              | Use                                                                                                                      | Needs                   |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
-| my **helper script** does what it claims                                                      | [`runScript`](#test-a-plain-program-runscript)                                                                           | nothing                 |
-| my **[hook](checking/hooks.md)** blocks/allows an event                                       | [`runHook`](#test-a-hook-in-isolation-runhook)                                                                           | nothing                 |
-| my **[safety hook](checking/hooks.md)** really blocks `rm -rf`, force-push, `curl \| sh`      | [`runGuardrail`](#prove-a-guard-actually-blocks-the-disaster-battery)                                                    | nothing                 |
-| my [hook](checking/hooks.md)/[skill](checking/skills.md) is **wired in** and runs when called | [`runHarnessTest`](#test-the-assembled-machine-runharnesstest)                                                           | harness CLI, no key     |
-| my **[output style](checking/output-styles.md)** loads, and what each reply printed           | [`runHarnessTest(adapter, { outputStyle })`](checking/output-styles.md#harness-tier-runharnesstestadapter--outputstyle-) | harness CLI, no key     |
-| my **[subagent](checking/subagents.md)** returned a valid typed outcome                       | [`experimental_assertAgentOk`](#assert-a-subagents-typed-outcome-railway--result)                                        | nothing, or harness CLI |
-| my **[skill](checking/skills.md) fires** on the right prompts (recall + precision), _eval_    | [`triggerRate`](eval-measurements.md#triggerrate-does-a-skill-fire)                                                      | a real model            |
-| a change **moves the agent's behaviour** (A/B, with stats), _eval_                            | [`abTest`](eval-measurements.md#abtest-does-a-change-move-a-metric)                                                      | a real model            |
-| the **references** my [CLAUDE.md](checking/instruction-files.md) cites are real               | [`testbud lint`](lint.md)                                                                                                | nothing                 |
+| I want to check…                                                                              | Use                                                                                             | Needs                   |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------- |
+| my **helper script** does what it claims                                                      | [`runScript`](#test-a-plain-program-runscript)                                                  | nothing                 |
+| my **[hook](checking/hooks.md)** blocks/allows an event                                       | [`runHook`](#test-a-hook-in-isolation-runhook)                                                  | nothing                 |
+| my **[safety hook](checking/hooks.md)** really blocks `rm -rf`, force-push, `curl \| sh`      | [`runGuardrail`](#prove-a-guard-actually-blocks-the-disaster-battery)                           | nothing                 |
+| my [hook](checking/hooks.md)/[skill](checking/skills.md) is **wired in** and runs when called | [`runHarnessTest`](#test-the-assembled-machine-runharnesstest)                                  | harness CLI, no key     |
+| my **[output style](checking/output-styles.md)** loads, and what each reply printed           | [`claudeCode({ outputStyle })`](checking/output-styles.md#harness-tier-claudecode-outputstyle-) | harness CLI, no key     |
+| my **[subagent](checking/subagents.md)** returned a valid typed outcome                       | [`experimental_assertAgentOk`](#assert-a-subagents-typed-outcome-railway--result)               | nothing, or harness CLI |
+| my **[skill](checking/skills.md) fires** on the right prompts (recall + precision), _eval_    | [`triggerRate`](eval-measurements.md#triggerrate-does-a-skill-fire)                             | a real model            |
+| a change **moves the agent's behaviour** (A/B, with stats), _eval_                            | [`abTest`](eval-measurements.md#abtest-does-a-change-move-a-metric)                             | a real model            |
+| the **references** my [CLAUDE.md](checking/instruction-files.md) cites are real               | [`testbud lint`](lint.md)                                                                       | nothing                 |
 
 Every row above the two marked _eval_ is **deterministic**, assert pass/fail, run on every commit,
 free. The model tiers **measure** (a rate ± error across trials), run them
@@ -227,8 +237,8 @@ teaches the reader the field means nothing.
 **Asserting what it wrote needs confinement.** `filesWritten` comes from diffing
 the work dir, which only a confined run does, so it is `undefined` after a run
 without the sandbox, deliberately not `[]` ("recorded, wrote nothing").
-`check.writes` **fails** on an unrecorded result rather than pass having looked
-at nothing:
+`check.writes` **cannot tell** on an unrecorded result, and `assertChecks` throws,
+rather than pass having looked at nothing:
 
 ```ts
 const r = runScript("bash scripts/build.sh", {
@@ -237,6 +247,21 @@ const r = runScript("bash scripts/build.sh", {
 });
 assertChecks(r, [check.writes({ only: [/^dist\//] })]); // meaningful: writes were actually recorded
 ```
+
+### Which side effects a test can see
+
+`runScript` and `runHook` run your code in the sandbox and record what it did:
+
+| Side effect          | Seen by the test?                                                                               |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| writes a file        | ✅ `check.writes`                                                                               |
+| calls the network    | ✅ `check.egress`, with `recordEgress: true`; the call is blocked                               |
+| runs another command | ❌ **not yet**, for example `git push` ([#1423](https://github.com/zernie/testbud/issues/1423)) |
+
+So a test cannot assert "this script pushes exactly once" today: nothing records
+the commands a script starts, and you cannot put a fake `git` or `gh` in their
+place. Only an eval can, with
+[`experimental_stub`](evals.md#stubbing-a-cli-the-agent-calls-experimental_stub).
 
 ## Test a hook in isolation (`runHook`)
 
@@ -414,9 +439,14 @@ How a run is built:
   instruction file are read the way a real session reads them: nothing is
   re-typed into the test.
 - **A clean throwaway HOME.** No user settings, plugins or credentials leak in.
-  `userSettings` goes into that HOME's user layer.
-- **Plugins are extensions.** `extensions: [{ kind: "plugin", dir }]` loads a
-  plugin from outside the project, snapshotted for the run.
+  `claudeCode({ userSettings })` goes into that HOME's user layer.
+- **Plugins and skill folders are extensions.** `extensions: [{ kind: "plugin", dir }]`
+  loads a plugin from outside the project, and `{ kind: "skills", dir }` a folder of
+  `<name>/SKILL.md`. Both are snapshotted for the run.
+- **The harness is a value.** The first argument is `claudeCode({ … })` or
+  `codex({ … })`, and the harness's own options go inside it: tools, permissions,
+  settings, output style. The second argument is the test: `project`,
+  `extensions`, `prompt`, `model`, `sandbox`, `timeoutMs`.
 - **A check that cannot tell throws.** Every check returns pass, fail or
   _unknown_. An assertion over an unknown (for example a tool-call check on a run
   that captured no stream) throws instead of passing. The stream is always
@@ -434,9 +464,9 @@ only the `claude` CLI (no key) and a git repository to copy:
 
 ```ts
 import { runHarnessTest, check, assertChecks } from "testbud";
-import { claudeCodeAdapter } from "testbud/harness/claude-code";
+import { claudeCode } from "testbud/harness/claude-code";
 
-const r = await runHarnessTest(claudeCodeAdapter, {
+const r = await runHarnessTest(claudeCode(), {
   project: { dir: "." },
   prompt: "refactor the billing module",
   model: [{ text: "on it" }], // the scripted model turns
@@ -448,14 +478,13 @@ assertChecks(r, [
 ]);
 ```
 
-A plugin loaded as an extension is always treated as foreign code, so its hooks
-run [confined](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded). With no sandbox installed the run refuses. To run a
+An extension is always treated as foreign code, so a plugin's hooks run [confined](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded). With no sandbox installed the run refuses. To run a
 plugin you trust without one, say why with `sandbox: { dangerouslyUnsandboxed: "<why>" }`,
 or `sandbox: { external: "<what isolates it>" }` inside a container; the
 statement is the record:
 
 ```ts
-const r = await runHarnessTest(claudeCodeAdapter, {
+const r = await runHarnessTest(claudeCode(), {
   project: { files: {} },
   extensions: [{ kind: "plugin", dir: "./my-plugin" }],
   sandbox: { dangerouslyUnsandboxed: "my own plugin, in a VM I throw away" },

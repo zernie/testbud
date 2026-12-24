@@ -25,6 +25,7 @@ import { agentText } from "./run.js";
 import {
   RunWorkspaceSchema,
   type RunChange,
+  type RunChangeKind,
   type RunWorkspace,
 } from "./run-workspace.js";
 
@@ -219,7 +220,7 @@ export function workspaceHashOn(
   return workspaceDigest(sourceOrThrow(host, ws, skip), ws);
 }
 
-const KIND: Readonly<Record<TouchedRow["status"], RunChange["kind"]>> = {
+const KIND: Readonly<Record<TouchedRow["status"], RunChangeKind>> = {
   A: "added",
   M: "modified",
   D: "deleted",
@@ -246,7 +247,7 @@ export function changesOf(
       harness: at.harness,
       why: `git could not list every change the agent made (${set.unstaged.kind === "paths" ? shown(set.unstaged.paths) : set.unstaged.detail}): a nested repository left without a commit`,
     };
-  const change = (path: string, kind: RunChange["kind"], ignored: boolean) =>
+  const change = (path: string, kind: RunChangeKind, ignored: boolean) =>
     seal<RunChange>({ path: agentText(path), kind, ignored });
   const items = [
     ...set.rows.map((row) => change(row.path, KIND[row.status], false)),

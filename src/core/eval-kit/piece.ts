@@ -95,7 +95,7 @@ export interface PieceLabel {
   /** `testbud:<x>` for built-ins, `<pkg>:<x>` for third parties; the report label. */
   readonly id?: string;
   /**
-   * Capabilities the eval's harness must offer, or the eval is refused
+   * Capabilities every harness of the eval must offer, or the eval is refused
    * before any run: `"skillFiring"` (which skill fired, read off a selection
    * event), `"skillFiringInferred"` (whether it fired, possibly deduced), or
    * a `<vendor>:<name>` ({@link EvalCapability}).
@@ -128,7 +128,8 @@ export const isKeySchema = (x: unknown): x is KeySchema => {
   );
 };
 
-const isPlain = (x: object): boolean => {
+/** Whether `x` is a plain record: a Map or a class instance is not. */
+export const isPlain = (x: object): boolean => {
   const proto: unknown = Object.getPrototypeOf(x);
   return proto === Object.prototype || proto === null;
 };

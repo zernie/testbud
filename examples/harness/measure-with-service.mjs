@@ -75,7 +75,7 @@ try {
       // (a later increment); until then, measure the skill directly.
       task: (c) => ({
         prompt: c.prompt,
-        plugin: "./skills/migrator",
+        extensions: [{ kind: "plugin", dir: "./skills/migrator" }],
         project: {
           files: { "migration.sql": "ALTER TABLE users ADD COLUMN age int;" },
         },

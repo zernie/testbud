@@ -7,9 +7,10 @@
 import { describe, expect, test } from "vitest";
 import { omit } from "remeda";
 
+import { seal } from "./core/future.js";
 import type { HarnessAdapter, HarnessTestCaps } from "./core/adapter.js";
 import type { TestableAdapter } from "./core/harness-test-spec.js";
-import type { HarnessTestResult } from "./harness-test.js";
+import type { HarnessTestResult, HarnessTestSubject } from "./harness-test.js";
 import { WorkspaceRefusalError } from "./core/world-refusal.js";
 import type {
   FrontmatterLeniency,
@@ -20,6 +21,7 @@ import type { HookMatcherSubjects } from "./core/matcher-subjects.js";
 import { defaultHarnessTestAdapter } from "./adapter-registry.js";
 import { ADAPTERS, adapterForInstructionFile } from "./adapter-registry.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { harnessOf } from "./core/harness-value.js";
 import {
   CAPABILITY_KEYS,
   runAdapterConformance,
@@ -53,13 +55,13 @@ const ALL_FALSE = withCaps({
 /** A run result with nothing in it, and the fields a case sets. */
 function fakeRun(over: Partial<HarnessTestResult> = {}): HarnessTestResult {
   const none = { observable: true as const, items: [] };
-  return {
+  return seal<HarnessTestResult>({
     exitCode: 0,
     stdout: "",
     stderr: "",
     cwd: "",
     home: "",
-    subject: { digest: "", extensions: [] },
+    subject: seal<HarnessTestSubject>({ digest: "", extensions: [] }),
     loaded: { plugins: none, skills: none, agents: none },
     hooks: { observable: true, declared: [], fired: [] },
     turns: 1,
@@ -72,7 +74,7 @@ function fakeRun(over: Partial<HarnessTestResult> = {}): HarnessTestResult {
     cleanup: () => undefined,
     [Symbol.asyncDispose]: () => Promise.resolve(),
     ...over,
-  };
+  });
 }
 
 /** A runner that answers every spec with `run`, counting cleanups. */
@@ -107,11 +109,17 @@ const refusing = (kind: string): CapabilityRunner =>
   );
 
 const probe = (
-  adapter: HarnessAdapter,
+  adapter: TestableAdapter,
   key: CapabilityKey,
   runner: CapabilityRunner,
 ): Promise<CapabilityProbeResult> =>
-  experimental_runCapabilityProbe(adapter, key, runner);
+  experimental_runCapabilityProbe(
+    harnessOf<{ tools: readonly string[] }>(adapter, {
+      options: { tools: { name: /./, why: "any name", reportedAs: {} } },
+    }),
+    key,
+    runner,
+  );
 
 /** The probe failed, and said why. Which words it used is not the contract. */
 const expectFailed = (r: CapabilityProbeResult): void => {
@@ -144,21 +152,6 @@ test("a probe drives the binary only for what it must run", () => {
   expect(probeDrivesBinary(withCaps({ replies: undefined }), "replies")).toBe(
     false,
   );
-});
-
-test("a reference-only adapter has nothing to probe", async () => {
-  const refOnly: HarnessAdapter = {
-    ...omit(base, [
-      "harnessTest",
-      "runtime",
-      "modelMock",
-      "harnessTestDriver",
-      "liveDriver",
-    ]),
-    harnessTesting: false,
-  };
-  const r = await probe(refOnly, "replies", answering({}).runner);
-  expectFailed(r);
 });
 
 describe("a capability declared absent must be refused by the runner", () => {
@@ -293,7 +286,9 @@ describe("extensionKinds declared present", () => {
     answering({ loaded: { ...fakeRun().loaded, skills: s } }).runner;
 
   test("proven for every declared kind when the fixture's skill loads", async () => {
-    const two = withCaps({ extensionKinds: ["plugin", "bundle"] });
+    const two = withCaps({
+      extensionKinds: ["plugin", "skills", "acme:bundle"],
+    });
     const r = await probe(
       two,
       "extensionKinds",

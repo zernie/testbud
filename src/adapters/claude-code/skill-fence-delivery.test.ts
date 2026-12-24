@@ -31,6 +31,7 @@ import {
   yaml,
 } from "../../core/frontmatter-read.js";
 import { claudeCodeAdapter } from "./adapter.js";
+import { claudeCode } from "./harness.js";
 import { claudeCodeRuntime } from "./runtime.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";
 
@@ -93,19 +94,21 @@ function withBash(
 }
 
 async function runProbe(files: Readonly<Record<string, string>>) {
-  const r = await runHarnessTest(claudeCodeAdapter, {
-    project: { files: { ...files } },
-    model: scriptModel([
-      { tool: "Skill", input: { skill: "fence-probe" } },
-      { tool: "Bash", input: { command: `echo FORK_RAN > ${MARKER}` } },
-      { text: "probe done" },
-      { text: "parent done" },
-    ]),
-    prompt: "Run the fence probe.",
-    allowedTools: ["Read", "Grep", "Bash", "Skill"],
-    timeoutMs: 180_000,
-    sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
-  });
+  const r = await runHarnessTest(
+    claudeCode({ allowedTools: ["Read", "Grep", "Bash", "Skill"] }),
+    {
+      project: { files: { ...files } },
+      model: scriptModel([
+        { tool: "Skill", input: { skill: "fence-probe" } },
+        { tool: "Bash", input: { command: `echo FORK_RAN > ${MARKER}` } },
+        { text: "probe done" },
+        { text: "parent done" },
+      ]),
+      prompt: "Run the fence probe.",
+      timeoutMs: 180_000,
+      sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
+    },
+  );
   return { marker: r.file(MARKER), turns: r.turns };
 }
 

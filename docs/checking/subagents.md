@@ -67,6 +67,8 @@ A scorer reads `run.experimental_subagents`: each subagent the run started,
 with its `name`, the tool calls it made itself and the text it returned. So an
 eval scores what the **subagent** did, not only that the agent started one, and
 a `result()` contract's `testbud:ok` block is read from the subagent's return.
+The text is `output.value` when `output.state` is `"reported"`; a subagent that
+was stopped or failed has no text, and `output.why` says so.
 On Codex the list is not observable yet, never an empty one.
 → [Reading subagents](../api/eval.md#runrequest-and-run),
 [`abTest`](../eval-measurements.md#abtest-does-a-change-move-a-metric),

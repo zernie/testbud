@@ -151,18 +151,19 @@ describe.skipIf(where.kind !== "found")("srtConfiner network", () => {
 });
 
 describe.skipIf(where.kind !== "found")("srtConfiner environment", () => {
-  test("the command gets a writable TMPDIR and no no_proxy", () => {
+  test("the command gets a writable TMPDIR, zsh's too, and no no_proxy", () => {
     const c = usable();
     const r = c.runSync({
       command:
-        'touch "$TMPDIR/ok" && printf "%s,%s" "${no_proxy-unset}" "${NO_PROXY-unset}"',
+        'touch "$TMPDIR/ok" && [ "${TMPPREFIX%/*}" = "$TMPDIR" ] && printf "%s,%s" "${no_proxy-unset}" "${NO_PROXY-unset}"',
       stdin: "",
       env: {},
       network: { kind: "none" },
       timeoutMs: 30_000,
     });
     // Guards: srt's read-only TMPDIR and its loopback no_proxy are undone, so an
-    // agent can write temp files and every request reaches testbud's proxy.
+    // agent can write temp files and every request reaches testbud's proxy. zsh's
+    // here-documents go there too: the macOS sandbox refuses their default place.
     expect(r, r.launched ? "" : r.stderr).toMatchObject({
       launched: true,
       status: 0,

@@ -31,13 +31,16 @@ import {
   type BinaryTest,
 } from "./testing/binaries.test-support.js";
 import {
+  harnessOn,
+  type HarnessTestOptions,
+} from "./testing/harnesses.test-support.js";
+import {
   assertAdapterConformance,
   assertHarnessTestable,
   CAPABILITY_KEYS,
   probeDrivesBinary,
   type CapabilityKey,
 } from "./adapter-conformance.js";
-import type { TestableAdapter } from "./core/harness-test-spec.js";
 import {
   conformance,
   experimental_runCapabilityProbe,
@@ -158,7 +161,10 @@ const probeMode = (drives: boolean, binary: string): string =>
   drives ? "run on " + binary : "refused by the runner, no binary";
 
 /** One probe test: `key` as `adapter` declares it, against a real run. */
-function probeCapability(adapter: TestableAdapter, key: CapabilityKey): void {
+function probeCapability(
+  adapter: (typeof ADAPTERS)[number],
+  key: CapabilityKey,
+): void {
   const drives = probeDrivesBinary(adapter, key);
   const binary = adapter.runtime.agentBinary;
   const probeTest: BinaryTest = drives ? testWithBinary(binary) : it;
@@ -166,7 +172,7 @@ function probeCapability(adapter: TestableAdapter, key: CapabilityKey): void {
     `${adapter.name}: ${key} holds as declared (${probeMode(drives, binary)})`,
     async () => {
       const r = await experimental_runCapabilityProbe(
-        adapter,
+        (options?: HarnessTestOptions) => harnessOn(adapter, options),
         key,
         runHarnessTest,
       );
@@ -182,11 +188,7 @@ function probeCapability(adapter: TestableAdapter, key: CapabilityKey): void {
 }
 
 describe("capability probes (every registered adapter × every capability key)", () => {
-  const registered: readonly HarnessAdapter[] = ADAPTERS;
-  const testable = registered.filter(
-    (a): a is TestableAdapter => a.harnessTesting,
-  );
-  for (const adapter of testable) {
+  for (const adapter of ADAPTERS) {
     for (const key of CAPABILITY_KEYS) probeCapability(adapter, key);
   }
 });

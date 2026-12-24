@@ -49,7 +49,7 @@ test("measureTriggerRateWith tallies the model that served its scored runs", asy
       fired: () => true,
       sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
     },
-    (a) => Promise.resolve({ code: 0, stdout: answered(a.model) }),
+    (a) => Promise.resolve({ code: 0, stdout: answered(a.model ?? "") }),
   );
   // Guards (P1): the trigger rate's lock says which model its rate is about.
   expect(report.experimental_served).toEqual({

@@ -6,6 +6,7 @@
  * accepted). A third-party adapter author runs `conformance.assert(myAdapter)`
  * in their test suite. See `docs/authoring-an-adapter.md`.
  */
+import { seal } from "./core/future.js";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 
@@ -18,6 +19,8 @@ import type {
   SpecRefusalKind,
   TestableAdapter,
 } from "./core/harness-test-spec.js";
+import { harnessParts, type Harness } from "./core/harness-value.js";
+import type { ExtensionKind } from "./core/run-setup.js";
 import type { HarnessTestResult } from "./harness-test.js";
 import { check } from "./check.js";
 import { authoringIssues, verifyToolContract } from "./core/tool-contract.js";
@@ -57,9 +60,16 @@ const CROSS_TOOL_INSTRUCTIONS = "AGENTS.md";
  * @public
  */
 export interface ConformanceResult {
+  readonly "~unconstructible": never;
   readonly ok: boolean;
   readonly failures: readonly string[];
 }
+
+/** The verdict over `failures`: the one maker of a {@link ConformanceResult}. */
+export const conformanceResult = (
+  failures: readonly string[],
+): ConformanceResult =>
+  seal<ConformanceResult>({ ok: failures.length === 0, failures });
 
 /** Every optional path a layout names, with the field it sits in. */
 function optionalPaths(
@@ -180,6 +190,7 @@ function initHookProblems(
  * @public
  */
 export interface ConformanceKit {
+  readonly "~unconstructible": never;
   /** Throws, naming every port of `adapter` that does not hold. Call it in your adapter's test. */
   readonly assert: (adapter: HarnessAdapter) => void;
   /** Returns the findings `assert` would throw, so you can print or filter them yourself. */
@@ -579,7 +590,7 @@ export function runAdapterConformance(
     );
   }
 
-  return { ok: failures.length === 0, failures };
+  return conformanceResult(failures);
 }
 
 /**
@@ -706,7 +717,7 @@ export type CapabilityProbeResult =
  * @beta
  */
 export type CapabilityRunner = (
-  adapter: TestableAdapter,
+  harness: Harness,
   spec: HarnessTestSpec,
 ) => Promise<HarnessTestResult>;
 
@@ -714,15 +725,13 @@ export type CapabilityRunner = (
 interface CapabilityProbe {
   /** Does the probe spawn the agent binary for an adapter that declares `caps`? */
   readonly drivesBinary: (caps: HarnessTestCaps) => boolean;
-  readonly run: (
-    adapter: TestableAdapter,
-    runner: CapabilityRunner,
-  ) => Promise<CapabilityProbeResult>;
+  readonly run: (run: ProbeRun) => Promise<CapabilityProbeResult>;
 }
 
-/** The adapter a probe runs on and the runner it drives. */
+/** The adapter a probe runs on, the function that chooses it, and the runner it drives. */
 interface ProbeRun {
   readonly adapter: TestableAdapter;
+  readonly make: (options?: unknown) => Harness;
   readonly runner: CapabilityRunner;
 }
 
@@ -762,6 +771,12 @@ const probeSpec = (
   ...fields,
 });
 
+/** The run of `spec` on the probe's harness; a function that refuses its options rejects like the runner. */
+const started = async (
+  { make, runner }: ProbeRun,
+  spec: HarnessTestSpec,
+): Promise<HarnessTestResult> => runner(make(), spec);
+
 /**
  * Run `spec` and judge the result, removing the run's directory afterwards. A
  * run that throws is a failure: a declared capability must run.
@@ -771,7 +786,7 @@ async function judgeRun(
   spec: HarnessTestSpec,
   judge: (r: HarnessTestResult) => CapabilityProbeResult,
 ): Promise<CapabilityProbeResult> {
-  const ran = await run.runner(run.adapter, spec).then(
+  const ran = await started(run, spec).then(
     (r) => ({ ok: true as const, r }),
     (e: unknown) => ({ ok: false as const, why: messageOf(e) }),
   );
@@ -814,7 +829,7 @@ function expectRefusal(
   spec: HarnessTestSpec,
   kind: SpecRefusalKind,
 ): Promise<CapabilityProbeResult> {
-  return run.runner(run.adapter, spec).then(
+  return started(run, spec).then(
     (r) => {
       r.cleanup();
       return failed(
@@ -830,17 +845,15 @@ const firstTool = (adapter: TestableAdapter): string | undefined =>
   adapter.dialect.builtinAgentTools[0];
 
 /** `scriptedToolCalls`: a scripted tool turn reaches the run as a tool call. */
-function probeToolTurn(
-  adapter: TestableAdapter,
-  runner: CapabilityRunner,
-): Promise<CapabilityProbeResult> {
+function probeToolTurn(run: ProbeRun): Promise<CapabilityProbeResult> {
+  const { adapter } = run;
   const tool = firstTool(adapter);
   if (tool === undefined)
     return Promise.resolve(failed("dialect has no builtinAgentTools"));
   const spec = probeSpec({ model: [{ tool, input: {} }, { text: "done" }] });
   if (!adapter.harnessTest.scriptedToolCalls)
-    return expectRefusal({ adapter, runner }, spec, "tool-turn-not-supported");
-  return judgeRun({ adapter, runner }, spec, (r) => {
+    return expectRefusal(run, spec, "tool-turn-not-supported");
+  return judgeRun(run, spec, (r) => {
     const called = r.toolCalls.some((c) => c.name === tool);
     // Guards: a mock that drops the tool turn serves one turn and records no
     // call, which is what a text-only mock does with it.
@@ -875,11 +888,38 @@ function judgeOffer(
   };
 }
 
-/** `toolSelection`: `tools: [T]` offers T to the model and withholds another built-in. */
-function probeToolSelection(
-  adapter: TestableAdapter,
-  runner: CapabilityRunner,
+/** The message a call throws, or undefined when it returns. */
+function throwsWith(call: () => unknown): string | undefined {
+  try {
+    call();
+    return undefined;
+  } catch (e) {
+    return messageOf(e);
+  }
+}
+
+/**
+ * `toolSelection` declared absent: the harness's function refuses the option,
+ * or the runner refuses the run.
+ */
+async function expectToolsRefused(
+  { adapter, make, runner }: ProbeRun,
+  options: unknown,
+  spec: HarnessTestSpec,
 ): Promise<CapabilityProbeResult> {
+  const why = throwsWith(() => make(options));
+  return why === undefined
+    ? expectRefusal(
+        { adapter, make: () => make(options), runner },
+        spec,
+        "tools-not-supported",
+      )
+    : refused(why);
+}
+
+/** `toolSelection`: `tools: [T]` offers T to the model and withholds another built-in. */
+function probeToolSelection(run: ProbeRun): Promise<CapabilityProbeResult> {
+  const { adapter } = run;
   const tool = firstTool(adapter);
   const withheld = adapter.dialect.builtinAgentTools.find((t) => t !== tool);
   if (tool === undefined || withheld === undefined)
@@ -888,10 +928,15 @@ function probeToolSelection(
         "the probe needs two built-in tools: one to offer, one to withhold",
       ),
     );
-  const spec = probeSpec({ tools: [tool], model: [{ text: "done" }] });
+  const spec = probeSpec({ model: [{ text: "done" }] });
+  const options = { tools: [tool] };
   if (!adapter.harnessTest.toolSelection)
-    return expectRefusal({ adapter, runner }, spec, "tools-not-supported");
-  return judgeRun({ adapter, runner }, spec, judgeOffer(adapter, tool));
+    return expectToolsRefused(run, options, spec);
+  return judgeRun(
+    { ...run, make: () => run.make(options) },
+    spec,
+    judgeOffer(adapter, tool),
+  );
 }
 
 /**
@@ -913,17 +958,20 @@ function writeExtensionFixture(
     layout.manifestPath,
     JSON.stringify({ name: PROBE_SKILL, version: "0.0.0" }) + "\n",
   );
-  write(
-    join(skills, PROBE_SKILL, "SKILL.md"),
-    `---\nname: ${PROBE_SKILL}\ndescription: Loaded by the testbud capability probe to show an extension reached the run.\n---\n\nReply with the word probe.\n`,
-  );
+  // Where a plugin holds its skills, and where a bare folder of skills does.
+  [join(skills, PROBE_SKILL), PROBE_SKILL].forEach((at) => {
+    write(
+      join(at, "SKILL.md"),
+      `---\nname: ${PROBE_SKILL}\ndescription: Loaded by the testbud capability probe to show an extension reached the run.\n---\n\nReply with the word probe.\n`,
+    );
+  });
   return true;
 }
 
 /** One declared extension kind: its skill shows in what the run loaded. */
 function probeKind(
   run: ProbeRun,
-  kind: string,
+  kind: ExtensionKind,
   dir: string,
 ): Promise<CapabilityProbeResult> {
   const spec = probeSpec({
@@ -944,6 +992,13 @@ function probeKind(
   });
 }
 
+/** The directory of the fixture a `kind` extension names: its loose skills, or the whole plugin. */
+const fixtureDir = (
+  { layout }: TestableAdapter,
+  kind: ExtensionKind,
+  dir: string,
+): string => (kind === "skills" ? join(dir, layout.surfaces.skill ?? "") : dir);
+
 /** Every declared kind proven, in order; the first failure otherwise. */
 async function probeKinds(
   run: ProbeRun,
@@ -952,7 +1007,10 @@ async function probeKinds(
   const results = await run.adapter.harnessTest.extensionKinds.reduce<
     Promise<readonly CapabilityProbeResult[]>
   >(
-    async (acc, kind) => [...(await acc), await probeKind(run, kind, dir)],
+    async (acc, kind) => [
+      ...(await acc),
+      await probeKind(run, kind, fixtureDir(run.adapter, kind, dir)),
+    ],
     Promise.resolve([]),
   );
   const bad = results.find((r) => r.kind !== "proven");
@@ -963,13 +1021,11 @@ async function probeKinds(
 }
 
 /** A kind no adapter declares, for the refusal half of the extension probe. */
-const UNDECLARED_KIND = "testbud-probe-undeclared-kind";
+const UNDECLARED_KIND = "testbud:probe-undeclared-kind";
 
 /** `extensionKinds`: each declared kind loads its skill; none declared is refused. */
-async function probeExtensions(
-  adapter: TestableAdapter,
-  runner: CapabilityRunner,
-): Promise<CapabilityProbeResult> {
+async function probeExtensions(run: ProbeRun): Promise<CapabilityProbeResult> {
+  const { adapter } = run;
   const dir = makeTmpDir("capability-probe");
   try {
     if (!writeExtensionFixture(adapter.layout, dir))
@@ -977,16 +1033,12 @@ async function probeExtensions(
         `${adapter.name}: layout.surfaces.skill is not set, so no extension skill can show it loaded`,
       );
     if (adapter.harnessTest.extensionKinds.length > 0)
-      return await probeKinds({ adapter, runner }, dir);
+      return await probeKinds(run, dir);
     const spec = probeSpec({
       extensions: [{ kind: UNDECLARED_KIND, dir }],
       model: [{ text: "done" }],
     });
-    return await expectRefusal(
-      { adapter, runner },
-      spec,
-      "extension-not-supported",
-    );
+    return await expectRefusal(run, spec, "extension-not-supported");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1033,10 +1085,8 @@ function judgeTwoReplies(
 }
 
 /** `replies: true`: a run a Stop hook keeps going for one more turn reports both replies. */
-function probeRepliesObservable(
-  adapter: TestableAdapter,
-  runner: CapabilityRunner,
-): Promise<CapabilityProbeResult> {
+function probeRepliesObservable(run: ProbeRun): Promise<CapabilityProbeResult> {
+  const { adapter } = run;
   const files = stopOnceProject(adapter);
   if (files === undefined)
     return Promise.resolve(
@@ -1046,7 +1096,7 @@ function probeRepliesObservable(
     );
   const model = [{ text: REPLY_ONE }, { text: REPLY_TWO }];
   const spec = probeSpec({ model }, files);
-  return judgeRun({ adapter, runner }, spec, judgeTwoReplies(adapter));
+  return judgeRun(run, spec, judgeTwoReplies(adapter));
 }
 
 /** The reply check's verdict on a run whose replies are unobservable. */
@@ -1080,10 +1130,8 @@ function judgeHiddenReplies(
 }
 
 /** `replies`: declared observable or not, and the run agrees. Undeclared fails. */
-function probeReplies(
-  adapter: TestableAdapter,
-  runner: CapabilityRunner,
-): Promise<CapabilityProbeResult> {
+function probeReplies(run: ProbeRun): Promise<CapabilityProbeResult> {
+  const { adapter } = run;
   const declared = adapter.harnessTest.replies;
   if (declared === undefined)
     return Promise.resolve(
@@ -1091,9 +1139,9 @@ function probeReplies(
         `${adapter.name} does not declare harnessTest.replies; declare true or false`,
       ),
     );
-  if (declared) return probeRepliesObservable(adapter, runner);
+  if (declared) return probeRepliesObservable(run);
   const spec = probeSpec({ model: [{ text: REPLY_ONE }] });
-  return judgeRun({ adapter, runner }, spec, judgeHiddenReplies(adapter));
+  return judgeRun(run, spec, judgeHiddenReplies(adapter));
 }
 
 /**
@@ -1136,34 +1184,38 @@ export function probeDrivesBinary(
 /**
  * Prove one capability an adapter declares in its `harnessTest` record, on
  * the adapter itself. Run it for every key in your adapter's test suite, with
- * `runHarnessTest` from `testbud` as the runner.
+ * `runHarnessTest` from `testbud` as the runner:
+ *
+ * ```ts
+ * await experimental_runCapabilityProbe(acme, "toolSelection", runHarnessTest);
+ * ```
  *
  * A capability declared PRESENT is driven on the real agent binary against the
  * scripted mock, and must work: a scripted tool turn is recorded as a tool
  * call, `tools` offers only what it names, each extension kind loads a skill
  * built from the adapter's layout, and a two-turn run reports both replies. A
  * capability declared ABSENT must be refused by the runner itself, with its
- * named refusal, before anything is spawned; for `replies`, the run says
+ * named refusal, before anything is spawned (`tools` by your own function, when
+ * it does not offer the option); for `replies`, the run says
  * replies are unobservable and a reply check says it cannot tell.
  *
  * What it does not probe: UNDER-claiming. A harness that could serve a
  * capability but declares it absent passes, because the runner then refuses
  * the capability loudly and no test passes over it silently.
  *
+ * @param harness - the function your users call to choose your harness, not the harness it makes
+ * @param key - the capability to prove
+ * @param runner - `runHarnessTest` from `testbud`
+ *
  * @experimental The probe set grows with the capability record, and the
  * evidence strings are for people, not for matching.
  * @beta
  */
 export function experimental_runCapabilityProbe(
-  adapter: HarnessAdapter,
+  harness: () => Harness,
   key: CapabilityKey,
   runner: CapabilityRunner,
 ): Promise<CapabilityProbeResult> {
-  if (!adapter.harnessTesting)
-    return Promise.resolve(
-      failed(
-        `${adapter.name} declares harnessTesting: false, so it has no harness-test capability to probe`,
-      ),
-    );
-  return CAPABILITY_PROBES[key].run(adapter, runner);
+  const { adapter } = harnessParts(harness(), "the function's result");
+  return CAPABILITY_PROBES[key].run({ adapter, make: harness, runner });
 }

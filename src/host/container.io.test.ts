@@ -124,7 +124,7 @@ function attempt(
       task: "t",
       cwd: dir,
       model: "m",
-      tools: [],
+      allowedTools: [],
       timeoutMs: 60_000,
       env: { HOME: dir },
       replaceEnv: true,

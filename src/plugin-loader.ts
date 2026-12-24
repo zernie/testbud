@@ -13,7 +13,10 @@
  * materialized but only run under a real model, so `LoadedPlugin.warnings` flags
  * them (no silent empty machine).
  *
- *   runHarnessTest({ plugin: "./", model: scriptModel([...]) });
+ *   runHarnessTest(claudeCode(), {
+ *     extensions: [{ kind: "plugin", dir: "./" }],
+ *     model: scriptModel([...]),
+ *   });
  *
  * Resolution order for hooks: inline `hooks` in the layout's manifest, a `hooks`
  * string path in the manifest, the layout's `hooks` convention path (e.g.
@@ -28,6 +31,7 @@
  * `src/adapters/claude-code/plugin-loader.ts` defaults it to `claudeCodeLayout`
  * to preserve `loadPlugin(dir)` ergonomics and the public `testbud/*` exports).
  */
+import { futureArm, seal } from "./core/future.js";
 import {
   chosenHooks,
   hookBlocks,
@@ -101,6 +105,25 @@ interface MaterializedSurfaces {
 }
 
 /**
+ * Why something the plugin has was not loaded: the file view's own reasons, or
+ * a path its manifest lists and the harness refuses. A minor release may add a
+ * kind, which `"~future"` stands for: keep a `default`.
+ *
+ * @public
+ */
+export type PluginNotLoadedReason =
+  | { readonly kind: "missing" }
+  | { readonly kind: "not-a-file" }
+  | { readonly kind: "not-a-dir" }
+  /** `code`: the system's own error code. */
+  | { readonly kind: "unreadable"; readonly code: string }
+  | {
+      readonly kind: "manifest-path";
+      readonly problem: ManifestPathProblem;
+    }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
+
+/**
  * A plugin read from disk into the pieces a deterministic run needs: settings
  * with hooks resolved, the files to materialize and warnings for surfaces that
  * cannot be exercised without a real model. Pass it to a harness test to load
@@ -109,6 +132,7 @@ interface MaterializedSurfaces {
  * @public
  */
 export interface LoadedPlugin {
+  readonly "~unconstructible": never;
   /** A `.claude/settings.json`-shaped object with hooks resolved. */
   readonly settings: { hooks?: unknown };
   /** Files to materialize in the sandbox (CLAUDE.md, skills, agents, commands). */
@@ -178,13 +202,7 @@ export interface LoadedPlugin {
    */
   readonly notLoaded: readonly {
     readonly path: string;
-    readonly reason:
-      | ReadFailure
-      | ListFailure
-      | {
-          readonly kind: "manifest-path";
-          readonly problem: ManifestPathProblem;
-        };
+    readonly reason: PluginNotLoadedReason;
   }[];
   /**
    * The harness loads Language Server Protocol servers (the layout's manifest
@@ -204,7 +222,10 @@ interface ManifestRead {
 }
 
 /** One entry of {@link LoadedPlugin.notLoaded}. */
-type NotLoaded = LoadedPlugin["notLoaded"][number];
+type NotLoaded = {
+  readonly path: string;
+  readonly reason: PluginNotLoadedReason;
+};
 
 /** What a walk produced: the text of each file it read, and what it could not read. */
 interface Tree {
@@ -252,9 +273,8 @@ export function describeNotLoaded({ path, reason }: NotLoaded): string {
       return reason.problem === "escapes-plugin"
         ? `${path}: not loaded, the manifest path leaves the plugin root`
         : `${path}: not loaded, a manifest path must start with ./`;
-    /* v8 ignore next 2 -- exhaustiveness guard, unreachable given the port's types */
-    default:
-      return assertNever(reason);
+    case "~future":
+      return futureArm(reason);
   }
 }
 
@@ -583,7 +603,7 @@ export function loadPlugin(
     rootName,
   );
 
-  return {
+  return seal<LoadedPlugin>({
     settings: resolvedHooks ? { hooks: resolvedHooks } : {},
     files,
     sources,
@@ -596,7 +616,7 @@ export function loadPlugin(
       : {}),
     notLoaded: oncePerPath([...instruction.notLoaded, ...surfaces.notLoaded]),
     lspServers: declaresLspServers(view, read),
-  };
+  });
 }
 
 /** The layout's instruction file at the root, keyed by its layout path; empty when absent or excluded. */
@@ -681,7 +701,7 @@ export function loadPlugins(
   const projectOnly = loads.flatMap((l) =>
     (l.projectOnly ?? []).filter((k) => sources[k] === l.sources[k]),
   );
-  return {
+  return seal<LoadedPlugin>({
     ...pickHooks(loads),
     files,
     sources,
@@ -694,7 +714,7 @@ export function loadPlugins(
     // same unreadable file, and it is one file.
     notLoaded: oncePerPath(loads.flatMap((l) => l.notLoaded)),
     lspServers: loads.some((l) => l.lspServers),
-  };
+  });
 }
 
 /** The `hooksFile` key when hooks were loaded from `file`, or nothing — so the key is absent rather than `undefined`. */
@@ -730,14 +750,14 @@ function pickShadowed(
 }
 
 /** The shape `loadPlugins` returns for an empty harness list. */
-const EMPTY_LOAD: LoadedPlugin = {
+const EMPTY_LOAD: LoadedPlugin = seal<LoadedPlugin>({
   settings: {},
   files: {},
   sources: {},
   warnings: [],
   notLoaded: [],
   lspServers: false,
-};
+});
 
 /**
  * Materialize every model surface (skills/agents/commands) into `files`, and
@@ -893,7 +913,7 @@ function overlayReaders({
   readonly layout: PluginLayout;
   readonly excluded: Excluded;
   readonly rootName: string;
-}): OverlayReaders<ReadFailure | ListFailure> {
+}): OverlayReaders<PluginNotLoadedReason> {
   return {
     root: view.root,
     rootName,
@@ -954,7 +974,7 @@ function sourceOf(tree: Tree | undefined, rel: string, dir: string): string {
  */
 function withOverlays(
   trees: ReadonlyMap<string, Tree>,
-  overlays: readonly ManifestOverlay<ReadFailure | ListFailure>[],
+  overlays: readonly ManifestOverlay<PluginNotLoadedReason>[],
 ): ReadonlyMap<string, Tree> {
   const replaced = overlays.map(
     ({ surface, combine, tree }): readonly [string, Tree] => {
@@ -1234,11 +1254,11 @@ function keysNoPluginReads(
 }
 
 /**
- * Flag surfaces present-but-not-deterministically-exercisable. Subagents
- * (`agents/`) and slash commands (`commands/`) are materialized into the sandbox
- * but only run under a real model (Task / slash invocation), so they belong to
- * the eval tier. MCP servers aren't wired by the loader at all. And a plugin
- * that yields neither hooks nor files would otherwise be a silent empty machine.
+ * Flag surfaces a run holds but does not exercise by itself. A subagent
+ * (`agents/`) runs only when the model calls it, a slash command (`commands/`)
+ * only when the prompt names it, and an MCP server is not among the loaded
+ * files. A plugin that yields neither hooks nor files would otherwise be a
+ * silent empty machine.
  */
 function pluginWarnings(
   view: FileView,
@@ -1253,17 +1273,17 @@ function pluginWarnings(
   if (multiScope !== undefined) warnings.push(multiScope);
   if (counts.agents) {
     warnings.push(
-      `plugin defines ${String(counts.agents)} subagent file(s) under agents/ — these run only under a real model; test them at the eval tier (defineEval), not the deterministic mock.`,
+      `plugin defines ${String(counts.agents)} subagent file(s) under agents/ — one runs only when the model calls it: script that call in runHarnessTest, or run an eval.`,
     );
   }
   if (counts.commands) {
     warnings.push(
-      `plugin defines ${String(counts.commands)} slash-command file(s) under commands/ — slash-command invocation needs a real model; test at the eval tier.`,
+      `plugin defines ${String(counts.commands)} slash-command file(s) under commands/ — one runs only when the prompt is its slash command.`,
     );
   }
   if (hasMcp(view, read)) {
     warnings.push(
-      `plugin declares MCP server(s) (${layout.mcpManifestKey} / ${layout.mcpConfigFile}) — the loader does not wire MCP; bring the server up yourself if your test needs it.`,
+      `plugin declares MCP server(s) (${layout.mcpManifestKey} / ${layout.mcpConfigFile}) — the loaded files do not start it; pass the plugin in \`extensions\` and the run does.`,
     );
   }
   if (!hooks && Object.keys(files).length === 0) {

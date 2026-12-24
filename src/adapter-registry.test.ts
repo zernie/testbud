@@ -9,7 +9,6 @@ import {
   resolveHarnessSelection,
   resolveHarnessAdapters,
   adapterForInstructionFile,
-  harnessRefusal,
   selectedAdapter,
   type HarnessAdapterSet,
   type HarnessSelection,
@@ -232,24 +231,6 @@ test("resolveHarnessSelection: own files of two harnesses → several, the stron
     const notice = noticeOf(sel);
     assert.match(notice, /"harnesses"/);
     assert.match(notice, /--harness=/);
-  } finally {
-    cleanupTmpDir(dir);
-  }
-});
-
-test("harnessRefusal: the fix names the candidates, and for another root says to run from there", () => {
-  const dir = makeTmpDir();
-  try {
-    writeFileSync(join(dir, "AGENTS.md"), "# x\n");
-    const sel = needsChoiceOf(resolveHarnessSelection({ root: dir }));
-    const names = sel.candidates.map((a) => a.name).join("|");
-    const here = harnessRefusal(sel, { target: dir, cwd: dir });
-    const there = harnessRefusal(sel, { target: dir, cwd: "/elsewhere" });
-    // Guards: the config read is the cwd's, so a target elsewhere is fixed by running there (v2 R#5).
-    assert.ok(here.includes(`--harness=${names}`));
-    assert.match(here, /"harnesses" to \.testbudrc\.json/);
-    assert.ok(there.includes(`run testbud from ${dir}`));
-    assert.doesNotMatch(there, /\.testbudrc\.json/);
   } finally {
     cleanupTmpDir(dir);
   }

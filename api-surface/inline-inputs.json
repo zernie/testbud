@@ -1,0 +1,32 @@
+{
+  "$comment": "Inline object types left in a member a user writes, by report file and place, each with why. An optional field added inside one is a breaking change, so every other such object is a named, exported interface (scripts/lib/api-inline.ts derives them). The list is exact and only shrinks: an object missing here, one listed and no longer inline, or an entry the base branch does not hold fails the add-only gate.",
+  "inline": {
+    "testbud-eval.api.md": {
+      "KeyIssue.path": "Standard Schema's own shape (standardschema.dev): its spec decides the fields, not testbud",
+      "KeySchema.\"~standard\"": "Standard Schema's own shape (standardschema.dev): its spec decides the fields, not testbud"
+    },
+    "testbud-harness-claude-code.api.md": {
+      "ClaudeCodeAdapter.harnessTest": "testbud writes it: the one value of this type is claudeCodeAdapter"
+    },
+    "testbud-harness-kit.api.md": {
+      "HookProtocol.registration": "callers hand the result on as a Record<string, unknown>, and a named interface is not assignable to one, so naming it would break them"
+    },
+    "testbud-hook-testing.api.md": {
+      "BatteryBypassOption.unconfinedBattery": "predates this rule: naming it is a breaking change of its own",
+      "RawHookEvent.tool_input": "predates this rule: naming it is a breaking change of its own"
+    },
+    "testbud-hook.api.md": {
+      "FileGateHook.match": "predates this rule: naming it is a breaking change of its own",
+      "ReactHook.match": "predates this rule: naming it is a breaking change of its own"
+    },
+    "testbud-spec.api.md": {
+      "Railway.recover": "predates this rule: naming it is a breaking change of its own",
+      "TypedOutcome.[__outcome]": "a phantom type member: no value holds it"
+    },
+    "testbud.api.md": {
+      "EmitFieldSchema.items": "JSON Schema for a list of strings: its fields are JSON Schema's",
+      "RunUsage.cacheTokens": "two token counts, written by fakes and adapters; a new count is a new field of RunUsage beside it, as cacheTokens is beside tokens",
+      "RunUsage.tokens": "two token counts, written by fakes and adapters; a new count is a new field of RunUsage beside it, as cacheTokens is beside tokens"
+    }
+  }
+}

@@ -1,30 +1,41 @@
 /**
  * What a Codex run gets when neither its request nor its eval names it
- * (`HarnessLiveDriver.runDefaults`). `codexEvalRunner` passes no `-m`, no
- * tool list and no settings: Codex runs on the model, tools and config its own
- * config names, so a model, tools or settings an eval names are refused before
+ * (`HarnessLiveDriver.runDefaults`), and which fields reach it. A model, an
+ * effort and settings do (`./run-args.ts`); there is no tool list and no
+ * permission mode to pass, so an eval that names one of them is refused before
  * any run rather than silently ignored.
  */
 import type { RunDefaults } from "../../entries/harness/kit.js";
 
+const PICKS = "harness-picks";
+
 /** The Codex live driver's run defaults. */
 export const codexRunDefaults: RunDefaults = {
   model: {
-    kind: "harness-picks",
-    why: "`codex exec` runs on the model its own config names, and testbud passes none",
+    kind: "named-only",
+    why: "`codex exec` runs on the model its own config names unless the eval names one",
   },
   tools: {
-    kind: "harness-picks",
+    kind: PICKS,
     why: "`codex exec` has no per-run tool list: it runs every tool its own config allows",
   },
-  settings: {
-    kind: "harness-picks",
-    why: "`codex exec` reads only its own config, and a request's settings are another harness's vocabulary",
+  allowedTools: {
+    kind: PICKS,
+    why: "testbud runs `codex exec` with approvals bypassed, so every call is already approved",
   },
+  permissionMode: {
+    kind: PICKS,
+    why: "testbud runs `codex exec` with approvals bypassed, the one mode it runs in",
+  },
+  settings: { kind: "passed" },
+  effort: { kind: "passed" },
+  // Each skill of a plugin dir is installed into the project's skill root; a
+  // part with no counterpart is refused by the runner (`./plugin-parts.io.ts`).
+  plugin: { kind: "passed" },
   timeoutMs: 240_000,
   experimental_interceptTools: {
     kind: "refused",
-    why: "`codex exec` reads only its own config, so the deny hook testbud writes for a run never runs there",
+    why: "testbud denies a call with a hook of its own, and has no way to add one to a `codex exec` run yet",
   },
   experimental_stubs: {
     kind: "refused",
@@ -33,5 +44,9 @@ export const codexRunDefaults: RunDefaults = {
   experimental_workspace: {
     kind: "refused",
     why: "a workspace copy is not supported on Codex yet",
+  },
+  experimental_home: {
+    kind: "refused",
+    why: "testbud starts `codex exec` with its own environment, not the run's, so it reads your own `~/.codex`",
   },
 };

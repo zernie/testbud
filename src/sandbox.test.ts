@@ -20,14 +20,18 @@ import {
 import { hostSrtDeps, srtConfiner } from "./host/srt-confiner.io.js";
 import { hostSandbox } from "./host/sandbox-availability.io.js";
 import { locateSrt } from "./host/srt.io.js";
-import { runHarnessTestOn, scriptModel, firedHooks } from "./harness-test.js";
-import type { TestableAdapter } from "./core/harness-test-spec.js";
+import { runHarnessTestWith, scriptModel, firedHooks } from "./harness-test.js";
+import type { HarnessTestSpec } from "./core/harness-test-spec.js";
 // eslint-disable-next-line local/harness-scope -- TODO(#1014) confined runs are refused for every runtime but the default one (src/harness-test.ts, the runtimeName check)
 import { defaultHarnessTestAdapter } from "./adapter-registry.js";
 import {
   testWithBinary,
   type BinaryTest,
 } from "./testing/binaries.test-support.js";
+import {
+  harnessOn,
+  type HarnessTestOptions,
+} from "./testing/harnesses.test-support.js";
 import { worldHost } from "./host/world-host.io.js";
 import { check, assertChecks } from "./check.js";
 
@@ -36,14 +40,15 @@ import { check, assertChecks } from "./check.js";
  * `confiner`: the seam the confined-run tests drive.
  */
 function runWithConfiner(
-  spec: Record<string, unknown>,
+  spec: HarnessTestSpec,
   confiner: () => Confiner,
-  adapter: TestableAdapter = defaultHarnessTestAdapter,
-): ReturnType<typeof runHarnessTestOn> {
-  return runHarnessTestOn({ ...worldHost, confiner }, adapter, {
-    project: { files: {} },
-    ...spec,
-  });
+  options: HarnessTestOptions = {},
+): ReturnType<typeof runHarnessTestWith> {
+  return runHarnessTestWith(
+    { ...worldHost, confiner },
+    harnessOn(defaultHarnessTestAdapter, options),
+    spec,
+  );
 }
 
 test("parseEgressLog: parses host/port, skips blank/partial/invalid lines", () => {
@@ -143,7 +148,6 @@ confinedTest(
     const r = await runWithConfiner(
       {
         sandbox: "strict", // force the confined path on a trusted inline spec
-        allowedTools: ["Bash", "Write"],
         model: scriptModel([
           { tool: "Bash", input: { command: probe } },
           { text: "done" },
@@ -151,6 +155,7 @@ confinedTest(
         timeoutMs: 120000,
       },
       () => proxy.confiner,
+      { allowedTools: ["Bash", "Write"] },
     );
     try {
       assert.ok(r.turns >= 1, "expected the host's mock to serve a turn");
@@ -188,6 +193,12 @@ confinedTest(
     const proxy = egressProxy();
     const r = await runWithConfiner(
       {
+        sandbox: "strict", // force confinement even though this is trusted
+        model: scriptModel([{ text: "ok" }]),
+        timeoutMs: 120000,
+      },
+      () => proxy.confiner,
+      {
         userSettings: {
           hooks: {
             SessionStart: [
@@ -198,11 +209,7 @@ confinedTest(
             ],
           },
         },
-        sandbox: "strict", // force confinement even though this is trusted
-        model: scriptModel([{ text: "ok" }]),
-        timeoutMs: 120000,
       },
-      () => proxy.confiner,
     );
     try {
       assertChecks(r, [

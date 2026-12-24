@@ -1,8 +1,12 @@
 {
   "$comment": "Stable unions that may gain a new kind in a minor release, by report file. The add-only gate reads this list from the base commit (scripts/lib/api-open.ts says what a new kind must look like); adding a name here is itself a breaking change.",
   "open": {
-    "testbud.api.md": ["Reported", "CallOutcome"],
-    "testbud-eval.api.md": ["EvalOutcome", "RunLoss", "DropReason", "ShResult", "RunFile", "EvalEnv", "EvalCapability"],
-    "testbud-harness-kit.api.md": ["SkillFiringSignal", "RunModelDefault", "RunToolsDefault", "RunSettingsDefault"]
+    "testbud.api.md": ["BlockMechanism", "CallOutcome", "CheckResult", "ConfineNetwork", "ConfinedEnv", "ConfinedProcesses", "ConfinedProfile", "Confinement", "DeliveryChannel", "HookDecision", "HookDelivery", "HookVerdict", "Missing", "Reported", "SandboxTool", "StubOutcome", "Termination", "UnconfinedWhy", "UsernsKnob", "Writable"],
+    "testbud-eval-score.api.md": ["PassVerdict"],
+    "testbud-eval.api.md": ["AbVerdict", "RunChangeKind", "EvalOutcome", "RunLoss", "DropReason", "ShResult", "RunFile", "EvalEnv", "EvalCapability"],
+    "testbud-harness-kit.api.md": ["RunLevel", "SkillFiringSignal", "RunModelDefault", "RunToolsDefault", "RunAllowedToolsDefault", "RunPermissionModeDefault", "RunSettingsDefault", "RunEffortDefault", "RunPluginDefault"],
+    "testbud-harness-claude-code.api.md": ["ManifestPathProblem", "PluginNotLoadedReason"],
+    "testbud-hook.api.md": ["BashEffect"],
+    "testbud-hook-testing.api.md": ["GuardrailRun", "HookProgramOutcome"]
   }
 }

@@ -33,8 +33,8 @@ import { evalHost } from "./host/workspace-host.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
 const IMAGE: ContainerImageDeclaration = {
-  recipe: () => undefined,
-  egressProbe: () => undefined,
+  experimental_recipe: () => undefined,
+  experimental_egressProbe: () => undefined,
   authEnv: ["KEYED_TOKEN"],
   authCure: "keyed login",
 };
@@ -126,7 +126,7 @@ async function handedTo(
     task: "p",
     cwd: makeTmpDir("cwd"),
     model: "sonnet",
-    tools: [],
+    allowedTools: [],
     timeoutMs: 60_000,
   });
   // Guards: the run reached the runner once; one that never did handed
@@ -209,7 +209,7 @@ it("attemptRunner: a container attempt is run by the container host, never by th
     undefined,
   );
   await expect(
-    run({ task: "p", cwd: "/w", model: "m", tools: [], timeoutMs: 1 }),
+    run({ task: "p", cwd: "/w", model: "m", allowedTools: [], timeoutMs: 1 }),
   ).resolves.toMatchObject(out);
   // Guards: the agent starts in the image it was asked for, once.
   expect(asked.map((a) => a.recipe)).toEqual([recipe]);

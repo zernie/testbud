@@ -35,6 +35,7 @@ import { injectableEventsOf } from "./core/event-capability.js";
 import { eventRoot, runtimeRoot as rootOfHookRun } from "./runtime-root.js";
 import {
   contextJson,
+  denyCallJson,
   isInstructionFile,
   NO_NUDGE,
   parseEditEvent,
@@ -120,9 +121,12 @@ import {
 import {
   anyLocksCommitted,
   evalLockNudge,
+  storedLocks,
   DEFAULT_LOCK_DIR,
   countLocks,
 } from "./eval-lock.js";
+import { orphansOfGoneFiles } from "./eval-lock-files.js";
+import { PICK_ENV, pickEvals, type Picks } from "./eval-pick.js";
 import { failingEnd, unjudgedNotes } from "./eval-outcome.js";
 import { z } from "zod";
 import { applyConfigFlags } from "./cli-flags.js";
@@ -233,7 +237,7 @@ import {
   staleMeasureWarning,
   type ExecuteDecision,
 } from "./scan-trigger-suggest.js";
-import type { ModelAccess } from "./core/live-driver.js";
+import type { HarnessLiveDriver, ModelAccess } from "./core/live-driver.js";
 import {
   adapterTriggerRateRoute,
   triggerRateEvalRemedy,
@@ -331,6 +335,7 @@ import {
   basisText,
   harnessLine,
   harnessRefusal,
+  enterDefaults,
   isNeedsChoice,
   harnessEvidenceAt,
   resolveHarnessSelection,
@@ -457,7 +462,6 @@ import {
   DraftRunFailed,
   type AdoptabilityResult,
 } from "./adoptability.js";
-import type { EvalDriver } from "./core/eval-driver.js";
 
 import {
   compileInstructionFile,
@@ -511,6 +515,7 @@ import {
   discoveredHookArgs,
   discoverProviderFiles,
   readHookRuntime,
+  writtenHookNotice,
   normalizeHookRef,
   partitionHookArgs,
   invalidArgMessage,
@@ -610,6 +615,7 @@ import { evalHost } from "./host/workspace-host.io.js";
 import { processFacts } from "./host/process-facts.io.js";
 import { terminalPrinter } from "./host/terminal.io.js";
 import { annotationsOf } from "./core/github-actions.js";
+import type { Notice } from "./core/notice.js";
 import { evalProcessOf, type EvalContext } from "./eval-process.js";
 import { outsideBundles } from "./reference-sources.js";
 import { cleanupTmpDir } from "./core/tmp-root.js";
@@ -6607,7 +6613,9 @@ function wireHarnessRows(
     console.log(`  No testbud hook rows for ${name}: ${rows.why}.`);
     return [];
   }
-  return writeRows(rows);
+  const written = writeRows(rows);
+  printIndented(writtenHookNotice(rows.protocol).map((line) => `⚠ ${line}`));
+  return written;
 }
 
 /** Write one harness's merged settings, unless they already hold the rows. */
@@ -6829,7 +6837,8 @@ type InitHarnesses =
  * list, else an EXISTING `.testbudrc.json#harnesses`, else the repository's
  * OWN files (#1025) — at a terminal as the pre-selected answer to one
  * question, headless as the answer. With no own files, headless refuses: a
- * shared `AGENTS.md` (or nothing) never chooses, and `--yes` never picks.
+ * shared `AGENTS.md` (or nothing) never chooses, and `--yes` never picks; at a
+ * terminal Enter accepts the only harness that shared file could mean.
  * `ask` is present only when this run prompts.
  */
 async function resolveHarnesses(
@@ -6868,19 +6877,18 @@ function pinnedHarnesses(
     : undefined;
 }
 
-/** No pin: ask (pre-selected from the repo's own files), else read them. */
+/** No pin: ask (Enter takes {@link enterDefaults}), else read the repo's own files. */
 async function harnessesFromRepo(
   cwd: string,
   ask: AskFn | undefined,
 ): Promise<InitHarnesses> {
   const evidence = harnessEvidenceAt(cwd);
-  const own = evidence.kind === "own" ? evidence.found : [];
   const answer =
     ask === undefined
       ? undefined
       : await collectHarnessAnswer(ask, {
           known: ADAPTERS.map((a) => a.name),
-          defaults: own.map((e) => e.adapter.name),
+          defaults: enterDefaults(evidence, ADAPTERS).map((a) => a.name),
           normalize: normalizeHarnessName,
         });
   return answer === undefined
@@ -10103,6 +10111,49 @@ function evalHarnessOf(cwd: string, harnessFlag: string | undefined): string {
   const sel = resolveCommandHarness(cwd, harnessFlag);
   return isNeedsChoice(sel) ? defaultAdapter.name : sel.adapter.name;
 }
+
+/** The harness an eval file's process drives, and the flag that chose it: an eval with `targets` refuses one. */
+const evalHarnessEnv = (
+  cwd: string,
+  harnessFlag: string | undefined,
+): Readonly<Record<string, string>> => ({
+  TESTBUD_EVAL_HARNESS: evalHarnessOf(cwd, harnessFlag),
+  ...(harnessFlag === undefined
+    ? {}
+    : { TESTBUD_EVAL_HARNESS_CHOSEN: `--harness=${harnessFlag}` }),
+});
+
+/** Say something about a `testbud eval` command, on stderr. */
+function tellRun(notice: Notice): void {
+  terminalPrinter(annotationsOf(processFacts().env)).notify(notice);
+}
+
+/** The files a command names, and the evals `file::name` picks from some of them; a target that is neither ends the run. */
+function evalTargetsOf(
+  kind: "test" | "eval",
+  targets: readonly string[],
+  cwd: string,
+): { readonly targets: readonly string[]; readonly picks: Picks } {
+  if (kind === "test") return { targets, picks: {} };
+  const picked = pickEvals(targets, (p) =>
+    Boolean(statSync(resolve(cwd, p), { throwIfNoEntry: false })?.isFile()),
+  );
+  if (picked.kind === "targets") return picked;
+  tellRun({ kind: "log", text: `✗ testbud eval: ${picked.why}` });
+  return stopRun(EXIT.cannotRun);
+}
+
+/** Warn about each committed lock whose eval file is gone: `--check` and `--update` never open one. */
+function warnGoneEvalLocks(args: readonly string[], cwd: string): void {
+  if (!args.includes("--check") && !args.includes("--update")) return;
+  const locks = storedLocks(resolve(cwd, DEFAULT_LOCK_DIR));
+  orphansOfGoneFiles(locks, (file) => existsSync(resolve(cwd, file))).forEach(
+    (text) => {
+      tellRun({ kind: "warning", text });
+    },
+  );
+}
+
 /**
  * Why a `testbud test` / `testbud eval` run matched no file — the message names
  * what was looked for, so a stale path, a wrong glob and an empty default
@@ -10202,8 +10253,9 @@ async function handleRunScripts(
 
   // A script under an excluded path is not DISCOVERED (a vendored corpus's own
   // harness must not run as ours), but a script you NAME still runs (#192).
+  const { targets, picks } = evalTargetsOf(kind, restArgs, cwd);
   const files = discoverScripts(
-    restArgs.map((p) => {
+    targets.map((p) => {
       // Through `say`: under --json, stdout carries only the document.
       const note = explicitOverrideNote(excludes, p, "running");
       if (note !== null) say(note);
@@ -10262,7 +10314,10 @@ async function handleRunScripts(
     await emitJson([]);
     return;
   }
-  if (kind === "eval") refuseEvalCheckWithoutLocks(args, files.length);
+  if (kind === "eval") {
+    refuseEvalCheckWithoutLocks(args, files.length);
+    warnGoneEvalLocks(args, cwd);
+  }
 
   // Consent gate for a bare `testbud eval`: it runs the REAL model on your
   // subscription, and a no-target run discovered the whole tree — so never fan out
@@ -10328,10 +10383,12 @@ async function handleRunScripts(
   // repository's declaration, or what it holds; undetermined, the default
   // harness, as the measurement forms have always run on.
   const evalHarness =
-    kind === "eval"
-      ? { TESTBUD_EVAL_HARNESS: evalHarnessOf(cwd, harnessFlagFrom(args)) }
-      : {};
-  const env: NodeJS.ProcessEnv = { ...lockEnv, ...evalHarness };
+    kind === "eval" ? evalHarnessEnv(cwd, harnessFlagFrom(args)) : {};
+  const env: NodeJS.ProcessEnv = {
+    ...lockEnv,
+    ...evalHarness,
+    ...(kind === "eval" ? { [PICK_ENV]: JSON.stringify(picks) } : {}),
+  };
   if (trialsFlag) env.TESTBUD_TRIALS = trialsFlag.split("=")[1];
 
   // `--changed=<ref>` narrows the set AFTER `--min` has counted discovery, so a
@@ -10639,6 +10696,7 @@ const COMMAND_HELP: Record<Verb, CommandHelp> = {
       "  --update records each named eval's result to a committed lock (run it locally).",
       "  --check verifies those committed results against current inputs with NO model —",
       "  the CI-safe half.",
+      "  A file that exports several named evals runs them all; file::name runs one.",
     ],
   },
   generate: {
@@ -11055,8 +11113,8 @@ function readInterceptList(path: string): InterceptListRead {
  * tool-call spy. Reads the intercept list of a `RunRequest.interceptTools` run
  * from `list-file` (fail closed: src/intercept-list.ts), decides
  * whether the called tool should be intercepted, and if so denies the real
- * execution (exit 2) with a block message — the call is intercepted (prevented),
- * NOT executed. Allowing (return) lets the tool run for real. The model still
+ * execution with the harness's deny answer on stdout and exit 0, so the model
+ * reads the reason without this command — the call is intercepted (prevented), NOT executed. Allowing (return) lets the tool run for real. The model still
  * emits the `tool_use`, so its arguments land in the Trace for
  * `check.tool(name, { with })` to assert on. See src/tool-intercept.ts.
  */
@@ -11075,10 +11133,8 @@ function interceptToolHookCommand(listFile: string | undefined): void {
         : readInterceptList(listFile),
     ),
   );
-  if (decision.intercept) {
-    console.error(decision.denyReason);
-    stopRun(EXIT.hookDeny);
-  }
+  if (decision.intercept)
+    console.log(denyCallJson("deny", decision.denyReason).trimEnd());
 }
 
 /**
@@ -11639,6 +11695,13 @@ async function installHookFile(
   };
 }
 
+/** Warnings about the hooks `compile` wired; none of them fails it. */
+function printHookWarnings(warnings: readonly string[]): void {
+  warnings.forEach((w) => {
+    console.warn(`⚠ ${w}`);
+  });
+}
+
 /**
  * Compile + install every hook (explicit paths, else discovered under
  * `.testbud/hooks/`) into EVERY enabled harness's config. A typed hook is
@@ -11697,7 +11760,7 @@ async function installHooks(
         `gate refuses every command. Run ${runtime.cure}.`,
     );
   }
-  let ok = true;
+  let failed = 0;
   for (const file of hookFiles) {
     try {
       // Fan out: the same compiled hook lands in each enabled harness's config.
@@ -11711,9 +11774,7 @@ async function installHooks(
         console.log(
           `✓ ${file} → ${r.settingsPath} (role: ${r.role}, harness: ${adapter.name})`,
         );
-        r.warnings.forEach((w) => {
-          console.warn(`⚠ ${w}`);
-        });
+        printHookWarnings(r.warnings);
       }
     } catch (e) {
       if (e instanceof HookCompileError) {
@@ -11731,14 +11792,18 @@ async function installHooks(
               "entire capability surface.",
           );
         }
-        ok = false;
+        failed += 1;
       } else {
         throw e;
       }
     }
   }
   installHookCheck(adapters);
-  return ok;
+  if (failed < hookFiles.length)
+    printHookWarnings(
+      adapters.flatMap((a) => writtenHookNotice(a.hookProtocol)),
+    );
+  return failed === 0;
 }
 
 /** A written report's path as the user types it: cwd-relative when inside cwd. */
@@ -12236,12 +12301,12 @@ function measureContext(): EvalContext {
  * exactly that; anything else is a real bug and is left to propagate.
  */
 async function adoptabilityStep(
-  driver: EvalDriver,
+  live: HarnessLiveDriver,
   at: { readonly instructionPath: string; readonly root: string },
 ): Promise<AdoptabilityStep> {
   try {
     return await withTestbudRunner("audit-measure", async () => {
-      const place = await placeDrafter(driver, {
+      const place = await placeDrafter(live, {
         host: evalHost,
         proc: measureContext().proc,
       });
@@ -13439,13 +13504,10 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         let adoptabilityResult: AdoptabilityResult | undefined;
         if (execute && surfaces.adoptableRefs) {
           if (modelAccess.kind !== "none" && adapter.harnessTesting) {
-            const step = await adoptabilityStep(
-              (await adapter.liveDriver()).evalDriver,
-              {
-                instructionPath: resolve(root, adapter.layout.instructionFile),
-                root,
-              },
-            );
+            const step = await adoptabilityStep(await adapter.liveDriver(), {
+              instructionPath: resolve(root, adapter.layout.instructionFile),
+              root,
+            });
             if (step.kind === "drafted") adoptabilityResult = step.result;
             if (!quiet)
               console.log(

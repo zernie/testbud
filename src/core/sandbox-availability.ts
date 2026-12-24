@@ -15,6 +15,7 @@ import type {
   SandboxAvailability,
   SandboxTool,
 } from "./confinement.js";
+import type { Known } from "./future.js";
 import type { NonEmpty } from "./harness-evidence.js";
 import type { OsRelease } from "./sandbox-cure.js";
 
@@ -22,7 +23,7 @@ import type { OsRelease } from "./sandbox-cure.js";
 export interface HostSandboxFacts {
   readonly platform: NodeJS.Platform;
   /** Each tool the Linux sandbox needs, found (on PATH, or testbud's own ripgrep) or not. */
-  readonly tools: Readonly<Record<SandboxTool, boolean>>;
+  readonly tools: Readonly<Record<Known<SandboxTool>, boolean>>;
   /** `/proc/sys/user/max_user_namespaces`, when the file exists. */
   readonly maxUserNamespaces: number | undefined;
   /** `/proc/sys/kernel/unprivileged_userns_clone` (Debian kernels), when it exists. */
@@ -39,7 +40,7 @@ const SYSCTLS = [
 ] as const;
 
 /** The order the tools are named in, and so installed in. */
-export const SANDBOX_TOOLS: readonly SandboxTool[] = [
+export const SANDBOX_TOOLS: readonly Known<SandboxTool>[] = [
   "bwrap",
   "socat",
   "bash",

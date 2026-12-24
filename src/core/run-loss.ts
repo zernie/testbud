@@ -57,6 +57,10 @@
  * two served ids in one run, or one that is not the eval's first under the
  * same request (`RunWorld.served`), lose the run and stop the eval.
  *
+ * A RUN THAT STARTED WITH SOMETHING ELSE (`setup-failed`, `./started-with.ts`):
+ * the harness says it started with other tools than the run asked for
+ * (`RunWorld.asked`), so the run measured another configuration.
+ *
  * ESLint refuses a read of `runError` or `experimental_runLoss` anywhere else
  * in `src/`, so a new path that scores runs cannot consult the driver's hook
  * on its own again.
@@ -66,14 +70,15 @@
 import * as Schema from "effect/Schema";
 import type { Opaque } from "ts-essentials";
 
-import { spawnFailure, type SpawnFailure } from "./child-run.js";
 import type { EvalDriver, ReportedModelRun, RunOut } from "./eval-driver.js";
-import type { RunLoss } from "./eval-kit/samples.js";
-import { unlaunchedHook } from "./hook-launch.js";
+import { hookLoss } from "./hook-loss.js";
+import { NOT_STARTED } from "./loss-scope.js";
 import { readModelRun } from "./parsed-model-run.js";
 import { servedLoss } from "./served-model.js";
+import { startLoss } from "./started-with.js";
 import type { RunWorld } from "./run-world.js";
 
+export { lossScope, type LossScope } from "./loss-scope.js";
 export { emptyWorld, noEval, type RunWorld } from "./run-world.js";
 
 /**
@@ -94,8 +99,9 @@ const UNNAMED_HARNESS = "the eval driver's parser";
  * the harness saying the turn failed (an error event), a hook the shell never
  * launched, hooks whose launch the harness did not report, output the
  * driver's parser could not read, a process that never started, a setup the
- * harness refused before any model call, a rate limit, or a model other than
- * the eval's own that answered the run.
+ * harness refused before any model call, a rate limit, a model other than
+ * the eval's own that answered the run, or subagents the harness stopped
+ * before they finished.
  */
 export type LossCause =
   | { readonly kind: "timed-out" }
@@ -113,64 +119,8 @@ export type LossCause =
   | { readonly kind: "not-started"; readonly code?: string }
   | { readonly kind: "setup-failed" }
   | { readonly kind: "rate-limited" }
-  | { readonly kind: "model-substituted" };
-
-/**
- * The runs a loss is sure to repeat in, and so the runs an engine does not
- * start after it: none but this one, the rest of its case, or the rest of
- * the eval (one `execute` call: one eval file).
- */
-export type LossScope = "run" | "case" | "eval";
-
-/** The kind of a run that never started, spelled once. */
-const NOT_STARTED = "not-started";
-
-/**
- * How far a loss reaches. Read by both eval engines, over the public cause (a
- * {@link LossCause} is one). A `not-started` run with a spawn code reaches as
- * far as that code says ({@link spawnFailure}).
- */
-
-export const lossScope = (cause: RunLoss): LossScope =>
-  cause.kind === NOT_STARTED && cause.code !== undefined
-    ? SPAWN_SCOPE[spawnFailure(cause.code).kind]
-    : LOSS_SCOPE[cause.kind];
-
-/**
- * Each cause's reach: a new kind does not compile until it says. Only a fact
- * every run shares reaches the eval; `parse-failed` stays at one run, since a
- * parser may throw on one odd output of a harness it reads otherwise. A kind
- * from a later release (`~future`, which no value of this one holds) stops
- * the eval: the widest reach, so no unknown loss keeps spending.
- */
-const LOSS_SCOPE: { readonly [K in RunLoss["kind"]]: LossScope } = {
-  "hook-not-launched": "case",
-  "hook-launch-unknown": "case",
-  "instructions-missing": "case",
-  "not-started": "eval",
-  "setup-failed": "eval",
-  "rate-limited": "eval",
-  "model-substituted": "eval",
-  "timed-out": "run",
-  exited: "run",
-  signal: "run",
-  "harness-error": "run",
-  "parse-failed": "run",
-  "over-budget": "run",
-  "run-failed": "run",
-  "not-evidence": "run",
-  // Which command the agent runs is the model's choice: a later trial may not.
-  "stub-unanswered": "run",
-  "~future": "eval",
-};
-
-/** A failed spawn's reach, by what its code says. */
-const SPAWN_SCOPE: { readonly [K in SpawnFailure["kind"]]: LossScope } = {
-  unrunnable: "eval",
-  "too-large": "case",
-  overflowed: "run",
-  transient: "run",
-};
+  | { readonly kind: "model-substituted" }
+  | { readonly kind: "subagents-cut" };
 
 /** A lost run: what ended it, and the sentence that says so. */
 export interface Loss {
@@ -262,7 +212,12 @@ const exitLoss = (code: number): Loss | null =>
       };
 
 const VerdictSchema = Schema.Struct({
-  kind: Schema.Literals(["rate-limited", "setup-failed", "harness-error"]),
+  kind: Schema.Literals([
+    "rate-limited",
+    "setup-failed",
+    "harness-error",
+    "subagents-cut",
+  ]),
   why: Schema.String,
 });
 const isVerdict = Schema.is(VerdictSchema);
@@ -334,25 +289,6 @@ function earlyLoss(out: Readonly<RunOut>, driver: LossReader): Loss | null {
   return driverLoss(out, driver, end.code) ?? exitLoss(end.code);
 }
 
-/** Why a completed run's hooks make it no evidence, or null. */
-function hookLoss(parsed: ReportedModelRun, world: RunWorld): Loss | null {
-  const launch = unlaunchedHook(parsed.hooks, world.declared);
-  switch (launch.kind) {
-    case "launched":
-    case "none-declared":
-      return null;
-    case "not-launched": {
-      const { hook, event, exit } = launch;
-      return {
-        cause: { kind: "hook-not-launched", hook, event, exit },
-        why: `${launch.why}. The run measured a harness without that hook`,
-      };
-    }
-    case "cannot-tell":
-      return { cause: { kind: "hook-launch-unknown" }, why: launch.why };
-  }
-}
-
 /**
  * A run read by the driver's parser, decoded and normalised once, or why it
  * could not be: the parser threw, or returned a result outside the port's
@@ -398,7 +334,8 @@ export type ClassifiedRun =
 
 /**
  * Classify `out`: the process facts first, then the driver's own cause (which
- * can name why a lost run was lost, never clear it), then the model its
+ * can name why a lost run was lost, never clear it), then what its parser says
+ * the harness started with against what the run asked for, then the model its
  * parser says answered it (against the eval's earlier runs when `world`
  * places it in one), then what its parser reads of the run's hooks against
  * what its `world` registers. The one door to a {@link FinishedOut}.
@@ -413,7 +350,9 @@ export function classifyRun(
   const read = readRun(out, driver);
   if (read.kind === "lost") return { kind: "lost", loss: read.loss, out };
   const late =
-    servedLoss(read.parsed, world.served) ?? hookLoss(read.parsed, world);
+    startLoss(read.parsed, world.asked) ??
+    servedLoss(read.parsed, world.served) ??
+    hookLoss(read.parsed, world);
   return late === null
     ? // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the brand's one door: every loss above just found this run finished.
       { kind: "finished", out: out as FinishedOut, parsed: read.parsed }

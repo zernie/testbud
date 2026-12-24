@@ -129,6 +129,45 @@ describe.each(
   });
 });
 
+describe("paid_runEval on an eval with targets", () => {
+  const names = ADAPTERS.map((a) => a.name);
+  const ON_TARGETS =
+    IMPORTS +
+    `import { getAdapter } from "${DIST}/adapter-registry.js";\n` +
+    `import { harnessOf } from "${DIST}/core/harness-value.js";\n` +
+    `const targets = Object.fromEntries(${JSON.stringify(names)}.map((n) =>\n` +
+    `  [n, { harness: harnessOf(getAdapter(n), { options: {} })() }]));\n` +
+    `const onTargets = defineEval({ cases: () => [1], trials: 1, targets,\n` +
+    `  task: () => ({ prompt: "p" }), score: () => 1, report: () => ({}),\n` +
+    `  skipIf: () => process.env.TEST_SKIP });\n`;
+
+  it("returns how each target ended, under its name", () => {
+    const r = runScript(
+      ON_TARGETS +
+        `const { targets: ended } = await paid_runEval(onTargets);\n` +
+        `console.log("ENDED=" + JSON.stringify(Object.entries(ended).map(([n, o]) => [n, o.kind])));\n`,
+      { TEST_SKIP: "no model here" },
+    );
+    const each = JSON.stringify(names.map((n) => [n, "skipped"]));
+    assert.ok(r.stdout.includes(`ENDED=${each}`), r.stdout + r.stderr);
+    // Guards: a skip on every target is the author's own decision, not a failure.
+    assert.equal(r.status, 0);
+  });
+
+  it("refuses an adapter beside them, and fails the script", () => {
+    const r = runScript(
+      ON_TARGETS +
+        `const { targets: ended } = await paid_runEval(onTargets,\n` +
+        `  { adapter: getAdapter(${JSON.stringify(names[0])}) });\n` +
+        `console.log("ENDED=" + Object.values(ended).map((o) => o.kind));\n`,
+    );
+    // Guards: an option that would change nothing is refused, never dropped.
+    assert.match(r.stderr, /options\.adapter would change nothing/);
+    assert.ok(r.stdout.includes(`ENDED=${names.map(() => "refused")}`));
+    assert.equal(r.status, 1);
+  });
+});
+
 test("`{ adapter }` picks the harness a cases/task/score/report eval runs on", () => {
   // The fake adapter's live driver throws a marker, so the run stops there and
   // nothing is spawned. TESTBUD_EVAL_LOCK=check keeps the default harness from

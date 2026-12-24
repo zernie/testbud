@@ -33,7 +33,7 @@ import {
 import { check, assertChecks } from "../../dist/check.js";
 const { result } = experimental_agent;
 import { scriptModel, claudeAvailable } from "../../dist/harness-test.js";
-import { claudeCodeAdapter } from "../../dist/entries/harness/claude-code.js";
+import { claudeCode } from "../../dist/entries/harness/claude-code.js";
 import { runHarnessTest } from "../../dist/entries/index.js";
 
 // The implementer worker's contract (mirrors examples/railway/ship-pr.md.spec.ts):
@@ -104,7 +104,7 @@ console.log("✓ malformed: prose-only output is caught, not passed");
 if (!claudeAvailable()) {
   console.log("ℹ harness-scope check needs the `claude` CLI — skipping it");
 } else {
-  const r = await runHarnessTest(claudeCodeAdapter, {
+  const r = await runHarnessTest(claudeCode(), {
     project: { files: {} },
     prompt: "implement the thing, then end your turn with your result block",
     model: scriptModel([

@@ -83,7 +83,7 @@ async function interruptedRun(port: RunPort, running: Promise<void>) {
       return p;
     },
   };
-  await port.begin?.(1);
+  await port.begin?.(1, []);
   const program = executing(def, watched, PLAN);
   const at = await runEffect((fx) =>
     fx.Effect.gen(function* () {

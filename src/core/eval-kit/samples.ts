@@ -20,6 +20,8 @@ import * as R from "remeda";
 import type { RunUsage } from "../eval-driver.js";
 import type { UsageSummary } from "./bill.js";
 import { isCannotTell, type CannotTell, type Scored } from "./cannot-tell.js";
+import type { LoadedSkill } from "./loaded-skills.js";
+import type { RunRequest } from "./run.js";
 import { isStat } from "./stat-store.js";
 
 /**
@@ -100,6 +102,13 @@ export type DropReason =
  *   request stubs (`experimental_stubs`) that no rule answered: the agent read
  *   a miss, so the run measured a fixture with a hole. `tool` names the
  *   command. Only that run is lost: a later trial may run another command.
+ * - `subagents-cut`: it completed, and the harness stopped a background
+ *   subagent that had not finished, so the agent answered without that work.
+ *   Only that run is lost. A harness that does not say so is never lost this
+ *   way.
+ * - `intercept-not-enforced`: it completed, and a tool call its request
+ *   denies (`interceptTools`) ran. `tool` names the tool. The deny hook would
+ *   fail the same way again, so the case's other trials are not started.
  *
  * New kinds may be added in a minor release. Its `~future` arm, which no value
  * holds, stands for them: a `switch` without a `default` branch does not
@@ -129,6 +138,8 @@ export type RunLoss =
   | { readonly kind: "model-substituted" }
   | { readonly kind: "instructions-missing"; readonly files: readonly string[] }
   | { readonly kind: "stub-unanswered"; readonly tool: string }
+  | { readonly kind: "subagents-cut" }
+  | { readonly kind: "intercept-not-enforced"; readonly tool: string }
   | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
@@ -159,21 +170,32 @@ type DropKind =
  */
 export interface InputReader {
   readonly "~unconstructible": never;
-  /** Skill names under a plugin dir, as the eval's harness adapter lays them out. */
+  /** Skill names under a plugin dir, as the adapter of the harness the run uses lays them out. */
   skillNames(pluginDir: string): readonly string[];
   /** The plugin's name from its manifest. */
   pluginName(pluginDir: string): string;
   /** A declared file's text. */
   read(path: string): string;
   /**
-   * The plugin's skills, each spelled as it FIRES on the eval's harness, read
-   * through its adapter: `<plugin>:<skill>` on Claude Code, the skill's
-   * directory name on Codex. A check that spelled the id itself would
-   * hard-code one harness, and on the other a skill that exists would never
-   * match, so every run would read "did not fire".
+   * The skills a run with this setup loads: its extensions' and its
+   * project's own, each by the name its author gave it, whatever the harness.
+   * Read from a copy made as a run's is: an ignored skill is listed only when
+   * `includeIgnored` names it, and a project at a commit (`ref`,
+   * `experimental_workspace`) has the skills of that commit. Throws where the harness would call two of them the same.
    */
-  skillIds(pluginDir: string): readonly string[];
+  skills(setup: SkillsSetup): readonly LoadedSkill[];
+  /** The name of the file the run's harness reads its instructions from, such as `AGENTS.md`. */
+  readonly instructionFile: string;
 }
+
+/**
+ * The part of a run request that decides which skills it loads.
+ *
+ * @public
+ */
+export type SkillsSetup = Partial<
+  Pick<RunRequest, "project" | "extensions" | "experimental_workspace">
+>;
 
 /**
  * What an aggregator gets beside the samples.
@@ -245,7 +267,8 @@ const NOT_EVIDENCE = {
   cause: { kind: "not-evidence" },
 } as const;
 
-const unusable = (v: unknown): string | undefined =>
+/** Why a scorer's answer is no evidence, or undefined: such a run is lost, not scored. */
+export const unusable = (v: unknown): string | undefined =>
   v === undefined ? "the score is undefined" : badLeaf(v, "the score");
 
 /**

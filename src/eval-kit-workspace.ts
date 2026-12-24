@@ -67,7 +67,7 @@ interface Cache<K, V> {
 }
 
 /** `cache`'s value at `key`, made and kept on its first read. */
-function kept<K, V>(cache: Cache<K, V>, key: K, make: () => V): V {
+export function kept<K, V>(cache: Cache<K, V>, key: K, make: () => V): V {
   const known = cache.get(key);
   if (known !== undefined) return known;
   const made = make();
@@ -201,6 +201,25 @@ function seedWorkspace(p: PreparedWorkspace, cwd: string): void {
   p.host.copyInstalls(p.source.top, p.source.installs, cwd);
 }
 
+/**
+ * `request`'s workspace copied into the dir `cwd`, by the steps a run's own is
+ * copied by and with its refusals; nothing when it names none.
+ */
+export function copyWorkspace(
+  port: WorkspacePort,
+  request: Pick<RunRequest, "experimental_workspace">,
+  cwd: string,
+): void {
+  const p = preparedWorkspace(request, workspaceAtOn(port));
+  if (p === undefined) return;
+  try {
+    port.machine.makeDir(cwd);
+    seedWorkspace(p, cwd);
+  } finally {
+    p.host.removeDir(p.template.root);
+  }
+}
+
 const CHANGES = "run.experimental_changes";
 
 /** Where a run's changes are read: its dir, the base's git dir, the files written over the copy. */
@@ -214,7 +233,7 @@ interface ChangesAt {
 
 /** The changes of a laid run, read now: what git lists, or why it could not. */
 function readChanges(p: PreparedWorkspace, at: ChangesAt): Facts<RunChange> {
-  const files = typeof at.project === "object" ? at.project.files : {};
+  const files = at.project?.files ?? {};
   try {
     const base = p.host.seedTrialBase(p.template, { gitDir: at.gitDir, files });
     const set = p.host.touchedPaths(base, at.cwd);

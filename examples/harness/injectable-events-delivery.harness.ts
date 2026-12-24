@@ -55,7 +55,7 @@
  * src/hook-matcher-delivery.test.ts. Needs the `claude` CLI + a built dist/.
  */
 import { scriptModel, claudeAvailable } from "../../dist/harness-test.js";
-import { claudeCodeAdapter } from "../../dist/entries/harness/claude-code.js";
+import { claudeCode } from "../../dist/entries/harness/claude-code.js";
 import { runHarnessTest } from "../../dist/entries/index.js";
 import { skip } from "../../dist/harness-assert.js";
 import { check } from "../../dist/check.js";
@@ -141,25 +141,26 @@ for (const event of declared) {
   hooks[event] = [matcher ? { matcher, ...entry } : entry];
 }
 
-const r = await runHarnessTest(claudeCodeAdapter, {
-  project: { files: { "inject.cjs": HOOK_SCRIPT } },
-  userSettings: { hooks },
-  model: scriptModel([
-    // A neutral file on purpose: Claude Code has its own PostToolUse handling for
-    // memory files (CLAUDE.md), and this measures OUR hook, not that path.
-    { tool: "Write", input: { file_path: "notes.md", content: "hello\n" } },
-    { text: "done" },
-    // The Stop hook's `additionalContext` is itself a reason to take one more
-    // turn, and that third request is the one the Stop marker arrives in. The
-    // mock used to answer it with a copy of "done"; past the end of the script it
-    // is now an error, so the turn is scripted (#340).
-    { text: "done" },
-  ]),
-  prompt: "Write one short note.",
-  allowedTools: ["Write"],
-  timeoutMs: 120_000,
-  sandbox: { dangerouslyUnsandboxed: "an in-repo fixture we authored" },
-});
+const r = await runHarnessTest(
+  claudeCode({ userSettings: { hooks }, allowedTools: ["Write"] }),
+  {
+    project: { files: { "inject.cjs": HOOK_SCRIPT } },
+    model: scriptModel([
+      // A neutral file on purpose: Claude Code has its own PostToolUse handling for
+      // memory files (CLAUDE.md), and this measures OUR hook, not that path.
+      { tool: "Write", input: { file_path: "notes.md", content: "hello\n" } },
+      { text: "done" },
+      // The Stop hook's `additionalContext` is itself a reason to take one more
+      // turn, and that third request is the one the Stop marker arrives in. The
+      // mock used to answer it with a copy of "done"; past the end of the script it
+      // is now an error, so the turn is scripted (#340).
+      { text: "done" },
+    ]),
+    prompt: "Write one short note.",
+    timeoutMs: 120_000,
+    sandbox: { dangerouslyUnsandboxed: "an in-repo fixture we authored" },
+  },
+);
 
 try {
   const fired = new Set(

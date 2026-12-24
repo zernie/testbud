@@ -9,18 +9,29 @@
  * 3. the snapshots: byte copies of the working tree as the user's git sees
  *    it, each with a digest;
  * 4. the preflight over the COPY: a hook line whose file the copy lacks, and an
- *    extension the copy enables that no snapshot delivers;
+ *    extension the copy enables that no snapshot delivers, and a `skills`
+ *    extension that would load nothing or lose a skill to another;
  * 5. the adapter's `prepareWorld`: its files (trust, the user layer) and env.
  *
  * Every read and write goes through the injected {@link WorldHost}. Any
  * refusal removes the run dir and throws {@link WorkspaceRefusalError}.
  */
+import { seal } from "./core/future.js";
 import * as Result from "effect/Result";
+import * as R from "remeda";
 
 import type { HarnessAdapter } from "./core/adapter.js";
-import type { DeclaredHook, HarnessTestDriver } from "./core/harness-driver.js";
-import type { HarnessTestSpec } from "./core/harness-test-spec.js";
-import type { Extension, Project } from "./core/project.js";
+import type {
+  DeclaredHook,
+  HarnessRunOptions,
+  HarnessTestDriver,
+} from "./core/harness-driver.js";
+import {
+  LOOSE_SKILLS_NAMESPACE,
+  sourceOf,
+  type Setup,
+  type WorldSource,
+} from "./core/run-setup.js";
 import {
   planHarnessWorld,
   type PlannedProject,
@@ -33,6 +44,7 @@ import {
   type WorkspaceRefusal,
 } from "./core/world-refusal.js";
 import { diskHookScan, projectHooks } from "./hook-inventory.js";
+import { looseSkillsRefusal } from "./loose-skills.js";
 import { scanHookScripts } from "./scan-core.js";
 
 /**
@@ -41,6 +53,7 @@ import { scanHookScripts } from "./scan-core.js";
  * @public
  */
 export interface LoadedExtension {
+  readonly "~unconstructible": never;
   readonly kind: string;
   /** The snapshot dir handed to the harness. */
   readonly dir: string;
@@ -64,10 +77,10 @@ export interface BuiltWorld {
   readonly declared: readonly DeclaredHook[];
 }
 
-/** Extra files and user-layer settings a run adds (an output style). */
+/** What a run brings to its world beside the setup: the harness's options, and extra files (an output style). */
 export interface WorldAdditions {
   readonly files: Readonly<Record<string, string>>;
-  readonly settings?: Readonly<Record<string, unknown>>;
+  readonly options: HarnessRunOptions;
 }
 
 /** The adapter, its driver and the host one world is built with. */
@@ -77,12 +90,6 @@ export interface WorldTools {
   readonly host: WorldHost;
   /** The runner a refusal names. Default `runHarnessTest`. */
   readonly runner?: string;
-}
-
-/** What a world is built from: the one project and the extensions beside it. */
-export interface WorldSource {
-  readonly project: Project;
-  readonly extensions: readonly Extension[];
 }
 
 /** Thrown in place of a return: the first refusal, naming its runner. */
@@ -163,12 +170,11 @@ function copyAll(
     ? project.success
     : refuse(project.failure);
   const extensions = plan.extensions.map((e): LoadedExtension => {
-    if (e.placement === "in-project")
-      return { kind: e.kind, dir: e.loadDir, digest };
+    const loaded = (bytes: string): LoadedExtension =>
+      seal({ kind: e.kind, dir: e.loadDir, digest: bytes });
+    if (e.placement === "in-project") return loaded(digest);
     const own = host.copyExtension(e);
-    return Result.isSuccess(own)
-      ? { kind: e.kind, dir: e.loadDir, digest: own.success }
-      : refuse(own.failure);
+    return Result.isSuccess(own) ? loaded(own.success) : refuse(own.failure);
   });
   return { digest, extensions };
 }
@@ -211,22 +217,39 @@ function preflightExtensions(
     });
 }
 
+/** Refuse a `skills` extension that would load nothing, or lose a skill to another. */
+function preflightSkills(
+  { adapter, host }: WorldTools,
+  source: WorldSource,
+  loaded: readonly LoadedExtension[],
+): void {
+  const folders = R.zip(source.extensions, loaded)
+    .filter(([{ kind }]) => kind === "skills")
+    .map(([{ dir }, copy]) => ({ dir, copy: copy.dir }));
+  const refusal = looseSkillsRefusal(host, adapter.layout, folders);
+  if (refusal !== undefined) refuse(refusal);
+}
+
 /** Ask the adapter for its world files and env; write the files. */
 function prepare(
   { driver, host }: WorldTools,
   plan: WorldPlan,
   world: {
     readonly extensions: readonly LoadedExtension[];
-    readonly settings: Readonly<Record<string, unknown>> | undefined;
+    readonly options: HarnessRunOptions;
   },
 ): Readonly<Record<string, string>> {
   host.makeDir(plan.layout.homeDir);
-  const prepared = driver.prepareWorld({
+  const laid = {
     ...plan.layout,
     extensions: world.extensions.map((e) => ({ kind: e.kind, dir: e.dir })),
-    ...(world.settings === undefined ? {} : { settings: world.settings }),
-  });
+    options: world.options,
+    skillsNamespace: LOOSE_SKILLS_NAMESPACE,
+  };
+  const prepared = driver.prepareWorld(laid);
   if (prepared.kind === "adapter-refused") return refuse(prepared);
+  const installed = driver.installExtensions?.(laid);
+  if (installed?.kind === "adapter-refused") return refuse(installed);
   prepared.writes.forEach((w) => {
     host.writeFile(w.path, w.text);
   });
@@ -243,13 +266,7 @@ function planOf(
   return planned.kind === "plan" ? planned.plan : refuse(planned.refusal);
 }
 
-/** The spec's project and extensions; a refused extension type carries no value. */
-const sourceOf = (spec: HarnessTestSpec): WorldSource => ({
-  project: spec.project,
-  extensions: (spec.extensions ?? []).flatMap((e) => ("kind" in e ? [e] : [])),
-});
-
-/** Everything after the version check, inside one run dir. */
+/** Everything after the version check, in one run dir. */
 function buildIn(
   tools: WorldTools,
   source: WorldSource,
@@ -260,8 +277,8 @@ function buildIn(
   const { projectDir, homeDir } = plan.layout;
   const declared = preflightHooks(tools, projectDir);
   preflightExtensions(tools, projectDir, extensions);
-  const settings = add.settings;
-  const env = prepare(tools, plan, { extensions, settings });
+  preflightSkills(tools, source, extensions);
+  const env = prepare(tools, plan, { extensions, options: add.options });
   return { runDir, projectDir, homeDir, digest, extensions, env, declared };
 }
 
@@ -271,12 +288,12 @@ function buildIn(
  */
 export function buildHarnessWorld(
   tools: WorldTools,
-  spec: HarnessTestSpec,
+  setup: Setup,
   add: WorldAdditions,
 ): BuiltWorld {
   return naming(tools.runner ?? "runHarnessTest", () => {
     const version = acceptedVersion(tools);
-    return { ...inFreshDir(tools, sourceOf(spec), add), version };
+    return { ...inFreshDir(tools, sourceOf(setup), add), version };
   });
 }
 

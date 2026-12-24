@@ -7,8 +7,13 @@
  * A scrubbed run (`inherit: "none"`) must also have a login that works for
  * the whole run. Pure, or takes its effects as arguments (`ReadyMachine`).
  */
+import type { Known } from "./core/future.js";
 import type { Confiner } from "./core/confine.js";
-import type { Confinement, UnconfinedWhy } from "./core/confinement.js";
+import type {
+  ConfinedProcesses,
+  Confinement,
+  UnconfinedWhy,
+} from "./core/confinement.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
 import { caPathEnv, keptHomeCopy } from "./core/run-env.js";
 import { PASSED_IN_REFUSAL } from "./core/sandbox-texts.js";
@@ -91,7 +96,7 @@ export interface ConfinedExecution {
   /** The only hosts the run may reach: its model backend's. */
   readonly hosts: readonly string[];
   /** macOS has no process namespace, so a process that leaves its group can outlive the trial. */
-  readonly processes: "contained" | "may-outlive";
+  readonly processes: ConfinedProcesses;
   readonly confiner: Extract<Confiner, { readonly kind: "usable" }>;
   /**
    * Added to each attempt's env inside the sandbox: the host's CA-bundle
@@ -313,7 +318,7 @@ function routeEval(
   sandbox: HostSandboxPlan,
   egress: ModelEgress,
   facts: RouteFacts,
-): Confinement {
+): Known<Confinement> {
   const route = resolveRoute(
     { kind: "eval", env: sandbox.env, modelEgress: egress, dirs: PER_TRIAL },
     sandbox.env === "local/none" ? sandbox.option : AUTO_SANDBOX,
@@ -327,7 +332,7 @@ function routeEval(
 async function confinedRun(
   box: MachineSandbox,
   at: Pick<ConfinedExecution, "hosts" | "processes" | "env"> & {
-    readonly reroute: (reason: string) => Confinement;
+    readonly reroute: (reason: string) => Known<Confinement>;
   },
 ): Promise<TrialExecution> {
   const { reroute, ...run } = at;
@@ -338,7 +343,7 @@ async function confinedRun(
 }
 
 /** A re-routed run without the backend: unconfined with its reason. */
-function hostOn(c: Confinement): TrialExecution {
+function hostOn(c: Known<Confinement>): TrialExecution {
   /* v8 ignore start -- an unusable backend is never routed confined */
   if (c.kind !== "unconfined")
     throw new Error(

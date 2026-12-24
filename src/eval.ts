@@ -16,26 +16,24 @@
  * Real model → real cost + statistical, not deterministic. For fast, free,
  * deterministic checks of hook *logic*, see `harness-test.ts`.
  */
+import { seal } from "./core/future.js";
+import { homeRefusal } from "./core/run-home.js";
 import type { FiredSet } from "./core/skill-fired.js";
-import {
-  mkdirSync,
-  writeFileSync,
-  readFileSync,
-  existsSync,
-  rmSync,
-} from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 
 import { appendObservation } from "./observe.js";
 import { getAdapter } from "./adapter-registry.js";
+import type { HarnessLiveDriver, RunDefaults } from "./core/live-driver.js";
+import { runStart, startTarget, type RunStart } from "./eval-run-start.js";
 import { type RunEnv } from "./core/run-env.js";
 import { emitCostSummary, costFromArm } from "./eval-cost.js";
 import type { EvalContext } from "./eval-process.js";
 import { driverCaveat, logLine } from "./eval-notices.js";
 import type {
   AgentRunner,
-  EvalDriver,
   ModelOutputParser,
+  ReportedModelRun,
   RunUsage,
 } from "./core/eval-driver.js";
 import { billedUsageOf } from "./core/parsed-model-run.js";
@@ -86,6 +84,10 @@ import { type Trace } from "./harness-test.js";
 import { hashDir } from "./dir-hash.js";
 import { EVAL_RUNTIME } from "./eval-agent-spawn.js";
 import { belowModelFloor } from "./core/model-id.js";
+import { reportedOr } from "./core/reported.js";
+import { notCaptured } from "./core/run-facts.js";
+import { CannotTellError } from "./core/cannot-tell-error.js";
+import { textOrAbsent } from "./core/tree-file.js";
 import { resolveLock, withEvalLock } from "./eval-lock-run.js";
 import {
   placedRunner,
@@ -102,24 +104,24 @@ import {
 } from "./eval-timed-run.js";
 import type { EvalLockOptions } from "./eval-lock.js";
 import { DISK_SPEC_IO, TRIGGER_RATE_LOCK_SPEC } from "./eval-spec-lock.js";
-import type { Check } from "./check.js";
+import { evalNow, type Check } from "./check.js";
 import { recordCheck } from "./check-count.js";
 import type { SandboxOption } from "./core/confinement.js";
 import { claudeRunLoss } from "./eval-run-loss.js";
 export { claudeRunLoss };
 import {
-  claudeEvalDriver,
+  claudeCodeLiveDriver as DEFAULT_LIVE,
   claudeRunError,
   parseClaudeRun,
   whichSkillsFired,
 } from "./eval-claude-driver.js";
+export { parseUsage } from "./claude-usage.js";
 export {
   claudeCodeLiveDriver,
   claudeEvalDriver,
   claudeRunError,
   parseClaudeRun,
   parseClaudeRunPlain,
-  parseUsage,
   whichSkillsFired,
 } from "./eval-claude-driver.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
@@ -192,34 +194,53 @@ export function billedUsage(
 /** The harness an `unreported` fact names when the caller did not say which. */
 const PARSER_HARNESS = "the eval driver's parser";
 
+/** The run's turns. A trace's `turns` is a number, so a count the harness did not report has none to give. */
+const turnsOf = (p: ReportedModelRun): number =>
+  reportedOr(p.turns, (gap) => notCaptured("the turn count is", gap));
+
+/** The run's subagents, where its output shows them. */
+function subagentsOf(p: ReportedModelRun): NonNullable<Trace["subagents"]> {
+  const gap = p.subagentsNotCaptured;
+  if (gap === undefined) return p.subagents;
+  return notCaptured("subagents are", { harness: PARSER_HARNESS, ...gap });
+}
+
+/** No mock stands between the agent and the model here, so an empty list would say none was sent. */
+const noRequests = (): never =>
+  notCaptured("model requests are", {
+    harness: "the eval tier",
+    why: "an eval drives the real model, so no run records the requests it received",
+  });
+
 /**
  * A finished run as the `Trace` a check or a `fired` predicate reads, and
  * what the run reported it spent, `unreported` where it wrote nothing: what
- * the engine charges, counts and aggregates.
+ * the engine charges, counts and aggregates. Reading a fact the run did not
+ * capture throws "cannot tell", and a check says so.
  */
 function traceOf(
   cwd: string,
   run: FinishedTimed,
 ): { readonly trace: Trace; readonly usage: RunUsage } {
   const p = parsedRun(run);
-  const trace: Trace = {
-    // TODO(#1246): `turns` on the trace is still a number; an unreported
-    // count reads as 0 here until the trace carries `Reported` too.
-    turns: p.turns.state === "reported" ? p.turns.value : 0,
+  const trace = seal<Trace>({
+    get turns() {
+      return turnsOf(p);
+    },
     toolCalls: p.toolCalls,
     hooks: p.hooks,
     output: p.output,
-    subagents: p.subagents,
+    get subagents() {
+      return subagentsOf(p);
+    },
     replies: p.replies,
     ...(p.skills === undefined ? {} : { skills: p.skills }),
-    // The eval tier drives the real API (no mock between the agent and the model),
-    // so the requests can't be captured here — modelRequests is harness-tier only.
-    modelRequests: [],
-    file: (path) => {
-      const f = resolve(cwd, path);
-      return existsSync(f) ? readFileSync(f, "utf-8") : null;
+    get modelRequests() {
+      return noRequests();
     },
-  };
+    file: (path) =>
+      textOrAbsent(() => readFileSync(resolve(cwd, path), "utf-8")),
+  });
   return { trace, usage: { ...p.usage, durationMs: run.wallMs } };
 }
 
@@ -244,7 +265,8 @@ export interface SelectionTrialArgs {
   readonly reader?: LossReader;
   readonly model: string;
   readonly effort?: string | number;
-  readonly tools?: readonly string[];
+  /** How the trial's harness starts: what it approves, and what it must report. */
+  readonly start: RunStart;
   readonly timeoutMs?: number;
   readonly fixture?: Record<string, string>;
   /**
@@ -294,7 +316,7 @@ export async function selectionTrialStep(
       cwd,
       model: args.model,
       effort: args.effort,
-      tools: args.tools ?? ["Read", "Edit", "Write", "Bash", "Skill"],
+      ...args.start.args,
       pluginDirs: [args.pluginDir],
       timeoutMs: args.timeoutMs ?? 240000,
     });
@@ -308,6 +330,7 @@ export async function selectionTrialStep(
         args.served.kind === "no-watch"
           ? args.served
           : liveCheck(args.served, args.model),
+        args.start.asked,
       ),
     );
     if (classified.kind === "lost")
@@ -669,17 +692,36 @@ function resolveTriggerPluginDir(spec: TriggerRateSpec): {
 
 /**
  * A trigger spec's `fired`, in either form, as the predicate a trial applies.
- * A check that cannot tell answers `"unknown"`, and that trial is left out of
- * the rate like an errored one: never a miss, never a hit.
+ * A check that cannot tell, or a predicate that reads a fact the run did not
+ * capture, answers `"unknown"`, and that trial is left out of the rate like an
+ * errored one: never a miss, never a hit.
  */
 function firedPredicate(
   fired: TriggerRateSpec["fired"],
 ): (trace: Trace) => boolean | "unknown" {
-  if (typeof fired === "function") return fired;
+  const verdictOf =
+    typeof fired === "function"
+      ? (trace: Trace) => predicateVerdict(fired, trace)
+      : (trace: Trace) => evalNow(trace, fired).verdict;
   return (trace) => {
-    const r = fired.eval(trace);
-    return r.verdict === "unknown" ? "unknown" : r.verdict === "pass";
+    const verdict = verdictOf(trace);
+    return verdict === "unknown" ? "unknown" : verdict === "pass";
   };
+}
+
+/** What a predicate says of a trial, or `unknown` when it read a fact the run lacks. */
+function predicateVerdict(
+  fired: (trace: Trace) => boolean | "unknown",
+  trace: Trace,
+): "pass" | "fail" | "unknown" {
+  try {
+    const held = fired(trace);
+    if (held === "unknown") return "unknown";
+    return held ? "pass" : "fail";
+  } catch (e) {
+    if (e instanceof CannotTellError) return "unknown";
+    throw e;
+  }
 }
 
 /** The per-run knobs a trigger set shares (everything but the prompt list). */
@@ -687,7 +729,8 @@ interface TriggerRunConfig {
   readonly trials: number;
   readonly model: string;
   readonly effort?: string | number;
-  readonly tools: readonly string[];
+  /** How each run's harness starts: what it approves, and what it must report. */
+  readonly start: RunStart;
   readonly timeoutMs: number;
   readonly spacing: number;
   readonly pluginDir: string;
@@ -721,7 +764,7 @@ async function runTriggerTrial(
       cwd,
       model: cfg.model,
       effort: cfg.effort,
-      tools: cfg.tools,
+      ...cfg.start.args,
       pluginDirs: [cfg.pluginDir],
       timeoutMs: cfg.timeoutMs,
     });
@@ -751,7 +794,7 @@ function triggerOutcome(
   const classified = classifyTimed(
     run,
     cfg.reader,
-    emptyWorld(liveCheck(cfg.served, cfg.model)),
+    emptyWorld(liveCheck(cfg.served, cfg.model), cfg.start.asked),
   );
   if (classified.kind === "lost")
     return stepOf(
@@ -908,14 +951,32 @@ function assertTriggerDiversity(spec: TriggerRateSpec): void {
   }
 }
 
+/** `names` in one order, so a list's order never moves a lock. */
+const sorted = (
+  names: readonly string[] | undefined,
+): readonly string[] | undefined =>
+  names === undefined ? undefined : [...names].sort();
+
 /** What a trigger-rate measurement runs with besides its runner. */
 export interface TriggerWiring extends EvalContext {
   /** The driver's parser and its own reasons a run is lost. */
   readonly reader: LossReader;
   /** The harness the driver runs: a model-facing input of the lock. */
   readonly harness: string;
+  /** What the harness's adapter declares of a run: the default a run approves. */
+  readonly defaults: RunDefaults;
   /** The machine's sandbox port; the `testbud/eval` entry and the audit wire it. */
   readonly host: EvalHost | undefined;
+}
+
+/** Refuse, before any run, a declared home the driven harness never reads. */
+async function assertHomeRead(
+  spec: Pick<TriggerRateSpec, "env">,
+  harness: string,
+): Promise<void> {
+  const defaults = (await getAdapter(harness)?.liveDriver?.())?.runDefaults;
+  const why = homeRefusal(spec.env, { harness, defaults });
+  if (why !== undefined) throw new Error(`measureTriggerRate: ${why}`);
 }
 
 /**
@@ -930,7 +991,7 @@ export async function measureTriggerRateSpec(
   runner: AgentRunner,
   wiring: TriggerWiring,
 ): Promise<TriggerRateReport> {
-  const { reader, harness, host, notify, proc } = wiring;
+  const { reader, harness, defaults, host, notify, proc } = wiring;
   assertKnownKeys(spec, TRIGGER_RATE_SPEC_KEYS, {
     caller: "measureTriggerRate",
     type: "TriggerRateSpec",
@@ -943,6 +1004,7 @@ export async function measureTriggerRateSpec(
     "measureTriggerRate",
     probeRuntimeOf(getAdapter(harness) ?? { name: harness }),
   );
+  await assertHomeRead(spec, harness);
   // Tell the CLI runner this script exercised the harness (see check-count.ts).
   recordCheck();
   // Deterministic gate FIRST — before spending a token (or packaging a skillsDir).
@@ -962,6 +1024,8 @@ export async function measureTriggerRateSpec(
         "(raise the model, or lower `minModel` for a deliberately cheap run).",
     );
 
+  // Refused before a skillsDir is packaged: a list the harness does not take.
+  const start = runStart({ harness, defaults }, spec.allowedTools);
   const { pluginDir, packaged, competitors, namespace } =
     resolveTriggerPluginDir(spec);
   const cfg: TriggerRunConfig = {
@@ -970,7 +1034,7 @@ export async function measureTriggerRateSpec(
     // under-selects, producing false-negative recall (see TriggerRateSpec.model).
     model,
     effort: spec.effort,
-    tools: spec.allowedTools ?? ["Read", "Edit", "Write", "Bash", "Skill"],
+    start,
     timeoutMs: spec.timeoutMs ?? 240000,
     spacing: (spec.spacingSec ?? 4) * 1000,
     pluginDir,
@@ -998,7 +1062,8 @@ export async function measureTriggerRateSpec(
               : undefined,
             model: cfg.model,
             effort: cfg.effort,
-            tools: [...cfg.tools].sort(),
+            allowedTools: sorted(start.args.allowedTools),
+            permissionMode: start.asked.permissionMode?.mode,
             fixture: spec.fixture,
             competitors,
             // The harness the driver runs is a model-facing input — a Claude vs
@@ -1080,21 +1145,22 @@ export async function measureTriggerRateSpec(
 /* v8 ignore start -- real claude subprocess; thin wrapper over measureTriggerRateSpec */
 /**
  * Measure a skill/behaviour's real trigger rate across prompts × trials. Defaults
- * to the real `claude` CLI (`claudeEvalDriver`); the audit passes the
- * `evalDriver` of the harness it reads. Requires that harness's binary + auth.
+ * to the real `claude` CLI (`claudeCodeLiveDriver`); the audit passes the
+ * `live` driver of the harness it reads. Requires that harness's binary + auth.
  */
 export async function measureTriggerRate(
   spec: TriggerRateSpec,
   opts: EvalContext & {
-    readonly evalDriver?: EvalDriver;
+    readonly live?: Pick<HarnessLiveDriver, "evalDriver" | "runDefaults">;
     readonly host?: EvalHost;
   },
 ): Promise<TriggerRateReport> {
   const { notify, proc } = opts;
-  const d = opts.evalDriver ?? claudeEvalDriver;
+  const live = opts.live ?? DEFAULT_LIVE;
+  const d = live.evalDriver;
   const measured = await measureTriggerRateSpec(spec, d.runner, {
     reader: d,
-    harness: d.harness ?? "claude-code",
+    ...startTarget(live),
     host: opts.host,
     notify,
     proc,

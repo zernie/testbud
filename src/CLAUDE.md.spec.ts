@@ -38,6 +38,13 @@ Each new port method gets a case in the conformance kit (${file("src/adapter-con
         anchor: "safety-matrix-stays-true",
       },
     ),
+    "coverage-table-stays-true": guidance(
+      "Any change to what a test or an eval can check on a surface or a harness updates the \"What's covered today\" table in docs/harness-testing.md, and its proof in the adapter's surface-delivery.test.ts, in the same PR.",
+      {
+        details: file("docs/contributing/rules.md"),
+        anchor: "coverage-table-stays-true",
+      },
+    ),
     "safe-by-default": guidance(
       "By default, the API never runs code the agent wrote, or a stranger's code, on the user's machine: the safe path is the default and the unsafe one is a named opt-in.",
       {

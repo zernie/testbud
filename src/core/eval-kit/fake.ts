@@ -1,5 +1,6 @@
 /**
- * Test doubles for an eval's own pieces: a finished `Run` for a scorer, an
+ * Test doubles for an eval's own pieces: a finished `Run` for a scorer, a
+ * `Trace` for a check, an
  * `InputReader` for `cases` and `task`, and a `Sample` for a report, so a user
  * unit-tests what they wrote without a model run. `Run`, `Sample` and the
  * other outputs are sealed (no literal of them compiles), so these are the
@@ -14,7 +15,9 @@ import { cannotTell } from "./cannot-tell.js";
 import type { ScoreContext } from "./def.js";
 import type { JudgeOptions, JudgeResult } from "../judge-result.js";
 import { JudgeUnavailableError } from "./judge.js";
-import type { RunUsage } from "../eval-driver.js";
+import type { RunUsage, Trace } from "../eval-driver.js";
+import { notCaptured } from "../run-facts.js";
+import { loadedSkills, type LoadedSkill } from "./loaded-skills.js";
 import { awaitOnly, finishedRun, type Run, type ShResult } from "./run.js";
 import type { InputReader, Sample } from "./samples.js";
 
@@ -92,6 +95,53 @@ export function fakeRun(partial: FakeRunInput = {}): Run {
   });
 }
 
+/** Why a fact nobody gave a fake trace cannot be read. */
+const NO_TRACE_FACT = { harness: "fakeTrace", why: "the test did not give it" };
+
+/**
+ * What {@link fakeTrace} takes: any field of a `Trace`, and every one it is
+ * not given has a default.
+ *
+ * @public
+ */
+export type FakeTraceInput = Partial<Trace>;
+
+/**
+ * A `Trace` for a unit test of a check: a run in which nothing happened (no
+ * tool call, no hook, no reply, no model request, no subagent, no file), with
+ * the fields you give in `partial` instead. `output` you give is also the one
+ * reply, unless you give `replies`.
+ *
+ * What a run can fail to record is unknown until you give it, never a zero:
+ * reading `turns` throws the `CannotTellError` a real run throws. Without
+ * `skills`, a skill check reads `toolCalls`.
+ *
+ * ```ts
+ * const t = fakeTrace({ output: "done", file: (p) => (p === "out.txt" ? "x" : null) });
+ * assertChecks(t, [check.writes({ include: ["out.txt"] })]);
+ * ```
+ *
+ * @param partial - the fields the test is about
+ *
+ * @public
+ */
+export function fakeTrace(partial: FakeTraceInput = {}): Trace {
+  const output = partial.output ?? "";
+  return seal<Trace>({
+    toolCalls: [],
+    hooks: { observable: true, declared: [], fired: [] },
+    replies: { observable: true, items: output === "" ? [] : [output] },
+    modelRequests: [],
+    subagents: [],
+    get turns(): number {
+      return notCaptured("the turn count is", NO_TRACE_FACT);
+    },
+    file: () => null,
+    ...partial,
+    output,
+  });
+}
+
 /**
  * What {@link fakeIo} reads: one plugin, its skills, and the declared files.
  *
@@ -102,30 +152,47 @@ export interface FakeIoInput {
   readonly plugin?: string;
   /** The skill directory names under the plugin. Default none. */
   readonly skills?: readonly string[];
-  /**
-   * The skills as they fire on the harness under test (`<plugin>:<skill>` on
-   * Claude Code, the bare name on Codex). Default the names in `skills`.
-   */
-  readonly skillIds?: readonly string[];
+  /** The skills in the run's own project. Default none. */
+  readonly projectSkills?: readonly string[];
+  /** The name of the harness's instruction file. Default `"AGENTS.md"`. */
+  readonly instructionFile?: string;
   /** Declared files, by path. A path not here is refused, as a missing file is. */
   readonly files?: { readonly [path: string]: string };
 }
 
+/** The skills `input` describes, as an install of them would be found. */
+const fakeSkills = (input: FakeIoInput): readonly LoadedSkill[] => {
+  const plugin = input.plugin ?? "plugin";
+  const own = (input.projectSkills ?? []).map((name) => ({
+    name,
+    firesAs: name,
+    from: "the project",
+  }));
+  const carried = (input.skills ?? []).map((name) => ({
+    name,
+    plugin,
+    firesAs: `${plugin}:${name}`,
+    from: plugin,
+  }));
+  return loadedSkills([...own, ...carried], FAKE);
+};
+
 /**
  * An `InputReader` for a unit test of an eval's `cases` and `task`: every
- * plugin directory reads as the one plugin you describe.
+ * plugin directory reads as the one plugin you describe, and every setup loads
+ * its skills and the project's.
  *
  * @param input - the plugin, its skills and the declared files
  *
  * @public
  */
 export function fakeIo(input: FakeIoInput = {}): InputReader {
-  const skills = input.skills ?? [];
   const files = input.files ?? {};
   return seal<InputReader>({
-    skillNames: () => skills,
+    skillNames: () => input.skills ?? [],
     pluginName: () => input.plugin ?? "plugin",
-    skillIds: () => input.skillIds ?? skills,
+    skills: () => fakeSkills(input),
+    instructionFile: input.instructionFile ?? "AGENTS.md",
     read: (path) => {
       const text: unknown = Reflect.get(files, path);
       if (typeof text !== "string")

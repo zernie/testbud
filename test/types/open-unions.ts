@@ -9,6 +9,7 @@
  * `// @ts-expect-error` marks must-NOT-compile cases.
  */
 import type {
+  AbVerdict,
   DropReason,
   EvalEnv,
   EvalOutcome,
@@ -17,9 +18,19 @@ import type {
   ShResult,
   CoverageCounts,
 } from "../../dist/entries/eval.js";
-import type { Reported } from "../../dist/entries/index.js";
+import type { PassVerdict } from "../../dist/entries/eval/score.js";
 import type {
+  CheckResult,
+  Confinement,
+  HookVerdict,
+  Reported,
+} from "../../dist/entries/index.js";
+import type {
+  RunAllowedToolsDefault,
+  RunPermissionModeDefault,
+  RunEffortDefault,
   RunModelDefault,
+  RunPluginDefault,
   RunSettingsDefault,
   RunToolsDefault,
   SkillFiringSignal,
@@ -35,6 +46,40 @@ function envClosed(e: EvalEnv): string {
   switch (e.kind) {
     case "local":
       return e.inherit;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+export function abVerdictClosed(v: AbVerdict): number {
+  switch (v) {
+    case "better":
+      return 1;
+    case "worse":
+      return -1;
+  }
+}
+
+// Guards: a user's branch on a hook's verdict handles a later word today.
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+export function hookVerdictClosed(v: HookVerdict): string {
+  switch (v) {
+    case "blocked":
+    case "allowed":
+    case "timed-out":
+    case "inconclusive":
+      return v;
+  }
+}
+
+// Guards: a backend that confines in another way adds a kind, and a reader's
+// branch on how a run was confined handles it today.
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+export function confinementClosed(c: Confinement): string {
+  switch (c.kind) {
+    case "confined":
+      return c.profile;
+    case "unconfined":
+      return c.why.kind;
   }
 }
 
@@ -79,6 +124,10 @@ function lossClosed(l: RunLoss): string {
     case "setup-failed":
     case "rate-limited":
     case "model-substituted":
+    case "stub-unanswered":
+    case "instructions-missing":
+    case "subagents-cut":
+    case "intercept-not-enforced":
       return l.kind;
   }
 }
@@ -137,6 +186,7 @@ function firingClosed(f: SkillFiringSignal): string {
 function modelClosed(m: RunModelDefault): string {
   switch (m.kind) {
     case "passed":
+    case "named-only":
     case "harness-picks":
       return m.kind;
   }
@@ -152,6 +202,24 @@ function toolsClosed(t: RunToolsDefault): string {
 }
 
 // @ts-expect-error -- the ~future arm leaves a path with no return.
+function allowedToolsClosed(t: RunAllowedToolsDefault): string {
+  switch (t.kind) {
+    case "passed":
+    case "harness-picks":
+      return t.kind;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function permissionModeClosed(t: RunPermissionModeDefault): string {
+  switch (t.kind) {
+    case "passed":
+    case "harness-picks":
+      return t.kind;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
 function settingsClosed(t: RunSettingsDefault): string {
   switch (t.kind) {
     case "passed":
@@ -159,6 +227,54 @@ function settingsClosed(t: RunSettingsDefault): string {
       return t.kind;
   }
 }
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function effortClosed(t: RunEffortDefault): string {
+  switch (t.kind) {
+    case "passed":
+    case "harness-picks":
+      return t.kind;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function pluginClosed(t: RunPluginDefault): string {
+  switch (t.kind) {
+    case "passed":
+    case "harness-picks":
+      return t.kind;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function checkClosed(r: CheckResult): number {
+  switch (r.verdict) {
+    case "pass":
+    case "fail":
+      return r.score;
+    case "unknown":
+      return 0;
+  }
+}
+
+// @ts-expect-error -- the ~future arm leaves a path with no return.
+function passClosed(r: PassVerdict): string {
+  switch (r.verdict) {
+    case "pass":
+    case "fail":
+      return r.verdict;
+    case "unknown":
+      return r.why;
+  }
+}
+
+// Guards: "not unknown" is no longer "it has a score": a later verdict may
+// have none. Asking for the pass or the fail reads the score as before.
+export const scoreOf = (r: CheckResult): number =>
+  // @ts-expect-error -- the ~future arm has no score.
+  r.verdict === "unknown" ? 0 : r.score;
+export const passedScore = (r: CheckResult): number =>
+  r.verdict === "pass" || r.verdict === "fail" ? r.score : 0;
 
 // Guards: no value of the ~future arm can be built, object or string.
 // @ts-expect-error -- "~unconstructible" is missing, and it can hold no value.
@@ -189,7 +305,13 @@ export {
   firingClosed,
   modelClosed,
   toolsClosed,
+  allowedToolsClosed,
+  permissionModeClosed,
   settingsClosed,
+  effortClosed,
+  pluginClosed,
+  checkClosed,
+  passClosed,
   builtEnv,
   builtReason,
   allCounted,

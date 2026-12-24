@@ -246,7 +246,9 @@ describeSurfaces(
       {},
       {
         ...plugin("bp", { "bin/fxbin": "#!/bin/sh\necho MARK_BIN\n" }),
-        model: bash("fxbin"),
+        model: bash(
+          'fxbin; echo "rc=$?"; echo "PATH=$PATH"; echo "SHELL=$SHELL"; type -a fxbin; IFS=:; for p in $PATH; do case "$p" in *bp*) echo "[$p]"; ls -la "$p"; "$p/fxbin"; echo "direct=$?";; esac; done',
+        ),
       },
     ),
     lsp: { kind: "untried", issue: 1430 },

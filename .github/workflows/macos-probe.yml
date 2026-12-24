@@ -60,6 +60,11 @@ jobs:
       - run: npm ci
       - run: npm run build
       # $TEST unquoted on purpose: a space-separated list becomes several file filters.
+      - run: |
+          CC=$(sed -nE 's/.*VALIDATED_CC_VERSION = "([0-9.]+)".*/\1/p' src/adapters/claude-code/dialect-drift.ts | head -n1)
+          npm i -g "@anthropic-ai/claude-code@$CC" "@openai/codex@0.153.0"
+          echo "TESTBUD_EXPECT_SANDBOX=1" >> "$GITHUB_ENV"
+          echo "TESTBUD_REQUIRE_BINARIES=claude,codex" >> "$GITHUB_ENV"
       - name: Run the requested test files
         if: inputs.test != ''
         run: npx vitest run $TEST --reporter=default --reporter=json --outputFile=macos-probe.json

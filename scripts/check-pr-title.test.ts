@@ -73,6 +73,14 @@ describe("check-pr-title judgeBody", () => {
       "that entry sits right under a heading or a closing line",
       "## Changes\nBREAKING CHANGE: a.\nCloses #2\nBREAKING CHANGE: b.\nSee #123.\n\nCloses #1",
     ],
+    [
+      "a second paragraph of the entry names an issue",
+      "BREAKING CHANGE: a.\n\nSee #123.\nRun init.\n\nCloses #1",
+    ],
+    [
+      "an entry says it fixes an issue and goes on",
+      "BREAKING CHANGE: a.\nThis fixes #3 too.\nRun init.\n\nCloses #1",
+    ],
   ])("refuses a breaking title when %s", async (_what, body) => {
     expect(await kindOf(BREAKING, body)).toBe("refused");
   });

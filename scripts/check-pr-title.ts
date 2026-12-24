@@ -101,51 +101,52 @@ BREAKING CHANGE: \`audit --json\` is schema 8.
 
 Closes #123`;
 
-const firstLine = (text: string): string => text.split(/\r?\n/, 1)[0] ?? "";
+/** The start of a line an author wrote as an entry, whether or not the release reads it as one. */
+const ENTRY = /^[\s>*_#-]*BREAKING[ -]CHANGE/;
 
-/** A line an author wrote as an entry, whether or not the release reads it as one. */
-const ENTRY_LINE = /^[\s>*_#-]*BREAKING[ -]CHANGE/gm;
+/** The line that ends the list: closing words and issue numbers, nothing else. */
+const CLOSING =
+  /^(close[sd]?|fix(e[sd])?|resolve[sd]?):? ([\w./-]*#\d+[\s,]*(and )?)+\.?$/i;
 
-/**
- * The first line of an entry that the changelog drops, or undefined. The parser
- * ends an entry at a line that names an issue, and drops that line and the rest;
- * a closing line (`Closes #12`) or a blank one is where an author ends it.
- */
-function droppedLine(
-  body: string,
-  entries: readonly string[],
-  parser: CommitParser,
-): string | undefined {
-  const kept = new Set(entries.flatMap((e) => e.split(/\r?\n/)));
-  const closes = (line: string): boolean =>
-    parser
-      .parse(`chore: line\n\n${line}`)
-      .references.some((r) => r.action !== null);
-  let inEntry = false;
-  for (const line of body.split(/\r?\n/)) {
-    if (line.search(ENTRY_LINE) !== -1) inEntry = true;
-    else if (line.trim() === "" || closes(line)) inEntry = false;
-    else if (inEntry && !kept.has(line)) return line;
-  }
-  return undefined;
+/** The lines of a text that carry words, trimmed. */
+const linesOf = (text: string): readonly string[] =>
+  text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+
+/** What the author wrote as the list: from the first entry to the closing line after the last one. */
+function writtenList(body: string): readonly string[] {
+  const lines = linesOf(body);
+  const isEntry = (line: string): boolean => ENTRY.test(line);
+  const start = lines.findIndex(isEntry);
+  if (start === -1) return [];
+  const last = lines.findLastIndex(isEntry);
+  const end = lines.findIndex((line, i) => i > last && CLOSING.test(line));
+  return lines
+    .slice(start, end === -1 ? undefined : end)
+    .map((line) => line.replace(/^(\* )?BREAKING[ -]CHANGE:\s*/, ""));
 }
 
-/** Why the entries of a breaking description would not publish as written, or null. */
-function listProblem(
-  body: string,
-  entries: readonly string[],
-  parser: CommitParser,
-): string | null {
+/**
+ * Why the list would not publish as written, or null. One comparison, so no way
+ * the parser has of losing or adding a line needs a case of its own.
+ */
+function listProblem(body: string, entries: readonly string[]): string | null {
   if (entries.length === 0)
     return `the title says "!" but the description has no entry the changelog can print; ${EXAMPLE}`;
-  const swallowing = entries.find((e) => /\r?\n\s*\r?\n/.test(e));
+  const swallowing = entries.find((e) => /\S\s*\r?\n\s*\r?\n\s*\S/.test(e));
   if (swallowing !== undefined)
-    return `the entry "${firstLine(swallowing)}" would publish everything below it too; ${EXAMPLE}`;
-  if ((body.match(ENTRY_LINE) ?? []).length > entries.length)
-    return `the release reads ${String(entries.length)} of the BREAKING CHANGE lines, so the others would be lost; ${EXAMPLE}`;
-  const dropped = droppedLine(body, entries, parser);
-  if (dropped !== undefined)
-    return `the changelog would end the entry before "${dropped}": a line that names an issue ends it. Move the issue number to the "Closes #N" line, or write its full link; ${EXAMPLE}`;
+    return `the entry "${linesOf(swallowing)[0] ?? ""}" would publish the paragraphs below it too; ${EXAMPLE}`;
+  const written = writtenList(body);
+  const published = entries.flatMap(linesOf);
+  const at = Math.max(written.length, published.length);
+  for (let i = 0; i < at; i++) {
+    if (written[i] === published[i]) continue;
+    return written[i] === undefined
+      ? `the changelog would also publish "${published[i] ?? ""}", which is below the closing line; ${EXAMPLE}`
+      : `the changelog would lose "${written[i] ?? ""}". Start each entry with BREAKING CHANGE: and no bullet, and name an issue in it by its full link, not by #N; ${EXAMPLE}`;
+  }
   return null;
 }
 
@@ -170,12 +171,12 @@ export async function judgeBody(
   // A header that is not breaking, because a breaking one makes the preset invent
   // an entry out of the subject. The last paragraph stands for whatever is added
   // to the description later (`pr-describe.yml` appends its summary).
-  const parser = new CommitParser((await createPreset()).parser);
-  const { notes } = parser.parse(`chore: body\n\n${body}\n\nAdded later`);
+  const { notes } = new CommitParser((await createPreset()).parser).parse(
+    `chore: body\n\n${body}\n\nAdded later`,
+  );
   const reason = listProblem(
     body,
     notes.map((n) => n.text),
-    parser,
   );
   return reason === null
     ? { kind: "ok", release }

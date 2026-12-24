@@ -223,7 +223,9 @@ export function describeSurfaces(
         if (!("run" in proof) || proof.run === undefined) return;
         const trace = await proof.run();
         await trace.cleanup?.();
-        expect(JSON.stringify(trace).includes(proof.shows ?? "")).toBe(
+        const said = JSON.stringify(trace);
+        // The end of the trace holds what the tools answered.
+        expect(said.includes(proof.shows ?? ""), said.slice(-4000)).toBe(
           mustShow(proof, harness.binary),
         );
       });

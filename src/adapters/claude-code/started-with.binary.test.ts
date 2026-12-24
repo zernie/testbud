@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { partition } from "remeda";
 import { describe, expect } from "vitest";
 
 import { askedStart, startLoss } from "../../core/started-with.js";
@@ -139,11 +140,19 @@ describe("the permission mode the real claude starts in", () => {
     const modes = Object.keys(by.reportedAs).filter(
       (mode) => mode !== "bypassPermissions",
     );
-    const got = modes.map((permissionMode) => [
-      permissionMode,
-      started({ permissionMode }, { project: PLAN }).permissionMode,
-    ]);
+    const help = spawnSync(claudeCodeRuntime.agentBinary, ["--help"], {
+      encoding: "utf8",
+    }).stdout;
+    const [offered, refused] = partition(modes, (m) => help.includes(`"${m}"`));
+    const start = (permissionMode: string) =>
+      started({ permissionMode }, { project: PLAN }).permissionMode;
     // Guards (#1402): a word the CLI reports under another name would lose every run that names it.
-    expect(got).toEqual(modes.map((mode) => [mode, by.reportedAs[mode]]));
+    expect(offered).toContain("plan");
+    expect(offered.map((mode) => [mode, start(mode)])).toEqual(
+      offered.map((mode) => [mode, by.reportedAs[mode]]),
+    );
+    // Guards: a word this CLI does not have yet (`manual` on 2.1.187) stops the run, never starts it in another mode.
+    for (const mode of refused)
+      expect(() => start(mode)).toThrow("no init line");
   });
 });

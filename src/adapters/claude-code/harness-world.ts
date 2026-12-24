@@ -43,6 +43,13 @@ const HARNESS = "claude-code";
  */
 export const SCRATCH_ENV = "CLAUDE_CODE_TMPDIR";
 
+/**
+ * Claude Code's switch for starting a turn while MCP servers still connect;
+ * `0` waits for them. Measured on 2.1.187: unset, a script whose first call is
+ * an MCP tool gets "No such tool available".
+ */
+export const MCP_NONBLOCKING_ENV = "MCP_CONNECTION_NONBLOCKING";
+
 /** `settings` as the file at `path`, `{cwd}` naming the copy; nothing when there are none. */
 const settingsAt = (
   path: string,
@@ -85,7 +92,7 @@ function looseSkillsManifest({
   ];
 }
 
-/** The files a scripted run reads beside the copy, and where it keeps its scratch files. */
+/** The files a scripted run reads beside the copy, and the variables it runs under. */
 export function prepareWorld(world: HarnessWorld): PreparedWorld {
   const scratch = join(world.homeDir, "tmp");
   const { settings, userSettings } = world.options;
@@ -97,7 +104,8 @@ export function prepareWorld(world: HarnessWorld): PreparedWorld {
     // A file inside creates the directory: writes are the world's only mkdir.
     { path: join(scratch, ".keep"), text: "" },
   ];
-  return { kind: "ready", writes, env: { [SCRATCH_ENV]: scratch } };
+  const env = { [SCRATCH_ENV]: scratch, [MCP_NONBLOCKING_ENV]: "0" };
+  return { kind: "ready", writes, env };
 }
 
 /** A JSON object read from `read(path)`, or undefined (absent or not an object). */

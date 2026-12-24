@@ -11,10 +11,7 @@ import { afterAll } from "vitest";
 
 import { cleanupTmpDir, makeTmpDir } from "../../core/test-utils.js";
 import { runHarnessTest } from "../../entries/index.js";
-import {
-  describeSurfaces,
-  type SurfaceProof,
-} from "../../testing/surface-matrix.test-support.js";
+import { describeSurfaces } from "../../testing/surface-matrix.test-support.js";
 import { claudeCode, type ClaudeCodeOptions } from "./harness.js";
 import { claudeCodeRuntime } from "./runtime.js";
 
@@ -67,9 +64,9 @@ const runs = (
       ...spec,
     }),
 });
-const proves = (...args: Parameters<typeof runs>): SurfaceProof => ({
+const proves = (...args: Parameters<typeof runs>) => ({
   ...runs(...args),
-  mark: "✅",
+  mark: "✅" as const,
 });
 
 /** The smallest MCP server there is: one tool, one answer. */
@@ -209,17 +206,21 @@ describeSurfaces(
         options: { allowedTools: ["mcp__plugin_mp_fx__ping"] },
       },
     ),
-    mods: proves(
-      "MARK_MOD",
-      {},
-      {
-        ...plugin("guard", {
-          "hooks/hooks.json": JSON.stringify({ modules: ["./register.ts"] }),
-          "hooks/register.ts": MOD,
-        }),
-        model: bash("echo hi"),
-      },
-    ),
+    mods: {
+      ...proves(
+        "MARK_MOD",
+        {},
+        {
+          ...plugin("guard", {
+            "hooks/hooks.json": JSON.stringify({ modules: ["./register.ts"] }),
+            "hooks/register.ts": MOD,
+          }),
+          model: bash("echo hi"),
+        },
+      ),
+      // Measured: 2.1.285 ignores `modules`, 2.1.286 loads it.
+      since: "2.1.286",
+    },
     // It starts; what it returns arrives later, and no check reads it.
     workflows: {
       ...runs(

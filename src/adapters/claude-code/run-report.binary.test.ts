@@ -74,8 +74,13 @@ describe("a real run that starts a subagent", () => {
           value: { input: requests * PER_REQUEST },
         });
         // Guards (P0): the subagent's own text, never the launch receipt
-        // nor the frame the CLI writes around it for the parent model.
-        expect(run.subagents.map((s) => s.output)).toEqual(["working"]);
+        // nor the frame the CLI writes around it for the parent model. A CLI
+        // that gives a background subagent's text nowhere (2.1.187) must be
+        // read as "not captured", never as an empty answer.
+        const given = !background || out.stdout.includes("summary_is_report");
+        expect(run.subagents).toMatchObject([
+          given ? { output: "working" } : { output: "", outputNotCaptured: {} },
+        ]);
       },
     );
 });

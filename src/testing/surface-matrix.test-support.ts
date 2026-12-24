@@ -16,11 +16,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { coerce, gte } from "semver";
 import { describe, expect } from "vitest";
 
 import type { PluginLayout } from "../core/layout.js";
 import { htmlBlockTokens } from "../core/markdown.js";
-import { testWithBinary } from "./binaries.test-support.js";
+import { probeBinary, testWithBinary } from "./binaries.test-support.js";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const DOC = "docs/harness-testing.md";
@@ -100,7 +101,9 @@ interface Run {
 /**
  * What stands behind one harness's Test cell.
  *
- * - `run`: the run proves it here.
+ * - `run`: the run proves it here. With `since`, the harness loads the surface
+ *   from that version on: the cell names it, and on an older binary the run
+ *   must NOT show the text.
  * - `file`: another test file proves it; the file must exist.
  * - `gap`: it does not work, and the cell links the issue. With a `run`, the
  *   run must still NOT show the text: the day it does, the cell is out of date.
@@ -108,7 +111,11 @@ interface Run {
  * - `absent`: the harness has no such surface.
  */
 export type SurfaceProof =
-  | ({ readonly kind: "run"; readonly mark: "✅" | "🟡" } & Run)
+  | ({
+      readonly kind: "run";
+      readonly mark: "✅" | "🟡";
+      readonly since?: string;
+    } & Run)
   | {
       readonly kind: "file";
       readonly mark: "✅" | "🟡" | "n/a";
@@ -142,9 +149,20 @@ function wordsOf(proof: SurfaceProof): string {
     case "absent":
       return "no such surface";
     case "run":
+      return proof.since ?? "";
     case "file":
       return "";
   }
+}
+
+/** Whether the run on this `binary` must show the surface's text. */
+function mustShow(proof: SurfaceProof, binary: string): boolean {
+  if (proof.kind !== "run") return false;
+  if (proof.since === undefined) return true;
+  const probe = probeBinary(binary);
+  const version = probe.kind === "answers" ? coerce(probe.version) : null;
+  if (version === null) throw new Error(`${binary}: no version to compare`);
+  return gte(version, proof.since);
 }
 
 /** The table under the heading: its header, then each row, as plain text cells. */
@@ -206,7 +224,7 @@ export function describeSurfaces(
         const trace = await proof.run();
         await trace.cleanup?.();
         expect(JSON.stringify(trace).includes(proof.shows ?? "")).toBe(
-          proof.kind === "run",
+          mustShow(proof, harness.binary),
         );
       });
     }

@@ -29,6 +29,7 @@ const seen = (shows: string, files: Files, spec: Partial<Spec> = {}) => ({
       prompt: "hi",
       model: [{ text: "ok" }],
       timeoutMs: 100_000,
+      sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
       ...spec,
     }),
 });

@@ -132,6 +132,7 @@ testWithBinary(codexRuntime.agentBinary)(
         { text: "ok" },
       ],
       timeoutMs: 100_000,
+      sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
     });
     const verdict = (text: string) => check.received(text).eval(run).verdict;
     // Guards: testbud#1424, each of these was sent and read as not received.

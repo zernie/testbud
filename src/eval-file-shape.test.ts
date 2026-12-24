@@ -14,9 +14,9 @@
  *      promises, so a module that awaits nothing cannot have run one;
  *   2. no import of a paid runner at all — after the migration the paid subpath
  *      is not part of an eval file's vocabulary;
- *   3. a `defineEval({…})` default export declaring the six-concept shape (a
- *      spread battery, or `cases`, `task`, `score` and `report` written out)
- *      and no key `defineEval` refuses.
+ *   3. a default export of one `defineEval({…})`, or an object of them, each
+ *      declaring the six-concept shape (a spread battery, or `cases`, `task`,
+ *      `score` and `report` written out) and no key `defineEval` refuses.
  *
  * None is the whole property alone. (1) without (2) would pass a file that
  * called a runner and dropped the promise; (2) without (1) would pass a file
@@ -72,44 +72,63 @@ export function importedNames(sf: ts.SourceFile): string[] {
   return out;
 }
 
-/** The `defineEval(…)` argument object of a default export, if there is one. */
-function defineEvalArg(sf: ts.SourceFile): ts.ObjectLiteralExpression | null {
+/** The object literal inside a `defineEval({…})` call, or null for any other node. */
+function defineEvalArg(n: ts.Node): ts.ObjectLiteralExpression | null {
+  if (!ts.isCallExpression(n) || n.expression.getText() !== "defineEval")
+    return null;
+  const a = n.arguments[0];
+  return a && ts.isObjectLiteralExpression(a) ? a : null;
+}
+
+/** What the module exports as its default, in either module form. */
+function defaultExport(sf: ts.SourceFile): ts.Expression | null {
   for (const s of sf.statements) {
-    if (
-      ts.isExportAssignment(s) &&
-      s.isExportEquals !== true &&
-      ts.isCallExpression(s.expression) &&
-      s.expression.expression.getText() === "defineEval"
-    ) {
-      const a = s.expression.arguments[0];
-      return a && ts.isObjectLiteralExpression(a) ? a : null;
-    }
-    // `.cjs` files say `module.exports = defineEval({…})`.
-    if (
-      ts.isExpressionStatement(s) &&
-      ts.isBinaryExpression(s.expression) &&
-      ts.isCallExpression(s.expression.right) &&
-      s.expression.right.expression.getText() === "defineEval"
-    ) {
-      const a = s.expression.right.arguments[0];
-      return a && ts.isObjectLiteralExpression(a) ? a : null;
-    }
+    if (ts.isExportAssignment(s) && s.isExportEquals !== true)
+      return s.expression;
+    // `.cjs` files say `module.exports = …`.
+    if (ts.isExpressionStatement(s) && ts.isBinaryExpression(s.expression))
+      return s.expression.right;
   }
   return null;
 }
 
-/** Does the module default-export a `defineEval(…)` call? Pure. */
-export function defaultExportsDefineEval(sf: ts.SourceFile): boolean {
-  return defineEvalArg(sf) !== null;
+/**
+ * The `defineEval({…})` argument of every eval in the file: one for a default
+ * export of one eval, one per key for an object of several. Empty when any part
+ * of the export is something else, so one bad key fails the whole file.
+ */
+function defineEvalArgs(
+  sf: ts.SourceFile,
+): readonly ts.ObjectLiteralExpression[] {
+  const exported = defaultExport(sf);
+  if (exported === null) return [];
+  const evals: readonly ts.Node[] = ts.isObjectLiteralExpression(exported)
+    ? exported.properties.map((pr) =>
+        ts.isPropertyAssignment(pr) ? pr.initializer : pr,
+      )
+    : [exported];
+  const args = evals.map(defineEvalArg).filter((a) => a !== null);
+  return args.length === evals.length ? args : [];
 }
 
-/** The keys a `defineEval({…})` literal declares that it is refused for. Pure. */
-export function refusedKeys(sf: ts.SourceFile): string[] {
+/** Does the module default-export one eval, or an object of evals? Pure. */
+export function defaultExportsDefineEval(sf: ts.SourceFile): boolean {
+  return defineEvalArgs(sf).length > 0;
+}
+
+const keysOf = (arg: ts.ObjectLiteralExpression): readonly string[] =>
+  arg.properties.map(
+    (pr) => pr.name?.getText().replace(/^["']|["']$/g, "") ?? "",
+  );
+
+const refusedIn = (arg: ts.ObjectLiteralExpression): string[] => {
   const refused: ReadonlySet<string> = new Set(UNREAD_KEYS);
-  const arg = defineEvalArg(sf);
-  return (arg?.properties ?? [])
-    .map((pr) => pr.name?.getText().replace(/^["']|["']$/g, "") ?? "")
-    .filter((n) => refused.has(n));
+  return keysOf(arg).filter((n) => refused.has(n));
+};
+
+/** The keys the file's `defineEval({…})` literals declare that are refused. Pure. */
+export function refusedKeys(sf: ts.SourceFile): string[] {
+  return defineEvalArgs(sf).flatMap(refusedIn);
 }
 
 /** The batteries a six-concept eval spreads in, as `testbud/eval` exports them. */
@@ -123,17 +142,8 @@ const BATTERY_NAMES: ReadonlySet<string> = new Set(BATTERIES);
 /** The four pieces a hand-written six-concept eval spells out. */
 const SIX_CONCEPT = ["cases", "task", "score", "report"] as const;
 
-/**
- * The forms a `defineEval({…})` literal declares: each refused key it
- * names, plus `"six-concept"` when it spreads a battery or spells out all of
- * cases, task, score and report. Pure. A correct file declares `"six-concept"` alone.
- */
-export function declaredForms(sf: ts.SourceFile): string[] {
-  const arg = defineEvalArg(sf);
-  if (arg === null) return [];
-  const names = arg.properties.map(
-    (pr) => pr.name?.getText().replace(/^["']|["']$/g, "") ?? "",
-  );
+function formsIn(arg: ts.ObjectLiteralExpression): string[] {
+  const names = keysOf(arg);
   const spreadsBattery = arg.properties.some(
     (pr) =>
       ts.isSpreadAssignment(pr) &&
@@ -142,9 +152,19 @@ export function declaredForms(sf: ts.SourceFile): string[] {
   );
   const spelledOut = SIX_CONCEPT.every((k) => names.includes(k));
   return [
-    ...refusedKeys(sf),
+    ...refusedIn(arg),
     ...(spreadsBattery || spelledOut ? ["six-concept"] : []),
   ];
+}
+
+/**
+ * The forms each eval of the file declares, one list per eval: each refused key
+ * it names, plus `"six-concept"` when it spreads a battery or spells out all of
+ * cases, task, score and report. Pure. In a correct file every list is
+ * `["six-concept"]`.
+ */
+export function declaredForms(sf: ts.SourceFile): string[][] {
+  return defineEvalArgs(sf).map(formsIn);
 }
 
 const FILES = globSync("**/*.eval.{mjs,cjs,js,mts,cts,ts}", {
@@ -165,18 +185,19 @@ describe("every eval file in this repo describes its eval", () => {
     const sf = parse(f, src);
     assert.ok(
       defaultExportsDefineEval(sf),
-      `${f}: must \`export default defineEval({…})\``,
+      `${f}: must \`export default defineEval({…})\`, or an object of them`,
     );
     assert.deepEqual(
       topLevelAwaits(sf),
       [],
       `${f}: the module body awaits — importing this file does work`,
     );
-    assert.deepEqual(
-      declaredForms(sf),
-      ["six-concept"],
-      `${f}: must declare the six-concept form alone (found ${JSON.stringify(declaredForms(sf))})`,
-    );
+    for (const forms of declaredForms(sf))
+      assert.deepEqual(
+        forms,
+        ["six-concept"],
+        `${f}: must declare the six-concept form alone (found ${JSON.stringify(forms)})`,
+      );
     const paid = importedNames(sf).filter(isPaid);
     assert.deepEqual(
       paid,
@@ -267,7 +288,7 @@ test("a refused key is caught in either module form, and a typo is not a key", (
     "x.eval.mjs",
     `export default defineEval({ measureTrigerRate: {} });\n`,
   );
-  assert.deepEqual(declaredForms(typo), []);
+  assert.deepEqual(declaredForms(typo), [[]]);
 });
 
 test("the exactly-one-form check accepts the six-concept shape and refuses a mix", () => {
@@ -279,7 +300,7 @@ test("the exactly-one-form check accepts the six-concept shape and refuses a mix
         `export default defineEval({ ...triggerRate({}), trials: 3 });\n`,
       ),
     ),
-    ["six-concept"],
+    [["six-concept"]],
   );
   // Guards: the four pieces written out are the same form.
   assert.deepEqual(
@@ -289,7 +310,7 @@ test("the exactly-one-form check accepts the six-concept shape and refuses a mix
         `export default defineEval({ cases, trials: 1, task, score, report });\n`,
       ),
     ),
-    ["six-concept"],
+    [["six-concept"]],
   );
   // Guards: three of the four pieces is not a form, so a dropped piece fails.
   assert.deepEqual(
@@ -299,7 +320,7 @@ test("the exactly-one-form check accepts the six-concept shape and refuses a mix
         `export default defineEval({ cases, task, score });\n`,
       ),
     ),
-    [],
+    [[]],
   );
   // Guards: a refused key beside a battery is still seen.
   assert.deepEqual(
@@ -309,14 +330,40 @@ test("the exactly-one-form check accepts the six-concept shape and refuses a mix
         `export default defineEval({ runEval: {}, ...abTest({}) });\n`,
       ),
     ),
-    ["runEval", "six-concept"],
+    [["runEval", "six-concept"]],
   );
   // Guards: a spread of something that is not a battery declares nothing.
   assert.deepEqual(
     declaredForms(
       parse("x.eval.mjs", `export default defineEval({ ...other() });\n`),
     ),
-    [],
+    [[]],
+  );
+});
+
+test("a file of several evals is checked eval by eval", () => {
+  // Guards: a valid eval beside a broken one does not hide it.
+  const several = parse(
+    "x.eval.mjs",
+    `export default { good: defineEval({ ...abTest({}) }), "half-done": defineEval({ cases, task }) };\n`,
+  );
+  assert.equal(defaultExportsDefineEval(several), true);
+  assert.deepEqual(declaredForms(several), [["six-concept"], []]);
+  // Guards: a key that is not a `defineEval` call fails the file.
+  for (const other of ["bad: paid_runEval({})", "...more", "shorthand"])
+    assert.equal(
+      defaultExportsDefineEval(
+        parse(
+          "x.eval.mjs",
+          `export default { good: defineEval({ ...abTest({}) }), ${other} };\n`,
+        ),
+      ),
+      false,
+      other,
+    );
+  assert.equal(
+    defaultExportsDefineEval(parse("x.eval.mjs", `export default {};\n`)),
+    false,
   );
 });
 

@@ -595,7 +595,11 @@ jobs:
     # TODO(#1137): 5 once every job runs under 3.5 min.
     timeout-minutes: 8
     steps:
+      # Full history, contents on demand: the site build dates each guide from git.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: actions/setup-node@v7
         with:

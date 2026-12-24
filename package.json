@@ -2,7 +2,7 @@
   "name": "testbud",
   "version": "0.0.0-semantically-released",
   "type": "module",
-  "description": "Tests for your Claude Code setup: check CLAUDE.md references, test skills, subagents and hooks.",
+  "description": "Like ESLint and Jest, for your Claude Code setup: check CLAUDE.md references, test skills, subagents and hooks.",
   "keywords": [
     "claude-code",
     "codex",
@@ -19,7 +19,7 @@
     "testing",
     "linter"
   ],
-  "homepage": "https://github.com/zernie/testbud#readme",
+  "homepage": "https://testbud.dev",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/zernie/testbud.git"

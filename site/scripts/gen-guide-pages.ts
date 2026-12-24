@@ -15,9 +15,9 @@ import {
 } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readGuideDates } from "../guide-dates.ts";
+import { GUIDES_DIR, GUIDES_SOURCE } from "../site-pages.ts";
 import {
-  GUIDES_DIR,
-  GUIDES_SOURCE,
   guideDir,
   guidePageHtml,
   guidesIndexHtml,
@@ -27,6 +27,7 @@ import {
 const siteRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const source = join(siteRoot, "..", GUIDES_SOURCE);
 
+const dates = readGuideDates();
 const guides = readdirSync(source)
   .filter((file) => extname(file) === ".md")
   .sort()
@@ -38,9 +39,13 @@ const guides = readdirSync(source)
 rmSync(join(siteRoot, GUIDES_DIR), { recursive: true, force: true });
 mkdirSync(join(siteRoot, GUIDES_DIR), { recursive: true });
 for (const guide of guides) {
-  const dir = join(siteRoot, guideDir(guide.slug));
+  const pageDir = guideDir(guide.slug);
+  const dir = join(siteRoot, pageDir);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "index.html"), guidePageHtml(guide));
+  writeFileSync(
+    join(dir, "index.html"),
+    guidePageHtml(guide, dates.get(pageDir)),
+  );
 }
 writeFileSync(
   join(siteRoot, GUIDES_DIR, "index.html"),

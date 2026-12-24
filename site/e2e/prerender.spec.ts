@@ -50,6 +50,39 @@ test("every page in the sitemap has its text and pictures without JavaScript", a
   await context.close();
 });
 
+test("every guide tells search engines when it last changed", async ({
+  page,
+}) => {
+  await page.goto("/sitemap.xml");
+  const dated = await page.evaluate(async () => {
+    const xml = await (await fetch("/sitemap.xml")).text();
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    return [...doc.querySelectorAll("url")].map((url) => ({
+      path: new URL(url.querySelector("loc")?.textContent ?? "").pathname,
+      day: url.querySelector("lastmod")?.textContent,
+    }));
+  });
+  const guides = dated.filter(({ path }) => /^\/guides\/[^/]+\/$/.test(path));
+  expect(guides.length).toBeGreaterThan(0);
+  for (const { path, day } of guides) {
+    expect(day, `the sitemap's date for ${path}`).toMatch(/^\d{4}-\d\d-\d\d$/);
+    await page.goto(path);
+    const data: unknown = JSON.parse(
+      await page.locator('script[type="application/ld+json"]').innerText(),
+    );
+    // Guards: a guide shipped without its article data, or dated differently in the two places.
+    expect(data, path).toMatchObject({
+      "@graph": [
+        { "@type": "Article", dateModified: day },
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [{ position: 1 }, { position: 2 }, { position: 3 }],
+        },
+      ],
+    });
+  }
+});
+
 test("React takes the served markup over instead of rendering it again", async ({
   page,
   request,

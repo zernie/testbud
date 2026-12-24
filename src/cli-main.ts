@@ -2608,58 +2608,60 @@ function unparsedMcpFileError(
   ]);
 }
 
-/** What the live MCP checks read, whichever harness's servers they start. */
-interface LiveMcpTarget {
-  readonly report: ScanReport;
-  readonly files: string[];
-  readonly ruleOn: (file: string) => boolean;
+/** What the live MCP checks are told, whichever harness's servers they start. */
+interface LiveMcpAsked {
+  readonly harnesses: NonEmpty<SelectedHarness>;
+  readonly excludes: ExcludeSet;
   readonly json: boolean;
+  readonly rules: RuleResolver;
 }
 
-/** The live MCP checks against the servers one harness declares. */
-async function printLiveMcpOf(
-  { report, files, ruleOn, json }: LiveMcpTarget,
+/** The tools one harness's agents name, against the servers it declares. */
+async function printLiveMcpTools(
+  report: ScanReport,
+  { harnesses, json }: LiveMcpAsked,
   adapter: HarnessAdapter,
 ): Promise<void> {
-  const view = diskView(report.dir);
+  if (harnesses.length > 1 && !json)
+    console.log(`\nMCP servers of ${adapter.name}:`);
   const own = heldBy(report, adapter.name);
-  const mcpErrs = await verifyLiveMcpTools(view, own, adapter);
-  printJsonOrText(json, { mcpContractTools: mcpErrs }, () =>
-    formatMcpContractReport(mcpErrs),
+  const errs = await verifyLiveMcpTools(diskView(report.dir), own, adapter);
+  printJsonOrText(json, { mcpContractTools: errs }, () =>
+    formatMcpContractReport(errs),
   );
-  const markErrs = await verifyLiveMcpMarks(view, { files, ruleOn }, adapter);
-  printJsonOrText(json, { mcpMarks: markErrs }, () =>
-    formatMcpMarksReport(markErrs),
+}
+
+/** The marks in every instruction file, against the servers any harness declares. */
+async function printLiveMcpMarks(
+  report: ScanReport,
+  { harnesses, excludes, json, rules }: LiveMcpAsked,
+): Promise<void> {
+  const errs = await verifyLiveMcpMarks(
+    diskView(report.dir),
+    {
+      files: findInstructionFiles([], excludes, agentDirs(harnesses)),
+      ruleOn: (f) => rules.severityAt(MCP_MARK_RULE, f) !== false,
+    },
+    { layouts: harnesses.map((h) => h.adapter.layout) },
   );
+  printJsonOrText(json, { mcpMarks: errs }, () => formatMcpMarksReport(errs));
 }
 
 /**
  * The audit's LIVE MCP checks, run only under consent on the user's own repo:
- * each STARTS the declared servers. The contract tools agents reference, then
- * the `testbud:mcp` marks `lint` leaves as "not checked" (#949).
+ * each STARTS the declared servers. The contract tools agents reference, asked
+ * per harness; then the `testbud:mcp` marks `lint` leaves as "not checked"
+ * (#949), asked once, since a mark does not say who reads it.
  */
 async function printLiveMcpChecks(
   report: ScanReport,
-  ctx: {
-    readonly harnesses: NonEmpty<SelectedHarness>;
-    readonly excludes: ExcludeSet;
-    readonly json: boolean;
-    readonly rules: RuleResolver;
-  },
+  asked: LiveMcpAsked,
 ): Promise<void> {
-  const { harnesses, json } = ctx;
-  const target: LiveMcpTarget = {
-    report,
-    json,
-    files: findInstructionFiles([], ctx.excludes, agentDirs(harnesses)),
-    ruleOn: (f) => ctx.rules.severityAt(MCP_MARK_RULE, f) !== false,
-  };
   // One harness at a time: each starts its own servers, and two may share a port.
-  await inOrder(harnesses, async ({ adapter }) => {
-    if (harnesses.length > 1 && !json)
-      console.log(`\nMCP servers of ${adapter.name}:`);
-    await printLiveMcpOf(target, adapter);
-  });
+  await inOrder(asked.harnesses, ({ adapter }) =>
+    printLiveMcpTools(report, asked, adapter),
+  );
+  await printLiveMcpMarks(report, asked);
 }
 
 /** One audit section: the JSON object under `--json`, else its text block. */

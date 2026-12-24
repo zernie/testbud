@@ -16,6 +16,7 @@ import { join, resolve } from "node:path";
 
 import { ADAPTERS } from "./adapter-registry.js";
 import { cleanupTmpDir, humanCliEnv, makeTmpDir } from "./core/test-utils.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -107,6 +108,7 @@ describe("lint starts no MCP server (#949)", () => {
 
 describe("a config that does not parse (#742)", () => {
   beforeEach(() => {
+    writeFileSync(join(dir, ".testbudrc.json"), declaringMd());
     writeFileSync(
       join(dir, ".mcp.json"),
       '{"mcpServers": {"gh": {"command": "x"}},}',

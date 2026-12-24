@@ -157,7 +157,7 @@ describe("audit reads every harness, and the order decides nothing", () => {
   });
 });
 
-describe("nothing declared: files of two harnesses are both read (#1438)", () => {
+describe("nothing declared, files of two harnesses (#1438)", () => {
   it.each([
     ["skills only the first loads", skill(md, "only-md", ONE), 1],
     ["skills only the second loads", skill(agents, "only-agents", TWO), 1],
@@ -173,9 +173,16 @@ describe("nothing declared: files of two harnesses are both read (#1438)", () =>
     expect((await audit(found)).inventory.skills).toBe(skills);
   });
 
-  it("lint finds the same as when both are declared (#919)", async () => {
+  it("lint stops and names both; the printed list reads both (#919)", async () => {
     const files = { ...BOTH, [agents.layout.settingsPath]: 'model = "m"\n' };
-    expect(await lintFindings(files)).toEqual(
+    const r = await cli(repo(files), "lint");
+    // Guards: a run that read only the harness it guessed.
+    expect(r.exitCode).toBe(2);
+    const paste = r.stderr.slice(
+      r.stderr.indexOf("{"),
+      r.stderr.lastIndexOf("}") + 1,
+    );
+    expect(await lintFindings({ ...files, ".testbudrc.json": paste })).toEqual(
       await lintFindings({ ...files, ...config(MD_FIRST) }),
     );
   });

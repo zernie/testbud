@@ -49,6 +49,7 @@ import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { diskView } from "./host/disk-view.io.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
+import { declaring } from "./testing/harness-list.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -249,13 +250,19 @@ for (const a of ADAPTERS.filter((x) => !fenced(x) && !x.subagents)) {
   });
 }
 
+/** {@link fixtureFiles} and the harness list `lint` needs. */
+const listed = (a: HarnessAdapter): Record<string, string> => ({
+  ...fixtureFiles(a),
+  ".testbudrc.json": declaring([a]),
+});
+
 /** `lint` names every unit that holds the trifecta on harness `a`. */
 const lintNamesUnits = (a: HarnessAdapter): void => {
   test("lint still names every unit that holds the trifecta: nothing is silenced (#392)", () => {
     // A unit that only inherits the session is as exposed as before, so lint
     // still names it — inside the one repository-wide finding (#539), which
     // spells out up to five names; this fixture has four.
-    const dir = put(fixtureFiles(a));
+    const dir = put(listed(a));
     const out = spawnSync("node", [CLI, "lint"], {
       cwd: dir,
       encoding: "utf-8",
@@ -277,7 +284,7 @@ const lintNamesUnits = (a: HarnessAdapter): void => {
 /** `lint` annotates the inheriting units once on harness `a`. */
 const lintAnnotates = (a: HarnessAdapter): void => {
   test("lint annotates the inheriting units once for the repo, every other finding at its file (#539)", () => {
-    const dir = put(fixtureFiles(a));
+    const dir = put(listed(a));
     const r = scanOne(diskView(dir), a);
     const env: NodeJS.ProcessEnv = { ...process.env, GITHUB_ACTIONS: "true" };
     delete env.GITHUB_STEP_SUMMARY;

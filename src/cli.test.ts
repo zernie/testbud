@@ -32,6 +32,7 @@ import { summaryText } from "./cli-main.js";
 import { findKeyFilesInSpecSource } from "./core/keyfiles-source.js";
 import { starterHarnessName } from "./setup-plan.js";
 import { canRunTypeScript, detectNodeCaps } from "./ts-runner-caps.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 // The starter `init` writes on THIS Node: a fresh project has no local tsx, so the
 // choice is Node's own type stripping — the same probe `init` makes.
@@ -554,6 +555,7 @@ export default instructionFile({
 });
 `,
       );
+      writeFileSync(join(specDir, ".testbudrc.json"), declaringMd());
       const compileResult = await run("compile", specDir);
       assert.equal(
         compileResult.exitCode,
@@ -589,8 +591,9 @@ export default instructionFile({
         join(dir, "CLAUDE.md"),
         "# CLAUDE.md\n\nRead <!-- testbud:file src/missing.ts --> first.\n",
       );
-      const before = await run("lint", dir);
+      const before = await run(`lint ${HARNESS}`, dir);
       assert.equal(before.exitCode, 2, before.stdout.slice(0, 600));
+      assert.ok(before.stdout.includes("src/missing.ts"), before.stdout);
       await run("init --yes --no-install", dir);
       assert.ok(existsSync(join(dir, "CLAUDE.md.spec.ts")), "init adopted");
       const after = await run("lint", dir);
@@ -655,9 +658,10 @@ export default instructionFile({
 // ---------------------------------------------------------------------------
 
 describe("lint asks a hand-written instruction file for a spec only once opted in (#766)", () => {
-  it("zero-config lint prints no spec warning; testbud:recommended still gates it", async () => {
+  it("lint with only the harness list prints no spec warning; testbud:recommended still gates it", async () => {
     const dir = writableRepo();
     try {
+      writeFileSync(join(dir, ".testbudrc.json"), declaringMd());
       const plain = await run("lint", dir);
       // Guards: lint checks the file the user hand-edits as it is.
       assert.doesNotMatch(plain.stdout, /require-instructions-spec/);
@@ -666,7 +670,7 @@ describe("lint asks a hand-written instruction file for a spec only once opted i
       // What `init` writes: the opt-in, at error.
       writeFileSync(
         join(dir, ".testbudrc.json"),
-        JSON.stringify({ extends: "testbud:recommended" }),
+        declaringMd({ extends: "testbud:recommended" }),
       );
       const opted = await run("lint", dir);
       assert.equal(opted.exitCode, 2, opted.stdout);
@@ -693,6 +697,7 @@ describe("E2E: inline enforcement", () => {
       join(inlineDir, "package.json"),
       JSON.stringify({ name: "test-inline", scripts: {} }),
     );
+    writeFileSync(join(inlineDir, ".testbudrc.json"), declaringMd());
     // Symlink node_modules so checkLinterRule can find ESLint
     // when the spawned CLI runs with cwd=inlineDir.
     symlinkSync(
@@ -881,11 +886,11 @@ Real rule:
 /** Run `fn` with `dir` on `testbud:recommended`, which turns the spec demand on (#766). */
 async function withOptIn<T>(dir: string, fn: () => Promise<T>): Promise<T> {
   const config = join(dir, ".testbudrc.json");
-  writeFileSync(config, '{ "extends": "testbud:recommended" }\n');
+  writeFileSync(config, declaringMd({ extends: "testbud:recommended" }));
   try {
     return await fn();
   } finally {
-    rmSync(config);
+    writeFileSync(config, declaringMd());
   }
 }
 
@@ -902,6 +907,7 @@ describe("E2E: frontmatter mode is DISABLED (kept in code, inert in lint)", () =
       join(fmDir, "package.json"),
       JSON.stringify({ name: "test-fm", scripts: {} }),
     );
+    writeFileSync(join(fmDir, ".testbudrc.json"), declaringMd());
     symlinkSync(
       resolve(process.cwd(), "node_modules"),
       join(fmDir, "node_modules"),
@@ -3092,6 +3098,7 @@ describe("CLI: markdown-mode file/cmd verification", () => {
     mkdirSync(join(dir, "src"));
     writeFileSync(join(dir, "src", "real.ts"), "export const x = 1;\n");
     writeFileSync(join(dir, "CLAUDE.md"), claudeMd);
+    writeFileSync(join(dir, ".testbudrc.json"), declaringMd());
     return dir;
   }
 
@@ -3186,6 +3193,7 @@ describe("CLI: testbud eject", () => {
   });
 
   it("leaves lint quiet on the ejected file (no require-instructions-spec error)", async () => {
+    writeFileSync(join(tmpDir, ".testbudrc.json"), declaringMd());
     const { stdout, stderr, exitCode } = await run("lint CLAUDE.md", tmpDir);
     assert.ok(
       !(stdout + stderr).includes("require-instructions-spec"),
@@ -3341,7 +3349,7 @@ describe("CLI: testbud lint directory arg + strict gating", () => {
     // The strict config init --strict now writes: structural rules gate.
     writeFileSync(
       join(dir, ".testbudrc.json"),
-      JSON.stringify({
+      declaringMd({
         rules: {
           "subagent-tool-contract": "error",
           "subagent-frontmatter": "error",

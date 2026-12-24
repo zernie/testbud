@@ -37,6 +37,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { SHIPPED_SKILLS, STARTER_HARNESS_NAMES } from "./setup-plan.js";
 import { getAdapter } from "./adapter-registry.js";
 import { skillsHome } from "./core/layout.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -321,12 +322,17 @@ function specsUnder(root: string, dir = ""): readonly string[] {
 
 const POINTER = "@AGENTS.md\n";
 
+/** The config of a scratch repo that lists its harness, plus `rest`. */
+function configure(
+  s: Scratch,
+  rest: Readonly<Record<string, unknown>> = {},
+): void {
+  writeFileSync(join(s.root, ".testbudrc.json"), declaringMd(rest));
+}
+
 /** Opt the scratch repo into the spec demand as `init` does (#766: off by default). */
 function optIn(s: Scratch): void {
-  writeFileSync(
-    join(s.root, ".testbudrc.json"),
-    '{ "extends": "testbud:recommended" }\n',
-  );
+  configure(s, { extends: "testbud:recommended" });
 }
 
 test("#765: `@AGENTS.md` redirects, root and nested, owe no spec — init adopts only their targets and the first lint is clean", () => {
@@ -344,7 +350,8 @@ test("#765: `@AGENTS.md` redirects, root and nested, owe no spec — init adopts
       );
     }
     const owed = ["AGENTS.md", "packages/a/AGENTS.md", "packages/b/AGENTS.md"];
-    // Guards: zero-config lint asks no file for a spec (#766).
+    // Guards: lint with only the harness list asks no file for a spec (#766).
+    configure(s);
     assert.deepEqual(lintSpecFindings(s), []);
     // Guards: opted in, the rule fires on exactly the real files, never a pointer.
     optIn(s);

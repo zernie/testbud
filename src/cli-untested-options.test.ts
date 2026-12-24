@@ -20,6 +20,7 @@ import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 // __dirname is src/ when vitest resolves the .ts source → ".." is the repo root.
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
@@ -55,6 +56,7 @@ function suggestion(out: string): string {
 
 beforeEach(() => {
   dir = makeTmpDir("cli-untested-opts");
+  write(".testbudrc.json", declaringMd());
   // A TypeScript-SHAPED repo: detection will say `.ts` unless told otherwise.
   write("tsconfig.json", "{}\n");
   write("package.json", JSON.stringify({ name: "demo-repo" }));
@@ -85,7 +87,7 @@ function extensions(): { detected: RegExp; configure: string; want: RegExp } {
     : { detected: /\.mjs$/, configure: "cjs", want: /\.cjs$/ };
 }
 
-test("detection decides the suggested test extension with no config", () => {
+test("detection decides the suggested test extension with none configured", () => {
   // The control. A tsconfig.json is enough to write TypeScript, unasked —
   // wherever TypeScript can be executed at all.
   assert.match(suggestion(lint()), extensions().detected);
@@ -95,7 +97,7 @@ test("…and `testExtension` in .testbudrc.json overrides it", () => {
   const { configure, want } = extensions();
   write(
     ".testbudrc.json",
-    JSON.stringify({
+    declaringMd({
       rules: { "untested-skill": ["warn", { testExtension: configure }] },
     }),
   );
@@ -113,7 +115,7 @@ test("…from any of the three untested-* rules, since they share their options"
   const { configure, want } = extensions();
   write(
     ".testbudrc.json",
-    JSON.stringify({
+    declaringMd({
       rules: { "untested-hook": ["warn", { testExtension: configure }] },
     }),
   );
@@ -132,7 +134,7 @@ test("a nonsense extension is ignored, not written into an unrunnable path", () 
   // execute, and that the nonsense value never reaches it.
   write(
     ".testbudrc.json",
-    JSON.stringify({
+    declaringMd({
       rules: { "untested-skill": ["warn", { testExtension: "rb" }] },
     }),
   );

@@ -164,7 +164,7 @@ describe("a named harness runs, and says what named it", () => {
       [md.layout.settingsPath]: "{}\n",
       "AGENTS.md": "# A\n",
     });
-    const r = await cli(dir, "lint");
+    const r = await cli(dir, "audit");
     expect(r.stdout).toContain(
       `Harness: ${md.name} (from ${md.layout.settingsPath})`,
     );
@@ -180,7 +180,7 @@ describe("linked surfaces (supported by the loader) as evidence", () => {
     });
     mkdirSync(join(dir, own), { recursive: true });
     symlinkSync(join(dir, "shared-skill"), join(dir, own, "s"), "dir");
-    const r = await cli(dir, "lint");
+    const r = await cli(dir, "audit");
     // Guards: a symlinked surface is a supported layout, never a refusal.
     expect(r.stderr).not.toContain("✗");
     expect(r.stdout).toContain(`Harness: ${md.name} (from ${own}/s)`);
@@ -191,7 +191,7 @@ describe("linked surfaces (supported by the loader) as evidence", () => {
     const dir = repo();
     mkdirSync(join(dir, own), { recursive: true });
     symlinkSync(join(dir, "missing"), join(dir, own, "s"), "dir");
-    const r = await cli(dir, "lint");
+    const r = await cli(dir, "audit");
     // Guards: a link to nothing must not pick a harness.
     expect(r.exitCode).toBe(2);
   });

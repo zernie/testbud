@@ -222,6 +222,8 @@ describe.skipIf(where.kind !== "found")("after the command exits", () => {
   });
 });
 
+const [shell = "", ...args] = launchArgv("job-group");
+
 /**
  * Run the job-group launcher and send it SIGINT between the two steps "start
  * the command" and "write its group id". The group id file is a pipe with no
@@ -231,7 +233,6 @@ async function interruptAtStart(
   env: Readonly<Record<string, string>> & { readonly VIG_SRT_PGID: string },
   running: () => boolean,
 ): Promise<void> {
-  const [shell = "", ...args] = launchArgv("job-group");
   spawnSync("mkfifo", [env.VIG_SRT_PGID]);
   const child = spawn(shell, args, { env, stdio: "ignore" });
   const closed = once(child, "close");
@@ -260,7 +261,6 @@ describe("the job-group launcher under plain bash", () => {
     VIG_SRT_PGID: join(io, "job.pgid"),
     VIG_SRT_CMD: cmd,
   });
-  const [shell = "", ...args] = launchArgv("job-group");
 
   test("passes stdin and the exit code through, and prints no job notices", () => {
     const r = spawnSync(shell, args, {
@@ -291,8 +291,7 @@ describe("the job-group launcher under plain bash", () => {
       timeout: 500,
       killSignal: "SIGTERM",
     });
-    // Guards: the group is killed until it is empty; on macOS one kill misses
-    // a process that is being started.
+    // Guards: one kill misses a process macOS is just starting, so it repeats.
     const gone = await until(() => alive(secs) === 0, 1000);
     const left = gone ? "" : survivors(secs);
     reap(secs);

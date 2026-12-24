@@ -195,7 +195,9 @@ describe("iterateSidecars and symlinks", () => {
     });
     // The nested case the recursion exists for, in a real directory.
     writeSidecarManifest(tmp, {
+      // eslint-disable-next-line local/no-harness-names -- the tool, by the name a user knows it under: no adapter for it is registered.
       specFile: "copilot.spec.ts",
+      // eslint-disable-next-line local/no-harness-names -- the tool, by the name a user knows it under: no adapter for it is registered.
       target: ".github/copilot-instructions.md",
       compiledAt: new Date().toISOString(),
       files: {},
@@ -211,6 +213,7 @@ describe("iterateSidecars and symlinks", () => {
     const seen: string[] = [];
     iterateSidecars(tmp, (target) => seen.push(target));
     assert.deepEqual(seen.sort(), [
+      // eslint-disable-next-line local/no-harness-names -- the tool, by the name a user knows it under: no adapter for it is registered.
       ".github/copilot-instructions.md",
       "CLAUDE.md",
       "Linked.md",

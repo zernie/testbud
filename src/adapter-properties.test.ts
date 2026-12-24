@@ -56,12 +56,16 @@ import { makeTmpDir } from "./core/tmp-root.js";
 import { ADAPTERS } from "./adapter-registry.js";
 // eslint-disable-next-line local/harness-scope -- opencode is a prototype outside the registry; the properties hold it by name
 import { opencodeAdapter } from "./adapters/opencode/adapter.js";
+// eslint-disable-next-line local/harness-scope, local/no-harness-names -- copilot is a prototype outside the registry; the properties hold it by name
+import { copilotAdapter } from "./adapters/copilot/adapter.js";
 import { diskView } from "./host/disk-view.io.js";
 
 /** Every implementation of the port in this repo: shipped and prototype. */
 const IMPLEMENTATIONS: readonly HarnessAdapter[] = [
   ...ADAPTERS,
   opencodeAdapter,
+  // eslint-disable-next-line local/no-harness-names -- held by name, like the import
+  copilotAdapter,
 ];
 
 /**

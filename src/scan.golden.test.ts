@@ -70,6 +70,10 @@ import {
   stabilize,
 } from "./scan-report-compare.js";
 import { readBy } from "./testing/shared-repo.test-support.js";
+import {
+  twoHookFiles,
+  twoMcpFiles,
+} from "./testing/two-sources.test-support.js";
 
 const UPDATE = process.env.UPDATE_SCAN_GOLDEN === "1";
 const GOLDEN_DIR = join(REPO_ROOT, "test", "golden", "scan");
@@ -324,6 +328,14 @@ function fillFolders(abs: string, h: HarnessAdapter): void {
   write(abs, "pkg/real.md", "# real\n");
 }
 
+const fillFrom =
+  (filesFor: (layout: HarnessAdapter["layout"]) => Record<string, string>) =>
+  (abs: string, h: HarnessAdapter): void => {
+    instructionFiles(abs, false);
+    for (const [rel, body] of Object.entries(filesFor(h.layout)))
+      write(abs, rel, body);
+  };
+
 const SITE_SAMPLE = join(
   REPO_ROOT,
   "test/fixtures/site-sample/sample-repo.files.json",
@@ -383,6 +395,16 @@ const CASES: readonly Case[] = [
     fill: fillFolders,
     modes: ["disk"],
     own: folderReaders,
+  },
+  {
+    name: "two-hook-files",
+    fill: fillFrom(twoHookFiles),
+    modes: ["disk", "map"],
+  },
+  {
+    name: "two-mcp-files",
+    fill: fillFrom(twoMcpFiles),
+    modes: ["disk", "map"],
   },
   {
     name: "site-sample",

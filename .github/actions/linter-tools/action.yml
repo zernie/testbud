@@ -2,8 +2,8 @@ name: "testbud linter tools"
 description: >
   Install the JVM and Go linter CLIs the gated real-binary catalog tests in
   src/core/linters.test.ts need (detekt, ktlint, checkstyle, golangci-lint), cached,
-  and fail fast when one does not resolve. The caller sets up a JDK first
-  (actions/setup-java). One definition for every OS cell, so the Linux and macOS jobs
+  and fail fast when one does not resolve. The caller puts a JDK on PATH first
+  (setup-java on Linux, the preinstalled one on macOS). One definition for every OS cell, so the Linux and macOS jobs
   cannot drift apart.
 
 inputs:

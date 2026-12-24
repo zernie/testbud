@@ -120,10 +120,14 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.3"
-      - uses: actions/setup-java@v6
-        with:
-          distribution: "temurin"
-          java-version: "21"
+      # Java 21 ships in the macos-15 image. actions/setup-java does not find it there and
+      # downloads one, so an outage of the download API failed every shard.
+      - name: Use the preinstalled Java 21
+        run: |
+          [ -x "$JAVA_HOME_21_arm64/bin/java" ] || { echo "::error::the runner image has no Java 21 at JAVA_HOME_21_arm64"; exit 1; }
+          echo "JAVA_HOME=$JAVA_HOME_21_arm64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_arm64/bin" >> "$GITHUB_PATH"
+          "$JAVA_HOME_21_arm64/bin/java" -version
       - run: npm ci
       # The same linter CLIs and pinned harness CLIs as ci.yml's `test` job, so their tests run
       # here instead of skipping. sed, not `grep -oP`: macOS grep has no -P.

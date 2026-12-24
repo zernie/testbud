@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { isRelativeHref, REPO_RAW } from "../doc-links";
-import { pageUrl } from "../site-pages";
+import { GUIDES_DIR, GUIDES_SOURCE, pageUrl } from "../site-pages";
 import { FEATURED_GUIDES } from "../src/guides/featured";
 import { sitemapXml } from "../vite.sitemap";
 import {
-  GUIDES_DIR,
-  GUIDES_SOURCE,
   guideDir,
+  guideJsonLd,
   guidePageHtml,
   guidesIndexHtml,
   parseGuide,
@@ -34,7 +33,7 @@ describe("the guide pages", () => {
       // Guards: a guide whose frontmatter lost a field would ship an untitled, undescribed page.
       expect(guide.title).not.toBe("");
       expect(guide.description).not.toBe("");
-      const html = guidePageHtml(guide);
+      const html = guidePageHtml(guide, "2026-12-18");
       expect(html).toContain(
         `<link rel="canonical" href="${pageUrl(guideDir(guide.slug))}" />`,
       );
@@ -102,6 +101,18 @@ describe("the guide pages", () => {
       );
   });
 
+  it("structured data cannot close its own script tag", () => {
+    const guide = parseGuide(
+      "x",
+      '---\ntitle: "a </script> b"\ndescription: D\n---\n',
+    );
+    // Guards: a title that ends the script early and spills the rest onto the page.
+    expect(guidePageHtml(guide, undefined).split("</script>")).toHaveLength(2);
+    expect(JSON.stringify(guideJsonLd(guide, undefined))).not.toContain(
+      "dateModified",
+    );
+  });
+
   it("refuses a guide without a title, naming the file", () => {
     // Guards: a missing field fails the build instead of shipping an empty <title>.
     expect(() => parseGuide("x", "---\ndescription: D\n---\n# x\n")).toThrow(
@@ -125,10 +136,10 @@ describe("the guide pages", () => {
   });
 
   it("the sitemap lists every guide and the index", () => {
-    const xml = sitemapXml([
-      GUIDES_DIR,
-      ...guides.map((g) => guideDir(g.slug)),
-    ]);
+    const xml = sitemapXml(
+      [GUIDES_DIR, ...guides.map((g) => guideDir(g.slug))],
+      new Map(),
+    );
     for (const dir of [GUIDES_DIR, ...guides.map((g) => guideDir(g.slug))]) {
       // Guards: a guide page that search engines are never told about.
       expect(xml).toContain(`<loc>${pageUrl(dir)}</loc>`);

@@ -11,10 +11,27 @@ export const SITE_ORIGIN = "https://testbud.dev";
 /** A page directory relative to the site root, without slashes at either end: `""` is the landing. */
 export type PageDir = string;
 
+/** Where the guides' markdown lives in the repository. */
+export const GUIDES_SOURCE = "docs/guides/";
+
+/** The page directory every guide sits under; also the index page. */
+export const GUIDES_DIR: PageDir = "guides";
+
 /** The canonical URL of a page directory, with the trailing slash GitHub Pages serves it at. */
 export function pageUrl(dir: PageDir): string {
   return dir === "" ? `${SITE_ORIGIN}/` : `${SITE_ORIGIN}/${dir}/`;
 }
+
+/** The HTML file of a page directory, relative to the site root. */
+export function pageFile(dir: PageDir): string {
+  return dir === "" ? "index.html" : `${dir}/index.html`;
+}
+
+/**
+ * The empty root of a page React renders. The build writes the page's markup into it
+ * (`vite.prerender.ts`), matching this exact text, so every such page spells its root like this.
+ */
+export const ROOT_SLOT = '<div id="root"></div>';
 
 /**
  * Pages that are built and kept out of search. `/report/` shows whichever repository its link names,

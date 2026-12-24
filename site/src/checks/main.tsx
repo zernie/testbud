@@ -1,6 +1,5 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
 import "../index.css";
+import { mount } from "../mount";
 import { CheckPage } from "./CheckPage";
 
 /**
@@ -22,11 +21,4 @@ function resolveSlug(): string {
   return m ? m[1] : "";
 }
 
-const root = document.getElementById("root");
-if (root) {
-  createRoot(root).render(
-    <StrictMode>
-      <CheckPage slug={resolveSlug()} />
-    </StrictMode>,
-  );
-}
+mount(<CheckPage slug={resolveSlug()} />);

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Term } from "@/components/Term";
+import { Term, TermLine } from "@/components/Term";
 import { CommandBlock } from "@/components/CommandBlock";
 import drawn from "../../../../testbud-audit-terminal.txt?raw";
 
@@ -137,8 +137,9 @@ export function Hero() {
             Test your CLAUDE.md, skills and hooks.
           </h1>
           <p className="mb-10 max-w-[460px] text-base leading-[1.6] text-foreground/70 sm:text-lg">
-            Every import, tool and skill checked against your repo before it
-            breaks a session, with a grade out of 100.
+            Like ESLint and Jest, for your Claude Code setup. Every import, tool
+            and skill checked against your repo before it breaks a session, with
+            a grade out of 100.
           </p>
           <CommandBlock command="npx testbud audit" />
           <p className="mt-4 text-[13px] text-muted-foreground">
@@ -156,10 +157,9 @@ export function Hero() {
             className="term-cli [&_pre]:text-[calc((100vw-72px)/36.6)]"
           >
             {PHONE_ROWS.map((line, n) => (
-              <pre key={n}>
+              <TermLine key={n} line={line}>
                 <AuditLine line={line} />
-                {"\n"}
-              </pre>
+              </TermLine>
             ))}
           </Term>
         </div>
@@ -170,10 +170,9 @@ export function Hero() {
             className="term-cli"
           >
             {AUDIT_OUTPUT.split("\n").map((line, n) => (
-              <pre key={n}>
+              <TermLine key={n} line={line}>
                 <AuditLine line={line} />
-                {"\n"}
-              </pre>
+              </TermLine>
             ))}
           </Term>
         </div>

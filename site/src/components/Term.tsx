@@ -89,3 +89,26 @@ export function Term({
     </div>
   );
 }
+
+/**
+ * One line of a `Term`'s output: a `<pre>` holding `children` (the line, tinted) and a newline. An
+ * empty line is the newline alone, as the string child itself: an HTML parser drops the first
+ * newline of a `<pre>`, and React's server renderer writes a spare one only for such a child.
+ */
+export function TermLine({
+  line,
+  className,
+  children,
+}: {
+  line: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  if (line === "") return <pre className={className}>{"\n"}</pre>;
+  return (
+    <pre className={className}>
+      {children}
+      {"\n"}
+    </pre>
+  );
+}

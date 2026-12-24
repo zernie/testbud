@@ -50,6 +50,8 @@ The full table, including `init`, is [Exit codes](cli.md#exit-codes).
 
 - [Claude skill not triggering?](guides/claude-skill-not-triggering.md): every static cause of a skill that never fires, then how to measure its trigger rate.
 - [How to test Claude skills](guides/how-to-test-claude-skills.md): static check, deterministic test, real-model eval, and what each needs.
+- [claude plugin eval vs testbud](guides/claude-plugin-eval-vs-testbud.md): what each one loads, costs and does in CI, and when the built-in one is enough.
+- [skill-creator vs testbud](guides/skill-creator-vs-testbud.md): writing a skill with one, keeping it working with the other.
 - [AGENTS.md vs CLAUDE.md](guides/agents-md-vs-claude-md.md): which file Claude Code and Codex read, and when Claude Code skips `AGENTS.md`.
 - [Claude Code hooks not working?](guides/claude-code-hooks-not-working.md): why a hook never fires or never blocks, and how to test it with no model.
 - [CLAUDE.md size limit](guides/claude-md-size-limit.md): the limits Claude Code and Codex apply to instruction files, and how to measure them.

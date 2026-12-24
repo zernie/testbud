@@ -13,7 +13,8 @@ import snapshot from "@measured/validate-overlap.json";
  * never an ✗: absence of a run is not a defect in somebody else's product.
  *
  * Static Vite MPA entry, like the check pages — real HTML, own <title>/OG/canonical,
- * no router, no SSR. Links are `../`-relative (one level deep) to hold under `base: "./"`.
+ * text rendered at build (vite.prerender.ts), no router. Links are `../`-relative (one level
+ * deep) to hold under `base: "./"`.
  */
 
 interface Case {
@@ -196,6 +197,24 @@ export function ComparisonPage() {
           ))}
         </div>
       </section>
+
+      <p className="mt-10 text-sm leading-relaxed text-muted-foreground">
+        Comparing eval tools? Read{" "}
+        <a
+          className="text-primary hover:underline"
+          href="../guides/claude-plugin-eval-vs-testbud/"
+        >
+          claude plugin eval vs testbud
+        </a>{" "}
+        and{" "}
+        <a
+          className="text-primary hover:underline"
+          href="../guides/skill-creator-vs-testbud/"
+        >
+          skill-creator vs testbud
+        </a>
+        .
+      </p>
 
       <section className="mt-16 rounded-xl border border-border/60 bg-card/40 p-6">
         <h2 className="text-base font-semibold">Grade your own harness</h2>

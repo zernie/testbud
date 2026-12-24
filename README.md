@@ -29,7 +29,7 @@
 
 <p align="center">
   <strong>Tests for your Claude Code setup: check CLAUDE.md references, test skills, subagents and hooks.</strong><br>
-  For Claude Code. Codex support is in progress.
+  Like ESLint and Jest, for your Claude Code setup. Codex support is in progress.
 </p>
 
 <!-- Rendered from a real run by `node tools/render-audit-image.ts`; a test fails when the audit's output no longer matches it. -->
@@ -139,6 +139,10 @@ Not JavaScript? `npx testbud lint` (after `init`, or with `--harness=`) needs no
 </details>
 
 [Full FAQ →](docs/faq.md)
+
+## Guides
+
+[Test Claude skills](https://testbud.dev/guides/how-to-test-claude-skills/) · [A skill that doesn't fire](https://testbud.dev/guides/claude-skill-not-triggering/) · [Hooks that don't run](https://testbud.dev/guides/claude-code-hooks-not-working/) · [Claude ignores CLAUDE.md](https://testbud.dev/guides/claude-code-ignores-claude-md/) · [testbud or `claude plugin eval`?](https://testbud.dev/guides/claude-plugin-eval-vs-testbud/) · [testbud or skill-creator?](https://testbud.dev/guides/skill-creator-vs-testbud/) · [All guides](https://testbud.dev/guides/)
 
 ## Docs
 

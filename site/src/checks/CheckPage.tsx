@@ -5,8 +5,8 @@ import { checkBySlug, ruleDocUrl, type CheckDoc } from "./checks";
  * One audit-check explainer page — the "React-errors-have-a-page" shape: a stable,
  * shareable, indexable URL (`/checks/<slug>/`) per check. Rendered as a static Vite
  * MPA entry (see site/scripts/gen-check-pages.ts), so each page is real HTML with its
- * own <title>/OG for SEO — no client router, no SSR, no backend. Reuses the site's
- * Tailwind theme so it reads as one aesthetic.
+ * own <title>/OG and its text rendered at build (vite.prerender.ts) — no client router,
+ * no backend. Reuses the site's Tailwind theme so it reads as one aesthetic.
  *
  * Links use `../../`-relative hrefs (this page lives two levels deep) so they stay
  * correct under Vite's `base: "./"` — the same relative-base contract the landing

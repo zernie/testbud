@@ -11,7 +11,7 @@ import { map } from "remeda";
 import { ADAPTERS } from "../adapter-registry.js";
 import type { HarnessAdapter } from "../core/adapter.js";
 import type { NonEmpty } from "../core/harness-evidence.js";
-import { skillsHome } from "../core/layout.js";
+import { projectHome } from "../core/layout-lists.js";
 import { makeTmpDir } from "../core/tmp-root.js";
 import { diskView } from "../host/disk-view.io.js";
 import {
@@ -78,7 +78,7 @@ export function skillAt(
   h: Pick<HarnessToScan, "layout">,
   name: string,
 ): { readonly dir: string; readonly file: string } {
-  const dir = `${skillsHome(h.layout) ?? "skills"}/${name}`;
+  const dir = `${projectHome(h.layout, "skill") ?? "skills"}/${name}`;
   return { dir, file: `${dir}/SKILL.md` };
 }
 

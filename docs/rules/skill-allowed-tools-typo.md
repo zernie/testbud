@@ -14,7 +14,7 @@ This rule is in the **`structural`** group, beside its subagent twin
 miss of a real tool name, and it found nothing on the 31 SKILL.md files in
 testbud's corpus of public plugins that declare `allowed-tools`. So:
 
-- `testbud lint` reports it at **`warn`** with no config, and still exits 0;
+- `testbud lint` reports it at **`warn`** when your config sets nothing for it, and still exits 0;
 - under `testbud:recommended` (which `init` writes) it is an **`error`** and
   fails the build;
 - it counts toward the `audit` grade.

@@ -42,10 +42,10 @@ inputs:
     description: >
       The harness this repo targets, e.g. 'claude-code' or 'codex' (maps to
       the CLI's --harness= on every testbud call this Action makes: the
-      command, the audit summary and the capability diff). Needed only when
-      the repo has no harness's own files — only a shared AGENTS.md, or none
-      — and no "harnesses" key in .testbudrc.json; then lint and audit stop
-      with exit 2 and say so. Empty (the default) lets the repo decide.
+      command, the audit summary and the capability diff). `lint` needs it
+      unless .testbudrc.json has a "harnesses" key: with neither, it stops with
+      exit 2 and prints the line to add. Empty (the default) lets the repo
+      decide.
     required: false
     default: ""
   preset:

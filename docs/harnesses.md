@@ -49,60 +49,78 @@ Nothing in `testbud` or `testbud/eval` changes, and unused adapters tree-shake o
 
 ## How the CLI picks a harness
 
-The CLI reads the harnesses from three places, first match wins:
+**Name your agents once, in `.testbudrc.json`.** `npx testbud init` writes the list when it sets a repo up; on a repo already set up, add it by hand.
 
-1. **`--harness=<name>`** on the command line.
-2. **The `harnesses` key in `.testbudrc.json`**: `{ "codex": {} }`, or `{ "claude-code": {}, "codex": {} }` for a multi-harness repo. All of them apply, and the order of the keys means nothing. Each value may declare that harness's own extra surface `roots` (see `docs/cli.md`). `testbud init` writes it.
-3. **The repo's own files.**
+```json
+{ "harnesses": { "claude-code": {} } }
+```
 
-Every run says which one decided: `Harness: codex (from .codex/config.toml)`. `audit --json` carries the same answer as `basis` in `meta.harnesses`.
+A declared list beats what the files suggest:
 
-### Own files decide, shared files never do
+1. **`--harness=<name>`** on the command line, for one run.
+2. **The `harnesses` key in `.testbudrc.json`**: `{ "codex": {} }`, or `{ "claude-code": {}, "codex": {} }` for a multi-harness repo. All of them apply, and the order of the keys means nothing. Each value may declare that harness's own extra surface `roots` (see `docs/cli.md`).
 
-An **own file** is one only that harness reads, at the repo root or under its own dot-directory: `.claude-plugin/plugin.json`, `.claude/settings.json`, a skill under `.claude/skills/`, `CLAUDE.md`, `.codex/config.toml`. A repo with own files of several harnesses is a repo of all of them. The plugins a marketplace lists are read as that marketplace's harness.
+Every run says which one decided, such as `Harness: codex (from .codex/config.toml)`. `audit --json` carries the same answer as `basis` in `meta.harnesses`.
 
-A **shared file** never decides:
+### Without a list
 
-- `AGENTS.md`: a cross-tool standard that many agents read.
-- `.mcp.json`: read by more than one harness testbud supports.
-- generic plugin directories (`skills/`, `hooks/`, `commands/`), which any harness's plugin can have.
+| Command                                  | What it does                                                                                                                                                         |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lint` (and the GitHub Action's default) | exits `2`, printing the harnesses it found and the line to add (`lint --summary` prints it and exits `0`)                                                            |
+| `audit`                                  | reads every harness that has its own files here. With only shared files or none, it asks at a terminal and exits `2` with the fix when headless                      |
+| `init`                                   | uses the own files and records them. At a terminal it asks first. With none, headless exits `2` and writes nothing; `--yes` never picks a harness                    |
+| `compile`, `generate types`              | never refuse for want of a harness. `compile` stops only where it would write harness-specific files (a hook's wiring, an opted-in `harness.gen.ts`) and cannot tell |
+| `eval`                                   | exits `2` with the fix when it cannot tell, unless the eval names its `targets`                                                                                      |
 
-**Why:** a repo holding only shared files does not say which harness it targets. Guessing graded such a repo as one harness, and `init` then wrote that guess into its config for good.
+```
+✗ lint needs to know which agents this repo uses. Found: claude-code (CLAUDE.md).
+  Add to .testbudrc.json:  {"harnesses": {"claude-code": {}}}
+```
+
+**Why `lint` is strict and `audit` is not:** `lint` is the CI gate, and a gate that picks the harness itself can silently skip half a repo. `audit` is a local report you read, and it says what it read, so it doesn't need setup.
+
+`audit` asks once at a terminal (Enter accepts the only possible harness) and writes your answer to `.testbudrc.json`, only when you audit the directory you run it from. `audit ../other` never asks: an answer written to your current directory's config would not be read when you run testbud there. Its fix commands enter that directory first; to read it without writing there, pass `--harness=<name>`.
+
+The compiled hook runtime never asks and never refuses, so it cannot lock a session.
+
+### Own files count, shared files never do
+
+An **own file** is one that belongs to exactly one harness. A path has one named owner or none:
+
+| Owner       | Its own paths                              |
+| ----------- | ------------------------------------------ |
+| claude-code | `CLAUDE.md`, `.claude/`, `.claude-plugin/` |
+| codex       | `.codex/`, `AGENTS.override.md`            |
+| opencode    | `opencode.json`, `.opencode/`              |
+| nobody      | `AGENTS.md`, `.agents/`, `.mcp.json`       |
+
+A folder counts only when it holds a file. Generic plugin directories (`skills/`, `hooks/`, `commands/`) belong to nobody either. The plugins a marketplace lists are read as that marketplace's harness.
+
+**Why:** many tools read the shared files, so they do not say which harness a repo targets. `lint` never proposes a harness from them. Registering another adapter only adds its own evidence: it never changes what an existing repo is read as.
 
 ### A repo several harnesses read
 
-No command quietly takes the first harness. Each one does what it can with all of them:
+No command quietly takes the first harness:
 
 | Verb                                       | Both declared in `.testbudrc.json`                                                       | Files of both, none declared                    |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `lint`                                     | reads both, and says which one each finding is about                                     | exits `2`, printing the line to add             |
+| `audit`                                    | reads both, and says which one each finding is about                                     | same                                            |
 | `compile`                                  | each spec for the harnesses that load it ([how](cli.md#compile-files-harness-selection)) | exits `2`, naming the key to write and the flag |
 | `eval`                                     | exits `2` unless the eval names its `targets`: a run drives one harness                  | same                                            |
 | `init`                                     | sets up each                                                                             | sets up each                                    |
 | `test` records, the reminder after an edit | read both                                                                                | read both                                       |
 | the `context-creep` baseline               | a number for each                                                                        | a number for each                               |
-| `lint` and `audit`                         | read both, and say which one each finding is about                                       | same                                            |
 
 `--harness=<name>` settles every one of these for one run.
 
-### When the files don't say
-
-A repo with only shared files, or none, needs you to name the harness. What each verb does then:
-
-| Verb                        | At a terminal                                                                                                                                      | Headless (`--json`, `--md`, CI, `--no-interactive`)                                |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `audit`                     | asks once (Enter accepts the only possible harness) and writes your answer to `.testbudrc.json`, only when you audit the directory you run it from | exits `2` with the fix                                                             |
-| `lint`                      | exits `2` with the fix (`lint --summary` prints it and exits `0`)                                                                                  | same                                                                               |
-| `init`                      | asks; Enter accepts the own files it found, or the only possible harness                                                                           | uses the own files, or exits `2` and writes nothing; `--yes` never picks a harness |
-| `compile`, `generate types` | never refuse for want of a harness                                                                                                                 | same                                                                               |
-| `eval`                      | exits `2` with the fix, unless the eval names its `targets`                                                                                        | same                                                                               |
-
-The fix is one command per harness the repo could be for, ready to copy: `npx testbud init --harness=<name>`. It records the harness, so the next run does not stop. To choose for one run only, add `--harness=<name>` to the command you ran.
-
-`compile` stops only where it would write harness-specific files: a hook's wiring, or an opted-in `harness.gen.ts`. The compiled hook runtime never asks and never refuses, so it cannot lock a session.
-
-Auditing another directory (`testbud audit ../other`) never asks: an answer written to your current directory's config would not be read when you run testbud there. Its fix commands enter that directory first; to read it without writing there, pass `--harness=<name>` instead.
-
 A repo declaring several harnesses gets a byte-identical `CLAUDE.md`⇄`AGENTS.md` mirror on compile when no sync tool already fans it out.
+
+### Outside your list
+
+- **Another harness's own files.** `lint` and `audit` print a note that never fails the run:
+  `ℹ this repo also has codex files (.codex/config.toml), but .testbudrc.json doesn't list codex`
+- **Skills in a folder none of the run's harnesses read.** `lint` and `audit` report it as `unread-surface`, a warning.
 
 ## What's actually harness-specific (the two axes)
 

@@ -410,7 +410,7 @@ Only running the hook answers it: a hook test with `testbud test`
 | ------------------ | :------------------: | :-------------------: | :-------------------: |
 | Normal app repo    |   ✓ (marked refs)    | ✓ (instruction file)⁴ |    n/a (no skills)    |
 | Claude Code plugin |          ✓           |           ✓           |           ✓           |
-| Codex plugin/repo  | ✓ (harness-agnostic) | ✓ (auto-detect, TOML) |  ✓ `--harness=codex`  |
+| Codex plugin/repo  | ✓ (harness-agnostic) |  ✓ (own files, TOML)  |  ✓ `--harness=codex`  |
 | Marketplace (many) |       per-file       |     ✓ leaderboard     |    per-plugin only    |
 
 ⁴ On a plain repo `audit` reports the detected instruction file (`CLAUDE.md` /

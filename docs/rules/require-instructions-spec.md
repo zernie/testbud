@@ -9,7 +9,7 @@ Require a `.spec.ts` source behind every `CLAUDE.md` / `AGENTS.md` — the root 
 | Built-in default                                        | `false`   |
 | `"extends": "testbud:recommended"` (what `init` writes) | `"error"` |
 
-The rule is off until a repository opts in. A zero-config `testbud lint` checks a hand-written `CLAUDE.md` for broken references and never asks it for a spec it did not choose. `testbud audit` still lists hand-written instruction files you could adopt.
+The rule is off until a repository opts in. Until then `testbud lint` checks a hand-written `CLAUDE.md` for broken references and never asks it for a spec it did not choose. `testbud audit` still lists hand-written instruction files you could adopt.
 
 `testbud init` adopts every instruction file it finds into a spec, nested ones included, and writes `testbud:recommended`, so right after setup the rule is on and green. From then on it fires on an instruction file someone added by hand.
 

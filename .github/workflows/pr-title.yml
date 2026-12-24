@@ -1,15 +1,14 @@
 name: PR Title
 
 on:
-  # `pull_request`, not `pull_request_target`: the check needs only the title and
-  # a read token, and under `pull_request` a PR runs ITS OWN copy of this file,
+  # `pull_request`, not `pull_request_target`: the check needs only the title, the
+  # description and a read token, and under `pull_request` a PR runs ITS OWN copy of this file,
   # so a change to the gate is proved on the PR that makes it.
   pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
   contents: read
-  pull-requests: read
 
 jobs:
   validate:
@@ -36,36 +35,19 @@ jobs:
       - run: npm ci --ignore-scripts
         timeout-minutes: 3
 
-      # 🔴 THE PR TITLE IS NOT ALWAYS THE STRING THAT REACHES `main`.
+      # The squash commit on `main` is the PR title plus the PR description
+      # (repository settings, see scripts/check-pr-title.ts), and semantic-release
+      # writes the changelog from it. So a title it cannot read, or a breaking PR
+      # whose list would not publish as written, is refused here. An edited
+      # description re-runs this workflow: no push needed.
       #
-      # For a pull request with exactly ONE commit, GitHub's squash-merge takes the
-      # COMMIT's subject as the squash title, not the PR's. So a PR title can pass and still land a commit with no conventional prefix — and then
-      # semantic-release finds nothing releasable and cuts no version, silently.
-      #
-      # Measured on #163 (2026-08-19): PR title `feat!: group the CLI help, …`, check
-      # green, and the commit on main reads `CLI clarity, an execution-tier finding, and
-      # the Action's boundary documented (#163)`. Release ran, succeeded, published
-      # nothing. A breaking change sat in main unreleased and the consumer kept
-      # installing the previous major.
-      #
-      # So when there is one commit, its subject is checked too.
-      #
-      # The parser and the rules live in scripts/check-pr-title.ts; this step only
-      # maps the event to its flags. Strings go through env, never into the script.
-      - name: Check the title (and a single commit's subject)
+      # The parser and the rules live in the script; this step only maps the event
+      # to its flags. Strings go through env, never into the script.
+      - name: Check the title and the breaking-changes list
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TITLE: ${{ github.event.pull_request.title }}
-          PR: ${{ github.event.pull_request.number }}
-          COMMITS: ${{ github.event.pull_request.commits }}
-        run: |
-          set -euo pipefail
-          if [ "$COMMITS" = "1" ]; then
-            subject=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/commits" --jq '.[0].commit.message' | head -1)
-            node scripts/check-pr-title.ts --title "$TITLE" --subject "$subject"
-          else
-            node scripts/check-pr-title.ts --title "$TITLE"
-          fi
+          BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/check-pr-title.ts --title "$TITLE" --body "$BODY"
 
       # The stable API only grows (STABILITY.md): a PR that removes or changes a
       # stable declaration in the committed api-surface/ reports fails unless its

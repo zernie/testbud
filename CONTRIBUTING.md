@@ -232,9 +232,23 @@ step-by-step lives in the `add-a-linter` contributor skill
 - **Fix the class, not only the instance.** When a defect could recur elsewhere,
   say what allowed it to be written. A fix that adds one more case to a list will
   usually be asked to be reshaped so the same mistake cannot be written again.
-- **Breaking changes are allowed.** They ship as a major version, so say who is
-  affected and what the upgrade path is, and mark the commit `feat!:` or with a
-  `BREAKING CHANGE:` footer.
+- **Breaking changes are allowed.** They ship as a major version. Put `!` in the PR
+  title (`feat!:`), and list the changes in the PR description. The description
+  becomes the commit on `main`, and the changelog is written from that list, so
+  the `PR Title` check refuses a list that would not publish as written:
+
+  ```text
+  BREAKING CHANGE: `lint` needs the list of agents. Run `npx testbud init`.
+
+  BREAKING CHANGE: `audit --json` is schema 8.
+
+  Closes #123
+  ```
+
+  One paragraph per change: who is affected and what to do. No bullets. The
+  `Closes` line ends the list, and without one everything below it would be
+  published too.
+
 - **Credit.** Your commit keeps your authorship. Maintainers build on top of it
   rather than rewrite it, and the PR description names you.
 

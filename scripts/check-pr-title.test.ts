@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { resolve } from "node:path";
-import { analyzerOptions, judge } from "./check-pr-title.ts";
+import { analyzerOptions, judge, judgeBody } from "./check-pr-title.ts";
 
 const options = analyzerOptions(resolve(import.meta.dirname, ".."));
 
@@ -34,5 +34,46 @@ describe("check-pr-title judge", () => {
   it("refuses a type the repo does not accept", async () => {
     const v = await judge("feature: add a thing", options);
     expect(v.kind).toBe("refused");
+  });
+});
+
+describe("check-pr-title judgeBody", () => {
+  const BREAKING = "feat!: lint needs the list";
+  const kindOf = async (title: string, body: string) =>
+    (await judgeBody(title, body, options)).kind;
+
+  it("accepts a list that ends before the next section", async () => {
+    const body =
+      "## What\n\nText.\n\nBREAKING CHANGE: `lint` needs the list.\nRun init.\n\nBREAKING CHANGE: schema 8.\n\nCloses #12\n\n## Summary\n- a";
+    expect(await kindOf(BREAKING, body)).toBe("ok");
+    expect(await kindOf(BREAKING, body.replaceAll("\n", "\r\n"))).toBe("ok");
+  });
+
+  it.each([
+    // Guards: a major published with its title as the only upgrade note.
+    ["there is no list", "## What\n\nText."],
+    // Guards: the rest of the description, or the bot's summary, in the changelog.
+    ["an entry swallows a section", "BREAKING CHANGE: a.\n\n## Next\n\nText"],
+    ["nothing ends the list", "BREAKING CHANGE: a."],
+    // Guards: entries the release's parser skips without a word.
+    ["entries are dash bullets", "- BREAKING CHANGE: a.\n\nCloses #1"],
+    [
+      "some entries are dash bullets",
+      "- BREAKING CHANGE: a.\n\nBREAKING CHANGE: b.\n\nCloses #1",
+    ],
+  ])("refuses a breaking title when %s", async (_what, body) => {
+    expect(await kindOf(BREAKING, body)).toBe("refused");
+  });
+
+  // Guards: a line quoted from a dependency's notes cutting our own major.
+  it("refuses a description that makes a plain title breaking", async () => {
+    expect(await kindOf("fix: count once", "* BREAKING CHANGE: x")).toBe(
+      "refused",
+    );
+  });
+
+  it("asks nothing of a title that is not breaking", async () => {
+    expect(await kindOf("fix: count once", "Text.")).toBe("ok");
+    expect(await kindOf("docs: reword", "")).toBe("ok");
   });
 });

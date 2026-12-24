@@ -43,7 +43,12 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      # Full history (file contents fetched on demand): a guide's last-updated date is the
+      # date of its last commit, and the site build refuses to guess it from a shallow clone.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: actions/setup-node@v7
         with:

@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { readGuideDates } from "./guide-dates";
 import { aliases } from "./vite.aliases";
 import { llmsTxtPlugin } from "./vite.llms-txt";
 import { prerenderPlugin } from "./vite.prerender";
@@ -65,7 +66,7 @@ export default defineConfig({
     // The React pages' text in their HTML, for readers that run no script.
     prerenderPlugin(pageDirs),
     // sitemap.xml + robots.txt, from the same page list the build takes as inputs.
-    sitemapPlugin(pageDirs),
+    sitemapPlugin(pageDirs, readGuideDates()),
   ],
   resolve: { alias: aliases },
   // The engine version namespaces the persistent grade-cache (site/src/demo/gradeCache.ts).

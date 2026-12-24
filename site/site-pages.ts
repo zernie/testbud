@@ -11,6 +11,12 @@ export const SITE_ORIGIN = "https://testbud.dev";
 /** A page directory relative to the site root, without slashes at either end: `""` is the landing. */
 export type PageDir = string;
 
+/** Where the guides' markdown lives in the repository. */
+export const GUIDES_SOURCE = "docs/guides/";
+
+/** The page directory every guide sits under; also the index page. */
+export const GUIDES_DIR: PageDir = "guides";
+
 /** The canonical URL of a page directory, with the trailing slash GitHub Pages serves it at. */
 export function pageUrl(dir: PageDir): string {
   return dir === "" ? `${SITE_ORIGIN}/` : `${SITE_ORIGIN}/${dir}/`;

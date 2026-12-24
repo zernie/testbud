@@ -23,19 +23,20 @@ import {
   readFrontmatter,
 } from "../../src/core/frontmatter-read.ts";
 import { docHref, isRelativeHref, REPO_BLOB, REPO_RAW } from "../doc-links";
-import { pageUrl, robotsMeta, type PageDir } from "../site-pages";
+import type { Day } from "../guide-dates";
+import {
+  GUIDES_DIR,
+  GUIDES_SOURCE,
+  pageUrl,
+  robotsMeta,
+  type PageDir,
+} from "../site-pages";
 import {
   GuideArticle,
   GuideIndex,
   type GuideSection,
   type GuideSummary,
 } from "../src/guides/GuidePage";
-
-/** Where the guides' markdown lives in the repository. */
-export const GUIDES_SOURCE = "docs/guides/";
-
-/** The page directory every guide sits under; also the index page. */
-export const GUIDES_DIR: PageDir = "guides";
 
 /** The page directory of one guide. */
 export function guideDir(slug: string): PageDir {
@@ -142,6 +143,51 @@ const esc = (s: string): string =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
+/** The site as the author and publisher of its guides. */
+const TESTBUD = {
+  "@type": "Organization",
+  name: "testbud",
+  url: pageUrl(""),
+  logo: `${pageUrl("")}logo.png`,
+};
+
+/** What a guide is and where it sits on the site, for search engines: schema.org Article and BreadcrumbList. */
+export function guideJsonLd(guide: Guide, updated: Day | undefined): object {
+  const url = pageUrl(guideDir(guide.slug));
+  const trail = [
+    { name: "testbud", item: pageUrl("") },
+    { name: "Guides", item: pageUrl(GUIDES_DIR) },
+    { name: guide.title, item: url },
+  ];
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        headline: guide.title,
+        description: guide.description,
+        ...(updated === undefined ? {} : { dateModified: updated }),
+        author: TESTBUD,
+        publisher: TESTBUD,
+        image: OG_IMAGE,
+        mainEntityOfPage: url,
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: trail.map((step, i) => ({
+          "@type": "ListItem",
+          position: i + 1,
+          ...step,
+        })),
+      },
+    ],
+  };
+}
+
+/** A JSON-LD script tag. `<` is escaped, so no text in the data can close the tag. */
+const jsonLdTag = (data: object): string =>
+  `<script type="application/ld+json">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`;
+
 /** A whole static page: the head every indexable page carries, and a body rendered at build. */
 function page(p: {
   dir: PageDir;
@@ -152,6 +198,8 @@ function page(p: {
   body: string;
   /** The page's markdown source, linked for agents that read markdown rather than HTML. */
   markdown?: string;
+  /** The page's structured data. */
+  jsonLd?: object;
 }): string {
   const robots = robotsMeta(p.dir);
   return `<!doctype html>
@@ -170,7 +218,7 @@ function page(p: {
     <meta property="og:image" content="${OG_IMAGE}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="${OG_IMAGE}" />
-    <link rel="canonical" href="${esc(pageUrl(p.dir))}" />${p.markdown === undefined ? "" : `\n    <link rel="alternate" type="text/markdown" href="${esc(p.markdown)}" />`}
+    <link rel="canonical" href="${esc(pageUrl(p.dir))}" />${p.markdown === undefined ? "" : `\n    <link rel="alternate" type="text/markdown" href="${esc(p.markdown)}" />`}${p.jsonLd === undefined ? "" : `\n    ${jsonLdTag(p.jsonLd)}`}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="${FONTS}" />
@@ -183,8 +231,8 @@ function page(p: {
 `;
 }
 
-/** The page of one guide. */
-export function guidePageHtml(guide: Guide): string {
+/** The page of one guide, last changed on `updated` when that is known. */
+export function guidePageHtml(guide: Guide, updated: Day | undefined): string {
   return page({
     dir: guideDir(guide.slug),
     base: "../../",
@@ -192,6 +240,7 @@ export function guidePageHtml(guide: Guide): string {
     description: guide.description,
     type: "article",
     markdown: new URL(`${GUIDES_SOURCE}${guide.slug}.md`, REPO_RAW).href,
+    jsonLd: guideJsonLd(guide, updated),
     body: renderToStaticMarkup(
       createElement(GuideArticle, {
         bodyHtml: guide.bodyHtml,

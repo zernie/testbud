@@ -1,7 +1,7 @@
 /**
  * The counts of a repository several harnesses read (vitest, unit tier, nothing
- * spawned): taken from the merged lists, never added up, and a test one harness
- * does not find is a test that is missing.
+ * spawned): taken from the merged lists, never added up, and a file
+ * several of them reach is tested once.
  */
 import { describe, expect, it } from "vitest";
 
@@ -65,8 +65,8 @@ describe("the counts of three harnesses", () => {
       expect(c.outputStyles).toBe("not-supported");
   });
 
-  it("call a surface untested when one harness that loads it finds no test", () => {
-    // Guards: a test one harness finds hiding that another finds none.
+  it("call a linked surface tested when a test is found by one path to it", () => {
+    // Guards: the one test beside the real file not counting for the link.
     const tested = { ...NOTHING, surfaces: [surface("real/SKILL.md", true)] };
     const untested = {
       ...NOTHING,
@@ -78,9 +78,9 @@ describe("the counts of three harnesses", () => {
         c.untestedHarness,
         c.unevaluated,
       ]);
-    for (const c of counts([tested, untested, tested]))
-      expect(c).toEqual([1, 1, 1]);
-    for (const c of counts([tested, NOTHING, tested]))
+    for (const c of counts([tested, untested, untested]))
       expect(c).toEqual([0, 0, 0]);
+    for (const c of counts([untested, NOTHING, untested]))
+      expect(c).toEqual([1, 1, 1]);
   });
 });

@@ -17,7 +17,7 @@ import {
   type ListRule,
   type RealFiles,
 } from "./scan-merge-list.js";
-import type { NonEmpty } from "./core/harness-evidence.js";
+import { nonEmpty, type NonEmpty } from "./core/harness-evidence.js";
 import { map } from "remeda";
 
 type Lists = NonEmpty<FromHarness<CountedLists>>;
@@ -45,21 +45,22 @@ const each = <T>(
   lists.map(({ harness, item }) => ({ harness, item: listOf(item) ?? [] }));
 
 /**
- * A surface is covered when it is covered under every harness that loads it:
- * a harness whose reading finds no test for it is a harness it is untested in.
+ * A surface is covered when any harness's reading finds a test for it: the
+ * group is one file, reached by several paths, and a test of a file is found
+ * beside one of them.
  */
 function coverageOf(
   files: RealFiles,
   group: Group<SurfaceCoverage>,
 ): SurfaceCoverage {
   const read = map(group, (g) => g.item);
+  const tested = nonEmpty(read.filter((s) => s.evidence !== null));
   return {
     ...chosenOf(files, SURFACE, read),
-    evidence: read.some((s) => s.evidence === null)
-      ? null
-      : chosenOf(files, SURFACE, read).evidence,
-    harnessTested: read.every((s) => s.harnessTested),
-    evaluated: read.every((s) => s.evaluated),
+    evidence:
+      tested === undefined ? null : chosenOf(files, SURFACE, tested).evidence,
+    harnessTested: read.some((s) => s.harnessTested),
+    evaluated: read.some((s) => s.evaluated),
   };
 }
 

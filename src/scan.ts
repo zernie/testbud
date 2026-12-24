@@ -82,6 +82,7 @@ import {
 import {
   referenceSources,
   type ReferenceSourceInput,
+  isNotOwn,
 } from "./reference-sources.js";
 import type { DeprecatedKeyFilesFinding } from "./deprecated-key-files.js";
 import {
@@ -130,9 +131,13 @@ import type { StampCheck, StampReading } from "./core/compiled-stamp.js";
 import { sha256short } from "./core/hash.js";
 import type { SkillResourceFinding } from "./core/skill-resources.js";
 import type { AllowedToolEntry } from "./core/allowed-tools.js";
-import { instructionViews } from "./core/instruction-chain.js";
+import {
+  instructionViews,
+  type InstructionChain,
+} from "./core/instruction-chain.js";
 import { installedPackageOf } from "./core/installed-package.js";
 import {
+  onDemandEntries,
   checkOnDemandFiles,
   formatOnDemandOver,
   type OnDemandCheck,
@@ -1022,6 +1027,27 @@ function reportable(
   };
 }
 
+/**
+ * The repository's own folder files the harness loads when the agent works
+ * there, by path. The adapter's chain decides, so a file another one shadows
+ * (an instruction file beside the one that wins) is not among them.
+ */
+function folderPaths(
+  { root }: FileView,
+  {
+    chain,
+    input,
+  }: {
+    readonly chain: InstructionChain;
+    readonly input: OnDemandInput | undefined;
+  },
+): readonly string[] {
+  const excluded = excludedBy(input?.excludes);
+  return onDemandEntries(chain)
+    .map((e) => e.path)
+    .filter((p) => !isNotOwn(p) && !excluded(join(root, p)));
+}
+
 /** What {@link measureOnDemand} is handed: the folder files the root read, and options. */
 export interface OnDemandInput {
   /** Every folder's instruction file, path → text (`host/folder-instructions.io.ts`). */
@@ -1422,6 +1448,7 @@ export function scanPlugin(
   // what stops the harness loading it. The browser scan has no `exclude` to
   // apply, so this is also where the CLI and the browser agree.
   const instructionFiles = boundedInstructionFiles(view, lay);
+  const views = instructionViews(lay, instructionFiles);
   const instructions = scanInstructions(view, loaded.files, {
     file: lay.instructionFile,
     harnesses: [own],
@@ -1554,7 +1581,19 @@ export function scanPlugin(
     descriptionBudgetIssues: descriptionBudgetFor(loaded.files, cls, where),
     ...collectSurfaceFindings(agents, skills),
     unclaimedSurfaces: unread.surfaces,
-    checkedFiles: checkedFilesIn(view, { loaded, cls, layout: lay }),
+    checkedFiles: checkedFilesIn(view, {
+      loaded,
+      cls,
+      layout: lay,
+      instructions: views,
+      folderFiles: folderPaths(view, {
+        chain: instructionViews(lay, {
+          ...instructionFiles,
+          ...opts.onDemand?.folderFiles,
+        }).committed,
+        input: opts.onDemand,
+      }),
+    }),
     skippedFiles: [
       ...unread.otherTools.map(({ path, tool }) => ({
         path,
@@ -1627,7 +1666,7 @@ export function scanPlugin(
         root: resolve(dir),
         sources: loaded.sources,
         instructionFiles,
-        views: instructionViews(lay, instructionFiles),
+        views,
         skills,
         ...(opts.folderFiles === undefined
           ? {}

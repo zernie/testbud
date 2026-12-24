@@ -231,6 +231,15 @@ sharedSuite(
   },
 );
 
+sharedSuite("a folder's own instruction file", (adapter) => {
+  it.each(["audit", "lint"])("is counted as checked by %s", async (verb) => {
+    supported(adapter);
+    write(`pkg/${adapter.layout.instructionFile}`, "# Rules here\n");
+    // Guards: two commands that count one repository differently.
+    expect((await coverageIn([verb])).checked).toBe(2);
+  });
+});
+
 sharedSuite("nothing skipped", (adapter) => {
   it("lint still says how much it checked", async () => {
     supported(adapter);

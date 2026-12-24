@@ -9,6 +9,10 @@
 import { filter, map, pipe, sumBy, unique, uniqueBy } from "remeda";
 
 import type { FileView } from "./core/file-view.js";
+import type {
+  InstructionChain,
+  InstructionViews,
+} from "./core/instruction-chain.js";
 import type { PluginLayout } from "./core/layout.js";
 import { join, relative } from "./posix-path.js";
 import type { LoadedPlugin } from "./plugin-loader.js";
@@ -47,12 +51,19 @@ interface Load {
   readonly loaded: Pick<LoadedPlugin, "files" | "sources" | "hooksFile">;
   readonly cls: SurfaceClassifier;
   readonly layout: PluginLayout;
+  /** The instruction files the harness loads, imports and local ones included. */
+  readonly instructions: InstructionViews;
+  /** Each folder's own instruction file, loaded when the agent works there. */
+  readonly folderFiles: readonly string[];
 }
+
+const loadedPaths = (chain: InstructionChain): readonly string[] =>
+  chain.loaded.map((f) => f.path);
 
 /** The instruction, skill, subagent, command, rule, hook and MCP files a scan read. */
 export function checkedFilesIn(
   view: FileView,
-  { loaded, cls, layout }: Load,
+  { loaded, cls, layout, instructions, folderFiles }: Load,
 ): readonly CheckedFile[] {
   const isAgentFile = (key: string): boolean =>
     key === layout.instructionFile ||
@@ -64,6 +75,8 @@ export function checkedFilesIn(
       ...Object.keys(files)
         .filter(isAgentFile)
         .map((key) => reportedSurfacePath(key, sources[key], view.root)),
+      ...Object.values(instructions).flatMap(loadedPaths),
+      ...folderFiles,
       ...(hooksFile === undefined ? [] : [hooksFile]),
       ...(view.read(join(view.root, mcp)).kind === "text" ? [mcp] : []),
     ],

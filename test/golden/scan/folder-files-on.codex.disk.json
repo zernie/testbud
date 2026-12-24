@@ -112,6 +112,12 @@
         "harnesses": [
           "codex"
         ]
+      },
+      {
+        "path": "pkg/AGENTS.md",
+        "harnesses": [
+          "codex"
+        ]
       }
     ],
     "skippedFiles": [],
@@ -307,7 +313,7 @@
       }
     ],
     "coverage": {
-      "checked": 2,
+      "checked": 3,
       "skipped": []
     }
   }

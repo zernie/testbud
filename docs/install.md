@@ -221,15 +221,13 @@ Run on the new version, `init`:
 
 `init` reads the repository to find the agents you already use, so you rarely need `--harness`:
 
-| Signal                                     | What it means                      |
-| ------------------------------------------ | ---------------------------------- |
-| `CLAUDE.md` or a `.claude/` directory      | Claude Code                        |
-| `AGENTS.md`                                | Codex (or GitHub Copilot)          |
-| `.cursorrules`                             | Cursor                             |
-| `.github/copilot-instructions.md`          | GitHub Copilot                     |
-| `.windsurfrules`                           | Windsurf                           |
-| `GEMINI.md`                                | Gemini CLI                         |
-| `rule-porter` / `rulesync` in package.json | a sync tool already fans files out |
+| Signal                                                   | What it means                                                                                                                     |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `CLAUDE.md` or `.claude/`                                | Claude Code                                                                                                                       |
+| `.codex/` or `AGENTS.override.md`                        | Codex                                                                                                                             |
+| `AGENTS.md` or `.agents/`                                | nobody in particular: many agents read them, so `init` asks                                                                       |
+| another agent's own files (`.cursor/`, `GEMINI.md`, ...) | [an agent testbud does not support yet](harnesses.md#agents-testbud-does-not-support-yet). `init` names it and does not set it up |
+| `rule-porter` / `rulesync` in package.json               | a sync tool already fans files out                                                                                                |
 
 **Claude Code and Codex together:** one spec can compile to both files, so there is one source of truth:
 

@@ -1472,19 +1472,19 @@
       "count": 21
     },
     "complexity": {
-      "count": 24
+      "count": 23
     },
     "functional/immutable-data": {
-      "count": 82
+      "count": 78
     },
     "functional/no-let": {
       "count": 76
     },
     "functional/no-loop-statements": {
-      "count": 93
+      "count": 92
     },
     "functional/prefer-immutable-types": {
-      "count": 170
+      "count": 168
     },
     "local/no-group-names": {
       "count": 3

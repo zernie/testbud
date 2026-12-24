@@ -364,12 +364,13 @@ const without = (record, key) =>
 /**
  * Each adapter may spell its own harness and no other; everything else outside
  * the root may spell none. Tests included: a test of generic code that names
- * Claude Code is testing Claude Code.
+ * Claude Code is testing Claude Code. `src/unsupported-tools.ts` is data about
+ * tools with no registered adapter, and a prototype's tool is one of them.
  */
 const harnessFences = [
   {
     files: ["src/**/*.ts"],
-    ignores: ["src/adapters/**", CLI_ROOT],
+    ignores: ["src/adapters/**", "src/unsupported-tools.ts", CLI_ROOT],
     plugins: { local },
     rules: {
       "local/no-harness-names": [

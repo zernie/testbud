@@ -16,6 +16,7 @@ import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
 import { RULES } from "./rules/index.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { UNSUPPORTED_TOOLS } from "./unsupported-tools.js";
 
 const COPILOT = "GitHub Copilot";
 const COPILOT_FILE = ".github/copilot-instructions.md";
@@ -140,6 +141,40 @@ describe("a repository whose only agent files are an unsupported tool's", () => 
   });
 });
 
+/** One file in every place every listed tool keeps files. */
+const everyTool = (): readonly string[] =>
+  UNSUPPORTED_TOOLS.map(({ name, files, dirs }) => {
+    files.forEach((file) => {
+      write(file, "x\n");
+    });
+    dirs.forEach(({ dir: at, suffix }) => {
+      if (suffix === "/SKILL.md") skill(at, `${name[0] ?? ""}-one`);
+      else write(`${at}/one${suffix}`, "x\n");
+    });
+    return name;
+  });
+
+describe("a repository with a shared file and every unsupported tool's files", () => {
+  it.each(ADAPTERS.map((a) => a.name))(
+    "init --harness=%s names each tool, and no agent for the shared file",
+    async (harness) => {
+      const names = everyTool();
+      write("AGENTS.md", "# Rules\n");
+      const { stdout, stderr } = await run([
+        "init",
+        `--harness=${harness}`,
+        "--ci-only",
+        "--yes",
+      ]);
+      const said = stdout + stderr;
+      // Guards: a list row that no file on a real disk can match.
+      expect(names.filter((n) => !said.includes(n))).toEqual([]);
+      // Guards: an agent named from a file many agents read.
+      expect(said).not.toContain("Detected:");
+    },
+  );
+});
+
 /** A repository `adapter` is declared in, with its instruction file. */
 const supported = (adapter: HarnessAdapter): void => {
   declare(adapter);
@@ -180,8 +215,11 @@ sharedSuite("an unsupported tool's files", (adapter) => {
     },
   );
 
-  it("are no finding of lint", async () => {
-    copilot();
+  it("are no finding of lint, whichever tool it is", async () => {
+    const names = everyTool();
+    const tools = (await coverageIn(["lint"])).skipped.map((f) => f.tool);
+    // Guards: a tool whose files are reported as read by nobody.
+    expect(names.filter((n) => !tools.includes(n))).toEqual([]);
     const { findings } = Schema.decodeUnknownSync(LintJson)(
       await parsed(["lint"]),
     );

@@ -85,15 +85,35 @@ The compiled hook runtime never asks and never refuses, so it cannot lock a sess
 
 ### Agents testbud does not support yet
 
-testbud knows where a few other agents keep their files. It does not check them, and it says so instead of calling them broken:
+testbud knows where these agents keep their files. It does not check them, and it says so instead of calling them broken:
 
-| Agent              | Files it is recognised by                                                                                            |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| **GitHub Copilot** | `.github/copilot-instructions.md`, `.github/instructions/`, `.github/agents/`, `.github/skills/`, `.github/prompts/` |
-| **Cursor**         | `.cursorrules`, `.cursor/rules/`, `.cursor/agents/`, `.cursor/skills/`, `.cursor/commands/`                          |
-| **Gemini CLI**     | `GEMINI.md`, `.gemini/agents/`, `.gemini/skills/`, `.gemini/commands/`                                               |
-| **Windsurf**       | `.windsurfrules`, `.windsurf/rules/`, `.windsurf/skills/`, `.windsurf/workflows/`                                    |
-| **Devin**          | `.devin/rules/`, `.devin/skills/`                                                                                    |
+| Agent                      | Files it is recognised by                                                                                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **GitHub Copilot**         | `.github/copilot-instructions.md`, `.github/instructions/`, `.github/agents/`, `.github/skills/`, `.github/prompts/`                                             |
+| **Cursor**                 | `.cursorrules`, `.cursor/rules/`, `.cursor/agents/`, `.cursor/skills/`, `.cursor/commands/`                                                                      |
+| **Gemini CLI**             | `GEMINI.md`, `.gemini/agents/`, `.gemini/skills/`, `.gemini/commands/`                                                                                           |
+| **OpenCode**               | `opencode.json`, `opencode.jsonc`, `.opencode/skills/`, `.opencode/skill/`, `.opencode/agents/`, `.opencode/agent/`, `.opencode/commands/`, `.opencode/command/` |
+| **Windsurf**               | `.windsurfrules`, `.windsurf/rules/`, `.windsurf/skills/`, `.windsurf/workflows/`                                                                                |
+| **Devin**                  | `.devin/rules/`, `.devin/skills/`                                                                                                                                |
+| **JetBrains Junie**        | `.junie/guidelines.md`, `.junie/AGENTS.md`, `.junie/playbook.md`, `.junie/guidelines/`, `.junie/rules/`, `.junie/skills/`, `.junie/agents/`, `.junie/commands/`  |
+| **JetBrains AI Assistant** | `.aiassistant/rules/`                                                                                                                                            |
+| **Google Antigravity**     | `.agent/rules/`, `.agent/skills/`                                                                                                                                |
+| **Kiro**                   | `.kiro/steering/`, `.kiro/skills/`, `.kiro/agents/`                                                                                                              |
+| **Amazon Q Developer**     | `.amazonq/rules/`                                                                                                                                                |
+| **Cline**                  | `.clinerules/`, `.cline/rules/`, `.cline/skills/`                                                                                                                |
+| **Roo Code**               | `.roorules`, `.roo/rules/`, `.roo/skills/`, `.roo/commands/`                                                                                                     |
+| **Kilo Code**              | `.kilo/rules/`, `.kilo/skills/`, `.kilo/agents/`, `.kilo/commands/`, `.kilocode/rules/`, `.kilocode/workflows/`                                                  |
+| **Augment Code**           | `.augment-guidelines`, `.augment/rules/`, `.augment/skills/`                                                                                                     |
+| **Continue**               | `.continue/rules/`, `.continue/skills/`                                                                                                                          |
+| **Factory Droid**          | `.factory/skills/`, `.factory/droids/`, `.factory/commands/`                                                                                                     |
+| **Qwen Code**              | `QWEN.md`, `.qwen/skills/`, `.qwen/agents/`, `.qwen/commands/`                                                                                                   |
+| **Trae**                   | `.trae/rules/`, `.trae/skills/`                                                                                                                                  |
+| **Warp**                   | `WARP.md`, `.warp/skills/`                                                                                                                                       |
+
+An agent is recognised only by files that belong to it alone. `AGENTS.md` and `.agents/` are read by many agents, so they point to none of them, and these have no row:
+
+- **Zed and Amp** read the shared files and have no folder of their own for them.
+- **T3 Code** starts other agents and has no agent files itself.
 
 `audit` and `lint` count them and give the reason:
 
@@ -310,16 +330,13 @@ Not every harness can reach every tier. Pretending otherwise produces adapters t
 
 Where the harnesses land (✅ shipped · 🧪 internal prototype · ⛔ **blocked**, with why):
 
-| Harness                  | Lint    | Test (mockable)        | Shell hooks              | Status                                                                              |
-| ------------------------ | ------- | ---------------------- | ------------------------ | ----------------------------------------------------------------------------------- |
-| **Claude Code**          | ✅      | ✅ Anthropic SSE       | ✅ exit 2 / decision     | ✅ **shipped** — the reference adapter                                              |
-| **Codex**                | ✅¹     | ✅ Responses SSE       | ✅ veto (exit 2)         | **WIP** (`testbud/harness/codex`) — see [what works](#what-works-on-codex)²         |
-| **OpenCode**             | 🧪      | 🚧 openai-compat³      | ⛔ **code-module hooks** | 🧪 prototype (`src/adapters/opencode/`), not selectable yet. `shellHooks:false`     |
-| **GitHub Copilot**       | not yet | not tried              | not tried                | not built. Its files are [counted as skipped](#agents-testbud-does-not-support-yet) |
-| **Cursor**               | not yet | ⛔ **closed, no BYOM** | ⛔                       | not built, Lint-only at best. Files counted as skipped                              |
-| **Gemini CLI, Windsurf** | not yet | not tried              | not tried                | not built. Files counted as skipped                                                 |
-| **Devin**                | not yet | ⛔ **un-mockable**     | varies                   | not built, Lint-only at best. Files counted as skipped                              |
-| **Amp / Amazon Q**       | not yet | ⛔ **un-mockable**     | varies                   | not built, Lint-only at best. Files not recognised                                  |
+| Harness         | Lint | Test (mockable)   | Shell hooks              | Status                                                                          |
+| --------------- | ---- | ----------------- | ------------------------ | ------------------------------------------------------------------------------- |
+| **Claude Code** | ✅   | ✅ Anthropic SSE  | ✅ exit 2 / decision     | ✅ **shipped** — the reference adapter                                          |
+| **Codex**       | ✅¹  | ✅ Responses SSE  | ✅ veto (exit 2)         | **WIP** (`testbud/harness/codex`) — see [what works](#what-works-on-codex)²     |
+| **OpenCode**    | 🧪   | 🚧 openai-compat³ | ⛔ **code-module hooks** | 🧪 prototype (`src/adapters/opencode/`), not selectable yet. `shellHooks:false` |
+
+Every other agent is not built yet: testbud [counts its files as skipped](#agents-testbud-does-not-support-yet). Some can only ever reach Lint, because their model runs on a closed backend that a test cannot replace: Cursor, Devin, Amp and Amazon Q.
 
 ¹ **Codex Lint is format-correct for the surfaces that map.** References are verified against the Codex dialect, and `compile` emits Codex-shaped output — `AGENTS.md` (plain markdown) and minimal `SKILL.md` (`name`/`description` only, driven by `dialect.skillFrontmatterKeys`), with Claude Code output byte-identical (the dogfood integrity hash is the guardrail).
 

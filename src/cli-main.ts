@@ -430,7 +430,8 @@ import {
   runCoverage,
   type CheckedCoverage,
 } from "./checked-files.js";
-import { UNSUPPORTED_TOOLS } from "./unsupported-tools.js";
+import type { HarnessEvidence } from "./core/harness-evidence.js";
+import type { OtherToolFile } from "./core/other-tool.js";
 import { installedSkillsLine, pluralizeLabel } from "./score-core.js";
 import {
   autoTriggerPrompts,
@@ -5973,14 +5974,12 @@ async function promptSetup(): Promise<SetupAnswers> {
 interface DetectedProject {
   /** Instruction files found (with or without specs). */
   instructionFiles: { path: string; hasSpec: boolean; isSymlink: boolean }[];
-  /** Agent tools detected. */
-  agents: string[];
+  /** The harnesses with files of their own here. A shared file names none. */
+  harnesses: readonly string[];
   /** Sync tools detected in package.json. */
   syncTools: string[];
-  /** Non-markdown agent config files. */
-  otherConfigs: string[];
-  /** Whether Claude Code project config exists. */
-  hasClaude: boolean;
+  /** The files of tools testbud does not support yet. */
+  unsupported: readonly OtherToolFile[];
 }
 
 /**
@@ -6003,10 +6002,6 @@ interface DetectedProject {
 const KNOWN_INSTRUCTION_FILES = [
   ...new Set(ADAPTERS.flatMap((a) => a.dialect.instructionTargets)),
 ];
-const KNOWN_OTHER_CONFIGS: Readonly<Record<string, string>> =
-  Object.fromEntries(
-    UNSUPPORTED_TOOLS.flatMap((t) => t.files.map((file) => [file, t.name])),
-  );
 const KNOWN_SYNC_TOOLS = [
   "rule-porter",
   "rulesync",
@@ -6014,11 +6009,12 @@ const KNOWN_SYNC_TOOLS = [
   "@nichochar/rule-porter",
 ];
 
+const ownHarnessNames = (evidence: HarnessEvidence): readonly string[] =>
+  evidence.kind === "own" ? evidence.found.map((f) => f.adapter.name) : [];
+
 function detectProject(): DetectedProject {
   const cwd = process.cwd();
   const instructionFiles: DetectedProject["instructionFiles"] = [];
-  const agents: string[] = [];
-  const otherConfigs: string[] = [];
 
   // Check known instruction files
   for (const f of KNOWN_INSTRUCTION_FILES) {
@@ -6032,25 +6028,6 @@ function detectProject(): DetectedProject {
       }
       const hasSpec = existsSync(resolve(cwd, `${f}.spec.ts`));
       instructionFiles.push({ path: f, hasSpec, isSymlink });
-    }
-  }
-
-  // Detect agents from files
-  if (
-    instructionFiles.some((f) => f.path === "CLAUDE.md") ||
-    existsSync(resolve(cwd, ".claude"))
-  ) {
-    agents.push("Claude Code");
-  }
-  if (instructionFiles.some((f) => f.path === "AGENTS.md")) {
-    agents.push("Codex / GitHub Copilot");
-  }
-
-  // Check non-markdown configs
-  for (const [path, agent] of Object.entries(KNOWN_OTHER_CONFIGS)) {
-    if (existsSync(resolve(cwd, path))) {
-      otherConfigs.push(`${path} (${agent})`);
-      if (!agents.includes(agent)) agents.push(agent);
     }
   }
 
@@ -6077,10 +6054,9 @@ function detectProject(): DetectedProject {
 
   return {
     instructionFiles,
-    agents,
+    harnesses: ownHarnessNames(harnessEvidenceAt(cwd)),
     syncTools,
-    otherConfigs,
-    hasClaude: existsSync(resolve(cwd, ".claude")),
+    unsupported: unsupportedFilesAt(cwd),
   };
 }
 
@@ -7141,11 +7117,11 @@ function printDetection(
   harnesses: string[],
   basis: string,
 ): void {
-  if (detected.agents.length > 0) {
-    console.log(`Detected: ${detected.agents.join(", ")}`);
+  if (detected.harnesses.length > 0) {
+    console.log(`Detected: ${detected.harnesses.join(", ")}`);
   }
-  if (detected.otherConfigs.length > 0) {
-    console.log(`Other agent configs: ${detected.otherConfigs.join(", ")}`);
+  if (detected.unsupported.length > 0) {
+    console.log(`Note: ${unsupportedText(detected.unsupported)}`);
   }
   if (detected.syncTools.length > 0) {
     console.log(`Sync tools: ${detected.syncTools.join(", ")}`);
@@ -7303,13 +7279,16 @@ async function setup(args: string[]): Promise<void> {
   // Agent-specific guidance.
   if (targets.includes("AGENTS.md")) {
     console.log(
-      "\n  Codex / Copilot reads AGENTS.md directly — no hooks needed.",
+      "\n  AGENTS.md is a shared file: every agent that supports it reads it as it is.",
     );
     console.log(
       "  Run `npx testbud compile` after spec edits. CI enforces freshness.",
     );
   }
-  if (detected.otherConfigs.length > 0 && detected.syncTools.length === 0) {
+  if (
+    detected.unsupported.some((f) => !f.path.endsWith(".md")) &&
+    detected.syncTools.length === 0
+  ) {
     console.log(
       "\n  Non-markdown agent configs detected. Use a sync tool to convert:",
     );

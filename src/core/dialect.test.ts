@@ -27,7 +27,14 @@ test("the Claude Code dialect has the expected shape", () => {
   // All 31 documented hook events, not the 9 this held until 2026-08-17.
   assert.equal(claudeCodeDialect.hookEvents.length, 31);
   assert.ok(claudeCodeDialect.hookEvents.includes("Setup"));
-  assert.ok(claudeCodeDialect.mcpToolPattern.test("mcp__server__do_thing"));
+  assert.deepEqual(
+    claudeCodeDialect.mcpTool.read({
+      token: "mcp__server__do_thing",
+      servers: [],
+      place: "config",
+    }),
+    { kind: "mcp", server: "server", tool: "do_thing" },
+  );
 });
 
 test("compileAgent verifies the tool contract against the injected CC dialect", async () => {

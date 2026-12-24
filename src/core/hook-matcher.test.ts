@@ -16,6 +16,7 @@ import {
   type HookMatcherEntry,
 } from "./hook-matcher.js";
 import { claudeCodeDialect as d } from "../adapters/claude-code/dialect.js";
+import { joinedMcpNames } from "./mcp-names.js";
 import { sharedSuite } from "../testing/harnesses.test-support.js";
 
 // ---------------------------------------------------------------------------
@@ -631,4 +632,59 @@ sharedSuite("hook matchers on source events (#1124)", ({ dialect }) => {
       );
     });
   });
+});
+
+/** The kinds of finding a matcher on a tool event gets. */
+const kindsOf = (
+  matcher: string,
+  declared: readonly string[] = [],
+  names = d.mcpTool,
+): readonly string[] =>
+  hookMatcherIssues(
+    [{ path: "hooks.json", event: "PreToolUse", matcher }],
+    declared,
+    { ...d, mcpTool: names },
+  ).map((f) => f.kind);
+
+test("another spelling is probed, advised and resolved in its own names", () => {
+  const names = joinedMcpNames("srv:", "/");
+  const issues = (matcher: string) =>
+    hookMatcherIssues(
+      [{ path: "hooks.json", event: "PreToolUse", matcher }],
+      ["memory"],
+      { ...d, mcpTool: names },
+    );
+  // Guards: core tries, reads and advises names of the dialect, not one agent's.
+  assert.deepEqual(issues("srv:memory/.*"), []);
+  assert.deepEqual(issues("srv:.*/.*"), []);
+  assert.equal(issues("srv_memory_search")[0]?.suggestion, "srv:memory/.*");
+  assert.equal(issues("srv:[a-z]+/[a-z]+")[0]?.suggestion, "srv:.*/.*");
+  assert.equal(issues("srv:ghost/.*")[0]?.kind, "mcp-undeclared");
+  // Guards: another harness's spelling means nothing here.
+  assert.deepEqual(issues("mcp__ghost__.*"), []);
+});
+
+test("a spelling with no prefix gets no MCP finding", () => {
+  const names = joinedMcpNames("", "_");
+  ["mcp_memory_search", "ghost_search", "ghost_.*", "bash"].forEach((m) => {
+    // Guards: nothing says such a matcher means an MCP tool, so none is judged.
+    assert.deepEqual(kindsOf(m, ["memory"], names), [], m);
+  });
+});
+
+test("a token the dialect cannot tell is not judged", () => {
+  // Guards: the prefix in another letter case stays unreported, as before.
+  assert.deepEqual(kindsOf("MCP__memory__search"), []);
+});
+
+test("a matcher on a plugin's own server is not undeclared", () => {
+  ["mcp__plugin_p_db__query", "mcp__plugin_p_db__.*"].forEach((m) => {
+    // Guards: a name that does not say its server pins one all the same.
+    assert.deepEqual(kindsOf(m, ["other"]), [], m);
+  });
+});
+
+test("a declared server with the separator in its name is read whole", () => {
+  // Guards: `a__b` declared, `mcp__a__b__.*` is not a tool of an undeclared `a`.
+  assert.deepEqual(kindsOf("mcp__a__b__.*", ["a__b"]), []);
 });

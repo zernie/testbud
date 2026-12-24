@@ -2873,20 +2873,11 @@
     }
   },
   "src/core/hook-matcher.ts": {
-    "functional/immutable-data": {
-      "count": 1
-    },
-    "functional/no-loop-statements": {
-      "count": 2
-    },
     "functional/prefer-immutable-types": {
-      "count": 6
-    },
-    "sonarjs/cognitive-complexity": {
       "count": 4
     },
-    "sonarjs/single-character-alternation": {
-      "count": 1
+    "sonarjs/cognitive-complexity": {
+      "count": 2
     }
   },
   "src/core/hook-normalize.test.ts": {
@@ -3307,7 +3298,7 @@
       "count": 1
     },
     "functional/prefer-immutable-types": {
-      "count": 4
+      "count": 3
     },
     "max-lines": {
       "count": 1
@@ -3517,7 +3508,7 @@
       "count": 1
     },
     "functional/prefer-immutable-types": {
-      "count": 3
+      "count": 2
     },
     "max-lines-per-function": {
       "count": 1

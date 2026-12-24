@@ -24,6 +24,7 @@ import {
   closestTool,
   disallowedToolIssues,
 } from "./tool-contract.js";
+import { joinedMcpNames } from "./mcp-names.js";
 import { claudeCodeDialect as d } from "../adapters/claude-code/dialect.js";
 
 test("a clean contract (built-ins + MCP) has no issues", () => {
@@ -270,4 +271,26 @@ test("agentRole reads the dialect's main-session keys", () => {
   assert.equal(agentRole(["name", "startHere"], keyed), "main-session");
   assert.equal(agentRole(["name", "tools"], keyed), "subagent");
   assert.equal(agentRole(["name", "startHere"], none), "subagent");
+});
+
+const verdictsOf = (tools: readonly string[], dialect = d) =>
+  verifyToolContract(tools, dialect, "subagent").map((i) => i.tool);
+
+test("a grant of a whole server is still not a tool name", () => {
+  // Guards: reading `tool: null` does not drop the finding these had.
+  assert.deepEqual(verdictsOf(["mcp__srv", "mcp__srv__*", "mcp__s__t"]), [
+    "mcp__srv",
+    "mcp__srv__*",
+  ]);
+});
+
+test("a name that may be an MCP tool is never called unknown", () => {
+  const bare = { ...d, mcpTool: joinedMcpNames("", "_") };
+  // Guards: `unknown` is no claim; the catalog is asked first, so a withheld
+  // name is still reported under a spelling with no prefix.
+  assert.deepEqual(verdictsOf(["MCP__s__t"]), []);
+  assert.deepEqual(verdictsOf(["srv_do", "Read", "AskUserQuestion"], bare), [
+    "AskUserQuestion",
+  ]);
+  assert.deepEqual(disallowedToolIssues(["Bsh"], bare), []);
 });

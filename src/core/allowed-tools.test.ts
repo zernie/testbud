@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { ADAPTERS } from "../adapter-registry.js";
 import { resolveAllowedTools } from "./allowed-tools.js";
+import { joinedMcpNames } from "./mcp-names.js";
 import { skillToolVocabulary } from "./tool-contract.js";
 
 const KEY = "allowed-tools";
@@ -98,4 +99,17 @@ describe("a retired tool name in allowed-tools (#1099)", () => {
           resolution: { kind: "retired" },
         });
       });
+});
+
+describe("resolveAllowedTools without a prefix on MCP names", () => {
+  it("a name that may be an MCP tool has no nearest name", () => {
+    for (const { name, dialect } of READERS) {
+      const real = skillToolVocabulary(dialect).terms[0]?.name ?? "";
+      const bare = { ...dialect, mcpTool: joinedMcpNames("", "_") };
+      // Guards: a tool of a server nobody declared is not called a typo.
+      expect(resolveAllowedTools(skill(`${real}x`), bare), name).toEqual([
+        { tool: `${real}x`, resolution: { kind: "unknown", nearest: null } },
+      ]);
+    }
+  });
 });

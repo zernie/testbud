@@ -174,7 +174,8 @@ is **minimal**:
 - ✅ it links any shipped skill that is not linked yet;
 - ✅ it writes the hook rows that are missing (and removes the plugin declaration an earlier version wrote);
 - ✅ it adds `testbud` to `devDependencies` only if nothing declares it;
-- ❌ it does **not** add a CI workflow, change `.testbudrc.json`, scaffold a
+- ✅ it writes the [`harnesses` list](harnesses.md#how-the-cli-picks-a-harness) into `.testbudrc.json` if it is missing, because `lint` needs it;
+- ❌ it does **not** add a CI workflow, change anything else in `.testbudrc.json`, scaffold a
   harness test or schema, write specs for your hand-written files, change an
   existing version pin.
 

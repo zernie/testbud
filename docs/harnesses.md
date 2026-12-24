@@ -49,7 +49,7 @@ Nothing in `testbud` or `testbud/eval` changes, and unused adapters tree-shake o
 
 ## How the CLI picks a harness
 
-**Name your agents once, in `.testbudrc.json`.** `npx testbud init` writes the list when it sets a repo up; on a repo already set up, add it by hand.
+**Name your agents once, in `.testbudrc.json`.** `npx testbud init` writes the list, also on a repo set up before the list existed; or add it by hand.
 
 ```json
 { "harnesses": { "claude-code": {} } }

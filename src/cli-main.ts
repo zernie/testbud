@@ -7402,7 +7402,8 @@ function currentAdoptionState(): AdoptionState {
  * the contract includes the package install and the hook rows: the hooks live
  * in the repo now, so a re-run that skipped them would leave a repo upgraded
  * from the plugin with no hooks at all. It writes NOTHING else: no CI workflow,
- * no `.testbudrc.json` edit, no harness/schema scaffold, no spec for a
+ * no `.testbudrc.json` edit but a missing `harnesses` list (`lint` refuses to run
+ * without one, and names this command as the cure), no harness/schema scaffold, no spec for a
  * hand-written file, no edit to an existing version pin, no global install.
  * The decisions are pure (`setup-plan.ts`, `testbud-install.ts`); this is the IO.
  */
@@ -7436,7 +7437,7 @@ async function minimalRerun(
 /**
  * The minimal re-run's writes, in order: the package step, then the skill links
  * and hook rows it makes possible, a missing devDependency when the plugin layer
- * is off, and a missing always-loaded baseline (recorded only on a repository
+ * is off, a missing `harnesses` list, and a missing always-loaded baseline (recorded only on a repository
  * over a limit, never over an existing one).
  */
 async function minimalWrites(
@@ -7449,10 +7450,14 @@ async function minimalWrites(
   const rows =
     pkgStep === null ? [] : wireInitHooks(harnesses, pkgStep.manager);
   const devDep = pkgStep === null ? await setupDevDep(plan) : [];
+  const config = applyProjectConfig(
+    plannedProjectConfig(harnessListOnly(harnesses)),
+  );
+  // Read after the config is written, so the harnesses it records are used.
   const baseline = plan.lint ? initBaseline() : [];
-  const all = [...(pkgStep?.written ?? []), ...links, ...rows, ...devDep];
+  const local = [...links, ...rows, ...devDep, ...config, ...baseline];
   return {
-    written: [...new Set([...all, ...baseline])],
+    written: [...new Set([...(pkgStep?.written ?? []), ...local])],
     failed: pkgStep?.failed === true,
   };
 }
@@ -7501,15 +7506,17 @@ async function setupDryRunFacts(
   // No prompt: a preview must not hang.
   const { harnesses } = await harnessesForInit(parsed, false);
   const gap = fullSetupGap(plan, detected, { harnesses });
-  const config: PlannedProjectConfig = full
-    ? plannedProjectConfig({
-        harnesses,
-        strict: plan.strict,
-        warnOnly: parsed.warnOnly,
-        lint: plan.lint,
-        specs: plan.scaffoldSpecs,
-      })
-    : { kind: "unchanged" };
+  const config = plannedProjectConfig(
+    full
+      ? {
+          harnesses,
+          strict: plan.strict,
+          warnOnly: parsed.warnOnly,
+          lint: plan.lint,
+          specs: plan.scaffoldSpecs,
+        }
+      : harnessListOnly(harnesses),
+  );
   return {
     kind: "setup",
     scope: full ? "full" : "minimal",
@@ -8011,13 +8018,21 @@ function harnessConfigKeys(harnesses: string[]): string[] {
 function writeProjectConfig(
   opts: ProjectConfigInput & { written: string[] },
 ): void {
-  const planned = plannedProjectConfig(opts);
-  if (planned.kind !== "write") return;
+  opts.written.push(
+    ...applyProjectConfig(plannedProjectConfig(opts)).filter(
+      (path) => !opts.written.includes(path),
+    ),
+  );
+}
+
+/** The planned write made and said, and the files it wrote. */
+function applyProjectConfig(
+  planned: Readonly<PlannedProjectConfig>,
+): readonly string[] {
+  if (planned.kind !== "write") return [];
   writeFileSync(planned.path, JSON.stringify(planned.merged, null, 2) + "\n");
-  console.log(`✓ ${planned.existed ? "Updated" : "Created"} .testbudrc.json`);
-  if (!opts.written.includes(".testbudrc.json")) {
-    opts.written.push(".testbudrc.json");
-  }
+  console.log(`✓ ${planned.existed ? "Updated" : "Created"} ${TESTBUDRC}`);
+  return [TESTBUDRC];
 }
 
 /** What `init` records in `.testbudrc.json`. */
@@ -8031,6 +8046,17 @@ interface ProjectConfigInput {
   /** Whether this setup scaffolds specs — `false` records the decline. */
   specs: boolean;
 }
+
+/** The one thing a minimal re-run adds to `.testbudrc.json`: the missing list. */
+const harnessListOnly = (
+  harnesses: readonly string[],
+): Readonly<ProjectConfigInput> => ({
+  harnesses: [...harnesses],
+  strict: false,
+  warnOnly: false,
+  lint: false,
+  specs: true,
+});
 
 /** `.testbudrc.json`'s JSON as an object, or null when it does not parse. */
 function readConfigObject(path: string): Record<string, unknown> | null {

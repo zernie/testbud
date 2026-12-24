@@ -88,7 +88,7 @@ function init(s: Scratch, args: readonly string[] = []): string {
   );
 }
 
-const ADOPTED_CONFIG = `${JSON.stringify({ maxRules: 200 }, null, 2)}\n`;
+const ADOPTED_CONFIG = `${JSON.stringify({ harnesses: { [getAdapter(CC)?.name ?? ""]: {} }, maxRules: 200 }, null, 2)}\n`;
 
 /**
  * The reporter's repo, reduced: testbud pinned and installed, its own
@@ -228,6 +228,25 @@ test("brand-new repo: a bare init is still the full setup, extending the preset"
       undefined,
       "no per-rule lines",
     );
+  });
+});
+
+test("a repo set up before the list of harnesses existed gets it from a re-run, and lint then runs", () => {
+  withScratch((s) => {
+    mkdirSync(join(s.root, ".git"));
+    writeFileSync(join(s.root, "CLAUDE.md"), "# Project\n\nRun tests.\n");
+    const config = join(s.root, ".testbudrc.json");
+    writeFileSync(config, '{ "maxRules": 60 }\n');
+    const preview = init(s, ["--no-plugin", "--dry-run"]);
+    assert.match(preview, /list of your harnesses/);
+    assert.equal(readFileSync(config, "utf-8"), '{ "maxRules": 60 }\n');
+    init(s, ["--no-plugin"]);
+    // Guards: lint naming `init` as the cure, and init saying nothing is missing.
+    assert.deepEqual(jsonField(s.root, ".testbudrc.json", "harnesses"), {
+      [getAdapter(CC)?.name ?? ""]: {},
+    });
+    assert.equal(jsonField(s.root, ".testbudrc.json", "maxRules"), 60);
+    assert.deepEqual(lintSpecFindings(s), []);
   });
 });
 

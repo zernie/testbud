@@ -16,7 +16,11 @@ import type { HarnessScan, ScanReport } from "../scan.js";
 export const FIXTURE_HARNESS = "fixture-harness";
 
 /** Every path is the file it names: a hand-built scan has no disk. */
-const AS_WRITTEN: RealFiles = { real: String, linked: () => false };
+const AS_WRITTEN: RealFiles = {
+  real: String,
+  linked: () => false,
+  paths: (path) => [path],
+};
 
 /** A scan that found nothing, wrong or otherwise. */
 const CLEAN_SCAN: HarnessScan = {

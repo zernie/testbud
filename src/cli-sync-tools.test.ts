@@ -124,6 +124,11 @@ function addSkills(...how: readonly string[]): void {
   );
   cleanupTmpDir(join(dir, "vendor"));
 }
+/** The tools that copy from a folder of their own, and that folder. */
+const SOURCES = [
+  ["rulesync", ".rulesync/skills"],
+  ["ruler", ".ruler/skills"],
+] as const;
 /* eslint-enable local/no-harness-names */
 
 const AuditJson = Schema.Struct({
@@ -204,3 +209,14 @@ describe.each(Object.entries(TOOLS))("%s", (_tool, sync) => {
     expect((await audit()).skills).toBe(NAMES.length + 1);
   });
 });
+
+it.each(SOURCES)(
+  "%s: a test beside the source is a test of the skill after a sync",
+  async (tool, source) => {
+    TOOLS[tool]();
+    write(`${source}/invoice/invoice.harness.mjs`, "export default {};\n");
+    TOOLS[tool]();
+    // Guards: the place the note recommends not working with a real tool.
+    expect(await untested()).toHaveLength(NAMES.length - 1);
+  },
+);

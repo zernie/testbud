@@ -14,6 +14,7 @@ import { ordersOf } from "./testing/shared-repo.test-support.js";
 const FILES: RealFiles = {
   real: (path) => path.replace("link/", "real/"),
   linked: (path) => path.startsWith("link/"),
+  paths: (path) => [path],
 };
 const NOTHING: CountedLists = {
   commands: [],

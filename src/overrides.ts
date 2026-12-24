@@ -23,6 +23,10 @@
  * `rules` gives — overrides do not affect it. The list of each kind is in
  * `docs/configuration.md#overrides`.
  *
+ * ONE FILE, SEVERAL PATHS. A skill linked or copied into two harnesses' folders
+ * is reported once, under one of its paths. {@link overEveryPath} asks about all
+ * of them, so which path the report happens to name never decides a severity.
+ *
  * Paths are relative to the repository root, the directory `.testbudrc.json`
  * sits in; the glob semantics are top-level `exclude`'s (`./root-globs.ts`).
  */
@@ -79,5 +83,31 @@ export function ruleResolver<Id extends string = string>(
     mayFire: (rule) =>
       base(rule) !== false ||
       compiled.some((o) => (o.rules[rule] ?? false) !== false),
+  };
+}
+
+const STRENGTH = { error: 2, warn: 1, off: 0 } as const;
+const strength = (sev: RuleSeverity): number => STRENGTH[sev || "off"];
+
+/**
+ * `resolver`, with a finding's severity taken over every path of its file:
+ * the strongest one. Turning a rule off for one folder says nothing about the
+ * copy in another, so a finding is off only when it is off for each of them.
+ * `pathsOf` answers with the path itself for a file that has only one.
+ */
+export function overEveryPath<Id extends string>(
+  resolver: RuleResolver<Id>,
+  pathsOf: (path: string) => readonly string[],
+): RuleResolver<Id> {
+  const severityAt = (rule: Id, path: string | undefined): RuleSeverity =>
+    path === undefined
+      ? resolver.severityAt(rule, path)
+      : pathsOf(path)
+          .map((p) => resolver.severityAt(rule, p))
+          .reduce((a, b) => (strength(b) > strength(a) ? b : a), false);
+  return {
+    severityAt,
+    firesAt: (rule, path) => severityAt(rule, path) !== false,
+    mayFire: (rule) => resolver.mayFire(rule),
   };
 }

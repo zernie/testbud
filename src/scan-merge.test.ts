@@ -53,6 +53,7 @@ const AGENT =
 const FILES: RealFiles = {
   real: (path) => (path === "link" ? "file" : path),
   linked: (path) => path === "link",
+  paths: (path) => [path],
 };
 
 describe("three harnesses", () => {

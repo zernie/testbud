@@ -71,3 +71,22 @@ export function pathsToFile(
   const byFile = groupBy([...covered, ...untested], id);
   return (surface) => (byFile[id(surface)] ?? [surface]).map((s) => s.path);
 }
+
+/**
+ * Where to put a test of a skill that exists in several copies. The finding
+ * names one of them, and a tool that writes the copies deletes what it did not
+ * write there, so the test belongs beside the source it copies from.
+ */
+export function copiesNote(
+  files: RealFiles,
+  untested: readonly Surface[],
+): readonly string[] {
+  const copied = untested.filter(
+    (s) => files.paths(s.path).filter((p) => !files.linked(p)).length > 1,
+  ).length;
+  return copied === 0
+    ? []
+    : [
+        `ℹ ${String(copied)} of these exist in several copies. If a tool writes them, put the test beside the source it copies from: the next sync can delete one put beside a copy.`,
+      ];
+}

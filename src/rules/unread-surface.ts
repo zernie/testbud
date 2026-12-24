@@ -40,6 +40,17 @@ const listReader = ({ readBy, harnesses }: Unread): readonly string[] =>
         `add ${readBy.join(" or ")} beside ${harnesses.join(", ")} to \`harnesses\` in .testbudrc.json`,
       ];
 
+/**
+ * A folder no known harness reads may be what a tool writes the others from:
+ * true in a fresh clone that ignores the written copies, or after an edit that
+ * was not synced. Moving it would be the wrong cure there, so that comes first.
+ */
+function syncFirst({ readBy, files }: Unread): string {
+  if (readBy.length > 0) return "";
+  const what = files.length === 1 ? "it" : "them";
+  return ` If a tool copies ${what} to your agents, run that tool first. If not:`;
+}
+
 /** Having it read where it is, when no known harness reads it by itself. */
 function declareRoot({
   declare,
@@ -71,7 +82,9 @@ function messageOf(unread: Unread): string {
     ...declareRoot(unread),
     ...move(unread),
   ].join(", or ");
-  return ways === "" ? what : `${what} ${capitalize(ways)}.`;
+  if (ways === "") return what;
+  const sync = syncFirst(unread);
+  return `${what}${sync} ${sync === "" ? capitalize(ways) : ways}.`;
 }
 
 const findings = (scan: ScanInput): readonly Finding[] =>

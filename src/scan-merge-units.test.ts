@@ -33,7 +33,7 @@ const mergedOf = (judged: readonly [Judged, Judged, Judged]) =>
     { harness: "c", own: judged[2] },
   ]).map((order) =>
     mergeSkills(
-      { real: (path) => path, linked: () => false },
+      { real: (path) => path, linked: () => false, paths: (path) => [path] },
       order.map(
         ({ harness, own }): FromHarness<readonly ScanSkill[]> => ({
           harness,

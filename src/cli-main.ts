@@ -100,6 +100,7 @@ import {
   configDefaults,
 } from "./core/validate.js";
 import {
+  overEveryPath,
   ruleResolver,
   type RuleResolver as AnyRuleResolver,
 } from "./overrides.js";
@@ -646,7 +647,11 @@ import { decideBase } from "./core/changed-base.js";
 import { parseAuditFormat, parseCompareRequest } from "./core/audit-flags.js";
 import { auditCopy, copyBaseTree, placeInRepo } from "./host/base-tree.io.js";
 import { folderInstructionFiles } from "./host/folder-instructions.io.js";
-import { coveragePerFile, pathsToFile } from "./coverage-per-file.js";
+import {
+  copiesNote,
+  coveragePerFile,
+  pathsToFile,
+} from "./coverage-per-file.js";
 import { realFilesOf } from "./same-file.js";
 import { diskView } from "./host/disk-view.io.js";
 import { evalHost } from "./host/workspace-host.io.js";
@@ -3902,10 +3907,11 @@ async function lintChecks(
   // relative to it, and config globs resolve from it — whichever bundle is being
   // scored. Built here, once, instead of each option re-deriving its own root.
   const frame = frameFor(root, scanRoot);
-  const rules = ruleResolver(
-    config?.rules ?? DEFAULT_CONFIG.rules,
-    config?.overrides,
-  );
+  const rules = rulesOverFiles(config, {
+    root: frame.root,
+    harnesses,
+    excludes,
+  });
   const run: BundleRun = {
     config,
     rules,
@@ -8307,11 +8313,8 @@ function checkUntestedSurfaces(ctx: BundleCheck): {
   if (!silent) {
     console.log("\nUntested surfaces:\n");
     const ruleIds = [...new Set(untested.map((s) => s.rule))];
-    for (const line of formatUntestedReport(
-      report,
-      ruleIds,
-      markFor(untestedKind),
-    ).split("\n")) {
+    const text = formatUntestedReport(report, ruleIds, markFor(untestedKind));
+    for (const line of [...text.split("\n"), ...copiesNote(files, untested)]) {
       console.log(`  ${line}`);
     }
     for (const s of report.untested) {
@@ -12635,6 +12638,30 @@ function loadRunConfig(
 }
 
 /**
+ * The severity of every rule, for a run over `harnesses`. A file they reach by
+ * several paths has the strongest severity of those paths, a path the user
+ * excluded aside: testbud does not read that one at all.
+ */
+function rulesOverFiles(
+  config: Readonly<TestbudConfig> | null | undefined,
+  over: Readonly<{
+    root: string;
+    harnesses: NonEmpty<DeclaredHarness>;
+    excludes: ExcludeSet;
+  }>,
+): RuleResolver {
+  const files = realFilesOf(
+    diskView(over.root),
+    over.harnesses.map((h) => h.adapter.layout),
+  );
+  return overEveryPath(
+    ruleResolver(config?.rules ?? DEFAULT_CONFIG.rules, config?.overrides),
+    (path) =>
+      files.paths(path).filter((p) => p === path || !over.excludes.matches(p)),
+  );
+}
+
+/**
  * The scan `audit` reports on, with this run's config applied (`applyRules`):
  * an off rule's findings are gone before anything renders.
  */
@@ -12676,7 +12703,11 @@ function auditScan(
     // A stamp names its spec from the root compile ran in, as for `lint`.
     stampRoot: at.frame.root,
   });
-  const resolver = ruleResolver(config.rules, config.overrides);
+  const resolver = rulesOverFiles(config, {
+    root: at.frame.root,
+    harnesses,
+    excludes: at.excludes,
+  });
   // Per path, in `lint`'s frame: an override that turns a rule off for a
   // folder silences `audit` as it silences `lint`.
   const framed: typeof resolver = {
@@ -13493,10 +13524,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
             harnesses,
             excludes,
             json,
-            rules: ruleResolver(
-              config?.rules ?? DEFAULT_CONFIG.rules,
-              config?.overrides,
-            ),
+            rules: rulesOverFiles(config, { root, harnesses, excludes }),
           });
         const capBase = flagValue(args, "--capability-diff");
         if (capBase) {

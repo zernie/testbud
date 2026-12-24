@@ -6,11 +6,14 @@
  *
  * Silent on three kinds of file, each accounted for elsewhere: one in a folder
  * a harness outside the run owns, one a harness already loads through a link,
- * and a copy (same kind, same name) of one it loads, as a sync tool writes.
+ * and a copy of one it loads: same kind, same name, same text below the
+ * frontmatter. A sync tool rewrites the frontmatter for each harness, never the
+ * text, so other text means a source nobody synced, or another skill.
  */
 import { unique } from "remeda";
 
 import type { FileView } from "./core/file-view.js";
+import { frontmatterBody } from "./core/frontmatter-read.js";
 import { ownsPath } from "./core/harness-evidence.js";
 import {
   unclaimedSurfaceFindings,
@@ -23,7 +26,7 @@ import type { ExcludeSet } from "./exclude.js";
 import { REGISTERED_LAYOUTS } from "./layout-registry.js";
 import type { LoadedPlugin } from "./plugin-loader.js";
 import type { SurfaceClassifier } from "./scan-core.js";
-import { basename, dirname, relative } from "./posix-path.js";
+import { basename, dirname, relative, resolve } from "./posix-path.js";
 import { realFilesOf, type RealFiles } from "./same-file.js";
 import { boundedSurfacePaths } from "./surface-discovery-fs.js";
 
@@ -54,18 +57,29 @@ function kindOf(
   return cls.isCommand(key) ? "command" : undefined;
 }
 
-/** The loaded surfaces: the real file of each, and its {@link nameOf}. */
+/** What two copies of a surface share: its name, and its text. */
+const copyId = (
+  view: FileView,
+  { kind, path }: Pick<DiscoveredSurface, "kind" | "path">,
+): string => {
+  const read = view.read(resolve(view.root, path));
+  const text = read.kind === "text" ? frontmatterBody(read.text).trim() : "";
+  return JSON.stringify([nameOf(kind, path), text]);
+};
+
+/** The loaded surfaces: the real file of each, and its {@link copyId}. */
 function loadedOf(
+  view: FileView,
   files: RealFiles,
   { loaded, cls }: UnreadInput,
-): { readonly real: readonly string[]; readonly names: readonly string[] } {
+): { readonly real: readonly string[]; readonly copies: readonly string[] } {
   const surfaces = Object.entries(loaded.sources).flatMap(([key, path]) => {
     const kind = kindOf(cls, key);
     return kind === undefined ? [] : [{ kind, path }];
   });
   return {
     real: unique(surfaces.map((s) => files.real(s.path))),
-    names: unique(surfaces.map((s) => nameOf(s.kind, s.path))),
+    copies: unique(surfaces.map((s) => copyId(view, s))),
   };
 }
 
@@ -99,13 +113,13 @@ export function unreadSurfacesIn(
     view,
     input.run.map((s) => s.layout),
   );
-  const loaded = loadedOf(files, input);
+  const loaded = loadedOf(view, files, input);
   const repeated = repeats(view, files, new Set(paths));
-  const covered = ({ kind, path }: DiscoveredSurface): boolean =>
-    ownedElsewhere(input.run, path) ||
-    loaded.names.includes(nameOf(kind, path)) ||
-    loaded.real.includes(files.real(path)) ||
-    repeated(path);
+  const covered = (surface: DiscoveredSurface): boolean =>
+    ownedElsewhere(input.run, surface.path) ||
+    loaded.copies.includes(copyId(view, surface)) ||
+    loaded.real.includes(files.real(surface.path)) ||
+    repeated(surface.path);
   return unclaimedSurfaceFindings(
     paths,
     { run: input.run, registered: REGISTERED_LAYOUTS },

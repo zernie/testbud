@@ -39,8 +39,10 @@ down inside a folder whose name starts with a dot. One line per folder:
   Codex is declared for. It is that harness's own.
 - **A skill your harness loads through a link.** `.claude/skills` linked to
   `.agents/skills`, as a whole or skill by skill, is read.
-- **A copy with the same name** as a skill your harness loads, as a
-  [sync tool](../harnesses.md#with-rulesync-ruler-or-npx-skills) writes it.
+- **A copy of a skill your harness loads**, with the same name and the same text
+  below the frontmatter, as a
+  [sync tool](../harnesses.md#with-rulesync-ruler-or-npx-skills) writes it. If
+  the text differs, the edit has not reached your agent, and the line says so.
 - **A folder deeper in the tree**, such as `packages/x/skills`. Those are mostly
   vendored.
 
@@ -51,6 +53,8 @@ rest.
 
 Do one of these; the line lists the ones that work for the folder:
 
+- **A tool copies the folder to your agents**: run the tool. This is the usual
+  cause in a fresh clone whose copies are git-ignored.
 - **You also use the harness that reads it**: add it to
   [`harnesses`](../configuration.md) in `.testbudrc.json`.
 - **You want it graded where it is**: declare the folder's parent as a root of

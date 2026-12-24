@@ -120,16 +120,19 @@ A repo declaring several harnesses gets a byte-identical `CLAUDE.md`⇄`AGENTS.m
 
 These tools write one source out to every agent. testbud checks what they wrote, and needs no setup for them beyond your `harnesses` list.
 
-| Tool                                                                                                  | What it writes                                              | How testbud reads it                               |
-| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------- |
-| [`npx skills`](https://github.com/vercel-labs/skills)                                                 | one folder per skill, and a link to it for each other agent | a skill and its links are one skill                |
-| [rulesync](https://github.com/dyoshikawa/rulesync), [Ruler](https://github.com/intellectronica/ruler) | a copy of each skill for each agent                         | copies with the same `SKILL.md` text are one skill |
+| Tool                                                                                                  | What it writes                                              | How testbud reads it                                         |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------ |
+| [`npx skills`](https://github.com/vercel-labs/skills)                                                 | one folder per skill, and a link to it for each other agent | a skill and its links are one skill                          |
+| [rulesync](https://github.com/dyoshikawa/rulesync), [Ruler](https://github.com/intellectronica/ruler) | a copy of each skill for each agent                         | copies with the same files in the skill folder are one skill |
 
 - **One problem, one line.** A mistake in a synced skill is reported once, not once per agent.
-- **Copies that differ are separate skills.** If someone edited one copy by hand, each is checked on its own.
+- **Copies that differ are separate skills.** That is so if someone edited one copy by hand, if a script is missing from one, or if the tool writes different frontmatter for each agent. Each is checked on its own.
 - **Fix the source, then sync again.** The line names a file the tool wrote, so an edit there is lost on the next sync.
+- **Put tests beside the source too**, such as `.ruler/skills/invoice/invoice.harness.mjs`. The tool copies the test along with the skill. One you put beside a copy can be deleted by the next sync.
+- **Sync before `lint` in CI** if the copies are not committed. Without them your agents have no skills there, and testbud reports the source folder as [`unread-surface`](rules/unread-surface.md).
+- **A rule turned off for one agent's folder stays on for the other.** To turn it off for a copied skill, list both folders in [`overrides`](configuration.md#overrides).
 
-testbud's tests run all three tools on Claude Code and Codex. Only `SKILL.md` is compared, not the scripts beside it.
+testbud's tests run all three tools on Claude Code and Codex. Two cases still count a skill twice: a copy in a plugin's own `skills/` folder, and one in an extra folder you declared in `roots`.
 
 ### Outside your list
 

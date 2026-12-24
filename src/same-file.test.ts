@@ -2,7 +2,7 @@
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pipe, reverse, unique } from "remeda";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { skillsHome } from "./core/layout.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
@@ -80,4 +80,38 @@ it("a folder no harness of the run keeps skills in has no copies", () => {
 
 it("a file that is not there stands for itself", () => {
   expect(filesIn([`${A}/ship/SKILL.md`, `${B}/ship/SKILL.md`])).toBe(2);
+});
+
+describe("a skill is its whole folder", () => {
+  const both = (): readonly string[] =>
+    [A, B].map((home) => write(`${home}/ship/SKILL.md`));
+
+  it("a script that differs, or is missing from one copy, makes two skills", () => {
+    const paths = both();
+    write(`${A}/ship/scripts/run.sh`, "one\n");
+    // Guards: a copy that lost its script taken for the healthy one.
+    expect(filesIn(paths)).toBe(2);
+    write(`${B}/ship/scripts/run.sh`, "two\n");
+    // Guards: a test of one script counted as a test of another.
+    expect(filesIn(paths)).toBe(2);
+    write(`${B}/ship/scripts/run.sh`, "one\n");
+    expect(filesIn(paths)).toBe(1);
+  });
+
+  it("a test beside one copy does not make it another skill", () => {
+    const paths = both();
+    write(`${A}/ship/ship.eval.mjs`, "export default {};\n");
+    // Guards: the test a finding asks for splitting the skill in two.
+    expect(filesIn(paths)).toBe(1);
+  });
+});
+
+it("lists every path of a file, itself first, and one path for a file with no copy", () => {
+  const { paths } = realFilesOf(diskView(dir), LAYOUTS);
+  const [a, b] = [A, B].map((home) => write(`${home}/ship/SKILL.md`));
+  const alone = write(`${A}/alone/SKILL.md`);
+  // Guards: an override written for one copy deciding for the other.
+  expect(paths(b ?? "")).toEqual([b, a]);
+  expect(paths(alone)).toEqual([alone]);
+  expect(paths("README.md")).toEqual(["README.md"]);
 });

@@ -439,6 +439,11 @@ testbud does not read the path at all, so there is no finding for an override
 to change. Use `exclude` for files that are not yours; use an override for
 your own files where one rule does not apply.
 
+**A file at several paths.** A skill linked or copied into two agents' folders is
+one file, reported once. It gets the strictest severity of its paths, so turning
+a rule off for `.agents/**` does not silence the copy in `.claude/`. List both
+folders to turn it off.
+
 **Which rules it affects.** An override applies to a finding tied to one file,
 at that file's path:
 

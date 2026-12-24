@@ -25,7 +25,7 @@ const parseTestbudConfig = (raw: unknown) => CONFIG.parse(raw);
 const formatConfigIssues = (issues: readonly ConfigIssue[]) =>
   formatIssues(CONFIG.schema, issues);
 const loadConfig = (dir: string) => loadConfigFor(CONFIG, dir);
-import { ruleResolver } from "./overrides.js";
+import { overEveryPath, ruleResolver } from "./overrides.js";
 
 /** Parse a raw config the way `loadConfig` does, or fail the test. */
 function parsed(raw: unknown) {
@@ -223,5 +223,34 @@ describe("the per-rule `exclude` options moved to `overrides`", () => {
         orphans: { include: ["docs/**/*.md"] },
       }).success,
     ).toBe(true);
+  });
+});
+
+describe("one file with several paths takes the strongest severity of them", () => {
+  const config = parsed({
+    rules: { [RULE]: "error" },
+    overrides: [
+      { files: ["off/**"], rules: { [RULE]: false } },
+      { files: ["soft/**"], rules: { [RULE]: "warn" } },
+    ],
+  });
+  const over = (...paths: readonly string[]) =>
+    overEveryPath(ruleResolver(config.rules, config.overrides), () => paths);
+
+  it("whichever path is asked about, and in whatever order they come", () => {
+    // Guards: a rule turned off for one copy silencing the other.
+    expect(over("off/a", "gated/a").severityAt(RULE, "off/a")).toBe("error");
+    expect(over("gated/a", "off/a").severityAt(RULE, "off/a")).toBe("error");
+    expect(over("off/a", "soft/a").severityAt(RULE, "off/a")).toBe("warn");
+    expect(over("off/a", "soft/a").firesAt(RULE, "off/a")).toBe(true);
+  });
+
+  it("is off when it is off for each of them", () => {
+    // Guards: an override that can no longer turn anything off.
+    expect(over("off/a", "off/b").firesAt(RULE, "off/a")).toBe(false);
+  });
+
+  it("a finding with no path keeps the repository's severity", () => {
+    expect(over().severityAt(RULE, undefined)).toBe("error");
   });
 });

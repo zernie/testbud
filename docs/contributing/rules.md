@@ -111,6 +111,25 @@ When you design ANY capability — not just a lint rule or a test, but compile E
 
 ## adapter-aware-lint-rules
 
+**How a lint rule gets its harness facts.** A rule never calls an adapter, and no rule is written for one harness. The adapter states facts, core compares the repository with them, and the rule decides the wording and the severity.
+
+```
+adapter (src/adapters/<h>/)     core + scan (src/core, src/scan*.ts)     rule (src/rules/)
+states facts               →    compares files with the facts       →    words the finding
+tools, hook events,             "`Raed` is no tool of this               id, group, severity,
+skill folders, size limits       harness, `Read` is"                     how to fix it
+```
+
+Some rules still find things on one harness only, because only its adapter states the fact:
+
+| The rule needs                        | Where the adapter states it        | Claude Code | Codex | Without it                       |
+| ------------------------------------- | ---------------------------------- | ----------- | ----- | -------------------------------- |
+| subagents (`subagent-*` rules)        | `subagents` on the adapter         | yes         | no    | `lint` prints `n/a` and says why |
+| a size cut for files loaded on demand | `onDemandFileLimit` in the dialect | yes         | no    | no finding                       |
+| skills (`skill-*` rules)              | `surfaces.skill` in the layout     | yes         | yes   | the scan finds no skills         |
+
+So supporting a new harness means stating its facts, not editing rules. If a rule seems to need a harness name, a fact is missing from the port: add it there.
+
 A lint/scan rule is scoped to the SURFACE it checks (instruction file, skills, MCP, docs, shell hooks, subagents), NEVER to a harness — a rule must work for whatever harness a repo targets, including a repo targeting SEVERAL at once (a byte-identical CLAUDE.md⇄AGENTS.md mirror is ONE logical artifact, linted once on the source slot; independent `.claude/`/`.codex/` trees are linted per target). THREE HARD RULES, all enforced. (1) NAME BY THE HARNESS-NEUTRAL CONCEPT. The Claude Code 'agent' is a SUBAGENT, so the rules are `subagent-tool-contract` / `subagent-frontmatter` / `untested-subagent`, never `agent-*` — Codex's `[agents]` is a TOML concurrency table, a different concept sharing a word. A `harness/` PREFIX is RESERVED for a concept only one harness has with no analogue; none exist today, so no rule is prefixed. (2) THREAD THE RESOLVED ADAPTER, never default to Claude Code. Each check resolves the harness ONCE (`resolveHarnessSelection`, honouring `--harness=` / the `.testbudrc.json` key / auto-detect) and passes `adapter.layout` + `adapter.dialect` into the shared detector. An agnostic detector MUST NOT hard-code a CC literal — no `${CLAUDE_PLUGIN_ROOT}`, no `.claude/`, no `agents/`/`skills/`/`commands/` — but read them from the layout and the dialect. MECHANICALLY ENFORCED, THREE ARMS: an eslint `no-restricted-syntax` rule bans CC literals (`CLAUDE_PLUGIN_ROOT`, `.claude`, `ANTHROPIC_`) in `src/core/**` and the detectors; `eslint-plugin-boundaries` bans the core IMPORTING an adapter; and `local/no-harness-names` bans the harness NAMES themselves (`claude-code`, `codex`, `opencode`) there — in TYPE positions as well as value ones, because a name in a type propagates into every signature that references it, and in identifiers (`claudeCodeLayout`) inside `src/core/**`. The first two miss the third: `.claude` needs the dot, so the adapter name `claude-code` walks past it. Existing exemptions carry a per-line `eslint-disable-next-line local/no-harness-names -- <why>`, so adding a name is visible in review and removing one is deleting a line. (3) GATE BY CAPABILITY and report n/a (the no-silent-skips corollary): a surface rule runs only where the active adapter HAS the surface (`AdapterCapabilities.subagents` / `shellHooks`); where it does not, `reportNotApplicable` says `n/a: <harness> has no <surface>` — LOUD, never a false pass, never a crash. DOGFOOD MUST BE NON-CC-SHAPED, because a CC-shaped fixture structurally cannot catch a CC-hardcoding regression: the Codex `lint` e2e, the custom-`agentDir` classification test, and the custom-token surface-discovery test. The ONLY places a CC literal legitimately lives: `src/adapters/claude-code/`, the CC eval transport, and `init` (it installs the CC plugin). Per-rule applicability is the surface→harness matrix in `docs/rules/README.md`.
 
 ## test-both-harnesses

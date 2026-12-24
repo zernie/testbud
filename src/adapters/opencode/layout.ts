@@ -29,21 +29,22 @@ import { settingsSources } from "../../core/instruction-chain.js";
 import { jsonSettingsCodec } from "../../core/settings-codec.js";
 import { opencodeInstructionChain } from "./instruction-chain.js";
 
+const CONFIG_FILE = "opencode.json";
+
 export const opencodeLayout: PluginLayout = {
   name: "opencode",
-  manifestPath: "opencode.json",
+  manifestPath: CONFIG_FILE,
   // No `hooksConventionPath`: OpenCode hooks are JS plugin modules under
   // `.opencode/plugin`, which is a DIRECTORY. The field names a standalone
   // hooks FILE, and every reader treats it as one (dirname it, parse it,
   // round-trip it), so naming a directory there made each of them wrong about
   // it. The field is optional now and this layout omits it; the adapter already
   // declares `shellHooks: false`, so no shell-hook reader asks.
-  settingsPath: "opencode.json",
+  settingsPath: CONFIG_FILE,
   settings: jsonSettingsCodec,
   instructionFile: "AGENTS.md",
-  // `AGENTS.md` is the cross-tool standard (agents.md), read by tools this
-  // registry does not model, so it never decides the harness on its own.
-  sharedPaths: ["AGENTS.md"],
+  // Not `AGENTS.md`: the cross-tool standard (agents.md) many tools read.
+  owns: { files: [CONFIG_FILE], dirs: [".opencode"] },
   surfaces: {
     skill: ".opencode/skill",
     agent: ".opencode/agent",
@@ -59,7 +60,7 @@ export const opencodeLayout: PluginLayout = {
   // in-process code modules, which is the same fact `shellHooks: false` states
   // on the adapter.
   pluginRootToken: "${OPENCODE_PLUGIN_ROOT}",
-  mcpConfigFile: "opencode.json",
+  mcpConfigFile: CONFIG_FILE,
   mcpManifestKey: "mcp",
   // The root file plus whatever `opencode.json#instructions` names: a concrete
   // path is an import, a glob is a PATTERN that is reported and never walked.

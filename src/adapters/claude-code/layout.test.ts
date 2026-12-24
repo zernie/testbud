@@ -19,6 +19,7 @@ import { diskView } from "../../host/disk-view.io.js";
 // loadPlugin reads it, so a Codex adapter is a PluginLayout value, not a fork.
 const codexLayout: PluginLayout = {
   name: "codex-ish",
+  owns: { files: [], dirs: [] },
   manifestPath: ".codex/config.json",
   hooksConventionPath: "hooks/codex-hooks.json",
   settingsPath: ".codex/config.toml",

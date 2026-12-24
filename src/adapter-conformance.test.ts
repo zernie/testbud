@@ -9,6 +9,7 @@ import { omit } from "remeda";
 
 import { seal } from "./core/future.js";
 import type { HarnessAdapter, HarnessTestCaps } from "./core/adapter.js";
+import type { OwnedPaths } from "./core/layout.js";
 import type { TestableAdapter } from "./core/harness-test-spec.js";
 import type { HarnessTestResult, HarnessTestSubject } from "./harness-test.js";
 import { WorkspaceRefusalError } from "./core/world-refusal.js";
@@ -19,7 +20,7 @@ import type {
 import type { HookMatcherSubjects } from "./core/matcher-subjects.js";
 // eslint-disable-next-line local/harness-scope -- only the shape of the fakes below, each overriding the capabilities under test
 import { defaultHarnessTestAdapter } from "./adapter-registry.js";
-import { ADAPTERS, adapterForInstructionFile } from "./adapter-registry.js";
+import { ADAPTERS } from "./adapter-registry.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { harnessOf } from "./core/harness-value.js";
 import {
@@ -415,26 +416,28 @@ describe("replies declared hidden", () => {
   });
 });
 
-describe("an AGENTS.md reader declares it shared (#1025)", () => {
-  const sharedFailure = (adapter: HarnessAdapter): readonly string[] =>
+describe("an adapter owns what no other tool reads", () => {
+  const ownsFailures = (adapter: HarnessAdapter): readonly string[] =>
     runAdapterConformance(adapter).failures.filter((f) =>
-      f.includes("sharedPaths"),
+      f.includes("layout.owns"),
     );
+  const owning = (owns: OwnedPaths): readonly HarnessAdapter[] =>
+    ADAPTERS.map((a) => ({ ...a, layout: { ...a.layout, owns } }));
 
   test("every registered adapter passes", () => {
     for (const adapter of ADAPTERS)
-      expect(sharedFailure(adapter), adapter.name).toEqual([]);
+      expect(ownsFailures(adapter), adapter.name).toEqual([]);
   });
 
-  test("an adapter reading AGENTS.md without declaring it is reported", () => {
-    const reader = adapterForInstructionFile("AGENTS.md");
-    if (reader === undefined) throw new Error("no AGENTS.md reader");
-    const undeclared: HarnessAdapter = {
-      ...reader,
-      layout: omit(reader.layout, ["sharedPaths"]),
-    };
-    // Guards: an undeclared AGENTS.md lets an AGENTS.md-only repo pick this harness alone.
-    expect(sharedFailure(undeclared)).toHaveLength(1);
+  test.each([
+    ["a file several tools read", { files: ["AGENTS.md"], dirs: [] }],
+    ["a folder several tools read", { files: [], dirs: [".agents/skills"] }],
+    ["a folder any project may have", { files: [], dirs: ["skills"] }],
+    ["nothing", { files: [], dirs: [] }],
+  ])("one that owns %s is reported", (_what, owns) => {
+    // Guards: an AGENTS.md-only repository picking this harness (#1025), or none ever picking it.
+    for (const adapter of owning(owns))
+      expect(ownsFailures(adapter), adapter.name).toHaveLength(1);
   });
 });
 

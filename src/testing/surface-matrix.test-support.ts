@@ -67,7 +67,7 @@ export const LAYOUT_ROWS = {
   settings: noRow("how the settings file is parsed"),
   instructionFile: ["instructions"],
   instructionChain: ["folderInstructions"],
-  sharedPaths: noRow("which files other tools read too"),
+  owns: noRow("which files say a repository is this harness's"),
   folderInstructionFiles: ["folderInstructions"],
   surfaces: ["skills", "subagents", "commands"],
   manifestSurfaces: noRow("another place the same surfaces are listed"),

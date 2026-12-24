@@ -13,6 +13,7 @@ import { ADAPTERS, adapterForInstructionFile } from "../adapter-registry.js";
 import type { HarnessAdapter } from "./adapter.js";
 import {
   harnessEvidence,
+  ownsPath,
   type EvidenceReader,
   type HarnessEvidence,
 } from "./harness-evidence.js";
@@ -58,12 +59,36 @@ function repo(...files: string[]): EvidenceReader {
 const evidence = (...files: string[]): HarnessEvidence =>
   harnessEvidence<HarnessAdapter>(ADAPTERS, repo(...files));
 
-test("the AGENTS.md reader ALONE still treats AGENTS.md as shared: the layout declares it", () => {
-  // Guards: with one adapter nothing is derived-shared, so only `sharedPaths` keeps AGENTS.md from deciding.
-  assert.equal(
-    harnessEvidence([agentsReader], repo("AGENTS.md")).kind,
-    "shared-only",
-  );
+test("no path has two owners: every registered harness owns something, and nothing another owns", () => {
+  for (const { layout } of ADAPTERS) {
+    const paths = [...layout.owns.files, ...layout.owns.dirs];
+    assert.ok(paths.length > 0, `${layout.name} owns something`);
+    for (const path of paths)
+      // Guards: two harnesses each calling one file theirs, so either could take the repository.
+      assert.deepEqual(
+        ADAPTERS.filter((a) => ownsPath(a.layout, path)).map((a) => a.name),
+        [layout.name],
+        path,
+      );
+  }
+});
+
+test("a harness registered later that also reads CLAUDE.md changes no answer", () => {
+  const late: HarnessAdapter = {
+    ...mdReader,
+    name: "late",
+    claims: () => true,
+    layout: {
+      ...mdReader.layout,
+      name: "late",
+      owns: { files: [], dirs: [".late"] },
+    },
+  };
+  for (const files of [["CLAUDE.md"], [md.settings], [agents.manifest]]) {
+    const longer = harnessEvidence([...ADAPTERS, late], repo(...files));
+    // Guards: a new registration making a repository that worked "cannot tell".
+    assert.equal(winner(longer), winner(evidence(...files)), files.join());
+  }
 });
 
 /** The one harness the evidence names; fails unless it is exactly one with own files. */
@@ -83,7 +108,7 @@ test("a plugin manifest, a settings file, a marketplace listing are each own evi
 test("a file under a harness's dot-directory is own evidence — a skill with no settings counts (v1 R#3)", () => {
   const ev = evidence(inMdDir("skills/x/SKILL.md"));
   assert.equal(winner(ev), mdReader);
-  assert.equal(winner(evidence(agents.skill, "AGENTS.md")), agentsReader);
+  assert.equal(winner(evidence(agents.manifest, "AGENTS.md")), agentsReader);
 });
 
 test("an empty dot-directory is not evidence (v2 P2)", () => {
@@ -104,7 +129,7 @@ test("an AGENTS.md-only repo is shared-only: a cross-tool file never decides", (
   assert.deepEqual(ev.kind === "shared-only" && ev.paths, ["AGENTS.md"]);
 });
 
-test("a file read by more than one registered harness is shared without being declared (v2 R#3)", () => {
+test("a file nobody owns decides nothing, however many read it", () => {
   const ev = evidence(".mcp.json");
   assert.equal(ev.kind, "shared-only");
   assert.ok(ev.kind === "shared-only" && ev.candidates.length > 1);
@@ -141,9 +166,16 @@ test("own files of several harnesses name all of them in registry order, each wi
   }
 });
 
-test("a harness's skill dir + .mcp.json + AGENTS.md is that harness — the shared files add nothing (v2 fixture c)", () => {
-  const ev = evidence(agents.skill, ".mcp.json", "AGENTS.md");
-  assert.equal(winner(ev), agentsReader);
+test("skills in the folder many tools read, with .mcp.json and AGENTS.md, name no harness", () => {
+  for (const files of [
+    [agents.skill],
+    [agents.skill, ".mcp.json", "AGENTS.md"],
+  ]) {
+    const ev = evidence(...files);
+    // Guards: a repository of a tool testbud does not know graded as the one that shares its skill folder.
+    assert.equal(ev.kind, "shared-only", files.join(" + "));
+  }
+  assert.equal(winner(evidence("CLAUDE.md", agents.skill)), mdReader);
 });
 
 test("an empty repository has no evidence", () => {

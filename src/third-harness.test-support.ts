@@ -26,6 +26,7 @@ const layout: PluginLayout = {
   name: "third",
   manifestPath: SETTINGS,
   settingsPath: SETTINGS,
+  owns: { files: [SETTINGS], dirs: [".third"] },
   hooksConventionPath: ".third/hooks.json",
   surfaces: { ...crossTool.layout.surfaces, agent: ".third/agents" },
 };

@@ -51,10 +51,10 @@ describe("rankPlugins", () => {
   });
 
   it("skills of several harnesses are all read", () => {
-    expect(skillsIn({ "CLAUDE.md": "# Rules\n", ...BOTH })).toEqual([
-      "one",
-      "two",
-    ]);
+    const settings = { [agents.layout.settingsPath ?? ""]: "" };
+    expect(
+      skillsIn({ "CLAUDE.md": "# Rules\n", ...settings, ...BOTH }),
+    ).toEqual(["one", "two"]);
   });
 
   it.each([

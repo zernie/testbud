@@ -94,6 +94,9 @@ const layout: PluginLayout = {
   // `HookProtocol.registration`.
   settings: settingsCodecs.json,
   instructionFile: "AGENTS.md",
+  // What says a repository uses YOUR harness. Leave out what other tools read
+  // too: `AGENTS.md`, `.agents/`, `.mcp.json`.
+  owns: { files: [], dirs: [".myagent"] },
   // Repo-relative and complete. Omit a kind your harness does not have.
   surfaces: {
     skill: ".myagent/skills", // <dir>/<name>/SKILL.md

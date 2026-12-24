@@ -39,6 +39,7 @@ const voices: OutputStyleRules = {
 
 const layoutNamed = (name: string): PluginLayout => ({
   name,
+  owns: { files: [], dirs: [".x"] },
   manifestPath: `.${name}-plugin/plugin.json`,
   settingsPath: `.${name}/settings.json`,
   settings: jsonSettingsCodec,

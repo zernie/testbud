@@ -961,13 +961,14 @@ export interface PluginLayout {
     readonly mcpManifestKey: string;
     readonly name: string;
     readonly outputStyles?: OutputStyleRules;
+    // Warning: (ae-forgotten-export) The symbol "OwnedPaths" needs to be exported by the entry point kit.d.ts
+    readonly owns: OwnedPaths;
     readonly pluginRootToken: string;
     readonly projectRootTokens?: readonly string[];
     readonly rulesDir?: string;
     readonly settings: SettingsCodec;
     readonly settingsLocalInfix?: string;
     readonly settingsPath: string;
-    readonly sharedPaths?: readonly string[];
     readonly skillDiscovery?: SkillDiscovery;
     readonly surfaces: SurfaceDirs;
     readonly userSurfaceRoot?: string;

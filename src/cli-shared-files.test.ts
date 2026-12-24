@@ -36,6 +36,10 @@ const NAMES = Object.keys(SKILLS);
 let dir = "";
 beforeEach(() => {
   dir = makeTmpDir("shared-files");
+  write(
+    ".testbudrc.json",
+    JSON.stringify({ harnesses: { [linked.name]: {}, [owner.name]: {} } }),
+  );
 });
 afterEach(() => {
   cleanupTmpDir(dir);

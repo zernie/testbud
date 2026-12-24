@@ -19,7 +19,7 @@ import type {
   Writable,
 } from "./confinement.js";
 import type { EnvRouteFacts } from "./env-route-facts.js";
-import { resolveExternal } from "./external-route.js";
+import { resolveExternal, type OptOutRoute } from "./external-route.js";
 import type { ParsedSandbox, UnconfinedConsent } from "./script-options.js";
 import type { OsRelease } from "./sandbox-cure.js";
 import {
@@ -112,8 +112,8 @@ export interface RouteFacts extends EnvRouteFacts {
  * @public
  */
 export type Route =
-  | { readonly kind: "run"; readonly confinement: Known<Confinement> }
-  | { readonly kind: "refuse"; readonly message: string };
+  | OptOutRoute
+  | { readonly kind: "run"; readonly confinement: Confined };
 
 type Confined = Extract<Confinement, { kind: "confined" }>;
 

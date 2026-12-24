@@ -652,3 +652,13 @@ test("describeNotLoaded: every reason names the path and reads differently", () 
   // Guards: no two reasons collapse into one wording, so the cause stays visible.
   assert.equal(new Set(lines).size, reasons.length);
 });
+
+test("describeNotLoaded throws on a reason from a later release", () => {
+  // Guards: a reason this release does not know is never worded by guess.
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the arm's whole point is that the type refuses this value.
+  const reason: never = { kind: "~future" } as never;
+  assert.throws(
+    () => describeNotLoaded({ path: "skills/a/SKILL.md", reason }),
+    /upgrade testbud/,
+  );
+});

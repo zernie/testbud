@@ -26,7 +26,7 @@
  * trigger (PreCompact / Notification / SessionEnd / SubagentStop) belong to the
  * `runHook` unit tier.
  */
-import { futureArm, seal } from "./core/future.js";
+import { seal, type Known } from "./core/future.js";
 import * as R from "remeda";
 import { spawnSync } from "node:child_process";
 import { readFileSync, existsSync, rmSync } from "node:fs";
@@ -671,7 +671,7 @@ interface RunnableSpec {
 /** One finished agent process, before it is read into a result. */
 interface FinishedRun {
   readonly out: {
-    readonly termination: Termination;
+    readonly termination: Known<Termination>;
     readonly stdout: string;
     readonly stderr?: string;
   };
@@ -688,15 +688,13 @@ interface FinishedRun {
  * exit, so a killed run can never read as `0` (testbud#743). `-1` is no exit
  * status a process can return. Pure.
  */
-function exitCodeOf(t: Termination): number {
+function exitCodeOf(t: Known<Termination>): number {
   switch (t.kind) {
     case "exited":
       return t.code;
     case "signalled":
     case "timed-out":
       return -1;
-    case "~future":
-      return futureArm(t);
   }
 }
 
@@ -1105,7 +1103,7 @@ function confinedTermination(
   runDir: string,
   res: Extract<ConfineResult, { readonly launched: true }>,
   timeoutMs: number,
-): Termination {
+): Known<Termination> {
   try {
     return terminationOfReport(res, timeoutMs);
   } catch (e) {

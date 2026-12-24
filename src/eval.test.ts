@@ -239,17 +239,20 @@ test("measureTriggerRateWith: a `fired` that reads a fact the run lacks leaves t
     toolCalls: [],
     hooks: { observable: true, declared: [], fired: [] },
     subagents: [],
-    subagentsNotCaptured: { why: "it prints none" },
+    ...(out.stdout.includes("no gap")
+      ? {}
+      : { subagentsNotCaptured: { why: "it prints none" } }),
     usage: NO_USAGE_RUN,
   });
   const erroredWith = async (
     fired: TriggerRateSpec["fired"],
+    prompt = "fire a",
   ): Promise<number> => {
     const report = await fakeTrigger(
       {
         pluginDir: "/p",
         stubSkillBodies: false,
-        prompts: ["fire a"],
+        prompts: [prompt],
         minPrompts: 1,
         minDistance: 0,
         fired,
@@ -266,6 +269,11 @@ test("measureTriggerRateWith: a `fired` that reads a fact the run lacks leaves t
   assert.equal(await erroredWith((t) => t.turns > 1), 1);
   assert.equal(await erroredWith((t) => t.subagents?.length === 1), 1);
   assert.equal(await erroredWith((t) => t.modelRequests.length > 0), 1);
+  // Guards: a parser that reads subagents has its empty list read as "none ran".
+  const noSubagent: TriggerRateSpec["fired"] = (t) => t.subagents?.length === 1;
+  assert.equal(await erroredWith(noSubagent, "no gap"), 0);
+  // Guards: a predicate that says it cannot tell is not read as "did not fire".
+  assert.equal(await erroredWith(() => "unknown"), 1);
   // Guards: a predicate's own bug is not a gap in the run.
   await assert.rejects(
     erroredWith(() => {

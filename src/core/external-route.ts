@@ -4,15 +4,22 @@
  * env's facts alone, never a probe, so a run on a machine with no sandbox
  * installed is routed the same as one with it.
  */
-import type { Confinement } from "./confinement.js";
+import type { UnconfinedWhy } from "./confinement.js";
 import type { EnvRouteFacts } from "./env-route-facts.js";
+import type { Known } from "./future.js";
 import { externalUnconfirmedRefusal } from "./sandbox-texts.js";
+
+/** An unconfined run as testbud routes one: its why is one this release knows. */
+export interface RoutedUnconfined {
+  readonly kind: "unconfined";
+  readonly why: Known<UnconfinedWhy>;
+}
 
 /** The route of a caller's opt-out: unconfined with its why, or refused. */
 export type OptOutRoute =
   | {
       readonly kind: "run";
-      readonly confinement: Extract<Confinement, { kind: "unconfined" }>;
+      readonly confinement: RoutedUnconfined;
     }
   | { readonly kind: "refuse"; readonly message: string };
 

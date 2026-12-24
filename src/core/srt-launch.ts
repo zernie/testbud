@@ -98,6 +98,14 @@ const PREAMBLE =
   ': > "$VIG_SRT_LAUNCHED" && export TMPDIR="$VIG_SRT_TMP" TMPPREFIX="$VIG_SRT_TMP/zsh" && ' +
   'cd "$VIG_SRT_START" || exit 125';
 
+/**
+ * One kill is not enough on macOS: a process the group is starting at that very
+ * moment is not in the group yet and lives on. So kill again after a pause,
+ * until the group is empty (kill fails) or five kills have been sent.
+ */
+const STOP_GROUP =
+  'stop_group() { for _ in 1 2 3 4 5; do kill -KILL -"$1" 2>/dev/null || return 0; sleep 0.02; done; }';
+
 const SCRIPTS: Readonly<Record<SrtLauncher, string>> = {
   namespace: [
     PREAMBLE,
@@ -114,16 +122,17 @@ const SCRIPTS: Readonly<Record<SrtLauncher, string>> = {
     // Before the command starts, so no signal can find it running and the trap
     // not yet set. `$!` stands in for a name bash has not assigned yet.
     "job=; dog=",
-    'trap \'job="${job:-$!}"; [ -z "$job" ] || { kill -KILL -"$job"; kill -- -"${dog:-$!}"; } 2>/dev/null; exit 143\' TERM INT HUP',
+    STOP_GROUP,
+    'trap \'job="${job:-$!}"; [ -z "$job" ] || { stop_group "$job"; kill -- -"${dog:-$!}"; } 2>/dev/null; exit 143\' TERM INT HUP',
     "set -m",
     'sh -c "$cmd" & job=$!',
     'printf %s "$job" > "$pgid_file"',
-    '( sleep "$deadline" && kill -KILL -"$job" ) >/dev/null 2>&1 </dev/null & dog=$!',
+    '( sleep "$deadline" && stop_group "$job" ) >/dev/null 2>&1 </dev/null & dog=$!',
     // Both are in their own groups now; without job control bash prints no job notices.
     "set +m",
     'wait "$job"; rc=$?',
     // A background child the command left in its group goes with the run.
-    'kill -KILL -"$job" 2>/dev/null; kill -- -"$dog" 2>/dev/null',
+    'stop_group "$job"; kill -- -"$dog" 2>/dev/null',
     'exit "$rc"',
   ].join("\n"),
 };

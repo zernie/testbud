@@ -46,6 +46,11 @@ updates:
       # opening a PR that cannot pass. Lift it when release-notes-generator moves to writer 9.
       - dependency-name: "conventional-changelog-conventionalcommits"
         update-types: ["version-update:semver-major"]
+      # The same generator reads commits with parser 6, and 7 ends a BREAKING CHANGE entry at a
+      # different line. scripts/check-pr-title.test.ts turns such a bump red. Lift it together
+      # with the preset above.
+      - dependency-name: "conventional-commits-parser"
+        update-types: ["version-update:semver-major"]
 
   # Action versions go stale silently and surface only as a runner warning about old Node.
   - package-ecosystem: "github-actions"

@@ -246,7 +246,8 @@ step-by-step lives in the `add-a-linter` contributor skill
   ```
 
   One paragraph per change: who is affected and what to do. No bullets. The
-  `Closes` line ends the list, and without one everything below it would be
+  `Closes` line ends the list. Name no other issue in an entry by its number: the
+  changelog would stop there. Without a `Closes` line everything below would be
   published too.
 
 - **Credit.** Your commit keeps your authorship. Maintainers build on top of it

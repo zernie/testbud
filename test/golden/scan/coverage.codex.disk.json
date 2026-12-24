@@ -193,6 +193,39 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": "AGENTS.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": ".agents/skills/alpha/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": ".agents/skills/beta/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": ".agents/skills/delta/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": ".agents/skills/gamma/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [],
     "agents": [],
@@ -519,6 +552,10 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 5,
+      "skipped": []
+    }
   }
 }

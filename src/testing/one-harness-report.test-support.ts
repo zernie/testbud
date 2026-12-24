@@ -58,6 +58,8 @@ const CLEAN_SCAN: HarnessScan = {
   deadReferences: () => [],
   pluginLayoutIssues: [],
   unclaimedSurfaces: [],
+  checkedFiles: [],
+  skippedFiles: [],
   delegationRisks: [],
   hookBlockFindings: [],
   hookMatcherFindings: [],

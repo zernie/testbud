@@ -215,6 +215,7 @@ describe("buildAuditReport", () => {
       { testbudVersion: "1.0.0" },
     );
     expect(Object.keys(r).sort()).toEqual([
+      "coverage",
       "inventory",
       "meta",
       "recommendations",

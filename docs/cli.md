@@ -1095,12 +1095,15 @@ for. `notes` are the lines `--summary` adds
     "unchecked": 0,
     "fatal": 0
   },
-  "notes": []
+  "notes": [],
+  "coverage": { "checked": 1, "skipped": [] }
 }
 ```
 
 `kind` is `error`, `warning` or `unchecked` (a `?` line: not checked, not a
-finding). `totals` is a fold over `findings` and `fatal`.
+finding). `totals` is a fold over `findings` and `fatal`. `coverage` says how
+many agent files were checked and lists each one that was not, with its `reason`:
+`unsupported-tool` (and the `tool`), `unread-folder` or `unreadable`.
 
 **Running the harness tier without installing into the project.** A harness
 imports `testbud` by name, and in a repo that already has a `package.json` a root

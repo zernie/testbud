@@ -296,6 +296,51 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": ".claude-plugin/plugin.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "hooks/hooks.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "skills/ask/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "skills/verify/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "agents/code-reviewer.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "agents/critic.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": ".mcp.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [
       {
@@ -671,6 +716,10 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 7,
+      "skipped": []
+    }
   }
 }

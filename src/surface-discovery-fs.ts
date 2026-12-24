@@ -44,6 +44,7 @@ import {
   skillDiscoveryOf,
   skillsHome,
 } from "./core/layout.js";
+import type { EvidenceReader } from "./core/harness-evidence.js";
 import { outputStyleHomes } from "./core/output-style.js";
 import {
   SURFACE_SHAPES,
@@ -74,20 +75,28 @@ function filesUnder(
   view: FileView,
   rel: string,
   excluded: (abs: string) => boolean,
-  out: string[],
-): void {
-  const abs = join(view.root, rel);
-  for (const name of namesIn(view, abs)) {
-    const childRel = `${rel}/${name}`;
-    const childAbs = join(view.root, childRel);
-    if (excluded(childAbs)) continue;
-    const entry = entryOfIn(view, childAbs);
-    if (entry.kind === "dir") filesUnder(view, childRel, excluded, out);
+): readonly string[] {
+  return namesIn(view, join(view.root, rel)).flatMap((name) => {
     // `childRel` is built with `/` from `readdir` names (which never contain a
     // separator), so it is already the POSIX form the classifier matches on.
-    else if (entry.kind === "file") out.push(childRel);
-  }
+    const childRel = `${rel}/${name}`;
+    const childAbs = join(view.root, childRel);
+    if (excluded(childAbs)) return [];
+    const { kind } = entryOfIn(view, childAbs);
+    if (kind === "dir") return filesUnder(view, childRel, excluded);
+    return kind === "file" ? [childRel] : [];
+  });
 }
+
+/** The files of a surface directory; none when it may not be opened. */
+const filesOfDir = (
+  view: FileView,
+  rel: string,
+  excluded: (abs: string) => boolean,
+): readonly string[] =>
+  openableSurfaceDir(view, rel, excluded)
+    ? filesUnder(view, rel, excluded)
+    : [];
 
 /**
  * Repo-relative paths of every file inside the bounded root set's surface dirs.
@@ -100,21 +109,34 @@ export function boundedSurfacePaths(
   excludes?: ExcludeSet,
 ): readonly string[] {
   const excluded = excludedBy(excludes);
-  const out: string[] = [];
   // The repo root is a discovery root, and so is each of its dot-directories.
   const roots = [
     "",
     ...namesIn(view, view.root).filter((n) => isDiscoveryRoot(n)),
   ];
-  for (const base of roots.filter(
-    (b) => b === "" || !excluded(join(view.root, b)),
-  )) {
-    for (const rel of surfaceDirsIn(view, base)) {
-      if (openableSurfaceDir(view, rel, excluded))
-        filesUnder(view, rel, excluded, out);
-    }
-  }
-  return out;
+  return roots
+    .filter((b) => b === "" || !excluded(join(view.root, b)))
+    .flatMap((base) => surfaceDirsIn(view, base))
+    .flatMap((rel) => filesOfDir(view, rel, excluded));
+}
+
+/**
+ * The disk, as the two questions a list of named files and folders asks it
+ * (`./core/other-tool.ts`), under the walk's own policy: `exclude` per entry,
+ * a linked folder opened when it is named and never when it is found inside.
+ */
+export function evidenceReaderOf(
+  view: FileView,
+  excludes?: ExcludeSet,
+): Required<EvidenceReader> {
+  const excluded = excludedBy(excludes);
+  return {
+    exists: (rel) => {
+      const abs = join(view.root, rel);
+      return !excluded(abs) && entryOfIn(view, abs).kind === "file";
+    },
+    listFiles: (rel) => filesOfDir(view, rel, excluded),
+  };
 }
 
 /** Repo-relative surface dirs directly under one discovery root. */
@@ -207,8 +229,7 @@ function addRulesTree(
   // symlinked directory on purpose — so a `.claude/rules` linked to a shared
   // policy directory was dropped whole, while the same link as `.claude/skills`
   // was walked.
-  if (!openableSurfaceDir(view, rulesRel, excluded)) return;
-  filesUnder(view, rulesRel, excluded, out);
+  out.push(...filesOfDir(view, rulesRel, excluded));
 }
 
 export function boundedInstructionFiles(

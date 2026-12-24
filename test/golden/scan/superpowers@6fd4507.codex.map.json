@@ -79,6 +79,8 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [],
+    "skippedFiles": [],
     "unclaimedSurfaces": [
       {
         "dir": "skills",
@@ -265,6 +267,19 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 0,
+      "skipped": [
+        {
+          "path": "skills/systematic-debugging/SKILL.md",
+          "reason": "unread-folder"
+        },
+        {
+          "path": "skills/test-driven-development/SKILL.md",
+          "reason": "unread-folder"
+        }
+      ]
+    }
   }
 }

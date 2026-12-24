@@ -21,6 +21,7 @@
  */
 import { sortBy } from "remeda";
 import { AUDIT_SCHEMA_VERSION, type AuditReport } from "./audit-report.js";
+import { skippedMarkdown } from "./checked-files.js";
 import {
   gradeDerivation,
   printedBandScore,
@@ -360,6 +361,7 @@ export function renderAuditPrSummary(
     ),
     "",
     ...whatToFix(report),
+    ...skippedMarkdown(report.coverage),
     HEADLESS,
   ];
   return lines.join("\n") + "\n";

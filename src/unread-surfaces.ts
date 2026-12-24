@@ -4,8 +4,9 @@
  * (`unclaimedSurfaceFindings`, `./core/surface-discovery.ts`), with what only
  * the loaded files can answer.
  *
- * Silent on three kinds of file, each accounted for elsewhere: one in a folder
- * a harness outside the run owns, one a harness already loads through a link,
+ * Silent on four kinds of file, each accounted for elsewhere: one in a folder
+ * a harness outside the run owns, one of a tool testbud does not support yet
+ * ({@link UnreadFiles.otherTools}), one a harness already loads through a link,
  * and a copy of one it loads: same kind, same name, same text below the
  * frontmatter. A sync tool rewrites the frontmatter for each harness, never the
  * text, so other text means a source nobody synced, or another skill.
@@ -16,6 +17,12 @@ import type { FileView } from "./core/file-view.js";
 import { frontmatterBody } from "./core/frontmatter-read.js";
 import { ownsPath } from "./core/harness-evidence.js";
 import {
+  otherToolFiles,
+  otherToolOf,
+  type OtherToolFile,
+} from "./core/other-tool.js";
+import {
+  discoverSurfaces,
   unclaimedSurfaceFindings,
   type DeclaredRootScope,
   type DiscoveredKind,
@@ -28,7 +35,11 @@ import type { LoadedPlugin } from "./plugin-loader.js";
 import type { SurfaceClassifier } from "./scan-core.js";
 import { basename, dirname, relative, resolve } from "./posix-path.js";
 import { realFilesOf, type RealFiles } from "./same-file.js";
-import { boundedSurfacePaths } from "./surface-discovery-fs.js";
+import {
+  boundedSurfacePaths,
+  evidenceReaderOf,
+} from "./surface-discovery-fs.js";
+import { UNSUPPORTED_TOOLS } from "./unsupported-tools.js";
 
 /** One harness's scan, as far as this question needs it. */
 export interface UnreadInput {
@@ -38,6 +49,8 @@ export interface UnreadInput {
   /** What the scanning harness loaded, and how its paths are told apart. */
   readonly loaded: Pick<LoadedPlugin, "sources">;
   readonly cls: SurfaceClassifier;
+  /** Every agent file the scan read, by path: none of them is unread. */
+  readonly checked: readonly string[];
 }
 
 /** What a copy of a surface keeps: its kind, and its folder or file name. */
@@ -57,22 +70,31 @@ function kindOf(
   return cls.isCommand(key) ? "command" : undefined;
 }
 
+/** The text of a file below its frontmatter; empty when it cannot be read. */
+function bodyOf(view: FileView, path: string): string {
+  const read = view.read(resolve(view.root, path));
+  return read.kind === "text" ? frontmatterBody(read.text).trim() : "";
+}
+
 /** What two copies of a surface share: its name, and its text. */
 const copyId = (
   view: FileView,
   { kind, path }: Pick<DiscoveredSurface, "kind" | "path">,
-): string => {
-  const read = view.read(resolve(view.root, path));
-  const text = read.kind === "text" ? frontmatterBody(read.text).trim() : "";
-  return JSON.stringify([nameOf(kind, path), text]);
-};
+): string => JSON.stringify([nameOf(kind, path), bodyOf(view, path)]);
 
-/** The loaded surfaces: the real file of each, and its {@link copyId}. */
+/** What a harness loaded: the real file of each, and what tells a copy of one. */
+interface Loaded {
+  readonly real: readonly string[];
+  /** The {@link copyId} of each surface. */
+  readonly copies: readonly string[];
+}
+
+/** The loaded surfaces. */
 function loadedOf(
   view: FileView,
   files: RealFiles,
   { loaded, cls }: UnreadInput,
-): { readonly real: readonly string[]; readonly copies: readonly string[] } {
+): Loaded {
   const surfaces = Object.entries(loaded.sources).flatMap(([key, path]) => {
     const kind = kindOf(cls, key);
     return kind === undefined ? [] : [{ kind, path }];
@@ -103,11 +125,47 @@ function repeats(
     files.linked(path) && paths.has(relative(root, files.real(path)));
 }
 
-/** Every folder of surfaces no harness of `input.run` reads, as this scan sees it. */
-export function unreadSurfacesIn(
+/**
+ * The agent files of tools testbud does not support, but for the ones the scan
+ * checked: by the same real file, a surface as a copy of a loaded one
+ * ({@link Loaded}), an instruction file by the same text.
+ */
+function otherToolFilesIn(
   view: FileView,
-  input: UnreadInput,
-): readonly UnclaimedSurfaceFinding[] {
+  { excludes, loaded: { sources }, run, checked }: UnreadInput,
+  { files, loaded }: { readonly files: RealFiles; readonly loaded: Loaded },
+): readonly OtherToolFile[] {
+  const names = unique(run.map((s) => s.layout.instructionFile));
+  const instructions = Object.entries(sources).flatMap(([key, path]) =>
+    names.includes(key) ? [path] : [],
+  );
+  const real = [...loaded.real, ...checked.map((p) => files.real(p))];
+  const texts = instructions.map((p) => bodyOf(view, p));
+  const isLoaded = (path: string): boolean => {
+    const surface = discoverSurfaces([path]).at(0);
+    return (
+      real.includes(files.real(path)) ||
+      (surface === undefined
+        ? texts.includes(bodyOf(view, path))
+        : loaded.copies.includes(copyId(view, surface)))
+    );
+  };
+  return otherToolFiles(
+    UNSUPPORTED_TOOLS,
+    evidenceReaderOf(view, excludes),
+  ).filter(({ path }) => !isLoaded(path));
+}
+
+/** What no harness of a run reads, as one harness's scan sees it. */
+export interface UnreadFiles {
+  /** The folders of surfaces nothing testbud knows accounts for. */
+  readonly surfaces: readonly UnclaimedSurfaceFinding[];
+  /** The agent files of a tool testbud knows and does not support yet. */
+  readonly otherTools: readonly OtherToolFile[];
+}
+
+/** Every agent file no harness of `input.run` reads, as this scan sees it. */
+export function unreadFilesIn(view: FileView, input: UnreadInput): UnreadFiles {
   const paths = boundedSurfacePaths(view, input.excludes);
   const files = realFilesOf(
     view,
@@ -117,14 +175,18 @@ export function unreadSurfacesIn(
   const repeated = repeats(view, files, new Set(paths));
   const covered = (surface: DiscoveredSurface): boolean =>
     ownedElsewhere(input.run, surface.path) ||
+    otherToolOf(UNSUPPORTED_TOOLS, surface.path) !== undefined ||
     loaded.copies.includes(copyId(view, surface)) ||
     loaded.real.includes(files.real(surface.path)) ||
     repeated(surface.path);
-  return unclaimedSurfaceFindings(
-    paths,
-    { run: input.run, registered: REGISTERED_LAYOUTS },
-    covered,
-  );
+  return {
+    surfaces: unclaimedSurfaceFindings(
+      paths,
+      { run: input.run, registered: REGISTERED_LAYOUTS },
+      covered,
+    ),
+    otherTools: otherToolFilesIn(view, input, { files, loaded }),
+  };
 }
 
 /**

@@ -11,6 +11,7 @@
  * timestamp is attached by the CLI at write time, never by this pure builder, so
  * the embedded-in-HTML form stays deterministic).
  */
+import { checkedCoverage, type CheckedCoverage } from "./checked-files.js";
 import { hasAtLeast, map } from "remeda";
 import {
   auditScore,
@@ -349,6 +350,13 @@ export interface AuditReport {
    * Absent when none does.
    */
   readonly contextCost?: NonEmpty<ContextCostReport>;
+  /**
+   * How many agent files were checked, and each one that was not with the
+   * reason: a tool testbud does not support yet, a folder no harness reads, a
+   * file the system would not open. Never scored. Additive: schema version
+   * unchanged.
+   */
+  readonly coverage?: CheckedCoverage;
 }
 
 export interface BuildAuditReportOptions extends AuditScoreOptions {
@@ -551,6 +559,7 @@ export function buildAuditReport(
     inventory: inventoryOf(report),
     ...scanFindingLists(report),
     ...contextCostField(report),
+    coverage: checkedCoverage(report),
     ...(adoptable ? { adoptable } : {}),
     ...(opts.observations ? { observations: opts.observations } : {}),
     ...(opts.rulesInventory && opts.rulesInventory.length

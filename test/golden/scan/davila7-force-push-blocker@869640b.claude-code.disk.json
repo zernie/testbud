@@ -137,6 +137,15 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": ".claude/settings.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [],
     "agents": [],
@@ -281,6 +290,10 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 1,
+      "skipped": []
+    }
   }
 }

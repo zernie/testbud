@@ -5,7 +5,7 @@
  * braced/unbraced `$CLAUDE_PLUGIN_ROOT` forms (ok / missing / unresolved),
  * command + MCP detection, and the formatted output. No model, no network.
  */
-import { test } from "vitest";
+import { expect, test } from "vitest";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -3206,6 +3206,37 @@ const unreadableFile = ({ layout, dialect }: HarnessAdapter): void => {
 };
 
 sharedSuite("scanPlugin over an unreadable file", unreadableFile);
+
+sharedSuite("scanPlugin over a harness folder it may not open", (adapter) => {
+  test.each(adapter.layout.owns.dirs)("names %s as skipped", (folder) => {
+    const map = mapView(
+      {
+        [adapter.layout.instructionFile]: "# rules",
+        [`${folder}/x.json`]: "{}",
+      },
+      "/repo",
+    );
+    const inside = (path: string): boolean =>
+      path === `/repo/${folder}` || path.startsWith(`/repo/${folder}/`);
+    const refused = { kind: "unreadable", code: "EACCES" } as const;
+    const { skippedFiles } = scanOne(
+      {
+        ...map,
+        entry: (path) =>
+          path !== `/repo/${folder}` && inside(path)
+            ? refused
+            : map.entry(path),
+        read: (path) => (inside(path) ? refused : map.read(path)),
+        list: (dir) => (inside(dir) ? refused : map.list(dir)),
+      },
+      adapter,
+    );
+    // Guards: "skipped 0" on a repository whose agent folder was never opened.
+    expect(skippedFiles).toContainEqual(
+      expect.objectContaining({ path: folder, reason: "unreadable" }),
+    );
+  });
+});
 
 /**
  * The two plugin shapes from #1098 on every harness, each expectation read off

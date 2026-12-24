@@ -33,7 +33,7 @@ import type { AnyNonEmptyArray } from "ts-essentials";
 
 import type { HarnessAdapter } from "./adapter.js";
 import type { PluginLayout } from "./layout.js";
-import { layoutLocations } from "./surface-discovery.js";
+import { discoverSurfaces, layoutLocations } from "./surface-discovery.js";
 
 /**
  * A list that holds at least one item.
@@ -200,6 +200,28 @@ function sharedOnly<A extends HarnessAdapter>(
   return paths === undefined || candidates === undefined
     ? { kind: "none" }
     : { kind: "shared-only", candidates, paths };
+}
+
+/**
+ * The files here one of `adapters` loads from a folder no tool names as its own
+ * (`skills/ship/SKILL.md`). They say nothing about WHICH harness it is, so they
+ * are no evidence; they do say there is something to check once one is chosen.
+ */
+export function loadableFiles(
+  adapters: readonly HarnessAdapter[],
+  io: EvidenceReader,
+): readonly string[] {
+  const places = adapters.map((a) => layoutLocations(a.layout));
+  const plain = (paths: readonly string[]): readonly string[] =>
+    [...new Set(paths)].filter((p) => !isNamespaced(p));
+  const files = plain(places.flatMap((p) => p.files)).filter(io.exists);
+  const inDirs = places
+    .flatMap((p) => p.dirs)
+    .filter((d) => !firstSegment(d).startsWith("."));
+  const surfaces = discoverSurfaces(
+    [...new Set(inDirs)].flatMap((d) => io.listFiles?.(d) ?? []),
+  );
+  return [...files, ...surfaces.map((s) => s.path)];
 }
 
 /** Evidence for a repository, judged against `adapters`: the registered set. */

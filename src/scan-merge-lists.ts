@@ -74,6 +74,8 @@ const proseLists = (m: Merge) => ({
   vocabularyNotes: m((s) => s.vocabularyNotes, R.vocabularyNotes),
   deprecatedKeyFiles: m((s) => s.deprecatedKeyFiles, R.deprecatedKeyFiles),
   notLoadedAgents: m((s) => s.notLoadedAgents, R.notLoadedAgents),
+  checkedFiles: m((s) => s.checkedFiles, R.checkedFiles),
+  skippedFiles: m((s) => s.skippedFiles, R.skippedFiles),
   unclaimedSurfaces: m((s) => s.unclaimedSurfaces, R.unclaimedSurfaces),
   warnings: m((s) => s.warnings.map((message) => ({ message })), R.warnings),
 });

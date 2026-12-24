@@ -37,6 +37,9 @@ down inside a folder whose name starts with a dot. One line per folder:
 
 - **A folder another harness owns**, such as `.claude/` in a repository only
   Codex is declared for. It is that harness's own.
+- **A folder of an agent testbud does not support yet**, such as
+  `.github/skills/` of GitHub Copilot. `audit` and `lint` count its files as
+  skipped instead. [Which agents](../harnesses.md#agents-testbud-does-not-support-yet).
 - **A skill your harness loads through a link.** `.claude/skills` linked to
   `.agents/skills`, as a whole or skill by skill, is read.
 - **A copy of a skill your harness loads**, with the same name and the same text

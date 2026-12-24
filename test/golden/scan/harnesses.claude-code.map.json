@@ -134,6 +134,21 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": "CLAUDE.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "skills/own-claude-code/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "skippedFiles": [],
     "unclaimedSurfaces": [
       {
         "dir": ".agents/skills",
@@ -421,6 +436,19 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 2,
+      "skipped": [
+        {
+          "path": ".agents/skills/own-codex/SKILL.md",
+          "reason": "unread-folder"
+        },
+        {
+          "path": ".ai/skills/extra-claude-code/SKILL.md",
+          "reason": "unread-folder"
+        }
+      ]
+    }
   }
 }

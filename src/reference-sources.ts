@@ -56,7 +56,7 @@ export interface ReferenceSourceInput {
  * Whether a folder file sits under a build directory or another project's
  * tree: the same {@link FOREIGN_TREE_DIRS} the suffix-match walk skips.
  */
-function isNotOwn(path: string): boolean {
+export function isNotOwn(path: string): boolean {
   return (
     isUnderOutputDir(path) ||
     path

@@ -21,6 +21,8 @@ import {
   type OwnEvidence,
 } from "./core/harness-evidence.js";
 
+import { toolsOf, type OtherToolFile } from "./core/other-tool.js";
+
 /**
  * WHY a harness was chosen, printed beside it (`Harness: codex (from
  * .codex/config.toml)`) so a reader can check the answer instead of trusting it.
@@ -70,6 +72,10 @@ export interface NeedsChoice {
   readonly candidates: NonEmpty<HarnessAdapter>;
   /** The shared files found (empty for `none`). */
   readonly paths: readonly string[];
+  /** The agent files here that belong to a tool testbud does not support yet. */
+  readonly unsupported: readonly OtherToolFile[];
+  /** The files here a harness would load once it is chosen (`skills/x/SKILL.md`). */
+  readonly loadable: readonly string[];
 }
 
 /**
@@ -119,7 +125,14 @@ function needsChoice(
   candidates: NonEmpty<HarnessAdapter>,
   paths: readonly string[],
 ): NeedsChoice {
-  return { kind: "needs-choice", reason, candidates, paths };
+  return {
+    kind: "needs-choice",
+    reason,
+    candidates,
+    paths,
+    unsupported: [],
+    loadable: [],
+  };
 }
 
 /** Where a basis came from, as a reader would find it. */
@@ -174,17 +187,48 @@ function harnessFixes(
   );
 }
 
+/** `a`, `a and b`, `a, b and c`. */
+function listed(names: readonly string[]): string {
+  const last = names.at(-1) ?? "";
+  const before = names.slice(0, -1).join(", ");
+  return before === "" ? last : `${before} and ${last}`;
+}
+
+/** `GitHub Copilot is not supported yet (.github/copilot-instructions.md, +2 more)`. */
+export function unsupportedText(files: readonly OtherToolFile[]): string {
+  const tools = toolsOf(files);
+  const [first] = files;
+  const more = files.length > 1 ? `, +${String(files.length - 1)} more` : "";
+  const are = tools.length === 1 ? "is" : "are";
+  return `${listed(tools)} ${are} not supported yet (${first?.path ?? ""}${more})`;
+}
+
+/**
+ * Are an unsupported tool's files the only agent files here? Then naming a
+ * harness finds nothing to check, so nobody is asked to name one.
+ */
+export const onlyUnsupported = (sel: NeedsChoice): boolean =>
+  sel.reason === "none" &&
+  sel.unsupported.length > 0 &&
+  sel.loadable.length === 0;
+
 /**
  * What a command prints when it cannot choose a harness: why, how to choose
  * for one run, then one command per candidate, alone on its line
  * ({@link harnessFixes}), so a reader copies it whole. Built from the
  * candidates, never a hard-coded name. It names no command without its
  * `--harness=`: a bare `testbud init` refuses in the same repository (#1165).
+ * A repository of only an unsupported tool's files gets one line instead: every
+ * one of those commands would find nothing there (#1432).
  */
 export function harnessRefusal(
   sel: NeedsChoice,
   where: Readonly<{ target: string; cwd: string }>,
 ): string {
+  if (onlyUnsupported(sel)) {
+    const supported = sel.candidates.map((a) => a.name).join(", ");
+    return `✗ ${unsupportedText(sel.unsupported)}, and there are no other agent files here, so nothing was checked. Supported: ${supported} (\`npx testbud init --harness=<name>\` sets one up)`;
+  }
   const reason =
     sel.reason === "shared-only"
       ? `only files several tools read (${sel.paths.join(", ")})`
@@ -192,6 +236,9 @@ export function harnessRefusal(
   return [
     `✗ cannot tell which harness this repo targets: ${reason}. If it uses one of these, set it up (or add --harness=<name> to your command, for one run):`,
     ...harnessFixes(sel, where).map((c) => `  ${c}`),
+    ...(sel.unsupported.length > 0
+      ? [`  ${unsupportedText(sel.unsupported)}`]
+      : []),
   ].join("\n");
 }
 

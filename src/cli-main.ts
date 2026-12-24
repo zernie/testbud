@@ -359,6 +359,8 @@ import {
   harnessEvidenceAt,
   unlistedNotes,
   unlistedRefusal,
+  unsupportedFilesAt,
+  unsupportedText,
 } from "./adapter-registry.js";
 import { declaredFor, type Declared } from "./declared-for.js";
 import {
@@ -423,6 +425,13 @@ import { optimize, formatRecommendations } from "./optimize.js";
 import { shareLinkForRemote } from "./share-link.js";
 import { formatAuditScore } from "./audit-score.js";
 import { formatFirstScreen } from "./audit-first-screen.js";
+import {
+  coverageLines,
+  runCoverage,
+  type CheckedCoverage,
+} from "./checked-files.js";
+import type { HarnessEvidence } from "./core/harness-evidence.js";
+import type { OtherToolFile } from "./core/other-tool.js";
 import { installedSkillsLine, pluralizeLabel } from "./score-core.js";
 import {
   autoTriggerPrompts,
@@ -2341,6 +2350,8 @@ interface LintCounts {
    * that output.
    */
   contextCreepNotes: readonly string[];
+  /** What the run read, and what it did not, with the reason. */
+  readonly coverage: CheckedCoverage;
   onDemandIssues: number;
   onDemandErrors: number;
   deprecatedKeyFilesIssues: number;
@@ -2379,8 +2390,8 @@ interface LintReport extends LintCounts {
 
 /**
  * What `lint --json` and `--json-out` write: the findings, each naming its
- * rule, the fatal results, the totals folded from them, the files checked and
- * the notes `--summary` prints. The counters stay internal — a consumer filters
+ * rule, the fatal results, the totals folded from them, the files checked, the
+ * notes `--summary` prints and what was skipped. The counters stay internal — a consumer filters
  * `findings` by `rule` instead of reading one field per check.
  */
 function lintJson(report: LintReport): Readonly<{
@@ -2390,6 +2401,7 @@ function lintJson(report: LintReport): Readonly<{
   fatal: readonly FatalResult[];
   totals: FindingTotals;
   notes: readonly string[];
+  coverage: CheckedCoverage;
 }> {
   return {
     schemaVersion: LINT_SCHEMA_VERSION,
@@ -2398,6 +2410,7 @@ function lintJson(report: LintReport): Readonly<{
     fatal: report.fatal,
     totals: report.totals,
     notes: report.contextCreepNotes,
+    coverage: report.coverage,
   };
 }
 
@@ -4450,6 +4463,7 @@ async function lintChecks(
     contextCreepIssues: contextCreep.issues,
     contextCreepErrors: contextCreep.errors,
     contextCreepNotes: contextCreep.notes,
+    coverage: lintCoverage(run, lintRoots, files),
     onDemandIssues: onDemand.issues,
     onDemandErrors: onDemand.errors,
     deprecatedKeyFilesIssues: deprecatedKeyFiles.issues,
@@ -4463,6 +4477,34 @@ async function lintChecks(
     files,
   };
   return report;
+}
+
+/** The one path of a file however it is reached; the path itself when absent. */
+const realFile = (path: string): string =>
+  existsSync(path) ? realpathSync(path) : path;
+
+/** What the run covered: each bundle's scan, and the instruction files read. */
+function lintCoverage(
+  { declaredIn, ...run }: BundleRun,
+  bundles: readonly string[],
+  files: readonly string[],
+): CheckedCoverage {
+  const covered = bundles.flatMap((at) => {
+    const bundle = run.frame.bundle(at);
+    const { abs } = bundle;
+    const harnesses = declaredAt(run.harnesses, {
+      target: at,
+      config: declaredIn,
+    });
+    const report = scanned(() => bundleScan({ ...run, harnesses }, abs)());
+    const real = (p: string): string => realFile(resolve(abs, p));
+    const shown = (p: string): string => bundle.scanned(p);
+    return report === undefined ? [] : [{ report, shown, real }];
+  });
+  return runCoverage(
+    files.map((f) => realFile(resolve(run.frame.root, f))),
+    covered,
+  );
 }
 
 /**
@@ -4558,7 +4600,7 @@ function printLintResult(
     // carrying a count — so the log now states the finding total outright rather
     // than leaving the reader to infer it from line shapes.
     console.log(
-      `\n${summaryLine(reported.totals, exitCodeFor(lintEndReason(reported)))}`,
+      `\n${coverageLines(reported.coverage).join("\n")}\n\n${summaryLine(reported.totals, exitCodeFor(lintEndReason(reported)))}`,
     );
   }
 }
@@ -5932,14 +5974,12 @@ async function promptSetup(): Promise<SetupAnswers> {
 interface DetectedProject {
   /** Instruction files found (with or without specs). */
   instructionFiles: { path: string; hasSpec: boolean; isSymlink: boolean }[];
-  /** Agent tools detected. */
-  agents: string[];
+  /** The harnesses with files of their own here. A shared file names none. */
+  harnesses: readonly string[];
   /** Sync tools detected in package.json. */
   syncTools: string[];
-  /** Non-markdown agent config files. */
-  otherConfigs: string[];
-  /** Whether Claude Code project config exists. */
-  hasClaude: boolean;
+  /** The files of tools testbud does not support yet. */
+  unsupported: readonly OtherToolFile[];
 }
 
 /**
@@ -5962,11 +6002,6 @@ interface DetectedProject {
 const KNOWN_INSTRUCTION_FILES = [
   ...new Set(ADAPTERS.flatMap((a) => a.dialect.instructionTargets)),
 ];
-const KNOWN_OTHER_CONFIGS: Record<string, string> = {
-  ".cursorrules": "Cursor",
-  ".github/copilot-instructions.md": "GitHub Copilot",
-  ".windsurfrules": "Windsurf",
-};
 const KNOWN_SYNC_TOOLS = [
   "rule-porter",
   "rulesync",
@@ -5974,11 +6009,12 @@ const KNOWN_SYNC_TOOLS = [
   "@nichochar/rule-porter",
 ];
 
+const ownHarnessNames = (evidence: HarnessEvidence): readonly string[] =>
+  evidence.kind === "own" ? evidence.found.map((f) => f.adapter.name) : [];
+
 function detectProject(): DetectedProject {
   const cwd = process.cwd();
   const instructionFiles: DetectedProject["instructionFiles"] = [];
-  const agents: string[] = [];
-  const otherConfigs: string[] = [];
 
   // Check known instruction files
   for (const f of KNOWN_INSTRUCTION_FILES) {
@@ -5992,25 +6028,6 @@ function detectProject(): DetectedProject {
       }
       const hasSpec = existsSync(resolve(cwd, `${f}.spec.ts`));
       instructionFiles.push({ path: f, hasSpec, isSymlink });
-    }
-  }
-
-  // Detect agents from files
-  if (
-    instructionFiles.some((f) => f.path === "CLAUDE.md") ||
-    existsSync(resolve(cwd, ".claude"))
-  ) {
-    agents.push("Claude Code");
-  }
-  if (instructionFiles.some((f) => f.path === "AGENTS.md")) {
-    agents.push("Codex / GitHub Copilot");
-  }
-
-  // Check non-markdown configs
-  for (const [path, agent] of Object.entries(KNOWN_OTHER_CONFIGS)) {
-    if (existsSync(resolve(cwd, path))) {
-      otherConfigs.push(`${path} (${agent})`);
-      if (!agents.includes(agent)) agents.push(agent);
     }
   }
 
@@ -6037,10 +6054,9 @@ function detectProject(): DetectedProject {
 
   return {
     instructionFiles,
-    agents,
+    harnesses: ownHarnessNames(harnessEvidenceAt(cwd)),
     syncTools,
-    otherConfigs,
-    hasClaude: existsSync(resolve(cwd, ".claude")),
+    unsupported: unsupportedFilesAt(cwd),
   };
 }
 
@@ -7101,11 +7117,11 @@ function printDetection(
   harnesses: string[],
   basis: string,
 ): void {
-  if (detected.agents.length > 0) {
-    console.log(`Detected: ${detected.agents.join(", ")}`);
+  if (detected.harnesses.length > 0) {
+    console.log(`Detected: ${detected.harnesses.join(", ")}`);
   }
-  if (detected.otherConfigs.length > 0) {
-    console.log(`Other agent configs: ${detected.otherConfigs.join(", ")}`);
+  if (detected.unsupported.length > 0) {
+    console.log(`Note: ${unsupportedText(detected.unsupported)}`);
   }
   if (detected.syncTools.length > 0) {
     console.log(`Sync tools: ${detected.syncTools.join(", ")}`);
@@ -7263,13 +7279,16 @@ async function setup(args: string[]): Promise<void> {
   // Agent-specific guidance.
   if (targets.includes("AGENTS.md")) {
     console.log(
-      "\n  Codex / Copilot reads AGENTS.md directly — no hooks needed.",
+      "\n  AGENTS.md is a shared file: every agent that supports it reads it as it is.",
     );
     console.log(
       "  Run `npx testbud compile` after spec edits. CI enforces freshness.",
     );
   }
-  if (detected.otherConfigs.length > 0 && detected.syncTools.length === 0) {
+  if (
+    detected.unsupported.some((f) => !f.path.endsWith(".md")) &&
+    detected.syncTools.length === 0
+  ) {
     console.log(
       "\n  Non-markdown agent configs detected. Use a sync tool to convert:",
     );
@@ -10867,6 +10886,12 @@ function printHelpEntry(v: Verb, opts: { detail?: boolean } = {}): void {
     for (const line of COMMAND_HELP[v].detail ?? []) console.log(line);
 }
 
+/** The files of an unsupported tool under `root`: why "nothing" was found there. */
+function unsupportedLine(root: string): readonly string[] {
+  const files = unsupportedFilesAt(root);
+  return files.length === 0 ? [] : [`  ${unsupportedText(files)}.`];
+}
+
 /**
  * The loud "there is nothing here to audit" block. Deliberately says WHAT was
  * looked at and WHY it found nothing, because the commonest cause is that the
@@ -10899,6 +10924,7 @@ function formatNothingToAudit(
   const lines = [
     `✗ testbud audit: nothing to audit in ${root}`,
     `  No instruction file and no ${harness} surface (skills / subagents / hooks / commands / MCP) was found there.`,
+    ...unsupportedLine(root),
     "  This is NOT a grade: there was nothing to measure, so no score is reported.",
   ];
   if (market && market.onDisk.length === 0 && market.total > 0) {

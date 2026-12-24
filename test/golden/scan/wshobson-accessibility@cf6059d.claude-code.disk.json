@@ -195,6 +195,39 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": ".claude-plugin/plugin.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "skills/screen-reader-testing/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "skills/wcag-audit-patterns/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "agents/ui-visual-validator.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "commands/accessibility-audit.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [
       {
@@ -514,6 +547,10 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 5,
+      "skipped": []
+    }
   }
 }

@@ -17,6 +17,8 @@ import { skillAllowedToolsTypo } from "./skill-allowed-tools-typo.js";
 
 const PATH = "skills/release/SKILL.md";
 const KEY = "allowed-tools";
+/** The one harness of the two loading the skill that cannot read the entry. */
+const HOLDS = ["reads-it"] as const;
 
 /** A SKILL.md whose frontmatter carries `allowed-tools:` as written. */
 function skill(allowed: string): string {
@@ -36,7 +38,11 @@ function lint(
         name: "release",
         path: PATH,
         resourceIssues: [],
-        allowedTools: resolveAllowedTools(md, dialect),
+        allowedTools: resolveAllowedTools(md, dialect).map((entry) => ({
+          ...entry,
+          harnesses: HOLDS,
+        })),
+        harnesses: ["loads-it", ...HOLDS],
       },
     ],
   });

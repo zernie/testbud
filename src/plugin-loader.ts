@@ -1254,6 +1254,13 @@ function keysNoPluginReads(
 }
 
 /**
+ * The warning for a directory that yields neither hooks nor files. True of the
+ * harness that read it, not of the directory: another harness may read more.
+ */
+export const NOTHING_LOADED =
+  "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — the deterministic harness would run an effectively empty machine.";
+
+/**
  * Flag surfaces a run holds but does not exercise by itself. A subagent
  * (`agents/`) runs only when the model calls it, a slash command (`commands/`)
  * only when the prompt names it, and an MCP server is not among the loaded
@@ -1287,9 +1294,7 @@ function pluginWarnings(
     );
   }
   if (!hooks && Object.keys(files).length === 0) {
-    warnings.push(
-      `nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — the deterministic harness would run an effectively empty machine.`,
-    );
+    warnings.push(NOTHING_LOADED);
   }
   return warnings;
 }

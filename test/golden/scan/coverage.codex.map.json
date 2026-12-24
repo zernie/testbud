@@ -1,12 +1,196 @@
 {
   "scan": {
     "dir": "/__testbud_repo__",
-    "instructions": {
-      "file": "AGENTS.md",
-      "state": "hand-written",
-      "references": "unmarked"
+    "harnesses": [
+      {
+        "name": "codex",
+        "read": {
+          "skills": 4,
+          "agents": 0,
+          "commands": 0,
+          "outputStyles": "not-supported",
+          "hooks": 0,
+          "mcp": false
+        },
+        "safetyUnits": 4,
+        "instructions": {
+          "file": "AGENTS.md",
+          "state": "hand-written",
+          "references": "unmarked"
+        },
+        "instructionWeight": {
+          "unit": "bytes",
+          "limit": 32768,
+          "onExceed": "truncates",
+          "files": [
+            {
+              "path": "AGENTS.md",
+              "size": 54,
+              "role": "root",
+              "scope": "repo"
+            }
+          ],
+          "committedTotal": 54,
+          "effectiveTotal": 54,
+          "overBy": null,
+          "unreadImports": [],
+          "unweighedPatterns": [],
+          "redirects": []
+        },
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "instructions": 54,
+          "outputStyle": {
+            "kind": "not-supported"
+          },
+          "skillListing": {
+            "kind": "counted",
+            "total": 357,
+            "files": [
+              {
+                "path": ".agents/skills/alpha/SKILL.md",
+                "size": 90
+              },
+              {
+                "path": ".agents/skills/beta/SKILL.md",
+                "size": 87
+              },
+              {
+                "path": ".agents/skills/delta/SKILL.md",
+                "size": 90
+              },
+              {
+                "path": ".agents/skills/gamma/SKILL.md",
+                "size": 90
+              }
+            ]
+          },
+          "total": 411,
+          "skillListingLimit": {
+            "kind": "limit",
+            "limit": 8000
+          }
+        }
+      }
+    ],
+    "commands": 0,
+    "outputStyles": "not-supported",
+    "instructionImportsChecked": 0,
+    "untested": 2,
+    "untestedHarness": 2,
+    "unevaluated": 4,
+    "evaluable": 4,
+    "coverageEvidence": {
+      "executed": 0,
+      "colocated": 2,
+      "configured": 0
     },
-    "ownTestSignal": false,
+    "hooks": [],
+    "hookInventory": [],
+    "handWrittenHooks": [],
+    "staleHooks": [],
+    "hookEventIssues": [],
+    "hookBlockFindings": [],
+    "hookMatcherFindings": [],
+    "mcpIssues": [],
+    "mcpHookIssues": [],
+    "pluginLayoutIssues": [],
+    "frontmatterIssues": [],
+    "frontmatterValueIssues": [],
+    "malformedFrontmatter": [],
+    "skillMetaIssues": [],
+    "skillFenceIssues": [],
+    "descriptionOverlaps": [
+      {
+        "a": "\"alpha\" (.agents/skills/alpha/SKILL.md)",
+        "b": "\"beta\" (.agents/skills/beta/SKILL.md)",
+        "paths": [
+          ".agents/skills/alpha/SKILL.md",
+          ".agents/skills/beta/SKILL.md"
+        ],
+        "similarity": 0.84,
+        "message": "skills \"alpha\" (.agents/skills/alpha/SKILL.md) and \"beta\" (.agents/skills/beta/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "a": "\"alpha\" (.agents/skills/alpha/SKILL.md)",
+        "b": "\"delta\" (.agents/skills/delta/SKILL.md)",
+        "paths": [
+          ".agents/skills/alpha/SKILL.md",
+          ".agents/skills/delta/SKILL.md"
+        ],
+        "similarity": 0.84,
+        "message": "skills \"alpha\" (.agents/skills/alpha/SKILL.md) and \"delta\" (.agents/skills/delta/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "a": "\"alpha\" (.agents/skills/alpha/SKILL.md)",
+        "b": "\"gamma\" (.agents/skills/gamma/SKILL.md)",
+        "paths": [
+          ".agents/skills/alpha/SKILL.md",
+          ".agents/skills/gamma/SKILL.md"
+        ],
+        "similarity": 0.84,
+        "message": "skills \"alpha\" (.agents/skills/alpha/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "a": "\"beta\" (.agents/skills/beta/SKILL.md)",
+        "b": "\"delta\" (.agents/skills/delta/SKILL.md)",
+        "paths": [
+          ".agents/skills/beta/SKILL.md",
+          ".agents/skills/delta/SKILL.md"
+        ],
+        "similarity": 0.85,
+        "message": "skills \"beta\" (.agents/skills/beta/SKILL.md) and \"delta\" (.agents/skills/delta/SKILL.md) have near-identical descriptions (85% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "a": "\"beta\" (.agents/skills/beta/SKILL.md)",
+        "b": "\"gamma\" (.agents/skills/gamma/SKILL.md)",
+        "paths": [
+          ".agents/skills/beta/SKILL.md",
+          ".agents/skills/gamma/SKILL.md"
+        ],
+        "similarity": 0.84,
+        "message": "skills \"beta\" (.agents/skills/beta/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "a": "\"delta\" (.agents/skills/delta/SKILL.md)",
+        "b": "\"gamma\" (.agents/skills/gamma/SKILL.md)",
+        "paths": [
+          ".agents/skills/delta/SKILL.md",
+          ".agents/skills/gamma/SKILL.md"
+        ],
+        "similarity": 0.84,
+        "message": "skills \"delta\" (.agents/skills/delta/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "descriptionBudgetIssues": [],
+    "trifectaFindings": [],
+    "delegationRisks": [],
+    "skillRefIssues": [],
+    "instructionImportIssues": [],
+    "vocabularyNotes": [],
+    "deprecatedKeyFiles": [],
+    "notLoadedAgents": [],
+    "unclaimedSurfaces": [],
+    "warnings": [],
+    "agents": [],
     "skills": [
       {
         "name": "alpha",
@@ -17,7 +201,10 @@
         "resourceIssues": [],
         "allowedTools": [],
         "fenceIssue": null,
-        "trifecta": null
+        "trifecta": null,
+        "harnesses": [
+          "codex"
+        ]
       },
       {
         "name": "beta",
@@ -28,7 +215,10 @@
         "resourceIssues": [],
         "allowedTools": [],
         "fenceIssue": null,
-        "trifecta": null
+        "trifecta": null,
+        "harnesses": [
+          "codex"
+        ]
       },
       {
         "name": "delta",
@@ -39,7 +229,10 @@
         "resourceIssues": [],
         "allowedTools": [],
         "fenceIssue": null,
-        "trifecta": null
+        "trifecta": null,
+        "harnesses": [
+          "codex"
+        ]
       },
       {
         "name": "gamma",
@@ -50,129 +243,20 @@
         "resourceIssues": [],
         "allowedTools": [],
         "fenceIssue": null,
-        "trifecta": null
+        "trifecta": null,
+        "harnesses": [
+          "codex"
+        ]
       }
     ],
-    "agents": [],
-    "hooks": [],
-    "hookInventory": [],
-    "handWrittenHooks": [],
-    "staleHooks": [],
-    "commands": 0,
-    "outputStyles": "not-supported",
+    "puritySummary": {
+      "pure": 0,
+      "bounded": 0,
+      "unrestricted": 0
+    },
     "mcp": false,
     "lsp": false,
-    "skillRefIssues": [],
-    "hookEventIssues": [],
-    "vocabularyNotes": [],
-    "frontmatterIssues": [],
-    "frontmatterValueIssues": [],
-    "skillMetaIssues": [],
-    "mcpIssues": [],
-    "mcpHookIssues": [],
-    "descriptionOverlaps": [
-      {
-        "a": "\"alpha\" (.agents/skills/alpha/SKILL.md)",
-        "b": "\"beta\" (.agents/skills/beta/SKILL.md)",
-        "similarity": 0.84,
-        "message": "skills \"alpha\" (.agents/skills/alpha/SKILL.md) and \"beta\" (.agents/skills/beta/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions."
-      },
-      {
-        "a": "\"alpha\" (.agents/skills/alpha/SKILL.md)",
-        "b": "\"delta\" (.agents/skills/delta/SKILL.md)",
-        "similarity": 0.84,
-        "message": "skills \"alpha\" (.agents/skills/alpha/SKILL.md) and \"delta\" (.agents/skills/delta/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions."
-      },
-      {
-        "a": "\"alpha\" (.agents/skills/alpha/SKILL.md)",
-        "b": "\"gamma\" (.agents/skills/gamma/SKILL.md)",
-        "similarity": 0.84,
-        "message": "skills \"alpha\" (.agents/skills/alpha/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions."
-      },
-      {
-        "a": "\"beta\" (.agents/skills/beta/SKILL.md)",
-        "b": "\"delta\" (.agents/skills/delta/SKILL.md)",
-        "similarity": 0.85,
-        "message": "skills \"beta\" (.agents/skills/beta/SKILL.md) and \"delta\" (.agents/skills/delta/SKILL.md) have near-identical descriptions (85% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions."
-      },
-      {
-        "a": "\"beta\" (.agents/skills/beta/SKILL.md)",
-        "b": "\"gamma\" (.agents/skills/gamma/SKILL.md)",
-        "similarity": 0.84,
-        "message": "skills \"beta\" (.agents/skills/beta/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions."
-      },
-      {
-        "a": "\"delta\" (.agents/skills/delta/SKILL.md)",
-        "b": "\"gamma\" (.agents/skills/gamma/SKILL.md)",
-        "similarity": 0.84,
-        "message": "skills \"delta\" (.agents/skills/delta/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions."
-      }
-    ],
-    "descriptionBudgetIssues": [],
-    "trifectaFindings": [],
-    "skillFenceIssues": [],
-    "unclaimedSurfaces": [],
-    "pluginLayoutIssues": [],
-    "delegationTrifecta": [],
-    "hookBlockFindings": [],
-    "hookMatcherFindings": [],
-    "malformedFrontmatter": [],
-    "warnings": [],
-    "instructionWeight": {
-      "unit": "bytes",
-      "limit": 32768,
-      "onExceed": "truncates",
-      "files": [
-        {
-          "path": "AGENTS.md",
-          "size": 54,
-          "role": "root",
-          "scope": "repo"
-        }
-      ],
-      "committedTotal": 54,
-      "effectiveTotal": 54,
-      "overBy": null,
-      "unreadImports": [],
-      "unweighedPatterns": [],
-      "redirects": []
-    },
-    "alwaysLoaded": {
-      "unit": "bytes",
-      "instructions": 54,
-      "outputStyle": {
-        "kind": "not-supported"
-      },
-      "skillListing": {
-        "kind": "counted",
-        "total": 357,
-        "files": [
-          {
-            "path": ".agents/skills/alpha/SKILL.md",
-            "size": 90
-          },
-          {
-            "path": ".agents/skills/beta/SKILL.md",
-            "size": 87
-          },
-          {
-            "path": ".agents/skills/delta/SKILL.md",
-            "size": 90
-          },
-          {
-            "path": ".agents/skills/gamma/SKILL.md",
-            "size": 90
-          }
-        ]
-      },
-      "total": 411,
-      "skillListingLimit": {
-        "kind": "limit",
-        "limit": 8000
-      }
-    },
-    "instructionImportIssues": [],
-    "instructionImportsChecked": 0,
+    "ownTestSignal": false,
     "deadReferences": [
       {
         "from": "AGENTS.md",
@@ -181,31 +265,32 @@
         "via": "code",
         "resolution": {
           "kind": "missing"
-        }
+        },
+        "harnesses": [
+          "codex"
+        ]
       }
-    ],
-    "untested": 2,
-    "untestedHarness": 2,
-    "unevaluated": 4,
-    "evaluable": 4,
-    "coverageEvidence": {
-      "executed": 0,
-      "colocated": 2,
-      "configured": 0
-    },
-    "puritySummary": {
-      "pure": 0,
-      "bounded": 0,
-      "unrestricted": 0
-    }
+    ]
   },
   "audit": {
     "meta": {
-      "schemaVersion": 7,
+      "schemaVersion": 8,
       "tool": "testbud",
       "kind": "audit",
       "testbudVersion": "0.0.0-scan-golden",
-      "harness": "codex",
+      "harnesses": [
+        {
+          "name": "codex",
+          "read": {
+            "skills": 4,
+            "agents": 0,
+            "commands": 0,
+            "outputStyles": "not-supported",
+            "hooks": 0,
+            "mcp": false
+          }
+        }
+      ],
       "dir": "/__testbud_repo__"
     },
     "score": {
@@ -305,7 +390,10 @@
         "rationale": "skills \"beta\" (.agents/skills/beta/SKILL.md) and \"delta\" (.agents/skills/delta/SKILL.md) have near-identical descriptions (85% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
         "fix": "Differentiate the descriptions of \"beta\" (.agents/skills/beta/SKILL.md) and \"delta\" (.agents/skills/delta/SKILL.md) (0.85 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
         "detector": "description-overlap",
-        "confidence": "possible"
+        "confidence": "possible",
+        "harnesses": [
+          "codex"
+        ]
       },
       {
         "surface": "\"alpha\" (.agents/skills/alpha/SKILL.md) ↔ \"beta\" (.agents/skills/beta/SKILL.md)",
@@ -313,7 +401,10 @@
         "rationale": "skills \"alpha\" (.agents/skills/alpha/SKILL.md) and \"beta\" (.agents/skills/beta/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
         "fix": "Differentiate the descriptions of \"alpha\" (.agents/skills/alpha/SKILL.md) and \"beta\" (.agents/skills/beta/SKILL.md) (0.84 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
         "detector": "description-overlap",
-        "confidence": "possible"
+        "confidence": "possible",
+        "harnesses": [
+          "codex"
+        ]
       },
       {
         "surface": "\"alpha\" (.agents/skills/alpha/SKILL.md) ↔ \"delta\" (.agents/skills/delta/SKILL.md)",
@@ -321,7 +412,10 @@
         "rationale": "skills \"alpha\" (.agents/skills/alpha/SKILL.md) and \"delta\" (.agents/skills/delta/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
         "fix": "Differentiate the descriptions of \"alpha\" (.agents/skills/alpha/SKILL.md) and \"delta\" (.agents/skills/delta/SKILL.md) (0.84 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
         "detector": "description-overlap",
-        "confidence": "possible"
+        "confidence": "possible",
+        "harnesses": [
+          "codex"
+        ]
       },
       {
         "surface": "\"alpha\" (.agents/skills/alpha/SKILL.md) ↔ \"gamma\" (.agents/skills/gamma/SKILL.md)",
@@ -329,7 +423,10 @@
         "rationale": "skills \"alpha\" (.agents/skills/alpha/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
         "fix": "Differentiate the descriptions of \"alpha\" (.agents/skills/alpha/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) (0.84 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
         "detector": "description-overlap",
-        "confidence": "possible"
+        "confidence": "possible",
+        "harnesses": [
+          "codex"
+        ]
       },
       {
         "surface": "\"beta\" (.agents/skills/beta/SKILL.md) ↔ \"gamma\" (.agents/skills/gamma/SKILL.md)",
@@ -337,7 +434,10 @@
         "rationale": "skills \"beta\" (.agents/skills/beta/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
         "fix": "Differentiate the descriptions of \"beta\" (.agents/skills/beta/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) (0.84 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
         "detector": "description-overlap",
-        "confidence": "possible"
+        "confidence": "possible",
+        "harnesses": [
+          "codex"
+        ]
       },
       {
         "surface": "\"delta\" (.agents/skills/delta/SKILL.md) ↔ \"gamma\" (.agents/skills/gamma/SKILL.md)",
@@ -345,7 +445,10 @@
         "rationale": "skills \"delta\" (.agents/skills/delta/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
         "fix": "Differentiate the descriptions of \"delta\" (.agents/skills/delta/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) (0.84 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
         "detector": "description-overlap",
-        "confidence": "possible"
+        "confidence": "possible",
+        "harnesses": [
+          "codex"
+        ]
       }
     ],
     "inventory": {
@@ -364,51 +467,54 @@
         "configured": 0
       }
     },
-    "contextCost": {
-      "alwaysLoaded": {
-        "unit": "bytes",
-        "total": 411,
-        "parts": [
-          {
-            "part": "instructions",
-            "kind": "counted",
-            "total": 54,
-            "files": [
-              {
-                "path": "AGENTS.md",
-                "size": 54
-              }
-            ]
-          },
-          {
-            "part": "output-style",
-            "kind": "not-supported"
-          },
-          {
-            "part": "skill-listing",
-            "kind": "counted",
-            "total": 357,
-            "files": [
-              {
-                "path": ".agents/skills/alpha/SKILL.md",
-                "size": 90
-              },
-              {
-                "path": ".agents/skills/beta/SKILL.md",
-                "size": 87
-              },
-              {
-                "path": ".agents/skills/delta/SKILL.md",
-                "size": 90
-              },
-              {
-                "path": ".agents/skills/gamma/SKILL.md",
-                "size": 90
-              }
-            ]
-          }
-        ]
+    "contextCost": [
+      {
+        "harness": "codex",
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "total": 411,
+          "parts": [
+            {
+              "part": "instructions",
+              "kind": "counted",
+              "total": 54,
+              "files": [
+                {
+                  "path": "AGENTS.md",
+                  "size": 54
+                }
+              ]
+            },
+            {
+              "part": "output-style",
+              "kind": "not-supported"
+            },
+            {
+              "part": "skill-listing",
+              "kind": "counted",
+              "total": 357,
+              "files": [
+                {
+                  "path": ".agents/skills/alpha/SKILL.md",
+                  "size": 90
+                },
+                {
+                  "path": ".agents/skills/beta/SKILL.md",
+                  "size": 87
+                },
+                {
+                  "path": ".agents/skills/delta/SKILL.md",
+                  "size": 90
+                },
+                {
+                  "path": ".agents/skills/gamma/SKILL.md",
+                  "size": 90
+                }
+              ]
+            }
+          ]
+        }
       }
-    }
+    ]
   }
 }

@@ -28,10 +28,11 @@ import { cleanupTmpDir, makeTmpDir } from "../../core/test-utils.js";
 import { ruleResolver } from "../../overrides.js";
 import { RULES, RULE_GROUPS } from "../../rules/index.js";
 import { scanFiles } from "../../scan-files.js";
-import { scanPlugin, type ScanReport } from "../../scan.js";
+import { type ScanReport } from "../../scan.js";
 import { claudeCodeDialect } from "./dialect.js";
 import { claudeCodeLayout } from "./layout.js";
 import { diskView } from "../../host/disk-view.io.js";
+import { scanOne } from "../../testing/scan-one.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "..", "..", "dist", "cli.js");
 /** The rule, asked of the set by its detector — never spelled. */
@@ -87,7 +88,13 @@ function engines(abs: string): readonly (readonly [string, ScanReport])[] {
     Object.entries(FILES).map(([rel, body]) => [rel, body]),
   );
   return [
-    ["disk", scanPlugin(diskView(abs), claudeCodeLayout, claudeCodeDialect)],
+    [
+      "disk",
+      scanOne(diskView(abs), {
+        layout: claudeCodeLayout,
+        dialect: claudeCodeDialect,
+      }),
+    ],
     ["browser", scanFiles(map, claudeCodeLayout, claudeCodeDialect, "x")],
   ];
 }
@@ -131,7 +138,6 @@ describe("an unresolved import, in both engines", () => {
   it("the audit report carries the same findings, located, and the weight does not repeat them", () => {
     for (const [name, r] of engines(repo(FILES))) {
       const report = buildAuditReport(shown(r), {
-        harness: "claude-code",
         testbudVersion: "0.0.0-test",
       });
       expect([name, locatedOf(report)]).toEqual([
@@ -142,7 +148,10 @@ describe("an unresolved import, in both engines", () => {
           [RULE_ID, ".claude/CLAUDE.md", 3, "@other.md"],
         ],
       ]);
-      expect([name, r.instructionWeight?.unreadImports]).toEqual([name, []]);
+      expect([name, r.harnesses[0].instructionWeight?.unreadImports]).toEqual([
+        name,
+        [],
+      ]);
     }
   });
 });
@@ -218,7 +227,12 @@ describe("an import of something that is not a file", () => {
     const issuesOf = (r: ScanReport) =>
       r.instructionImportIssues.map((i) => [i.line, i.path, i.resolution]);
     expect(
-      issuesOf(scanPlugin(diskView(abs), claudeCodeLayout, claudeCodeDialect)),
+      issuesOf(
+        scanOne(diskView(abs), {
+          layout: claudeCodeLayout,
+          dialect: claudeCodeDialect,
+        }),
+      ),
     ).toEqual([
       [3, "docs/guide.md", { kind: "not-a-file", is: "dir" }],
       [4, "docs/link.md", { kind: "not-a-file", is: "other" }],

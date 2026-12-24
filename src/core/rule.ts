@@ -27,6 +27,7 @@ import type { SkillResourceFinding } from "./skill-resources.js";
 import type { AllowedToolEntry } from "./allowed-tools.js";
 import type { UnresolvedImport } from "./instruction-imports.js";
 import type { DeadReference } from "./instruction-references.js";
+import type { Held } from "./held.js";
 
 /**
  * The decidability class of a defect — the single fact that sets its ceiling.
@@ -91,9 +92,11 @@ export type RuleCure =
 /**
  * One finding as every surface prints it — `lint`'s line, `audit`'s terminal
  * block, the `AuditReport` JSON and the HTML report all read this one shape, so
- * they cannot drift on what a finding says.
+ * they cannot drift on what a finding says. It names the harnesses it is true
+ * for: a repository two harnesses read is one report, and a finding can hold for
+ * one of them only.
  */
-export interface Finding {
+export type Finding = Held<{
   /**
    * `finding` — what the rule reports (`✗`/`⚠`, counted at the rule's
    * severity); `note` — informational, never counted, so it never fails CI.
@@ -107,7 +110,7 @@ export interface Finding {
   readonly subject: string;
   /** What is wrong and, for a note, how to cure it — one sentence. */
   readonly message: string;
-}
+}>;
 
 /**
  * What a rule module reads off a scan — the part of the loaded harness that
@@ -119,24 +122,24 @@ export interface Finding {
  * lets it import types only from the model modules in `RULE_PORT_MODELS`.
  */
 export interface ScanInput {
-  readonly skills: readonly {
+  readonly skills: readonly Held<{
     readonly name: string;
     /** Repo-relative path of the SKILL.md. */
     readonly path: string;
     /** Every bundled-resource reference in its body that is not beside it. */
-    readonly resourceIssues: readonly SkillResourceFinding[];
+    readonly resourceIssues: readonly Held<SkillResourceFinding>[];
     /** Its `allowed-tools:` entries, resolved against the harness's catalog. */
-    readonly allowedTools: readonly AllowedToolEntry[];
-  }[];
+    readonly allowedTools: readonly Held<AllowedToolEntry>[];
+  }>[];
   /** Every `@path` import a loaded instruction file names that does not resolve. */
-  readonly instructionImportIssues: readonly UnresolvedImport[];
+  readonly instructionImportIssues: readonly Held<UnresolvedImport>[];
   /**
    * Every path the prose of an instruction file, skill, subagent or command
    * names that no base resolves (`deadReferences`). A thunk: the detector
    * parses every source and may walk the whole tree, so it runs only when a
    * rule that reads it is on, and at most once per scan (`./once.ts`).
    */
-  readonly deadReferences: () => readonly DeadReference[];
+  readonly deadReferences: () => readonly Held<DeadReference>[];
 }
 
 /**

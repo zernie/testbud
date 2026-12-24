@@ -286,7 +286,11 @@ test("a hand-written hook is one finding that names it; nothing in it is taken f
     const scan = scanPlugin(diskView(dir), claudeCodeLayout, claudeCodeDialect);
     assert.deepEqual(scan.hooks, []);
     assert.deepEqual(scan.handWrittenHooks, [
-      { event: "PostToolUse", command: "sh -c 'node hooks/gone.mjs'" },
+      {
+        file: ".claude/settings.json",
+        event: "PostToolUse",
+        command: "sh -c 'node hooks/gone.mjs'",
+      },
     ]);
     const r = cli(dir, "lint");
     assert.equal(r.status, 0, r.stdout);

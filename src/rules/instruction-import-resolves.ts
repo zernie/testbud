@@ -48,6 +48,7 @@ function findings(scan: ScanInput): readonly Finding[] {
       line: issue.line,
       subject: issue.token,
       message: messageOf(issue),
+      harnesses: issue.harnesses,
     }),
   );
 }

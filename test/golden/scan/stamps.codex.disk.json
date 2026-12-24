@@ -1,11 +1,123 @@
 {
   "scan": {
     "dir": "<ROOT>",
-    "instructions": {
-      "file": "AGENTS.md",
-      "state": "hand-written",
-      "references": "unmarked"
+    "harnesses": [
+      {
+        "name": "codex",
+        "read": {
+          "skills": 2,
+          "agents": 0,
+          "commands": 0,
+          "outputStyles": "not-supported",
+          "hooks": 0,
+          "mcp": false
+        },
+        "safetyUnits": 2,
+        "instructions": {
+          "file": "AGENTS.md",
+          "state": "hand-written",
+          "references": "unmarked"
+        },
+        "instructionWeight": {
+          "unit": "bytes",
+          "limit": 32768,
+          "onExceed": "truncates",
+          "files": [
+            {
+              "path": "AGENTS.md",
+              "size": 54,
+              "role": "root",
+              "scope": "repo"
+            }
+          ],
+          "committedTotal": 54,
+          "effectiveTotal": 54,
+          "overBy": null,
+          "unreadImports": [],
+          "unweighedPatterns": [],
+          "redirects": []
+        },
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "instructions": 54,
+          "outputStyle": {
+            "kind": "not-supported"
+          },
+          "skillListing": {
+            "kind": "counted",
+            "total": 162,
+            "files": [
+              {
+                "path": ".agents/skills/s/SKILL.md",
+                "size": 81
+              },
+              {
+                "path": ".agents/skills/t/SKILL.md",
+                "size": 81
+              }
+            ]
+          },
+          "total": 216,
+          "skillListingLimit": {
+            "kind": "limit",
+            "limit": 8000
+          }
+        }
+      }
+    ],
+    "commands": 0,
+    "outputStyles": "not-supported",
+    "instructionImportsChecked": 0,
+    "untested": 2,
+    "untestedHarness": 2,
+    "unevaluated": 2,
+    "evaluable": 2,
+    "coverageEvidence": {
+      "executed": 0,
+      "colocated": 0,
+      "configured": 0
     },
+    "hooks": [],
+    "hookInventory": [],
+    "handWrittenHooks": [],
+    "staleHooks": [],
+    "hookEventIssues": [],
+    "hookBlockFindings": [],
+    "hookMatcherFindings": [],
+    "mcpIssues": [],
+    "mcpHookIssues": [],
+    "pluginLayoutIssues": [],
+    "frontmatterIssues": [],
+    "frontmatterValueIssues": [],
+    "malformedFrontmatter": [],
+    "skillMetaIssues": [],
+    "skillFenceIssues": [],
+    "descriptionOverlaps": [
+      {
+        "a": "\"s\" (.agents/skills/s/SKILL.md)",
+        "b": "\"t\" (.agents/skills/t/SKILL.md)",
+        "paths": [
+          ".agents/skills/s/SKILL.md",
+          ".agents/skills/t/SKILL.md"
+        ],
+        "similarity": 1,
+        "message": "skills \"s\" (.agents/skills/s/SKILL.md) and \"t\" (.agents/skills/t/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "descriptionBudgetIssues": [],
+    "trifectaFindings": [],
+    "delegationRisks": [],
+    "skillRefIssues": [],
+    "instructionImportIssues": [],
+    "vocabularyNotes": [],
+    "deprecatedKeyFiles": [],
+    "notLoadedAgents": [],
+    "unclaimedSurfaces": [],
+    "warnings": [],
+    "agents": [],
     "skills": [
       {
         "name": "s",
@@ -26,7 +138,10 @@
             "kind": "accepted",
             "specFile": ".agents/skills/s/SKILL.md.spec.ts"
           }
-        }
+        },
+        "harnesses": [
+          "codex"
+        ]
       },
       {
         "name": "t",
@@ -47,91 +162,20 @@
             "kind": "not-verified",
             "why": "tampered"
           }
-        }
+        },
+        "harnesses": [
+          "codex"
+        ]
       }
     ],
-    "agents": [],
-    "hooks": [],
-    "hookInventory": [],
-    "handWrittenHooks": [],
-    "staleHooks": [],
-    "commands": 0,
-    "outputStyles": "not-supported",
+    "puritySummary": {
+      "pure": 0,
+      "bounded": 0,
+      "unrestricted": 0
+    },
     "mcp": false,
     "lsp": false,
-    "skillRefIssues": [],
-    "hookEventIssues": [],
-    "vocabularyNotes": [],
-    "frontmatterIssues": [],
-    "frontmatterValueIssues": [],
-    "skillMetaIssues": [],
-    "mcpIssues": [],
-    "mcpHookIssues": [],
-    "descriptionOverlaps": [
-      {
-        "a": "\"s\" (.agents/skills/s/SKILL.md)",
-        "b": "\"t\" (.agents/skills/t/SKILL.md)",
-        "similarity": 1,
-        "message": "skills \"s\" (.agents/skills/s/SKILL.md) and \"t\" (.agents/skills/t/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions."
-      }
-    ],
-    "descriptionBudgetIssues": [],
-    "trifectaFindings": [],
-    "skillFenceIssues": [],
-    "unclaimedSurfaces": [],
-    "pluginLayoutIssues": [],
-    "delegationTrifecta": [],
-    "hookBlockFindings": [],
-    "hookMatcherFindings": [],
-    "malformedFrontmatter": [],
-    "warnings": [],
-    "instructionWeight": {
-      "unit": "bytes",
-      "limit": 32768,
-      "onExceed": "truncates",
-      "files": [
-        {
-          "path": "AGENTS.md",
-          "size": 54,
-          "role": "root",
-          "scope": "repo"
-        }
-      ],
-      "committedTotal": 54,
-      "effectiveTotal": 54,
-      "overBy": null,
-      "unreadImports": [],
-      "unweighedPatterns": [],
-      "redirects": []
-    },
-    "alwaysLoaded": {
-      "unit": "bytes",
-      "instructions": 54,
-      "outputStyle": {
-        "kind": "not-supported"
-      },
-      "skillListing": {
-        "kind": "counted",
-        "total": 162,
-        "files": [
-          {
-            "path": ".agents/skills/s/SKILL.md",
-            "size": 81
-          },
-          {
-            "path": ".agents/skills/t/SKILL.md",
-            "size": 81
-          }
-        ]
-      },
-      "total": 216,
-      "skillListingLimit": {
-        "kind": "limit",
-        "limit": 8000
-      }
-    },
-    "instructionImportIssues": [],
-    "instructionImportsChecked": 0,
+    "ownTestSignal": false,
     "deadReferences": [
       {
         "from": "AGENTS.md",
@@ -140,32 +184,32 @@
         "via": "code",
         "resolution": {
           "kind": "missing"
-        }
+        },
+        "harnesses": [
+          "codex"
+        ]
       }
-    ],
-    "untested": 2,
-    "untestedHarness": 2,
-    "unevaluated": 2,
-    "evaluable": 2,
-    "coverageEvidence": {
-      "executed": 0,
-      "colocated": 0,
-      "configured": 0
-    },
-    "ownTestSignal": false,
-    "puritySummary": {
-      "pure": 0,
-      "bounded": 0,
-      "unrestricted": 0
-    }
+    ]
   },
   "audit": {
     "meta": {
-      "schemaVersion": 7,
+      "schemaVersion": 8,
       "tool": "testbud",
       "kind": "audit",
       "testbudVersion": "0.0.0-scan-golden",
-      "harness": "codex",
+      "harnesses": [
+        {
+          "name": "codex",
+          "read": {
+            "skills": 2,
+            "agents": 0,
+            "commands": 0,
+            "outputStyles": "not-supported",
+            "hooks": 0,
+            "mcp": false
+          }
+        }
+      ],
       "dir": "<ROOT>"
     },
     "score": {
@@ -254,7 +298,10 @@
         "rationale": "skills \"s\" (.agents/skills/s/SKILL.md) and \"t\" (.agents/skills/t/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
         "fix": "Differentiate the descriptions of \"s\" (.agents/skills/s/SKILL.md) and \"t\" (.agents/skills/t/SKILL.md) (1 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
         "detector": "description-overlap",
-        "confidence": "possible"
+        "confidence": "possible",
+        "harnesses": [
+          "codex"
+        ]
       }
     ],
     "inventory": {
@@ -273,43 +320,46 @@
         "configured": 0
       }
     },
-    "contextCost": {
-      "alwaysLoaded": {
-        "unit": "bytes",
-        "total": 216,
-        "parts": [
-          {
-            "part": "instructions",
-            "kind": "counted",
-            "total": 54,
-            "files": [
-              {
-                "path": "AGENTS.md",
-                "size": 54
-              }
-            ]
-          },
-          {
-            "part": "output-style",
-            "kind": "not-supported"
-          },
-          {
-            "part": "skill-listing",
-            "kind": "counted",
-            "total": 162,
-            "files": [
-              {
-                "path": ".agents/skills/s/SKILL.md",
-                "size": 81
-              },
-              {
-                "path": ".agents/skills/t/SKILL.md",
-                "size": 81
-              }
-            ]
-          }
-        ]
+    "contextCost": [
+      {
+        "harness": "codex",
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "total": 216,
+          "parts": [
+            {
+              "part": "instructions",
+              "kind": "counted",
+              "total": 54,
+              "files": [
+                {
+                  "path": "AGENTS.md",
+                  "size": 54
+                }
+              ]
+            },
+            {
+              "part": "output-style",
+              "kind": "not-supported"
+            },
+            {
+              "part": "skill-listing",
+              "kind": "counted",
+              "total": 162,
+              "files": [
+                {
+                  "path": ".agents/skills/s/SKILL.md",
+                  "size": 81
+                },
+                {
+                  "path": ".agents/skills/t/SKILL.md",
+                  "size": 81
+                }
+              ]
+            }
+          ]
+        }
       }
-    }
+    ]
   }
 }

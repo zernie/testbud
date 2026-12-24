@@ -20,7 +20,8 @@ import type { HarnessDialect } from "./core/dialect.js";
 import { folderInstructionsInMap } from "./core/folder-instructions.js";
 import type { PluginLayout } from "./core/layout.js";
 import { mapView } from "./core/map-view.js";
-import { scanPlugin, type ScanReport } from "./scan.js";
+import { scanHarnesses } from "./scan-harnesses.js";
+import type { ScanReport } from "./scan.js";
 
 /**
  * The synthetic absolute root every path in a browser scan resolves against. A
@@ -32,8 +33,7 @@ export const BROWSER_ROOT = "/__testbud_repo__";
 
 /**
  * Scan a file map as a snapshot: no run record counts, no stamp is judged, and
- * a nameless root `SKILL.md` is named after `repoName`. The keys are spread in
- * the order the browser report has always printed them.
+ * a nameless root `SKILL.md` is named after `repoName`.
  */
 export function scanFiles(
   files: Record<string, string>,
@@ -41,14 +41,16 @@ export function scanFiles(
   dialect: HarnessDialect = claudeCodeDialect,
   repoName?: string,
 ): ScanReport {
-  const { dir, instructions, ownTestSignal, ...rest } = scanPlugin(
+  return scanHarnesses(
     mapView(files, BROWSER_ROOT),
-    layout,
-    dialect,
-    {
-      source: { kind: "snapshot", name: repoName },
-      folderFiles: () => folderInstructionsInMap(files, layout),
-    },
+    [
+      {
+        layout,
+        dialect,
+        roots: [],
+        folderFiles: () => folderInstructionsInMap(files, layout),
+      },
+    ],
+    { source: { kind: "snapshot", name: repoName } },
   );
-  return { dir, instructions, ownTestSignal, ...rest };
 }

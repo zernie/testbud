@@ -19,10 +19,13 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { scanPlugin, type ScanReport } from "./scan.js";
+import { type ScanReport } from "./scan.js";
 import { claudeCodeLayout } from "./adapters/claude-code/layout.js";
 import { claudeCodeDialect } from "./adapters/claude-code/dialect.js";
 import { diskView } from "./host/disk-view.io.js";
+import { scanOne } from "./testing/scan-one.test-support.js";
+
+const CC = { layout: claudeCodeLayout, dialect: claudeCodeDialect };
 
 // __dirname is dist/ at runtime; the vendored plugins live at the repo root.
 const VENDOR = resolve(import.meta.dirname, "..", "test/dogfood");
@@ -51,7 +54,7 @@ function ruleFindings(r: ScanReport): Record<string, number> {
     malformedFrontmatter: r.malformedFrontmatter.length,
     skillFenceIssues: r.skillFenceIssues.length,
     pluginLayoutIssues: r.pluginLayoutIssues.length,
-    delegationTrifecta: r.delegationTrifecta.length,
+    delegationRisks: r.delegationRisks.length,
     hookBlockFindings: r.hookBlockFindings.length,
     hookMatcherFindings: r.hookMatcherFindings.length,
   };
@@ -64,13 +67,7 @@ for (const prefix of [
   "superpowers",
 ]) {
   test(`FP-guard: no high-precision rule fires on ${prefix}`, () => {
-    const findings = ruleFindings(
-      scanPlugin(
-        diskView(vendored(prefix)),
-        claudeCodeLayout,
-        claudeCodeDialect,
-      ),
-    );
+    const findings = ruleFindings(scanOne(diskView(vendored(prefix)), CC));
     for (const [rule, n] of Object.entries(findings)) {
       assert.equal(
         n,
@@ -84,11 +81,7 @@ for (const prefix of [
 // TRUE-POSITIVE — the bug fixture (MIT; see test/dogfood/README.md) reproduces THREE
 // real defects: tool-contract, frontmatter-valid, AND a hard lethal-trifecta.
 test("true-positive: madappgang-frontend tester reproduces AskUserQuestion + malformed YAML + lethal-trifecta", () => {
-  const r = scanPlugin(
-    diskView(vendored("madappgang-frontend")),
-    claudeCodeLayout,
-    claudeCodeDialect,
-  );
+  const r = scanOne(diskView(vendored("madappgang-frontend")), CC);
 
   const tester = r.agents.find((a) => a.name === "tester");
   assert.ok(tester, "the tester agent should load");
@@ -122,11 +115,7 @@ test("true-positive: madappgang-frontend tester reproduces AskUserQuestion + mal
 // skill clean while naming a file it had not read. Upstream had 50 such pairs and
 // every one of them differed.
 test("true-positive: claude-octopus flow-define exists in BOTH scopes, and the .claude copy's YAML is broken", () => {
-  const r = scanPlugin(
-    diskView(vendored("claude-octopus")),
-    claudeCodeLayout,
-    claudeCodeDialect,
-  );
+  const r = scanOne(diskView(vendored("claude-octopus")), CC);
 
   assert.deepEqual(
     r.skills.map((sk) => sk.path).sort(),
@@ -152,11 +141,7 @@ test("true-positive: claude-octopus flow-define exists in BOTH scopes, and the .
 // deterministically separable, and flagging would cry wolf on every nudge/lint
 // hook. See test/dogfood/README.md.
 test("calibration: davila7 PostToolUse exit-2 hook is NOT flagged (feedback, not a failed block)", () => {
-  const r = scanPlugin(
-    diskView(vendored("davila7-perf-guard")),
-    claudeCodeLayout,
-    claudeCodeDialect,
-  );
+  const r = scanOne(diskView(vendored("davila7-perf-guard")), CC);
   assert.deepEqual(
     r.hookBlockFindings,
     [],
@@ -190,13 +175,9 @@ for (const prefix of [
   "davila7-perf-guard",
 ]) {
   test(`FP-guard: no foreign-runner or empty-fence finding on ${prefix}`, () => {
-    const r = scanPlugin(
-      diskView(vendored(prefix)),
-      claudeCodeLayout,
-      claudeCodeDialect,
-    );
+    const r = scanOne(diskView(vendored(prefix)), CC);
     assert.deepEqual(
-      r.warnings.filter((w) => w.includes("COLLECTS AND EXECUTES")),
+      r.warnings.filter((w) => w.message.includes("COLLECTS AND EXECUTES")),
       [],
       `${prefix} must not be told to rename a file it does not run a model from`,
     );

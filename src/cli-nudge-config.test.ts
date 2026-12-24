@@ -29,6 +29,8 @@ import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
+import { readerOf } from "./third-harness.test-support.js";
 
 // __dirname is src/ when vitest resolves the .ts source → ".." is the repo root.
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
@@ -47,9 +49,9 @@ function write(rel: string, body: string): void {
 }
 
 /** `testbud lint`'s stdout — the command exits non-zero on findings. */
-function lint(): string {
+function lint(...flags: readonly string[]): string {
   try {
-    return execFileSync("node", [CLI, "lint"], {
+    return execFileSync("node", [CLI, "lint", ...flags], {
       cwd: dir,
       encoding: "utf-8",
       stdio: "pipe",
@@ -86,18 +88,19 @@ afterEach(() => {
   cleanupTmpDir(dir);
 });
 
+/** The flag for a repository with no config file, where `lint` needs naming. */
+const named = (file: "CLAUDE.md" | "AGENTS.md"): string =>
+  `--harness=${readerOf(file).name}`;
+
 test("the control: with no config, lint and the nudge both say untested", () => {
   // Without this half a fix that simply silenced the hook would pass everything
   // else in this file.
-  assert.match(lint(), UNTESTED_IN_LINT);
+  assert.match(lint(named("CLAUDE.md")), UNTESTED_IN_LINT);
   assert.match(nudge(), /no test or eval covers it/);
 });
 
 test("a DISABLED untested-skill rule silences the nudge, as it silences lint", () => {
-  write(
-    ".testbudrc.json",
-    JSON.stringify({ rules: { "untested-skill": false } }),
-  );
+  write(".testbudrc.json", declaringMd({ rules: { "untested-skill": false } }));
   assert.doesNotMatch(lint(), UNTESTED_IN_LINT);
   assert.equal(
     nudge(),
@@ -130,10 +133,7 @@ test("…and disabling it for SKILLS only still leaves the other rules alone", (
       },
     }),
   );
-  write(
-    ".testbudrc.json",
-    JSON.stringify({ rules: { "untested-skill": false } }),
-  );
+  write(".testbudrc.json", declaringMd({ rules: { "untested-skill": false } }));
   assert.match(
     lint(),
     /hook \.testbud\/hooks\/a\.hook\.mjs: add/,
@@ -148,7 +148,7 @@ test("a configured testGlob counts as coverage for the nudge too", () => {
   write(".claude/skills/demo/demo.check.mjs", "// covers demo\n");
   write(
     ".testbudrc.json",
-    JSON.stringify({
+    declaringMd({
       rules: { "untested-skill": ["warn", { include: ["**/*.check.mjs"] }] },
     }),
   );
@@ -169,7 +169,7 @@ test("a configured testGlob counts as coverage for the nudge too", () => {
 test("an `overrides` entry turning the rule OFF for the skill's folder silences both", () => {
   write(
     ".testbudrc.json",
-    JSON.stringify({
+    declaringMd({
       overrides: [
         {
           files: [SKILL_FOLDER],
@@ -187,7 +187,7 @@ test("…and one turning it ON for that folder, with the rule off, makes both re
   // one direction: here the config ADDS the finding the rule alone would not.
   write(
     ".testbudrc.json",
-    JSON.stringify({
+    declaringMd({
       rules: { "untested-skill": false },
       overrides: [
         {
@@ -225,7 +225,7 @@ test("a CODEX repo gets the nudge its own linter gives — the layout is not ass
     "---\nname: demo\ndescription: demo skill\n---\n\nBody.\n",
   );
   assert.match(
-    lint(),
+    lint(named("AGENTS.md")),
     /skill \.agents\/skills\/demo\/SKILL\.md: add e\.g\./,
     "precondition: lint resolves the Codex adapter and sees the surface",
   );
@@ -239,7 +239,7 @@ test("a CODEX repo gets the nudge its own linter gives — the layout is not ass
 test("…and the Claude Code repo it used to assume is completely unaffected", () => {
   // The quiet half on the shape that already worked: resolving the layout must
   // not change the answer where the fallback happened to be correct.
-  assert.match(lint(), UNTESTED_IN_LINT);
+  assert.match(lint(named("CLAUDE.md")), UNTESTED_IN_LINT);
   assert.match(nudge(), /no test or eval covers it/);
   // A repo carrying BOTH markers still resolves to one harness and still speaks.
   write(".codex/config.toml", "[mcp_servers]\n");

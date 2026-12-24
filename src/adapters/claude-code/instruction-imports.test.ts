@@ -33,6 +33,7 @@ import { claudeCodeDialect } from "./dialect.js";
 import { claudeCodeLayout } from "./layout.js";
 import { diskView } from "../../host/disk-view.io.js";
 import { scanOne } from "../../testing/scan-one.test-support.js";
+import { declaringMd } from "../../testing/harness-list.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "..", "..", "dist", "cli.js");
 /** The rule, asked of the set by its detector — never spelled. */
@@ -55,10 +56,10 @@ afterEach(() => {
   tmps.splice(0).forEach(cleanupTmpDir);
 });
 
-/** A repo on disk holding `files` (plus a `.testbudrc.json` when given). */
+/** A repo on disk holding `files`, listing its harness beside `config`. */
 function repo(
   files: Readonly<Record<string, string>>,
-  config?: object,
+  config: Readonly<Record<string, unknown>> = {},
 ): string {
   const tmp = makeTmpDir("cc-imports");
   tmps.push(tmp);
@@ -67,8 +68,8 @@ function repo(
     mkdirSync(dirname(join(abs, rel)), { recursive: true });
     writeFileSync(join(abs, rel), body);
   }
-  if (config !== undefined)
-    writeFileSync(join(abs, ".testbudrc.json"), JSON.stringify(config));
+  mkdirSync(abs, { recursive: true });
+  writeFileSync(join(abs, ".testbudrc.json"), declaringMd(config));
   return abs;
 }
 

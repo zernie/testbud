@@ -29,6 +29,7 @@ import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { experimental_hookState } from "./hook-state-store.js";
+import { declaring } from "./testing/harness-list.test-support.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const CLI = resolve(REPO_ROOT, "dist", "cli.js");
@@ -66,6 +67,7 @@ function compiledRepo(adapter: HarnessAdapter): string {
   symlinkSync(REPO_ROOT, resolve(dir, "node_modules", "testbud"));
   mkdirSync(resolve(dir, dirname(INSIDE)), { recursive: true });
   writeFileSync(resolve(dir, INSIDE), GATE);
+  writeFileSync(resolve(dir, ".testbudrc.json"), declaring([adapter]));
   expect(compileFor(dir, adapter).status).toBe(0);
   return dir;
 }

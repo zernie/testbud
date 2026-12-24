@@ -20,6 +20,7 @@ import { claudeCode } from "../../dist/entries/harness/claude-code.js";
 const CLI = resolve("dist/cli.js");
 
 const shop = {
+  ".testbudrc.json": '{ "harnesses": { "claude-code": {} } }\n',
   "package.json": JSON.stringify({
     name: "shop",
     private: true,

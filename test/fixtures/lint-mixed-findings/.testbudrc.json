@@ -1,4 +1,5 @@
 {
+  "harnesses": { "claude-code": {} },
   "orphans": {
     "include": ["docs/**/*.md"]
   },

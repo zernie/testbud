@@ -46,6 +46,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { encodeStub } from "./core/stub-rules.js";
 import { ADAPTERS } from "./adapter-registry.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const CLI = resolve(REPO_ROOT, "dist", "cli.js");
@@ -571,6 +572,7 @@ describe("typescript loads on first use, not at CLI start (#603)", () => {
     // deprecated `keyFiles` check), whatever else the repo holds.
     writeFileSync(join(repo, "CLAUDE.md.spec.ts"), "export default {};\n");
     writeFileSync(join(repo, "CLAUDE.md"), "# Project\n");
+    writeFileSync(join(repo, ".testbudrc.json"), declaringMd());
     // Guards: the "--help does not load typescript" absence is a real absence.
     expect(has(graphOf(["lint"], "", repo), "node_modules/typescript/")).toBe(
       true,

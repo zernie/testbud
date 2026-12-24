@@ -41,6 +41,7 @@ import {
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { execSync } from "node:child_process";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const CLI = resolve(ROOT, "dist", "cli.js");
@@ -75,7 +76,7 @@ function makeFixture(exclude: readonly string[]): string {
   };
   w(
     ".testbudrc.json",
-    JSON.stringify({
+    declaringMd({
       rules: {
         "require-instructions-spec": "error",
         "doc-refs": "error",

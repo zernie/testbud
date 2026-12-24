@@ -19,6 +19,7 @@ import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 const SPEC_ENTRY = resolve(
@@ -51,6 +52,7 @@ function run(...args: string[]): { code: number; out: string } {
 
 beforeEach(() => {
   dir = makeTmpDir();
+  writeFileSync(join(dir, ".testbudrc.json"), declaringMd());
   writeFileSync(
     join(dir, "package.json"),
     JSON.stringify({ name: "gate-fixture", version: "0.0.0", scripts: {} }),
@@ -256,7 +258,7 @@ test("under testbud:recommended the same entry fails compile and nothing is writ
   writeOverBudgetSpec();
   writeFileSync(
     join(dir, ".testbudrc.json"),
-    JSON.stringify({ extends: "testbud:recommended" }),
+    declaringMd({ extends: "testbud:recommended" }),
   );
   const compiled = run("compile", "CLAUDE.md.spec.ts");
   assert.notEqual(compiled.code, 0, compiled.out);
@@ -271,7 +273,7 @@ test("under testbud:recommended lint gates an artifact compiled before the switc
 
   writeFileSync(
     join(dir, ".testbudrc.json"),
-    JSON.stringify({ extends: "testbud:recommended" }),
+    declaringMd({ extends: "testbud:recommended" }),
   );
   const linted = run("lint", ".");
   assert.notEqual(linted.code, 0, linted.out);

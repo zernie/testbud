@@ -25,6 +25,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -128,7 +129,7 @@ beforeAll(() => {
   dir = makeTmpDir("lint-bundle-frames");
   put(
     ".testbudrc.json",
-    JSON.stringify({
+    declaringMd({
       bundles: "all",
       rules: Object.fromEntries(RULES.map((r) => [r, "warn"])),
     }),

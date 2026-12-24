@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { aliases } from "./vite.aliases";
 import { llmsTxtPlugin } from "./vite.llms-txt";
+import { prerenderPlugin } from "./vite.prerender";
 import { sitemapPlugin } from "./vite.sitemap";
 import type { PageDir } from "./site-pages";
 import { ENGINE_VERSION } from "./vite.engine-version";
@@ -13,11 +14,11 @@ import { ENGINE_VERSION } from "./vite.engine-version";
 // generates: one per audit check (checks/<slug>/, from src/checks/checks.ts), the
 // comparison and /report pages (scripts/gen-check-pages.ts), and the guides (guides/ and
 // guides/<slug>/, from docs/guides/*.md by scripts/gen-guide-pages.ts). Listing them as
-// rollup inputs makes each a real, indexable HTML file at a clean URL — no client router,
-// no SSR. Enumerated with readdirSync (Node 20-safe — Pages CI runs Node 20; deliberately
-// NOT fs.globSync, which is Node 22+) so adding a check or a guide needs no vite.config
-// edit. Guarded by existsSync so `test:browser` (which doesn't run the generators) still
-// resolves to just the landing.
+// rollup inputs makes each a real, indexable HTML file at a clean URL — no client router; the
+// React ones get their markup at build (vite.prerender.ts). Enumerated with readdirSync (Node
+// 20-safe — Pages CI runs Node 20; deliberately NOT fs.globSync, which is Node 22+) so adding
+// a check or a guide needs no vite.config edit. Guarded by existsSync so `test:browser` (which
+// doesn't run the generators) still resolves to just the landing.
 const exists = (rel: string): boolean =>
   existsSync(fileURLToPath(new URL(rel, import.meta.url)));
 /** A generated page directory, when the generator wrote it. */
@@ -61,6 +62,8 @@ export default defineConfig({
     llmsTxtPlugin(
       fileURLToPath(new URL("../docs/for-agents.md", import.meta.url)),
     ),
+    // The React pages' text in their HTML, for readers that run no script.
+    prerenderPlugin(pageDirs),
     // sitemap.xml + robots.txt, from the same page list the build takes as inputs.
     sitemapPlugin(pageDirs),
   ],

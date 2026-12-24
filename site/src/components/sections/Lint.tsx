@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CodeBlock } from "@/components/CodeBlock";
 import { cn } from "@/lib/utils";
-import { Term } from "@/components/Term";
+import { Term, TermLine } from "@/components/Term";
 import { Section } from "@/components/Section";
 
 const DOCS = "https://github.com/zernie/testbud/blob/main/docs";
@@ -180,7 +180,7 @@ export function Lint() {
           </p>
           <Term>
             {CREEP_OUTPUT.split("\n").map((line, n) => (
-              <pre key={n} className="whitespace-pre-wrap">
+              <TermLine key={n} line={line} className="whitespace-pre-wrap">
                 {line.startsWith("$ ") ? (
                   <>
                     <span className="t-mut">$</span>
@@ -191,8 +191,7 @@ export function Lint() {
                 ) : (
                   line
                 )}
-                {"\n"}
-              </pre>
+              </TermLine>
             ))}
           </Term>
           <DocLink href={`${DOCS}/rules/context-creep.md`}>

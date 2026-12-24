@@ -5,8 +5,8 @@
  *
  * This is what makes each check a real, INDEXABLE page: its own <title>/description/
  * OG/canonical baked into static HTML — SEO for a shareable reference URL — with NO
- * client router, NO SSR, NO backend. Each page is a normal Vite entry that mounts the
- * shared React <CheckPage>; the engine demo and the landing are untouched.
+ * client router and NO backend. Each page is a normal Vite entry that mounts the shared
+ * React <CheckPage>; the build writes that page's markup into the root (vite.prerender.ts).
  *
  * Clean URLs on GitHub Pages: emitting `checks/<slug>/index.html` serves at
  * `/checks/<slug>` and `/checks/<slug>/` with no rewrite rules. Asset/script paths
@@ -16,7 +16,7 @@ import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { allChecks } from "../src/checks/checks.ts";
-import { robotsMeta } from "../site-pages.ts";
+import { robotsMeta, ROOT_SLOT } from "../site-pages.ts";
 
 const COMPARISON_GIST =
   "Every harness failure testbud checks for — a dropped tool, a hook on an event that does not exist, a script nobody committed — and whether `claude plugin validate` catches it. Measured, with the command to re-run.";
@@ -47,7 +47,7 @@ const page = (slug: string, title: string, gist: string): string => {
     <link rel="canonical" href="https://testbud.dev/checks/${esc(slug)}/" />
   </head>
   <body>
-    <div id="root"></div>
+    ${ROOT_SLOT}
     <script>
       window.__CHECK_SLUG__ = ${JSON.stringify(slug)};
     </script>
@@ -74,7 +74,7 @@ const comparison = `<!doctype html>
     <link rel="canonical" href="https://testbud.dev/comparison/" />
   </head>
   <body>
-    <div id="root"></div>
+    ${ROOT_SLOT}
     <script type="module" src="/src/comparison/main.tsx"></script>
   </body>
 </html>
@@ -92,7 +92,7 @@ const reportPage = `<!doctype html>
     ${robotsMeta("report")}
   </head>
   <body>
-    <div id="root"></div>
+    ${ROOT_SLOT}
     <script type="module" src="/src/report-page/main.tsx"></script>
   </body>
 </html>

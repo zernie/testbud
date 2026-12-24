@@ -16,6 +16,17 @@ export function pageUrl(dir: PageDir): string {
   return dir === "" ? `${SITE_ORIGIN}/` : `${SITE_ORIGIN}/${dir}/`;
 }
 
+/** The HTML file of a page directory, relative to the site root. */
+export function pageFile(dir: PageDir): string {
+  return dir === "" ? "index.html" : `${dir}/index.html`;
+}
+
+/**
+ * The empty root of a page React renders. The build writes the page's markup into it
+ * (`vite.prerender.ts`), matching this exact text, so every such page spells its root like this.
+ */
+export const ROOT_SLOT = '<div id="root"></div>';
+
 /**
  * Pages that are built and kept out of search. `/report/` shows whichever repository its link names,
  * so it has no content of its own to index.

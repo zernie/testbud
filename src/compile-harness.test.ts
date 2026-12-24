@@ -41,6 +41,7 @@ const NOTHING_CHOSEN: HarnessSelection = {
   candidates: THREE,
   paths: [],
   unsupported: [],
+  loadable: [],
 };
 
 /** The harnesses the spec for `target` compiles under, among all three. */

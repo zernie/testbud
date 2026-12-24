@@ -107,14 +107,16 @@ type Covered = Pick<
 
 /** What the report covers: no harness's file counted twice, nor on both sides. */
 export function checkedCoverage(r: Covered): CheckedCoverage {
+  const checked = r.checkedFiles.map((f) => f.path);
+  const skipped = [
+    ...r.skippedFiles.map(withoutHarnesses),
+    ...r.unclaimedSurfaces.flatMap((u) =>
+      u.files.map((path) => ({ path, reason: "unread-folder" }) as const),
+    ),
+  ];
   return {
-    checked: r.checkedFiles.length,
-    skipped: [
-      ...r.skippedFiles.map(withoutHarnesses),
-      ...r.unclaimedSurfaces.flatMap((u) =>
-        u.files.map((path) => ({ path, reason: "unread-folder" }) as const),
-      ),
-    ],
+    checked: checked.length,
+    skipped: skipped.filter((s) => !checked.includes(s.path)),
   };
 }
 

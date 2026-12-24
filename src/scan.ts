@@ -1529,11 +1529,25 @@ export function scanPlugin(
     imports,
     notes: notesOf(reading, coverage),
   };
+  const checked = checkedFilesIn(view, {
+    loaded,
+    cls,
+    layout: lay,
+    instructions: views,
+    folderFiles: folderPaths(view, {
+      chain: instructionViews(lay, {
+        ...instructionFiles,
+        ...opts.onDemand?.folderFiles,
+      }).committed,
+      input: opts.onDemand,
+    }),
+  });
   const unread = unreadFilesIn(view, {
     run: opts.run ?? [{ harness: lay.name, layout: lay, roots: own.roots }],
     excludes: opts.excludes,
     loaded,
     cls: surfaces,
+    checked: checked.map((f) => f.path),
   });
   const where = { root: resolve(dir), sources: loaded.sources };
   const inHooksFile = <T extends object>(issue: T): InConfigFile<T> => ({
@@ -1581,19 +1595,7 @@ export function scanPlugin(
     descriptionBudgetIssues: descriptionBudgetFor(loaded.files, cls, where),
     ...collectSurfaceFindings(agents, skills),
     unclaimedSurfaces: unread.surfaces,
-    checkedFiles: checkedFilesIn(view, {
-      loaded,
-      cls,
-      layout: lay,
-      instructions: views,
-      folderFiles: folderPaths(view, {
-        chain: instructionViews(lay, {
-          ...instructionFiles,
-          ...opts.onDemand?.folderFiles,
-        }).committed,
-        input: opts.onDemand,
-      }),
-    }),
+    checkedFiles: checked,
     skippedFiles: [
       ...unread.otherTools.map(({ path, tool }) => ({
         path,

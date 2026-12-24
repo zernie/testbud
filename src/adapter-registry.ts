@@ -16,6 +16,7 @@ import type { TestableAdapter } from "./core/harness-test-spec.js";
 import type { HarnessDeclaration } from "./core/types.js";
 import { normalizeSurfaceRoots } from "./core/surface-scopes.js";
 import {
+  loadableFiles,
   harnessEvidence,
   nonEmpty,
   type EvidenceReader,
@@ -324,7 +325,11 @@ function selectionAt(
     registered,
   );
   return isNeedsChoice(found)
-    ? { ...found, unsupported: unsupportedFilesAt(root) }
+    ? {
+        ...found,
+        unsupported: unsupportedFilesAt(root),
+        loadable: loadableFiles(registered, readerOf(root)),
+      }
     : found;
 }
 

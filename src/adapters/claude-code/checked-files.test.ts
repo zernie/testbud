@@ -18,7 +18,12 @@ const FILES: Readonly<Record<string, string>> = {
   "CLAUDE.local.md": "# Mine\n\nBe loud.\n",
 };
 const Audit = Schema.fromJsonString(
-  Schema.Struct({ coverage: Schema.Struct({ checked: Schema.Number }) }),
+  Schema.Struct({
+    coverage: Schema.Struct({
+      checked: Schema.Number,
+      skipped: Schema.Array(Schema.Unknown),
+    }),
+  }),
 );
 
 let dir = "";
@@ -63,4 +68,22 @@ it("does not count a folder's file that another one there shadows", async () => 
   const { stdout } = await runCliInProcess(["audit", "--json"], { cwd: dir });
   // Guards: a file the harness never loads reported as covered.
   expect(Schema.decodeUnknownSync(Audit)(stdout).coverage.checked).toBe(2);
+});
+
+it("does not call a file its main one imports skipped", async () => {
+  Object.entries({
+    ".testbudrc.json": JSON.stringify({
+      harnesses: { [claudeCodeAdapter.name]: {} },
+    }),
+    "CLAUDE.md": "# Rules\n\n@.github/copilot-instructions.md\n",
+    ".github/copilot-instructions.md": "# Shared\n\nBe brief.\n",
+  }).forEach(([path, text]) => {
+    write(path, text);
+  });
+  const { stdout } = await runCliInProcess(["audit", "--json"], { cwd: dir });
+  // Guards: one file counted on both sides.
+  expect(Schema.decodeUnknownSync(Audit)(stdout).coverage).toEqual({
+    checked: 2,
+    skipped: [],
+  });
 });

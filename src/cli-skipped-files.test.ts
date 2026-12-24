@@ -89,6 +89,20 @@ const audited = async () =>
 const coverageIn = async (args: readonly string[]) =>
   Schema.decodeUnknownSync(WithCoverage)(await parsed(args)).coverage;
 
+describe("an unsupported tool's file beside a plain skills folder", () => {
+  it("still says how to choose a harness, since one would load the skill", async () => {
+    write(COPILOT_FILE, "# Rules\n");
+    skill("skills", "ship");
+    const { exitCode, stderr } = await run(["audit"]);
+    // Guards: a repository with a skill to check told there is nothing here.
+    ADAPTERS.forEach(({ name }) => {
+      expect(stderr).toContain(`init --harness=${name}`);
+    });
+    expect(stderr).not.toContain("no other agent files");
+    expect(exitCode).toBe(2);
+  });
+});
+
 describe("a repository whose only agent files are an unsupported tool's", () => {
   it.each(["audit", "lint"])(
     "%s says so in one line and offers no choice that fails",

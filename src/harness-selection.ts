@@ -74,6 +74,8 @@ export interface NeedsChoice {
   readonly paths: readonly string[];
   /** The agent files here that belong to a tool testbud does not support yet. */
   readonly unsupported: readonly OtherToolFile[];
+  /** The files here a harness would load once it is chosen (`skills/x/SKILL.md`). */
+  readonly loadable: readonly string[];
 }
 
 /**
@@ -129,6 +131,7 @@ function needsChoice(
     candidates,
     paths,
     unsupported: [],
+    loadable: [],
   };
 }
 
@@ -205,7 +208,9 @@ export function unsupportedText(files: readonly OtherToolFile[]): string {
  * harness finds nothing to check, so nobody is asked to name one.
  */
 export const onlyUnsupported = (sel: NeedsChoice): boolean =>
-  sel.reason === "none" && sel.unsupported.length > 0;
+  sel.reason === "none" &&
+  sel.unsupported.length > 0 &&
+  sel.loadable.length === 0;
 
 /**
  * What a command prints when it cannot choose a harness: why, how to choose

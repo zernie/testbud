@@ -49,6 +49,8 @@ export interface UnreadInput {
   /** What the scanning harness loaded, and how its paths are told apart. */
   readonly loaded: Pick<LoadedPlugin, "sources">;
   readonly cls: SurfaceClassifier;
+  /** Every agent file the scan read, by path: none of them is unread. */
+  readonly checked: readonly string[];
 }
 
 /** What a copy of a surface keeps: its kind, and its folder or file name. */
@@ -124,20 +126,20 @@ function repeats(
 }
 
 /**
- * The agent files of tools testbud does not support, but for the ones the
- * harness loads under another path: a surface by {@link Loaded}, an instruction
- * file by a link to a loaded one or by the same text.
+ * The agent files of tools testbud does not support, but for the ones the scan
+ * checked: by the same real file, a surface as a copy of a loaded one
+ * ({@link Loaded}), an instruction file by the same text.
  */
 function otherToolFilesIn(
   view: FileView,
-  { excludes, loaded: { sources }, run }: UnreadInput,
+  { excludes, loaded: { sources }, run, checked }: UnreadInput,
   { files, loaded }: { readonly files: RealFiles; readonly loaded: Loaded },
 ): readonly OtherToolFile[] {
   const names = unique(run.map((s) => s.layout.instructionFile));
   const instructions = Object.entries(sources).flatMap(([key, path]) =>
     names.includes(key) ? [path] : [],
   );
-  const real = [...loaded.real, ...instructions.map((p) => files.real(p))];
+  const real = [...loaded.real, ...checked.map((p) => files.real(p))];
   const texts = instructions.map((p) => bodyOf(view, p));
   const isLoaded = (path: string): boolean => {
     const surface = discoverSurfaces([path]).at(0);

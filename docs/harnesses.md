@@ -310,13 +310,16 @@ Not every harness can reach every tier. Pretending otherwise produces adapters t
 
 Where the harnesses land (✅ shipped · 🧪 internal prototype · ⛔ **blocked**, with why):
 
-| Harness                    | Lint | Test (mockable)        | Shell hooks              | Status                                                                      |
-| -------------------------- | ---- | ---------------------- | ------------------------ | --------------------------------------------------------------------------- |
-| **Claude Code**            | ✅   | ✅ Anthropic SSE       | ✅ exit 2 / decision     | ✅ **shipped** — the reference adapter                                      |
-| **Codex**                  | ✅¹  | ✅ Responses SSE       | ✅ veto (exit 2)         | **WIP** (`testbud/harness/codex`) — see [what works](#what-works-on-codex)² |
-| **OpenCode**               | ✅   | 🚧 openai-compat³      | ⛔ **code-module hooks** | 🧪 prototype (`src/adapters/opencode/`) — `shellHooks:false`                |
-| **Cursor**                 | ✅   | ⛔ **closed, no BYOM** | ⛔                       | not built — Lint-only at best                                               |
-| **Devin / Amp / Amazon Q** | ✅   | ⛔ **un-mockable**     | varies                   | not built — Lint-only (closed backend)                                      |
+| Harness                  | Lint    | Test (mockable)        | Shell hooks              | Status                                                                              |
+| ------------------------ | ------- | ---------------------- | ------------------------ | ----------------------------------------------------------------------------------- |
+| **Claude Code**          | ✅      | ✅ Anthropic SSE       | ✅ exit 2 / decision     | ✅ **shipped** — the reference adapter                                              |
+| **Codex**                | ✅¹     | ✅ Responses SSE       | ✅ veto (exit 2)         | **WIP** (`testbud/harness/codex`) — see [what works](#what-works-on-codex)²         |
+| **OpenCode**             | 🧪      | 🚧 openai-compat³      | ⛔ **code-module hooks** | 🧪 prototype (`src/adapters/opencode/`), not selectable yet. `shellHooks:false`     |
+| **GitHub Copilot**       | not yet | not tried              | not tried                | not built. Its files are [counted as skipped](#agents-testbud-does-not-support-yet) |
+| **Cursor**               | not yet | ⛔ **closed, no BYOM** | ⛔                       | not built, Lint-only at best. Files counted as skipped                              |
+| **Gemini CLI, Windsurf** | not yet | not tried              | not tried                | not built. Files counted as skipped                                                 |
+| **Devin**                | not yet | ⛔ **un-mockable**     | varies                   | not built, Lint-only at best. Files counted as skipped                              |
+| **Amp / Amazon Q**       | not yet | ⛔ **un-mockable**     | varies                   | not built, Lint-only at best. Files not recognised                                  |
 
 ¹ **Codex Lint is format-correct for the surfaces that map.** References are verified against the Codex dialect, and `compile` emits Codex-shaped output — `AGENTS.md` (plain markdown) and minimal `SKILL.md` (`name`/`description` only, driven by `dialect.skillFrontmatterKeys`), with Claude Code output byte-identical (the dogfood integrity hash is the guardrail).
 

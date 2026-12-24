@@ -110,3 +110,47 @@ describe("a concrete path is an import, and loads when it is in the map", () => 
     ).toEqual([]);
   });
 });
+
+describe("one family of root files loads, the first that is there", () => {
+  const load = (...names: string[]) =>
+    chain(Object.fromEntries(names.map((n) => [n, n])));
+
+  it.each([
+    [["AGENTS.md", "CLAUDE.md", "CONTEXT.md"], "AGENTS.md"],
+    [["CLAUDE.md", "CONTEXT.md"], "CLAUDE.md"],
+    [["CONTEXT.md"], "CONTEXT.md"],
+  ])("of %j it loads %s", (names, first) => {
+    const { loaded, unloaded } = load(...names);
+    expect(loaded).toEqual([{ path: first, role: "root", scope: "repo" }]);
+    expect(unloaded.map((u) => [u.path, u.reason])).toEqual(
+      names.slice(1).map((n) => [n, { kind: "replaced", by: first }]),
+    );
+  });
+});
+
+describe("`instructions` of every config file count together", () => {
+  it("reads comments, and keeps the order OpenCode merges in", () => {
+    const { imports } = chain({
+      "AGENTS.md": "root",
+      "opencode.json": '{ "instructions": ["docs/a.md"] }',
+      ".opencode/opencode.jsonc":
+        '{ // house rules\n "instructions": ["docs/b.md", "docs/a.md"], }',
+      "docs/a.md": "a",
+    });
+    expect(imports.map((i) => [i.path, i.from, i.line])).toEqual([
+      ["docs/a.md", "opencode.json", 1],
+      ["docs/b.md", ".opencode/opencode.jsonc", 2],
+      ["docs/a.md", ".opencode/opencode.jsonc", 2],
+    ]);
+  });
+
+  it("loads a file two of them name once", () => {
+    const { loaded } = chain({
+      "AGENTS.md": "root",
+      "opencode.json": '{ "instructions": ["docs/a.md"] }',
+      "opencode.jsonc": '{ "instructions": ["./docs/a.md"] }',
+      "docs/a.md": "a",
+    });
+    expect(loaded.map((l) => l.path)).toEqual(["AGENTS.md", "docs/a.md"]);
+  });
+});

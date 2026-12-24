@@ -904,15 +904,7 @@
       "count": 1
     }
   },
-  "src/adapters/opencode/adapter.ts": {
-    "boundaries/dependencies": {
-      "count": 2
-    }
-  },
   "src/adapters/opencode/dialect.ts": {
-    "boundaries/dependencies": {
-      "count": 1
-    },
     "sonarjs/super-linear-regex": {
       "count": 1
     }
@@ -924,36 +916,13 @@
   },
   "src/adapters/opencode/instruction-chain.ts": {
     "boundaries/dependencies": {
-      "count": 2
-    },
-    "functional/immutable-data": {
-      "count": 5
-    },
-    "functional/no-let": {
       "count": 1
     },
-    "functional/no-loop-statements": {
-      "count": 3
-    },
-    "functional/prefer-immutable-types": {
-      "count": 6
-    },
     "max-lines-per-function": {
-      "count": 2
-    },
-    "max-statements": {
-      "count": 2
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/different-types-comparison": {
       "count": 1
-    }
-  },
-  "src/adapters/opencode/layout.ts": {
-    "boundaries/dependencies": {
-      "count": 4
     }
   },
   "src/adapters/opencode/model-mock.ts": {

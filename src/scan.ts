@@ -786,6 +786,8 @@ export interface UnreadMcpFile {
 /** The declared MCP servers, and the config files whose servers were not read. */
 export interface McpServerSources {
   readonly servers: McpServers;
+  /** Every file of the ones looked in that is there, declaring any or not. */
+  readonly files: readonly string[];
   /** The file each of `servers` is declared in, by server name. */
   readonly declaredIn: Readonly<Record<string, string>>;
   /** Non-empty: `servers` is missing whatever these files declare (#742). */
@@ -868,6 +870,9 @@ export function collectMcpServers(
     ...agentPluginsMcpSources(read).map(judge("json")),
   ];
   return {
+    files: judged
+      .filter(({ config }) => config.kind !== "absent")
+      .map(({ file }) => file),
     servers: Object.fromEntries(
       judged.flatMap(({ config }) => Object.entries(serversIn(config))),
     ),
@@ -1529,7 +1534,8 @@ export function scanPlugin(
     imports,
     notes: notesOf(reading, coverage),
   };
-  const checked = checkedFilesIn(view, {
+  const checked = checkedFilesIn({
+    view,
     loaded,
     cls,
     layout: lay,
@@ -1541,6 +1547,12 @@ export function scanPlugin(
       }).committed,
       input: opts.onDemand,
     }),
+    hookFiles: inventory.map((h) => h.file),
+    hookScripts: counted.surfaces
+      .filter((s) => s.kind === "hook")
+      .map((s) => s.path),
+    outputStyles: counted.outputStyles,
+    mcpFiles: mcp.files,
   });
   const unread = unreadFilesIn(view, {
     run: opts.run ?? [{ harness: lay.name, layout: lay, roots: own.roots }],

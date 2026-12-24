@@ -102,7 +102,9 @@ testbud knows where a few other agents keep their files. It does not check them,
   5 GitHub Copilot files: not supported yet
 ```
 
-They are never a finding and never cost points. A skill that is a link to, or a copy of, one your supported agent loads was checked there, so it is not counted as skipped.
+A checked file is any file `audit` reads for your agent: instructions, skills, subagents, commands, rules, output styles, settings, hooks, a plugin manifest or an MCP config.
+
+Skipped files are never a finding and never cost points. A skill that is a link to, or a copy of, one your supported agent loads was checked there, so it is not counted as skipped.
 
 A repo with **only** such files has nothing testbud can check. Both commands say that in one line and exit `2`, without asking which harness to use:
 

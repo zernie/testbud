@@ -108,13 +108,13 @@
         ]
       },
       {
-        "path": ".agents/skills/x/SKILL.md",
+        "path": "pkg/AGENTS.md",
         "harnesses": [
           "codex"
         ]
       },
       {
-        "path": "pkg/AGENTS.md",
+        "path": ".agents/skills/x/SKILL.md",
         "harnesses": [
           "codex"
         ]

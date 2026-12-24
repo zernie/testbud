@@ -17,6 +17,7 @@ import type { PluginLayout } from "./core/layout.js";
 import { join, relative } from "./posix-path.js";
 import type { LoadedPlugin } from "./plugin-loader.js";
 import { reportedSurfacePath, type SurfaceClassifier } from "./scan-core.js";
+import type { CountedLists } from "./scan-counts.js";
 import type { ScanReport } from "./scan-report.js";
 
 /** One agent file the scan read and checked. */
@@ -46,8 +47,9 @@ export interface CheckedCoverage {
   readonly skipped: readonly SkippedFile[];
 }
 
-/** What {@link checkedFilesIn} reads: one harness's load, told apart by kind. */
-interface Load {
+/** What one harness's scan read, which {@link checkedFilesIn} lists by kind. */
+interface ScanRead {
+  readonly view: FileView;
   readonly loaded: Pick<LoadedPlugin, "files" | "sources" | "hooksFile">;
   readonly cls: SurfaceClassifier;
   readonly layout: PluginLayout;
@@ -55,35 +57,93 @@ interface Load {
   readonly instructions: InstructionViews;
   /** Each folder's own instruction file, loaded when the agent works there. */
   readonly folderFiles: readonly string[];
+  /** Every file a hook line was read from. */
+  readonly hookFiles: readonly string[];
+  /** The scripts those lines run, where the scan knows them. */
+  readonly hookScripts: readonly string[];
+  readonly outputStyles: CountedLists["outputStyles"];
+  /** Every file the scan looked for MCP servers in and found there. */
+  readonly mcpFiles: readonly string[];
 }
+
+type FilesOf = (read: ScanRead) => readonly string[];
+
+/** A layout field that names no file of its own the scan checks, and why. */
+const noFiles =
+  (_why: string): FilesOf =>
+  () => [];
+
+/** The file one layout field names, when the repository has it. */
+const present =
+  (path: (layout: PluginLayout) => string | undefined): FilesOf =>
+  ({ view, layout }) =>
+    [path(layout)].filter(
+      (p): p is string =>
+        p !== undefined && view.read(join(view.root, p)).kind === "text",
+    );
+
+/** The loaded files of the kinds `is` picks, as the repository names them. */
+const loadedAs =
+  (is: (cls: SurfaceClassifier, key: string) => boolean): FilesOf =>
+  ({ loaded: { files, sources }, cls, view }) =>
+    Object.keys(files)
+      .filter((key) => is(cls, key))
+      .map((key) => reportedSurfacePath(key, sources[key], view.root));
+
+/**
+ * The checked files each layout field stands for. A `Record` over every field,
+ * so a kind of file an adapter can newly declare does not compile until it is
+ * counted here or says why there is nothing to count.
+ */
+const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
+  name: noFiles("an identifier"),
+  manifestPath: present((l) => l.manifestPath),
+  marketplacePath: noFiles("nothing in it is checked"),
+  hooksConventionPath: present((l) => l.hooksConventionPath),
+  settingsPath: present((l) => l.settingsPath),
+  settings: noFiles("how the settings file is parsed"),
+  instructionFile: (read) =>
+    loadedAs((_cls, key) => key === read.layout.instructionFile)(read),
+  instructionChain: ({ instructions }) =>
+    Object.values(instructions).flatMap(loadedPaths),
+  owns: noFiles("which files say a repository is this harness's"),
+  folderInstructionFiles: ({ folderFiles }) => folderFiles,
+  surfaces: loadedAs((cls, key) =>
+    [cls.isSkill, cls.isAgent, cls.isCommand].some((is) => is(key)),
+  ),
+  manifestSurfaces: noFiles("another place `surfaces` are listed"),
+  lspServers: noFiles("nothing in it is checked"),
+  userSurfaceRoot: noFiles("a second home of `surfaces`"),
+  rulesDir: loadedAs((cls, key) => cls.isRule(key)),
+  outputStyles: ({ outputStyles }) =>
+    outputStyles === "not-supported" ? [] : outputStyles,
+  skillDiscovery: noFiles("how skills are found"),
+  settingsLocalInfix: noFiles("nothing in the local settings is checked"),
+  experimental_redirectTargets: noFiles("how a file points at another"),
+  hookScriptsDir: ({ loaded, hookFiles, hookScripts }) => [
+    ...(loaded.hooksFile === undefined ? [] : [loaded.hooksFile]),
+    ...hookFiles,
+    ...hookScripts,
+  ],
+  pluginRootToken: noFiles("a path token"),
+  projectRootTokens: noFiles("path tokens"),
+  hookFailureWiring: noFiles("how a hook's failure is wired"),
+  initRows: noFiles("what init writes"),
+  mcpConfigFile: ({ mcpFiles }) => mcpFiles,
+  mcpFileSyntax: noFiles("how the MCP file is parsed"),
+  mcpManifestKey: noFiles("a key in the manifest"),
+};
 
 const loadedPaths = (chain: InstructionChain): readonly string[] =>
   chain.loaded.map((f) => f.path);
 
-/** The instruction, skill, subagent, command, rule, hook and MCP files a scan read. */
-export function checkedFilesIn(
-  view: FileView,
-  { loaded, cls, layout, instructions, folderFiles }: Load,
-): readonly CheckedFile[] {
-  const isAgentFile = (key: string): boolean =>
-    key === layout.instructionFile ||
-    [cls.isSkill, cls.isAgent, cls.isCommand, cls.isRule].some((is) => is(key));
-  const { files, sources, hooksFile } = loaded;
-  const mcp = layout.mcpConfigFile;
-  return pipe(
-    [
-      ...Object.keys(files)
-        .filter(isAgentFile)
-        .map((key) => reportedSurfacePath(key, sources[key], view.root)),
-      ...Object.values(instructions).flatMap(loadedPaths),
-      ...folderFiles,
-      ...(hooksFile === undefined ? [] : [hooksFile]),
-      ...(view.read(join(view.root, mcp)).kind === "text" ? [mcp] : []),
-    ],
+/** Every agent file a scan read and checked, once each. */
+export const checkedFilesIn = (read: ScanRead): readonly CheckedFile[] =>
+  pipe(
+    Object.values(CHECKED_BY_FIELD).flatMap((filesOf) => filesOf(read)),
     unique(),
     map((path) => ({ path })),
   );
-}
 
 /** The files the loader found and the system would not open. */
 export const unreadableFiles = (

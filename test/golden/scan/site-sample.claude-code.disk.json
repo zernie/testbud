@@ -223,6 +223,12 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
+        "path": "hooks/hooks.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
         "path": "CLAUDE.md",
         "harnesses": [
           "claude-code"
@@ -242,12 +248,6 @@
       },
       {
         "path": "agents/reviewer.md",
-        "harnesses": [
-          "claude-code"
-        ]
-      },
-      {
-        "path": "hooks/hooks.json",
         "harnesses": [
           "claude-code"
         ]

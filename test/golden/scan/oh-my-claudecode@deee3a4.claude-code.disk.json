@@ -298,6 +298,18 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
+        "path": ".claude-plugin/plugin.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "hooks/hooks.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
         "path": "skills/ask/SKILL.md",
         "harnesses": [
           "claude-code"
@@ -317,12 +329,6 @@
       },
       {
         "path": "agents/critic.md",
-        "harnesses": [
-          "claude-code"
-        ]
-      },
-      {
-        "path": "hooks/hooks.json",
         "harnesses": [
           "claude-code"
         ]
@@ -712,7 +718,7 @@
       }
     ],
     "coverage": {
-      "checked": 6,
+      "checked": 7,
       "skipped": []
     }
   }

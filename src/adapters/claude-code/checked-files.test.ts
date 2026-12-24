@@ -17,6 +17,7 @@ const FILES: Readonly<Record<string, string>> = {
   ".claude/docs/style.md": "# Style\n\nBe brief.\n",
   "CLAUDE.local.md": "# Mine\n\nBe loud.\n",
 };
+const STYLE = "---\nname: terse\ndescription: Short.\n---\n\nBe brief.\n";
 const Audit = Schema.fromJsonString(
   Schema.Struct({
     coverage: Schema.Struct({
@@ -84,6 +85,31 @@ it("does not call a file its main one imports skipped", async () => {
   // Guards: one file counted on both sides.
   expect(Schema.decodeUnknownSync(Audit)(stdout).coverage).toEqual({
     checked: 2,
+    skipped: [],
+  });
+});
+
+// Guards: a kind of file the audit reads and checks left out of the count.
+it.each([
+  ["an output style", ".claude/output-styles/terse.md", STYLE],
+  [
+    "a style that waives its test",
+    ".claude/output-styles/terse.md",
+    `${STYLE}\n<!-- testbud:ignore-test -->\n`,
+  ],
+  ["a rules file", ".claude/rules/api.md", "# API\n\nBe brief.\n"],
+  ["settings that register no hook", ".claude/settings.json", "{}"],
+  ["a plugin manifest", ".claude-plugin/plugin.json", '{"name":"p"}'],
+  ["an MCP file", ".mcp.json", '{"mcpServers":{}}'],
+])("counts %s", async (_kind, path, text) => {
+  write(
+    ".testbudrc.json",
+    JSON.stringify({ harnesses: { [claudeCodeAdapter.name]: {} } }),
+  );
+  write(path, text);
+  const { stdout } = await runCliInProcess(["audit", "--json"], { cwd: dir });
+  expect(Schema.decodeUnknownSync(Audit)(stdout).coverage).toEqual({
+    checked: 1,
     skipped: [],
   });
 });

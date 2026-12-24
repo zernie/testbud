@@ -164,13 +164,13 @@
         ]
       },
       {
-        "path": "skills/x/SKILL.md",
+        "path": "pkg/CLAUDE.md",
         "harnesses": [
           "claude-code"
         ]
       },
       {
-        "path": "pkg/CLAUDE.md",
+        "path": "skills/x/SKILL.md",
         "harnesses": [
           "claude-code"
         ]

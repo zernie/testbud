@@ -197,6 +197,12 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
+        "path": ".claude-plugin/plugin.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
         "path": "skills/screen-reader-testing/SKILL.md",
         "harnesses": [
           "claude-code"
@@ -543,7 +549,7 @@
       }
     ],
     "coverage": {
-      "checked": 4,
+      "checked": 5,
       "skipped": []
     }
   }

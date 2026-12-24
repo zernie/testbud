@@ -28,8 +28,8 @@
 <h1 align="center">testbud</h1>
 
 <p align="center">
-  <strong>Tests for your Claude Code setup: check CLAUDE.md references, test skills, subagents and hooks.</strong><br>
-  Like ESLint and Jest, for your Claude Code setup. Codex support is in progress.
+  <strong>A linter and test runner for your Claude Code setup: CLAUDE.md, skills, subagents and hooks.</strong><br>
+  Codex support is in progress.
 </p>
 
 <!-- Rendered from a real run by `node tools/render-audit-image.ts`; a test fails when the audit's output no longer matches it. -->

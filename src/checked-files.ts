@@ -17,6 +17,7 @@ import type { PluginLayout } from "./core/layout.js";
 import { join, relative } from "./posix-path.js";
 import type { LoadedPlugin } from "./plugin-loader.js";
 import { reportedSurfacePath, type SurfaceClassifier } from "./scan-core.js";
+import { realFilesOf } from "./same-file.js";
 import type { CountedLists } from "./scan-counts.js";
 import type { ScanReport } from "./scan-report.js";
 
@@ -137,11 +138,12 @@ const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
 const loadedPaths = (chain: InstructionChain): readonly string[] =>
   chain.loaded.map((f) => f.path);
 
-/** Every agent file a scan read and checked, once each. */
+/** Every agent file a scan read and checked, once however many paths lead to it. */
 export const checkedFilesIn = (read: ScanRead): readonly CheckedFile[] =>
   pipe(
     Object.values(CHECKED_BY_FIELD).flatMap((filesOf) => filesOf(read)),
     unique(),
+    uniqueBy(realFilesOf(read.view, [read.layout]).real),
     map((path) => ({ path })),
   );
 

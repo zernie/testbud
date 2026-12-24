@@ -3,7 +3,7 @@
  * of the files it checked, through the built CLI on a real disk. The cases every
  * harness shares are in `src/cli-skipped-files.test.ts`.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as Schema from "effect/Schema";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -112,4 +112,17 @@ it.each([
     checked: 1,
     skipped: [],
   });
+});
+
+it("counts a file two of its paths lead to once", async () => {
+  write(
+    ".testbudrc.json",
+    JSON.stringify({ harnesses: { [claudeCodeAdapter.name]: {} } }),
+  );
+  write("CLAUDE.md", "# Rules\n\nBe brief.\n");
+  mkdirSync(join(dir, ".claude"));
+  symlinkSync("../CLAUDE.md", join(dir, ".claude/CLAUDE.md"));
+  const { stdout } = await runCliInProcess(["audit", "--json"], { cwd: dir });
+  // Guards: `audit` counting a linked file twice where `lint` counts it once.
+  expect(Schema.decodeUnknownSync(Audit)(stdout).coverage.checked).toBe(1);
 });

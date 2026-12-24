@@ -9,7 +9,9 @@
  * It parses with the SAME parser options semantic-release uses (the
  * `conventionalcommits` preset that `.releaserc.json` names) and asks the
  * shipped commit-analyzer what release the commit would cut. So the gate and the
- * release cannot disagree: they are one parser. The workflow
+ * release cannot disagree: they are one parser. That holds while package.json
+ * pins `conventional-commits-parser` to the major `@semantic-release` uses (7
+ * ends an entry elsewhere); a test compares the two. The workflow
  * (`.github/workflows/pr-title.yml`) only maps the event to `--title` and
  * `--body` and prints what this prints.
  *
@@ -104,8 +106,38 @@ const firstLine = (text: string): string => text.split(/\r?\n/, 1)[0] ?? "";
 /** A line an author wrote as an entry, whether or not the release reads it as one. */
 const ENTRY_LINE = /^[\s>*_#-]*BREAKING[ -]CHANGE/gm;
 
+/**
+ * The first line of an entry's paragraph that the changelog drops, or undefined.
+ * The parser ends an entry at a line that names an issue, and drops that line
+ * and the rest; a closing line (`Closes #12`) is meant to end it.
+ */
+function droppedLine(
+  body: string,
+  entries: readonly string[],
+  parser: CommitParser,
+): string | undefined {
+  const kept = new Set(entries.flatMap((e) => e.split(/\r?\n/)));
+  const closes = (line: string): boolean =>
+    parser
+      .parse(`chore: line\n\n${line}`)
+      .references.some((r) => r.action !== null);
+  return body
+    .split(/\r?\n\s*\r?\n/)
+    .filter((paragraph) => /^(\* )?BREAKING[ -]CHANGE/.test(paragraph.trim()))
+    .flatMap((paragraph) => {
+      const lines = paragraph.trim().split(/\r?\n/);
+      const end = lines.findIndex((line, i) => i > 0 && closes(line));
+      return lines.slice(1, end === -1 ? undefined : end);
+    })
+    .find((line) => !kept.has(line) && !/^\W*BREAKING[ -]CHANGE/.test(line));
+}
+
 /** Why the entries of a breaking description would not publish as written, or null. */
-function listProblem(body: string, entries: readonly string[]): string | null {
+function listProblem(
+  body: string,
+  entries: readonly string[],
+  parser: CommitParser,
+): string | null {
   if (entries.length === 0)
     return `the title says "!" but the description has no entry the changelog can print; ${EXAMPLE}`;
   const swallowing = entries.find((e) => /\r?\n\s*\r?\n/.test(e));
@@ -113,6 +145,9 @@ function listProblem(body: string, entries: readonly string[]): string | null {
     return `the entry "${firstLine(swallowing)}" would publish everything below it too; ${EXAMPLE}`;
   if ((body.match(ENTRY_LINE) ?? []).length > entries.length)
     return `the release reads ${String(entries.length)} of the BREAKING CHANGE lines, so the others would be lost; ${EXAMPLE}`;
+  const dropped = droppedLine(body, entries, parser);
+  if (dropped !== undefined)
+    return `the changelog would end the entry before "${dropped}": a line that names an issue ends it. Move the issue number to the "Closes #N" line, or write its full link; ${EXAMPLE}`;
   return null;
 }
 
@@ -137,12 +172,12 @@ export async function judgeBody(
   // A header that is not breaking, because a breaking one makes the preset invent
   // an entry out of the subject. The last paragraph stands for whatever is added
   // to the description later (`pr-describe.yml` appends its summary).
-  const { notes } = new CommitParser((await createPreset()).parser).parse(
-    `chore: body\n\n${body}\n\nAdded later`,
-  );
+  const parser = new CommitParser((await createPreset()).parser);
+  const { notes } = parser.parse(`chore: body\n\n${body}\n\nAdded later`);
   const reason = listProblem(
     body,
     notes.map((n) => n.text),
+    parser,
   );
   return reason === null
     ? { kind: "ok", release }

@@ -11,7 +11,8 @@
  * the machine adapter that copies a repository, so `experimental_workspace`
  * works from an eval file the same way it does through `paid_runEval`, and the
  * harness the eval runs on: the one `testbud eval` resolved for the repository
- * (`TESTBUD_EVAL_HARNESS`); without one the eval is refused.
+ * (`TESTBUD_EVAL_HARNESS`). Without one an eval that names no `targets` is
+ * refused, for the reason the command gives (`TESTBUD_EVAL_HARNESS_UNCHOSEN`).
  */
 import { trialsOverride } from "./eval-entry.js";
 import { main } from "./eval-file-run.js";
@@ -37,6 +38,8 @@ if (file === undefined) {
 const harness = process.env["TESTBUD_EVAL_HARNESS"];
 // What the command said to choose it; absent when testbud resolved it itself.
 const chosen = process.env["TESTBUD_EVAL_HARNESS_CHOSEN"];
+// Why the command settled on no harness: read only by an eval with no `targets`.
+const unchosen = process.env["TESTBUD_EVAL_HARNESS_UNCHOSEN"];
 const adapter = harness === undefined ? undefined : getAdapter(harness);
 if (harness !== undefined && adapter === undefined) {
   console.error(
@@ -52,6 +55,7 @@ process.exit(
     readProcess: () => evalProcessOf(processFacts()),
     ...(adapter === undefined ? {} : { adapter }),
     ...(chosen === undefined ? {} : { chosen }),
+    ...(unchosen === undefined ? {} : { unchosen }),
     machine: evalKitMachine,
     trials: trialsOverride(process.env["TESTBUD_TRIALS"]),
     host: evalHost,

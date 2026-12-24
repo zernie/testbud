@@ -33,7 +33,7 @@ import { z } from "zod";
 import { makeTmpDir, cleanupTmpDir, humanCliEnv } from "./core/test-utils.js";
 import { RULES } from "./rules/index.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
-import { adapterForInstructionFile } from "./adapter-registry.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 /** The human log's summary line: findings, errors, warnings. */
 const SUMMARY = /(\d+) findings?: (\d+) errors?, (\d+) warnings? \(exit \d+\)/;
@@ -109,24 +109,11 @@ function bundle(root: string, name: string, long: boolean): void {
   skill(b, `${name}-skill`, long);
 }
 
-/**
- * These repos are plugins of the harness that reads `CLAUDE.md`; its empty
- * settings file says so, since `lint` never guesses a harness from generic
- * plugin dirs (#1025).
- */
-function ownSettings(root: string): void {
-  const settings = adapterForInstructionFile("CLAUDE.md")?.layout.settingsPath;
-  assert.ok(settings);
-  mkdirSync(join(root, settings, ".."), { recursive: true });
-  writeFileSync(join(root, settings), "{}\n");
-}
-
 beforeEach(() => {
   dir = makeTmpDir();
-  ownSettings(dir);
   writeFileSync(
     join(dir, ".testbudrc.json"),
-    JSON.stringify({ rules: { "skill-description-budget": "warn" } }),
+    declaringMd({ rules: { "skill-description-budget": "warn" } }),
   );
 });
 afterEach(() => {
@@ -183,7 +170,7 @@ test("orphan-docs honours its severity: error exits 2 like every error, warn 0 (
   const cfg = (rules: Record<string, unknown>): void => {
     writeFileSync(
       join(dir, ".testbudrc.json"),
-      JSON.stringify({ orphans: { include: ["docs/**/*.md"] }, rules }),
+      declaringMd({ orphans: { include: ["docs/**/*.md"] }, rules }),
     );
   };
 
@@ -271,7 +258,7 @@ function ruleId(detector: string, surface?: string): string {
 function mixedFixture(): void {
   writeFileSync(
     join(dir, ".testbudrc.json"),
-    JSON.stringify({
+    declaringMd({
       rules: {
         [ruleId("spec-presence (cli)", "instruction")]: "error",
         [ruleId("findDescriptionBudgetIssues")]: "warn",
@@ -362,7 +349,6 @@ let template: string | undefined;
 async function compiledTemplate(): Promise<string> {
   if (template !== undefined) return template;
   const t = makeTmpDir();
-  ownSettings(t);
   const specEntry = join(dirname(CLI), "core", "spec.js");
   writeFileSync(
     join(t, "CLAUDE.md.spec.ts"),
@@ -385,7 +371,7 @@ async function compiledFixture(
   const t = await compiledTemplate();
   for (const f of ["CLAUDE.md.spec.ts", "CLAUDE.md"])
     cpSync(join(t, f), join(dir, f));
-  writeFileSync(join(dir, ".testbudrc.json"), JSON.stringify({ rules }));
+  writeFileSync(join(dir, ".testbudrc.json"), declaringMd({ rules }));
 }
 
 /** Append a line to the compiled CLAUDE.md: a hand edit under its stamp. */
@@ -589,7 +575,7 @@ test("spec-refs is tierable, and silent when every ref is alive", async () => {
   rmSync(join(dir, "docs", "guide.md"));
   writeFileSync(
     join(dir, ".testbudrc.json"),
-    JSON.stringify({ rules: { "spec-refs": "warn" } }),
+    declaringMd({ rules: { "spec-refs": "warn" } }),
   );
   const warned = await run(["lint", "."]);
   assert.equal(warned.code, 0, "warn does not fail the build");

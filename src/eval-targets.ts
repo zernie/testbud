@@ -10,6 +10,7 @@
  * after another, each to its own verdict and lock. A replay starts no run, so
  * under `--check` each target answers for itself.
  */
+import { inOrder } from "./core/in-order.js";
 import { defOn, targetsWhy } from "./core/eval-kit/targets.js";
 import type { EvalTarget, EvalTargets } from "./core/eval-kit/targets.js";
 import { seal } from "./core/future.js";
@@ -175,16 +176,6 @@ function refusedAll(
     outcome: { kind: "refused", message },
   }));
 }
-
-/** `f` of each item, one after another. */
-const inOrder = <T, U>(
-  items: readonly T[],
-  f: (item: T) => Promise<U>,
-): Promise<readonly U[]> =>
-  items.reduce<Promise<readonly U[]>>(
-    async (before, item) => [...(await before), await f(item)],
-    Promise.resolve([]),
-  );
 
 /** A target whose plan is known: how it ended before any run, or that it waits to start. */
 interface Held {

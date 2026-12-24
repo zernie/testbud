@@ -20,6 +20,8 @@ cat > package.json <<'JSON'
 { "name": "my-app", "scripts": { "build": "tsc -b", "test": "vitest", "check:types": "tsc --noEmit" } }
 JSON
 
+echo '{ "harnesses": { "claude-code": {} } }' > .testbudrc.json
+
 cat > CLAUDE.md <<'MD'
 <!-- testbud-disable require-instructions-spec -->
 

@@ -106,6 +106,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 
 - `HarnessDialect`: the built-in tool catalog, hook event names, instruction targets, skill frontmatter keys and plugin-root token.
 - `PluginLayout`: where the instruction file, skills, agents, commands, hooks and settings live on disk.
+- `OwnedPaths`: the files and folders that are this harness's own (`PluginLayout.owns`): one of them in a repo means the repo uses it.
 - `SurfaceDirs`: the directory of each surface kind.
 - `SurfaceKind`: a surface kind: `skill`, `agent` or `command`.
 - `ManifestSurfaces`: which manifest keys list surface paths, per kind (`PluginLayout.manifestSurfaces`). A harness that reads no such keys leaves it unset.
@@ -264,7 +265,7 @@ For a harness whose mock speaks the OpenAI Responses API, as Codex's does.
 
 The five port interfaces and `HarnessAdapter` are the stable contract; changes
 to them are semver-major. The conformance functions are stable. The registry the
-CLI detects through (`ADAPTERS`, `detectAdapter`, ...) is not exported: an
+CLI selects from (`ADAPTERS`, `resolveHarnessSelection`, ...) is not exported: an
 adapter is a value you pass, e.g. `runHarnessTest(myHarness(), spec)`. The
 behaviour _behind_ the descriptors (the renderers, the mock HTTP server) is
 internal and may change between minors.

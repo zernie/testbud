@@ -20,7 +20,7 @@ import type { PluginLayout } from "./core/layout.js";
 import type { OutputStyleRules } from "./core/output-style.js";
 import { jsonSettingsCodec } from "./core/settings-codec.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
-import { scanPlugin } from "./scan.js";
+import { scanHarnesses } from "./scan-harnesses.js";
 import { findUntestedSurfaces } from "./test-coverage.js";
 import { diskView } from "./host/disk-view.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
@@ -39,6 +39,7 @@ const voices: OutputStyleRules = {
 
 const layoutNamed = (name: string): PluginLayout => ({
   name,
+  owns: { files: [], dirs: [".x"] },
   manifestPath: `.${name}-plugin/plugin.json`,
   settingsPath: `.${name}/settings.json`,
   settings: jsonSettingsCodec,
@@ -83,7 +84,7 @@ const untestedPaths = (layouts: readonly PluginLayout[]): string[] =>
   findUntestedSurfaces(diskView(dir), {
     basePath: dir,
     layout: layouts[0] ?? zeta,
-    harnessLayouts: layouts,
+    harnesses: layouts.map((layout) => ({ layout, roots: [] })),
   })
     .untested.map((s) => s.path)
     .sort();
@@ -104,20 +105,18 @@ it("lists a file once when two declared harnesses read it", () => {
  */
 const auditCountsStyles = ({ dialect }: HarnessAdapter): void => {
   it("the audit counts the style when the harness without styles is declared first", () => {
-    const r = scanPlugin(diskView(dir), zeta, dialect, {
-      harnesses: [
-        { layout: zeta, dialect, roots: [] },
-        { layout: acme, dialect, roots: [] },
-      ],
-    });
+    const r = scanHarnesses(diskView(dir), [
+      { layout: zeta, dialect, roots: [] },
+      { layout: acme, dialect, roots: [] },
+    ]);
     expect(r.outputStyles).toBe(1);
     expect(r.untested).toBe(3);
   });
 
   it("says n/a only when no declared harness has output styles", () => {
-    const r = scanPlugin(diskView(dir), zeta, dialect, {
-      harnesses: [{ layout: zeta, dialect, roots: [] }],
-    });
+    const r = scanHarnesses(diskView(dir), [
+      { layout: zeta, dialect, roots: [] },
+    ]);
     expect(r.outputStyles).toBe("not-supported");
   });
 };

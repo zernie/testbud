@@ -16,10 +16,13 @@ import { excludeSet } from "../../exclude.js";
 import { folderInstructionFiles } from "../../host/folder-instructions.io.js";
 import { RULES } from "../../rules/index.js";
 import { scanFiles } from "../../scan-files.js";
-import { scanPlugin, type ScanReport } from "../../scan.js";
+import { type ScanReport } from "../../scan.js";
 import { claudeCodeDialect } from "./dialect.js";
 import { claudeCodeLayout } from "./layout.js";
 import { diskView } from "../../host/disk-view.io.js";
+import { scanOne } from "../../testing/scan-one.test-support.js";
+
+const CC = { layout: claudeCodeLayout, dialect: claudeCodeDialect };
 
 const SKILL = [
   "---",
@@ -72,7 +75,7 @@ function repo(files: Readonly<Record<string, string>>): string {
 const engines = (abs: string): readonly (readonly [string, ScanReport])[] => [
   [
     "disk",
-    scanPlugin(diskView(abs), claudeCodeLayout, claudeCodeDialect, {
+    scanOne(diskView(abs), CC, {
       folderFiles: () => folderInstructionFiles(abs, claudeCodeLayout),
     }),
   ],
@@ -135,7 +138,7 @@ describe("dead references on disk only", () => {
     });
     mkdirSync(join(abs, ".claude/skills"), { recursive: true });
     symlinkSync(join(abs, "skills/demo"), join(abs, ".claude/skills/demo"));
-    const r = scanPlugin(diskView(abs), claudeCodeLayout, claudeCodeDialect);
+    const r = scanOne(diskView(abs), CC);
     expect(located(r)).toEqual([
       ["skills/demo/SKILL.md", 7, "../../docs/old.md", "missing"],
     ]);
@@ -144,7 +147,7 @@ describe("dead references on disk only", () => {
   it("an excluded file is not read; the clean twin without the exclude is", () => {
     const abs = repo(FILES);
     const scan = (patterns: readonly string[]) =>
-      scanPlugin(diskView(abs), claudeCodeLayout, claudeCodeDialect, {
+      scanOne(diskView(abs), CC, {
         excludes: excludeSet(abs, patterns),
       })
         .deadReferences()
@@ -174,7 +177,7 @@ describe("dead references on disk: the suffix-match walk", () => {
     symlinkSync(abs, join(abs, "loop"));
     symlinkSync(abs, join(abs, "loop2"));
     symlinkSync(outside, join(abs, "ext"));
-    const r = scanPlugin(diskView(abs), claudeCodeLayout, claudeCodeDialect, {
+    const r = scanOne(diskView(abs), CC, {
       excludes: excludeSet(abs, ["scratch"]),
     });
     // Guards: two loops terminate; a file behind an outward link, in a
@@ -204,7 +207,7 @@ describe("dead references on disk: a direct path through a link", () => {
     symlinkSync(join(abs, "shared"), join(abs, "in"));
     symlinkSync(join(abs, "nowhere/dl"), join(abs, "dl"));
     symlinkSync(join(outside, "top.md"), join(abs, "top.md"));
-    const r = scanPlugin(diskView(abs), claudeCodeLayout, claudeCodeDialect);
+    const r = scanOne(diskView(abs), CC);
     // Guards: a file the checkout does not hold is reported even when a link
     // on this machine reaches it, and so is a file under a link that resolves
     // nowhere; a link inside the repository still resolves.

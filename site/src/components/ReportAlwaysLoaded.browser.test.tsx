@@ -2,17 +2,18 @@
  * The HTML report's always-loaded section renders `contextCost.alwaysLoaded`:
  * every part with its share and its size in the report's unit, a part that is
  * not counted as the reason it is not (never as 0 or 0%), and nothing at all
- * for an older report that carries no `contextCost`.
+ * for a report that carries no `contextCost`. A harness loads its own files, so
+ * a repository two of them read gets one block each, under the harness's name.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { Report, SAMPLE, type AuditReport } from "@testbud/report-view";
 
-type Loaded = NonNullable<AuditReport["contextCost"]>["alwaysLoaded"];
+type Loaded = NonNullable<AuditReport["contextCost"]>[number]["alwaysLoaded"];
 
 const withLoaded = (alwaysLoaded: Loaded): AuditReport => ({
   ...SAMPLE,
-  contextCost: { alwaysLoaded },
+  contextCost: [{ harness: "claude-code", alwaysLoaded }],
 });
 
 const section = (): HTMLElement => {
@@ -138,9 +139,48 @@ describe("always-loaded context in the report", () => {
     box.remove();
   });
 
-  it("an older report without contextCost renders no section", () => {
-    const { contextCost: _drop, ...older } = SAMPLE;
-    render(<Report data={older} />);
+  it("shows each harness's own total under its name when two read the repository", () => {
+    const only = (total: number, path: string): Loaded => ({
+      unit: "chars",
+      total,
+      parts: [
+        {
+          part: "instructions",
+          kind: "counted",
+          total,
+          files: [{ path, size: total }],
+        },
+      ],
+    });
+    render(
+      <Report
+        data={{
+          ...SAMPLE,
+          contextCost: [
+            { harness: "claude-code", alwaysLoaded: only(700, "CLAUDE.md") },
+            { harness: "codex", alwaysLoaded: only(300, "AGENTS.md") },
+          ],
+        }}
+      />,
+    );
+    const block = (name: string): string =>
+      within(section()).getByRole("heading", { name }).parentElement
+        ?.textContent ?? "";
+    expect(block("claude-code")).toContain("700 chars · CLAUDE.md");
+    expect(block("claude-code")).not.toContain("AGENTS.md");
+    expect(block("codex")).toContain("300 chars · AGENTS.md");
+  });
+
+  it("names no harness when one read the repository", () => {
+    render(<Report data={SAMPLE} />);
+    expect(
+      within(section()).queryByRole("heading", { name: "claude-code" }),
+    ).toBeNull();
+  });
+
+  it("a report without contextCost renders no section", () => {
+    const { contextCost: _drop, ...without } = SAMPLE;
+    render(<Report data={without} />);
     expect(screen.queryByText("Always-loaded context")).toBeNull();
   });
 });

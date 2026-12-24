@@ -133,6 +133,17 @@ export interface LspServerSources {
 }
 
 /**
+ * What belongs to one harness in a repository: files by exact path, folders
+ * with everything under them.
+ *
+ * @public
+ */
+export interface OwnedPaths {
+  readonly files: readonly string[];
+  readonly dirs: readonly string[];
+}
+
+/**
  * Where one harness keeps the files testbud reads: its instruction file, its
  * model surfaces, its hook registrations and settings, plus the env token
  * expanded to the plugin root. The loader reads all of it from this descriptor
@@ -191,14 +202,13 @@ export interface PluginLayout {
   /** Top-level instruction file, e.g. `CLAUDE.md`. */
   readonly instructionFile: string;
   /**
-   * Paths this harness reads that are a CROSS-TOOL standard rather than its
-   * own, e.g. `AGENTS.md`: tools testbud does not model read them too, so such
-   * a file never decides which harness a repository targets. A path read by
-   * more than one REGISTERED layout (`.mcp.json`) is shared without being
-   * listed here; this field is for the readers the registry cannot see.
-   * Absent means every path this layout reads is its own.
+   * The files and folders that are this harness's OWN, repo-relative: one of
+   * them in a repository means the repository targets this harness. A path has
+   * one owner among all harnesses, or none, so a file you read but did not name
+   * (`AGENTS.md`, `.agents/`, `.mcp.json`, another tool's folder) is left out,
+   * and a folder any project may have (`skills/`, `hooks/`) is too.
    */
-  readonly sharedPaths?: readonly string[];
+  readonly owns: OwnedPaths;
   /**
    * The files, as paths relative to a folder, that decide what this harness
    * loads from a FOLDER below the root once the agent works there (e.g.

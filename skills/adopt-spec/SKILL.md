@@ -114,7 +114,7 @@ Show the user:
 2. How many rules were converted (enforce vs guidance vs TODO)
 3. How many file/cmd refs were added for stale reference detection
 4. The command to compile: `npx testbud compile`
-5. The command to verify: `npx testbud lint`
+5. The command to verify: `npx testbud lint` (it needs `harnesses` in `.testbudrc.json`, or `--harness=<name>`)
 
 Ask if they want you to write the file. If yes, also suggest adding to `.gitignore` or updating CI to run `testbud compile` and `testbud lint`.
 

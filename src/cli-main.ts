@@ -83,7 +83,7 @@ import {
 } from "./core/generate-types.js";
 import {
   loadHarnessModel,
-  generateHarness,
+  type GenerateHarnessResult,
   computeHarnessCapabilities,
   labelFor,
   HARNESS_GEN_FILENAME,
@@ -91,6 +91,7 @@ import {
 import {
   diffCapabilities,
   formatCapabilityDiff,
+  joinDiffs,
 } from "./core/capability-diff.js";
 import {
   validate,
@@ -99,6 +100,7 @@ import {
   configDefaults,
 } from "./core/validate.js";
 import {
+  overEveryPath,
   ruleResolver,
   type RuleResolver as AnyRuleResolver,
 } from "./overrides.js";
@@ -154,7 +156,6 @@ import {
   type PackageStepPreview,
   type WorkflowRewrite,
   collectSetupAnswers,
-  collectHarnessAnswer,
   gateOnlyInvitation,
   adoptionState,
   projectConfigState,
@@ -188,18 +189,16 @@ import {
   skillTestNudge,
 } from "./test-coverage.js";
 import {
-  scanPlugin,
   formatScanReport,
   auditAlertList,
   handWrittenHookMessage,
   hookScriptMissingMessage,
   staleHookMessage,
-  measureAlwaysLoaded,
   measureOnDemand,
-  standaloneMcpFile,
 } from "./scan.js";
 import { TRIFECTA_DETECTORS } from "./scan-core.js";
-import { inspectMarketplace, type MarketplaceInfo } from "./marketplace.js";
+import type { MarketplaceInfo } from "./marketplace.js";
+import { listedPlugins } from "./listed-plugins.js";
 import {
   formatMcpContractReport,
   formatMcpMarksReport,
@@ -208,17 +207,36 @@ import {
 } from "./mcp-live.js";
 import {
   checkContextCreep,
-  compileWeightLine,
+  compileWeightLines,
   recordIfMissing,
   type BaselineFiles,
   type ContextCreepLimits,
   type InitBaseline,
-  type MeasuredBundle,
-} from "./context-creep-lint.js";
+} from "./always-loaded-lint.js";
+import { measuredPerHarness } from "./always-loaded-measure.js";
+import { declaredMcp, type DeclaredMcp } from "./mcp-declared.js";
+import { harnessFileFor } from "./generate-harness-for.js";
+import { harnessesLoading } from "./harness-of-path.js";
+import type { Held } from "./core/held.js";
+import { sortBy, unique } from "remeda";
+import { singleHarness } from "./single-harness.js";
+import {
+  discoveryLayouts,
+  readersAt,
+  triggerRouteFor,
+  triggerRouteOver,
+} from "./repository-readers.js";
 import { checkAlwaysLoadedLimits } from "./core/always-loaded-limits.js";
 import { checkOnDemandFiles } from "./core/on-demand-limits.js";
 import { checkOnDemandLimit } from "./on-demand-lint.js";
-import type { JudgedMcpFile, ScanReport, ScanHarness } from "./scan.js";
+import type { ScanReport } from "./scan.js";
+import { scanHarnesses, type HarnessToScan } from "./scan-harnesses.js";
+import {
+  badRootsOf,
+  declaredAt,
+  harnessToScan,
+  type ScannedAt,
+} from "./scan-of-harnesses.js";
 import {
   frameAt,
   frameFor,
@@ -228,7 +246,6 @@ import {
   findProjectRoot,
   rebaseArg,
 } from "./core/frame.js";
-import { unresolvedDeclaredRoots } from "./core/surface-discovery.js";
 import {
   decideExecute,
   formatExecuteSkip,
@@ -239,7 +256,6 @@ import {
 } from "./scan-trigger-suggest.js";
 import type { HarnessLiveDriver, ModelAccess } from "./core/live-driver.js";
 import {
-  adapterTriggerRateRoute,
   triggerRateEvalRemedy,
   type TriggerRateRoute,
 } from "./core/trigger-rate-route.js";
@@ -331,24 +347,20 @@ import {
 import {
   ADAPTERS,
   defaultAdapter,
-  detectAdapter,
-  basisText,
+  basisByName,
+  configured,
   harnessLine,
   harnessRefusal,
-  enterDefaults,
   isNeedsChoice,
-  harnessEvidenceAt,
   resolveHarnessSelection,
-  resolveHarnessAdapters,
-  selectedAdapter,
-  selectionFromEvidence,
   normalizeHarnessName,
-  normalizeHarnessList,
   declaredHarnessNames,
-  resolveDeclaredHarnesses,
   getAdapter,
-  adapterForInstructionFile,
+  harnessEvidenceAt,
+  unlistedNotes,
+  unlistedRefusal,
 } from "./adapter-registry.js";
+import { declaredFor, type Declared } from "./declared-for.js";
 import {
   legacyRepoNudge,
   legacyRootFrom,
@@ -359,9 +371,27 @@ import {
   type MigrateLine,
 } from "./core/migrate.js";
 import { nodeMigrateDisk } from "./host/migrate-disk.io.js";
-import { skillsHome, type SurfaceDirs } from "./core/layout.js";
-import type { HarnessSelection, NeedsChoice } from "./adapter-registry.js";
-import type { HarnessEvidence } from "./core/harness-evidence.js";
+import { skillsHome, type PluginLayout } from "./core/layout.js";
+import type {
+  ChosenHarnesses,
+  DeclaredHarness,
+  HarnessSelection,
+  SelectedHarness,
+} from "./adapter-registry.js";
+import {
+  mapNonEmpty,
+  nonEmpty,
+  type NonEmpty,
+} from "./core/harness-evidence.js";
+import { initHarnesses } from "./init-harnesses.js";
+import {
+  compileForEach,
+  distinctFindings,
+  harnessesOfSpec,
+  undeclaredRefusal,
+  type AgreedCompile,
+  type SpecHarnesses,
+} from "./compile-harness.js";
 import {
   chooseHarness,
   withHarnessDeclared,
@@ -458,10 +488,17 @@ import {
 import {
   runAdoptabilityTier,
   placeDrafter,
-  formatAdoptability,
   DraftRunFailed,
-  type AdoptabilityResult,
 } from "./adoptability.js";
+import { inOrder } from "./core/in-order.js";
+import {
+  draftReferences,
+  heldBy,
+  measureFiring,
+  whoseLine,
+  type AdoptabilityStep,
+  type AuditDriver,
+} from "./audit-execute.js";
 
 import {
   compileInstructionFile,
@@ -569,7 +606,6 @@ import {
   type McpRef,
   type McpRefTriage,
 } from "./core/mcp.js";
-import { serversIn } from "./core/mcp-servers-file.js";
 import {
   parseSkillGates,
   runSkillGates,
@@ -610,6 +646,12 @@ import { decideBase } from "./core/changed-base.js";
 import { parseAuditFormat, parseCompareRequest } from "./core/audit-flags.js";
 import { auditCopy, copyBaseTree, placeInRepo } from "./host/base-tree.io.js";
 import { folderInstructionFiles } from "./host/folder-instructions.io.js";
+import {
+  copiesNote,
+  coveragePerFile,
+  pathsToFile,
+} from "./coverage-per-file.js";
+import { realFilesOf } from "./same-file.js";
 import { diskView } from "./host/disk-view.io.js";
 import { evalHost } from "./host/workspace-host.io.js";
 import { processFacts } from "./host/process-facts.io.js";
@@ -687,10 +729,27 @@ function asRuleId(id: string): RuleId {
   return rule.id;
 }
 
-/** A recorded finding, its rule parsed into the shipped set's id type. */
-function asLintFinding(f: PrintedFinding): LintFinding {
-  return { ...f, rule: asRuleId(f.rule) };
-}
+/** Each name once, in name order. */
+const namesInOrder = (names: readonly string[]): readonly string[] =>
+  sortBy(unique(names), (name) => name);
+
+/**
+ * A recorded finding, its rule parsed into the shipped set's id type. It names
+ * the harnesses its check said; else the ones that load the file it sits in;
+ * else, for a finding about the repository, every one of the run.
+ */
+const asLintFinding =
+  (adapters: NonEmpty<HarnessAdapter>) =>
+  ({ file, harnesses, ...f }: PrintedFinding): LintFinding => {
+    const loading = file === undefined ? [] : harnessesLoading(file, adapters);
+    return {
+      ...f,
+      rule: asRuleId(f.rule),
+      harnesses:
+        harnesses ??
+        namesInOrder((nonEmpty(loading) ?? adapters).map((a) => a.name)),
+    };
+  };
 
 /**
  * The repository's files under `root`, for the baseline store — the file
@@ -710,6 +769,10 @@ function repoFiles(root: string): BaselineFiles {
       rmSync(join(root, path), { force: true });
     },
     exists: (path) => existsSync(join(root, path)),
+    harnessesOf: (unit) =>
+      ADAPTERS.filter((a) => a.dialect.instructionBudget?.unit === unit).map(
+        (a) => a.name,
+      ),
   };
 }
 
@@ -1241,7 +1304,7 @@ function locationSuffix(item: {
     : "";
 }
 
-function printErrors(specFile: string, errors: CompileError[]): void {
+function printErrors(specFile: string, errors: readonly CompileError[]): void {
   for (const err of errors) {
     const pathInfo = locationSuffix(err);
     console.log(`  [${err.type}] ${err.message}${pathInfo}`);
@@ -1281,7 +1344,10 @@ function printRuleSummary(
 }
 
 /** Non-blocking advisories — printed, but never fail the compile. */
-function printWarnings(specFile: string, warnings: CompileError[]): void {
+function printWarnings(
+  specFile: string,
+  warnings: readonly CompileError[],
+): void {
   for (const w of warnings) {
     const pathInfo = locationSuffix(w);
     console.log(`  ⚠ [${w.type}] ${w.message}${pathInfo}`);
@@ -1324,21 +1390,25 @@ async function compileInstructionFileToFile(
   spec: InstructionFileSpec,
   specPath: string,
   config: TestbudConfig,
-  dialect: HarnessDialect,
+  harnesses: SpecHarnesses,
 ): Promise<boolean> {
   const basePath = root;
-  const { markdown, errors, warnings, enforceVerdicts, outputs } =
-    await compileInstructionFile(spec, {
-      basePath,
-      specFile: specPath,
-      dialect,
-      maxRules: config.maxRules,
-      maxTokens: config.maxTokens,
-      maxSectionLines: config.maxSectionLines,
-      catalogOnly: config.catalogOnly,
-      linters: config.linters,
-      ...compileBudgetOptions(config, specPath.replace(/\.spec\.ts$/, "")),
-    });
+  const { result, errors, warnings } = await compileForEach(harnesses, {
+    compile: ({ dialect }) =>
+      compileInstructionFile(spec, {
+        basePath,
+        specFile: specPath,
+        dialect,
+        maxRules: config.maxRules,
+        maxTokens: config.maxTokens,
+        maxSectionLines: config.maxSectionLines,
+        catalogOnly: config.catalogOnly,
+        linters: config.linters,
+        ...compileBudgetOptions(config, specPath.replace(/\.spec\.ts$/, "")),
+      }),
+    textOf: (r) => r.markdown,
+  });
+  const { markdown, enforceVerdicts, outputs } = result;
   const primaryOutput = specPath.replace(/\.spec\.ts$/, "");
   // Budget findings print BEFORE the pass/fail line and never change the exit
   // code. A number nobody prints cannot be acted on — the same reason the
@@ -1526,32 +1596,46 @@ function writeSkillPair(
 /** Compile a declarative SkillSpec → SKILL.md. */
 async function compileSkillToFile(
   spec: SkillSpec,
-  specPath: string,
-  dialect: HarnessDialect,
-  excludes: ExcludeSet,
-  requirePurity: boolean,
+  { specPath, excludes, harnesses }: CompileRun,
 ): Promise<boolean> {
   const outputPath = specPath.replace(/\.spec\.ts$/, "");
   const specFile = repoPath(excludes.root, specPath);
-  const result = await compileSkill(spec, {
-    basePath: excludes.root,
-    specFile,
-    // The SKILL.md frontmatter profile comes from the resolved harness — a Codex
-    // repo gets a minimal (name + description) SKILL.md; CC gets the full set.
-    dialect,
-    fence: skillFenceFor(excludes.root, outputPath, specFile),
-    requirePurity,
-    trifecta: TRIFECTA_DETECTORS,
+  const { result, errors, warnings } = await compileForEach(harnesses, {
+    compile: ({ dialect, layout }) =>
+      compileSkill(spec, {
+        basePath: excludes.root,
+        specFile,
+        // The SKILL.md frontmatter profile is the harness's: a minimal one
+        // (name + description), or the full set.
+        dialect,
+        fence: skillFenceFor(excludes.root, outputPath, specFile),
+        requirePurity: layout.surfaces.skill !== undefined,
+        trifecta: TRIFECTA_DETECTORS,
+      }),
+    textOf: skillText,
   });
-  writeSkillPair(excludes.root, outputPath, result);
-  return reportSkillCompile(specPath, outputPath, result);
+  if (errors.length === 0) writeSkillPair(excludes.root, outputPath, result);
+  return reportSkillCompile(specPath, outputPath, {
+    artifact: result.artifact,
+    errors,
+    warnings,
+  });
 }
+
+/** Everything a skill compile writes: the SKILL.md, and its fence agent. */
+const skillText = (r: Readonly<CompileSkillResult>): string =>
+  [r.markdown, r.companion?.path, r.companion?.markdown].join("\n");
 
 /** Print one skill compile's outcome; true when it was clean. */
 function reportSkillCompile(
   specPath: string,
   outputPath: string,
-  { artifact, errors, warnings }: Readonly<CompileSkillResult>,
+  {
+    artifact,
+    errors,
+    warnings,
+  }: Pick<CompileSkillResult, "artifact"> &
+    Pick<AgreedCompile<unknown>, "errors" | "warnings">,
 ): boolean {
   if (errors.length === 0) {
     console.log(
@@ -1572,24 +1656,28 @@ async function compileAgentToFile(
   spec: AgentSpec,
   specPath: string,
   config: Readonly<TestbudConfig>,
-  dialect: HarnessDialect,
-  requirePurity: boolean,
+  harnesses: SpecHarnesses,
 ): Promise<boolean> {
   const outputPath = specPath.replace(/\.spec\.ts$/, "");
   // The same verify options an instruction file gets (`compileInstructionFileToFile`).
-  const { artifact, errors, warnings } = await compileAgent(spec, {
-    basePath: root,
-    specFile: specPath,
-    dialect,
-    requirePurity,
-    trifecta: TRIFECTA_DETECTORS,
-    catalogOnly: config.catalogOnly,
-    linters: config.linters,
+  const { result, errors, warnings } = await compileForEach(harnesses, {
+    compile: ({ dialect, layout }) =>
+      compileAgent(spec, {
+        basePath: root,
+        specFile: specPath,
+        dialect,
+        // An agent spec must declare `purity` where the harness reads agents.
+        requirePurity: layout.surfaces.agent !== undefined,
+        trifecta: TRIFECTA_DETECTORS,
+        catalogOnly: config.catalogOnly,
+        linters: config.linters,
+      }),
+    textOf: (r) => r.markdown,
   });
-  // Written only when the compile is clean: `artifact` is null otherwise, and
-  // `writeArtifact` takes nothing else.
-  if (artifact) writeArtifact(outputPath, artifact);
+  const { artifact } = result;
+  // Written only when the compile is clean under every harness.
   if (errors.length === 0) {
+    if (artifact) writeArtifact(outputPath, artifact);
     console.log(
       `\n✓ ${specPath} → ${outputPath}${artifact ? ` (${formatArtifactSize(artifact)})` : ""}`,
     );
@@ -1647,16 +1735,10 @@ interface CompileRun {
   readonly root: string;
   readonly specPath: string;
   readonly config: TestbudConfig;
-  readonly dialect: HarnessDialect;
+  /** The harnesses this spec's compiled file is for ({@link harnessesOfSpec}). */
+  readonly harnesses: SpecHarnesses;
   readonly excludes: ExcludeSet;
-  readonly harnessFlag: string | undefined;
   readonly declaredHarnesses: readonly string[];
-  readonly adapterName: string;
-  /**
-   * The surfaces the resolved harness reads. A skill or agent spec compiled to
-   * a surface it reads must declare `purity`; Codex reads no agent files.
-   */
-  readonly surfaces: SurfaceDirs;
   /** Every agent defined in the project, resolved once on first use. */
   readonly knownAgents: () => Promise<readonly string[]>;
 }
@@ -1675,14 +1757,7 @@ const COMPILE_TO_FILE: {
   claude: compileInstructionFileRun,
   skill: compileSkillRun,
   agent: (spec, run) =>
-    compileAgentToFile(
-      run.root,
-      spec,
-      run.specPath,
-      run.config,
-      run.dialect,
-      run.surfaces.agent !== undefined,
-    ),
+    compileAgentToFile(run.root, spec, run.specPath, run.config, run.harnesses),
   railway: async (spec, run) =>
     compileRailwayToFile(spec, run.specPath, await run.knownAgents()),
   // A typed pipeline compiles through the railway it carries
@@ -1708,22 +1783,12 @@ async function compileInstructionFileRun(
   spec: InstructionFileSpec,
   run: CompileRun,
 ): Promise<boolean> {
-  // Spec-target disambiguation: a CLAUDE.md.spec.ts is a claude-code file, an
-  // AGENTS.md.spec.ts a codex one — the strongest dialect signal for THIS
-  // spec. The flag still overrides; absent one, the spec's own target wins
-  // over config/detect. (Skill/agent targets don't name a harness, so they
-  // keep the run-level dialect.)
-  const targetFile = basename(run.specPath).replace(/\.spec\.ts$/, "");
-  const specDialect =
-    run.harnessFlag === undefined
-      ? (adapterForInstructionFile(targetFile)?.dialect ?? run.dialect)
-      : run.dialect;
   const ok = await compileInstructionFileToFile(
     run.root,
     spec,
     run.specPath,
     run.config,
-    specDialect,
+    run.harnesses,
   );
   if (ok)
     writeInstructionMirrors(
@@ -1737,57 +1802,26 @@ async function compileSkillRun(
   spec: SkillSpec,
   run: CompileRun,
 ): Promise<boolean> {
-  // Cross-harness verify: flag CC-only frontmatter a declared minimal-profile
-  // harness (Codex/OpenCode) would silently drop.
-  const forHarnesses =
-    run.declaredHarnesses.length > 0
-      ? run.declaredHarnesses
-      : [run.adapterName];
+  // Cross-harness verify: flag frontmatter a declared harness, or one that
+  // loads this skill, would silently drop.
+  const forHarnesses = [
+    ...new Set([...run.declaredHarnesses, ...run.harnesses.map((a) => a.name)]),
+  ];
   for (const w of skillFrontmatterDropWarnings(spec, forHarnesses)) {
     console.log(`⚠ ${w}`);
   }
-  return compileSkillToFile(
-    spec,
-    run.specPath,
-    run.dialect,
-    run.excludes,
-    run.surfaces.skill !== undefined,
-  );
-}
-
-/**
- * The run-level adapter `compile` uses, saying so when several apply.
- * `compile` never refuses for want of a harness: an instruction spec's own
- * filename names its harness, and for anything else the first candidate (the
- * reader of the shared file, else the registry's first) gives the run-level
- * dialect — the answer this run gave before #1025. What compile writes is a
- * markdown file, not a harness's config.
- */
-function compileAdapter(selection: HarnessSelection): HarnessAdapter {
-  if (selection.kind === "several") console.log(`⚠ ${selection.notice}`);
-  return isNeedsChoice(selection) ? selection.candidates[0] : selection.adapter;
+  return compileSkillToFile(spec, run);
 }
 
 async function compile(
   specPaths: string[],
   config: TestbudConfig,
   excludes: ExcludeSet,
-  opts: { harnessFlag?: string } = {},
+  selection: HarnessSelection,
 ): Promise<boolean> {
   const root = excludes.root;
   let allValid = true;
-  // Parse the declared harness set ONCE (alias-normalized) and feed both the
-  // dialect pick and the mirror from it — no re-parsing, no cwd-sniffing in the
-  // helpers. A loud notice (never a silent guess) on a multi-harness or
-  // ambiguous-detection pick.
   const declaredHarnesses = declaredHarnessNames(config.harnesses);
-  const selection = resolveHarnessSelection({
-    root,
-    flag: opts.harnessFlag,
-    configHarness: declaredHarnesses,
-  });
-  const runAdapter = compileAdapter(selection);
-  const dialect = runAdapter.dialect;
   // Resolved lazily on the first railway spec — every delegate() target is
   // checked against the agents defined anywhere in the project.
   let knownAgents: string[] | null = null;
@@ -1817,12 +1851,16 @@ async function compile(
       root,
       specPath,
       config,
-      dialect,
+      harnesses: harnessesOfSpec(
+        {
+          target: repoPath(root, specPath.replace(/\.spec\.ts$/, "")),
+          kind: spec._specType,
+        },
+        selection,
+        ADAPTERS,
+      ),
       excludes,
-      harnessFlag: opts.harnessFlag,
       declaredHarnesses,
-      adapterName: runAdapter.name,
-      surfaces: runAdapter.layout.surfaces,
       knownAgents: async () =>
         (knownAgents ??= await collectAgentNames(excludes)),
     };
@@ -1842,22 +1880,6 @@ function isGitHubActions(): boolean {
  * the PR without reading it as a warning.
  */
 type AnnotationLevel = "error" | "warning" | "notice";
-
-/**
- * One bundle's always-loaded weight and always-loaded context, measured by the one
- * route `scan` reports and `lint`'s ratchet gates — so `lint` and `compile`
- * cannot arrive at a different number from the audit.
- */
-function measuredBundle(
-  at: string,
-  abs: string,
-  harness: Parameters<typeof measureAlwaysLoaded>[1],
-): MeasuredBundle {
-  const m = measureAlwaysLoaded(diskView(abs), harness);
-  return m.instructionWeight === null
-    ? [at, null]
-    : [at, m.instructionWeight, m.alwaysLoaded];
-}
 
 /**
  * Emit a GitHub Actions annotation for the inline PR experience.
@@ -1975,7 +1997,7 @@ function instructionSpecOwed(
   const gathered = new Set(
     gatherInstructionFiles(
       root,
-      defaultAdapter.layout.instructionFile,
+      [defaultAdapter.layout.instructionFile],
       excludes,
     ).map((f) => f.path),
   );
@@ -2030,6 +2052,7 @@ function validateSpecs(
           {
             rule: INSTRUCTION_SPEC_RULE,
             kind: "error",
+            file: filePath,
             message: `[${INSTRUCTION_SPEC_RULE}] ${filePath} references "${hashMatch[1]}" but that spec no longer exists.`,
           },
           { silent },
@@ -2059,6 +2082,7 @@ function validateSpecs(
         {
           rule: asRuleId(err.rule),
           kind: "error",
+          file: filePath,
           message: `[${err.rule}] ${err.message}`,
         },
         { silent },
@@ -2070,6 +2094,7 @@ function validateSpecs(
         {
           rule: asRuleId(warn.rule),
           kind: "warning",
+          file: filePath,
           message: `[${warn.rule}] ${warn.message}`,
         },
         { silent },
@@ -2209,6 +2234,7 @@ async function findDuplicateRules(
         {
           rule,
           kind,
+          file: specPath.replace(/\.spec\.ts$/, ""),
           message: `[${rule}] ${pair.idA}  ↔  ${pair.idB}  (distance: ${pair.distance.toFixed(3)})`,
         },
         { silent, prefix: "    " },
@@ -2219,6 +2245,7 @@ async function findDuplicateRules(
         {
           rule,
           kind,
+          file: specPath.replace(/\.spec\.ts$/, ""),
           message: `[${rule}] ... and ${String(pairs.length - 5)} more pair(s)`,
         },
         { silent, prefix: "    ", count: pairs.length - 5 },
@@ -2242,6 +2269,8 @@ async function findDuplicateRules(
  * Internal: `--json` carries the findings list instead ({@link lintJson}).
  */
 interface LintCounts {
+  /** The harnesses the run read the repository as. */
+  readonly adapters: NonEmpty<HarnessAdapter>;
   validationErrors: number;
   inlineErrors: number;
   inlineRules: number;
@@ -2322,8 +2351,13 @@ interface LintCounts {
   files: string[];
 }
 
-/** A finding of the shipped rule set. */
-type LintFinding = PrintedFinding<RuleId>;
+/** The version of the `lint --json` document; bumped when a field's meaning changes. */
+const LINT_SCHEMA_VERSION = 1;
+
+/** A finding of the shipped rule set, naming every harness it holds for. */
+interface LintFinding extends Omit<PrintedFinding<RuleId>, "file"> {
+  readonly harnesses: readonly string[];
+}
 
 /** A finished `lint` run: its counters and the ledger it printed from. */
 interface LintReport extends LintCounts {
@@ -2350,6 +2384,7 @@ interface LintReport extends LintCounts {
  * `findings` by `rule` instead of reading one field per check.
  */
 function lintJson(report: LintReport): Readonly<{
+  schemaVersion: typeof LINT_SCHEMA_VERSION;
   files: readonly string[];
   findings: readonly LintFinding[];
   fatal: readonly FatalResult[];
@@ -2357,6 +2392,7 @@ function lintJson(report: LintReport): Readonly<{
   notes: readonly string[];
 }> {
   return {
+    schemaVersion: LINT_SCHEMA_VERSION,
     files: report.files,
     findings: report.findings,
     fatal: report.fatal,
@@ -2424,23 +2460,30 @@ function verifyMarkdownMcpRefs(
   allFiles: string[],
   opts: {
     readonly silent: boolean;
-    readonly mcp: JudgedMcpFile;
+    readonly mcp: DeclaredMcp;
     readonly rules: RuleResolver;
   },
 ): number {
-  const { file, config } = opts.mcp;
   // A file the rule is off for is not read at all — no line, no count.
   const files = allFiles.filter(
     (f) => opts.rules.severityAt(MCP_MARK_RULE, f) !== false,
   );
   if (files.length === 0) return 0;
-  const base = { silent: opts.silent, rules: opts.rules };
-  return config.kind === "malformed"
-    ? unparsedMcpFileError(frame, files, { ...base, file })
-    : triageMcpMarks(frame, files, {
+  const { mcp, ...base } = opts;
+  switch (mcp.kind) {
+    case "unjudged":
+      return 0;
+    case "malformed":
+      return unparsedMcpFilesErrors(frame, files, {
         ...base,
-        declared: new Set(Object.keys(serversIn(config))),
+        unread: mcp.files,
       });
+    case "declared":
+      return triageMcpMarks(frame, files, {
+        ...base,
+        declared: mcp.servers,
+      });
+  }
 }
 
 /** Triage each file's `testbud:mcp` marks against the declared server names. */
@@ -2489,7 +2532,7 @@ function reportMcpTriage(
   if (live.length > 0) {
     const message = mcpMarksUncheckedMessage(t.out.v.rule, filePath, live);
     emitFinding(
-      { rule: t.out.v.rule, kind: "unchecked", message },
+      { rule: t.out.v.rule, kind: "unchecked", message, file: filePath },
       { silent: t.out.silent },
     );
   }
@@ -2523,6 +2566,23 @@ function hasMcpMarks(path: string): boolean {
     return false;
   }
 }
+
+/** {@link unparsedMcpFileError} for each file that does not parse. */
+const unparsedMcpFilesErrors = (
+  frame: Frame,
+  files: readonly string[],
+  {
+    unread,
+    ...base
+  }: Readonly<{
+    silent: boolean;
+    unread: readonly string[];
+    rules: RuleResolver;
+  }>,
+): number =>
+  unread
+    .map((file) => unparsedMcpFileError(frame, files, { ...base, file }))
+    .reduce((a, b) => a + b, 0);
 
 /**
  * The marks could not be checked because the config file that declares their
@@ -2558,34 +2618,60 @@ function unparsedMcpFileError(
   ]);
 }
 
+/** What the live MCP checks are told, whichever harness's servers they start. */
+interface LiveMcpAsked {
+  readonly harnesses: NonEmpty<SelectedHarness>;
+  readonly excludes: ExcludeSet;
+  readonly json: boolean;
+  readonly rules: RuleResolver;
+}
+
+/** The tools one harness's agents name, against the servers it declares. */
+async function printLiveMcpTools(
+  report: ScanReport,
+  { harnesses, json }: LiveMcpAsked,
+  adapter: HarnessAdapter,
+): Promise<void> {
+  if (harnesses.length > 1 && !json)
+    console.log(`\nMCP servers of ${adapter.name}:`);
+  const own = heldBy(report, adapter.name);
+  const errs = await verifyLiveMcpTools(diskView(report.dir), own, adapter);
+  printJsonOrText(json, { mcpContractTools: errs }, () =>
+    formatMcpContractReport(errs),
+  );
+}
+
+/** The marks in every instruction file, against the servers any harness declares. */
+async function printLiveMcpMarks(
+  report: ScanReport,
+  { harnesses, excludes, json, rules }: LiveMcpAsked,
+): Promise<void> {
+  const errs = await verifyLiveMcpMarks(
+    diskView(report.dir),
+    {
+      files: findInstructionFiles([], excludes, agentDirs(harnesses)),
+      ruleOn: (f) => rules.severityAt(MCP_MARK_RULE, f) !== false,
+    },
+    { layouts: harnesses.map((h) => h.adapter.layout) },
+  );
+  printJsonOrText(json, { mcpMarks: errs }, () => formatMcpMarksReport(errs));
+}
+
 /**
  * The audit's LIVE MCP checks, run only under consent on the user's own repo:
- * each STARTS the declared servers. The contract tools agents reference, then
- * the `testbud:mcp` marks `lint` leaves as "not checked" (#949).
+ * each STARTS the declared servers. The contract tools agents reference, asked
+ * per harness; then the `testbud:mcp` marks `lint` leaves as "not checked"
+ * (#949), asked once, since a mark does not say who reads it.
  */
 async function printLiveMcpChecks(
   report: ScanReport,
-  ctx: {
-    readonly adapter: HarnessAdapter;
-    readonly excludes: ExcludeSet;
-    readonly json: boolean;
-    readonly rules: RuleResolver;
-  },
+  asked: LiveMcpAsked,
 ): Promise<void> {
-  const { adapter, json } = ctx;
-  const view = diskView(report.dir);
-  const mcpErrs = await verifyLiveMcpTools(view, report, adapter);
-  printJsonOrText(json, { mcpContractTools: mcpErrs }, () =>
-    formatMcpContractReport(mcpErrs),
+  // One harness at a time: each starts its own servers, and two may share a port.
+  await inOrder(asked.harnesses, ({ adapter }) =>
+    printLiveMcpTools(report, asked, adapter),
   );
-  const agentDir = adapter.layout.surfaces.agent ?? "";
-  const files = findInstructionFiles([], ctx.excludes, agentDir);
-  const ruleOn = (f: string): boolean =>
-    ctx.rules.severityAt(MCP_MARK_RULE, f) !== false;
-  const markErrs = await verifyLiveMcpMarks(view, { files, ruleOn }, adapter);
-  printJsonOrText(json, { mcpMarks: markErrs }, () =>
-    formatMcpMarksReport(markErrs),
-  );
+  await printLiveMcpMarks(report, asked);
 }
 
 /** One audit section: the JSON object under `--json`, else its text block. */
@@ -2680,7 +2766,7 @@ function reportBrokenMarks(
   broken: readonly BrokenMark[],
 ): number {
   const { silent, v } = where.out;
-  const mark = markOf(v);
+  const mark = markOf({ file: where.filePath, ...v });
   const repoPath = frame.repo(resolve(process.cwd(), where.filePath));
   broken.forEach((b) => {
     const loc = b.line === undefined ? "" : `${where.at(b.line)} `;
@@ -2734,15 +2820,19 @@ function verifyOneRule(
         {
           rule: v.rule,
           kind: "unchecked",
+          file: filePath,
           message: `[${v.rule}] line ${String(rule.line)}: ${gate.message}`,
         },
         { silent },
       );
       return true;
     case "fail":
-      markOf(v).emit(`line ${String(rule.line)}: ${gate.message}`, {
-        silent,
-      });
+      markOf({ file: filePath, ...v }).emit(
+        `line ${String(rule.line)}: ${gate.message}`,
+        {
+          silent,
+        },
+      );
       if (!silent)
         ghAnnotate(
           markOf(v).level,
@@ -3115,7 +3205,12 @@ interface BundleCheck {
    */
   readonly rules: RuleResolver;
   readonly silent: boolean;
-  readonly adapter: HarnessAdapter;
+  /**
+   * Every harness that reads the repository, in registry order, with the roots
+   * that hold in THIS bundle: a check has no other list, and never works out
+   * where a root was declared.
+   */
+  readonly harnesses: NonEmpty<SelectedHarness>;
   readonly excludes: ExcludeSet;
   readonly frame: Frame;
   readonly bundle: Bundle;
@@ -3138,22 +3233,27 @@ interface BundleCheck {
     line?: number,
   ): void;
   /**
-   * `scanPlugin` over THIS bundle, with the repo's `exclude`. One door, so a
-   * check cannot scan a different directory or forget the exclude — every
-   * checker used to call `scanPlugin` without it (the gap `scan.ts` documented).
+   * THIS bundle as every one of {@link harnesses} loads it, merged, with the
+   * repo's `exclude`. One door, so a check cannot scan a different directory,
+   * forget the exclude, or read the bundle as one harness of several.
    */
   scan(extra?: {
     readonly sharedDirs?: readonly string[];
     readonly sharedDirsRoot?: string;
-    readonly folderFiles?: () => Readonly<Record<string, string>>;
+    readonly folderFiles?: (
+      layout: PluginLayout,
+    ) => Readonly<Record<string, string>>;
   }): ScanReport;
 }
 
 /** The part of {@link BundleCheck} that is the same for every bundle of a run. */
 type BundleRun = Pick<
   BundleCheck,
-  "config" | "rules" | "silent" | "adapter" | "excludes" | "frame"
->;
+  "config" | "rules" | "silent" | "harnesses" | "excludes" | "frame"
+> & {
+  /** The folder the harnesses are declared in; their `roots` hold there. */
+  readonly declaredIn: string;
+};
 
 /**
  * A severity together with the rule that set it. Every finding line prints
@@ -3162,6 +3262,10 @@ type BundleRun = Pick<
 interface Verdict {
   readonly rule: RuleId;
   readonly sev: "warn" | "error";
+  /** The harnesses the finding holds for; absent when it holds for every one. */
+  readonly harnesses?: readonly string[];
+  /** The file it sits in, when the harnesses that load it are the answer. */
+  readonly file?: string;
 }
 
 /** A finding at the severity its own path gets; `off` findings are dropped. */
@@ -3197,15 +3301,18 @@ function ruleVerdict(
   return sev === false ? false : { rule, sev };
 }
 
+/** A finding's text, and the harnesses it holds for. */
+type HeldMessage = Held<{ readonly message: string }>;
+
 /** Prints a heading, then each finding under it with the rule's mark, and annotates it. */
 function reportLabelled(
   ctx: BundleCheck,
   { verdict, heading }: { readonly verdict: Verdict; readonly heading: string },
-  found: readonly { readonly message: string }[],
+  found: readonly HeldMessage[],
 ): void {
   if (!ctx.silent) console.log(heading);
-  const shown = markOf(verdict);
   for (const issue of found) {
+    const shown = markOf({ ...verdict, harnesses: issue.harnesses });
     shown.emit(ctx.label(issue.message), { silent: ctx.silent });
     if (!ctx.silent) ctx.annotate(shown.level, shown.note(issue.message));
   }
@@ -3250,12 +3357,13 @@ function markOf(v: Verdict): {
 } {
   const tag = `[${v.rule}]`;
   const kind = kindOfSeverity(v.sev);
+  const base = { rule: v.rule, kind, harnesses: v.harnesses, file: v.file };
   return {
     emit: (text, opts) => {
-      emitFinding({ rule: v.rule, kind, message: `${tag} ${text}` }, opts);
+      emitFinding({ ...base, message: `${tag} ${text}` }, opts);
     },
     record: (text) => {
-      recordFinding({ rule: v.rule, kind, message: `${tag} ${text}` });
+      recordFinding({ ...base, message: `${tag} ${text}` });
       return `${markFor(kind)} ${tag}`;
     },
     level: v.sev === "error" ? "error" : "warning",
@@ -3265,17 +3373,25 @@ function markOf(v: Verdict): {
 
 /** One bundle's scan; a stamp's spec path is read from the run's root. */
 function bundleScan(
-  run: Readonly<BundleRun>,
+  run: Readonly<Pick<BundleCheck, "harnesses" | "excludes" | "frame">>,
   abs: string,
 ): BundleCheck["scan"] {
-  return (extra = {}) =>
-    scanPlugin(diskView(abs), run.adapter.layout, run.adapter.dialect, {
-      ...extra,
-      dirAsNamed: abs,
-      excludes: run.excludes,
-      readFork: forkReader(run.adapter, abs),
-      stampRoot: run.frame.root,
-    });
+  return ({ folderFiles, ...shared } = {}) =>
+    scanHarnesses(
+      diskView(abs),
+      mapNonEmpty(run.harnesses, (h) => ({
+        ...harnessToScan(h, (a) => forkReader(a, abs)),
+        ...(folderFiles === undefined
+          ? {}
+          : { folderFiles: () => folderFiles(h.adapter.layout) }),
+      })),
+      {
+        ...shared,
+        dirAsNamed: abs,
+        excludes: run.excludes,
+        stampRoot: run.frame.root,
+      },
+    );
 }
 
 /**
@@ -3288,7 +3404,7 @@ function bundleScan(
  */
 function overBundles<T extends Record<string, number>>(
   fn: (ctx: BundleCheck) => T,
-  run: BundleRun,
+  { declaredIn, ...run }: BundleRun,
   bundles: readonly string[],
 ): T {
   const many = bundles.length > 1;
@@ -3296,8 +3412,12 @@ function overBundles<T extends Record<string, number>>(
     const bundle = run.frame.bundle(abs);
     const label = (text: string): string =>
       many && i > 0 ? `[${bundle.at}] ${text}` : text;
-    return {
+    const here = {
       ...run,
+      harnesses: declaredAt(run.harnesses, { target: abs, config: declaredIn }),
+    };
+    return {
+      ...here,
       bundle,
       others: bundles.filter((b) => b !== abs),
       label,
@@ -3309,7 +3429,7 @@ function overBundles<T extends Record<string, number>>(
           line,
         );
       },
-      scan: bundleScan(run, bundle.abs),
+      scan: bundleScan(here, bundle.abs),
     };
   };
   const [first, ...rest] = bundles;
@@ -3393,7 +3513,7 @@ async function checkSpecRefs(
   config: TestbudConfig | undefined,
   rules: RuleResolver,
   silent: boolean,
-  dialect: HarnessDialect,
+  selection: HarnessSelection,
 ): Promise<{ issues: number; errors: number; budgetErrors: number }> {
   // Both rules are resolved per compiled target below (`overrides`). The scan
   // is skipped only when neither can fire anywhere. `compile-budget` is
@@ -3417,9 +3537,9 @@ async function checkSpecRefs(
     specPath: string,
   ): Promise<SpecCompileFindings | null> => {
     try {
-      return await specCompileErrors(spec, specPath, {
+      return await specFindings(spec, specPath, {
         root: excludes.root,
-        dialect,
+        selection,
         config,
         knownAgents,
       });
@@ -3450,6 +3570,7 @@ async function checkSpecRefs(
     derived.flatMap((d) =>
       pick(d.findings).map((e) => ({
         target: d.target,
+        file: d.target,
         msg: `${d.target}: ${e.message} (from ${d.specPath})`,
       })),
     );
@@ -3512,6 +3633,29 @@ interface SpecCompileContext {
    * collect it first.
    */
   readonly knownAgents: () => Promise<readonly string[]>;
+}
+
+/** One spec's findings, under every harness `compile` writes it for and no other. */
+async function specFindings(
+  spec: AnySpec,
+  specPath: string,
+  {
+    selection,
+    ...ctx
+  }: Omit<SpecCompileContext, "dialect"> & {
+    readonly selection: HarnessSelection;
+  },
+): Promise<SpecCompileFindings> {
+  const target = repoPath(ctx.root, specPath.replace(/\.spec\.ts$/, ""));
+  const each = await Promise.all(
+    harnessesOfSpec({ target, kind: spec._specType }, selection, ADAPTERS).map(
+      ({ dialect }) => specCompileErrors(spec, specPath, { ...ctx, dialect }),
+    ),
+  );
+  return {
+    errors: distinctFindings(each.flatMap((f) => f.errors)),
+    budget: distinctFindings(each.flatMap((f) => f.budget)),
+  };
 }
 
 async function specCompileErrors(
@@ -3659,6 +3803,40 @@ function writeArtifact(outputPath: string, artifact: StampedMarkdown): void {
   writeFileSync(resolve(process.cwd(), outputPath), artifact);
 }
 
+/** The harnesses declared for `target`, from its own config or the project's. */
+const declaredForTarget = (target: string, project: Declared): Declared =>
+  declaredFor(target, project, (dir) =>
+    existsSync(join(dir, TESTBUDRC)) ? loadConfig(dir).harnesses : undefined,
+  );
+
+/**
+ * The harnesses `lint` reads the repository as. It never asks and never goes by
+ * what the files suggest (#1025, #1438): unnamed harnesses are the fix and exit
+ * 2. `--summary`, the session-start line, prints the fix, exits 0 and still
+ * reports on the harnesses found, so a repository that has no list yet does not
+ * go quiet about its findings.
+ */
+function settleLintHarnesses(
+  sel: HarnessSelection,
+  where: Readonly<{ target: string; cwd: string; summary: boolean }>,
+): ChosenHarnesses {
+  const refusal = unlistedRefusal(sel, where);
+  if (refusal !== undefined && !where.summary) return refuseRun(refusal);
+  if (refusal !== undefined) console.log(refusal);
+  return isNeedsChoice(sel) ? stopRun(EXIT.ok) : sel;
+}
+
+/** Which harnesses a report is about, and the ones its config leaves out. */
+function printHarnesses(
+  harnesses: NonEmpty<SelectedHarness>,
+  target: string,
+): void {
+  const notes = unlistedNotes(harnesses, harnessEvidenceAt(target));
+  [harnessLine(harnesses), ...notes].forEach((line) => {
+    console.log(line);
+  });
+}
+
 async function lintChecks(
   args: Readonly<{
     restArgs: string[];
@@ -3697,30 +3875,21 @@ async function lintChecks(
   // against `scanRoot` (the target), so a scoped scan of another-harness repo
   // uses that repo's layout/dialect. Resolved BEFORE discovering instruction
   // files so the integrity sweep can include the harness's subagent dir (E2).
-  const harnessFlag = harnessFlagFrom(flags);
-  const lintSelection = resolveHarnessSelection({
-    root: scanRoot,
-    flag: harnessFlag,
-    configHarness: declaredHarnessNames(config?.harnesses),
+  const declared = declaredForTarget(scanRoot, {
+    harnesses: config?.harnesses,
+    dir: root,
   });
-  // `lint` never prompts and never guesses (#1025): no harness chosen is the
-  // fix line and exit 2 — except `--summary`, the session-start line, which
-  // must not vanish behind `2>/dev/null || true`: it prints the fix and exits 0.
-  if (isNeedsChoice(lintSelection)) {
-    const fix = harnessRefusal(lintSelection, { target: scanRoot, cwd: root });
-    if (summary) {
-      console.log(fix);
-      stopRun(EXIT.ok);
-    }
-    console.error(fix);
-    stopRun(EXIT.cannotRun);
-  }
-  const adapter = lintSelection.adapter;
-  if (!silent) {
-    console.log(harnessLine(adapter.name, lintSelection.basis));
-    if (lintSelection.kind === "several")
-      console.log(`⚠ ${lintSelection.notice}`);
-  }
+  const lintSelection = settleLintHarnesses(
+    resolveHarnessSelection({
+      root: scanRoot,
+      flag: harnessFlagFrom(flags),
+      declared: declared.harnesses,
+    }),
+    { target: scanRoot, cwd: root, summary },
+  );
+  const { harnesses } = lintSelection;
+  refuseBadRoots(harnesses, { target: scanRoot, config: declared.dir });
+  if (!silent) printHarnesses(harnesses, scanRoot);
 
   // 🔴 WHICH ROOTS GET SCORED, and saying so either way (#185).
   //
@@ -3742,11 +3911,20 @@ async function lintChecks(
   // relative to it, and config globs resolve from it — whichever bundle is being
   // scored. Built here, once, instead of each option re-deriving its own root.
   const frame = frameFor(root, scanRoot);
-  const rules = ruleResolver(
-    config?.rules ?? DEFAULT_CONFIG.rules,
-    config?.overrides,
-  );
-  const run: BundleRun = { config, rules, silent, adapter, excludes, frame };
+  const rules = rulesOverFiles(config, {
+    root: frame.root,
+    harnesses,
+    excludes,
+  });
+  const run: BundleRun = {
+    config,
+    rules,
+    silent,
+    harnesses,
+    excludes,
+    frame,
+    declaredIn: declared.dir,
+  };
   if (!silent && nestedBundles.length > 0) {
     const rel = nestedBundles.map((b) => relative(scanRoot, b) || b);
     console.log(
@@ -3765,11 +3943,7 @@ async function lintChecks(
   // hand-edit of a compiled subagent slipped past `lint`. A hand-written agent
   // (no hash header) stays a no-op, and require-instructions-spec is filename-
   // scoped to CLAUDE/AGENTS so agents are never falsely flagged as spec-less.
-  const files = findInstructionFiles(
-    restArgs,
-    excludes,
-    adapter.layout.surfaces.agent ?? "",
-  );
+  const files = findInstructionFiles(restArgs, excludes, agentDirs(harnesses));
 
   // 1. Verify hashes and structure
   if (!silent) {
@@ -3915,7 +4089,7 @@ async function lintChecks(
     config,
     rules,
     silent,
-    adapter.dialect,
+    lintSelection,
   );
 
   const untested = overBundles(checkUntestedSurfaces, run, lintRoots);
@@ -4036,8 +4210,10 @@ async function lintChecks(
     update: flags.includes("--update-baseline"),
     silent,
     measure: () =>
-      lintRoots.map((abs) =>
-        measuredBundle(frame.bundle(abs).at, abs, adapter),
+      measuredPerHarness(
+        diskView,
+        harnesses,
+        lintRoots.map((abs) => ({ at: frame.bundle(abs).at, abs })),
       ),
     annotate: (level, message) => {
       ghAnnotate(level, message);
@@ -4053,13 +4229,15 @@ async function lintChecks(
     mayFire: rules.mayFire(ON_DEMAND_RULE),
     scope: frame.bundle(scanRoot).at,
     silent,
-    harness: adapter.name,
     measure: () =>
-      measureOnDemand(diskView(frame.root), adapter, {
-        folderFiles: folderInstructionFiles(frame.root, adapter.layout),
-        excludes,
-        limit: onDemandLimit(config),
-      }),
+      harnesses.map((h) => ({
+        harness: h.adapter.name,
+        check: measureOnDemand(diskView(frame.root), h.adapter, {
+          folderFiles: folderInstructionFiles(frame.root, h.adapter.layout),
+          excludes,
+          limit: onDemandLimit(config),
+        }),
+      })),
     annotate: (level, message) => {
       ghAnnotate(level, message);
     },
@@ -4198,11 +4376,15 @@ async function lintChecks(
   // lint never starts a server (#949). See verifyMarkdownMcpRefs.
   const mcpRefErrors = verifyMarkdownMcpRefs(frame, files, {
     silent,
-    mcp: standaloneMcpFile(diskView(process.cwd()), adapter.layout),
+    mcp: declaredMcp(
+      diskView(process.cwd()),
+      harnesses.map((h) => h.adapter.layout),
+    ),
     rules,
   });
 
   const report: LintCounts = {
+    adapters: mapNonEmpty(harnesses, (h) => h.adapter),
     validationErrors: pathResult.validationErrors,
     inlineErrors,
     inlineRules,
@@ -4284,6 +4466,20 @@ async function lintChecks(
 }
 
 /**
+ * Refuse a declared root its harness reads nothing under (exit 2). Only where
+ * the config's own directory is what is scanned: elsewhere no root applies.
+ */
+function refuseBadRoots(
+  harnesses: NonEmpty<DeclaredHarness>,
+  at: ScannedAt,
+): void {
+  const bad = badRootsOf(declaredAt(harnesses, at), diskView(at.target));
+  if (bad.length === 0) return;
+  console.error(bad.map((msg) => `✗ ${msg}`).join("\n"));
+  stopRun(EXIT.cannotRun);
+}
+
+/**
  * `lint`: run every check with the run's finding ledger open, then report.
  *
  * 🔴 The totals are a fold over the finding lines the checks printed (#767,
@@ -4308,7 +4504,7 @@ async function runLint(
   );
   const reported: LintReport = {
     ...report,
-    findings: findings.map(asLintFinding),
+    findings: findings.map(asLintFinding(report.adapters)),
     fatal,
     totals: findingTotals(findings, fatal),
   };
@@ -4626,6 +4822,13 @@ function instructionKindResolver(
   return (path, text) => instructionKindOf(ctx, path, text);
 }
 
+/** How the instruction files are read: under whose names, and what is left out. */
+interface InstructionReading {
+  readonly excludes: ExcludeSet;
+  readonly rules: RuleResolver;
+  readonly harnessNames: readonly string[];
+}
+
 /**
  * `require-instructions-spec` as the ADOPTION side reads it (#766): the
  * hand-written files `audit` lists and bare `init` adopts, and the redirects
@@ -4662,21 +4865,15 @@ function adoptionRules(
 function instructionFilesWithKinds(
   root: string,
   instructionFile: string,
-  {
-    excludes,
-    rules,
-    harnessNames,
-  }: Readonly<{
-    excludes: ExcludeSet;
-    rules: RuleResolver;
-    harnessNames: readonly string[];
-  }>,
+  { excludes, rules, harnessNames }: InstructionReading,
 ): readonly { path: string; text: string; kind: InstructionKind }[] {
   const ruleOn = (p: string): boolean =>
     rules.severityAt("require-instructions-spec", p) !== false;
-  const files = gatherInstructionFiles(root, instructionFile, excludes).filter(
-    (f) => ruleOn(f.path),
-  );
+  const files = gatherInstructionFiles(
+    root,
+    [instructionFile],
+    excludes,
+  ).filter((f) => ruleOn(f.path));
   const carriers = obligationCarriers(root, excludes, ruleOn);
   const kindOf = instructionKindResolver(root, harnessNames, (p) =>
     carriers.has(p),
@@ -4850,7 +5047,7 @@ function collectLintConfigText(root: string): string {
  * NO model, NO config execution — safe on any repo. Composition-root. */
 function computeRuleInventory(
   root: string,
-  instructionFile: string,
+  instructionFiles: readonly string[],
   excludes: ExcludeSet,
 ): RuleInventoryItem[] {
   try {
@@ -4858,7 +5055,7 @@ function computeRuleInventory(
     // the concatenated text is fine here (unlike the routing preview below).
     const instructionText = gatherInstructionFiles(
       root,
-      instructionFile,
+      instructionFiles,
       excludes,
     )
       .map((f) => f.text)
@@ -4880,7 +5077,7 @@ function computeRuleInventory(
  * sources remain a future source. research/rule-enforcer-multilang-design.md §0. */
 function gatherInstructionFiles(
   root: string,
-  instructionFile: string,
+  instructionFiles: readonly string[],
   excludes: ExcludeSet,
 ): { path: string; text: string }[] {
   const raw: RawInstructionFile[] = [];
@@ -4894,7 +5091,7 @@ function gatherInstructionFiles(
     });
   };
   // Root instruction files first (stable, deterministic order).
-  for (const name of new Set([instructionFile, "CLAUDE.md", "AGENTS.md"]))
+  for (const name of new Set([...instructionFiles, "CLAUDE.md", "AGENTS.md"]))
     collect(name);
   // Nested subdirectory memory, minus fixture/demo/build/test noise. Two
   // filters, deliberately: `isFixturePath` is the zero-config floor (audit
@@ -4962,15 +5159,15 @@ function hasPythonSurface(root: string): boolean {
 function computeRuleRouting(
   root: string,
   opts: {
-    readonly instructionFile: string;
+    readonly instructionFiles: readonly string[];
     readonly excludes: ExcludeSet;
     /** THIS run's resolved read-vs-run decision (never the remembered setting). */
     readonly execute: boolean;
   },
 ): RuleRouting | undefined {
-  const { instructionFile, excludes, execute } = opts;
+  const { instructionFiles, excludes, execute } = opts;
   try {
-    const files = gatherInstructionFiles(root, instructionFile, excludes);
+    const files = gatherInstructionFiles(root, instructionFiles, excludes);
     if (files.every((f) => !f.text.trim())) return undefined;
     // Own-repo + consented → enumerate the live rule catalog of whichever
     // linter(s) the repo has: ESLint (JS/TS) and/or Pylint (Python), merged so a
@@ -6101,7 +6298,12 @@ async function setupPillar1(
   const specs = initCompileSpecs(cwd, excludes);
   if (specs.length > 0) {
     console.log("\nCompiling specs...");
-    await compile([...specs], initConfig, excludes);
+    await compile(
+      [...specs],
+      initConfig,
+      excludes,
+      resolveHarnessSelection({ root: cwd, declared: initConfig.harnesses }),
+    );
   }
 
   return { specTargets: targets, written, adopted };
@@ -6819,138 +7021,36 @@ function shortHarness(name: string): string {
   return n === "claude-code" ? "claude" : n;
 }
 
-/** A `harnesses` declaration as the config holds it: one name or several. */
-type HarnessDeclaration = string | readonly string[];
-
-/** The harnesses `init` sets up and why, or the fix line when it may not choose. */
-type InitHarnesses =
-  | {
-      readonly kind: "chosen";
-      readonly harnesses: string[];
-      /** Where they came from, for the `Harness: … (from …)` line. */
-      readonly basis: string;
-    }
-  | { readonly kind: "refused"; readonly message: string };
-
-/**
- * Which harnesses to set up, in precedence order: an explicit `--harness=`
- * list, else an EXISTING `.testbudrc.json#harnesses`, else the repository's
- * OWN files (#1025) — at a terminal as the pre-selected answer to one
- * question, headless as the answer. With no own files, headless refuses: a
- * shared `AGENTS.md` (or nothing) never chooses, and `--yes` never picks; at a
- * terminal Enter accepts the only harness that shared file could mean.
- * `ask` is present only when this run prompts.
- */
-async function resolveHarnesses(
-  parsed: ParsedSetupArgs,
-  configHarness: HarnessDeclaration | undefined,
-  ask?: AskFn,
-): Promise<InitHarnesses> {
-  return (
-    pinnedHarnesses(parsed, configHarness) ??
-    (await harnessesFromRepo(process.cwd(), ask))
-  );
-}
-
-/** The harnesses a flag or an existing declaration pins, if either does. */
-function pinnedHarnesses(
-  parsed: ParsedSetupArgs,
-  configHarness: HarnessDeclaration | undefined,
-): InitHarnesses | undefined {
-  if (parsed.harness) {
-    return {
-      kind: "chosen",
-      harnesses: parsed.harness.split(",").map(shortHarness).filter(Boolean),
-      basis: "--harness=",
-    };
-  }
-  // Honor an EXISTING config `harness` before re-detecting (dogfood I3):
-  // re-running `init` on a repo that already declares its harness must target
-  // that, not silently re-detect a different set. Config stores the CANONICAL
-  // name (`claude-code`); the install/plan path keys on the SHORT form
-  // (`claude`), so map it back.
-  const fromConfig = [
-    ...new Set(normalizeHarnessList(configHarness).map(shortHarness)),
-  ];
-  return fromConfig.length > 0
-    ? { kind: "chosen", harnesses: fromConfig, basis: TESTBUDRC }
-    : undefined;
-}
-
-/** No pin: ask (Enter takes {@link enterDefaults}), else read the repo's own files. */
-async function harnessesFromRepo(
-  cwd: string,
-  ask: AskFn | undefined,
-): Promise<InitHarnesses> {
-  const evidence = harnessEvidenceAt(cwd);
-  const answer =
-    ask === undefined
-      ? undefined
-      : await collectHarnessAnswer(ask, {
-          known: ADAPTERS.map((a) => a.name),
-          defaults: enterDefaults(evidence, ADAPTERS).map((a) => a.name),
-          normalize: normalizeHarnessName,
-        });
-  return answer === undefined
-    ? harnessesFromEvidence(evidence, cwd, ask !== undefined)
-    : {
-        kind: "chosen",
-        harnesses: answer.map(shortHarness),
-        basis: "your answer",
-      };
-}
-
-/**
- * The repo's own files as `init`'s answer: every harness with own files, or
- * the fix line. After an answer that named nothing (`asked`), a refusal too:
- * the person meant to choose, so their own files do not choose for them.
- */
-function harnessesFromEvidence(
-  evidence: HarnessEvidence,
-  cwd: string,
-  asked: boolean,
-): InitHarnesses {
-  const sel = selectionFromEvidence(evidence);
-  if (isNeedsChoice(sel))
-    return {
-      kind: "refused",
-      message: harnessRefusal(sel, { target: cwd, cwd }),
-    };
-  const own = evidence.kind === "own" ? evidence.found : [];
-  return asked
-    ? {
-        kind: "refused",
-        message: `✗ that answer names no harness testbud knows (${ADAPTERS.map((a) => a.name).join(", ")}) — nothing was written`,
-      }
-    : {
-        kind: "chosen",
-        harnesses: own.map((e) => shortHarness(e.adapter.name)),
-        basis: basisText(sel.basis),
-      };
+/** `init`'s harnesses in the short form its plan keys on, and what chose them. */
+interface ChosenForInit {
+  readonly harnesses: string[];
+  readonly basis: string;
+  readonly pinned: boolean;
 }
 
 /**
  * `init`'s harness answer, or the refusal printed and the run stopped with
  * exit 2 before anything is written (#1025).
  */
-async function initHarnesses(
+async function harnessesForInit(
   parsed: ParsedSetupArgs,
   prompted: boolean,
-): Promise<{ readonly harnesses: string[]; readonly basis: string }> {
-  const resolved = await resolveHarnesses(
-    parsed,
-    declaredHarnessNames(loadConfig().harnesses),
+): Promise<ChosenForInit> {
+  const chosen = await initHarnesses(
+    {
+      root: process.cwd(),
+      flag: parsed.harness,
+      declared: loadConfig().harnesses,
+    },
     prompted ? async (q, def) => (await askOnce(q)) || def : undefined,
   );
-  if (resolved.kind === "chosen") return resolved;
-  console.error(resolved.message);
+  if (chosen.kind === "chosen")
+    return {
+      ...chosen,
+      harnesses: chosen.harnesses.map((a) => shortHarness(a.name)),
+    };
+  console.error(chosen.message);
   return stopRun(EXIT.cannotRun);
-}
-
-/** Whether a harness list came from the user (a flag, an answer, a config
- * they wrote) rather than from the repo's own files. */
-function isPinnedBasis(basis: string): boolean {
-  return ["--harness=", "your answer", TESTBUDRC].includes(basis);
 }
 
 /**
@@ -6964,9 +7064,9 @@ function isPinnedBasis(basis: string): boolean {
  */
 function withMirrorHarness(
   cwd: string,
-  chosen: Readonly<{ harnesses: string[]; basis: string }>,
-): { readonly harnesses: string[]; readonly basis: string } {
-  const extra = isPinnedBasis(chosen.basis)
+  chosen: ChosenForInit,
+): Pick<ChosenForInit, "harnesses"> {
+  const extra = chosen.pinned
     ? []
     : undeclaredCopyReaders(cwd, chosen.harnesses);
   if (extra.length === 0) return chosen;
@@ -6976,7 +7076,7 @@ function withMirrorHarness(
       `so \`compile\` keeps it in sync.`,
   );
   const added = extra.map((a) => shortHarness(a.name));
-  return { harnesses: [...chosen.harnesses, ...added], basis: chosen.basis };
+  return { harnesses: [...chosen.harnesses, ...added] };
 }
 
 /** The harnesses that read a byte-identical copy of the instruction file and
@@ -7109,7 +7209,7 @@ async function setup(args: string[]): Promise<void> {
   // a hand-authored config) wins over auto-detection (dogfood I3).
   const detected = detectProject();
   // Refuses (exit 2) before anything is written when it may not choose (#1025).
-  const chosen = await initHarnesses(parsed, prompted);
+  const chosen = await harnessesForInit(parsed, prompted);
   const { harnesses } = withMirrorHarness(process.cwd(), chosen);
   printDetection(detected, harnesses, chosen.basis);
 
@@ -7312,7 +7412,8 @@ function currentAdoptionState(): AdoptionState {
  * the contract includes the package install and the hook rows: the hooks live
  * in the repo now, so a re-run that skipped them would leave a repo upgraded
  * from the plugin with no hooks at all. It writes NOTHING else: no CI workflow,
- * no `.testbudrc.json` edit, no harness/schema scaffold, no spec for a
+ * no `.testbudrc.json` edit but a missing `harnesses` list (`lint` refuses to run
+ * without one, and names this command as the cure), no harness/schema scaffold, no spec for a
  * hand-written file, no edit to an existing version pin, no global install.
  * The decisions are pure (`setup-plan.ts`, `testbud-install.ts`); this is the IO.
  */
@@ -7323,7 +7424,7 @@ async function minimalRerun(
   const plan = resolvePlan(parsed);
   if (!(await packageManagerAccepted(plan.plugin))) return;
   const detected = detectProject();
-  const chosen = await initHarnesses(parsed, false);
+  const chosen = await harnessesForInit(parsed, false);
   const { harnesses } = chosen;
   console.log(
     `testbud is already set up here (found ${state.evidence}) — adding only what is missing.\n`,
@@ -7346,7 +7447,7 @@ async function minimalRerun(
 /**
  * The minimal re-run's writes, in order: the package step, then the skill links
  * and hook rows it makes possible, a missing devDependency when the plugin layer
- * is off, and a missing always-loaded baseline (recorded only on a repository
+ * is off, a missing `harnesses` list, and a missing always-loaded baseline (recorded only on a repository
  * over a limit, never over an existing one).
  */
 async function minimalWrites(
@@ -7359,10 +7460,14 @@ async function minimalWrites(
   const rows =
     pkgStep === null ? [] : wireInitHooks(harnesses, pkgStep.manager);
   const devDep = pkgStep === null ? await setupDevDep(plan) : [];
+  const config = applyProjectConfig(
+    plannedProjectConfig(harnessListOnly(harnesses)),
+  );
+  // Read after the config is written, so the harnesses it records are used.
   const baseline = plan.lint ? initBaseline() : [];
-  const all = [...(pkgStep?.written ?? []), ...links, ...rows, ...devDep];
+  const local = [...links, ...rows, ...devDep, ...config, ...baseline];
   return {
-    written: [...new Set([...all, ...baseline])],
+    written: [...new Set([...(pkgStep?.written ?? []), ...local])],
     failed: pkgStep?.failed === true,
   };
 }
@@ -7409,17 +7514,19 @@ async function setupDryRunFacts(
   const plan = resolvePlan(parsed);
   const detected = detectProject();
   // No prompt: a preview must not hang.
-  const { harnesses } = await initHarnesses(parsed, false);
+  const { harnesses } = await harnessesForInit(parsed, false);
   const gap = fullSetupGap(plan, detected, { harnesses });
-  const config: PlannedProjectConfig = full
-    ? plannedProjectConfig({
-        harnesses,
-        strict: plan.strict,
-        warnOnly: parsed.warnOnly,
-        lint: plan.lint,
-        specs: plan.scaffoldSpecs,
-      })
-    : { kind: "unchanged" };
+  const config = plannedProjectConfig(
+    full
+      ? {
+          harnesses,
+          strict: plan.strict,
+          warnOnly: parsed.warnOnly,
+          lint: plan.lint,
+          specs: plan.scaffoldSpecs,
+        }
+      : harnessListOnly(harnesses),
+  );
   return {
     kind: "setup",
     scope: full ? "full" : "minimal",
@@ -7653,22 +7760,22 @@ function printCompileWeight(
   harnessFlag: string | undefined,
   config: Readonly<TestbudConfig>,
 ): void {
+  const selection = resolveHarnessSelection({
+    root: projectRoot,
+    flag: harnessFlag,
+    declared: config.harnesses,
+  });
   // No harness chosen → no harness limits to measure against: skip the line.
-  const adapter = selectedAdapter(
-    resolveHarnessSelection({
-      root: projectRoot,
-      flag: harnessFlag,
-      configHarness: declaredHarnessNames(config.harnesses),
-    }),
-  );
-  if (adapter === undefined) return;
-  const line = compileWeightLine(
+  if (isNeedsChoice(selection)) return;
+  const lines = compileWeightLines(
     repoFiles(projectRoot),
     ALWAYS_LOADED_RULE,
-    measuredBundle(".", projectRoot, adapter),
+    measuredPerHarness(diskView, selection.harnesses, [
+      { at: ".", abs: projectRoot },
+    ]),
     alwaysLoadedLimits(config),
   );
-  if (line !== null) console.log(`\n${line}`);
+  if (lines.length > 0) console.log(`\n${lines.join("\n")}`);
 }
 
 /** What `init` prints about the always-loaded baseline. */
@@ -7711,14 +7818,12 @@ function baselineOutcome(
   const root = process.cwd();
   if (!ruleSeverity<unknown>(config.rules?.[ALWAYS_LOADED_RULE]))
     return { kind: "under-limits" };
+  const selection = resolveHarnessSelection({
+    root,
+    declared: config.harnesses,
+  });
   // No harness chosen → no harness limit to record a baseline against.
-  const adapter = selectedAdapter(
-    resolveHarnessSelection({
-      root,
-      configHarness: declaredHarnessNames(config.harnesses),
-    }),
-  );
-  if (adapter === undefined) return { kind: "under-limits" };
+  if (isNeedsChoice(selection)) return { kind: "under-limits" };
   // The bundles `lint` scores, so the next `lint` finds an entry for each.
   const frame = frameFor(root, root);
   const bundles =
@@ -7728,7 +7833,11 @@ function baselineOutcome(
   return recordIfMissing(
     files,
     ALWAYS_LOADED_RULE,
-    bundles.map((abs) => measuredBundle(frame.bundle(abs).at, abs, adapter)),
+    measuredPerHarness(
+      diskView,
+      selection.harnesses,
+      bundles.map((abs) => ({ at: frame.bundle(abs).at, abs })),
+    ),
     alwaysLoadedLimits(config),
   );
 }
@@ -7919,13 +8028,21 @@ function harnessConfigKeys(harnesses: string[]): string[] {
 function writeProjectConfig(
   opts: ProjectConfigInput & { written: string[] },
 ): void {
-  const planned = plannedProjectConfig(opts);
-  if (planned.kind !== "write") return;
+  opts.written.push(
+    ...applyProjectConfig(plannedProjectConfig(opts)).filter(
+      (path) => !opts.written.includes(path),
+    ),
+  );
+}
+
+/** The planned write made and said, and the files it wrote. */
+function applyProjectConfig(
+  planned: Readonly<PlannedProjectConfig>,
+): readonly string[] {
+  if (planned.kind !== "write") return [];
   writeFileSync(planned.path, JSON.stringify(planned.merged, null, 2) + "\n");
-  console.log(`✓ ${planned.existed ? "Updated" : "Created"} .testbudrc.json`);
-  if (!opts.written.includes(".testbudrc.json")) {
-    opts.written.push(".testbudrc.json");
-  }
+  console.log(`✓ ${planned.existed ? "Updated" : "Created"} ${TESTBUDRC}`);
+  return [TESTBUDRC];
 }
 
 /** What `init` records in `.testbudrc.json`. */
@@ -7939,6 +8056,17 @@ interface ProjectConfigInput {
   /** Whether this setup scaffolds specs — `false` records the decline. */
   specs: boolean;
 }
+
+/** The one thing a minimal re-run adds to `.testbudrc.json`: the missing list. */
+const harnessListOnly = (
+  harnesses: readonly string[],
+): Readonly<ProjectConfigInput> => ({
+  harnesses: [...harnesses],
+  strict: false,
+  warnOnly: false,
+  lint: false,
+  specs: true,
+});
 
 /** `.testbudrc.json`'s JSON as an object, or null when it does not parse. */
 function readConfigObject(path: string): Record<string, unknown> | null {
@@ -8037,44 +8165,6 @@ function checkIntegrityForFiles(
 }
 
 /**
- * The adapter (and so the layout) of the harness this repo actually targets — `--harness=`/config/
- * auto-detect, the SAME precedence `lint`, `compile` and `audit` use.
- *
- * 🔴 ONE RESOLVER, BECAUSE THE OTHER CALLERS DEFAULTED. `lint` threads
- * `adapter.layout` into `findUntestedSurfaces`; two entry points that call the very
- * same detector passed only a path, so `test-coverage.ts` fell back to
- * `claudeCodeLayout`. Reproduced 2026-08-12 on a `.codex/config.toml` fixture whose
- * only surface is `.codex/skills/foo/SKILL.md`: with the layout, one surface is
- * discovered; without it, ZERO — and a zero-surface scan is not an error, it is a
- * silence. The edit-time nudge said nothing, and `testbud test`'s coverage
- * recorder threw away every probe an execution had legitimately produced, because
- * `recordsFrom` cannot resolve a probe against a surface list that is empty.
- *
- * Non-throwing on purpose: an unknown `--harness=` is a hard error where the user
- * typed it, but these callers are a hook and a post-run recorder, and neither may
- * turn a bad config key into a failed edit or a red test run.
- */
-function harnessAdapterFor(
-  root: string,
-  config: TestbudConfig | undefined,
-  flag?: string,
-): HarnessAdapter {
-  try {
-    // EXEMPT from #1025's refusal: a hook and a post-run recorder may not
-    // start failing on an `AGENTS.md`-only repository, so where no harness can
-    // be chosen they keep the legacy detection (see `detectAdapter`).
-    const sel = resolveHarnessSelection({
-      root,
-      flag,
-      configHarness: declaredHarnessNames(config?.harnesses),
-    });
-    return selectedAdapter(sel) ?? detectAdapter(root);
-  } catch {
-    return defaultAdapter;
-  }
-}
-
-/**
  * The rule that gates each surface kind, one row per kind. `satisfies` makes a
  * missing row a compile error: the nested ternary this replaced ended in the
  * hook rule, so a kind it did not name was gated by `untested-hook` and still
@@ -8159,26 +8249,33 @@ function checkUntestedSurfaces(ctx: BundleCheck): {
   untested: number;
   errors: number;
 } {
-  const { config, silent, adapter, frame, bundle } = ctx;
+  const { config, silent, frame, bundle } = ctx;
   const {
     severity: sevFor,
     anyEnabled,
     options,
   } = untestedRules(config, ctx.rules);
   if (!anyEnabled) return { untested: 0, errors: 0 };
-  const scanned = findUntestedSurfaces(diskView(frame.root), {
+  const view = diskView(frame.root);
+  const found = findUntestedSurfaces(view, {
     ...options,
     basePath: bundle.abs,
     // #281: `include` and every reported path are relative to the
     // frame root (where `.testbudrc.json` lives), not to the bundle being scored.
     root: frame.root,
-    layout: adapter.layout,
+    ...discoveryLayouts(ctx.harnesses),
     // The repo-wide `exclude` — passed WHOLE so it carries its own root (#192).
     excludes: ctx.excludes,
     canRunTypeScript: canRunTypeScript(detectNodeCaps(bundle.abs)),
     // The scan's documentation files are not surfaces (#1149).
     notLoaded: notLoadedPaths(ctx.scan()),
   });
+  const files = realFilesOf(
+    view,
+    ctx.harnesses.map((h) => h.adapter.layout),
+  );
+  const scanned = coveragePerFile(files, found);
+  const pathsTo = pathsToFile(files, found);
   // Per surface: an `overrides` entry may turn its kind's rule off for a folder.
   const untested = scanned.untested.flatMap((s) => {
     const sev = sevFor(s.kind, s.path);
@@ -8193,11 +8290,20 @@ function checkUntestedSurfaces(ctx: BundleCheck): {
     : "warning";
   [...new Set(untested.map((s) => s.rule))].forEach((rule) => {
     const mine = untested.filter((s) => s.rule === rule);
+    const adapters = ctx.harnesses.map((h) => h.adapter);
+    const harnesses = nonEmpty(
+      namesInOrder(
+        mine
+          .flatMap(pathsTo)
+          .flatMap((p) => harnessesLoading(p, adapters).map((a) => a.name)),
+      ),
+    );
     countsByKind(mine).forEach(({ kind, count }) => {
       recordFinding(
         {
           rule,
           kind,
+          harnesses,
           message: `[${rule}] ${String(count)} surface(s) with no test or eval`,
         },
         count,
@@ -8208,11 +8314,8 @@ function checkUntestedSurfaces(ctx: BundleCheck): {
   if (!silent) {
     console.log("\nUntested surfaces:\n");
     const ruleIds = [...new Set(untested.map((s) => s.rule))];
-    for (const line of formatUntestedReport(
-      report,
-      ruleIds,
-      markFor(untestedKind),
-    ).split("\n")) {
+    const text = formatUntestedReport(report, ruleIds, markFor(untestedKind));
+    for (const line of [...text.split("\n"), ...copiesNote(files, untested)]) {
       console.log(`  ${line}`);
     }
     for (const s of report.untested) {
@@ -8231,21 +8334,27 @@ function checkUntestedSurfaces(ctx: BundleCheck): {
 }
 
 /**
- * A surface-scoped rule (subagent / shell-hook) is configured, but the active
- * harness doesn't have that surface. Report it as **n/a** — loud, not silent (the
+ * A surface-scoped rule (subagent / shell-hook) is configured, but no harness of
+ * this repository has that surface. Report it as **n/a** — loud, not silent (the
  * no-silent-skips ethos): the rule isn't failing and isn't passing, it simply
- * doesn't apply to this harness. Never counts toward issues/errors.
+ * doesn't apply here. Never counts toward issues/errors.
  */
 function reportNotApplicable(
+  ctx: Readonly<Pick<BundleCheck, "harnesses" | "silent">>,
   check: string,
   surface: string,
-  adapter: HarnessAdapter,
-  silent: boolean,
 ): void {
-  if (silent) return;
+  if (ctx.silent) return;
+  const names = ctx.harnesses.map((h) => h.adapter.name).join(", ");
   console.log(`\n${check}:\n`);
-  console.log(`  – n/a: ${adapter.name} has no ${surface}`);
+  console.log(`  – n/a: no selected agent has ${surface} (${names})`);
 }
+
+/** Does any harness of this repository have `surface`? */
+const anyHas = (
+  { harnesses }: Readonly<Pick<BundleCheck, "harnesses">>,
+  surface: "subagents" | "shellHooks",
+): boolean => harnesses.some((h) => h.adapter[surface]);
 
 /**
  * Apply the `subagent-tool-contract` rule: cross-reference every subagent's `tools:`
@@ -8260,16 +8369,11 @@ function checkSubagentToolContracts(ctx: BundleCheck): {
   issues: number;
   errors: number;
 } {
-  const { silent, adapter } = ctx;
+  const { silent } = ctx;
   if (!ctx.rules.mayFire("subagent-tool-contract"))
     return { issues: 0, errors: 0 };
-  if (!adapter.subagents) {
-    reportNotApplicable(
-      "Subagent tool-contract check",
-      "subagents",
-      adapter,
-      silent,
-    );
+  if (!anyHas(ctx, "subagents")) {
+    reportNotApplicable(ctx, "Subagent tool-contract check", "subagents");
     return { issues: 0, errors: 0 };
   }
   // Reuse the loader's already-resolved, layout+dialect-driven agents (the same
@@ -8310,14 +8414,14 @@ function checkSubagentToolContracts(ctx: BundleCheck): {
  * a framework/custom event). Warning by default; "error" gates CI.
  */
 function checkHookEvents(ctx: BundleCheck): { issues: number; errors: number } {
-  const { config, silent, adapter } = ctx;
+  const { config } = ctx;
   const verdict = ruleVerdict(config, "hook-events");
   if (!verdict) return { issues: 0, errors: 0 };
-  if (!adapter.shellHooks) {
-    reportNotApplicable("Hook-event check", "shell hooks", adapter, silent);
+  if (!anyHas(ctx, "shellHooks")) {
+    reportNotApplicable(ctx, "Hook-event check", "shell hooks");
     return { issues: 0, errors: 0 };
   }
-  let found: readonly { message: string }[];
+  let found: readonly HeldMessage[];
   try {
     found = ctx.scan().hookEventIssues;
   } catch {
@@ -8343,16 +8447,11 @@ function checkFrontmatterSchema(ctx: BundleCheck): {
   issues: number;
   errors: number;
 } {
-  const { silent, adapter } = ctx;
+  const { silent } = ctx;
   if (!ctx.rules.mayFire("subagent-frontmatter"))
     return { issues: 0, errors: 0 };
-  if (!adapter.subagents) {
-    reportNotApplicable(
-      "Subagent-frontmatter check",
-      "subagents",
-      adapter,
-      silent,
-    );
+  if (!anyHas(ctx, "subagents")) {
+    reportNotApplicable(ctx, "Subagent-frontmatter check", "subagents");
     return { issues: 0, errors: 0 };
   }
   let raw: readonly { message: string; path: string }[];
@@ -8423,7 +8522,7 @@ function checkMcpConfig(ctx: BundleCheck): { issues: number; errors: number } {
   const { config } = ctx;
   const verdict = ruleVerdict(config, "mcp-config");
   if (!verdict) return { issues: 0, errors: 0 };
-  let found: readonly { message: string }[];
+  let found: readonly HeldMessage[];
   try {
     found = ctx.scan().mcpIssues;
   } catch {
@@ -8478,11 +8577,11 @@ function checkDisallowedTools(ctx: BundleCheck): {
   issues: number;
   errors: number;
 } {
-  const { silent, adapter } = ctx;
+  const { silent } = ctx;
   if (!ctx.rules.mayFire("disallowed-tools-contract"))
     return { issues: 0, errors: 0 };
-  if (!adapter.subagents) {
-    reportNotApplicable("Disallowed-tools check", "subagents", adapter, silent);
+  if (!anyHas(ctx, "subagents")) {
+    reportNotApplicable(ctx, "Disallowed-tools check", "subagents");
     return { issues: 0, errors: 0 };
   }
   let raw: { message: string; path: string }[];
@@ -8568,7 +8667,7 @@ function checkDescriptionOverlap(ctx: BundleCheck): {
   const { config } = ctx;
   const verdict = ruleVerdict(config, "description-overlap");
   if (!verdict) return { issues: 0, errors: 0 };
-  let found: readonly { message: string }[];
+  let found: readonly HeldMessage[];
   try {
     found = ctx.scan().descriptionOverlaps;
   } catch {
@@ -8601,7 +8700,7 @@ function checkDescriptionBudget(ctx: BundleCheck): {
   const { config } = ctx;
   const verdict = ruleVerdict(config, "skill-description-budget");
   if (!verdict) return { issues: 0, errors: 0 };
-  let found: readonly { message: string }[];
+  let found: readonly HeldMessage[];
   try {
     found = ctx.scan().descriptionBudgetIssues;
   } catch {
@@ -8679,6 +8778,7 @@ function scanned<T>(scan: () => T): T | undefined {
 interface LintTrifecta extends Verdict {
   readonly path: string;
   readonly name: string;
+  readonly harnesses: readonly string[];
   readonly finding: {
     readonly message: string;
     readonly problem: string;
@@ -8691,6 +8791,7 @@ interface LintTrifecta extends Verdict {
 function inheritedShare(found: readonly LintTrifecta[]): {
   readonly share: SessionShare | undefined;
   readonly sev: "warn" | "error";
+  readonly harnesses: readonly string[];
 } {
   const inherited = found.filter((t) => t.finding.cause === "session");
   return {
@@ -8702,6 +8803,7 @@ function inheritedShare(found: readonly LintTrifecta[]): {
       })),
     ),
     sev: inherited.some((t) => t.sev === "error") ? "error" : "warn",
+    harnesses: namesInOrder(inherited.flatMap((t) => t.harnesses)),
   };
 }
 
@@ -8742,11 +8844,11 @@ function reportTrifecta(
   found: readonly LintTrifecta[],
 ): void {
   const paint = terminalPaint(process.stdout.isTTY, process.env);
-  const { share, sev } = inheritedShare(found);
+  const { share, ...verdict } = inheritedShare(found);
   if (share !== undefined)
     reportSessionShare(ctx, {
       share,
-      verdict: { rule: "lethal-trifecta", sev },
+      verdict: { rule: "lethal-trifecta", ...verdict },
       paint,
     });
   reportOwnFindings(ctx, ownRows(ctx, found), paint);
@@ -8804,14 +8906,14 @@ type RuleModule = Extract<
 >;
 
 /** This bundle's folder instruction files, minus those inside a nested bundle the run also scores. */
-function ownFolderFiles(ctx: BundleCheck): Readonly<Record<string, string>> {
+function ownFolderFiles(
+  ctx: BundleCheck,
+  layout: PluginLayout,
+): Readonly<Record<string, string>> {
   const nested = ctx.others
     .map((abs) => relative(ctx.bundle.abs, abs).split(pathSep).join("/"))
     .filter((rel) => rel !== "" && !rel.startsWith(".."));
-  return outsideBundles(
-    folderInstructionFiles(ctx.bundle.abs, ctx.adapter.layout),
-    nested,
-  );
+  return outsideBundles(folderInstructionFiles(ctx.bundle.abs, layout), nested);
 }
 
 /** The rules of the set that are modules — each runs through {@link checkRuleModule}. */
@@ -8841,7 +8943,7 @@ function checkRuleModule(
       ctx.scan({
         sharedDirs: ctx.config?.sharedDirs,
         sharedDirsRoot: ctx.frame.root,
-        folderFiles: () => ownFolderFiles(ctx),
+        folderFiles: (layout) => ownFolderFiles(ctx, layout),
       }),
     );
   } catch {
@@ -8963,7 +9065,7 @@ function checkDelegationTrifecta(ctx: BundleCheck): {
     finding: { name: string; message: string };
   }[];
   try {
-    raw = ctx.scan().delegationTrifecta;
+    raw = ctx.scan().delegationRisks;
   } catch {
     return { issues: 0, errors: 0 };
   }
@@ -8998,26 +9100,22 @@ function checkHookBlockIneffective(ctx: BundleCheck): {
   issues: number;
   errors: number;
 } {
-  const { config, silent, adapter } = ctx;
+  const { config, silent } = ctx;
   const verdict = ruleVerdict(config, "hook-block-ineffective");
   if (!verdict) return { issues: 0, errors: 0 };
-  if (!adapter.shellHooks) {
-    reportNotApplicable("Hook-block check", "shell hooks", adapter, silent);
+  if (!anyHas(ctx, "shellHooks")) {
+    reportNotApplicable(ctx, "Hook-block check", "shell hooks");
     return { issues: 0, errors: 0 };
   }
-  let found: readonly {
-    event: string;
-    scriptPath: string | null;
-    message: string;
-  }[];
+  let found: ScanReport["hookBlockFindings"];
   try {
     found = ctx.scan().hookBlockFindings;
   } catch {
     return { issues: 0, errors: 0 };
   }
   if (found.length > 0 && !silent) console.log("\nHook-block check:\n");
-  const shown = markOf(verdict);
   for (const h of found) {
+    const shown = markOf({ ...verdict, harnesses: h.harnesses });
     const { msg, file, shown: line } = hookBlockLine(ctx, h);
     shown.emit(line, { silent });
     if (!silent) ctx.annotate(shown.level, shown.note(msg), file);
@@ -9059,22 +9157,22 @@ function checkHookMatcher(ctx: BundleCheck): {
   issues: number;
   errors: number;
 } {
-  const { config, silent, adapter } = ctx;
+  const { config, silent } = ctx;
   const verdict = ruleVerdict(config, "hook-matcher");
   if (!verdict) return { issues: 0, errors: 0 };
-  if (!adapter.shellHooks) {
-    reportNotApplicable("Hook-matcher check", "shell hooks", adapter, silent);
+  if (!anyHas(ctx, "shellHooks")) {
+    reportNotApplicable(ctx, "Hook-matcher check", "shell hooks");
     return { issues: 0, errors: 0 };
   }
-  let found: readonly { message: string }[];
+  let found: readonly HeldMessage[];
   try {
     found = ctx.scan().hookMatcherFindings;
   } catch {
     return { issues: 0, errors: 0 };
   }
   if (found.length > 0 && !silent) console.log("\nHook-matcher check:\n");
-  const shown = markOf(verdict);
   for (const m of found) {
+    const shown = markOf({ ...verdict, harnesses: m.harnesses });
     shown.emit(ctx.label(m.message), { silent });
     if (!silent) ctx.annotate(shown.level, shown.note(m.message));
   }
@@ -9095,19 +9193,14 @@ function checkMcpHookTargets(ctx: BundleCheck): {
   issues: number;
   errors: number;
 } {
-  const { config, silent, adapter } = ctx;
+  const { config } = ctx;
   const verdict = ruleVerdict(config, "mcp-hook-target-resolves");
   if (!verdict) return { issues: 0, errors: 0 };
-  if (!adapter.shellHooks) {
-    reportNotApplicable(
-      "MCP hook-target check",
-      "shell hooks",
-      adapter,
-      silent,
-    );
+  if (!anyHas(ctx, "shellHooks")) {
+    reportNotApplicable(ctx, "MCP hook-target check", "shell hooks");
     return { issues: 0, errors: 0 };
   }
-  let found: readonly { message: string }[];
+  let found: readonly HeldMessage[];
   try {
     found = ctx.scan().mcpHookIssues;
   } catch {
@@ -9145,9 +9238,11 @@ function checkHookScriptExists(ctx: BundleCheck): {
         .filter((h) => h.status === "missing")
         // `script` is absolute (the root variable resolved) — printed as-is it
         // was a machine path (#281); `scanned` makes it the bundle's own.
-        .map((h) => hookScriptMissingMessage(ctx.bundle.scanned(h.script))),
+        .map(
+          held((h) => hookScriptMissingMessage(ctx.bundle.scanned(h.script))),
+        ),
       // A line testbud wrote that is now wrong: its own wiring, so here.
-      ...scan.staleHooks.map(staleHookMessage),
+      ...scan.staleHooks.map(held(staleHookMessage)),
     ],
   );
 }
@@ -9164,33 +9259,41 @@ function checkHandWrittenHooks(
     ctx,
     "hand-written-hook",
     "Hand-written hooks",
-    (scan) => scan.handWrittenHooks.map(handWrittenHookMessage),
+    (scan) => scan.handWrittenHooks.map(held(handWrittenHookMessage)),
   );
 }
+
+/** What `say` says of one fact, with the harnesses the fact holds for. */
+const held =
+  <T>(say: (fact: T) => string) =>
+  (fact: Held<T>): HeldMessage => ({
+    message: say(fact),
+    harnesses: fact.harnesses,
+  });
 
 /** Print and count one hook-line rule's messages at its configured severity. */
 function reportHookLines(
   ctx: Readonly<BundleCheck>,
   rule: "hook-script-exists" | "hand-written-hook",
   heading: string,
-  messagesOf: (scan: Readonly<ScanReport>) => readonly string[],
+  messagesOf: (scan: Readonly<ScanReport>) => readonly HeldMessage[],
 ): Readonly<{ issues: number; errors: number }> {
-  const { config, silent, adapter } = ctx;
+  const { config, silent } = ctx;
   const verdict = ruleVerdict(config, rule);
   if (!verdict) return { issues: 0, errors: 0 };
-  if (!adapter.shellHooks) {
-    reportNotApplicable(heading, "shell hooks", adapter, silent);
+  if (!anyHas(ctx, "shellHooks")) {
+    reportNotApplicable(ctx, heading, "shell hooks");
     return { issues: 0, errors: 0 };
   }
-  let messages: readonly string[];
+  let messages: readonly HeldMessage[];
   try {
     messages = messagesOf(ctx.scan());
   } catch {
     return { issues: 0, errors: 0 };
   }
   if (messages.length > 0 && !silent) console.log(`\n${heading}:\n`);
-  const shown = markOf(verdict);
-  for (const msg of messages) {
+  for (const { message: msg, harnesses } of messages) {
+    const shown = markOf({ ...verdict, harnesses });
     shown.emit(ctx.label(msg), { silent });
     if (!silent) ctx.annotate(shown.level, shown.note(msg));
   }
@@ -9211,15 +9314,10 @@ function checkMcpToolResolves(ctx: BundleCheck): {
   issues: number;
   errors: number;
 } {
-  const { silent, adapter } = ctx;
+  const { silent } = ctx;
   if (!ctx.rules.mayFire("mcp-tool-resolves")) return { issues: 0, errors: 0 };
-  if (!adapter.subagents) {
-    reportNotApplicable(
-      "MCP tool-resolution check",
-      "subagents",
-      adapter,
-      silent,
-    );
+  if (!anyHas(ctx, "subagents")) {
+    reportNotApplicable(ctx, "MCP tool-resolution check", "subagents");
     return { issues: 0, errors: 0 };
   }
   let raw: { message: string; path: string }[];
@@ -9376,16 +9474,26 @@ function noteExplicitOverride(
   return path;
 }
 
+/** Where the harnesses keep subagents: none for one that has no such folder. */
+const agentDirs = (
+  harnesses: readonly { readonly adapter: HarnessAdapter }[],
+): readonly string[] => [
+  ...new Set(harnesses.flatMap((h) => h.adapter.layout.surfaces.agent ?? [])),
+];
+
 function findInstructionFiles(
   restArgs: string[],
   excludes: ExcludeSet,
-  agentDir = "",
+  subagentDirs: readonly string[] = [],
 ): string[] {
-  const patterns = ["**/CLAUDE.md", "**/AGENTS.md", "**/SKILL.md"];
-  // Include the active harness's subagent dir so a COMPILED `agents/<name>.md`
-  // (a testbud-hashed file) is integrity-checked (dogfood E2). Empty for a
-  // harness without subagents (Codex agentDir === ""), so nothing is added there.
-  if (agentDir !== "") patterns.push(`**/${agentDir}/*.md`);
+  const patterns = [
+    "**/CLAUDE.md",
+    "**/AGENTS.md",
+    "**/SKILL.md",
+    // Every harness's subagent dir, so a COMPILED `agents/<name>.md` (a
+    // testbud-hashed file) is integrity-checked (dogfood E2).
+    ...subagentDirs.map((dir) => `**/${dir}/*.md`),
+  ];
   // `exclude` (from .testbudrc.json) drops vendored/benchmark fixtures the repo's
   // own lint shouldn't police — a third-party CLAUDE.md isn't held to
   // require-instructions-spec. The FUNCTION face of the ExcludeSet, not the
@@ -9446,42 +9554,58 @@ function resolveCommandHarness(
   dir: string,
   harnessFlag: string | undefined,
 ): HarnessSelection {
+  const target = resolve(dir);
   return resolveHarnessSelection({
-    root: dir,
+    root: target,
     flag: harnessFlag,
-    configHarness: declaredHarnessNames(loadConfig().harnesses),
+    declared: declaredForTarget(target, {
+      harnesses: loadConfig().harnesses,
+      dir: resolve("."),
+    }).harnesses,
   });
 }
 
-/**
- * The adapter a GRADING command runs with, or the run ends with the fix line
- * (exit 2) when no harness can be chosen (#1025): grading a repository under a
- * guessed harness is a confident answer about the wrong object.
- */
-function commandAdapter(
-  dir: string,
-  harnessFlag: string | undefined,
-): HarnessAdapter {
-  const sel = resolveCommandHarness(dir, harnessFlag);
-  return isNeedsChoice(sel) ? refuseHarness(sel, dir) : sel.adapter;
-}
-
-/** Print the fix for an undetermined harness on stderr and stop (exit 2). */
-function refuseHarness(sel: NeedsChoice, target: string): never {
-  console.error(
-    harnessRefusal(sel, { target: resolve(target), cwd: process.cwd() }),
-  );
+/** Why a command cannot run, on stderr, and stop (exit 2). */
+function refuseRun(message: string): never {
+  console.error(message);
   return stopRun(EXIT.cannotRun);
 }
 
+/** The whole-harness registry of `dir`'s specs, as every harness reads them. */
+async function harnessFileOf(
+  dir: string,
+  harnessFlag: string | undefined,
+  options: Parameters<typeof harnessFileFor>[2],
+): Promise<GenerateHarnessResult> {
+  const selection = resolveCommandHarness(dir, harnessFlag);
+  if (isNeedsChoice(selection))
+    return refuseRun(
+      harnessRefusal(selection, { target: resolve(dir), cwd: process.cwd() }),
+    );
+  const model = await loadHarnessModel(
+    dir,
+    (abs) =>
+      loadSpec(abs) as Promise<{
+        _specType?: string;
+        name?: string;
+        tools?: readonly string[];
+      } | null>,
+  );
+  const file = harnessFileFor(model, selection.harnesses, options);
+  return file.kind === "agreed" ? file.result : refuseRun(file.message);
+}
+
+/**
+ * The trigger tier over the author's own prompts (`--prompts=<file>`), for one
+ * harness. The audit has already chosen it, so it is handed in: choosing again
+ * here stopped a consented audit of a repository several harnesses read.
+ */
 async function handleMeasure(
-  restArgs: string[],
+  dir: string,
+  adapter: HarnessAdapter,
   args: string[],
 ): Promise<boolean> {
-  const dir = resolve(restArgs[0] ?? ".");
   const json = args.includes("--json");
-  const harnessFlag = harnessFlagFrom(args);
-  const adapter = commandAdapter(dir, harnessFlag);
 
   const promptsPath = flagValue(args, "--prompts");
   if (!promptsPath) {
@@ -9721,18 +9845,7 @@ async function refreshHarnessGenIfPresent(
   const fullOut = resolve(dir, HARNESS_GEN_FILENAME);
   if (!existsSync(fullOut)) return true; // opt-in: nothing to refresh
 
-  const adapter = commandAdapter(dir, harnessFlag);
-  const model = await loadHarnessModel(
-    dir,
-    (abs) =>
-      loadSpec(abs) as Promise<{
-        _specType?: string;
-        name?: string;
-        tools?: readonly string[];
-      } | null>,
-  );
-  const result = generateHarness(model, {
-    dialect: adapter.dialect,
+  const result = await harnessFileOf(dir, harnessFlag, {
     outDir: dirname(fullOut),
   });
   if (result.duplicate) {
@@ -9761,26 +9874,11 @@ async function handleGenerateHarness(
       .map((a) => a.split("=")[1])
       .filter(Boolean)[0] ?? undefined;
 
-  // Resolve the harness ONCE (honour --harness / config / auto-detect) so the
-  // capability lattice is computed against the right dialect — never defaulting
-  // to Claude Code in core. The dialect is INJECTED into the generator.
-  const harnessFlag = harnessFlagFrom(args);
-  const adapter = commandAdapter(dir, harnessFlag);
-
   console.log(`Scanning ${labelFor(process.cwd(), dir)} for *.spec.ts...\n`);
 
-  const model = await loadHarnessModel(
-    dir,
-    (abs) =>
-      loadSpec(abs) as Promise<{
-        _specType?: string;
-        name?: string;
-        tools?: readonly string[];
-      } | null>,
-  );
-
-  const result = generateHarness(model, {
-    dialect: adapter.dialect,
+  // The capability lattice is computed under every harness the repository has
+  // (--harness / config / its own files), never one assumed here.
+  const result = await harnessFileOf(dir, harnessFlagFrom(args), {
     outDir: dirname(fullOut),
     specImport,
   });
@@ -9998,8 +10096,13 @@ function resolveRecords(
     return [...names];
   }
 
-  const recordsConfig = loadConfig();
-  const layout = harnessAdapterFor(cwd, recordsConfig, harnessFlag).layout;
+  // A broken config is `lint`'s finding: here it must not lose the run's record.
+  const recordsConfig = loadConfig(cwd, { onInvalid: "warn" });
+  const readers = readersAt({
+    root: cwd,
+    flag: harnessFlag,
+    declared: recordsConfig.harnesses,
+  });
   // The repo-wide `exclude` only — the per-rule severities/include stay out
   // of record resolution on purpose (a run's probes must map to a surface
   // whether or not the untested-* rule for its kind is on).
@@ -10018,11 +10121,26 @@ function resolveRecords(
     const scan = findUntestedSurfaces(diskView(cwd), {
       basePath,
       root: cwd,
-      layout,
+      ...discoveryLayouts(
+        declaredAt(readers, { target: basePath, config: cwd }),
+      ),
       excludes,
     });
     return [...scan.covered, ...scan.untested];
   });
+  // The answer `lint` gives to "is this one skill", so a run cannot vouch for a
+  // copy `lint` counts as another skill.
+  const files = realFilesOf(
+    diskView(cwd),
+    readers.map((h) => h.adapter.layout),
+  );
+  const readSurface = (p: string): string | null => {
+    try {
+      return readFileSync(resolve(cwd, p), "utf-8");
+    } catch {
+      return null;
+    }
+  };
   return recordsFrom({
     runs,
     surfaces,
@@ -10034,13 +10152,8 @@ function resolveRecords(
     // `hooks/pre.sh`, because the tail matched. See the ladder note on
     // `resolveProbe`; absent a root, absolute refs abstain rather than guess.
     root: cwd,
-    readSurface: (p) => {
-      try {
-        return readFileSync(resolve(cwd, p), "utf-8");
-      } catch {
-        return null;
-      }
-    },
+    readSurface,
+    sameSurface: (a, b) => files.real(a.path) === files.real(b.path),
   });
 }
 
@@ -10106,22 +10219,30 @@ function gitHead(cwd: string): string {
   }
 }
 
-/** The adapter name `testbud eval` hands its program: resolved, or the default. */
-function evalHarnessOf(cwd: string, harnessFlag: string | undefined): string {
-  const sel = resolveCommandHarness(cwd, harnessFlag);
-  return isNeedsChoice(sel) ? defaultAdapter.name : sel.adapter.name;
-}
-
-/** The harness an eval file's process drives, and the flag that chose it: an eval with `targets` refuses one. */
-const evalHarnessEnv = (
+/**
+ * The harness an eval file's process drives, and the flag that chose it: an eval
+ * with `targets` refuses one. With no single harness the process gets the reason
+ * instead, and says it only for an eval that names no `targets`.
+ */
+function evalHarnessEnv(
   cwd: string,
   harnessFlag: string | undefined,
-): Readonly<Record<string, string>> => ({
-  TESTBUD_EVAL_HARNESS: evalHarnessOf(cwd, harnessFlag),
-  ...(harnessFlag === undefined
-    ? {}
-    : { TESTBUD_EVAL_HARNESS_CHOSEN: `--harness=${harnessFlag}` }),
-});
+): Readonly<Record<string, string>> {
+  const one = singleHarness(resolveCommandHarness(cwd, harnessFlag), {
+    target: cwd,
+    cwd,
+  });
+  if (one.kind === "refused")
+    return {
+      TESTBUD_EVAL_HARNESS_UNCHOSEN: one.message.replace(/^✗ /, ""),
+    };
+  return {
+    TESTBUD_EVAL_HARNESS: one.harness.adapter.name,
+    ...(harnessFlag === undefined
+      ? {}
+      : { TESTBUD_EVAL_HARNESS_CHOSEN: `--harness=${harnessFlag}` }),
+  };
+}
 
 /** Say something about a `testbud eval` command, on stderr. */
 function tellRun(notice: Notice): void {
@@ -10379,9 +10500,7 @@ async function handleRunScripts(
   // it's part of the measurement definition, so it belongs in the spec
   // (`model` / `minModel`), version-controlled, not a hidden override.
   const trialsFlag = args.find((a) => a.startsWith("--trials="));
-  // The harness a cases/task/score/report eval drives: `--harness=`, the
-  // repository's declaration, or what it holds; undetermined, the default
-  // harness, as the measurement forms have always run on.
+  // The one harness an eval that names no `targets` drives, or why there is none.
   const evalHarness =
     kind === "eval" ? evalHarnessEnv(cwd, harnessFlagFrom(args)) : {};
   const env: NodeJS.ProcessEnv = {
@@ -11356,8 +11475,7 @@ export async function evalLockEditNudge(
   // reported that very skill as untested. A hook that contradicts the linter by
   // omission is worse than no hook: nobody is looking for the message that never
   // came.
-  const adapter = harnessAdapterFor(cwd, config);
-  const layout = adapter.layout;
+  const readers = readersAt({ root: cwd, declared: config.harnesses });
   // Two nudges, one entry, most-urgent first. The lock reminder is SELF-GATING:
   // silent until a lock is committed — so a repo that has never written a test
   // heard nothing at all, while a repo that already tests got reminded. That is
@@ -11392,12 +11510,14 @@ export async function evalLockEditNudge(
           ...options,
           basePath: home,
           root: cwd,
-          layout,
+          ...discoveryLayouts(
+            declaredAt(readers, { target: home, config: cwd }),
+          ),
           excludes,
           canRunTypeScript: canRunTypeScript(detectNodeCaps(home)),
-          // The same harness's trigger-rate route, resolved only if a
-          // reminder prints: it loads the adapter's live driver.
-          triggerRoute: () => adapterTriggerRateRoute(adapter),
+          // The trigger-rate route of a harness that loads this skill, resolved
+          // only if a reminder prints: it loads the adapter's live driver.
+          triggerRoute: () => triggerRouteFor(frame.repo(edited), readers),
         })
       : undefined) ?? evalLockNudge(target, resolve(cwd, DEFAULT_LOCK_DIR));
   return msg ? { kind: "context", text: msg } : NO_NUDGE;
@@ -11707,14 +11827,13 @@ function printHookWarnings(warnings: readonly string[]): void {
  * `.testbud/hooks/`) into EVERY enabled harness's config. A typed hook is
  * harness-neutral, so when a repo targets both harnesses the SAME hook is merged
  * into `.claude/settings.json` AND `.codex/config.toml` (each in its native
- * format, with per-harness warnings) — never just the first. The harness set is
- * resolved from the `--harness=` flag, else `.testbudrc.json#harnesses`, else auto-detect.
+ * format, with per-harness warnings) — never just the first. The harnesses are the
+ * run's one selection, the specs' too.
  * Returns false if any hook failed to compile for any harness.
  */
 async function installHooks(
   hookFiles: string[],
-  harnessFlag: string | undefined,
-  configHarness: string | readonly string[] | undefined,
+  selection: HarnessSelection,
   validateProvidersAnyway = false,
 ): Promise<boolean> {
   if (hookFiles.length === 0 && !validateProvidersAnyway) return true;
@@ -11733,18 +11852,13 @@ async function installHooks(
   if (hookFiles.length === 0) return true; // providers validated; nothing to wire
   // A WRITER: an install puts rows into a harness's own config, so it never
   // guesses which one (#1025). No harness chosen → write nothing, say the fix.
-  const resolved = resolveHarnessAdapters({
-    root: process.cwd(),
-    flag: harnessFlag,
-    configHarness,
-  });
-  if (isNeedsChoice(resolved)) {
+  if (isNeedsChoice(selection)) {
     console.error(
-      harnessRefusal(resolved, { target: process.cwd(), cwd: process.cwd() }),
+      harnessRefusal(selection, { target: process.cwd(), cwd: process.cwd() }),
     );
     return false;
   }
-  const adapters = resolved.adapters;
+  const adapters = selection.harnesses.map((h) => h.adapter);
   // WHICH runtime the wiring starts — the installed package for a consumer, the
   // package's own built bin when this IS testbud (see `hookRuntimeFor`).
   const runtime = readHookRuntime(process.cwd());
@@ -12131,12 +12245,12 @@ async function resolveExecution(
   s: ExecutableSurfaces,
   decision: ExecuteDecision,
   json: boolean,
-  access: ModelAccess,
+  drivers: NonEmpty<AuditDriver>,
 ): Promise<{ execute: boolean; note: string | null; hint: string | null }> {
   if (decision.kind === "skip") return skipped(decision.reason, json);
   // ask — prompt on this run; only a no is remembered (a remembered yes would
   // run the next audit with nobody asked).
-  const answer = await askOnce(buildExecuteDisclosure(s, access));
+  const answer = await askOnce(buildExecuteDisclosure(s, drivers));
   const yes = /^y(es)?$/i.test(answer); // default NO (executes your hooks / servers)
   if (yes) return { execute: true, note: null, hint: null };
   rememberAuditDecline();
@@ -12169,8 +12283,11 @@ function skipped(
  *  to name Codex to stop the prompt falsely reading "no model access". */
 function buildExecuteDisclosure(
   s: ExecutableSurfaces,
-  access: ModelAccess,
+  drivers: NonEmpty<AuditDriver>,
 ): string {
+  const cost = unique(
+    drivers.map((d) => triggerCostWording(d.access) + whoseLine(drivers, d)),
+  ).join("; ");
   const lines = ["\nRun the executing checks against your harness?"];
   if (s.hasMcp)
     lines.push("  · start your MCP servers: connects to their backends");
@@ -12181,18 +12298,18 @@ function buildExecuteDisclosure(
       s.triggerableSkills >= 2
         ? "measure whether skills fire and collide"
         : "measure whether skills fire";
-    lines.push(`  · ${what} (${triggerCostWording(access)})`);
+    lines.push(`  · ${what} (${cost})`);
   }
   if (s.gateSkills > 0) {
     // The adversarial-gate eval runs the FULL (unstubbed) skill — the most
     // expensive check — so disclose it separately when gate skills are present.
     lines.push(
-      `  · test whether ${String(s.gateSkills)} enforcement-gate skill${s.gateSkills === 1 ? "" : "s"} hold under pressure; runs the full skill (${triggerCostWording(access)})`,
+      `  · test whether ${String(s.gateSkills)} enforcement-gate skill${s.gateSkills === 1 ? "" : "s"} hold under pressure; runs the full skill (${cost})`,
     );
   }
   if (s.adoptableRefs) {
     lines.push(
-      `  · draft + verify your instruction file's references, in a sandbox (${triggerCostWording(access)})`,
+      `  · draft + verify your instruction file's references, in a sandbox (${cost})`,
     );
   }
   lines.push(
@@ -12235,7 +12352,7 @@ function triggerCostWording(access: ModelAccess): string {
 async function settleAuditHarness(
   sel: HarnessSelection,
   ctx: HarnessPromptContext,
-): Promise<Exclude<HarnessSelection, NeedsChoice>> {
+): Promise<ChosenHarnesses> {
   if (!isNeedsChoice(sel)) return sel;
   // A typo'd path is not a repo of unknown harness: say it does not exist.
   if (!existsSync(ctx.target)) {
@@ -12254,7 +12371,7 @@ async function settleAuditHarness(
     console.error(choice.message);
     return stopRun(EXIT.cannotRun);
   }
-  return { kind: "one", adapter: choice.adapter, basis: { kind: "config" } };
+  return configured(choice.adapter);
 }
 
 /**
@@ -12272,10 +12389,10 @@ async function modelAccessFor(adapter: HarnessAdapter): Promise<ModelAccess> {
   return (await adapter.liveDriver()).access(process.env);
 }
 
-/** The audit's draft step: its result, or why it was not measured. */
-type AdoptabilityStep =
-  | { readonly kind: "drafted"; readonly result: AdoptabilityResult }
-  | { readonly kind: "not-measured"; readonly why: string };
+const driverOf = async (adapter: HarnessAdapter): Promise<AuditDriver> => ({
+  adapter,
+  access: await modelAccessFor(adapter),
+});
 
 /**
  * Where an audit measurement's notices go and the process it starts from,
@@ -12325,6 +12442,10 @@ async function adoptabilityStep(
   }
 }
 
+/** The real path of the file at `path`, past any link; undefined when none. */
+const realFileAt = (path: string): string | undefined =>
+  existsSync(path) ? realpathSync(path) : undefined;
+
 /** Run the trigger tier: a curated `--prompts` file, else auto-generated probes. */
 async function runTriggerTier(
   dir: string,
@@ -12333,7 +12454,7 @@ async function runTriggerTier(
   args: string[],
 ): Promise<boolean> {
   return flagValue(args, "--prompts")
-    ? handleMeasure([dir], args)
+    ? handleMeasure(resolve(dir), adapter, args)
     : runAutoTrigger(dir, report, adapter, args);
 }
 
@@ -12525,49 +12646,76 @@ function loadRunConfig(
 }
 
 /**
+ * The severity of every rule, for a run over `harnesses`. A file they reach by
+ * several paths has the strongest severity of those paths, a path the user
+ * excluded aside: testbud does not read that one at all.
+ */
+function rulesOverFiles(
+  config: Readonly<TestbudConfig> | null | undefined,
+  over: Readonly<{
+    root: string;
+    harnesses: NonEmpty<DeclaredHarness>;
+    excludes: ExcludeSet;
+  }>,
+): RuleResolver {
+  const files = realFilesOf(
+    diskView(over.root),
+    over.harnesses.map((h) => h.adapter.layout),
+  );
+  return overEveryPath(
+    ruleResolver(config?.rules ?? DEFAULT_CONFIG.rules, config?.overrides),
+    (path) =>
+      files.paths(path).filter((p) => p === path || !over.excludes.matches(p)),
+  );
+}
+
+/**
  * The scan `audit` reports on, with this run's config applied (`applyRules`):
  * an off rule's findings are gone before anything renders.
  */
 function auditScan(
   target: string,
-  adapter: HarnessAdapter,
+  harnesses: NonEmpty<DeclaredHarness>,
   config: Readonly<TestbudConfig>,
   at: Readonly<{
     root: string;
     /** The frame `lint` uses: `overrides` globs are written against its paths. */
     frame: Frame;
     excludes: ExcludeSet;
-    harnesses: readonly ScanHarness[];
   }>,
 ): FilteredScan<ScanReport> {
-  const folderFiles = folderInstructionFiles(target, adapter.layout);
-  const scan = scanPlugin(diskView(target), adapter.layout, adapter.dialect, {
+  const read = mapNonEmpty(harnesses, (h): HarnessToScan => {
+    const folderFiles = folderInstructionFiles(target, h.adapter.layout);
+    return {
+      // The same read-back `lint` grades a forked skill by.
+      ...harnessToScan(h, (a) => forkReader(a, target)),
+      // The files loaded on demand, by the same detector `lint` gates on —
+      // against the harness's own cut, like every other audit limit.
+      onDemand: { folderFiles, excludes: at.excludes, limit: undefined },
+      // The same walk feeds the dead-reference detector.
+      folderFiles: () => folderFiles,
+    };
+  });
+  const scan = scanHarnesses(diskView(target), read, {
     dirAsNamed: target,
     deprecatedKeyFiles: specsUsingKeyFiles(at.root, at.excludes.globIgnore),
-    // The files loaded on demand, by the same detector `lint` gates on —
-    // against the harness's own cut, like every other audit limit.
-    onDemand: { folderFiles, excludes: at.excludes, limit: undefined },
-    // The same walk feeds the dead-reference detector.
-    folderFiles: () => folderFiles,
     sharedDirs: config.sharedDirs,
     sharedDirsRoot: at.frame.root,
     // `.testbudrc.json#exclude` reaches surface DISCOVERY, not just the
     // instruction file. Measured 2026-09-21 before this line existed: a repo
     // with `{"exclude": [".claude"]}` and one skill at `.claude/skills/demo`
     // still printed `Skills (1): ✓ demo` and docked Safety to 90 for it — the
-    // grade was computed over a tree the user had told the tool to ignore.
+    // grade was computed over a tree the user had told the tool to ignore. It
+    // wins over a declared root too: the walk drops an excluded path first.
     excludes: at.excludes,
-    // The repo owner's answer to "N skills no harness reads": these are
-    // mine, grade them — each root under the harness whose layout reads
-    // it, so no array order decides which half of the repo is seen.
-    // `exclude` still wins over it; the walk drops an excluded path first.
-    harnesses: at.harnesses,
-    // The same read-back `lint` grades a forked skill by.
-    readFork: forkReader(adapter, target),
     // A stamp names its spec from the root compile ran in, as for `lint`.
     stampRoot: at.frame.root,
   });
-  const resolver = ruleResolver(config.rules, config.overrides);
+  const resolver = rulesOverFiles(config, {
+    root: at.frame.root,
+    harnesses,
+    excludes: at.excludes,
+  });
   // Per path, in `lint`'s frame: an override that turns a rule off for a
   // folder silences `audit` as it silences `lint`.
   const framed: typeof resolver = {
@@ -12787,6 +12935,16 @@ async function runVerb(argv: readonly string[]): Promise<void> {
 
     case "compile": {
       const harnessFlag = harnessFlagFrom(args);
+      const selection = resolveHarnessSelection({
+        root: projectRoot,
+        flag: harnessFlag,
+        declared: config.harnesses,
+      });
+      const refusal = undeclaredRefusal(selection);
+      if (refusal !== undefined) {
+        console.error(refusal);
+        stopRun(EXIT.cannotRun);
+      }
       // One verb compiles every typed authoring artifact: a .spec.ts → markdown,
       // a hook program → its harness config + stamp (cohesive-cli-surface). With
       // explicit args, partition by extension; bare, discover both.
@@ -12834,8 +12992,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         console.log(`- ${s.path} skipped: a ${s.kind}, not a hook.`);
       }
       if (specs.length > 0)
-        valid =
-          (await compile(specs, config, excludes, { harnessFlag })) && valid;
+        valid = (await compile(specs, config, excludes, selection)) && valid;
       // The always-loaded size the author just produced, against the
       // harness's limits — shown at the moment of change. Report-only.
       if (specs.length > 0)
@@ -12843,8 +13000,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
       valid =
         (await installHooks(
           hooks,
-          harnessFlag,
-          declaredHarnessNames(config.harnesses),
+          selection,
           // A hook-side compile is under way even when every hook was refused:
           // validate the providers too, so ONE run shows every problem.
           unclaimed.length > 0,
@@ -12907,20 +13063,23 @@ async function runVerb(argv: readonly string[]): Promise<void> {
       const { json, md } = auditOutput(args);
       // A single dir that's a marketplace (e.g. wshobson/agents' 80+ plugins
       // under one marketplace.json) expands into its members and ranks them.
-      // The layout is passed rather than defaulted: `inspectMarketplace` reads
-      // `dirname(layout.manifestPath)`, which is a different directory per
-      // harness, and it used to fall back to the Claude Code layout inside the
-      // harness-agnostic detector. `harnessAdapterFor` is the same resolution
-      // the audit itself uses a few lines down.
-      const marketLayout =
+      // The file lives in a different folder per harness, so every harness that
+      // may read this directory is asked.
+      const listed =
         dirs.length === 1
-          ? harnessAdapterFor(resolve(dirs[0]), config, harnessFlagFrom(args))
-              .layout
+          ? listedPlugins(
+              diskView(dirs[0]),
+              readersAt({
+                root: resolve(dirs[0]),
+                flag: harnessFlagFrom(args),
+                declared: declaredForTarget(resolve(dirs[0]), {
+                  harnesses: config.harnesses,
+                  dir: projectRoot,
+                }).harnesses,
+              }),
+            )
           : null;
-      const market =
-        marketLayout === null
-          ? null
-          : inspectMarketplace(diskView(dirs[0]), marketLayout);
+      const market = listed?.market ?? null;
       // A marketplace whose members are all EXTERNAL expands to nothing, and the
       // fallback below already says what to do about that: the target is the
       // directory itself.
@@ -12967,10 +13126,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
       // harness, so it is read under that harness, never re-detected: a member
       // with no manifest of its own and an AGENTS.md would otherwise read as
       // another harness and grade A on nothing read (#1011).
-      const memberAdapter =
-        fromMarket && marketLayout !== null
-          ? getAdapter(marketLayout.name)
-          : undefined;
+      const memberAdapter = fromMarket ? listed?.listedBy : undefined;
       if (!single && targets.length > 1) {
         // Multiple targets → rank them (the leaderboard engine). `--md` emits the
         // publishable Markdown table (a README / gist / the leaderboard site).
@@ -13012,10 +13168,15 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // A listed member inherits its marketplace's harness only where nothing
         // stronger chose one: the typed `--harness=`, then the config's declared
         // harnesses (which carry their surface roots), then the marketplace.
-        const declared = declaredHarnessNames(config.harnesses);
+        const declared = declaredForTarget(root, {
+          harnesses: config.harnesses,
+          dir: projectRoot,
+        });
         const harnessFlag =
           harnessFlagFrom(args) ??
-          (declared.length === 0 ? memberAdapter?.name : undefined);
+          (declaredHarnessNames(declared.harnesses).length === 0
+            ? memberAdapter?.name
+            : undefined);
         // Honor the SAME precedence as lint/compile (dogfood A): --harness= flag,
         // else the `.testbudrc.json` `harness` key, else auto-detect. Previously
         // audit auto-detected and IGNORED the declared harnesses, so a repo
@@ -13026,7 +13187,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
           resolveHarnessSelection({
             root,
             flag: harnessFlag,
-            configHarness: declared,
+            declared: declared.harnesses,
           }),
           {
             isTTY: process.stdout.isTTY && process.stdin.isTTY,
@@ -13037,89 +13198,29 @@ async function runVerb(argv: readonly string[]): Promise<void> {
             cwd: projectRoot,
           },
         );
-        const adapter = selection.adapter;
-        // A harness answered at the prompt is a declaration from now on —
-        // this run reads it as one too.
-        const declaredHarnesses =
-          selection.basis.kind === "config" && declared.length === 0
-            ? { [adapter.name]: {} }
-            : config.harnesses;
-        // EVERY declared harness, each with the roots declared under it — the
-        // list the scan reads WHOLE. The flag still wins (an explicit override
-        // is singular, and the user typed it), and a repo with no declaration
-        // scans under the one detected adapter exactly as before.
-        //
-        // The PRIMARY is `adapter`, so the report is still labelled and
-        // dialect-checked by one harness; the list is what stops the OTHER
-        // declared harness's skills and instruction file from being invisible.
-        const scanHarnesses: ScanHarness[] =
-          harnessFlag === undefined || harnessFlag === ""
-            ? resolveDeclaredHarnesses(root, declaredHarnesses)
-                .map((d) => ({
-                  layout: d.adapter.layout,
-                  dialect: d.adapter.dialect,
-                  roots: d.roots,
-                }))
-                // The primary first, whatever order the object was written in:
-                // `resolveHarnessSelection` already decided which harness this
-                // report is FOR, and the scan's first entry is the one that
-                // supplies the dialect. Two different answers to "which is
-                // primary" is the bug this change exists to remove.
-                .sort((a, b) =>
-                  a.layout.name === adapter.layout.name
-                    ? -1
-                    : b.layout.name === adapter.layout.name
-                      ? 1
-                      : 0,
-                )
-            : [];
-        // A declared root under a harness that reads no surface there is
-        // REFUSED, not ignored. It is the one silent state the nested shape
-        // would otherwise keep: the line changes nothing, and saying nothing is
-        // the tool agreeing with a belief that is false.
-        const badRoots = unresolvedDeclaredRoots(
-          scanHarnesses.map((h) => ({
-            harness: h.layout.name,
-            layout: h.layout,
-            roots: h.roots,
-          })),
-          (rel) => {
-            const abs = resolve(root, rel);
-            return (
-              lstatSync(abs, { throwIfNoEntry: false })?.isDirectory() === true
-            );
-          },
-        );
-        if (badRoots.length > 0) {
-          for (const msg of badRoots) console.error(`✗ ${msg}`);
-          failRun(EXIT.cannotRun);
-          return;
-        }
+        const { harnesses } = selection;
+        const adapters = mapNonEmpty(harnesses, (h) => h.adapter);
+        refuseBadRoots(harnesses, { target: root, config: declared.dir });
         // The same single owner of "relative to which directory" `lint` uses
         // (#281): cwd, unless the audited dir is somebody else's repository.
         const frame = frameFor(projectRoot, root);
-        // The resolved config, applied once at the source: what an off rule
-        // found is gone from everything below (terminal, JSON, HTML).
         // The resolved config is applied once, at the source: what an off
         // rule found is gone from everything below (terminal, JSON, HTML).
-        const report = auditScan(targets[0], adapter, config, {
-          root,
-          frame,
-          excludes,
-          harnesses: scanHarnesses,
-        });
+        const report = auditScan(
+          targets[0],
+          declaredAt(harnesses, { target: root, config: declared.dir }),
+          config,
+          { root, frame, excludes },
+        );
         if (!quiet) {
-          console.log(harnessLine(adapter.name, selection.basis));
-          if (selection.kind === "several") {
-            console.log(`⚠ ${selection.notice}`);
-          }
-          // Install diagnostics from the DRIVING harness — "is what testbud
+          printHarnesses(harnesses, root);
+          // Install diagnostics from EACH harness — "is what testbud
           // assumes about this harness's install true on this machine". Advisory
           // only (machine state, not repo state), never scored, printed as-is.
           // This used to be `if (adapter.name === "claude-code") { …two Claude
           // Code checks… }`; the checks were right and the gate was the defect.
-          for (const line of adapter.advisories(
-            buildInstallReader(adapter, root),
+          for (const line of unique(
+            adapters.flatMap((a) => a.advisories(buildInstallReader(a, root))),
           ))
             console.log(line);
           console.log("");
@@ -13139,11 +13240,18 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // --target=skills/x/SKILL.md` named a file that does not exist from where
         // you run it, and offered to adopt a skill `exclude` had removed.
         const auditedBundle = frame.bundle(root);
-        const adoptableSurfaces: RepoPath[] = discoverAdoptableForAudit(root, {
-          instructionFile: adapter.layout.instructionFile,
-          excludes,
-          config,
-        }).map((p) => auditedBundle.scanned(p));
+        const instructionFiles = unique(
+          adapters.map((a) => a.layout.instructionFile),
+        );
+        const adoptableSurfaces: RepoPath[] = unique(
+          instructionFiles.flatMap((instructionFile) =>
+            discoverAdoptableForAudit(root, {
+              instructionFile,
+              excludes,
+              config,
+            }),
+          ),
+        ).map((p) => auditedBundle.scanned(p));
         // Read the local flight recorder ONCE — feeds both the JSON report
         // (structured summary, the product boundary) and the terminal render.
         const ledgerRecords = readObservations(root);
@@ -13152,14 +13260,13 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // `Evaluated` ring needs to know whether this run will ever ask the
         // skill-firing question — see `firingMeasured` below.
         const isForeign = root !== projectRoot;
-        // ONE read of "can we reach a model, and on whose bill", from the driving
-        // adapter. It replaces a name check OR-ed with one harness's env vars at
-        // four sites below, and the two hard-coded "authenticate the `claude` CLI"
-        // strings that printed whatever harness was driving.
-        const modelAccess = await modelAccessFor(adapter);
-        // The harness's trigger-rate route, which the `Evaluated` ring and the
-        // firing nudge both name: one source, read off the adapter.
-        const triggerRoute = await adapterTriggerRateRoute(adapter);
+        // ONE read per harness of "can we reach a model, and on whose bill",
+        // answered by its own adapter: the disclosure, the refusals and the
+        // executing checks below all go over this list.
+        const drivers = await Promise.all(mapNonEmpty(adapters, driverOf));
+        // The trigger-rate route the `Evaluated` ring and the firing nudge both
+        // name: one source, read off the adapters.
+        const triggerRoute = await triggerRouteOver(adapters);
         // The machine's sandbox, for a repo with something that runs in it.
         // The reads (PATH, /proc/sys, container markers) execute nothing; what
         // they cannot decide needs a probe, which runs only on the consent.
@@ -13180,8 +13287,8 @@ async function runVerb(argv: readonly string[]): Promise<void> {
           // NOT gated on a harness name any more. The drafter is the adapter's
           // own eval driver and the verifier is deterministic and harness-free,
           // so an instruction file is an instruction file: prose, on any harness.
-          adoptableRefs: existsSync(
-            resolve(root, adapter.layout.instructionFile),
+          adoptableRefs: instructionFiles.some((f) =>
+            existsSync(resolve(root, f)),
           ),
           sandboxProbe: confined && sandboxCertain.length === 0,
         };
@@ -13212,14 +13319,13 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // run — not the next one.
         const reportFor = (firingMeasured: boolean): AuditReport =>
           buildAuditReport(report, {
-            harness: adapter.name,
-            harnessBasis: basisText(selection.basis),
+            harnessBasis: basisByName(harnesses),
             testbudVersion: getVersion(),
             adoptableSurfaces,
             observations: summarizeObservations(ledgerRecords),
             rulesInventory: computeRuleInventory(
               root,
-              adapter.layout.instructionFile,
+              instructionFiles,
               excludes,
             ),
             firingMeasured,
@@ -13267,7 +13373,13 @@ async function runVerb(argv: readonly string[]): Promise<void> {
                 2,
               ),
             );
-          console.error(formatNothingToAudit(root, adapter.name, market));
+          console.error(
+            formatNothingToAudit(
+              root,
+              adapters.map((a) => a.name).join(" or "),
+              market,
+            ),
+          );
           stopRun(EXIT.cannotRun);
         }
         const plan = optimize(gradedView(report));
@@ -13353,7 +13465,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
           execute,
           note: execNote,
           hint: execHint,
-        } = await resolveExecution(surfaces, execDecision, quiet, modelAccess);
+        } = await resolveExecution(surfaces, execDecision, quiet, drivers);
         // Consent is settled: route the prose rules; the live catalog loads only
         // when THIS run executes. Feeds the JSON report, artifacts, the rule map.
         // The rule map is an experimental, unscored preview, so it rides the
@@ -13364,7 +13476,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         const ruleRouting =
           report.ungraded.length > 0
             ? computeRuleRouting(root, {
-                instructionFile: adapter.layout.instructionFile,
+                instructionFiles,
                 excludes,
                 execute,
               })
@@ -13417,13 +13529,10 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // spawn a stranger's server).
         if (execute && surfaces.hasMcp)
           await printLiveMcpChecks(report, {
-            adapter,
+            harnesses,
             excludes,
             json,
-            rules: ruleResolver(
-              config?.rules ?? DEFAULT_CONFIG.rules,
-              config?.overrides,
-            ),
+            rules: rulesOverFiles(config, { root, harnesses, excludes }),
           });
         const capBase = flagValue(args, "--capability-diff");
         if (capBase) {
@@ -13434,14 +13543,23 @@ async function runVerb(argv: readonly string[]): Promise<void> {
           // declared surface roots: those scope grading, while the diff counts
           // what the harness loads, so an exclude added in the PR cannot hide
           // a gained tool (#481).
-          const harnessSurface = (dir: string) =>
+          // Each harness against itself, then joined: a tool one harness gains
+          // is a widening though another already had it.
+          const surfaceOf = (dir: string, { adapter }: DeclaredHarness) =>
             capabilitiesOfReport(
-              scanPlugin(diskView(dir), adapter.layout, adapter.dialect),
+              scanHarnesses(diskView(dir), [
+                {
+                  layout: adapter.layout,
+                  dialect: adapter.dialect,
+                  roots: [],
+                },
+              ]),
               adapter.dialect,
             );
-          const diff = diffCapabilities(
-            harnessSurface(capBase),
-            harnessSurface(targets[0]),
+          const diff = joinDiffs(
+            mapNonEmpty(harnesses, (h) =>
+              diffCapabilities(surfaceOf(capBase, h), surfaceOf(targets[0], h)),
+            ),
           );
           // Feed the flight recorder: the blast-radius change (moat #2) as a record.
           // Write to the AUDITED root's ledger (not the caller's cwd) — the same
@@ -13472,23 +13590,23 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // The model trigger tier — "do your skills actually FIRE?" — runs as part
         // of the same consent (`execute`), and only when a model is reachable;
         // otherwise it's a one-line note (never a hang).
+        const say = (line: string): void => {
+          if (!quiet) console.log(line);
+        };
         const firingAsked = execute && surfaces.triggerableSkills > 0;
-        // The adapter answered this once, above. `fix` is THIS harness's own
-        // sentence: the string here used to say "authenticate the `claude` CLI
-        // or set ANTHROPIC_API_KEY" whatever harness the repo was on.
-        if (firingAsked && modelAccess.kind === "none" && !quiet) {
-          console.log(
-            `\nℹ skill firing not measured: no model access (${modelAccess.fix}).`,
-          );
-        }
-        // The consent opened the runner: a model may be spawned inside it and
-        // nowhere else (testbud#586). Selection and adversarial run in it too.
-        const firingMeasured =
-          firingAsked && modelAccess.kind !== "none"
-            ? await withTestbudRunner("audit-measure", () =>
-                runTriggerTier(targets[0], report, adapter, args),
-              )
-            : false;
+        const firingMeasured = firingAsked
+          ? await measureFiring({
+              report,
+              drivers,
+              say,
+              // The consent opened the runner: a model may be spawned inside it
+              // and nowhere else (testbud#586).
+              run: (own, adapter) =>
+                withTestbudRunner("audit-measure", () =>
+                  runTriggerTier(targets[0], own, adapter, args),
+                ),
+            })
+          : false;
         // The adoption preview — "what would testbud catch in YOUR repo?" The model
         // DRAFTS the verifiable refs in the instruction file; the cross-ref engine
         // VERIFIES each, so "M broken right now" is trustworthy though the extraction
@@ -13501,31 +13619,19 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // and harness-free. Which harness drafts is decided by whether the
         // sandbox can start its agent, not by its name: one it cannot start is
         // refused with its reason (testbud#1172), never run on the host.
-        let adoptabilityResult: AdoptabilityResult | undefined;
-        if (execute && surfaces.adoptableRefs) {
-          if (modelAccess.kind !== "none" && adapter.harnessTesting) {
-            const step = await adoptabilityStep(await adapter.liveDriver(), {
-              instructionPath: resolve(root, adapter.layout.instructionFile),
-              root,
-            });
-            if (step.kind === "drafted") adoptabilityResult = step.result;
-            if (!quiet)
-              console.log(
-                step.kind === "drafted"
-                  ? "\n" +
-                      formatAdoptability(
-                        step.result,
-                        adapter.layout.instructionFile,
-                      )
-                  : `\nℹ adoptability not measured: ${step.why}.`,
-              );
-          } else if (!quiet && surfaces.triggerableSkills === 0) {
-            // Only when the trigger tier didn't already print the same note.
-            console.log(
-              `\nℹ adoptability not measured: no model access (${modelAccess.kind === "none" ? modelAccess.fix : `${adapter.name} has no executing-tier driver`}).`,
-            );
-          }
-        }
+        const adoptabilityResult =
+          execute && surfaces.adoptableRefs
+            ? await draftReferences({
+                drivers,
+                say,
+                fileOf: (a) =>
+                  realFileAt(resolve(root, a.layout.instructionFile)),
+                draft: (live, instructionPath) =>
+                  adoptabilityStep(live, { instructionPath, root }),
+                // The trigger tier already printed the same "no model" note.
+                noted: surfaces.triggerableSkills > 0,
+              })
+            : undefined;
         // The "adoptability preview is Claude Code only for now — Codex support
         // is a follow-up" note used to print here. It is DELETED, not reworded:
         // Codex is not a follow-up, so there is nothing to defer.

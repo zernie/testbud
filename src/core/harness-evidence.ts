@@ -2,21 +2,19 @@
  * Which harness a repository's OWN files point at — the evidence the CLI picks
  * a harness by when neither `--harness=` nor `.testbudrc.json#harnesses` says.
  *
- * 🔴 A SHARED FILE NEVER DECIDES. `AGENTS.md` is a cross-tool standard and
- * `.mcp.json` is read by more than one registered harness, so a repository
- * holding only such files does not say which harness it targets, and the
- * answer is `shared-only`, never a guess. Guessing is how an `AGENTS.md`-only
- * repository was graded as one harness and then written into that harness's
- * config for good (#1011, #1025).
+ * 🔴 EVERY PATH HAS ONE NAMED OWNER, OR NONE. A layout declares what is its own
+ * (`PluginLayout.owns`); everything else it reads decides nothing. `AGENTS.md`,
+ * `.agents/` and `.mcp.json` are read by many tools and owned by none, so a
+ * repository holding only those is `shared-only`, never a guess. Guessing is
+ * how an `AGENTS.md`-only repository was graded as one harness and then written
+ * into that harness's config for good (#1011, #1025).
  *
- * OWN evidence is a path that is all three of:
- *  - harness-NAMESPACED: a root-level file one layout reads (`CLAUDE.md`), or a
- *    file under a dot-directory a layout reads (`.claude/…`, `.codex/…`).
- *    Generic plugin-root directories (`skills/`, `hooks/`, `commands/`, …) are
- *    never evidence: a repository for any harness may have them;
- *  - not SHARED: read by more than one of the given layouts (derived), or
- *    listed in some layout's `sharedPaths` (declared);
- *  - a FILE that exists: an empty dot-directory is not evidence.
+ * Ownership is declared, not derived from who else reads the path: derived, a
+ * newly registered harness that also reads `CLAUDE.md` would turn every
+ * repository that has one into "cannot tell". Declared, registering a harness
+ * can only add its own evidence.
+ *
+ * OWN evidence is a FILE that exists: an empty dot-directory is not evidence.
  *
  * STRENGTH is the adapter's own `detect` score for that one path (a manifest
  * outranks settings, settings outrank any other own file), floored at 1 — the
@@ -29,11 +27,12 @@
  * the registry is on every compiled hook's path, where a collection library is
  * a per-call cost (`src/hook-runtime-graph.test.ts` pins it). The few list
  * operations below are plain arrays; `Array#sort` is stable, so ties keep the
- * registry's order exactly as `firstBy`/`sortBy` would.
+ * layout's order exactly as `firstBy`/`sortBy` would.
  */
 import type { AnyNonEmptyArray } from "ts-essentials";
 
 import type { HarnessAdapter } from "./adapter.js";
+import type { PluginLayout } from "./layout.js";
 import { layoutLocations } from "./surface-discovery.js";
 
 /**
@@ -57,7 +56,7 @@ export interface OwnEvidence<A extends HarnessAdapter = HarnessAdapter> {
  * three answers lead to three different actions: run, ask, or say so.
  */
 export type HarnessEvidence<A extends HarnessAdapter = HarnessAdapter> =
-  /** At least one harness has its own files; strongest first, ties in the given order. */
+  /** At least one harness has its own files; each once, in the given order. */
   | { readonly kind: "own"; readonly found: NonEmpty<OwnEvidence<A>> }
   /** Only shared files: each candidate reads one of `paths`. */
   | {
@@ -113,109 +112,103 @@ function namespacedDirs(adapter: HarnessAdapter): readonly string[] {
 }
 
 /** `xs` as a non-empty list, or `undefined` when it holds nothing. */
-function nonEmpty<T>(xs: readonly T[]): NonEmpty<T> | undefined {
+export function nonEmpty<T>(xs: readonly T[]): NonEmpty<T> | undefined {
   if (xs.length === 0) return undefined;
   const [head, ...tail] = xs;
   return [head, ...tail];
 }
 
-/** Does `adapter` list `path` (or a directory holding it) as shared? */
-const declaresShared = (adapter: HarnessAdapter, path: string): boolean =>
-  (adapter.layout.sharedPaths ?? []).some((s) => under(path, s));
+/** `f` over each of `xs`; as many as there were, so never none. */
+export function mapNonEmpty<T, U>(
+  [head, ...tail]: NonEmpty<T>,
+  f: (x: T) => U,
+): NonEmpty<U> {
+  return [f(head), ...tail.map(f)];
+}
 
-/** Is `path` read by more than one of `adapters`, or declared shared by one? */
-const sharedAmong =
-  (adapters: readonly HarnessAdapter[]) =>
-  (path: string): boolean =>
-    adapters.some((a) => declaresShared(a, path)) ||
-    adapters.filter((a) => a.claims(path)).length > 1;
+/** Is `path` one of the files or folders this layout declares as its own? */
+export const ownsPath = (
+  { owns }: Pick<PluginLayout, "owns">,
+  path: string,
+): boolean =>
+  owns.files.includes(path) || owns.dirs.some((dir) => under(path, dir));
 
 /** The adapter's `detect` score for `path` alone, floored at 1. */
 const strengthOf = (adapter: HarnessAdapter, path: string): number =>
   Math.max(1, adapter.detect((p) => p === path).specificity);
 
-/** One adapter's existing files, split into own and shared. */
-interface AdapterFiles<A> {
-  readonly adapter: A;
-  readonly own: readonly string[];
-  readonly shared: readonly string[];
+/**
+ * The own files of `adapter` that exist; its folders are looked into only when
+ * no file it names is there (a settings file already settles it, and a
+ * dot-directory can be large).
+ */
+function ownFiles(
+  adapter: HarnessAdapter,
+  io: EvidenceReader,
+): readonly string[] {
+  const { layout } = adapter;
+  const named = [...namedFiles(adapter), ...layout.owns.files].filter(
+    (f) => ownsPath(layout, f) && io.exists(f),
+  );
+  return named.length > 0
+    ? [...new Set(named)]
+    : layout.owns.dirs.flatMap((d) => io.listFiles?.(d) ?? []);
 }
 
-/**
- * The files `adapter` names that exist; its dot-directories are looked into
- * only when no named file is its own (a settings file already settles it, and
- * a dot-directory can be large).
- */
-function filesOf<A extends HarnessAdapter>(
-  adapter: A,
+/** What `adapter` reads here that is not its own: files, and folders with a file in them. */
+function sharedPathsOf(
+  adapter: HarnessAdapter,
   io: EvidenceReader,
-  isShared: (path: string) => boolean,
-): AdapterFiles<A> {
-  const named = namedFiles(adapter).filter((f) => io.exists(f));
-  const scanned = named.some((f) => !isShared(f))
-    ? []
-    : namespacedDirs(adapter).flatMap((d) => io.listFiles?.(d) ?? []);
-  const all = [...new Set([...named, ...scanned])];
-  return {
-    adapter,
-    own: all.filter((f) => !isShared(f)),
-    shared: all.filter(isShared),
-  };
+): readonly string[] {
+  const files = namedFiles(adapter).filter((f) => io.exists(f));
+  const dirs = namespacedDirs(adapter).filter(
+    (d) => (io.listFiles?.(d) ?? []).length > 0,
+  );
+  return [...files, ...dirs].filter((p) => !ownsPath(adapter.layout, p));
 }
 
 /** The adapter's strongest own file, if it has one. */
 function strongest<A extends HarnessAdapter>(
-  files: AdapterFiles<A>,
+  adapter: A,
+  io: EvidenceReader,
 ): readonly OwnEvidence<A>[] {
-  const path = [...files.own]
-    .sort((a, b) => strengthOf(files.adapter, b) - strengthOf(files.adapter, a))
+  const path = [...ownFiles(adapter, io)]
+    .sort((a, b) => strengthOf(adapter, b) - strengthOf(adapter, a))
     .at(0);
   return path === undefined
     ? []
-    : [
-        {
-          adapter: files.adapter,
-          strength: strengthOf(files.adapter, path),
-          path,
-        },
-      ];
+    : [{ adapter, strength: strengthOf(adapter, path), path }];
 }
 
 /** Only shared files exist: who reads them, or `none` when nothing exists. */
 function sharedOnly<A extends HarnessAdapter>(
   adapters: readonly A[],
-  found: readonly string[],
+  io: EvidenceReader,
 ): HarnessEvidence<A> {
+  const read = adapters.map((adapter) => ({
+    adapter,
+    paths: sharedPathsOf(adapter, io),
+  }));
   const paths = nonEmpty(
-    [...new Set(found)].sort((a, b) => a.localeCompare(b)),
-  );
-  const readers = nonEmpty(
-    adapters.filter((a) =>
-      found.some((p) => a.claims(p) || declaresShared(a, p)),
+    [...new Set(read.flatMap((r) => r.paths))].sort((a, b) =>
+      a.localeCompare(b),
     ),
   );
-  return paths === undefined || readers === undefined
+  const candidates = nonEmpty(
+    read.filter((r) => r.paths.length > 0).map((r) => r.adapter),
+  );
+  return paths === undefined || candidates === undefined
     ? { kind: "none" }
-    : { kind: "shared-only", candidates: readers, paths };
+    : { kind: "shared-only", candidates, paths };
 }
 
-/**
- * Evidence for a repository, judged against `adapters` — the registered set,
- * since a path is shared exactly when more than one of them reads it.
- */
+/** Evidence for a repository, judged against `adapters`: the registered set. */
 export function harnessEvidence<A extends HarnessAdapter>(
   adapters: readonly A[],
   io: EvidenceReader,
 ): HarnessEvidence<A> {
-  const isShared = sharedAmong(adapters);
-  const perAdapter = adapters.map((a) => filesOf(a, io, isShared));
-  const found = nonEmpty(
-    [...perAdapter.flatMap(strongest)].sort((a, b) => b.strength - a.strength),
-  );
+  const found = nonEmpty(adapters.flatMap((a) => strongest(a, io)));
   return found === undefined
-    ? sharedOnly(
-        adapters,
-        perAdapter.flatMap((f) => f.shared),
-      )
+    ? sharedOnly(adapters, io)
     : { kind: "own", found };
 }

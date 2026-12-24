@@ -5,10 +5,11 @@
  * consent, on the user's own repository (`src/cli-main.ts`).
  */
 import { join } from "node:path";
-import { mapValues } from "remeda";
+import { mapValues, uniqueBy } from "remeda";
 
 import type { FileView } from "./core/file-view.js";
 import type { HarnessDialect } from "./core/dialect.js";
+import { inOrder } from "./core/in-order.js";
 import type { PluginLayout } from "./core/layout.js";
 import { serversIn, type McpServers } from "./core/mcp-servers-file.js";
 import {
@@ -22,6 +23,7 @@ import {
   mcpContractToolMessage,
   type McpContractToolError,
 } from "./core/mcp-contract-message.js";
+import { declaredMcp } from "./mcp-declared.js";
 import {
   collectMcpServers,
   standaloneMcpFile,
@@ -67,14 +69,51 @@ export interface McpMarkFileErrors {
   readonly errors: readonly McpRefError[];
 }
 
+/** Servers one config file declares, and how long one may take to answer. */
+interface LiveServers {
+  readonly servers: Readonly<Record<string, McpServerConfig>>;
+  readonly timeoutMs: number;
+}
+
+/** What each distinct MCP config file of `layouts` declares. */
+const declaredSets = (
+  view: FileView,
+  layouts: readonly PluginLayout[],
+): readonly LiveServers["servers"][] =>
+  uniqueBy(
+    layouts.map((l) => standaloneMcpFile(view, l)),
+    ({ file }) => file,
+  ).map(({ config }) => serverConfigs(serversIn(config)));
+
+const sameMark = (a: McpRefError, b: McpRefError): boolean =>
+  a.line === b.line && a.server === b.server && a.tool === b.tool;
+
+/**
+ * The marks no config confirmed, each once: `runs` holds one file's errors
+ * against each config. A config that has the server says more than one that
+ * does not, so its reason is the one kept.
+ */
+const unconfirmed = (
+  runs: readonly (readonly McpRefError[])[],
+): readonly McpRefError[] =>
+  (runs[0] ?? []).flatMap((mark) => {
+    const said = runs.map((run) => run.find((e) => sameMark(e, mark)));
+    const telling = said.find(
+      (e) => e !== undefined && e.reason !== "server-undeclared",
+    );
+    return said.includes(undefined) ? [] : [telling ?? mark];
+  });
+
 /**
  * LIVE check of the `testbud:mcp server#tool` marks in `marks.files` (paths relative
- * to `view.root`) against the servers the harness's MCP config declares — the
+ * to `view.root`) against the servers the harnesses' MCP configs declare — the
  * half of the `mcp-refs` rule `lint` leaves as "not checked", because it STARTS
  * each server a mark names (#949). So, like `verifyLiveMcpTools`, `audit` runs
- * it only under consent and only for the user's own repository. A file the
- * `mcp-refs` rule is off for (`marks.ruleOn` false) is not read, so its servers never
- * start. A config that does not parse starts nothing: `lint` already names it.
+ * it only under consent and only for the user's own repository. A mark says
+ * nothing about who reads it, so it holds when any harness's servers confirm it,
+ * which is how `lint` judges it (`declaredMcp`). A file the `mcp-refs` rule is
+ * off for (`marks.ruleOn` false) is not read, so its servers never start. A
+ * config that does not parse starts nothing: `lint` already names it.
  */
 export async function verifyLiveMcpMarks(
   view: FileView,
@@ -82,33 +121,34 @@ export async function verifyLiveMcpMarks(
     readonly files: readonly string[];
     readonly ruleOn: (file: string) => boolean;
   },
-  harness: { readonly layout: PluginLayout; readonly timeoutMs?: number },
+  read: {
+    readonly layouts: readonly PluginLayout[];
+    readonly timeoutMs?: number;
+  },
 ): Promise<readonly McpMarkFileErrors[]> {
-  const { config } = standaloneMcpFile(view, harness.layout);
-  const servers =
-    config.kind === "malformed" ? {} : serverConfigs(serversIn(config));
-  if (Object.keys(servers).length === 0) return [];
-  const live = { servers, timeoutMs: harness.timeoutMs ?? 10000 };
-  // One file at a time, never `Promise.all`: each file's check starts the
-  // servers its marks name, and N files naming one server must not start N
+  const declared = declaredMcp(view, read.layouts);
+  if (declared.kind !== "declared" || declared.servers.size === 0) return [];
+  const sets = declaredSets(view, read.layouts);
+  // One file and one config at a time, never `Promise.all`: each check starts
+  // the servers its marks name, and N files naming one server must not start N
   // copies at once (a server that cannot run twice would read as unreachable).
-  return marks.files
-    .filter(marks.ruleOn)
-    .reduce<Promise<readonly McpMarkFileErrors[]>>(async (done, file) => {
-      const before = await done;
-      const errors = await marksOf(view, file, live);
-      return errors.length > 0 ? [...before, { file, errors }] : before;
-    }, Promise.resolve([]));
+  const checked = await inOrder(
+    marks.files.filter(marks.ruleOn),
+    async (file) => {
+      const runs = await inOrder(sets, (servers) =>
+        marksOf(view, file, { servers, timeoutMs: read.timeoutMs ?? 10000 }),
+      );
+      return { file, errors: unconfirmed(runs) };
+    },
+  );
+  return checked.filter(({ errors }) => errors.length > 0);
 }
 
 /** One file's marks checked live; an unreadable file has none. */
 async function marksOf(
   view: FileView,
   file: string,
-  live: {
-    readonly servers: Readonly<Record<string, McpServerConfig>>;
-    readonly timeoutMs: number;
-  },
+  live: LiveServers,
 ): Promise<readonly McpRefError[]> {
   const read = view.read(join(view.root, file));
   return read.kind === "text"

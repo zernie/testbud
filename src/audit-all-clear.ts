@@ -7,7 +7,7 @@ import type { FixSlot } from "./audit-fix-first.js";
 import type { FixScan } from "./audit-fix-source.js";
 import type { Paint } from "./term-render.js";
 import { uncheckedHooks } from "./audit-wiring-claim.js";
-import { referencesUnverified, type AuditAlert } from "./scan.js";
+import { unverifiedInstructions, type AuditAlert } from "./scan.js";
 
 /**
  * What an empty Fix first may claim. `unscored`: no grade, so no all-clear;
@@ -20,7 +20,7 @@ export type Coverage = "unscored" | "partial" | "full";
 /** How much an all-clear may cover, from the grade and the instruction file. */
 export function coverageOf(graded: boolean, scan: FixScan): Coverage {
   if (!graded) return "unscored";
-  return referencesUnverified(scan.instructions) ||
+  return unverifiedInstructions(scan).length > 0 ||
     uncheckedHooks(scan) !== null
     ? "partial"
     : "full";

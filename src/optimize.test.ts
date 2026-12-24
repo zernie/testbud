@@ -10,49 +10,14 @@ import assert from "node:assert/strict";
 
 import { optimize, formatOptimize } from "./optimize.js";
 import { printedLabelOf } from "./score-core.js";
-import type { ScanReport, ScanSkill, ScanAgent } from "./scan.js";
+import type { HarnessScan, ScanReport, ScanSkill, ScanAgent } from "./scan.js";
+import { oneHarnessReport } from "./testing/one-harness-report.test-support.js";
 
 /** The graded ring the grade line names, read from the one table. */
 const INTEGRITY = printedLabelOf("Truthfulness");
 
-function report(over: Partial<ScanReport> = {}): ScanReport {
-  return {
-    dir: "myrepo",
-    instructions: null,
-    skills: [],
-    agents: [],
-    hooks: [],
-    hookInventory: [],
-    handWrittenHooks: [],
-    staleHooks: [],
-    commands: 0,
-    mcp: false,
-    hookEventIssues: [],
-    frontmatterIssues: [],
-    frontmatterValueIssues: [],
-    skillMetaIssues: [],
-    mcpIssues: [],
-    mcpHookIssues: [],
-    descriptionOverlaps: [],
-    descriptionBudgetIssues: [],
-    trifectaFindings: [],
-    skillFenceIssues: [],
-    instructionImportIssues: [],
-    instructionImportsChecked: 0,
-    deadReferences: () => [],
-    pluginLayoutIssues: [],
-    unclaimedSurfaces: [],
-    delegationTrifecta: [],
-    hookBlockFindings: [],
-    hookMatcherFindings: [],
-    malformedFrontmatter: [],
-    warnings: [],
-    instructionWeight: null,
-    untested: 0,
-    puritySummary: { pure: 0, bounded: 0, unrestricted: 0 },
-    ...over,
-  };
-}
+const report = (over: Partial<HarnessScan> = {}): ScanReport =>
+  oneHarnessReport({ dir: "myrepo", ...over });
 
 function skill(over: Partial<ScanSkill> = {}): ScanSkill {
   return {
@@ -116,6 +81,7 @@ test("description overlap → a DIFFERENTIATE recommendation (possible)", () => 
         {
           a: "caveman",
           b: "compress",
+          paths: ["skills/caveman/SKILL.md", "skills/compress/SKILL.md"],
           similarity: 0.86,
           message:
             "skills caveman and compress have near-identical descriptions",
@@ -169,6 +135,7 @@ test("likely dead-ends are ordered before possible proxies", () => {
         {
           a: "x",
           b: "y",
+          paths: ["skills/x/SKILL.md", "skills/y/SKILL.md"],
           similarity: 0.9,
           message: "near-identical descriptions",
         },

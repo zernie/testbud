@@ -470,6 +470,9 @@ npx testbud eval evals/tdd.eval.ts::tdd::codex   # one of them
 
 In a file that exports one eval, there is no key: `evals/tdd.eval.ts::codex`.
 
+- **Without `targets`, an eval runs on the repo's one harness.** In a repo of
+  several, `testbud eval` exits `2` and asks for `--harness=<name>`, so a run is
+  never paid for on a harness nobody chose.
 - **Each target is a run of its own**, with its own verdict and its own lock. The
   numbers of two targets are never mixed into one.
 - **The target names who runs it.** A `harness`, `model` or `effort` anywhere else

@@ -16,30 +16,35 @@
 
 import { unique, uniqueBy } from "remeda";
 
+import type { Held } from "./held.js";
+
 /** A finding about one named unit (a skill, a subagent, a hook), in two parts. */
-export interface NamedFinding {
+export type NamedFinding = Held<{
   readonly name: string;
   /** What is wrong, without the unit's name. */
   readonly problem: string;
   /** The one edit that fixes it. */
   readonly edit: string;
-}
+}>;
 
-/** Units that share one problem and one edit, in the order they were first seen. */
-export interface FindingGroup {
+/**
+ * Units that share one problem and one edit under the same harnesses, in the
+ * order they were first seen.
+ */
+export type FindingGroup = Held<{
   readonly problem: string;
   readonly edit: string;
   readonly names: readonly string[];
-}
+}>;
 
 /** How many names a line spells out before it says "+N more". */
 export const NAMES_SHOWN = 5;
 
-const keyOf = (f: { readonly problem: string; readonly edit: string }) =>
-  JSON.stringify([f.problem, f.edit]);
+const keyOf = (f: Omit<FindingGroup, "names">) =>
+  JSON.stringify([f.problem, f.edit, f.harnesses]);
 
 /**
- * Groups by exact problem AND edit, keeping first-seen order for groups and
+ * Groups by exact problem, edit AND harnesses, keeping first-seen order for groups and
  * for the names within each, and never listing a name twice in one group.
  */
 export function groupFindings(
@@ -48,6 +53,7 @@ export function groupFindings(
   return uniqueBy(items, keyOf).map((first) => ({
     problem: first.problem,
     edit: first.edit,
+    harnesses: first.harnesses,
     names: unique(
       items.filter((i) => keyOf(i) === keyOf(first)).map((i) => i.name),
     ),
@@ -73,6 +79,6 @@ export function namesLine(
  * A surface that can lay the parts out (the terminal, the PR comment) reads
  * the {@link FindingGroup} itself.
  */
-export function groupLine(g: FindingGroup): string {
+export function groupLine(g: Omit<FindingGroup, "harnesses">): string {
   return `${namesLine(g.names)}: ${g.problem} → ${g.edit}`;
 }

@@ -17,7 +17,6 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import {
   harnessRefusal,
   normalizeHarnessName,
-  soleCandidate,
   type NeedsChoice,
 } from "./adapter-registry.js";
 
@@ -57,21 +56,21 @@ export interface HarnessChoiceIo {
   readonly remember: (configDir: string, harness: string) => void;
 }
 
-/** The question: why it is asked, the candidates, and what Enter does. */
-function harnessQuestion(sel: NeedsChoice, enter: string): string {
+/** The question: why it is asked, and the candidates. */
+function harnessQuestion(sel: NeedsChoice): string {
   const names = sel.candidates.map((a) => a.name).join("/");
   const why =
     sel.reason === "shared-only"
       ? `only files several tools read (${sel.paths.join(", ")})`
       : "no harness's own files";
-  return `Which harness is this repo for? It has ${why}. [${names}] (Enter = ${enter === "" ? "skip" : enter}): `;
+  return `Which harness is this repo for? It has ${why}. [${names}] (Enter = skip): `;
 }
 
 /**
  * Settle a `needs-choice` selection: ask (when {@link decideHarnessPrompt}
  * says so) and remember the answer in the cwd's config, or refuse. Enter
- * accepts the only candidate; with several, Enter declines, and so does a name
- * that is no candidate: nothing is written and the fix is returned.
+ * declines, and so does a name that is no candidate: nothing is written and the
+ * fix is returned.
  */
 export async function chooseHarness(
   sel: NeedsChoice,
@@ -83,10 +82,9 @@ export async function chooseHarness(
     message: harnessRefusal(sel, { target: ctx.target, cwd: ctx.cwd }),
   };
   if (decideHarnessPrompt(ctx) === "refuse") return refused;
-  const enter = soleCandidate(sel)?.name ?? "";
-  const answer = await io.ask(harnessQuestion(sel, enter));
+  const answer = await io.ask(harnessQuestion(sel));
   const adapter = sel.candidates.find(
-    (a) => a.name === normalizeHarnessName(answer || enter),
+    (a) => a.name === normalizeHarnessName(answer),
   );
   if (adapter === undefined) return refused;
   io.remember(ctx.cwd, adapter.name);

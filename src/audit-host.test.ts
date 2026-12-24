@@ -96,7 +96,19 @@ const REPORT: AuditReport = {
     tool: "testbud",
     kind: "audit",
     testbudVersion: "0.0.0",
-    harness: "h",
+    harnesses: [
+      {
+        name: "h",
+        read: {
+          skills: 2,
+          agents: 1,
+          commands: 0,
+          outputStyles: "not-supported",
+          hooks: 0,
+          mcp: false,
+        },
+      },
+    ],
     dir: "/x",
   },
   score: {
@@ -124,6 +136,8 @@ const REPORT: AuditReport = {
     commands: 0,
     mcp: false,
     untested: 1,
+    untestedHarness: 1,
+    unevaluated: 1,
   },
 };
 

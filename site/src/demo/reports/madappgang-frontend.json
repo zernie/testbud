@@ -1,11 +1,23 @@
 {
   "meta": {
-    "schemaVersion": 7,
+    "schemaVersion": 8,
     "tool": "testbud",
     "kind": "audit",
     "testbudVersion": "0.0.0-semantically-released",
-    "harness": "claude-code",
-    "harnessBasis": "--harness=",
+    "harnesses": [
+      {
+        "name": "claude-code",
+        "basis": "--harness=",
+        "read": {
+          "skills": 0,
+          "agents": 1,
+          "commands": 0,
+          "outputStyles": 0,
+          "hooks": 0,
+          "mcp": false
+        }
+      }
+    ],
     "dir": "frontend"
   },
   "score": {
@@ -85,7 +97,8 @@
       "rationale": "Tool \"AskUserQuestion\" is never available to a subagent. Remove it from the tools list.",
       "fix": "In \"tester\", remove or correct the tool \"AskUserQuestion\". It isn't an available tool, so it's silently dropped from the contract.",
       "detector": "subagent-tool-contract",
-      "confidence": "likely"
+      "confidence": "likely",
+      "harnesses": ["claude-code"]
     }
   ],
   "inventory": {
@@ -103,26 +116,29 @@
       "configured": 0
     }
   },
-  "contextCost": {
-    "alwaysLoaded": {
-      "unit": "chars",
-      "total": 0,
-      "parts": [
-        {
-          "part": "instructions",
-          "kind": "counted",
-          "total": 0,
-          "files": []
-        },
-        {
-          "part": "output-style",
-          "kind": "none"
-        },
-        {
-          "part": "skill-listing",
-          "kind": "none"
-        }
-      ]
+  "contextCost": [
+    {
+      "harness": "claude-code",
+      "alwaysLoaded": {
+        "unit": "chars",
+        "total": 0,
+        "parts": [
+          {
+            "part": "instructions",
+            "kind": "counted",
+            "total": 0,
+            "files": []
+          },
+          {
+            "part": "output-style",
+            "kind": "none"
+          },
+          {
+            "part": "skill-listing",
+            "kind": "none"
+          }
+        ]
+      }
     }
-  }
+  ]
 }

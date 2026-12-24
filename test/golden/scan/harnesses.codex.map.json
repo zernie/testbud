@@ -1,12 +1,140 @@
 {
   "scan": {
     "dir": "/__testbud_repo__",
-    "instructions": {
-      "file": "AGENTS.md",
-      "state": "hand-written",
-      "references": "unmarked"
+    "harnesses": [
+      {
+        "name": "codex",
+        "read": {
+          "skills": 1,
+          "agents": 0,
+          "commands": 0,
+          "outputStyles": "not-supported",
+          "hooks": 0,
+          "mcp": false
+        },
+        "safetyUnits": 1,
+        "instructions": {
+          "file": "AGENTS.md",
+          "state": "hand-written",
+          "references": "unmarked"
+        },
+        "instructionWeight": {
+          "unit": "bytes",
+          "limit": 32768,
+          "onExceed": "truncates",
+          "files": [
+            {
+              "path": "AGENTS.md",
+              "size": 54,
+              "role": "root",
+              "scope": "repo"
+            }
+          ],
+          "committedTotal": 54,
+          "effectiveTotal": 54,
+          "overBy": null,
+          "unreadImports": [],
+          "unweighedPatterns": [],
+          "redirects": []
+        },
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "instructions": 54,
+          "outputStyle": {
+            "kind": "not-supported"
+          },
+          "skillListing": {
+            "kind": "counted",
+            "total": 91,
+            "files": [
+              {
+                "path": ".agents/skills/own-codex/SKILL.md",
+                "size": 91
+              }
+            ]
+          },
+          "total": 145,
+          "skillListingLimit": {
+            "kind": "limit",
+            "limit": 8000
+          }
+        }
+      }
+    ],
+    "commands": 0,
+    "outputStyles": "not-supported",
+    "instructionImportsChecked": 0,
+    "untested": 1,
+    "untestedHarness": 1,
+    "unevaluated": 1,
+    "evaluable": 1,
+    "coverageEvidence": {
+      "executed": 0,
+      "colocated": 0,
+      "configured": 0
     },
-    "ownTestSignal": false,
+    "hooks": [],
+    "hookInventory": [],
+    "handWrittenHooks": [],
+    "staleHooks": [],
+    "hookEventIssues": [],
+    "hookBlockFindings": [],
+    "hookMatcherFindings": [],
+    "mcpIssues": [],
+    "mcpHookIssues": [],
+    "pluginLayoutIssues": [],
+    "frontmatterIssues": [],
+    "frontmatterValueIssues": [],
+    "malformedFrontmatter": [],
+    "skillMetaIssues": [],
+    "skillFenceIssues": [],
+    "descriptionOverlaps": [],
+    "descriptionBudgetIssues": [],
+    "trifectaFindings": [],
+    "delegationRisks": [],
+    "skillRefIssues": [],
+    "instructionImportIssues": [],
+    "vocabularyNotes": [],
+    "deprecatedKeyFiles": [],
+    "notLoadedAgents": [],
+    "unclaimedSurfaces": [
+      {
+        "dir": ".ai/skills",
+        "kind": "skill",
+        "files": [
+          ".ai/skills/extra-claude-code/SKILL.md"
+        ],
+        "readBy": [],
+        "declare": {
+          "harness": "claude-code",
+          "root": ".ai"
+        },
+        "homes": [
+          ".agents/skills"
+        ],
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "dir": "skills",
+        "kind": "skill",
+        "files": [
+          "skills/own-claude-code/SKILL.md"
+        ],
+        "readBy": [
+          "claude-code"
+        ],
+        "homes": [
+          ".agents/skills"
+        ],
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "warnings": [],
+    "agents": [],
     "skills": [
       {
         "name": "own-codex",
@@ -17,88 +145,20 @@
         "resourceIssues": [],
         "allowedTools": [],
         "fenceIssue": null,
-        "trifecta": null
+        "trifecta": null,
+        "harnesses": [
+          "codex"
+        ]
       }
     ],
-    "agents": [],
-    "hooks": [],
-    "hookInventory": [],
-    "handWrittenHooks": [],
-    "staleHooks": [],
-    "commands": 0,
-    "outputStyles": "not-supported",
+    "puritySummary": {
+      "pure": 0,
+      "bounded": 0,
+      "unrestricted": 0
+    },
     "mcp": false,
     "lsp": false,
-    "skillRefIssues": [],
-    "hookEventIssues": [],
-    "vocabularyNotes": [],
-    "frontmatterIssues": [],
-    "frontmatterValueIssues": [],
-    "skillMetaIssues": [],
-    "mcpIssues": [],
-    "mcpHookIssues": [],
-    "descriptionOverlaps": [],
-    "descriptionBudgetIssues": [],
-    "trifectaFindings": [],
-    "skillFenceIssues": [],
-    "unclaimedSurfaces": [
-      {
-        "dir": ".ai/skills",
-        "root": ".ai",
-        "kind": "skill",
-        "count": 1,
-        "message": ".ai/skills/ holds 1 skill that no harness testbud knows about reads, so none of it is in this grade. Three ways out: keep it where it is and say so in .testbudrc.json (`{\"harnesses\":{\"claude-code\":{\"roots\":[\".ai\"]}}}` — see docs/configuration.md), audit it on its own (`testbud audit .ai`), or move it somewhere a harness loads from (`.agents/skills/`, `.claude/skills/`, `skills/`)."
-      }
-    ],
-    "pluginLayoutIssues": [],
-    "delegationTrifecta": [],
-    "hookBlockFindings": [],
-    "hookMatcherFindings": [],
-    "malformedFrontmatter": [],
-    "warnings": [],
-    "instructionWeight": {
-      "unit": "bytes",
-      "limit": 32768,
-      "onExceed": "truncates",
-      "files": [
-        {
-          "path": "AGENTS.md",
-          "size": 54,
-          "role": "root",
-          "scope": "repo"
-        }
-      ],
-      "committedTotal": 54,
-      "effectiveTotal": 54,
-      "overBy": null,
-      "unreadImports": [],
-      "unweighedPatterns": [],
-      "redirects": []
-    },
-    "alwaysLoaded": {
-      "unit": "bytes",
-      "instructions": 54,
-      "outputStyle": {
-        "kind": "not-supported"
-      },
-      "skillListing": {
-        "kind": "counted",
-        "total": 91,
-        "files": [
-          {
-            "path": ".agents/skills/own-codex/SKILL.md",
-            "size": 91
-          }
-        ]
-      },
-      "total": 145,
-      "skillListingLimit": {
-        "kind": "limit",
-        "limit": 8000
-      }
-    },
-    "instructionImportIssues": [],
-    "instructionImportsChecked": 0,
+    "ownTestSignal": false,
     "deadReferences": [
       {
         "from": "AGENTS.md",
@@ -107,31 +167,32 @@
         "via": "code",
         "resolution": {
           "kind": "missing"
-        }
+        },
+        "harnesses": [
+          "codex"
+        ]
       }
-    ],
-    "untested": 1,
-    "untestedHarness": 1,
-    "unevaluated": 1,
-    "evaluable": 1,
-    "coverageEvidence": {
-      "executed": 0,
-      "colocated": 0,
-      "configured": 0
-    },
-    "puritySummary": {
-      "pure": 0,
-      "bounded": 0,
-      "unrestricted": 0
-    }
+    ]
   },
   "audit": {
     "meta": {
-      "schemaVersion": 7,
+      "schemaVersion": 8,
       "tool": "testbud",
       "kind": "audit",
       "testbudVersion": "0.0.0-scan-golden",
-      "harness": "codex",
+      "harnesses": [
+        {
+          "name": "codex",
+          "read": {
+            "skills": 1,
+            "agents": 0,
+            "commands": 0,
+            "outputStyles": "not-supported",
+            "hooks": 0,
+            "mcp": false
+          }
+        }
+      ],
       "dir": "/__testbud_repo__"
     },
     "score": {
@@ -155,10 +216,10 @@
           "score": 100,
           "weight": 1,
           "findings": [
-            "1 surface dir no harness testbud knows about reads. Another tool's folder loads in that tool, so this doesn't change your grade"
+            "2 surface dirs none of this repo's harnesses read: .ai/skills (1), skills (1). Another tool may load them, so this doesn't change your grade"
           ],
           "advisoryFindings": [
-            "1 surface dir no harness testbud knows about reads. Another tool's folder loads in that tool, so this doesn't change your grade"
+            "2 surface dirs none of this repo's harnesses read: .ai/skills (1), skills (1). Another tool may load them, so this doesn't change your grade"
           ]
         },
         {
@@ -218,39 +279,67 @@
         "configured": 0
       }
     },
-    "contextCost": {
-      "alwaysLoaded": {
-        "unit": "bytes",
-        "total": 145,
-        "parts": [
+    "findings": [
+      {
+        "rule": "unread-surface",
+        "findings": [
           {
-            "part": "instructions",
-            "kind": "counted",
-            "total": 54,
-            "files": [
-              {
-                "path": "AGENTS.md",
-                "size": 54
-              }
+            "kind": "finding",
+            "path": ".ai/skills",
+            "subject": "1 skill",
+            "message": "none of your agents (codex) reads it. If a tool copies it to your agents, run that tool first. If not: put `{\"harnesses\":{\"codex\":{},\"claude-code\":{\"roots\":[\".ai\"]}}}` in .testbudrc.json, or move it to `.agents/skills/`.",
+            "harnesses": [
+              "codex"
             ]
           },
           {
-            "part": "output-style",
-            "kind": "not-supported"
-          },
-          {
-            "part": "skill-listing",
-            "kind": "counted",
-            "total": 91,
-            "files": [
-              {
-                "path": ".agents/skills/own-codex/SKILL.md",
-                "size": 91
-              }
+            "kind": "finding",
+            "path": "skills",
+            "subject": "1 skill",
+            "message": "none of your agents (codex) reads it. Add claude-code beside codex to `harnesses` in .testbudrc.json, or move it to `.agents/skills/`.",
+            "harnesses": [
+              "codex"
             ]
           }
         ]
       }
-    }
+    ],
+    "contextCost": [
+      {
+        "harness": "codex",
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "total": 145,
+          "parts": [
+            {
+              "part": "instructions",
+              "kind": "counted",
+              "total": 54,
+              "files": [
+                {
+                  "path": "AGENTS.md",
+                  "size": 54
+                }
+              ]
+            },
+            {
+              "part": "output-style",
+              "kind": "not-supported"
+            },
+            {
+              "part": "skill-listing",
+              "kind": "counted",
+              "total": 91,
+              "files": [
+                {
+                  "path": ".agents/skills/own-codex/SKILL.md",
+                  "size": 91
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
   }
 }

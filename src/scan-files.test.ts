@@ -18,7 +18,7 @@ import { describe, it, expect } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-import { scanPlugin, type ScanInstructions, type ScanReport } from "./scan.js";
+import { type ScanInstructions, type ScanReport } from "./scan.js";
 import { scanFiles, BROWSER_ROOT } from "./scan-files.js";
 import { buildAuditReport } from "./audit-report.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
@@ -32,6 +32,7 @@ import {
   shownBy,
   stabilize,
 } from "./scan-report-compare.js";
+import { scanOne } from "./testing/scan-one.test-support.js";
 
 const shown = shownBy(RULES, RULE_GROUPS);
 
@@ -39,7 +40,10 @@ const OPTS = { harness: "claude-code", testbudVersion: "9.9.9-parity-test" };
 
 /** The disk engine over a checkout, under the default harness. */
 const diskScan = (abs: string): ScanReport =>
-  scanPlugin(diskView(abs), claudeCodeLayout, claudeCodeDialect);
+  scanOne(diskView(abs), {
+    layout: claudeCodeLayout,
+    dialect: claudeCodeDialect,
+  });
 
 /** A checkout read into a file map, the GitHub fetch stand-in. */
 const mapOf = (abs: string): Readonly<Record<string, string>> =>
@@ -340,7 +344,9 @@ describe("scanFiles — non-plugin and empty inputs", () => {
       "CLAUDE.md": "# Rules\n\nBe careful.\n",
     };
     const report = scanFiles(map);
-    expect(report.instructions).toEqual(unmarkedRoot("hand-written"));
+    expect(report.harnesses[0].instructions).toEqual(
+      unmarkedRoot("hand-written"),
+    );
     expect(report.skills).toEqual([]);
     expect(report.agents).toEqual([]);
     // Deterministic — buildAuditReport consumes it without touching disk.
@@ -354,17 +360,21 @@ describe("scanFiles — non-plugin and empty inputs", () => {
       "CLAUDE.md": "# Rules\n",
       "CLAUDE.md.spec.ts": "export default {}\n",
     };
-    expect(scanFiles(map).instructions).toEqual(unmarkedRoot("spec-managed"));
+    expect(scanFiles(map).harnesses[0].instructions).toEqual(
+      unmarkedRoot("spec-managed"),
+    );
   });
 
   it("calls a root `@AGENTS.md` pointer a redirect when the scan read its target (#765)", () => {
     const map = { "CLAUDE.md": "@AGENTS.md\n", "AGENTS.md": "# Rules\n" };
-    expect(scanFiles(map).instructions).toEqual(unmarkedRoot("redirect"));
+    expect(scanFiles(map).harnesses[0].instructions).toEqual(
+      unmarkedRoot("redirect"),
+    );
   });
 
   it("reports an empty map as an empty machine (no surfaces)", () => {
     const report = scanFiles({});
-    expect(report.instructions).toBeNull();
+    expect(report.harnesses[0].instructions).toBeNull();
     expect(report.skills).toEqual([]);
     expect(report.hooks).toEqual([]);
     expect(report.mcp).toBe(false);
@@ -547,11 +557,17 @@ describe("scanFiles parity for INSTRUCTION files (the shape no vendored fixture 
       ["disk", disk],
       ["browser", browser],
     ] as const) {
-      expect([name, r.instructionWeight?.committedTotal]).toEqual([name, 216]);
-      expect([name, r.instructionWeight?.effectiveTotal]).toEqual([name, 286]);
+      expect([name, r.harnesses[0].instructionWeight?.committedTotal]).toEqual([
+        name,
+        216,
+      ]);
+      expect([name, r.harnesses[0].instructionWeight?.effectiveTotal]).toEqual([
+        name,
+        286,
+      ]);
       expect([
         name,
-        r.instructionWeight?.files.map((f) => f.path).sort(),
+        r.harnesses[0].instructionWeight?.files.map((f) => f.path).sort(),
       ]).toEqual([
         name,
         [

@@ -11,7 +11,12 @@ import {
   buildMarketplaceReport,
   AUDIT_SCHEMA_VERSION,
 } from "./audit-report.js";
-import type { ScanReport } from "./scan.js";
+import type { HarnessScan, ScanReport } from "./scan.js";
+import {
+  FIXTURE_HARNESS,
+  mergedReport,
+  oneHarnessReport,
+} from "./testing/one-harness-report.test-support.js";
 import type { MarketplaceInfo } from "./marketplace.js";
 import type { PluginScore } from "./score-core.js";
 import { applyRules, type FilteredScan } from "./core/apply-rules.js";
@@ -23,61 +28,64 @@ import { RULES, RULE_GROUPS } from "./rules/index.js";
 const shown = <S extends ScanInput>(scan: S) =>
   applyRules(RULES, RULE_GROUPS, ruleResolver(defaultSeverities(RULES)), scan);
 
-function makeReport(over: Partial<ScanReport> = {}): FilteredScan<ScanReport> {
-  return shown({
-    dir: "/x/demo",
-    instructions: null,
-    skills: [],
-    agents: [],
-    hooks: [],
-    hookInventory: [],
-    handWrittenHooks: [],
-    staleHooks: [],
-    commands: 1,
-    mcp: false,
-    hookEventIssues: [],
-    frontmatterIssues: [],
-    frontmatterValueIssues: [],
-    skillMetaIssues: [],
-    mcpIssues: [],
-    mcpHookIssues: [],
-    descriptionOverlaps: [],
-    descriptionBudgetIssues: [],
-    trifectaFindings: [],
-    skillFenceIssues: [],
-    instructionImportIssues: [],
-    instructionImportsChecked: 0,
-    pluginLayoutIssues: [],
-    unclaimedSurfaces: [],
-    delegationTrifecta: [],
-    hookBlockFindings: [],
-    hookMatcherFindings: [],
-    malformedFrontmatter: [],
-    warnings: [],
-    untested: 0,
-    puritySummary: { pure: 0, bounded: 0, unrestricted: 0 },
-    ...over,
-  } as ScanReport);
+const makeReport = (
+  over: Partial<HarnessScan> = {},
+): FilteredScan<ScanReport> =>
+  shown(oneHarnessReport({ dir: "/x/demo", commands: 1, ...over }));
+
+/** A repository two harnesses read, whose one skill the second does not load. */
+function twoHarnesses(): FilteredScan<ScanReport> {
+  const skill: HarnessScan["skills"][number] = {
+    name: "a",
+    path: "skills/a/SKILL.md",
+    hasDescription: true,
+    allowedTools: [],
+    userInvoked: true,
+    resourceIssues: [],
+    trifecta: null,
+    fenceIssue: null,
+  };
+  return shown(
+    mergedReport([
+      [FIXTURE_HARNESS, { skills: [skill] }],
+      ["other-harness", {}],
+    ]),
+  );
 }
 
 describe("buildAuditReport", () => {
   it("stamps a versioned, self-describing meta (no clock in the pure builder)", () => {
     const r = buildAuditReport(makeReport(), {
-      harness: "claude-code",
       testbudVersion: "9.9.9",
     });
     expect(r.meta.schemaVersion).toBe(AUDIT_SCHEMA_VERSION);
     expect(r.meta.tool).toBe("testbud");
-    expect(r.meta.harness).toBe("claude-code");
     expect(r.meta.testbudVersion).toBe("9.9.9");
     expect(r.meta.dir).toBe("/x/demo");
     expect(r.meta.generatedAt).toBeUndefined(); // CLI's job, not the builder's
   });
 
+  it("names every harness the repository was read under, what was read, and why", () => {
+    const r = buildAuditReport(twoHarnesses(), {
+      harnessBasis: { [FIXTURE_HARNESS]: "its settings file" },
+      testbudVersion: "1.0.0",
+    });
+    // Guards: a harness left out of the report's account of the run, or one
+    // harness's counts or basis printed for another.
+    expect(
+      r.meta.harnesses.map((h) => [h.name, h.basis, h.read.skills]),
+    ).toEqual([
+      [FIXTURE_HARNESS, "its settings file", 1],
+      ["other-harness", undefined, 0],
+    ]);
+    // The inventory is of the repository, not of one harness.
+    expect(r.inventory.skills).toBe(1);
+  });
+
   it("carries the category score + the inventory", () => {
     const r = buildAuditReport(
       makeReport({ untested: 3, commands: 2, mcp: true }),
-      { harness: "codex", testbudVersion: "1.0.0" },
+      { testbudVersion: "1.0.0" },
     );
     expect(r.score.categories.length).toBe(6); // + the Evaluated ring
     expect(typeof r.score.overall).toBe("number");
@@ -88,6 +96,10 @@ describe("buildAuditReport", () => {
       commands: 2,
       mcp: true,
       untested: 3,
+      untestedHarness: 0,
+      unevaluated: 0,
+      outputStyles: "not-supported",
+      coverageEvidence: { executed: 0, colocated: 0, configured: 0 },
     });
   });
 
@@ -96,22 +108,15 @@ describe("buildAuditReport", () => {
     // able to tell "has harnesses, no evals" from "has neither".
     const r = buildAuditReport(
       makeReport({ untested: 1, untestedHarness: 1, unevaluated: 4 }),
-      { harness: "claude-code", testbudVersion: "1.0.0" },
+      { testbudVersion: "1.0.0" },
     );
     expect(r.inventory.untestedHarness).toBe(1);
     expect(r.inventory.unevaluated).toBe(4);
-    // A producer predating the split omits them entirely (additive/optional).
-    const legacy = buildAuditReport(makeReport({ untested: 1 }), {
-      harness: "claude-code",
-      testbudVersion: "1.0.0",
-    });
-    expect(legacy.inventory.untestedHarness).toBeUndefined();
-    expect(legacy.inventory.unevaluated).toBeUndefined();
   });
 
   it("🔴 the JSON distinguishes `not measured` from a measured 0 on Evaluated", () => {
     const report = makeReport({ evaluable: 4, unevaluated: 4 });
-    const opts = { harness: "claude-code", testbudVersion: "1.0.0" };
+    const opts = { testbudVersion: "1.0.0" };
     const evalRing = (firingMeasured: boolean) =>
       buildAuditReport(report, {
         ...opts,
@@ -146,7 +151,6 @@ describe("buildAuditReport", () => {
       ] as unknown as ScanReport["agents"],
     });
     const r = buildAuditReport(report, {
-      harness: "claude-code",
       testbudVersion: "1.0.0",
     });
     expect(r.recommendations.length).toBeGreaterThan(0);
@@ -155,12 +159,10 @@ describe("buildAuditReport", () => {
 
   it("omits `adoptable` when there are no un-spec'd surfaces", () => {
     const r = buildAuditReport(makeReport(), {
-      harness: "claude-code",
       testbudVersion: "1.0.0",
     });
     expect(r.adoptable).toBeUndefined();
     const r2 = buildAuditReport(makeReport(), {
-      harness: "claude-code",
       testbudVersion: "1.0.0",
       adoptableSurfaces: [],
     });
@@ -169,7 +171,6 @@ describe("buildAuditReport", () => {
 
   it("carries adoptable surfaces + the create-all + per-surface commands", () => {
     const r = buildAuditReport(makeReport(), {
-      harness: "claude-code",
       testbudVersion: "1.0.0",
       adoptableSurfaces: ["skills/foo/SKILL.md", "agents/bar.md"],
     });
@@ -189,7 +190,6 @@ describe("buildAuditReport", () => {
 
   it("is JSON-serializable round-trip (it IS the wire format)", () => {
     const r = buildAuditReport(makeReport(), {
-      harness: "claude-code",
       testbudVersion: "1.0.0",
     });
     expect(JSON.parse(JSON.stringify(r))).toEqual(r);
@@ -212,7 +212,7 @@ describe("buildAuditReport", () => {
           },
         ] as unknown as ScanReport["agents"],
       }),
-      { harness: "claude-code", testbudVersion: "1.0.0" },
+      { testbudVersion: "1.0.0" },
     );
     expect(Object.keys(r).sort()).toEqual([
       "inventory",
@@ -233,7 +233,7 @@ describe("buildAuditReport", () => {
     ]);
     expect(Object.keys(r.meta).sort()).toEqual([
       "dir",
-      "harness",
+      "harnesses",
       "kind",
       "schemaVersion",
       "testbudVersion",
@@ -268,28 +268,17 @@ describe("buildAuditReport", () => {
       "confidence",
       "detector",
       "fix",
+      "harnesses",
       "rationale",
       "surface",
     ]);
     expect(Object.keys(r.inventory).sort()).toEqual([
       "agents",
       "commands",
+      "coverageEvidence",
       "hooks",
       "mcp",
-      "skills",
-      "untested",
-    ]);
-    // The two-tier fields are ADDITIVE: present only when the scan split them,
-    // and pinned here so the mirror is updated with them (never silently).
-    const split = buildAuditReport(
-      makeReport({ untestedHarness: 2, unevaluated: 5 }),
-      { harness: "claude-code", testbudVersion: "1.0.0" },
-    );
-    expect(Object.keys(split.inventory).sort()).toEqual([
-      "agents",
-      "commands",
-      "hooks",
-      "mcp",
+      "outputStyles",
       "skills",
       "unevaluated",
       "untested",
@@ -298,7 +287,7 @@ describe("buildAuditReport", () => {
     // …and the ring's third state adds exactly one key to a CategoryScore.
     const notMeasured = buildAuditReport(
       makeReport({ evaluable: 1, unevaluated: 1 }),
-      { harness: "claude-code", testbudVersion: "1.0.0" },
+      { testbudVersion: "1.0.0" },
     ).score.categories.find((c) => c.key === "Evaluated");
     expect(Object.keys(notMeasured ?? {}).sort()).toEqual([
       "advisory",
@@ -312,7 +301,6 @@ describe("buildAuditReport", () => {
 
   it("carries the observations summary when provided (additive/optional)", () => {
     const r = buildAuditReport(makeReport({}), {
-      harness: "claude-code",
       testbudVersion: "1.0.0",
       observations: {
         total: 2,
@@ -374,7 +362,6 @@ describe("buildLeaderboardReport / buildMarketplaceReport", () => {
 describe("the inventory's output styles", () => {
   const inventory = (outputStyles: ScanReport["outputStyles"]) =>
     buildAuditReport(makeReport({ outputStyles }), {
-      harness: "acme",
       testbudVersion: "9.9.9",
     }).inventory;
 
@@ -408,6 +395,7 @@ describe("buildAuditReport — ungraded group findings", () => {
     findings: () => [
       {
         kind: "finding" as const,
+        harnesses: ["reads-it"] as const,
         path: "skills/pdf/SKILL.md",
         subject: "pdf",
         message: "flagged",
@@ -416,7 +404,7 @@ describe("buildAuditReport — ungraded group findings", () => {
   });
   const groups = { shown: { graded: false, label: "Shown", blurb: "Never." } };
   const scan = makeReport();
-  const opts = { harness: "h", testbudVersion: "1.0.0" };
+  const opts = { testbudVersion: "1.0.0" };
   const sw = (on: boolean) => ({ mayFire: () => on, firesAt: () => on });
 
   it("is absent when no rule of the group is on", () => {
@@ -447,6 +435,7 @@ describe("buildAuditReport — ungraded group findings", () => {
             findings: [
               {
                 kind: "finding",
+                harnesses: ["reads-it"],
                 path: "skills/pdf/SKILL.md",
                 subject: "pdf",
                 message: "flagged",
@@ -463,7 +452,7 @@ describe("buildAuditReport — ungraded group findings", () => {
 });
 
 describe("buildAuditReport — contextCost", () => {
-  const weight: NonNullable<ScanReport["instructionWeight"]> = {
+  const weight: NonNullable<HarnessScan["instructionWeight"]> = {
     unit: "bytes",
     limit: 32768,
     onExceed: "truncates",
@@ -496,30 +485,33 @@ describe("buildAuditReport — contextCost", () => {
           skillListingLimit: { kind: "not-modelled" },
         },
       }),
-      { harness: "h", testbudVersion: "1.0.0" },
+      { testbudVersion: "1.0.0" },
     );
     expect(r.meta.schemaVersion).toBe(AUDIT_SCHEMA_VERSION);
-    expect(r.contextCost).toEqual({
-      alwaysLoaded: {
-        unit: "bytes",
-        total: 140,
-        parts: [
-          {
-            part: "instructions",
-            kind: "counted",
-            total: 100,
-            files: [{ path: "INSTRUCTIONS.md", size: 100 }],
-          },
-          { part: "output-style", kind: "not-supported" },
-          {
-            part: "skill-listing",
-            kind: "counted",
-            total: 40,
-            files: [{ path: "skills/a/SKILL.md", size: 40 }],
-          },
-        ],
+    expect(r.contextCost).toEqual([
+      {
+        harness: FIXTURE_HARNESS,
+        alwaysLoaded: {
+          unit: "bytes",
+          total: 140,
+          parts: [
+            {
+              part: "instructions",
+              kind: "counted",
+              total: 100,
+              files: [{ path: "INSTRUCTIONS.md", size: 100 }],
+            },
+            { part: "output-style", kind: "not-supported" },
+            {
+              part: "skill-listing",
+              kind: "counted",
+              total: 40,
+              files: [{ path: "skills/a/SKILL.md", size: 40 }],
+            },
+          ],
+        },
       },
-    });
+    ]);
   });
 
   it("names an unresolved style and leaves the field off when nothing was weighed", () => {
@@ -535,14 +527,13 @@ describe("buildAuditReport — contextCost", () => {
           skillListingLimit: { kind: "not-modelled" },
         },
       }),
-      { harness: "h", testbudVersion: "1.0.0" },
+      { testbudVersion: "1.0.0" },
     );
-    expect(r.contextCost?.alwaysLoaded.parts.slice(1)).toEqual([
+    expect(r.contextCost?.[0].alwaysLoaded.parts.slice(1)).toEqual([
       { part: "output-style", kind: "unresolved", name: "Terse" },
       { part: "skill-listing", kind: "not-modelled" },
     ]);
     const none = buildAuditReport(makeReport(), {
-      harness: "h",
       testbudVersion: "1.0.0",
     });
     expect("contextCost" in none).toBe(false);

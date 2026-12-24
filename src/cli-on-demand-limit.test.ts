@@ -15,6 +15,7 @@ import { checkAlwaysLoadedLimits } from "./core/always-loaded-limits.js";
 import { checkOnDemandFiles } from "./core/on-demand-limits.js";
 import { cleanupTmpDir, humanCliEnv, makeTmpDir } from "./core/test-utils.js";
 import { RULES } from "./rules/index.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -40,7 +41,7 @@ function put(rel: string, body: string): void {
 }
 
 const config = (rules: Readonly<Record<string, unknown>>): string =>
-  JSON.stringify({ rules });
+  declaringMd({ rules });
 
 beforeEach(() => {
   dir = makeTmpDir("on-demand-limit-config");
@@ -93,7 +94,7 @@ test("an override turns the rule off for one folder only", () => {
   put("other/CLAUDE.md", `# Other\n\n${"x".repeat(200)}\n`);
   put(
     ".testbudrc.json",
-    JSON.stringify({
+    declaringMd({
       rules: { [TRUNCATION]: ["error", { limit: 100 }] },
       overrides: [{ files: ["pkg/**"], rules: { [TRUNCATION]: "off" } }],
     }),
@@ -108,7 +109,7 @@ test("an override turns the rule off for one folder only", () => {
 test("an override at warn reports the folder without failing", () => {
   put(
     ".testbudrc.json",
-    JSON.stringify({
+    declaringMd({
       rules: { [TRUNCATION]: ["error", { limit: 100 }] },
       overrides: [{ files: ["pkg/**"], rules: { [TRUNCATION]: "warn" } }],
     }),

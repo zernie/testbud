@@ -11,7 +11,9 @@ import { terminalPaint } from "./term-colour.js";
 import { NAMES_SHOWN, type FindingGroup } from "./core/finding-groups.js";
 
 describe("groupBlock", () => {
-  const group = (names: readonly string[]): FindingGroup => ({
+  const group = (
+    names: readonly string[],
+  ): Omit<FindingGroup, "harnesses"> => ({
     problem: "P",
     edit: "E",
     names,

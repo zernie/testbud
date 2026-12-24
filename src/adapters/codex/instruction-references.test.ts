@@ -11,10 +11,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanupTmpDir, makeTmpDir } from "../../core/test-utils.js";
 import { folderInstructionFiles } from "../../host/folder-instructions.io.js";
 import { scanFiles } from "../../scan-files.js";
-import { scanPlugin, type ScanReport } from "../../scan.js";
+import { type ScanReport } from "../../scan.js";
 import { codexDialect } from "./dialect.js";
 import { codexLayout } from "./layout.js";
 import { diskView } from "../../host/disk-view.io.js";
+import { scanOne } from "../../testing/scan-one.test-support.js";
 
 const FILES = {
   "AGENTS.md": [
@@ -66,9 +67,13 @@ describe("dead references in a Codex repository, in both engines", () => {
     const engines = [
       [
         "disk",
-        scanPlugin(diskView(abs), codexLayout, codexDialect, {
-          folderFiles: () => folderInstructionFiles(abs, codexLayout),
-        }),
+        scanOne(
+          diskView(abs),
+          { layout: codexLayout, dialect: codexDialect },
+          {
+            folderFiles: () => folderInstructionFiles(abs, codexLayout),
+          },
+        ),
       ],
       ["browser", scanFiles(FILES, codexLayout, codexDialect, "x")],
     ] as const;

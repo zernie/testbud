@@ -30,6 +30,7 @@ import { legacyBaselineFiles } from "../../core/legacy-baseline.js";
 import { cleanupTmpDir, makeTmpDir } from "../../core/test-utils.js";
 import { runCliInProcess } from "../../host/cli-in-process.io.js";
 import { RULES } from "../../rules/index.js";
+import { codexAdapter } from "./adapter.js";
 
 const CLI = resolve(import.meta.dirname, "..", "..", "..", "dist", "cli.js");
 const RULE_ID =
@@ -81,6 +82,7 @@ function append(rel: string, body: string): void {
 function store(): BaselineStore {
   const parsed = parseBaselineStore(
     readFileSync(join(dir, BASELINE_FILE), "utf-8"),
+    () => [codexAdapter.name],
   );
   if (Result.isFailure(parsed)) throw new Error(parsed.failure);
   return parsed.success;
@@ -156,8 +158,8 @@ describe("the skill listing over Codex's thread-start budget (8,000)", () => {
 
   it("with a file: an equal tree holds and growth fails; no output-style part", async () => {
     await run(["lint", "--update-baseline"]);
-    const [entries] = Object.values(store().rules);
-    expect(Object.keys(entries?.["."]?.parts ?? {})).toEqual([
+    const entry = store().rules[RULE_ID]?.["."]?.[codexAdapter.name];
+    expect(Object.keys(entry?.parts ?? {})).toEqual([
       "instructions",
       "skill-listing",
     ]);

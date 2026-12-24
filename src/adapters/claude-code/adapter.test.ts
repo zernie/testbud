@@ -1,5 +1,5 @@
 /**
- * Adapter-bundle test suite (vitest): claudeCodeAdapter bundles all five ports, passes the conformance kit, the kit catches a broken adapter, detect recognizes a CLAUDE.md / .claude-plugin repo (and not an empty dir), detectAdapter falls back to Claude Code, getAdapter looks up by name
+ * Adapter-bundle test suite (vitest): claudeCodeAdapter bundles all five ports, passes the conformance kit, the kit catches a broken adapter, detect recognizes a CLAUDE.md / .claude-plugin repo (and not an empty dir), getAdapter looks up by name
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
@@ -14,12 +14,7 @@ import {
   runAdapterConformance,
 } from "../../adapter-conformance.js";
 import { conformance } from "../../entries/harness/kit.js";
-import {
-  detectAdapter,
-  detectAdapterResult,
-  resolveAdapter,
-  getAdapter,
-} from "../../adapter-registry.js";
+import { getAdapter } from "../../adapter-registry.js";
 import { writtenHookNotice } from "../../hook-install.js";
 import type { HarnessAdapter } from "../../core/adapter.js";
 import { makeTmpDir, cleanupTmpDir } from "../../core/test-utils.js";
@@ -307,38 +302,6 @@ test("detect: specificity + via — empty 0, CLAUDE.md 1, manifest 3", () => {
       specificity: 3,
       via: "manifest", // strong signal wins
     });
-  } finally {
-    cleanupTmpDir(dir);
-  }
-});
-
-test("detectAdapterResult falls back to Claude Code for an unmarked repo", () => {
-  const dir = makeTmpDir("adapter-registry");
-  try {
-    const r = detectAdapterResult(dir);
-    assert.equal(r.adapter.name, "claude-code");
-    assert.equal(r.fallback, true);
-    assert.deepEqual(r.ambiguousWith, []);
-    writeFileSync(join(dir, "CLAUDE.md"), "# rules\n");
-    const r2 = detectAdapterResult(dir);
-    assert.equal(r2.adapter.name, "claude-code");
-    assert.equal(r2.fallback, false);
-    assert.equal(detectAdapter(dir).name, "claude-code");
-  } finally {
-    cleanupTmpDir(dir);
-  }
-});
-
-test("resolveAdapter: --harness override wins, unknown throws", () => {
-  const dir = makeTmpDir("adapter-resolve");
-  try {
-    assert.equal(resolveAdapter(dir).name, "claude-code"); // auto-detect
-    assert.equal(resolveAdapter(dir, "claude-code"), claudeCodeAdapter);
-    assert.equal(resolveAdapter(dir, "codex").name, "codex"); // registered override
-    assert.throws(
-      () => resolveAdapter(dir, "no-such-harness"),
-      /Unknown harness/,
-    );
   } finally {
     cleanupTmpDir(dir);
   }

@@ -40,7 +40,7 @@ as a gate.
 
 ```bash
 npx testbud audit --preset=experimental
-npx testbud lint --preset=experimental
+npx testbud lint --preset=experimental --harness=claude-code
 ```
 
 **Turn it on for the repository**, the whole experimental group or this rule

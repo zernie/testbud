@@ -51,6 +51,7 @@ import {
   registryReachable,
   type Probe,
 } from "./host/install-e2e.io.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const ROOT = resolve(".");
 
@@ -124,6 +125,7 @@ describe.skipIf(!online)("the packed tarball, installed with defaults", () => {
         join(consumer, "package.json"),
         JSON.stringify({ name: "consumer", version: "1.0.0", private: true }),
       );
+      writeFileSync(join(consumer, ".testbudrc.json"), declaringMd());
       writeFileSync(join(consumer, "app.py"), "def handler():\n    pass\n");
       writeFileSync(join(consumer, "app.ts"), "export function handler() {}\n");
       writeFileSync(

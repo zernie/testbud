@@ -35,6 +35,7 @@ import {
 import { cleanupTmpDir, makeTmpDir } from "../../core/test-utils.js";
 import { runCliInProcess } from "../../host/cli-in-process.io.js";
 import { RULES } from "../../rules/index.js";
+import { claudeCodeAdapter } from "./adapter.js";
 
 const CLI = resolve(import.meta.dirname, "..", "..", "..", "dist", "cli.js");
 const SPEC_ENTRY = resolve(
@@ -98,10 +99,21 @@ function append(rel: string, body: string): void {
 function store(): BaselineStore {
   const parsed = parseBaselineStore(
     readFileSync(join(dir, BASELINE_FILE), "utf-8"),
+    () => [claudeCodeAdapter.name],
   );
   if (Result.isFailure(parsed)) throw new Error(parsed.failure);
   return parsed.success;
 }
+
+/** This harness's entries for the rule, by bundle. */
+const entries = (): Readonly<Record<string, BaselineEntry>> =>
+  Object.fromEntries(
+    Object.entries(store().rules[RULE_ID] ?? {}).flatMap(([at, byHarness]) =>
+      Object.entries(byHarness)
+        .filter(([harness]) => harness === claudeCodeAdapter.name)
+        .map(([, entry]) => [at, entry]),
+    ),
+  );
 
 /** Every file under `.testbud/`, so a test can say `lint` wrote nothing. */
 function testbudDir(): readonly string[] {
@@ -194,10 +206,8 @@ describe("the skill listing over Claude Code's listing budget (6,000 chars)", ()
 
   it("with a file: an equal tree holds, growth fails, a shrink fails until recorded", async () => {
     expect((await run(["lint", "--update-baseline"])).code).toBe(0);
-    const entry = store().rules;
-    const [ruleEntries] = Object.values(entry);
-    expect(ruleEntries?.["."]?.parts?.["skill-listing"]?.value).toBe(7530);
-    expect(ruleEntries?.["."]?.direction).toBe("shrink-only");
+    expect(entries()["."]?.parts?.["skill-listing"]?.value).toBe(7530);
+    expect(entries()["."]?.direction).toBe("shrink-only");
 
     const held = await lint();
     expect(held.code).toBe(0);
@@ -328,8 +338,7 @@ describe("the old baseline file", () => {
     const migrate = await run(["lint", "--update-baseline"]);
     expect(migrate.out).toContain(`migrated ${LEGACY}`);
     expect(existsSync(join(dir, LEGACY))).toBe(false);
-    const [entries] = Object.values(store().rules);
-    expect(entries?.["."]?.parts?.["instructions"]?.value).toBe(30);
+    expect(entries()["."]?.parts?.["instructions"]?.value).toBe(30);
     const after = await lint();
     expect(after.code).toBe(2);
     expect(after.out).toContain("Grew 7,560 → 7,578 chars (+18)");
@@ -386,10 +395,6 @@ function twoBundles(): void {
     "# Alpha\n\nAlpha plugin instructions here.\n",
   );
 }
-
-/** The rule's entries in the store. */
-const entries = (): Readonly<Record<string, BaselineEntry>> =>
-  Object.values(store().rules)[0] ?? {};
 
 describe("several bundles: init and a scoped update touch only what they measured", () => {
   it("init records every bundle lint scores, so the next lint holds", async () => {

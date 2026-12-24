@@ -130,7 +130,7 @@ test("skill→skill refs are found in a `skills/` plugin, not just under `.claud
       // The message names a file the reader can open — the REAL path, not the
       // synthetic key the lookup is done by.
       assert.ok(
-        issues.every((i) => i.startsWith(`${root}/`)),
+        issues.every((i) => i.message.startsWith(`${root}/`)),
         `${root}: ${JSON.stringify(issues)}`,
       );
     } finally {

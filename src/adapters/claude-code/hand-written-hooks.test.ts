@@ -37,6 +37,7 @@ import {
   humanCliEnv,
 } from "../../core/test-utils.js";
 import { diskView } from "../../host/disk-view.io.js";
+import { declaringMd } from "../../testing/harness-list.test-support.js";
 
 const REPO = resolve(import.meta.dirname, "..", "..", "..");
 const CLI = join(REPO, "dist", "cli.js");
@@ -64,7 +65,7 @@ function optIn(dir: string): void {
   write(
     dir,
     ".testbudrc.json",
-    JSON.stringify({ rules: { "hand-written-hook": "warn" } }),
+    declaringMd({ rules: { "hand-written-hook": "warn" } }),
   );
 }
 
@@ -244,7 +245,7 @@ test("an edited compiled line is a hook-script-exists ERROR under the preset —
     write(
       dir,
       ".testbudrc.json",
-      JSON.stringify({ extends: "testbud:recommended" }),
+      declaringMd({ extends: "testbud:recommended" }),
     );
     const path = join(dir, ".claude", "settings.json");
     writeFileSync(
@@ -286,7 +287,11 @@ test("a hand-written hook is one finding that names it; nothing in it is taken f
     const scan = scanPlugin(diskView(dir), claudeCodeLayout, claudeCodeDialect);
     assert.deepEqual(scan.hooks, []);
     assert.deepEqual(scan.handWrittenHooks, [
-      { event: "PostToolUse", command: "sh -c 'node hooks/gone.mjs'" },
+      {
+        file: ".claude/settings.json",
+        event: "PostToolUse",
+        command: "sh -c 'node hooks/gone.mjs'",
+      },
     ]);
     const r = cli(dir, "lint");
     assert.equal(r.status, 0, r.stdout);
@@ -339,7 +344,7 @@ test("three hand-written hooks are three findings; `false` in the config turns t
     write(
       dir,
       ".testbudrc.json",
-      JSON.stringify({ rules: { "hand-written-hook": false } }),
+      declaringMd({ rules: { "hand-written-hook": false } }),
     );
     assert.deepEqual(handWritten(cli(dir, "lint").stdout), []);
   } finally {
@@ -351,8 +356,11 @@ test("off by default: without opting in, a hand-written hook is not reported", (
   const dir = makeTmpDir("hwh-default-off");
   try {
     write(dir, "CLAUDE.md", "# x\nRun `npm test`.\n");
+    write(dir, ".testbudrc.json", declaringMd());
     write(dir, ".claude/settings.json", settings("npx prettier --check ."));
-    assert.deepEqual(handWritten(cli(dir, "lint").stdout), []);
+    const r = cli(dir, "lint");
+    assert.equal(r.status, 0, r.stdout);
+    assert.deepEqual(handWritten(r.stdout), []);
   } finally {
     cleanupTmpDir(dir);
   }

@@ -25,6 +25,8 @@ import { join, resolve } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 
 import { initGitRepo, makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+import { readerOf } from "./third-harness.test-support.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 // __dirname is src/ when vitest resolves the .ts source → ".." is the repo root.
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
@@ -88,6 +90,10 @@ function testbudTest(...args: string[]): void {
 
 /** `testbud lint`'s output. It exits non-zero on findings, which is not an error here. */
 function testbudLint(): string {
+  // Written here, not up front: `testbud test` in these cases reads the harness
+  // off the repo's files, and only `lint` needs it listed.
+  if (!existsSync(join(dir, ".testbudrc.json")))
+    write(".testbudrc.json", declaringMd());
   try {
     return execFileSync("node", [CLI, "lint"], {
       cwd: dir,
@@ -392,14 +398,27 @@ test("a repo that targets Codex is not credited for a Claude Code hook", () => {
     "precondition: as a Claude Code repo, the run records the hook",
   );
 
-  // One file turns it into a Codex repo. Nothing else changes.
+  // A second harness's own file: the repo is both, and the hook still counts.
   write(".codex/config.toml", "[mcp_servers]\n");
   write("t.harness.mjs", harnessExercising(".testbud/hooks/a.hook.mjs"));
   testbudTest();
   assert.deepEqual(
     recorded(),
+    [".testbud/hooks/a.hook.mjs"],
+    "a run in a repo of two harnesses loses the first one's hook",
+  );
+
+  // Declared as Codex alone, it is that harness's repo.
+  write(
+    ".testbudrc.json",
+    JSON.stringify({ harnesses: { [readerOf("AGENTS.md").name]: {} } }),
+  );
+  write("t.harness.mjs", harnessExercising(".testbud/hooks/a.hook.mjs"));
+  testbudTest();
+  assert.deepEqual(
+    recorded(),
     [],
-    "the recorder must discover with the ACTIVE layout, not the default one",
+    "the recorder must discover with the SELECTED layouts, not the default one",
   );
 });
 
@@ -604,7 +623,7 @@ test("an ALREADY-tracked coverage.json gets one warning line on the next run", (
 // nothing; and `lint` looked for the artifact in `plugins/p/.testbud/`, which
 // nothing ever writes.
 test("under bundles: all, a run over a NESTED bundle's hook is recorded and credited", () => {
-  write(".testbudrc.json", JSON.stringify({ bundles: "all" }));
+  write(".testbudrc.json", declaringMd({ bundles: "all" }));
   write("plugins/p/.testbud/hooks/n.hook.mjs", "process.exit(0);\n");
   write(
     "plugins/p/.claude-plugin/plugin.json",

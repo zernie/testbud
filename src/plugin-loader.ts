@@ -32,26 +32,20 @@
  * to preserve `loadPlugin(dir)` ergonomics and the public `testbud/*` exports).
  */
 import { futureArm, seal } from "./core/future.js";
-import {
-  chosenHooks,
-  hookBlocks,
-  type HookBlock,
-  type PluginHooks,
-} from "./core/hook-normalize.js";
+import { everyHookBlock, hookSourceOf, manifestIn } from "./hook-blocks.js";
+import { chosenHooks } from "./core/hook-normalize.js";
 import * as Result from "effect/Result";
 
 import { join, relative, basename } from "./posix-path.js";
 import {
   hookDiskOf,
   type FileView,
-  type HookReads,
   type ListFailure,
   type ReadFailure,
   type ViewOf,
 } from "./core/file-view.js";
 
 import { assertNever } from "./core/hash.js";
-import type { SettingsCodec } from "./core/settings-codec.js";
 import {
   materializePrefix,
   surfaceDirs,
@@ -280,151 +274,6 @@ export function describeNotLoaded({ path, reason }: NotLoaded): string {
 
 const MAX_SKILL_FILE_BYTES = 256 * 1024;
 
-/** Parse a JSON file, or null on any error (missing / malformed). */
-function safeReadJson(
-  reads: HookReads,
-  path: string,
-): Record<string, unknown> | null {
-  try {
-    return JSON.parse(reads.read(path)) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
-
-/** Read and return the `.hooks` field of a JSON file, or undefined on any error. */
-function readHooksFile(reads: HookReads, path: string): unknown {
-  return safeReadJson(reads, path)?.hooks;
-}
-
-/**
- * Parse the layout's manifest through its own CODEC. A TOML harness's manifest
- * (hooks, `[mcp_servers]`) would otherwise read as empty through a JSON parse.
- *
- * One code path now, where there used to be `if (settingsFormat === "toml")`
- * over a JSON fallback: the codec is the branch, so a third encoding needs no
- * edit here.
- */
-function safeReadManifest(
-  reads: HookReads,
-  root: string,
-  layout: PluginLayout,
-): Record<string, unknown> | null {
-  const path = join(root, layout.manifestPath);
-  // `exists` first: `read` answers "" for a missing file, and a codec may parse
-  // "" as an empty table where a missing manifest must stay `null`.
-  if (!reads.exists(path)) return null;
-  try {
-    return layout.legacySettings.parse(reads.read(path));
-  } catch {
-    // Missing, unreadable, or malformed — the caller falls through to the
-    // other hook locations, exactly as it did for a bad JSON manifest.
-    return null;
-  }
-}
-
-/**
- * Read the `.hooks` field of a settings file through the layout's codec. A TOML
- * harness's hooks would otherwise be read as zero by a JSON parse.
- */
-function readSettingsHooks(
-  reads: HookReads,
-  path: string,
-  codec: SettingsCodec,
-): unknown {
-  try {
-    return codec.parse(reads.read(path)).hooks;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Read the hooks block, handling the real-world plugin layouts:
- *   1. inline `hooks` object in .claude-plugin/plugin.json,
- *   2. a `hooks` *string* in plugin.json pointing at a hooks JSON file,
- *   3. the `hooks/hooks.json` convention (e.g. obra/superpowers) — auto-discovered,
- *   4. a plain repo's `.claude/settings.json`.
- */
-function readHooks(
-  view: FileView,
-  read: ManifestRead,
-): ReturnType<typeof chosenHooks> {
-  return chosenHooks(hookBlocksOf(view.root, hookDiskOf(view), read));
-}
-
-/**
- * Every `hooks` block ONE harness reads in the repo at the absolute `root`,
- * through `reads`, as written, each with the file it came from — what the hook inventory is built
- * from. {@link loadPlugin} keeps only the block a run executes; an inventory of
- * what the repo registers reads every one, here.
- */
-export function readHookBlocks(
-  root: string,
-  reads: HookReads,
-  layout: PluginLayout,
-): readonly HookBlock[] {
-  return hookBlocksOf(root, reads, {
-    layout,
-    manifest: safeReadManifest(reads, root, layout),
-  });
-}
-
-/** {@link readHookBlocks} over a manifest the caller already parsed. */
-function hookBlocksOf(
-  root: string,
-  reads: HookReads,
-  read: ManifestRead,
-): readonly HookBlock[] {
-  const { layout } = read;
-  const settingsPath = join(root, layout.settingsPath);
-  const settings = (): unknown =>
-    reads.exists(settingsPath)
-      ? readSettingsHooks(reads, settingsPath, layout.legacySettings)
-      : undefined;
-  return hookBlocks(readPluginHooks(root, reads, read), layout, settings);
-}
-
-/** Layouts 1–3 of {@link readHooks}: what the PLUGIN declares, and whether it declared anything. */
-function readPluginHooks(
-  root: string,
-  reads: HookReads,
-  { layout, manifest: m }: ManifestRead,
-): PluginHooks {
-  // A malformed manifest must not crash the loader — fall through to the
-  // other layouts (safeReadManifest returns null on a parse error). Format-aware
-  // so a Codex `config.toml` manifest's `[hooks]` is read, not skipped.
-  if (m) {
-    if (typeof m.hooks === "string") {
-      const file = join(root, m.hooks);
-      return {
-        declared: true,
-        hooks: readHooksFile(reads, file),
-        file: relative(root, file),
-      };
-    }
-    if (m.hooks !== undefined)
-      return {
-        declared: true,
-        hooks: m.hooks,
-        file: layout.manifestPath,
-        inManifest: true,
-      };
-  }
-  // Optional: a harness whose hooks are in-process code modules has no
-  // standalone hooks FILE, so there is nothing to look for here.
-  if (layout.hooksConventionPath !== undefined) {
-    const conventionPath = join(root, layout.hooksConventionPath);
-    if (reads.exists(conventionPath))
-      return {
-        declared: true,
-        hooks: readHooksFile(reads, conventionPath),
-        file: layout.hooksConventionPath,
-      };
-  }
-  return { declared: false };
-}
-
 /**
  * The {@link LinkHop} of every walk but a SKILLS folder's: only that one may
  * cross a directory link, once per path (`skillTreeEntryOfIn` in
@@ -577,9 +426,11 @@ export function loadPlugin(
   const excluded = excludedBy(excludes);
   const read: ManifestRead = {
     layout,
-    manifest: safeReadManifest(hookDiskOf(view), root, layout),
+    manifest: manifestIn(hookSourceOf(view), layout),
   };
-  const { hooks, file, shadowed } = readHooks(view, read);
+  const { hooks, file, shadowed } = chosenHooks(
+    everyHookBlock(hookSourceOf(view), layout),
+  );
   // Expand the plugin-root token to the real absolute path so the actual hook
   // scripts execute — we test the shipped wiring, not a reimplementation.
   const resolvedHooks = hooks

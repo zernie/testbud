@@ -211,7 +211,7 @@ import {
   type BaselineFiles,
   type ContextCreepLimits,
   type InitBaseline,
-} from "./context-creep-lint.js";
+} from "./always-loaded-lint.js";
 import { measuredPerHarness } from "./always-loaded-measure.js";
 import { declaredMcp, type DeclaredMcp } from "./mcp-declared.js";
 import { harnessFileFor } from "./generate-harness-for.js";

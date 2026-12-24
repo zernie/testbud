@@ -190,34 +190,70 @@ export function harnessRefusal(
       ? `only files several tools read (${sel.paths.join(", ")})`
       : "no harness's own files found";
   return [
-    `✗ cannot tell which harness this repo targets: ${reason}. Set it up for one (or add --harness=<name> to your command, for one run):`,
+    `✗ cannot tell which harness this repo targets: ${reason}. If it uses one of these, set it up (or add --harness=<name> to your command, for one run):`,
     ...harnessFixes(sel, where).map((c) => `  ${c}`),
   ].join("\n");
 }
 
+/** The harnesses the repository's own files point at, one `name (file)` each. */
+const foundText = (harnesses: NonEmpty<SelectedHarness>): string =>
+  harnesses
+    .map(({ adapter, basis }) => `${adapter.name} (${basisText(basis)})`)
+    .join(", ");
+
 /**
- * The harness Enter accepts at a terminal: the only candidate, when there is
- * exactly one. With several, Enter names none of them.
+ * Why `lint` stops: nobody said which harnesses the repository uses. `lint` is
+ * what CI gates on, and one that reads only what it can guess passes a
+ * repository half of which it never opened. It names what the repository's own
+ * files point at, with the line to paste; undefined when a flag or the config
+ * says.
  */
-export function soleCandidate(sel: NeedsChoice): HarnessAdapter | undefined {
-  const [only, ...rest] = sel.candidates;
-  return rest.length === 0 ? only : undefined;
+export function unlistedRefusal(
+  sel: HarnessSelection,
+  where: Readonly<{ target: string; cwd: string }>,
+): string | undefined {
+  if (isNeedsChoice(sel)) return harnessRefusal(sel, where);
+  if (sel.harnesses.every((h) => h.basis.kind !== "evidence")) return undefined;
+  const names = sel.harnesses.map((h) => h.adapter.name);
+  const file =
+    where.target === where.cwd
+      ? ".testbudrc.json"
+      : `${where.target}/.testbudrc.json`;
+  return [
+    `✗ lint needs to know which agents this repo uses. Found: ${foundText(sel.harnesses)}.`,
+    `  Add to ${file}:  ${harnessesSnippet(names)}`,
+  ].join("\n");
 }
 
 /**
- * What Enter accepts at `init`'s question: the harnesses with own files, else
- * the only one that could be meant. Never used headless: a shared file decides
- * nothing without a person's Enter.
+ * One line per harness whose own files are here and that `harnesses`, a list
+ * somebody wrote, leaves out: the list was right once and the repository moved
+ * on. Nothing for a run the flag narrowed, or one that read the files itself.
  */
-export function enterDefaults(
+export function unlistedNotes(
+  harnesses: NonEmpty<SelectedHarness>,
   evidence: HarnessEvidence,
-  all: NonEmpty<HarnessAdapter>,
-): readonly HarnessAdapter[] {
-  if (evidence.kind === "own") return evidence.found.map((e) => e.adapter);
-  const sel = selectionOf(evidence, all);
-  const sole = isNeedsChoice(sel) ? soleCandidate(sel) : undefined;
-  return sole === undefined ? [] : [sole];
+): readonly string[] {
+  if (evidence.kind !== "own") return [];
+  if (harnesses.some((h) => h.basis.kind !== "config")) return [];
+  const listed = harnesses.map((h) => h.adapter.name);
+  return evidence.found
+    .filter(({ adapter }) => !listed.includes(adapter.name))
+    .map(
+      ({ adapter: { name }, path }) =>
+        `ℹ this repo also has ${name} files (${path}), but .testbudrc.json doesn't list ${name}`,
+    );
 }
+
+/**
+ * What Enter accepts at `init`'s question: the harnesses with own files. A
+ * file several tools read suggests none, even when testbud knows one reader of
+ * it: the repository may be for a tool testbud does not know.
+ */
+export const enterDefaults = (
+  evidence: HarnessEvidence,
+): readonly HarnessAdapter[] =>
+  evidence.kind === "own" ? evidence.found.map((e) => e.adapter) : [];
 
 /** Is this a selection that could not choose? */
 export function isNeedsChoice(sel: HarnessSelection): sel is NeedsChoice {

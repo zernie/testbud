@@ -109,7 +109,7 @@ async function fromQuestion(
 ): Promise<InitHarnesses> {
   const answer = await collectHarnessAnswer(ask, {
     known: ADAPTERS.map((a) => a.name),
-    defaults: enterDefaults(evidence, ADAPTERS).map((a) => a.name),
+    defaults: enterDefaults(evidence).map((a) => a.name),
     normalize: normalizeHarnessName,
   });
   return answer === undefined

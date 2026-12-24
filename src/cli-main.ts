@@ -355,7 +355,11 @@ import {
   normalizeHarnessName,
   declaredHarnessNames,
   getAdapter,
+  harnessEvidenceAt,
+  unlistedNotes,
+  unlistedRefusal,
 } from "./adapter-registry.js";
+import { declaredFor, type Declared } from "./declared-for.js";
 import {
   legacyRepoNudge,
   legacyRootFrom,
@@ -3238,7 +3242,10 @@ interface BundleCheck {
 type BundleRun = Pick<
   BundleCheck,
   "config" | "rules" | "silent" | "harnesses" | "excludes" | "frame"
->;
+> & {
+  /** The folder the harnesses are declared in; their `roots` hold there. */
+  readonly declaredIn: string;
+};
 
 /**
  * A severity together with the rule that set it. Every finding line prints
@@ -3365,7 +3372,7 @@ function bundleScan(
     scanHarnesses(
       diskView(abs),
       mapNonEmpty(
-        declaredAt(run.harnesses, { target: abs, config: run.frame.root }),
+        declaredAt(run.harnesses, { target: abs, config: run.declaredIn }),
         (h) => ({
           ...harnessToScan(h, (a) => forkReader(a, abs)),
           ...(folderFiles === undefined
@@ -3787,6 +3794,40 @@ function writeArtifact(outputPath: string, artifact: StampedMarkdown): void {
   writeFileSync(resolve(process.cwd(), outputPath), artifact);
 }
 
+/** The harnesses declared for `target`, from its own config or the project's. */
+const declaredForTarget = (target: string, project: Declared): Declared =>
+  declaredFor(target, project, (dir) =>
+    existsSync(join(dir, TESTBUDRC)) ? loadConfig(dir).harnesses : undefined,
+  );
+
+/**
+ * The harnesses `lint` reads the repository as. It never asks and never goes by
+ * what the files suggest (#1025, #1438): unnamed harnesses are the fix and exit
+ * 2. `--summary`, the session-start line, prints the fix, exits 0 and still
+ * reports on the harnesses found, so a repository that has no list yet does not
+ * go quiet about its findings.
+ */
+function settleLintHarnesses(
+  sel: HarnessSelection,
+  where: Readonly<{ target: string; cwd: string; summary: boolean }>,
+): ChosenHarnesses {
+  const refusal = unlistedRefusal(sel, where);
+  if (refusal !== undefined && !where.summary) return refuseRun(refusal);
+  if (refusal !== undefined) console.log(refusal);
+  return isNeedsChoice(sel) ? stopRun(EXIT.ok) : sel;
+}
+
+/** Which harnesses a report is about, and the ones its config leaves out. */
+function printHarnesses(
+  harnesses: NonEmpty<SelectedHarness>,
+  target: string,
+): void {
+  const notes = unlistedNotes(harnesses, harnessEvidenceAt(target));
+  [harnessLine(harnesses), ...notes].forEach((line) => {
+    console.log(line);
+  });
+}
+
 async function lintChecks(
   args: Readonly<{
     restArgs: string[];
@@ -3825,27 +3866,21 @@ async function lintChecks(
   // against `scanRoot` (the target), so a scoped scan of another-harness repo
   // uses that repo's layout/dialect. Resolved BEFORE discovering instruction
   // files so the integrity sweep can include the harness's subagent dir (E2).
-  const harnessFlag = harnessFlagFrom(flags);
-  const lintSelection = resolveHarnessSelection({
-    root: scanRoot,
-    flag: harnessFlag,
-    declared: config?.harnesses,
+  const declared = declaredForTarget(scanRoot, {
+    harnesses: config?.harnesses,
+    dir: root,
   });
-  // `lint` never prompts and never guesses (#1025): no harness chosen is the
-  // fix line and exit 2 — except `--summary`, the session-start line, which
-  // must not vanish behind `2>/dev/null || true`: it prints the fix and exits 0.
-  if (isNeedsChoice(lintSelection)) {
-    const fix = harnessRefusal(lintSelection, { target: scanRoot, cwd: root });
-    if (summary) {
-      console.log(fix);
-      stopRun(EXIT.ok);
-    }
-    console.error(fix);
-    stopRun(EXIT.cannotRun);
-  }
+  const lintSelection = settleLintHarnesses(
+    resolveHarnessSelection({
+      root: scanRoot,
+      flag: harnessFlagFrom(flags),
+      declared: declared.harnesses,
+    }),
+    { target: scanRoot, cwd: root, summary },
+  );
   const { harnesses } = lintSelection;
-  refuseBadRoots(harnesses, { target: scanRoot, config: root });
-  if (!silent) console.log(harnessLine(harnesses));
+  refuseBadRoots(harnesses, { target: scanRoot, config: declared.dir });
+  if (!silent) printHarnesses(harnesses, scanRoot);
 
   // 🔴 WHICH ROOTS GET SCORED, and saying so either way (#185).
   //
@@ -3878,6 +3913,7 @@ async function lintChecks(
     harnesses,
     excludes,
     frame,
+    declaredIn: declared.dir,
   };
   if (!silent && nestedBundles.length > 0) {
     const rel = nestedBundles.map((b) => relative(scanRoot, b) || b);
@@ -9485,10 +9521,14 @@ function resolveCommandHarness(
   dir: string,
   harnessFlag: string | undefined,
 ): HarnessSelection {
+  const target = resolve(dir);
   return resolveHarnessSelection({
-    root: dir,
+    root: target,
     flag: harnessFlag,
-    declared: loadConfig().harnesses,
+    declared: declaredForTarget(target, {
+      harnesses: loadConfig().harnesses,
+      dir: resolve("."),
+    }).harnesses,
   });
 }
 
@@ -12964,7 +13004,10 @@ async function runVerb(argv: readonly string[]): Promise<void> {
               readersAt({
                 root: resolve(dirs[0]),
                 flag: harnessFlagFrom(args),
-                declared: config.harnesses,
+                declared: declaredForTarget(resolve(dirs[0]), {
+                  harnesses: config.harnesses,
+                  dir: projectRoot,
+                }).harnesses,
               }),
             )
           : null;
@@ -13057,10 +13100,15 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // A listed member inherits its marketplace's harness only where nothing
         // stronger chose one: the typed `--harness=`, then the config's declared
         // harnesses (which carry their surface roots), then the marketplace.
-        const declared = declaredHarnessNames(config.harnesses);
+        const declared = declaredForTarget(root, {
+          harnesses: config.harnesses,
+          dir: projectRoot,
+        });
         const harnessFlag =
           harnessFlagFrom(args) ??
-          (declared.length === 0 ? memberAdapter?.name : undefined);
+          (declaredHarnessNames(declared.harnesses).length === 0
+            ? memberAdapter?.name
+            : undefined);
         // Honor the SAME precedence as lint/compile (dogfood A): --harness= flag,
         // else the `.testbudrc.json` `harness` key, else auto-detect. Previously
         // audit auto-detected and IGNORED the declared harnesses, so a repo
@@ -13071,7 +13119,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
           resolveHarnessSelection({
             root,
             flag: harnessFlag,
-            declared: config.harnesses,
+            declared: declared.harnesses,
           }),
           {
             isTTY: process.stdout.isTTY && process.stdin.isTTY,
@@ -13084,7 +13132,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         );
         const { harnesses } = selection;
         const adapters = mapNonEmpty(harnesses, (h) => h.adapter);
-        refuseBadRoots(harnesses, { target: root, config: projectRoot });
+        refuseBadRoots(harnesses, { target: root, config: declared.dir });
         // The same single owner of "relative to which directory" `lint` uses
         // (#281): cwd, unless the audited dir is somebody else's repository.
         const frame = frameFor(projectRoot, root);
@@ -13092,12 +13140,12 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // rule found is gone from everything below (terminal, JSON, HTML).
         const report = auditScan(
           targets[0],
-          declaredAt(harnesses, { target: root, config: projectRoot }),
+          declaredAt(harnesses, { target: root, config: declared.dir }),
           config,
           { root, frame, excludes },
         );
         if (!quiet) {
-          console.log(harnessLine(harnesses));
+          printHarnesses(harnesses, root);
           // Install diagnostics from EACH harness — "is what testbud
           // assumes about this harness's install true on this machine". Advisory
           // only (machine state, not repo state), never scored, printed as-is.

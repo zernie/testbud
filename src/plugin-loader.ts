@@ -356,9 +356,8 @@ function readHooks(
 /**
  * Every `hooks` block ONE harness reads in the repo at the absolute `root`,
  * through `reads`, as written, each with the file it came from — what the hook inventory is built
- * from, once per declared harness. {@link loadPlugins} keeps only the first
- * harness's hooks, because that is what a run executes; an inventory of what
- * the repo registers has to read every harness, so it reads them here.
+ * from. {@link loadPlugin} keeps only the block a run executes; an inventory of
+ * what the repo registers reads every one, here.
  */
 export function readHookBlocks(
   root: string,
@@ -631,92 +630,6 @@ function instructionTree(
     : EMPTY_TREE;
 }
 
-/**
- * ONE declared harness for {@link loadPlugins}: the layout to read the repo
- * under, and the extra roots declared for THAT harness.
- */
-export interface HarnessLoad {
-  readonly layout: PluginLayout;
-  readonly roots?: readonly string[];
-  /** The name a nameless root `SKILL.md` gets; defaults to the root's basename. */
-  readonly rootName?: string;
-}
-
-/**
- * Load the repo once PER DECLARED HARNESS and merge the results into one
- * `LoadedPlugin` (#240).
- *
- * 🔴 THE MERGE IS WHY THIS EXISTS, AND THE DEDUPLICATION IS ITS WHOLE CONTRACT.
- * A repo that declares two harnesses is a repo whose grade must cover both — the
- * flat `harness` array could not do that, because whichever name sat first
- * decided the ONE layout everything was read under: measured on a repo with
- * `AGENTS.md` + `.ai/skills/alpha/SKILL.md`, Claude-Code-first graded the skill
- * and reported 0 chars of always-loaded instructions, Codex-first read
- * `AGENTS.md` and reported no skill at all. Neither order produced both halves.
- *
- * ⚠️ AND THE OBVIOUS FIX HAS AN OBVIOUS SECOND BUG: a repo honest enough to say
- * one tree serves both tools would then have that tree read twice and every
- * skill in it counted twice, so declaring the truth would lower the grade. So the
- * merge keys on the REAL ON-DISK PATH (`sources`), not on the materialized key:
- * the first harness to claim a file keeps it, later ones skip it, and the counts
- * are of files rather than of claims. Keying on the materialized key would not
- * do — two layouts can reach one file under two different keys (`.ai/.agents`
- * + `skills` and `.ai` + `.agents/skills` are the same directory), and that is
- * exactly the case an honest dual declaration produces.
- *
- * Settings come from the FIRST harness that yields any, and the file-map merge
- * is first-wins for the same reason: the primary harness is the one whose
- * dialect the report is rendered in, so its reading of a shared path is the one
- * the rest of the report is consistent with.
- */
-export function loadPlugins(
-  view: FileView,
-  harnesses: readonly HarnessLoad[],
-  excludes?: ExcludeSet,
-): LoadedPlugin {
-  const loads = harnesses.map((h) =>
-    loadPlugin(view, h.layout, excludes, h.roots, h.rootName),
-  );
-  /* v8 ignore next -- callers always pass >=1; the guard keeps the type honest */
-  if (loads.length <= 1) return loads[0] ?? EMPTY_LOAD;
-  const files: Record<string, string> = {};
-  const sources: Record<string, string> = {};
-  const seenOnDisk = new Set<string>();
-  const warnings: string[] = [];
-  for (const load of loads) {
-    for (const [key, content] of Object.entries(load.files)) {
-      // A file with no recorded source is one the loader synthesized rather than
-      // read (there are none today); key it by its own key so it still dedupes.
-      const onDisk = load.sources[key] ?? key;
-      if (seenOnDisk.has(onDisk)) continue;
-      seenOnDisk.add(onDisk);
-      files[key] = content;
-      sources[key] = onDisk;
-    }
-    for (const w of load.warnings) if (!warnings.includes(w)) warnings.push(w);
-  }
-  // First-wins, like `settings`.
-  const shadowed = loads.find((l) => l.shadowedSettingsHooks !== undefined);
-  // A key is project-only as the load that KEPT it read it.
-  const projectOnly = loads.flatMap((l) =>
-    (l.projectOnly ?? []).filter((k) => sources[k] === l.sources[k]),
-  );
-  return seal<LoadedPlugin>({
-    ...pickHooks(loads),
-    files,
-    sources,
-    ...(projectOnly.length > 0
-      ? { projectOnly: [...new Set(projectOnly)] }
-      : {}),
-    warnings,
-    ...pickShadowed(shadowed),
-    // Each on-disk path once: two harnesses that both read one tree meet the
-    // same unreadable file, and it is one file.
-    notLoaded: oncePerPath(loads.flatMap((l) => l.notLoaded)),
-    lspServers: loads.some((l) => l.lspServers),
-  });
-}
-
 /** The `hooksFile` key when hooks were loaded from `file`, or nothing — so the key is absent rather than `undefined`. */
 function hooksFileKey(
   hooks: unknown,
@@ -724,40 +637,6 @@ function hooksFileKey(
 ): Pick<LoadedPlugin, "hooksFile"> {
   return hooks && file !== undefined ? { hooksFile: file } : {};
 }
-
-/** The hooks of the first load that has any, as run and as written, and the file they came from. */
-function pickHooks(
-  loads: readonly LoadedPlugin[],
-): Pick<LoadedPlugin, "settings" | "hooksAsWritten" | "hooksFile"> {
-  const hooked = loads.find((l) => l.settings.hooks !== undefined);
-  if (hooked === undefined) return { settings: {} };
-  return {
-    settings: hooked.settings,
-    ...(hooked.hooksAsWritten === undefined
-      ? {}
-      : { hooksAsWritten: hooked.hooksAsWritten }),
-    ...(hooked.hooksFile === undefined ? {} : { hooksFile: hooked.hooksFile }),
-  };
-}
-
-/** The `shadowedSettingsHooks` key of `load`, or nothing — so the key is absent rather than `undefined`. */
-function pickShadowed(
-  load: LoadedPlugin | undefined,
-): Pick<LoadedPlugin, "shadowedSettingsHooks"> {
-  return load?.shadowedSettingsHooks === undefined
-    ? {}
-    : { shadowedSettingsHooks: load.shadowedSettingsHooks };
-}
-
-/** The shape `loadPlugins` returns for an empty harness list. */
-const EMPTY_LOAD: LoadedPlugin = seal<LoadedPlugin>({
-  settings: {},
-  files: {},
-  sources: {},
-  warnings: [],
-  notLoaded: [],
-  lspServers: false,
-});
 
 /**
  * Materialize every model surface (skills/agents/commands) into `files`, and
@@ -1254,6 +1133,13 @@ function keysNoPluginReads(
 }
 
 /**
+ * The warning for a directory that yields neither hooks nor files. True of the
+ * harness that read it, not of the directory: another harness may read more.
+ */
+export const NOTHING_LOADED =
+  "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — the deterministic harness would run an effectively empty machine.";
+
+/**
  * Flag surfaces a run holds but does not exercise by itself. A subagent
  * (`agents/`) runs only when the model calls it, a slash command (`commands/`)
  * only when the prompt names it, and an MCP server is not among the loaded
@@ -1287,9 +1173,7 @@ function pluginWarnings(
     );
   }
   if (!hooks && Object.keys(files).length === 0) {
-    warnings.push(
-      `nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — the deterministic harness would run an effectively empty machine.`,
-    );
+    warnings.push(NOTHING_LOADED);
   }
   return warnings;
 }

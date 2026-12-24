@@ -15,6 +15,7 @@ import { z } from "zod";
 
 import { makeTmpDir, cleanupTmpDir, humanCliEnv } from "./core/test-utils.js";
 import { RULES } from "./rules/index.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -101,7 +102,7 @@ test.each(MARK_FIXTURES)(
       });
       writeFileSync(
         join(dir, ".testbudrc.json"),
-        JSON.stringify({ rules: { [id]: level } }),
+        declaringMd({ rules: { [id]: level } }),
       );
     };
     const mine = (json: z.infer<typeof LintJson>): number =>

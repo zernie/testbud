@@ -32,6 +32,7 @@ import {
   readFrontmatter,
   yaml,
 } from "./core/frontmatter-read.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const REPO = resolve(import.meta.dirname, "..");
 const CLI = join(REPO, "dist", "cli.js");
@@ -97,6 +98,7 @@ function writeSpec(
 
 beforeEach(() => {
   dir = makeTmpDir();
+  writeFileSync(join(dir, ".testbudrc.json"), declaringMd());
   writeFileSync(
     join(dir, "package.json"),
     JSON.stringify({ name: "fence-fixture", version: "0.0.0", type: "module" }),
@@ -242,7 +244,7 @@ test("an excluded hand-written agent at the companion's path is not overwritten"
   writeFileSync(agent, mine);
   writeFileSync(
     join(dir, ".testbudrc.json"),
-    JSON.stringify({ exclude: [under(FENCED.layout, "agent", "**")] }),
+    declaringMd({ exclude: [under(FENCED.layout, "agent", "**")] }),
   );
   // Guards: the harness does not read `exclude`, so the clash check does not either.
   assert.notEqual(run("compile", writeSpec(skill, FENCED.name)).code, 0);

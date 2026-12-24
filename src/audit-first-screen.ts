@@ -156,11 +156,13 @@ interface RowContext {
 function leakPhrase(top: Deduction, ctx: RowContext): string {
   const t = trifectaExposure(ctx.scan);
   const n = t.exposed + t.inherited;
-  return row.rowPhrase(top.id, {
+  const said = row.rowPhrase(top.id, {
     count: `${String(n)} of ${String(t.assessable)}`,
     n,
     unitNoun: inventoryNoun(t.assessable, ctx.inventory),
   });
+  // The units are one harness's, so with several the row says whose.
+  return ctx.scan.harnesses.length === 1 ? said : `${said} (${t.harness})`;
 }
 
 /** The noun for `n` of the units a trifecta row counts against: agents, skills, or both. */
@@ -222,7 +224,7 @@ function tally(done: number, total: number, word: string): string {
 
 /** `X/T tested`, or the bare gap when no honest denominator exists. */
 function testedTally(r: GradedView<ScanReport>): string {
-  const total = r.evaluable ?? 0;
+  const total = r.evaluable;
   const gap = r.untestedHarness ?? r.untested;
   // `evaluable` counts what an eval could reach; a repo whose untested surfaces fall
   // outside it has no honest denominator, so it gets the bare gap instead of "0/0".
@@ -240,8 +242,7 @@ function testedText(c: CategoryScore, r: GradedView<ScanReport>): string {
       ? "nothing to test"
       : "hooks not measured";
   const ev = r.coverageEvidence;
-  const placementOnly =
-    ev !== undefined && ev.executed === 0 && ev.colocated > 0;
+  const placementOnly = ev.executed === 0 && ev.colocated > 0;
   return placementOnly ? `${testedTally(r)}, not run` : testedTally(r);
 }
 
@@ -250,7 +251,7 @@ function evaluatedText(c: CategoryScore, r: GradedView<ScanReport>): string {
   if (c.notMeasured === true) return "evals not run";
   if (c.score === null) return "evals n/a";
   const total = r.evaluable ?? 0;
-  const gap = r.unevaluated ?? total;
+  const gap = r.unevaluated;
   return tally(Math.max(0, total - gap), total, "evaluated");
 }
 

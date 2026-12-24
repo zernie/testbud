@@ -1,11 +1,164 @@
 {
   "scan": {
     "dir": "<ROOT>",
-    "instructions": {
-      "file": "CLAUDE.md",
-      "state": "hand-written",
-      "references": "unmarked"
+    "harnesses": [
+      {
+        "name": "claude-code",
+        "read": {
+          "skills": 1,
+          "agents": 0,
+          "commands": 0,
+          "outputStyles": 0,
+          "hooks": 0,
+          "mcp": false
+        },
+        "safetyUnits": 1,
+        "instructions": {
+          "file": "CLAUDE.md",
+          "state": "hand-written",
+          "references": "unmarked"
+        },
+        "instructionWeight": {
+          "unit": "chars",
+          "limit": 40000,
+          "onExceed": "warns",
+          "files": [
+            {
+              "path": "CLAUDE.md",
+              "size": 49,
+              "role": "root",
+              "scope": "repo"
+            }
+          ],
+          "committedTotal": 49,
+          "effectiveTotal": 49,
+          "overBy": null,
+          "unreadImports": [],
+          "unweighedPatterns": [],
+          "redirects": []
+        },
+        "alwaysLoaded": {
+          "unit": "chars",
+          "instructions": 49,
+          "outputStyle": {
+            "kind": "none"
+          },
+          "skillListing": {
+            "kind": "none"
+          },
+          "total": 49,
+          "skillListingLimit": {
+            "kind": "limit",
+            "limit": 6000
+          }
+        },
+        "onDemand": {
+          "kind": "checked",
+          "unit": "chars",
+          "limit": 150000,
+          "rule": {
+            "unit": "chars",
+            "limit": 150000,
+            "excludeSetting": {
+              "key": "claudeMdExcludes",
+              "file": ".claude/settings.json"
+            },
+            "capturedFrom": "code.claude.com/docs/en/memory, 'Claude ignores the end of my subdirectory CLAUDE.md' (40,000 on 200K, 150,000 on 1M later models, since v2.1.309); code.claude.com/docs/en/model-config ('Fable models, Sonnet 5 and later, Haiku 5.5, and Opus 4.7 and later run with the 1M window by default'); measured on 2.1.332, 2026-11-25: a 170,001-char subdirectory CLAUDE.md delivered as 149,996 chars plus the 'Only the start of this file is shown' note on the opus/sonnet/haiku aliases, claude-fable-5-2 and claude-opus-4-8, and as 39,942 on claude-haiku-4-5 and claude-sonnet-4-5"
+          },
+          "files": [
+            {
+              "path": "pkg/CLAUDE.md",
+              "size": 68,
+              "when": "subdirectory"
+            }
+          ],
+          "over": []
+        }
+      }
+    ],
+    "commands": 0,
+    "outputStyles": 0,
+    "instructionImportsChecked": 0,
+    "untested": 1,
+    "untestedHarness": 1,
+    "unevaluated": 1,
+    "evaluable": 1,
+    "coverageEvidence": {
+      "executed": 0,
+      "colocated": 0,
+      "configured": 0
     },
+    "hooks": [],
+    "hookInventory": [],
+    "handWrittenHooks": [],
+    "staleHooks": [],
+    "hookEventIssues": [],
+    "hookBlockFindings": [],
+    "hookMatcherFindings": [],
+    "mcpIssues": [],
+    "mcpHookIssues": [],
+    "pluginLayoutIssues": [],
+    "frontmatterIssues": [],
+    "frontmatterValueIssues": [],
+    "malformedFrontmatter": [],
+    "skillMetaIssues": [],
+    "skillFenceIssues": [],
+    "descriptionOverlaps": [],
+    "descriptionBudgetIssues": [],
+    "trifectaFindings": [
+      {
+        "path": "skills/x/SKILL.md",
+        "kind": "skill",
+        "name": "x",
+        "finding": {
+          "severity": "advisory",
+          "legs": {
+            "private": [
+              "Read",
+              "Grep",
+              "Glob",
+              "Bash"
+            ],
+            "untrusted": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ],
+            "exfil": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "fence": "none",
+          "cause": "session",
+          "fix": {
+            "kind": "add-fence",
+            "leg": "untrusted",
+            "deny": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
+          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "delegationRisks": [],
+    "skillRefIssues": [],
+    "instructionImportIssues": [],
+    "vocabularyNotes": [],
+    "deprecatedKeyFiles": [],
+    "notLoadedAgents": [],
+    "unclaimedSurfaces": [],
+    "warnings": [],
+    "agents": [],
     "skills": [
       {
         "name": "x",
@@ -50,114 +203,20 @@
           "problem": "no `disallowed-tools:` line, so every session tool is inherited",
           "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
           "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
-        }
+        },
+        "harnesses": [
+          "claude-code"
+        ]
       }
     ],
-    "agents": [],
-    "hooks": [],
-    "hookInventory": [],
-    "handWrittenHooks": [],
-    "staleHooks": [],
-    "commands": 0,
-    "outputStyles": 0,
+    "puritySummary": {
+      "pure": 0,
+      "bounded": 0,
+      "unrestricted": 0
+    },
     "mcp": false,
     "lsp": false,
-    "skillRefIssues": [],
-    "hookEventIssues": [],
-    "vocabularyNotes": [],
-    "frontmatterIssues": [],
-    "frontmatterValueIssues": [],
-    "skillMetaIssues": [],
-    "mcpIssues": [],
-    "mcpHookIssues": [],
-    "descriptionOverlaps": [],
-    "descriptionBudgetIssues": [],
-    "trifectaFindings": [
-      {
-        "path": "skills/x/SKILL.md",
-        "kind": "skill",
-        "name": "x",
-        "finding": {
-          "severity": "advisory",
-          "legs": {
-            "private": [
-              "Read",
-              "Grep",
-              "Glob",
-              "Bash"
-            ],
-            "untrusted": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ],
-            "exfil": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "fence": "none",
-          "cause": "session",
-          "fix": {
-            "kind": "add-fence",
-            "leg": "untrusted",
-            "deny": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
-        }
-      }
-    ],
-    "skillFenceIssues": [],
-    "unclaimedSurfaces": [],
-    "pluginLayoutIssues": [],
-    "delegationTrifecta": [],
-    "hookBlockFindings": [],
-    "hookMatcherFindings": [],
-    "malformedFrontmatter": [],
-    "warnings": [],
-    "instructionWeight": {
-      "unit": "chars",
-      "limit": 40000,
-      "onExceed": "warns",
-      "files": [
-        {
-          "path": "CLAUDE.md",
-          "size": 49,
-          "role": "root",
-          "scope": "repo"
-        }
-      ],
-      "committedTotal": 49,
-      "effectiveTotal": 49,
-      "overBy": null,
-      "unreadImports": [],
-      "unweighedPatterns": [],
-      "redirects": []
-    },
-    "alwaysLoaded": {
-      "unit": "chars",
-      "instructions": 49,
-      "outputStyle": {
-        "kind": "none"
-      },
-      "skillListing": {
-        "kind": "none"
-      },
-      "total": 49,
-      "skillListingLimit": {
-        "kind": "limit",
-        "limit": 6000
-      }
-    },
-    "instructionImportIssues": [],
-    "instructionImportsChecked": 0,
+    "ownTestSignal": false,
     "deadReferences": [
       {
         "from": "CLAUDE.md",
@@ -166,7 +225,10 @@
         "via": "code",
         "resolution": {
           "kind": "missing"
-        }
+        },
+        "harnesses": [
+          "claude-code"
+        ]
       },
       {
         "from": "pkg/AGENTS.md",
@@ -175,7 +237,10 @@
         "via": "link",
         "resolution": {
           "kind": "missing"
-        }
+        },
+        "harnesses": [
+          "claude-code"
+        ]
       },
       {
         "from": "pkg/CLAUDE.md",
@@ -184,54 +249,32 @@
         "via": "link",
         "resolution": {
           "kind": "missing"
-        }
-      }
-    ],
-    "untested": 1,
-    "untestedHarness": 1,
-    "unevaluated": 1,
-    "evaluable": 1,
-    "coverageEvidence": {
-      "executed": 0,
-      "colocated": 0,
-      "configured": 0
-    },
-    "onDemand": {
-      "kind": "checked",
-      "unit": "chars",
-      "limit": 150000,
-      "rule": {
-        "unit": "chars",
-        "limit": 150000,
-        "excludeSetting": {
-          "key": "claudeMdExcludes",
-          "file": ".claude/settings.json"
         },
-        "capturedFrom": "code.claude.com/docs/en/memory, 'Claude ignores the end of my subdirectory CLAUDE.md' (40,000 on 200K, 150,000 on 1M later models, since v2.1.309); code.claude.com/docs/en/model-config ('Fable models, Sonnet 5 and later, Haiku 5.5, and Opus 4.7 and later run with the 1M window by default'); measured on 2.1.332, 2026-11-25: a 170,001-char subdirectory CLAUDE.md delivered as 149,996 chars plus the 'Only the start of this file is shown' note on the opus/sonnet/haiku aliases, claude-fable-5-2 and claude-opus-4-8, and as 39,942 on claude-haiku-4-5 and claude-sonnet-4-5"
-      },
-      "files": [
-        {
-          "path": "pkg/CLAUDE.md",
-          "size": 68,
-          "when": "subdirectory"
-        }
-      ],
-      "over": []
-    },
-    "ownTestSignal": false,
-    "puritySummary": {
-      "pure": 0,
-      "bounded": 0,
-      "unrestricted": 0
-    }
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ]
   },
   "audit": {
     "meta": {
-      "schemaVersion": 7,
+      "schemaVersion": 8,
       "tool": "testbud",
       "kind": "audit",
       "testbudVersion": "0.0.0-scan-golden",
-      "harness": "claude-code",
+      "harnesses": [
+        {
+          "name": "claude-code",
+          "read": {
+            "skills": 1,
+            "agents": 0,
+            "commands": 0,
+            "outputStyles": 0,
+            "hooks": 0,
+            "mcp": false
+          }
+        }
+      ],
       "dir": "<ROOT>"
     },
     "score": {
@@ -267,6 +310,9 @@
             {
               "problem": "no `disallowed-tools:` line, so every session tool is inherited (1 skill or subagent, counted as one finding)",
               "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+              "harnesses": [
+                "claude-code"
+              ],
               "names": [
                 "x"
               ]
@@ -323,32 +369,35 @@
         "configured": 0
       }
     },
-    "contextCost": {
-      "alwaysLoaded": {
-        "unit": "chars",
-        "total": 49,
-        "parts": [
-          {
-            "part": "instructions",
-            "kind": "counted",
-            "total": 49,
-            "files": [
-              {
-                "path": "CLAUDE.md",
-                "size": 49
-              }
-            ]
-          },
-          {
-            "part": "output-style",
-            "kind": "none"
-          },
-          {
-            "part": "skill-listing",
-            "kind": "none"
-          }
-        ]
+    "contextCost": [
+      {
+        "harness": "claude-code",
+        "alwaysLoaded": {
+          "unit": "chars",
+          "total": 49,
+          "parts": [
+            {
+              "part": "instructions",
+              "kind": "counted",
+              "total": 49,
+              "files": [
+                {
+                  "path": "CLAUDE.md",
+                  "size": 49
+                }
+              ]
+            },
+            {
+              "part": "output-style",
+              "kind": "none"
+            },
+            {
+              "part": "skill-listing",
+              "kind": "none"
+            }
+          ]
+        }
       }
-    }
+    ]
   }
 }

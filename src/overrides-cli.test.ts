@@ -25,6 +25,7 @@ import { z } from "zod";
 import { handWrittenInstructionRemedy } from "./core/instruction-remedies.js";
 import { RULES } from "./rules/index.js";
 import { adapterForInstructionFile } from "./adapter-registry.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -54,16 +55,13 @@ afterEach(() => {
 const ownSettings = adapterForInstructionFile("CLAUDE.md")?.layout.settingsPath;
 
 /** A scratch repo with these files, `.testbudrc.json` serialized from `config`. */
-function repo(
-  config: unknown,
-  files: Readonly<Record<string, string>>,
-): string {
+function repo(config: object, files: Readonly<Record<string, string>>): string {
   const dir = mkdtempSync(join(tmpdir(), "testbud-overrides-e2e-"));
   dirs.push(dir);
   assert.ok(ownSettings);
   const all = {
     [ownSettings]: "{}\n",
-    ".testbudrc.json": JSON.stringify(config),
+    ".testbudrc.json": declaringMd(config),
     ...files,
   };
   Object.entries(all).forEach(([rel, text]) => {

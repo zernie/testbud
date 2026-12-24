@@ -32,6 +32,14 @@ jobs:
       - uses: zernie/testbud@v1 # runs `lint` by default
 ```
 
+Commit a `.testbudrc.json` that names your agents, or `lint` exits `2` and prints
+the line to add (`npx testbud init` writes it; the [`harness`](#inputs) input does
+the same for the Action):
+
+```json
+{ "harnesses": { "claude-code": {} } }
+```
+
 That's the whole thing, `lint` verifies that every linter rule, file path,
 script, and symbol your `CLAUDE.md` / `AGENTS.md` cites is real and enabled, checks
 the integrity hashes, and reports coverage. Failures appear inline as GitHub
@@ -111,6 +119,7 @@ This job runs `testbud eval --check`, which verifies the committed eval results 
 | ------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `command`           | `lint`         | `lint` (verify references + integrity + coverage), `compile` (specs → markdown), `test` (run the harness files; [above](#run-the-harness-tests)), or `eval-check` (verify committed eval locks vs current inputs, the staleness gate, no model).  |
 | `paths`             | _(auto)_       | Comma/space-separated paths or globs, `.md` for `lint`, `.spec.ts` for `compile`, harness files for `test`. Auto-discovers.                                                                                                                       |
+| `harness`           | _(repo)_       | The agent the repo targets (maps to `--harness=`). `lint` needs it unless `.testbudrc.json` has a `harnesses` key.                                                                                                                                |
 | `changed-only`      | `false`        | `test`: run only what the change reaches (maps to a bare `--changed`): the PR's base on `pull_request`, every file on any other event.                                                                                                            |
 | `min`               | `1` for `test` | `test`, `eval-check`: fail unless at least this many files ran (maps to `--min=`). A declared skip does not count. Checked against discovery before `changed-only` narrows. `0` turns the `test` floor off. `eval-check` has no floor by default. |
 | `no-skip`           | `false`        | `test`, `eval-check`: fail when a file reports itself SKIPPED (maps to `--no-skip`).                                                                                                                                                              |

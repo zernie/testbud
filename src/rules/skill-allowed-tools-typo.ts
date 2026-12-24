@@ -21,13 +21,16 @@ import { allowedToolTypos } from "../core/skill-allowed-tools.js";
 /** Every mistyped `allowed-tools:` entry of every skill. */
 function findings(scan: ScanInput): readonly Finding[] {
   return scan.skills.flatMap((skill) =>
-    allowedToolTypos(skill.allowedTools).map(
-      (t): Finding => ({
-        kind: "finding",
-        path: skill.path,
-        subject: skill.name,
-        message: `allowed-tools entry "${t.tool}" is not a tool, so it pre-approves nothing; did you mean "${t.suggestion}"?`,
-      }),
+    skill.allowedTools.flatMap((entry) =>
+      allowedToolTypos([entry]).map(
+        (t): Finding => ({
+          kind: "finding",
+          path: skill.path,
+          subject: skill.name,
+          message: `allowed-tools entry "${t.tool}" is not a tool, so it pre-approves nothing; did you mean "${t.suggestion}"?`,
+          harnesses: entry.harnesses,
+        }),
+      ),
     ),
   );
 }

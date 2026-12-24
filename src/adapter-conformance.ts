@@ -36,7 +36,7 @@ import {
   FRONTMATTER_LENIENCIES,
   type FrontmatterLoadRules,
 } from "./core/frontmatter-read.js";
-import { SURFACE_KINDS, surfaceDirs } from "./core/layout.js";
+import { SURFACE_KINDS, surfaceDirs, type OwnedPaths } from "./core/layout.js";
 import { hookMatcherSubjectProblems } from "./core/matcher-subjects.js";
 import { agentFileRuleProblems } from "./core/agent-files.js";
 import { makeTmpDir } from "./core/tmp-root.js";
@@ -49,8 +49,34 @@ import {
   type InitHookPlan,
 } from "./core/init-hooks.js";
 
-/** The cross-tool instruction file (agents.md) that no one harness owns. */
-const CROSS_TOOL_INSTRUCTIONS = "AGENTS.md";
+/** The files and folders several tools read (agents.md, agentskills.io), owned by none. */
+const CROSS_TOOL = ["AGENTS.md", ".agents", ".mcp.json"];
+
+/** Why no one harness can own `path`, or nothing when one can. */
+function ownedPathProblem(
+  { files }: OwnedPaths,
+  path: string,
+): readonly string[] {
+  if (CROSS_TOOL.some((c) => path === c || path.startsWith(`${c}/`)))
+    return [
+      `layout.owns lists "${path}", which several tools read: leave it out`,
+    ];
+  return path.startsWith(".") || files.includes(path)
+    ? []
+    : [
+        `layout.owns lists the folder "${path}", which any project may have: own a dot-folder or a file instead`,
+      ];
+}
+
+/** What is wrong with a layout's `owns`. */
+function ownedPathProblems(owns: OwnedPaths): readonly string[] {
+  const all = [...owns.files, ...owns.dirs];
+  return all.length === 0
+    ? [
+        "layout.owns is empty, so no repository is ever found to use this harness",
+      ]
+    : all.flatMap((path) => ownedPathProblem(owns, path));
+}
 
 /**
  * The verdict of an adapter conformance check: `ok` is true when the adapter honours every port contract,
@@ -369,14 +395,11 @@ export function runAdapterConformance(
     adapter.layout.instructionFile.length > 0,
     "layout.instructionFile is empty",
   );
-  // `AGENTS.md` is a cross-tool standard: tools the registry does not model
-  // read it too, which only the layout can say. Undeclared, an AGENTS.md-only
-  // repository is read as this harness alone (#1025).
-  need(
-    adapter.layout.instructionFile !== CROSS_TOOL_INSTRUCTIONS ||
-      (adapter.layout.sharedPaths ?? []).includes(CROSS_TOOL_INSTRUCTIONS),
-    `layout.instructionFile is "${CROSS_TOOL_INSTRUCTIONS}", a cross-tool standard, but layout.sharedPaths does not list it`,
-  );
+  // A path has one owner or none. One that names several tools' files, or a
+  // folder any project has, would make a repository this harness's by accident.
+  ownedPathProblems(adapter.layout.owns).forEach((problem) => {
+    need(false, problem);
+  });
   need(adapter.layout.manifestPath.length > 0, "layout.manifestPath is empty");
   need(
     surfaceDirs(adapter.layout).length > 0,

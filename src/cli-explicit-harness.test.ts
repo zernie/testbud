@@ -21,8 +21,7 @@ import { z } from "zod";
 import {
   ADAPTERS,
   adapterForInstructionFile,
-  detectAdapter,
-  resolveAdapter,
+  harnessOfUnnamedHookLine,
 } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
@@ -77,7 +76,9 @@ function tree(root: string): string[] {
 }
 
 const AuditMeta = z.object({
-  meta: z.object({ harness: z.string(), harnessBasis: z.string() }),
+  meta: z.object({
+    harnesses: z.array(z.object({ name: z.string(), basis: z.string() })),
+  }),
 });
 
 describe("audit and lint refuse a repo that names no harness", () => {
@@ -140,8 +141,7 @@ describe("a named harness runs, and says what named it", () => {
       );
       const byFlag = AuditMeta.parse(JSON.parse(flagged.stdout));
       expect(byFlag.meta).toEqual({
-        harness: adapter.name,
-        harnessBasis: "--harness=",
+        harnesses: [{ name: adapter.name, basis: "--harness=" }],
       });
 
       const declared = repo({
@@ -154,8 +154,7 @@ describe("a named harness runs, and says what named it", () => {
       const byConfig = await cli(declared, "audit", "--json");
       expect(byConfig.exitCode, byConfig.stderr).toBe(0);
       expect(AuditMeta.parse(JSON.parse(byConfig.stdout)).meta).toEqual({
-        harness: adapter.name,
-        harnessBasis: ".testbudrc.json",
+        harnesses: [{ name: adapter.name, basis: ".testbudrc.json" }],
       });
     },
   );
@@ -165,7 +164,7 @@ describe("a named harness runs, and says what named it", () => {
       [md.layout.settingsPath]: "{}\n",
       "AGENTS.md": "# A\n",
     });
-    const r = await cli(dir, "lint");
+    const r = await cli(dir, "audit");
     expect(r.stdout).toContain(
       `Harness: ${md.name} (from ${md.layout.settingsPath})`,
     );
@@ -181,7 +180,7 @@ describe("linked surfaces (supported by the loader) as evidence", () => {
     });
     mkdirSync(join(dir, own), { recursive: true });
     symlinkSync(join(dir, "shared-skill"), join(dir, own, "s"), "dir");
-    const r = await cli(dir, "lint");
+    const r = await cli(dir, "audit");
     // Guards: a symlinked surface is a supported layout, never a refusal.
     expect(r.stderr).not.toContain("✗");
     expect(r.stdout).toContain(`Harness: ${md.name} (from ${own}/s)`);
@@ -192,7 +191,7 @@ describe("linked surfaces (supported by the loader) as evidence", () => {
     const dir = repo();
     mkdirSync(join(dir, own), { recursive: true });
     symlinkSync(join(dir, "missing"), join(dir, own, "s"), "dir");
-    const r = await cli(dir, "lint");
+    const r = await cli(dir, "audit");
     // Guards: a link to nothing must not pick a harness.
     expect(r.exitCode).toBe(2);
   });
@@ -212,11 +211,10 @@ describe("verbs that never refuse", () => {
     expect((await cli(agentsOnly(), "generate", "types")).exitCode).toBe(0);
   });
 
-  it("the hook runtime's resolver is unchanged: it answers, it does not refuse", () => {
+  it("a hook line that names no harness is answered, not refused", () => {
     const dir = agentsOnly();
-    // Guards: a hook that refused would lock a session; its resolver keeps the legacy detection.
-    expect(resolveAdapter(dir)).toBe(detectAdapter(dir));
-    expect(resolveAdapter(dir)).toBe(agents);
+    // Guards: a hook that refused would lock a session; so a line that names no harness still gets one.
+    expect(harnessOfUnnamedHookLine(dir)).toBe(agents);
   });
 });
 

@@ -30,7 +30,6 @@ import {
   enterDefaults,
   harnessRefusal,
   selectionOf,
-  soleCandidate,
   type NeedsChoice,
 } from "./harness-selection.js";
 
@@ -170,31 +169,19 @@ describe.each(ADAPTERS.map((a) => [a.name, a] as const))(
       ).toEqual([...ADAPTERS, thirdParty].map((a) => a.name));
     });
 
-    it("only a lone candidate is what Enter accepts", () => {
-      const choice = (all: readonly [HarnessAdapter, ...HarnessAdapter[]]) => {
-        const sel = selectionOf({ kind: "none" }, all);
-        if (sel.kind !== "needs-choice") throw new Error("unreachable");
-        return soleCandidate(sel);
-      };
-      expect(choice([thirdParty])).toBe(thirdParty);
-      // Guards: with several, Enter must not pick the registry's first.
-      expect(choice([builtIn, thirdParty])).toBeUndefined();
-    });
-
-    it("`init`'s Enter takes own files first, then the lone reader of a shared file", () => {
-      const all = [builtIn, thirdParty] as const;
-      const shared = { kind: "shared-only", paths: ["AGENTS.md"] } as const;
+    it("`init`'s Enter takes own files, and never a file several tools read", () => {
       const own = { adapter: builtIn, strength: 1, path: "x" };
-      expect(enterDefaults({ kind: "own", found: [own] }, all)).toEqual([
-        builtIn,
-      ]);
-      // Guards: #1165 — init asked about one possible harness and refused on Enter.
+      expect(enterDefaults({ kind: "own", found: [own] })).toEqual([builtIn]);
+      // Guards: a repository of a tool testbud does not know set up for the one
+      // harness it knows that reads the same file.
       expect(
-        enterDefaults({ ...shared, candidates: [thirdParty] }, all),
-      ).toEqual([thirdParty]);
-      // Guards: Enter never picks among several.
-      expect(enterDefaults({ ...shared, candidates: all }, all)).toEqual([]);
-      expect(enterDefaults({ kind: "none" }, all)).toEqual([]);
+        enterDefaults({
+          kind: "shared-only",
+          paths: ["AGENTS.md"],
+          candidates: [thirdParty],
+        }),
+      ).toEqual([]);
+      expect(enterDefaults({ kind: "none" })).toEqual([]);
     });
   },
 );

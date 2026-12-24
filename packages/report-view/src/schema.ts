@@ -157,6 +157,8 @@ export interface Recommendation {
   fix: string;
   detector: string;
   confidence: "likely" | "possible";
+  /** The harnesses this fix is for, one name or more. */
+  harnesses: string[];
 }
 
 export interface AuditInventory {
@@ -174,16 +176,10 @@ export interface AuditInventory {
   untested: number;
   /**
    * The per-tier split behind `untested`, emitted since the Evaluated ring landed: surfaces with no
-   * deterministic harness, and surfaces whose firing was never measured. Optional because a report
-   * produced before the split carries neither, and the view must still render an older artifact.
-   *
-   * 🔴 These reached the ENGINE's inventory and not this mirror, so `sample.ts` set two fields the
-   * type did not have. It went unnoticed because CI typechecks the root project and `test/types` and
-   * never `-p site/tsconfig.json` — the same shape as every other defect in this PR: a check that
-   * exists, passes, and does not cover the thing that broke.
+   * deterministic harness, and surfaces whose firing was never measured.
    */
-  untestedHarness?: number;
-  unevaluated?: number;
+  untestedHarness: number;
+  unevaluated: number;
 }
 
 export interface BrokenRef {
@@ -285,6 +281,8 @@ export interface RuleFinding {
   line?: number;
   subject: string;
   message: string;
+  /** The harnesses the finding holds for, one name or more. */
+  harnesses: string[];
 }
 
 /** One rule that is on, and what it found (possibly nothing). */
@@ -302,15 +300,30 @@ export interface UngradedGroup {
   rules: RuleResult[];
 }
 
+/** One harness the repository was read under (v8). */
+export interface AuditedHarness {
+  name: string;
+  /** Why it was read: `--harness=`, `.testbudrc.json`, or the file that is its own evidence. */
+  basis?: string;
+  /** What it read here, as counts. */
+  read: {
+    skills: number;
+    agents: number;
+    commands: number;
+    outputStyles: number | "not-supported";
+    hooks: number;
+    mcp: boolean;
+  };
+}
+
 export interface AuditReport {
   meta: {
     schemaVersion: number;
     tool: string;
     kind: "audit";
     testbudVersion: string;
-    harness: string;
-    /** Why that harness: `--harness=`, `.testbudrc.json`, or the file that is its own evidence. */
-    harnessBasis?: string;
+    /** Every harness the repository was read under, in name order; never empty. */
+    harnesses: AuditedHarness[];
     dir: string;
     generatedAt?: string;
     /** The audit machine's sandbox: host state, never scored. Not rendered yet. */
@@ -363,9 +376,10 @@ export interface AuditReport {
   /**
    * What the harness loads at session start before any decision, per part
    * (instructions · selected output style · skill listing), in the harness's
-   * own unit. Present whenever the harness publishes an instruction budget.
+   * own unit. One entry per harness that publishes an instruction budget;
+   * absent when none does.
    */
-  contextCost?: ContextCostReport;
+  contextCost?: ContextCostReport[];
 }
 
 /** One file's share of an always-loaded part. */
@@ -394,5 +408,7 @@ export interface AlwaysLoadedReport {
 }
 
 export interface ContextCostReport {
+  /** The harness that loads it. */
+  harness: string;
   alwaysLoaded: AlwaysLoadedReport;
 }

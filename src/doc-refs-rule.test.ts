@@ -26,6 +26,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -52,13 +53,14 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function lintWith(rules: string | undefined): {
+function lintWith(rules: object | undefined): {
   out: string;
   exitCode: number;
 } {
-  const cfg = join(dir, ".testbudrc.json");
-  if (rules === undefined) rmSync(cfg, { force: true });
-  else writeFileSync(cfg, rules);
+  writeFileSync(
+    join(dir, ".testbudrc.json"),
+    declaringMd(rules === undefined ? {} : { rules }),
+  );
   const r = spawnSync("node", [CLI, "lint"], {
     cwd: dir,
     encoding: "utf8",
@@ -82,7 +84,7 @@ describe("the doc-refs rule", () => {
   });
 
   it('reports but does not gate at "warn", and marks the finding ℹ not ✗', () => {
-    const { out, exitCode } = lintWith('{"rules":{"doc-refs":"warn"}}');
+    const { out, exitCode } = lintWith({ "doc-refs": "warn" });
     assert.ok(
       out.includes("Markdown code block refs"),
       "warn must still print the section",
@@ -96,7 +98,7 @@ describe("the doc-refs rule", () => {
   });
 
   it('gates at "error", with the hard marker and exit 2', () => {
-    const { out, exitCode } = lintWith('{"rules":{"doc-refs":"error"}}');
+    const { out, exitCode } = lintWith({ "doc-refs": "error" });
     assert.ok(
       /✗ \[doc-refs\] 1 broken ref\(s\)/.test(out),
       `error must use the hard marker, got:\n${out}`,

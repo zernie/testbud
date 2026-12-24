@@ -627,6 +627,7 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a] as const))(
  */
 const LAYOUT_BASE = {
   name: "arbitrary",
+  owns: { files: [], dirs: [".x"] },
   manifestPath: ".x/plugin.json",
   settingsPath: ".x/settings.json",
   settings: { label: "json", parse: JSON.parse, render: JSON.stringify },

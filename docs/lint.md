@@ -13,10 +13,12 @@
 ```
 
 ```bash
-npx testbud lint CLAUDE.md
+npx testbud lint CLAUDE.md --harness=claude-code
 ```
 
-Each rule is checked against your real linter config. Typos get closest-match suggestions. Disabled rules are flagged. `testbud lint` enforces them in CI. Zero install commitment, zero new files.
+`--harness=` names your agent for one run. To drop the flag, list your agents in [`.testbudrc.json`](configuration.md#harnesses).
+
+Each rule is checked against your real linter config. Typos get closest-match suggestions. Disabled rules are flagged. `testbud lint` enforces them in CI. Zero install commitment.
 
 Under GitHub Actions `lint` emits `::error` annotations, and it exits code 2 on any failed rule, so CI fails fast.
 

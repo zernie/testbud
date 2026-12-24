@@ -11,6 +11,7 @@
  * timestamp is attached by the CLI at write time, never by this pure builder, so
  * the embedded-in-HTML form stays deterministic).
  */
+import { hasAtLeast, map } from "remeda";
 import {
   auditScore,
   type AuditScore,
@@ -20,7 +21,10 @@ import { optimize, type Recommendation } from "./optimize.js";
 import { computeVerdict, type Verdict } from "./audit-verdict.js";
 import type { LedgerSummary } from "./observe.js";
 import type { AdoptabilityResult } from "./adoptability.js";
+import type { NonEmpty } from "./core/harness-evidence.js";
+import type { Held } from "./core/held.js";
 import type { ScanReport } from "./scan.js";
+import type { HarnessReading, ReadCounts } from "./scan-report.js";
 import type { MarketplaceInfo } from "./marketplace.js";
 import type { PluginScore } from "./score-core.js";
 import type { RuleInventoryItem } from "./rule-inventory.js";
@@ -61,8 +65,26 @@ import {
  * v7 (2026-12-11): the tool is renamed to testbud, so `meta.vigilesVersion` is
  * now `meta.testbudVersion`. A v6 consumer reading the old field gets
  * `undefined`.
+ * v8 (2026-12-24): a repository is scanned under every harness that reads it.
+ * `meta.harness` and `meta.harnessBasis` are gone; `meta.harnesses[]` names each
+ * harness, why it was chosen and what it read. Every finding, recommendation and
+ * finding group carries `harnesses`, the names it holds for. `contextCost` is a
+ * list with one entry per harness, each in its own unit.
  */
-export const AUDIT_SCHEMA_VERSION = 7;
+export const AUDIT_SCHEMA_VERSION = 8;
+
+/** One harness the repository was scanned under. */
+export interface AuditedHarness {
+  /** `claude-code`, `codex`, … */
+  readonly name: string;
+  /**
+   * Why it was scanned: `--harness=`, `.testbudrc.json`, or the repo-relative
+   * file that is its own evidence (#1025). Absent when the caller gave none.
+   */
+  readonly basis?: string;
+  /** What it read here, as counts. */
+  readonly read: ReadCounts;
+}
 
 export interface AuditReportMeta {
   /** Wire-format version — consumers gate on this. */
@@ -78,14 +100,8 @@ export interface AuditReportMeta {
   readonly kind: "audit";
   /** The testbud version that produced the report. */
   readonly testbudVersion: string;
-  /** The detected/selected harness (`claude-code`, `codex`, …). */
-  readonly harness: string;
-  /**
-   * Why that harness: `--harness=`, `.testbudrc.json`, or the repo-relative
-   * file that is its own evidence (#1025). Additive/optional — schema version
-   * unchanged.
-   */
-  readonly harnessBasis?: string;
+  /** Every harness the repository was scanned under, at least one. */
+  readonly harnesses: NonEmpty<AuditedHarness>;
   /** The audited directory. */
   readonly dir: string;
   /** ISO-8601 produced-at stamp — set by the CLI at write time (NOT the pure builder). */
@@ -147,10 +163,10 @@ export interface AuditInventory {
    * The two tiers, carried SEPARATELY so a consumer can tell "has deterministic
    * coverage, no evals" from "has neither" — a distinction the single `untested`
    * count erased. `untestedHarness` is free-and-every-push work; `unevaluated` is
-   * paid real-model work. Additive/optional — schema version unchanged.
+   * paid real-model work.
    */
-  readonly untestedHarness?: number;
-  readonly unevaluated?: number;
+  readonly untestedHarness: number;
+  readonly unevaluated: number;
   /**
    * HOW the covered surfaces were decided to be covered — `declared` (an explicit
    * `testbud:covers` marker), `colocated` (a test placed at the surface), or
@@ -233,8 +249,10 @@ export interface AlwaysLoadedReport {
   readonly parts: readonly AlwaysLoadedPart[];
 }
 
-/** How much context the harness carries before the conversation starts. */
+/** How much context one harness carries before the conversation starts. */
 export interface ContextCostReport {
+  /** The harness that loads it; its unit is that harness's own. */
+  readonly harness: string;
   readonly alwaysLoaded: AlwaysLoadedReport;
 }
 
@@ -262,7 +280,7 @@ export interface AuditReport {
    * characters). Advisory — never scored. Present only when at least one spec
    * uses the field. Additive/optional — schema version unchanged.
    */
-  readonly deprecatedKeyFiles?: readonly DeprecatedKeyFilesFinding[];
+  readonly deprecatedKeyFiles?: readonly Held<DeprecatedKeyFilesFinding>[];
   /**
    * The UNGRADED rule groups — checks testbud ships but has not measured as
    * reliable enough to grade you on. One block per group with a rule this run
@@ -325,18 +343,17 @@ export interface AuditReport {
    */
   readonly ruleRouting?: RuleRouting;
   /**
-   * The context the harness carries before any decision, per part
-   * ({@link ContextCostReport}). Present whenever the harness publishes an
+   * The context each harness carries before any decision, per part
+   * ({@link ContextCostReport}): one entry per harness that publishes an
    * instruction budget — the same condition as the terminal's weight block.
-   * Additive/optional — schema version unchanged.
+   * Absent when none does.
    */
-  readonly contextCost?: ContextCostReport;
+  readonly contextCost?: NonEmpty<ContextCostReport>;
 }
 
 export interface BuildAuditReportOptions extends AuditScoreOptions {
-  readonly harness: string;
-  /** See {@link AuditReportMeta.harnessBasis}. */
-  readonly harnessBasis?: string;
+  /** Why each harness was scanned, by its name ({@link AuditedHarness.basis}). */
+  readonly harnessBasis?: Readonly<Record<string, string>>;
   readonly testbudVersion: string;
   /** The flight-recorder summary from the local ledger (omit when empty). */
   readonly observations?: LedgerSummary;
@@ -394,24 +411,16 @@ function inventoryOf(report: ScanReport): AuditInventory {
     ...outputStylesField(report.outputStyles),
     mcp: report.mcp,
     untested: report.untested,
-    ...(report.untestedHarness !== undefined
-      ? { untestedHarness: report.untestedHarness }
-      : {}),
-    ...(report.unevaluated !== undefined
-      ? { unevaluated: report.unevaluated }
-      : {}),
-    ...(report.coverageEvidence
-      ? { coverageEvidence: report.coverageEvidence }
-      : {}),
+    untestedHarness: report.untestedHarness,
+    unevaluated: report.unevaluated,
+    coverageEvidence: report.coverageEvidence,
   };
 }
 
 /** The inventory's `outputStyles` entry: present unless there are none to report. */
-function outputStylesField(n: number | "not-supported" | undefined): {
-  readonly outputStyles?: number | "not-supported";
-} {
-  return n === undefined || n === 0 ? {} : { outputStyles: n };
-}
+const outputStylesField = (
+  n: ScanReport["outputStyles"],
+): Pick<AuditInventory, "outputStyles"> => (n === 0 ? {} : { outputStyles: n });
 
 /** One scan-side part as the report carries it. */
 function loadedPartReport(
@@ -430,18 +439,27 @@ function loadedPartReport(
   }
 }
 
-/** The report's `contextCost`, or nothing when the scan weighed no instructions. */
-function contextCostField(report: ScanReport): {
-  readonly contextCost?: ContextCostReport;
-} {
-  const weight = report.instructionWeight;
-  const loaded = report.alwaysLoaded;
-  if (weight === null || loaded === undefined) return {};
+/** The report's `contextCost`, or nothing when no harness weighed its instructions. */
+function contextCostField(
+  report: ScanReport,
+): Pick<AuditReport, "contextCost"> {
+  const costs = report.harnesses.flatMap(contextCostOf);
+  return hasAtLeast(costs, 1) ? { contextCost: costs } : {};
+}
+
+/** What one harness loads at launch, or nothing when it has no such budget. */
+function contextCostOf({
+  name,
+  instructionWeight: weight,
+  alwaysLoaded: loaded,
+}: HarnessReading): readonly ContextCostReport[] {
+  if (weight === null || loaded === undefined) return [];
   const files = weight.files
     .filter((f) => f.scope === "repo")
     .map((f) => ({ path: f.path, size: f.size }));
-  return {
-    contextCost: {
+  return [
+    {
+      harness: name,
       alwaysLoaded: {
         unit: loaded.unit,
         total: loaded.total,
@@ -457,7 +475,7 @@ function contextCostField(report: ScanReport): {
         ],
       },
     },
-  };
+  ];
 }
 
 /**
@@ -471,7 +489,7 @@ function scanFindingLists(
   return {
     ...(report.ungraded.length > 0 ? { ungraded: report.ungraded } : {}),
     ...(found.length > 0 ? { findings: found } : {}),
-    ...(report.deprecatedKeyFiles
+    ...(report.deprecatedKeyFiles.length > 0
       ? { deprecatedKeyFiles: report.deprecatedKeyFiles }
       : {}),
   };
@@ -497,7 +515,7 @@ function gradedPart(
 
 /** The report's self-description; `generatedAt` is the CLI's, never set here. */
 function auditMeta(
-  dir: string,
+  report: ScanReport,
   opts: BuildAuditReportOptions,
 ): AuditReportMeta {
   return {
@@ -505,11 +523,11 @@ function auditMeta(
     tool: "testbud",
     kind: "audit",
     testbudVersion: opts.testbudVersion,
-    harness: opts.harness,
-    ...(opts.harnessBasis === undefined
-      ? {}
-      : { harnessBasis: opts.harnessBasis }),
-    dir,
+    harnesses: map(report.harnesses, ({ name, read }) => {
+      const basis = opts.harnessBasis?.[name];
+      return { name, ...(basis === undefined ? {} : { basis }), read };
+    }),
+    dir: report.dir,
   };
 }
 
@@ -526,7 +544,7 @@ export function buildAuditReport(
   const adoptable = buildAdoptable(opts.adoptableSurfaces);
   const { score, verdict, recommendations } = gradedPart(report, opts);
   return {
-    meta: auditMeta(report.dir, opts),
+    meta: auditMeta(report, opts),
     score,
     verdict,
     recommendations,

@@ -89,25 +89,16 @@ function severalCandidates(): NeedsChoice {
   return sel;
 }
 
-test("Enter accepts the only candidate and remembers it", async () => {
-  const io = recordingIo("");
-  const sel = sharedOnlySelection();
-  assert.equal(sel.candidates.length, 1);
-  const choice = await chooseHarness(sel, atTerminal, io);
-  // Guards: #1165 — at the prompt naming one harness, Enter refused.
-  assert.equal(choice.kind === "chosen" && choice.adapter, sel.candidates[0]);
-  assert.deepEqual(io.written, [[here, sel.candidates[0].name]]);
-});
-
-test("Enter among several, or a name that is no candidate, writes nothing and refuses with the fix", async () => {
+test("Enter, or a name that is no candidate, writes nothing and refuses with the fix", async () => {
   for (const [answer, sel] of [
     ["", severalCandidates()],
+    ["", sharedOnlySelection()],
     ["not-a-harness", severalCandidates()],
     ["not-a-harness", sharedOnlySelection()],
   ] as const) {
     const io = recordingIo(answer);
     const choice = await chooseHarness(sel, atTerminal, io);
-    // Guards: a choice among several is the person's, never the first in the registry.
+    // Guards: a harness nobody named, picked because it is the first or the only one testbud knows.
     assert.equal(choice.kind, "refused", answer);
     assert.match(choice.kind === "refused" ? choice.message : "", /--harness=/);
     assert.deepEqual(io.written, [], answer);

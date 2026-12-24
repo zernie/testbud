@@ -28,11 +28,11 @@ opt-in until it measures better. That work is tracked in
 [#388](https://github.com/zernie/testbud/issues/388).
 
 **Turn it on for one run** — no config file needed, so it works on a brand-new
-repository:
+repository (`lint` there also needs the agent named):
 
 ```bash
 npx testbud audit --preset=experimental
-npx testbud lint --preset=experimental
+npx testbud lint --preset=experimental --harness=claude-code
 ```
 
 **Turn it on for the repository**, either the whole experimental group or this

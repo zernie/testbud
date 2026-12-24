@@ -22,6 +22,7 @@ const FENCES = new Set([
   "local/no-kit-names",
   "local/frame-mint",
   "local/harness-scope",
+  "local/no-first-harness",
   "no-restricted-syntax",
   "no-restricted-imports",
 ]);
@@ -114,6 +115,29 @@ describe("local/no-group-names — generic code never names a group", () => {
     ["a test", "src/planted.test.ts"],
   ])("allowed in %s", async (_where, path) => {
     expect(await fired(path, GROUP_TYPE)).toEqual([]);
+  });
+});
+
+describe("local/no-first-harness — a selection's list is read whole", () => {
+  const FIRST =
+    "export const first = (s: Chosen) => { const [one] = s.harnesses; return one; };\n";
+  const DOOR =
+    "export function singleHarness(s: Chosen) { const [one] = s.harnesses; return one; }\n";
+
+  it.each([
+    ["the domain", "src/core/planted.ts", FIRST],
+    ["an app file", "src/planted.ts", FIRST],
+    ["the composition root", "src/cli-main.ts", FIRST],
+    ["the door's file, outside the door", "src/single-harness.ts", FIRST],
+    ["a namesake of the door in another file", "src/planted.ts", DOOR],
+  ])("refused in %s", async (_where, path, code) => {
+    expect((await fired(path, code)).join()).toContain(
+      "local/no-first-harness",
+    );
+  });
+
+  it("allowed in the door", async () => {
+    expect(await fired("src/single-harness.ts", DOOR)).toEqual([]);
   });
 });
 

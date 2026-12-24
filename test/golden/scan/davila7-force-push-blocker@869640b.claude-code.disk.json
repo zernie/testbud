@@ -1,9 +1,60 @@
 {
   "scan": {
     "dir": "<ROOT>",
-    "instructions": null,
-    "skills": [],
-    "agents": [],
+    "harnesses": [
+      {
+        "name": "claude-code",
+        "read": {
+          "skills": 0,
+          "agents": 0,
+          "commands": 0,
+          "outputStyles": 0,
+          "hooks": 2,
+          "mcp": false
+        },
+        "safetyUnits": 0,
+        "instructions": null,
+        "instructionWeight": {
+          "unit": "chars",
+          "limit": 40000,
+          "onExceed": "warns",
+          "files": [],
+          "committedTotal": 0,
+          "effectiveTotal": 0,
+          "overBy": null,
+          "unreadImports": [],
+          "unweighedPatterns": [],
+          "redirects": []
+        },
+        "alwaysLoaded": {
+          "unit": "chars",
+          "instructions": 0,
+          "outputStyle": {
+            "kind": "none"
+          },
+          "skillListing": {
+            "kind": "none"
+          },
+          "total": 0,
+          "skillListingLimit": {
+            "kind": "limit",
+            "limit": 6000
+          }
+        }
+      }
+    ],
+    "commands": 0,
+    "outputStyles": 0,
+    "instructionImportsChecked": 0,
+    "untested": 0,
+    "untestedHarness": 0,
+    "unevaluated": 0,
+    "evaluable": 0,
+    "coverageEvidence": {
+      "executed": 0,
+      "colocated": 0,
+      "configured": 0
+    },
     "hooks": [],
     "hookInventory": [
       {
@@ -16,11 +67,15 @@
           ]
         },
         "source": "loaded",
+        "file": ".claude/settings.json",
         "event": "PreToolUse",
         "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Force push is blocked by hook\"}}'",
         "line": {
           "kind": "hand-written"
-        }
+        },
+        "harnesses": [
+          "claude-code"
+        ]
       },
       {
         "harness": {
@@ -32,100 +87,89 @@
           ]
         },
         "source": "loaded",
+        "file": ".claude/settings.json",
         "event": "PreToolUse",
         "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Force push (-f) is blocked by hook\"}}'",
         "line": {
           "kind": "hand-written"
-        }
+        },
+        "harnesses": [
+          "claude-code"
+        ]
       }
     ],
     "handWrittenHooks": [
       {
+        "file": ".claude/settings.json",
         "event": "PreToolUse",
-        "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Force push is blocked by hook\"}}'"
+        "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Force push is blocked by hook\"}}'",
+        "harnesses": [
+          "claude-code"
+        ]
       },
       {
+        "file": ".claude/settings.json",
         "event": "PreToolUse",
-        "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Force push (-f) is blocked by hook\"}}'"
+        "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Force push (-f) is blocked by hook\"}}'",
+        "harnesses": [
+          "claude-code"
+        ]
       }
     ],
     "staleHooks": [],
-    "commands": 0,
-    "outputStyles": 0,
-    "mcp": false,
-    "lsp": false,
-    "skillRefIssues": [],
     "hookEventIssues": [],
-    "vocabularyNotes": [],
-    "frontmatterIssues": [],
-    "frontmatterValueIssues": [],
-    "skillMetaIssues": [],
+    "hookBlockFindings": [],
+    "hookMatcherFindings": [],
     "mcpIssues": [],
     "mcpHookIssues": [],
+    "pluginLayoutIssues": [],
+    "frontmatterIssues": [],
+    "frontmatterValueIssues": [],
+    "malformedFrontmatter": [],
+    "skillMetaIssues": [],
+    "skillFenceIssues": [],
     "descriptionOverlaps": [],
     "descriptionBudgetIssues": [],
     "trifectaFindings": [],
-    "skillFenceIssues": [],
-    "unclaimedSurfaces": [],
-    "pluginLayoutIssues": [],
-    "delegationTrifecta": [],
-    "hookBlockFindings": [],
-    "hookMatcherFindings": [],
-    "malformedFrontmatter": [],
-    "warnings": [],
-    "instructionWeight": {
-      "unit": "chars",
-      "limit": 40000,
-      "onExceed": "warns",
-      "files": [],
-      "committedTotal": 0,
-      "effectiveTotal": 0,
-      "overBy": null,
-      "unreadImports": [],
-      "unweighedPatterns": [],
-      "redirects": []
-    },
-    "alwaysLoaded": {
-      "unit": "chars",
-      "instructions": 0,
-      "outputStyle": {
-        "kind": "none"
-      },
-      "skillListing": {
-        "kind": "none"
-      },
-      "total": 0,
-      "skillListingLimit": {
-        "kind": "limit",
-        "limit": 6000
-      }
-    },
+    "delegationRisks": [],
+    "skillRefIssues": [],
     "instructionImportIssues": [],
-    "instructionImportsChecked": 0,
-    "deadReferences": [],
-    "untested": 0,
-    "untestedHarness": 0,
-    "unevaluated": 0,
-    "evaluable": 0,
-    "coverageEvidence": {
-      "executed": 0,
-      "colocated": 0,
-      "configured": 0
-    },
-    "ownTestSignal": false,
+    "vocabularyNotes": [],
+    "deprecatedKeyFiles": [],
+    "notLoadedAgents": [],
+    "unclaimedSurfaces": [],
+    "warnings": [],
+    "agents": [],
+    "skills": [],
     "puritySummary": {
       "pure": 0,
       "bounded": 0,
       "unrestricted": 0
-    }
+    },
+    "mcp": false,
+    "lsp": false,
+    "ownTestSignal": false,
+    "deadReferences": []
   },
   "audit": {
     "meta": {
-      "schemaVersion": 7,
+      "schemaVersion": 8,
       "tool": "testbud",
       "kind": "audit",
       "testbudVersion": "0.0.0-scan-golden",
-      "harness": "claude-code",
+      "harnesses": [
+        {
+          "name": "claude-code",
+          "read": {
+            "skills": 0,
+            "agents": 0,
+            "commands": 0,
+            "outputStyles": 0,
+            "hooks": 2,
+            "mcp": false
+          }
+        }
+      ],
       "dir": "<ROOT>"
     },
     "score": {
@@ -213,27 +257,30 @@
         "configured": 0
       }
     },
-    "contextCost": {
-      "alwaysLoaded": {
-        "unit": "chars",
-        "total": 0,
-        "parts": [
-          {
-            "part": "instructions",
-            "kind": "counted",
-            "total": 0,
-            "files": []
-          },
-          {
-            "part": "output-style",
-            "kind": "none"
-          },
-          {
-            "part": "skill-listing",
-            "kind": "none"
-          }
-        ]
+    "contextCost": [
+      {
+        "harness": "claude-code",
+        "alwaysLoaded": {
+          "unit": "chars",
+          "total": 0,
+          "parts": [
+            {
+              "part": "instructions",
+              "kind": "counted",
+              "total": 0,
+              "files": []
+            },
+            {
+              "part": "output-style",
+              "kind": "none"
+            },
+            {
+              "part": "skill-listing",
+              "kind": "none"
+            }
+          ]
+        }
       }
-    }
+    ]
   }
 }

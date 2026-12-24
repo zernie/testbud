@@ -19,7 +19,19 @@ const report: AuditReport = {
     tool: "testbud",
     kind: "audit",
     testbudVersion: "1.0.0",
-    harness: "claude-code",
+    harnesses: [
+      {
+        name: "h",
+        read: {
+          skills: 2,
+          agents: 1,
+          commands: 0,
+          outputStyles: "not-supported",
+          hooks: 0,
+          mcp: false,
+        },
+      },
+    ],
     dir: "/x/demo",
   },
   score: {
@@ -52,6 +64,7 @@ const report: AuditReport = {
       fix: 'change "Reed" to "Read"',
       detector: "subagent-tool-contract",
       confidence: "likely",
+      harnesses: ["h"],
     },
   ],
   inventory: {
@@ -61,6 +74,8 @@ const report: AuditReport = {
     commands: 0,
     mcp: false,
     untested: 1,
+    untestedHarness: 1,
+    unevaluated: 1,
   },
 };
 

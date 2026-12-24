@@ -11,6 +11,7 @@ import {
   diffCapabilities,
   isNoOpDiff,
   formatCapabilityDiff,
+  joinDiffs,
 } from "./capability-diff.js";
 import type { HarnessCapabilities } from "./generate-harness.js";
 
@@ -84,4 +85,26 @@ test("an identical lattice is a no-op", () => {
   assert.equal(isNoOpDiff(d), true);
   assert.equal(d.widened, false);
   assert.match(formatCapabilityDiff(d), /unchanged/);
+});
+
+const quiet = diffCapabilities(cap(), cap());
+const writer = cap({ sideEffecting: ["Write"], purity: "unrestricted" });
+const gained = diffCapabilities(cap(), writer);
+const lost = diffCapabilities(writer, cap());
+
+test("a tool one harness gains widens the whole, in either order", () => {
+  // Guards: a gain hidden because another harness could already reach the tool.
+  assert.deepEqual(joinDiffs([quiet, gained]), gained);
+  assert.deepEqual(joinDiffs([gained, quiet]), gained);
+  // …and a tool several harnesses gain is named once.
+  assert.deepEqual(joinDiffs([gained, gained, gained]), gained);
+});
+
+test("a loosening is told over another harness's tightening", () => {
+  // Guards: "purity tightened" printed on a change that also loosened one.
+  for (const d of [joinDiffs([lost, gained]), joinDiffs([gained, lost])]) {
+    assert.equal(d.widened, true);
+    assert.deepEqual(d.purity, gained.purity);
+    assert.deepEqual(d.removed, ["Write"]);
+  }
 });

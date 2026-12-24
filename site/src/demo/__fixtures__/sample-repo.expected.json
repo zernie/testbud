@@ -1,10 +1,22 @@
 {
   "meta": {
-    "schemaVersion": 7,
+    "schemaVersion": 8,
     "tool": "testbud",
     "kind": "audit",
     "testbudVersion": "live",
-    "harness": "claude-code",
+    "harnesses": [
+      {
+        "name": "claude-code",
+        "read": {
+          "skills": 2,
+          "agents": 1,
+          "commands": 0,
+          "outputStyles": 0,
+          "hooks": 1,
+          "mcp": false
+        }
+      }
+    ],
     "dir": "acme/widgets"
   },
   "score": {
@@ -47,6 +59,7 @@
           {
             "problem": "no `disallowed-tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding)",
             "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "harnesses": ["claude-code"],
             "names": ["deploy", "release"]
           }
         ]
@@ -99,7 +112,8 @@
       "rationale": "Tool \"Grepp\" matches no known name: the subagent never gets it. Did you mean \"Grep\"?",
       "fix": "In \"reviewer\", change the tool \"Grepp\" to \"Grep\". As written it isn't a real tool, so it's dropped and the agent can't use it.",
       "detector": "subagent-tool-contract",
-      "confidence": "likely"
+      "confidence": "likely",
+      "harnesses": ["claude-code"]
     },
     {
       "surface": "\"deploy\" (skills/deploy/SKILL.md) ↔ \"release\" (skills/release/SKILL.md)",
@@ -107,7 +121,8 @@
       "rationale": "skills \"deploy\" (skills/deploy/SKILL.md) and \"release\" (skills/release/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
       "fix": "Differentiate the descriptions of \"deploy\" (skills/deploy/SKILL.md) and \"release\" (skills/release/SKILL.md) (1 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
       "detector": "description-overlap",
-      "confidence": "possible"
+      "confidence": "possible",
+      "harnesses": ["claude-code"]
     }
   ],
   "inventory": {
@@ -125,31 +140,34 @@
       "configured": 0
     }
   },
-  "contextCost": {
-    "alwaysLoaded": {
-      "unit": "chars",
-      "total": 67,
-      "parts": [
-        {
-          "part": "instructions",
-          "kind": "counted",
-          "total": 67,
-          "files": [
-            {
-              "path": "CLAUDE.md",
-              "size": 67
-            }
-          ]
-        },
-        {
-          "part": "output-style",
-          "kind": "none"
-        },
-        {
-          "part": "skill-listing",
-          "kind": "none"
-        }
-      ]
+  "contextCost": [
+    {
+      "harness": "claude-code",
+      "alwaysLoaded": {
+        "unit": "chars",
+        "total": 67,
+        "parts": [
+          {
+            "part": "instructions",
+            "kind": "counted",
+            "total": 67,
+            "files": [
+              {
+                "path": "CLAUDE.md",
+                "size": 67
+              }
+            ]
+          },
+          {
+            "part": "output-style",
+            "kind": "none"
+          },
+          {
+            "part": "skill-listing",
+            "kind": "none"
+          }
+        ]
+      }
     }
-  }
+  ]
 }

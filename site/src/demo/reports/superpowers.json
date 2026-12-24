@@ -1,11 +1,23 @@
 {
   "meta": {
-    "schemaVersion": 7,
+    "schemaVersion": 8,
     "tool": "testbud",
     "kind": "audit",
     "testbudVersion": "0.0.0-semantically-released",
-    "harness": "claude-code",
-    "harnessBasis": "--harness=",
+    "harnesses": [
+      {
+        "name": "claude-code",
+        "basis": "--harness=",
+        "read": {
+          "skills": 2,
+          "agents": 0,
+          "commands": 0,
+          "outputStyles": 0,
+          "hooks": 1,
+          "mcp": false
+        }
+      }
+    ],
     "dir": "superpowers"
   },
   "score": {
@@ -46,6 +58,7 @@
           {
             "problem": "no `disallowed-tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding)",
             "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "harnesses": ["claude-code"],
             "names": ["systematic-debugging", "test-driven-development"]
           }
         ]
@@ -98,26 +111,29 @@
       "configured": 0
     }
   },
-  "contextCost": {
-    "alwaysLoaded": {
-      "unit": "chars",
-      "total": 0,
-      "parts": [
-        {
-          "part": "instructions",
-          "kind": "counted",
-          "total": 0,
-          "files": []
-        },
-        {
-          "part": "output-style",
-          "kind": "none"
-        },
-        {
-          "part": "skill-listing",
-          "kind": "none"
-        }
-      ]
+  "contextCost": [
+    {
+      "harness": "claude-code",
+      "alwaysLoaded": {
+        "unit": "chars",
+        "total": 0,
+        "parts": [
+          {
+            "part": "instructions",
+            "kind": "counted",
+            "total": 0,
+            "files": []
+          },
+          {
+            "part": "output-style",
+            "kind": "none"
+          },
+          {
+            "part": "skill-listing",
+            "kind": "none"
+          }
+        ]
+      }
     }
-  }
+  ]
 }

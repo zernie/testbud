@@ -16,6 +16,12 @@
  * writer, the schema and the messages, and a re-record of one rule never
  * touches another's entries.
  *
+ * ONE NUMBER PER HARNESS. Harnesses count the same folder differently (other
+ * files, another unit), so a subject holds one entry per harness that reads it,
+ * under that harness's name. A run is one harness's, and touches only its own
+ * entries. Version 1 held one unnamed entry per subject; its harness is every
+ * one that counts in the entry's unit ({@link UnitHarnesses}).
+ *
  * WHAT AN ENTRY SAYS. `value` in `unit`, recorded by `measure` (bumped when a
  * release changes what counts, so a testbud change reads as "re-record", not
  * as growth the author made), and `direction`: `shrink-only` is the one
@@ -27,8 +33,9 @@
  *
  *   - no entry for the rule at all → a NOTE naming the command: a repository
  *     over a limit starts green and is told how to accept its current size;
- *   - entries for the rule, none for this subject → a finding: weight that
- *     appeared after the baseline was recorded is weight nobody signed off on;
+ *   - entries for the rule, none for this subject under this harness → a
+ *     finding: weight that appeared after the baseline was recorded, or that
+ *     only a harness added later counts, is weight nobody signed off on;
  *   - another unit or measure → a finding asking to re-record;
  *   - at the stored value → held; below it → a finding asking to record the
  *     lower number, because a baseline above the tree is headroom that can be
@@ -53,7 +60,7 @@ export const BASELINE_FILE = ".testbud/baseline.json";
 export const UPDATE_BASELINE_COMMAND = "testbud lint --update-baseline";
 
 /** The on-disk shape this release reads and writes. */
-export const BASELINE_STORE_VERSION = 1;
+export const BASELINE_STORE_VERSION = 2;
 
 const size = z.number().int().nonnegative();
 
@@ -95,15 +102,36 @@ const entrySchema = z
 const storeSchema = z
   .object({
     version: z.literal(BASELINE_STORE_VERSION),
-    /** Rule id → subject → entry. */
+    /** Rule id → subject → harness → entry. */
+    rules: z.record(
+      z.string(),
+      z.record(z.string(), z.record(z.string(), entrySchema)),
+    ),
+  })
+  .strict();
+
+/** The shape before a number named its harness: rule id → subject → entry. */
+const unnamedSchema = z
+  .object({
+    version: z.literal(1),
     rules: z.record(z.string(), z.record(z.string(), entrySchema)),
   })
   .strict();
 
+const anyStoreSchema = z.discriminatedUnion("version", [
+  storeSchema,
+  unnamedSchema,
+]);
+
 /** One accepted size. */
 export type BaselineEntry = Readonly<z.infer<typeof entrySchema>>;
+/** One harness's entries for one rule, by subject. */
+export type BaselineEntries = Readonly<Record<string, BaselineEntry>>;
 /** The whole committed file. */
 export type BaselineStore = z.infer<typeof storeSchema>;
+
+/** The harnesses that count in `unit`: whose an entry with no name on it is. */
+export type UnitHarnesses = (unit: string) => readonly string[];
 
 /** The file, read once at the boundary: absent, parsed, or refused. */
 export type StoreOnDisk =
@@ -125,16 +153,63 @@ export function readJson(text: string): Result.Result<unknown, void> {
   }
 }
 
+type AnyStore = Readonly<z.infer<typeof anyStoreSchema>>;
+
+/** `store` with every entry under its harness; an unnamed one is every counter of its unit's. */
+function named(
+  store: AnyStore,
+  harnessesOf: UnitHarnesses,
+): Readonly<BaselineStore> {
+  if (store.version === BASELINE_STORE_VERSION) return store;
+  const owned = (entry: BaselineEntry) =>
+    Object.fromEntries(harnessesOf(entry.unit).map((h) => [h, entry]));
+  return {
+    version: BASELINE_STORE_VERSION,
+    rules: Object.fromEntries(
+      Object.entries(store.rules).map(([id, subjects]) => [
+        id,
+        Object.fromEntries(
+          Object.entries(subjects).map(([s, e]) => [s, owned(e)]),
+        ),
+      ]),
+    ),
+  };
+}
+
+/** The units of unnamed entries that no harness counts in: whose they are is unknown. */
+const unownedUnits = (
+  store: AnyStore,
+  harnessesOf: UnitHarnesses,
+): readonly string[] =>
+  store.version === BASELINE_STORE_VERSION
+    ? []
+    : Object.values(store.rules)
+        .flatMap((subjects) => Object.values(subjects).map((e) => e.unit))
+        .filter((unit) => harnessesOf(unit).length === 0);
+
+/** Every entry named, or the message for an entry whose harness is unknown. */
+function namedOrRefused(
+  store: AnyStore,
+  harnessesOf: UnitHarnesses,
+  // eslint-disable-next-line functional/prefer-immutable-types -- effect/Result is a library class instance; its shape is not ours to freeze.
+): Result.Result<Readonly<BaselineStore>, string> {
+  const unowned = unownedUnits(store, harnessesOf);
+  return unowned.length > 0
+    ? Result.fail(`no harness counts in ${[...new Set(unowned)].join(", ")}`)
+    : Result.succeed(named(store, harnessesOf));
+}
+
 /** Parse the file's text into the store, or the message for why not; never throws. */
 export function parseBaselineStore(
   text: string,
+  harnessesOf: UnitHarnesses,
   // eslint-disable-next-line functional/prefer-immutable-types -- effect/Result is a library class instance; its shape is not ours to freeze.
 ): Result.Result<Readonly<BaselineStore>, string> {
   const json = readJson(text);
   if (Result.isFailure(json)) return Result.fail("not valid JSON");
-  const parsed = storeSchema.safeParse(json.success);
+  const parsed = anyStoreSchema.safeParse(json.success);
   return parsed.success
-    ? Result.succeed(parsed.data)
+    ? namedOrRefused(parsed.data, harnessesOf)
     : Result.fail(
         parsed.error.issues
           .map((i) => `${i.path.join(".") || "(top level)"}: ${i.message}`)
@@ -186,9 +261,15 @@ export interface RuleFinding {
   readonly measurement?: Measurement;
 }
 
-/** Everything one rule reports for the store to act on. */
-export interface RuleRun {
+/** One rule as one harness counts it: the only entries a run may read or write. */
+export interface EntriesOwner {
   readonly ruleId: string;
+  /** The harness's name. */
+  readonly harness: string;
+}
+
+/** Everything one rule reports, for one harness, for the store to act on. */
+export interface RuleRun extends EntriesOwner {
   readonly findings: readonly RuleFinding[];
   /** Every subject the rule measured this run, over its limit or not. */
   readonly measured: readonly string[];
@@ -218,17 +299,43 @@ export interface StoreLine {
   readonly text: string;
 }
 
-/** The rule's entries, or none. */
+type Subjects = Readonly<
+  Record<string, Readonly<Record<string, BaselineEntry>>>
+>;
+
+/** One rule's subjects, each with every harness's entry; none when nothing is recorded. */
+const subjectsOf = (store: StoreOnDisk, ruleId: string): Subjects => {
+  const rules = storeOf(store)?.rules ?? {};
+  return Object.hasOwn(rules, ruleId) ? rules[ruleId] : {};
+};
+
+/** One harness's entry of a subject, as a list of none or one. */
+const entryUnder = (
+  harness: string,
+  [subject, entries]: readonly [
+    string,
+    Readonly<Record<string, BaselineEntry>>,
+  ],
+): readonly (readonly [string, BaselineEntry])[] =>
+  Object.hasOwn(entries, harness) ? [[subject, entries[harness]]] : [];
+
+/**
+ * The harness's entries for the rule: empty when only another harness has any,
+ * `undefined` when the rule has none at all, so a harness added to a repository
+ * with a baseline owes its number.
+ */
 export const entriesOf = (
   store: StoreOnDisk,
-  ruleId: string,
-): Readonly<Record<string, BaselineEntry>> | undefined =>
-  Object.hasOwn(storeOf(store)?.rules ?? {}, ruleId)
-    ? storeOf(store)?.rules[ruleId]
+  { ruleId, harness }: EntriesOwner,
+): BaselineEntries | undefined => {
+  const subjects = Object.entries(subjectsOf(store, ruleId));
+  return subjects.some(([, entries]) => Object.keys(entries).length > 0)
+    ? Object.fromEntries(subjects.flatMap((s) => entryUnder(harness, s)))
     : undefined;
+};
 
 const entryAt = (
-  entries: Readonly<Record<string, BaselineEntry>> | undefined,
+  entries: BaselineEntries | undefined,
   subject: string,
 ): BaselineEntry | undefined =>
   entries !== undefined && Object.hasOwn(entries, subject)
@@ -423,8 +530,8 @@ function compared(
 function verdictFor(
   f: RuleFinding,
   m: Measurement,
-  entries: Readonly<Record<string, BaselineEntry>> | undefined,
-  remedy: string | undefined,
+  entries: BaselineEntries | undefined,
+  { remedy, harness }: RuleRun,
 ): StoreLine {
   const at = withVerdict(f);
   if (entries === undefined) {
@@ -437,7 +544,7 @@ function verdictFor(
   if (stored === undefined) {
     return at(
       "finding",
-      `${BASELINE_FILE} has no entry for this, so nobody accepted this size. Record it with \`${UPDATE_BASELINE_COMMAND}\` (the diff is the review), or get under the limit.`,
+      `${BASELINE_FILE} has no entry for this under ${harness}, so nobody accepted this size. Record it with \`${UPDATE_BASELINE_COMMAND}\` (the diff is the review), or get under the limit.`,
     );
   }
   const why = incomparable(stored, m);
@@ -518,11 +625,11 @@ export function applyBaseline(
 ): readonly StoreLine[] {
   const refusal = refusalOf(store);
   if (refusal !== undefined) return unreadable(run, refusal);
-  const entries = entriesOf(store, run.ruleId);
+  const entries = entriesOf(store, run);
   const lines = run.findings.map((f) =>
     f.measurement === undefined
       ? asIs(f)
-      : verdictFor(f, f.measurement, entries, run.remedy),
+      : verdictFor(f, f.measurement, entries, run),
   );
   const asked = new Set(
     run.findings
@@ -539,7 +646,7 @@ export function applyBaseline(
  */
 function storeNotes(
   run: RuleRun,
-  entries: Readonly<Record<string, BaselineEntry>>,
+  entries: BaselineEntries,
   asked: ReadonlySet<string>,
 ): readonly StoreLine[] {
   const gone = new Set(run.gone ?? []);
@@ -555,23 +662,68 @@ function storeNotes(
     });
 }
 
+/** Keys in one order, so the file is the same whoever wrote it first. */
+const sorted = <T>(
+  entries: readonly (readonly [string, T])[],
+): Readonly<Record<string, T>> =>
+  Object.fromEntries([...entries].sort(([a], [b]) => a.localeCompare(b)));
+
+/** One subject's entries with `harness`'s replaced by `entry`, or dropped. */
+function subjectWith(
+  before: Readonly<Record<string, BaselineEntry>>,
+  harness: string,
+  entry: BaselineEntry | undefined,
+): Readonly<Record<string, BaselineEntry>> {
+  const others = Object.entries(before).filter(([h]) => h !== harness);
+  return sorted(
+    entry === undefined ? others : [...others, [harness, entry] as const],
+  );
+}
+
+/** One rule's subjects with `harness`'s entries replaced; an empty subject goes. */
+function subjectsWith(
+  before: Subjects,
+  harness: string,
+  entries: BaselineEntries,
+): Subjects {
+  const subjects = [
+    ...new Set([...Object.keys(before), ...Object.keys(entries)]),
+  ];
+  return sorted(
+    subjects
+      .map(
+        (s) =>
+          [
+            s,
+            subjectWith(
+              Object.hasOwn(before, s) ? before[s] : {},
+              harness,
+              entryAt(entries, s),
+            ),
+          ] as const,
+      )
+      .filter(([, e]) => Object.keys(e).length > 0),
+  );
+}
+
 /**
- * The store with one rule's entries replaced by `entries` — every other rule's
- * are kept. `undefined` when nothing is left to store, so the caller deletes
- * the file rather than committing an empty one.
+ * The store with one harness's entries for one rule replaced by `entries`:
+ * every other rule's and every other harness's are kept. `undefined` when
+ * nothing is left to store, so the caller deletes the file rather than
+ * committing an empty one.
  */
 export function withEntries(
   previous: StoreOnDisk,
-  ruleId: string,
-  entries: Readonly<Record<string, BaselineEntry>>,
+  { ruleId, harness }: EntriesOwner,
+  entries: BaselineEntries,
 ): Readonly<BaselineStore> | undefined {
   const before = storeOf(previous)?.rules ?? {};
-  const fresh = Object.entries(entries).sort(([a], [b]) => a.localeCompare(b));
+  const mine = subjectsWith(subjectsOf(previous, ruleId), harness, entries);
   const others = Object.entries(before).filter(([id]) => id !== ruleId);
-  const mine =
-    fresh.length === 0 ? [] : [[ruleId, Object.fromEntries(fresh)] as const];
-  const rules = Object.fromEntries(
-    [...others, ...mine].sort(([a], [b]) => a.localeCompare(b)),
+  const rules = sorted<Subjects>(
+    Object.keys(mine).length === 0
+      ? others
+      : [...others, [ruleId, mine] as const],
   );
   return Object.keys(rules).length === 0
     ? undefined
@@ -579,7 +731,7 @@ export function withEntries(
 }
 
 /**
- * The rule's entries after recording one run: every subject the run measured
+ * The harness's entries for the rule after recording one run: every subject the run measured
  * or found gone becomes exactly its finding's measurement (or nothing, when it
  * is under its limit or gone), with any part this run could not measure
  * carried over. Every subject the run did not look at keeps its entry as is,
@@ -590,8 +742,8 @@ export function withEntries(
 export function entriesFor(
   previous: StoreOnDisk,
   run: RuleRun,
-): Readonly<Record<string, BaselineEntry>> {
-  const old = entriesOf(previous, run.ruleId);
+): BaselineEntries {
+  const old = entriesOf(previous, run);
   const looked = new Set([...run.measured, ...(run.gone ?? [])]);
   const asked = new Set(
     run.findings.flatMap((f) =>
@@ -616,8 +768,10 @@ export const recordRun = (
   previous: StoreOnDisk,
   run: RuleRun,
 ): Readonly<BaselineStore> | undefined =>
-  withEntries(previous, run.ruleId, entriesFor(previous, run));
+  withEntries(previous, run, entriesFor(previous, run));
 
-/** Whether the store already holds entries for a rule — `init` never overwrites them. */
+/** Whether the store holds entries for a rule, whichever harness's — `init` never overwrites them. */
 export const hasEntries = (store: StoreOnDisk, ruleId: string): boolean =>
-  Object.keys(entriesOf(store, ruleId) ?? {}).length > 0;
+  Object.values(subjectsOf(store, ruleId)).some(
+    (entries) => Object.keys(entries).length > 0,
+  );

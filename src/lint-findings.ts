@@ -53,7 +53,14 @@ export interface PrintedFinding<R extends string = string> {
   readonly message: string;
   /** How many findings the line stands for; 1 unless it states a count. */
   readonly count: number;
+  /** The harnesses it holds for; absent when it holds for every one of the run. */
+  readonly harnesses?: readonly string[];
+  /** The file it sits in: names the harnesses when `harnesses` does not. */
+  readonly file?: string;
 }
+
+/** What a check says of a finding; the count is the printer's. */
+export type FindingToRecord = Readonly<Omit<PrintedFinding, "count">>;
 
 /** A fatal result: not a finding, no rule, always exit 2. */
 export interface FatalResult {
@@ -185,7 +192,7 @@ export async function withFindingLedger<T>(fn: () => Promise<T>): Promise<{
  * the per-file hash lines); `silent` suppresses the print, never the record.
  */
 export function emitFinding(
-  finding: Readonly<{ rule: string; kind: FindingKind; message: string }>,
+  finding: FindingToRecord,
   opts: {
     readonly silent: boolean;
     readonly count?: number;
@@ -217,10 +224,7 @@ export function emitFatal(
  * per-file block). The renderer must open that line with {@link markFor} of the
  * same `kind`; prefer {@link emitFinding} for a one-line finding.
  */
-export function recordFinding(
-  finding: Readonly<{ rule: string; kind: FindingKind; message: string }>,
-  count = 1,
-): void {
+export function recordFinding(finding: FindingToRecord, count = 1): void {
   // eslint-disable-next-line functional/immutable-data -- the run's accumulator.
   open?.findings.push({ ...finding, count });
 }

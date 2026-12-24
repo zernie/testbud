@@ -191,15 +191,29 @@ function died(
 }
 
 /**
+ * On GitHub Actions `lint` also prints each finding as an annotation, so output a
+ * test reads would differ between a laptop and CI. Off unless the test's `env`
+ * turns it on.
+ */
+const ANNOTATIONS_OFF: Env = {
+  GITHUB_ACTIONS: undefined,
+  GITHUB_STEP_SUMMARY: undefined,
+};
+
+/**
  * Run `testbud <argv>` in this process, in `cwd` when given, with `env` laid over
- * the current environment.
+ * the current environment (GitHub annotations off, see `ANNOTATIONS_OFF`).
  */
 export async function runCliInProcess(
   argv: readonly string[],
   opts: { readonly cwd?: string; readonly env?: Env } = {},
 ): Promise<CliResult> {
   const { run, path } = await LOADED;
-  const { out, err, undo } = enterCapture({ PATH: path, ...opts.env });
+  const { out, err, undo } = enterCapture({
+    PATH: path,
+    ...ANNOTATIONS_OFF,
+    ...opts.env,
+  });
   try {
     if (opts.cwd !== undefined) process.chdir(opts.cwd);
     const ended = await run(argv).then(endOf, (e: unknown) =>

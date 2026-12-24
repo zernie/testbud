@@ -48,6 +48,7 @@ const voices: OutputStyleRules = {
 
 const withoutStyles: PluginLayout = {
   name: "acme",
+  owns: { files: [], dirs: [".acme-plugin"] },
   manifestPath: ".acme-plugin/plugin.json",
   settingsPath: ".acme/settings.json",
   settings: jsonSettingsCodec,

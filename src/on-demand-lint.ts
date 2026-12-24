@@ -16,6 +16,12 @@ import {
 } from "./core/on-demand-limits.js";
 import type { RuleSeverity } from "./core/types.js";
 
+/** The files over one harness's own cut. */
+export interface HarnessOnDemand {
+  readonly harness: string;
+  readonly check: OnDemandCheck;
+}
+
 /** What {@link checkOnDemandLimit} takes. */
 export interface OnDemandLimitOptions {
   /** The rule's id, printed on every finding so the reader knows what to configure. */
@@ -27,10 +33,8 @@ export interface OnDemandLimitOptions {
   /** The scanned bundle (`.` = the whole repository); files outside it are not reported. */
   readonly scope: string;
   readonly silent: boolean;
-  /** The active harness, named in the n/a line when it does not model the cut. */
-  readonly harness: string;
-  /** Called only when the rule is on. */
-  readonly measure: () => OnDemandCheck;
+  /** Every harness that reads the repository; called only when the rule is on. */
+  readonly measure: () => readonly HarnessOnDemand[];
   readonly annotate: (level: "error" | "warning", message: string) => void;
 }
 
@@ -50,6 +54,11 @@ const inScope = (path: string, scope: string): boolean =>
 export interface OnDemandFinding {
   readonly path: string;
   readonly line: string;
+}
+
+/** A finding, and the harness whose cut it is over. */
+interface Owned extends OnDemandFinding {
+  readonly harness: string;
 }
 
 /** One finding per in-scope file over the cut, the fix appended. */
@@ -76,14 +85,29 @@ function printNotApplicable(harness: string): void {
   );
 }
 
+/** The findings of one harness; named on each line when several are checked. */
+function findingsOf(
+  { harness, check }: HarnessOnDemand,
+  opts: OnDemandLimitOptions,
+  several: boolean,
+): readonly Owned[] {
+  if (check.kind === "not-modelled") return [];
+  const found = onDemandLimitFindings(check, opts.scope, opts.ruleId);
+  return found.map((f) => ({
+    ...f,
+    harness,
+    line: several ? `${f.line} (${harness})` : f.line,
+  }));
+}
+
 /** A finding at the severity its own path resolves to. */
-interface Graded extends OnDemandFinding {
+interface Graded extends Owned {
   readonly isError: boolean;
 }
 
 /** Each finding at its path's severity; a path where the rule is off drops out. */
 function graded(
-  findings: readonly OnDemandFinding[],
+  findings: readonly Owned[],
   severityAt: (path: string) => RuleSeverity,
 ): readonly Graded[] {
   return findings.flatMap((f) => {
@@ -105,6 +129,7 @@ function report(
         rule: opts.ruleId,
         kind: f.isError ? "error" : "warning",
         message: f.line,
+        harnesses: [f.harness],
       },
       { silent: opts.silent },
     );
@@ -123,16 +148,13 @@ export function checkOnDemandLimit(
   opts: OnDemandLimitOptions,
 ): OnDemandLimitResult {
   if (!opts.mayFire) return NONE;
-  const check = opts.measure();
-  if (check.kind === "not-modelled") {
-    if (!opts.silent) printNotApplicable(opts.harness);
-    return NONE;
-  }
-  return report(
-    graded(
-      onDemandLimitFindings(check, opts.scope, opts.ruleId),
-      opts.severityAt,
-    ),
-    opts,
-  );
+  const measured = opts.measure();
+  const unmodelled = measured.filter((m) => m.check.kind === "not-modelled");
+  if (!opts.silent)
+    unmodelled.forEach((m) => {
+      printNotApplicable(m.harness);
+    });
+  const several = measured.length - unmodelled.length > 1;
+  const found = measured.flatMap((m) => findingsOf(m, opts, several));
+  return report(graded(found, opts.severityAt), opts);
 }

@@ -127,6 +127,8 @@ export type {
   ManifestSurfaceCombine,
   ManifestKeyBase,
   LspServerSources,
+  // `PluginLayout.owns`: the paths that belong to one harness.
+  OwnedPaths,
 } from "../../core/layout.js";
 // `PluginLayout.outputStyles` is on the port, so an adapter author must be able
 // to name its type and the request its `reached` reads.
@@ -324,6 +326,6 @@ export const conformance: ConformanceKit = seal<ConformanceKit>({
     assertAdapterLoadsHooksWith(adapter, diskView);
   },
 });
-// The registry the CLI detects through (`ADAPTERS`, `detectAdapter`, …) is the
-// CLI's composition root, not an authoring tool: an adapter is a value you pass
+// The registry the CLI selects from (`ADAPTERS`, `resolveHarnessSelection`, …) is
+// the CLI's composition root, not an authoring tool: an adapter is a value you pass
 // (`harnessOf(adapter)`), so it is not exported.

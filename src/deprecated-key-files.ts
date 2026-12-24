@@ -89,6 +89,7 @@ export function checkDeprecatedKeyFiles(opts: {
         rule: opts.rule,
         kind: f.sev === "error" ? "error" : "warning",
         message: `[${opts.rule}] ${f.path}: ${message}`,
+        file: instructionFileOfSpec(f.path),
       },
       { silent: opts.silent },
     );

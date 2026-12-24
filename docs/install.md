@@ -174,7 +174,8 @@ is **minimal**:
 - ✅ it links any shipped skill that is not linked yet;
 - ✅ it writes the hook rows that are missing (and removes the plugin declaration an earlier version wrote);
 - ✅ it adds `testbud` to `devDependencies` only if nothing declares it;
-- ❌ it does **not** add a CI workflow, change `.testbudrc.json`, scaffold a
+- ✅ it writes the [`harnesses` list](harnesses.md#how-the-cli-picks-a-harness) into `.testbudrc.json` if it is missing, because `lint` needs it;
+- ❌ it does **not** add a CI workflow, change anything else in `.testbudrc.json`, scaffold a
   harness test or schema, write specs for your hand-written files, change an
   existing version pin.
 
@@ -387,7 +388,8 @@ never says which skill a file covers, so it credits nothing.
 ### Which surfaces gate CI
 
 `audit` is a **local report** (like Lighthouse). For CI, use `testbud lint`, the
-deterministic gate. The lethal-trifecta findings are summarized with a count (one
+deterministic gate. It needs the [`harnesses`](configuration.md#harnesses) list,
+which `init` writes. The lethal-trifecta findings are summarized with a count (one
 line per subagent). Skills that declare no `disallowed-tools:` fence collapse into an
 aggregate line, since that is the default state of nearly every skill (see
 [lethal-trifecta](rules/lethal-trifecta.md#skills-the-fence-is-disallowed-tools)).
@@ -397,6 +399,7 @@ the list.
 **Scoping.** `testbud lint` (no path) lints the whole repo, the normal CI call.
 Pass a directory (`testbud lint packages/foo`) to scope every surface rule
 to just that subtree. A file, several paths, or none falls back to the whole repo.
+A folder's own `.testbudrc.json` applies when you lint that folder.
 A surface outside the path you pass (and the machine-global `~/.claude`) never
 enters the report.
 
@@ -406,7 +409,7 @@ For a harness whose repo has no Node toolchain. testbud's reference and structur
 
 ### What works with no toolchain
 
-Everything below runs with **only `npx`** (Node is fetched on demand), identical output on every OS:
+Everything below runs with **only `npx`** (Node is fetched on demand), identical output on every OS. `lint` also needs your [`harnesses`](configuration.md#harnesses) list or `--harness=<name>`:
 
 | Command               | Works? | What it checks                                                                                                                                                                                              |
 | --------------------- | :----: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -419,7 +422,7 @@ None of these read your repo's source language: they read the **harness** (`CLAU
 
 ### CI on a non-JS repo
 
-`npx testbud` needs only Node for the CLI itself, so the CI job is a checkout + `setup-node` + the Action:
+`npx testbud` needs only Node for the CLI itself, so the CI job is a checkout + `setup-node` + the Action (with `.testbudrc.json` committed: `npx testbud init --ci-only` writes both):
 
 ```yaml
 jobs:

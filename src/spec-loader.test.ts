@@ -37,6 +37,7 @@ import {
 import { join, resolve, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { execSync, spawnSync } from "node:child_process";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 // NB: `__dirname`, not `import.meta` — this package builds to CommonJS and tsc
 // rejects import.meta here (TS1470). The idiom is legal in scripts/ next door,
@@ -95,6 +96,7 @@ beforeAll(() => {
     join(dir, "package.json"),
     JSON.stringify({ name: "fixture", type: "module", private: true }, null, 2),
   );
+  writeFileSync(join(dir, ".testbudrc.json"), declaringMd());
 });
 
 afterAll(() => {

@@ -17,6 +17,7 @@ import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
 import { makeTmpDir, cleanupTmpDir } from "../../core/test-utils.js";
+import { declaringMd } from "../../testing/harness-list.test-support.js";
 
 const CLI = resolve(process.cwd(), "dist", "cli.js");
 const STYLE = ".claude/output-styles/status-block.md";
@@ -39,11 +40,12 @@ function lint(): { code: number; out: string } {
 }
 
 function rules(r: Record<string, unknown>): void {
-  write(".testbudrc.json", JSON.stringify({ rules: r }));
+  write(".testbudrc.json", declaringMd({ rules: r }));
 }
 
 beforeEach(() => {
   dir = makeTmpDir("cli-untested-style");
+  rules({});
   write("package.json", JSON.stringify({ name: "demo-repo" }));
   write(
     STYLE,

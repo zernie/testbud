@@ -12,7 +12,8 @@ const SKILL = {
   name: "rca",
   path: "skills/rca/SKILL.md",
   allowedTools: [],
-};
+  harnesses: ["loads-it", "reads-it"],
+} as const;
 
 describe("skill-resource-resolves", () => {
   it("is the experimental group's, off by default — never graded", () => {
@@ -25,6 +26,7 @@ describe("skill-resource-resolves", () => {
   it("a ref that resolves nowhere is a finding; one that resolves only from the repo root is a note (#382)", () => {
     const found = skillResourceResolves.findings({
       instructionImportIssues: [],
+      unclaimedSurfaces: [],
       deadReferences: () => [],
       skills: [
         {
@@ -36,6 +38,7 @@ describe("skill-resource-resolves", () => {
               kind: "path",
               line: 7,
               resolution: "missing",
+              harnesses: ["reads-it"],
             },
             {
               ref: "scripts/leak.py",
@@ -43,6 +46,7 @@ describe("skill-resource-resolves", () => {
               kind: "path",
               line: 5,
               resolution: "repo-root-only",
+              harnesses: ["loads-it", "reads-it"],
             },
           ],
         },
@@ -51,6 +55,11 @@ describe("skill-resource-resolves", () => {
     expect(found.map((f) => [f.kind, f.subject, f.path, f.line])).toEqual([
       ["finding", "rca", SKILL.path, 7],
       ["note", "rca", SKILL.path, 5],
+    ]);
+    // Guards: a finding named for a harness that loads the skill and does not hold it.
+    expect(found.map((f) => f.harnesses)).toEqual([
+      ["reads-it"],
+      ["loads-it", "reads-it"],
     ]);
     expect(found[0]?.message).toBe(
       'bundled resource "scripts/gone.py" is referenced but missing, so the agent reads the instruction and gets nothing.',
@@ -64,6 +73,7 @@ describe("skill-resource-resolves", () => {
     expect(
       skillResourceResolves.findings({
         instructionImportIssues: [],
+        unclaimedSurfaces: [],
         deadReferences: () => [],
         skills: [{ ...SKILL, resourceIssues: [], allowedTools: [] }],
       }),

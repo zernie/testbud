@@ -641,6 +641,8 @@ const SHIPPED_RULE_DEFAULTS = {
   [RULES.find((r) => r.detector === "deadReferences")?.id ?? ""]: false,
   "skill-missing-fence": "warn",
   "plugin-dir-layout": "warn",
+  [RULES.find((r) => r.detector === "unclaimedSurfaceFindings")?.id ?? ""]:
+    "warn",
   "delegation-trifecta": "warn",
   "hook-block-ineffective": "warn",
   "hook-matcher": "warn",

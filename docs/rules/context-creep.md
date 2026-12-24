@@ -153,7 +153,7 @@ budget, so the real listing is larger.
 | over, and it **shrank** below the baseline                                               | finding: the size went down — record the new, lower number with the command                                  |
 | under every limit again, with an entry in the baseline                                   | note: the entry is no longer needed — `--update-baseline` drops it and deletes an empty file                 |
 | baseline recorded by another measurement, or in another unit                             | finding: re-record (testbud changed what counts, or the repo changed harness)                                |
-| the baseline has entries for this rule, but not this bundle                              | finding: weight nobody recorded                                                                              |
+| the baseline has entries for this rule, but not this bundle, or not for this harness     | finding: weight nobody recorded                                                                              |
 | `.testbud/baseline.json` is not valid                                                    | finding; never read as empty                                                                                 |
 | a part this run cannot measure (the adapter does not model it, or the style has no file) | carried at its recorded size; never read as 0                                                                |
 | an old `.testbud/context-creep.json` exists                                              | finding naming the file and the command that migrates it ([below](#migrating-from-testbudcontext-creepjson)) |
@@ -238,24 +238,26 @@ always-loaded context: 7,598 chars — instructions 68/40,000 · skill-listing 7
 ## The file
 
 `.testbud/baseline.json` is one store for every rule that accepts a recorded
-size, keyed by rule id and then by subject (here, the bundle; `.` is the
-root):
+size, keyed by rule id, then by subject (here, the bundle; `.` is the root),
+then by harness:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "rules": {
     "context-creep": {
       ".": {
-        "direction": "shrink-only",
-        "unit": "chars",
-        "measure": 1,
-        "value": 7578,
-        "parts": {
-          "instructions": { "value": 48, "files": { "CLAUDE.md": 48 } },
-          "skill-listing": {
-            "value": 7530,
-            "files": { ".claude/skills/review/SKILL.md": 1506 }
+        "claude-code": {
+          "direction": "shrink-only",
+          "unit": "chars",
+          "measure": 1,
+          "value": 7578,
+          "parts": {
+            "instructions": { "value": 48, "files": { "CLAUDE.md": 48 } },
+            "skill-listing": {
+              "value": 7530,
+              "files": { ".claude/skills/review/SKILL.md": 1506 }
+            }
           }
         }
       }
@@ -264,6 +266,13 @@ root):
 }
 ```
 
+- Each harness the repository is for has its own number, because each loads
+  other files and counts in its own unit. Once a baseline is recorded, a harness
+  over its limit with no number of its own is a finding, so a second harness
+  added later is not missed. `--harness=<name>` rewrites that one's numbers only.
+- A version 1 file, which named no harness, is still read: a number in
+  characters is Claude Code's, one in bytes is Codex's. The next
+  `--update-baseline` writes it as version 2.
 - `value` is the accepted size, in `unit`. `direction: "shrink-only"` means it
   may hold or fall, never rise.
 - `parts` must sum to `value`, and each part's `files` to its `value`; a

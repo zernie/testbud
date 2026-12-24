@@ -50,7 +50,6 @@ export function runAudit(files: RepoFiles, slug: string): Graded {
     report,
   );
   const audit = buildAuditReport(shown, {
-    harness: "claude-code",
     testbudVersion: TESTBUD_VERSION,
   });
   const screen = formatFirstScreen(

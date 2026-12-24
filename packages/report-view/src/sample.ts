@@ -3,11 +3,23 @@ import type { AuditReport } from "./schema";
 /** Dev/fallback fixture — shown by `npm run dev` and if the CLI hasn't injected data. */
 export const SAMPLE: AuditReport = {
   meta: {
-    schemaVersion: 7,
+    schemaVersion: 8,
     tool: "testbud",
     kind: "audit",
     testbudVersion: "0.0.0",
-    harness: "claude-code",
+    harnesses: [
+      {
+        name: "claude-code",
+        read: {
+          skills: 2,
+          agents: 1,
+          commands: 0,
+          outputStyles: 0,
+          hooks: 1,
+          mcp: false,
+        },
+      },
+    ],
     dir: "my-plugin",
   },
   score: {
@@ -84,6 +96,7 @@ export const SAMPLE: AuditReport = {
       fix: 'change the tool "Reed" to "Read"',
       detector: "subagent-tool-contract",
       confidence: "likely",
+      harnesses: ["claude-code"],
     },
     {
       surface: "deploy ↔ ship",
@@ -93,6 +106,7 @@ export const SAMPLE: AuditReport = {
       fix: "differentiate the descriptions of deploy and ship",
       detector: "description-overlap",
       confidence: "possible",
+      harnesses: ["claude-code"],
     },
   ],
   inventory: {
@@ -234,33 +248,36 @@ export const SAMPLE: AuditReport = {
       configFix: '"@typescript-eslint/no-floating-promises": "error"',
     },
   ],
-  contextCost: {
-    alwaysLoaded: {
-      unit: "chars",
-      total: 33912,
-      parts: [
-        {
-          part: "instructions",
-          kind: "counted",
-          total: 24665,
-          files: [{ path: "CLAUDE.md", size: 24665 }],
-        },
-        {
-          part: "output-style",
-          kind: "counted",
-          total: 4216,
-          files: [{ path: ".claude/output-styles/terse.md", size: 4216 }],
-        },
-        {
-          part: "skill-listing",
-          kind: "counted",
-          total: 5031,
-          files: [
-            { path: ".claude/skills/deploy/SKILL.md", size: 1310 },
-            { path: ".claude/skills/review/SKILL.md", size: 3721 },
-          ],
-        },
-      ],
+  contextCost: [
+    {
+      harness: "claude-code",
+      alwaysLoaded: {
+        unit: "chars",
+        total: 33912,
+        parts: [
+          {
+            part: "instructions",
+            kind: "counted",
+            total: 24665,
+            files: [{ path: "CLAUDE.md", size: 24665 }],
+          },
+          {
+            part: "output-style",
+            kind: "counted",
+            total: 4216,
+            files: [{ path: ".claude/output-styles/terse.md", size: 4216 }],
+          },
+          {
+            part: "skill-listing",
+            kind: "counted",
+            total: 5031,
+            files: [
+              { path: ".claude/skills/deploy/SKILL.md", size: 1310 },
+              { path: ".claude/skills/review/SKILL.md", size: 3721 },
+            ],
+          },
+        ],
+      },
     },
-  },
+  ],
 };

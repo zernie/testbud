@@ -1,11 +1,23 @@
 {
   "meta": {
-    "schemaVersion": 7,
+    "schemaVersion": 8,
     "tool": "testbud",
     "kind": "audit",
     "testbudVersion": "0.0.0-semantically-released",
-    "harness": "claude-code",
-    "harnessBasis": "--harness=",
+    "harnesses": [
+      {
+        "name": "claude-code",
+        "basis": "--harness=",
+        "read": {
+          "skills": 0,
+          "agents": 15,
+          "commands": 3,
+          "outputStyles": 0,
+          "hooks": 0,
+          "mcp": true
+        }
+      }
+    ],
     "dir": "claude-code-templates"
   },
   "score": {
@@ -51,6 +63,7 @@
           {
             "problem": "no `tools:` line, so every session tool is inherited (6 skills or subagents, counted as one finding)",
             "edit": "list only the tools it needs in `tools:`, so it cannot do all three",
+            "harnesses": ["claude-code"],
             "names": [
               "agent-expert",
               "catalog-generator",
@@ -113,33 +126,36 @@
       "configured": 0
     }
   },
-  "contextCost": {
-    "alwaysLoaded": {
-      "unit": "chars",
-      "total": 72620,
-      "parts": [
-        {
-          "part": "instructions",
-          "kind": "counted",
-          "total": 72620,
-          "files": [
-            {
-              "path": "CLAUDE.md",
-              "size": 72620
-            }
-          ]
-        },
-        {
-          "part": "output-style",
-          "kind": "none"
-        },
-        {
-          "part": "skill-listing",
-          "kind": "none"
-        }
-      ]
+  "contextCost": [
+    {
+      "harness": "claude-code",
+      "alwaysLoaded": {
+        "unit": "chars",
+        "total": 72620,
+        "parts": [
+          {
+            "part": "instructions",
+            "kind": "counted",
+            "total": 72620,
+            "files": [
+              {
+                "path": "CLAUDE.md",
+                "size": 72620
+              }
+            ]
+          },
+          {
+            "part": "output-style",
+            "kind": "none"
+          },
+          {
+            "part": "skill-listing",
+            "kind": "none"
+          }
+        ]
+      }
     }
-  },
+  ],
   "adoptable": {
     "surfaces": [
       {

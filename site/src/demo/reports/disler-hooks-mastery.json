@@ -1,11 +1,23 @@
 {
   "meta": {
-    "schemaVersion": 7,
+    "schemaVersion": 8,
     "tool": "testbud",
     "kind": "audit",
     "testbudVersion": "0.0.0-semantically-released",
-    "harness": "claude-code",
-    "harnessBasis": "--harness=",
+    "harnesses": [
+      {
+        "name": "claude-code",
+        "basis": "--harness=",
+        "read": {
+          "skills": 0,
+          "agents": 19,
+          "commands": 21,
+          "outputStyles": 8,
+          "hooks": 13,
+          "mcp": false
+        }
+      }
+    ],
     "dir": "claude-code-hooks-mastery"
   },
   "score": {
@@ -51,6 +63,7 @@
           {
             "problem": "no `tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding)",
             "edit": "list only the tools it needs in `tools:`, so it cannot do all three",
+            "harnesses": ["claude-code"],
             "names": ["team:builder", "team:validator"]
           }
         ]
@@ -106,33 +119,36 @@
       "configured": 0
     }
   },
-  "contextCost": {
-    "alwaysLoaded": {
-      "unit": "chars",
-      "total": 0,
-      "parts": [
-        {
-          "part": "instructions",
-          "kind": "counted",
-          "total": 0,
-          "files": [
-            {
-              "path": "CLAUDE.md",
-              "size": 0
-            }
-          ]
-        },
-        {
-          "part": "output-style",
-          "kind": "none"
-        },
-        {
-          "part": "skill-listing",
-          "kind": "none"
-        }
-      ]
+  "contextCost": [
+    {
+      "harness": "claude-code",
+      "alwaysLoaded": {
+        "unit": "chars",
+        "total": 0,
+        "parts": [
+          {
+            "part": "instructions",
+            "kind": "counted",
+            "total": 0,
+            "files": [
+              {
+                "path": "CLAUDE.md",
+                "size": 0
+              }
+            ]
+          },
+          {
+            "part": "output-style",
+            "kind": "none"
+          },
+          {
+            "part": "skill-listing",
+            "kind": "none"
+          }
+        ]
+      }
     }
-  },
+  ],
   "adoptable": {
     "surfaces": [
       {

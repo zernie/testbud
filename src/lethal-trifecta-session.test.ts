@@ -31,12 +31,7 @@ import { join, relative, resolve } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
 import { skillsHome } from "./core/layout.js";
-import {
-  scanPlugin,
-  formatScanReport,
-  TRIFECTA_SECTION,
-  type ScanReport,
-} from "./scan.js";
+import { formatScanReport, TRIFECTA_SECTION, type ScanReport } from "./scan.js";
 import { scanFiles } from "./scan-files.js";
 import { sessionShare } from "./core/trifecta-fix.js";
 import { auditScore } from "./audit-score.js";
@@ -53,6 +48,7 @@ import { defaultSeverities, type ScanInput } from "./core/rule.js";
 import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { diskView } from "./host/disk-view.io.js";
+import { scanOne } from "./testing/scan-one.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -158,8 +154,7 @@ const fenced = (a: HarnessAdapter): boolean =>
   a.dialect.skillFrontmatterKeys.includes("disallowed-tools");
 
 for (const a of ADAPTERS.filter(fenced)) {
-  const scan = (dir: string): ScanReport =>
-    scanPlugin(diskView(dir), a.layout, a.dialect);
+  const scan = (dir: string): ScanReport => scanOne(diskView(dir), a);
 
   test(`both engines give every finding the same cause (#392, ${a.name})`, () => {
     const dir = put(fixtureFiles(a));
@@ -246,7 +241,7 @@ for (const a of ADAPTERS.filter(fenced)) {
 for (const a of ADAPTERS.filter((x) => !fenced(x) && !x.subagents)) {
   test(`a harness with no skill fence and no subagents reports none of it (${a.name})`, () => {
     const dir = put(fixtureFiles(a));
-    const r = scanPlugin(diskView(dir), a.layout, a.dialect);
+    const r = scanOne(diskView(dir), a);
     assert.ok(r.skills.length >= 6, "precondition: the skills are read");
     assert.deepEqual(r.trifectaFindings, []);
     assert.ok(!formatScanReport(shown(r)).includes(TRIFECTA_SECTION));
@@ -283,7 +278,7 @@ const lintNamesUnits = (a: HarnessAdapter): void => {
 const lintAnnotates = (a: HarnessAdapter): void => {
   test("lint annotates the inheriting units once for the repo, every other finding at its file (#539)", () => {
     const dir = put(fixtureFiles(a));
-    const r = scanPlugin(diskView(dir), a.layout, a.dialect);
+    const r = scanOne(diskView(dir), a);
     const env: NodeJS.ProcessEnv = { ...process.env, GITHUB_ACTIONS: "true" };
     delete env.GITHUB_STEP_SUMMARY;
     const out = spawnSync("node", [CLI, "lint"], {

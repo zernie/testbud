@@ -284,6 +284,12 @@ export interface UntestedReport {
   readonly evals: CoverageTier;
 }
 
+/** What qualifies the coverage counts: the facts {@link coverageCaveats} words. */
+export type CoverageNotes = Pick<
+  UntestedReport,
+  "staleRuns" | "legacyCoversFiles" | "retiredTestNames"
+>;
+
 /** Where a recorded run comes from: the artifact on the view, or nowhere. */
 export type RunRecords = "read-artifact" | "none";
 
@@ -1253,7 +1259,7 @@ export function evalTierQuestion(
  * load-bearing. Printed in BOTH branches (clean and dirty): a repo can lose
  * coverage and still be at zero untested, and it would then never hear about it.
  */
-function legacyCoversNote(report: UntestedReport): string[] {
+function legacyCoversNote(report: CoverageNotes): string[] {
   const files = report.legacyCoversFiles ?? [];
   if (files.length === 0) return [];
   const shown = files.slice(0, 3).join(", ");
@@ -1272,7 +1278,7 @@ function legacyCoversNote(report: UntestedReport): string[] {
  * resting on a measurement of text that no longer exists, and it would then
  * never hear about it.
  */
-function staleRunNote(report: UntestedReport): string[] {
+function staleRunNote(report: CoverageNotes): string[] {
   const stale = report.staleRuns ?? [];
   if (stale.length === 0) return [];
   const shown = stale
@@ -1333,7 +1339,7 @@ function retiredTestNamesFor(
  * file to add, so the reader's most likely conclusion is that the tool cannot
  * see their test — which is true, and the reason is a suffix nobody mentioned.
  */
-function retiredTestNameNote(report: UntestedReport): string[] {
+function retiredTestNameNote(report: CoverageNotes): string[] {
   const found = report.retiredTestNames ?? [];
   if (found.length === 0) return [];
   const shown = found
@@ -1369,7 +1375,7 @@ function retiredTestNameNote(report: UntestedReport): string[] {
  * renderer can choose to carry. Adding a third one reaches both callers or
  * neither, and "neither" is a compile error rather than a quiet omission.
  */
-export function coverageCaveats(report: UntestedReport): readonly string[] {
+export function coverageCaveats(report: CoverageNotes): readonly string[] {
   return [
     ...staleRunNote(report),
     ...legacyCoversNote(report),

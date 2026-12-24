@@ -46,7 +46,6 @@ const shown = applyRules(
   report,
 );
 const audit = buildAuditReport(shown, {
-  harness: "claude-code",
   testbudVersion: "live",
 });
 // Mirror runAudit's meta.dir override.

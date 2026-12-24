@@ -25,7 +25,7 @@ import { experimental_agent, experimental_skill } from "../../core/spec.js";
 // adapter reuses it with codexLayout (no cross-adapter import).
 import { writtenHookNotice } from "../../hook-install.js";
 import { loadPlugin } from "../../plugin-loader.js";
-import { formatScanReport, scanPlugin } from "../../scan.js";
+import { formatScanReport } from "../../scan.js";
 import { scanFiles } from "../../scan-files.js";
 import { runHarnessTest } from "../../entries/index.js";
 import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "../../core/test-utils.js";
@@ -35,6 +35,9 @@ import { defaultSeverities, type ScanInput } from "../../core/rule.js";
 import { ruleResolver } from "../../overrides.js";
 import { RULES, RULE_GROUPS } from "../../rules/index.js";
 import { diskView } from "../../host/disk-view.io.js";
+import { scanOne } from "../../testing/scan-one.test-support.js";
+
+const CX = { layout: codexLayout, dialect: codexDialect };
 
 /** A scan as `audit` shows it under the shipped defaults (`applyRules`). */
 const shown = <S extends ScanInput>(scan: S) =>
@@ -194,7 +197,7 @@ test("codexLayout reads skills from `.agents/skills`, and grades that as clean",
       "---\nname: demo\ndescription: a demo skill used by the layout regression\n---\n\nBody.\n",
     );
 
-    const r = scanPlugin(diskView(dir), codexLayout, codexDialect);
+    const r = scanOne(diskView(dir), CX);
     assert.deepEqual(
       r.skills.map((s) => s.name),
       ["demo"],
@@ -226,7 +229,7 @@ test("codexLayout does NOT read skills from the old `.codex/skills` path", () =>
       "---\nname: demo\ndescription: a demo skill at the path Codex does not scan\n---\n\nBody.\n",
     );
 
-    const r = scanPlugin(diskView(dir), codexLayout, codexDialect);
+    const r = scanOne(diskView(dir), CX);
     assert.deepEqual(
       r.skills.map((s) => s.name),
       [],
@@ -262,7 +265,7 @@ test("a codex scan says n/a for output styles instead of staying silent", () => 
   const dir = makeTmpDir("codex-no-styles");
   try {
     writeFileSync(join(dir, "AGENTS.md"), "# Agents\n");
-    const r = scanPlugin(diskView(dir), codexLayout, codexDialect);
+    const r = scanOne(diskView(dir), CX);
     assert.equal(r.outputStyles, "not-supported");
     assert.match(
       formatScanReport(shown(r)),
@@ -306,7 +309,7 @@ test("hook-script-exists: a compiled hook's relative RUNNER is checked — missi
       suffix: string,
     ) => hooks.find((h) => h.script.endsWith(suffix))?.status;
 
-    const disk = scanPlugin(diskView(dir), codexLayout, codexDialect);
+    const disk = scanOne(diskView(dir), CX);
     assert.equal(statusOf(disk.hooks, runner), "missing");
     assert.equal(statusOf(disk.hooks, ".testbud/hooks/x.hook.mjs"), "ok");
 
@@ -349,7 +352,7 @@ test("a Codex gate's wiring carries no failure key: its `|| exit 2` line is comp
       join(dir, codexLayout.settingsPath),
       `[[hooks.PreToolUse]]\nmatcher = "^Bash$"\ncommand = "${line}"\n`,
     );
-    const scan = scanPlugin(diskView(dir), codexLayout, codexDialect);
+    const scan = scanOne(diskView(dir), CX);
     assert.deepEqual(scan.staleHooks, []);
     assert.deepEqual(scan.handWrittenHooks, []);
   } finally {
@@ -415,7 +418,7 @@ test("testbud/harness/codex: Codex has no agent surface, so a disallowedTools ag
     join(dir, "agents/denied.md"),
     "---\nname: denied\ndescription: x\ndisallowedTools: WebFetch, WebSearch, shell\n---\nbody\n",
   );
-  const r = scanPlugin(diskView(dir), codexLayout, codexDialect);
+  const r = scanOne(diskView(dir), CX);
   // Guards: the agent-path fix is not applicable to Codex; it reports no agents.
   assert.deepEqual(r.agents, []);
   cleanupTmpDir(dir);

@@ -110,7 +110,7 @@ import type {
   ScanTrifectaFinding,
   ScanSkillFenceFinding,
   ScanDelegationFinding,
-  ScanReport,
+  HarnessScan,
   VocabularyNote,
   VocabularyNoteTerm,
 } from "./scan.js";
@@ -590,7 +590,7 @@ function forkOf(
  * key already IS the real relative path). A source resolving OUTSIDE the scan root
  * (a `..`-escape, unusual) keeps its real absolute path rather than a phantom.
  */
-function reportedSurfacePath(
+export function reportedSurfacePath(
   canonicalKey: string,
   onDisk: string | undefined,
   root: string,
@@ -860,8 +860,11 @@ export function descriptionOverlapsFor(
 export function descriptionBudgetFor(
   files: Record<string, string>,
   cls: SurfaceClassifier,
+  where?: SurfacePathContext,
 ): DescriptionBudgetIssue[] {
-  return findDescriptionBudgetIssues(modelInvocableSkillSurfaces(files, cls));
+  return findDescriptionBudgetIssues(
+    modelInvocableSkillSurfaces(files, cls, where),
+  );
 }
 
 export function scanAgents(
@@ -1047,6 +1050,8 @@ export type HookHarness = Pick<
 export interface HookInventoryEntry {
   readonly harness: HookHarness;
   readonly source: HookOrigin;
+  /** The config file the line is written in, relative to the scanned directory. */
+  readonly file: string;
   readonly event: string;
   readonly command: string;
   readonly line: HookLine;
@@ -1096,6 +1101,7 @@ export function hookInventory(
               "projectRootTokens",
             ]),
             source: block.origin,
+            file: block.file,
             event: r.event,
             command: r.command,
             line: readHookLine(r, scan),
@@ -1173,6 +1179,8 @@ export function hookScriptMissingMessage(script: string): string {
  * cannot tell what it runs or whether it swallows its own failure.
  */
 export interface HandWrittenHook {
+  /** The config file the line is written in. */
+  readonly file: string;
   readonly event: string;
   readonly command: string;
 }
@@ -1185,6 +1193,8 @@ export interface HandWrittenHook {
  * stable: recompile.
  */
 export interface StaleHook {
+  /** The config file the line is written in. */
+  readonly file: string;
   readonly event: string;
   readonly command: string;
   /** The hook source it wires. */
@@ -1281,6 +1291,7 @@ export function scanHookScripts(
     .filter((h, i) => scripts.findIndex((o) => o.script === h.script) === i)
     .sort((a, b) => a.script.localeCompare(b.script));
   const at = (e: HookInventoryEntry) => ({
+    file: e.file,
     event: e.event,
     command: e.command,
   });
@@ -1542,7 +1553,7 @@ export function skillMetaIssuesFor(
 export function collectSurfaceFindings(
   agents: readonly ScanAgent[],
   skills: readonly ScanSkill[],
-): Pick<ScanReport, "trifectaFindings" | "skillFenceIssues"> {
+): Pick<HarnessScan, "trifectaFindings" | "skillFenceIssues"> {
   const trifectaFindings: ScanTrifectaFinding[] = [];
   for (const a of agents) {
     if (a.trifecta) {

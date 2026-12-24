@@ -26,7 +26,12 @@ function findings(scan: ScanInput): readonly Finding[] {
   return scan.skills.flatMap((skill) =>
     skill.resourceIssues.map((f): Finding => {
       const at = `bundled resource "${f.ref}"`;
-      const base = { path: skill.path, line: f.line, subject: skill.name };
+      const base = {
+        path: skill.path,
+        line: f.line,
+        subject: skill.name,
+        harnesses: f.harnesses,
+      };
       return f.resolution === "missing"
         ? {
             ...base,

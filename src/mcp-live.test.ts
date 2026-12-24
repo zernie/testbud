@@ -21,7 +21,8 @@ import {
   verifyLiveMcpMarks,
   verifyLiveMcpTools,
 } from "./mcp-live.js";
-import { scanPlugin } from "./scan.js";
+
+import { scanOne } from "./testing/scan-one.test-support.js";
 
 function write(dir: string, rel: string, content: string): void {
   const abs = join(dir, rel);
@@ -70,7 +71,7 @@ for (const adapter of WITH_AGENTS) {
       agentFile(adapter.layout),
       "---\nname: probe\ndescription: Probes the server\ntools: Read, mcp__fixture__echo, mcp__fixture__ekho\n---\nbody\n",
     );
-    const report = scanPlugin(diskView(dir), adapter.layout, adapter.dialect);
+    const report = scanOne(diskView(dir), adapter);
     const errs = await verifyLiveMcpTools(diskView(dir), report, {
       layout: adapter.layout,
       dialect: adapter.dialect,
@@ -93,7 +94,7 @@ for (const adapter of WITH_AGENTS) {
       agentFile(adapter.layout),
       "---\nname: probe\ndescription: Probes a ghost\ntools: mcp__ghost__whatever\n---\nbody\n",
     );
-    const report = scanPlugin(diskView(dir), adapter.layout, adapter.dialect);
+    const report = scanOne(diskView(dir), adapter);
     const errs = await verifyLiveMcpTools(diskView(dir), report, {
       layout: adapter.layout,
       dialect: adapter.dialect,
@@ -115,7 +116,7 @@ for (const adapter of WITH_AGENTS) {
       agentFile(adapter.layout),
       "---\nname: probe\ndescription: Probes a broken server\ntools: mcp__broken__echo\n---\nbody\n",
     );
-    const report = scanPlugin(diskView(dir), adapter.layout, adapter.dialect);
+    const report = scanOne(diskView(dir), adapter);
     const errs = await verifyLiveMcpTools(diskView(dir), report, adapter);
     cleanupTmpDir(dir);
     // Guards: a declared server that cannot be started is reported, never dropped from the check.

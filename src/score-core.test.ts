@@ -3,7 +3,7 @@
  * class of breakage costs, so N copies of a finding cannot floor a repo the
  * way 80 copies of one retired tool name used to (−640, Structure 0).
  */
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   CONFIDENT_BREAKAGE_CAP,
@@ -15,7 +15,21 @@ import {
   deductionCost,
   headline,
   ringDeductions,
+  trifectaExposure,
+  W_TRIFECTA,
 } from "./score-core.js";
+import type { NonEmpty } from "./core/harness-evidence.js";
+import { cleanupTmpDir } from "./core/test-utils.js";
+import type { HarnessToScan } from "./scan-harnesses.js";
+import {
+  madeUp,
+  ordersOf,
+  REGISTERED,
+  repoOnDisk,
+  scanUnder,
+  skillAt,
+  skillText,
+} from "./testing/shared-repo.test-support.js";
 import { FINDINGS, reportWith } from "./score-fixtures.test-support.js";
 
 const structureScore = (n: number): number =>
@@ -141,4 +155,70 @@ describe("the report view groups the rings as the CLI does", () => {
     // grade line and the PR comment group them another.
     expect(mirror).toEqual(PRINTED_RINGS);
   });
+});
+
+// ─── the trifecta, charged under the harness it is worst under ─────────────────
+
+/** Whether a skill's own frontmatter can close a leg under this harness. */
+const fences = (h: HarnessToScan): boolean =>
+  h.dialect.skillFrontmatterKeys.includes("disallowed-tools");
+
+/** `exposed` skills that pre-approve a leg and `clean` ones that close one. */
+const skillsOf = (
+  h: HarnessToScan,
+  { exposed, clean }: { readonly exposed: number; readonly clean: number },
+): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    Array.from({ length: exposed + clean }, (_, i) => {
+      const name = `${h.layout.name}-${String(i)}`;
+      const line =
+        i < exposed
+          ? "allowed-tools: Read, Bash\n"
+          : "disallowed-tools: WebFetch, WebSearch, Bash\n";
+      return [skillAt(h, name).file, skillText(name, line)];
+    }),
+  );
+
+describe("the trifecta of a repository several harnesses read", () => {
+  let dir = "";
+  afterEach(() => {
+    cleanupTmpDir(dir);
+  });
+  const charged = (harnesses: NonEmpty<HarnessToScan>) =>
+    trifectaExposure(scanUnder(dir, harnesses));
+
+  for (const h of REGISTERED.filter(fences))
+    for (const other of [...REGISTERED, madeUp(h, "extra")].filter(
+      (o) => o !== h,
+    ))
+      it(`clean ${other.layout.name} skills do not dilute one exposed under ${h.layout.name}`, () => {
+        // Guards: a share taken over both harnesses' skills, so adding a harness improves the grade.
+        dir = repoOnDisk({
+          files: {
+            ...skillsOf(h, { exposed: 1, clean: 1 }),
+            ...skillsOf(other, { exposed: 0, clean: 4 }),
+          },
+        });
+        expect(charged([h]).penalty).toBe(W_TRIFECTA);
+        for (const order of ordersOf([h, other]))
+          expect(charged(order)).toEqual(charged([h]));
+      });
+
+  for (const h of REGISTERED.filter(fences))
+    it(`the worst of three charges is the one charged, under ${h.layout.name}'s rules`, () => {
+      // Guards: the charges summed, averaged, or taken from the first or last harness.
+      const mild = madeUp(h, "mild");
+      const worst = madeUp(h, "worst");
+      const clean = madeUp(h, "clean");
+      dir = repoOnDisk({
+        files: {
+          ...skillsOf(mild, { exposed: 1, clean: 5 }),
+          ...skillsOf(worst, { exposed: 2, clean: 1 }),
+          ...skillsOf(clean, { exposed: 0, clean: 4 }),
+        },
+      });
+      expect(charged([mild]).penalty).toBeLessThan(charged([worst]).penalty);
+      for (const order of ordersOf([mild, worst, clean]))
+        expect(charged(order)).toEqual(charged([worst]));
+    });
 });

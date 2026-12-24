@@ -30,7 +30,7 @@ import { defaultSeverities } from "./core/rule.js";
 import { diskView } from "./host/disk-view.io.js";
 import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
-import { scanPlugin, type ScanReport } from "./scan.js";
+import { type ScanReport } from "./scan.js";
 import { GRADED_RINGS, ringDeductions } from "./score-core.js";
 import {
   CLEAN_REPORT,
@@ -40,6 +40,7 @@ import {
 } from "./score-fixtures.test-support.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import type { HarnessAdapter } from "./core/adapter.js";
+import { scanOne } from "./testing/scan-one.test-support.js";
 
 const slotsOf = (r: ScanReport): readonly FixSlot[] =>
   fixSlots({ ...r, findings: [] }, auditScore(r), RULES);
@@ -51,7 +52,7 @@ function scanOf(dir: string, adapter: HarnessAdapter): FixScan {
       RULES,
       RULE_GROUPS,
       ruleResolver(defaultSeverities(RULES)),
-      scanPlugin(diskView(dir), adapter.layout, adapter.dialect),
+      scanOne(diskView(dir), adapter),
     ),
   );
 }
@@ -255,6 +256,7 @@ describe("a charged import the rule module does not report", () => {
         rule: idOf("unresolvedImports"),
         findings: [shown, local].map((i) => ({
           kind: "finding" as const,
+          harnesses: ["h"] as const,
           path: i.from,
           line: i.line,
           subject: i.token,

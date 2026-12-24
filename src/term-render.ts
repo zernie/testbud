@@ -30,7 +30,7 @@ export const plain: Paint = (_tone, text) => text;
  * ```
  */
 export function groupBlock(
-  g: FindingGroup,
+  g: Omit<FindingGroup, "harnesses">,
   o: {
     readonly indent: string;
     readonly mark: string;

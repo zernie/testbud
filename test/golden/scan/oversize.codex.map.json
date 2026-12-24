@@ -1,12 +1,109 @@
 {
   "scan": {
     "dir": "/__testbud_repo__",
-    "instructions": {
-      "file": "AGENTS.md",
-      "state": "hand-written",
-      "references": "unmarked"
+    "harnesses": [
+      {
+        "name": "codex",
+        "read": {
+          "skills": 1,
+          "agents": 0,
+          "commands": 0,
+          "outputStyles": "not-supported",
+          "hooks": 0,
+          "mcp": false
+        },
+        "safetyUnits": 1,
+        "instructions": {
+          "file": "AGENTS.md",
+          "state": "hand-written",
+          "references": "unmarked"
+        },
+        "instructionWeight": {
+          "unit": "bytes",
+          "limit": 32768,
+          "onExceed": "truncates",
+          "files": [
+            {
+              "path": "AGENTS.md",
+              "size": 54,
+              "role": "root",
+              "scope": "repo"
+            }
+          ],
+          "committedTotal": 54,
+          "effectiveTotal": 54,
+          "overBy": null,
+          "unreadImports": [],
+          "unweighedPatterns": [],
+          "redirects": []
+        },
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "instructions": 54,
+          "outputStyle": {
+            "kind": "not-supported"
+          },
+          "skillListing": {
+            "kind": "counted",
+            "total": 156,
+            "files": [
+              {
+                "path": ".agents/skills/huge/SKILL.md",
+                "size": 70
+              },
+              {
+                "path": ".agents/skills/small/SKILL.md",
+                "size": 86
+              }
+            ]
+          },
+          "total": 210,
+          "skillListingLimit": {
+            "kind": "limit",
+            "limit": 8000
+          }
+        }
+      }
+    ],
+    "commands": 0,
+    "outputStyles": "not-supported",
+    "instructionImportsChecked": 0,
+    "untested": 2,
+    "untestedHarness": 2,
+    "unevaluated": 2,
+    "evaluable": 2,
+    "coverageEvidence": {
+      "executed": 0,
+      "colocated": 0,
+      "configured": 0
     },
-    "ownTestSignal": false,
+    "hooks": [],
+    "hookInventory": [],
+    "handWrittenHooks": [],
+    "staleHooks": [],
+    "hookEventIssues": [],
+    "hookBlockFindings": [],
+    "hookMatcherFindings": [],
+    "mcpIssues": [],
+    "mcpHookIssues": [],
+    "pluginLayoutIssues": [],
+    "frontmatterIssues": [],
+    "frontmatterValueIssues": [],
+    "malformedFrontmatter": [],
+    "skillMetaIssues": [],
+    "skillFenceIssues": [],
+    "descriptionOverlaps": [],
+    "descriptionBudgetIssues": [],
+    "trifectaFindings": [],
+    "delegationRisks": [],
+    "skillRefIssues": [],
+    "instructionImportIssues": [],
+    "vocabularyNotes": [],
+    "deprecatedKeyFiles": [],
+    "notLoadedAgents": [],
+    "unclaimedSurfaces": [],
+    "warnings": [],
+    "agents": [],
     "skills": [
       {
         "name": "small",
@@ -17,84 +114,20 @@
         "resourceIssues": [],
         "allowedTools": [],
         "fenceIssue": null,
-        "trifecta": null
+        "trifecta": null,
+        "harnesses": [
+          "codex"
+        ]
       }
     ],
-    "agents": [],
-    "hooks": [],
-    "hookInventory": [],
-    "handWrittenHooks": [],
-    "staleHooks": [],
-    "commands": 0,
-    "outputStyles": "not-supported",
+    "puritySummary": {
+      "pure": 0,
+      "bounded": 0,
+      "unrestricted": 0
+    },
     "mcp": false,
     "lsp": false,
-    "skillRefIssues": [],
-    "hookEventIssues": [],
-    "vocabularyNotes": [],
-    "frontmatterIssues": [],
-    "frontmatterValueIssues": [],
-    "skillMetaIssues": [],
-    "mcpIssues": [],
-    "mcpHookIssues": [],
-    "descriptionOverlaps": [],
-    "descriptionBudgetIssues": [],
-    "trifectaFindings": [],
-    "skillFenceIssues": [],
-    "unclaimedSurfaces": [],
-    "pluginLayoutIssues": [],
-    "delegationTrifecta": [],
-    "hookBlockFindings": [],
-    "hookMatcherFindings": [],
-    "malformedFrontmatter": [],
-    "warnings": [],
-    "instructionWeight": {
-      "unit": "bytes",
-      "limit": 32768,
-      "onExceed": "truncates",
-      "files": [
-        {
-          "path": "AGENTS.md",
-          "size": 54,
-          "role": "root",
-          "scope": "repo"
-        }
-      ],
-      "committedTotal": 54,
-      "effectiveTotal": 54,
-      "overBy": null,
-      "unreadImports": [],
-      "unweighedPatterns": [],
-      "redirects": []
-    },
-    "alwaysLoaded": {
-      "unit": "bytes",
-      "instructions": 54,
-      "outputStyle": {
-        "kind": "not-supported"
-      },
-      "skillListing": {
-        "kind": "counted",
-        "total": 156,
-        "files": [
-          {
-            "path": ".agents/skills/huge/SKILL.md",
-            "size": 70
-          },
-          {
-            "path": ".agents/skills/small/SKILL.md",
-            "size": 86
-          }
-        ]
-      },
-      "total": 210,
-      "skillListingLimit": {
-        "kind": "limit",
-        "limit": 8000
-      }
-    },
-    "instructionImportIssues": [],
-    "instructionImportsChecked": 0,
+    "ownTestSignal": false,
     "deadReferences": [
       {
         "from": "AGENTS.md",
@@ -103,31 +136,32 @@
         "via": "code",
         "resolution": {
           "kind": "missing"
-        }
+        },
+        "harnesses": [
+          "codex"
+        ]
       }
-    ],
-    "untested": 2,
-    "untestedHarness": 2,
-    "unevaluated": 2,
-    "evaluable": 2,
-    "coverageEvidence": {
-      "executed": 0,
-      "colocated": 0,
-      "configured": 0
-    },
-    "puritySummary": {
-      "pure": 0,
-      "bounded": 0,
-      "unrestricted": 0
-    }
+    ]
   },
   "audit": {
     "meta": {
-      "schemaVersion": 7,
+      "schemaVersion": 8,
       "tool": "testbud",
       "kind": "audit",
       "testbudVersion": "0.0.0-scan-golden",
-      "harness": "codex",
+      "harnesses": [
+        {
+          "name": "codex",
+          "read": {
+            "skills": 1,
+            "agents": 0,
+            "commands": 0,
+            "outputStyles": "not-supported",
+            "hooks": 0,
+            "mcp": false
+          }
+        }
+      ],
       "dir": "/__testbud_repo__"
     },
     "score": {
@@ -209,43 +243,46 @@
         "configured": 0
       }
     },
-    "contextCost": {
-      "alwaysLoaded": {
-        "unit": "bytes",
-        "total": 210,
-        "parts": [
-          {
-            "part": "instructions",
-            "kind": "counted",
-            "total": 54,
-            "files": [
-              {
-                "path": "AGENTS.md",
-                "size": 54
-              }
-            ]
-          },
-          {
-            "part": "output-style",
-            "kind": "not-supported"
-          },
-          {
-            "part": "skill-listing",
-            "kind": "counted",
-            "total": 156,
-            "files": [
-              {
-                "path": ".agents/skills/huge/SKILL.md",
-                "size": 70
-              },
-              {
-                "path": ".agents/skills/small/SKILL.md",
-                "size": 86
-              }
-            ]
-          }
-        ]
+    "contextCost": [
+      {
+        "harness": "codex",
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "total": 210,
+          "parts": [
+            {
+              "part": "instructions",
+              "kind": "counted",
+              "total": 54,
+              "files": [
+                {
+                  "path": "AGENTS.md",
+                  "size": 54
+                }
+              ]
+            },
+            {
+              "part": "output-style",
+              "kind": "not-supported"
+            },
+            {
+              "part": "skill-listing",
+              "kind": "counted",
+              "total": 156,
+              "files": [
+                {
+                  "path": ".agents/skills/huge/SKILL.md",
+                  "size": 70
+                },
+                {
+                  "path": ".agents/skills/small/SKILL.md",
+                  "size": 86
+                }
+              ]
+            }
+          ]
+        }
       }
-    }
+    ]
   }
 }

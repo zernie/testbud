@@ -569,11 +569,14 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     const r = await run(`audit ${join(root, "codex")} --json`);
     assert.equal(r.exitCode, 0);
     const report = JSON.parse(r.stdout) as {
-      meta: { schemaVersion: number; harness: string };
+      meta: { schemaVersion: number; harnesses: { name: string }[] };
       inventory: { skills: number; mcp: boolean };
     };
     assert.equal(report.meta.schemaVersion, AUDIT_SCHEMA_VERSION);
-    assert.equal(report.meta.harness, "codex");
+    assert.deepEqual(
+      report.meta.harnesses.map((h) => h.name),
+      ["codex"],
+    );
     assert.equal(report.inventory.skills, 1);
     assert.equal(report.inventory.mcp, true);
   });

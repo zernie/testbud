@@ -55,7 +55,7 @@ The CLI reads the harness from three places, first match wins:
 2. **The `harnesses` key in `.testbudrc.json`**: `{ "codex": {} }`, or `{ "claude-code": {}, "codex": {} }` for a multi-harness repo. Each value may declare that harness's own extra surface `roots` (see `docs/cli.md`). `testbud init` writes it.
 3. **The repo's own files.**
 
-Every run says which one decided: `Harness: codex (from .codex/config.toml)`. `audit --json` carries the same answer as `meta.harnessBasis`.
+Every run says which one decided: `Harness: codex (from .codex/config.toml)`. `audit --json` carries the same answer as `basis` in `meta.harnesses`.
 
 ### Own files decide, shared files never do
 

@@ -72,7 +72,8 @@ import {
   type PrintedRing,
 } from "./score-core.js";
 import { uncheckedHooks, uncheckedHooksFinding } from "./audit-wiring-claim.js";
-import { referencesUnverified } from "./scan.js";
+import { heldLabel } from "./held-label.js";
+import { instructionsOf, referencesUnverified } from "./scan.js";
 import type { ScanInstructions, ScanReport } from "./scan.js";
 import type { StampReading } from "./core/compiled-stamp.js";
 import type { GradedView } from "./core/apply-rules.js";
@@ -80,6 +81,7 @@ import {
   groupFindings,
   groupLine,
   type FindingGroup,
+  type NamedFinding,
 } from "./core/finding-groups.js";
 import { groupBlock, plain, type Paint, type Tone } from "./term-render.js";
 
@@ -225,9 +227,7 @@ function unscored(
 }
 
 // Per-item penalties are the SHARED leaderboard weights (imported above) so the
-// category rings and the single health number can never drift. W_UNTESTED is
-// audit-only — untested surfaces are advisory (shown, never scored into overall).
-const W_UNTESTED = 3;
+// category rings and the single health number can never drift.
 
 /**
  * The command that answers the firing question — named, not alluded to. The
@@ -518,8 +518,26 @@ function sessionCount(rows: readonly Deduction[]): readonly string[] {
       ];
 }
 
-const groupKey = (f: { readonly problem: string; readonly edit: string }) =>
-  JSON.stringify([f.problem, f.edit]);
+const groupKey = (f: Omit<FindingGroup, "names">) =>
+  JSON.stringify([f.problem, f.edit, f.harnesses]);
+
+type TrifectaItem = ScanReport["trifectaFindings"][number];
+
+/** One unit's finding, saying whose it is when not every harness shares it. */
+const namedTrifecta = (r: ScanReport, f: TrifectaItem): NamedFinding => ({
+  name: f.name,
+  problem: `${f.finding.problem}${heldLabel(r, f)}`,
+  edit: f.finding.edit,
+  harnesses: f.harnesses,
+});
+
+/** One group holds every unit the session row counts, and no other. */
+const holdsTheCount = (
+  r: ScanReport,
+  inheriting: number,
+  holders: readonly FindingGroup[],
+): boolean =>
+  holders.length === 1 && trifectaExposure(r).inherited === inheriting;
 
 /**
  * The advisory trifecta groups, with the session row's count (`6 skills or
@@ -528,7 +546,9 @@ const groupKey = (f: { readonly problem: string; readonly edit: string }) =>
  * count is added. #622: the verdict names that count, so the ring must show it
  * too, and as part of the group that names the units rather than as a second
  * finding about the same cause. `folded` is false when no single group holds them
- * all (none, or several: #1053), so the caller prints the full session line.
+ * all (none, or several: #1053), or when the group also names units another
+ * harness loads, which the count leaves out: the caller then prints the full
+ * session line.
  */
 function withSessionCount(
   r: ScanReport,
@@ -537,27 +557,20 @@ function withSessionCount(
   const advisory = r.trifectaFindings.filter(
     (f) => f.finding.severity === "advisory",
   );
-  const groups = groupFindings(
-    advisory.map((f) => ({
-      name: f.name,
-      problem: f.finding.problem,
-      edit: f.finding.edit,
-    })),
+  const said = (f: TrifectaItem): NamedFinding => namedTrifecta(r, f);
+  const groups = groupFindings(advisory.map(said));
+  const inheriting = advisory.filter(
+    (f) => f.finding.cause === "session" || f.finding.cause === "fence",
   );
-  const inherited = new Set(
-    advisory
-      .filter(
-        (f) => f.finding.cause === "session" || f.finding.cause === "fence",
-      )
-      .map((f) => groupKey(f.finding)),
-  );
+  const inherited = new Set(inheriting.map((f) => groupKey(said(f))));
   if (session.length === 0) return { groups, folded: true };
   const holders = groups.filter((g) => inherited.has(groupKey(g)));
   // #1053: the count goes beside the names only when ONE group names every
   // inheriting unit. Split across groups, it would sit beside a part of them,
   // so it stays the ring's own line, printed once.
   const [only] = holders;
-  if (holders.length !== 1) return { groups, folded: false };
+  if (!holdsTheCount(r, inheriting.length, holders))
+    return { groups, folded: false };
   return {
     groups: groups.map((g) =>
       g === only ? { ...g, problem: `${g.problem} (${session.join("")})` } : g,
@@ -575,22 +588,16 @@ function withSessionCount(
  * one number made "complete deterministic coverage, no evals" score identically
  * to "neither", and made the prescription ("add a test/eval") span three orders of
  * magnitude in cost without saying which.
- *
- * Falls back to the union `untested` when a producer predates the split, so the
- * ring never silently reports 0 for a report that simply doesn't carry the field.
  */
 /**
  * The Tested ring's number: the share of surfaces a harness covers, the same
  * kind of number as Evaluated and the `X/T tested` the first screen prints. A
  * per-surface penalty printed "55" for 0 of 15 tested, beside "15 of 15 have no
  * harness". Both tiers count over one surface set (`evaluable`), so the gap is
- * never above it; a report without it (a producer predating the field) has no
- * share to give and keeps the per-surface penalty.
+ * never above it.
  */
-function testedScore(gap: number, surfaces: number | undefined): number {
-  if (surfaces === undefined || surfaces < gap || surfaces === 0)
-    return Math.max(0, 100 - gap * W_UNTESTED);
-  return Math.round((100 * (surfaces - gap)) / surfaces);
+function testedScore(gap: number, surfaces: number): number {
+  return surfaces === 0 ? 100 : Math.round((100 * (surfaces - gap)) / surfaces);
 }
 
 /** The Tested ring's one line for `n` surfaces with no harness, if any. */
@@ -623,7 +630,7 @@ function noTestedNumber(r: ScanReport): CategoryScore | null {
 function whyNothingCounted(r: ScanReport): string | null {
   if (isEmptyMachine(r)) return "no surface to test";
   const unchecked = uncheckedHooks(r);
-  const counted = (r.untestedHarness ?? r.untested) + (r.evaluable ?? 0);
+  const counted = r.untestedHarness + r.evaluable;
   return unchecked === null || counted > 0
     ? null
     : `${unchecked}: coverage not measured`;
@@ -632,7 +639,7 @@ function whyNothingCounted(r: ScanReport): string | null {
 function tested(r: ScanReport): CategoryScore {
   const none = noTestedNumber(r);
   if (none !== null) return none;
-  const untestedHarness = r.untestedHarness ?? r.untested;
+  const { untestedHarness } = r;
   // Say TESTBUD-NATIVE explicitly — this counts `.harness.mjs`/`.test.*`, not
   // whether a surface is tested at all, so the label must not read as "untested".
   // No slash: this sentence is about the FREE tier and nothing else.
@@ -677,7 +684,7 @@ function tested(r: ScanReport): CategoryScore {
   // where the tier is entirely absent) and stays quiet the moment the tier exists at all.
   const ev = r.coverageEvidence;
   const placementOnly =
-    ev && ev.executed === 0 && ev.colocated > 0
+    ev.executed === 0 && ev.colocated > 0
       ? [
           ...contextualized,
           `${String(ev.colocated)} ${pluralizeLabel(ev.colocated, "surface(s)")} counted as covered by PLACEMENT only: ` +
@@ -718,7 +725,7 @@ function tested(r: ScanReport): CategoryScore {
  */
 function evaluated(r: ScanReport, opts: AuditScoreOptions): CategoryScore {
   const firingMeasured = opts.firingMeasured === true;
-  const evaluable = r.evaluable ?? 0;
+  const { evaluable, unevaluated } = r;
   if (evaluable === 0) {
     return {
       key: "Evaluated",
@@ -728,7 +735,6 @@ function evaluated(r: ScanReport, opts: AuditScoreOptions): CategoryScore {
       findings: ["no surface a real model could be measured on"],
     };
   }
-  const unevaluated = r.unevaluated ?? evaluable;
   const evalCovered = evaluable - unevaluated;
   const gap = `${String(unevaluated)} ${pluralizeLabel(
     unevaluated,
@@ -769,23 +775,23 @@ function evaluated(r: ScanReport, opts: AuditScoreOptions): CategoryScore {
  * an instruction file as a surface.)
  */
 function isEmptyAudit(r: ScanReport): boolean {
-  return isEmptyMachine(r) && !r.instructions;
+  return isEmptyMachine(r) && instructionsOf(r).length === 0;
 }
 
 /**
- * Only an instruction file, and nothing in it is checked: no inline mark, no
- * spec, and no import that failed to resolve. A grade here would be `100` for
- * rules, scripts and paths no check read (#1244), so the audit has none.
+ * The instruction files of a repository that is nothing else, when nothing in
+ * any of them is checked: no inline mark, no spec, and no import that failed to
+ * resolve. A grade here would be `100` for rules, scripts and paths no check
+ * read (#1244), so the audit has none. Empty when something was checked.
  */
-function nothingVerified(
-  r: ScanReport,
-): r is ScanReport & { readonly instructions: ScanInstructions } {
-  return (
-    isEmptyMachine(r) &&
-    referencesUnverified(r.instructions) &&
+function nothingVerified(r: ScanReport): readonly ScanInstructions[] {
+  const files = instructionsOf(r);
+  return isEmptyMachine(r) &&
+    files.every(referencesUnverified) &&
     r.instructionImportsChecked === 0 &&
     headline(r).summed === 100
-  );
+    ? files
+    : [];
 }
 
 /**
@@ -800,15 +806,18 @@ function notApplicable(c: CategoryScore): CategoryScore {
  * The Integrity side when nothing was checked: not measured, like `Evaluated`
  * when no firing was measured, and naming the command that would measure it.
  */
-function notMeasuredTruthfulness(i: ScanInstructions): CategoryScore {
+function notMeasuredTruthfulness(
+  files: readonly ScanInstructions[],
+): CategoryScore {
   return {
     key: "Truthfulness",
     score: null,
     weight: 1,
     notMeasured: true,
-    findings: [
-      `nothing declared: the rules, scripts and paths ${i.file} names are unverified · verify them: /adopt-spec`,
-    ],
+    findings: files.map(
+      (i) =>
+        `nothing declared: the rules, scripts and paths ${i.file} names are unverified · verify them: /adopt-spec`,
+    ),
   };
 }
 
@@ -846,9 +855,10 @@ export function auditScore(
       })),
     );
   }
-  if (nothingVerified(report))
+  const unverified = nothingVerified(report);
+  if (unverified.length > 0)
     return unscored({ kind: "unverified-instructions" }, [
-      notMeasuredTruthfulness(report.instructions),
+      notMeasuredTruthfulness(unverified),
       notApplicable(triggering(report)),
       notApplicable(structure(report)),
       safety(report),

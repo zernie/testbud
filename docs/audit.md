@@ -500,11 +500,16 @@ npx testbud audit ./marketplace --single  # one report for the root itself
 `--json` and `testbud-report.json` carry the same versioned report. The HTML
 report and the PR comment render from it, never the other way round.
 
-- **`meta.schemaVersion`** is `6` today. It changes only on a breaking change;
+- **`meta.schemaVersion`** is `8` today. It changes only on a breaking change;
   new fields are added within a version, so gate on it and ignore fields you do
   not know.
-- **`meta.kind`** says which shape you got: `audit` (one harness), `leaderboard`
+- **`meta.kind`** says which shape you got: `audit` (one directory), `leaderboard`
   (several), or `marketplace` (a marketplace with no members on disk).
+- **`meta.harnesses`** lists every harness the directory was read under, in name
+  order: its `name`, the `basis` (why it was read) and `read`, the counts of what
+  it read. Each fix in `recommendations` and each finding in `findings` and
+  `ungraded` carries `harnesses`, the names it holds for, and `contextCost` has
+  one entry per harness.
 - An `audit` report holds `score` (the overall, the grade and the six rings),
   `verdict` (the sentence, `pointsToNextGrade`, `fixesToNextGrade` and each fix's
   `pointsIfFixed`), `recommendations` (the fixes) and `inventory` (what the

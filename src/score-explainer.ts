@@ -23,6 +23,7 @@
  * `research/measurement-authority.md` ("what becomes of the linting", role 2).
  */
 
+import type { Held } from "./core/held.js";
 import type { ScanReport } from "./scan.js";
 import type { DeductionId } from "./score-core.js";
 
@@ -48,7 +49,7 @@ export type BehavioralSymptom =
  */
 export type ExplanationConfidence = "likely" | "possible";
 
-export interface ScoreExplanation {
+export type ScoreExplanation = Held<{
   /** The affected surface (a skill/agent/hook name or path) the symptom attaches to. */
   readonly surface: string;
   /** What a measurement would SEE. */
@@ -66,7 +67,7 @@ export interface ScoreExplanation {
   /** A single, actionable fix. */
   readonly fix: string;
   readonly confidence: ExplanationConfidence;
-}
+}>;
 
 const SYMPTOM_LABEL: Record<BehavioralSymptom, string> = {
   "wrong-skill-fires": "the selector fires the wrong skill",
@@ -89,6 +90,7 @@ function overlapExplanations(report: ScanReport): ScoreExplanation[] {
     // discovery levels are read and the same name can appear twice.
     fix: `Differentiate the descriptions of ${o.a} and ${o.b} (${o.similarity} similar). The selector picks by description, so near-identical text makes it fire the wrong one.`,
     confidence: "possible",
+    harnesses: o.harnesses,
   }));
 }
 
@@ -104,6 +106,7 @@ function skillExplanations(report: ScanReport): ScoreExplanation[] {
       deduction: "no-description",
       fix: `Add a "description:" to "${s.name}". The selector matches on it; without one the skill has no trigger surface.`,
       confidence: "likely",
+      harnesses: s.harnesses,
     }));
 }
 
@@ -122,6 +125,7 @@ function agentToolExplanations(
         ? `In "${a.name}", change the tool "${t.tool}" to "${t.suggestion}". As written it isn't a real tool, so it's dropped and the agent can't use it.`
         : `In "${a.name}", remove or correct the tool "${t.tool}". It isn't an available tool, so it's silently dropped from the contract.`,
       confidence: "likely" as const,
+      harnesses: t.harnesses,
     })),
   );
 }
@@ -137,6 +141,7 @@ function agentMcpExplanations(report: ScanReport): readonly ScoreExplanation[] {
       deduction: null,
       fix: `"${a.name}" lists the MCP tool "${m.tool}" but its server "${m.server}" isn't declared in the plugin's mcpServers. Declare the server, or document that the user must configure it; without either the call can't resolve.`,
       confidence: "possible" as const,
+      harnesses: m.harnesses,
     })),
   );
 }
@@ -155,6 +160,7 @@ function hookEventExplanations(
       ? `Change the hook event "${h.event}" to "${h.suggestion}". The harness doesn't define "${h.event}", so the hook never fires.`
       : `Fix the hook event "${h.event}". The harness doesn't define it, so the hook never fires.`,
     confidence: "likely",
+    harnesses: h.harnesses,
   }));
 }
 
@@ -172,6 +178,7 @@ function missingHookExplanations(
       deduction: "missing-hook",
       fix: `Create "${h.script}" or fix its path. The hook references a script that isn't on disk, so it silently never runs.`,
       confidence: "likely",
+      harnesses: h.harnesses,
     }));
 }
 
@@ -190,6 +197,7 @@ function frontmatterExplanations(report: ScanReport): ScoreExplanation[] {
       deduction: null,
       fix: `Add the missing ${f.missing.join(" + ")} to "${f.path}". A subagent without it won't register, so it can never be dispatched.`,
       confidence: "likely",
+      harnesses: f.harnesses,
     }));
 }
 

@@ -4,11 +4,12 @@
  */
 import { describe, it, expect } from "vitest";
 
+import type { Held } from "../core/held.js";
 import type { UnresolvedImport } from "../core/instruction-imports.js";
 import { RULE_GROUPS } from "./groups.js";
 import { instructionImportResolves } from "./instruction-import-resolves.js";
 
-const ISSUE: UnresolvedImport = {
+const ISSUE: Held<UnresolvedImport> = {
   path: "sub/notes.md",
   token: "@notes.md",
   from: "sub/RULES.md",
@@ -16,9 +17,10 @@ const ISSUE: UnresolvedImport = {
   fromScope: "repo",
   resolution: { kind: "missing" },
   seenIn: "both",
+  harnesses: ["reads-it"],
 };
 
-const findingsOf = (issues: readonly UnresolvedImport[]) =>
+const findingsOf = (issues: readonly Held<UnresolvedImport>[]) =>
   instructionImportResolves.findings({
     skills: [],
     deadReferences: () => [],
@@ -54,6 +56,8 @@ describe("instruction-import-resolves", () => {
         path: "sub/RULES.md",
         line: 4,
         subject: "@notes.md",
+        // Guards: a finding named for a harness that does not hold it.
+        harnesses: ["reads-it"],
       }),
     ]);
   });
@@ -78,13 +82,13 @@ describe("instruction-import-resolves — scope and kinds", () => {
     // An import in one machine's file is printed, never scored; one in a
     // committed file this copy does not load (a `CLAUDE.local.md` supersedes
     // it) is scored, not printed — `ImportView` in core says why.
-    const local: UnresolvedImport = {
+    const local: Held<UnresolvedImport> = {
       ...ISSUE,
       from: "CLAUDE.local.md",
       fromScope: "local",
       seenIn: "effective",
     };
-    const hidden: UnresolvedImport = {
+    const hidden: Held<UnresolvedImport> = {
       ...ISSUE,
       from: "AGENTS.md",
       seenIn: "committed",

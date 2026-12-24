@@ -183,7 +183,7 @@ const formats = (adapter: ShellAdapter): void => {
     expect(strip(a.stdout)).toEqual(strip(b.stdout));
     // Guards: the repo is audited as the harness it is laid out for.
     expect(strip(a.stdout)).toMatchObject({
-      meta: { harness: adapter.layout.name },
+      meta: { harnesses: [{ name: adapter.layout.name }] },
     });
   });
 

@@ -294,7 +294,9 @@ describe("fetchRepo — never grades partial data", () => {
     expect(fetched.instructionImportIssues).toEqual(
       full.instructionImportIssues,
     );
-    expect(fetched.instructionWeight).toEqual(full.instructionWeight);
+    const weights = (scan: typeof full): unknown =>
+      scan.harnesses.map((h) => h.instructionWeight);
+    expect(weights(fetched)).toEqual(weights(full));
   });
 
   it("returns too-large when an import target is over the size cap", async () => {

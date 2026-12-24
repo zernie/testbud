@@ -12,46 +12,11 @@ import {
   explainSurface,
   formatExplanations,
 } from "./score-explainer.js";
-import type { ScanReport, ScanSkill, ScanAgent } from "./scan.js";
+import type { HarnessScan, ScanReport, ScanSkill, ScanAgent } from "./scan.js";
+import { oneHarnessReport } from "./testing/one-harness-report.test-support.js";
 
-function report(over: Partial<ScanReport> = {}): ScanReport {
-  return {
-    dir: "x",
-    instructions: null,
-    skills: [],
-    agents: [],
-    hooks: [],
-    hookInventory: [],
-    handWrittenHooks: [],
-    staleHooks: [],
-    commands: 0,
-    mcp: false,
-    hookEventIssues: [],
-    frontmatterIssues: [],
-    frontmatterValueIssues: [],
-    skillMetaIssues: [],
-    mcpIssues: [],
-    mcpHookIssues: [],
-    descriptionOverlaps: [],
-    descriptionBudgetIssues: [],
-    trifectaFindings: [],
-    skillFenceIssues: [],
-    instructionImportIssues: [],
-    instructionImportsChecked: 0,
-    deadReferences: () => [],
-    pluginLayoutIssues: [],
-    unclaimedSurfaces: [],
-    delegationTrifecta: [],
-    hookBlockFindings: [],
-    hookMatcherFindings: [],
-    malformedFrontmatter: [],
-    warnings: [],
-    instructionWeight: null,
-    untested: 0,
-    puritySummary: { pure: 0, bounded: 0, unrestricted: 0 },
-    ...over,
-  };
-}
+const report = (over: Partial<HarnessScan> = {}): ScanReport =>
+  oneHarnessReport({ dir: "x", ...over });
 
 function skill(over: Partial<ScanSkill> = {}): ScanSkill {
   return {
@@ -95,6 +60,7 @@ test("description overlap → wrong-skill-fires, with a differentiate fix", () =
         {
           a: "caveman",
           b: "compress",
+          paths: ["skills/caveman/SKILL.md", "skills/compress/SKILL.md"],
           similarity: 0.86,
           message:
             "skills caveman and compress have near-identical descriptions",
@@ -207,6 +173,7 @@ test("hook on an unknown event → hook-never-runs (with/without suggestion)", (
       hookEventIssues: [
         {
           event: "PreToolUze",
+          configFile: "hooks.json",
           verdict: "unrecognised",
           suggestion: "PreToolUse",
           severity: "scored",
@@ -228,6 +195,7 @@ test("hook on an unknown event → hook-never-runs (with/without suggestion)", (
       hookEventIssues: [
         {
           event: "Whenever",
+          configFile: "hooks.json",
           verdict: "unrecognised",
           suggestion: null,
           severity: "scored",
@@ -296,7 +264,13 @@ test("likely causes sort before possible (overlap) ones", () => {
   const exps = explainScore(
     report({
       descriptionOverlaps: [
-        { a: "x", b: "y", similarity: 0.9, message: "x and y overlap" },
+        {
+          a: "x",
+          b: "y",
+          paths: ["skills/x/SKILL.md", "skills/y/SKILL.md"],
+          similarity: 0.9,
+          message: "x and y overlap",
+        },
       ],
       skills: [skill({ name: "nodesc", hasDescription: false })],
     }),
@@ -309,7 +283,13 @@ test("likely causes sort before possible (overlap) ones", () => {
 test("explainSurface filters to one surface, including overlap pairs", () => {
   const r = report({
     descriptionOverlaps: [
-      { a: "caveman", b: "compress", similarity: 0.86, message: "overlap" },
+      {
+        a: "caveman",
+        b: "compress",
+        paths: ["skills/caveman/SKILL.md", "skills/compress/SKILL.md"],
+        similarity: 0.86,
+        message: "overlap",
+      },
     ],
     agents: [
       agent({

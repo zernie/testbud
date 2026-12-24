@@ -21,11 +21,12 @@ import {
   loadedFields,
   type FrontmatterDialect,
 } from "./frontmatter-read.js";
+import { foldersOf, projectHome } from "./layout-lists.js";
 import type { PluginLayout } from "./layout.js";
 
 /**
- * Who loads an agent file: only the project it sits in (the layout's user
- * surface root, read by whoever works in the repo), or a plugin (its own
+ * Who loads an agent file: only the project it sits in (a `project`
+ * folder of the layout, read by whoever works in the repo), or a plugin (its own
  * directories, or a file its manifest lists).
  *
  * @beta
@@ -94,9 +95,6 @@ export function describeAgentNotLoaded(path: string): string {
   return `${path}: not loaded, no \`name\` in its frontmatter — the harness reads it as documentation, not a subagent`;
 }
 
-/** The layout facts the rules are checked against. */
-type ScopeLayout = Pick<PluginLayout, "legacySurfaces" | "userSurfaceRoot">;
-
 /**
  * What is wrong with a dialect's rules against its layout, one line each:
  * rules with no agent surface to apply to, a project rule with no project
@@ -104,16 +102,16 @@ type ScopeLayout = Pick<PluginLayout, "legacySurfaces" | "userSurfaceRoot">;
  */
 export function agentFileRuleProblems(
   rules: AgentFileRules | undefined,
-  layout: ScopeLayout,
+  layout: PluginLayout,
 ): readonly string[] {
   if (rules === undefined) return [];
   return [
-    ...(layout.legacySurfaces.agent === undefined
+    ...(foldersOf(layout, "agent").length === 0
       ? ["the layout has no agent surface for the rules to apply to"]
       : []),
-    ...(layout.userSurfaceRoot === undefined
+    ...(projectHome(layout, "agent") === null
       ? [
-          "needs `layout.userSurfaceRoot`: without it no file is in project scope",
+          "needs a `project` folder in `layout.surfaces.agent`: without it no file is in project scope",
         ]
       : []),
     ...(rules.capturedFrom.trim() === ""

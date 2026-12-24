@@ -14,7 +14,10 @@ import {
   SURFACE_KINDS,
   type ManifestSurfaceKey,
   type PluginLayout,
+  type SurfaceKind,
 } from "./core/layout.js";
+import type { FileFolder } from "./core/layout-files.js";
+import { foldersOf, suffixOf } from "./core/layout-lists.js";
 import { basename, join, normalize, relative } from "./posix-path.js";
 
 /**
@@ -44,7 +47,9 @@ export interface SurfaceOverlay<F> {
 
 /** One surface's manifest overlay and how it combines with the default directory. */
 export interface ManifestOverlay<F> {
-  readonly surface: string;
+  readonly kind: SurfaceKind;
+  /** The declared folder the listed files are keyed in. */
+  readonly folder: FileFolder;
   readonly combine: ManifestSurfaceKey["combine"];
   readonly tree: SurfaceOverlay<F>;
 }
@@ -60,11 +65,11 @@ export interface OverlayReaders<F> {
   readonly excluded: (path: string) => boolean;
   /**
    * A directory's files keyed relative to it, as the loader walks the default
-   * directory of `surface`, with that surface's own link policy.
+   * directory of `kind`, with that surface's own link policy.
    */
   readonly readDir: (
     dir: string,
-    surface: string,
+    kind: SurfaceKind,
   ) => {
     readonly files: Readonly<Record<string, string>>;
     readonly notLoaded: readonly OverlayNotLoaded<F>[];
@@ -89,10 +94,11 @@ type NamedEntry =
   | { readonly name: string; readonly source: string }
   | { readonly name: string; readonly content: string };
 
-/** One manifest key being read: the readers, the surface it feeds, and what the key allows. */
+/** One manifest key being read: the readers, the surface it feeds, how its files are named, and what the key allows. */
 interface KeyRead<F> {
   readonly r: OverlayReaders<F>;
-  readonly surface: string;
+  readonly kind: SurfaceKind;
+  readonly suffix: string;
   readonly key: ManifestSurfaceKey;
 }
 
@@ -179,7 +185,7 @@ function entryPrefix<F>(k: KeyRead<F>, dir: string): string {
  */
 function dirAs<F>(k: KeyRead<F>, dir: string): SurfaceOverlay<F> {
   const prefix = entryPrefix(k, dir);
-  const tree = k.r.readDir(dir, k.surface);
+  const tree = k.r.readDir(dir, k.kind);
   const entries = Object.entries(tree.files);
   return {
     files: Object.fromEntries(
@@ -215,9 +221,8 @@ function listedAs<F>(k: KeyRead<F>, entry: string): SurfaceOverlay<F> {
     : presentAs(k, at.path);
 }
 
-/** A tree's files re-keyed under one entry name (`<name>.md`). */
-function named<F>(tree: SurfaceOverlay<F>, name: string): SurfaceOverlay<F> {
-  const key = `${name}.md`;
+/** A tree's files re-keyed under one entry's file name. */
+function named<F>(tree: SurfaceOverlay<F>, key: string): SurfaceOverlay<F> {
   return {
     files: Object.fromEntries(Object.values(tree.files).map((t) => [key, t])),
     origin: Object.fromEntries(Object.values(tree.origin).map((o) => [key, o])),
@@ -231,14 +236,14 @@ function namedAs<F>(
   entry: NamedEntry,
   manifestPath: string,
 ): SurfaceOverlay<F> {
-  const key = `${entry.name}.md`;
+  const key = `${entry.name}${k.suffix}`;
   return "content" in entry
     ? {
         files: { [key]: entry.content },
         origin: { [key]: manifestPath },
         notLoaded: [],
       }
-    : named(listedAs(k, entry.source), entry.name);
+    : named(listedAs(k, entry.source), key);
 }
 
 /** Every file one key lists, as one tree. */
@@ -254,31 +259,38 @@ function overlayOf<F>(
   );
 }
 
+/** The folder a manifest's listing stands beside: the plugin's own, highest first. */
+const overlaidFolder = (
+  layout: PluginLayout,
+  kind: SurfaceKind,
+): FileFolder | undefined =>
+  foldersOf(layout, kind, "plugin").at(0) ?? foldersOf(layout, kind).at(0);
+
 /**
  * Every surface the manifest lists paths for, as an overlay on that surface's
  * default directory. A key the manifest does not set yields nothing, so the
  * default directory is read exactly as before.
  */
 export function manifestOverlays<F>(
-  layout: Pick<
-    PluginLayout,
-    "manifestPath" | "legacySurfaces" | "manifestSurfaces"
-  >,
+  layout: PluginLayout,
   manifest: Readonly<Record<string, unknown>> | null,
   r: OverlayReaders<F>,
 ): readonly ManifestOverlay<F>[] {
-  const manifestPath = join(r.root, layout.manifestPath);
+  const manifestPath = layout.manifests
+    .map(({ path }) => join(r.root, path))
+    .find((path) => r.kindOf(path) !== "missing");
+  if (manifestPath === undefined) return [];
   return SURFACE_KINDS.flatMap((kind) => {
     const key = layout.manifestSurfaces?.[kind];
-    const surface = layout.legacySurfaces[kind];
+    const folder = overlaidFolder(layout, kind);
     const value = key === undefined ? undefined : manifest?.[key.key];
-    if (key === undefined || surface === undefined || value === undefined)
+    if (key === undefined || folder === undefined || value === undefined)
       return [];
     const tree = overlayOf(
-      { r, surface, key },
+      { r, kind, suffix: suffixOf(folder), key },
       parseListing(value, key),
       manifestPath,
     );
-    return [{ surface, combine: key.combine, tree }];
+    return [{ kind, folder, combine: key.combine, tree }];
   });
 }

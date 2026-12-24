@@ -58,7 +58,7 @@
  */
 import type { InstallReader } from "../../core/adapter.js";
 import { SHIPPED_SKILLS } from "../../setup-plan.js";
-import { skillsHome } from "../../core/layout.js";
+import { projectHome } from "../../core/layout-lists.js";
 import { isTestbudSkillTarget } from "../../core/skill-link-target.js";
 import { claudeCodeLayout } from "./layout.js";
 
@@ -142,7 +142,7 @@ export function hasEnabledPlugin(settingsJson: string): boolean {
 }
 
 /** Where this harness keeps a repo's skills — the layout's answer, not a literal. */
-const SKILLS_HOME = skillsHome(claudeCodeLayout) ?? ".claude/skills";
+const SKILLS_HOME = projectHome(claudeCodeLayout, "skill") ?? ".claude/skills";
 
 /** The per-repo fix, printed wherever the repo itself lacks the links. */
 const LINK_FIX =

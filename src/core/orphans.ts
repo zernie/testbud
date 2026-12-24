@@ -17,6 +17,7 @@ import { resolve, posix } from "node:path";
 import { globSync, type IgnoreLike } from "glob";
 
 import { withIgnored, type GlobIgnore } from "./glob-ignore.js";
+import { foldersOf } from "./layout-lists.js";
 import type { PluginLayout } from "./layout.js";
 
 // ---------------------------------------------------------------------------
@@ -86,10 +87,11 @@ const DISABLE_RE = /<!--\s*testbud-disable\s+orphan-docs\s*-->/;
 /** The one universal cross-harness skill-entry filename (CC + Codex). */
 const SKILL_FILE = "SKILL.md";
 
-/** The folders of the two surfaces that are one file each. */
-const calledFileDirs = ({
-  legacySurfaces: { agent, command },
-}: PluginLayout): readonly (string | undefined)[] => [agent, command];
+/** Every folder of the two surfaces that are one file each, from the repository root. */
+const calledFileDirs = (layout: PluginLayout): readonly string[] =>
+  (["agent", "command"] as const).flatMap((kind) =>
+    foldersOf(layout, kind).map((f) => f.dir),
+  );
 
 /**
  * Files the HARNESS loads directly — its instruction file
@@ -113,27 +115,14 @@ function isHarnessLoadedFile(
   const norm = normalizePath(path);
   const base = norm.slice(norm.lastIndexOf("/") + 1);
   if (base === SKILL_FILE) return true;
-  for (const layout of layouts) {
-    if (base === layout.instructionFile) return true;
-    // Subagent / slash-command surfaces live at a REAL surface root — the repo
-    // root or the user-surface root (e.g. `.claude/`) — NOT any nested dir that
-    // merely shares the name. A doc under `docs/prompts/` is documentation, not
-    // Codex's `prompts` command surface. (This listed the user-surface root and
-    // the materialize root separately; they are one field now, so the set it
-    // built is unchanged and can no longer hold two different values.)
-    const roots = [
-      "",
-      ...[layout.userSurfaceRoot]
-        .filter((r): r is string => !!r)
-        .map((r) => `${r}/`),
-    ];
-    for (const dir of calledFileDirs(layout)) {
-      if (dir && roots.some((r) => norm.startsWith(`${r}${dir}/`))) {
-        return true;
-      }
-    }
-  }
-  return false;
+  // Subagent / slash-command surfaces live at a folder the layout names from the
+  // repo root, NOT any nested dir that merely shares the name: a doc under
+  // `docs/prompts/` is documentation, not Codex's `prompts` command surface.
+  return layouts.some(
+    (layout) =>
+      base === layout.instructionFile ||
+      calledFileDirs(layout).some((dir) => norm.startsWith(`${dir}/`)),
+  );
 }
 
 // Match markdown links ](path.md) or ](path.md#anchor)

@@ -84,12 +84,9 @@ import {
   type CapabilityNode,
 } from "./core/delegation-trifecta.js";
 import { effectSurface } from "./core/effects.js";
-import {
-  AGENT_FILE_LEAF_RE,
-  ruleFileRe,
-  agentSurfaceName,
-  type PluginLayout,
-} from "./core/layout.js";
+import type { PluginLayout, SurfaceKind } from "./core/layout.js";
+import { foldersOf } from "./core/layout-lists.js";
+import { agentNameIn, isFileOf, isRuleFile } from "./core/surface-files.js";
 import type { AgentRole, HarnessDialect } from "./core/dialect.js";
 import {
   normalizeHooks,
@@ -203,13 +200,12 @@ export const TRIFECTA_DETECTORS = {
 } satisfies TrifectaDetectors;
 
 /**
- * Per-kind surface classifiers, built from the harness `PluginLayout`'s
- * `skillDir`/`agentDir`/`commandDir` — so adding a harness whose subagents live
- * somewhere other than `agents/` (OpenCode's `.opencode/agent`) needs no change
- * here. Each anchors on a real path boundary (start-of-path or a `/`), so a
- * directory whose NAME merely ends in the keyword isn't misclassified — e.g. the
- * skill `skills/dispatching-parallel-agents/SKILL.md` must NOT register as an
- * agent named "SKILL" (the `-agents/` substring), which real plugins like
+ * Per-kind surface classifiers, built from the folders the harness's
+ * `PluginLayout` lists, each with its own file suffix. Every folder is matched
+ * at a real path boundary (start-of-path or a `/`), so a directory whose NAME
+ * merely ends in the keyword isn't misclassified: the skill
+ * `skills/dispatching-parallel-agents/SKILL.md` must NOT register as an agent
+ * named "SKILL" (the `-agents/` substring), which real plugins like
  * obra/superpowers ship. See scan.test.ts for the regression cases.
  */
 export interface SurfaceClassifier {
@@ -218,15 +214,15 @@ export interface SurfaceClassifier {
   readonly isCommand: (f: string) => boolean;
   /**
    * The subagent identity for a path `isAgent` accepts — the layout-scoped name
-   * from {@link agentSurfaceName}. Lives here because the classifier is already
-   * the one thing holding the layout's surface dirs; a caller deriving the name
-   * itself would need the layout too, and would be free to derive a different
-   * one. Null for a path this classifier does not call an agent.
+   * from {@link agentNameIn}. Lives here because the classifier is already the
+   * one thing holding the layout's folders; a caller deriving the name itself
+   * would be free to derive a different one. Null for a path this classifier
+   * does not call an agent.
    */
   readonly agentName: (f: string) => string | null;
   /**
-   * A path-scoped RULES file (`<rulesDir>/<name>.md`) — an INSTRUCTION surface,
-   * not an invocable one. Always false for a layout with no `rulesDir`.
+   * A path-scoped RULES file (`.claude/rules/<name>.md`): an INSTRUCTION
+   * surface, not an invocable one. Always false for a layout with no `rules`.
    */
   readonly isRule: (f: string) => boolean;
 }
@@ -235,90 +231,58 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** The folders of `kind` as one pattern, or `null` when the harness has none. */
+function dirsPattern(layout: PluginLayout, kind: SurfaceKind): string | null {
+  const dirs = foldersOf(layout, kind).map((f) => escapeRe(f.dir));
+  return dirs.length === 0 ? null : `(?:${dirs.join("|")})`;
+}
+
+/** Whether a path holds the pattern at a path boundary; never, for no pattern. */
+const matcherOf = (pattern: string | null): ((f: string) => boolean) => {
+  if (pattern === null) return () => false;
+  const re = new RegExp(`(?:^|/)${pattern}`);
+  return (f) => re.test(f);
+};
+
+/** `pattern` over the folders of two kinds; `null` when the harness lacks either. */
+const nesting = (
+  outer: string | null,
+  between: string,
+  inner: string | null,
+): string | null =>
+  outer === null || inner === null ? null : `${outer}/${between}${inner}/`;
+
+/**
+ * The classifier of one layout.
+ *
+ * A subagent lives under an agents folder AT ANY DEPTH (the harness reads it
+ * recursively), but never under ANOTHER surface's folder. Two real nestings are
+ * excluded as false positives:
+ *   - `skills/<x>/agents/…`: skill-internal worker docs (Anthropic's skill-creator)
+ *   - `commands/agents/…`: a COMMAND namespaced `/agents:…` (ruvnet/claude-flow)
+ * and one mirror of them: `agents/<x>/skills/<y>/SKILL.md` is a subagent, since
+ * the harness reads skills from its own skills folders and every file under
+ * `agents/`, so it is not counted as a skill too.
+ *
+ * Rules have a home at the repository root and nowhere else, so `.github/rules/`
+ * is no rule of a harness that keeps them in `.claude/rules/`.
+ */
 export function makeClassifier(layout: PluginLayout): SurfaceClassifier {
-  // An ABSENT dir means "this harness has no such surface" → never matches.
-  // (`""` used to mean the same thing; a `Partial<Record<SurfaceKind, string>>`
-  // has one spelling for it, so this takes `string | undefined` and the empty
-  // string is no longer a value any layout can supply.)
-  const at = (dir: string | undefined): string | null =>
-    dir ? `(?:^|/)${escapeRe(dir)}/` : null;
-  const skillDir = layout.legacySurfaces.skill;
-  const agentDir = layout.legacySurfaces.agent;
-  const commandDir = layout.legacySurfaces.command;
-  const skill = at(skillDir);
-  const agent = at(agentDir);
-  const command = at(commandDir);
-  const skillRe = skill ? new RegExp(`${skill}[^/]+/SKILL\\.md$`) : null;
-  const agentRe = agent ? new RegExp(`${agent}${AGENT_FILE_LEAF_RE}$`) : null;
-  const commandRe = command ? new RegExp(`${command}.+\\.md$`) : null;
-  // 🔴 RECURSIVE, AND IT USED TO BE FLAT (`[^/]+\\.md$`) WHILE THE LOADER WALKED
-  // THE DIRECTORY RECURSIVELY. A rule in a subdirectory was therefore READ and
-  // never CLASSIFIED: it never became a rule entry, so it was never
-  // frontmatter-checked, never counted and never weighed — zernie/testbud#262
-  // §3. The depth rule is quoted from `RULE_FILE_LEAF_RE` rather than spelled
-  // here, because the instruction chain has to ask the same question and two
-  // readers that each spell it disagree silently (the agent constant beside it
-  // records the measurement where that happened).
-  // 🔴 THE PREFIX COMES FROM `ruleFileRe` NOW, not from `at()`. `at()` is
-  // deliberately loose — `(?:^|/)skills/` has to match a published plugin's
-  // root AND `.claude/skills` — and rules have exactly ONE home, so the same
-  // looseness let `.github/rules/policy.md` be classified as a Claude Code
-  // rule here just as it was weighed as one by the chain. Sharing the leaf and
-  // not the prefix is what let the two readers named above disagree.
-  const ruleRe = ruleFileRe(layout);
-  // A subagent lives under the plugin's `agents/` dir AT ANY DEPTH (the harness
-  // reads it recursively — see AGENT_FILE_LEAF_RE for the vendor's wording and
-  // the measurement), but never under ANOTHER surface dir. Two real-world
-  // nesting traps are excluded as false positives:
-  //   - `skills/<x>/agents/…` — skill-internal worker docs (Anthropic's skill-creator)
-  //   - `commands/agents/…`   — a COMMAND namespaced `/agents:…` (ruvnet/claude-flow),
-  //     incl. a `README.md`; these are commands, not dispatchable subagents.
-  // Flagging either as a subagent missing frontmatter is a false positive (it
-  // mis-graded a real plugin F). A genuine `agents/foo.md` — or `agents/x/foo.md`
-  // — still matches. Both excluded dirs are read from the layout
-  // (adapter-agnostic), and both patterns already tolerate depth on BOTH sides of
-  // the `agents/` segment, so the recursion above does not leak through them.
-  // See scan.test.ts for the regressions.
-  const nestedUnder = agentDir
-    ? [
-        skillDir && `${escapeRe(skillDir)}/.+/${escapeRe(agentDir)}/`,
-        commandDir && `${escapeRe(commandDir)}/(?:.+/)?${escapeRe(agentDir)}/`,
-      ].filter((x): x is string => Boolean(x))
-    : [];
-  const nestedAgentRe =
-    agentDir && nestedUnder.length
-      ? new RegExp(`(?:^|/)(?:${nestedUnder.join("|")})`)
-      : null;
+  const skill = dirsPattern(layout, "skill");
+  const agent = dirsPattern(layout, "agent");
+  const command = dirsPattern(layout, "command");
+  const inSkill = matcherOf(skill && `${skill}/[^/]+/SKILL\\.md$`);
+  const skillInAgent = matcherOf(nesting(agent, "(?:.+/)?", skill));
+  const agentInSkill = matcherOf(nesting(skill, ".+/", agent));
+  const agentInCommand = matcherOf(nesting(command, "(?:.+/)?", agent));
   const isAgent = (f: string): boolean =>
-    (agentRe?.test(f) ?? false) &&
-    !f.endsWith(".spec.ts") &&
-    !(nestedAgentRe?.test(f) ?? false);
-  // The MIRROR of the rule above, and it exists because reading `agents/`
-  // recursively made a new shape reachable: `agents/<x>/skills/<y>/SKILL.md` now
-  // matches the agent pattern, and it always matched the skill pattern, so the
-  // one file would be counted as BOTH — inflating two surface counts and grading
-  // it twice. The harness resolves this the same way the existing exclusion
-  // does: it reads skills from the plugin's OWN `skills/` dir, and reads every
-  // `.md` under `agents/` recursively — so this file is a subagent, and is not a
-  // skill. Excluding it here (rather than excluding it from agents) is what keeps
-  // the two classifiers disjoint AND agreeing with the harness.
-  const nestedSkillRe =
-    skillDir && agentDir
-      ? new RegExp(
-          `(?:^|/)${escapeRe(agentDir)}/(?:.+/)?${escapeRe(skillDir)}/`,
-        )
-      : null;
-  const isSkill = (f: string): boolean =>
-    (skillRe?.test(f) ?? false) && !(nestedSkillRe?.test(f) ?? false);
+    isFileOf(layout, "agent", f) && !agentInSkill(f) && !agentInCommand(f);
   return {
-    isSkill,
+    isSkill: (f) => inSkill(f) && !skillInAgent(f),
     isAgent,
-    isCommand: (f) => commandRe?.test(f) ?? false,
-    isRule: (f) => ruleRe?.test(f) ?? false,
-    agentName: (f) =>
-      isAgent(f) && agentDir !== undefined
-        ? agentSurfaceName(f, agentDir)
-        : null,
+    isCommand: (f) => isFileOf(layout, "command", f),
+    isRule: (f) => isRuleFile(layout, f),
+    agentName: (f) => (isAgent(f) ? agentNameIn(layout, f) : null),
   };
 }
 
@@ -405,25 +369,9 @@ function skillBody(md: string): { body: string; strippedLines: number } {
   return { body, strippedLines: consumed.split("\n").length - 1 };
 }
 
-/**
- * The on-disk path for a materialized file key. `loadPlugin` prefixes each
- * surface file with the layout's `materializeRoot` (e.g. `.claude/`), but the file
- * lives on disk WITHOUT that prefix (under the real surface dir), so a
- * bundled-resource existence check must strip it back off. Mirrors how
- * `resolveScript` resolves a hook path against the real plugin root.
- */
-function onDiskPath(materializedKey: string, materializeRoot: string): string {
-  if (!materializeRoot) return materializedKey;
-  const prefix = `${materializeRoot}/`;
-  return materializedKey.startsWith(prefix)
-    ? materializedKey.slice(prefix.length)
-    : materializedKey;
-}
-
-/** The plugin-root + materialize-root + dialect context skill scanning needs. */
+/** The plugin-root + dialect context skill scanning needs. */
 export interface SkillScanContext {
   readonly root: string;
-  readonly materializeRoot: string;
   readonly dialect: HarnessDialect;
   /**
    * Materialized-key → real on-disk path (from `loadPlugin`). A surface can be
@@ -694,7 +642,7 @@ export function scanSkills(
   cls: SurfaceClassifier,
   ctx: SkillScanContext,
 ): ScanSkill[] {
-  const { root, materializeRoot, sharedDirs } = ctx;
+  const { root, sharedDirs } = ctx;
   // `sharedDirs` are declared relative to the REPO root (config location), which
   // is `root` for a whole-repo scan but a PARENT when the scan is scoped to a
   // subdir. Resolve them against that, not the scoped subdir.
@@ -702,9 +650,10 @@ export function scanSkills(
   const out: ScanSkill[] = [];
   for (const [path, md] of Object.entries(files)) {
     if (!cls.isSkill(path)) continue;
-    // Prefer the real on-disk dir (a `.claude/skills/…` skill materializes under
-    // the same canonical key as a repo-root one, but lives elsewhere on disk).
-    const onDiskDir = ctx.sources?.[path];
+    // A plugin's skill is keyed where a project keeps one, so the loader says
+    // where it really is; without a loader the key is the path.
+    const source = ctx.sources?.[path];
+    const onDisk = source ?? resolve(root, path);
     const fm = frontmatter(md);
     // A skill's trigger surface is its frontmatter `description` OR — when that's
     // absent — Claude Code's fallback to the first body paragraph. Only when
@@ -717,11 +666,8 @@ export function scanSkills(
       frontmatterScalar(readFrontmatter(md), "disable-model-invocation") ===
       "true";
     // Bundled-resource refs resolve against the skill's OWN dir (resources ship
-    // beside the SKILL.md), built from the plugin root + the file's ON-DISK dir
-    // (the materialize-root prefix the loader added is stripped back off).
-    const skillDir = onDiskDir
-      ? dirname(onDiskDir)
-      : resolve(root, dirname(onDiskPath(path, materializeRoot)));
+    // beside the SKILL.md).
+    const skillDir = dirname(onDisk);
     // Bundled refs resolve against the skill's OWN dir. A repo that shares a
     // top-level tree across skills (`sharedDirs` in .testbudrc.json) ALSO resolves
     // a ref under one of those declared dirs against the repo root — OPT-IN, so a
@@ -746,11 +692,15 @@ export function scanSkills(
     // why the two fence states are presented differently but graded the same.
     // Only a model-invocable skill can be hijacked by attacker content, so a
     // user-invoked one is excluded.
-    const unit = skillUnit(ctx, md, { skillDir, onDiskDir, userInvoked });
+    const unit = skillUnit(ctx, md, {
+      skillDir,
+      onDiskDir: source,
+      userInvoked,
+    });
     out.push({
       name: fm.name ?? skillName(path),
       // Report the real on-disk path, not the synthetic materialize key (E1).
-      path: reportedSurfacePath(path, onDiskDir, root),
+      path: reportedSurfacePath(path, source, root),
       hasDescription: Boolean(effectiveDesc && effectiveDesc.length >= 20),
       description: effectiveDesc?.trim(),
       userInvoked,
@@ -959,11 +909,11 @@ export function scanAgents(
 }
 
 /** The root variables a planned hook file may be written against — a slice of `PluginLayout`. */
-type RootTokens = Pick<PluginLayout, "pluginRootToken" | "projectRootTokens">;
+type RootTokens = Omit<HookLineHarness, "name">;
 
 /** The harness's root variables, braced: what a planned file may start with. */
 function rootTokenList(roots: RootTokens): readonly string[] {
-  return [roots.pluginRootToken, ...(roots.projectRootTokens ?? [])];
+  return [roots.pluginRootToken ?? [], roots.projectRootTokens ?? []].flat();
 }
 
 /**
@@ -1040,15 +990,35 @@ function readHookLine(
 export type HookHarness = Pick<
   PluginLayout,
   | "name"
-  | "pluginRootToken"
+  | "pluginRootTokens"
   | "projectRootTokens"
   | "hookFailureWiring"
   | "initRows"
 >;
 
+/**
+ * The harness of one inventory entry. `pluginRootToken` is the first the layout
+ * lists, the one a compiled line is spelled with; absent where it lists none.
+ */
+export interface HookLineHarness extends Pick<
+  PluginLayout,
+  "name" | "projectRootTokens"
+> {
+  readonly pluginRootToken?: string;
+}
+
+const lineHarness = (layout: HookHarness): HookLineHarness => {
+  const pluginRootToken = layout.pluginRootTokens.at(0);
+  return {
+    name: layout.name,
+    ...(pluginRootToken === undefined ? {} : { pluginRootToken }),
+    ...pick(layout, ["projectRootTokens"]),
+  };
+};
+
 /** One hook registration, the harness that reads it, and what its line is. */
 export interface HookInventoryEntry {
-  readonly harness: HookHarness;
+  readonly harness: HookLineHarness;
   readonly source: HookOrigin;
   /** The config file the line is written in, relative to the scanned directory. */
   readonly file: string;
@@ -1093,11 +1063,7 @@ export function hookInventory(
         .filter((r) => r.command.trim() !== "")
         .map(
           (r): HookInventoryEntry => ({
-            harness: pick(scan.layout, [
-              "name",
-              "pluginRootToken",
-              "projectRootTokens",
-            ]),
+            harness: lineHarness(scan.layout),
             source: block.origin,
             file: block.file,
             event: r.event,

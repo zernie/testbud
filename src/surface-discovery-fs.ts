@@ -38,14 +38,9 @@ import {
   resolveImports,
 } from "./core/instruction-chain.js";
 import type { PluginLayout, SkillDiscovery } from "./core/layout.js";
-import {
-  rulesHome,
-  sessionSkillDirs,
-  skillDiscoveryOf,
-  skillsHome,
-} from "./core/layout.js";
+import { foldersOf, suffixOf } from "./core/layout-lists.js";
+import { sessionSkillDirs, skillDiscoveryOf } from "./core/layout.js";
 import type { EvidenceReader } from "./core/harness-evidence.js";
-import { outputStyleHomes } from "./core/output-style.js";
 import {
   SURFACE_SHAPES,
   discoverSurfaces,
@@ -192,6 +187,18 @@ function filesDirectlyIn(view: FileView, base: string): readonly string[] {
   return namesIn(view, baseAbs).map((n) => (base === "" ? n : `${base}/${n}`));
 }
 
+/** Every file of a rules folder the layout names for a project, with the ending a rule there has. */
+const ruleFiles = (
+  view: FileView,
+  layout: PluginLayout,
+  excluded: (abs: string) => boolean,
+): readonly string[] =>
+  foldersOf(layout, "rule", "project").flatMap((folder) =>
+    filesOfDir(view, folder.dir, excluded).filter((path) =>
+      path.endsWith(suffixOf(folder)),
+    ),
+  );
+
 /**
  * Every instruction CANDIDATE on disk, with its contents — the input a harness's
  * `instructionChain` is allowed to classify.
@@ -204,34 +211,14 @@ function filesDirectlyIn(view: FileView, base: string): readonly string[] {
  * `"**\/AGENTS.md"` by recursing through the whole tree, so registering an
  * adapter widened what testbud read in everyone's repository.
  *
+ * The rules trees are read RECURSIVELY, from the folders the layout names for
+ * its project and from nowhere else: `.github/rules` is no harness's by its name
+ * (#271). They go through the same symlink and exclude policy as a surface
+ * folder, so a `.claude/rules` linked to a shared policy directory is walked.
+ *
  * The one read outside that bound is the IMPORT PASS below, and the difference
  * is who chose the path.
  */
-/**
- * The `rules` tree under one dot-directory, read RECURSIVELY.
- *
- * Recursive because the vendor documents it that way — and because the scan
- * classifier now says the same through `RULE_FILE_LEAF_RE`; a rule the loader
- * reads and the classifier ignores is a file that is never checked, counted or
- * weighed. The entry point goes through the same symlink and exclude policy as
- * a surface dir, `filesUnder` applies `exclude` per entry below it.
- */
-function addRulesTree(
-  view: FileView,
-  rulesRel: string | null,
-  excluded: (abs: string) => boolean,
-  out: string[],
-): void {
-  if (rulesRel === null) return;
-  // The same entry question `openableSurfaceDir` answers for a surface dir, so
-  // it is asked through that function rather than spelled a second time. The
-  // second spelling was `kind !== "dir"`, and `entryOfIn` says "skip" for a
-  // symlinked directory on purpose — so a `.claude/rules` linked to a shared
-  // policy directory was dropped whole, while the same link as `.claude/skills`
-  // was walked.
-  out.push(...filesOfDir(view, rulesRel, excluded));
-}
-
 export function boundedInstructionFiles(
   view: FileView,
   layout: PluginLayout,
@@ -246,21 +233,10 @@ export function boundedInstructionFiles(
   // filter keeps the instruction-shaped ones plus the layout's own named files
   // (`.codex/config.toml` is neither markdown nor an instruction — it is the
   // settings source that decides WHICH files load, and is never weighed).
-  const candidates: string[] = [];
-  for (const base of roots) {
-    candidates.push(...filesDirectlyIn(view, base));
-  }
-  // 🔴 THE RULES TREE HAS ONE HOME, AND THE LAYOUT NAMES IT (#271).
-  //
-  // This used to run INSIDE the loop above, joining `<base>/<rulesDir>` for
-  // every discovery root and guarding the repository root out with
-  // `if (base !== "")`. Two wrong answers fell out of that, measured on layouts
-  // built from the type: a layout declaring `rulesDir` with no
-  // `userSurfaceRoot` had its tree skipped entirely, while `.github/rules` was
-  // walked for every layout, declared or not. `rulesHome` is the same answer
-  // `ruleFileRe` gives the classifier, so the walk and the filter can no longer
-  // disagree about which tree belongs to this harness.
-  addRulesTree(view, rulesHome(layout), excluded, candidates);
+  const candidates = [
+    ...roots.flatMap((base) => filesDirectlyIn(view, base)),
+    ...ruleFiles(view, layout, excluded),
+  ];
   const candidateFiles: Record<string, string> = {};
   for (const rel of instructionCandidatePaths(candidates, layout)) {
     if (excluded(join(view.root, rel))) continue;
@@ -320,13 +296,13 @@ function sessionSkillFiles(
 
 /**
  * The files the ALWAYS-LOADED CONTEXT reads beyond the instruction candidates: the
- * style files in the folder a session at the root reads styles from, and each
- * `SKILL.md` under the session's skills folder at a depth the harness reads —
+ * style files in the folders a session at the root reads styles from, and each
+ * `SKILL.md` under the session's skills folders at a depth the harness reads —
  * the two inputs `core/always-loaded.ts` filters, by the same paths, out of the
  * browser engine's fetched tree.
  *
- * Two NAMED directories, not a walk of the repository: the layout says where
- * both are and how deep the harness looks under each, and nothing else is
+ * NAMED directories, not a walk of the repository: the layout says where they
+ * are and how deep the harness looks under each, and nothing else is
  * read. `exclude` does not apply, for the reason it does not apply to the
  * instruction weight: the harness loads these whatever testbud lints, and the
  * number is a committed baseline that one more `exclude` line would otherwise
@@ -336,14 +312,12 @@ export function alwaysLoadedFiles(
   view: FileView,
   layout: PluginLayout,
 ): Readonly<Record<string, string>> {
-  const styleHome = outputStyleHomes(layout).at(-1);
-  const skillHome = skillsHome(layout);
-  const styles =
-    styleHome === undefined ? [] : filesDirectlyIn(view, styleHome);
-  const skills =
-    skillHome === null
-      ? []
-      : sessionSkillFiles(view, skillHome, skillDiscoveryOf(layout));
+  const styles = foldersOf(layout, "output-style", "project").flatMap((f) =>
+    filesDirectlyIn(view, f.dir),
+  );
+  const skills = foldersOf(layout, "skill", "project").flatMap((f) =>
+    sessionSkillFiles(view, f.dir, skillDiscoveryOf(layout)),
+  );
   return Object.fromEntries(
     [...styles, ...skills].flatMap((rel) => {
       const text = readIfFile(view, rel);

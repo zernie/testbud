@@ -107,9 +107,9 @@ const firstLine = (text: string): string => text.split(/\r?\n/, 1)[0] ?? "";
 const ENTRY_LINE = /^[\s>*_#-]*BREAKING[ -]CHANGE/gm;
 
 /**
- * The first line of an entry's paragraph that the changelog drops, or undefined.
- * The parser ends an entry at a line that names an issue, and drops that line
- * and the rest; a closing line (`Closes #12`) is meant to end it.
+ * The first line of an entry that the changelog drops, or undefined. The parser
+ * ends an entry at a line that names an issue, and drops that line and the rest;
+ * a closing line (`Closes #12`) or a blank one is where an author ends it.
  */
 function droppedLine(
   body: string,
@@ -121,15 +121,13 @@ function droppedLine(
     parser
       .parse(`chore: line\n\n${line}`)
       .references.some((r) => r.action !== null);
-  return body
-    .split(/\r?\n\s*\r?\n/)
-    .filter((paragraph) => /^(\* )?BREAKING[ -]CHANGE/.test(paragraph.trim()))
-    .flatMap((paragraph) => {
-      const lines = paragraph.trim().split(/\r?\n/);
-      const end = lines.findIndex((line, i) => i > 0 && closes(line));
-      return lines.slice(1, end === -1 ? undefined : end);
-    })
-    .find((line) => !kept.has(line) && !/^\W*BREAKING[ -]CHANGE/.test(line));
+  let inEntry = false;
+  for (const line of body.split(/\r?\n/)) {
+    if (line.search(ENTRY_LINE) !== -1) inEntry = true;
+    else if (line.trim() === "" || closes(line)) inEntry = false;
+    else if (inEntry && !kept.has(line)) return line;
+  }
+  return undefined;
 }
 
 /** Why the entries of a breaking description would not publish as written, or null. */

@@ -8,7 +8,7 @@
  * `testbud/<harness>` export). The order here is the order every list of
  * harnesses is in.
  */
-import { existsSync, readdirSync, type Dirent } from "node:fs";
+import { existsSync, readdirSync, statSync, type Dirent } from "node:fs";
 import { join } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
@@ -228,7 +228,8 @@ function listFilesUnder(root: string, dir: string): readonly string[] {
       .map((e) => ({ e, path: `${rel}/${e.name}` }))
       .filter(({ path }) => !excluded(join(root, path)))
       .flatMap(({ e, path }) => entryPaths(e, path));
-  return existsSync(join(root, dir))
+  // A repository may hold a plain file where a tool documents a folder.
+  return statSync(join(root, dir), { throwIfNoEntry: false })?.isDirectory()
     ? [...walk(dir)].sort((a, b) => a.localeCompare(b))
     : [];
 }

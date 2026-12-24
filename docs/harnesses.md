@@ -100,7 +100,7 @@ testbud knows where these agents keep their files. It does not check them, and i
 | **Google Antigravity**     | `.agent/rules/`, `.agent/skills/`                                                                                                                                |
 | **Kiro**                   | `.kiro/steering/`, `.kiro/skills/`, `.kiro/agents/`                                                                                                              |
 | **Amazon Q Developer**     | `.amazonq/rules/`                                                                                                                                                |
-| **Cline**                  | `.clinerules/`, `.cline/rules/`, `.cline/skills/`                                                                                                                |
+| **Cline**                  | `.clinerules` (a file or a folder), `.cline/rules/`, `.cline/skills/`                                                                                            |
 | **Roo Code**               | `.roorules`, `.roo/rules/`, `.roo/skills/`, `.roo/commands/`                                                                                                     |
 | **Kilo Code**              | `.kilo/rules/`, `.kilo/skills/`, `.kilo/agents/`, `.kilo/commands/`, `.kilocode/rules/`, `.kilocode/workflows/`                                                  |
 | **Augment Code**           | `.augment-guidelines`, `.augment/rules/`, `.augment/skills/`                                                                                                     |

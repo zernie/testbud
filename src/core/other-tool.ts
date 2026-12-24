@@ -47,7 +47,8 @@ export const otherToolFiles = (
 ): readonly OtherToolFile[] =>
   tools.flatMap(({ name: tool, files, dirs }) =>
     [
-      ...files.filter(exists),
+      // A path a tool reads as a file or as a folder is a file when it holds none.
+      ...files.filter((path) => exists(path) && listFiles(path).length === 0),
       ...dirs.flatMap(({ dir, suffix }) =>
         listFiles(dir).filter((path) => path.endsWith(suffix)),
       ),

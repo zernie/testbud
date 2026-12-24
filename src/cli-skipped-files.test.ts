@@ -144,15 +144,41 @@ describe("a repository whose only agent files are an unsupported tool's", () => 
 /** One file in every place every listed tool keeps files. */
 const everyTool = (): readonly string[] =>
   UNSUPPORTED_TOOLS.map(({ name, files, dirs }) => {
-    files.forEach((file) => {
-      write(file, "x\n");
-    });
+    const folders = dirs.map((d) => d.dir);
+    files
+      .filter((file) => !folders.includes(file))
+      .forEach((file) => {
+        write(file, "x\n");
+      });
     dirs.forEach(({ dir: at, suffix }) => {
       if (suffix === "/SKILL.md") skill(at, `${name[0] ?? ""}-one`);
       else write(`${at}/one${suffix}`, "x\n");
     });
     return name;
   });
+
+describe("a plain file where a tool documents a folder", () => {
+  const folders = UNSUPPORTED_TOOLS.flatMap((t) => t.dirs.map((d) => d.dir));
+
+  it.each(["audit", "lint", "init"])("does not stop %s", async (verb) => {
+    [
+      ...new Set(folders.map((d) => d.split("/").slice(0, 2).join("/"))),
+    ].forEach((path) => {
+      write(path, "x\n");
+    });
+    const { exitCode, stderr } = await run([verb]);
+    // Guards: a crash on a repository testbud only had to say it cannot check.
+    expect(stderr).not.toMatch(/ENOTDIR|Error:/);
+    expect(exitCode).toBe(2);
+  });
+
+  it("is that tool's file when the tool reads it as one", async () => {
+    write(".clinerules", "Be kind.\n");
+    expect((await run(["audit"])).stderr).toContain(
+      "Cline is not supported yet (.clinerules)",
+    );
+  });
+});
 
 describe("a repository with a shared file and every unsupported tool's files", () => {
   it.each(ADAPTERS.map((a) => a.name))(

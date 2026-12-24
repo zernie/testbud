@@ -122,7 +122,8 @@ export const UNSUPPORTED_TOOLS: readonly OtherTool[] = [
   },
   {
     name: "Cline",
-    files: [],
+    // One file, or a folder of them.
+    files: [".clinerules"],
     dirs: [
       { dir: ".clinerules", suffix: ".md" },
       { dir: ".cline/rules", suffix: ".md" },

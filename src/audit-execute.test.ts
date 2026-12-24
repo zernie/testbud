@@ -29,6 +29,12 @@ const NAMES = ADAPTERS.map((a) => a.name);
 const withAccess = (access: ModelAccess): NonEmpty<AuditDriver> =>
   map(ADAPTERS, (adapter) => ({ adapter, access }));
 
+const accessOnlyFor = (name: string): NonEmpty<AuditDriver> =>
+  map(ADAPTERS, (adapter) => ({
+    adapter,
+    access: adapter.name === name ? FREE : NONE,
+  }));
+
 const dirs: string[] = [];
 afterEach(() => {
   dirs.splice(0).forEach(cleanupTmpDir);
@@ -131,6 +137,23 @@ describe("draftReferences", () => {
     const { result, drafted } = await drafting({ fileOf: () => "/r/one.md" });
     expect(drafted).toEqual(["/r/one.md"]);
     expect(result).toEqual(found("/r/one.md"));
+  });
+
+  it("drafts a shared file with whichever harness has a model", async () => {
+    // Guards: the first harness kept for a shared file, and the one that can
+    // run never asked.
+    const runs = await Promise.all(
+      NAMES.map((only) =>
+        drafting({
+          drivers: accessOnlyFor(only),
+          fileOf: () => "/r/one.md",
+        }),
+      ),
+    );
+    runs.forEach(({ drafted, said }) => {
+      expect(drafted).toEqual(["/r/one.md"]);
+      expect(said.join()).not.toContain("not measured");
+    });
   });
 
   it("names the harness it could not measure, and why", async () => {

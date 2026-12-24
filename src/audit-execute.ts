@@ -4,7 +4,7 @@
  * to. Which harness is asked, in what order and what is said about one that
  * cannot answer is decided here; starting a model is handed in.
  */
-import { filter, isDefined, uniqueBy } from "remeda";
+import { filter, isDefined, sortBy, uniqueBy } from "remeda";
 
 import { formatAdoptability, type AdoptabilityResult } from "./adoptability.js";
 import type { HarnessAdapter } from "./core/adapter.js";
@@ -105,15 +105,23 @@ interface FileToDraft {
   readonly path: string;
 }
 
-/** Each real instruction file once: a mirror that is a symlink is one file. */
-const filesToDraft = (o: DraftAsked): readonly FileToDraft[] =>
-  uniqueBy(
-    o.drivers.flatMap((driver) => {
-      const path = o.fileOf(driver.adapter);
-      return path === undefined ? [] : [{ driver, path }];
-    }),
+const canDraft = ({ adapter, access }: AuditDriver): boolean =>
+  access.kind !== "none" && adapter.harnessTesting;
+
+/**
+ * Each real instruction file once (a mirror that is a symlink is one file),
+ * with a harness that can draft it wherever any of its harnesses can.
+ */
+const filesToDraft = (o: DraftAsked): readonly FileToDraft[] => {
+  const files = o.drivers.flatMap((driver) => {
+    const path = o.fileOf(driver.adapter);
+    return path === undefined ? [] : [{ driver, path }];
+  });
+  return uniqueBy(
+    sortBy(files, [({ driver }) => canDraft(driver), "desc"]),
     ({ path }) => path,
   );
+};
 
 const stepOf = async (
   o: DraftAsked,

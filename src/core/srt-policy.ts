@@ -14,8 +14,9 @@
  * 🔴 SRT'S OWN FAILURE IS NOT A HOOK RESULT. srt prints its own error and exits 1
  * when it cannot start (a bad settings file, a proxy that cannot bind), and the
  * command never runs. Exit 1 is also an ordinary non-blocking hook failure, so
- * the two would read the same. The wrapper below writes a marker file as its
- * first act inside the sandbox; no marker means the command never launched.
+ * the two would read the same. The launch script empties a file the host sealed
+ * right before it starts the command (`src/host/launch-seal.io.ts`); a seal
+ * still whole means the command never launched.
  */
 import { join } from "node:path";
 
@@ -157,7 +158,7 @@ export function srtEnv(opts: {
   readonly path: string;
   readonly home: string;
   readonly tmp: string;
-  readonly marker: string;
+  readonly seal: string;
   readonly command: string;
   readonly launch: SrtLaunchFacts;
   readonly extra: Readonly<Record<string, string>>;
@@ -167,7 +168,7 @@ export function srtEnv(opts: {
     HOME: opts.home,
     ...held(opts.extra),
     TMPDIR: SRT_PROCESS_TMP,
-    VIG_SRT_LAUNCHED: opts.marker,
+    VIG_SRT_SEAL: opts.seal,
     VIG_SRT_TMP: opts.tmp,
     VIG_SRT_CMD: opts.command,
     VIG_SRT_START: opts.launch.startDir,

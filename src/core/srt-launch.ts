@@ -17,9 +17,9 @@
  *   too). A process that calls `setsid` leaves the group and can outlive
  *   the run; that gap is documented as `processes: "may-outlive"`.
  *
- * Both write the launch marker first (`src/core/srt-policy.ts`), put the run's
- * own TMPDIR back (srt points it at a shared directory), point zsh's
- * here-documents there too, and drop
+ * Both put the run's own TMPDIR back (srt points it at a shared directory),
+ * point zsh's here-documents there too, break the launch seal once nothing but
+ * the command is left to start (`src/host/launch-seal.io.ts`), and drop
  * `no_proxy`/`NO_PROXY` so that every request goes through testbud's proxy.
  * The command and the paths come in through the environment, so nothing here
  * is quoted by hand.
@@ -95,8 +95,8 @@ export function deadlineSeconds(timeoutMs: number): number {
  * the script around the here-document goes on without it.
  */
 const PREAMBLE =
-  ': > "$VIG_SRT_LAUNCHED" && export TMPDIR="$VIG_SRT_TMP" TMPPREFIX="$VIG_SRT_TMP/zsh" && ' +
-  'cd "$VIG_SRT_START" || exit 125';
+  'export TMPDIR="$VIG_SRT_TMP" TMPPREFIX="$VIG_SRT_TMP/zsh" && ' +
+  'cd "$VIG_SRT_START" && : > "$VIG_SRT_SEAL" || exit 125';
 
 /**
  * One kill is not enough on macOS: a process the group is starting at that very
@@ -111,14 +111,14 @@ const SCRIPTS: Readonly<Record<SrtLauncher, string>> = {
     PREAMBLE,
     RESTORE_HELD,
     '( sleep "$VIG_SRT_DEADLINE"; kill -KILL -1 ) >/dev/null 2>&1 </dev/null &',
-    "unset VIG_SRT_LAUNCHED VIG_SRT_TMP VIG_SRT_START VIG_SRT_DEADLINE VIG_SRT_PGID no_proxy NO_PROXY",
+    "unset VIG_SRT_SEAL VIG_SRT_TMP VIG_SRT_START VIG_SRT_DEADLINE VIG_SRT_PGID no_proxy NO_PROXY",
     'exec sh -c "$VIG_SRT_CMD"',
   ].join("\n"),
   "job-group": [
     PREAMBLE,
     RESTORE_HELD,
     'pgid_file="$VIG_SRT_PGID"; deadline="$VIG_SRT_DEADLINE"; cmd="$VIG_SRT_CMD"',
-    "unset VIG_SRT_LAUNCHED VIG_SRT_TMP VIG_SRT_START VIG_SRT_DEADLINE VIG_SRT_PGID VIG_SRT_CMD no_proxy NO_PROXY",
+    "unset VIG_SRT_SEAL VIG_SRT_TMP VIG_SRT_START VIG_SRT_DEADLINE VIG_SRT_PGID VIG_SRT_CMD no_proxy NO_PROXY",
     // Before the command starts, so no signal can find it running and the trap
     // not yet set. `$!` stands in for a name bash has not assigned yet.
     "job=; dog=",

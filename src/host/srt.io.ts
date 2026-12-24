@@ -2,9 +2,10 @@
  * The confinement backend on every OS: run one shell command under
  * `@anthropic-ai/sandbox-runtime` (srt), which wraps Seatbelt (`sandbox-exec`)
  * on macOS and bubblewrap + socat + ripgrep on Linux. The policy (settings,
- * environment, launch marker) is pure in `src/core/srt-policy.ts` and the
- * launch script in `src/core/srt-launch.ts`; this file finds srt, lays out a
- * run's scratch and probes; `srt-launch.io.ts` spawns it and owns the stop.
+ * environment) is pure in `src/core/srt-policy.ts` and the launch script in
+ * `src/core/srt-launch.ts`; this file finds srt, lays out a run's scratch and
+ * probes; `srt-launch.io.ts` spawns it and owns the stop, and
+ * `launch-seal.io.ts` tells whether the command started.
  *
  * srt starts in the run's scratch (`<ioDir>/srt-cwd`), never in the user's
  * directory: srt puts stub files for its protections in its own cwd, and a
@@ -42,6 +43,7 @@ import {
   type SrtProbePaths,
 } from "../core/srt-policy.js";
 import { makeTmpDir } from "../core/tmp-root.js";
+import { sealLaunch } from "./launch-seal.io.js";
 import { spawnSrt, spawnSrtSync, type SrtSpawn } from "./srt-launch.io.js";
 
 /** The package the backend needs, named in every refusal. */
@@ -106,7 +108,7 @@ export interface SrtRun {
   readonly writable: readonly string[];
   /** Existing paths inside `writable` it may not write (`caller-dir` denies). */
   readonly denyWrite: readonly string[];
-  /** A scratch directory for this run: settings, marker, srt's cwd, fresh HOME and TMPDIR. */
+  /** A scratch directory for this run: settings, launch seal, srt's cwd, fresh HOME and TMPDIR. */
   readonly ioDir: string;
   readonly env: Readonly<Record<string, string>>;
   /** A caller-prepared HOME, writable; absent means a fresh one in `ioDir`. */
@@ -140,7 +142,7 @@ interface SrtScratch {
   readonly tmp: string;
   /** srt's own cwd: its stubs and denies land here, never in the user's tree. */
   readonly srtCwd: string;
-  readonly marker: string;
+  readonly seal: string;
   readonly pgidFile: string;
   readonly settingsFile: string;
 }
@@ -151,7 +153,7 @@ function prepareScratch(run: SrtRun): SrtScratch {
     home: run.home ?? join(run.ioDir, "home"),
     tmp: join(run.ioDir, "tmp"),
     srtCwd: join(run.ioDir, "srt-cwd"),
-    marker: join(run.ioDir, "launched"),
+    seal: join(run.ioDir, "launch-seal"),
     pgidFile: join(run.ioDir, "job.pgid"),
     settingsFile: join(run.ioDir, "srt-settings.json"),
   };
@@ -185,7 +187,7 @@ function envOf(run: SrtRun, s: SrtScratch): Readonly<Record<string, string>> {
     path: run.path,
     home: s.home,
     tmp: s.tmp,
-    marker: s.marker,
+    seal: s.seal,
     command: run.command,
     launch: {
       startDir: run.startDir,
@@ -219,8 +221,13 @@ function srtSpawnOf(run: SrtRun, s: SrtScratch): SrtSpawn {
 /** Run `command` confined under srt and wait for it. */
 export function runSrtSync(run: SrtRun): SrtRunResult {
   const scratch = prepareScratch(run);
-  const res = spawnSrtSync(srtSpawnOf(run, scratch));
-  return { launched: existsSync(scratch.marker), ...res };
+  const seal = sealLaunch(scratch.seal);
+  try {
+    const res = spawnSrtSync(srtSpawnOf(run, scratch));
+    return { launched: seal.broken(), ...res };
+  } finally {
+    seal.close();
+  }
 }
 
 /**
@@ -232,8 +239,13 @@ export async function runSrt(
   signal?: Readonly<AbortSignal>,
 ): Promise<SrtRunResult> {
   const scratch = prepareScratch(run);
-  const res = await spawnSrt(srtSpawnOf(run, scratch), signal);
-  return { launched: existsSync(scratch.marker), ...res };
+  const seal = sealLaunch(scratch.seal);
+  try {
+    const res = await spawnSrt(srtSpawnOf(run, scratch), signal);
+    return { launched: seal.broken(), ...res };
+  } finally {
+    seal.close();
+  }
 }
 
 /** A probe fixture: a work dir, a fake HOME holding a canary secret, an outside dir. */

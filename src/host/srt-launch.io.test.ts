@@ -253,7 +253,7 @@ const jobIo = makeTmpDir("job-group");
 const jobEnv = (cmd: string, deadline: number): Record<string, string> => ({
   PATH: process.env.PATH ?? "",
   HOME: jobIo,
-  VIG_SRT_LAUNCHED: join(jobIo, "launched"),
+  VIG_SRT_SEAL: join(jobIo, "launch-seal"),
   VIG_SRT_TMP: jobIo,
   VIG_SRT_START: jobIo,
   VIG_SRT_DEADLINE: String(deadline),

@@ -453,7 +453,7 @@ const harnessScopeFences = [
  * MODELS, facts about the loaded harness that any rule may judge. A detector's
  * finding type is not one (see the rule-port block below).
  */
-const RULE_PORT_MODELS = ["allowed-tools", "held"];
+const RULE_PORT_MODELS = ["allowed-tools", "held", "surface-discovery"];
 /** Verdict types the port carried before the fence; testbud#390 removes them. */
 const RULE_PORT_GRANDFATHERED = [
   "skill-resources",

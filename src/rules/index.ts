@@ -32,6 +32,7 @@ export { onDemandLimitOptions } from "./context-truncation.js";
 import { skillResourceResolves } from "./skill-resource-resolves.js";
 import { skillAllowedToolsTypo } from "./skill-allowed-tools-typo.js";
 import { instructionReferenceResolves } from "./instruction-reference-resolves.js";
+import { unreadSurface } from "./unread-surface.js";
 
 export { RULE_GROUPS };
 
@@ -454,6 +455,7 @@ export const RULES = [
     detector: "skillMissingFence",
     upstreamPrevention: "skill() compiler always emits the fence",
   }),
+  unreadSurface,
   defineRule({
     id: "plugin-dir-layout",
     group: "nudge",

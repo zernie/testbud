@@ -79,7 +79,40 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
-    "unclaimedSurfaces": [],
+    "unclaimedSurfaces": [
+      {
+        "dir": "agents",
+        "kind": "agent",
+        "files": [
+          "agents/code-reviewer.md",
+          "agents/critic.md"
+        ],
+        "readBy": [
+          "claude-code"
+        ],
+        "homes": [],
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "dir": "skills",
+        "kind": "skill",
+        "files": [
+          "skills/ask/SKILL.md",
+          "skills/verify/SKILL.md"
+        ],
+        "readBy": [
+          "claude-code"
+        ],
+        "homes": [
+          ".agents/skills"
+        ],
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "warnings": [
       {
         "message": "plugin declares MCP server(s) (mcp_servers / .mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
@@ -149,7 +182,12 @@
           "key": "Structure",
           "score": 100,
           "weight": 1,
-          "findings": []
+          "findings": [
+            "2 surface dirs none of this repo's harnesses read. Another tool may load them, so this doesn't change your grade"
+          ],
+          "advisoryFindings": [
+            "2 surface dirs none of this repo's harnesses read. Another tool may load them, so this doesn't change your grade"
+          ]
         },
         {
           "key": "Safety",
@@ -206,6 +244,31 @@
         "configured": 0
       }
     },
+    "findings": [
+      {
+        "rule": "unread-surface",
+        "findings": [
+          {
+            "kind": "finding",
+            "path": "agents",
+            "subject": "2 subagents",
+            "message": "none of your agents (codex) reads them. To fix: claude-code reads this folder: add claude-code to `harnesses` in .testbudrc.json.",
+            "harnesses": [
+              "codex"
+            ]
+          },
+          {
+            "kind": "finding",
+            "path": "skills",
+            "subject": "2 skills",
+            "message": "none of your agents (codex) reads them. To fix: claude-code reads this folder: add claude-code to `harnesses` in .testbudrc.json; or move it to `.agents/skills/`.",
+            "harnesses": [
+              "codex"
+            ]
+          }
+        ]
+      }
+    ],
     "contextCost": [
       {
         "harness": "codex",

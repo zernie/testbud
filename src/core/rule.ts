@@ -28,6 +28,7 @@ import type { AllowedToolEntry } from "./allowed-tools.js";
 import type { UnresolvedImport } from "./instruction-imports.js";
 import type { DeadReference } from "./instruction-references.js";
 import type { Held } from "./held.js";
+import type { UnclaimedSurfaceFinding } from "./surface-discovery.js";
 
 /**
  * The decidability class of a defect — the single fact that sets its ceiling.
@@ -140,6 +141,8 @@ export interface ScanInput {
    * rule that reads it is on, and at most once per scan (`./once.ts`).
    */
   readonly deadReferences: () => readonly Held<DeadReference>[];
+  /** Every folder of skills, subagents or commands no harness of the run reads. */
+  readonly unclaimedSurfaces: readonly Held<UnclaimedSurfaceFinding>[];
 }
 
 /**

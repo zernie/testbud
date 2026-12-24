@@ -22,7 +22,10 @@ type HarnessOption = "readFork" | "onDemand" | "folderFiles";
 export type HarnessToScan = ScanHarness & Pick<ScanOptions, HarnessOption>;
 
 /** What every harness's scan is told alike. */
-export type SharedScanOptions = Omit<ScanOptions, HarnessOption | "roots">;
+export type SharedScanOptions = Omit<
+  ScanOptions,
+  HarnessOption | "roots" | "run"
+>;
 
 /** `view` read under each of `harnesses`, merged into one report. */
 export function scanHarnesses(
@@ -30,11 +33,16 @@ export function scanHarnesses(
   harnesses: NonEmpty<HarnessToScan>,
   opts: SharedScanOptions = {},
 ): ScanReport {
+  const run = map(harnesses, ({ layout, roots }) => ({
+    harness: layout.name,
+    layout,
+    roots,
+  }));
   return mergeScans(
     realFilesOf(view),
     map(harnesses, ({ layout, dialect, ...own }) => ({
       harness: layout.name,
-      item: scanPlugin(view, layout, dialect, { ...opts, ...own }),
+      item: scanPlugin(view, layout, dialect, { ...opts, ...own, run }),
     })),
   );
 }

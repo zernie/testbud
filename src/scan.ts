@@ -139,16 +139,15 @@ import {
   pluginDirLayoutIssues,
   type PluginLayoutFinding,
 } from "./core/plugin-dir-layout.js";
-import {
-  unclaimedSurfaceFindings,
-  type UnclaimedSurfaceFinding,
+import type {
+  DeclaredRootScope,
+  UnclaimedSurfaceFinding,
 } from "./core/surface-discovery.js";
+import { unreadSurfacesIn } from "./unread-surfaces.js";
 import {
   boundedInstructionFiles,
-  boundedSurfacePaths,
   alwaysLoadedFiles,
 } from "./surface-discovery-fs.js";
-import { REGISTERED_LAYOUTS } from "./layout-registry.js";
 import type { DelegationTrifectaFinding } from "./core/delegation-trifecta.js";
 import {
   hookBlockIssues,
@@ -624,11 +623,9 @@ export interface HarnessScan {
    */
   readonly pluginLayoutIssues: readonly PluginLayoutFinding[];
   /**
-   * Surface directories found by SHAPE in the bounded root set that NO
-   * registered harness claims — a harness sitting somewhere testbud does not
-   * read, reported instead of silently graded around (#240). Computed by
-   * `core/surface-discovery.ts` from paths alone; shared with the browser twin
-   * (one detector, no drift).
+   * Surface directories found by SHAPE in the bounded root set that NO harness
+   * of the run reads, reported instead of silently graded around (#240).
+   * Computed by `./unread-surfaces.ts` for the disk and the browser alike.
    */
   readonly unclaimedSurfaces: readonly UnclaimedSurfaceFinding[];
   /**
@@ -1338,6 +1335,11 @@ export function scanPlugin(
      */
     roots?: readonly string[];
     /**
+     * Every harness of the run, this one included, so each one's scan names the
+     * same folders as read by none of them. Defaults to this harness alone.
+     */
+    run?: readonly DeclaredRootScope[];
+    /**
      * Weigh the files the harness loads on demand ({@link measureOnDemand}).
      * `audit` passes the folder files its composition root read; the
      * per-bundle lint checkers leave it off.
@@ -1533,12 +1535,12 @@ export function scanPlugin(
     descriptionOverlaps: descriptionOverlapsFor(loaded.files, cls, where),
     descriptionBudgetIssues: descriptionBudgetFor(loaded.files, cls, where),
     ...collectSurfaceFindings(agents, skills),
-    unclaimedSurfaces: unclaimedSurfaceFindings(
-      boundedSurfacePaths(view, opts.excludes),
-      // The harness being scanned reads its own folders, registered or not.
-      uniqueBy([...REGISTERED_LAYOUTS, lay], (l) => l.name),
-      [{ harness: lay.name, layout: lay, roots: own.roots }],
-    ),
+    unclaimedSurfaces: unreadSurfacesIn(view, {
+      run: opts.run ?? [{ harness: lay.name, layout: lay, roots: own.roots }],
+      excludes: opts.excludes,
+      loaded,
+      cls: surfaces,
+    }),
     pluginLayoutIssues: pluginDirLayoutIssues(
       resolve(dir, dirname(lay.manifestPath)),
       // 🔴 THE HOOK SCRIPTS DIR IS NAMED, NOT DERIVED FROM A FILE PATH. This
@@ -2371,17 +2373,6 @@ function gradedReportLines(
     ),
   );
 
-  // A harness sitting where no adapter reads (#240). Printed as a ✗ section like
-  // any other structural defect, because that is what it is: the grade above it
-  // was computed without this directory in it, and the old behaviour was to say
-  // nothing at all while returning A (100/100).
-  out.push(
-    ...section(
-      "Surfaces no harness reads",
-      r.unclaimedSurfaces.map((u) => `  ✗ ${u.message}`),
-    ),
-  );
-
   out.push(
     ...section(
       "Can leak data through the subagents it delegates to",
@@ -2503,7 +2494,6 @@ function brokenCount(r: FilteredScan<ScanReport>): number {
     r.mcpHookIssues.length +
     r.skillFenceIssues.length +
     r.pluginLayoutIssues.length +
-    r.unclaimedSurfaces.length +
     r.hookBlockFindings.length +
     r.hookMatcherFindings.length +
     r.findings.reduce(

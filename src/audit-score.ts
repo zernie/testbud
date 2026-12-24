@@ -366,13 +366,13 @@ function undeclaredMcpLine(r: ScanReport): readonly string[] {
 }
 
 /**
- * The advisory line for surface dirs no harness reads beside a surface one
- * does: most likely another agent tool's folders, shown, not charged (#1120).
+ * The advisory line for surface dirs no harness of the run reads beside a
+ * surface one does: most likely another agent tool's folders, shown, not charged (#1120).
  */
 function unreadDirsLine(r: ScanReport): readonly string[] {
   return r.unclaimedSurfaces.length > 0 && !unreadSurfacesCharged(r)
     ? [
-        `${String(r.unclaimedSurfaces.length)} ${pluralizeLabel(r.unclaimedSurfaces.length, "surface dir(s)")} no harness testbud knows about reads. Another tool's folder loads in that tool, so this doesn't change your grade`,
+        `${String(r.unclaimedSurfaces.length)} ${pluralizeLabel(r.unclaimedSurfaces.length, "surface dir(s)")} none of this repo's harnesses read. Another tool may load them, so this doesn't change your grade`,
       ]
     : [];
 }

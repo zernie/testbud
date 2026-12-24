@@ -100,10 +100,35 @@
     "unclaimedSurfaces": [
       {
         "dir": ".ai/skills",
-        "root": ".ai",
         "kind": "skill",
-        "count": 1,
-        "message": ".ai/skills/ holds 1 skill that no harness testbud knows about reads, so none of it is in this grade. Three ways out: keep it where it is and say so in .testbudrc.json (`{\"harnesses\":{\"claude-code\":{\"roots\":[\".ai\"]}}}` — see docs/configuration.md), audit it on its own (`testbud audit .ai`), or move it somewhere a harness loads from (`.agents/skills/`, `.claude/skills/`, `skills/`).",
+        "files": [
+          ".ai/skills/extra-claude-code/SKILL.md"
+        ],
+        "readBy": [],
+        "declare": {
+          "harness": "claude-code",
+          "root": ".ai",
+          "inRun": false
+        },
+        "homes": [
+          ".agents/skills"
+        ],
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "dir": "skills",
+        "kind": "skill",
+        "files": [
+          "skills/own-claude-code/SKILL.md"
+        ],
+        "readBy": [
+          "claude-code"
+        ],
+        "homes": [
+          ".agents/skills"
+        ],
         "harnesses": [
           "codex"
         ]
@@ -192,10 +217,10 @@
           "score": 100,
           "weight": 1,
           "findings": [
-            "1 surface dir no harness testbud knows about reads. Another tool's folder loads in that tool, so this doesn't change your grade"
+            "2 surface dirs none of this repo's harnesses read. Another tool may load them, so this doesn't change your grade"
           ],
           "advisoryFindings": [
-            "1 surface dir no harness testbud knows about reads. Another tool's folder loads in that tool, so this doesn't change your grade"
+            "2 surface dirs none of this repo's harnesses read. Another tool may load them, so this doesn't change your grade"
           ]
         },
         {
@@ -255,6 +280,31 @@
         "configured": 0
       }
     },
+    "findings": [
+      {
+        "rule": "unread-surface",
+        "findings": [
+          {
+            "kind": "finding",
+            "path": ".ai/skills",
+            "subject": "1 skill",
+            "message": "none of your agents (codex) reads it. To fix: grade it in place with `{\"harnesses\":{\"codex\":{},\"claude-code\":{\"roots\":[\".ai\"]}}}` in .testbudrc.json; or audit it on its own with `testbud audit .ai --harness=claude-code`; or move it to `.agents/skills/`.",
+            "harnesses": [
+              "codex"
+            ]
+          },
+          {
+            "kind": "finding",
+            "path": "skills",
+            "subject": "1 skill",
+            "message": "none of your agents (codex) reads it. To fix: claude-code reads this folder: add claude-code to `harnesses` in .testbudrc.json; or move it to `.agents/skills/`.",
+            "harnesses": [
+              "codex"
+            ]
+          }
+        ]
+      }
+    ],
     "contextCost": [
       {
         "harness": "codex",

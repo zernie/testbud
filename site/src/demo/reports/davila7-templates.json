@@ -156,6 +156,10 @@
       }
     }
   ],
+  "coverage": {
+    "checked": 38,
+    "skipped": []
+  },
   "adoptable": {
     "surfaces": [
       {

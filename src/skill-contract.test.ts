@@ -344,6 +344,26 @@ test("the contract cannot tell where the calls after the activation are not know
   // Guards (P0): a skill that fired without a `Skill` call did activate, so
   // "never activated" would be false, and "stayed inside" would be a guess.
   assert.equal(surface?.eval(fired).verdict, "unknown");
+  // Guards: an eval names a plugin's skill by its plugin and its bare name.
+  const byName = fakeRun({
+    toolCalls: { observable: true, items: [] },
+    skills: {
+      observable: true,
+      fired: [
+        {
+          id: "foo",
+          plugin: "my-plugin",
+          outcome: { state: "succeeded" },
+          resultText: "",
+        },
+      ],
+    },
+  });
+  const plugged = readSkillContract(join(dir, "skills", "foo"), {
+    plugin: "my-plugin",
+  });
+  assert.equal(plugged.activation.eval(byName).verdict, "pass");
+  assert.equal(plugged.surface[0]?.eval(byName).verdict, "unknown");
   const blind = fakeRun({
     toolCalls: { observable: false, harness: "some-harness", why: "none" },
   });

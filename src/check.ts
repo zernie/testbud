@@ -50,7 +50,7 @@ import {
 } from "./core/run-facts.js";
 import { filesLater, filesNow, type LookedUp } from "./core/run-files.js";
 import { testOnly } from "./core/test-only-check.js";
-import { didFire } from "./core/skill-fired.js";
+import { answersTo, didFire } from "./core/skill-fired.js";
 import { parseShellCommand } from "./core/hook-program.js";
 import { fireLaunch, launchOf } from "./core/hook-launch.js";
 import { CannotTellError, cannotTellWhy } from "./core/cannot-tell-error.js";
@@ -602,7 +602,7 @@ export function onlyToolsVerdict(
 
 /** Why skill `id` did not fire: refused, failed, or never invoked. */
 function notFired(fired: readonly SkillFire[], id: string): string {
-  const fire = fired.find((f) => f.id === id);
+  const fire = fired.find((f) => answersTo(f, id));
   if (fire === undefined) {
     const ids = fired.map((f) => f.id);
     return `expected skill "${id}" to resolve; it did not (skills invoked: ${ids.length > 0 ? `[${ids.join(", ")}]` : "none"})`;

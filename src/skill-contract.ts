@@ -36,6 +36,7 @@ import {
   toolCallsFact,
   type AgentRun,
 } from "./core/run-facts.js";
+import { answersTo } from "./core/skill-fired.js";
 import type { Trace } from "./harness-test.js";
 import { readFrontmatter, frontmatterScalar } from "./core/frontmatter-read.js";
 import { parseAgentToolList } from "./adapters/claude-code/agent-tools.js";
@@ -241,7 +242,7 @@ function callsDuring(
 /** No window to judge: the skill never ran, or the harness shows no call that opened one. */
 function noWindow(id: string, run: AgentRun): CheckResult {
   const fired = skillsFact.read(run);
-  if (fired.state === "reported" && fired.value.some((f) => f.id === id))
+  if (fired.state === "reported" && fired.value.some((f) => answersTo(f, id)))
     return cannotTell(`skill "${id}" fired`, {
       why: "this harness records no `Skill` call, so which calls came after the skill activated is not known",
     });

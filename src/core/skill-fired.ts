@@ -15,7 +15,7 @@ export type Fired =
   | { readonly kind: "unknown"; readonly why: string };
 
 /** Whether `word` names the skill of `f`: by its id, or by its plugin and name. */
-const answersTo = (f: SkillFire, word: string): boolean =>
+export const answersTo = (f: SkillFire, word: string): boolean =>
   f.id === word || (f.plugin !== undefined && `${f.plugin}:${f.id}` === word);
 
 const outcomesOf = (

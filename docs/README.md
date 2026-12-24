@@ -49,6 +49,8 @@ Short answers to common questions, each with the command that checks it. Also se
 
 - [`guides/claude-skill-not-triggering.md`](guides/claude-skill-not-triggering.md): a skill that never fires, does not show up or does not load: every static cause, then how to measure the trigger rate.
 - [`guides/how-to-test-claude-skills.md`](guides/how-to-test-claude-skills.md): the short version of [`checking/skills.md`](checking/skills.md): static check, deterministic test, real-model eval.
+- [`guides/claude-plugin-eval-vs-testbud.md`](guides/claude-plugin-eval-vs-testbud.md): Claude Code's own plugin evals beside testbud: what loads, what it costs, CI, and when each is enough.
+- [`guides/skill-creator-vs-testbud.md`](guides/skill-creator-vs-testbud.md): Anthropic's skill-writing skill beside testbud, and how to use both.
 - [`guides/agents-md-vs-claude-md.md`](guides/agents-md-vs-claude-md.md): which of `AGENTS.md` and `CLAUDE.md` Claude Code and Codex read, and one setup for both.
 - [`guides/claude-code-hooks-not-working.md`](guides/claude-code-hooks-not-working.md): a hook that never fires or never blocks: the event, matcher and field mistakes `lint` finds, then a `runHook` test.
 - [`guides/claude-md-size-limit.md`](guides/claude-md-size-limit.md): how large `CLAUDE.md` and `AGENTS.md` can get, what each harness does past its limit, and how to stop the size growing.

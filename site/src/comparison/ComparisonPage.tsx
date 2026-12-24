@@ -197,6 +197,24 @@ export function ComparisonPage() {
         </div>
       </section>
 
+      <p className="mt-10 text-sm leading-relaxed text-muted-foreground">
+        Comparing eval tools? Read{" "}
+        <a
+          className="text-primary hover:underline"
+          href="../guides/claude-plugin-eval-vs-testbud/"
+        >
+          claude plugin eval vs testbud
+        </a>{" "}
+        and{" "}
+        <a
+          className="text-primary hover:underline"
+          href="../guides/skill-creator-vs-testbud/"
+        >
+          skill-creator vs testbud
+        </a>
+        .
+      </p>
+
       <section className="mt-16 rounded-xl border border-border/60 bg-card/40 p-6">
         <h2 className="text-base font-semibold">Grade your own harness</h2>
         <p className="mt-2 text-sm text-muted-foreground">

@@ -10,6 +10,12 @@
 
 <!-- What changes, and what problem it solves. A sentence or two is fine. -->
 
+<!--
+  Breaking (`!` in the title)? List each change here, in the format shown in
+  CONTRIBUTING.md under "Before you open a pull request". That list is the
+  changelog.
+-->
+
 ## Safety impact
 
 <!--

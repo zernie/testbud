@@ -64,6 +64,8 @@ describe("skill-allowed-tools-typo — fires on a one-edit slip", () => {
     expect(found.map((f) => [f.kind, f.path, f.subject])).toEqual([
       ["finding", PATH, "release"],
     ]);
+    // Guards: a harness that reads the entry fine named beside the one that does not.
+    expect(found[0]?.harnesses).toEqual(HOLDS);
     // Guards: the message says what the slip costs and what to write instead.
     expect(found[0]?.message).toBe(
       'allowed-tools entry "Bsh" is not a tool, so it pre-approves nothing; did you mean "Bash"?',

@@ -6,6 +6,7 @@
 import { map } from "remeda";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { mapView } from "./core/map-view.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
 import { cleanupTmpDir } from "./core/test-utils.js";
 import {
@@ -16,7 +17,8 @@ import {
   type RealFiles,
 } from "./scan-merge-list.js";
 import { settled } from "./scan-report-compare.js";
-import type { ScanReport } from "./scan.js";
+import { mergeScans } from "./scan-merge.js";
+import { scanPlugin, type HarnessScan, type ScanReport } from "./scan.js";
 import {
   heldBy,
   madeUp,
@@ -44,6 +46,14 @@ const one = madeUp(base, "one");
 const two = madeUp(base, "two");
 const three = madeUp(base, "three");
 const THREE = [one, two, three] as const;
+const AGENT =
+  "---\nname: a\ndescription: An agent of the repository\n---\nBody\n";
+
+/** `link` leads to `file`; every other path is itself. */
+const FILES: RealFiles = {
+  real: (path) => (path === "link" ? "file" : path),
+  linked: (path) => path === "link",
+};
 
 describe("three harnesses", () => {
   it("give an item two of them share only those two names", () => {
@@ -108,19 +118,61 @@ describe("the report of three harnesses", () => {
   });
 });
 
+// ─── what one harness of three knows ───────────────────────────────────────────
+
+describe("a fact only one of three scans has", () => {
+  const scan = scanPlugin(
+    mapView(
+      { [`${base.layout.surfaces.agent ?? "agents"}/a.md`]: AGENT },
+      "/repo",
+    ),
+    base.layout,
+    base.dialect,
+  );
+  const merged = (own: Partial<HarnessScan>) =>
+    ordersOf([
+      { harness: "a", item: { ...scan, agents: [] } },
+      { harness: "b", item: { ...scan, agents: [], ...own } },
+      { harness: "c", item: { ...scan, agents: [] } },
+    ]).map((order) => mergeScans(FILES, order));
+
+  it("is there: an MCP server, a language server, a test suite", () => {
+    // Guards: the first harness's answer standing for all of them.
+    const has = { mcp: true, lsp: true, ownTestSignal: true };
+    for (const report of merged(has)) expect(report).toMatchObject(has);
+    for (const report of merged({ mcp: false })) expect(report.mcp).toBe(false);
+  });
+
+  it("keeps a file no harness loads, and drops it once one does", () => {
+    // Guards: "not loaded" printed beside the agent another harness loaded from that file.
+    const notLoadedAgents = scan.agents.map((a) => ({
+      path: a.path,
+      message: "not loaded",
+    }));
+    expect(notLoadedAgents).toHaveLength(1);
+    for (const report of merged({ notLoadedAgents }))
+      expect(report.notLoadedAgents).toEqual(
+        notLoadedAgents.map((n) => ({ ...n, harnesses: ["b"] })),
+      );
+    const loads = { harness: "d", item: scan };
+    const both = mergeScans(FILES, [
+      loads,
+      { harness: "b", item: { ...scan, agents: [], notLoadedAgents } },
+    ]);
+    expect(both.notLoadedAgents).toEqual([]);
+  });
+});
+
 // ─── one list, every order and every grouping ──────────────────────────────────
 
 /** A verdict on a file: ranked, so the harnesses can disagree about it. */
 interface Verdict {
   readonly path: string;
   readonly bad: number;
+  /** Words that decide nothing: neither the identity nor the rank. */
+  readonly said?: string;
 }
 
-/** `link` leads to `file`; every other path is itself. */
-const FILES: RealFiles = {
-  real: (path) => (path === "link" ? "file" : path),
-  linked: (path) => path === "link",
-};
 const RULE: ListRule<Verdict> = {
   files: (v) => [v.path],
   about: () => [],
@@ -160,6 +212,18 @@ describe("one list of three harnesses", () => {
       expect(fromLeft).toEqual(fromRight);
       expect(fromLeft).toEqual(chosenOf(FILES, RULE, read));
     }
+  });
+
+  it("shows the same one of three equally bad readings in every order", () => {
+    // Guards: a tie broken by which harness was read first.
+    const said = (harness: string) => ({
+      harness,
+      item: [{ path: "file", bad: 1, said: harness }] as const,
+    });
+    const shown = ordersOf([said("a"), said("b"), said("c")]).map((order) =>
+      mergeList<Verdict>(FILES, order, RULE),
+    );
+    for (const list of shown) expect(list).toEqual(shown[0]);
   });
 
   it("keeps an entry one harness lists twice as two", () => {

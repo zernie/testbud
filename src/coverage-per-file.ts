@@ -61,3 +61,17 @@ export function coveragePerFile(
     evals: tierPerFile(files, report.evals),
   };
 }
+
+/**
+ * Every path `report` found that leads to a surface's file, its own included.
+ * Which harnesses load a file is decided by path, so a caller naming them for a
+ * linked file has to ask about each one.
+ */
+export function pathsToFile(
+  files: RealFiles,
+  { covered, untested }: UntestedReport,
+): (surface: Surface) => readonly string[] {
+  const id = identityOf(files, SURFACE);
+  const byFile = groupBy([...covered, ...untested], id);
+  return (surface) => (byFile[id(surface)] ?? [surface]).map((s) => s.path);
+}

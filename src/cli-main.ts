@@ -642,7 +642,7 @@ import { decideBase } from "./core/changed-base.js";
 import { parseAuditFormat, parseCompareRequest } from "./core/audit-flags.js";
 import { auditCopy, copyBaseTree, placeInRepo } from "./host/base-tree.io.js";
 import { folderInstructionFiles } from "./host/folder-instructions.io.js";
-import { coveragePerFile } from "./coverage-per-file.js";
+import { coveragePerFile, pathsToFile } from "./coverage-per-file.js";
 import { realFilesOf } from "./scan-merge-list.js";
 import { diskView } from "./host/disk-view.io.js";
 import { evalHost } from "./host/workspace-host.io.js";
@@ -8201,7 +8201,9 @@ function checkUntestedSurfaces(ctx: BundleCheck): {
     // The scan's documentation files are not surfaces (#1149).
     notLoaded: notLoadedPaths(ctx.scan()),
   });
-  const scanned = coveragePerFile(realFilesOf(view), found);
+  const files = realFilesOf(view);
+  const scanned = coveragePerFile(files, found);
+  const pathsTo = pathsToFile(files, found);
   // Per surface: an `overrides` entry may turn its kind's rule off for a folder.
   const untested = scanned.untested.flatMap((s) => {
     const sev = sevFor(s.kind, s.path);
@@ -8219,9 +8221,9 @@ function checkUntestedSurfaces(ctx: BundleCheck): {
     const adapters = ctx.harnesses.map((h) => h.adapter);
     const harnesses = nonEmpty(
       namesInOrder(
-        mine.flatMap((s) =>
-          harnessesLoading(s.path, adapters).map((a) => a.name),
-        ),
+        mine
+          .flatMap(pathsTo)
+          .flatMap((p) => harnessesLoading(p, adapters).map((a) => a.name)),
       ),
     );
     countsByKind(mine).forEach(({ kind, count }) => {

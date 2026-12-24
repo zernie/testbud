@@ -18,7 +18,8 @@
  *   the run; that gap is documented as `processes: "may-outlive"`.
  *
  * Both write the launch marker first (`src/core/srt-policy.ts`), put the run's
- * own TMPDIR back (srt points it at a shared directory), and drop
+ * own TMPDIR back (srt points it at a shared directory), point zsh's
+ * here-documents there too, and drop
  * `no_proxy`/`NO_PROXY` so that every request goes through testbud's proxy.
  * The command and the paths come in through the environment, so nothing here
  * is quoted by hand.
@@ -88,8 +89,13 @@ export function deadlineSeconds(timeoutMs: number): number {
   return Math.ceil(timeoutMs / 1000) + 1;
 }
 
+/**
+ * zsh writes every here-document to a file named by `TMPPREFIX`, not under
+ * TMPDIR. Its default is `/tmp/zsh`, which the macOS sandbox refuses, and then
+ * the script around the here-document goes on without it.
+ */
 const PREAMBLE =
-  ': > "$VIG_SRT_LAUNCHED" && export TMPDIR="$VIG_SRT_TMP" && ' +
+  ': > "$VIG_SRT_LAUNCHED" && export TMPDIR="$VIG_SRT_TMP" TMPPREFIX="$VIG_SRT_TMP/zsh" && ' +
   'cd "$VIG_SRT_START" || exit 125';
 
 const SCRIPTS: Readonly<Record<SrtLauncher, string>> = {

@@ -133,7 +133,7 @@ Almost nothing. Your CLAUDE.md or AGENTS.md works as it is, and your rules run i
 - **Cursor, Gemini, OpenCode and others:** not yet. The core isn't tied to one agent, so each needs one adapter. [Write one →](docs/authoring-an-adapter.md)
 - **A local model:** `lint` and `test` use no model at all, so whatever model your agent runs doesn't matter. Only `eval`, and the check `audit` asks about, run a model, through your `claude` or `codex` CLI.
 
-Not JavaScript? `npx testbud lint` needs no install and knows 11 linters across Python, Rust, Go, Kotlin, Java, Ruby and CSS.
+Not JavaScript? `npx testbud lint` (after `init`, or with `--harness=`) needs no install and knows 11 linters across Python, Rust, Go, Kotlin, Java, Ruby and CSS.
 
 </details>
 

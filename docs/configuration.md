@@ -1,18 +1,21 @@
 # Configuration
 
-testbud runs with no configuration at all. `.testbudrc.json` in your repo root is
-how you tell it the few things it cannot work out by looking at the repo.
+`.testbudrc.json` in your repo root is how you tell testbud the things it does not
+work out by looking at the repo. `testbud lint` needs one key from it,
+[`harnesses`](#harnesses) (or `--harness=<name>` for one run); `testbud audit`
+runs without the file.
 
 ## Do you need one?
 
-Often not. Run `npx testbud audit .` first and read what it says — the report
-names the key when a key would help:
+To run `lint`, yes: `npx testbud init` writes it. Every other key is optional.
+Run `npx testbud audit .` first and read what it says — the report names the key
+when a key would help:
 
 | what you run into                                                        | the key           |
 | ------------------------------------------------------------------------ | ----------------- |
 | It grades files that are not yours — a vendored corpus, a frozen fixture | `exclude`         |
 | It found skills in a folder no tool reads                                | `harnesses.roots` |
-| It guessed the wrong tool, or your repo targets two                      | `harnesses`       |
+| You run `lint`, or your repo targets two tools                           | `harnesses`       |
 | Your instructions are not in `CLAUDE.md`                                 | `files`           |
 | You want the structural rules to fail CI, and to follow new ones         | `extends`         |
 | A rule is noise for this repo, or should be an error                     | `rules`           |
@@ -22,6 +25,7 @@ names the key when a key would help:
 
 `.testbudrc.json`, in the root of the repo you point testbud at. One file per
 repo: no cascading, no per-directory overrides, no `package.json` field.
+`testbud lint <folder>` reads that folder's own `.testbudrc.json`.
 `npx testbud init` writes one for you.
 
 Add `$schema` and your editor will complete key names and underline typos before
@@ -102,10 +106,11 @@ The instruction files to check. Relative to the repo root.
 ### `harnesses`
 
 Which agent tools this repo is written for, and where each one should look.
-Leave it out and testbud works the tools out from what it finds. The order of the
-names means nothing.
+`lint` needs it (or `--harness=<name>`). Without it, `audit` reads every tool that
+has its own files here ([how testbud picks](harnesses.md#how-the-cli-picks-a-harness)).
+The order of the names means nothing.
 
-> Default: detected from the repo
+> Default: none
 
 The names are `claude-code` (`claude` also works) and `codex`. `{}` means "yes,
 this repo is written for it, and everything is in the usual place".
@@ -126,7 +131,8 @@ path that does not start with `./` or leaves the plugin is reported as not
 loaded. A plugin that ships only LSP servers (`lspServers` or `.lsp.json`) has
 nothing testbud checks, so it is not scored rather than graded F.
 
-Declare every tool the repo is for. `compile` stops in a repo that has files of
+Declare every tool the repo is for. If the repo also holds the files of a tool you
+left out, `lint` and `audit` print a note that never fails. `compile` stops in a repo that has files of
 two and declares neither, because it cannot tell which to write for
 ([what each command does with several](harnesses.md#a-repo-several-harnesses-read)).
 
@@ -139,7 +145,8 @@ by default.
 
 testbud looks for `skills/`, `agents/` and `commands/` folders in two places: the
 repo root, and one level down inside **any** folder whose name starts with a dot.
-When it finds one that no tool reads, it says so rather than skipping it quietly:
+When it finds skills that none of the run's tools read, `lint` and `audit` report
+it (`unread-surface`, a warning) rather than skipping it quietly. In `audit`:
 
 ```
 Surfaces no harness reads (1):

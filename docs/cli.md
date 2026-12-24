@@ -166,7 +166,7 @@ its own output between invocations reads as flaky even when every result is stab
 A finding at `error` makes `lint` exit `2`; a `warn` finding is printed and
 leaves the exit at `0`. Which findings are errors depends on your config:
 
-- **With no config:** a broken `testbud:` mark (`mark-refs`, `symbol-refs`,
+- **With no `extends` or `rules`:** a broken `testbud:` mark (`mark-refs`, `symbol-refs`,
   `mcp-refs`), a broken spec reference (`spec-refs`) and the context-size limits
   (`context-creep`, `context-truncation`). Everything else warns.
 - **After `init`**, which writes `"extends": "testbud:recommended"`: also a
@@ -692,7 +692,7 @@ npx testbud test
 | `--changed[=<ref>]` | run only the scripts a change since `<ref>` can reach; bare, the base is the PR's base in CI and the default branch locally ([details](#running-only-what-a-change-reaches---changed)) |
 | `--min=<n>`         | fail unless at least `n` scripts **ran** (a skipped script does not count); `--min=0` lets an empty match pass                                                                         |
 | `--no-skip`         | fail the run when a script declared a skip (exit `77`, e.g. its guard found no `claude` CLI) instead of reporting it as skipped                                                        |
-| `--harness=<name>`  | run under this harness instead of auto-detecting it                                                                                                                                    |
+| `--harness=<name>`  | run under this harness, whatever the repo says                                                                                                                                         |
 | `--json`            | print per-file results as JSON ([shape](#per-file-results-as-json-test---json))                                                                                                        |
 | `--json-out=<file>` | write the same JSON to a file and keep the log on stdout                                                                                                                               |
 
@@ -730,10 +730,14 @@ finding fails the run (see [Exit codes](#exit-codes)).
 npx testbud lint
 ```
 
+`lint` needs to know the repo's agents: [`harnesses`](configuration.md#harnesses)
+in `.testbudrc.json`, or `--harness=<name>`. Without either it exits `2` and
+prints what to add ([how testbud picks](harnesses.md#how-the-cli-picks-a-harness)).
+
 | Flag                | What it does                                                                                                                                                                     |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--preset=<name>`   | add a preset for this run, on top of your config ([details](#--presetname-a-preset-for-one-run-audit-lint))                                                                      |
-| `--harness=<name>`  | read the repo as this harness instead of auto-detecting it                                                                                                                       |
+| `--harness=<name>`  | read the repo as this harness, over the `harnesses` key                                                                                                                          |
 | `--json`            | print the findings as JSON instead of the log ([shape](#lint-in-a-monorepo-and-getting-both-artefacts-from-one-run))                                                             |
 | `--json-out=<file>` | write the same JSON to a file and keep the log on stdout                                                                                                                         |
 | `--bundles=all`     | in a monorepo, check every bundle, not only the root ([details](#lint-in-a-monorepo-and-getting-both-artefacts-from-one-run))                                                    |
@@ -939,6 +943,8 @@ the directory you ran it in, upward:
 2. else the top of the git checkout;
 3. else the directory you ran it in.
 
+`testbud lint <folder>` uses that folder's own `.testbudrc.json`.
+
 Inside a git checkout the search for a config stops at the checkout's top, so a
 `.testbudrc.json` above it (in a home directory, say) is never read. Paths you
 type stay relative to where you typed them: `testbud lint CLAUDE.md` run in
@@ -965,12 +971,12 @@ The two you are most likely to want:
 `--preset=` takes the names `"extends"` takes in `.testbudrc.json`, with the
 `testbud:` prefix optional: `recommended` and `experimental`. The preset is
 applied ON TOP of your config for this run only: it adds to what your file
-extends, never replaces it, and your explicit `rules` entries still win. It
-works with no `.testbudrc.json` at all, so one command tries it on a new repo:
+extends, never replaces it, and your explicit `rules` entries still win. One
+command tries it on a new repo (`lint` there also needs `--harness=<name>`):
 
 ```bash
 npx testbud audit --preset=experimental
-npx testbud lint --preset=recommended,experimental   # several: a comma list
+npx testbud lint --preset=recommended,experimental --harness=claude-code   # several: a comma list
 ```
 
 `experimental` turns on the [experimental rules](configuration.md#experimental-rules):
@@ -1488,7 +1494,7 @@ The plugin provides hooks. Installed globally, they fire in every repository you
 
 ### Codex
 
-`testbud init --harness=codex` (or auto-detection on an `AGENTS.md` repo) sets
+`testbud init --harness=codex` (or `init` on a repo with Codex's own files) sets
 Codex up inside the repository:
 
 - **the skills:** one relative symlink per skill, `.agents/skills/<name>` →

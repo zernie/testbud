@@ -43,8 +43,9 @@ Claude Code fully, Codex in part. testbud is built and tested on Claude Code. Co
 via [`testbud/harness/codex`](harnesses.md), is a work in progress, and
 [what works on Codex](harnesses.md#what-works-on-codex) lists every gap. Other agents (Cursor,
 Gemini, OpenCode) need an adapter each, and `audit`, `lint` and `test` use no model, so the model
-your agent runs does not matter to them. The CLI auto-detects which agent your repo uses
-(`.claude/` vs `AGENTS.md` / `.codex/`). The Lint layer is harness-agnostic. The
+your agent runs does not matter to them. `lint` reads the agents listed in `.testbudrc.json`
+(`init` writes the list); `audit` also works without it, from each agent's own files
+([how testbud picks](harnesses.md#how-the-cli-picks-a-harness)). The Lint layer is harness-agnostic. The
 Test layer drives the real `claude` / `codex` CLI. You can even
 [teach it your own harness](authoring-an-adapter.md).
 
@@ -81,7 +82,7 @@ The only thing that needs a model is a real-model **eval**. That runs on **your 
 
 ## Does it work on a non-JavaScript repo (Python, Rust, Go…)?
 
-✅ **Yes for Lint**, `npx testbud lint` verifies your `CLAUDE.md` against your repo and linters (Ruff, Clippy, Pylint, RuboCop, golangci-lint, detekt, … alongside ESLint, 11 in all, covering Python, Rust, Go, Kotlin, Java, Ruby, and CSS) with **no install**.
+✅ **Yes for Lint**, `npx testbud lint` verifies your `CLAUDE.md` against your repo and linters (Ruff, Clippy, Pylint, RuboCop, golangci-lint, detekt, … alongside ESLint, 11 in all, covering Python, Rust, Go, Kotlin, Java, Ruby, and CSS) with **no install**. It needs to know your agent: `--harness=<name>`, or the list `init` writes.
 
 ✅ **Yes for the typed spec too**, `npx testbud compile` needs no `package.json` and no `npm install`. The CLI resolves a spec's `testbud/spec` import from its own install, so `init` → `compile` → `lint` works end to end on a repo that has no Node toolchain. Prefer no TypeScript at all? Inline-comment mode is equally supported.
 

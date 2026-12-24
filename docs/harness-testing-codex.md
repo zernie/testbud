@@ -6,7 +6,8 @@ adapter** (`testbud/harness/codex`) — how you point the deterministic tier at 
 `codex exec`, what maps from the agnostic API, and what doesn't.
 
 Codex support is **WIP (work in progress)** ([what works on Codex](harnesses.md#what-works-on-codex)):
-the CLI auto-detects a `.codex/config.toml` or `AGENTS.md` repo, and the adapter is
+the CLI reads a repo as Codex's when `.testbudrc.json` or `--harness=codex` says so
+(`audit` also takes a `.codex/config.toml`), and the adapter is
 exported as `testbud/harness/codex`. The layer-2 **deterministic** path —
 `runHarnessTest(codex(), spec)` — runs against the real `codex` binary for
 **text turns and scripted shell calls**: a `{ tool: "shell", input: { command } }`

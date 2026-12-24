@@ -254,7 +254,7 @@ step-by-step lives in the `add-a-linter` contributor skill
 - **Hexagonal core**: the domain (`src/core/`) knows nothing about how an agent runs;
   every harness-specific fact sits behind one of five injectable ports. Adding a
   harness is writing one adapter object, not editing the core.
-- **Zero config by default**: testbud works out of the box. Config exists only for overrides.
+- **Zero config by default**: `audit` and `compile` work out of the box. `lint`, the CI gate, needs the repo's harnesses named; other config exists only for overrides.
 - **Two rule packs**: `"recommended"` (permissive defaults) and `"strict"` (tighter constraints).
 - **Linter auto-detection**: No need to declare which linters you use — testbud discovers them.
 - **Agent auto-discovery**: Detects AI coding tools by their config directories and validates their instruction files exist.

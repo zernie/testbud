@@ -537,11 +537,15 @@ suite, gated/skipped loudly when the binary isn't on PATH.)
   and pass its layout to the loader — `loadPlugin(path, myHarnessAdapter.layout)`
   from `testbud/harness/claude-code`, whose second argument takes any layout.
   Compiling specs goes through the CLI (`testbud compile`), not a library call.
-- **CLI auto-detection:** add it to the registry (`src/adapter-registry.ts`
-  `ADAPTERS`) so `testbud compile|scan|lint` detect it from a repo's layout
-  (highest `detect` specificity wins). Claude Code stays the default, so nothing
-  existing breaks. Users force a harness with `--harness <name>` when a repo
-  matches more than one.
+- **CLI detection:** add it to the registry (`src/adapter-registry.ts`
+  `ADAPTERS`) so the CLI knows its name and finds it by the paths your layout
+  `owns`. `detect`'s specificity ranks those files. Users name it in
+  `.testbudrc.json#harnesses` or with `--harness=<name>`.
+- **`owns`** (required) is `{ files, dirs }`, repo-relative: what makes a repo
+  yours. A path has one owner among all harnesses, or none. Leave out what other
+  tools read (`AGENTS.md`, `.agents/`, `.mcp.json`) and generic folders
+  (`skills/`, `hooks/`). Registering your adapter adds only your own evidence: it
+  never changes what an existing repo is read as.
 
 ## What's not a descriptor (yet)
 

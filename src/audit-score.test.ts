@@ -45,7 +45,11 @@ import {
   scoringSweep,
 } from "./score-fixtures.test-support.js";
 import type { CategoryScore } from "./audit-score.js";
-import type { ScanAgent, ScanReport } from "./scan.js";
+import type { HarnessScan, ScanAgent, ScanReport } from "./scan.js";
+import {
+  FIXTURE_HARNESS,
+  oneHarnessReport,
+} from "./testing/one-harness-report.test-support.js";
 
 /** The printed names, read from the one table rather than spelled again. */
 const INTEGRITY = printedLabelOf("Truthfulness");
@@ -57,6 +61,7 @@ const HAND_WRITTEN_LINE = {
   harness: { name: "test-harness", pluginRootToken: "$ROOT" },
   source: "loaded",
   event: "Stop",
+  file: "hooks.json",
   command: "echo done",
   line: { kind: "hand-written" },
 } as const;
@@ -68,55 +73,29 @@ const HOOKS_ONLY = makeReport({
   hookInventory: [HAND_WRITTEN_LINE],
 });
 
-/** A clean, loaded report; override fields per test. */
-function makeReport(over: Partial<ScanReport> = {}): ScanReport {
-  return {
-    dir: "/x",
-    instructions: null,
-    // 🔴 ONE skill, not zero — and it is the fixture's whole point. `triggering()`
-    // answers an empty `skills` list with `null` (#240: a score over nothing is not
-    // a score), so a fixture with no skill could no longer assert "100 on every
-    // category" without asserting the very lie that guard exists to stop. The skill
-    // is `userInvoked` so `trifectaExposure` still counts 0 assessable surfaces and
-    // the Safety ring stays n/a, which is what the assertion below reads.
-    skills: [
-      {
-        name: "clean",
-        hasDescription: true,
-        allowedTools: [],
-        userInvoked: true,
-      },
-    ] as unknown as ScanReport["skills"],
-    agents: [],
-    hooks: [],
-    hookInventory: [],
-    handWrittenHooks: [],
-    staleHooks: [],
-    commands: 1, // a surface, so it's not the empty machine
-    mcp: false,
-    hookEventIssues: [],
-    frontmatterIssues: [],
-    frontmatterValueIssues: [],
-    skillMetaIssues: [],
-    mcpIssues: [],
-    mcpHookIssues: [],
-    descriptionOverlaps: [],
-    descriptionBudgetIssues: [],
-    trifectaFindings: [],
-    skillFenceIssues: [],
-    instructionImportIssues: [],
-    instructionImportsChecked: 0,
-    pluginLayoutIssues: [],
-    unclaimedSurfaces: [],
-    delegationTrifecta: [],
-    hookBlockFindings: [],
-    hookMatcherFindings: [],
-    malformedFrontmatter: [],
-    warnings: [],
-    untested: 0,
-    puritySummary: { pure: 0, bounded: 0, unrestricted: 0 },
-    ...over,
-  } as ScanReport;
+/**
+ * A clean, loaded report; override fields per test.
+ *
+ * 🔴 ONE skill, not zero — and it is the fixture's whole point. `triggering()`
+ * answers an empty `skills` list with `null` (#240: a score over nothing is not
+ * a score), so a fixture with no skill could no longer assert "100 on every
+ * category" without asserting the very lie that guard exists to stop. The skill
+ * is `userInvoked` so `trifectaExposure` still counts 0 assessable surfaces and
+ * the Safety ring stays n/a, which is what the assertions read.
+ */
+function makeReport(over: Partial<HarnessScan> = {}): ScanReport {
+  const clean = {
+    name: "clean",
+    path: "skills/clean/SKILL.md",
+    hasDescription: true,
+    allowedTools: [],
+    userInvoked: true,
+    resourceIssues: [],
+    trifecta: null,
+    fenceIssue: null,
+  };
+  // One command: a surface, so it is not the empty machine.
+  return oneHarnessReport({ skills: [clean], commands: 1, ...over });
 }
 
 const cat = (s: ReturnType<typeof auditScore>, key: string) =>
@@ -156,7 +135,11 @@ describe("auditScore", () => {
   });
 
   it("shows a skill naming a missing sibling on Truthfulness, as the switch grades it (#448)", () => {
-    const s = auditScore(makeReport({ skillRefIssues: ["a names b"] }));
+    const s = auditScore(
+      makeReport({
+        skillRefIssues: [{ path: "skills/a/SKILL.md", message: "a names b" }],
+      }),
+    );
     const line = cat(s, "Truthfulness")?.findings.find((f) =>
       f.includes("sibling skill"),
     );
@@ -187,7 +170,7 @@ describe("auditScore", () => {
           },
         ] as unknown as ScanReport["skills"],
         descriptionOverlaps: [
-          { a: "x", b: "y", ncd: 0.1 },
+          { a: "x", b: "y", ncd: 0.1, paths: ["x.md", "y.md"] },
         ] as unknown as ScanReport["descriptionOverlaps"],
       }),
     );
@@ -288,8 +271,10 @@ describe("auditScore", () => {
   });
 
   it("untested surfaces are ADVISORY — shown on Tested, but never drag the grade", () => {
-    const s = auditScore(makeReport({ untested: 3 }));
-    expect(cat(s, "Tested")?.score).toBe(91); // -9, shown
+    const s = auditScore(
+      makeReport({ untested: 3, untestedHarness: 3, evaluable: 4 }),
+    );
+    expect(cat(s, "Tested")?.score).toBe(25); // 1 of 4 has a harness, shown
     expect(cat(s, "Tested")?.advisory).toBe(true);
     expect(cat(s, "Structure")?.score).toBe(100);
     // the overall ignores the advisory Tested ring — a clean-but-untested repo is A
@@ -309,13 +294,15 @@ describe("auditScore", () => {
   it("own-test signal contextualizes Tested — never reads as 'you don't test'", () => {
     // A repo with its OWN tests + surfaces testbud doesn't cover → the ring stays
     // advisory, but adds an honest "your own tests count, testbud-native is optional".
-    const s = auditScore(makeReport({ untested: 3, ownTestSignal: true }));
+    const s = auditScore(
+      makeReport({ untestedHarness: 3, evaluable: 4, ownTestSignal: true }),
+    );
     expect(cat(s, "Tested")?.advisory).toBe(true);
     expect(
       cat(s, "Tested")?.findings.some((f) => /your own test setup/.test(f)),
     ).toBe(true);
     // No own-test signal → no context note.
-    const bare = auditScore(makeReport({ untested: 3 }));
+    const bare = auditScore(makeReport({ untestedHarness: 3, evaluable: 4 }));
     expect(
       cat(bare, "Tested")?.findings.some((f) => /your own test setup/.test(f)),
     ).toBe(false);
@@ -363,11 +350,6 @@ describe("auditScore", () => {
       makeReport({ untested: 0, untestedHarness: 0, evaluable: 15 }),
     );
     expect(cat(all, "Tested")?.score).toBe(100);
-  });
-
-  it("Tested falls back to the union count for a report predating the split", () => {
-    const s = auditScore(makeReport({ untested: 3 }));
-    expect(cat(s, "Tested")?.score).toBe(91);
   });
 
   it("Evaluated is plain n/a when there is no surface a real model could be measured on", () => {
@@ -857,7 +839,7 @@ describe("auditScore", () => {
         instructions: {
           file: "CLAUDE.md",
           managed: false,
-        } as unknown as ScanReport["instructions"],
+        } as unknown as HarnessScan["instructions"],
       }),
     );
     expect(s.empty).toBe(false);
@@ -883,7 +865,7 @@ describe("formatAuditScore", () => {
  * 0 executed while its CI skipped every one of those harnesses and reported success.
  */
 describe("Tested — coverage that rests on a filename says so", () => {
-  const find = (over: Partial<ScanReport>) =>
+  const find = (over: Partial<HarnessScan>) =>
     ring(auditScore(makeReport(over)), "Tested").findings;
   const placementOnly = (f: readonly string[]) =>
     f.some((x) => /PLACEMENT only/.test(x));
@@ -959,7 +941,7 @@ describe("confident-breakage cap", () => {
     const s = auditScore(
       makeReport({
         descriptionOverlaps: [
-          { a: "one", b: "two", distance: 0.1 },
+          { a: "one", b: "two", distance: 0.1, paths: ["1.md", "2.md"] },
         ] as unknown as ScanReport["descriptionOverlaps"],
       }),
     );
@@ -1090,6 +1072,7 @@ describe("Safety ring and installed skills (#752)", () => {
     resourceIssues: [],
     trifecta: null,
     fenceIssue: null,
+    harnesses: [FIXTURE_HARNESS],
     ...(installedFrom === undefined ? {} : { installedFrom }),
   });
   const safetyOf = (skills: readonly Skill[]): CategoryScore =>

@@ -12,17 +12,64 @@
  * return plain records, and `asReport` is the one place they become a
  * `ScanReport`.
  */
-import { keys, times } from "remeda";
+import { keys, mapValues, times } from "remeda";
+import { countEvidence } from "./coverage-evidence.js";
+import type { HarnessReading } from "./scan-report.js";
 import type { ScanReport } from "./scan.js";
 import type { DeductionId } from "./score-core.js";
 
-/** Part of a scan report, as plain data. */
-export type Fragment = Readonly<Partial<Record<keyof ScanReport, unknown>>>;
+/** Part of one harness's reading of a repository, as plain data. */
+export type Fragment = Readonly<
+  Partial<
+    Record<
+      | Exclude<keyof ScanReport, "harnesses">
+      | Exclude<keyof HarnessReading, "name" | "read" | "safetyUnits">,
+      unknown
+    >
+  >
+>;
+
+/** The one harness a hand-built report is read under. */
+export const FIXTURE_HARNESS = "fixture-harness";
+
+const isRecord = (x: unknown): x is Readonly<Record<string, unknown>> =>
+  typeof x === "object" && x !== null && !Array.isArray(x);
+
+/** A value with every object in a list held by {@link FIXTURE_HARNESS}. */
+function held(value: unknown): unknown {
+  if (isList(value))
+    return value.map((e) =>
+      isRecord(e) ? { harnesses: [FIXTURE_HARNESS], ...mapValues(e, held) } : e,
+    );
+  return value;
+}
+
+/** The units the harness's Safety charge is a share of, as its scan counts them. */
+const safetyUnits = ({ agents, skills }: Fragment): number =>
+  (isList(agents) ? agents.length : 0) +
+  (isList(skills)
+    ? skills.filter((s) => isRecord(s) && s.userInvoked !== true).length
+    : 0);
 
 /** The one conversion from placeholder data to the scanner's type. */
-function asReport(fields: Fragment): ScanReport {
+function asReport({
+  instructions = null,
+  instructionWeight = null,
+  alwaysLoaded,
+  onDemand,
+  ...fields
+}: Fragment): ScanReport {
+  const reading = {
+    name: FIXTURE_HARNESS,
+    safetyUnits: safetyUnits(fields),
+    instructions,
+    instructionWeight,
+    alwaysLoaded,
+    onDemand,
+  };
+  const report: object = { ...mapValues(fields, held), harnesses: [reading] };
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- placeholder scanner output: the scorer reads only the counts and the fields the builders set
-  return fields as ScanReport;
+  return report as ScanReport;
 }
 
 /** The lists a clean report holds empty. */
@@ -45,11 +92,15 @@ const EMPTY_LISTS = [
   "instructionImportIssues",
   "pluginLayoutIssues",
   "unclaimedSurfaces",
-  "delegationTrifecta",
+  "delegationRisks",
   "hookBlockFindings",
   "hookMatcherFindings",
   "malformedFrontmatter",
   "warnings",
+  "skillRefIssues",
+  "vocabularyNotes",
+  "notLoadedAgents",
+  "deprecatedKeyFiles",
 ] as const;
 
 /** A clean, loaded report: one user-invoked skill and one command. */
@@ -68,6 +119,13 @@ export const CLEAN_REPORT: Fragment = {
   commands: 1,
   mcp: false,
   untested: 0,
+  untestedHarness: 0,
+  unevaluated: 0,
+  evaluable: 0,
+  outputStyles: "not-supported",
+  coverageEvidence: countEvidence([]),
+  lsp: false,
+  ownTestSignal: false,
   puritySummary: { pure: 0, bounded: 0, unrestricted: 0 },
 };
 
@@ -155,7 +213,9 @@ export const FINDINGS: Readonly<Record<DeductionId, (n: number) => Fragment>> =
       })),
     }),
     "skill-ref": (n) => ({
-      skillRefIssues: times(n, (i) => `a names b${String(i)}`),
+      skillRefIssues: times(n, (i) => ({
+        message: `a names b${String(i)}`,
+      })),
     }),
     "no-description": (n) => ({ skills: skills(n, { hasDescription: false }) }),
     overlap: (n) => ({
@@ -198,7 +258,7 @@ export const FINDINGS: Readonly<Record<DeductionId, (n: number) => Fragment>> =
 /** A base holding an instruction file at `path` and nothing else a harness loads. */
 export const instructionsOnly = (path: string): Fragment => ({
   ...CLEAN_REPORT,
-  instructions: { path },
+  instructions: { path, file: path },
   skills: [],
   commands: 0,
 });

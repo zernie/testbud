@@ -39,6 +39,7 @@ import {
   type ScoreExplanation,
   type ExplanationConfidence,
 } from "./score-explainer.js";
+import type { Held } from "./core/held.js";
 import type { ScanReport } from "./scan.js";
 import type { GradedView } from "./core/apply-rules.js";
 
@@ -51,7 +52,7 @@ import type { GradedView } from "./core/apply-rules.js";
  */
 export type OptimizeAction = "fix" | "differentiate";
 
-export interface Recommendation {
+export type Recommendation = Held<{
   /** The affected surface (a skill/agent/hook name or path, or an `a ↔ b` pair). */
   readonly surface: string;
   readonly action: OptimizeAction;
@@ -62,7 +63,7 @@ export interface Recommendation {
   /** The lint rule that found it (open `docs/rules/<detector>.md`). */
   readonly detector: string;
   readonly confidence: ExplanationConfidence;
-}
+}>;
 
 export interface OptimizeReport {
   readonly dir: string;
@@ -104,6 +105,7 @@ export function optimize(report: GradedView<ScanReport>): OptimizeReport {
     fix: e.fix,
     detector: e.detector,
     confidence: e.confidence,
+    harnesses: e.harnesses,
   }));
   return {
     dir: report.dir,

@@ -19,8 +19,9 @@
  * TYPE-ONLY (elided at build), so no runtime `scan.ts` dependency enters this leaf.
  * See src/scan-files.ts (BROWSER_ROOT) and research/report-view-and-browser-demo.md.
  */
-import { identity, sortBy, unique } from "remeda";
-import type { ScanReport } from "./scan.js";
+import { identity, map, sortBy, unique } from "remeda";
+import type { ScanReport, ScanSkill } from "./scan.js";
+import type { HarnessReading } from "./scan-report.js";
 import { isScoredImport } from "./core/instruction-imports.js";
 import { allowedToolTypos } from "./core/skill-allowed-tools.js";
 
@@ -578,7 +579,7 @@ function layoutRows(r: ScanReport): readonly Deduction[] {
  * was this), so it is a least-privilege nudge shown on Structure, never
  * charged. Untested surfaces are a hardening gap, not breakage. An UNGRADED
  * group's findings never reach a scorer (a `GradedView` has none —
- * core/apply-rules.ts). delegationTrifecta is a ⚠ risk, surfaced, not graded.
+ * core/apply-rules.ts). delegationRisks is a ⚠ risk, surfaced, not graded.
  */
 export function ringDeductions(r: ScanReport): {
   readonly [K in GradedRingKey]: readonly Deduction[];
@@ -797,6 +798,8 @@ export function pluralizeLabel(n: number, label: string): string {
 
 /** The graded lethal-trifecta exposure of a report. */
 export interface TrifectaExposure {
+  /** The harness it is worst under; the other numbers are that harness's. */
+  readonly harness: string;
   /** Units whose OWN file adds a leg (`cause: "unit"`), charged per unit. */
   readonly exposed: number;
   /** Units that hold only what the session hands them (`cause: "session"` or `"fence"`), charged once. */
@@ -873,7 +876,9 @@ export function trifectaPenalty(
  * A skill the Safety ring assesses: model-invocable (attacker content can steer
  * it) and the repo's own, not one an installed package ships (#752).
  */
-export function gradedForSafety(s: ScanReport["skills"][number]): boolean {
+export function gradedForSafety(
+  s: Pick<ScanSkill, "userInvoked" | "installedFrom">,
+): boolean {
   return !s.userInvoked && s.installedFrom === undefined;
 }
 
@@ -894,7 +899,30 @@ export function installedSkillsLine(r: ScanReport): readonly string[] {
   ];
 }
 
+/**
+ * The exposure under the harness it is worst under. A unit is exposed by the
+ * tools ONE harness hands it, so its share is of the units that harness loads:
+ * counted over both, the clean skills of a second harness would dilute a real
+ * exposure in the first. Equal charges go to the one with more units exposed,
+ * then by name, so the order the harnesses are read in decides nothing.
+ */
 export function trifectaExposure(r: ScanReport): TrifectaExposure {
+  const [first, ...rest] = map(r.harnesses, (h) => exposureUnder(r, h));
+  return rest.reduce((worst, e) => (isWorse(e, worst) ? e : worst), first);
+}
+
+/** Whether `a` is the exposure to charge, of the two. */
+function isWorse(a: TrifectaExposure, b: TrifectaExposure): boolean {
+  const byCharge = a.penalty - b.penalty;
+  const byUnits = a.exposed + a.inherited - (b.exposed + b.inherited);
+  return (byCharge || byUnits || (a.harness < b.harness ? 1 : -1)) > 0;
+}
+
+/** What the units one harness loads can leak, as that harness runs them. */
+function exposureUnder(
+  r: ScanReport,
+  { name, safetyUnits }: HarnessReading,
+): TrifectaExposure {
   // 🔴 #392: a unit that only INHERITS the session's tools is one fact about the
   // session, not one per unit — measured 2026-11-23, 406 of 409 skills on 77 real
   // repos were in that state, so per-unit charging graded the session's defaults
@@ -906,21 +934,20 @@ export function trifectaExposure(r: ScanReport): TrifectaExposure {
   // make a half-done fence score worse than none. Units whose own file adds a leg
   // keep the per-unit model below. The total stays within W_TRIFECTA_MAX, a ding not a fail.
   // TODO(#461): interim — replace with per-unit legs from the session baseline
-  const inherited = r.trifectaFindings.filter(
+  const found = r.trifectaFindings.filter((t) => t.harnesses.includes(name));
+  const inherited = found.filter(
     (t) => t.finding.cause === "session" || t.finding.cause === "fence",
   ).length;
-  const all = r.trifectaFindings.length;
+  const all = found.length;
   const exposed = all - inherited;
   // The assessable surface mirrors the Safety ring's own n/a rule: subagents plus
   // model-invocable skills (a user-invoked skill can't be hijacked by attacker
   // content, so it is neither exposed nor assessable). Never below the exposed
   // count — a finding always comes FROM a unit, so a report that carries findings
   // without the units (a hand-built fixture) still charges for them.
-  const assessable = Math.max(
-    r.agents.length + r.skills.filter(gradedForSafety).length,
-    all,
-  );
+  const assessable = Math.max(safetyUnits, all);
   return {
+    harness: name,
     exposed,
     inherited,
     assessable,
@@ -997,7 +1024,7 @@ export function isEmptyMachine(r: ScanReport): boolean {
 
 /** Why an empty machine ({@link isEmptyMachine}) has no grade. */
 export function notScoredOf(r: ScanReport): NotScored {
-  return r.lsp === true ? { kind: "lsp-only" } : { kind: "no-surface" };
+  return r.lsp ? { kind: "lsp-only" } : { kind: "no-surface" };
 }
 
 /** The one line a terminal prints for a {@link NotScored}. */

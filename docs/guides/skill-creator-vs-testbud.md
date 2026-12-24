@@ -11,17 +11,20 @@ The skill-creator facts are from [its source](https://github.com/anthropics/skil
 
 ## What is the difference?
 
-|                              | skill-creator                                     | testbud                                                                                          |
-| ---------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| **What it is**               | a skill: you talk to Claude and it runs the steps | a command-line tool and a library                                                                |
-| **Best for**                 | writing and improving one skill                   | catching what breaks later                                                                       |
-| **Writes the skill for you** | yes                                               | no                                                                                               |
-| **What it covers**           | one skill                                         | skills, hooks, subagents, `CLAUDE.md`, MCP servers                                               |
-| **Your project's setup**     | whatever loads in the session you run it from     | the project you name, or an empty one                                                            |
-| **Checks the output**        | Claude grades it, then you review it in a browser | your own code, or an AI judge                                                                    |
-| **Checks that it fires**     | yes, and it rewrites the description for you      | yes, with [`triggerRate`](claude-skill-not-triggering.md#how-do-i-measure-whether-a-skill-fires) |
-| **Checks without a model**   | a short check of the skill's `---` header         | [`lint`](../lint.md) and [tests](../harness-testing.md)                                          |
-| **In CI**                    | no CI step in its instructions                    | `lint`, `test` and `eval --check`, all without a key                                             |
+|                                      | testbud | skill-creator | plugin eval |
+| ------------------------------------ | ------- | ------------- | ----------- |
+| Measures if a skill fires            | **Yes** | **Yes**       | **Yes**     |
+| Compares with and without the skill  | **Yes** | **Yes**       | **Yes**     |
+| Writes and improves the skill        | No      | **Yes**       | No          |
+| Fakes MCP servers for you            | No      | No            | **Yes**     |
+| Judges output with your own code     | **Yes** | **Yes**       | No          |
+| Checks files without a model         | **Yes** | Basic         | No          |
+| Tests with a scripted model          | **Yes** | No            | No          |
+| Tests a hook on its own              | **Yes** | No            | No          |
+| Finds dead references in `CLAUDE.md` | **Yes** | No            | No          |
+| CI check without an API key          | **Yes** | No            | No          |
+
+"Basic" is a short check of the skill's `---` header. "plugin eval" is [`claude plugin eval`](claude-plugin-eval-vs-testbud.md). The free testbud rows are [`lint`](../lint.md), [tests](../harness-testing.md) and the [committed eval result](../eval-lock.md).
 
 ## When is skill-creator enough?
 
@@ -43,7 +46,7 @@ testbud does not write or rewrite a skill, so start with skill-creator for those
 
 1. Write the skill with skill-creator until you like the output.
 2. Run `npx testbud init` to add the checks to your project.
-3. Turn the prompts you tried into a `triggerRate` eval, so a later edit cannot quietly stop the skill from firing.
+3. Turn the prompts you tried into a [`triggerRate`](claude-skill-not-triggering.md#how-do-i-measure-whether-a-skill-fires) eval, so a later edit cannot quietly stop the skill from firing.
 4. Run it once with `npx testbud eval <file> --update` and commit the result.
 
 skill-creator keeps its cases in `evals/evals.json`. testbud does not read that file, so you copy the prompts over by hand.

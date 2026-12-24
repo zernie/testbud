@@ -11,17 +11,20 @@ The `claude plugin eval` facts are from [its documentation](https://code.claude.
 
 ## What is the difference?
 
-|                              | `claude plugin eval`                                    | testbud                                                            |
-| ---------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------ |
-| **What it tests**            | a plugin                                                | a plugin, loose skills, or your whole project                      |
-| **Project `CLAUDE.md`**      | does not load                                           | loads                                                              |
-| **Checks without a model**   | none: every run calls one                               | [`lint`](../lint.md) and [tests](../harness-testing.md)            |
-| **How you write a case**     | Markdown and YAML, or let Claude write them             | TypeScript or JavaScript                                           |
-| **How a result is judged**   | six grader types, including an AI judge; no custom code | your own code, or an AI judge                                      |
-| **Compares with a baseline** | with and without the plugin                             | any versions you name: no skill, an old version, another model     |
-| **In CI**                    | runs the model, so it needs credentials                 | [checks a committed result](../eval-lock.md), with no model or key |
-| **MCP servers**              | built-in mocks, one Markdown file per tool              | starts the real server; no built-in mocks                          |
-| **Setup**                    | Claude Code 2.1.269 or later                            | `npx testbud init`                                                 |
+|                                      | testbud | skill-creator | plugin eval |
+| ------------------------------------ | ------- | ------------- | ----------- |
+| Measures if a skill fires            | **Yes** | **Yes**       | **Yes**     |
+| Compares with and without the skill  | **Yes** | **Yes**       | **Yes**     |
+| Writes and improves the skill        | No      | **Yes**       | No          |
+| Fakes MCP servers for you            | No      | No            | **Yes**     |
+| Judges output with your own code     | **Yes** | **Yes**       | No          |
+| Checks files without a model         | **Yes** | Basic         | No          |
+| Tests with a scripted model          | **Yes** | No            | No          |
+| Tests a hook on its own              | **Yes** | No            | No          |
+| Finds dead references in `CLAUDE.md` | **Yes** | No            | No          |
+| CI check without an API key          | **Yes** | No            | No          |
+
+"plugin eval" is `claude plugin eval`, which needs Claude Code 2.1.269 or later. The free testbud rows are [`lint`](../lint.md), [tests](../harness-testing.md) and the [committed eval result](../eval-lock.md). On Codex, testbud covers [part of this](../harnesses.md).
 
 ## When is claude plugin eval enough?
 

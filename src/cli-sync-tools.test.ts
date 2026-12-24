@@ -19,6 +19,7 @@ import { adapterForInstructionFile } from "./adapter-registry.js";
 import { skillsHome } from "./core/layout.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
+import { RULES } from "./rules/index.js";
 
 const readerOf = (file: "CLAUDE.md" | "AGENTS.md") => {
   const a = adapterForInstructionFile(file);
@@ -28,6 +29,9 @@ const readerOf = (file: "CLAUDE.md" | "AGENTS.md") => {
 };
 const READERS = [readerOf("CLAUDE.md"), readerOf("AGENTS.md")] as const;
 const HOMES = [READERS[0].home, READERS[1].home] as const;
+
+const UNREAD_RULE =
+  RULES.find((r) => r.detector === "unclaimedSurfaceFindings")?.id ?? "";
 
 const SKILLS = {
   invoice: "Use when the user wants an invoice written for a finished order.",
@@ -78,7 +82,7 @@ const writeSkills = (home: string): void => {
     );
   });
 };
-const RULES = "# Rules\n\nBe brief.\n";
+const RULES_TEXT = "# Rules\n\nBe brief.\n";
 
 /* eslint-disable local/no-harness-names -- each tool's own names for the agents it writes for */
 const TOOLS = {
@@ -92,7 +96,7 @@ const TOOLS = {
     writeSkills(".rulesync/skills");
     write(
       ".rulesync/rules/main.md",
-      `---\nroot: true\ntargets: ["*"]\n---\n${RULES}`,
+      `---\nroot: true\ntargets: ["*"]\n---\n${RULES_TEXT}`,
     );
     run(
       binOf("rulesync", "rulesync"),
@@ -101,7 +105,7 @@ const TOOLS = {
   },
   ruler: () => {
     writeSkills(".ruler/skills");
-    write(".ruler/AGENTS.md", RULES);
+    write(".ruler/AGENTS.md", RULES_TEXT);
     run(
       binOf("@intellectronica/ruler", "ruler"),
       ...["apply", "--agents", "claude,codex", "--local-only"],
@@ -110,8 +114,8 @@ const TOOLS = {
 } as const;
 /** Installed from a folder outside what either agent reads, then removed. */
 function addSkills(...how: readonly string[]): void {
-  write("CLAUDE.md", RULES);
-  write("AGENTS.md", RULES);
+  write("CLAUDE.md", RULES_TEXT);
+  write("AGENTS.md", RULES_TEXT);
   writeSkills("vendor/skills");
   run(
     binOf("skills", "skills"),
@@ -174,7 +178,7 @@ describe.each(Object.entries(TOOLS))("%s", (_tool, sync) => {
   it("the tool's own source folder is not called unread", async () => {
     sync();
     // Guards: advice to move the files the tool writes the others from.
-    expect(await lint()).not.toContain("unread-surface");
+    expect(await lint()).not.toContain(UNREAD_RULE);
   });
 
   it("one test beside the file lint names is a test of the skill", async () => {

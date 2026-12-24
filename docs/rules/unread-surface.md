@@ -55,7 +55,7 @@ Do one of these; the line lists the ones that work for the folder:
   [`harnesses`](../configuration.md) in `.testbudrc.json`.
 - **You want it graded where it is**: declare the folder's parent as a root of
   your harness, `{ "harnesses": { "claude-code": { "roots": [".ai"] } } }`. This
-  tells testbud to read it; it does not make the harness load it.
+  tells testbud to read it. It does not make the harness load it.
 - **You want your agent to load it**: move it, or link it, to the folder your
   harness reads, such as `.claude/skills/`.
 

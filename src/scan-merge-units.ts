@@ -18,8 +18,8 @@ import {
   type FromHarness,
   type Group,
   type ListRule,
-  type RealFiles,
 } from "./scan-merge-list.js";
+import { type RealFiles } from "./same-file.js";
 import type { MergedAgent, MergedSkill } from "./scan-report.js";
 import type { ScanAgent, ScanSkill } from "./scan.js";
 

@@ -9,7 +9,7 @@ import { map } from "remeda";
 
 import type { FileView } from "./core/file-view.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
-import { realFilesOf } from "./scan-merge-list.js";
+import { realFilesOf } from "./same-file.js";
 import { mergeScans } from "./scan-merge.js";
 import { scanPlugin, type ScanHarness, type ScanReport } from "./scan.js";
 
@@ -31,7 +31,10 @@ export function scanHarnesses(
   opts: SharedScanOptions = {},
 ): ScanReport {
   return mergeScans(
-    realFilesOf(view),
+    realFilesOf(
+      view,
+      map(harnesses, (h) => h.layout),
+    ),
     map(harnesses, ({ layout, dialect, ...own }) => ({
       harness: layout.name,
       item: scanPlugin(view, layout, dialect, { ...opts, ...own }),

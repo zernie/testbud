@@ -1,5 +1,5 @@
 /** Coverage of a skill several harnesses reach by different paths (vitest, unit tier). */
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { unique } from "remeda";
@@ -10,7 +10,7 @@ import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { coveragePerFile } from "./coverage-per-file.js";
 import { diskView } from "./host/disk-view.io.js";
 import { scanHarnesses } from "./scan-harnesses.js";
-import { realFilesOf } from "./scan-merge-list.js";
+import { realFilesOf } from "./same-file.js";
 import { findUntestedSurfaces } from "./test-coverage.js";
 import { THREE } from "./third-harness.test-support.js";
 
@@ -58,7 +58,10 @@ const LINKS = {
 const coverage = () => {
   const view = diskView(dir);
   return coveragePerFile(
-    realFilesOf(view),
+    realFilesOf(
+      view,
+      THREE.map((h) => h.layout),
+    ),
     findUntestedSurfaces(view, {
       basePath: dir,
       layout: THREE[0].layout,
@@ -113,10 +116,23 @@ describe.each(Object.entries(LINKS))(
   },
 );
 
-it("counts a real copy as its own surface", () => {
-  // Guards: two files that can drift apart passing on one test.
+it("an identical copy is tested by the test beside either one", () => {
+  // Guards: the test a sync tool's copy has asked for again.
   others.forEach((o) => {
     skill(join(o, "ship", "SKILL.md"));
+  });
+  write(join(home, "ship", "ship.harness.mjs"), "export default {};\n");
+  expect(coverage().total).toBe(1);
+  expect(coverage().untested).toEqual([]);
+  expect(audited().untested).toBe(0);
+});
+
+it("counts an edited copy as its own surface", () => {
+  // Guards: two texts the agents read differently passing on one test.
+  others.forEach((o) => {
+    const path = join(o, "ship", "SKILL.md");
+    skill(path);
+    appendFileSync(join(dir, path), `Ask ${o} first.\n`);
   });
   write(join(home, "ship", "ship.harness.mjs"), "export default {};\n");
   expect(coverage().total).toBe(skillDirs.length);

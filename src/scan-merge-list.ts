@@ -1,19 +1,18 @@
 /**
  * One list out of the same list read under several harnesses.
  *
- * Two entries are the same when they are about the same file on disk (links
- * followed) and say the same thing, so a folder one harness links to another's
- * is one entry held by both, and two real copies are two entries. Every rule
+ * Two entries are the same when they are about the same file and say the same
+ * thing, so a folder one harness links to another's, or a skill a tool copied
+ * into both, is one entry held by both (`./same-file.ts`). Every rule
  * here reads the whole group at once and picks by a total order, never by
  * which harness came first, so the result does not depend on how many
  * harnesses there are or in what order they were read.
  */
-import { resolve } from "node:path";
 import { filter, flatMap, groupBy, map, pipe, sortBy, values } from "remeda";
 
-import type { FileView } from "./core/file-view.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
 import type { Held } from "./core/held.js";
+import type { RealFiles } from "./same-file.js";
 
 /** Something one harness's scan produced. */
 export interface FromHarness<T> {
@@ -23,28 +22,6 @@ export interface FromHarness<T> {
 
 /** The same entry, once per harness that has it. */
 export type Group<T> = NonEmpty<FromHarness<T>>;
-
-/** Which file a path opens, links followed. */
-export interface RealFiles {
-  /** The file `path` opens, absolute; `path` itself when it opens none. */
-  readonly real: (path: string) => string;
-  /** Whether `path` reaches its file through a link. */
-  readonly linked: (path: string) => boolean;
-}
-
-/** {@link RealFiles} of a view; a path is relative to its root, or absolute. */
-export function realFilesOf(view: FileView): RealFiles {
-  const root = view.realpath(view.root) ?? view.root;
-  const real = (path: string): string =>
-    view.realpath(resolve(view.root, path)) ?? path;
-  return {
-    real,
-    linked: (path) =>
-      ![path, resolve(root, path), resolve(view.root, path)].includes(
-        real(path),
-      ),
-  };
-}
 
 /** How entries of one list are told apart, and which reading of one wins. */
 export interface ListRule<T> {

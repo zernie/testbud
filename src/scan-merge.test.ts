@@ -14,8 +14,8 @@ import {
   mergeList,
   type FromHarness,
   type ListRule,
-  type RealFiles,
 } from "./scan-merge-list.js";
+import { type RealFiles } from "./same-file.js";
 import { settled } from "./scan-report-compare.js";
 import { mergeScans } from "./scan-merge.js";
 import { scanPlugin, type HarnessScan, type ScanReport } from "./scan.js";

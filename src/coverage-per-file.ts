@@ -1,18 +1,14 @@
 /**
  * Test coverage with each surface file counted once.
  *
- * Two harnesses can reach one skill by two paths, one of them a link. That is
- * one file to test, and a test found by either path is a test of it. Two real
- * copies stay two surfaces: nothing on disk says they are the same skill.
+ * Two harnesses can reach one skill by two paths: a link, or a copy with the
+ * same bytes (`./same-file.ts`). That is one file to test, and a test found by
+ * either path is a test of it. A copy that was edited is a surface of its own.
  */
 import { groupBy, map, pipe, uniqueBy, values } from "remeda";
 
-import {
-  chosenOf,
-  identityOf,
-  type ListRule,
-  type RealFiles,
-} from "./scan-merge-list.js";
+import { chosenOf, identityOf, type ListRule } from "./scan-merge-list.js";
+import { type RealFiles } from "./same-file.js";
 import type { CoverageTier, Surface, UntestedReport } from "./test-coverage.js";
 
 const SURFACE: ListRule<Surface> = {

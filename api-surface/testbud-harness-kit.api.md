@@ -891,6 +891,14 @@ export interface OutputStyleRules {
 }
 
 // @public
+export interface OwnedPaths {
+    // (undocumented)
+    readonly dirs: readonly string[];
+    // (undocumented)
+    readonly files: readonly string[];
+}
+
+// @public
 export interface ParsedModelRun {
     readonly costObserved?: boolean;
     readonly experimental_servedModel?: Reported<ServedModel>;
@@ -961,7 +969,6 @@ export interface PluginLayout {
     readonly mcpManifestKey: string;
     readonly name: string;
     readonly outputStyles?: OutputStyleRules;
-    // Warning: (ae-forgotten-export) The symbol "OwnedPaths" needs to be exported by the entry point kit.d.ts
     readonly owns: OwnedPaths;
     readonly pluginRootToken: string;
     readonly projectRootTokens?: readonly string[];

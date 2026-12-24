@@ -647,7 +647,7 @@ import { parseAuditFormat, parseCompareRequest } from "./core/audit-flags.js";
 import { auditCopy, copyBaseTree, placeInRepo } from "./host/base-tree.io.js";
 import { folderInstructionFiles } from "./host/folder-instructions.io.js";
 import { coveragePerFile, pathsToFile } from "./coverage-per-file.js";
-import { realFilesOf } from "./scan-merge-list.js";
+import { realFilesOf } from "./same-file.js";
 import { diskView } from "./host/disk-view.io.js";
 import { evalHost } from "./host/workspace-host.io.js";
 import { processFacts } from "./host/process-facts.io.js";
@@ -8237,7 +8237,10 @@ function checkUntestedSurfaces(ctx: BundleCheck): {
     // The scan's documentation files are not surfaces (#1149).
     notLoaded: notLoadedPaths(ctx.scan()),
   });
-  const files = realFilesOf(view);
+  const files = realFilesOf(
+    view,
+    ctx.harnesses.map((h) => h.adapter.layout),
+  );
   const scanned = coveragePerFile(files, found);
   const pathsTo = pathsToFile(files, found);
   // Per surface: an `overrides` entry may turn its kind's rule off for a folder.

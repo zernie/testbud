@@ -6,7 +6,7 @@
  * command was not, so these run the command. Harness names and paths come from
  * the registry, never spelled (`local/no-harness-names`).
  */
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import * as Schema from "effect/Schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -165,11 +165,12 @@ describe.each(LAYOUTS)("$layout", ({ build }) => {
   });
 });
 
-it("a sync tool's copies are each read: a test beside one is not a test of the other", async () => {
+it("a copy edited by hand is read by itself: a test beside one is not a test of the other", async () => {
   write("AGENTS.md", RULES);
   write("CLAUDE.md", RULES);
   writeSkills(REAL);
   writeSkills(OTHER);
+  appendFileSync(join(dir, OTHER, "invoice/SKILL.md"), "Sign it.\n");
   write(`${REAL}/invoice/invoice.harness.mjs`, "export default {};\n");
   // Guards: two files that can drift apart treated as one.
   expect(await untested()).toContain(`${OTHER}/invoice/SKILL.md:`);

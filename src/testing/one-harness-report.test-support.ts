@@ -8,7 +8,7 @@ import { map, pick } from "remeda";
 
 import type { NonEmpty } from "../core/harness-evidence.js";
 import { countEvidence } from "../coverage-evidence.js";
-import type { RealFiles } from "../scan-merge-list.js";
+import type { RealFiles } from "../same-file.js";
 import { mergeScans } from "../scan-merge.js";
 import type { HarnessScan, ScanReport } from "../scan.js";
 

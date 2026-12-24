@@ -127,6 +127,8 @@ export type {
   ManifestSurfaceCombine,
   ManifestKeyBase,
   LspServerSources,
+  // `PluginLayout.owns`: the paths that belong to one harness.
+  OwnedPaths,
 } from "../../core/layout.js";
 // `PluginLayout.outputStyles` is on the port, so an adapter author must be able
 // to name its type and the request its `reached` reads.

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { countsOf, type CountedLists } from "./scan-counts.js";
 import { mergeCounted } from "./scan-merge-counts.js";
-import type { RealFiles } from "./scan-merge-list.js";
+import type { RealFiles } from "./same-file.js";
 import { ordersOf } from "./testing/shared-repo.test-support.js";
 
 /** `link/…` leads to `real/…`. */

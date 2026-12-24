@@ -9,8 +9,8 @@ import {
   mergeList,
   type FromHarness,
   type ListRule,
-  type RealFiles,
 } from "./scan-merge-list.js";
+import { type RealFiles } from "./same-file.js";
 import { LIST_RULES as R } from "./scan-merge-rules.js";
 import type { ListField, ScanReport } from "./scan-report.js";
 import type { HarnessScan } from "./scan.js";

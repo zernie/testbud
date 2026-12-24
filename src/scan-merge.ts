@@ -3,7 +3,8 @@
  *
  * Nothing is added up. The lists are merged entry by entry
  * (`./scan-merge-rules.ts`), and every count is taken from the merged lists,
- * so a skill two harnesses share counts once and a copy counts twice.
+ * so a skill two harnesses share, by a link or by an identical copy, counts
+ * once.
  */
 import { map, pick, sortBy } from "remeda";
 
@@ -14,11 +15,8 @@ import { NOTHING_LOADED } from "./plugin-loader.js";
 import { summarizePurity } from "./scan-core.js";
 import { countsOf } from "./scan-counts.js";
 import { mergeCounted } from "./scan-merge-counts.js";
-import {
-  mergeList,
-  type FromHarness,
-  type RealFiles,
-} from "./scan-merge-list.js";
+import { mergeList, type FromHarness } from "./scan-merge-list.js";
+import { type RealFiles } from "./same-file.js";
 import { each, listsOf } from "./scan-merge-lists.js";
 import { DEAD_REFERENCE } from "./scan-merge-rules.js";
 import { mergeAgents, mergeSkills } from "./scan-merge-units.js";

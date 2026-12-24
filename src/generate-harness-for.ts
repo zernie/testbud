@@ -12,6 +12,7 @@ import {
   type HarnessModel,
 } from "./core/generate-harness.js";
 import { nonEmpty, type NonEmpty } from "./core/harness-evidence.js";
+import { foldersOf } from "./core/layout-lists.js";
 
 /** The one file every harness agrees on, or why there is none. */
 export type AgreedHarnessFile =
@@ -24,7 +25,7 @@ interface Reader {
 }
 
 const readsSubagents = ({ adapter }: Reader): boolean =>
-  adapter.layout.legacySurfaces.agent !== undefined;
+  foldersOf(adapter.layout, "agent").length > 0;
 
 /** Why nothing is written: `names` make different files of the same specs. */
 function disagreement(names: readonly string[]): string {

@@ -88,6 +88,21 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": ".claude/skills/flow-define/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "skills/flow-define/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [
       {
@@ -263,6 +278,10 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 2,
+      "skipped": []
+    }
   }
 }

@@ -17,6 +17,7 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import {
   harnessRefusal,
   normalizeHarnessName,
+  onlyUnsupported,
   type NeedsChoice,
 } from "./adapter-registry.js";
 
@@ -70,7 +71,8 @@ function harnessQuestion(sel: NeedsChoice): string {
  * Settle a `needs-choice` selection: ask (when {@link decideHarnessPrompt}
  * says so) and remember the answer in the cwd's config, or refuse. Enter
  * declines, and so does a name that is no candidate: nothing is written and the
- * fix is returned.
+ * fix is returned. No question when only an unsupported tool's files are here:
+ * no answer to it would find anything to check.
  */
 export async function chooseHarness(
   sel: NeedsChoice,
@@ -81,7 +83,8 @@ export async function chooseHarness(
     kind: "refused",
     message: harnessRefusal(sel, { target: ctx.target, cwd: ctx.cwd }),
   };
-  if (decideHarnessPrompt(ctx) === "refuse") return refused;
+  if (onlyUnsupported(sel) || decideHarnessPrompt(ctx) === "refuse")
+    return refused;
   const answer = await io.ask(harnessQuestion(sel));
   const adapter = sel.candidates.find(
     (a) => a.name === normalizeHarnessName(answer),

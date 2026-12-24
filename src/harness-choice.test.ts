@@ -5,7 +5,7 @@
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -56,6 +56,20 @@ function recordingIo(answer: string): HarnessChoiceIo & {
       written.push([dir, harness]);
     },
   };
+}
+
+/** The selection a repo with only Copilot's file gives. */
+function unsupportedOnlySelection(): NeedsChoice {
+  const dir = makeTmpDir();
+  try {
+    mkdirSync(join(dir, ".github"));
+    writeFileSync(join(dir, ".github", "copilot-instructions.md"), "# x\n");
+    const sel = resolveHarnessSelection({ root: dir });
+    if (sel.kind !== "needs-choice") throw new Error(`got ${sel.kind}`);
+    return sel;
+  } finally {
+    cleanupTmpDir(dir);
+  }
 }
 
 const here = "/repo";
@@ -135,4 +149,13 @@ test("withHarnessDeclared adds the one key and keeps every other", () => {
     ...before,
     harnesses: { h: {} },
   });
+});
+
+test("with only an unsupported tool's files, nobody is asked and nothing is written", async () => {
+  const sel = unsupportedOnlySelection();
+  const io = recordingIo(sel.candidates[0].name);
+  const choice = await chooseHarness(sel, atTerminal, io);
+  // Guards: a question whose every answer finds nothing to check.
+  assert.deepEqual([io.asked, io.written], [[], []]);
+  assert.equal(choice.kind, "refused");
 });

@@ -221,6 +221,39 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": "CLAUDE.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "skills/deploy/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "skills/release/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "agents/reviewer.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "hooks/hooks.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [
       {
@@ -562,6 +595,10 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 5,
+      "skipped": []
+    }
   }
 }

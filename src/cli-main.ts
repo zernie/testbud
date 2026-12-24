@@ -359,6 +359,8 @@ import {
   harnessEvidenceAt,
   unlistedNotes,
   unlistedRefusal,
+  unsupportedFilesAt,
+  unsupportedText,
 } from "./adapter-registry.js";
 import { declaredFor, type Declared } from "./declared-for.js";
 import {
@@ -423,6 +425,12 @@ import { optimize, formatRecommendations } from "./optimize.js";
 import { shareLinkForRemote } from "./share-link.js";
 import { formatAuditScore } from "./audit-score.js";
 import { formatFirstScreen } from "./audit-first-screen.js";
+import {
+  coverageLines,
+  runCoverage,
+  type CheckedCoverage,
+} from "./checked-files.js";
+import { UNSUPPORTED_TOOLS } from "./unsupported-tools.js";
 import { installedSkillsLine, pluralizeLabel } from "./score-core.js";
 import {
   autoTriggerPrompts,
@@ -2341,6 +2349,8 @@ interface LintCounts {
    * that output.
    */
   contextCreepNotes: readonly string[];
+  /** What the run read, and what it did not, with the reason. */
+  readonly coverage: CheckedCoverage;
   onDemandIssues: number;
   onDemandErrors: number;
   deprecatedKeyFilesIssues: number;
@@ -2379,8 +2389,8 @@ interface LintReport extends LintCounts {
 
 /**
  * What `lint --json` and `--json-out` write: the findings, each naming its
- * rule, the fatal results, the totals folded from them, the files checked and
- * the notes `--summary` prints. The counters stay internal — a consumer filters
+ * rule, the fatal results, the totals folded from them, the files checked, the
+ * notes `--summary` prints and what was skipped. The counters stay internal — a consumer filters
  * `findings` by `rule` instead of reading one field per check.
  */
 function lintJson(report: LintReport): Readonly<{
@@ -2390,6 +2400,7 @@ function lintJson(report: LintReport): Readonly<{
   fatal: readonly FatalResult[];
   totals: FindingTotals;
   notes: readonly string[];
+  coverage: CheckedCoverage;
 }> {
   return {
     schemaVersion: LINT_SCHEMA_VERSION,
@@ -2398,6 +2409,7 @@ function lintJson(report: LintReport): Readonly<{
     fatal: report.fatal,
     totals: report.totals,
     notes: report.contextCreepNotes,
+    coverage: report.coverage,
   };
 }
 
@@ -4450,6 +4462,7 @@ async function lintChecks(
     contextCreepIssues: contextCreep.issues,
     contextCreepErrors: contextCreep.errors,
     contextCreepNotes: contextCreep.notes,
+    coverage: lintCoverage(run, lintRoots, files),
     onDemandIssues: onDemand.issues,
     onDemandErrors: onDemand.errors,
     deprecatedKeyFilesIssues: deprecatedKeyFiles.issues,
@@ -4463,6 +4476,34 @@ async function lintChecks(
     files,
   };
   return report;
+}
+
+/** The one path of a file however it is reached; the path itself when absent. */
+const realFile = (path: string): string =>
+  existsSync(path) ? realpathSync(path) : path;
+
+/** What the run covered: each bundle's scan, and the instruction files read. */
+function lintCoverage(
+  { declaredIn, ...run }: BundleRun,
+  bundles: readonly string[],
+  files: readonly string[],
+): CheckedCoverage {
+  const covered = bundles.flatMap((at) => {
+    const bundle = run.frame.bundle(at);
+    const { abs } = bundle;
+    const harnesses = declaredAt(run.harnesses, {
+      target: at,
+      config: declaredIn,
+    });
+    const report = scanned(() => bundleScan({ ...run, harnesses }, abs)());
+    const real = (p: string): string => realFile(resolve(abs, p));
+    const shown = (p: string): string => bundle.scanned(p);
+    return report === undefined ? [] : [{ report, shown, real }];
+  });
+  return runCoverage(
+    files.map((f) => realFile(resolve(run.frame.root, f))),
+    covered,
+  );
 }
 
 /**
@@ -4558,7 +4599,7 @@ function printLintResult(
     // carrying a count — so the log now states the finding total outright rather
     // than leaving the reader to infer it from line shapes.
     console.log(
-      `\n${summaryLine(reported.totals, exitCodeFor(lintEndReason(reported)))}`,
+      `\n${coverageLines(reported.coverage).join("\n")}\n\n${summaryLine(reported.totals, exitCodeFor(lintEndReason(reported)))}`,
     );
   }
 }
@@ -5962,11 +6003,10 @@ interface DetectedProject {
 const KNOWN_INSTRUCTION_FILES = [
   ...new Set(ADAPTERS.flatMap((a) => a.dialect.instructionTargets)),
 ];
-const KNOWN_OTHER_CONFIGS: Record<string, string> = {
-  ".cursorrules": "Cursor",
-  ".github/copilot-instructions.md": "GitHub Copilot",
-  ".windsurfrules": "Windsurf",
-};
+const KNOWN_OTHER_CONFIGS: Readonly<Record<string, string>> =
+  Object.fromEntries(
+    UNSUPPORTED_TOOLS.flatMap((t) => t.files.map((file) => [file, t.name])),
+  );
 const KNOWN_SYNC_TOOLS = [
   "rule-porter",
   "rulesync",
@@ -10867,6 +10907,12 @@ function printHelpEntry(v: Verb, opts: { detail?: boolean } = {}): void {
     for (const line of COMMAND_HELP[v].detail ?? []) console.log(line);
 }
 
+/** The files of an unsupported tool under `root`: why "nothing" was found there. */
+function unsupportedLine(root: string): readonly string[] {
+  const files = unsupportedFilesAt(root);
+  return files.length === 0 ? [] : [`  ${unsupportedText(files)}.`];
+}
+
 /**
  * The loud "there is nothing here to audit" block. Deliberately says WHAT was
  * looked at and WHY it found nothing, because the commonest cause is that the
@@ -10899,6 +10945,7 @@ function formatNothingToAudit(
   const lines = [
     `✗ testbud audit: nothing to audit in ${root}`,
     `  No instruction file and no ${harness} surface (skills / subagents / hooks / commands / MCP) was found there.`,
+    ...unsupportedLine(root),
     "  This is NOT a grade: there was nothing to measure, so no score is reported.",
   ];
   if (market && market.onDisk.length === 0 && market.total > 0) {

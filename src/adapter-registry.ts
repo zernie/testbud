@@ -18,6 +18,7 @@ import { normalizeSurfaceRoots } from "./core/surface-scopes.js";
 import {
   harnessEvidence,
   nonEmpty,
+  type EvidenceReader,
   type HarnessEvidence,
   type NonEmpty,
 } from "./core/harness-evidence.js";
@@ -25,7 +26,9 @@ import {
   harnessSecretFiles,
   type HarnessSecretFiles,
 } from "./core/harness-secrets.js";
+import { otherToolFiles, type OtherToolFile } from "./core/other-tool.js";
 import { excludeSet, excludedBy } from "./exclude.js";
+import { UNSUPPORTED_TOOLS } from "./unsupported-tools.js";
 import { claudeCodeAdapter } from "./adapters/claude-code/adapter.js";
 import { codexAdapter } from "./adapters/codex/adapter.js";
 
@@ -176,6 +179,7 @@ export function normalizeHarnessList(
 }
 
 import {
+  isNeedsChoice,
   selectionOf,
   type DeclaredHarness,
   type HarnessSelection,
@@ -191,8 +195,10 @@ export {
   harnessLine,
   harnessRefusal,
   isNeedsChoice,
+  onlyUnsupported,
   unlistedNotes,
   unlistedRefusal,
+  unsupportedText,
   withoutRoots,
   type ChosenHarnesses,
   type DeclaredHarness,
@@ -226,16 +232,23 @@ function listFilesUnder(root: string, dir: string): readonly string[] {
     : [];
 }
 
+/** The disk under `root`, as the questions evidence asks. */
+const readerOf = (root: string): EvidenceReader => ({
+  exists: (rel) => existsSync(join(root, rel)),
+  listFiles: (dir) => listFilesUnder(root, dir),
+});
+
 /** What `root`'s own files say about its harness, judged against `registered`. */
 export function harnessEvidenceAt(
   root: string,
   registered: readonly HarnessAdapter[] = ADAPTERS,
 ): HarnessEvidence {
-  return harnessEvidence<HarnessAdapter>(registered, {
-    exists: (rel) => existsSync(join(root, rel)),
-    listFiles: (dir) => listFilesUnder(root, dir),
-  });
+  return harnessEvidence<HarnessAdapter>(registered, readerOf(root));
 }
+
+/** The agent files under `root` of tools testbud does not support yet. */
+export const unsupportedFilesAt = (root: string): readonly OtherToolFile[] =>
+  otherToolFiles(UNSUPPORTED_TOOLS, readerOf(root));
 
 /** The selection `evidence` alone gives, among the registered harnesses. */
 export function selectionFromEvidence(
@@ -301,6 +314,20 @@ export interface HarnessSelectionInput {
   readonly declared?: HarnessDeclarations;
 }
 
+/** The selection the files under `root` give, with an unsupported tool's named. */
+function selectionAt(
+  root: string,
+  registered: NonEmpty<HarnessAdapter>,
+): HarnessSelection {
+  const found = selectionFromEvidence(
+    harnessEvidenceAt(root, registered),
+    registered,
+  );
+  return isNeedsChoice(found)
+    ? { ...found, unsupported: unsupportedFilesAt(root) }
+    : found;
+}
+
 /**
  * The harnesses a command runs for — ONE answer, for a reader, a compile and an
  * install alike:
@@ -333,6 +360,6 @@ export function resolveHarnessSelection(
     ),
   );
   return harnesses === undefined
-    ? selectionFromEvidence(harnessEvidenceAt(root, registered), registered)
+    ? selectionAt(root, registered)
     : { kind: "chosen", harnesses };
 }

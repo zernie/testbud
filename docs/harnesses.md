@@ -64,13 +64,13 @@ Every run says which one decided, such as `Harness: codex (from .codex/config.to
 
 ### Without a list
 
-| Command                                  | What it does                                                                                                                                                         |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lint` (and the GitHub Action's default) | exits `2`, printing the harnesses it found and the line to add (`lint --summary` prints it and exits `0`)                                                            |
-| `audit`                                  | reads every harness that has its own files here. With only shared files or none, it asks at a terminal and exits `2` with the fix when headless                      |
-| `init`                                   | uses the own files and records them. At a terminal it asks first. With none, headless exits `2` and writes nothing; `--yes` never picks a harness                    |
-| `compile`, `generate types`              | never refuse for want of a harness. `compile` stops only where it would write harness-specific files (a hook's wiring, an opted-in `harness.gen.ts`) and cannot tell |
-| `eval`                                   | exits `2` with the fix when it cannot tell, unless the eval names its `targets`                                                                                      |
+| Command                                  | What it does                                                                                                                                                                                          |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lint` (and the GitHub Action's default) | exits `2`, printing the harnesses it found and the line to add (`lint --summary` prints it and exits `0`)                                                                                             |
+| `audit`                                  | reads every harness that has its own files here. With only shared files or none, it asks at a terminal and exits `2` with the fix when headless. With only an unsupported agent's files it never asks |
+| `init`                                   | uses the own files and records them. At a terminal it asks first. With none, headless exits `2` and writes nothing; `--yes` never picks a harness                                                     |
+| `compile`, `generate types`              | never refuse for want of a harness. `compile` stops only where it would write harness-specific files (a hook's wiring, an opted-in `harness.gen.ts`) and cannot tell                                  |
+| `eval`                                   | exits `2` with the fix when it cannot tell, unless the eval names its `targets`                                                                                                                       |
 
 ```
 ✗ lint needs to know which agents this repo uses. Found: claude-code (CLAUDE.md).
@@ -82,6 +82,33 @@ Every run says which one decided, such as `Harness: codex (from .codex/config.to
 `audit` asks once at a terminal (Enter accepts the only possible harness) and writes your answer to `.testbudrc.json`, only when you audit the directory you run it from. `audit ../other` never asks: an answer written to your current directory's config would not be read when you run testbud there. Its fix commands enter that directory first; to read it without writing there, pass `--harness=<name>`.
 
 The compiled hook runtime never asks and never refuses, so it cannot lock a session.
+
+### Agents testbud does not support yet
+
+testbud knows where a few other agents keep their files. It does not check them, and it says so instead of calling them broken:
+
+| Agent              | Files it is recognised by                                                                                            |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| **GitHub Copilot** | `.github/copilot-instructions.md`, `.github/instructions/`, `.github/agents/`, `.github/skills/`, `.github/prompts/` |
+| **Cursor**         | `.cursorrules`, `.cursor/rules/`, `.cursor/agents/`, `.cursor/skills/`, `.cursor/commands/`                          |
+| **Gemini CLI**     | `GEMINI.md`, `.gemini/agents/`, `.gemini/skills/`, `.gemini/commands/`                                               |
+| **Windsurf**       | `.windsurfrules`, `.windsurf/rules/`, `.windsurf/skills/`, `.windsurf/workflows/`                                    |
+| **Devin**          | `.devin/rules/`, `.devin/skills/`                                                                                    |
+
+`audit` and `lint` count them and give the reason:
+
+```
+ℹ checked 2 files, skipped 5:
+  5 GitHub Copilot files: not supported yet
+```
+
+They are never a finding and never cost points. A skill that is a link to, or a copy of, one your supported agent loads was checked there, so it is not counted as skipped.
+
+A repo with **only** such files has nothing testbud can check. Both commands say that in one line and exit `2`, without asking which harness to use:
+
+```
+✗ GitHub Copilot is not supported yet (.github/copilot-instructions.md), and there are no other agent files here, so nothing was checked. Supported: claude-code, codex (`npx testbud init --harness=<name>` sets one up)
+```
 
 ### Own files count, shared files never do
 

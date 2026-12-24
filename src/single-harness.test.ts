@@ -82,6 +82,7 @@ describe("singleHarness", () => {
       reason: "none",
       candidates: THREE,
       paths: [],
+      unsupported: [],
     });
     for (const { name } of THREE)
       expect(message).toContain(`--harness=${name}`);

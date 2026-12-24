@@ -12,10 +12,18 @@
  * stack on top later; this core stays pure so it runs anywhere in CI for free.
  */
 
-import { pick, uniqueBy } from "remeda";
+import { pick, unique, uniqueBy } from "remeda";
 
 import { heldLabel, linesPerHarness } from "./held-label.js";
 import { uncheckedHooks } from "./audit-wiring-claim.js";
+import {
+  checkedCoverage,
+  checkedFilesIn,
+  coverageLines,
+  unreadableFiles,
+  type CheckedFile,
+  type SkippedFile,
+} from "./checked-files.js";
 import {
   instructionSpecState,
   type InstructionSpecState,
@@ -143,7 +151,7 @@ import type {
   DeclaredRootScope,
   UnclaimedSurfaceFinding,
 } from "./core/surface-discovery.js";
-import { unreadSurfacesIn } from "./unread-surfaces.js";
+import { unreadFilesIn } from "./unread-surfaces.js";
 import {
   boundedInstructionFiles,
   alwaysLoadedFiles,
@@ -628,6 +636,10 @@ export interface HarnessScan {
    * Computed by `./unread-surfaces.ts` for the disk and the browser alike.
    */
   readonly unclaimedSurfaces: readonly UnclaimedSurfaceFinding[];
+  /** The agent files this harness's scan read; see `./checked-files.ts`. */
+  readonly checkedFiles: readonly CheckedFile[];
+  /** The agent files it did not, but for {@link unclaimedSurfaces}. */
+  readonly skippedFiles: readonly SkippedFile[];
   /**
    * Lethal trifectas that EMERGE across a delegation edge — a subagent whose
    * effective (own ∪ delegated-to) capability holds all three legs though no
@@ -1490,6 +1502,12 @@ export function scanPlugin(
     imports,
     notes: notesOf(reading, coverage),
   };
+  const unread = unreadFilesIn(view, {
+    run: opts.run ?? [{ harness: lay.name, layout: lay, roots: own.roots }],
+    excludes: opts.excludes,
+    loaded,
+    cls: surfaces,
+  });
   const where = { root: resolve(dir), sources: loaded.sources };
   const inHooksFile = <T extends object>(issue: T): InConfigFile<T> => ({
     ...issue,
@@ -1535,12 +1553,16 @@ export function scanPlugin(
     descriptionOverlaps: descriptionOverlapsFor(loaded.files, cls, where),
     descriptionBudgetIssues: descriptionBudgetFor(loaded.files, cls, where),
     ...collectSurfaceFindings(agents, skills),
-    unclaimedSurfaces: unreadSurfacesIn(view, {
-      run: opts.run ?? [{ harness: lay.name, layout: lay, roots: own.roots }],
-      excludes: opts.excludes,
-      loaded,
-      cls: surfaces,
-    }),
+    unclaimedSurfaces: unread.surfaces,
+    checkedFiles: checkedFilesIn(view, { loaded, cls, layout: lay }),
+    skippedFiles: [
+      ...unread.otherTools.map(({ path, tool }) => ({
+        path,
+        reason: "unsupported-tool" as const,
+        tool,
+      })),
+      ...unreadableFiles(view, loaded),
+    ],
     pluginLayoutIssues: pluginDirLayoutIssues(
       resolve(dir, dirname(lay.manifestPath)),
       // 🔴 THE HOOK SCRIPTS DIR IS NAMED, NOT DERIVED FROM A FILE PATH. This
@@ -2114,6 +2136,9 @@ export interface AuditAlert {
   readonly shown: "own-line" | "counted";
 }
 
+/** The most files one alert names on the first screen. */
+const ALERT_FILES = 3;
+
 /**
  * The report's ALERTS: lines about the repo as a whole, not one unit and not
  * inventory — the empty-machine warning, an always-loaded budget overrun, a
@@ -2126,12 +2151,7 @@ export function auditAlertList(
 ): readonly AuditAlert[] {
   const own = (line: string): AuditAlert => ({ line, shown: "own-line" });
   const counted = (line: string): AuditAlert => ({ line, shown: "counted" });
-  const frontmatter = (
-    kind: FrontmatterParseIssue["kind"],
-  ): readonly string[] =>
-    malformedFrontmatterNotes(
-      r.malformedFrontmatter.filter((i) => i.kind === kind),
-    ).filter((l) => l !== "");
+  const lenient = badYamlAlert(r, "loaded-lenient");
   return [
     ...(isEmptyMachine(r) ? [own(NOTHING_READ)] : []),
     ...unverifiedReferences(r).map(own),
@@ -2140,11 +2160,21 @@ export function auditAlertList(
       counted(`⚠ ${f.path}: ${keyFilesCost(f)}`),
     ),
     ...r.warnings.map((x) => counted(`⚠ ${x.message}${heldLabel(r, x)}`)),
-    ...frontmatter("dropped").map(own),
-    ...frontmatter("loaded-lenient").map(counted),
+    ...badYamlAlert(r, "dropped").map(own),
+    ...(lenient.length > 0 ? [counted(lenient.join("\n"))] : []),
     ...r.ungraded.flatMap(ungradedAlert).map(own),
   ];
 }
+
+/** The first screen's note on one kind of unparsable frontmatter. */
+const badYamlAlert = (
+  r: Pick<ScanReport, "malformedFrontmatter">,
+  kind: FrontmatterParseIssue["kind"],
+): readonly string[] =>
+  malformedFrontmatterNotes(
+    r.malformedFrontmatter.filter((i) => i.kind === kind),
+    ALERT_FILES,
+  ).filter((l) => l !== "");
 
 /** The alert lines of {@link auditAlertList}, in its order. */
 export function auditAlerts(r: FilteredScan<ScanReport>): readonly string[] {
@@ -2237,22 +2267,36 @@ const INSTRUCTIONS_TAG: Readonly<Record<InstructionSpecState, string>> = {
  */
 function malformedFrontmatterNotes(
   issues: ScanReport["malformedFrontmatter"],
+  /** The most files one note names; the rest are counted. */
+  most = Infinity,
 ): readonly string[] {
-  const dropped = issues.filter((i) => i.kind === "dropped").length;
-  const lenient = issues.length - dropped;
+  const pathsOf = (kind: FrontmatterParseIssue["kind"]): readonly string[] =>
+    unique(issues.filter((i) => i.kind === kind).map((i) => i.path));
   return [
-    ...(dropped > 0
-      ? [
-          `ℹ ${String(dropped)} file(s) have frontmatter that isn't valid YAML; fields may not parse as intended (verify before enforcing \`frontmatter-valid\`)`,
-          "",
-        ]
+    ...badYamlNote(pathsOf("dropped"), "so it is ignored", most),
+    ...badYamlNote(
+      pathsOf("loaded-lenient"),
+      "though the agent reads it",
+      most,
+    ),
+  ];
+}
+
+/** One kind's note: how many files, what comes of it, and which they are. */
+function badYamlNote(
+  paths: readonly string[],
+  said: string,
+  most: number,
+): readonly string[] {
+  if (paths.length === 0) return [];
+  const whose = paths.length === 1 ? "file's" : "files'";
+  return [
+    `ℹ ${String(paths.length)} ${whose} frontmatter isn't valid YAML, ${said}:`,
+    ...paths.slice(0, most).map((path) => `  ${path}`),
+    ...(paths.length > most
+      ? [`  +${String(paths.length - most)} more · run with --verbose`]
       : []),
-    ...(lenient > 0
-      ? [
-          `ℹ ${String(lenient)} file(s) have frontmatter that isn't valid YAML, though the harness reads it; strict YAML tools may not`,
-          "",
-        ]
-      : []),
+    "",
   ];
 }
 
@@ -2460,16 +2504,27 @@ function gradedReportLines(
         // 37 skills sat in a directory this tool does not know by name.
         isEmptyMachine(r)
         ? NOTHING_READ
-        : noIssuesLine(uncheckedHooks(r)),
+        : noIssuesLine(r),
+    ...coverageLines(checkedCoverage(r)),
   );
   return out;
 }
 
+/** Whether the harness ignores some file's frontmatter: nothing broke, and nothing worked. */
+export const dropsFrontmatter = (
+  r: Pick<ScanReport, "malformedFrontmatter">,
+): boolean => r.malformedFrontmatter.some((i) => i.kind === "dropped");
+
 /** The verdict when nothing is broken, limited to what was checked. */
-function noIssuesLine(unchecked: string | null): string {
-  return unchecked === null
-    ? "✓ no structural issues found"
-    : `✓ no structural issues found in what was checked (${unchecked})`;
+function noIssuesLine(r: ScanReport): string {
+  if (dropsFrontmatter(r))
+    return "ℹ no other structural issue found in what was checked";
+  const unchecked = uncheckedHooks(r);
+  if (unchecked !== null)
+    return `✓ no structural issues found in what was checked (${unchecked})`;
+  return checkedCoverage(r).skipped.length > 0
+    ? "✓ no structural issues found in what was checked"
+    : "✓ no structural issues found";
 }
 
 /**

@@ -167,6 +167,15 @@
     ],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": "agents/tester.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [
       {
@@ -567,6 +576,10 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 1,
+      "skipped": []
+    }
   }
 }

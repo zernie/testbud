@@ -515,6 +515,9 @@ report and the PR comment render from it, never the other way round.
   `pointsIfFixed`), `recommendations` (the fixes) and `inventory` (what the
   harness ships). Optional blocks, such as `contextCost`, `ungraded` and
   `adoptable`, appear only when they have content.
+- **`coverage`** says how much of the repo the report covers: `checked`, how many
+  agent files were read, and `skipped`, each file that was not, with its `reason`
+  (`unsupported-tool` with the `tool`, `unread-folder` or `unreadable`).
 - **`score.grade` and `score.overall` are `null`** when testbud has nothing to
   check: no loadable surface, or a plugin that ships only LSP servers.
   `score.notScored.kind` says why: `"no-surface"` (nothing loads, and

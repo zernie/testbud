@@ -228,6 +228,7 @@ Run on the new version, `init`:
 | `.cursorrules`                             | Cursor                             |
 | `.github/copilot-instructions.md`          | GitHub Copilot                     |
 | `.windsurfrules`                           | Windsurf                           |
+| `GEMINI.md`                                | Gemini CLI                         |
 | `rule-porter` / `rulesync` in package.json | a sync tool already fans files out |
 
 **Claude Code and Codex together:** one spec can compile to both files, so there is one source of truth:

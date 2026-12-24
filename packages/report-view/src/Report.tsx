@@ -7,6 +7,7 @@ import type {
   ContextCostReport,
   Recommendation,
   RuleResult,
+  SkippedFile,
   UngradedGroup,
 } from "./schema";
 import { Badge } from "./components/ui/badge";
@@ -610,6 +611,34 @@ function detailSections(data: AuditReport): Section[] {
   return out.filter((x): x is Section => x !== null);
 }
 
+/** `5 GitHub Copilot (not supported yet), 1 unreadable`: what was skipped, by reason. */
+function skippedText(skipped: readonly SkippedFile[]): string {
+  const reasons = skipped.map((s) => {
+    switch (s.reason) {
+      case "unsupported-tool":
+        return `${s.tool} (not supported yet)`;
+      case "unreadable":
+        return "unreadable";
+      case "unread-folder":
+        return "in folders none of your agents reads";
+    }
+  });
+  return [...new Set(reasons)]
+    .map((r) => `${reasons.filter((x) => x === r).length} ${r}`)
+    .join(", ");
+}
+
+/** What the grade covers, said only when some agent file was not checked. */
+function CoverageLine({ coverage }: { coverage: AuditReport["coverage"] }) {
+  if (coverage === undefined || coverage.skipped.length === 0) return null;
+  return (
+    <p className="mt-2 text-[15px] text-foreground-soft">
+      Checked {plural(coverage.checked, "file")}, skipped{" "}
+      {coverage.skipped.length}: {skippedText(coverage.skipped)}
+    </p>
+  );
+}
+
 /** "What it ships" — context, not a finding, so it closes the report as one
  * line; the optional spec-adoption fold sits under it, collapsed. */
 function ShipsSection({ data, alt }: { data: AuditReport; alt: boolean }) {
@@ -635,6 +664,7 @@ function ShipsSection({ data, alt }: { data: AuditReport; alt: boolean }) {
             <span className={TEXT.warn}>{inventory.untested} untested</span>
           )}
         </p>
+        <CoverageLine coverage={data.coverage} />
         {/* Optional, folded, last on purpose: spec-adoption is a hardening
             upsell, not a failure — surfacing "N surfaces not yet managed" high
             up reads as a nag to a first-time reader. Collapsed by default. */}

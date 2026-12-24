@@ -21,16 +21,21 @@ import {
   formatAuditScore,
   gradeDerivation,
 } from "./audit-score.js";
-import { applyRules, gradedView } from "./core/apply-rules.js";
+import {
+  applyRules,
+  gradedView,
+  type FilteredScan,
+} from "./core/apply-rules.js";
 import { defaultSeverities } from "./core/rule.js";
 import { diskView } from "./host/disk-view.io.js";
 import { skillsHome } from "./core/layout.js";
 import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
-import { auditAlertList, scanPlugin, type AuditAlert } from "./scan.js";
+import { auditAlertList, type AuditAlert, type ScanReport } from "./scan.js";
 import { FINDINGS, reportWith } from "./score-fixtures.test-support.js";
 import { PRINTED_COVERAGE, PRINTED_RINGS } from "./score-core.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { scanOne } from "./testing/scan-one.test-support.js";
 
 /**
  * R4: an alert never vanishes silently. A real scan of a directory whose
@@ -53,12 +58,11 @@ sharedSuite("the first screen keeps every alert", (adapter) => {
         RULES,
         RULE_GROUPS,
         ruleResolver(defaultSeverities(RULES)),
-        scanPlugin(diskView(dir), layout, dialect),
+        scanOne(diskView(dir), { layout, dialect }),
       );
       const out = formatFirstScreen({
         name: "repo",
         report: buildAuditReport(scan, {
-          harness: layout.name,
           testbudVersion: "0.0.0-test",
         }),
         scan: gradedView(scan),
@@ -68,7 +72,7 @@ sharedSuite("the first screen keeps every alert", (adapter) => {
       });
       // The fixture is what it claims: a warning and a budget overrun.
       expect(scan.warnings.length).toBeGreaterThan(0);
-      const over = scan.instructionWeight?.overBy ?? 0;
+      const over = scan.harnesses[0].instructionWeight?.overBy ?? 0;
       expect(over).toBeGreaterThan(0);
       // Guards: a loader warning dropped from the first screen without a count (R4).
       const counted = auditAlertList(scan).filter((a) => a.shown === "counted");
@@ -102,6 +106,8 @@ function screenOf(
         commands: 0,
         mcp: false,
         untested: 0,
+        untestedHarness: 0,
+        unevaluated: 0,
       },
     },
     scan: { ...r, findings: [] },
@@ -189,6 +195,8 @@ it("the footer counts the fixes left out and names where they are", () => {
         commands: 0,
         mcp: false,
         untested: 0,
+        untestedHarness: 0,
+        unevaluated: 0,
       },
     },
     scan: { ...r, findings: [] },
@@ -220,6 +228,8 @@ it("the Tests & evals row never invents a denominator and never reads as failing
         commands: 0,
         mcp: false,
         untested: 2,
+        untestedHarness: 2,
+        unevaluated: 2,
       },
     },
     scan: { ...r, findings: [] },
@@ -256,6 +266,8 @@ it("the Tests & evals row keeps the placement-only caveat when no run is on reco
           commands: 0,
           mcp: false,
           untested: 0,
+          untestedHarness: 0,
+          unevaluated: 0,
         },
       },
       scan: { ...scan, findings: [] },
@@ -295,12 +307,11 @@ function scannedScreen(
       RULES,
       RULE_GROUPS,
       ruleResolver(defaultSeverities(RULES)),
-      scanPlugin(diskView(dir), layout, dialect),
+      scanOne(diskView(dir), { layout, dialect }),
     );
     const out = formatFirstScreen({
       name: "repo",
       report: buildAuditReport(scan, {
-        harness: layout.name,
         testbudVersion: "0.0.0-test",
       }),
       scan: gradedView(scan),
@@ -364,9 +375,8 @@ const ringRows = (out: string): readonly string[] =>
  * one surface short of `evaluable`: the widest Tests & evals row at that count.
  */
 const widestCoverageScreen = (
-  scan: ReturnType<typeof applyRules<ReturnType<typeof scanPlugin>>>,
+  scan: FilteredScan<ScanReport>,
   evaluable: number,
-  harness: string,
 ): string => {
   const wide = {
     ...scan,
@@ -377,7 +387,6 @@ const widestCoverageScreen = (
     coverageEvidence: { executed: 0, colocated: evaluable - 1, configured: 0 },
   };
   const report = buildAuditReport(wide, {
-    harness,
     testbudVersion: "0.0.0-test",
   });
   return formatFirstScreen({
@@ -407,12 +416,12 @@ sharedSuite("every ring row fits the first screen", (adapter) => {
         RULES,
         RULE_GROUPS,
         ruleResolver(defaultSeverities(RULES)),
-        scanPlugin(diskView(dir), layout, dialect),
+        scanOne(diskView(dir), { layout, dialect }),
       );
       // Tests found only by placement and evals measured, at the widest count of
       // each width: two, three and four-plus digits (where the row turns to percent).
       for (const evaluable of [99, 999, 120_000]) {
-        const out = widestCoverageScreen(scan, evaluable, layout.name);
+        const out = widestCoverageScreen(scan, evaluable);
         const rows = ringRows(out);
         // Guards: a ring left out of the width check by a filter that matches nothing.
         expect(rows.length).toBe(PRINTED_RINGS.length);
@@ -442,7 +451,7 @@ sharedSuite(
           RULES,
           RULE_GROUPS,
           ruleResolver(defaultSeverities(RULES)),
-          scanPlugin(diskView(dir), layout, dialect),
+          scanOne(diskView(dir), { layout, dialect }),
         );
         return auditAlertList(scan);
       } finally {

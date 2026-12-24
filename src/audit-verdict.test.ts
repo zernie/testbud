@@ -12,7 +12,8 @@ import { describe, it, expect } from "vitest";
 import { computeVerdict } from "./audit-verdict.js";
 import { auditScore } from "./audit-score.js";
 import { optimize } from "./optimize.js";
-import type { ScanReport } from "./scan.js";
+import type { HarnessScan, ScanReport } from "./scan.js";
+import { oneHarnessReport } from "./testing/one-harness-report.test-support.js";
 import { FINDINGS, reportWith } from "./score-fixtures.test-support.js";
 import {
   pluralizeLabel,
@@ -22,42 +23,9 @@ import {
 import type { Recommendation } from "./optimize.js";
 
 /** A clean, loaded report; override fields per test. */
-function makeReport(over: Partial<ScanReport> = {}): ScanReport {
-  return {
-    dir: "/x",
-    instructions: null,
-    skills: [],
-    agents: [],
-    hooks: [],
-    hookInventory: [],
-    handWrittenHooks: [],
-    staleHooks: [],
-    commands: 1, // a surface, so it's not the empty machine
-    mcp: false,
-    hookEventIssues: [],
-    frontmatterIssues: [],
-    frontmatterValueIssues: [],
-    skillMetaIssues: [],
-    mcpIssues: [],
-    mcpHookIssues: [],
-    descriptionOverlaps: [],
-    descriptionBudgetIssues: [],
-    trifectaFindings: [],
-    skillFenceIssues: [],
-    instructionImportIssues: [],
-    instructionImportsChecked: 0,
-    pluginLayoutIssues: [],
-    unclaimedSurfaces: [],
-    delegationTrifecta: [],
-    hookBlockFindings: [],
-    hookMatcherFindings: [],
-    malformedFrontmatter: [],
-    warnings: [],
-    untested: 0,
-    puritySummary: { pure: 0, bounded: 0, unrestricted: 0 },
-    ...over,
-  } as ScanReport;
-}
+const makeReport = (over: Partial<HarnessScan> = {}): ScanReport =>
+  // one command: a surface, so it is not the empty machine
+  oneHarnessReport({ commands: 1, ...over });
 
 /** The verdict computed from a report's REAL score + recommendations. */
 function verdictFor(report: ScanReport) {
@@ -288,6 +256,7 @@ describe("computeVerdict", () => {
       fix: "f",
       detector: "no-such-detector",
       confidence: "likely",
+      harnesses: ["h"],
     };
     const v = computeVerdict({
       report,

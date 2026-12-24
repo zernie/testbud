@@ -32,7 +32,7 @@ import {
 const INTEGRITY = printedLabelOf("Truthfulness");
 const TESTS_AND_EVALS = PRINTED_COVERAGE.label;
 import type { Recommendation } from "./optimize.js";
-import { scanPlugin } from "./scan.js";
+
 import type { HarnessAdapter } from "./core/adapter.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -43,6 +43,7 @@ import { defaultSeverities } from "./core/rule.js";
 import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { diskView } from "./host/disk-view.io.js";
+import { scanOne } from "./testing/scan-one.test-support.js";
 
 /** A real report off a real scan of an empty directory; tests set what they read. */
 function cleanReport(adapter: HarnessAdapter): AuditReport {
@@ -54,9 +55,9 @@ function cleanReport(adapter: HarnessAdapter): AuditReport {
         RULES,
         RULE_GROUPS,
         ruleResolver(defaultSeverities(RULES)),
-        scanPlugin(diskView(dir), layout, dialect),
+        scanOne(diskView(dir), { layout, dialect }),
       ),
-      { harness: layout.name, testbudVersion: "0.0.0-test" },
+      { testbudVersion: "0.0.0-test" },
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -69,6 +70,9 @@ const ring = (
   extra: Partial<CategoryScore> = {},
 ): CategoryScore => ({ key, score, weight: 1, findings: [], ...extra });
 
+/** The harness every hand-built finding here holds for. */
+const HELD = { harnesses: ["h"] } as const;
+
 const rec = (surface: string, fix: string): Recommendation => ({
   surface,
   action: "fix",
@@ -76,6 +80,7 @@ const rec = (surface: string, fix: string): Recommendation => ({
   fix,
   detector: "broken-ref",
   confidence: "likely",
+  ...HELD,
 });
 
 /** Head: C · 74, Safety 82, four fixes worth 2 / 9 / 5 / 1 points. */
@@ -313,6 +318,7 @@ sharedSuite("renderAuditPrSummary — finding groups", (adapter) => {
       problem: `problem ${k}`,
       edit: `edit ${k}`,
       names: [`${k}-a`, `${k}-b`],
+      ...HELD,
     }));
     const md = renderAuditPrSummary(
       findingsOnly(adapter, [
@@ -345,6 +351,7 @@ sharedSuite("renderAuditPrSummary — finding groups", (adapter) => {
       problem: `problem ${String(i)}`,
       edit: `edit ${String(i)}`,
       names: [`unit${String(i)}`],
+      ...HELD,
     }));
     const md = renderAuditPrSummary(
       findingsOnly(adapter, [
@@ -366,6 +373,7 @@ sharedSuite("renderAuditPrSummary — group budget", (adapter) => {
       problem: `\`allowed-tools:\` pre-approves \`mcp__server_${String(i)}__tool\`, a trifecta leg`,
       edit: "drop the pre-approval",
       names: [`skill-${String(i)}`],
+      ...HELD,
     }));
     const md = renderAuditPrSummary(
       findingsOnly(adapter, [
@@ -383,7 +391,9 @@ sharedSuite(
   "renderAuditPrSummary — ring findings and short fix lists",
   (adapter) => {
     it("keeps a table row one row when a finding holds a pipe or a newline", () => {
-      const groups = [{ problem: "a | b\nc", edit: "e", names: ["u"] }];
+      const groups = [
+        { problem: "a | b\nc", edit: "e", names: ["u"], ...HELD },
+      ];
       const md = renderAuditPrSummary(
         findingsOnly(adapter, [
           ring("Safety", 60, { findings: groups.map(groupLine), groups }),

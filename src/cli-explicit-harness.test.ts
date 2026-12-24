@@ -77,7 +77,9 @@ function tree(root: string): string[] {
 }
 
 const AuditMeta = z.object({
-  meta: z.object({ harness: z.string(), harnessBasis: z.string() }),
+  meta: z.object({
+    harnesses: z.array(z.object({ name: z.string(), basis: z.string() })),
+  }),
 });
 
 describe("audit and lint refuse a repo that names no harness", () => {
@@ -140,8 +142,7 @@ describe("a named harness runs, and says what named it", () => {
       );
       const byFlag = AuditMeta.parse(JSON.parse(flagged.stdout));
       expect(byFlag.meta).toEqual({
-        harness: adapter.name,
-        harnessBasis: "--harness=",
+        harnesses: [{ name: adapter.name, basis: "--harness=" }],
       });
 
       const declared = repo({
@@ -154,8 +155,7 @@ describe("a named harness runs, and says what named it", () => {
       const byConfig = await cli(declared, "audit", "--json");
       expect(byConfig.exitCode, byConfig.stderr).toBe(0);
       expect(AuditMeta.parse(JSON.parse(byConfig.stdout)).meta).toEqual({
-        harness: adapter.name,
-        harnessBasis: ".testbudrc.json",
+        harnesses: [{ name: adapter.name, basis: ".testbudrc.json" }],
       });
     },
   );

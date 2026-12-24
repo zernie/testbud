@@ -79,6 +79,8 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [],
+    "skippedFiles": [],
     "unclaimedSurfaces": [
       {
         "dir": "agents",
@@ -313,6 +315,27 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 0,
+      "skipped": [
+        {
+          "path": "agents/ui-visual-validator.md",
+          "reason": "unread-folder"
+        },
+        {
+          "path": "commands/accessibility-audit.md",
+          "reason": "unread-folder"
+        },
+        {
+          "path": "skills/screen-reader-testing/SKILL.md",
+          "reason": "unread-folder"
+        },
+        {
+          "path": "skills/wcag-audit-patterns/SKILL.md",
+          "reason": "unread-folder"
+        }
+      ]
+    }
   }
 }

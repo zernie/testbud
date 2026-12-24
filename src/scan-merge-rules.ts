@@ -14,8 +14,11 @@ import type { HookLine } from "./scan-core.js";
 import type { ListRule } from "./scan-merge-list.js";
 import type { ListField, ScanReport } from "./scan-report.js";
 
+/** Each member of a union without its harnesses: a plain `Omit` merges them. */
+type Unheld<T> = T extends unknown ? Omit<T, "harnesses"> : never;
+
 /** What one row of a scan's list looks like, whichever harness read it. */
-type EntryOf<K extends ListField> = Omit<ScanReport[K][number], "harnesses">;
+type EntryOf<K extends ListField> = Unheld<ScanReport[K][number]>;
 
 export type ListRules = {
   readonly [K in ListField]: ListRule<EntryOf<K>>;
@@ -100,6 +103,11 @@ export const LIST_RULES: ListRules = {
     about: (i) => [i.finding.key, i.finding.line],
   },
   pluginLayoutIssues: { files: (i) => [i.dir], about: () => [] },
+  checkedFiles: { files: (f) => [f.path], about: () => [] },
+  skippedFiles: {
+    files: (f) => [f.path],
+    about: (f) => [f.reason, f.reason === "unsupported-tool" ? f.tool : null],
+  },
   unclaimedSurfaces: { files: (u) => [u.dir], about: (u) => [u.kind] },
   delegationRisks: {
     files: (d) => [d.path],

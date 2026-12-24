@@ -130,7 +130,7 @@ Almost nothing. Your CLAUDE.md or AGENTS.md works as it is, and your rules run i
 
 - **Claude Code:** everything.
 - **Codex:** in progress. `lint` and `audit` read AGENTS.md today. Hooks and some skill fields don't work yet. [What works on Codex →](docs/harnesses.md#what-works-on-codex)
-- **Cursor, Gemini, OpenCode and others:** not yet. The core isn't tied to one agent, so each needs one adapter. [Write one →](docs/authoring-an-adapter.md)
+- **GitHub Copilot, Cursor, Gemini, OpenCode and others:** not yet. `audit` and `lint` count such files as skipped, never as problems ([how](docs/harnesses.md#agents-testbud-does-not-support-yet)). Each needs one adapter. [Write one →](docs/authoring-an-adapter.md)
 - **rulesync, Ruler, `npx skills`:** yes. A skill synced to several agents is checked once. [How →](docs/harnesses.md#with-rulesync-ruler-or-npx-skills)
 - **A local model:** `lint` and `test` use no model at all, so whatever model your agent runs doesn't matter. Only `eval`, and the check `audit` asks about, run a model, through your `claude` or `codex` CLI.
 

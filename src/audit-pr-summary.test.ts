@@ -521,3 +521,28 @@ sharedSuite("renderAuditPrSummary — size", (adapter) => {
     expect(md).toMatch(/and \d+ more/);
   });
 });
+
+sharedSuite("what was skipped", (adapter) => {
+  it("is said once, and not at all when nothing was", () => {
+    const report = cleanReport(adapter);
+    const skipped = [
+      { path: "Q.md", reason: "unsupported-tool", tool: "Quill" },
+    ] as const;
+    const md = renderAuditPrSummary(
+      {
+        ...report,
+        coverage: { checked: 2, skipped },
+      },
+      { kind: "none" },
+    );
+    // Guards: a PR comment whose grade hides the files it does not cover.
+    expect(md).toContain("checked 2 files, skipped 1:");
+    expect(md).toContain("1 Quill file: not supported yet");
+    expect(
+      renderAuditPrSummary(
+        { ...report, coverage: { checked: 2, skipped: [] } },
+        { kind: "none" },
+      ),
+    ).not.toContain("skipped");
+  });
+});

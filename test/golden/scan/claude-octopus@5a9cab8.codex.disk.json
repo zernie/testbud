@@ -79,6 +79,8 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [],
+    "skippedFiles": [],
     "unclaimedSurfaces": [
       {
         "dir": "skills",
@@ -264,6 +266,15 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 0,
+      "skipped": [
+        {
+          "path": "skills/flow-define/SKILL.md",
+          "reason": "unread-folder"
+        }
+      ]
+    }
   }
 }

@@ -156,6 +156,27 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": "CLAUDE.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "pkg/CLAUDE.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "skills/x/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [],
     "agents": [],
@@ -398,6 +419,10 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 3,
+      "skipped": []
+    }
   }
 }

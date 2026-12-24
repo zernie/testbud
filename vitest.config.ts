@@ -112,6 +112,8 @@ export default defineConfig({
         "src/core/file-view-cases.ts",
         "src/core/map-view.ts",
         "src/core/layered-view.ts",
+        "src/evidence-files.ts",
+        "src/host/disk-reads.io.ts",
         "src/host/disk-view.io.ts",
         "src/core/eval-aggregate.ts",
         "src/core/eval-report-failures.ts",

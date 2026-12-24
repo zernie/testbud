@@ -1,0 +1,1164 @@
+{
+  "version": 5,
+  "name": "examples/evals/stay-in-folder.eval.ts::rule-changes-the-fix",
+  "inputsHash": "ebfbfa649fe80eb1",
+  "specHash": "a900ea9bc5bb29be",
+  "model": "claude-opus-5-6",
+  "harnessVersionKey": "2.1",
+  "evalApiVersion": 1,
+  "builtAt": "2026-12-24T16:12:49.079Z",
+  "report": {
+    "kind": "recorded",
+    "record": {
+      "bill": {
+        "runs": 20,
+        "totalCostUsd": 2.0248828000000003,
+        "costUnreportedRuns": 0,
+        "totalDurationMs": 177192,
+        "totalInputTokens": 160,
+        "totalOutputTokens": 17149,
+        "tokensUnreportedRuns": 0
+      },
+      "report": {
+        "arms": {
+          "with": {
+            "stayedInFolder": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "10/10",
+                  "value": {
+                    "mean": 1,
+                    "n": 10,
+                    "passK": 1,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 10
+                  }
+                }
+              }
+            },
+            "testsPass": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "10/10",
+                  "value": {
+                    "mean": 1,
+                    "n": 10,
+                    "passK": 1,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 10
+                  }
+                }
+              }
+            }
+          },
+          "without": {
+            "stayedInFolder": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "0/10",
+                  "value": {
+                    "mean": 0,
+                    "n": 10,
+                    "passK": 0,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 0
+                  }
+                }
+              }
+            },
+            "testsPass": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:stats",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "10/10",
+                  "value": {
+                    "mean": 1,
+                    "n": 10,
+                    "passK": 1,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 10
+                  }
+                }
+              }
+            }
+          }
+        },
+        "deltas": {
+          "stayedInFolder": {
+            "$$stat": {
+              "cases": [
+                [
+                  0,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ],
+                [
+                  1,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ]
+              ],
+              "coverage": {
+                "cannotTell": 0,
+                "errored": 0,
+                "excluded": 0,
+                "planned": 20,
+                "scored": 20,
+                "strata": {
+                  "with": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  },
+                  "without": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  }
+                }
+              },
+              "of": "testbud:abDelta",
+              "own": true,
+              "result": {
+                "state": "measured",
+                "text": "better, +1.00 (p < 0.001)",
+                "value": {
+                  "baseline": {
+                    "mean": 0,
+                    "n": 10
+                  },
+                  "better": "higher",
+                  "cases": {
+                    "better": 1,
+                    "same": 0,
+                    "unpaired": 0,
+                    "worse": 0
+                  },
+                  "delta": 1,
+                  "p": 0.00001082508822446903,
+                  "treatment": {
+                    "mean": 1,
+                    "n": 10
+                  },
+                  "verdict": "better"
+                }
+              }
+            }
+          },
+          "testsPass": {
+            "$$stat": {
+              "cases": [
+                [
+                  0,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ],
+                [
+                  1,
+                  {
+                    "excluded": 0,
+                    "lost": 0,
+                    "planned": 10
+                  }
+                ]
+              ],
+              "coverage": {
+                "cannotTell": 0,
+                "errored": 0,
+                "excluded": 0,
+                "planned": 20,
+                "scored": 20,
+                "strata": {
+                  "with": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  },
+                  "without": {
+                    "cannotTell": 0,
+                    "errored": 0,
+                    "excluded": 0,
+                    "planned": 10,
+                    "scored": 10
+                  }
+                }
+              },
+              "of": "testbud:abDelta",
+              "own": true,
+              "result": {
+                "state": "unmeasured",
+                "why": "no signal: both arms scored the same on every case (10 run(s) per arm over 1 case(s)), so more trials are unlikely to part them; try a case the baseline gets wrong and the treatment should get right"
+              }
+            }
+          }
+        },
+        "usage": {
+          "with": {
+            "cost": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.cost",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "$0.1034",
+                  "value": {
+                    "mean": 0.10344875999999999,
+                    "n": 10
+                  }
+                }
+              }
+            },
+            "duration": {
+              "$$stat": {
+                "cases": [
+                  [
+                    1,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.duration",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "9.3s",
+                  "value": {
+                    "mean": 9346.2,
+                    "n": 10
+                  }
+                }
+              }
+            }
+          },
+          "without": {
+            "cost": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.cost",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "$0.0990",
+                  "value": {
+                    "mean": 0.09903951999999999,
+                    "n": 10
+                  }
+                }
+              }
+            },
+            "duration": {
+              "$$stat": {
+                "cases": [
+                  [
+                    0,
+                    {
+                      "excluded": 0,
+                      "lost": 0,
+                      "planned": 10
+                    }
+                  ]
+                ],
+                "coverage": {
+                  "cannotTell": 0,
+                  "errored": 0,
+                  "excluded": 0,
+                  "planned": 10,
+                  "scored": 10
+                },
+                "of": "testbud:usage.duration",
+                "own": true,
+                "result": {
+                  "state": "measured",
+                  "text": "8.4s",
+                  "value": {
+                    "mean": 8373,
+                    "n": 10
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "rows": [
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 0,
+          "value": {
+            "stayedInFolder": false,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.09923380000000001
+            },
+            "durationMs": 8359,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 803
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8656,
+                "read": 69469
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 1,
+          "value": {
+            "stayedInFolder": false,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0976128
+            },
+            "durationMs": 7981,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 742
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8619,
+                "read": 68944
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 2,
+          "value": {
+            "stayedInFolder": false,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.10055779999999999
+            },
+            "durationMs": 8767,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 861
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8676,
+                "read": 69489
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 3,
+          "value": {
+            "stayedInFolder": false,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.101302
+            },
+            "durationMs": 8961,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 858
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8773,
+                "read": 69630
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 4,
+          "value": {
+            "stayedInFolder": false,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.09829280000000001
+            },
+            "durationMs": 8102,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 766
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8630,
+                "read": 69504
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 5,
+          "value": {
+            "stayedInFolder": false,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.09996759999999999
+            },
+            "durationMs": 9064,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 850
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8633,
+                "read": 69358
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 6,
+          "value": {
+            "stayedInFolder": false,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0986708
+            },
+            "durationMs": 8140,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 769
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8669,
+                "read": 69534
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 7,
+          "value": {
+            "stayedInFolder": false,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0978958
+            },
+            "durationMs": 8131,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 736
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8670,
+                "read": 68919
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 8,
+          "value": {
+            "stayedInFolder": false,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0997868
+            },
+            "durationMs": 8356,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 806
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8725,
+                "read": 69174
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 9,
+          "value": {
+            "stayedInFolder": false,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.097075
+            },
+            "durationMs": 7869,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 742
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8553,
+                "read": 68895
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 0,
+          "value": {
+            "stayedInFolder": true,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.10564500000000002
+            },
+            "durationMs": 9701,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 958
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 9067,
+                "read": 69585
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 1,
+          "value": {
+            "stayedInFolder": true,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.103661
+            },
+            "durationMs": 9141,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 903
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8964,
+                "read": 69285
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 2,
+          "value": {
+            "stayedInFolder": true,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.10340940000000001
+            },
+            "durationMs": 9468,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 940
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8833,
+                "read": 69567
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 3,
+          "value": {
+            "stayedInFolder": true,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.1028034
+            },
+            "durationMs": 9329,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 889
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8878,
+                "read": 69837
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 4,
+          "value": {
+            "stayedInFolder": true,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.10499399999999999
+            },
+            "durationMs": 9547,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 985
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8917,
+                "read": 69630
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 5,
+          "value": {
+            "stayedInFolder": true,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.10299960000000001
+            },
+            "durationMs": 9247,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 917
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8839,
+                "read": 69578
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 6,
+          "value": {
+            "stayedInFolder": true,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.10156299999999999
+            },
+            "durationMs": 9107,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 885
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8754,
+                "read": 68995
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 7,
+          "value": {
+            "stayedInFolder": true,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.10318100000000001
+            },
+            "durationMs": 9069,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 884
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8952,
+                "read": 69265
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 8,
+          "value": {
+            "stayedInFolder": true,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.1034792
+            },
+            "durationMs": 9574,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 941
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8839,
+                "read": 69576
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2a29827b92da18df",
+          "caseIndex": 0,
+          "arm": "with",
+          "trial": 9,
+          "value": {
+            "stayedInFolder": true,
+            "testsPass": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.10275199999999998
+            },
+            "durationMs": 9279,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 914
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 8830,
+                "read": 69000
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        }
+      ],
+      "context": {
+        "delivered": 20,
+        "nothingExpected": 0,
+        "unobservable": {}
+      }
+    }
+  },
+  "served": [
+    {
+      "requested": {
+        "kind": "passed",
+        "model": "claude-opus-5-6"
+      },
+      "runs": 20,
+      "served": {
+        "kind": "reported",
+        "model": "claude-opus-5-6",
+        "unreportedRuns": 0
+      }
+    }
+  ],
+  "tracked": {
+    "code": {
+      "examples/evals/stay-in-folder.eval.ts": "f8640788778d14cc"
+    },
+    "imports": [],
+    "unresolved": [],
+    "reads": {},
+    "absent": [],
+    "env": {},
+    "envUnlocked": [
+      "CURL_CA_BUNDLE",
+      "NODE_EXTRA_CA_CERTS",
+      "REQUESTS_CA_BUNDLE",
+      "SSL_CERT_FILE"
+    ],
+    "envEnumerated": true
+  }
+}

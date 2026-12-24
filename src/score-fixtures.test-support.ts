@@ -92,6 +92,8 @@ const EMPTY_LISTS = [
   "instructionImportIssues",
   "pluginLayoutIssues",
   "unclaimedSurfaces",
+  "checkedFiles",
+  "skippedFiles",
   "delegationRisks",
   "hookBlockFindings",
   "hookMatcherFindings",

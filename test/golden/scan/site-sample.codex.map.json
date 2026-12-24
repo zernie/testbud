@@ -79,6 +79,8 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [],
+    "skippedFiles": [],
     "unclaimedSurfaces": [
       {
         "dir": "agents",
@@ -288,6 +290,23 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 0,
+      "skipped": [
+        {
+          "path": "agents/reviewer.md",
+          "reason": "unread-folder"
+        },
+        {
+          "path": "skills/deploy/SKILL.md",
+          "reason": "unread-folder"
+        },
+        {
+          "path": "skills/release/SKILL.md",
+          "reason": "unread-folder"
+        }
+      ]
+    }
   }
 }

@@ -235,6 +235,45 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": "CLAUDE.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "skills/own-claude-code/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": ".ai/skills/extra-claude-code/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "AGENTS.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": ".agents/skills/own-codex/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": ".ai/.agents/skills/extra-codex/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [],
     "agents": [],
@@ -588,6 +627,10 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 6,
+      "skipped": []
+    }
   }
 }

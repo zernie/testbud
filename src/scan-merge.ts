@@ -8,6 +8,7 @@
  */
 import { map, pick, sortBy } from "remeda";
 
+import type { SkippedFile } from "./checked-files.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
 import type { Held } from "./core/held.js";
 import { once } from "./core/once.js";
@@ -46,10 +47,14 @@ const readingOf = ({
   ...pick(s, ["instructions", "instructionWeight", "alwaysLoaded", "onDemand"]),
 });
 
+/** A file the system would not open: one harness's word is enough. */
+const isUnreadable = (f: Readonly<SkippedFile>): boolean =>
+  f.reason === "unreadable";
+
 /**
  * The lists that claim NO harness does something, kept only where that is
- * true: a skill another harness loads is not unread, a file another harness
- * loads as an agent is loaded, and a repository one harness finds empty is not
+ * true: a skill another harness loads is not unread or skipped, a file another
+ * harness loads as an agent is loaded, and a repository one harness finds empty is not
  * empty. A harness that never looks at a file says nothing about it, so a
  * "not loaded" note needs no second witness, only no harness that loads it.
  */
@@ -69,6 +74,7 @@ function trueOfAll(
       lists.unclaimedSurfaces.filter(byAll),
       scans.map(({ item }) => item.unclaimedSurfaces),
     ),
+    skippedFiles: lists.skippedFiles.filter((f) => isUnreadable(f) || byAll(f)),
     notLoadedAgents: lists.notLoadedAgents.filter(
       (n) => !loaded.has(files.real(n.path)),
     ),

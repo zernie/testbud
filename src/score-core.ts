@@ -505,8 +505,8 @@ function contractRows(r: ScanReport): readonly Deduction[] {
  * of what loads, hand-written hooks, MCP and output styles included), the #240
  * shape (skills under `.ai/` and nothing else). Beside a read surface they are most likely another agent
  * tool's folders, which load in that tool, so they are shown as advisory
- * (#1120). An unknown tool cannot be told from a misplaced dir by its path,
- * and a hand-kept list of other tools would go stale in silence.
+ * (#1120). The folders of a tool testbud knows by name never get here: they are
+ * skipped files (`./unsupported-tools.ts`), not unread ones (#1432).
  */
 export function unreadSurfacesCharged(r: ScanReport): boolean {
   return r.unclaimedSurfaces.length > 0 && isEmptyMachine(r);

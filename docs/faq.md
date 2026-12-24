@@ -41,8 +41,8 @@ No. `init` is **non-destructive**. If you already have a `CLAUDE.md` / `AGENTS.m
 
 Claude Code fully, Codex in part. testbud is built and tested on Claude Code. Codex support,
 via [`testbud/harness/codex`](harnesses.md), is a work in progress, and
-[what works on Codex](harnesses.md#what-works-on-codex) lists every gap. Other agents (Cursor,
-Gemini, OpenCode) need an adapter each, and `audit`, `lint` and `test` use no model, so the model
+[what works on Codex](harnesses.md#what-works-on-codex) lists every gap. Other agents (GitHub
+Copilot, Cursor, Gemini, OpenCode) need an adapter each, and `audit`, `lint` and `test` use no model, so the model
 your agent runs does not matter to them. `lint` reads the agents listed in `.testbudrc.json`
 (`init` writes the list); `audit` also works without it, from each agent's own files
 ([how testbud picks](harnesses.md#how-the-cli-picks-a-harness)). The Lint layer is harness-agnostic. The

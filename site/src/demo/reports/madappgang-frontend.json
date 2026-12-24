@@ -140,5 +140,9 @@
         ]
       }
     }
-  ]
+  ],
+  "coverage": {
+    "checked": 1,
+    "skipped": []
+  }
 }

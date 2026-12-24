@@ -115,6 +115,27 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": "AGENTS.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": ".agents/skills/s/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": ".agents/skills/t/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [],
     "agents": [],
@@ -330,6 +351,10 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 3,
+      "skipped": []
+    }
   }
 }

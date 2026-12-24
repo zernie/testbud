@@ -116,6 +116,8 @@ What testbud can check today: each kind of file an agent loads, on each harness.
 
 ✅ works · 🟡 partial · 🔴 gap, or nobody has tried it · n/a: not applicable.
 
+Other agents have no column because testbud checks nothing in them yet. `audit` and `lint` [count their files as skipped](harnesses.md#agents-testbud-does-not-support-yet).
+
 In an **eval** column, 🟡 on Claude Code means the eval takes the same setup as the test, and nobody has run that surface on a real model yet ([#1427](https://github.com/zernie/testbud/issues/1427)). On Codex, evals run without the sandbox, so you opt in by name ([#1078](https://github.com/zernie/testbud/issues/1078)).
 
 Notes on the partial cells:

@@ -7,21 +7,30 @@ import type { FixSlot } from "./audit-fix-first.js";
 import type { FixScan } from "./audit-fix-source.js";
 import type { Paint } from "./term-render.js";
 import { uncheckedHooks } from "./audit-wiring-claim.js";
-import { unverifiedInstructions, type AuditAlert } from "./scan.js";
+import { checkedCoverage, coverageLines } from "./checked-files.js";
+import {
+  dropsFrontmatter,
+  unverifiedInstructions,
+  type AuditAlert,
+} from "./scan.js";
 
 /**
  * What an empty Fix first may claim. `unscored`: no grade, so no all-clear;
- * `partial`: graded, but the instruction file's references or some hook lines
- * were not checked;
+ * `dropped`: an alert above names a file whose frontmatter the agent ignores,
+ * so no tick may stand under it;
+ * `partial`: graded, but the instruction file's references, some hook lines or
+ * whole files were not checked;
  * `full`: everything the audit reads was checked.
  */
-export type Coverage = "unscored" | "partial" | "full";
+export type Coverage = "unscored" | "dropped" | "partial" | "full";
 
 /** How much an all-clear may cover, from the grade and the instruction file. */
 export function coverageOf(graded: boolean, scan: FixScan): Coverage {
   if (!graded) return "unscored";
+  if (dropsFrontmatter(scan)) return "dropped";
   return unverifiedInstructions(scan).length > 0 ||
-    uncheckedHooks(scan) !== null
+    uncheckedHooks(scan) !== null ||
+    checkedCoverage(scan).skipped.length > 0
     ? "partial"
     : "full";
 }
@@ -35,6 +44,8 @@ export function allClearLines(
   switch (coverage) {
     case "unscored":
       return [];
+    case "dropped":
+      return ["No other problem found in what was checked.", ""];
     case "partial":
       return [`${tick} Nothing broken found in what was checked.`, ""];
     case "full":
@@ -76,9 +87,16 @@ export function underRingLines(
   const lines = [
     ...uncheckedHookLines(scan, paint),
     ...own.map((a) => a.line),
+    ...skippedLines(scan),
     ...pointer,
   ];
   return lines.map((l) => `  ${l}`);
+}
+
+/** What was skipped, when something was; a run that skipped nothing says so under `--verbose`. */
+function skippedLines(scan: FixScan): readonly string[] {
+  const coverage = checkedCoverage(scan);
+  return coverage.skipped.length === 0 ? [] : coverageLines(coverage);
 }
 
 /** What the Fix first block is built from. */

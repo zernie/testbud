@@ -380,6 +380,19 @@ export interface AuditReport {
    * absent when none does.
    */
   contextCost?: ContextCostReport[];
+  /** How many agent files were checked, and each that was not, with the reason. */
+  coverage?: CheckedCoverage;
+}
+
+/** One agent file nothing was checked in; `tool` when it belongs to an unsupported one. */
+export type SkippedFile =
+  | { path: string; reason: "unsupported-tool"; tool: string }
+  | { path: string; reason: "unreadable" }
+  | { path: string; reason: "unread-folder" };
+
+export interface CheckedCoverage {
+  checked: number;
+  skipped: SkippedFile[];
 }
 
 /** One file's share of an always-loaded part. */

@@ -79,6 +79,15 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": ".mcp.json",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "skippedFiles": [],
     "unclaimedSurfaces": [
       {
         "dir": "agents",
@@ -293,6 +302,27 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 1,
+      "skipped": [
+        {
+          "path": "agents/code-reviewer.md",
+          "reason": "unread-folder"
+        },
+        {
+          "path": "agents/critic.md",
+          "reason": "unread-folder"
+        },
+        {
+          "path": "skills/ask/SKILL.md",
+          "reason": "unread-folder"
+        },
+        {
+          "path": "skills/verify/SKILL.md",
+          "reason": "unread-folder"
+        }
+      ]
+    }
   }
 }

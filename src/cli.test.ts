@@ -1626,13 +1626,13 @@ describe("CLI: testbud init auto-detection", () => {
       JSON.stringify({ name: "test", scripts: {} }),
     );
     // A FILE under the directory: an empty dot-directory is no evidence (#1025).
-    const settings =
-      adapterForInstructionFile("CLAUDE.md")?.layout.settingsPath;
+    const adapter = adapterForInstructionFile("CLAUDE.md");
+    const settings = adapter?.layout.settingsPath;
     assert.ok(settings);
     mkdirSync(dirname(join(dir, settings)), { recursive: true });
     writeFileSync(join(dir, settings), "{}\n");
     const { stdout } = await run("init --no-plugin", dir);
-    assert.ok(stdout.includes("Claude Code"));
+    assert.ok(stdout.includes(`Detected: ${adapter?.name ?? ""}`));
     rmSync(dir, { recursive: true, force: true });
   });
 

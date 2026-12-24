@@ -1,5 +1,7 @@
 import { seal } from "./future.js";
 import { createRequire } from "node:module";
+import { editJsonc, isJsonObject } from "./jsonc-edit.js";
+import type { ParseError } from "jsonc-parser";
 // ES module: `require` does not exist; this one keeps the lazy, synchronous loads.
 const require = createRequire(import.meta.url); /**
  * `SettingsCodec` — the BYTES-TO-VALUE half of a harness's settings file, and
@@ -44,6 +46,12 @@ const loadTomlPatch: (
 ) => Readonly<typeof import("@decimalturn/toml-patch")> = require;
 const tomlPatch = (): Readonly<typeof import("@decimalturn/toml-patch")> =>
   loadTomlPatch("@decimalturn/toml-patch");
+/** Same lazy load, for JSON with comments. */
+const loadJsonc: (
+  id: "jsonc-parser",
+) => Readonly<typeof import("jsonc-parser")> = require;
+const jsonc = (): Readonly<typeof import("jsonc-parser")> =>
+  loadJsonc("jsonc-parser");
 
 /**
  * Reads and writes one harness's settings file format (JSON for Claude Code, TOML for Codex). Carried by each
@@ -100,6 +108,32 @@ export const tomlSettingsCodec: SettingsCodec = {
   edit: (previous, value) => tomlPatch().patch(previous, value),
 };
 
+function parseJsonc(text: string): Readonly<Record<string, unknown>> {
+  const { parse, printParseErrorCode } = jsonc();
+  // eslint-disable-next-line functional/prefer-immutable-types -- the parser reports by pushing into it.
+  const errors: ParseError[] = [];
+  const value: unknown = parse(text, errors, { allowTrailingComma: true });
+  if (errors.length > 0)
+    throw new SyntaxError(
+      `${printParseErrorCode(errors[0].error)} at position ${String(errors[0].offset)}`,
+    );
+  if (!isJsonObject(value)) throw new SyntaxError("not an object");
+  return value;
+}
+
+/**
+ * JSON with comments and trailing commas (OpenCode's `opencode.jsonc`).
+ *
+ * @public
+ */
+export const jsoncSettingsCodec: SettingsCodec = {
+  label: "jsonc",
+  parse: parseJsonc,
+  render: (value) => jsonSettingsCodec.render(value),
+  edit: (previous, value) =>
+    editJsonc(jsonc(), previous, { from: parseJsonc(previous), to: value }),
+};
+
 /** Thrown when an edit would not write back exactly the value asked for. */
 export class SettingsEditError extends Error {}
 
@@ -139,8 +173,8 @@ export function renderSettings(
 }
 
 /**
- * The settings codecs testbud ships, for a `PluginLayout.settings` whose file
- * is JSON or TOML. Write your own `SettingsCodec` for any other format.
+ * The settings codecs testbud ships, for a config file of a `PluginLayout`
+ * that is JSON, JSON with comments or TOML. Write your own `SettingsCodec` for any other format.
  *
  * @public
  */
@@ -148,17 +182,20 @@ export interface SettingsCodecs {
   readonly "~unconstructible": never;
   /** JSON settings (`.claude/settings.json`, `opencode.json`). */
   readonly json: SettingsCodec;
+  /** JSON with comments and trailing commas (`opencode.jsonc`). */
+  readonly jsonc: SettingsCodec;
   /** TOML settings (Codex's `.codex/config.toml`). */
   readonly toml: SettingsCodec;
 }
 
 /**
- * The shipped settings codecs, grouped: `settingsCodecs.json` and
- * `settingsCodecs.toml`.
+ * The shipped settings codecs, grouped: `settingsCodecs.json`,
+ * `settingsCodecs.jsonc` and `settingsCodecs.toml`.
  *
  * @public
  */
 export const settingsCodecs: SettingsCodecs = seal<SettingsCodecs>({
   json: jsonSettingsCodec,
+  jsonc: jsoncSettingsCodec,
   toml: tomlSettingsCodec,
 });

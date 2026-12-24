@@ -1275,6 +1275,8 @@ export default [
       "@iarna/toml",
       // Comment-keeping TOML edits (core/settings-codec.ts): text in, text out.
       "@decimalturn/toml-patch",
+      // The same for JSON with comments: text in, text out.
+      "jsonc-parser",
       "minimatch",
       "zod",
       "effect",

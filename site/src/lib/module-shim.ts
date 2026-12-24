@@ -18,6 +18,7 @@
  */
 import * as iarnaToml from "@iarna/toml";
 import * as jsYaml from "js-yaml";
+import * as jsoncParser from "jsonc-parser";
 import markdownIt from "markdown-it";
 import * as minimatch from "minimatch";
 import { getProcessor } from "@sh-syntax/sync-processor";
@@ -27,6 +28,7 @@ import wasmUrl from "sh-syntax/main.wasm?url";
 const BUNDLED: Readonly<Record<string, unknown>> = {
   "@iarna/toml": iarnaToml,
   "js-yaml": jsYaml,
+  "jsonc-parser": jsoncParser,
   "markdown-it": markdownIt,
   minimatch,
 };

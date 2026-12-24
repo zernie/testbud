@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Term } from "@/components/Term";
+import { Term, TermLine } from "@/components/Term";
 import { CommandBlock } from "@/components/CommandBlock";
 import drawn from "../../../../testbud-audit-terminal.txt?raw";
 
@@ -156,10 +156,9 @@ export function Hero() {
             className="term-cli [&_pre]:text-[calc((100vw-72px)/36.6)]"
           >
             {PHONE_ROWS.map((line, n) => (
-              <pre key={n}>
+              <TermLine key={n} line={line}>
                 <AuditLine line={line} />
-                {"\n"}
-              </pre>
+              </TermLine>
             ))}
           </Term>
         </div>
@@ -170,10 +169,9 @@ export function Hero() {
             className="term-cli"
           >
             {AUDIT_OUTPUT.split("\n").map((line, n) => (
-              <pre key={n}>
+              <TermLine key={n} line={line}>
                 <AuditLine line={line} />
-                {"\n"}
-              </pre>
+              </TermLine>
             ))}
           </Term>
         </div>

@@ -13,7 +13,8 @@ import snapshot from "@measured/validate-overlap.json";
  * never an ✗: absence of a run is not a defect in somebody else's product.
  *
  * Static Vite MPA entry, like the check pages — real HTML, own <title>/OG/canonical,
- * no router, no SSR. Links are `../`-relative (one level deep) to hold under `base: "./"`.
+ * text rendered at build (vite.prerender.ts), no router. Links are `../`-relative (one level
+ * deep) to hold under `base: "./"`.
  */
 
 interface Case {

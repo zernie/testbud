@@ -244,12 +244,9 @@ export function DemoAudit() {
   const [view, setView] = useState<View>({ k: "featured", i: 0 });
   const [loadingVisible, setLoadingVisible] = useState(false);
   // The repo input waits behind one opt-in click; a shared `?repo=` link opens
-  // it, since that visitor came to grade a repo.
-  const [ownRepo, setOwnRepo] = useState<"closed" | "linked" | "clicked">(() =>
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).has("repo")
-      ? "linked"
-      : "closed",
+  // it on mount (below), since that visitor came to grade a repo.
+  const [ownRepo, setOwnRepo] = useState<"closed" | "linked" | "clicked">(
+    "closed",
   );
   // L1 — session cache: a repo audited once re-shows instantly (no re-fetch). Holds
   // all stable outcomes; `gradedAt` lets even a memory hit show honest age. The
@@ -380,11 +377,14 @@ export function DemoAudit() {
     });
   }, []);
 
-  // Deep-link: on load with ?repo=owner/repo, auto-run it (L1→L2→network). Also
+  // Deep-link: on load with ?repo=owner/repo, open the input and auto-run it
+  // (L1→L2→network). In an effect, never while rendering: the page is prerendered
+  // without a query string, and the first render must match that markup. Also
   // sweep expired / old-namespace persistent entries once per mount.
   useEffect(() => {
     void sweepGrades();
     const param = new URLSearchParams(window.location.search).get("repo");
+    if (param !== null) setOwnRepo("linked");
     const slug = param ? normalizeSlug(param) : null;
     if (slug) run(slug);
     // run is stable (useCallback []) — mount-only.

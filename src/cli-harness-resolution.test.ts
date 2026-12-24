@@ -1,39 +1,28 @@
 /**
- * Prevention gate for the dogfood A/I3 bug class — a command that resolves the
- * harness by RAW auto-detection alone silently ignores the `.testbudrc.json`
- * `harness` key (it honours only `--harness=`). The fix routes every command
- * through `resolveCommandHarness` / `resolveHarnessSelection`, which reads the
- * config. This test makes the OLD path irrepresentable in `cli.ts`: the CLI must
- * not call `detectAdapterResult(` directly (only `resolveHarnessSelection` may,
- * inside `adapter-registry.ts`). A future command that reaches for the raw
- * detector re-introduces the bug and fails here, without needing to run it.
+ * Two source-level gates over `src/cli-main.ts`: it never asks for the harness
+ * of an unnamed hook line, the one lookup that picks (a command goes through
+ * `resolveHarnessSelection`, which reads `--harness=` and the config), and every
+ * detector that takes a layout is given one.
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { harnessOfUnnamedHookLine } from "./adapter-registry.js";
+
 // `cli-main.ts`, not `cli.ts`: #216 reduced `cli.ts` to a dispatcher shim so a
 // compiled hook stops loading the verbs to decide allow/deny. Every verb — and
 // so every harness resolution this gate polices — lives in the barrel now.
 const CLI_SRC = readFileSync(join(import.meta.dirname, "cli-main.ts"), "utf-8");
 
-test("cli-main.ts resolves the harness through resolveHarnessSelection, never raw detect (dogfood A/I3)", () => {
-  // A direct call — `detectAdapterResult(` — bypasses config.harness. Strip
-  // line comments first so the doc comment on `resolveCommandHarness` (which
-  // names the anti-pattern in prose) doesn't count as a call.
-  const code = CLI_SRC.split("\n")
-    .map((l) => l.replace(/\/\/.*$/, ""))
-    .filter((l) => !l.trimStart().startsWith("*"))
-    .join("\n");
-  assert.ok(
-    !/\bdetectAdapterResult\s*\(/.test(code),
-    "cli.ts must not call detectAdapterResult() directly — use resolveCommandHarness (honours --harness / config.harness / auto-detect). See dogfood A/I3.",
-  );
+test("cli-main.ts never uses the lookup that picks a harness for an old hook line", () => {
+  // Guards: a command answers for one harness and ignores the config (dogfood A/I3, #1438).
+  assert.ok(!CLI_SRC.includes(harnessOfUnnamedHookLine.name));
 });
 
 /**
- * The SAME bug class, one layer down: a command that calls a layout-taking
+ * A command that calls a layout-taking
  * detector and omits the layout gets `claudeCodeLayout` by default — silently, in
  * every repo, forever.
  *
@@ -86,11 +75,10 @@ test("every layout-taking detector call in cli.ts passes a layout (2026-08-12 sw
     for (const args of calls) {
       assert.match(
         args,
-        /\blayout\b/,
+        /\blayout\b|\bdiscoveryLayouts\(/,
         `${fn}(${args.trim().slice(0, 60)}…) omits \`layout\` — it silently scans ` +
           "every repo as Claude Code and finds nothing in a Codex one, and an empty " +
-          "scan does not fail, it just goes quiet. Pass `harnessAdapterFor(root, " +
-          "config).layout`, or `adapter.layout` where one is already resolved.",
+          "scan does not fail, it just goes quiet. Pass `...discoveryLayouts(harnesses)`.",
       );
     }
   }

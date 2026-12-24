@@ -375,7 +375,7 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     // A subagent rule is configured, but Codex has no subagents → n/a, not a
     // false pass and not a crash.
     assert.match(r.stdout, /Subagent tool-contract check:/);
-    assert.match(r.stdout, /n\/a: codex has no subagents/);
+    assert.match(r.stdout, /n\/a: no selected agent has subagents \(codex\)/);
   });
 
   it("mixed repo: warns it matches both harnesses, and --harness overrides", async () => {
@@ -386,17 +386,17 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
       auto.stdout,
       new RegExp(`Harness: ${AGENTS_HARNESS} \\(from ${AGENTS_MANIFEST}\\)`),
     );
-    // The ambiguity notice now flows through the SAME resolveHarnessSelection
-    // path as lint/compile (dogfood A) — it names both harnesses and points at
-    // the config key / --harness override.
+    // Guards: half of the repository goes unread without a word.
     assert.match(
       auto.stdout,
-      new RegExp(`repo has files of ${AGENTS_HARNESS}, ${MD_HARNESS} `),
+      new RegExp(
+        `repo has several harnesses: ${MD_HARNESS} .*, ${AGENTS_HARNESS} `,
+      ),
     );
 
     const forced = await run(`audit ${join(root, "mixed")} ${HARNESS}`);
     assert.match(forced.stdout, new RegExp(`Harness: ${MD_HARNESS} \\(from `));
-    assert.doesNotMatch(forced.stdout, /repo has files of/); // override silences it
+    assert.doesNotMatch(forced.stdout, /several harnesses/); // override silences it
   });
 
   it("an unknown --harness fails with a clean message, not a stack trace (dogfood C2)", async () => {

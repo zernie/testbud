@@ -6,7 +6,8 @@
  *
  * Covered printers (there is no registry of printed snippets, so a new one is
  * added here by hand):
- *   - the ambiguous-harness notice (`resolveHarnessSelection`, adapter-registry)
+ *   - the refusals of a repository with several harnesses (`singleHarness`,
+ *     `undeclaredRefusal`)
  *   - the replaced-key migration message (`replacedKeyMessage`, config-migrations)
  *   - the hand-written instruction file remedies (`instruction-remedies`)
  *
@@ -23,12 +24,14 @@ import {
   resolveDeclaredHarnesses,
   resolveHarnessSelection,
 } from "./adapter-registry.js";
+import { undeclaredRefusal } from "./compile-harness.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { configFor } from "./core/config-schema.js";
 import { REPLACED_KEYS, replacedKeyMessage } from "./core/config-migrations.js";
 import { handWrittenInstructionRemedy } from "./core/instruction-remedies.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/tmp-root.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
+import { singleHarness } from "./single-harness.js";
 
 /** The config built over the shipped rule set, as the CLI builds it. */
 const CONFIG = configFor(RULES, RULE_GROUPS);
@@ -62,34 +65,36 @@ function put(dir: string, rel: string, content: string): void {
   writeFileSync(join(dir, rel), content);
 }
 
-/** The notice a repo with OWN files of two harnesses prints (#1025). */
-function ambiguousNotice(): string {
+/** What a repository with OWN files of several harnesses refuses with (#1438). */
+function severalRefusals(): Readonly<Record<string, string>> {
   const dir = makeTmpDir("snippets");
   try {
     for (const file of ["CLAUDE.md", "AGENTS.md"])
       put(dir, harnessOf(file).layout.manifestPath, "");
     const sel = resolveHarnessSelection({ root: dir });
-    return sel.kind === "several" ? sel.notice : "";
+    const one = singleHarness(sel, { target: dir, cwd: dir });
+    return {
+      "one harness": one.kind === "refused" ? one.message : "",
+      compile: undeclaredRefusal(sel) ?? "",
+    };
   } finally {
     cleanupTmpDir(dir);
   }
 }
 
 describe("every config snippet the CLI prints is a config the loader accepts", () => {
-  it("the ambiguous-harness notice declares the detected harnesses under `harnesses`", () => {
-    const snippets = snippetsIn(ambiguousNotice());
-    expect(snippets).toHaveLength(1);
-    // Guards: the hint names a key the schema accepts (#764), never "harness".
-    expect(CONFIG.parse(snippets[0]).success).toBe(true);
-    const names = Object.keys(declaredHarnesses(snippets[0]) ?? {});
-    expect(names.length).toBeGreaterThan(1);
-    // Guards: each name is a real harness, not a placeholder.
-    expect(
-      resolveDeclaredHarnesses(".", declaredHarnesses(snippets[0])).map(
-        (d) => d.adapter.name,
-      ),
-    ).toEqual(names);
-  });
+  it.each(Object.entries(severalRefusals()))(
+    "the refusal of a command that needs %s declares the detected harnesses",
+    (_, message) => {
+      const snippets = snippetsIn(message);
+      const declared = snippets.flatMap((s) =>
+        resolveDeclaredHarnesses(declaredHarnesses(s)),
+      );
+      // Guards: the hint names a key the schema accepts (#764), and real harnesses, not a placeholder.
+      expect(snippets.every((s) => CONFIG.parse(s).success)).toBe(true);
+      expect(declared.map((d) => d.adapter)).toEqual(ADAPTERS);
+    },
+  );
 
   it("the replaced-key message's example is a config the loader accepts", () => {
     const harnessKey = REPLACED_KEYS.filter((k) => k.key === "harness");

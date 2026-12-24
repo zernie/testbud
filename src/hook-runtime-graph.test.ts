@@ -312,7 +312,7 @@ describe("the rule set's place in the module graph", () => {
 //     eager thunk:  107 modules, 7 ast-grep, 1 native .node,  95 ms
 //     lazy  thunk:   18 modules, 0 ast-grep, 0 native .node,   6 ms
 //
-// ...against a `resolveAdapter()` whose own work is about one millisecond.
+// ...against a harness lookup whose own work is about one millisecond.
 // ---------------------------------------------------------------------------
 describe("the harness-test driver is not on the hook path", () => {
   function reactFixture(): string {
@@ -421,11 +421,11 @@ export default experimental_defineReact({
   // worth nothing: CALLING the thunk is what loads the driver.
   test("...but CALLING the thunk loads it, so the test tier still gets a driver", async () => {
     const registry = (await import("./adapter-registry.js")) as {
-      resolveAdapter: (root: string) => {
+      harnessOfUnnamedHookLine: (root: string) => {
         harnessTestDriver?: () => Promise<unknown>;
       };
     };
-    const adapter = registry.resolveAdapter(REPO_ROOT);
+    const adapter = registry.harnessOfUnnamedHookLine(REPO_ROOT);
     expect(typeof adapter.harnessTestDriver).toBe("function");
     expect(await adapter.harnessTestDriver?.()).toBeDefined();
   });

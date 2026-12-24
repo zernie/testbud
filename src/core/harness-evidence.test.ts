@@ -66,11 +66,12 @@ test("the AGENTS.md reader ALONE still treats AGENTS.md as shared: the layout de
   );
 });
 
-/** The harness the evidence names first; fails unless it is own evidence. */
-function winner(ev: HarnessEvidence): HarnessAdapter {
+/** The one harness the evidence names; fails unless it is exactly one with own files. */
+function winner(ev: HarnessEvidence): HarnessAdapter | undefined {
   assert.equal(ev.kind, "own");
-  if (ev.kind !== "own") throw new Error("unreachable");
-  return ev.found[0].adapter;
+  const found = ev.kind === "own" ? ev.found : [];
+  assert.equal(found.length, 1);
+  return found.at(0)?.adapter;
 }
 
 test("a plugin manifest, a settings file, a marketplace listing are each own evidence", () => {
@@ -116,7 +117,6 @@ test("CLAUDE.md + AGENTS.md, and a marketplace + AGENTS.md, are the CLAUDE.md ha
   ]) {
     const ev = evidence(...files);
     assert.equal(winner(ev), mdReader, files.join(" + "));
-    assert.equal(ev.kind === "own" && ev.found.length, 1);
   }
 });
 
@@ -126,19 +126,24 @@ test("generic plugin-root dirs are never evidence: AGENTS.md + commands/ + hooks
   assert.equal(ev.kind, "shared-only");
 });
 
-test("strength decides, not registry order: a harness manifest beats CLAUDE.md and a settings.local.json (v2 R#2)", () => {
+test("own files of several harnesses name all of them in registry order, each with its strength", () => {
   for (const other of ["CLAUDE.md", inMdDir("settings.local.json")]) {
     const ev = evidence(agents.manifest, other);
-    // Guards: the manifest (strength 3) outranks any other own file (1), whichever harness is registered first.
-    assert.equal(winner(ev), agentsReader, other);
-    assert.equal(ev.kind === "own" && ev.found.length, 2);
+    const found = ev.kind === "own" ? ev.found : [];
+    // Guards: a harness with a stronger file drops, or goes before, one registered earlier (#1438).
+    assert.deepEqual(
+      found.map((f) => [f.adapter, f.path, f.strength]),
+      [
+        [mdReader, other, 1],
+        [agentsReader, agents.manifest, 3],
+      ],
+    );
   }
 });
 
 test("a harness's skill dir + .mcp.json + AGENTS.md is that harness — the shared files add nothing (v2 fixture c)", () => {
   const ev = evidence(agents.skill, ".mcp.json", "AGENTS.md");
   assert.equal(winner(ev), agentsReader);
-  assert.equal(ev.kind === "own" && ev.found.length, 1);
 });
 
 test("an empty repository has no evidence", () => {

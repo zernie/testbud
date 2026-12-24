@@ -388,7 +388,7 @@ const CASES: readonly Case[] = [
 function configOpts(abs: string, h: HarnessAdapter): ScanOpts {
   if (!existsSync(join(abs, ".testbudrc.json"))) return {};
   const config = loadConfig(CONFIG, abs);
-  const declared = resolveDeclaredHarnesses(abs, config.harnesses).map((d) => ({
+  const declared = resolveDeclaredHarnesses(config.harnesses).map((d) => ({
     layout: d.adapter.layout,
     dialect: d.adapter.dialect,
     roots: d.roots,

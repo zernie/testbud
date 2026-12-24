@@ -29,7 +29,7 @@
  * the registry is on every compiled hook's path, where a collection library is
  * a per-call cost (`src/hook-runtime-graph.test.ts` pins it). The few list
  * operations below are plain arrays; `Array#sort` is stable, so ties keep the
- * registry's order exactly as `firstBy`/`sortBy` would.
+ * layout's order exactly as `firstBy`/`sortBy` would.
  */
 import type { AnyNonEmptyArray } from "ts-essentials";
 
@@ -57,7 +57,7 @@ export interface OwnEvidence<A extends HarnessAdapter = HarnessAdapter> {
  * three answers lead to three different actions: run, ask, or say so.
  */
 export type HarnessEvidence<A extends HarnessAdapter = HarnessAdapter> =
-  /** At least one harness has its own files; strongest first, ties in the given order. */
+  /** At least one harness has its own files; each once, in the given order. */
   | { readonly kind: "own"; readonly found: NonEmpty<OwnEvidence<A>> }
   /** Only shared files: each candidate reads one of `paths`. */
   | {
@@ -113,10 +113,18 @@ function namespacedDirs(adapter: HarnessAdapter): readonly string[] {
 }
 
 /** `xs` as a non-empty list, or `undefined` when it holds nothing. */
-function nonEmpty<T>(xs: readonly T[]): NonEmpty<T> | undefined {
+export function nonEmpty<T>(xs: readonly T[]): NonEmpty<T> | undefined {
   if (xs.length === 0) return undefined;
   const [head, ...tail] = xs;
   return [head, ...tail];
+}
+
+/** `f` over each of `xs`; as many as there were, so never none. */
+export function mapNonEmpty<T, U>(
+  [head, ...tail]: NonEmpty<T>,
+  f: (x: T) => U,
+): NonEmpty<U> {
+  return [f(head), ...tail.map(f)];
 }
 
 /** Does `adapter` list `path` (or a directory holding it) as shared? */
@@ -209,9 +217,7 @@ export function harnessEvidence<A extends HarnessAdapter>(
 ): HarnessEvidence<A> {
   const isShared = sharedAmong(adapters);
   const perAdapter = adapters.map((a) => filesOf(a, io, isShared));
-  const found = nonEmpty(
-    [...perAdapter.flatMap(strongest)].sort((a, b) => b.strength - a.strength),
-  );
+  const found = nonEmpty(perAdapter.flatMap(strongest));
   return found === undefined
     ? sharedOnly(
         adapters,

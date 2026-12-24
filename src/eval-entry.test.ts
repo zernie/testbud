@@ -201,6 +201,7 @@ test("an eval file that exits 2 for its own reasons is a failed file, not a usag
     `import { defineEval } from "${DIST}/entries/eval.js";\n` +
       `export default defineEval({ ${PIECES}, skipIf: () => process.exit(2) });\n`,
   );
+  writeFileSync(join(dirname(file), "CLAUDE.md"), "# rules\n");
   const r = spawnSync("node", [join(DIST, "cli.js"), "eval", file], {
     encoding: "utf8",
     cwd: dirname(file),

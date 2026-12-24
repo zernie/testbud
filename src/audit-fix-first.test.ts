@@ -24,7 +24,6 @@ import {
 } from "./audit-fix-first.js";
 import { ruleOf, type FixScan } from "./audit-fix-source.js";
 import { auditScore } from "./audit-score.js";
-import { detectAdapter } from "./adapter-registry.js";
 import { applyRules, gradedView } from "./core/apply-rules.js";
 import { defaultSeverities } from "./core/rule.js";
 import { diskView } from "./host/disk-view.io.js";
@@ -39,6 +38,7 @@ import {
   scoringSweep,
 } from "./score-fixtures.test-support.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { readerOf } from "./third-harness.test-support.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 
 const slotsOf = (r: ScanReport): readonly FixSlot[] =>
@@ -174,7 +174,7 @@ describe("where a slot says its finding is", () => {
       "fixtures",
       "lint-mixed-findings",
     );
-    const r = scanOf(fixture, detectAdapter(fixture));
+    const r = scanOf(fixture, readerOf("CLAUDE.md"));
     const slots = fixSlots(r, auditScore(r), RULES);
     const matcher = slotOf(slots, "dead-matcher");
     const imported = slotOf(slots, "import");

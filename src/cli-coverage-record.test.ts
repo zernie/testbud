@@ -25,6 +25,7 @@ import { join, resolve } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 
 import { initGitRepo, makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+import { readerOf } from "./third-harness.test-support.js";
 
 // __dirname is src/ when vitest resolves the .ts source → ".." is the repo root.
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
@@ -392,14 +393,27 @@ test("a repo that targets Codex is not credited for a Claude Code hook", () => {
     "precondition: as a Claude Code repo, the run records the hook",
   );
 
-  // One file turns it into a Codex repo. Nothing else changes.
+  // A second harness's own file: the repo is both, and the hook still counts.
   write(".codex/config.toml", "[mcp_servers]\n");
   write("t.harness.mjs", harnessExercising(".testbud/hooks/a.hook.mjs"));
   testbudTest();
   assert.deepEqual(
     recorded(),
+    [".testbud/hooks/a.hook.mjs"],
+    "a run in a repo of two harnesses loses the first one's hook",
+  );
+
+  // Declared as Codex alone, it is that harness's repo.
+  write(
+    ".testbudrc.json",
+    JSON.stringify({ harnesses: { [readerOf("AGENTS.md").name]: {} } }),
+  );
+  write("t.harness.mjs", harnessExercising(".testbud/hooks/a.hook.mjs"));
+  testbudTest();
+  assert.deepEqual(
+    recorded(),
     [],
-    "the recorder must discover with the ACTIVE layout, not the default one",
+    "the recorder must discover with the SELECTED layouts, not the default one",
   );
 });
 

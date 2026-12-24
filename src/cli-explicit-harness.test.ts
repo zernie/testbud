@@ -21,8 +21,7 @@ import { z } from "zod";
 import {
   ADAPTERS,
   adapterForInstructionFile,
-  detectAdapter,
-  resolveAdapter,
+  harnessOfUnnamedHookLine,
 } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
@@ -212,11 +211,10 @@ describe("verbs that never refuse", () => {
     expect((await cli(agentsOnly(), "generate", "types")).exitCode).toBe(0);
   });
 
-  it("the hook runtime's resolver is unchanged: it answers, it does not refuse", () => {
+  it("a hook line that names no harness is answered, not refused", () => {
     const dir = agentsOnly();
-    // Guards: a hook that refused would lock a session; its resolver keeps the legacy detection.
-    expect(resolveAdapter(dir)).toBe(detectAdapter(dir));
-    expect(resolveAdapter(dir)).toBe(agents);
+    // Guards: a hook that refused would lock a session; so a line that names no harness still gets one.
+    expect(harnessOfUnnamedHookLine(dir)).toBe(agents);
   });
 });
 

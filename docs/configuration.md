@@ -149,9 +149,8 @@ When it finds skills that none of the run's tools read, `lint` and `audit` repor
 it (`unread-surface`, a warning) rather than skipping it quietly. In `audit`:
 
 ```
-Surfaces no harness reads (1):
-  ✗ .ai/skills/ holds 37 skills that no harness testbud knows about reads, so none of
-    it is in this grade.
+unread-surface (1):
+  ✗ .ai/skills: 37 skills: none of your agents (claude-code) reads them. To fix: grade it in place with …
 ```
 
 It costs points only when nothing else in the repo is read. Beside skills a

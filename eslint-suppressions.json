@@ -4265,33 +4265,27 @@
   },
   "src/core/surface-discovery.test.ts": {
     "local/no-harness-names": {
-      "count": 41
+      "count": 34
     }
   },
   "src/core/surface-discovery.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "functional/immutable-data": {
-      "count": 9
+      "count": 4
     },
     "functional/no-loop-statements": {
-      "count": 11
+      "count": 8
     },
     "functional/prefer-immutable-types": {
       "count": 3
     },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     },
     "max-statements": {
       "count": 1
     },
     "sonarjs/cognitive-complexity": {
       "count": 4
-    },
-    "sonarjs/no-alphabetical-sort": {
-      "count": 1
     },
     "sonarjs/no-nested-template-literals": {
       "count": 1
@@ -6714,7 +6708,7 @@
   },
   "src/scan.ts": {
     "functional/immutable-data": {
-      "count": 36
+      "count": 35
     },
     "functional/no-let": {
       "count": 1

@@ -23,13 +23,15 @@ export interface Fixture {
  * `<root>/<surface>`, skipping a root the layout does not have. A surface the
  * harness lacks (Codex has no subagent directory) falls back to a plain
  * `<surface>s` folder: compile still writes the file beside its spec, and the
- * railway fixtures need the agent spec to resolve its name.
+ * railway fixtures need the agent spec to resolve its name. That folder sits
+ * below `specs/`, where no agent looks: at the root, lint rightly says the
+ * harness never reads it.
  */
 export const under = (
   layout: PluginLayout,
   surface: "skill" | "agent" | "command",
 ) =>
-  [layout.userSurfaceRoot, layout.surfaces[surface] ?? `${surface}s`]
+  [layout.userSurfaceRoot, layout.surfaces[surface] ?? `specs/${surface}s`]
     .filter((part) => part !== undefined && part !== "")
     .join("/");
 

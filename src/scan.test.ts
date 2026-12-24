@@ -2588,7 +2588,7 @@ test("a surface directory no harness reads is graded alone, shown beside a read 
     const scan = () => scanOne(diskView(dir), CC);
     const r = scan();
     assert.deepEqual(
-      r.unclaimedSurfaces.map((u) => `${u.dir}:${String(u.count)}`),
+      r.unclaimedSurfaces.map((u) => `${u.dir}:${String(u.files.length)}`),
       [".ai/skills:2"],
     );
     assert.deepEqual(
@@ -2604,7 +2604,7 @@ test("a surface directory no harness reads is graded alone, shown beside a read 
     assert.ok(structure !== undefined);
     assert.equal(structure.score, 100);
     assert.ok(
-      structure.findings.some((f) => f.includes("no harness testbud knows")),
+      structure.findings.some((f) => f.includes("doesn't change your grade")),
       JSON.stringify(structure.findings),
     );
 
@@ -2617,14 +2617,14 @@ test("a surface directory no harness reads is graded alone, shown beside a read 
     assert.ok(alone !== undefined);
     assert.ok(alone.score !== null && alone.score < 100);
     assert.ok(
-      alone.findings.some((f) => f.includes("no harness reads")),
+      alone.findings.some((f) => f.includes("never load")),
       JSON.stringify(alone.findings),
     );
 
     // …and the report NAMES the directory, so the reader can act on it.
     const text = formatScanReport(shown(r));
-    assert.match(text, /Surfaces no harness reads \(1\)/);
-    assert.match(text, /\.ai\/skills\/ holds 2 skills/);
+    assert.match(text, /unread-surface \(1\)/);
+    assert.match(text, /\.ai\/skills: 2 skills/);
     assert.doesNotMatch(text, /no structural issues found/);
   } finally {
     cleanupTmpDir(dir);
@@ -2673,8 +2673,8 @@ test("a declared harness root is read and graded, and its finding disappears", (
     // The report says so too: the inventory names them and the finding is gone.
     const text = formatScanReport(shown(after));
     assert.match(text, /Skills \(2\)/);
-    assert.doesNotMatch(text, /\.ai\/skills\/ holds/);
-    assert.match(text, /\.vendor\/skills\/ holds 1 skill/);
+    assert.doesNotMatch(text, /\.ai\/skills:/);
+    assert.match(text, /\.vendor\/skills: 1 skill/);
   } finally {
     cleanupTmpDir(dir);
   }

@@ -500,7 +500,7 @@ function contractRows(r: ScanReport): readonly Deduction[] {
 }
 
 /**
- * Whether the surface dirs no harness reads cost points: only when the repo
+ * Whether the surface dirs no harness of the run reads cost points: only when the repo
  * has no surface a harness reads at all ({@link isEmptyMachine}, the one list
  * of what loads, hand-written hooks, MCP and output styles included), the #240
  * shape (skills under `.ai/` and nothing else). Beside a read surface they are most likely another agent
@@ -525,7 +525,7 @@ function layoutRows(r: ScanReport): readonly Deduction[] {
         "folder(s) inside `.claude-plugin/` the harness never loads (only `plugin.json` belongs there)",
     },
     {
-      // A surface dir NO registered harness reads (#240): charged, because a
+      // A surface dir NO harness of the run reads (#240): charged, because a
       // repo whose skills sit where nothing loads them must not read as clean.
       // Charged ONCE however many dirs (#1100): they are one root cause, a
       // layout no harness reads. Not capping: a sync tool's source dir is read
@@ -538,7 +538,7 @@ function layoutRows(r: ScanReport): readonly Deduction[] {
       weight: W_NO_DESCRIPTION,
       points: unreadSurfacesCharged(r) ? W_NO_DESCRIPTION : 0,
       label:
-        "surface dir(s) no harness reads, so their files never load (charged once)",
+        "surface dir(s) none of this repo's harnesses read, so their files never load (charged once)",
     },
     {
       id: "fence",

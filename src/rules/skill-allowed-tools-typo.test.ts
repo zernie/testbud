@@ -32,6 +32,7 @@ function lint(
 ): readonly Finding[] {
   return skillAllowedToolsTypo.findings({
     instructionImportIssues: [],
+    unclaimedSurfaces: [],
     deadReferences: () => [],
     skills: [
       {

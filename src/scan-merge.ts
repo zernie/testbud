@@ -23,6 +23,7 @@ import { mergeAgents, mergeSkills } from "./scan-merge-units.js";
 import type { HarnessReading, ListField, ScanReport } from "./scan-report.js";
 import type { HarnessScan } from "./scan.js";
 import { gradedForSafety } from "./score-core.js";
+import { unreadByAll } from "./unread-surfaces.js";
 
 /** Each harness's scan, by the harness's name. */
 export type Scans = NonEmpty<FromHarness<HarnessScan>>;
@@ -47,7 +48,7 @@ const readingOf = ({
 
 /**
  * The lists that claim NO harness does something, kept only where that is
- * true: a folder another harness reads is claimed, a file another harness
+ * true: a skill another harness loads is not unread, a file another harness
  * loads as an agent is loaded, and a repository one harness finds empty is not
  * empty. A harness that never looks at a file says nothing about it, so a
  * "not loaded" note needs no second witness, only no harness that loads it.
@@ -64,7 +65,10 @@ function trueOfAll(
   );
   return {
     ...lists,
-    unclaimedSurfaces: lists.unclaimedSurfaces.filter(byAll),
+    unclaimedSurfaces: unreadByAll(
+      lists.unclaimedSurfaces.filter(byAll),
+      scans.map(({ item }) => item.unclaimedSurfaces),
+    ),
     notLoadedAgents: lists.notLoadedAgents.filter(
       (n) => !loaded.has(files.real(n.path)),
     ),

@@ -79,7 +79,55 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
-    "unclaimedSurfaces": [],
+    "unclaimedSurfaces": [
+      {
+        "dir": "agents",
+        "kind": "agent",
+        "files": [
+          "agents/ui-visual-validator.md"
+        ],
+        "readBy": [
+          "claude-code"
+        ],
+        "homes": [],
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "dir": "commands",
+        "kind": "command",
+        "files": [
+          "commands/accessibility-audit.md"
+        ],
+        "readBy": [
+          "claude-code"
+        ],
+        "homes": [
+          "prompts"
+        ],
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "dir": "skills",
+        "kind": "skill",
+        "files": [
+          "skills/screen-reader-testing/SKILL.md",
+          "skills/wcag-audit-patterns/SKILL.md"
+        ],
+        "readBy": [
+          "claude-code"
+        ],
+        "homes": [
+          ".agents/skills"
+        ],
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "warnings": [
       {
         "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — the deterministic harness would run an effectively empty machine.",
@@ -207,6 +255,40 @@
         "configured": 0
       }
     },
+    "findings": [
+      {
+        "rule": "unread-surface",
+        "findings": [
+          {
+            "kind": "finding",
+            "path": "agents",
+            "subject": "1 subagent",
+            "message": "none of your agents (codex) reads it. To fix: claude-code reads this folder: add claude-code to `harnesses` in .testbudrc.json.",
+            "harnesses": [
+              "codex"
+            ]
+          },
+          {
+            "kind": "finding",
+            "path": "commands",
+            "subject": "1 command",
+            "message": "none of your agents (codex) reads it. To fix: claude-code reads this folder: add claude-code to `harnesses` in .testbudrc.json; or move it to `prompts/`.",
+            "harnesses": [
+              "codex"
+            ]
+          },
+          {
+            "kind": "finding",
+            "path": "skills",
+            "subject": "2 skills",
+            "message": "none of your agents (codex) reads them. To fix: claude-code reads this folder: add claude-code to `harnesses` in .testbudrc.json; or move it to `.agents/skills/`.",
+            "harnesses": [
+              "codex"
+            ]
+          }
+        ]
+      }
+    ],
     "contextCost": [
       {
         "harness": "codex",

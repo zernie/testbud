@@ -26,6 +26,7 @@ describe("skill-resource-resolves", () => {
   it("a ref that resolves nowhere is a finding; one that resolves only from the repo root is a note (#382)", () => {
     const found = skillResourceResolves.findings({
       instructionImportIssues: [],
+      unclaimedSurfaces: [],
       deadReferences: () => [],
       skills: [
         {
@@ -72,6 +73,7 @@ describe("skill-resource-resolves", () => {
     expect(
       skillResourceResolves.findings({
         instructionImportIssues: [],
+        unclaimedSurfaces: [],
         deadReferences: () => [],
         skills: [{ ...SKILL, resourceIssues: [], allowedTools: [] }],
       }),

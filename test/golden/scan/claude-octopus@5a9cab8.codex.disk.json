@@ -79,7 +79,24 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
-    "unclaimedSurfaces": [],
+    "unclaimedSurfaces": [
+      {
+        "dir": "skills",
+        "kind": "skill",
+        "files": [
+          "skills/flow-define/SKILL.md"
+        ],
+        "readBy": [
+          "claude-code"
+        ],
+        "homes": [
+          ".agents/skills"
+        ],
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "warnings": [
       {
         "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — the deterministic harness would run an effectively empty machine.",
@@ -207,6 +224,22 @@
         "configured": 0
       }
     },
+    "findings": [
+      {
+        "rule": "unread-surface",
+        "findings": [
+          {
+            "kind": "finding",
+            "path": "skills",
+            "subject": "1 skill",
+            "message": "none of your agents (codex) reads it. To fix: claude-code reads this folder: add claude-code to `harnesses` in .testbudrc.json; or move it to `.agents/skills/`.",
+            "harnesses": [
+              "codex"
+            ]
+          }
+        ]
+      }
+    ],
     "contextCost": [
       {
         "harness": "codex",

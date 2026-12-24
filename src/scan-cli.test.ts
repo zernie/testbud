@@ -433,8 +433,8 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     // skipped, which is the part of #240 worth having on its own ("a scan that
     // opened no skill … should say so instead of grading it 100").
     const bare = await run(`audit ${join(root, "vlad240")} --verbose`);
-    assert.match(bare.stdout, /Surfaces no harness reads/);
-    assert.match(bare.stdout, /\.ai\/skills\//);
+    assert.match(bare.stdout, /unread-surface/);
+    assert.match(bare.stdout, /\.ai\/skills:/);
     // …and it points at the fix rather than only at moving the files.
     assert.match(bare.stdout, /roots/);
     // Not graded as a clean A: nothing readable was read.
@@ -449,7 +449,7 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     // read — this is the half that vanished under `harness` + `surfaceRoots`.
     assert.match(cfg.stdout, /AGENTS\.md/);
     // And the finding is gone, because the tree now has a reader.
-    assert.doesNotMatch(cfg.stdout, /Surfaces no harness reads/);
+    assert.doesNotMatch(cfg.stdout, /unread-surface/);
   });
 
   it("marketplace root: expands members into a ranked leaderboard", async () => {
@@ -609,7 +609,7 @@ describe("a marketplace member's inherited harness (#1011)", () => {
     );
     const r = await run("audit .", root);
     // Guards: the declared `.ai` root is still read when the member inherits the marketplace's harness.
-    assert.doesNotMatch(r.stdout, /Surfaces no harness reads/);
+    assert.doesNotMatch(r.stdout, /unread-surface/);
     assert.match(r.stdout, /alpha/);
   });
 });

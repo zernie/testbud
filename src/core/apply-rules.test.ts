@@ -66,6 +66,7 @@ const SCAN = {
   graded: ["x"],
   count: 2,
   instructionImportIssues: [],
+  unclaimedSurfaces: [],
   instructionImportsChecked: 0,
   deadReferences: () => [],
 };

@@ -125,21 +125,27 @@ function surfaceDirsIn(view: FileView, base: string): readonly string[] {
     .map((n) => (base === "" ? n : `${base}/${n}`));
 }
 
+/**
+ * Is `<root>/<rel>` a surface directory a scan can read?
+ *
+ * A FILE named `skills` is not one. A SYMLINKED directory is (`entryOfIn` says
+ * "skip" for it, deliberately — that rule is for entries the walk finds
+ * INSIDE), so the entry point gets `walkableRootIn`, which follows it unless
+ * the target contains the scanned root. See src/core/view-walk.ts.
+ */
+export function readableSurfaceDir(view: FileView, rel: string): boolean {
+  const abs = join(view.root, rel);
+  return (
+    entryOfIn(view, abs).kind !== "file" && walkableRootIn(view, abs, view.root)
+  );
+}
+
 /** May the walk open `<root>/<rel>` as a surface directory? */
-function openableSurfaceDir(
+const openableSurfaceDir = (
   view: FileView,
   rel: string,
   excluded: (abs: string) => boolean,
-): boolean {
-  const abs = join(view.root, rel);
-  if (excluded(abs)) return false;
-  // A FILE named `skills` is not a surface dir. A SYMLINKED one is (`entryOfIn`
-  // says "skip" for it, deliberately — that rule is for entries the walk finds
-  // INSIDE), so the entry point gets `walkableRootIn`, which follows it unless
-  // the target contains the scanned root. See src/core/view-walk.ts.
-  if (entryOfIn(view, abs).kind === "file") return false;
-  return walkableRootIn(view, abs, view.root);
-}
+): boolean => !excluded(join(view.root, rel)) && readableSurfaceDir(view, rel);
 
 /** Every surface the bounded walk finds on disk under `root`, by shape. */
 export function discoverSurfacesOnDisk(

@@ -4,10 +4,12 @@
  * of a fork's file and of the disk are handed in.
  */
 import type { HarnessAdapter } from "./core/adapter.js";
+import type { FileView } from "./core/file-view.js";
 import { mapNonEmpty, type NonEmpty } from "./core/harness-evidence.js";
 import { unresolvedDeclaredRoots } from "./core/surface-discovery.js";
 import type { DeclaredHarness } from "./harness-selection.js";
 import type { HarnessToScan } from "./scan-harnesses.js";
+import { readableSurfaceDir } from "./surface-discovery-fs.js";
 
 /** A scanned directory, and the one the config declaring the roots sits in. */
 export interface ScannedAt {
@@ -40,11 +42,12 @@ export const harnessToScan = (
 
 /**
  * One line per declared root its harness reads nothing under. Such a line in
- * the config changes nothing, so a run refuses it rather than stay silent.
+ * the config changes nothing, so a run refuses it rather than stay silent. What
+ * counts as read is the scan's own rule, so a linked folder it follows passes.
  */
 export const badRootsOf = (
   harnesses: NonEmpty<DeclaredHarness>,
-  dirExists: (repoRelativeDir: string) => boolean,
+  view: FileView,
 ): readonly string[] =>
   unresolvedDeclaredRoots(
     harnesses.map(({ adapter, roots }) => ({
@@ -52,5 +55,5 @@ export const badRootsOf = (
       layout: adapter.layout,
       roots,
     })),
-    dirExists,
+    (rel) => readableSurfaceDir(view, rel),
   );

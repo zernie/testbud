@@ -4425,13 +4425,7 @@ function refuseBadRoots(
   harnesses: NonEmpty<DeclaredHarness>,
   at: ScannedAt,
 ): void {
-  const bad = badRootsOf(
-    declaredAt(harnesses, at),
-    (rel) =>
-      lstatSync(resolve(at.target, rel), {
-        throwIfNoEntry: false,
-      })?.isDirectory() === true,
-  );
+  const bad = badRootsOf(declaredAt(harnesses, at), diskView(at.target));
   if (bad.length === 0) return;
   console.error(bad.map((msg) => `✗ ${msg}`).join("\n"));
   stopRun(EXIT.cannotRun);

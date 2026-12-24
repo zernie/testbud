@@ -136,12 +136,12 @@ A repo with **only** such files has nothing testbud can check. Both commands say
 
 An **own file** is one that belongs to exactly one harness. A path has one named owner or none:
 
-| Owner       | Its own paths                              |
-| ----------- | ------------------------------------------ |
-| claude-code | `CLAUDE.md`, `.claude/`, `.claude-plugin/` |
-| codex       | `.codex/`, `AGENTS.override.md`            |
-| opencode    | `opencode.json`, `.opencode/`              |
-| nobody      | `AGENTS.md`, `.agents/`, `.mcp.json`       |
+| Owner       | Its own paths                                   |
+| ----------- | ----------------------------------------------- |
+| claude-code | `CLAUDE.md`, `.claude/`, `.claude-plugin/`      |
+| codex       | `.codex/`, `AGENTS.override.md`                 |
+| opencode    | `opencode.json`, `opencode.jsonc`, `.opencode/` |
+| nobody      | `AGENTS.md`, `.agents/`, `.mcp.json`            |
 
 A folder counts only when it holds a file. Generic plugin directories (`skills/`, `hooks/`, `commands/`) belong to nobody either. The plugins a marketplace lists are read as that marketplace's harness.
 

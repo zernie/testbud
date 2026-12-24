@@ -17,9 +17,10 @@ import { diskView } from "./host/disk-view.io.js";
 import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { optimize, formatOptimize } from "./optimize.js";
-import { auditAlertList, formatScanReport, scanPlugin } from "./scan.js";
+import { auditAlertList, formatScanReport } from "./scan.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { scanOne } from "./testing/scan-one.test-support.js";
 
 /** A skill holding none of the trifecta tools, so the Safety ring is clean. */
 const CLOSED_SKILL =
@@ -57,10 +58,9 @@ function audited(
       RULES,
       RULE_GROUPS,
       ruleResolver(defaultSeverities(RULES)),
-      scanPlugin(diskView(dir), layout, dialect),
+      scanOne(diskView(dir), { layout, dialect }),
     );
     const report = buildAuditReport(scan, {
-      harness: layout.name,
       testbudVersion: "0.0.0-test",
     });
     const screen = formatFirstScreen({

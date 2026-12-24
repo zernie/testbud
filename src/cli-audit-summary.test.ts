@@ -56,10 +56,19 @@ function run(
 }
 
 let dir = "";
-/** A temp repo laid out for `adapter`: its instruction file and one skill. */
+/** `.testbudrc.json` naming `adapter`, with whatever else the test sets. */
+function configure({ name }: HarnessAdapter, more: object = {}): void {
+  writeFileSync(
+    join(dir, ".testbudrc.json"),
+    JSON.stringify({ harnesses: { [name]: {} }, ...more }),
+  );
+}
+
+/** A temp repo laid out for `adapter`: its config, instruction file and one skill. */
 function repoFor(adapter: HarnessAdapter): void {
   dir = mkdtempSync(join(tmpdir(), "testbud-audit-summary-"));
   const { layout } = adapter;
+  configure(adapter);
   writeFileSync(
     join(dir, layout.instructionFile),
     "# Project\n\nBe careful.\n",
@@ -155,7 +164,7 @@ sharedSuite("a headless audit never loads the repo's linter", (adapter) => {
       join(pkg, "index.js"),
       `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "loaded");\n`,
     );
-    writeFileSync(join(dir, ".testbudrc.json"), '{"audit":{"measure":true}}');
+    configure(adapter, { audit: { measure: true } });
     return marker;
   }
 

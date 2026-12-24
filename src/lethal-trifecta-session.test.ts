@@ -31,12 +31,7 @@ import { join, relative, resolve } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
 import { skillsHome } from "./core/layout.js";
-import {
-  scanPlugin,
-  formatScanReport,
-  TRIFECTA_SECTION,
-  type ScanReport,
-} from "./scan.js";
+import { formatScanReport, TRIFECTA_SECTION, type ScanReport } from "./scan.js";
 import { scanFiles } from "./scan-files.js";
 import { sessionShare } from "./core/trifecta-fix.js";
 import { auditScore } from "./audit-score.js";
@@ -53,6 +48,8 @@ import { defaultSeverities, type ScanInput } from "./core/rule.js";
 import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { diskView } from "./host/disk-view.io.js";
+import { scanOne } from "./testing/scan-one.test-support.js";
+import { declaring } from "./testing/harness-list.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -158,8 +155,7 @@ const fenced = (a: HarnessAdapter): boolean =>
   a.dialect.skillFrontmatterKeys.includes("disallowed-tools");
 
 for (const a of ADAPTERS.filter(fenced)) {
-  const scan = (dir: string): ScanReport =>
-    scanPlugin(diskView(dir), a.layout, a.dialect);
+  const scan = (dir: string): ScanReport => scanOne(diskView(dir), a);
 
   test(`both engines give every finding the same cause (#392, ${a.name})`, () => {
     const dir = put(fixtureFiles(a));
@@ -246,7 +242,7 @@ for (const a of ADAPTERS.filter(fenced)) {
 for (const a of ADAPTERS.filter((x) => !fenced(x) && !x.subagents)) {
   test(`a harness with no skill fence and no subagents reports none of it (${a.name})`, () => {
     const dir = put(fixtureFiles(a));
-    const r = scanPlugin(diskView(dir), a.layout, a.dialect);
+    const r = scanOne(diskView(dir), a);
     assert.ok(r.skills.length >= 6, "precondition: the skills are read");
     assert.deepEqual(r.trifectaFindings, []);
     assert.ok(!formatScanReport(shown(r)).includes(TRIFECTA_SECTION));
@@ -254,13 +250,19 @@ for (const a of ADAPTERS.filter((x) => !fenced(x) && !x.subagents)) {
   });
 }
 
+/** {@link fixtureFiles} and the harness list `lint` needs. */
+const listed = (a: HarnessAdapter): Record<string, string> => ({
+  ...fixtureFiles(a),
+  ".testbudrc.json": declaring([a]),
+});
+
 /** `lint` names every unit that holds the trifecta on harness `a`. */
 const lintNamesUnits = (a: HarnessAdapter): void => {
   test("lint still names every unit that holds the trifecta: nothing is silenced (#392)", () => {
     // A unit that only inherits the session is as exposed as before, so lint
     // still names it — inside the one repository-wide finding (#539), which
     // spells out up to five names; this fixture has four.
-    const dir = put(fixtureFiles(a));
+    const dir = put(listed(a));
     const out = spawnSync("node", [CLI, "lint"], {
       cwd: dir,
       encoding: "utf-8",
@@ -282,8 +284,8 @@ const lintNamesUnits = (a: HarnessAdapter): void => {
 /** `lint` annotates the inheriting units once on harness `a`. */
 const lintAnnotates = (a: HarnessAdapter): void => {
   test("lint annotates the inheriting units once for the repo, every other finding at its file (#539)", () => {
-    const dir = put(fixtureFiles(a));
-    const r = scanPlugin(diskView(dir), a.layout, a.dialect);
+    const dir = put(listed(a));
+    const r = scanOne(diskView(dir), a);
     const env: NodeJS.ProcessEnv = { ...process.env, GITHUB_ACTIONS: "true" };
     delete env.GITHUB_STEP_SUMMARY;
     const out = spawnSync("node", [CLI, "lint"], {

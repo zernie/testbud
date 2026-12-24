@@ -40,6 +40,7 @@ import {
   humanCliEnv,
 } from "../../core/test-utils.js";
 import { diskView } from "../../host/disk-view.io.js";
+import { declaringMd } from "../../testing/harness-list.test-support.js";
 
 const CLI = resolve(process.cwd(), "dist", "cli.js");
 const RUNNER = "node_modules/testbud/dist/cli.js";
@@ -194,7 +195,7 @@ test("`lint`: a fail-open compiled hook whose runner is not installed is an ERRO
     write(
       dir,
       ".testbudrc.json",
-      JSON.stringify({
+      declaringMd({
         rules: { "hook-script-exists": "error", "hand-written-hook": "warn" },
       }),
     );

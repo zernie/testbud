@@ -49,44 +49,96 @@ Nothing in `testbud` or `testbud/eval` changes, and unused adapters tree-shake o
 
 ## How the CLI picks a harness
 
-The CLI reads the harness from three places, first match wins:
+**Name your agents once, in `.testbudrc.json`.** `npx testbud init` writes the list, also on a repo set up before the list existed. You can also add it by hand.
 
-1. **`--harness=<name>`** on the command line.
-2. **The `harnesses` key in `.testbudrc.json`**: `{ "codex": {} }`, or `{ "claude-code": {}, "codex": {} }` for a multi-harness repo. Each value may declare that harness's own extra surface `roots` (see `docs/cli.md`). `testbud init` writes it.
-3. **The repo's own files.**
+```json
+{ "harnesses": { "claude-code": {} } }
+```
 
-Every run says which one decided: `Harness: codex (from .codex/config.toml)`. `audit --json` carries the same answer as `meta.harnessBasis`.
+A declared list beats what the files suggest:
 
-### Own files decide, shared files never do
+1. **`--harness=<name>`** on the command line, for one run.
+2. **The `harnesses` key in `.testbudrc.json`**: `{ "codex": {} }`, or `{ "claude-code": {}, "codex": {} }` for a multi-harness repo. All of them apply, and the order of the keys means nothing. Each value may declare that harness's own extra surface `roots` (see `docs/cli.md`).
 
-An **own file** is one only that harness reads, at the repo root or under its own dot-directory: `.claude-plugin/plugin.json`, `.claude/settings.json`, a skill under `.claude/skills/`, `CLAUDE.md`, `.codex/config.toml`. The strongest one wins: a manifest or harness config, then settings or a marketplace listing, then any other own file. The plugins a marketplace lists are read as that marketplace's harness. A repo with own files of several harnesses is read as the strongest, with a notice naming them all.
+Every run says which one decided, such as `Harness: codex (from .codex/config.toml)`. `audit --json` carries the same answer as `basis` in `meta.harnesses`.
 
-A **shared file** never decides:
+### Without a list
 
-- `AGENTS.md`: a cross-tool standard that many agents read.
-- `.mcp.json`: read by more than one harness testbud supports.
-- generic plugin directories (`skills/`, `hooks/`, `commands/`), which any harness's plugin can have.
+| Command                                  | What it does                                                                                                                                                         |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lint` (and the GitHub Action's default) | exits `2`, printing the harnesses it found and the line to add (`lint --summary` prints it and exits `0`)                                                            |
+| `audit`                                  | reads every harness that has its own files here. With only shared files or none, it asks at a terminal and exits `2` with the fix when headless                      |
+| `init`                                   | uses the own files and records them. At a terminal it asks first. With none, headless exits `2` and writes nothing; `--yes` never picks a harness                    |
+| `compile`, `generate types`              | never refuse for want of a harness. `compile` stops only where it would write harness-specific files (a hook's wiring, an opted-in `harness.gen.ts`) and cannot tell |
+| `eval`                                   | exits `2` with the fix when it cannot tell, unless the eval names its `targets`                                                                                      |
 
-**Why:** a repo holding only shared files does not say which harness it targets. Guessing graded such a repo as one harness, and `init` then wrote that guess into its config for good.
+```
+✗ lint needs to know which agents this repo uses. Found: claude-code (CLAUDE.md).
+  Add to .testbudrc.json:  {"harnesses": {"claude-code": {}}}
+```
 
-### When the files don't say
+**Why `lint` is strict and `audit` is not:** `lint` is the CI gate, and a gate that picks the harness itself can silently skip half a repo. `audit` is a local report you read, and it says what it read, so it doesn't need setup.
 
-A repo with only shared files, or none, needs you to name the harness. What each verb does then:
+`audit` asks once at a terminal (Enter accepts the only possible harness) and writes your answer to `.testbudrc.json`, only when you audit the directory you run it from. `audit ../other` never asks: an answer written to your current directory's config would not be read when you run testbud there. Its fix commands enter that directory first; to read it without writing there, pass `--harness=<name>`.
 
-| Verb                        | At a terminal                                                                                                                                      | Headless (`--json`, `--md`, CI, `--no-interactive`)                                |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `audit`                     | asks once (Enter accepts the only possible harness) and writes your answer to `.testbudrc.json`, only when you audit the directory you run it from | exits `2` with the fix                                                             |
-| `lint`                      | exits `2` with the fix (`lint --summary` prints it and exits `0`)                                                                                  | same                                                                               |
-| `init`                      | asks; Enter accepts the own files it found, or the only possible harness                                                                           | uses the own files, or exits `2` and writes nothing; `--yes` never picks a harness |
-| `compile`, `generate types` | never refuse                                                                                                                                       | never refuse                                                                       |
+The compiled hook runtime never asks and never refuses, so it cannot lock a session.
 
-The fix is one command per harness the repo could be for, ready to copy: `npx testbud init --harness=<name>`. It records the harness, so the next run does not stop. To choose for one run only, add `--harness=<name>` to the command you ran.
+### Own files count, shared files never do
 
-`compile` stops only where it would write harness-specific files: a hook's wiring, or an opted-in `harness.gen.ts`. The compiled hook runtime never asks and never refuses, so it cannot lock a session.
+An **own file** is one that belongs to exactly one harness. A path has one named owner or none:
 
-Auditing another directory (`testbud audit ../other`) never asks: an answer written to your current directory's config would not be read when you run testbud there. Its fix commands enter that directory first; to read it without writing there, pass `--harness=<name>` instead.
+| Owner       | Its own paths                              |
+| ----------- | ------------------------------------------ |
+| claude-code | `CLAUDE.md`, `.claude/`, `.claude-plugin/` |
+| codex       | `.codex/`, `AGENTS.override.md`            |
+| opencode    | `opencode.json`, `.opencode/`              |
+| nobody      | `AGENTS.md`, `.agents/`, `.mcp.json`       |
+
+A folder counts only when it holds a file. Generic plugin directories (`skills/`, `hooks/`, `commands/`) belong to nobody either. The plugins a marketplace lists are read as that marketplace's harness.
+
+**Why:** many tools read the shared files, so they do not say which harness a repo targets. `lint` never proposes a harness from them. Registering another adapter only adds its own evidence: it never changes what an existing repo is read as.
+
+### A repo several harnesses read
+
+No command quietly takes the first harness:
+
+| Verb                                       | Both declared in `.testbudrc.json`                                                       | Files of both, none declared                    |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `lint`                                     | reads both, and says which one each finding is about                                     | exits `2`, printing the line to add             |
+| `audit`                                    | reads both, and says which one each finding is about                                     | same                                            |
+| `compile`                                  | each spec for the harnesses that load it ([how](cli.md#compile-files-harness-selection)) | exits `2`, naming the key to write and the flag |
+| `eval`                                     | exits `2` unless the eval names its `targets`: a run drives one harness                  | same                                            |
+| `init`                                     | sets up each                                                                             | sets up each                                    |
+| `test` records, the reminder after an edit | read both                                                                                | read both                                       |
+| the `context-creep` baseline               | a number for each                                                                        | a number for each                               |
+
+`--harness=<name>` settles every one of these for one run.
 
 A repo declaring several harnesses gets a byte-identical `CLAUDE.md`⇄`AGENTS.md` mirror on compile when no sync tool already fans it out.
+
+### With rulesync, Ruler or npx skills
+
+These tools write one source out to every agent. testbud checks what they wrote, and needs no setup for them beyond your `harnesses` list.
+
+| Tool                                                                                                  | What it writes                                              | How testbud reads it                                         |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------ |
+| [`npx skills`](https://github.com/vercel-labs/skills)                                                 | one folder per skill, and a link to it for each other agent | a skill and its links are one skill                          |
+| [rulesync](https://github.com/dyoshikawa/rulesync), [Ruler](https://github.com/intellectronica/ruler) | a copy of each skill for each agent                         | copies with the same files in the skill folder are one skill |
+
+- **One problem, one line.** A mistake in a synced skill is reported once, not once per agent.
+- **Copies that differ are separate skills.** That is so if someone edited one copy by hand, if a script is missing from one, or if the tool writes different frontmatter for each agent. Each is checked on its own.
+- **Fix the source, then sync again.** The line names a file the tool wrote, so an edit there is lost on the next sync.
+- **Put tests beside the source too**, such as `.ruler/skills/invoice/invoice.harness.mjs`. The tool copies the test along with the skill. One you put beside a copy can be deleted by the next sync.
+- **Sync before `lint` in CI** if the copies are not committed. Without them your agents have no skills there, and testbud reports the source folder as [`unread-surface`](rules/unread-surface.md).
+- **A rule turned off for one agent's folder stays on for the other.** To turn it off for a copied skill, list both folders in [`overrides`](configuration.md#overrides).
+
+testbud's tests run all three tools on Claude Code and Codex. Two cases still count a skill twice: a copy in a plugin's own `skills/` folder, and one in an extra folder you declared in `roots`.
+
+### Outside your list
+
+- **Another harness's own files.** `lint` and `audit` print a note that never fails the run:
+  `ℹ this repo also has codex files (.codex/config.toml), but .testbudrc.json doesn't list codex`
+- **Skills in a folder none of the run's harnesses read.** `lint` and `audit` report it as [`unread-surface`](rules/unread-surface.md), a warning.
 
 ## What's actually harness-specific (the two axes)
 
@@ -161,7 +213,7 @@ You can read "supported" and still have a hole. The **silent** and **wrong** row
 | Trigger-rate (`triggerRate` with `--harness=codex`)                      | **loud**     | Experimental. Firing is inferred from a `SKILL.md` read, so the number can be wrong in both directions. A caveat is printed on every run.                                                                                                                                                                            | [#781](https://github.com/zernie/testbud/issues/781)                                                           |
 | `tools("Bash")` in a hook react                                          | **loud**     | Refused with "not in testbud's codex subagent tool catalog", although a Bash gate compiles. The wording says subagent, not hook.                                                                                                                                                                                     | [#781](https://github.com/zernie/testbud/issues/781)                                                           |
 | Output styles, `if:` prefilter, `continue:false` halt                    | **n/a**      | Codex has no such concept in the docs testbud reads.                                                                                                                                                                                                                                                                 | [#781](https://github.com/zernie/testbud/issues/781)                                                           |
-| Subagent files (`.codex/agents/*.toml`)                                  | **wrong**    | Not linted, and not compiled from `agent()`. `lint` prints "n/a: codex has no subagents", although Codex has them.                                                                                                                                                                                                   | [#781](https://github.com/zernie/testbud/issues/781)                                                           |
+| Subagent files (`.codex/agents/*.toml`)                                  | **wrong**    | Not linted, and not compiled from `agent()`. `lint` prints "n/a: no selected agent has subagents (codex)", although Codex has them.                                                                                                                                                                                  | [#781](https://github.com/zernie/testbud/issues/781)                                                           |
 | Browser demo on the site                                                 | **n/a**      | Grades Claude Code only and says so. Run `npx testbud audit` for a Codex repo.                                                                                                                                                                                                                                       | [#781](https://github.com/zernie/testbud/issues/781)                                                           |
 
 Tracked in [#781](https://github.com/zernie/testbud/issues/781).

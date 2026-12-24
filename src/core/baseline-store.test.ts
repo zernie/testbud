@@ -27,6 +27,15 @@ import {
 const RULE = "fixture-ratchet";
 const OTHER = "fixture-file-length";
 
+/** Three harnesses: two count chars, one bytes. */
+const HARNESS = "one";
+const COUNTS: Readonly<Record<string, readonly string[]>> = {
+  chars: [HARNESS, "two"],
+  bytes: ["three"],
+};
+const harnessesOf = (unit: string): readonly string[] => COUNTS[unit] ?? [];
+const OWNER = { ruleId: RULE, harness: HARNESS };
+
 const measured = (
   parts: Readonly<Record<string, number | null>>,
 ): Measurement => ({
@@ -54,11 +63,19 @@ const runOf = (
   findings: RuleRun["findings"],
   subjects: readonly string[] = ["."],
 ): RuleRun => ({
-  ruleId: RULE,
+  ...OWNER,
   findings,
   measured: subjects,
   remedy: "cut it",
 });
+
+/** Each subject's entry, recorded by the harness under test. */
+const underHarness = (
+  entries: Readonly<Record<string, BaselineEntry>>,
+): Record<string, Record<string, BaselineEntry>> =>
+  Object.fromEntries(
+    Object.entries(entries).map(([s, e]) => [s, { [HARNESS]: e }]),
+  );
 
 const stored = (
   entries: Readonly<Record<string, BaselineEntry>>,
@@ -66,10 +83,12 @@ const stored = (
 ): StoreOnDisk => ({
   kind: "read",
   result: Result.succeed({
-    version: 1,
+    version: 2,
     rules: {
-      [RULE]: { ...entries },
-      ...(Object.keys(others).length > 0 ? { [OTHER]: { ...others } } : {}),
+      [RULE]: underHarness(entries),
+      ...(Object.keys(others).length > 0
+        ? { [OTHER]: underHarness(others) }
+        : {}),
     },
   }),
 });
@@ -90,8 +109,8 @@ describe("applying the store to a rule's findings", () => {
     const store: StoreOnDisk = {
       kind: "read",
       result: Result.succeed({
-        version: 1,
-        rules: { [OTHER]: { ".": entry({ a: 1 }) } },
+        version: 2,
+        rules: { [OTHER]: { ".": { [HARNESS]: entry({ a: 1 }) } } },
       }),
     };
     expect(
@@ -196,8 +215,8 @@ describe("recording touches only the subjects the run measured", () => {
       stored({ ".": other, "plugins/alpha": entry({ a: 5 }) }),
       runOf([over("plugins/alpha", measured({ a: 7 }))], ["plugins/alpha"]),
     );
-    expect(next?.rules[RULE]?.["."]).toEqual(other);
-    expect(next?.rules[RULE]?.["plugins/alpha"]?.value).toBe(7);
+    expect(next?.rules[RULE]?.["."]).toEqual({ [HARNESS]: other });
+    expect(next?.rules[RULE]?.["plugins/alpha"]?.[HARNESS]?.value).toBe(7);
   });
 
   it("a measured subject now under its limit is dropped, and the file stays for the rest", () => {
@@ -242,7 +261,9 @@ describe("a recorded part the run could not measure", () => {
     expect(lines[0]?.text).not.toContain("under the limit");
     const before = stored({ ".": entry({ a: 90, b: 20 }) });
     const next = recordRun(before, unmeasuredRun([]));
-    expect(next?.rules[RULE]?.["."]).toEqual(entry({ a: 90, b: 20 }));
+    expect(next?.rules[RULE]?.["."]).toEqual({
+      [HARNESS]: entry({ a: 90, b: 20 }),
+    });
   });
 
   it("a part the entry never recorded proves nothing either way: the subject is under its limit", () => {
@@ -281,7 +302,7 @@ describe("recording", () => {
       ),
     );
     expect(Object.keys(next?.rules[RULE] ?? {})).toEqual(["."]);
-    expect(next?.rules[RULE]?.["."]?.parts).toEqual({
+    expect(next?.rules[RULE]?.["."]?.[HARNESS]?.parts).toEqual({
       a: { value: 3, files: { "a.md": 3 } },
     });
     expect(Object.keys(next?.rules[OTHER] ?? {})).toEqual(["x.md"]);
@@ -291,7 +312,7 @@ describe("recording", () => {
     expect(recordRun(stored({ ".": entry({ a: 1 }) }), runOf([]))).toBe(
       undefined,
     );
-    expect(withEntries({ kind: "absent" }, RULE, {})).toBe(undefined);
+    expect(withEntries({ kind: "absent" }, OWNER, {})).toBe(undefined);
   });
 
   it("carries an unmeasured part from the old entry", () => {
@@ -299,7 +320,7 @@ describe("recording", () => {
       stored({ ".": entry({ a: 1, b: 7 }) }),
       runOf([over(".", measured({ a: 2, b: null }))]),
     );
-    expect(next?.rules[RULE]?.["."]?.value).toBe(9);
+    expect(next?.rules[RULE]?.["."]?.[HARNESS]?.value).toBe(9);
   });
 
   it("round-trips through its own reader, byte-stable", () => {
@@ -309,7 +330,7 @@ describe("recording", () => {
     );
     if (next === undefined) throw new Error("expected a store");
     const text = serializeBaselineStore(next);
-    const back = parseBaselineStore(text);
+    const back = parseBaselineStore(text, harnessesOf);
     expect(Result.isSuccess(back)).toBe(true);
     expect(Result.isSuccess(back) && serializeBaselineStore(back.success)).toBe(
       text,
@@ -333,33 +354,107 @@ describe("recording", () => {
 
 describe("what the reader refuses", () => {
   const valid = {
-    version: 1,
-    rules: { [RULE]: { ".": entry({ a: 2 }) } },
+    version: 2,
+    rules: { [RULE]: { ".": { [HARNESS]: entry({ a: 2 }) } } },
   };
 
   it.each([
     ["not JSON", "{", "not valid JSON"],
-    ["another version", JSON.stringify({ ...valid, version: 2 }), "version"],
+    ["another version", JSON.stringify({ ...valid, version: 3 }), "version"],
     [
       "a value that is not the sum of its parts",
       JSON.stringify({
-        version: 1,
-        rules: { [RULE]: { ".": { ...entry({ a: 2 }), value: 3 } } },
+        version: 2,
+        rules: {
+          [RULE]: { ".": { [HARNESS]: { ...entry({ a: 2 }), value: 3 } } },
+        },
       }),
       "sum of `parts`",
     ],
     [
       "a direction it does not know",
       JSON.stringify({
-        version: 1,
-        rules: { [RULE]: { ".": { ...entry({ a: 2 }), direction: "grow" } } },
+        version: 2,
+        rules: {
+          [RULE]: {
+            ".": { [HARNESS]: { ...entry({ a: 2 }), direction: "grow" } },
+          },
+        },
       }),
       "direction",
     ],
     ["an unknown key", JSON.stringify({ ...valid, extra: true }), "extra"],
   ])("%s", (_, text, message) => {
-    const parsed = parseBaselineStore(text);
+    const parsed = parseBaselineStore(text, harnessesOf);
     expect(Result.isFailure(parsed)).toBe(true);
     expect(Result.isFailure(parsed) && parsed.failure).toContain(message);
+  });
+});
+
+describe("one subject counted by several harnesses", () => {
+  const twoOf = (a: number, b: number): StoreOnDisk => ({
+    kind: "read",
+    result: Result.succeed({
+      version: 2,
+      rules: { [RULE]: { ".": { one: entry({ a }), two: entry({ a: b }) } } },
+    }),
+  });
+  const by = (harness: string, a: number): RuleRun => ({
+    ...runOf([over(".", measured({ a }))]),
+    harness,
+  });
+
+  it("each is compared with its own number", () => {
+    const store = twoOf(10, 20);
+    const status = (harness: string, a: number): string | undefined =>
+      applyBaseline(by(harness, a), store)[0]?.status;
+    // Guards: a number one harness recorded accepts the size another counts.
+    expect([status("one", 10), status("two", 20)]).toEqual(["ok", "ok"]);
+    expect([status("one", 20), status("two", 10)]).toEqual([
+      "finding",
+      "finding",
+    ]);
+  });
+
+  it("one with no number is a finding naming it, not the note a repo without a baseline gets", () => {
+    const [line] = applyBaseline(by("three", 10), twoOf(10, 20));
+    // Guards: a harness declared after the baseline was recorded is weight nobody accepted.
+    expect(line?.status).toBe("finding");
+    expect(line?.text).toContain("three");
+  });
+
+  it("recording one leaves the others byte-identical, and dropping one keeps the subject", () => {
+    const grown = recordRun(twoOf(10, 20), by("two", 30));
+    expect(grown?.rules[RULE]?.["."]).toEqual({
+      one: entry({ a: 10 }),
+      two: entry({ a: 30 }),
+    });
+    const under = recordRun(twoOf(10, 20), { ...runOf([]), harness: "two" });
+    expect(under?.rules[RULE]?.["."]).toEqual({ one: entry({ a: 10 }) });
+  });
+});
+
+describe("a file from before a number named its harness", () => {
+  const old = (unit: string): string =>
+    JSON.stringify({
+      version: 1,
+      rules: { [RULE]: { ".": { ...entry({ a: 5 }), unit } } },
+    });
+
+  it.each(Object.entries(COUNTS))(
+    "an entry in %s is every harness's that counts in it",
+    (unit, owners) => {
+      const back = parseBaselineStore(old(unit), harnessesOf);
+      const at = Result.isSuccess(back)
+        ? back.success.rules[RULE]?.["."]
+        : undefined;
+      expect(Object.keys(at ?? {})).toEqual(owners);
+    },
+  );
+
+  it("an entry in a unit nobody counts is refused, naming the unit", () => {
+    const back = parseBaselineStore(old("furlongs"), harnessesOf);
+    // Guards: a recorded number is dropped in silence, so growth reads as a first run.
+    expect(Result.isFailure(back) && back.failure).toContain("furlongs");
   });
 });

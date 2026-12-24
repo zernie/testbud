@@ -1,0 +1,133 @@
+/**
+ * Several harnesses' scans of one repository, as one report.
+ *
+ * Nothing is added up. The lists are merged entry by entry
+ * (`./scan-merge-rules.ts`), and every count is taken from the merged lists,
+ * so a skill two harnesses share, by a link or by an identical copy, counts
+ * once.
+ */
+import { map, pick, sortBy } from "remeda";
+
+import type { NonEmpty } from "./core/harness-evidence.js";
+import type { Held } from "./core/held.js";
+import { once } from "./core/once.js";
+import { NOTHING_LOADED } from "./plugin-loader.js";
+import { summarizePurity } from "./scan-core.js";
+import { countsOf } from "./scan-counts.js";
+import { mergeCounted } from "./scan-merge-counts.js";
+import { mergeList, type FromHarness } from "./scan-merge-list.js";
+import { type RealFiles } from "./same-file.js";
+import { each, listsOf } from "./scan-merge-lists.js";
+import { DEAD_REFERENCE } from "./scan-merge-rules.js";
+import { mergeAgents, mergeSkills } from "./scan-merge-units.js";
+import type { HarnessReading, ListField, ScanReport } from "./scan-report.js";
+import type { HarnessScan } from "./scan.js";
+import { gradedForSafety } from "./score-core.js";
+import { unreadByAll } from "./unread-surfaces.js";
+
+/** Each harness's scan, by the harness's name. */
+export type Scans = NonEmpty<FromHarness<HarnessScan>>;
+
+/** What one harness read, and what it loads at launch, in its own units. */
+const readingOf = ({
+  harness,
+  item: s,
+}: FromHarness<HarnessScan>): HarnessReading => ({
+  name: harness,
+  read: {
+    skills: s.skills.length,
+    agents: s.agents.length,
+    commands: s.commands,
+    outputStyles: s.outputStyles,
+    hooks: s.hookInventory.length,
+    mcp: s.mcp,
+  },
+  safetyUnits: s.agents.length + s.skills.filter(gradedForSafety).length,
+  ...pick(s, ["instructions", "instructionWeight", "alwaysLoaded", "onDemand"]),
+});
+
+/**
+ * The lists that claim NO harness does something, kept only where that is
+ * true: a skill another harness loads is not unread, a file another harness
+ * loads as an agent is loaded, and a repository one harness finds empty is not
+ * empty. A harness that never looks at a file says nothing about it, so a
+ * "not loaded" note needs no second witness, only no harness that loads it.
+ */
+function trueOfAll(
+  files: RealFiles,
+  scans: Scans,
+  lists: Pick<ScanReport, ListField>,
+): Pick<ScanReport, ListField> {
+  const byAll = (e: Held<object>): boolean =>
+    e.harnesses.length === scans.length;
+  const loaded = new Set(
+    scans.flatMap(({ item }) => item.agents.map((a) => files.real(a.path))),
+  );
+  return {
+    ...lists,
+    unclaimedSurfaces: unreadByAll(
+      lists.unclaimedSurfaces.filter(byAll),
+      scans.map(({ item }) => item.unclaimedSurfaces),
+    ),
+    notLoadedAgents: lists.notLoadedAgents.filter(
+      (n) => !loaded.has(files.real(n.path)),
+    ),
+    warnings: lists.warnings.filter(
+      (w) => w.message !== NOTHING_LOADED || byAll(w),
+    ),
+  };
+}
+
+/** Whether any harness's scan says so. */
+const anyOf = (
+  scans: Scans,
+  says: (scan: HarnessScan) => boolean | undefined,
+): boolean => scans.some(({ item }) => says(item) === true);
+
+/** The skills and subagents, and what is told from all of them together. */
+function unitsOf(files: RealFiles, scans: Scans) {
+  const agents = mergeAgents(
+    files,
+    each(scans, (s) => s.agents),
+  );
+  const skills = mergeSkills(
+    files,
+    each(scans, (s) => s.skills),
+  );
+  return { agents, skills, puritySummary: summarizePurity(agents) };
+}
+
+/** What a file or a config key is there for, whichever harness reads it. */
+const presenceOf = (scans: Scans) => ({
+  mcp: anyOf(scans, (s) => s.mcp),
+  lsp: anyOf(scans, (s) => s.lsp),
+  ownTestSignal: anyOf(scans, (s) => s.ownTestSignal),
+});
+
+/**
+ * The scans as one report; one scan gives the same facts it carries. They are
+ * read in name order, so the order a repository names its harnesses in decides
+ * nothing, the order of a list included.
+ */
+export function mergeScans(files: RealFiles, given: Scans): ScanReport {
+  const scans = sortBy(given, (s) => s.harness);
+  const counted = map(scans, ({ harness, item }) => ({
+    harness,
+    item: item.counted,
+  }));
+  const deadReferences = () =>
+    mergeList(
+      files,
+      each(scans, (s) => s.deadReferences()),
+      DEAD_REFERENCE,
+    );
+  return {
+    dir: scans[0].item.dir,
+    harnesses: map(scans, readingOf),
+    ...countsOf(mergeCounted(files, counted)),
+    ...trueOfAll(files, scans, listsOf(files, scans)),
+    ...unitsOf(files, scans),
+    ...presenceOf(scans),
+    deadReferences: once(deadReferences),
+  };
+}

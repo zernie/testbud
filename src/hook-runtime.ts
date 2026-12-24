@@ -117,9 +117,9 @@ const require = createRequire(import.meta.url);
  * role needs it; a gate or an inject must not pay for it.
  */
 function injectableEventsFor(root: string): readonly string[] {
-  const { resolveAdapter } =
+  const { harnessOfUnnamedHookLine } =
     require("./adapter-registry.js") as typeof import("./adapter-registry.js");
-  const adapter = resolveAdapter(root);
+  const adapter = harnessOfUnnamedHookLine(root);
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- the legacy list is the FALLBACK an adapter without a capability table still relies on; reading it here is the point
   return injectableEventsOf(adapter.dialect, adapter.hookProtocol?.injectableEvents); // prettier-ignore
 }

@@ -1,69 +1,51 @@
 {
   "scan": {
     "dir": "<ROOT>",
-    "instructions": null,
-    "skills": [],
-    "agents": [],
-    "hooks": [],
-    "hookInventory": [],
-    "handWrittenHooks": [],
-    "staleHooks": [],
+    "harnesses": [
+      {
+        "name": "codex",
+        "read": {
+          "skills": 0,
+          "agents": 0,
+          "commands": 0,
+          "outputStyles": "not-supported",
+          "hooks": 0,
+          "mcp": true
+        },
+        "safetyUnits": 0,
+        "instructions": null,
+        "instructionWeight": {
+          "unit": "bytes",
+          "limit": 32768,
+          "onExceed": "truncates",
+          "files": [],
+          "committedTotal": 0,
+          "effectiveTotal": 0,
+          "overBy": null,
+          "unreadImports": [],
+          "unweighedPatterns": [],
+          "redirects": []
+        },
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "instructions": 0,
+          "outputStyle": {
+            "kind": "not-supported"
+          },
+          "skillListing": {
+            "kind": "none"
+          },
+          "total": 0,
+          "skillListingLimit": {
+            "kind": "limit",
+            "limit": 8000
+          }
+        }
+      }
+    ],
     "commands": 0,
     "outputStyles": "not-supported",
-    "mcp": true,
-    "lsp": false,
-    "skillRefIssues": [],
-    "hookEventIssues": [],
-    "vocabularyNotes": [],
-    "frontmatterIssues": [],
-    "frontmatterValueIssues": [],
-    "skillMetaIssues": [],
-    "mcpIssues": [],
-    "mcpHookIssues": [],
-    "descriptionOverlaps": [],
-    "descriptionBudgetIssues": [],
-    "trifectaFindings": [],
-    "skillFenceIssues": [],
-    "unclaimedSurfaces": [],
-    "pluginLayoutIssues": [],
-    "delegationTrifecta": [],
-    "hookBlockFindings": [],
-    "hookMatcherFindings": [],
-    "malformedFrontmatter": [],
-    "warnings": [
-      "plugin declares MCP server(s) (mcp_servers / .mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
-      "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — the deterministic harness would run an effectively empty machine."
-    ],
-    "instructionWeight": {
-      "unit": "bytes",
-      "limit": 32768,
-      "onExceed": "truncates",
-      "files": [],
-      "committedTotal": 0,
-      "effectiveTotal": 0,
-      "overBy": null,
-      "unreadImports": [],
-      "unweighedPatterns": [],
-      "redirects": []
-    },
-    "alwaysLoaded": {
-      "unit": "bytes",
-      "instructions": 0,
-      "outputStyle": {
-        "kind": "not-supported"
-      },
-      "skillListing": {
-        "kind": "none"
-      },
-      "total": 0,
-      "skillListingLimit": {
-        "kind": "limit",
-        "limit": 8000
-      }
-    },
-    "instructionImportIssues": [],
     "instructionImportsChecked": 0,
-    "deadReferences": [],
     "untested": 0,
     "untestedHarness": 0,
     "unevaluated": 0,
@@ -73,20 +55,109 @@
       "colocated": 0,
       "configured": 0
     },
-    "ownTestSignal": false,
+    "hooks": [],
+    "hookInventory": [],
+    "handWrittenHooks": [],
+    "staleHooks": [],
+    "hookEventIssues": [],
+    "hookBlockFindings": [],
+    "hookMatcherFindings": [],
+    "mcpIssues": [],
+    "mcpHookIssues": [],
+    "pluginLayoutIssues": [],
+    "frontmatterIssues": [],
+    "frontmatterValueIssues": [],
+    "malformedFrontmatter": [],
+    "skillMetaIssues": [],
+    "skillFenceIssues": [],
+    "descriptionOverlaps": [],
+    "descriptionBudgetIssues": [],
+    "trifectaFindings": [],
+    "delegationRisks": [],
+    "skillRefIssues": [],
+    "instructionImportIssues": [],
+    "vocabularyNotes": [],
+    "deprecatedKeyFiles": [],
+    "notLoadedAgents": [],
+    "unclaimedSurfaces": [
+      {
+        "dir": "agents",
+        "kind": "agent",
+        "files": [
+          "agents/code-reviewer.md",
+          "agents/critic.md"
+        ],
+        "readBy": [
+          "claude-code"
+        ],
+        "homes": [],
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "dir": "skills",
+        "kind": "skill",
+        "files": [
+          "skills/ask/SKILL.md",
+          "skills/verify/SKILL.md"
+        ],
+        "readBy": [
+          "claude-code"
+        ],
+        "homes": [
+          ".agents/skills"
+        ],
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "warnings": [
+      {
+        "message": "plugin declares MCP server(s) (mcp_servers / .mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — the deterministic harness would run an effectively empty machine.",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "agents": [],
+    "skills": [],
     "puritySummary": {
       "pure": 0,
       "bounded": 0,
       "unrestricted": 0
-    }
+    },
+    "mcp": true,
+    "lsp": false,
+    "ownTestSignal": false,
+    "deadReferences": []
   },
   "audit": {
     "meta": {
-      "schemaVersion": 7,
+      "schemaVersion": 8,
       "tool": "testbud",
       "kind": "audit",
       "testbudVersion": "0.0.0-scan-golden",
-      "harness": "codex",
+      "harnesses": [
+        {
+          "name": "codex",
+          "read": {
+            "skills": 0,
+            "agents": 0,
+            "commands": 0,
+            "outputStyles": "not-supported",
+            "hooks": 0,
+            "mcp": true
+          }
+        }
+      ],
       "dir": "<ROOT>"
     },
     "score": {
@@ -111,7 +182,12 @@
           "key": "Structure",
           "score": 100,
           "weight": 1,
-          "findings": []
+          "findings": [
+            "2 surface dirs none of this repo's harnesses read: agents (2), skills (2). Another tool may load them, so this doesn't change your grade"
+          ],
+          "advisoryFindings": [
+            "2 surface dirs none of this repo's harnesses read: agents (2), skills (2). Another tool may load them, so this doesn't change your grade"
+          ]
         },
         {
           "key": "Safety",
@@ -168,27 +244,55 @@
         "configured": 0
       }
     },
-    "contextCost": {
-      "alwaysLoaded": {
-        "unit": "bytes",
-        "total": 0,
-        "parts": [
+    "findings": [
+      {
+        "rule": "unread-surface",
+        "findings": [
           {
-            "part": "instructions",
-            "kind": "counted",
-            "total": 0,
-            "files": []
+            "kind": "finding",
+            "path": "agents",
+            "subject": "2 subagents",
+            "message": "none of your agents (codex) reads them. Add claude-code beside codex to `harnesses` in .testbudrc.json.",
+            "harnesses": [
+              "codex"
+            ]
           },
           {
-            "part": "output-style",
-            "kind": "not-supported"
-          },
-          {
-            "part": "skill-listing",
-            "kind": "none"
+            "kind": "finding",
+            "path": "skills",
+            "subject": "2 skills",
+            "message": "none of your agents (codex) reads them. Add claude-code beside codex to `harnesses` in .testbudrc.json, or move them to `.agents/skills/`.",
+            "harnesses": [
+              "codex"
+            ]
           }
         ]
       }
-    }
+    ],
+    "contextCost": [
+      {
+        "harness": "codex",
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "total": 0,
+          "parts": [
+            {
+              "part": "instructions",
+              "kind": "counted",
+              "total": 0,
+              "files": []
+            },
+            {
+              "part": "output-style",
+              "kind": "not-supported"
+            },
+            {
+              "part": "skill-listing",
+              "kind": "none"
+            }
+          ]
+        }
+      }
+    ]
   }
 }

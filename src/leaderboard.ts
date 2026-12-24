@@ -14,10 +14,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
-import { scanPlugin } from "./scan.js";
-import type { ViewOf } from "./core/file-view.js";
-import { detectAdapter } from "./adapter-registry.js";
+import { scanHarnesses } from "./scan-harnesses.js";
+import type { ScanReport } from "./scan.js";
+import type { FileView, ViewOf } from "./core/file-view.js";
+import { withoutRoots, type DeclaredHarness } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
+import { mapNonEmpty, type NonEmpty } from "./core/harness-evidence.js";
+import { readersAt } from "./repository-readers.js";
 // The pure, node-free scoring core lives in ./score-core.js (extracted so the
 // in-browser audit's report builder can import scoring WITHOUT this module's
 // node-only scanPlugin/pluginLabel → scan.ts → @ast-grep/napi chain). Re-exported
@@ -55,10 +58,26 @@ function pluginLabel(dir: string): string {
   return basename(dir) || dir;
 }
 
+/** `view` as every one of `harnesses` loads it, merged into one report. */
+const scanUnderEvery = (
+  view: FileView,
+  harnesses: NonEmpty<DeclaredHarness>,
+  dirAsNamed: string,
+): ScanReport =>
+  scanHarnesses(
+    view,
+    mapNonEmpty(harnesses, ({ adapter: { layout, dialect }, roots }) => ({
+      layout,
+      dialect,
+      roots,
+    })),
+    { dirAsNamed },
+  );
+
 /**
  * Scan + score each directory, ranked best-first (ties broken by name).
  *
- * 🔴 PER-DIRECTORY HARNESS DETECTION, because a leaderboard is a list of OTHER
+ * 🔴 PER-DIRECTORY HARNESSES, because a leaderboard is a list of OTHER
  * people's repos and they do not all target the same harness. `testbud audit` on
  * ONE target resolves the adapter (`resolveHarnessSelection`) and threads
  * `adapter.layout` into `scanPlugin`; the multi-target branch of the same command
@@ -66,14 +85,15 @@ function pluginLabel(dir: string): string {
  * the Claude Code layout — no surfaces found, nothing to deduct, and it ranked at
  * the TOP. A silent zero reads as a perfect score.
  *
- * Detection only (no `--harness=`/config override): the flag and the config key
- * describe the repo the user is standing in, not the N vendored directories being
- * compared, so forcing one harness onto all of them would be the same bug wearing
- * a different hat.
+ * The directory's OWN files only (no `--harness=`/config override): the flag and
+ * the config key describe the repo the user is standing in, not the N vendored
+ * directories being compared, so forcing one harness onto all of them would be the
+ * same bug wearing a different hat. A directory several harnesses read is scored
+ * as all of them, and one with files of none as every harness it could be for.
  *
  * `viewOf` is how a directory is read: the root passes the disk view.
  * `listedBy` is the harness whose marketplace listed these directories: its
- * members are that harness's plugins, so they are read under it, not detected.
+ * members are that harness's plugins, so they are read under it and no other.
  */
 export function rankPlugins(
   dirs: readonly string[],
@@ -81,10 +101,13 @@ export function rankPlugins(
   listedBy?: HarnessAdapter,
 ): PluginScore[] {
   const scored = dirs.map((dir) => {
-    const adapter = listedBy ?? detectAdapter(dir);
-    const report = scanPlugin(viewOf(dir), adapter.layout, adapter.dialect, {
-      dirAsNamed: dir,
-    });
+    const report = scanUnderEvery(
+      viewOf(dir),
+      listedBy === undefined
+        ? readersAt({ root: dir })
+        : [withoutRoots(listedBy)],
+      dir,
+    );
     const { score, issues } = scoreReport(report);
     return { dir, name: pluginLabel(dir), issues, report, ...withGrade(score) };
   });

@@ -12,17 +12,28 @@ import assert from "node:assert/strict";
 
 import { claudeCodeLayout } from "../adapters/claude-code/layout.js";
 import { codexLayout } from "../adapters/codex/layout.js";
+import { skillsHome, type PluginLayout } from "./layout.js";
 import {
   declaredRootClaims,
   discoverSurfaces,
   layoutClaims,
   unclaimedSurfaceFindings,
   unresolvedDeclaredRoots,
+  type DeclaredRootScope,
 } from "./surface-discovery.js";
 
 const ccClaims = (p: string): boolean => layoutClaims(claudeCodeLayout, p);
 const codexClaims = (p: string): boolean => layoutClaims(codexLayout, p);
-const both = [claudeCodeLayout, codexLayout];
+const registered = [claudeCodeLayout, codexLayout];
+/** One harness of a run, with the roots declared for it. */
+const inRun = (
+  layout: PluginLayout,
+  roots: readonly string[] = [],
+): DeclaredRootScope => ({ harness: layout.name, layout, roots });
+const [first, second] = [inRun(registered[0]), inRun(registered[1])];
+/** The findings of a run of `run`, both shipped harnesses being registered. */
+const unread = (paths: readonly string[], run: readonly DeclaredRootScope[]) =>
+  unclaimedSurfaceFindings(paths, { run, registered });
 
 /**
  * The BOUND: a surface dir sits directly under the repo root or under a
@@ -63,7 +74,7 @@ test("discovery finds a surface under the root or a dot-dir, and nowhere else", 
  * as "the repo was clean".
  */
 test("a surface no registered harness claims is a finding; a claimed one is not", () => {
-  const findings = unclaimedSurfaceFindings(
+  const findings = unread(
     [
       ".ai/skills/check-dor/SKILL.md",
       ".ai/skills/decompose/SKILL.md",
@@ -71,28 +82,48 @@ test("a surface no registered harness claims is a finding; a claimed one is not"
       ".agents/skills/beta/SKILL.md", // claimed by codex
       "skills/gamma/SKILL.md", // claimed by claude-code
     ],
-    both,
+    [first, second],
   );
   assert.equal(findings.length, 1);
   assert.equal(findings[0].dir, ".ai/skills");
-  assert.equal(findings[0].count, 2);
+  assert.equal(findings[0].files.length, 2);
   assert.equal(findings[0].kind, "skill");
-  assert.match(findings[0].message, /testbud audit \.ai/);
+  // Nobody reads it as it stands; declared as a root, the first harness would.
+  assert.deepEqual(findings[0].readBy, []);
+  assert.deepEqual(findings[0].declare, {
+    harness: first.harness,
+    root: ".ai",
+  });
 });
 
 /**
- * "Unclaimed" means NO REGISTERED harness reads it — not "the detected one
- * doesn't". Drop codex from the claimers and `.agents/skills` becomes a finding;
- * that is the same call with one claimer removed, so the difference is the rule
- * and not the fixture.
+ * The claimers are the harnesses of the RUN. A folder only another registered
+ * harness reads is a finding that names that harness; the same call with it in
+ * the run is silent.
  */
-test("claims are read across every registered harness, not just the detected one", () => {
+test("a folder only a harness outside the run reads is a finding that names it", () => {
   const paths = [".agents/skills/beta/SKILL.md"];
-  assert.deepEqual(unclaimedSurfaceFindings(paths, both), []);
+  assert.deepEqual(unread(paths, [first, second]), []);
   assert.deepEqual(
-    unclaimedSurfaceFindings(paths, [claudeCodeLayout]).map((f) => f.dir),
-    [".agents/skills"],
+    unread(paths, [first]).map((f) => ({ dir: f.dir, readBy: f.readBy })),
+    [{ dir: ".agents/skills", readBy: [second.harness] }],
   );
+  // Guards: advice to move them where only a plugin's skills load.
+  assert.deepEqual(
+    unread(paths, [first]).map((f) => f.homes),
+    [[skillsHome(registered[0])]],
+  );
+});
+
+/** A file the caller accounts for leaves the count, and the last one the list. */
+test("covered files are not counted, and a folder of nothing else is no finding", () => {
+  const paths = [".ai/skills/a/SKILL.md", ".ai/skills/b/SKILL.md"];
+  const filesLeft = (covered: readonly string[]) =>
+    unclaimedSurfaceFindings(paths, { run: [first], registered }, (s) =>
+      covered.includes(s.path),
+    ).map((f) => f.files);
+  assert.deepEqual(filesLeft([paths[0]]), [[paths[1]]]);
+  assert.deepEqual(filesLeft(paths), []);
 });
 
 /**
@@ -141,14 +172,12 @@ test("a declared root stops being a finding; an undeclared sibling still is", ()
     ".vendor/skills/theirs/SKILL.md",
   ];
   assert.deepEqual(
-    unclaimedSurfaceFindings(paths, both).map((f) => f.dir),
+    unread(paths, [first, second]).map((f) => f.dir),
     [".ai/skills", ".vendor/skills"],
     "undeclared: both fire",
   );
   assert.deepEqual(
-    unclaimedSurfaceFindings(paths, both, [
-      { harness: "claude-code", layout: claudeCodeLayout, roots: [".ai"] },
-    ]).map((f) => f.dir),
+    unread(paths, [inRun(registered[0], [".ai"])]).map((f) => f.dir),
     [".vendor/skills"],
     "declaring `.ai` silences `.ai/skills` and NOTHING else",
   );
@@ -172,16 +201,12 @@ test("a declaration reaches only the detected layout's own surface dirs", () => 
     ".ai/.agents/skills/beta/SKILL.md",
   ];
   assert.deepEqual(
-    unclaimedSurfaceFindings(paths, both, [
-      { harness: "codex", layout: codexLayout, roots: [".ai"] },
-    ]).map((f) => f.dir),
+    unread(paths, [inRun(registered[1], [".ai"])]).map((f) => f.dir),
     [".ai/skills"],
     "codex reads `.agents/skills`, so `.ai/skills` is still nobody's",
   );
   assert.deepEqual(
-    unclaimedSurfaceFindings(paths, both, [
-      { harness: "claude-code", layout: claudeCodeLayout, roots: [".ai"] },
-    ]).map((f) => f.dir),
+    unread(paths, [inRun(registered[0], [".ai"])]).map((f) => f.dir),
     [],
     "claude-code reads `skills`, so both dirs under `.ai` are covered",
   );

@@ -15,6 +15,9 @@
  * (operates on the lattice, no dialect needed). See research/typed-spec-moat.md (#2).
  */
 
+import { unique } from "remeda";
+
+import type { NonEmpty } from "./harness-evidence.js";
 import type { HarnessCapabilities } from "./generate-harness.js";
 import type { PurityLevel } from "./effects.js";
 
@@ -98,6 +101,35 @@ export function diffCapabilities(
     widened,
   };
 }
+
+/** The purity move of two harnesses' diffs worth telling: a loosening before a tightening. */
+const louderPurity = (
+  a: PurityChange | null,
+  b: PurityChange | null,
+): PurityChange | null => {
+  if (a === null || b === null) return a ?? b;
+  return b.direction === "widened" && a.direction !== "widened" ? b : a;
+};
+
+const union = (a: readonly string[], b: readonly string[]): readonly string[] =>
+  unique([...a, ...b]);
+
+/**
+ * The diffs of several harnesses reading one repository, as one. Each harness
+ * is compared with ITSELF first: a tool one harness gains is a gain though
+ * another could already reach it, and a union of the two surfaces hides that.
+ */
+export const joinDiffs = (
+  diffs: Readonly<NonEmpty<CapabilityDiff>>,
+): CapabilityDiff =>
+  diffs.reduce((a, b) => ({
+    addedSideEffecting: union(a.addedSideEffecting, b.addedSideEffecting),
+    addedUnknown: union(a.addedUnknown, b.addedUnknown),
+    addedReadOnly: union(a.addedReadOnly, b.addedReadOnly),
+    removed: union(a.removed, b.removed),
+    purity: louderPurity(a.purity, b.purity),
+    widened: a.widened || b.widened,
+  }));
 
 /** True when the diff carries no change at all (the common, quiet case). */
 export function isNoOpDiff(d: CapabilityDiff): boolean {

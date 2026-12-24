@@ -1,11 +1,243 @@
 {
   "scan": {
     "dir": "<ROOT>",
-    "instructions": {
-      "file": "CLAUDE.md",
-      "state": "hand-written",
-      "references": "unmarked"
+    "harnesses": [
+      {
+        "name": "claude-code",
+        "read": {
+          "skills": 2,
+          "agents": 0,
+          "commands": 0,
+          "outputStyles": 0,
+          "hooks": 0,
+          "mcp": false
+        },
+        "safetyUnits": 2,
+        "instructions": {
+          "file": "CLAUDE.md",
+          "state": "hand-written",
+          "references": "unmarked"
+        },
+        "instructionWeight": {
+          "unit": "chars",
+          "limit": 40000,
+          "onExceed": "warns",
+          "files": [
+            {
+              "path": "CLAUDE.md",
+              "size": 49,
+              "role": "root",
+              "scope": "repo"
+            }
+          ],
+          "committedTotal": 49,
+          "effectiveTotal": 49,
+          "overBy": null,
+          "unreadImports": [],
+          "unweighedPatterns": [],
+          "redirects": []
+        },
+        "alwaysLoaded": {
+          "unit": "chars",
+          "instructions": 49,
+          "outputStyle": {
+            "kind": "none"
+          },
+          "skillListing": {
+            "kind": "none"
+          },
+          "total": 49,
+          "skillListingLimit": {
+            "kind": "limit",
+            "limit": 6000
+          }
+        }
+      },
+      {
+        "name": "codex",
+        "read": {
+          "skills": 2,
+          "agents": 0,
+          "commands": 0,
+          "outputStyles": "not-supported",
+          "hooks": 0,
+          "mcp": false
+        },
+        "safetyUnits": 2,
+        "instructions": {
+          "file": "AGENTS.md",
+          "state": "hand-written",
+          "references": "unmarked"
+        },
+        "instructionWeight": {
+          "unit": "bytes",
+          "limit": 32768,
+          "onExceed": "truncates",
+          "files": [
+            {
+              "path": "AGENTS.md",
+              "size": 54,
+              "role": "root",
+              "scope": "repo"
+            }
+          ],
+          "committedTotal": 54,
+          "effectiveTotal": 54,
+          "overBy": null,
+          "unreadImports": [],
+          "unweighedPatterns": [],
+          "redirects": []
+        },
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "instructions": 54,
+          "outputStyle": {
+            "kind": "not-supported"
+          },
+          "skillListing": {
+            "kind": "counted",
+            "total": 91,
+            "files": [
+              {
+                "path": ".agents/skills/own-codex/SKILL.md",
+                "size": 91
+              }
+            ]
+          },
+          "total": 145,
+          "skillListingLimit": {
+            "kind": "limit",
+            "limit": 8000
+          }
+        }
+      }
+    ],
+    "commands": 0,
+    "outputStyles": 0,
+    "instructionImportsChecked": 0,
+    "untested": 4,
+    "untestedHarness": 4,
+    "unevaluated": 4,
+    "evaluable": 4,
+    "coverageEvidence": {
+      "executed": 0,
+      "colocated": 0,
+      "configured": 0
     },
+    "hooks": [],
+    "hookInventory": [],
+    "handWrittenHooks": [],
+    "staleHooks": [],
+    "hookEventIssues": [],
+    "hookBlockFindings": [],
+    "hookMatcherFindings": [],
+    "mcpIssues": [],
+    "mcpHookIssues": [],
+    "pluginLayoutIssues": [],
+    "frontmatterIssues": [],
+    "frontmatterValueIssues": [],
+    "malformedFrontmatter": [],
+    "skillMetaIssues": [],
+    "skillFenceIssues": [],
+    "descriptionOverlaps": [],
+    "descriptionBudgetIssues": [],
+    "trifectaFindings": [
+      {
+        "path": ".ai/skills/extra-claude-code/SKILL.md",
+        "kind": "skill",
+        "name": "extra-claude-code",
+        "finding": {
+          "severity": "advisory",
+          "legs": {
+            "private": [
+              "Read",
+              "Grep",
+              "Glob",
+              "Bash"
+            ],
+            "untrusted": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ],
+            "exfil": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "fence": "none",
+          "cause": "session",
+          "fix": {
+            "kind": "add-fence",
+            "leg": "untrusted",
+            "deny": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
+          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "skills/own-claude-code/SKILL.md",
+        "kind": "skill",
+        "name": "own-claude-code",
+        "finding": {
+          "severity": "advisory",
+          "legs": {
+            "private": [
+              "Read",
+              "Grep",
+              "Glob",
+              "Bash"
+            ],
+            "untrusted": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ],
+            "exfil": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "fence": "none",
+          "cause": "session",
+          "fix": {
+            "kind": "add-fence",
+            "leg": "untrusted",
+            "deny": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
+          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "delegationRisks": [],
+    "skillRefIssues": [],
+    "instructionImportIssues": [],
+    "vocabularyNotes": [],
+    "deprecatedKeyFiles": [],
+    "notLoadedAgents": [],
+    "unclaimedSurfaces": [],
+    "warnings": [],
+    "agents": [],
     "skills": [
       {
         "name": "extra-claude-code",
@@ -50,7 +282,58 @@
           "problem": "no `disallowed-tools:` line, so every session tool is inherited",
           "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
           "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
-        }
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "name": "own-claude-code",
+        "path": "skills/own-claude-code/SKILL.md",
+        "hasDescription": true,
+        "description": "A skill in this harness's own folder",
+        "userInvoked": false,
+        "resourceIssues": [],
+        "allowedTools": [],
+        "fenceIssue": null,
+        "trifecta": {
+          "severity": "advisory",
+          "legs": {
+            "private": [
+              "Read",
+              "Grep",
+              "Glob",
+              "Bash"
+            ],
+            "untrusted": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ],
+            "exfil": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "fence": "none",
+          "cause": "session",
+          "fix": {
+            "kind": "add-fence",
+            "leg": "untrusted",
+            "deny": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
+          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
       },
       {
         "name": "extra-codex",
@@ -61,86 +344,10 @@
         "resourceIssues": [],
         "allowedTools": [],
         "fenceIssue": null,
-        "trifecta": {
-          "severity": "advisory",
-          "legs": {
-            "private": [
-              "Read",
-              "Grep",
-              "Glob",
-              "Bash"
-            ],
-            "untrusted": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ],
-            "exfil": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "fence": "none",
-          "cause": "session",
-          "fix": {
-            "kind": "add-fence",
-            "leg": "untrusted",
-            "deny": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
-        }
-      },
-      {
-        "name": "own-claude-code",
-        "path": "skills/own-claude-code/SKILL.md",
-        "hasDescription": true,
-        "description": "A skill in this harness's own folder",
-        "userInvoked": false,
-        "resourceIssues": [],
-        "allowedTools": [],
-        "fenceIssue": null,
-        "trifecta": {
-          "severity": "advisory",
-          "legs": {
-            "private": [
-              "Read",
-              "Grep",
-              "Glob",
-              "Bash"
-            ],
-            "untrusted": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ],
-            "exfil": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "fence": "none",
-          "cause": "session",
-          "fix": {
-            "kind": "add-fence",
-            "leg": "untrusted",
-            "deny": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
-        }
+        "trifecta": null,
+        "harnesses": [
+          "codex"
+        ]
       },
       {
         "name": "own-codex",
@@ -151,281 +358,20 @@
         "resourceIssues": [],
         "allowedTools": [],
         "fenceIssue": null,
-        "trifecta": {
-          "severity": "advisory",
-          "legs": {
-            "private": [
-              "Read",
-              "Grep",
-              "Glob",
-              "Bash"
-            ],
-            "untrusted": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ],
-            "exfil": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "fence": "none",
-          "cause": "session",
-          "fix": {
-            "kind": "add-fence",
-            "leg": "untrusted",
-            "deny": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
-        }
+        "trifecta": null,
+        "harnesses": [
+          "codex"
+        ]
       }
     ],
-    "agents": [],
-    "hooks": [],
-    "hookInventory": [],
-    "handWrittenHooks": [],
-    "staleHooks": [],
-    "commands": 0,
-    "outputStyles": 0,
+    "puritySummary": {
+      "pure": 0,
+      "bounded": 0,
+      "unrestricted": 0
+    },
     "mcp": false,
     "lsp": false,
-    "skillRefIssues": [],
-    "hookEventIssues": [],
-    "vocabularyNotes": [],
-    "frontmatterIssues": [],
-    "frontmatterValueIssues": [],
-    "skillMetaIssues": [],
-    "mcpIssues": [],
-    "mcpHookIssues": [],
-    "descriptionOverlaps": [
-      {
-        "a": "\"extra-claude-code\" (.ai/skills/extra-claude-code/SKILL.md)",
-        "b": "\"extra-codex\" (.ai/.agents/skills/extra-codex/SKILL.md)",
-        "similarity": 1,
-        "message": "skills \"extra-claude-code\" (.ai/skills/extra-claude-code/SKILL.md) and \"extra-codex\" (.ai/.agents/skills/extra-codex/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions."
-      },
-      {
-        "a": "\"own-claude-code\" (skills/own-claude-code/SKILL.md)",
-        "b": "\"own-codex\" (.agents/skills/own-codex/SKILL.md)",
-        "similarity": 1,
-        "message": "skills \"own-claude-code\" (skills/own-claude-code/SKILL.md) and \"own-codex\" (.agents/skills/own-codex/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions."
-      }
-    ],
-    "descriptionBudgetIssues": [],
-    "trifectaFindings": [
-      {
-        "path": ".ai/skills/extra-claude-code/SKILL.md",
-        "kind": "skill",
-        "name": "extra-claude-code",
-        "finding": {
-          "severity": "advisory",
-          "legs": {
-            "private": [
-              "Read",
-              "Grep",
-              "Glob",
-              "Bash"
-            ],
-            "untrusted": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ],
-            "exfil": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "fence": "none",
-          "cause": "session",
-          "fix": {
-            "kind": "add-fence",
-            "leg": "untrusted",
-            "deny": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
-        }
-      },
-      {
-        "path": ".ai/.agents/skills/extra-codex/SKILL.md",
-        "kind": "skill",
-        "name": "extra-codex",
-        "finding": {
-          "severity": "advisory",
-          "legs": {
-            "private": [
-              "Read",
-              "Grep",
-              "Glob",
-              "Bash"
-            ],
-            "untrusted": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ],
-            "exfil": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "fence": "none",
-          "cause": "session",
-          "fix": {
-            "kind": "add-fence",
-            "leg": "untrusted",
-            "deny": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
-        }
-      },
-      {
-        "path": "skills/own-claude-code/SKILL.md",
-        "kind": "skill",
-        "name": "own-claude-code",
-        "finding": {
-          "severity": "advisory",
-          "legs": {
-            "private": [
-              "Read",
-              "Grep",
-              "Glob",
-              "Bash"
-            ],
-            "untrusted": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ],
-            "exfil": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "fence": "none",
-          "cause": "session",
-          "fix": {
-            "kind": "add-fence",
-            "leg": "untrusted",
-            "deny": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
-        }
-      },
-      {
-        "path": ".agents/skills/own-codex/SKILL.md",
-        "kind": "skill",
-        "name": "own-codex",
-        "finding": {
-          "severity": "advisory",
-          "legs": {
-            "private": [
-              "Read",
-              "Grep",
-              "Glob",
-              "Bash"
-            ],
-            "untrusted": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ],
-            "exfil": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "fence": "none",
-          "cause": "session",
-          "fix": {
-            "kind": "add-fence",
-            "leg": "untrusted",
-            "deny": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
-        }
-      }
-    ],
-    "skillFenceIssues": [],
-    "unclaimedSurfaces": [],
-    "pluginLayoutIssues": [],
-    "delegationTrifecta": [],
-    "hookBlockFindings": [],
-    "hookMatcherFindings": [],
-    "malformedFrontmatter": [],
-    "warnings": [],
-    "instructionWeight": {
-      "unit": "chars",
-      "limit": 40000,
-      "onExceed": "warns",
-      "files": [
-        {
-          "path": "CLAUDE.md",
-          "size": 49,
-          "role": "root",
-          "scope": "repo"
-        }
-      ],
-      "committedTotal": 49,
-      "effectiveTotal": 49,
-      "overBy": null,
-      "unreadImports": [],
-      "unweighedPatterns": [],
-      "redirects": []
-    },
-    "alwaysLoaded": {
-      "unit": "chars",
-      "instructions": 49,
-      "outputStyle": {
-        "kind": "none"
-      },
-      "skillListing": {
-        "kind": "none"
-      },
-      "total": 49,
-      "skillListingLimit": {
-        "kind": "limit",
-        "limit": 6000
-      }
-    },
-    "instructionImportIssues": [],
-    "instructionImportsChecked": 0,
+    "ownTestSignal": false,
     "deadReferences": [
       {
         "from": "CLAUDE.md",
@@ -434,37 +380,60 @@
         "via": "code",
         "resolution": {
           "kind": "missing"
-        }
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "from": "AGENTS.md",
+        "line": 3,
+        "token": "docs/also-gone.md",
+        "via": "code",
+        "resolution": {
+          "kind": "missing"
+        },
+        "harnesses": [
+          "codex"
+        ]
       }
-    ],
-    "untested": 2,
-    "untestedHarness": 2,
-    "unevaluated": 2,
-    "evaluable": 2,
-    "coverageEvidence": {
-      "executed": 0,
-      "colocated": 0,
-      "configured": 0
-    },
-    "ownTestSignal": false,
-    "puritySummary": {
-      "pure": 0,
-      "bounded": 0,
-      "unrestricted": 0
-    }
+    ]
   },
   "audit": {
     "meta": {
-      "schemaVersion": 7,
+      "schemaVersion": 8,
       "tool": "testbud",
       "kind": "audit",
       "testbudVersion": "0.0.0-scan-golden",
-      "harness": "claude-code",
+      "harnesses": [
+        {
+          "name": "claude-code",
+          "read": {
+            "skills": 2,
+            "agents": 0,
+            "commands": 0,
+            "outputStyles": 0,
+            "hooks": 0,
+            "mcp": false
+          }
+        },
+        {
+          "name": "codex",
+          "read": {
+            "skills": 2,
+            "agents": 0,
+            "commands": 0,
+            "outputStyles": "not-supported",
+            "hooks": 0,
+            "mcp": false
+          }
+        }
+      ],
       "dir": "<ROOT>"
     },
     "score": {
-      "overall": 74,
-      "grade": "C",
+      "overall": 90,
+      "grade": "A",
       "categories": [
         {
           "key": "Truthfulness",
@@ -474,11 +443,9 @@
         },
         {
           "key": "Triggering",
-          "score": 84,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "2 near-identical skill descriptions (wrong one fires)"
-          ]
+          "findings": []
         },
         {
           "key": "Structure",
@@ -491,17 +458,18 @@
           "score": 90,
           "weight": 1,
           "findings": [
-            "extra-claude-code, extra-codex, own-claude-code, own-codex: no `disallowed-tools:` line, so every session tool is inherited (4 skills or subagents, counted as one finding) → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
+            "extra-claude-code, own-claude-code: no `disallowed-tools:` line, so every session tool is inherited [claude-code] (2 skills or subagents, counted as one finding) → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
           ],
           "groups": [
             {
-              "problem": "no `disallowed-tools:` line, so every session tool is inherited (4 skills or subagents, counted as one finding)",
+              "problem": "no `disallowed-tools:` line, so every session tool is inherited [claude-code] (2 skills or subagents, counted as one finding)",
               "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+              "harnesses": [
+                "claude-code"
+              ],
               "names": [
                 "extra-claude-code",
-                "extra-codex",
-                "own-claude-code",
-                "own-codex"
+                "own-claude-code"
               ]
             }
           ]
@@ -512,7 +480,7 @@
           "weight": 1,
           "advisory": true,
           "findings": [
-            "2 surfaces with no testbud harness (deterministic, free)"
+            "4 surfaces with no testbud harness (deterministic, free)"
           ]
         },
         {
@@ -522,7 +490,7 @@
           "advisory": true,
           "notMeasured": true,
           "findings": [
-            "2 surfaces never measured with a real model",
+            "4 surfaces never measured with a real model",
             "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` that spreads `triggerRate({ plugin, skill, prompts, irrelevant })` from `testbud/eval` into `defineEval` (`irrelevant` measures the precision side)"
           ]
         }
@@ -531,83 +499,95 @@
       "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "One fix away from a B.",
-      "headline": "One fix away from a B.",
-      "detail": null,
-      "lead": null,
-      "grade": "C",
-      "pointsToNextGrade": 6,
-      "fixesToNextGrade": 1,
-      "perRecommendation": [
-        {
-          "index": 0,
-          "pointsIfFixed": 8
-        },
-        {
-          "index": 1,
-          "pointsIfFixed": 8
-        }
-      ]
+      "sentence": "A: nothing blocks the grade, but 2 skills or subagents whose tools from the session still let them read private data, take in outside content and send data out are flagged and worth fixing.",
+      "headline": "2 skills or subagents that keep enough session tools to leak data",
+      "detail": "The tools the session hands them, minus any they deny, let them read private data, take in outside content and send data out, so a prompt injection could leak your secrets (the \"lethal trifecta\"). Nothing blocks the grade, but they are worth fixing.",
+      "lead": "extra-claude-code, own-claude-code: no `disallowed-tools:` line, so every session tool is inherited [claude-code] (2 skills or subagents, counted as one finding) → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+      "grade": "A",
+      "pointsToNextGrade": null,
+      "fixesToNextGrade": null,
+      "perRecommendation": []
     },
-    "recommendations": [
-      {
-        "surface": "\"own-claude-code\" (skills/own-claude-code/SKILL.md) ↔ \"own-codex\" (.agents/skills/own-codex/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"own-claude-code\" (skills/own-claude-code/SKILL.md) and \"own-codex\" (.agents/skills/own-codex/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"own-claude-code\" (skills/own-claude-code/SKILL.md) and \"own-codex\" (.agents/skills/own-codex/SKILL.md) (1 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible"
-      },
-      {
-        "surface": "\"extra-claude-code\" (.ai/skills/extra-claude-code/SKILL.md) ↔ \"extra-codex\" (.ai/.agents/skills/extra-codex/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"extra-claude-code\" (.ai/skills/extra-claude-code/SKILL.md) and \"extra-codex\" (.ai/.agents/skills/extra-codex/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"extra-claude-code\" (.ai/skills/extra-claude-code/SKILL.md) and \"extra-codex\" (.ai/.agents/skills/extra-codex/SKILL.md) (1 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible"
-      }
-    ],
+    "recommendations": [],
     "inventory": {
       "skills": 4,
       "agents": 0,
       "hooks": 0,
       "commands": 0,
       "mcp": false,
-      "untested": 2,
-      "untestedHarness": 2,
-      "unevaluated": 2,
+      "untested": 4,
+      "untestedHarness": 4,
+      "unevaluated": 4,
       "coverageEvidence": {
         "executed": 0,
         "colocated": 0,
         "configured": 0
       }
     },
-    "contextCost": {
-      "alwaysLoaded": {
-        "unit": "chars",
-        "total": 49,
-        "parts": [
-          {
-            "part": "instructions",
-            "kind": "counted",
-            "total": 49,
-            "files": [
-              {
-                "path": "CLAUDE.md",
-                "size": 49
-              }
-            ]
-          },
-          {
-            "part": "output-style",
-            "kind": "none"
-          },
-          {
-            "part": "skill-listing",
-            "kind": "none"
-          }
-        ]
+    "contextCost": [
+      {
+        "harness": "claude-code",
+        "alwaysLoaded": {
+          "unit": "chars",
+          "total": 49,
+          "parts": [
+            {
+              "part": "instructions",
+              "kind": "counted",
+              "total": 49,
+              "files": [
+                {
+                  "path": "CLAUDE.md",
+                  "size": 49
+                }
+              ]
+            },
+            {
+              "part": "output-style",
+              "kind": "none"
+            },
+            {
+              "part": "skill-listing",
+              "kind": "none"
+            }
+          ]
+        }
+      },
+      {
+        "harness": "codex",
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "total": 145,
+          "parts": [
+            {
+              "part": "instructions",
+              "kind": "counted",
+              "total": 54,
+              "files": [
+                {
+                  "path": "AGENTS.md",
+                  "size": 54
+                }
+              ]
+            },
+            {
+              "part": "output-style",
+              "kind": "not-supported"
+            },
+            {
+              "part": "skill-listing",
+              "kind": "counted",
+              "total": 91,
+              "files": [
+                {
+                  "path": ".agents/skills/own-codex/SKILL.md",
+                  "size": 91
+                }
+              ]
+            }
+          ]
+        }
       }
-    }
+    ]
   }
 }

@@ -19,6 +19,7 @@ import type { AuthoredPurity } from "../../core/spec.js";
 import { scanPlugin } from "../../scan.js";
 import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "../../core/test-utils.js";
 import { diskView } from "../../host/disk-view.io.js";
+import { declaringMd } from "../../testing/harness-list.test-support.js";
 
 function write(dir: string, rel: string, content: string): void {
   mkdirSync(dirname(join(dir, rel)), { recursive: true });
@@ -142,7 +143,7 @@ function lintFatal(cwd: string): number {
 
 test("lint reports a hand-edited compiled skill and agent under .claude/, once each", async () => {
   const dir = makeTmpDir("stamp-lint-dot-dirs");
-  write(dir, ".testbudrc.json", "{}");
+  write(dir, ".testbudrc.json", declaringMd());
   write(dir, ".claude/agents/a.md", await agentFile("bounded", ["Read"]));
   write(dir, ".claude/skills/s/SKILL.md", await skillFile());
   // Guards: intact compiled units are not fatal.

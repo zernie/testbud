@@ -180,13 +180,13 @@ Harness health: C (72/100)
 
 What each graded finding costs:
 
-| Finding                                                                                                                                                                                                                                                                              | Points per finding                                                                                                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| a missing file a compiled hook needs, a hook on an unknown event, a hook that looks like it blocks but does not, a hook matcher that never fires                                                                                                                                     | −15                                                                                                                                                                                                                                  |
-| a skill whose description is missing or shorter than 20 characters, a surface missing required frontmatter, a skill that never triggers (no opening `---`), a folder misplaced inside `.claude-plugin/`, folders no harness reads, when nothing else is read (charged once in total) | −10                                                                                                                                                                                                                                  |
-| near-identical skill descriptions, an unavailable agent tool name (counted once however many agents list it), an MCP server that cannot start, an incomplete `mcp_tool` hook, an instruction import naming a missing file                                                            | −8                                                                                                                                                                                                                                   |
-| a `disallowedTools` typo that blocks nothing, an agent with an invalid `model` or `color`                                                                                                                                                                                            | −5                                                                                                                                                                                                                                   |
-| a lethal-trifecta unit (Safety)                                                                                                                                                                                                                                                      | −10 per unit, never more than 30 × the share of units exposed. Units that hold the trifecta only through what the session hands them (no tool list, or one that closes none of the three) count once, together; −30 at most in total |
+| Finding                                                                                                                                                                                                                                                                                                                     | Points per finding                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| a missing file a compiled hook needs, a hook on an unknown event, a hook that looks like it blocks but does not, a hook matcher that never fires                                                                                                                                                                            | −15                                                                                                                                                                                                                                  |
+| a skill whose description is missing or shorter than 20 characters, a surface missing required frontmatter, a skill that never triggers (no opening `---`), a folder misplaced inside `.claude-plugin/`, [folders none of your harnesses reads](rules/unread-surface.md), when nothing else is read (charged once in total) | −10                                                                                                                                                                                                                                  |
+| near-identical skill descriptions, an unavailable agent tool name (counted once however many agents list it), an MCP server that cannot start, an incomplete `mcp_tool` hook, an instruction import naming a missing file                                                                                                   | −8                                                                                                                                                                                                                                   |
+| a `disallowedTools` typo that blocks nothing, an agent with an invalid `model` or `color`                                                                                                                                                                                                                                   | −5                                                                                                                                                                                                                                   |
+| a lethal-trifecta unit (Safety)                                                                                                                                                                                                                                                                                             | −10 per unit, never more than 30 × the share of units exposed. Units that hold the trifecta only through what the session hands them (no tool list, or one that closes none of the three) count once, together; −30 at most in total |
 
 Three rules sit on top of the sum:
 
@@ -410,7 +410,7 @@ Only running the hook answers it: a hook test with `testbud test`
 | ------------------ | :------------------: | :-------------------: | :-------------------: |
 | Normal app repo    |   ✓ (marked refs)    | ✓ (instruction file)⁴ |    n/a (no skills)    |
 | Claude Code plugin |          ✓           |           ✓           |           ✓           |
-| Codex plugin/repo  | ✓ (harness-agnostic) | ✓ (auto-detect, TOML) |  ✓ `--harness=codex`  |
+| Codex plugin/repo  | ✓ (harness-agnostic) |  ✓ (own files, TOML)  |  ✓ `--harness=codex`  |
 | Marketplace (many) |       per-file       |     ✓ leaderboard     |    per-plugin only    |
 
 ⁴ On a plain repo `audit` reports the detected instruction file (`CLAUDE.md` /
@@ -500,11 +500,16 @@ npx testbud audit ./marketplace --single  # one report for the root itself
 `--json` and `testbud-report.json` carry the same versioned report. The HTML
 report and the PR comment render from it, never the other way round.
 
-- **`meta.schemaVersion`** is `6` today. It changes only on a breaking change;
+- **`meta.schemaVersion`** is `8` today. It changes only on a breaking change;
   new fields are added within a version, so gate on it and ignore fields you do
   not know.
-- **`meta.kind`** says which shape you got: `audit` (one harness), `leaderboard`
+- **`meta.kind`** says which shape you got: `audit` (one directory), `leaderboard`
   (several), or `marketplace` (a marketplace with no members on disk).
+- **`meta.harnesses`** lists every harness the directory was read under, in name
+  order: its `name`, the `basis` (why it was read) and `read`, the counts of what
+  it read. Each fix in `recommendations` and each finding in `findings` and
+  `ungraded` carries `harnesses`, the names it holds for, and `contextCost` has
+  one entry per harness.
 - An `audit` report holds `score` (the overall, the grade and the six rings),
   `verdict` (the sentence, `pointsToNextGrade`, `fixesToNextGrade` and each fix's
   `pointsIfFixed`), `recommendations` (the fixes) and `inventory` (what the

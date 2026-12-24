@@ -50,6 +50,8 @@ export const isKitForm = (
 export interface KitWiring extends EvalContext {
   /** The harness the runs drive; without it the eval is refused. */
   readonly adapter?: HarnessAdapter;
+  /** Why there is no `adapter`, when the caller knows: said in the refusal. */
+  readonly unchosen?: string;
   readonly host: EvalHost | undefined;
   /** Where each run's tree is laid out; without it the eval is refused. */
   readonly machine?: KitRunMachine;
@@ -89,7 +91,7 @@ export async function runKitForm(
   w: KitWiring,
 ): Promise<KitVerdict> {
   if (w.adapter === undefined || w.machine === undefined)
-    return kitVerdict({ kind: "refused", why: UNWIRED }, w.label);
+    return kitVerdict({ kind: "refused", why: w.unchosen ?? UNWIRED }, w.label);
   const served = servedLedger();
   const run = await kitRun(w.adapter, def, {
     host: w.host,

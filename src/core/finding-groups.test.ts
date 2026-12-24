@@ -10,6 +10,7 @@ const f = (name: string, problem: string, edit = "e") => ({
   name,
   problem,
   edit,
+  harnesses: ["h"] as const,
 });
 
 describe("groupFindings", () => {

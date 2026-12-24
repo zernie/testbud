@@ -4,13 +4,14 @@
  * starts nothing. The server is the repository's fixture, run by this Node;
  * every registered harness with a subagent folder is checked.
  */
-import { test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { ADAPTERS } from "./adapter-registry.js";
+import { mapView } from "./core/map-view.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import type { PluginLayout } from "./core/layout.js";
 import { diskView } from "./host/disk-view.io.js";
@@ -21,7 +22,9 @@ import {
   verifyLiveMcpMarks,
   verifyLiveMcpTools,
 } from "./mcp-live.js";
-import { scanPlugin } from "./scan.js";
+
+import { THREE } from "./third-harness.test-support.js";
+import { scanOne } from "./testing/scan-one.test-support.js";
 
 function write(dir: string, rel: string, content: string): void {
   const abs = join(dir, rel);
@@ -70,7 +73,7 @@ for (const adapter of WITH_AGENTS) {
       agentFile(adapter.layout),
       "---\nname: probe\ndescription: Probes the server\ntools: Read, mcp__fixture__echo, mcp__fixture__ekho\n---\nbody\n",
     );
-    const report = scanPlugin(diskView(dir), adapter.layout, adapter.dialect);
+    const report = scanOne(diskView(dir), adapter);
     const errs = await verifyLiveMcpTools(diskView(dir), report, {
       layout: adapter.layout,
       dialect: adapter.dialect,
@@ -93,7 +96,7 @@ for (const adapter of WITH_AGENTS) {
       agentFile(adapter.layout),
       "---\nname: probe\ndescription: Probes a ghost\ntools: mcp__ghost__whatever\n---\nbody\n",
     );
-    const report = scanPlugin(diskView(dir), adapter.layout, adapter.dialect);
+    const report = scanOne(diskView(dir), adapter);
     const errs = await verifyLiveMcpTools(diskView(dir), report, {
       layout: adapter.layout,
       dialect: adapter.dialect,
@@ -115,7 +118,7 @@ for (const adapter of WITH_AGENTS) {
       agentFile(adapter.layout),
       "---\nname: probe\ndescription: Probes a broken server\ntools: mcp__broken__echo\n---\nbody\n",
     );
-    const report = scanPlugin(diskView(dir), adapter.layout, adapter.dialect);
+    const report = scanOne(diskView(dir), adapter);
     const errs = await verifyLiveMcpTools(diskView(dir), report, adapter);
     cleanupTmpDir(dir);
     // Guards: a declared server that cannot be started is reported, never dropped from the check.
@@ -169,7 +172,7 @@ for (const adapter of WITH_MCP_JSON) {
     const got = await verifyLiveMcpMarks(
       diskView(dir),
       { files: [file], ruleOn: ON },
-      adapter,
+      { layouts: [adapter.layout] },
     );
     cleanupTmpDir(dir);
     // Guards: the live half of mcp-refs (what lint leaves unchecked) catches a missing tool.
@@ -188,7 +191,7 @@ for (const adapter of WITH_MCP_JSON) {
     const got = await verifyLiveMcpMarks(
       diskView(dir),
       { files: [file], ruleOn: ON },
-      adapter,
+      { layouts: [adapter.layout] },
     );
     cleanupTmpDir(dir);
     // Guards: with no declared server there is nothing to start.
@@ -219,7 +222,7 @@ for (const adapter of WITH_MCP_JSON) {
     const got = await verifyLiveMcpMarks(
       diskView(dir),
       { files: [file], ruleOn: () => false },
-      adapter,
+      { layouts: [adapter.layout] },
     );
     const spawned = existsSync(marker);
     cleanupTmpDir(dir);
@@ -254,10 +257,62 @@ for (const adapter of WITH_MCP_JSON) {
     const got = await verifyLiveMcpMarks(
       diskView(dir),
       { files, ruleOn: ON },
-      adapter,
+      { layouts: [adapter.layout] },
     );
     cleanupTmpDir(dir);
     // Guards: concurrent starts would make all but one copy read as unreachable.
     assert.deepEqual(got, []);
   });
 }
+
+describe("verifyLiveMcpMarks over several harnesses", () => {
+  const LAYOUTS: readonly PluginLayout[] = THREE.map(({ layout, name }) => ({
+    ...layout,
+    mcpConfigFile: `${name}.mcp.json`,
+  }));
+  const server = { command: process.execPath, args: [FIXTURE] };
+  const declares = (name: string): string =>
+    JSON.stringify({ mcpServers: { [name]: server } });
+  const check = (files: Readonly<Record<string, string>>) =>
+    verifyLiveMcpMarks(
+      mapView(files, "/r"),
+      { files: ["RULES.md"], ruleOn: ON },
+      { layouts: LAYOUTS },
+    );
+  /** Each harness declares a server of its own: `s0`, `s1`, `s2`. */
+  const OWN = Object.fromEntries(
+    LAYOUTS.map((l, i) => [l.mcpConfigFile, declares(`s${String(i)}`)]),
+  );
+
+  // Guards: a server one harness declares is not "undeclared" for the others.
+  it.each(["s0", "s1", "s2"])("a mark on %s resolves", async (name) => {
+    const text = `Use \`testbud:mcp ${name}#echo\`.\n`;
+    expect(await check({ ...OWN, "RULES.md": text })).toEqual([]);
+  });
+
+  // Guards: a mark written twice on a line is not counted as two harnesses refusing it.
+  it("a mark repeated on one line resolves", async () => {
+    const text =
+      "`testbud:mcp s0#echo` `testbud:mcp s0#echo` `testbud:mcp s0#echo`\n";
+    expect(await check({ ...OWN, "RULES.md": text })).toEqual([]);
+  });
+
+  // Guards: one line per broken mark, with the reason of the harness that has the server.
+  it("a tool no server has is said once", async () => {
+    const text = "Use `testbud:mcp s1#ekho` and `testbud:mcp ghost#echo`.\n";
+    const got = await check({ ...OWN, "RULES.md": text });
+    expect(
+      got.flatMap((f) => f.errors.map((e) => [e.server, e.reason])),
+    ).toEqual([
+      ["s1", "tool-missing"],
+      ["ghost", "server-undeclared"],
+    ]);
+  });
+
+  // Guards: an unreadable config may declare the server, so nothing is called undeclared.
+  it("a config that does not parse leaves the marks to lint", async () => {
+    const files = { ...OWN, [LAYOUTS[0].mcpConfigFile]: "{" };
+    const text = "Use `testbud:mcp s0#echo`.\n";
+    expect(await check({ ...files, "RULES.md": text })).toEqual([]);
+  });
+});

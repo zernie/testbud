@@ -17,7 +17,9 @@ npx testbud test                     # runs every *.harness.* file; exit 0 = all
 
 Between `lint` and `test`, write one `*.harness.ts` test for a hook or skill of the user's (start from the `testbud.harness.ts` that `init` writes).
 
-If a command exits `2` saying it cannot tell which harness the repository targets (only an `AGENTS.md`, say), it prints one `npx testbud init --harness=<name>` command per possible harness. Run the one for the harness you are, then go on; to read the grade without writing anything, use `npx testbud audit --json --no-open --harness=<name>`.
+If a command exits `2` saying it cannot tell which harness the repository targets (only an `AGENTS.md`, say), run `npx testbud init --harness=<name>` for the harness you are, then go on; to read the grade without writing anything, use `npx testbud audit --json --no-open --harness=<name>`.
+
+`lint` reads the `harnesses` list in `.testbudrc.json`, which `init` writes. If `lint` still says it needs to know which agents the repository uses (testbud was set up before without the list), add it: `{"harnesses": {"<name>": {}}}`.
 
 `init` ends by suggesting `npx testbud compile`. Skip it unless the user wants the typed spec: `lint` and `test` work without it.
 

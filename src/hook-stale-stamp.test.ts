@@ -34,7 +34,7 @@ import { pathToFileURL } from "node:url";
 
 import { runHook } from "./run-hook.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
-import { ADAPTERS, detectAdapter } from "./adapter-registry.js";
+import { ADAPTERS, harnessOfUnnamedHookLine } from "./adapter-registry.js";
 import type { DispatchKind } from "./core/hook-program.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
@@ -217,7 +217,7 @@ for (const h of HARNESSES) {
       const dir = makeTmpDir();
       try {
         plantHarness(dir, h);
-        expect(detectAdapter(dir).name).toBe(h.adapter.name);
+        expect(harnessOfUnnamedHookLine(dir).name).toBe(h.adapter.name);
         const file = plantHook(dir, "gate.hook.mjs", BASH_GATE, "none");
         const r = fire(h, dir, file, BASH_PAYLOAD, CONFINED);
         expect(r.exitCode).toBe(2);

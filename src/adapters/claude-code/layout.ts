@@ -31,6 +31,7 @@ export const claudeCodeLayout: PluginLayout = {
   settingsPath: ".claude/settings.json",
   settings: jsonSettingsCodec,
   instructionFile: "CLAUDE.md",
+  owns: { files: ["CLAUDE.md"], dirs: [".claude", ".claude-plugin"] },
   // A folder's own instruction files, loaded the first time the agent reads a
   // file there (`takeSubdirectories` in ./instruction-chain.ts names the first
   // two). `.claude/CLAUDE.md` is listed so the walk reads it: its presence keeps

@@ -375,28 +375,23 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     // A subagent rule is configured, but Codex has no subagents → n/a, not a
     // false pass and not a crash.
     assert.match(r.stdout, /Subagent tool-contract check:/);
-    assert.match(r.stdout, /n\/a: codex has no subagents/);
+    assert.match(r.stdout, /n\/a: no selected agent has subagents \(codex\)/);
   });
 
-  it("mixed repo: warns it matches both harnesses, and --harness overrides", async () => {
+  it("mixed repo: names every harness it read, and --harness narrows it to one", async () => {
     const auto = await run(`audit ${join(root, "mixed")}`);
     assert.equal(auto.exitCode, 0, auto.stdout + auto.stderr);
-    // The stronger own file decides: a manifest outranks an instruction file.
+    // Guards: half of the repository goes unread without a word.
     assert.match(
       auto.stdout,
-      new RegExp(`Harness: ${AGENTS_HARNESS} \\(from ${AGENTS_MANIFEST}\\)`),
-    );
-    // The ambiguity notice now flows through the SAME resolveHarnessSelection
-    // path as lint/compile (dogfood A) — it names both harnesses and points at
-    // the config key / --harness override.
-    assert.match(
-      auto.stdout,
-      new RegExp(`repo has files of ${AGENTS_HARNESS}, ${MD_HARNESS} `),
+      new RegExp(
+        `Harnesses: ${MD_HARNESS} \\(from .*\\), ${AGENTS_HARNESS} \\(from ${AGENTS_MANIFEST}\\)`,
+      ),
     );
 
     const forced = await run(`audit ${join(root, "mixed")} ${HARNESS}`);
     assert.match(forced.stdout, new RegExp(`Harness: ${MD_HARNESS} \\(from `));
-    assert.doesNotMatch(forced.stdout, /repo has files of/); // override silences it
+    assert.doesNotMatch(forced.stdout, new RegExp(AGENTS_HARNESS));
   });
 
   it("an unknown --harness fails with a clean message, not a stack trace (dogfood C2)", async () => {
@@ -438,8 +433,8 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     // skipped, which is the part of #240 worth having on its own ("a scan that
     // opened no skill … should say so instead of grading it 100").
     const bare = await run(`audit ${join(root, "vlad240")} --verbose`);
-    assert.match(bare.stdout, /Surfaces no harness reads/);
-    assert.match(bare.stdout, /\.ai\/skills\//);
+    assert.match(bare.stdout, /unread-surface/);
+    assert.match(bare.stdout, /\.ai\/skills:/);
     // …and it points at the fix rather than only at moving the files.
     assert.match(bare.stdout, /roots/);
     // Not graded as a clean A: nothing readable was read.
@@ -454,7 +449,7 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     // read — this is the half that vanished under `harness` + `surfaceRoots`.
     assert.match(cfg.stdout, /AGENTS\.md/);
     // And the finding is gone, because the tree now has a reader.
-    assert.doesNotMatch(cfg.stdout, /Surfaces no harness reads/);
+    assert.doesNotMatch(cfg.stdout, /unread-surface/);
   });
 
   it("marketplace root: expands members into a ranked leaderboard", async () => {
@@ -569,11 +564,14 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     const r = await run(`audit ${join(root, "codex")} --json`);
     assert.equal(r.exitCode, 0);
     const report = JSON.parse(r.stdout) as {
-      meta: { schemaVersion: number; harness: string };
+      meta: { schemaVersion: number; harnesses: { name: string }[] };
       inventory: { skills: number; mcp: boolean };
     };
     assert.equal(report.meta.schemaVersion, AUDIT_SCHEMA_VERSION);
-    assert.equal(report.meta.harness, "codex");
+    assert.deepEqual(
+      report.meta.harnesses.map((h) => h.name),
+      ["codex"],
+    );
     assert.equal(report.inventory.skills, 1);
     assert.equal(report.inventory.mcp, true);
   });
@@ -611,7 +609,7 @@ describe("a marketplace member's inherited harness (#1011)", () => {
     );
     const r = await run("audit .", root);
     // Guards: the declared `.ai` root is still read when the member inherits the marketplace's harness.
-    assert.doesNotMatch(r.stdout, /Surfaces no harness reads/);
+    assert.doesNotMatch(r.stdout, /unread-surface/);
     assert.match(r.stdout, /alpha/);
   });
 });

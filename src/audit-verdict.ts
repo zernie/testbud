@@ -60,7 +60,8 @@ import {
   type Deduction,
   type PluginScore,
 } from "./score-core.js";
-import type { ScanReport, ScanAgent, ScanSkill, ScanHook } from "./scan.js";
+import type { ScanReport } from "./scan.js";
+import type { MergedAgent } from "./scan-report.js";
 import type { GradedView } from "./core/apply-rules.js";
 
 /**
@@ -181,10 +182,10 @@ function removeFirst<T>(
 function removeAgentIssue(
   report: ScanReport,
   agentName: string,
-  pick: (a: ScanAgent) => ScanAgent | null,
+  pick: (a: MergedAgent) => MergedAgent | null,
 ): ScanReport {
   let done = false;
-  const agents = report.agents.map((a): ScanAgent => {
+  const agents = report.agents.map((a): MergedAgent => {
     if (done || a.name !== agentName) return a;
     const next = pick(a);
     if (next !== null) {
@@ -221,7 +222,7 @@ function withFindingRemoved(
       // Flip the matched skill's hasDescription — the only field the noDesc penalty
       // reads — without dropping the skill (keeps Safety's assessable count intact).
       let flipped = false;
-      const skills = report.skills.map((s): ScanSkill => {
+      const skills = report.skills.map((s) => {
         if (!flipped && s.name === rec.surface && !s.hasDescription) {
           flipped = true;
           return { ...s, hasDescription: true };
@@ -260,10 +261,10 @@ function withFindingRemoved(
     case "hook-script-exists": {
       // Flip the matched missing hook to "ok" (the missingHooks penalty reads status).
       let flipped = false;
-      const hooks = report.hooks.map((h): ScanHook => {
+      const hooks = report.hooks.map((h) => {
         if (!flipped && h.script === rec.surface && h.status === "missing") {
           flipped = true;
-          return { ...h, status: "ok" };
+          return { ...h, status: "ok" as const };
         }
         return h;
       });

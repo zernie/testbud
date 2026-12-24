@@ -39,6 +39,8 @@ export interface DescriptionOverlap {
   readonly a: string;
   /** Display label for the second skill — `"name"`, or `"name" (path)`. */
   readonly b: string;
+  /** Where the two are (`where`, else the name): a label is for reading, this is for comparing. */
+  readonly paths: readonly [string, string];
   /** 0–1, higher = more alike (1 − NCD), rounded to 2 dp. */
   readonly similarity: number;
   readonly message: string;
@@ -77,6 +79,10 @@ export function findDescriptionOverlaps(
       overlaps.push({
         a,
         b,
+        paths: [
+          surfaces[i].where ?? surfaces[i].name,
+          surfaces[j].where ?? surfaces[j].name,
+        ],
         similarity: Math.round((1 - d) * 100) / 100,
         message: `skills ${a} and ${b} have near-identical descriptions (${String(Math.round((1 - d) * 100))}% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.`,
       });

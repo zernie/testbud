@@ -1,4 +1,7 @@
 {
+  "harnesses": {
+    "claude-code": {}
+  },
   "rules": {
     "require-instructions-spec": "error",
     "coverage": [

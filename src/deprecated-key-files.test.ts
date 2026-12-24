@@ -17,6 +17,7 @@ import { z } from "zod";
 
 import { makeTmpDir, cleanupTmpDir, humanCliEnv } from "./core/test-utils.js";
 import { RULES } from "./rules/index.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -62,7 +63,7 @@ const WITH_KEYFILES = `export default instructionFile({
 
 beforeEach(() => {
   dir = makeTmpDir("deprecated-key-files");
-  put(".testbudrc.json", "{}");
+  put(".testbudrc.json", declaringMd());
   put("CLAUDE.md", "# Project\n");
 });
 afterEach(() => {
@@ -104,7 +105,7 @@ test("lint: opted into error, it gates; turned off, it says nothing", () => {
   put("CLAUDE.md.spec.ts", WITH_KEYFILES);
   put(
     ".testbudrc.json",
-    JSON.stringify({ rules: { "deprecated-key-files": "error" } }),
+    declaringMd({ rules: { "deprecated-key-files": "error" } }),
   );
   const gated = run(["lint"]);
   expect(gated.out).toMatch(
@@ -115,14 +116,14 @@ test("lint: opted into error, it gates; turned off, it says nothing", () => {
 
   put(
     ".testbudrc.json",
-    JSON.stringify({ rules: { "deprecated-key-files": false } }),
+    declaringMd({ rules: { "deprecated-key-files": false } }),
   );
   expect(run(["lint"]).out).not.toContain("Deprecated-key-files");
   expect(kinds()).toEqual([]);
 });
 
 test("audit: every spec still using keyFiles, with its size and the fix — never node_modules or an excluded dir", () => {
-  put(".testbudrc.json", JSON.stringify({ exclude: ["vendor"] }));
+  put(".testbudrc.json", declaringMd({ exclude: ["vendor"] }));
   put(
     "CLAUDE.md.spec.ts",
     `export default instructionFile({ keyFiles: { "a.ts": "First.", "b.ts": "Second." }, rules: {} });\n`,

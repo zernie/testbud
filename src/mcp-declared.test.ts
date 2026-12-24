@@ -1,0 +1,52 @@
+/** A server any harness declares is declared; a file nobody can read says so. */
+import { describe, expect, it } from "vitest";
+
+import { mapView } from "./core/map-view.js";
+import type { PluginLayout } from "./core/layout.js";
+import { declaredMcp } from "./mcp-declared.js";
+import { THREE } from "./third-harness.test-support.js";
+
+/** The three layouts, each with an MCP file of its own. */
+const LAYOUTS: readonly PluginLayout[] = THREE.map(({ layout, name }) => ({
+  ...layout,
+  mcpConfigFile: `${name}.mcp.json`,
+}));
+const fileOf = (l: PluginLayout): string => l.mcpConfigFile;
+
+const servers = (...names: readonly string[]): string =>
+  JSON.stringify({
+    mcpServers: Object.fromEntries(names.map((n) => [n, { command: "x" }])),
+  });
+
+describe("declaredMcp", () => {
+  it("holds the servers of every harness's file", () => {
+    const files = Object.fromEntries(
+      LAYOUTS.map((l, i) => [fileOf(l), servers(`s${String(i)}`)]),
+    );
+    expect(declaredMcp(mapView(files, "/r"), LAYOUTS)).toEqual({
+      kind: "declared",
+      servers: new Set(["s0", "s1", "s2"]),
+    });
+  });
+
+  it.each(LAYOUTS.map((l) => ({ file: fileOf(l) })))(
+    "a broken $file is named, whatever the rest declare",
+    ({ file }) => {
+      const files = {
+        ...Object.fromEntries(LAYOUTS.map((l) => [fileOf(l), servers("s")])),
+        [file]: "{",
+      };
+      expect(declaredMcp(mapView(files, "/r"), LAYOUTS)).toEqual({
+        kind: "malformed",
+        files: [file],
+      });
+    },
+  );
+
+  it("no file at all declares nothing", () => {
+    expect(declaredMcp(mapView({}, "/r"), LAYOUTS)).toEqual({
+      kind: "declared",
+      servers: new Set(),
+    });
+  });
+});

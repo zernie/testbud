@@ -1,9 +1,181 @@
 {
   "scan": {
     "dir": "/__testbud_repo__",
-    "instructions": null,
-    "ownTestSignal": false,
-    "skills": [],
+    "harnesses": [
+      {
+        "name": "claude-code",
+        "read": {
+          "skills": 0,
+          "agents": 1,
+          "commands": 0,
+          "outputStyles": 0,
+          "hooks": 0,
+          "mcp": false
+        },
+        "safetyUnits": 1,
+        "instructions": null,
+        "instructionWeight": {
+          "unit": "chars",
+          "limit": 40000,
+          "onExceed": "warns",
+          "files": [],
+          "committedTotal": 0,
+          "effectiveTotal": 0,
+          "overBy": null,
+          "unreadImports": [],
+          "unweighedPatterns": [],
+          "redirects": []
+        },
+        "alwaysLoaded": {
+          "unit": "chars",
+          "instructions": 0,
+          "outputStyle": {
+            "kind": "none"
+          },
+          "skillListing": {
+            "kind": "none"
+          },
+          "total": 0,
+          "skillListingLimit": {
+            "kind": "limit",
+            "limit": 6000
+          }
+        }
+      }
+    ],
+    "commands": 0,
+    "outputStyles": 0,
+    "instructionImportsChecked": 0,
+    "untested": 1,
+    "untestedHarness": 1,
+    "unevaluated": 1,
+    "evaluable": 1,
+    "coverageEvidence": {
+      "executed": 0,
+      "colocated": 0,
+      "configured": 0
+    },
+    "hooks": [],
+    "hookInventory": [],
+    "handWrittenHooks": [],
+    "staleHooks": [],
+    "hookEventIssues": [],
+    "hookBlockFindings": [],
+    "hookMatcherFindings": [],
+    "mcpIssues": [],
+    "mcpHookIssues": [],
+    "pluginLayoutIssues": [],
+    "frontmatterIssues": [],
+    "frontmatterValueIssues": [],
+    "malformedFrontmatter": [
+      {
+        "kind": "loaded-lenient",
+        "path": "agents/tester.md",
+        "strictError": "bad indentation of a mapping entry (line 2 of the frontmatter)",
+        "message": "agents/tester.md: strict YAML parsers reject this frontmatter (bad indentation of a mapping entry (line 2 of the frontmatter)); claude-code reads it, other tools may not; quoting the value makes it valid YAML.",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "skillMetaIssues": [],
+    "skillFenceIssues": [],
+    "descriptionOverlaps": [],
+    "descriptionBudgetIssues": [],
+    "trifectaFindings": [
+      {
+        "path": "agents/tester.md",
+        "kind": "subagent",
+        "name": "tester",
+        "finding": {
+          "severity": "hard",
+          "legs": {
+            "private": [
+              "Bash",
+              "Read"
+            ],
+            "untrusted": [
+              "WebFetch",
+              "WebSearch"
+            ],
+            "exfil": [
+              "Bash",
+              "WebFetch"
+            ]
+          },
+          "cause": "unit",
+          "fix": {
+            "kind": "remove-shell",
+            "shell": "Bash"
+          },
+          "problem": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1)",
+          "edit": "remove Bash, it both reads and sends out",
+          "message": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1) → remove Bash, it both reads and sends out"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "delegationRisks": [],
+    "skillRefIssues": [],
+    "instructionImportIssues": [],
+    "vocabularyNotes": [
+      {
+        "where": "agents/tester.md",
+        "message": "Tool \"BashOutput\" is a retired claude-code subagent tool name (not provided by Claude Code 2.1.340, checked live 2026-12-09): the subagent never gets it. Remove it.",
+        "term": {
+          "unit": "tester",
+          "tool": "BashOutput",
+          "verdict": "retired"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "where": "agents/tester.md",
+        "message": "Tool \"KillShell\" is not in testbud's claude-code subagent tool catalog (captured from code.claude.com/docs (claude-code 2.1.233, read 2026-08-17) § sub-agents / Available tools). If it is newer than that capture, or custom to your harness, testbud is out of date, not your config. If it is a typo, the subagent never gets it.",
+        "term": {
+          "unit": "tester",
+          "tool": "KillShell",
+          "verdict": "unrecognised"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "where": "agents/tester.md",
+        "message": "Tool \"SlashCommand\" is not in testbud's claude-code subagent tool catalog (captured from code.claude.com/docs (claude-code 2.1.233, read 2026-08-17) § sub-agents / Available tools). If it is newer than that capture, or custom to your harness, testbud is out of date, not your config. If it is a typo, the subagent never gets it.",
+        "term": {
+          "unit": "tester",
+          "tool": "SlashCommand",
+          "verdict": "unrecognised"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "where": "agents/tester.md",
+        "message": "TaskCreate, TaskUpdate, TaskList, TaskGet are real tools, but the platform removes them from a background subagent (the default) — a foreground subagent or a fork keeps it; also withheld from Opus 4.8 / Sonnet 5 / Fable 5 / Mythos 5 and later unless CLAUDE_CODE_ENABLE_TODO_TOOLS=1. testbud cannot see that condition from the file, so this is a note, not a defect.",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "deprecatedKeyFiles": [],
+    "notLoadedAgents": [],
+    "unclaimedSurfaces": [],
+    "warnings": [
+      {
+        "message": "plugin defines 1 subagent file(s) under agents/ — one runs only when the model calls it: script that call in runHarnessTest, or run an eval.",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
     "agents": [
       {
         "name": "tester",
@@ -62,7 +234,10 @@
             "kind": "never-available",
             "suggestion": null,
             "severity": "scored",
-            "message": "Tool \"AskUserQuestion\" is never available to a subagent. Remove it from the tools list."
+            "message": "Tool \"AskUserQuestion\" is never available to a subagent. Remove it from the tools list.",
+            "harnesses": [
+              "claude-code"
+            ]
           }
         ],
         "toolNotes": [
@@ -73,7 +248,10 @@
             "suggestion": null,
             "condition": "from a background subagent (the default) — a foreground subagent or a fork keeps it; also withheld from Opus 4.8 / Sonnet 5 / Fable 5 / Mythos 5 and later unless CLAUDE_CODE_ENABLE_TODO_TOOLS=1",
             "severity": "advisory",
-            "message": "Tool \"TaskCreate\" is available to a subagent, but the platform removes it from a background subagent (the default) — a foreground subagent or a fork keeps it; also withheld from Opus 4.8 / Sonnet 5 / Fable 5 / Mythos 5 and later unless CLAUDE_CODE_ENABLE_TODO_TOOLS=1. testbud cannot see that condition from the file, so this is a note, not a defect."
+            "message": "Tool \"TaskCreate\" is available to a subagent, but the platform removes it from a background subagent (the default) — a foreground subagent or a fork keeps it; also withheld from Opus 4.8 / Sonnet 5 / Fable 5 / Mythos 5 and later unless CLAUDE_CODE_ENABLE_TODO_TOOLS=1. testbud cannot see that condition from the file, so this is a note, not a defect.",
+            "harnesses": [
+              "claude-code"
+            ]
           },
           {
             "tool": "TaskUpdate",
@@ -82,7 +260,10 @@
             "suggestion": null,
             "condition": "from a background subagent (the default) — a foreground subagent or a fork keeps it; also withheld from Opus 4.8 / Sonnet 5 / Fable 5 / Mythos 5 and later unless CLAUDE_CODE_ENABLE_TODO_TOOLS=1",
             "severity": "advisory",
-            "message": "Tool \"TaskUpdate\" is available to a subagent, but the platform removes it from a background subagent (the default) — a foreground subagent or a fork keeps it; also withheld from Opus 4.8 / Sonnet 5 / Fable 5 / Mythos 5 and later unless CLAUDE_CODE_ENABLE_TODO_TOOLS=1. testbud cannot see that condition from the file, so this is a note, not a defect."
+            "message": "Tool \"TaskUpdate\" is available to a subagent, but the platform removes it from a background subagent (the default) — a foreground subagent or a fork keeps it; also withheld from Opus 4.8 / Sonnet 5 / Fable 5 / Mythos 5 and later unless CLAUDE_CODE_ENABLE_TODO_TOOLS=1. testbud cannot see that condition from the file, so this is a note, not a defect.",
+            "harnesses": [
+              "claude-code"
+            ]
           },
           {
             "tool": "TaskList",
@@ -91,7 +272,10 @@
             "suggestion": null,
             "condition": "from a background subagent (the default) — a foreground subagent or a fork keeps it; also withheld from Opus 4.8 / Sonnet 5 / Fable 5 / Mythos 5 and later unless CLAUDE_CODE_ENABLE_TODO_TOOLS=1",
             "severity": "advisory",
-            "message": "Tool \"TaskList\" is available to a subagent, but the platform removes it from a background subagent (the default) — a foreground subagent or a fork keeps it; also withheld from Opus 4.8 / Sonnet 5 / Fable 5 / Mythos 5 and later unless CLAUDE_CODE_ENABLE_TODO_TOOLS=1. testbud cannot see that condition from the file, so this is a note, not a defect."
+            "message": "Tool \"TaskList\" is available to a subagent, but the platform removes it from a background subagent (the default) — a foreground subagent or a fork keeps it; also withheld from Opus 4.8 / Sonnet 5 / Fable 5 / Mythos 5 and later unless CLAUDE_CODE_ENABLE_TODO_TOOLS=1. testbud cannot see that condition from the file, so this is a note, not a defect.",
+            "harnesses": [
+              "claude-code"
+            ]
           },
           {
             "tool": "TaskGet",
@@ -100,7 +284,10 @@
             "suggestion": null,
             "condition": "from a background subagent (the default) — a foreground subagent or a fork keeps it; also withheld from Opus 4.8 / Sonnet 5 / Fable 5 / Mythos 5 and later unless CLAUDE_CODE_ENABLE_TODO_TOOLS=1",
             "severity": "advisory",
-            "message": "Tool \"TaskGet\" is available to a subagent, but the platform removes it from a background subagent (the default) — a foreground subagent or a fork keeps it; also withheld from Opus 4.8 / Sonnet 5 / Fable 5 / Mythos 5 and later unless CLAUDE_CODE_ENABLE_TODO_TOOLS=1. testbud cannot see that condition from the file, so this is a note, not a defect."
+            "message": "Tool \"TaskGet\" is available to a subagent, but the platform removes it from a background subagent (the default) — a foreground subagent or a fork keeps it; also withheld from Opus 4.8 / Sonnet 5 / Fable 5 / Mythos 5 and later unless CLAUDE_CODE_ENABLE_TODO_TOOLS=1. testbud cannot see that condition from the file, so this is a note, not a defect.",
+            "harnesses": [
+              "claude-code"
+            ]
           },
           {
             "tool": "BashOutput",
@@ -108,7 +295,10 @@
             "kind": "unknown",
             "suggestion": null,
             "severity": "advisory",
-            "message": "Tool \"BashOutput\" is a retired claude-code subagent tool name (not provided by Claude Code 2.1.340, checked live 2026-12-09): the subagent never gets it. Remove it."
+            "message": "Tool \"BashOutput\" is a retired claude-code subagent tool name (not provided by Claude Code 2.1.340, checked live 2026-12-09): the subagent never gets it. Remove it.",
+            "harnesses": [
+              "claude-code"
+            ]
           },
           {
             "tool": "KillShell",
@@ -116,7 +306,10 @@
             "kind": "unknown",
             "suggestion": null,
             "severity": "advisory",
-            "message": "Tool \"KillShell\" is not in testbud's claude-code subagent tool catalog (captured from code.claude.com/docs (claude-code 2.1.233, read 2026-08-17) § sub-agents / Available tools). If it is newer than that capture, or custom to your harness, testbud is out of date, not your config. If it is a typo, the subagent never gets it."
+            "message": "Tool \"KillShell\" is not in testbud's claude-code subagent tool catalog (captured from code.claude.com/docs (claude-code 2.1.233, read 2026-08-17) § sub-agents / Available tools). If it is newer than that capture, or custom to your harness, testbud is out of date, not your config. If it is a typo, the subagent never gets it.",
+            "harnesses": [
+              "claude-code"
+            ]
           },
           {
             "tool": "SlashCommand",
@@ -124,7 +317,10 @@
             "kind": "unknown",
             "suggestion": null,
             "severity": "advisory",
-            "message": "Tool \"SlashCommand\" is not in testbud's claude-code subagent tool catalog (captured from code.claude.com/docs (claude-code 2.1.233, read 2026-08-17) § sub-agents / Available tools). If it is newer than that capture, or custom to your harness, testbud is out of date, not your config. If it is a typo, the subagent never gets it."
+            "message": "Tool \"SlashCommand\" is not in testbud's claude-code subagent tool catalog (captured from code.claude.com/docs (claude-code 2.1.233, read 2026-08-17) § sub-agents / Available tools). If it is newer than that capture, or custom to your harness, testbud is out of date, not your config. If it is a typo, the subagent never gets it.",
+            "harnesses": [
+              "claude-code"
+            ]
           }
         ],
         "mcpToolIssues": [],
@@ -207,160 +403,42 @@
           "problem": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1)",
           "edit": "remove Bash, it both reads and sends out",
           "message": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1) → remove Bash, it both reads and sends out"
-        }
+        },
+        "harnesses": [
+          "claude-code"
+        ]
       }
     ],
-    "hooks": [],
-    "hookInventory": [],
-    "handWrittenHooks": [],
-    "staleHooks": [],
-    "commands": 0,
-    "outputStyles": 0,
-    "mcp": false,
-    "lsp": false,
-    "skillRefIssues": [],
-    "hookEventIssues": [],
-    "vocabularyNotes": [
-      {
-        "where": "agents/tester.md",
-        "message": "Tool \"BashOutput\" is a retired claude-code subagent tool name (not provided by Claude Code 2.1.340, checked live 2026-12-09): the subagent never gets it. Remove it.",
-        "term": {
-          "unit": "tester",
-          "tool": "BashOutput",
-          "verdict": "retired"
-        }
-      },
-      {
-        "where": "agents/tester.md",
-        "message": "Tool \"KillShell\" is not in testbud's claude-code subagent tool catalog (captured from code.claude.com/docs (claude-code 2.1.233, read 2026-08-17) § sub-agents / Available tools). If it is newer than that capture, or custom to your harness, testbud is out of date, not your config. If it is a typo, the subagent never gets it.",
-        "term": {
-          "unit": "tester",
-          "tool": "KillShell",
-          "verdict": "unrecognised"
-        }
-      },
-      {
-        "where": "agents/tester.md",
-        "message": "Tool \"SlashCommand\" is not in testbud's claude-code subagent tool catalog (captured from code.claude.com/docs (claude-code 2.1.233, read 2026-08-17) § sub-agents / Available tools). If it is newer than that capture, or custom to your harness, testbud is out of date, not your config. If it is a typo, the subagent never gets it.",
-        "term": {
-          "unit": "tester",
-          "tool": "SlashCommand",
-          "verdict": "unrecognised"
-        }
-      },
-      {
-        "where": "agents/tester.md",
-        "message": "TaskCreate, TaskUpdate, TaskList, TaskGet are real tools, but the platform removes them from a background subagent (the default) — a foreground subagent or a fork keeps it; also withheld from Opus 4.8 / Sonnet 5 / Fable 5 / Mythos 5 and later unless CLAUDE_CODE_ENABLE_TODO_TOOLS=1. testbud cannot see that condition from the file, so this is a note, not a defect."
-      }
-    ],
-    "frontmatterIssues": [],
-    "frontmatterValueIssues": [],
-    "skillMetaIssues": [],
-    "mcpIssues": [],
-    "mcpHookIssues": [],
-    "descriptionOverlaps": [],
-    "descriptionBudgetIssues": [],
-    "trifectaFindings": [
-      {
-        "path": "agents/tester.md",
-        "kind": "subagent",
-        "name": "tester",
-        "finding": {
-          "severity": "hard",
-          "legs": {
-            "private": [
-              "Bash",
-              "Read"
-            ],
-            "untrusted": [
-              "WebFetch",
-              "WebSearch"
-            ],
-            "exfil": [
-              "Bash",
-              "WebFetch"
-            ]
-          },
-          "cause": "unit",
-          "fix": {
-            "kind": "remove-shell",
-            "shell": "Bash"
-          },
-          "problem": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1)",
-          "edit": "remove Bash, it both reads and sends out",
-          "message": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1) → remove Bash, it both reads and sends out"
-        }
-      }
-    ],
-    "skillFenceIssues": [],
-    "unclaimedSurfaces": [],
-    "pluginLayoutIssues": [],
-    "delegationTrifecta": [],
-    "hookBlockFindings": [],
-    "hookMatcherFindings": [],
-    "malformedFrontmatter": [
-      {
-        "kind": "loaded-lenient",
-        "path": "agents/tester.md",
-        "strictError": "bad indentation of a mapping entry (line 2 of the frontmatter)",
-        "message": "agents/tester.md: strict YAML parsers reject this frontmatter (bad indentation of a mapping entry (line 2 of the frontmatter)); claude-code reads it, other tools may not; quoting the value makes it valid YAML."
-      }
-    ],
-    "warnings": [
-      "plugin defines 1 subagent file(s) under agents/ — one runs only when the model calls it: script that call in runHarnessTest, or run an eval."
-    ],
-    "instructionWeight": {
-      "unit": "chars",
-      "limit": 40000,
-      "onExceed": "warns",
-      "files": [],
-      "committedTotal": 0,
-      "effectiveTotal": 0,
-      "overBy": null,
-      "unreadImports": [],
-      "unweighedPatterns": [],
-      "redirects": []
-    },
-    "alwaysLoaded": {
-      "unit": "chars",
-      "instructions": 0,
-      "outputStyle": {
-        "kind": "none"
-      },
-      "skillListing": {
-        "kind": "none"
-      },
-      "total": 0,
-      "skillListingLimit": {
-        "kind": "limit",
-        "limit": 6000
-      }
-    },
-    "instructionImportIssues": [],
-    "instructionImportsChecked": 0,
-    "deadReferences": [],
-    "untested": 1,
-    "untestedHarness": 1,
-    "unevaluated": 1,
-    "evaluable": 1,
-    "coverageEvidence": {
-      "executed": 0,
-      "colocated": 0,
-      "configured": 0
-    },
+    "skills": [],
     "puritySummary": {
       "pure": 0,
       "bounded": 0,
       "unrestricted": 1
-    }
+    },
+    "mcp": false,
+    "lsp": false,
+    "ownTestSignal": false,
+    "deadReferences": []
   },
   "audit": {
     "meta": {
-      "schemaVersion": 7,
+      "schemaVersion": 8,
       "tool": "testbud",
       "kind": "audit",
       "testbudVersion": "0.0.0-scan-golden",
-      "harness": "claude-code",
+      "harnesses": [
+        {
+          "name": "claude-code",
+          "read": {
+            "skills": 0,
+            "agents": 1,
+            "commands": 0,
+            "outputStyles": 0,
+            "hooks": 0,
+            "mcp": false
+          }
+        }
+      ],
       "dir": "/__testbud_repo__"
     },
     "score": {
@@ -444,7 +522,10 @@
         "rationale": "Tool \"AskUserQuestion\" is never available to a subagent. Remove it from the tools list.",
         "fix": "In \"tester\", remove or correct the tool \"AskUserQuestion\". It isn't an available tool, so it's silently dropped from the contract.",
         "detector": "subagent-tool-contract",
-        "confidence": "likely"
+        "confidence": "likely",
+        "harnesses": [
+          "claude-code"
+        ]
       }
     ],
     "inventory": {
@@ -462,27 +543,30 @@
         "configured": 0
       }
     },
-    "contextCost": {
-      "alwaysLoaded": {
-        "unit": "chars",
-        "total": 0,
-        "parts": [
-          {
-            "part": "instructions",
-            "kind": "counted",
-            "total": 0,
-            "files": []
-          },
-          {
-            "part": "output-style",
-            "kind": "none"
-          },
-          {
-            "part": "skill-listing",
-            "kind": "none"
-          }
-        ]
+    "contextCost": [
+      {
+        "harness": "claude-code",
+        "alwaysLoaded": {
+          "unit": "chars",
+          "total": 0,
+          "parts": [
+            {
+              "part": "instructions",
+              "kind": "counted",
+              "total": 0,
+              "files": []
+            },
+            {
+              "part": "output-style",
+              "kind": "none"
+            },
+            {
+              "part": "skill-listing",
+              "kind": "none"
+            }
+          ]
+        }
       }
-    }
+    ]
   }
 }

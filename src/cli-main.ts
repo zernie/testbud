@@ -9496,23 +9496,6 @@ function refuseRun(message: string): never {
   return stopRun(EXIT.cannotRun);
 }
 
-/**
- * The adapter a command that can run only ONE harness runs with, or the run
- * ends with the fix (exit 2) when none can be chosen (#1025) or several apply
- * (#1438): measuring a repository under a harness nobody named is a confident
- * answer about the wrong object.
- */
-function commandAdapter(
-  dir: string,
-  harnessFlag: string | undefined,
-): HarnessAdapter {
-  const one = singleHarness(resolveCommandHarness(dir, harnessFlag), {
-    target: resolve(dir),
-    cwd: process.cwd(),
-  });
-  return one.kind === "one" ? one.harness.adapter : refuseRun(one.message);
-}
-
 /** The whole-harness registry of `dir`'s specs, as every harness reads them. */
 async function harnessFileOf(
   dir: string,
@@ -9537,14 +9520,17 @@ async function harnessFileOf(
   return file.kind === "agreed" ? file.result : refuseRun(file.message);
 }
 
+/**
+ * The trigger tier over the author's own prompts (`--prompts=<file>`), for one
+ * harness. The audit has already chosen it, so it is handed in: choosing again
+ * here stopped a consented audit of a repository several harnesses read.
+ */
 async function handleMeasure(
-  restArgs: string[],
+  dir: string,
+  adapter: HarnessAdapter,
   args: string[],
 ): Promise<boolean> {
-  const dir = resolve(restArgs[0] ?? ".");
   const json = args.includes("--json");
-  const harnessFlag = harnessFlagFrom(args);
-  const adapter = commandAdapter(dir, harnessFlag);
 
   const promptsPath = flagValue(args, "--prompts");
   if (!promptsPath) {
@@ -12386,7 +12372,7 @@ async function runTriggerTier(
   args: string[],
 ): Promise<boolean> {
   return flagValue(args, "--prompts")
-    ? handleMeasure([dir], args)
+    ? handleMeasure(resolve(dir), adapter, args)
     : runAutoTrigger(dir, report, adapter, args);
 }
 

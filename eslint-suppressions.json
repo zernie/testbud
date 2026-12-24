@@ -1484,7 +1484,7 @@
       "count": 93
     },
     "functional/prefer-immutable-types": {
-      "count": 172
+      "count": 171
     },
     "local/no-group-names": {
       "count": 3
@@ -1517,7 +1517,7 @@
       "count": 332
     },
     "no-restricted-globals": {
-      "count": 143
+      "count": 142
     },
     "sonarjs/cognitive-complexity": {
       "count": 64

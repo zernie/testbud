@@ -6,7 +6,7 @@
 import type { FileView } from "./core/file-view.js";
 import type { PluginLayout } from "./core/layout.js";
 import { serversIn } from "./core/mcp-servers-file.js";
-import { standaloneMcpFile } from "./scan.js";
+import { standaloneMcpFile } from "./mcp-sources.js";
 
 /** The declared servers, or why they are not known. */
 export type DeclaredMcp =

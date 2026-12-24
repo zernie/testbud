@@ -24,11 +24,8 @@ import {
   type McpContractToolError,
 } from "./core/mcp-contract-message.js";
 import { declaredMcp } from "./mcp-declared.js";
-import {
-  collectMcpServers,
-  standaloneMcpFile,
-  type ScanReport,
-} from "./scan.js";
+import { declaredMcpServers, standaloneMcpFile } from "./mcp-sources.js";
+import type { ScanReport } from "./scan.js";
 
 /**
  * LIVE MCP tool resolution for a scanned plugin — the dynamic check no static
@@ -51,7 +48,7 @@ export async function verifyLiveMcpTools(
   },
 ): Promise<McpContractToolError[]> {
   const servers = serverConfigs(
-    collectMcpServers(view, harness.layout).servers,
+    declaredMcpServers(view, harness.layout).servers,
   );
   if (Object.keys(servers).length === 0) return [];
   const tools = report.agents.flatMap((a) => a.tools ?? []);

@@ -104,14 +104,7 @@ import {
   serverIssues,
   type McpIssue,
 } from "./core/mcp-config.js";
-import {
-  serversIn,
-  mcpServersFileOf,
-  type McpFileSyntax,
-  type McpServers,
-  type McpServersFile,
-} from "./core/mcp-servers-file.js";
-import { agentPluginsMcpSources } from "./core/agent-plugins.js";
+import { declaredMcpServers, type McpServerSources } from "./mcp-sources.js";
 import { normalizeHooks, hookEventNames } from "./core/hook-normalize.js";
 import type { DescriptionOverlap } from "./core/description-overlap.js";
 import type { DescriptionBudgetIssue } from "./core/skill-description-budget.js";
@@ -777,48 +770,6 @@ export interface HarnessScan {
 // Internals
 // ---------------------------------------------------------------------------
 
-/** An MCP config file its harness reads as strict JSON that does not parse. */
-export interface UnreadMcpFile {
-  readonly file: string;
-  readonly reason: string;
-}
-
-/** The declared MCP servers, and the config files whose servers were not read. */
-export interface McpServerSources {
-  readonly servers: McpServers;
-  /** Every file of the ones looked in that is there, declaring any or not. */
-  readonly files: readonly string[];
-  /** The file each of `servers` is declared in, by server name. */
-  readonly declaredIn: Readonly<Record<string, string>>;
-  /** Non-empty: `servers` is missing whatever these files declare (#742). */
-  readonly unread: readonly UnreadMcpFile[];
-}
-
-/** One MCP config source and what it says about servers. */
-export interface JudgedMcpFile {
-  readonly file: string;
-  readonly config: McpServersFile;
-}
-
-/**
- * The harness's standalone MCP config file (`layout.mcpConfigFile`), judged in
- * the syntax the harness reads it in. One reader for scan and for the CLI's
- * `testbud:mcp` mark check, so the two never disagree about the same file.
- */
-export function standaloneMcpFile(
-  view: FileView,
-  layout: PluginLayout,
-): JudgedMcpFile {
-  const file = layout.mcpConfigFile;
-  return {
-    file,
-    config: mcpServersFileOf(
-      view.read(join(view.root, file)),
-      layout.mcpFileSyntax ?? "jsonc",
-    ),
-  };
-}
-
 /**
  * The declared set the "server X is not declared" checks get. A config file that
  * does not parse hides its servers, so such a finding could be false: those
@@ -832,59 +783,6 @@ function declaredForUndeclaredChecks(mcp: McpServerSources): readonly string[] {
 /** Does the repo declare MCP servers, read or not? */
 function declaresMcp(mcp: McpServerSources): boolean {
   return Object.keys(mcp.servers).length > 0 || mcp.unread.length > 0;
-}
-
-/**
- * Collect declared MCP servers from the JSON sources (`.mcp.json` + the plugin
- * manifest's `mcpServers`). Codex's TOML `[mcp_servers]` isn't parsed here (a
- * documented gap); the JSON CC shape is the common case. Merged so a server
- * defined in both sources appears once. Shared by the `mcp-config` check (does
- * each server start?) and `mcp-tool-resolves` (is each referenced server here?).
- *
- * A standalone config file that does not parse is reported in `unread` rather
- * than read as "no servers", but only in the syntax its harness reads it in
- * (`mcpFileSyntax`): a JSONC file strict JSON cannot read is left unjudged.
- * The manifest is read leniently: a manifest that does not parse is the
- * loader's concern (#740), and Codex's is TOML, which never parses as JSON.
- */
-export function collectMcpServers(
-  view: FileView,
-  layout: PluginLayout,
-): McpServerSources {
-  const read = (file: string): string | undefined =>
-    textAt(view, join(view.root, file));
-  // The harness's own locations (from the layout — never a hard-coded literal),
-  // plus the Agent Plugins standard's root `mcp.json` when the repo ships that
-  // manifest. A plugin in the vendor-neutral format declares its servers there,
-  // which no harness layout names — without this the MCP checks would silently
-  // pass over it. Later sources win a name declared twice.
-  const judge =
-    (syntax: McpFileSyntax) =>
-    (file: string): JudgedMcpFile => ({
-      file,
-      config: mcpServersFileOf(view.read(join(view.root, file)), syntax),
-    });
-  const judged = [
-    standaloneMcpFile(view, layout),
-    judge("jsonc")(layout.manifestPath),
-    ...agentPluginsMcpSources(read).map(judge("json")),
-  ];
-  return {
-    files: judged
-      .filter(({ config }) => config.kind !== "absent")
-      .map(({ file }) => file),
-    servers: Object.fromEntries(
-      judged.flatMap(({ config }) => Object.entries(serversIn(config))),
-    ),
-    declaredIn: Object.fromEntries(
-      judged.flatMap(({ file, config }) =>
-        Object.keys(serversIn(config)).map((server) => [server, file]),
-      ),
-    ),
-    unread: judged.flatMap(({ file, config }) =>
-      config.kind === "malformed" ? [{ file, reason: config.reason }] : [],
-    ),
-  };
 }
 
 /** What is wrong with the declared servers, each with the file that declares it. */
@@ -1458,7 +1356,7 @@ export function scanPlugin(
     file: lay.instructionFile,
     harnesses: [own],
   });
-  const mcp = collectMcpServers(view, lay);
+  const mcp = declaredMcpServers(view, lay);
   const declaredServers = declaredForUndeclaredChecks(mcp);
   // The stamp is judged here, where the hash and the disk are: the spec a stamp
   // names is checked for existence from the root compile ran in, never run.

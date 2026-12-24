@@ -440,7 +440,7 @@
   },
   "src/adapters/claude-code/layout.test.ts": {
     "local/no-harness-names": {
-      "count": 19
+      "count": 17
     }
   },
   "src/adapters/claude-code/layout.ts": {
@@ -6123,7 +6123,7 @@
   },
   "src/plugin-loader.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
+      "count": 3
     },
     "complexity": {
       "count": 1
@@ -6135,7 +6135,7 @@
       "count": 7
     },
     "functional/prefer-immutable-types": {
-      "count": 17
+      "count": 15
     },
     "local/no-skill-format": {
       "count": 2
@@ -6144,7 +6144,7 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 4
+      "count": 3
     },
     "max-params": {
       "count": 4
@@ -6156,7 +6156,7 @@
       "count": 2
     },
     "sonarjs/cognitive-complexity": {
-      "count": 3
+      "count": 2
     },
     "sonarjs/no-nested-conditional": {
       "count": 1
@@ -6717,13 +6717,13 @@
       "count": 10
     },
     "local/no-rule-ids": {
-      "count": 28
+      "count": 27
     },
     "max-lines": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 4
+      "count": 3
     },
     "max-params": {
       "count": 2

@@ -24,7 +24,6 @@ import {
   type TriggerRateRoute,
 } from "./core/trigger-rate-route.js";
 import { harnessesLoading } from "./harness-of-path.js";
-import { declaredAt, type ScannedAt } from "./scan-of-harnesses.js";
 import type { HarnessToRead } from "./test-coverage.js";
 
 /**
@@ -47,13 +46,15 @@ export interface DiscoveryLayouts {
   readonly harnesses: NonEmpty<HarnessToRead>;
 }
 
-/** `harnesses` as `findUntestedSurfaces` reads `at.target` under them. */
+/**
+ * `harnesses` as `findUntestedSurfaces` reads a directory under them. Their
+ * roots are taken as they stand: `declaredAt` says which hold there.
+ */
 export function discoveryLayouts(
   harnesses: NonEmpty<DeclaredHarness>,
-  at: ScannedAt,
 ): DiscoveryLayouts {
   const read = mapNonEmpty(
-    declaredAt(harnesses, at),
+    harnesses,
     ({ adapter: { layout }, roots }): HarnessToRead => ({ layout, roots }),
   );
   return { layout: read[0].layout, harnesses: read };

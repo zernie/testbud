@@ -246,6 +246,26 @@ describe("a declared root reaches lint as it reaches audit", () => {
     expect((await cli(repo(files), "lint")).stdout).toContain(".shared/");
   });
 
+  it("a package with its own config is checked the same from its parent", async () => {
+    const at = "packages/app";
+    const inside = { ...instructions(md), ...under, ...rooted(md, ".shared") };
+    const nested: Files = Object.fromEntries(
+      Object.entries(inside).map(([p, t]) => [`${at}/${p}`, t]),
+    );
+    const dir = repo({
+      ...instructions(md),
+      ...config([md]),
+      ...nested,
+    });
+    const untested = async (cwd: string, ...args: string[]) =>
+      (await cli(cwd, "lint", ...args)).stdout
+        .split("\n")
+        .filter((l) => l.includes("add e.g."));
+    expect(await untested(join(dir, at))).toHaveLength(1);
+    // Guards: an untested skill the gate asks about in one folder only.
+    expect(await untested(dir, at)).toHaveLength(1);
+  });
+
   it.each(["lint", "audit"])("%s refuses a root nobody reads", async (verb) => {
     const files = { ...instructions(md), ...rooted(md, ".nowhere") };
     const { exitCode, stderr } = await cli(repo(files), verb);

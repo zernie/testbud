@@ -192,6 +192,18 @@ describe("the record of a test run", () => {
     expect(await recordedSkills(linked)).toEqual(BOTH.map(skillPath));
   });
 
+  it("two copies whose scripts differ stay ambiguous", async () => {
+    const dir = repo({
+      ...declared(md, agents),
+      [skillPath(md)]: SKILL,
+      [skillPath(agents)]: SKILL,
+      [join(dirname(skillPath(md)), "run.sh")]: "echo one\n",
+      [join(dirname(skillPath(agents)), "run.sh")]: "exit 1\n",
+    });
+    // Guards: a run of one copy recorded as a run of the broken other one.
+    expect(await recordedSkills(dir)).toEqual([]);
+  });
+
   it("two skills of one name stay ambiguous", async () => {
     const dir = repo({
       ...declared(md, agents),

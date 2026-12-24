@@ -384,7 +384,7 @@
             "kind": "finding",
             "path": ".ai/skills",
             "subject": "1 skill",
-            "message": "none of your agents (claude-code) reads it. Put `{\"harnesses\":{\"claude-code\":{\"roots\":[\".ai\"]}}}` in .testbudrc.json, or move it to `.claude/skills/`.",
+            "message": "none of your agents (claude-code) reads it. If a tool copies it to your agents, run that tool first. If not: put `{\"harnesses\":{\"claude-code\":{\"roots\":[\".ai\"]}}}` in .testbudrc.json, or move it to `.claude/skills/`.",
             "harnesses": [
               "claude-code"
             ]

@@ -65,8 +65,7 @@ describe("what the readers are handed on as", () => {
   const three = mapNonEmpty(THREE, withoutRoots);
 
   it("a discovery reads every layout", () => {
-    const at = { target: "/r", config: "/r" };
-    expect(discoveryLayouts(three, at).harnesses).toEqual(
+    expect(discoveryLayouts(three).harnesses).toEqual(
       THREE.map((a) => ({ layout: a.layout, roots: [] })),
     );
   });

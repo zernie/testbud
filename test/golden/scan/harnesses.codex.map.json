@@ -287,7 +287,7 @@
             "kind": "finding",
             "path": ".ai/skills",
             "subject": "1 skill",
-            "message": "none of your agents (codex) reads it. Put `{\"harnesses\":{\"codex\":{},\"claude-code\":{\"roots\":[\".ai\"]}}}` in .testbudrc.json, or move it to `.agents/skills/`.",
+            "message": "none of your agents (codex) reads it. If a tool copies it to your agents, run that tool first. If not: put `{\"harnesses\":{\"codex\":{},\"claude-code\":{\"roots\":[\".ai\"]}}}` in .testbudrc.json, or move it to `.agents/skills/`.",
             "harnesses": [
               "codex"
             ]

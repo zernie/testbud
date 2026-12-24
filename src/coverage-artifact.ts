@@ -372,8 +372,8 @@ export interface ResolveOptions {
   readonly root?: string;
   /**
    * Whether two files are ONE skill or subagent a repository keeps for two
-   * harnesses (a link, or a byte-identical copy). A probe of its name then
-   * exercised both files. Absent, a name two files share identifies neither.
+   * harnesses (`realFilesOf` decides). A probe of its name then exercised both
+   * files. Absent, a name two files share identifies neither.
    */
   readonly sameSurface?: (a: Surface, b: Surface) => boolean;
 }

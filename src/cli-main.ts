@@ -383,7 +383,6 @@ import {
   nonEmpty,
   type NonEmpty,
 } from "./core/harness-evidence.js";
-import { mirroredSurface } from "./mirrored-surface.js";
 import { initHarnesses } from "./init-harnesses.js";
 import {
   compileForEach,
@@ -3206,7 +3205,11 @@ interface BundleCheck {
    */
   readonly rules: RuleResolver;
   readonly silent: boolean;
-  /** Every harness that reads the repository, in registry order. */
+  /**
+   * Every harness that reads the repository, in registry order, with the roots
+   * that hold in THIS bundle: a check has no other list, and never works out
+   * where a root was declared.
+   */
   readonly harnesses: NonEmpty<SelectedHarness>;
   readonly excludes: ExcludeSet;
   readonly frame: Frame;
@@ -3370,21 +3373,18 @@ function markOf(v: Verdict): {
 
 /** One bundle's scan; a stamp's spec path is read from the run's root. */
 function bundleScan(
-  run: Readonly<BundleRun>,
+  run: Readonly<Pick<BundleCheck, "harnesses" | "excludes" | "frame">>,
   abs: string,
 ): BundleCheck["scan"] {
   return ({ folderFiles, ...shared } = {}) =>
     scanHarnesses(
       diskView(abs),
-      mapNonEmpty(
-        declaredAt(run.harnesses, { target: abs, config: run.declaredIn }),
-        (h) => ({
-          ...harnessToScan(h, (a) => forkReader(a, abs)),
-          ...(folderFiles === undefined
-            ? {}
-            : { folderFiles: () => folderFiles(h.adapter.layout) }),
-        }),
-      ),
+      mapNonEmpty(run.harnesses, (h) => ({
+        ...harnessToScan(h, (a) => forkReader(a, abs)),
+        ...(folderFiles === undefined
+          ? {}
+          : { folderFiles: () => folderFiles(h.adapter.layout) }),
+      })),
       {
         ...shared,
         dirAsNamed: abs,
@@ -3404,7 +3404,7 @@ function bundleScan(
  */
 function overBundles<T extends Record<string, number>>(
   fn: (ctx: BundleCheck) => T,
-  run: BundleRun,
+  { declaredIn, ...run }: BundleRun,
   bundles: readonly string[],
 ): T {
   const many = bundles.length > 1;
@@ -3412,8 +3412,12 @@ function overBundles<T extends Record<string, number>>(
     const bundle = run.frame.bundle(abs);
     const label = (text: string): string =>
       many && i > 0 ? `[${bundle.at}] ${text}` : text;
-    return {
+    const here = {
       ...run,
+      harnesses: declaredAt(run.harnesses, { target: abs, config: declaredIn }),
+    };
+    return {
+      ...here,
       bundle,
       others: bundles.filter((b) => b !== abs),
       label,
@@ -3425,7 +3429,7 @@ function overBundles<T extends Record<string, number>>(
           line,
         );
       },
-      scan: bundleScan(run, bundle.abs),
+      scan: bundleScan(here, bundle.abs),
     };
   };
   const [first, ...rest] = bundles;
@@ -8259,10 +8263,7 @@ function checkUntestedSurfaces(ctx: BundleCheck): {
     // #281: `include` and every reported path are relative to the
     // frame root (where `.testbudrc.json` lives), not to the bundle being scored.
     root: frame.root,
-    ...discoveryLayouts(ctx.harnesses, {
-      target: bundle.abs,
-      config: frame.root,
-    }),
+    ...discoveryLayouts(ctx.harnesses),
     // The repo-wide `exclude` — passed WHOLE so it carries its own root (#192).
     excludes: ctx.excludes,
     canRunTypeScript: canRunTypeScript(detectNodeCaps(bundle.abs)),
@@ -10120,11 +10121,19 @@ function resolveRecords(
     const scan = findUntestedSurfaces(diskView(cwd), {
       basePath,
       root: cwd,
-      ...discoveryLayouts(readers, { target: basePath, config: cwd }),
+      ...discoveryLayouts(
+        declaredAt(readers, { target: basePath, config: cwd }),
+      ),
       excludes,
     });
     return [...scan.covered, ...scan.untested];
   });
+  // The answer `lint` gives to "is this one skill", so a run cannot vouch for a
+  // copy `lint` counts as another skill.
+  const files = realFilesOf(
+    diskView(cwd),
+    readers.map((h) => h.adapter.layout),
+  );
   const readSurface = (p: string): string | null => {
     try {
       return readFileSync(resolve(cwd, p), "utf-8");
@@ -10144,10 +10153,7 @@ function resolveRecords(
     // `resolveProbe`; absent a root, absolute refs abstain rather than guess.
     root: cwd,
     readSurface,
-    sameSurface: mirroredSurface({
-      bundles: bundles.map((abs) => repoPath(cwd, abs)),
-      read: readSurface,
-    }),
+    sameSurface: (a, b) => files.real(a.path) === files.real(b.path),
   });
 }
 
@@ -11504,7 +11510,9 @@ export async function evalLockEditNudge(
           ...options,
           basePath: home,
           root: cwd,
-          ...discoveryLayouts(readers, { target: home, config: cwd }),
+          ...discoveryLayouts(
+            declaredAt(readers, { target: home, config: cwd }),
+          ),
           excludes,
           canRunTypeScript: canRunTypeScript(detectNodeCaps(home)),
           // The trigger-rate route of a harness that loads this skill, resolved

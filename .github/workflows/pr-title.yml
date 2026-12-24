@@ -67,7 +67,7 @@ jobs:
             node scripts/check-pr-title.ts --title "$TITLE"
           fi
 
-      # The stable API only grows (STABILITY.md): a PR that removes or changes a
+      # The stable API only grows (docs/contributing/api-stability.md): a PR that removes or changes a
       # stable declaration in the committed api-surface/ reports fails unless its
       # title carries "!". It lives here, not in ci.yml, because its verdict
       # depends on the title, and this workflow re-runs on a title edit: adding

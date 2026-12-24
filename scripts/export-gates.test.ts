@@ -297,6 +297,40 @@ describe("gate 4: the entry table lists every entry", () => {
       );
     }
   });
+
+  /** The entries this table calls beta or stable, sorted. */
+  const entriesAt = (stability: string): string[] =>
+    rows
+      .filter((r) => r.stability === stability)
+      .map((r) => r.entry)
+      .sort();
+  /** Every `testbud…` entry named in a code span of the text, sorted. */
+  const named = (text: string): string[] =>
+    [...text.matchAll(/`(testbud(?:\/[a-z/-]+)?)`/g)]
+      .map((m) => m[1] ?? "")
+      .sort();
+
+  test("STABILITY.md lists the same stable and beta entries", () => {
+    const page = readFileSync(join(ROOT, "STABILITY.md"), "utf-8").split("\n");
+    for (const stability of ["stable", "beta"]) {
+      const row = page.find((l) =>
+        new RegExp(`^\\|\\s*${stability}\\s*\\|`).test(l),
+      );
+      // Guards: the page a user decides by promises what the entry table says.
+      assert.deepEqual(named(row ?? ""), entriesAt(stability), stability);
+    }
+  });
+
+  test("every beta entry has a row saying when it leaves beta", () => {
+    const page = readFileSync(join(ROOT, "docs/experimental.md"), "utf-8");
+    const section = page.split("\n## ").find((s) => /^Beta entries\n/.test(s));
+    const first = (section ?? "")
+      .split("\n")
+      .filter((l) => /^\|\s*`testbud/.test(l))
+      .map((l) => l.split("|")[1] ?? "");
+    // Guards: a beta label with no criterion for dropping it, or a stale one.
+    assert.deepEqual(named(first.join(" ")), entriesAt("beta"));
+  });
 });
 
 describe("gate 1: every export carries a release tag", () => {

@@ -1,5 +1,8 @@
 # `testbud/harness/kit`
 
+> **Beta.** Usable, but may change in a minor release until a third agent's
+> adapter ships on it. See [STABILITY.md](../../STABILITY.md).
+
 The authoring kit for teaching testbud a new harness. It holds the five port
 interfaces you implement, the `HarnessAdapter` bundle that groups them, the
 conformance checks that validate your adapter, and the driver ports the test and
@@ -263,12 +266,14 @@ For a harness whose mock speaks the OpenAI Responses API, as Codex's does.
 
 ## Stability
 
-The five port interfaces and `HarnessAdapter` are the stable contract; changes
-to them are semver-major. The conformance functions are stable. The registry the
+The whole entry is beta: a port, `HarnessAdapter` or a conformance function may
+change in a minor release, until an adapter for a third agent, besides Claude Code
+and Codex, ships on it. If you publish an adapter, pin the testbud version you
+built it against. The registry the
 CLI selects from (`ADAPTERS`, `resolveHarnessSelection`, ...) is not exported: an
 adapter is a value you pass, e.g. `runHarnessTest(myHarness(), spec)`. The
 behaviour _behind_ the descriptors (the renderers, the mock HTTP server) is
-internal and may change between minors.
+internal.
 
 ## Port reference (field by field)
 

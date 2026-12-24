@@ -5,6 +5,10 @@ OpenCode, or your own in-house agent runner) is **writing one
 object** against five small port interfaces, then registering it. The core never
 changes; the architecture boundary (`core ⊄ adapter`) guarantees it.
 
+> **Beta.** The kit may change in a minor release until a third agent's adapter
+> ships on it. Pin the testbud version you build against
+> ([Stability](../STABILITY.md)).
+
 Everything you need is one import:
 
 <!-- testbud:check -->

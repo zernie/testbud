@@ -67,11 +67,16 @@ describe("a skill every harness reads", () => {
     expect([report.evaluable, report.untested]).toEqual([1, 1]);
   });
 
-  it("is one item per file when the folders hold copies", () => {
-    // Guards: two real files collapsed into one because their text agrees.
-    const report = scanUnder(repo(COPIED), REGISTERED);
-    expect(heldBy(report.skills)).toEqual(names.map((n) => ["shared", [n]]));
-    expect(report.evaluable).toBe(names.length);
+  it("is one item when the folders hold copies, until one is edited", () => {
+    // Guards: a skill a sync tool wrote out for each harness counted per copy.
+    const same = scanUnder(repo(COPIED), REGISTERED);
+    expect(heldBy(same.skills)).toEqual([["shared", inOrder(names)]]);
+    expect(same.evaluable).toBe(1);
+    // Guards: an edited copy hidden behind the one that was not.
+    const { file } = skillAt(first, "shared");
+    const edited = `${skillText("shared")}\nEdited here only.\n`;
+    const files = { ...COPIED.files, [file]: edited };
+    expect(scanUnder(repo({ files }), REGISTERED).evaluable).toBe(2);
   });
 });
 

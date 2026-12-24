@@ -116,11 +116,26 @@ No command quietly takes the first harness:
 
 A repo declaring several harnesses gets a byte-identical `CLAUDE.md`⇄`AGENTS.md` mirror on compile when no sync tool already fans it out.
 
+### With rulesync, Ruler or npx skills
+
+These tools write one source out to every agent. testbud checks what they wrote, and needs no setup for them beyond your `harnesses` list.
+
+| Tool                                                                                                  | What it writes                                              | How testbud reads it                               |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------- |
+| [`npx skills`](https://github.com/vercel-labs/skills)                                                 | one folder per skill, and a link to it for each other agent | a skill and its links are one skill                |
+| [rulesync](https://github.com/dyoshikawa/rulesync), [Ruler](https://github.com/intellectronica/ruler) | a copy of each skill for each agent                         | copies with the same `SKILL.md` text are one skill |
+
+- **One problem, one line.** A mistake in a synced skill is reported once, not once per agent.
+- **Copies that differ are separate skills.** If someone edited one copy by hand, each is checked on its own.
+- **Fix the source, then sync again.** The line names a file the tool wrote, so an edit there is lost on the next sync.
+
+testbud's tests run all three tools on Claude Code and Codex. Only `SKILL.md` is compared, not the scripts beside it.
+
 ### Outside your list
 
 - **Another harness's own files.** `lint` and `audit` print a note that never fails the run:
   `ℹ this repo also has codex files (.codex/config.toml), but .testbudrc.json doesn't list codex`
-- **Skills in a folder none of the run's harnesses read.** `lint` and `audit` report it as `unread-surface`, a warning.
+- **Skills in a folder none of the run's harnesses read.** `lint` and `audit` report it as [`unread-surface`](rules/unread-surface.md), a warning.
 
 ## What's actually harness-specific (the two axes)
 

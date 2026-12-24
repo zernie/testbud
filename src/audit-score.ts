@@ -70,6 +70,7 @@ import {
   type GradedRingKey,
   type PrintedGradedLabel,
   type PrintedRing,
+  unreadFolders,
 } from "./score-core.js";
 import { uncheckedHooks, uncheckedHooksFinding } from "./audit-wiring-claim.js";
 import { heldLabel } from "./held-label.js";
@@ -372,7 +373,7 @@ function undeclaredMcpLine(r: ScanReport): readonly string[] {
 function unreadDirsLine(r: ScanReport): readonly string[] {
   return r.unclaimedSurfaces.length > 0 && !unreadSurfacesCharged(r)
     ? [
-        `${String(r.unclaimedSurfaces.length)} ${pluralizeLabel(r.unclaimedSurfaces.length, "surface dir(s)")} none of this repo's harnesses read. Another tool may load them, so this doesn't change your grade`,
+        `${String(r.unclaimedSurfaces.length)} ${pluralizeLabel(r.unclaimedSurfaces.length, "surface dir(s)")} none of this repo's harnesses read: ${unreadFolders(r)}. Another tool may load them, so this doesn't change your grade`,
       ]
     : [];
 }

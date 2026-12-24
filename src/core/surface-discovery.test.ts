@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 
 import { claudeCodeLayout } from "../adapters/claude-code/layout.js";
 import { codexLayout } from "../adapters/codex/layout.js";
-import type { PluginLayout } from "./layout.js";
+import { skillsHome, type PluginLayout } from "./layout.js";
 import {
   declaredRootClaims,
   discoverSurfaces,
@@ -93,7 +93,6 @@ test("a surface no registered harness claims is a finding; a claimed one is not"
   assert.deepEqual(findings[0].declare, {
     harness: first.harness,
     root: ".ai",
-    inRun: true,
   });
 });
 
@@ -108,6 +107,11 @@ test("a folder only a harness outside the run reads is a finding that names it",
   assert.deepEqual(
     unread(paths, [first]).map((f) => ({ dir: f.dir, readBy: f.readBy })),
     [{ dir: ".agents/skills", readBy: [second.harness] }],
+  );
+  // Guards: advice to move them where only a plugin's skills load.
+  assert.deepEqual(
+    unread(paths, [first]).map((f) => f.homes),
+    [[skillsHome(registered[0])]],
   );
 });
 

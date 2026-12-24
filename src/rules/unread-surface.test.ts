@@ -49,24 +49,23 @@ describe("unread-surface", () => {
     );
   });
 
-  it("offers declaring the harness that reads the folder, and moving it", () => {
+  it("offers listing the harness that reads the folder, and moving it", () => {
     const message = said({ readBy: ["three"], homes: ["h/skills"] })?.message;
-    expect(message).toContain("add three to `harnesses` in .testbudrc.json");
-    expect(message).toContain("move it to `h/skills/`");
-    // Guards: a root offered when no harness would read anything there.
-    expect(message).not.toContain("roots");
+    // Guards: a list of the new harness alone, which drops the run's own.
+    expect(message).toContain("three beside one, two to `harnesses`");
+    expect(message).toContain("`h/skills/`");
   });
 
-  it("offers a root, naming the harness only when the run lacks it", () => {
-    const at = (inRun: boolean) =>
-      said({ declare: { harness: "one", root: ".x", inRun } })?.message;
+  it("offers a root only where no known harness reads the folder", () => {
+    const declare = { harness: "one", root: ".x" };
     // Guards: a pasted `harnesses` key that drops the run's other harness.
-    expect(at(true)).toContain(
+    expect(said({ declare })?.message).toContain(
       '{"harnesses":{"one":{"roots":[".x"]},"two":{}}}',
     );
-    expect(at(true)).toContain("`testbud audit .x`");
-    // Guards: the audit command run under a harness that reads nothing there.
-    expect(at(false)).toContain("`testbud audit .x --harness=one`");
+    // Guards: a root offered beside the harness that loads the folder itself.
+    expect(said({ declare, readBy: ["three"] })?.message).not.toContain(
+      "roots",
+    );
   });
 
   it("keeps a folder out of the grade where the rule does not fire", () => {

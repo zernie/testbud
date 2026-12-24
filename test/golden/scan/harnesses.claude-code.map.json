@@ -146,12 +146,10 @@
         ],
         "declare": {
           "harness": "claude-code",
-          "root": ".agents",
-          "inRun": true
+          "root": ".agents"
         },
         "homes": [
-          ".claude/skills",
-          "skills"
+          ".claude/skills"
         ],
         "harnesses": [
           "claude-code"
@@ -166,12 +164,10 @@
         "readBy": [],
         "declare": {
           "harness": "claude-code",
-          "root": ".ai",
-          "inRun": true
+          "root": ".ai"
         },
         "homes": [
-          ".claude/skills",
-          "skills"
+          ".claude/skills"
         ],
         "harnesses": [
           "claude-code"
@@ -295,10 +291,10 @@
           "score": 100,
           "weight": 1,
           "findings": [
-            "2 surface dirs none of this repo's harnesses read. Another tool may load them, so this doesn't change your grade"
+            "2 surface dirs none of this repo's harnesses read: .agents/skills (1), .ai/skills (1). Another tool may load them, so this doesn't change your grade"
           ],
           "advisoryFindings": [
-            "2 surface dirs none of this repo's harnesses read. Another tool may load them, so this doesn't change your grade"
+            "2 surface dirs none of this repo's harnesses read: .agents/skills (1), .ai/skills (1). Another tool may load them, so this doesn't change your grade"
           ]
         },
         {
@@ -379,7 +375,7 @@
             "kind": "finding",
             "path": ".agents/skills",
             "subject": "1 skill",
-            "message": "none of your agents (claude-code) reads it. To fix: codex reads this folder: add codex to `harnesses` in .testbudrc.json; or grade it in place with `{\"harnesses\":{\"claude-code\":{\"roots\":[\".agents\"]}}}` in .testbudrc.json; or audit it on its own with `testbud audit .agents`; or move it to `.claude/skills/` or `skills/`.",
+            "message": "none of your agents (claude-code) reads it. Add codex beside claude-code to `harnesses` in .testbudrc.json, or move it to `.claude/skills/`.",
             "harnesses": [
               "claude-code"
             ]
@@ -388,7 +384,7 @@
             "kind": "finding",
             "path": ".ai/skills",
             "subject": "1 skill",
-            "message": "none of your agents (claude-code) reads it. To fix: grade it in place with `{\"harnesses\":{\"claude-code\":{\"roots\":[\".ai\"]}}}` in .testbudrc.json; or audit it on its own with `testbud audit .ai`; or move it to `.claude/skills/` or `skills/`.",
+            "message": "none of your agents (claude-code) reads it. Put `{\"harnesses\":{\"claude-code\":{\"roots\":[\".ai\"]}}}` in .testbudrc.json, or move it to `.claude/skills/`.",
             "harnesses": [
               "claude-code"
             ]

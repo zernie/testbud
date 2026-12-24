@@ -233,7 +233,7 @@
             "kind": "finding",
             "path": "skills",
             "subject": "2 skills",
-            "message": "none of your agents (codex) reads them. To fix: claude-code reads this folder: add claude-code to `harnesses` in .testbudrc.json; or move it to `.agents/skills/`.",
+            "message": "none of your agents (codex) reads them. Add claude-code beside codex to `harnesses` in .testbudrc.json, or move them to `.agents/skills/`.",
             "harnesses": [
               "codex"
             ]

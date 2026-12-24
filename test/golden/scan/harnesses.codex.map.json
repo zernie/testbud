@@ -107,8 +107,7 @@
         "readBy": [],
         "declare": {
           "harness": "claude-code",
-          "root": ".ai",
-          "inRun": false
+          "root": ".ai"
         },
         "homes": [
           ".agents/skills"
@@ -217,10 +216,10 @@
           "score": 100,
           "weight": 1,
           "findings": [
-            "2 surface dirs none of this repo's harnesses read. Another tool may load them, so this doesn't change your grade"
+            "2 surface dirs none of this repo's harnesses read: .ai/skills (1), skills (1). Another tool may load them, so this doesn't change your grade"
           ],
           "advisoryFindings": [
-            "2 surface dirs none of this repo's harnesses read. Another tool may load them, so this doesn't change your grade"
+            "2 surface dirs none of this repo's harnesses read: .ai/skills (1), skills (1). Another tool may load them, so this doesn't change your grade"
           ]
         },
         {
@@ -288,7 +287,7 @@
             "kind": "finding",
             "path": ".ai/skills",
             "subject": "1 skill",
-            "message": "none of your agents (codex) reads it. To fix: grade it in place with `{\"harnesses\":{\"codex\":{},\"claude-code\":{\"roots\":[\".ai\"]}}}` in .testbudrc.json; or audit it on its own with `testbud audit .ai --harness=claude-code`; or move it to `.agents/skills/`.",
+            "message": "none of your agents (codex) reads it. Put `{\"harnesses\":{\"codex\":{},\"claude-code\":{\"roots\":[\".ai\"]}}}` in .testbudrc.json, or move it to `.agents/skills/`.",
             "harnesses": [
               "codex"
             ]
@@ -297,7 +296,7 @@
             "kind": "finding",
             "path": "skills",
             "subject": "1 skill",
-            "message": "none of your agents (codex) reads it. To fix: claude-code reads this folder: add claude-code to `harnesses` in .testbudrc.json; or move it to `.agents/skills/`.",
+            "message": "none of your agents (codex) reads it. Add claude-code beside codex to `harnesses` in .testbudrc.json, or move it to `.agents/skills/`.",
             "harnesses": [
               "codex"
             ]

@@ -183,10 +183,10 @@
           "score": 100,
           "weight": 1,
           "findings": [
-            "2 surface dirs none of this repo's harnesses read. Another tool may load them, so this doesn't change your grade"
+            "2 surface dirs none of this repo's harnesses read: agents (2), skills (2). Another tool may load them, so this doesn't change your grade"
           ],
           "advisoryFindings": [
-            "2 surface dirs none of this repo's harnesses read. Another tool may load them, so this doesn't change your grade"
+            "2 surface dirs none of this repo's harnesses read: agents (2), skills (2). Another tool may load them, so this doesn't change your grade"
           ]
         },
         {
@@ -252,7 +252,7 @@
             "kind": "finding",
             "path": "agents",
             "subject": "2 subagents",
-            "message": "none of your agents (codex) reads them. To fix: claude-code reads this folder: add claude-code to `harnesses` in .testbudrc.json.",
+            "message": "none of your agents (codex) reads them. Add claude-code beside codex to `harnesses` in .testbudrc.json.",
             "harnesses": [
               "codex"
             ]
@@ -261,7 +261,7 @@
             "kind": "finding",
             "path": "skills",
             "subject": "2 skills",
-            "message": "none of your agents (codex) reads them. To fix: claude-code reads this folder: add claude-code to `harnesses` in .testbudrc.json; or move it to `.agents/skills/`.",
+            "message": "none of your agents (codex) reads them. Add claude-code beside codex to `harnesses` in .testbudrc.json, or move them to `.agents/skills/`.",
             "harnesses": [
               "codex"
             ]

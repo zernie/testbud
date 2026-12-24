@@ -106,6 +106,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 
 - `HarnessDialect`: the built-in tool catalog, hook event names, instruction targets, skill frontmatter keys and plugin-root token.
 - `PluginLayout`: where the instruction file, skills, agents, commands, hooks and settings live on disk.
+- `OwnedPaths`: the files and folders that are this harness's own (`PluginLayout.owns`): one of them in a repo means the repo uses it.
 - `SurfaceDirs`: the directory of each surface kind.
 - `SurfaceKind`: a surface kind: `skill`, `agent` or `command`.
 - `ManifestSurfaces`: which manifest keys list surface paths, per kind (`PluginLayout.manifestSurfaces`). A harness that reads no such keys leaves it unset.

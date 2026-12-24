@@ -1242,9 +1242,10 @@ describe("a ring's dead-surface mark and its n/a state", () => {
     // for them, as if those files never loaded anywhere (#1120).
     expect(s.overall).toBe(100);
     // Guards: the unread dirs vanishing from the report once they stop costing.
-    expect(ring(s, "Structure").findings.join("\n")).toMatch(
-      /doesn.t change your grade/,
-    );
+    const shown = ring(s, "Structure").findings.join("\n");
+    expect(shown).toMatch(/doesn.t change your grade/);
+    // Guards: a count of folders with nothing to say which ones they are.
+    expect(shown).toContain(".x0/skills (1), .x1/skills (1)");
   });
 
   it("an unread surface dir beside hand-written hooks is shown, not charged", () => {

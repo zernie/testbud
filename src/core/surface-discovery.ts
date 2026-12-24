@@ -388,8 +388,6 @@ export interface UnclaimedSurfaceFinding {
   readonly declare?: {
     readonly harness: string;
     readonly root: string;
-    /** Whether that harness is one of the run's. */
-    readonly inRun: boolean;
   };
   /** Where the run's harnesses keep this kind of surface. */
   readonly homes: readonly string[];
@@ -409,8 +407,9 @@ const outsideRun = (readers: SurfaceReaders): readonly PluginLayout[] =>
   );
 
 /**
- * Where the run's harnesses keep the surface of one kind, read off the layouts,
- * so the advice moves with a layout that moves.
+ * Where a REPOSITORY keeps the surface of one kind for the run's harnesses, read
+ * off the layouts. A plugin's own folder is left out: outside a plugin nothing
+ * loads it, so moving files there would fix nothing.
  */
 function knownHomes(
   run: readonly DeclaredRootScope[],
@@ -420,7 +419,7 @@ function knownHomes(
     const dir = located(layout.surfaces[kind]);
     const user = located(layout.userSurfaceRoot);
     if (dir === null) return [];
-    return user === null ? [dir] : [dir, `${user}/${dir}`];
+    return [user === null ? dir : `${user}/${dir}`];
   });
   return [...new Set(homes)].sort((a, b) => a.localeCompare(b));
 }
@@ -444,7 +443,6 @@ function declarationFor(
         declare: {
           harness: layout.name,
           root: at.root,
-          inRun: run.includes(layout),
         },
       };
 }

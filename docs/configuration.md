@@ -146,11 +146,11 @@ by default.
 testbud looks for `skills/`, `agents/` and `commands/` folders in two places: the
 repo root, and one level down inside **any** folder whose name starts with a dot.
 When it finds skills that none of the run's tools read, `lint` and `audit` report
-it (`unread-surface`, a warning) rather than skipping it quietly. In `audit`:
+it ([`unread-surface`](rules/unread-surface.md), a warning) rather than skipping it quietly. In `audit`:
 
 ```
 unread-surface (1):
-  ✗ .ai/skills: 37 skills: none of your agents (claude-code) reads them. To fix: grade it in place with …
+  ✗ .ai/skills: 37 skills: none of your agents (claude-code) reads them. Put `{"harnesses":…}` in .testbudrc.json, or move them to `.claude/skills/`.
 ```
 
 It costs points only when nothing else in the repo is read. Beside skills a
@@ -450,7 +450,8 @@ at that file's path:
 `subagent-frontmatter`, `skill-frontmatter`, `disallowed-tools-contract`,
 `frontmatter-valid`, `mcp-tool-resolves`, `lethal-trifecta`,
 `delegation-trifecta`, `skill-resource-resolves`, `skill-missing-fence`,
-`instruction-reference-resolves`, `skill-allowed-tools-typo`, `plugin-dir-layout`.
+`instruction-reference-resolves`, `skill-allowed-tools-typo`, `plugin-dir-layout`,
+`unread-surface`.
 
 These rules report about the repository or a settings entry rather than one
 file, so an override does not change them — set them in `rules`:

@@ -23,8 +23,8 @@ import type { ExcludeSet } from "./exclude.js";
 import { REGISTERED_LAYOUTS } from "./layout-registry.js";
 import type { LoadedPlugin } from "./plugin-loader.js";
 import type { SurfaceClassifier } from "./scan-core.js";
-import { realFilesOf, type RealFiles } from "./scan-merge-list.js";
 import { basename, dirname, relative } from "./posix-path.js";
+import { realFilesOf, type RealFiles } from "./same-file.js";
 import { boundedSurfacePaths } from "./surface-discovery-fs.js";
 
 /** One harness's scan, as far as this question needs it. */
@@ -95,7 +95,10 @@ export function unreadSurfacesIn(
   input: UnreadInput,
 ): readonly UnclaimedSurfaceFinding[] {
   const paths = boundedSurfacePaths(view, input.excludes);
-  const files = realFilesOf(view);
+  const files = realFilesOf(
+    view,
+    input.run.map((s) => s.layout),
+  );
   const loaded = loadedOf(files, input);
   const repeated = repeats(view, files, new Set(paths));
   const covered = ({ kind, path }: DiscoveredSurface): boolean =>

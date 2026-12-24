@@ -512,6 +512,12 @@ export function unreadSurfacesCharged(r: ScanReport): boolean {
   return r.unclaimedSurfaces.length > 0 && isEmptyMachine(r);
 }
 
+/** The unread folders by name, each with how many files it holds. */
+export const unreadFolders = (r: ScanReport): string =>
+  r.unclaimedSurfaces
+    .map((u) => `${u.dir} (${String(u.files.length)})`)
+    .join(", ");
+
 /** The Structure rows about where a surface sits and whether a hook works. */
 function layoutRows(r: ScanReport): readonly Deduction[] {
   return [
@@ -537,8 +543,7 @@ function layoutRows(r: ScanReport): readonly Deduction[] {
       n: unreadSurfacesCharged(r) ? r.unclaimedSurfaces.length : 0,
       weight: W_NO_DESCRIPTION,
       points: unreadSurfacesCharged(r) ? W_NO_DESCRIPTION : 0,
-      label:
-        "surface dir(s) none of this repo's harnesses read, so their files never load (charged once)",
+      label: `surface dir(s) none of this repo's harnesses read, so their files never load: ${unreadFolders(r)}`,
     },
     {
       id: "fence",

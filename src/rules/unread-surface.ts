@@ -13,6 +13,8 @@
  * know, which reads it well. It costs points only when no harness reads
  * anything else. See docs/rules/unread-surface.md.
  */
+import { capitalize } from "remeda";
+
 import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
 
 type Unread = ScanInput["unclaimedSurfaces"][number];
@@ -27,49 +29,49 @@ const NOUN = {
 const counted = ({ kind, files }: Unread): string =>
   `${String(files.length)} ${NOUN[kind]}${files.length === 1 ? "" : "s"}`;
 
-/** Declaring the harness that does read the folder, when testbud knows one. */
-const declareReader = ({ readBy }: Unread): readonly string[] =>
-  readBy.map(
-    (name) =>
-      `${name} reads this folder: add ${name} to \`harnesses\` in .testbudrc.json`,
-  );
-
 /**
- * Having it read where it is: declared as a root, or audited apart. The config
- * names the whole run, since the key replaces what testbud detects.
+ * Listing the harness that does read the folder, beside the run's own: the key
+ * replaces what testbud detects, so a list of the new one alone drops them.
  */
-function readInPlace({ declare, harnesses }: Unread): readonly string[] {
-  if (declare === undefined) return [];
-  const { harness, root, inRun } = declare;
+const listReader = ({ readBy, harnesses }: Unread): readonly string[] =>
+  readBy.length === 0
+    ? []
+    : [
+        `add ${readBy.join(" or ")} beside ${harnesses.join(", ")} to \`harnesses\` in .testbudrc.json`,
+      ];
+
+/** Having it read where it is, when no known harness reads it by itself. */
+function declareRoot({
+  declare,
+  harnesses,
+  readBy,
+}: Unread): readonly string[] {
+  if (declare === undefined || readBy.length > 0) return [];
   const others = Object.fromEntries(harnesses.map((h) => [h, {}]));
   const config = JSON.stringify({
-    harnesses: { ...others, [harness]: { roots: [root] } },
+    harnesses: { ...others, [declare.harness]: { roots: [declare.root] } },
   });
-  const flag = inRun ? "" : ` --harness=${harness}`;
-  return [
-    `grade it in place with \`${config}\` in .testbudrc.json`,
-    `audit it on its own with \`testbud audit ${root}${flag}\``,
-  ];
+  return [`put \`${config}\` in .testbudrc.json`];
 }
 
 /** Moving it where a harness of the run looks. */
-function move({ homes }: Unread): readonly string[] {
+function move({ homes, files }: Unread): readonly string[] {
   const quoted = homes.map((h) => `\`${h}/\``);
-  return quoted.length === 0 ? [] : [`move it to ${quoted.join(" or ")}`];
+  return quoted.length === 0
+    ? []
+    : [`move ${files.length === 1 ? "it" : "them"} to ${quoted.join(" or ")}`];
 }
 
 /** The whole line: what is wrong, then every way out. */
 function messageOf(unread: Unread): string {
   const names = unread.harnesses.join(", ");
-  const what = `none of your agents (${names}) reads ${unread.files.length === 1 ? "it" : "them"}`;
+  const what = `none of your agents (${names}) reads ${unread.files.length === 1 ? "it" : "them"}.`;
   const ways = [
-    ...declareReader(unread),
-    ...readInPlace(unread),
+    ...listReader(unread),
+    ...declareRoot(unread),
     ...move(unread),
-  ];
-  return ways.length === 0
-    ? `${what}.`
-    : `${what}. To fix: ${ways.join("; or ")}.`;
+  ].join(", or ");
+  return ways === "" ? what : `${what} ${capitalize(ways)}.`;
 }
 
 const findings = (scan: ScanInput): readonly Finding[] =>

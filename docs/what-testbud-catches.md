@@ -144,7 +144,7 @@ linter configs, filesystems, and `package.json`, plus testing the harness those
 specs describe. Everything else, compose:
 
 - **Architectural linting**, [ast-grep](https://ast-grep.github.io/), [Dependency Cruiser](https://github.com/sverweij/dependency-cruiser), [Steiger](https://github.com/feature-sliced/steiger). Reference their rules via `enforce()`.
-- **File sync across agents**, [Ruler](https://github.com/intellectronica/ruler), [rulesync](https://github.com/dyoshikawa/rulesync), [block/ai-rules](https://github.com/block/ai-rules). testbud compiles the source. Sync tools distribute. For non-markdown formats (`.cursorrules`, Copilot), [rule-porter](https://github.com/nichochar/rule-porter) or rulesync convert the compiled output.
+- **File sync across agents**, [Ruler](https://github.com/intellectronica/ruler), [rulesync](https://github.com/dyoshikawa/rulesync), [block/ai-rules](https://github.com/block/ai-rules). testbud compiles the source. Sync tools distribute, and testbud [checks what they wrote](harnesses.md#with-rulesync-ruler-or-npx-skills). For non-markdown formats (`.cursorrules`, Copilot), [rule-porter](https://github.com/nichochar/rule-porter) or rulesync convert the compiled output.
 - **Markdown linting**, [markdownlint](https://github.com/DavidAnson/markdownlint). testbud generates markdown. Structure is correct by construction.
 - **Code-block linting in docs**, [eslint-plugin-markdown](https://github.com/eslint/eslint-plugin-markdown) for syntax, [twoslash](https://shikijs.github.io/twoslash/) for TS type-checking.
 - **Prose quality**, [Vale](https://vale.sh). Different concern.

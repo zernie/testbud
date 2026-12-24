@@ -242,7 +242,12 @@ export const FINDINGS: Readonly<Record<DeductionId, (n: number) => Fragment>> =
         message: "m",
       })),
     }),
-    unclaimed: blanks("unclaimedSurfaces"),
+    unclaimed: (n) => ({
+      unclaimedSurfaces: times(n, (i) => ({
+        dir: `.x${String(i)}/skills`,
+        files: [`.x${String(i)}/skills/a/SKILL.md`],
+      })),
+    }),
     "hook-block": blanks("hookBlockFindings"),
     "dead-matcher": (n) => ({
       hookMatcherFindings: times(n, (i) => ({

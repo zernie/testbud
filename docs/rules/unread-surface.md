@@ -30,7 +30,7 @@ A `skills/`, `agents/` or `commands/` folder at the repository root, or one leve
 down inside a folder whose name starts with a dot. One line per folder:
 
 ```
-⚠ [unread-surface] .agents/skills: 2 skills: none of your agents (claude-code) reads them. To fix: codex reads this folder: add codex to `harnesses` in .testbudrc.json; or …
+⚠ [unread-surface] .agents/skills: 2 skills: none of your agents (claude-code) reads them. Add codex beside claude-code to `harnesses` in .testbudrc.json, or move them to `.claude/skills/`.
 ```
 
 ## What it does not flag
@@ -39,8 +39,8 @@ down inside a folder whose name starts with a dot. One line per folder:
   Codex is declared for. It is that harness's own.
 - **A skill your harness loads through a link.** `.claude/skills` linked to
   `.agents/skills`, as a whole or skill by skill, is read.
-- **A copy with the same name** as a skill your harness loads, as a sync tool
-  writes it.
+- **A copy with the same name** as a skill your harness loads, as a
+  [sync tool](../harnesses.md#with-rulesync-ruler-or-npx-skills) writes it.
 - **A folder deeper in the tree**, such as `packages/x/skills`. Those are mostly
   vendored.
 

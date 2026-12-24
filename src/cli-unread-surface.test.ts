@@ -109,7 +109,9 @@ describe("a folder of skills the declared harness does not read", () => {
     // Guards: a reader told nobody reads them, but not which agents were asked.
     expect(found).toContain(`(${owning.name})`);
     // Guards: the harness that does read the folder left out of the way out.
-    expect(found).toContain(`add ${sharing.name} to \`harnesses\``);
+    expect(found).toContain(
+      `${sharing.name} beside ${owning.name} to \`harnesses\``,
+    );
     expect(found).toContain(`\`${OWNED}/\``);
     // Guards: one folder reported once per skill.
     expect(more).toEqual([]);

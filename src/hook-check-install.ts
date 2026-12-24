@@ -32,7 +32,7 @@ function readSettings(
 ): Record<string, unknown> | undefined {
   const file = resolve(cwd, adapter.layout.settingsPath);
   return existsSync(file)
-    ? adapter.layout.settings.parse(readFileSync(file, "utf-8"))
+    ? adapter.layout.legacySettings.parse(readFileSync(file, "utf-8"))
     : undefined;
 }
 
@@ -63,7 +63,7 @@ function registerCheck(
   const previous = existsSync(path) ? readFileSync(path, "utf-8") : undefined;
   writeFileSync(
     path,
-    renderSettings(adapter.layout.settings, merged, previous),
+    renderSettings(adapter.layout.legacySettings, merged, previous),
   );
 }
 

@@ -124,7 +124,7 @@ describe("the report of three harnesses", () => {
 describe("a fact only one of three scans has", () => {
   const scan = scanPlugin(
     mapView(
-      { [`${base.layout.surfaces.agent ?? "agents"}/a.md`]: AGENT },
+      { [`${base.layout.legacySurfaces.agent ?? "agents"}/a.md`]: AGENT },
       "/repo",
     ),
     base.layout,

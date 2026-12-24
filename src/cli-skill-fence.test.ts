@@ -63,7 +63,11 @@ const under = (
   surface: "skill" | "agent",
   rest: string,
 ): string =>
-  [layout.userSurfaceRoot, layout.surfaces[surface] ?? `${surface}s`, rest]
+  [
+    layout.userSurfaceRoot,
+    layout.legacySurfaces[surface] ?? `${surface}s`,
+    rest,
+  ]
     .filter((part) => part !== undefined && part !== "")
     .join("/");
 

@@ -75,7 +75,7 @@ function withSurfaceOf(
   const surface = SURFACE_OF[kind];
   if (surface === undefined) return harnesses;
   const have = harnesses.filter(
-    (a) => a.layout.surfaces[surface] !== undefined,
+    (a) => a.layout.legacySurfaces[surface] !== undefined,
   );
   return nonEmpty(have) ?? harnesses;
 }

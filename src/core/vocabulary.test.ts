@@ -28,6 +28,7 @@ import {
 import { claudeCodeDialect } from "../adapters/claude-code/dialect.js";
 import { editDistance } from "./edit-distance.js";
 import { claudeCodeSubagentToolVocabulary } from "../adapters/claude-code/vocabulary.js";
+import { joinedMcpNames } from "./mcp-names.js";
 
 /** `termIssue` for a case that must produce one — fails the test if it doesn't. */
 function issueFor(
@@ -244,6 +245,7 @@ test("an unbounded tool outside the side-effecting set is caught", () => {
     name: "fake",
     builtinAgentTools: ["Read", "Run"],
     neverAvailableTools: [],
+    mcpTool: joinedMcpNames("mcp__", "__"),
     mcpToolPattern: /^mcp__/,
     hookEvents: [],
     instructionTargets: ["AGENTS.md"],

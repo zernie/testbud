@@ -35,6 +35,10 @@ function inMap(
 }
 
 const voices: OutputStyleRules = {
+  folders: [
+    { dir: ".acme/voices", scope: "project" },
+    { dir: "voices", scope: "plugin" },
+  ],
   dir: "voices",
   isStyleFile: (pathInDir) => pathInDir.endsWith(".txt"),
   read: (path, text) => {
@@ -49,11 +53,25 @@ const voices: OutputStyleRules = {
 const withoutStyles: PluginLayout = {
   name: "acme",
   owns: { files: [], dirs: [".acme-plugin"] },
+  surfaces: {
+    skill: [
+      { dir: ".acme/skills", scope: "project" },
+      { dir: "skills", scope: "plugin" },
+    ],
+  },
+  settings: {
+    repo: [{ path: ".acme/settings.json", codec: jsonSettingsCodec }],
+  },
+  mcpFiles: [
+    { path: ".mcp.json", codec: jsonSettingsCodec, key: ["mcpServers"] },
+  ],
+  manifests: [{ path: ".acme-plugin/plugin.json", codec: jsonSettingsCodec }],
+  pluginRootTokens: ["${ACME_PLUGIN_ROOT}"],
   manifestPath: ".acme-plugin/plugin.json",
   settingsPath: ".acme/settings.json",
-  settings: jsonSettingsCodec,
+  legacySettings: jsonSettingsCodec,
   instructionFile: "ACME.md",
-  surfaces: { skill: "skills" },
+  legacySurfaces: { skill: "skills" },
   userSurfaceRoot: ".acme",
   pluginRootToken: "${ACME_PLUGIN_ROOT}",
   mcpConfigFile: ".mcp.json",

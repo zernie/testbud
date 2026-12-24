@@ -65,7 +65,7 @@ export const madeUp = (
       name,
       instructionFile: `${name.toUpperCase()}.md`,
       userSurfaceRoot: undefined,
-      surfaces: { skill: `.${name}/skills`, agent: `.${name}/agents` },
+      legacySurfaces: { skill: `.${name}/skills`, agent: `.${name}/agents` },
     },
   });
 

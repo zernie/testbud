@@ -168,7 +168,7 @@ export function surfaceSource(
   layout: PluginLayout,
   probe: SurfaceProbe,
 ): SurfaceSource {
-  const skillDir = layout.surfaces.skill;
+  const skillDir = layout.legacySurfaces.skill;
   if (skillDir !== undefined && probe.hasRootSkillFile) {
     return { kind: "single-skill", skillName: probe.skillName, skillDir };
   }

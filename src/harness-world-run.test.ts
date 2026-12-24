@@ -91,7 +91,7 @@ function hookWithoutRuntime(layout: PluginLayout): Record<string, string> {
   return {
     [program]: "export default {};\n",
     [`${program}.json`]: JSON.stringify({ stamp: "s", role: "react" }),
-    [layout.settingsPath]: layout.settings.render({
+    [layout.settingsPath]: layout.legacySettings.render({
       hooks: { PreToolUse: [{ matcher: "Bash", hooks: [handler] }] },
     }),
   };

@@ -86,7 +86,7 @@ describe("findOrphanDocs()", () => {
         instructionFile: "AGENTS.md",
         // No `agent` key — a harness without that surface omits it (it used to
         // be `agentDir: ""`, a second spelling of the same absence).
-        surfaces: { skill: "skills", command: "prompts" },
+        legacySurfaces: { skill: "skills", command: "prompts" },
       };
       const report = findOrphanDocs({
         basePath: dir,

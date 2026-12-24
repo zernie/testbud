@@ -233,7 +233,7 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a.layout] as const))(
       // in `skillDir` while `surfaceDirs` held only the agent and command
       // dirs, so its skills were named by the port and read by nothing.
       expect([...surfaceDirs(layout)].sort()).toEqual(
-        Object.values(layout.surfaces).sort(),
+        Object.values(layout.legacySurfaces).sort(),
       );
     });
 
@@ -460,21 +460,23 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a] as const))(
       // principle. What IS checkable is that it is a codec and not a reader —
       // it round-trips a value it was handed, with no IO.
       const probe = { hooks: { PreToolUse: [{ command: "echo probe" }] } };
-      const text = adapter.layout.settings.render(probe);
+      const text = adapter.layout.legacySettings.render(probe);
       expect(typeof text).toBe("string");
-      expect(adapter.layout.settings.parse(text)).toEqual(probe);
+      expect(adapter.layout.legacySettings.parse(text)).toEqual(probe);
     });
 
     it("writing a value over the file rendered for it changes nothing (#1039)", () => {
       // The write over an existing file (`renderSettings`) must not reformat a
       // file it has no edit for: a no-op write is a byte-for-byte no-op.
       const value = { hooks: { PreToolUse: [{ command: "echo probe" }] } };
-      const text = adapter.layout.settings.render(value);
-      expect(renderSettings(adapter.layout.settings, value, text)).toBe(text);
+      const text = adapter.layout.legacySettings.render(value);
+      expect(renderSettings(adapter.layout.legacySettings, value, text)).toBe(
+        text,
+      );
     });
 
     it("settings.render ends in exactly one newline — the shape a harness's own tooling writes", () => {
-      const text = adapter.layout.settings.render({ a: 1 });
+      const text = adapter.layout.legacySettings.render({ a: 1 });
       expect(text.endsWith("\n")).toBe(true);
       expect(text.endsWith("\n\n")).toBe(false);
     });
@@ -484,7 +486,7 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a] as const))(
       // would turn "this file is broken" into "this file has no hooks", which
       // is the failure mode the format wiring exists to prevent.
       expect(() =>
-        adapter.layout.settings.parse("\u0000 not a config \u0000 ["),
+        adapter.layout.legacySettings.parse("\u0000 not a config \u0000 ["),
       ).toThrow();
     });
 
@@ -516,8 +518,8 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a] as const))(
           undefined,
           "echo probe",
         ) as unknown as Record<string, unknown>;
-        const back = adapter.layout.settings.parse(
-          adapter.layout.settings.render(block),
+        const back = adapter.layout.legacySettings.parse(
+          adapter.layout.legacySettings.render(block),
         );
         expect(back).toEqual(block);
       });
@@ -628,22 +630,30 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a] as const))(
 const LAYOUT_BASE = {
   name: "arbitrary",
   owns: { files: [], dirs: [".x"] },
+  surfaces: {},
+  mcpFiles: [],
+  manifests: [],
+  pluginRootTokens: ["${X_PLUGIN_ROOT}"],
   manifestPath: ".x/plugin.json",
   settingsPath: ".x/settings.json",
-  settings: { label: "json", parse: JSON.parse, render: JSON.stringify },
+  legacySettings: { label: "json", parse: JSON.parse, render: JSON.stringify },
   instructionFile: "CLAUDE.md",
-  surfaces: {},
+  legacySurfaces: {},
   pluginRootToken: "${X_PLUGIN_ROOT}",
   mcpConfigFile: ".x/mcp.json",
   mcpManifestKey: "mcpServers",
   instructionChain: () => EMPTY_CHAIN,
-} as const satisfies Omit<PluginLayout, "rulesDir" | "userSurfaceRoot">;
+} as const satisfies Omit<
+  PluginLayout,
+  "rules" | "rulesDir" | "userSurfaceRoot"
+>;
 
 const ARBITRARY_LAYOUTS: ReadonlyArray<readonly [string, PluginLayout]> = [
   [
     "a rules home at the repository ROOT (rulesDir, no userSurfaceRoot)",
     {
       ...LAYOUT_BASE,
+      rules: [{ dir: "rules", scope: "project" }],
       rulesDir: "rules",
     },
   ],
@@ -652,6 +662,7 @@ const ARBITRARY_LAYOUTS: ReadonlyArray<readonly [string, PluginLayout]> = [
     {
       ...LAYOUT_BASE,
       userSurfaceRoot: ".x",
+      rules: [{ dir: ".x/guidelines", scope: "project" }],
       rulesDir: "guidelines",
     },
   ],

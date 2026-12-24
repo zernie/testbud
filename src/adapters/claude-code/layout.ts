@@ -25,11 +25,48 @@ import { claudeCodeInitRows } from "./init-rows.js";
 
 export const claudeCodeLayout: PluginLayout = {
   name: "claude-code",
+  // Both homes of each surface: a repository's own `.claude/`, and the root of
+  // a published plugin. Claude Code reads both, in two namespaces.
+  surfaces: {
+    skill: [
+      { dir: ".claude/skills", scope: "project" },
+      { dir: "skills", scope: "plugin" },
+    ],
+    agent: [
+      { dir: ".claude/agents", scope: "project" },
+      { dir: "agents", scope: "plugin" },
+    ],
+    command: [
+      { dir: ".claude/commands", scope: "project" },
+      { dir: "commands", scope: "plugin" },
+    ],
+  },
+  // One home: Claude Code reads no `rules/` at a repository's or a plugin's root.
+  rules: [{ dir: ".claude/rules", scope: "project" }],
+  settings: {
+    repo: [{ path: ".claude/settings.json", codec: jsonSettingsCodec }],
+    // The per-machine layer, gitignored by `init`.
+    local: [{ path: ".claude/settings.local.json", codec: jsonSettingsCodec }],
+  },
+  hookFiles: [{ kind: "file", path: "hooks/hooks.json", scope: "plugin" }],
+  // The manifest first: it wins a name `.mcp.json` declares too, as it did
+  // when testbud read it last and let the last one win.
+  mcpFiles: [
+    {
+      path: ".claude-plugin/plugin.json",
+      codec: jsonSettingsCodec,
+      key: ["mcpServers"],
+    },
+    { path: ".mcp.json", codec: jsonSettingsCodec, key: ["mcpServers"] },
+  ],
+  manifests: [{ path: ".claude-plugin/plugin.json", codec: jsonSettingsCodec }],
+  pluginRootTokens: ["${CLAUDE_PLUGIN_ROOT}"],
+  marketplaces: [".claude-plugin/marketplace.json"],
   manifestPath: ".claude-plugin/plugin.json",
   marketplacePath: ".claude-plugin/marketplace.json",
   hooksConventionPath: "hooks/hooks.json",
   settingsPath: ".claude/settings.json",
-  settings: jsonSettingsCodec,
+  legacySettings: jsonSettingsCodec,
   instructionFile: "CLAUDE.md",
   owns: { files: ["CLAUDE.md"], dirs: [".claude", ".claude-plugin"] },
   // A folder's own instruction files, loaded the first time the agent reads a
@@ -37,7 +74,7 @@ export const claudeCodeLayout: PluginLayout = {
   // two). `.claude/CLAUDE.md` is listed so the walk reads it: its presence keeps
   // the folder's `AGENTS.md` from loading (`folderSuperseder`).
   folderInstructionFiles: ["CLAUDE.md", "AGENTS.md", ".claude/CLAUDE.md"],
-  surfaces: { skill: "skills", agent: "agents", command: "commands" },
+  legacySurfaces: { skill: "skills", agent: "agents", command: "commands" },
   // The `plugin.json` keys that list surface paths, and how each combines with
   // its default directory (code.claude.com/docs/en/plugins-reference, "Path
   // rules"): `agents` and `commands` REPLACE `agents/`/`commands/`, `skills`
@@ -60,7 +97,11 @@ export const claudeCodeLayout: PluginLayout = {
   },
   // `lspServers` in `plugin.json` merges with `.lsp.json` at the plugin root
   // (plugins-reference, "Path rules": "Merges").
-  lspServers: { manifestKey: "lspServers", configFile: ".lsp.json" },
+  lspServers: {
+    manifestKey: "lspServers",
+    files: [".lsp.json"],
+    configFile: ".lsp.json",
+  },
   // A plain Claude Code USER keeps skills/agents/commands under `.claude/`, not at
   // the repo root (that's the published-plugin shape). Read both so a normal repo
   // isn't seen as an empty machine. This is also the materialize prefix — it used
@@ -100,7 +141,7 @@ export const claudeCodeLayout: PluginLayout = {
       instructionFile: claudeCodeLayout.instructionFile,
       userSurfaceRoot: claudeCodeLayout.userSurfaceRoot ?? "",
       settingsSources: settingsSources(claudeCodeLayout),
-      parseSettings: (text) => claudeCodeLayout.settings.parse(text),
+      parseSettings: (text) => claudeCodeLayout.legacySettings.parse(text),
       // ANCHORED to `.claude/rules`, not to any path segment spelled `rules`
       // — see `ruleFileRe`. `??` is safe here and not a silent default: this
       // layout declares `rulesDir`, and a layout that did not would want no

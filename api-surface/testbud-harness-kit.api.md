@@ -118,6 +118,13 @@ export type CapabilityProbeResult = {
 export type CapabilityRunner = (harness: Harness, spec: HarnessTestSpec) => Promise<HarnessTestResult>;
 
 // @public
+export interface ConfigFile {
+    // (undocumented)
+    readonly codec: SettingsCodec;
+    readonly path: string;
+}
+
+// @public
 export const conformance: ConformanceKit;
 
 // @public
@@ -229,7 +236,15 @@ export type ExtensionInstall = {
 }>;
 
 // @public
+export interface FileFolder extends SurfaceFolder {
+    readonly suffix?: string;
+}
+
+// @public
 export type FileRead = (relPath: string) => string | undefined;
+
+// @public
+export type FolderScope = "project" | "plugin";
 
 // @beta
 export type ForkOpenReason = "missing" | "unloadable" | "ambiguous" | "spawns" | "outside-project";
@@ -283,6 +298,7 @@ export interface HarnessDialect {
     readonly instructionTargets: readonly string[];
     readonly knownMcpServers?: readonly string[];
     readonly mainSessionAgentKeys?: readonly string[];
+    readonly mcpTool: McpToolNames;
     readonly mcpToolPattern: RegExp;
     readonly name: string;
     readonly neverAvailableTools: readonly string[];
@@ -488,6 +504,18 @@ export type HookFailurePolicy = "block" | "continue";
 // @public
 export type HookFailureWiring = "handler-field" | "shell-ending";
 
+// @public
+export type HookFile = {
+    readonly kind: "file";
+    readonly path: string;
+    readonly scope: FolderScope;
+} | {
+    readonly kind: "folder";
+    readonly dir: string;
+    readonly suffix: string;
+    readonly scope: FolderScope;
+};
+
 // @beta
 export type HookMatcherSubject = {
     readonly kind: "tool-name";
@@ -627,6 +655,9 @@ export type InstructionRole =
 export type InstructionScope = "repo" | "local";
 
 // @public
+export function joinedMcpNames(prefix: string, separator: string): McpToolNames;
+
+// @public
 export type KeptHomeFile = string | {
     readonly path: string;
     readonly sanitizer: () => Promise<HomeFileSanitizer>;
@@ -678,6 +709,8 @@ export interface LoadedInstruction {
 // @public
 export interface LspServerSources {
     readonly configFile: string;
+    // Warning: (ae-forgotten-export) The symbol "NonEmpty" needs to be exported by the entry point kit.d.ts
+    readonly files: NonEmpty<string>;
     readonly manifestKey: string;
 }
 
@@ -718,6 +751,39 @@ export type ManifestSurfaceKey =
 
 // @public
 export type ManifestSurfaces = Readonly<Partial<Record<SurfaceKind, ManifestSurfaceKey>>>;
+
+// @public
+export interface McpFile extends ConfigFile {
+    readonly key: NonEmpty<string>;
+}
+
+// @public
+export type McpNamePlace = "model" | "config";
+
+// @public
+export interface McpToolNames {
+    name(q: {
+        readonly server: string;
+        readonly tool: string;
+        readonly place: McpNamePlace;
+    }): string;
+    read(q: {
+        readonly token: string;
+        readonly servers: readonly string[];
+        readonly place: McpNamePlace;
+    }): McpToolRef;
+}
+
+// @public
+export type McpToolRef = {
+    readonly kind: "mcp";
+    readonly server: string | null;
+    readonly tool: string | null;
+} | {
+    readonly kind: "not-mcp";
+} | {
+    readonly kind: "unknown";
+};
 
 // @public
 export type MockRoute = {
@@ -882,6 +948,7 @@ export interface OutputStyle {
 // @public
 export interface OutputStyleRules {
     readonly dir: string;
+    readonly folders: NonEmpty<SurfaceFolder>;
     readonly isStyleFile: (pathInDir: string) => boolean;
     readonly reached: (style: OutputStyle, request: ModelRequest) => boolean;
     readonly read: (path: string, text: string) => OutputStyle;
@@ -955,29 +1022,37 @@ export interface PluginLayout {
     readonly experimental_redirectTargets?: (text: string) => readonly string[] | undefined;
     readonly folderInstructionFiles?: readonly string[];
     readonly hookFailureWiring?: HookFailureWiring;
+    readonly hookFiles?: NonEmpty<HookFile>;
     readonly hooksConventionPath?: string;
     readonly hookScriptsDir?: string;
     readonly initRows?: InitRowFacts;
     instructionChain(files: Readonly<Record<string, string>>): InstructionChain;
     readonly instructionFile: string;
+    readonly legacySettings: SettingsCodec;
+    readonly legacySurfaces: SurfaceDirs;
     readonly lspServers?: LspServerSources;
     readonly manifestPath: string;
+    readonly manifests: readonly ConfigFile[];
     readonly manifestSurfaces?: ManifestSurfaces;
     readonly marketplacePath?: string;
+    readonly marketplaces?: readonly string[];
     readonly mcpConfigFile: string;
+    readonly mcpFiles: readonly McpFile[];
     readonly mcpFileSyntax?: "json" | "jsonc";
     readonly mcpManifestKey: string;
     readonly name: string;
     readonly outputStyles?: OutputStyleRules;
     readonly owns: OwnedPaths;
     readonly pluginRootToken: string;
+    readonly pluginRootTokens: readonly string[];
     readonly projectRootTokens?: readonly string[];
+    readonly rules?: NonEmpty<FileFolder>;
     readonly rulesDir?: string;
-    readonly settings: SettingsCodec;
+    readonly settings?: SettingsFiles;
     readonly settingsLocalInfix?: string;
     readonly settingsPath: string;
     readonly skillDiscovery?: SkillDiscovery;
-    readonly surfaces: SurfaceDirs;
+    readonly surfaces: SurfaceFolders;
     readonly userSurfaceRoot?: string;
 }
 
@@ -1233,11 +1308,18 @@ export interface SettingsCodecs {
     // (undocumented)
     readonly "~unconstructible": never;
     readonly json: SettingsCodec;
+    readonly jsonc: SettingsCodec;
     readonly toml: SettingsCodec;
 }
 
 // @public
 export const settingsCodecs: SettingsCodecs;
+
+// @public
+export interface SettingsFiles {
+    readonly local?: NonEmpty<ConfigFile>;
+    readonly repo: NonEmpty<ConfigFile>;
+}
 
 // @public
 export interface SharedHarnessOptions<Tool extends string = string, Mode extends string = string> {
@@ -1345,6 +1427,23 @@ export type StyleSelection = {
 
 // @public
 export type SurfaceDirs = Readonly<Partial<Record<SurfaceKind, string>>>;
+
+// @public
+export interface SurfaceFolder {
+    readonly dir: string;
+    // (undocumented)
+    readonly scope: FolderScope;
+}
+
+// @public
+export interface SurfaceFolders {
+    // (undocumented)
+    readonly agent?: NonEmpty<FileFolder>;
+    // (undocumented)
+    readonly command?: NonEmpty<FileFolder>;
+    // (undocumented)
+    readonly skill?: NonEmpty<SurfaceFolder>;
+}
 
 // @public
 export type SurfaceKind = "skill" | "agent" | "command";

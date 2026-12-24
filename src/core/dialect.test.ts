@@ -12,6 +12,7 @@ import type { HarnessDialect } from "./dialect.js";
 // of the injection seam reaches for the reference dialect directly.
 import { claudeCodeDialect } from "../adapters/claude-code/dialect.js";
 import { REPO_ROOT } from "./test-utils.js";
+import { joinedMcpNames } from "./mcp-names.js";
 
 test("the Claude Code dialect has the expected shape", () => {
   assert.equal(claudeCodeDialect.name, "claude-code");
@@ -66,6 +67,7 @@ test("an injected dialect swaps the catalog — Codex-prep seam", async () => {
     name: "codexish",
     builtinAgentTools: ["Shell", "Apply", "Search"],
     neverAvailableTools: [],
+    mcpTool: joinedMcpNames("mcp__", "__"),
     mcpToolPattern: /^mcp__[a-z0-9_-]+__[a-z0-9_-]+$/i,
     hookEvents: [],
     instructionTargets: ["AGENTS.md"],

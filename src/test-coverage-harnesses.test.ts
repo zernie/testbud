@@ -26,6 +26,10 @@ import { diskView } from "./host/disk-view.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
 const voices: OutputStyleRules = {
+  folders: [
+    { dir: ".acme/voices", scope: "project" },
+    { dir: "voices", scope: "plugin" },
+  ],
   dir: "voices",
   isStyleFile: (pathInDir) => pathInDir.endsWith(".txt"),
   read: (path, text) => {
@@ -40,11 +44,31 @@ const voices: OutputStyleRules = {
 const layoutNamed = (name: string): PluginLayout => ({
   name,
   owns: { files: [], dirs: [".x"] },
+  surfaces: {
+    skill: [
+      { dir: `.${name}/skills`, scope: "project" },
+      { dir: "skills", scope: "plugin" },
+    ],
+    agent: [
+      { dir: `.${name}/agents`, scope: "project" },
+      { dir: "agents", scope: "plugin" },
+    ],
+  },
+  settings: {
+    repo: [{ path: `.${name}/settings.json`, codec: jsonSettingsCodec }],
+  },
+  mcpFiles: [
+    { path: ".mcp.json", codec: jsonSettingsCodec, key: ["mcpServers"] },
+  ],
+  manifests: [
+    { path: `.${name}-plugin/plugin.json`, codec: jsonSettingsCodec },
+  ],
+  pluginRootTokens: [`\${${name.toUpperCase()}_PLUGIN_ROOT}`],
   manifestPath: `.${name}-plugin/plugin.json`,
   settingsPath: `.${name}/settings.json`,
-  settings: jsonSettingsCodec,
+  legacySettings: jsonSettingsCodec,
   instructionFile: `${name.toUpperCase()}.md`,
-  surfaces: { skill: "skills", agent: "agents" },
+  legacySurfaces: { skill: "skills", agent: "agents" },
   userSurfaceRoot: `.${name}`,
   pluginRootToken: `\${${name.toUpperCase()}_PLUGIN_ROOT}`,
   mcpConfigFile: ".mcp.json",

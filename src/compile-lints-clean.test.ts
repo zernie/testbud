@@ -403,7 +403,7 @@ sharedSuite(
 
 /** Every harness with an agent surface, as `describe.each` rows. */
 const WITH_AGENTS = ADAPTERS.filter(
-  (adapter) => adapter.layout.surfaces.agent !== undefined,
+  (adapter) => adapter.layout.legacySurfaces.agent !== undefined,
 ).map((adapter) => [adapter.name, adapter] as const);
 
 describe.each(WITH_AGENTS)(
@@ -457,7 +457,7 @@ describe.each(WITH_AGENTS)(
 describe.each(WITH_AGENTS)(
   "a stamped opt-out in a nested bundle, linted with every bundle (%s)",
   (_name, adapter) => {
-    const agents = `plugins/p/${adapter.layout.surfaces.agent ?? "agents"}`;
+    const agents = `plugins/p/${adapter.layout.legacySurfaces.agent ?? "agents"}`;
     const nested = [
       {
         specs: {

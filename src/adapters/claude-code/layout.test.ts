@@ -9,7 +9,10 @@ import { join } from "node:path";
 import { loadPlugin } from "./plugin-loader.js";
 import { claudeCodeLayout } from "./layout.js";
 import type { PluginLayout } from "../../core/layout.js";
-import { tomlSettingsCodec } from "../../core/settings-codec.js";
+import {
+  jsonSettingsCodec,
+  tomlSettingsCodec,
+} from "../../core/settings-codec.js";
 import { EMPTY_CHAIN } from "../../core/instruction-chain.js";
 import { makeTmpDir, cleanupTmpDir } from "../../core/test-utils.js";
 import { diskView } from "../../host/disk-view.io.js";
@@ -17,23 +20,47 @@ import { diskView } from "../../host/disk-view.io.js";
 // A hypothetical second harness's layout — different manifest, instruction file,
 // surface dir, materialize root and plugin-root token. The point: the SAME
 // loadPlugin reads it, so a Codex adapter is a PluginLayout value, not a fork.
+const HOME = ".codex";
+const ROOT_TOKEN = "${CODEX_PLUGIN_ROOT}";
+const MCP_FILE = ".codex-mcp.json";
+const HOOK_FILE = "hooks/codex-hooks.json";
 const codexLayout: PluginLayout = {
   name: "codex-ish",
   owns: { files: [], dirs: [] },
-  manifestPath: ".codex/config.json",
-  hooksConventionPath: "hooks/codex-hooks.json",
-  settingsPath: ".codex/config.toml",
-  settings: tomlSettingsCodec,
+  surfaces: {
+    skill: [
+      { dir: `${HOME}/skills`, scope: "project" },
+      { dir: "skills", scope: "plugin" },
+    ],
+    command: [
+      { dir: `${HOME}/prompts`, scope: "project" },
+      { dir: "prompts", scope: "plugin" },
+    ],
+  },
+  settings: {
+    repo: [{ path: `${HOME}/config.toml`, codec: tomlSettingsCodec }],
+  },
+  hookFiles: [{ kind: "file", path: HOOK_FILE, scope: "plugin" }],
+  mcpFiles: [
+    { path: `${HOME}/config.json`, codec: jsonSettingsCodec, key: ["mcp"] },
+    { path: MCP_FILE, codec: jsonSettingsCodec, key: ["mcpServers"] },
+  ],
+  manifests: [{ path: `${HOME}/config.json`, codec: jsonSettingsCodec }],
+  pluginRootTokens: [ROOT_TOKEN],
+  manifestPath: `${HOME}/config.json`,
+  hooksConventionPath: HOOK_FILE,
+  settingsPath: `${HOME}/config.toml`,
+  legacySettings: tomlSettingsCodec,
   instructionFile: "AGENTS.md",
   // 🔴 THIS FIXTURE USED TO NAME FOUR SURFACE DIRS IN THREE FIELDS AND
   // DISAGREE WITH ITSELF: `surfaceDirs: ["prompts"]` beside `skillDir:
   // "skills"`, i.e. a skill dir no reader ranged over — the same shape that
   // shipped live in `opencodeLayout`. One record, one place.
-  surfaces: { skill: "skills", command: "prompts" },
+  legacySurfaces: { skill: "skills", command: "prompts" },
   // No `agent` key: this shape has no subagent surface (it was `agentDir: ""`).
-  userSurfaceRoot: ".codex",
-  pluginRootToken: "${CODEX_PLUGIN_ROOT}",
-  mcpConfigFile: ".codex-mcp.json",
+  userSurfaceRoot: HOME,
+  pluginRootToken: ROOT_TOKEN,
+  mcpConfigFile: MCP_FILE,
   mcpManifestKey: "mcp",
   hookScriptsDir: "hooks",
   // This fixture exists to exercise the LOADER, which never asks for the

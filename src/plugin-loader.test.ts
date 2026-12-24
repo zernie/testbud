@@ -371,7 +371,7 @@ test("loadPlugin: one file shared by two surface kinds loads as both (#761)", ()
   // Guards: the loop below is not vacuous.
   assert.ok(twoLevel.length > 0, "some adapter reads two levels");
   for (const { name, layout } of twoLevel) {
-    const { agent, command } = layout.surfaces;
+    const { agent, command } = layout.legacySurfaces;
     const userRoot = layout.userSurfaceRoot ?? "";
     if (agent === undefined || command === undefined) continue;
     const root = makeTmpDir("cross-surface");

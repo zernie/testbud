@@ -64,7 +64,7 @@ function settings(
 ): Files {
   return {
     [layout.instructionFile]: "# x\n",
-    [layout.settingsPath]: layout.settings.render(
+    [layout.settingsPath]: layout.legacySettings.render(
       hooksBlock("PreToolUse", commands),
     ),
   };
@@ -155,7 +155,9 @@ function initRowsReadAsWiring(h: (typeof INVENTORY_HARNESSES)[number]): void {
         }),
       {},
     );
-  const files = { [h.layout.settingsPath]: h.layout.settings.render(merged) };
+  const files = {
+    [h.layout.settingsPath]: h.layout.legacySettings.render(merged),
+  };
   const disk = onDisk(files, (dir) => scanOne(diskView(dir), h));
   const map = scanFiles(files, h.layout, h.dialect);
   for (const r of [disk, map]) {

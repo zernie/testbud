@@ -101,7 +101,7 @@ test("surface discovery + hook-token are layout-driven (non-CC harness)", () => 
 
   const layout: PluginLayout = {
     ...claudeCodeLayout,
-    surfaces: {
+    legacySurfaces: {
       skill: "mysurf/skill",
       agent: "mysurf/agent",
       command: "mysurf/command",
@@ -2116,11 +2116,11 @@ test("no skill surface in the layout → a root SKILL.md is not a skill (both en
 
   const agentsOnly: PluginLayout = {
     ...claudeCodeLayout,
-    surfaces: { agent: "agents", command: "commands" },
+    legacySurfaces: { agent: "agents", command: "commands" },
   };
   const withSkills: PluginLayout = {
     ...claudeCodeLayout,
-    surfaces: { skill: "skills", agent: "agents", command: "commands" },
+    legacySurfaces: { skill: "skills", agent: "agents", command: "commands" },
   };
   const skillNames = (r: {
     untested: readonly { kind: string; name: string }[];

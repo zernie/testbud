@@ -16,9 +16,9 @@ import { THREE } from "./third-harness.test-support.js";
 
 const skillDirs = unique(
   THREE.flatMap(({ layout }) =>
-    layout.surfaces.skill === undefined
+    layout.legacySurfaces.skill === undefined
       ? []
-      : [join(materializePrefix(layout), layout.surfaces.skill)],
+      : [join(materializePrefix(layout), layout.legacySurfaces.skill)],
   ),
 );
 const [home = "", ...others] = skillDirs;

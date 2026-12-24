@@ -67,7 +67,7 @@ process.stdin.on("end", () => {
 /** Where `a` reads project subagents from, repo-relative. */
 function agentsDir({ layout }: HarnessAdapter): string {
   const root = layout.userSurfaceRoot ?? "";
-  const agent = layout.surfaces.agent ?? "agents";
+  const agent = layout.legacySurfaces.agent ?? "agents";
   return root === "" ? agent : `${root}/${agent}`;
 }
 

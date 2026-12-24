@@ -88,7 +88,7 @@ export function commandsIn(value: unknown): readonly string[] {
   );
 }
 
-type SettingsLayout = Pick<PluginLayout, "settingsPath" | "settings">;
+type SettingsLayout = Pick<PluginLayout, "settingsPath" | "legacySettings">;
 
 /** A harness's settings parsed by its own codec; `{}` when the file is absent. */
 export function settingsAt(
@@ -97,7 +97,7 @@ export function settingsAt(
 ): Readonly<Record<string, unknown>> {
   const path = join(dir, layout.settingsPath);
   return existsSync(path)
-    ? layout.settings.parse(readFileSync(path, "utf-8"))
+    ? layout.legacySettings.parse(readFileSync(path, "utf-8"))
     : {};
 }
 
@@ -184,7 +184,7 @@ const hooksTable = z.record(z.string(), z.array(z.unknown()));
 
 /** A harness as far as writing a user's own hooks into its settings goes. */
 interface HookSettings {
-  readonly layout: Pick<PluginLayout, "settingsPath" | "settings">;
+  readonly layout: Pick<PluginLayout, "settingsPath" | "legacySettings">;
   readonly hookProtocol: Pick<HookProtocol, "registration">;
 }
 
@@ -202,7 +202,7 @@ export function appendUserHooks(
         .PostToolUse ?? [],
   );
   const PostToolUse = [...(hooks.PostToolUse ?? []), ...added];
-  const text = harness.layout.settings.render({
+  const text = harness.layout.legacySettings.render({
     ...settings,
     hooks: { ...hooks, PostToolUse },
   });

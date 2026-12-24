@@ -128,7 +128,7 @@ function prune(value: unknown): Pruned {
 
 /** Step 4 of the doc: delete the entry that names the old path. */
 function deleteOldEntry(dir: string, adapter: HarnessAdapter): void {
-  const { settingsPath, settings: codec } = adapter.layout;
+  const { settingsPath, legacySettings: codec } = adapter.layout;
   const path = resolve(dir, settingsPath);
   const pruned = prune(codec.parse(readFileSync(path, "utf-8")));
   if (pruned.kind !== "keep" || !isRecord(pruned.value))
@@ -141,7 +141,7 @@ const lintReport = (dir: string): unknown => {
   return JSON.parse(r.stdout.replaceAll(dir, "<repo>"));
 };
 const settingsOf = (dir: string, adapter: HarnessAdapter): unknown =>
-  adapter.layout.settings.parse(
+  adapter.layout.legacySettings.parse(
     readFileSync(resolve(dir, adapter.layout.settingsPath), "utf-8"),
   );
 

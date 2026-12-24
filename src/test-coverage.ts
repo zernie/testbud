@@ -534,7 +534,7 @@ function discoverSkills(
   // agents or commands still reported an untested skill, and its token read
   // `undefined/<name>`. Narrowing here makes that token unwritable instead of
   // merely unwritten: `skillDir` is a `string` from this line on.
-  const skillDir = harness.layout.surfaces.skill;
+  const skillDir = harness.layout.legacySurfaces.skill;
   if (skillDir === undefined) return out;
   const found = view
     .glob(
@@ -603,7 +603,7 @@ function discoverAgents(
   // dialect is exactly how these two discoverers drifted from the scan
   // classifier in the first place, so only one dialect is authoritative and the
   // other is allowed to over-match.
-  const agentDir = harness.layout.surfaces.agent;
+  const agentDir = harness.layout.legacySurfaces.agent;
   const homes = surfaceHomes(agentDir, harness);
   const found = view.glob(
     homes.map((home) => `${home}/**/*.md`),

@@ -5,7 +5,8 @@
  * exported from `testbud/*` and NOT registered in the adapter registry — it
  * exists to be run through the conformance kit + real Codex-shaped fixtures.
  */
-import type { HarnessDialect } from "../../core/dialect.js";
+import type { HarnessDialect } from "../../entries/harness/kit.js";
+import { joinedMcpNames } from "../../core/mcp-names.js";
 import { codexSkillListing } from "./skill-listing.js";
 
 export const codexDialect: HarnessDialect = {
@@ -21,6 +22,7 @@ export const codexDialect: HarnessDialect = {
   unboundedTools: ["shell"],
   // No documented "never available to a subagent" set yet — left empty.
   neverAvailableTools: [],
+  mcpTool: joinedMcpNames("mcp__", "__"),
   mcpToolPattern: /^mcp__[a-z0-9_-]+__[a-z0-9_-]+$/i,
   // Codex hooks (near-1:1 with Claude Code) + its extras.
   hookEvents: [

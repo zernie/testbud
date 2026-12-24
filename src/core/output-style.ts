@@ -8,6 +8,8 @@
  * them is a harness that has no output styles.
  */
 import type { ModelRequest } from "./harness-driver.js";
+import type { NonEmpty } from "./harness-evidence.js";
+import type { SurfaceFolder } from "./layout-files.js";
 import type { PluginLayout } from "./layout.js";
 
 /**
@@ -36,7 +38,9 @@ export interface OutputStyle {
  * @public
  */
 export interface OutputStyleRules {
-  /** The folder of style files, e.g. `output-styles`. */
+  /** The folders of style files, highest precedence first. */
+  readonly folders: NonEmpty<SurfaceFolder>;
+  /** Old: {@link folders} replaces it. Deleted with the last reader. */
   readonly dir: string;
   /** Whether a path inside that folder is a file the harness loads. */
   readonly isStyleFile: (pathInDir: string) => boolean;

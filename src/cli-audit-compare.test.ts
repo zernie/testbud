@@ -104,7 +104,7 @@ function commitBase(adapter: ShellAdapter): string {
   // (`hook-script-exists`). The script itself is generated and git-ignored.
   write(
     layout.settingsPath,
-    layout.settings.render(
+    layout.legacySettings.render(
       adapter.hookProtocol.mergeRegistrations(
         {},
         {

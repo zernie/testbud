@@ -283,12 +283,12 @@ function coverageFixture(layout: PluginLayout): Fixture {
   const under = (dir: string | undefined, rels: readonly string[]) =>
     homes(dir).flatMap((h) => rels.map((r) => `${h}/${r}`));
   const paths = [
-    ...under(layout.surfaces.skill, [
+    ...under(layout.legacySurfaces.skill, [
       "a/SKILL.md",
       "a/deep/SKILL.md",
       "a/a.eval.mjs",
     ]),
-    ...under(layout.surfaces.agent, ["r.md", "t/l.md", "r.spec.ts"]),
+    ...under(layout.legacySurfaces.agent, ["r.md", "t/l.md", "r.spec.ts"]),
     ...outputStyleHomes(layout).flatMap((h) => [
       `${h}/s.md`,
       `${h}/.d.md`,

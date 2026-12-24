@@ -112,18 +112,18 @@
       }
     },
     "./harness/kit": {
-      "ceiling": 10,
+      "ceiling": 12,
       "grandfathered": [],
       "raise": {
-        "from": 8,
-        "to": 10,
-        "reason": "harnessOf: a third-party adapter makes its own claudeCode() with the function the built-in ones are made with, or it could not be chosen the way they are; assertHarness: the conformance check of that function, since a member of the stable ConformanceKit cannot take a second parameter without a major"
+        "from": 10,
+        "to": 12,
+        "reason": "joinedMcpNames: a dialect must spell an MCP tool and read it back, and every agent but one joins the server and the tool the same way; settingsCodecs.jsonc: some agents keep their settings in JSON with comments, which the JSON codec cannot read"
       },
-      "unnameable": 21,
+      "unnameable": 22,
       "unnameableRaise": {
-        "from": 19,
-        "to": 21,
-        "reason": "Harness, which harnessOf returns and the root entry owns, since a user's own function takes one; ExtensionInstall names ExtensionKind, which the root entry owns too; a name may be exported from one entry only"
+        "from": 21,
+        "to": 22,
+        "reason": "NonEmpty, which the root entry owns: a layout lists its folders and files with it, so a list with no entry is not written; a name may be exported from one entry only"
       }
     },
     "./vitest": {

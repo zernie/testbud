@@ -182,7 +182,7 @@ type Layout = HarnessAdapter["layout"];
 const agentPath = (layout: Layout): string =>
   posix.join(
     layout.userSurfaceRoot ?? "",
-    layout.surfaces.agent ?? assert.fail("this harness has no subagents"),
+    layout.legacySurfaces.agent ?? assert.fail("this harness has no subagents"),
     "reviewer.md",
   );
 

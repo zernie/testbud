@@ -416,7 +416,7 @@ function knownHomes(
   kind: DiscoveredKind,
 ): readonly string[] {
   const homes = run.flatMap(({ layout }) => {
-    const dir = located(layout.surfaces[kind]);
+    const dir = located(layout.legacySurfaces[kind]);
     const user = located(layout.userSurfaceRoot);
     if (dir === null) return [];
     return [user === null ? dir : `${user}/${dir}`];

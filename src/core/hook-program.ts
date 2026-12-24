@@ -1406,7 +1406,7 @@ export interface CompileHookOptions {
   /** Matcher style (exact vs anchored regex). Defaults to Claude Code's `"exact"`. */
   readonly hookProtocol?: HookProtocol;
   /**
-   * Settings ENCODING, from `PluginLayout.settings`. Absent ⇒ JSON, the
+   * Settings ENCODING, from the settings file's codec. Absent ⇒ JSON, the
    * backwards-compatible default for a caller that injects no layout.
    *
    * It used to be `settingsFormat?: "json" | "toml"` and `renderSettingsBlock`

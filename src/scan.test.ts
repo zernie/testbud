@@ -320,7 +320,7 @@ test("subagent classification is layout-driven (ready for new harnesses)", () =>
 
   const customLayout: PluginLayout = {
     ...claudeCodeLayout,
-    surfaces: { agent: "subagents" },
+    legacySurfaces: { agent: "subagents" },
     userSurfaceRoot: undefined,
   };
   const r = scanOne(diskView(dir), {
@@ -619,7 +619,7 @@ test("scanPlugin keeps a main-session agent's withheld tools out of the score (#
     const dir = makeTmpDir("scan-mainsession");
     const key = (a.dialect.mainSessionAgentKeys ?? [])[0];
     const withheld = a.dialect.neverAvailableTools[0];
-    const agentsDir = a.layout.surfaces.agent ?? "agents";
+    const agentsDir = a.layout.legacySurfaces.agent ?? "agents";
     write(
       dir,
       `${agentsDir}/main.md`,
@@ -648,7 +648,7 @@ test("scanPlugin notes a retired agent tool without scoring it (#1099)", () => {
   for (const a of exercised) {
     for (const { name } of a.dialect.subagentToolVocabulary?.retired ?? []) {
       const dir = makeTmpDir("scan-retired");
-      const agentsDir = a.layout.surfaces.agent ?? "agents";
+      const agentsDir = a.layout.legacySurfaces.agent ?? "agents";
       write(
         dir,
         `${agentsDir}/r.md`,
@@ -1747,7 +1747,7 @@ test("trifecta detector is dialect-injected — works under a non-CC layout", ()
   );
   const customLayout: PluginLayout = {
     ...claudeCodeLayout,
-    surfaces: { agent: "subagents" },
+    legacySurfaces: { agent: "subagents" },
     userSurfaceRoot: undefined,
   };
   const r = scanOne(diskView(dir), {
@@ -1837,7 +1837,7 @@ const COLON_AGENT =
 
 const strictOnlyContract = ({ layout, dialect }: HarnessAdapter): void => {
   const read = loadFrontmatter(COLON_SKILL, dialect).kind === "loaded-lenient";
-  const agentDir = layout.surfaces.agent;
+  const agentDir = layout.legacySurfaces.agent;
 
   test("a contract only a strict parser rejects follows the harness's load verdict", () => {
     const r = scanOne(
@@ -2938,7 +2938,7 @@ function probeFork(
     `${skillsHome(adapter.layout)}/probe/SKILL.md`,
     `---\nname: probe\n${descriptionLine}\ncontext: fork\nagent: probe-fence\n---\nbody\n`,
   );
-  const { userSurfaceRoot, surfaces } = adapter.layout;
+  const { userSurfaceRoot, legacySurfaces: surfaces } = adapter.layout;
   write(
     dir,
     [userSurfaceRoot, surfaces.agent ?? "agents", "probe-fence.md"]
@@ -3251,7 +3251,7 @@ const shapeKit = ({ layout, dialect }: HarnessAdapter) => ({
   agent: (name: string): string =>
     `---\nname: ${name}\ndescription: Use when designing ${name} work.\ntools: Read, Grep\n---\nYou are ${name}.\n`,
   manifest: (extra: Record<string, unknown>): string =>
-    layout.settings.render({ name: "p", version: "1.0.0", ...extra }),
+    layout.legacySettings.render({ name: "p", version: "1.0.0", ...extra }),
   scan: (files: Readonly<Record<string, string>>) =>
     shown(scanOne(mapView(files, "/p"), { layout, dialect })),
 });
@@ -3265,8 +3265,8 @@ const manifestAgents = (adapter: HarnessAdapter): void => {
   const agentKey = layout.manifestSurfaces?.agent?.key;
   const control = scan({
     [layout.manifestPath]: manifest({}),
-    [`${layout.surfaces.agent ?? "agents"}/one.md`]: agent("one"),
-    [`${layout.surfaces.agent ?? "agents"}/two.md`]: agent("two"),
+    [`${layout.legacySurfaces.agent ?? "agents"}/one.md`]: agent("one"),
+    [`${layout.legacySurfaces.agent ?? "agents"}/two.md`]: agent("two"),
   });
 
   test("agents the manifest lists load like the default folder, or not at all", () => {
@@ -3365,7 +3365,7 @@ function chargedDocs(r: ScanReport): ScanReport["frontmatterIssues"] {
 }
 
 function unnamedAgentFiles(adapter: HarnessAdapter): void {
-  const agentDir = adapter.layout.surfaces.agent;
+  const agentDir = adapter.layout.legacySurfaces.agent;
   const home = adapter.layout.userSurfaceRoot;
   const rules = adapter.dialect.experimental_agentFiles;
   test("a layout with a project agents directory says what an unnamed file there is", () => {
@@ -3419,7 +3419,7 @@ sharedSuite(
 );
 
 function manifestListedAgent(adapter: HarnessAdapter): void {
-  const agentDir = adapter.layout.surfaces.agent;
+  const agentDir = adapter.layout.legacySurfaces.agent;
   const home = adapter.layout.userSurfaceRoot;
   const listed = adapter.layout.manifestSurfaces?.agent;
   const plugin = adapter.dialect.experimental_agentFiles?.unnamed.plugin;

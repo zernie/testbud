@@ -318,7 +318,7 @@ sharedSuite(
 
     it("are read under a declared root", async () => {
       declare(adapter, { roots: [".github"] });
-      skill(`.github/${adapter.layout.surfaces.skill ?? ""}`, "cut");
+      skill(`.github/${adapter.layout.legacySurfaces.skill ?? ""}`, "cut");
       // Guards: a folder testbud was told to check called unsupported.
       expect(await coverageIn(["audit"])).toEqual({ checked: 2, skipped: [] });
     });

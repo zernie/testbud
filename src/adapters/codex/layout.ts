@@ -58,16 +58,44 @@
 import type { PluginLayout } from "../../core/layout.js";
 import type { InstructionChain } from "../../core/instruction-chain.js";
 import { settingsSourcePaths } from "../../core/instruction-chain.js";
-import { tomlSettingsCodec } from "../../core/settings-codec.js";
+import {
+  jsonSettingsCodec,
+  tomlSettingsCodec,
+} from "../../core/settings-codec.js";
 import { codexInstructionChain } from "./instruction-chain.js";
 import { codexInitRows } from "./init-rows.js";
 
+/** Settings, hooks and MCP servers in one file. */
+const CONFIG_FILE = ".codex/config.toml";
+
 export const codexLayout: PluginLayout = {
   name: "codex",
-  manifestPath: ".codex/config.toml",
+  surfaces: {
+    skill: [{ dir: ".agents/skills", scope: "project" }],
+    // No `agent`: Codex `[agents]` is a TOML concurrency table, not a folder.
+    // `prompts/` is a guess kept as it was: custom prompts are documented only
+    // at `~/.codex/prompts`, which is no repository's.
+    command: [{ dir: "prompts", scope: "project" }],
+  },
+  settings: {
+    repo: [{ path: CONFIG_FILE, codec: tomlSettingsCodec }],
+  },
+  hookFiles: [{ kind: "file", path: ".codex/hooks.json", scope: "project" }],
+  mcpFiles: [
+    {
+      path: CONFIG_FILE,
+      codec: tomlSettingsCodec,
+      key: ["mcp_servers"],
+    },
+    { path: ".mcp.json", codec: jsonSettingsCodec, key: ["mcpServers"] },
+  ],
+  // `config.toml` is the settings, not a manifest.
+  manifests: [],
+  pluginRootTokens: ["${PLUGIN_ROOT}"],
+  manifestPath: CONFIG_FILE,
   hooksConventionPath: ".codex/hooks.json",
-  settingsPath: ".codex/config.toml",
-  settings: tomlSettingsCodec,
+  settingsPath: CONFIG_FILE,
+  legacySettings: tomlSettingsCodec,
   initRows: codexInitRows,
   instructionFile: "AGENTS.md",
   // Not `AGENTS.md` or `.agents/`: both are cross-tool standards (agents.md,
@@ -91,7 +119,7 @@ export const codexLayout: PluginLayout = {
   // (`codex-rs/ext/skills/src/loader/discovery.rs`; measured on 0.153.0 — see
   // `SkillDiscovery`).
   skillDiscovery: { minDepth: 0, maxDepth: 6, skipHidden: true },
-  surfaces: {
+  legacySurfaces: {
     skill: ".agents/skills",
     // No `agent` key: Codex `[agents]` is a TOML concurrency table, not a
     // subagent dir. An ABSENT key is the only spelling of "this harness has no
@@ -126,7 +154,7 @@ export const codexLayout: PluginLayout = {
     return codexInstructionChain(files, {
       instructionFile: codexLayout.instructionFile,
       settingsPaths: settingsSourcePaths(codexLayout),
-      parseSettings: (text) => codexLayout.settings.parse(text),
+      parseSettings: (text) => codexLayout.legacySettings.parse(text),
     });
   },
 };

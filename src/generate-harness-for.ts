@@ -24,7 +24,7 @@ interface Reader {
 }
 
 const readsSubagents = ({ adapter }: Reader): boolean =>
-  adapter.layout.surfaces.agent !== undefined;
+  adapter.layout.legacySurfaces.agent !== undefined;
 
 /** Why nothing is written: `names` make different files of the same specs. */
 function disagreement(names: readonly string[]): string {

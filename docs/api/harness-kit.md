@@ -109,6 +109,14 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `OwnedPaths`: the files and folders that are this harness's own (`PluginLayout.owns`): one of them in a repo means the repo uses it.
 - `SurfaceDirs`: the directory of each surface kind.
 - `SurfaceKind`: a surface kind: `skill`, `agent` or `command`.
+- `SurfaceFolders`: the folders the harness reads each surface kind from (`PluginLayout.surfaces`). Every list in a layout is ordered highest precedence first.
+- `SurfaceFolder`: one of them: its path from the repository root, and its scope.
+- `FileFolder`: a `SurfaceFolder` whose entries are files (agents, commands, rules). `suffix` says how a file the harness reads ends; `.md` when it is left out.
+- `FolderScope`: who a folder or a hook file belongs to: `project` (the repository a session runs in) or `plugin` (the root of an installed plugin).
+- `ConfigFile`: a config file and the codec it is written in.
+- `SettingsFiles`: the settings files (`PluginLayout.settings`): `repo` for the committed ones, the first of which testbud writes, and `local` for the ones of one machine, which are never scored.
+- `HookFile`: where hooks are read from beside the settings (`PluginLayout.hookFiles`): `kind: "file"` for one file, or `kind: "folder"` for every file of a folder with the given suffix.
+- `McpFile`: a `ConfigFile` that declares MCP servers, with the keys that lead to them (`PluginLayout.mcpFiles`).
 - `ManifestSurfaces`: which manifest keys list surface paths, per kind (`PluginLayout.manifestSurfaces`). A harness that reads no such keys leaves it unset.
 - `ManifestSurfaceKey`: one such key: its name, whether it replaces or adds to the default directory, and what a listed path may name: a file, a directory holding entries (`entryMarker` says what makes a directory one entry), or either.
 - `ManifestKeyBase`, `ManifestSurfaceCombine`: the name and the `replaces`/`adds` choice every `ManifestSurfaceKey` carries.
@@ -132,6 +140,10 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `AgentFileRules`: which files in an agents directory the harness registers, per scope, with the vendor artifact it was read from (`HarnessDialect.experimental_agentFiles`). With no rules, every file there is an agent. The scan reads it before counting, charging or grading an agent, so a project's `README.md` beside its agents is not one.
 - `AgentFileScope`: `project` (only the project reads the file: it sits under the layout's `userSurfaceRoot` and no plugin directory or manifest listing reaches it) or `plugin` (a plugin loads it).
 - `UnnamedAgentFile`: what a file with no `name` is in a scope: `documentation` or `agent`.
+- `McpToolNames`: how the harness spells an MCP tool, both ways (`HarnessDialect.mcpTool`): `name` builds the name of a server's tool, `read` says what a name stands for.
+- `McpToolRef`: the answer of `read`: `mcp` with its server and tool (`tool: null` is every tool of the server, `server: null` is a server the name does not tell), `not-mcp`, or `unknown` when the name alone cannot say. A check stays silent on `unknown`.
+- `McpNamePlace`: which spelling is asked for, in a harness that has two: `model` (what the model calls) or `config` (what a tool list or a hook matcher says).
+- `joinedMcpNames`: make an `McpToolNames` for a harness that joins the server and the tool: `joinedMcpNames("mcp__", "__")` spells `mcp__github__search`.
 - `HookFailureWiring`: how the harness's settings carry a hook's failure policy (`PluginLayout.hookFailureWiring`).
 - `layouts`: the layout helpers, typed `LayoutHelpers`:
   - `layouts.surfaceDirs`: the surface directories a layout declares.
@@ -141,6 +153,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `SettingsCodec`: how a harness reads and writes its settings file.
 - `settingsCodecs`: the ready-made codecs, typed `SettingsCodecs`:
   - `settingsCodecs.json`: the codec for JSON settings.
+  - `settingsCodecs.jsonc`: the codec for JSON with comments and trailing commas. An edit keeps the comments.
   - `settingsCodecs.toml`: the codec for TOML settings.
 - `SettingsCodecs`: the type of `settingsCodecs`.
 

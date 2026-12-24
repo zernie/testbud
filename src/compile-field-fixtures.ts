@@ -28,10 +28,10 @@ export interface Fixture {
  * harness never reads it.
  */
 export const under = (
-  layout: PluginLayout,
+  { userSurfaceRoot, legacySurfaces }: PluginLayout,
   surface: "skill" | "agent" | "command",
 ) =>
-  [layout.userSurfaceRoot, layout.surfaces[surface] ?? `specs/${surface}s`]
+  [userSurfaceRoot, legacySurfaces[surface] ?? `specs/${surface}s`]
     .filter((part) => part !== undefined && part !== "")
     .join("/");
 

@@ -23,7 +23,7 @@ export function twoHookFiles(layout: PluginLayout): Files {
     [own]: JSON.stringify({
       hooks: hookOn("PostToolUse", "echo from-hooks-file"),
     }),
-    [layout.settingsPath]: layout.settings.render({
+    [layout.settingsPath]: layout.legacySettings.render({
       hooks: {
         ...hookOn("PreToolUse", "echo from-settings"),
         ...hookOn("PreToolUze", "echo misspelled-event"),
@@ -39,7 +39,7 @@ export function twoHookFiles(layout: PluginLayout): Files {
 export function twoMcpFiles(layout: PluginLayout): Files {
   return {
     [layout.mcpConfigFile]: JSON.stringify({ mcpServers: { db: {} } }),
-    [layout.manifestPath]: layout.settings.render({
+    [layout.manifestPath]: layout.legacySettings.render({
       name: "two",
       [layout.mcpManifestKey]: { db: { args: [] } },
     }),

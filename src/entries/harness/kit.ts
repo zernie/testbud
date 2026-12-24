@@ -130,6 +130,26 @@ export type {
   // `PluginLayout.owns`: the paths that belong to one harness.
   OwnedPaths,
 } from "../../core/layout.js";
+// The entries `PluginLayout` lists its folders, settings, hook files, MCP files
+// and manifests with.
+export type {
+  ConfigFile,
+  FileFolder,
+  FolderScope,
+  HookFile,
+  McpFile,
+  SettingsFiles,
+  SurfaceFolder,
+  SurfaceFolders,
+} from "../../core/layout-files.js";
+// `HarnessDialect.mcpTool`: how the harness spells an MCP tool. Most harnesses
+// join the server and the tool, which `joinedMcpNames` does both ways.
+export {
+  joinedMcpNames,
+  type McpNamePlace,
+  type McpToolNames,
+  type McpToolRef,
+} from "../../core/mcp-names.js";
 // `PluginLayout.outputStyles` is on the port, so an adapter author must be able
 // to name its type and the request its `reached` reads.
 export type {
@@ -218,11 +238,8 @@ export type {
   UnloadedInstruction,
 } from "../../core/instruction-chain.js";
 /**
- * ⚠️ `SettingsCodec` was in the same position and is exported here for the same
- * reason: `PluginLayout.settings` has been typed as one since the codec landed,
- * and the authoring barrel never re-exported it, so `docs/api/harness-kit.md`
- * documents a field whose type a third party could not name. One line, and the
- * alternative is a port that cannot be implemented from outside.
+ * Every {@link ConfigFile} of a layout carries the codec its text is written
+ * in: one of `settingsCodecs`, or an author's own `SettingsCodec`.
  */
 export {
   settingsCodecs,

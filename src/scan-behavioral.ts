@@ -248,7 +248,7 @@ function manifestName(dir: string, layout: PluginLayout): string | null {
   const p = join(dir, layout.manifestPath);
   if (!existsSync(p)) return null;
   try {
-    const parsed = layout.settings.parse(readFileSync(p, "utf-8")) as {
+    const parsed = layout.legacySettings.parse(readFileSync(p, "utf-8")) as {
       name?: unknown;
     };
     return typeof parsed.name === "string" ? parsed.name : null;

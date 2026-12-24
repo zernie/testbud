@@ -107,9 +107,9 @@ function optionalPaths(
     ["hookScriptsDir", layout.hookScriptsDir],
     ["hooksConventionPath", layout.hooksConventionPath],
     ["userSurfaceRoot", layout.userSurfaceRoot],
-    ["surfaces.skill", layout.surfaces.skill],
-    ["surfaces.agent", layout.surfaces.agent],
-    ["surfaces.command", layout.surfaces.command],
+    ["surfaces.skill", layout.legacySurfaces.skill],
+    ["surfaces.agent", layout.legacySurfaces.agent],
+    ["surfaces.command", layout.legacySurfaces.command],
     ["lspServers.manifestKey", layout.lspServers?.manifestKey],
     ["lspServers.configFile", layout.lspServers?.configFile],
   ];
@@ -119,7 +119,7 @@ type SettingsValue = Readonly<Record<string, unknown>>;
 
 /** A value as the adapter's codec writes it and reads it back. */
 const roundTrip = (
-  codec: Readonly<HarnessAdapter["layout"]["settings"]>,
+  codec: Readonly<HarnessAdapter["layout"]["legacySettings"]>,
   value: SettingsValue,
 ): SettingsValue => codec.parse(codec.render(value));
 
@@ -199,7 +199,7 @@ function initHookProblems(
   };
   const first = plan.rows.at(0);
   if (first === undefined) return [];
-  const codec = adapter.layout.settings;
+  const codec = adapter.layout.legacySettings;
   const merge = (value: SettingsValue): SettingsValue =>
     roundTrip(codec, mergeInitHooksWith(protocol, value, plan));
   const once = merge(roundTrip(codec, initHookFixture(protocol, first)));
@@ -412,7 +412,8 @@ export function runAdapterConformance(
     const key = adapter.layout.manifestSurfaces?.[kind];
     need(
       key === undefined ||
-        (key.key.length > 0 && adapter.layout.surfaces[kind] !== undefined),
+        (key.key.length > 0 &&
+          adapter.layout.legacySurfaces[kind] !== undefined),
       `layout.manifestSurfaces.${kind} needs a non-empty key and a layout.surfaces.${kind} to load into`,
     );
   });
@@ -577,22 +578,22 @@ export function runAdapterConformance(
   // already handles it. What IS checked is the round trip, below: a codec has
   // to be able to read back what it wrote.
   need(
-    adapter.layout.settings.label.length > 0,
+    adapter.layout.legacySettings.label.length > 0,
     "layout.settings has no label",
   );
   try {
     const probe = { testbudConformance: { n: 1 } };
-    const back = adapter.layout.settings.parse(
-      adapter.layout.settings.render(probe),
+    const back = adapter.layout.legacySettings.parse(
+      adapter.layout.legacySettings.render(probe),
     );
     need(
       JSON.stringify(back) === JSON.stringify(probe),
-      `layout.settings ("${adapter.layout.settings.label}") does not round-trip: rendered then parsed gave ${JSON.stringify(back)}`,
+      `layout.settings ("${adapter.layout.legacySettings.label}") does not round-trip: rendered then parsed gave ${JSON.stringify(back)}`,
     );
   } catch (e) {
     need(
       false,
-      `layout.settings ("${adapter.layout.settings.label}") threw on its own output: ${String(e)}`,
+      `layout.settings ("${adapter.layout.legacySettings.label}") threw on its own output: ${String(e)}`,
     );
   }
 
@@ -684,7 +685,7 @@ export function assertAdapterLoadsHooksWith(
     // failed for the wrong reason. `registration` supplies the harness's entry
     // SHAPE and `settings.render` its ENCODING, which is exactly the pair this
     // assertion exists to prove is wired to the same file.
-    const content = adapter.layout.settings.render(
+    const content = adapter.layout.legacySettings.render(
       adapter.hookProtocol.registration(
         "PreToolUse",
         undefined,
@@ -695,7 +696,7 @@ export function assertAdapterLoadsHooksWith(
     const loaded = loadPlugin(viewOf(dir), adapter.layout);
     if (!loaded.settings.hooks) {
       throw new Error(
-        `Adapter "${adapter.name}": loadPlugin read no hooks from a ${adapter.layout.settings.label} settings file at ${adapter.layout.settingsPath} — the settings codec / registration wiring is broken.`,
+        `Adapter "${adapter.name}": loadPlugin read no hooks from a ${adapter.layout.legacySettings.label} settings file at ${adapter.layout.settingsPath} — the settings codec / registration wiring is broken.`,
       );
     }
   } finally {
@@ -971,7 +972,7 @@ function writeExtensionFixture(
   layout: HarnessAdapter["layout"],
   dir: string,
 ): boolean {
-  const skills = layout.surfaces.skill;
+  const skills = layout.legacySurfaces.skill;
   if (skills === undefined) return false;
   const write = (rel: string, text: string): void => {
     mkdirSync(dirname(join(dir, rel)), { recursive: true });
@@ -1020,7 +1021,8 @@ const fixtureDir = (
   { layout }: TestableAdapter,
   kind: ExtensionKind,
   dir: string,
-): string => (kind === "skills" ? join(dir, layout.surfaces.skill ?? "") : dir);
+): string =>
+  kind === "skills" ? join(dir, layout.legacySurfaces.skill ?? "") : dir;
 
 /** Every declared kind proven, in order; the first failure otherwise. */
 async function probeKinds(
@@ -1084,7 +1086,8 @@ function stopOnceProject(
   const command = `test -f .stopped-once && exit 0; touch .stopped-once; echo "say more" >&2; exit ${String(protocol.blockExitCode)}`;
   const settings = protocol.registration("Stop", undefined, command);
   return {
-    [adapter.layout.settingsPath]: adapter.layout.settings.render(settings),
+    [adapter.layout.settingsPath]:
+      adapter.layout.legacySettings.render(settings),
   };
 }
 

@@ -94,7 +94,7 @@ describe("one file two layouts keep under different names", () => {
 
   it("is still one skill", () => {
     // Guards: the merge keyed on the name a harness files the skill under.
-    const file = `${first.layout.surfaces.skill}/alpha/SKILL.md`;
+    const file = `${first.layout.legacySurfaces.skill}/alpha/SKILL.md`;
     const dir = repo({ files: { [file]: skillText("alpha") } });
     const { skills } = scanUnder(dir, [plain, relocating]);
     expect(heldBy(skills)).toEqual([

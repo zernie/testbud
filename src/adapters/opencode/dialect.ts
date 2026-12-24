@@ -5,7 +5,8 @@
  * exported from `testbud/*` and NOT registered in the adapter registry — it exists
  * to be run through the conformance kit + real OpenCode-shaped fixtures.
  */
-import type { HarnessDialect } from "../../core/dialect.js";
+import type { HarnessDialect } from "../../entries/harness/kit.js";
+import { joinedMcpNames } from "../../core/mcp-names.js";
 
 export const opencodeDialect: HarnessDialect = {
   name: "opencode",
@@ -29,6 +30,9 @@ export const opencodeDialect: HarnessDialect = {
   // `bash` runs any command and `task` starts an agent with its own tools: no
   // name bounds what either does, so `bounded` cannot admit them.
   unboundedTools: ["bash", "task"],
+  // `<server>_<tool>`, with nothing in front: only a declared server tells such
+  // a name from any other (opencode.ai/docs/mcp-servers).
+  mcpTool: joinedMcpNames("", "_"),
   mcpToolPattern: /^mcp__[a-z0-9_-]+__[a-z0-9_-]+$/i,
   // OpenCode's event-bus names, NOT shell hook events: a plugin module subscribes
   // to these in-process (no exit-code/env wire protocol → shellHooks:false).

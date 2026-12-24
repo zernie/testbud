@@ -101,6 +101,10 @@ const selected = (
 };
 
 export const claudeCodeOutputStyles: OutputStyleRules = {
+  folders: [
+    { dir: ".claude/output-styles", scope: "project" },
+    { dir: "output-styles", scope: "plugin" },
+  ],
   dir: "output-styles",
   isStyleFile: (pathInDir) => pathInDir.endsWith(".md"),
   read,

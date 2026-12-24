@@ -14,6 +14,7 @@ import type {
   InstructionViews,
 } from "./core/instruction-chain.js";
 import type { PluginLayout } from "./core/layout.js";
+import { hookFilePaths, hookSourceOf } from "./hook-blocks.js";
 import { join, relative } from "./posix-path.js";
 import type { LoadedPlugin } from "./plugin-loader.js";
 import { reportedSurfacePath, type SurfaceClassifier } from "./scan-core.js";
@@ -74,14 +75,18 @@ const noFiles =
   (_why: string): FilesOf =>
   () => [];
 
-/** The file one layout field names, when the repository has it. */
+/** The files one layout field names that the repository has. */
 const present =
-  (path: (layout: PluginLayout) => string | undefined): FilesOf =>
+  (
+    paths: (layout: PluginLayout, view: FileView) => readonly string[],
+  ): FilesOf =>
   ({ view, layout }) =>
-    [path(layout)].filter(
-      (p): p is string =>
-        p !== undefined && view.read(join(view.root, p)).kind === "text",
+    paths(layout, view).filter(
+      (p) => view.read(join(view.root, p)).kind === "text",
     );
+
+/** A field a list above replaced; it goes with its last reader. */
+const oldField = noFiles("a list replaced it");
 
 /** The loaded files of the kinds `is` picks, as the repository names them. */
 const loadedAs =
@@ -98,11 +103,17 @@ const loadedAs =
  */
 const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
   name: noFiles("an identifier"),
-  manifestPath: present((l) => l.manifestPath),
-  marketplacePath: noFiles("nothing in it is checked"),
-  hooksConventionPath: present((l) => l.hooksConventionPath),
-  settingsPath: present((l) => l.settingsPath),
-  settings: noFiles("how the settings file is parsed"),
+  // Kept while the field is there: it fixes the order the files are listed in
+  // for a harness whose settings were its "manifest" too.
+  manifestPath: present((l) => [l.manifestPath]),
+  manifests: present((l) => l.manifests.map((f) => f.path)),
+  marketplaces: noFiles("nothing in it is checked"),
+  hookFiles: present((l, view) =>
+    (l.hookFiles ?? []).flatMap((entry) =>
+      hookFilePaths(hookSourceOf(view), entry),
+    ),
+  ),
+  settings: present((l) => l.settings?.repo.map((f) => f.path) ?? []),
   instructionFile: (read) =>
     loadedAs((_cls, key) => key === read.layout.instructionFile)(read),
   instructionChain: ({ instructions }) =>
@@ -114,25 +125,33 @@ const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
   ),
   manifestSurfaces: noFiles("another place `surfaces` are listed"),
   lspServers: noFiles("nothing in it is checked"),
-  userSurfaceRoot: noFiles("a second home of `surfaces`"),
-  rulesDir: loadedAs((cls, key) => cls.isRule(key)),
+  rules: loadedAs((cls, key) => cls.isRule(key)),
   outputStyles: ({ outputStyles }) =>
     outputStyles === "not-supported" ? [] : outputStyles,
   skillDiscovery: noFiles("how skills are found"),
-  settingsLocalInfix: noFiles("nothing in the local settings is checked"),
   experimental_redirectTargets: noFiles("how a file points at another"),
   hookScriptsDir: ({ loaded, hookFiles, hookScripts }) => [
     ...(loaded.hooksFile === undefined ? [] : [loaded.hooksFile]),
     ...hookFiles,
     ...hookScripts,
   ],
-  pluginRootToken: noFiles("a path token"),
+  pluginRootTokens: noFiles("path tokens"),
   projectRootTokens: noFiles("path tokens"),
   hookFailureWiring: noFiles("how a hook's failure is wired"),
   initRows: noFiles("what init writes"),
-  mcpConfigFile: ({ mcpFiles }) => mcpFiles,
-  mcpFileSyntax: noFiles("how the MCP file is parsed"),
-  mcpManifestKey: noFiles("a key in the manifest"),
+  mcpFiles: ({ mcpFiles }) => mcpFiles,
+  marketplacePath: oldField,
+  hooksConventionPath: oldField,
+  settingsPath: oldField,
+  legacySettings: oldField,
+  legacySurfaces: oldField,
+  userSurfaceRoot: oldField,
+  rulesDir: oldField,
+  settingsLocalInfix: oldField,
+  pluginRootToken: oldField,
+  mcpConfigFile: oldField,
+  mcpFileSyntax: oldField,
+  mcpManifestKey: oldField,
 };
 
 const loadedPaths = (chain: InstructionChain): readonly string[] =>

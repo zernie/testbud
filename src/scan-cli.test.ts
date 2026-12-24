@@ -988,7 +988,7 @@ export default railway({ name: "ship", steps: [delegate("planner"), delegate("im
  * lattice reads its other surfaces (#747).
  */
 const capabilityDiffE2e = (adapter: HarnessAdapter): void => {
-  const agentsDir = adapter.layout.surfaces.agent;
+  const agentsDir = adapter.layout.legacySurfaces.agent;
   if (agentsDir === undefined)
     throw new Error(`${adapter.name} has no subagent surface to diff`);
   const manifest = adapter.layout.manifestPath;

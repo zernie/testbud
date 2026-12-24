@@ -46,7 +46,7 @@ function readers(
 /** A test layout declaring one key of each entry kind. */
 const layout = {
   manifestPath: "manifest.json",
-  surfaces: { skill: "skills", agent: "agents", command: "commands" },
+  legacySurfaces: { skill: "skills", agent: "agents", command: "commands" },
   manifestSurfaces: {
     agent: { key: "agents", combine: "replaces", entries: "file" },
     skill: {
@@ -64,7 +64,7 @@ const layout = {
   },
 } as const satisfies Pick<
   PluginLayout,
-  "manifestPath" | "surfaces" | "manifestSurfaces"
+  "manifestPath" | "legacySurfaces" | "manifestSurfaces"
 >;
 
 const overlays = (

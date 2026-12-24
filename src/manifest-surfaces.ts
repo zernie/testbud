@@ -260,14 +260,17 @@ function overlayOf<F>(
  * default directory is read exactly as before.
  */
 export function manifestOverlays<F>(
-  layout: Pick<PluginLayout, "manifestPath" | "surfaces" | "manifestSurfaces">,
+  layout: Pick<
+    PluginLayout,
+    "manifestPath" | "legacySurfaces" | "manifestSurfaces"
+  >,
   manifest: Readonly<Record<string, unknown>> | null,
   r: OverlayReaders<F>,
 ): readonly ManifestOverlay<F>[] {
   const manifestPath = join(r.root, layout.manifestPath);
   return SURFACE_KINDS.flatMap((kind) => {
     const key = layout.manifestSurfaces?.[kind];
-    const surface = layout.surfaces[kind];
+    const surface = layout.legacySurfaces[kind];
     const value = key === undefined ? undefined : manifest?.[key.key];
     if (key === undefined || surface === undefined || value === undefined)
       return [];

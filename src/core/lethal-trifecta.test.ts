@@ -18,6 +18,7 @@ import {
 import { claudeCodeDialect } from "../adapters/claude-code/dialect.js";
 import { codexDialect } from "../adapters/codex/dialect.js";
 import type { HarnessDialect } from "./dialect.js";
+import { joinedMcpNames } from "./mcp-names.js";
 
 test("clean 2-of-3 (Read + WebFetch, no exfil-only leg beyond fetch) → ...", () => {
   // Read (leg A) + WebSearch (leg B only) — no exfil leg → safe.
@@ -580,6 +581,7 @@ const probeDialect: HarnessDialect = {
   name: "probe",
   builtinAgentTools: ["Read", "Grep", "WebFetch", "Bash"],
   neverAvailableTools: [],
+  mcpTool: joinedMcpNames("mcp__", "__"),
   mcpToolPattern: /^mcp__[a-z0-9-]+__[a-z0-9-]+$/i,
   hookEvents: [],
   instructionTargets: ["AGENTS.md"],

@@ -14,6 +14,15 @@ import type { OutputStyleRules } from "./output-style.js";
 import type { InstructionChain } from "./instruction-chain.js";
 import type { SettingsCodec } from "./settings-codec.js";
 import type { InitRowFacts } from "./hook-protocol.js";
+import type { NonEmpty } from "./harness-evidence.js";
+import type {
+  ConfigFile,
+  FileFolder,
+  HookFile,
+  McpFile,
+  SettingsFiles,
+  SurfaceFolders,
+} from "./layout-files.js";
 
 /**
  * How a harness's settings carry a hook's failure policy; see {@link PluginLayout.hookFailureWiring}.
@@ -128,7 +137,9 @@ export type ManifestSurfaces = Readonly<
 export interface LspServerSources {
   /** The manifest key, e.g. `lspServers`. */
   readonly manifestKey: string;
-  /** The default config file at the plugin root, e.g. `.lsp.json`. */
+  /** The config files at the plugin root, e.g. `[".lsp.json"]`. */
+  readonly files: NonEmpty<string>;
+  /** Old: {@link files} replaces it. Deleted with the last reader. */
   readonly configFile: string;
 }
 
@@ -165,6 +176,55 @@ export interface OwnedPaths {
 export interface PluginLayout {
   /** Stable identifier, e.g. "claude-code". */
   readonly name: string;
+  /**
+   * The folders each model surface is read from, highest precedence first
+   * (the order of EVERY list in this interface). At least one kind is required
+   * (conformance); a kind this harness does not have is an absent key.
+   */
+  readonly surfaces: SurfaceFolders;
+  /**
+   * The folders of path-scoped rule files, e.g. `.claude/rules` (absent = this
+   * harness has no such layer). Not in {@link surfaces}: an instruction is
+   * read, not invoked.
+   */
+  readonly rules?: NonEmpty<FileFolder>;
+  /**
+   * The project's settings files (absent = this harness has none). The first
+   * of `repo` is the one testbud writes; `local` ones are read, never scored.
+   */
+  readonly settings?: SettingsFiles;
+  /**
+   * The hook files a harness reads beside its settings and manifest, e.g.
+   * `hooks/hooks.json` (absent = none: hooks are only in the settings, or are
+   * code modules rather than shell hooks).
+   */
+  readonly hookFiles?: NonEmpty<HookFile>;
+  /**
+   * The files that declare MCP servers, and the key in each. Of one name
+   * declared twice, the first file here wins.
+   */
+  readonly mcpFiles: readonly McpFile[];
+  /**
+   * The plugin manifests, e.g. `.claude-plugin/plugin.json`: the first that
+   * exists is the manifest. Empty for a harness whose plugins have none.
+   */
+  readonly manifests: readonly ConfigFile[];
+  /** Tokens expanded to the plugin's absolute root in hook commands. */
+  readonly pluginRootTokens: readonly string[];
+  /**
+   * The plugin-marketplace listings, e.g. `.claude-plugin/marketplace.json`
+   * (absent = this harness has no marketplace file).
+   */
+  readonly marketplaces?: readonly string[];
+
+  // ─── OLD FIELDS ──────────────────────────────────────────────────────────
+  // Each is replaced by one of the lists above and is deleted with its last
+  // reader: manifestPath → manifests; marketplacePath → marketplaces;
+  // hooksConventionPath → hookFiles; settingsPath, settingsLocalInfix and
+  // legacySettings → settings; legacySurfaces and userSurfaceRoot → surfaces;
+  // rulesDir → rules; pluginRootToken → pluginRootTokens; mcpConfigFile,
+  // mcpFileSyntax and mcpManifestKey → mcpFiles.
+
   /** Plugin manifest, e.g. `.claude-plugin/plugin.json`. */
   readonly manifestPath: string;
   /**
@@ -198,7 +258,7 @@ export interface PluginLayout {
    * and are now `settings.parse` / `settings.render`; three were the entry
    * shape and moved to the port that owns shapes.
    */
-  readonly settings: SettingsCodec;
+  readonly legacySettings: SettingsCodec;
   /** Top-level instruction file, e.g. `CLAUDE.md`. */
   readonly instructionFile: string;
   /**
@@ -223,10 +283,10 @@ export interface PluginLayout {
    * is required (conformance); a kind this harness does not have is an absent
    * key, never `""`.
    */
-  readonly surfaces: SurfaceDirs;
+  readonly legacySurfaces: SurfaceDirs;
   /**
    * Manifest keys that list a surface's paths, e.g. `"agents": ["./x.md"]`
-   * (absent = this harness reads surfaces only from {@link surfaces}). Read
+   * (absent = this harness reads surfaces only from {@link legacySurfaces}). Read
    * from the plugin root's manifest only. See {@link ManifestSurfaces}.
    */
   readonly manifestSurfaces?: ManifestSurfaces;
@@ -420,7 +480,7 @@ export const SURFACE_KINDS = ["skill", "agent", "command"] as const;
  * @public
  */
 export function surfaceDirs(layout: PluginLayout): readonly string[] {
-  return SURFACE_KINDS.map((k) => layout.surfaces[k]).filter(
+  return SURFACE_KINDS.map((k) => layout.legacySurfaces[k]).filter(
     (d): d is string => d !== undefined,
   );
 }
@@ -465,9 +525,9 @@ export function materializePrefix(layout: PluginLayout): string {
  * fields that already say so keeps a third spelling from appearing.
  */
 export function skillsHome(
-  layout: Pick<PluginLayout, "surfaces" | "userSurfaceRoot">,
+  layout: Pick<PluginLayout, "legacySurfaces" | "userSurfaceRoot">,
 ): string | null {
-  const skill = layout.surfaces.skill;
+  const skill = layout.legacySurfaces.skill;
   if (skill === undefined || skill === "") return null;
   const root = layout.userSurfaceRoot;
   return root === undefined || root === "" ? skill : `${root}/${skill}`;

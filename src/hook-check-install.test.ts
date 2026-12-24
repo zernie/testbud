@@ -46,7 +46,7 @@ function wire(adapter: ShellHookAdapter, dir: string, command: string): void {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(
     file,
-    adapter.layout.settings.render(
+    adapter.layout.legacySettings.render(
       adapter.hookProtocol.registration("PreToolUse", "Bash", command),
     ),
   );
@@ -79,7 +79,9 @@ const settingsOf = (adapter: ShellHookAdapter, dir: string): string =>
 
 /** The SessionStart commands in the harness's settings, whatever its shape. */
 function sessionStartOf(adapter: ShellHookAdapter, dir: string): string[] {
-  const settings = adapter.layout.settings.parse(settingsOf(adapter, dir));
+  const settings = adapter.layout.legacySettings.parse(
+    settingsOf(adapter, dir),
+  );
   const hooks = settings["hooks"];
   return typeof hooks === "object" && hooks !== null
     ? commandsIn(Reflect.get(hooks, "SessionStart"))

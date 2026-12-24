@@ -55,8 +55,8 @@ import { claudeCodeLayout } from "./layout.js";
 
 const HARNESS = claudeCodeLayout.name;
 const ROOT = claudeCodeLayout.userSurfaceRoot ?? "";
-const SKILLS = `${ROOT}/${claudeCodeLayout.surfaces.skill ?? "skills"}`;
-const AGENTS = `${ROOT}/${claudeCodeLayout.surfaces.agent ?? "agents"}`;
+const SKILLS = `${ROOT}/${claudeCodeLayout.legacySurfaces.skill ?? "skills"}`;
+const AGENTS = `${ROOT}/${claudeCodeLayout.legacySurfaces.agent ?? "agents"}`;
 
 /**
  * The options a Claude Code harness entry carries, in Claude Code's own
@@ -125,7 +125,9 @@ type SkillHome =
 function homeOf(skillPath: string, skillName: string): SkillHome {
   if (skillPath === `${SKILLS}/${skillName}/SKILL.md`)
     return { kind: "project" };
-  return skillPath.startsWith(`${claudeCodeLayout.surfaces.skill ?? "skills"}/`)
+  return skillPath.startsWith(
+    `${claudeCodeLayout.legacySurfaces.skill ?? "skills"}/`,
+  )
     ? { kind: "plugin" }
     : { kind: "elsewhere" };
 }

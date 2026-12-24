@@ -26,6 +26,10 @@ const weight = (committedTotal: number) =>
   ({ unit: "chars", committedTotal }) as const;
 
 const styles: OutputStyleRules = {
+  folders: [
+    { dir: ".h/styles", scope: "project" },
+    { dir: "styles", scope: "plugin" },
+  ],
   dir: "styles",
   isStyleFile: (p) => p.endsWith(".md"),
   read: (path, text) => ({
@@ -67,8 +71,8 @@ const input = (
   layout: {
     outputStyles: styles,
     userSurfaceRoot: ".h",
-    surfaces: { skill: "skills" },
-    settings: jsonSettingsCodec,
+    legacySurfaces: { skill: "skills" },
+    legacySettings: jsonSettingsCodec,
     settingsPath: ".h/settings.json",
   },
   dialect: { skillListing: listing },
@@ -180,7 +184,7 @@ describe("sessionSkills", () => {
   });
 
   it("reads nothing when the harness has no skills folder", () => {
-    const layout = { ...input({}).layout, surfaces: {} };
+    const layout = { ...input({}).layout, legacySurfaces: {} };
     expect(sessionSkills(layout, { ".h/skills/a/SKILL.md": "x" })).toEqual([]);
   });
 });

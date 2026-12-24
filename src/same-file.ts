@@ -49,7 +49,7 @@ const homesByKind = (layouts: readonly PluginLayout[]): readonly Homes[] =>
   SURFACE_KINDS.map((kind) => ({
     dirs: unique(
       layouts.flatMap((layout) => {
-        const dir = layout.surfaces[kind];
+        const dir = layout.legacySurfaces[kind];
         return dir === undefined ? [] : [join(materializePrefix(layout), dir)];
       }),
     ),

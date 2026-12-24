@@ -43,7 +43,7 @@ const md = {
 const inMdDir = (rel: string): string => `${dirname(md.settings)}/${rel}`;
 const agents = {
   manifest: agentsReader.layout.manifestPath,
-  skill: `${declared(agentsReader.layout.surfaces.skill, "a skill dir")}/foo/SKILL.md`,
+  skill: `${declared(agentsReader.layout.legacySurfaces.skill, "a skill dir")}/foo/SKILL.md`,
 };
 
 /** An in-memory repository holding exactly `files` (a directory exists when a file is under it). */

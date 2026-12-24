@@ -831,7 +831,7 @@ test("gateRubric embeds the rule and asks to detect a violation", () => {
 // it had measured something.
 function harnessRepo({ layout }: HarnessAdapter): string {
   const dir = makeTmpDir("scan-behavioral-own-layout");
-  const root = layout.surfaces.skill;
+  const root = layout.legacySurfaces.skill;
   for (const name of ["deploy", "rollback"])
     write(
       dir,

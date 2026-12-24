@@ -144,7 +144,7 @@ sharedSuite(
     test("yields each skill file once", () => {
       const root = makeTmpDir("plugin-listed-twice");
       try {
-        const skills = layout.surfaces.skill;
+        const skills = layout.legacySurfaces.skill;
         if (skills === undefined) return;
         const dir = join(layout.userSurfaceRoot ?? ".", skills);
         listedPlugin({ root, layout }, "skill", [`./${dir}/`]);

@@ -440,7 +440,7 @@ function harnessRepo(
   }
   const file = join(at, adapter.layout.settingsPath);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, adapter.layout.settings.render({ hooks }));
+  writeFileSync(file, adapter.layout.legacySettings.render({ hooks }));
   return at;
 }
 

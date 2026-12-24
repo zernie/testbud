@@ -115,7 +115,7 @@ const skillMd = (name: string, description: string): string =>
 
 /** Where this harness reads skills; every harness has a skill surface today. */
 const skillDir = (h: HarnessAdapter): string =>
-  h.layout.surfaces.skill ?? "skills";
+  h.layout.legacySurfaces.skill ?? "skills";
 
 /** Every registered harness's instruction file, the first real, the rest linked to it. */
 function instructionFiles(abs: string, linked: boolean): void {
@@ -159,7 +159,7 @@ function fillSymlinks(abs: string, h: HarnessAdapter): void {
   link(abs, "shared/linked/nested", "shared/other");
   link(abs, `${s}/gone`, "nowhere");
   // A surface root that is a link to a directory containing the scan root.
-  const command = h.layout.surfaces.command ?? "commands";
+  const command = h.layout.legacySurfaces.command ?? "commands";
   link(abs, command, ".");
   write(abs, "unrelated/notes.md", "# not a surface\n");
 }
@@ -212,7 +212,7 @@ function fillHarnesses(abs: string): void {
   write(abs, ".testbudrc.json", JSON.stringify({ harnesses: declared }));
   instructionFiles(abs, false);
   for (const a of ADAPTERS) {
-    const s = a.layout.surfaces.skill ?? "skills";
+    const s = a.layout.legacySurfaces.skill ?? "skills";
     write(
       abs,
       `${s}/own-${a.name}/SKILL.md`,
@@ -245,7 +245,7 @@ async function fillStamps(abs: string, h: HarnessAdapter): Promise<void> {
     `${s}/t/SKILL.md`,
     `${skill.markdown.replace("name: s", "name: t")}edited\n`,
   );
-  const agentDir = h.layout.surfaces.agent;
+  const agentDir = h.layout.legacySurfaces.agent;
   if (agentDir === undefined) return;
   const agent = await compileAgent(
     experimental_agent({

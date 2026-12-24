@@ -173,7 +173,7 @@ describe("a named harness runs, and says what named it", () => {
 
 describe("linked surfaces (supported by the loader) as evidence", () => {
   it("a linked skill folder is own evidence: the loader reads it, so selection counts it", async () => {
-    const own = `${md.layout.userSurfaceRoot ?? ""}/${md.layout.surfaces.skill}`;
+    const own = `${md.layout.userSurfaceRoot ?? ""}/${md.layout.legacySurfaces.skill}`;
     const dir = repo({
       "shared-skill/SKILL.md":
         "---\nname: s\ndescription: A skill.\n---\nBody.\n",
@@ -187,7 +187,7 @@ describe("linked surfaces (supported by the loader) as evidence", () => {
   });
 
   it("a dangling link is not evidence", async () => {
-    const own = `${md.layout.userSurfaceRoot ?? ""}/${md.layout.surfaces.skill}`;
+    const own = `${md.layout.userSurfaceRoot ?? ""}/${md.layout.legacySurfaces.skill}`;
     const dir = repo();
     mkdirSync(join(dir, own), { recursive: true });
     symlinkSync(join(dir, "missing"), join(dir, own, "s"), "dir");
@@ -277,7 +277,7 @@ describe("init picks from own files, and refuses without them", () => {
   });
 
   it("a skill under a harness's own directory is that harness", async () => {
-    const skills = md.layout.surfaces.skill;
+    const skills = md.layout.legacySurfaces.skill;
     const dir = repo({
       [`${md.layout.userSurfaceRoot ?? ""}/${skills}/s/SKILL.md`]:
         "---\nname: s\ndescription: A skill.\n---\nBody.\n",

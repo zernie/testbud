@@ -43,7 +43,7 @@ function audited(
   try {
     write(
       join(dir, layout.settingsPath),
-      layout.settings.render({
+      layout.legacySettings.render({
         hooks: {
           Stop: lines.map((command) => ({
             hooks: [{ type: "command", command }],

@@ -7,9 +7,11 @@
  * the CLI/composition root supplies it). A second harness defines its own dialect
  * in its adapter (e.g. `src/adapters/codex/dialect.ts` exporting `codexDialect`).
  */
-import type { HarnessDialect } from "../../core/dialect.js";
+import type { HarnessDialect } from "../../entries/harness/kit.js";
+import { joinedMcpNames } from "../../core/mcp-names.js";
 import type { ClaudeCodeAdapter } from "./adapter.js";
 import { claudeCodeEventCapabilities } from "./event-capability.js";
+import { withPluginServers } from "./mcp-names.js";
 import { claudeCodeSkillListing } from "./skill-listing.js";
 import {
   claudeCodeAvailableAgentTools,
@@ -61,6 +63,7 @@ export const claudeCodeDialect: HarnessDialect = {
   // and reported as a note. Listing them here is what told delegating subagents
   // to delete the tool they exist to use.
   neverAvailableTools: claudeCodeWithheldAgentTools,
+  mcpTool: withPluginServers(joinedMcpNames("mcp__", "__")),
   mcpToolPattern: /^mcp__[a-z0-9_-]+__[a-z0-9_-]+$/i,
   // Claude Code's own built-in MCP server: the IDE integration provides
   // `mcp__ide__getDiagnostics` / `mcp__ide__executeCode` at runtime without any

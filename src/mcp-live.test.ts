@@ -40,14 +40,14 @@ const FIXTURE = join(
 
 /** The `probe` subagent's file in the layout's agent folder. */
 function agentFile(layout: PluginLayout): string {
-  return [layout.userSurfaceRoot, layout.surfaces.agent, "probe.md"]
+  return [layout.userSurfaceRoot, layout.legacySurfaces.agent, "probe.md"]
     .filter((part) => part !== undefined && part !== "")
     .join("/");
 }
 
 /** Live resolution checks the tools an agent declares: only a harness with subagents has any. */
 const WITH_AGENTS = ADAPTERS.filter(
-  (a) => a.layout.surfaces.agent !== undefined,
+  (a) => a.layout.legacySurfaces.agent !== undefined,
 );
 
 test("some registered harness has subagents to check", () => {

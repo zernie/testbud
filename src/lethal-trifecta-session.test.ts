@@ -87,7 +87,7 @@ const AGENTS: Record<string, readonly [string, string]> = {
 
 /** The harness's agents folder, beside its skills folder; null without subagents. */
 function agentsHome(a: HarnessAdapter): string | null {
-  const agent = a.layout.surfaces.agent;
+  const agent = a.layout.legacySurfaces.agent;
   if (!a.subagents || agent === undefined || agent === "") return null;
   const root = a.layout.userSurfaceRoot;
   return root === undefined || root === "" ? agent : `${root}/${agent}`;

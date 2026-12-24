@@ -13,7 +13,7 @@ import { sharedSuite } from "./testing/harnesses.test-support.js";
 
 /** The adapter's settings registering one PreToolUse line, `jq .`. */
 const hookedProject = (adapter: HarnessAdapter) => ({
-  [adapter.layout.settingsPath]: adapter.layout.settings.render({
+  [adapter.layout.settingsPath]: adapter.layout.legacySettings.render({
     hooks: {
       PreToolUse: [
         { matcher: "Bash", hooks: [{ type: "command", command: "jq ." }] },

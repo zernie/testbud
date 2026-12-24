@@ -242,9 +242,9 @@ export function makeClassifier(layout: PluginLayout): SurfaceClassifier {
   // string is no longer a value any layout can supply.)
   const at = (dir: string | undefined): string | null =>
     dir ? `(?:^|/)${escapeRe(dir)}/` : null;
-  const skillDir = layout.surfaces.skill;
-  const agentDir = layout.surfaces.agent;
-  const commandDir = layout.surfaces.command;
+  const skillDir = layout.legacySurfaces.skill;
+  const agentDir = layout.legacySurfaces.agent;
+  const commandDir = layout.legacySurfaces.command;
   const skill = at(skillDir);
   const agent = at(agentDir);
   const command = at(commandDir);

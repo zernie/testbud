@@ -13,6 +13,10 @@ import type { OutputStyle, OutputStyleRules } from "./output-style.js";
  * styles as `.txt` files in `voices/`, and the first line is the name.
  */
 const acme: OutputStyleRules = {
+  folders: [
+    { dir: ".acme/voices", scope: "project" },
+    { dir: "voices", scope: "plugin" },
+  ],
   dir: "voices",
   isStyleFile: (pathInDir) => pathInDir.endsWith(".txt"),
   read: (path, text): OutputStyle => {

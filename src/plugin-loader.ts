@@ -315,7 +315,7 @@ function safeReadManifest(
   // "" as an empty table where a missing manifest must stay `null`.
   if (!reads.exists(path)) return null;
   try {
-    return layout.settings.parse(reads.read(path));
+    return layout.legacySettings.parse(reads.read(path));
   } catch {
     // Missing, unreadable, or malformed — the caller falls through to the
     // other hook locations, exactly as it did for a bad JSON manifest.
@@ -380,7 +380,7 @@ function hookBlocksOf(
   const settingsPath = join(root, layout.settingsPath);
   const settings = (): unknown =>
     reads.exists(settingsPath)
-      ? readSettingsHooks(reads, settingsPath, layout.settings)
+      ? readSettingsHooks(reads, settingsPath, layout.legacySettings)
       : undefined;
   return hookBlocks(readPluginHooks(root, reads, read), layout, settings);
 }
@@ -667,7 +667,7 @@ function surfaceHasLoadable(
   tree: Record<string, string>,
 ): boolean {
   const keys = Object.keys(tree);
-  return surface === layout.surfaces.skill
+  return surface === layout.legacySurfaces.skill
     ? keys.some((k) => basename(k) === "SKILL.md")
     : keys.some((k) => k.endsWith(".md"));
 }
@@ -772,7 +772,7 @@ function linksFor(
   surface: string,
   root: string,
 ): LinkHop {
-  return surface === layout.surfaces.skill
+  return surface === layout.legacySurfaces.skill
     ? { scanRoot: root, mayFollow: true }
     : NO_DIR_LINKS;
 }

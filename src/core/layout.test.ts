@@ -111,17 +111,20 @@ test("skillsHome is where a REPO keeps its skills: the skill surface under the u
   // `init` links the shipped skills here, so it must be the directory the
   // harness scans for a project — derived from the two fields that say so.
   assert.equal(
-    skillsHome({ surfaces: { skill: "skills" }, userSurfaceRoot: ".h" }),
+    skillsHome({ legacySurfaces: { skill: "skills" }, userSurfaceRoot: ".h" }),
     ".h/skills",
   );
   // A layout whose surface carries its own prefix has no user root.
-  assert.equal(skillsHome({ surfaces: { skill: ".x/skills" } }), ".x/skills");
+  assert.equal(
+    skillsHome({ legacySurfaces: { skill: ".x/skills" } }),
+    ".x/skills",
+  );
 });
 
 test("skillsHome is null for a layout with no skill surface", () => {
-  assert.equal(skillsHome({ surfaces: { agent: "agents" } }), null);
+  assert.equal(skillsHome({ legacySurfaces: { agent: "agents" } }), null);
   assert.equal(
-    skillsHome({ surfaces: { agent: "agents" }, userSurfaceRoot: ".x" }),
+    skillsHome({ legacySurfaces: { agent: "agents" }, userSurfaceRoot: ".x" }),
     null,
   );
 });

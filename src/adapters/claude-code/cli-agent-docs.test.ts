@@ -21,7 +21,7 @@ import { claudeCodeLayout as layout } from "./layout.js";
 import { declaringMd } from "../../testing/harness-list.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "..", "..", "dist", "cli.js");
-const AGENTS = `${layout.userSurfaceRoot}/${layout.surfaces.agent}`;
+const AGENTS = `${layout.userSurfaceRoot}/${layout.legacySurfaces.agent}`;
 const DOC = `${AGENTS}/README.md`;
 const AGENT = `${AGENTS}/real-one.md`;
 

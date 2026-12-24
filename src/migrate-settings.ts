@@ -179,7 +179,7 @@ function migrateSettings(
   const path = join(ctx.root, layout.settingsPath);
   if (!ctx.disk.exists(path)) return [];
   const text = ctx.disk.read(path);
-  const value = layout.settings.parse(text);
+  const value = layout.legacySettings.parse(text);
   const legacy = legacyHookLines(plannedLines(ctx, layout));
   const hooks = renameHookLines(value.hooks, legacy);
   const withHooks =
@@ -187,7 +187,7 @@ function migrateSettings(
   const next = renamedDeclaration(withHooks);
   // Rendered only when something moved: an untouched file is never reformatted.
   if (next !== value)
-    ctx.disk.write(path, renderSettings(layout.settings, next, text));
+    ctx.disk.write(path, renderSettings(layout.legacySettings, next, text));
   return settingsLines(layout.settingsPath, {
     hooks,
     declared: next !== withHooks,

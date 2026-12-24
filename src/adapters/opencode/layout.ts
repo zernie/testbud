@@ -26,13 +26,49 @@
 import type { PluginLayout } from "../../core/layout.js";
 import type { InstructionChain } from "../../core/instruction-chain.js";
 import { settingsSources } from "../../core/instruction-chain.js";
-import { jsonSettingsCodec } from "../../core/settings-codec.js";
+import {
+  jsoncSettingsCodec,
+  jsonSettingsCodec,
+} from "../../core/settings-codec.js";
 import { opencodeInstructionChain } from "./instruction-chain.js";
 
 const CONFIG_FILE = "opencode.json";
 
+/** OpenCode merges all four, a later one of its order winning; this is the reverse. */
+const SETTINGS = [
+  { path: ".opencode/opencode.jsonc", codec: jsoncSettingsCodec },
+  { path: ".opencode/opencode.json", codec: jsoncSettingsCodec },
+  { path: "opencode.jsonc", codec: jsoncSettingsCodec },
+  { path: CONFIG_FILE, codec: jsoncSettingsCodec },
+] as const;
+
 export const opencodeLayout: PluginLayout = {
   name: "opencode",
+  // The plural names are the documented ones; 1.19.6 globs both
+  // (`{skill,skills}`), and which of the two wins is not stated anywhere.
+  surfaces: {
+    skill: [
+      { dir: ".opencode/skills", scope: "project" },
+      { dir: ".opencode/skill", scope: "project" },
+      { dir: ".agents/skills", scope: "project" },
+      // eslint-disable-next-line local/no-harness-names -- OpenCode reads this folder itself; it is a fact about OpenCode.
+      { dir: ".claude/skills", scope: "project" },
+    ],
+    agent: [
+      { dir: ".opencode/agents", scope: "project" },
+      { dir: ".opencode/agent", scope: "project" },
+    ],
+    command: [
+      { dir: ".opencode/commands", scope: "project" },
+      { dir: ".opencode/command", scope: "project" },
+    ],
+  },
+  settings: { repo: SETTINGS },
+  // Declared inside the settings, under `mcp.servers` (opencode.ai/docs/mcp-servers).
+  mcpFiles: SETTINGS.map((file) => ({ ...file, key: ["mcp", "servers"] })),
+  // It has no plugin manifest and no plugin-root token: a plugin is a module.
+  manifests: [],
+  pluginRootTokens: [],
   manifestPath: CONFIG_FILE,
   // No `hooksConventionPath`: OpenCode hooks are JS plugin modules under
   // `.opencode/plugin`, which is a DIRECTORY. The field names a standalone
@@ -41,11 +77,11 @@ export const opencodeLayout: PluginLayout = {
   // it. The field is optional now and this layout omits it; the adapter already
   // declares `shellHooks: false`, so no shell-hook reader asks.
   settingsPath: CONFIG_FILE,
-  settings: jsonSettingsCodec,
+  legacySettings: jsonSettingsCodec,
   instructionFile: "AGENTS.md",
   // Not `AGENTS.md`: the cross-tool standard (agents.md) many tools read.
   owns: { files: [CONFIG_FILE], dirs: [".opencode"] },
-  surfaces: {
+  legacySurfaces: {
     skill: ".opencode/skill",
     agent: ".opencode/agent",
     command: ".opencode/command",
@@ -69,7 +105,7 @@ export const opencodeLayout: PluginLayout = {
     return opencodeInstructionChain(files, {
       instructionFile: opencodeLayout.instructionFile,
       settingsSources: settingsSources(opencodeLayout),
-      parseSettings: (text) => opencodeLayout.settings.parse(text),
+      parseSettings: (text) => opencodeLayout.legacySettings.parse(text),
     });
   },
 };

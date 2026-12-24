@@ -108,7 +108,7 @@ test("a root SKILL.md still wins outright (single-skill target)", () => {
   assert.deepEqual(s, {
     kind: "single-skill",
     skillName: "solo",
-    skillDir: claudeCodeLayout.surfaces.skill,
+    skillDir: claudeCodeLayout.legacySurfaces.skill,
   });
 });
 

@@ -38,7 +38,7 @@ sharedSuite(
   (adapter) => {
     const withAgents = {
       ...adapter.layout,
-      surfaces: { ...adapter.layout.surfaces, agent: "agents" },
+      legacySurfaces: { ...adapter.layout.legacySurfaces, agent: "agents" },
       userSurfaceRoot: adapter.layout.userSurfaceRoot ?? ".home",
     };
 
@@ -54,7 +54,7 @@ sharedSuite(
       expect(agentFileFailures(adapter, withAgents)).toEqual([]);
       const noAgent = {
         ...withAgents,
-        surfaces: omit(withAgents.surfaces, ["agent"]),
+        legacySurfaces: omit(withAgents.legacySurfaces, ["agent"]),
       };
       // Guards: rules that no file can reach are caught.
       expect(agentFileFailures(adapter, noAgent)).toHaveLength(1);

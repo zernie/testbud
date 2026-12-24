@@ -110,9 +110,9 @@ type AlwaysLoadedLayout = Pick<
   PluginLayout,
   | "outputStyles"
   | "userSurfaceRoot"
-  | "surfaces"
+  | "legacySurfaces"
   | "skillDiscovery"
-  | "settings"
+  | "legacySettings"
   | "settingsPath"
 >;
 
@@ -146,7 +146,7 @@ function committedSettings(
   const text = files[layout.settingsPath];
   if (text === undefined) return {};
   try {
-    return layout.settings.parse(text);
+    return layout.legacySettings.parse(text);
   } catch {
     return {};
   }

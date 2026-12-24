@@ -86,6 +86,11 @@ const DISABLE_RE = /<!--\s*testbud-disable\s+orphan-docs\s*-->/;
 /** The one universal cross-harness skill-entry filename (CC + Codex). */
 const SKILL_FILE = "SKILL.md";
 
+/** The folders of the two surfaces that are one file each. */
+const calledFileDirs = ({
+  legacySurfaces: { agent, command },
+}: PluginLayout): readonly (string | undefined)[] => [agent, command];
+
 /**
  * Files the HARNESS loads directly — its instruction file
  * (`layout.instructionFile`, e.g. `CLAUDE.md` / `AGENTS.md`), a skill
@@ -122,7 +127,7 @@ function isHarnessLoadedFile(
         .filter((r): r is string => !!r)
         .map((r) => `${r}/`),
     ];
-    for (const dir of [layout.surfaces.agent, layout.surfaces.command]) {
+    for (const dir of calledFileDirs(layout)) {
       if (dir && roots.some((r) => norm.startsWith(`${r}${dir}/`))) {
         return true;
       }

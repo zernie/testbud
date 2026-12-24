@@ -95,7 +95,7 @@ export function describeAgentNotLoaded(path: string): string {
 }
 
 /** The layout facts the rules are checked against. */
-type ScopeLayout = Pick<PluginLayout, "surfaces" | "userSurfaceRoot">;
+type ScopeLayout = Pick<PluginLayout, "legacySurfaces" | "userSurfaceRoot">;
 
 /**
  * What is wrong with a dialect's rules against its layout, one line each:
@@ -108,7 +108,7 @@ export function agentFileRuleProblems(
 ): readonly string[] {
   if (rules === undefined) return [];
   return [
-    ...(layout.surfaces.agent === undefined
+    ...(layout.legacySurfaces.agent === undefined
       ? ["the layout has no agent surface for the rules to apply to"]
       : []),
     ...(layout.userSurfaceRoot === undefined

@@ -1618,7 +1618,7 @@ async function compileSkillToFile(
         // (name + description), or the full set.
         dialect,
         fence: skillFenceFor(excludes.root, outputPath, specFile),
-        requirePurity: layout.surfaces.skill !== undefined,
+        requirePurity: layout.legacySurfaces.skill !== undefined,
         trifecta: TRIFECTA_DETECTORS,
       }),
     textOf: skillText,
@@ -1676,7 +1676,7 @@ async function compileAgentToFile(
         specFile: specPath,
         dialect,
         // An agent spec must declare `purity` where the harness reads agents.
-        requirePurity: layout.surfaces.agent !== undefined,
+        requirePurity: layout.legacySurfaces.agent !== undefined,
         trifecta: TRIFECTA_DETECTORS,
         catalogOnly: config.catalogOnly,
         linters: config.linters,
@@ -6791,7 +6791,7 @@ function plannedRows(name: string, at: Readonly<PackageSiteFacts>): RowsPlan {
       kind: "none",
       why: "its rows find testbud from the git root, and this is not a git repository",
     };
-  const { settingsPath: rel, settings: codec } = adapter.layout;
+  const { settingsPath: rel, legacySettings: codec } = adapter.layout;
   const path = resolve(process.cwd(), rel);
   const settings = readSettings(path, codec);
   if (settings === null)
@@ -9497,7 +9497,9 @@ function noteExplicitOverride(
 const agentDirs = (
   harnesses: readonly { readonly adapter: HarnessAdapter }[],
 ): readonly string[] => [
-  ...new Set(harnesses.flatMap((h) => h.adapter.layout.surfaces.agent ?? [])),
+  ...new Set(
+    harnesses.flatMap((h) => h.adapter.layout.legacySurfaces.agent ?? []),
+  ),
 ];
 
 function findInstructionFiles(
@@ -11728,7 +11730,7 @@ async function installHookFile(
     dialect: adapter.dialect,
     hookProtocol: adapter.hookProtocol,
     hookFailureWiring: adapter.layout.hookFailureWiring,
-    settings: adapter.layout.settings,
+    settings: adapter.layout.legacySettings,
     registeredProviders,
   });
 
@@ -11759,7 +11761,7 @@ async function installHookFile(
   const settingsAbs = resolve(process.cwd(), adapter.layout.settingsPath);
   const previous = readTextOrUndefined(settingsAbs);
   const existing: Record<string, unknown> =
-    previous === undefined ? {} : adapter.layout.settings.parse(previous);
+    previous === undefined ? {} : adapter.layout.legacySettings.parse(previous);
   // `shellHooks` narrows the adapter union: a harness whose hooks are code
   // modules has no settings block to install into, and the type says so.
   if (!adapter.shellHooks) {
@@ -11776,7 +11778,7 @@ async function installHookFile(
   // Over the file as it is, so the user's comments survive (#1039).
   writeFileSync(
     settingsAbs,
-    renderSettings(adapter.layout.settings, merged, previous),
+    renderSettings(adapter.layout.legacySettings, merged, previous),
   );
 
   // No silent skips: warn loudly only where a hook's OUTPUT genuinely may not

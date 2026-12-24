@@ -132,7 +132,7 @@ function plantHarness(dir: string, h: Harness): void {
   const { layout } = h.adapter;
   const settings = join(dir, layout.settingsPath);
   mkdirSync(dirname(settings), { recursive: true });
-  writeFileSync(settings, layout.settings.render({}));
+  writeFileSync(settings, layout.legacySettings.render({}));
 }
 
 /** A hook source in `hooks/`, with or without a sidecar whose stamp no longer matches. */
@@ -522,7 +522,7 @@ function handlersOf(entry: unknown): Handler[] {
 /** Every handler `compile` wired under `event`, read back through the harness's own codec. */
 function handlers(h: Harness, dir: string, event: string): Handler[] {
   const { layout } = h.adapter;
-  const parsed: unknown = layout.settings.parse(
+  const parsed: unknown = layout.legacySettings.parse(
     readFileSync(join(dir, layout.settingsPath), "utf-8"),
   );
   const hooks = isRecord(parsed) ? parsed.hooks : undefined;

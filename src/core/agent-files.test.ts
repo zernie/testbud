@@ -15,7 +15,10 @@ const RULES: AgentFileRules = {
   capturedFrom: "a probe",
 };
 const dialect = { experimental_agentFiles: RULES };
-const layout = { surfaces: { agent: "agents" }, userSurfaceRoot: ".home" };
+const layout = {
+  legacySurfaces: { agent: "agents" },
+  userSurfaceRoot: ".home",
+};
 
 test("project scope: a file with no `name` is documentation", () => {
   const unnamed = [
@@ -59,10 +62,14 @@ test("plugin scope, or a dialect without the rules: every file is an agent", () 
 
 test("rule problems: an agent-less layout, a missing user root, no capturedFrom", () => {
   assert.deepEqual(agentFileRuleProblems(RULES, layout), []);
-  assert.deepEqual(agentFileRuleProblems(undefined, { surfaces: {} }), []);
-  assert.equal(agentFileRuleProblems(RULES, { surfaces: {} }).length, 2);
+  assert.deepEqual(
+    agentFileRuleProblems(undefined, { legacySurfaces: {} }),
+    [],
+  );
+  assert.equal(agentFileRuleProblems(RULES, { legacySurfaces: {} }).length, 2);
   assert.equal(
-    agentFileRuleProblems(RULES, { surfaces: { agent: "agents" } }).length,
+    agentFileRuleProblems(RULES, { legacySurfaces: { agent: "agents" } })
+      .length,
     1,
   );
   assert.equal(

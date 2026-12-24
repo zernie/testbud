@@ -247,24 +247,24 @@ async function interruptAtStart(
   closeSync(reader);
 }
 
-describe("the job-group launcher under plain bash", () => {
-  const io = makeTmpDir("job-group");
-  // The env srt hands the launcher always carries HOME (`srtEnv`); without it,
-  // a tool on a macOS runner's PATH prints "$HOME must be set to run brew".
-  const env = (cmd: string, deadline: number): Record<string, string> => ({
-    PATH: process.env.PATH ?? "",
-    HOME: io,
-    VIG_SRT_LAUNCHED: join(io, "launched"),
-    VIG_SRT_TMP: io,
-    VIG_SRT_START: io,
-    VIG_SRT_DEADLINE: String(deadline),
-    VIG_SRT_PGID: join(io, "job.pgid"),
-    VIG_SRT_CMD: cmd,
-  });
+const jobIo = makeTmpDir("job-group");
+// The env srt hands the launcher always carries HOME (`srtEnv`); without it,
+// a tool on a macOS runner's PATH prints "$HOME must be set to run brew".
+const jobEnv = (cmd: string, deadline: number): Record<string, string> => ({
+  PATH: process.env.PATH ?? "",
+  HOME: jobIo,
+  VIG_SRT_LAUNCHED: join(jobIo, "launched"),
+  VIG_SRT_TMP: jobIo,
+  VIG_SRT_START: jobIo,
+  VIG_SRT_DEADLINE: String(deadline),
+  VIG_SRT_PGID: join(jobIo, "job.pgid"),
+  VIG_SRT_CMD: cmd,
+});
 
+describe("the job-group launcher under plain bash", () => {
   test("passes stdin and the exit code through, and prints no job notices", () => {
     const r = spawnSync(shell, args, {
-      env: env("cat; exit 7", 30),
+      env: jobEnv("cat; exit 7", 30),
       input: "IN",
       encoding: "utf-8",
     });
@@ -273,9 +273,9 @@ describe("the job-group launcher under plain bash", () => {
 
   test("a Ctrl-C right after the command starts kills it too", async () => {
     const secs = uniqueSleep();
-    const pgid = join(io, "held.pgid");
+    const pgid = join(jobIo, "held.pgid");
     await interruptAtStart(
-      { ...env(`sleep ${String(secs)}`, 30), VIG_SRT_PGID: pgid },
+      { ...jobEnv(`sleep ${String(secs)}`, 30), VIG_SRT_PGID: pgid },
       () => alive(secs) === 1,
     );
     // Guards: the trap is set before the command starts.
@@ -287,7 +287,7 @@ describe("the job-group launcher under plain bash", () => {
   test("a TERM kills the whole job group, even one still starting processes", async () => {
     const secs = uniqueSleep();
     spawnSync(shell, args, {
-      env: env(`while :; do sleep ${String(secs)} & sleep 0.01; done`, 30),
+      env: jobEnv(`while :; do sleep ${String(secs)} & sleep 0.01; done`, 30),
       timeout: 500,
       killSignal: "SIGTERM",
     });
@@ -301,7 +301,7 @@ describe("the job-group launcher under plain bash", () => {
   test("the deadline kills the job group when nobody else does", async () => {
     const secs = uniqueSleep();
     const r = spawnSync(shell, args, {
-      env: env(`sleep ${String(secs)} & sleep ${String(secs)}`, 1),
+      env: jobEnv(`sleep ${String(secs)} & sleep ${String(secs)}`, 1),
     });
     expect(r.status).toBe(137);
     expect(await until(() => alive(secs) === 0, 1000)).toBe(true);

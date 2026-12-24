@@ -25,7 +25,7 @@ describe("coverageLines", () => {
       "ℹ checked 3 files, skipped 5:",
       "  2 Quill files: not supported yet",
       "  1 Pen file: not supported yet",
-      "  1 file: could not be read",
+      "  1 could not be opened",
       "  1 file: in folders none of your agents reads",
     ]);
   });

@@ -6,7 +6,7 @@
  * agent files of a tool testbud does not support are found in
  * `./unread-surfaces.ts`, against the one list in `./unsupported-tools.ts`.
  */
-import { filter, map, pipe, sumBy, unique, uniqueBy } from "remeda";
+import { map, pipe, sumBy, unique, uniqueBy } from "remeda";
 
 import type { FileView } from "./core/file-view.js";
 import type {
@@ -35,7 +35,7 @@ export type SkippedFile =
       /** The tool that reads it, by name. */
       readonly tool: string;
     }
-  /** The system refused to open it. */
+  /** The system refused to open it; it may be a folder. */
   | { readonly path: string; readonly reason: "unreadable" }
   /** It is in a folder no harness of the run reads. */
   | { readonly path: string; readonly reason: "unread-folder" };
@@ -147,16 +147,25 @@ export const checkedFilesIn = (read: ScanRead): readonly CheckedFile[] =>
     map((path) => ({ path })),
   );
 
-/** The files the loader found and the system would not open. */
+/** The files and folders of a harness the system would not open. */
 export const unreadableFiles = (
   view: FileView,
+  { owns }: Pick<PluginLayout, "owns">,
   { notLoaded }: Pick<LoadedPlugin, "notLoaded">,
 ): readonly SkippedFile[] =>
   pipe(
-    notLoaded,
-    filter((n) => n.reason.kind === "unreadable"),
-    map((n) => ({
-      path: relative(view.root, n.path) || ".",
+    [
+      // The loader never gets to what is inside a folder it may not open.
+      ...owns.dirs
+        .map((dir) => join(view.root, dir))
+        .filter((dir) => view.list(dir).kind === "unreadable"),
+      ...notLoaded
+        .filter((n) => n.reason.kind === "unreadable")
+        .map((n) => n.path),
+    ],
+    unique(),
+    map((path) => ({
+      path: relative(view.root, path) || ".",
       reason: "unreadable",
     })),
   );
@@ -244,7 +253,7 @@ function reasonLines(skipped: readonly SkippedFile[]): readonly string[] {
       );
       return `  ${String(n)} ${tool} ${n === 1 ? "file" : "files"}: not supported yet`;
     }),
-    ...(unreadable > 0 ? [`  ${files(unreadable)}: could not be read`] : []),
+    ...(unreadable > 0 ? [`  ${String(unreadable)} could not be opened`] : []),
     ...(unread > 0
       ? [`  ${files(unread)}: in folders none of your agents reads`]
       : []),

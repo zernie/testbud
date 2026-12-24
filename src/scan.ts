@@ -1614,7 +1614,7 @@ export function scanPlugin(
         reason: "unsupported-tool" as const,
         tool,
       })),
-      ...unreadableFiles(view, loaded),
+      ...unreadableFiles(view, lay, loaded),
     ],
     pluginLayoutIssues: pluginDirLayoutIssues(
       resolve(dir, dirname(lay.manifestPath)),

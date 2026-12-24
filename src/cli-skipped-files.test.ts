@@ -157,19 +157,46 @@ const everyTool = (): readonly string[] =>
     return name;
   });
 
-describe("a plain file where a tool documents a folder", () => {
-  const folders = UNSUPPORTED_TOOLS.flatMap((t) => t.dirs.map((d) => d.dir));
+describe("a repository with something else where an agent has a folder", () => {
+  // The top two levels of every folder a supported or listed agent reads.
+  const folders = [
+    ...new Set(
+      [
+        ...UNSUPPORTED_TOOLS.flatMap((t) => t.dirs.map((d) => d.dir)),
+        ...ADAPTERS.flatMap((a) => a.layout.owns.dirs),
+      ].flatMap((d) => [
+        d.split("/").slice(0, 1).join("/"),
+        d.split("/").slice(0, 2).join("/"),
+      ]),
+    ),
+  ];
+  const shapes = {
+    "a plain file": (rel: string) => {
+      write(rel, "x\n");
+    },
+    "a dead link": (rel: string) => {
+      mkdirSync(dirname(join(dir, rel)), { recursive: true });
+      symlinkSync("gone", join(dir, rel));
+    },
+  };
+  const levels = [1, 2].map((n) =>
+    folders.filter((f) => f.split("/").length === n),
+  );
 
-  it.each(["audit", "lint", "init"])("does not stop %s", async (verb) => {
-    [
-      ...new Set(folders.map((d) => d.split("/").slice(0, 2).join("/"))),
-    ].forEach((path) => {
-      write(path, "x\n");
-    });
-    const { exitCode, stderr } = await run([verb]);
-    // Guards: a crash on a repository testbud only had to say it cannot check.
-    expect(stderr).not.toMatch(/ENOTDIR|Error:/);
-    expect(exitCode).toBe(2);
+  it.each(
+    Object.entries(shapes).flatMap(([shape, make]) =>
+      ["audit", "lint", "init"].map((verb) => ({ shape, make, verb })),
+    ),
+  )("$verb answers when it is $shape", async ({ make, verb }) => {
+    for (const paths of levels) {
+      cleanupTmpDir(dir);
+      dir = makeTmpDir("skipped");
+      paths.forEach(make);
+      const { exitCode, stderr } = await run([verb]);
+      // Guards: a crash on a repository testbud only had to say it cannot check.
+      expect(stderr).not.toMatch(/\bE[A-Z]{4,}\b/);
+      expect(exitCode).toBe(2);
+    }
   });
 
   it("is that tool's file when the tool reads it as one", async () => {

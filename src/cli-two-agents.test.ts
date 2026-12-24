@@ -87,8 +87,13 @@ const cli = (dir: string, ...args: string[]) =>
   runCliInProcess(args, { cwd: dir });
 
 const LintJson = Schema.Struct({
+  schemaVersion: Schema.Literal(1),
   findings: Schema.Array(
-    Schema.Struct({ rule: Schema.String, message: Schema.String }),
+    Schema.Struct({
+      rule: Schema.String,
+      message: Schema.String,
+      harnesses: Schema.NonEmptyArray(Schema.String),
+    }),
   ),
 });
 const AuditJson = Schema.Struct({
@@ -191,6 +196,55 @@ export default experimental_agent({ name: "worker", description: "d", tools: ["R
       expect(r.stdout + r.stderr).toContain("purity");
     },
   );
+});
+
+describe("a finding says whose it is", () => {
+  it.each(ORDERS)("$first first", async ({ order }) => {
+    // One skill, only the second harness's: nobody else is named.
+    const [, a] = order;
+    const both = { ...instructions(md), ...instructions(agents) };
+    const found = await lintJson({
+      ...both,
+      ...skill(a, "own", ONE),
+      ...config(order),
+    });
+    const untested = found.filter((f) => f.message.includes("surface"));
+    expect(untested.map((f) => f.harnesses)).toEqual([[a.name]]);
+  });
+
+  it("the run says which harnesses it read", async () => {
+    const dir = repo({ ...BOTH, ...config(MD_FIRST) });
+    for (const verb of ["lint", "audit"]) {
+      const { stdout } = await cli(dir, verb);
+      const line = stdout.split("\n").find((l) => l.startsWith("Harnesses: "));
+      expect(line, verb).toContain(md.name);
+      expect(line, verb).toContain(agents.name);
+    }
+  });
+});
+
+describe("a declared root reaches lint as it reaches audit", () => {
+  const rooted = (a: HarnessAdapter, root: string): Files => ({
+    ".testbudrc.json": JSON.stringify({
+      harnesses: { [a.name]: { roots: [root] } },
+    }),
+  });
+  const under: Files = {
+    [`.shared/${md.layout.surfaces.skill}/far/SKILL.md`]: `---\nname: far\ndescription: ${ONE}\n---\n# far\n`,
+  };
+
+  it("a skill under the root is checked", async () => {
+    const files = { ...instructions(md), ...under, ...rooted(md, ".shared") };
+    // Guards: `lint` saying nothing about a skill `audit` grades.
+    expect((await cli(repo(files), "lint")).stdout).toContain(".shared/");
+  });
+
+  it.each(["lint", "audit"])("%s refuses a root nobody reads", async (verb) => {
+    const files = { ...instructions(md), ...rooted(md, ".nowhere") };
+    const { exitCode, stderr } = await cli(repo(files), verb);
+    expect(exitCode).toBe(2);
+    expect(stderr).toContain(".nowhere");
+  });
 });
 
 describe("one harness stays one harness", () => {

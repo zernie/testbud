@@ -317,7 +317,7 @@ function scanDeclaring(files: Files, order: NonEmpty<Harness>) {
     coverage: findUntestedSurfaces(diskView(dir), {
       basePath: dir,
       layout: order[0].layout,
-      harnessLayouts: order.map((h) => h.layout),
+      harnesses: order.map(({ layout }) => ({ layout, roots: [] })),
     }),
   }));
 }

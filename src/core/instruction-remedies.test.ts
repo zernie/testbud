@@ -72,9 +72,16 @@ describe("every over-weight finding carries it", () => {
   });
 
   it("growth over the recorded baseline", () => {
+    const stored = {
+      direction: "shrink-only",
+      unit: "chars",
+      measure: 1,
+      value: 10,
+    } as const;
     const [line] = applyBaseline(
       {
         ruleId: "fixture-rule",
+        harness: "one",
         findings: [
           {
             subject: ".",
@@ -88,17 +95,8 @@ describe("every over-weight finding carries it", () => {
       {
         kind: "read",
         result: Result.succeed({
-          version: 1,
-          rules: {
-            "fixture-rule": {
-              ".": {
-                direction: "shrink-only",
-                unit: "chars",
-                measure: 1,
-                value: 10,
-              },
-            },
-          },
+          version: 2,
+          rules: { "fixture-rule": { ".": { one: stored } } },
         }),
       },
     );

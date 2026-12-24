@@ -61,8 +61,8 @@
  * a per-tier {@link CoverageTier} alongside the (unchanged) union fields.
  */
 
-import type { AnyNonEmptyArray } from "ts-essentials";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { unique } from "remeda";
 import { matchesAny } from "./core/glob-ignore.js";
 import { testFileExt } from "./core/test-file-ext.js";
 import { assertNever } from "./core/assert-never.js";
@@ -81,6 +81,7 @@ import { withIgnored } from "./core/glob-ignore.js";
 import { excludedBy, type ExcludeSet } from "./exclude.js";
 import { findOutputStyles, outputStyleHomes } from "./core/output-style.js";
 import type { RepoPath } from "./core/frame.js";
+import { normalizeSurfaceRoots } from "./core/surface-scopes.js";
 import {
   DEFAULT_TEST_GLOBS as TABLE_TEST_GLOBS,
   RUNNABLE_EXTS,
@@ -122,22 +123,32 @@ import {
 import type { HookInventory } from "./scan-core.js";
 import { diskHookInventory } from "./hook-inventory.js";
 
+/** One harness surfaces are looked for under: its layout, and its declared roots. */
+export interface HarnessToRead {
+  readonly layout: PluginLayout;
+  /** `.testbudrc.json#harnesses.<name>.roots`, relative to `basePath`. */
+  readonly roots: readonly string[];
+}
+
 /**
- * The two on-disk locations a surface dir can occupy: the plugin-root form
- * (`skills/…`) and the materialized form (`.claude/skills/…`) — derived from the
+ * The on-disk locations a surface dir can occupy: the plugin-root form
+ * (`skills/…`), the materialized form (`.claude/skills/…`) and one under each
+ * declared root — derived from the
  * layout so a non-Claude-Code harness (its own materialize prefix / surface dir)
  * is discovered without hard-coding `.claude`. An ABSENT `dir` (a harness
- * lacking the surface, e.g. Codex subagents) yields no globs — it used to be an
+ * lacking the surface, e.g. Codex subagents) yields none — it used to be an
  * empty string, which was a second spelling of the same fact.
  */
-function surfaceGlobs(
+function surfaceHomes(
   dir: string | undefined,
-  leaf: string,
-  materializeRoot: string,
-): string[] {
+  { layout, roots }: HarnessToRead,
+): readonly string[] {
   if (dir === undefined) return [];
-  const matForm = materializeRoot ? `${materializeRoot}/${dir}` : dir;
-  return [...new Set([`${dir}/${leaf}`, `${matForm}/${leaf}`])];
+  const bases = [materializePrefix(layout), ...normalizeSurfaceRoots(roots)];
+  return unique([
+    dir,
+    ...bases.map((base) => (base === "" ? dir : `${base}/${dir}`)),
+  ]);
 }
 
 // ---------------------------------------------------------------------------
@@ -347,9 +358,9 @@ export interface TestCoverageOptions {
    * Every harness the repository declares, when it declares more than one.
    * Surfaces are found in each of them, one per file: a repository can list a
    * harness first and keep its skills, agents or styles in another's folder.
-   * Defaults to `[layout]`.
+   * Defaults to `layout` with no roots.
    */
-  readonly harnessLayouts?: readonly PluginLayout[];
+  readonly harnesses?: readonly HarnessToRead[];
   /**
    * Files the harness reads as documentation rather than registering, relative
    * to `basePath` (`scanPlugin`'s `notLoadedAgents`): not surfaces, so never
@@ -512,24 +523,24 @@ function spelledPath(view: FileView, skillDir: string): string | undefined {
 function discoverSkills(
   { view, basePath, rootName }: Under,
   ignore: readonly string[],
-  layout: PluginLayout,
+  harness: HarnessToRead,
 ): Surface[] {
   const disk = hookDiskOf(view);
   const out: Surface[] = [];
   // 🔴 ONE GATE FOR THE WHOLE FUNCTION, and it is structural rather than
   // repeated. A harness whose layout declares no skill surface has no skills to
-  // find — `surfaceGlobs` already returned `[]` for the nested case, but the
+  // find — `surfaceHomes` already returned `[]` for the nested case, but the
   // root-`SKILL.md` case below did not ask, so a third-party layout with only
   // agents or commands still reported an untested skill, and its token read
   // `undefined/<name>`. Narrowing here makes that token unwritable instead of
   // merely unwritten: `skillDir` is a `string` from this line on.
-  const skillDir = layout.surfaces.skill;
+  const skillDir = harness.layout.surfaces.skill;
   if (skillDir === undefined) return out;
   const found = view
-    .glob(surfaceGlobs(skillDir, "*/SKILL.md", materializePrefix(layout)), {
-      cwd: basePath,
-      ignore,
-    })
+    .glob(
+      surfaceHomes(skillDir, harness).map((home) => `${home}/*/SKILL.md`),
+      { cwd: basePath, ignore },
+    )
     .filter(
       (path) =>
         !isDependencySkill(view, basePath, join(basePath, dirname(path))),
@@ -584,7 +595,7 @@ const LEGACY_COVERS = "testbud:covers";
 function discoverAgents(
   { view, basePath }: Under,
   ignore: readonly string[],
-  layout: PluginLayout,
+  harness: HarnessToRead,
 ): Surface[] {
   const out: Surface[] = [];
   // The glob is a COARSE FETCH — deliberately wider than the rule — and
@@ -592,21 +603,15 @@ function discoverAgents(
   // dialect is exactly how these two discoverers drifted from the scan
   // classifier in the first place, so only one dialect is authoritative and the
   // other is allowed to over-match.
+  const agentDir = harness.layout.surfaces.agent;
+  const homes = surfaceHomes(agentDir, harness);
   const found = view.glob(
-    surfaceGlobs(layout.surfaces.agent, "**/*.md", materializePrefix(layout)),
+    homes.map((home) => `${home}/**/*.md`),
     { cwd: basePath, ignore },
   );
-  const agentDir = layout.surfaces.agent;
-  const matPrefix = materializePrefix(layout);
-  const prefixes =
-    agentDir === undefined
-      ? []
-      : matPrefix
-        ? [agentDir, `${matPrefix}/${agentDir}`]
-        : [agentDir];
   const isAgentFile = agentDir
     ? new RegExp(
-        `^(?:${[...new Set(prefixes)]
+        `^(?:${homes
           .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
           .join("|")})/${AGENT_FILE_LEAF_RE}$`,
       )
@@ -668,14 +673,12 @@ function discoverOutputStyles(
       );
 }
 
-/** Every declared harness layout, never empty: `harnessLayouts`, else `[layout]`. */
-function harnessLayoutsOf(
+/** Every harness to read under, never empty: `harnesses`, else `layout` alone. */
+const harnessesOf = (
   layout: PluginLayout,
-  options: TestCoverageOptions,
-): Readonly<AnyNonEmptyArray<PluginLayout>> {
-  const [first, ...rest] = options.harnessLayouts ?? [];
-  return first === undefined ? [layout] : [first, ...rest];
-}
+  { harnesses = [] }: TestCoverageOptions,
+): readonly HarnessToRead[] =>
+  harnesses.length === 0 ? [{ layout, roots: [] }] : harnesses;
 
 /**
  * Every kind the options switch on, found under the bundle. Discovery gets only
@@ -691,13 +694,12 @@ function discoverSurfaces(
   inventory: HookInventory,
 ): readonly Surface[] {
   const on = (flag: boolean | undefined): boolean => flag !== false;
-  const layouts = harnessLayoutsOf(layout, options);
   const found = [
-    ...layouts.flatMap((each) => [
+    ...harnessesOf(layout, options).flatMap((each) => [
       ...(on(options.skills) ? discoverSkills(at, DEFAULT_IGNORE, each) : []),
       ...(on(options.agents) ? discoverAgents(at, DEFAULT_IGNORE, each) : []),
       ...(on(options.outputStyles)
-        ? discoverOutputStyles(at, DEFAULT_IGNORE, each)
+        ? discoverOutputStyles(at, DEFAULT_IGNORE, each.layout)
         : []),
     ]),
     // One inventory across every declared harness.
@@ -729,9 +731,10 @@ function hookInventoryOf(
   options: TestCoverageOptions,
 ): HookInventory {
   if (options.hooks === false) return [];
+  const layouts = harnessesOf(layout, options).map((h) => h.layout);
   return (
     options.hookInventory ??
-    diskHookInventory(basePath, harnessLayoutsOf(layout, options), {
+    diskHookInventory(basePath, layouts, {
       disk: hookDiskOf(view),
       dependencies: "present",
     })

@@ -1063,10 +1063,8 @@ export interface HookInventoryEntry {
  * the inventory count, the empty-surface test and hook coverage are all read
  * from it, so none of them can keep a list of its own.
  *
- * 🔴 NOT THE LOADER'S CHOICE. `loadPlugins` keeps the first declared harness's
- * hooks, because that is what a run executes. Built from that, a repo declaring
- * Codex before Claude Code lost its Claude Code hooks from the block, the count
- * and coverage, and swapping the declaration order swapped which half vanished.
+ * 🔴 NOT THE LOADER'S CHOICE. `loadPlugin` keeps the one block a run executes;
+ * built from that, the inventory would miss every other registered line.
  */
 export type HookInventory = readonly HookInventoryEntry[];
 

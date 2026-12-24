@@ -22,10 +22,7 @@ type HarnessOption = "readFork" | "onDemand" | "folderFiles";
 export type HarnessToScan = ScanHarness & Pick<ScanOptions, HarnessOption>;
 
 /** What every harness's scan is told alike. */
-export type SharedScanOptions = Omit<
-  ScanOptions,
-  HarnessOption | "harnesses" | "roots"
->;
+export type SharedScanOptions = Omit<ScanOptions, HarnessOption | "roots">;
 
 /** `view` read under each of `harnesses`, merged into one report. */
 export function scanHarnesses(

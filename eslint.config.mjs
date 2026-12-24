@@ -18,6 +18,7 @@ import noRuleIds from "./eslint-rules/no-rule-ids.mjs";
 import noKitNames from "./eslint-rules/no-kit-names.mjs";
 import noSkillFormat from "./eslint-rules/no-skill-format.mjs";
 import noHandRolledResult from "./eslint-rules/no-hand-rolled-result.mjs";
+import noFirstHarness from "./eslint-rules/no-first-harness.mjs";
 import noHandRolledGuard from "./eslint-rules/no-hand-rolled-guard.mjs";
 import growthPromise from "./eslint-rules/growth-promise.mjs";
 import {
@@ -250,6 +251,7 @@ const local = {
     "no-skill-format": noSkillFormat,
     "no-hand-rolled-result": noHandRolledResult,
     "no-hand-rolled-guard": noHandRolledGuard,
+    "no-first-harness": noFirstHarness,
     "growth-promise": growthPromise,
   },
 };
@@ -597,6 +599,35 @@ const guardFence = {
   plugins: { local },
   rules: { "local/no-hand-rolled-guard": "error" },
 };
+
+/**
+ * A repository can have files of several harnesses, so nothing takes one off a
+ * selection's list by its place (#1438): a command goes over the list, or asks
+ * `singleHarness`, the one function that may look at the first item and only to
+ * refuse when there are more.
+ */
+const FIRST_HARNESS_OPTIONS = {
+  elements: ["SelectedHarness", "DeclaredHarness"],
+  property: "harnesses",
+};
+const firstHarnessFences = [
+  {
+    files: ["src/**/*.ts"],
+    ignores: [TEST_FILES],
+    plugins: { local },
+    rules: { "local/no-first-harness": ["error", FIRST_HARNESS_OPTIONS] },
+  },
+  {
+    files: ["src/single-harness.ts"],
+    plugins: { local },
+    rules: {
+      "local/no-first-harness": [
+        "error",
+        { ...FIRST_HARNESS_OPTIONS, door: "singleHarness" },
+      ],
+    },
+  },
+];
 
 /**
  * I8: the report VIEW (`packages/report-view`, rendered from the AuditReport
@@ -1289,6 +1320,7 @@ export default [
   skillFormatFence,
   resultFence,
   guardFence,
+  ...firstHarnessFences,
   reportViewFences,
   // A JSDoc `@param` names a real parameter: TypeDoc renders the API site from
   // these comments, so a renamed parameter must not leave a stale name behind.

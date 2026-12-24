@@ -407,7 +407,6 @@ function toldBy(abs: string, h: HarnessAdapter): Told {
     return { harnesses: [alone], shared: {} };
   const config = loadConfig(CONFIG, abs);
   const [first = alone, ...rest] = resolveDeclaredHarnesses(
-    abs,
     config.harnesses,
   ).map((d): HarnessToScan => ({ ...readBy(d.adapter), roots: d.roots }));
   return {

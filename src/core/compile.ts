@@ -217,6 +217,7 @@ export interface CompileError {
     | "output-without-fork"
     | "agent-without-fork"
     | "skill-fence"
+    | "harness-conflict"
     | "effect-in-skill"
     | "inline-code-too-long"
     | "entry-too-long"

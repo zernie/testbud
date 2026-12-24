@@ -264,7 +264,7 @@ For a harness whose mock speaks the OpenAI Responses API, as Codex's does.
 
 The five port interfaces and `HarnessAdapter` are the stable contract; changes
 to them are semver-major. The conformance functions are stable. The registry the
-CLI detects through (`ADAPTERS`, `detectAdapter`, ...) is not exported: an
+CLI selects from (`ADAPTERS`, `resolveHarnessSelection`, ...) is not exported: an
 adapter is a value you pass, e.g. `runHarnessTest(myHarness(), spec)`. The
 behaviour _behind_ the descriptors (the renderers, the mock HTTP server) is
 internal and may change between minors.

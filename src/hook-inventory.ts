@@ -97,8 +97,8 @@ export function diskHookScan(
 /**
  * The inventory of the repository at `dir`, for EVERY declared harness layout:
  * each harness's blocks read under its own layout, each line read by identity
- * with what `compile` writes for THAT harness. Not built from `loadPlugins`,
- * which keeps one harness's hooks for a run to execute.
+ * with what `compile` writes for THAT harness. Not built from `loadPlugin`,
+ * which keeps the one block a run executes.
  */
 export function diskHookInventory(
   dir: string,

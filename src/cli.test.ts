@@ -61,6 +61,8 @@ function writeLockE2eEval(dir: string): { readonly PATH: string } {
     "dist",
     "entries/eval.js",
   );
+  // The harness the eval runs on: without one, `eval` refuses to guess.
+  writeFileSync(join(dir, "CLAUDE.md"), "# rules\n");
   writeFileSync(
     join(dir, "x.eval.cjs"),
     `const { defineEval, stat } = require(${JSON.stringify(evalEntry)});\n` +
@@ -1422,7 +1424,7 @@ export default instructionFile({ target: "CLAUDE.md", rules: { "r": guidance("c"
     }
   });
 
-  it("warns when a declared minimal-profile harness drops a skill's CC-only keys", async () => {
+  it("refuses one path two declared harnesses want different bytes at, naming the key one drops", async () => {
     const dir = mkdtempSync(join(tmpdir(), "testbud-harness-skillwarn-"));
     try {
       writeFileSync(
@@ -1446,7 +1448,10 @@ export default experimental_skill({
         ) + "\n",
       );
       const { stdout, exitCode } = await run("compile SKILL.md.spec.ts", dir);
-      assert.equal(exitCode, 0);
+      // Guards: the bytes of the harness declared first are written for both (#1438).
+      assert.equal(exitCode, 1);
+      assert.equal(existsSync(join(dir, "SKILL.md")), false);
+      assert.match(stdout, /harness-conflict/);
       assert.match(stdout, /disable-model-invocation/);
       assert.match(stdout, /codex/);
     } finally {
@@ -2703,6 +2708,7 @@ describe("CLI: testbud test — skips are loud and gateable", () => {
     // and every migrated file refuses itself — the defect in a new place.
     const dir = mkdtempSync(join(tmpdir(), "testbud-desc-"));
     try {
+      writeFileSync(join(dir, "CLAUDE.md"), "# rules\n");
       writeFileSync(join(dir, "good.eval.mjs"), skippingEval("no model here"));
       const good = await run("eval good.eval.mjs", dir);
       assert.equal(good.exitCode, 0, good.stdout + good.stderr);

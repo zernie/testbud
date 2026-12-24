@@ -102,7 +102,8 @@ The instruction files to check. Relative to the repo root.
 ### `harnesses`
 
 Which agent tools this repo is written for, and where each one should look.
-Leave it out and testbud works the tool out from what it finds.
+Leave it out and testbud works the tools out from what it finds. The order of the
+names means nothing.
 
 > Default: detected from the repo
 
@@ -125,9 +126,9 @@ path that does not start with `./` or leaves the plugin is reported as not
 loaded. A plugin that ships only LSP servers (`lspServers` or `.lsp.json`) has
 nothing testbud checks, so it is not scored rather than graded F.
 
-Name two and both are graded in one report: Claude Code's `CLAUDE.md` and
-`.claude/skills`, Codex's `AGENTS.md` and `.agents/skills`. A file that both
-tools read is counted once, not twice.
+Declare every tool the repo is for. `compile` stops in a repo that has files of
+two and declares neither, because it cannot tell which to write for
+([what each command does with several](harnesses.md#a-repo-several-harnesses-read)).
 
 #### `harnesses.<name>.roots`
 
@@ -162,7 +163,7 @@ Under `claude-code` that one line covers `.ai/skills`, `.ai/agents` and
 `.ai/commands`.
 
 It only adds — nothing that was read before stops being read. Name a folder under
-a tool that reads nothing there and you get an error rather than a silent no-op,
+a tool that reads nothing there and `lint` and `audit` stop with an error rather than a silent no-op,
 because Codex keeps its skills in `.agents/skills`:
 
 ```
@@ -187,12 +188,12 @@ third-party `CLAUDE.md` kept as benchmark data, a frozen reproduction.
 A bare folder name excludes its whole subtree — `"bench"`, `"bench/"` and
 `"bench/**"` mean the same thing. It applies to every command but one:
 
-| command         | what it drops                                                     |
-| --------------- | ----------------------------------------------------------------- |
-| `compile`       | an excluded `*.spec.ts` is not loaded                             |
-| `lint`          | instruction files, nested bundles, docs, skills, subagents, hooks |
-| `audit`         | the instruction file, discovery, and any declared `roots`         |
-| `test` / `eval` | an excluded `*.harness.*` / `*.eval.*` is not discovered          |
+| command         | what it drops                                                                           |
+| --------------- | --------------------------------------------------------------------------------------- |
+| `compile`       | an excluded `*.spec.ts` is not loaded                                                   |
+| `lint`          | instruction files, nested bundles, docs, skills, subagents, hooks, any declared `roots` |
+| `audit`         | the instruction file, discovery, and any declared `roots`                               |
+| `test` / `eval` | an excluded `*.harness.*` / `*.eval.*` is not discovered                                |
 
 One exception: `audit --capability-diff` drops nothing. It counts the tools each
 subagent can reach, and the harness loads an excluded subagent all the same, so

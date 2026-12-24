@@ -32,7 +32,7 @@ import { dirname, join, relative, resolve } from "node:path";
 // module always passes a layout explicitly (it never wanted the wrapper's
 // Claude Code default), and only the generic one takes the `ExcludeSet` that
 // makes `.testbudrc.json#exclude` reach surface discovery.
-import { describeNotLoaded, loadPlugins } from "./plugin-loader.js";
+import { describeNotLoaded, loadPlugin } from "./plugin-loader.js";
 import {
   hookDiskOf,
   isDirectoryIn,
@@ -1333,31 +1333,6 @@ export function scanPlugin(
      */
     deprecatedKeyFiles?: readonly DeprecatedKeyFilesFinding[];
     /**
-     * The repo's `.testbudrc.json#harnesses`, resolved — every declared harness
-     * with its own layout, dialect and roots, IN DECLARATION ORDER.
-     *
-     * 🔴 THE LIST IS READ WHOLE, AND THAT IS THE FIX (#240). The repo is loaded
-     * once per entry, each under its OWN layout, and the file maps merge
-     * (deduplicated by on-disk path, so one tree serving two harnesses is
-     * counted once). Under the flat `harness` array only the first entry's
-     * layout was ever used, so a repo declaring both got its skills OR its
-     * instruction file depending on which name it happened to list first, and no
-     * order gave it both.
-     *
-     * The first entry is the PRIMARY: it supplies the dialect every
-     * dialect-shaped check runs under and the `harness` the report is labelled
-     * with. The INSTRUCTION FILE is the deliberate exception — it comes from the
-     * first declared harness whose instruction file is actually present, because
-     * reporting "no instruction file" for a repo holding the other declared
-     * harness's one is the half of the bug that has nothing to do with skills.
-     *
-     * Rides in `opts` for the same reason `excludes` does: ~25 call sites pass
-     * the first three positionals and nothing else. Omitting it means "this
-     * caller has no declaration to pass" and the scan runs single-harness on the
-     * positional `layout`/`dialect`, exactly as before.
-     */
-    harnesses?: readonly ScanHarness[];
-    /**
      * The extra places the repo's owner says this harness's surfaces also live
      * (`.testbudrc.json#harnesses.<name>.roots`), read under its `layout`.
      */
@@ -1379,43 +1354,23 @@ export function scanPlugin(
 ): HarnessScan {
   const dir = opts.dirAsNamed ?? view.root;
   const lay = layout;
-  // The declared harnesses, or the single positional one — so every path below
-  // is the multi-harness path and a one-entry list is not a second code path.
-  const declared: readonly ScanHarness[] =
-    opts.harnesses && opts.harnesses.length > 0
-      ? opts.harnesses
-      : [{ layout: lay, dialect, roots: opts.roots ?? [] }];
-  // A path is a surface if ANY declared harness reads it as one. Classifying a
-  // merged file map with one layout would drop the other harness's surfaces
-  // silently — the same shape of miss as grading a scan that opened nothing.
-  const surfaces = makeUnionClassifier(declared.map((h) => h.layout));
+  const own: ScanHarness = { layout: lay, dialect, roots: opts.roots ?? [] };
+  const surfaces = makeUnionClassifier([lay]);
   const reading = readingOf(opts.source);
-  const loaded = loadPlugins(
+  const loaded = loadPlugin(
     view,
-    declared.map((h) => ({
-      layout: h.layout,
-      roots: h.roots,
-      rootName: reading.rootName,
-    })),
+    lay,
     opts.excludes,
+    own.roots,
+    reading.rootName,
   );
   // A file the harness reads as documentation is not an agent to any check
   // below: not counted, not charged, not graded (#1123). It is named instead.
-  const unregistered = unregisteredAgentFiles(loaded, declared);
+  const unregistered = unregisteredAgentFiles(loaded, [own]);
   const cls = withoutAgents(
     surfaces,
     unregistered.map((u) => u.path),
   );
-  // WHICH harness's instruction file this repo actually has. The first declared
-  // one that is present, not the first one declared: a repo listing
-  // `claude-code` before `codex` and shipping only `AGENTS.md` has an
-  // instruction file, and saying it does not was half of #240's wrong grade.
-  // Its dialect carries the budget the weight below is measured against, so the
-  // file named and the limit it is judged by come from the same harness.
-  const instructionHarness =
-    declared.find(
-      (h) => loaded.files[h.layout.instructionFile] !== undefined,
-    ) ?? declared[0];
   // Parse the raw `settings.hooks` ONCE at the boundary (parse-don't-validate):
   // tolerant of the Claude Code nested shape AND the Codex flat shape, so every
   // hook detector below consumes typed `HookRegistration[]` instead of re-walking
@@ -1426,13 +1381,8 @@ export function scanPlugin(
   const hookDisk = hookDiskOf(view);
   const hookReading = { disk: hookDisk, dependencies: reading.dependencies };
   const hookScan = diskHookScan(dir, lay, hookReading);
-  // Every declared harness's hooks — not the loader's first-wins choice, which
-  // is what a run executes and only that.
-  const inventory = diskHookInventory(
-    dir,
-    declared.map((h) => h.layout),
-    hookReading,
-  );
+  // Every hook on disk — not the loader's choice, which is what a run executes.
+  const inventory = diskHookInventory(dir, [lay], hookReading);
   const { hooks, handWritten, stale } = scanHookScripts(inventory, hookScan);
   // Hook-event keys are a CLOSED platform set — an unrecognized one is a dead
   // registration (the hook never fires), so flag every unknown (not just typos).
@@ -1457,13 +1407,10 @@ export function scanPlugin(
   // `claudeMdExcludes` is the channel that removes a file, because it is also
   // what stops the harness loading it. The browser scan has no `exclude` to
   // apply, so this is also where the CLI and the browser agree.
-  const instructionFiles = boundedInstructionFiles(
-    view,
-    instructionHarness.layout,
-  );
+  const instructionFiles = boundedInstructionFiles(view, lay);
   const instructions = scanInstructions(view, loaded.files, {
-    file: instructionHarness.layout.instructionFile,
-    harnesses: declared,
+    file: lay.instructionFile,
+    harnesses: [own],
   });
   const mcp = collectMcpServers(view, lay);
   const declaredServers = declaredForUndeclaredChecks(mcp);
@@ -1510,7 +1457,7 @@ export function scanPlugin(
     basePath: dir,
     notLoaded: notLoadedAgents.map((n) => n.path),
     layout: lay,
-    harnessLayouts: declared.map((h) => h.layout),
+    harnesses: [own],
     // The SAME `.testbudrc.json#exclude`. Untested-surface discovery is a
     // second walk over the same trees, so leaving it out would have excluded a
     // skill from the GRADE while still naming it in "Untested surfaces: 1" — a
@@ -1526,7 +1473,7 @@ export function scanPlugin(
   });
   const { imports, ...importIssues } = importsIn(
     view,
-    instructionHarness.layout,
+    lay,
     instructionFiles,
     opts,
   );
@@ -1536,10 +1483,7 @@ export function scanPlugin(
       .map((key) =>
         reportedSurfacePath(key, loaded.sources[key], resolve(dir)),
       ),
-    outputStyles: outputStylesOf(
-      declared.map((h) => h.layout),
-      coverage,
-    ),
+    outputStyles: outputStylesOf([lay], coverage),
     surfaces: surfacesOf(coverage),
     imports,
     notes: notesOf(reading, coverage),
@@ -1592,15 +1536,8 @@ export function scanPlugin(
     unclaimedSurfaces: unclaimedSurfaceFindings(
       boundedSurfacePaths(view, opts.excludes),
       // The harness being scanned reads its own folders, registered or not.
-      uniqueBy(
-        [...REGISTERED_LAYOUTS, ...declared.map((h) => h.layout)],
-        (l) => l.name,
-      ),
-      declared.map((h) => ({
-        harness: h.layout.name,
-        layout: h.layout,
-        roots: h.roots,
-      })),
+      uniqueBy([...REGISTERED_LAYOUTS, lay], (l) => l.name),
+      [{ harness: lay.name, layout: lay, roots: own.roots }],
     ),
     pluginLayoutIssues: pluginDirLayoutIssues(
       resolve(dir, dirname(lay.manifestPath)),
@@ -1653,11 +1590,11 @@ export function scanPlugin(
       ),
     ],
     // Measured under the dialect whose instruction file this repo HAS — see
-    // `instructionHarness`. A budget is a harness's own number in a harness's own
+    // `own`. A budget is a harness's own number in a harness's own
     // unit (Claude Code counts 40 000 chars, Codex 32 768 bytes), so there is no
     // meaningful sum across two; reporting the one that owns the file that
     // exists is the only reading that is true of something.
-    ...alwaysLoadedOf(view, instructionHarness, instructionFiles),
+    ...alwaysLoadedOf(view, own, instructionFiles),
     ...importIssues,
     deadReferences: once(() =>
       referencesIn(view, opts.excludes, {
@@ -1666,7 +1603,7 @@ export function scanPlugin(
         root: resolve(dir),
         sources: loaded.sources,
         instructionFiles,
-        views: instructionViews(instructionHarness.layout, instructionFiles),
+        views: instructionViews(lay, instructionFiles),
         skills,
         ...(opts.folderFiles === undefined
           ? {}
@@ -1674,7 +1611,7 @@ export function scanPlugin(
       }),
     ),
     ...deprecatedKeyFilesField(opts.deprecatedKeyFiles),
-    ...onDemandField(view, instructionHarness, opts.onDemand),
+    ...onDemandField(view, own, opts.onDemand),
     ownTestSignal: ownTestSignalIn(view, hookDisk),
     puritySummary,
   };

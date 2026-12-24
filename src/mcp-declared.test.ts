@@ -3,15 +3,22 @@ import { describe, expect, it } from "vitest";
 
 import { mapView } from "./core/map-view.js";
 import type { PluginLayout } from "./core/layout.js";
+import { settingsCodecs } from "./core/settings-codec.js";
 import { declaredMcp } from "./mcp-declared.js";
 import { THREE } from "./third-harness.test-support.js";
 
 /** The three layouts, each with an MCP file of its own. */
 const LAYOUTS: readonly PluginLayout[] = THREE.map(({ layout, name }) => ({
   ...layout,
-  mcpConfigFile: `${name}.mcp.json`,
+  mcpFiles: [
+    {
+      path: `${name}.mcp.json`,
+      codec: settingsCodecs.json,
+      key: ["mcpServers"],
+    },
+  ],
 }));
-const fileOf = (l: PluginLayout): string => l.mcpConfigFile;
+const fileOf = (l: PluginLayout): string => l.mcpFiles[0].path;
 
 const servers = (...names: readonly string[]): string =>
   JSON.stringify({
@@ -42,6 +49,16 @@ describe("declaredMcp", () => {
       });
     },
   );
+
+  it("a manifest that names its servers elsewhere leaves them unknown", () => {
+    const [layout] = LAYOUTS;
+    const [file] = layout.mcpFiles;
+    const files = { [file.path]: JSON.stringify({ mcpServers: "./s.json" }) };
+    // Guards: a mark of a server that file may hold is not called undeclared.
+    expect(
+      declaredMcp(mapView(files, "/r"), [{ ...layout, manifests: [file] }]),
+    ).toEqual({ kind: "unjudged" });
+  });
 
   it("no file at all declares nothing", () => {
     expect(declaredMcp(mapView({}, "/r"), LAYOUTS)).toEqual({

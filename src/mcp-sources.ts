@@ -3,27 +3,36 @@
  * which of those files could not be read. The scan, the live check and the
  * `testbud:mcp` marks all read them here, so they never disagree about a file.
  */
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
+import { mapValues, reverse } from "remeda";
 
 import { agentPluginsMcpSources } from "./core/agent-plugins.js";
 import type { FileView } from "./core/file-view.js";
 import type { McpFile } from "./core/layout-files.js";
+import { settingsFiles } from "./core/layout-lists.js";
 import type { PluginLayout } from "./core/layout.js";
 import {
   mcpServersFileOf,
   serversIn,
-  type McpFileSyntax,
+  type McpServer,
   type McpServers,
   type McpServersFile,
 } from "./core/mcp-servers-file.js";
+import { jsonSettingsCodec } from "./core/settings-codec.js";
 import { join } from "./posix-path.js";
 
-/** An MCP config file its harness reads as strict JSON that does not parse. */
-export interface UnreadMcpFile {
-  readonly file: string;
-  readonly reason: string;
-}
+/** A file whose servers were not read, so any server may be declared in it. */
+export type UnreadMcpFile =
+  /** Its harness cannot read it either: a defect of the file. */
+  | {
+      readonly kind: "unparsable";
+      readonly file: string;
+      readonly reason: string;
+    }
+  /**
+   * A manifest that names a file of servers (or a list of them) instead of the
+   * servers: valid, and testbud does not follow it.
+   */
+  | { readonly kind: "not-modelled"; readonly file: string };
 
 /** The declared MCP servers, and the config files whose servers were not read. */
 export interface McpServerSources {
@@ -42,30 +51,10 @@ export interface McpServerSources {
 }
 
 /** One MCP config source and what it says about servers. */
-export interface JudgedMcpFile {
+interface JudgedMcpFile {
   readonly file: string;
   readonly config: McpServersFile;
 }
-
-const judgedAt = (
-  view: FileView,
-  file: string,
-  syntax: McpFileSyntax,
-): JudgedMcpFile => ({
-  file,
-  config: mcpServersFileOf(view.read(join(view.root, file)), syntax),
-});
-
-/**
- * The harness's standalone MCP config file (`layout.mcpConfigFile`), judged in
- * the syntax the harness reads it in. One reader for scan and for the CLI's
- * `testbud:mcp` mark check, so the two never disagree about the same file.
- */
-export const standaloneMcpFile = (
-  view: FileView,
-  layout: PluginLayout,
-): JudgedMcpFile =>
-  judgedAt(view, layout.mcpConfigFile, layout.mcpFileSyntax ?? "jsonc");
 
 /** A file's text through the view, or `undefined` when it holds none there. */
 function textIn(view: FileView, file: string): string | undefined {
@@ -73,60 +62,62 @@ function textIn(view: FileView, file: string): string | undefined {
   return got.kind === "text" ? got.text : undefined;
 }
 
-const asObject = Schema.decodeUnknownOption(
-  Schema.Record(Schema.String, Schema.Unknown),
-);
+const orOverride = (server: McpServer): McpServer =>
+  server.kind === "unstartable" && server.why === "no-command-or-url"
+    ? { kind: "override" }
+    : server;
 
-/** What is under `key` in `value`, when every step down is an object with it. */
-const under = (value: unknown, key: readonly string[]): unknown =>
-  key.reduce((at, step) => Option.getOrUndefined(asObject(at))?.[step], value);
+/**
+ * A settings file is one layer of several: the harness merges the user's own
+ * file, which testbud never reads, under the project's before it looks for a
+ * `command`. So an entry with none there (`enabled = false` alone) changes a
+ * server the user has, and is not one that cannot start. Codex does it so:
+ * its loader merges the layers as TOML, then parses each server.
+ */
+const asLayer = (config: McpServersFile): McpServersFile =>
+  config.kind === "servers"
+    ? { ...config, servers: mapValues(config.servers, orOverride) }
+    : config;
 
-/** Whether `file` is there, parses, and has something under its key. */
-const holdsItsKey =
-  (view: FileView) =>
-  ({ path, codec, key }: McpFile): boolean => {
-    const text = textIn(view, path);
-    if (text === undefined) return false;
-    try {
-      return under(codec.parse(text), key) !== undefined;
-    } catch {
-      return false;
-    }
+const judgedIn =
+  (view: FileView, layers: ReadonlySet<string>) =>
+  (file: McpFile): JudgedMcpFile => {
+    const config = mcpServersFileOf(
+      view.read(join(view.root, file.path)),
+      file,
+    );
+    return {
+      file: file.path,
+      config: layers.has(file.path) ? asLayer(config) : config,
+    };
   };
 
-/**
- * Every file that may declare servers, the last one winning a name declared
- * twice: the harness's own (from the layout, never a hard-coded literal), then
- * the Agent Plugins standard's root `mcp.json` when the repo ships that
- * manifest, which no harness layout names.
- *
- * The manifest is read leniently: one that does not parse is the loader's
- * concern (#740), and Codex's is TOML, which never parses as JSON.
- */
-const judgedFiles = (
-  view: FileView,
-  layout: PluginLayout,
-): readonly JudgedMcpFile[] => [
-  standaloneMcpFile(view, layout),
-  judgedAt(view, layout.manifestPath, "jsonc"),
-  ...agentPluginsMcpSources((file) => textIn(view, file)).map((file) =>
-    judgedAt(view, file, "json"),
-  ),
-];
+/** The Agent Plugins standard's root `mcp.json`, when the repo ships its manifest. */
+const standardFiles = (view: FileView): readonly McpFile[] =>
+  agentPluginsMcpSources((file) => textIn(view, file)).map((path) => ({
+    path,
+    codec: jsonSettingsCodec,
+    key: ["mcpServers"],
+  }));
 
-/**
- * The MCP servers the repository declares for `layout`'s harness, merged so a
- * server defined in two files appears once.
- *
- * A standalone config file that does not parse is reported in `unread` rather
- * than read as "no servers", but only in the syntax its harness reads it in: a
- * JSONC file strict JSON cannot read is left unjudged.
- */
-export function declaredMcpServers(
-  view: FileView,
-  layout: PluginLayout,
-): McpServerSources {
-  const judged = judgedFiles(view, layout);
+/** Why the servers of a file that is there were not read, if they were not. */
+const unreadIn =
+  (manifests: ReadonlySet<string>) =>
+  ({ file, config }: JudgedMcpFile): readonly UnreadMcpFile[] => {
+    if (config.kind === "wrong-shape" && manifests.has(file))
+      return [{ kind: "not-modelled", file }];
+    return config.kind === "unparsable" || config.kind === "wrong-shape"
+      ? [{ kind: "unparsable", file, reason: config.reason }]
+      : [];
+  };
+
+const holdsItsKey = ({ config }: JudgedMcpFile): boolean =>
+  config.kind === "servers" || config.kind === "wrong-shape";
+
+/** Every server of `judged` with its file; of one name the last is kept. */
+const merged = (
+  judged: readonly JudgedMcpFile[],
+): Pick<McpServerSources, "servers" | "declaredIn"> => {
   const declared = judged.flatMap(({ file, config }) =>
     Object.entries(serversIn(config)).map(([name, server]) => ({
       file,
@@ -135,12 +126,34 @@ export function declaredMcpServers(
     })),
   );
   return {
-    files: judged.filter((j) => j.config.kind !== "absent").map((j) => j.file),
-    declaring: layout.mcpFiles.filter(holdsItsKey(view)).map((f) => f.path),
     servers: Object.fromEntries(declared.map((d) => [d.name, d.server])),
     declaredIn: Object.fromEntries(declared.map((d) => [d.name, d.file])),
-    unread: judged.flatMap(({ file, config }) =>
-      config.kind === "malformed" ? [{ file, reason: config.reason }] : [],
-    ),
+  };
+};
+
+const pathsOf = (
+  files: readonly { readonly path: string }[],
+): ReadonlySet<string> => new Set(files.map((f) => f.path));
+
+/**
+ * The MCP servers the repository declares for `layout`'s harness: those of
+ * every file of `layout.mcpFiles`, then of the Agent Plugins standard's root
+ * `mcp.json`, which no harness layout names. A server declared twice appears
+ * once. Of the layout's files the first in the list wins it; the standard's
+ * file wins over them all.
+ */
+export function declaredMcpServers(
+  view: FileView,
+  layout: PluginLayout,
+): McpServerSources {
+  const judge = judgedIn(view, pathsOf(settingsFiles(layout)));
+  const own = layout.mcpFiles.map(judge);
+  // Weakest first: the last entry of a name is the one kept.
+  const judged = [...reverse(own), ...standardFiles(view).map(judge)];
+  return {
+    ...merged(judged),
+    files: judged.filter((j) => j.config.kind !== "absent").map((j) => j.file),
+    declaring: own.filter(holdsItsKey).map((j) => j.file),
+    unread: judged.flatMap(unreadIn(pathsOf(layout.manifests))),
   };
 }

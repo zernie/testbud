@@ -62,15 +62,20 @@ function lint(...flags: readonly string[]): string {
   }
 }
 
-/** The PostToolUse nudge for an edit to `file` — "" when it stays silent. */
-function nudge(file = SKILL): string {
-  const out = execFileSync("node", [CLI, "hook-runtime", "eval-lock-nudge"], {
+/** What the `kind` hook prints for an edit to `file`; throws when it exits non-zero. */
+function hookOnEdit(kind: string, file: string): string {
+  return execFileSync("node", [CLI, "hook-runtime", kind], {
     cwd: dir,
     encoding: "utf-8",
     input: JSON.stringify({ tool_input: { file_path: file } }),
     stdio: "pipe",
     timeout: 60000,
   });
+}
+
+/** The PostToolUse nudge for an edit to `file` — "" when it stays silent. */
+function nudge(file = SKILL): string {
+  const out = hookOnEdit("eval-lock-nudge", file);
   if (out.trim() === "") return "";
   const j = JSON.parse(out) as {
     hookSpecificOutput?: { additionalContext?: string };
@@ -97,6 +102,14 @@ test("the control: with no config, lint and the nudge both say untested", () => 
   // else in this file.
   assert.match(lint(named("CLAUDE.md")), UNTESTED_IN_LINT);
   assert.match(nudge(), /no test or eval covers it/);
+});
+
+test("a config with a typo in it warns; the hook still answers and exits 0", () => {
+  // Guards: exit 2, which a harness reads as a block, on every edit until the
+  // JSON is fixed. `nudge` throws on any other exit code than 0.
+  write(".testbudrc.json", '{ "rules": ');
+  assert.match(nudge(), /no test or eval covers it/);
+  assert.equal(hookOnEdit("refs", "CLAUDE.md"), "");
 });
 
 test("a DISABLED untested-skill rule silences the nudge, as it silences lint", () => {

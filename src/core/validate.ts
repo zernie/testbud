@@ -30,6 +30,7 @@ import { instructionSpecState } from "./integrity.js";
 import { INSTRUCTIONS, type InstructionKind } from "./instruction-kind.js";
 import { assertNever } from "./assert-never.js";
 import { handWrittenInstructionRemedy } from "./instruction-remedies.js";
+import { rawConfigOf, type RawConfig } from "./config-text.js";
 import {
   DEFAULT_RULE_MARKERS,
   formatConfigIssues,
@@ -144,22 +145,10 @@ export function findInstructionFiles(
 /** The one config file, read from the directory asked about and no other. */
 const CONFIG_FILE = ".testbudrc.json";
 
-/** What is in the config file: a value, nothing, or text that is not JSON. */
-type RawConfig =
-  | { readonly kind: "none" }
-  | { readonly kind: "read"; readonly value: unknown }
-  | { readonly kind: "broken"; readonly why: string };
-
 function rawConfigIn(dir: string): RawConfig {
   const path = resolve(dir, CONFIG_FILE);
   if (!existsSync(path) || !statSync(path).isFile()) return { kind: "none" };
-  const text = readFileSync(path, "utf-8");
-  if (text.trim() === "") return { kind: "none" };
-  try {
-    return { kind: "read", value: JSON.parse(text) };
-  } catch (e) {
-    return { kind: "broken", why: e instanceof Error ? e.message : String(e) };
-  }
+  return rawConfigOf(() => readFileSync(path, "utf-8"));
 }
 
 /**
@@ -245,8 +234,7 @@ export function loadConfig<C>(
     console.warn("⚠ Using default configuration.");
     return fallback();
   };
-  if (file.kind === "broken")
-    return refuse([`${CONFIG_FILE}: not valid JSON (${file.why})`]);
+  if (file.kind === "broken") return refuse([`${CONFIG_FILE}: ${file.why}`]);
   // A retired rule's key is dropped with one warning line, never refused.
   const { raw, warnings } = withoutRetiredRules(file.value);
   warnOnce(warnings);

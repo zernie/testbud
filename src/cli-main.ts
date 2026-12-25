@@ -12948,6 +12948,14 @@ async function runVerb(argv: readonly string[]): Promise<void> {
     await runMigrate(args);
     return;
   }
+  // Hidden umbrella for runtime entrypoints emitted into hooks configs — never
+  // typed by a human. See handleHookRuntime / the cohesive-cli-surface rule.
+  // Before the config is read: a typo in it would exit 2 here, which a harness
+  // takes as a block, on every edit. A hook that needs the config reads it itself.
+  if (command === "hook-runtime") {
+    await handleHookRuntime(restArgs[0], restArgs.slice(1));
+    return;
+  }
   const config = loadRunConfig(projectRoot, args);
   // `.testbudrc.json#exclude`, parsed ONCE here and threaded to every walk that
   // polices the repo (src/exclude.ts). Built where the config is loaded so a
@@ -13734,12 +13742,6 @@ async function runVerb(argv: readonly string[]): Promise<void> {
 
     case "generate":
       await handleGenerate(restArgs, args);
-      break;
-
-    // Hidden umbrella for runtime entrypoints emitted into hooks configs — never
-    // typed by a human. See handleHookRuntime / the cohesive-cli-surface rule.
-    case "hook-runtime":
-      await handleHookRuntime(restArgs[0], restArgs.slice(1));
       break;
 
     default:

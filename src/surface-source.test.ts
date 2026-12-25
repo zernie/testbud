@@ -386,6 +386,19 @@ describe("a source that fails", () => {
   });
 });
 
+describe("a source that repeats itself", () => {
+  it("counts one object returned twice once", () => {
+    const same: FoundSurface = {
+      kind: "loaded",
+      entry: { path: FILE, id: "review" },
+    };
+    const r = scanWith({
+      skill: { ...SOURCES.skill, discover: () => [same, same] },
+    });
+    expect(r.skills.map((x) => x.name)).toEqual(["review"]);
+  });
+});
+
 describe("two harnesses over one JSON file", () => {
   const loading = (id: string, kind: "skill" | "command"): PluginLayout => ({
     ...withSources({
@@ -461,5 +474,14 @@ describe("conformance", () => {
     expect(about({ skill: { parse } })).toContainEqual(
       expect.stringContaining("skill.parse threw on files holding"),
     );
+  });
+
+  it("does not parse a file that discover left out, as the scan does not", () => {
+    const entry = { path: FILE };
+    const source: SurfaceSource<SurfaceRecords["skill"]> = {
+      discover: () => [{ kind: "not-loaded", entry, why: "not a team file" }],
+      parse: ({ text }) => ({ body: unguarded(text).join() }),
+    };
+    expect(about({ skill: source })).toEqual([]);
   });
 });

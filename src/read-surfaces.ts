@@ -92,10 +92,10 @@ function foundBy(
 /** Each entry once: a repeat says so instead of counting twice. */
 const eachOnce = (found: readonly FoundSurface[]): readonly FoundSurface[] => {
   const first = new Map(
-    [...found].reverse().map((f) => [idOf(f.entry), f] as const),
+    found.map((f, at) => [idOf(f.entry), at] as const).reverse(),
   );
-  return found.map((f) =>
-    first.get(idOf(f.entry)) === f
+  return found.map((f, at) =>
+    first.get(idOf(f.entry)) === at
       ? f
       : left(f.entry, "same path and id as another entry"),
   );

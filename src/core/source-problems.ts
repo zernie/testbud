@@ -52,7 +52,8 @@ function runOver<K extends Kind>(
     return source.discover?.({ repo, layout, roots: [], listed }) ?? listed;
   };
   const parse = (repo: SurfaceRepo, text: string): void => {
-    discover(repo).forEach(({ entry }) => {
+    const loaded = discover(repo).filter((f) => f.kind === "loaded");
+    loaded.forEach(({ entry }) => {
       const asMarkdown = () => MARKDOWN[kind](text, {});
       source.parse?.({ entry, text, repo, asMarkdown });
     });

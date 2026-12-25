@@ -1,4 +1,4 @@
-<!-- testbud:sha256:ce20e63dcef0d3a2 compiled from CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:1251ef509e6b7cad compiled from CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -213,7 +213,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Lint Rule Calibration
 
-**Guidance only** — Every deterministic check sits at the strongest enforcement its decidability allows, and no further. [Details](docs/contributing/rules.md#lint-rule-calibration)
+**Guidance only** — Every deterministic check sits at the strongest enforcement its decidability allows, and no further. A new check names its three places: what finds the problem, what keeps it from coming back, and what makes it impossible to write, or why nothing can. [Details](docs/contributing/rules.md#lint-rule-calibration)
 
 ### Measured Before It Counts
 

@@ -19,6 +19,7 @@ import type { PluginLayout } from "./layout.js";
 export interface SurfaceRepo {
   /** The files under `dir` at any depth, sorted; `[]` when it is no folder. */
   readonly files: (dir: string) => readonly string[];
+  /** A file's text, or `null` when there is none to read. */
   readonly read: (path: string) => string | null;
 }
 
@@ -87,7 +88,11 @@ export interface SurfaceRecord {
   readonly header?: SurfaceHeader;
 }
 
-/** @beta */
+/**
+ * One skill.
+ *
+ * @beta
+ */
 export interface SkillRecord extends SurfaceRecord {
   /** Only a person starts it. Absent: the model may. */
   readonly userInvoked?: boolean;
@@ -103,7 +108,11 @@ export interface SkillRecord extends SurfaceRecord {
   readonly headerMayBeMissed?: boolean;
 }
 
-/** @beta */
+/**
+ * One subagent.
+ *
+ * @beta
+ */
 export interface AgentRecord extends SurfaceRecord {
   /** The tools it holds. Absent: every tool; `[]`: none. */
   readonly tools?: readonly string[];
@@ -114,7 +123,11 @@ export interface AgentRecord extends SurfaceRecord {
   readonly role?: AgentRole;
 }
 
-/** @beta */
+/**
+ * One slash command.
+ *
+ * @beta
+ */
 export type CommandRecord = SurfaceRecord;
 
 /**

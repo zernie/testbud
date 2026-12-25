@@ -41,7 +41,7 @@ export interface AgentFileRules {
 // @beta
 export type AgentFileScope = "project" | "plugin";
 
-// @beta (undocumented)
+// @beta
 export interface AgentRecord extends SurfaceRecord {
     // (undocumented)
     readonly color?: string;
@@ -132,7 +132,7 @@ export type CapabilityProbeResult = {
 // @beta
 export type CapabilityRunner = (harness: Harness, spec: HarnessTestSpec) => Promise<HarnessTestResult>;
 
-// @beta (undocumented)
+// @beta
 export type CommandRecord = SurfaceRecord;
 
 // @public
@@ -1440,7 +1440,7 @@ export interface SkillListingRules {
     readonly entry: (skill: ListedSkill, settings: Readonly<Record<string, unknown>>) => string | null;
 }
 
-// @beta (undocumented)
+// @beta
 export interface SkillRecord extends SurfaceRecord {
     readonly allowedTools?: readonly string[];
     readonly disallowedTools?: readonly string[];
@@ -1525,7 +1525,6 @@ export interface SurfaceRecords {
 // @beta
 export interface SurfaceRepo {
     readonly files: (dir: string) => readonly string[];
-    // (undocumented)
     readonly read: (path: string) => string | null;
 }
 

@@ -187,6 +187,25 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `ContainerImageDeclaration`: the `HarnessRuntime.containerImage` field: how a run without your login can authenticate (`authEnv`, `authCure`), and, experimental until an eval can run in a container, the image to build (`experimental_recipe`) and the URL a container must reach (`experimental_egressProbe`).
 - `HarnessImageRecipe`: what `experimental_recipe` returns for one run: the base image, the npm packages that put the harness binary in it, and the binary. Experimental.
 
+### Surfaces the adapter reads itself
+
+For a harness whose skills, agents or commands are not one markdown file each, such as several skills in one JSON file. [Skills that are not one markdown file each](../authoring-an-adapter.md#optional-skills-that-are-not-one-markdown-file-each) has a worked example.
+
+- `SurfaceSources`: the kinds the adapter finds or reads itself (`PluginLayout.experimental_sources`), one `SurfaceSource` per kind.
+- `SurfaceSource`: `discover` names the entries, `parse` turns one into a record. Both are optional and get testbud's default answer to add to.
+- `DiscoverInput`: what `discover` is given: the repository, the layout, the extra folders and the default list.
+- `ParseInput`: what `parse` is given: the entry, its file's text and the default markdown reading.
+- `SurfaceRepo`: the files and text an adapter may read. Excluded files are not in it.
+- `SurfaceEntry`: where one skill, agent or command is written: its file, and its `id` when the file holds several.
+- `FoundSurface`: an entry the harness loads, or one it leaves out and why.
+- `SurfaceRecords`: the record type of each kind.
+- `SurfaceRecord`: what every record has: name, description, instructions and `SurfaceHeader`.
+- `SurfaceHeader`: what the harness makes of the fields written beside the text: absent, read, read leniently or ignored.
+- `SkillRecord`: a skill, with who may start it and its tool lists.
+- `AgentRecord`: a subagent, with its tools, model, color and `AgentRole`.
+- `AgentRole`: whether an agent file is a helper the model spawns or the main session.
+- `CommandRecord`: a slash command.
+
 ### Output styles and skill listing
 
 - `OutputStyleRules`: how a harness stores output styles and switches one on.

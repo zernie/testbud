@@ -880,7 +880,7 @@ function executedOf(
   index: ReadonlyMap<string, ExecutedRecord[]>,
   tier: CoverageTierName | undefined,
 ): CoverageDecision | null {
-  // TODO(#999): a run names the file it measured, not which entry of it.
+  // TODO(#1490): a run names the file it measured, not which entry of it.
   if (surface.id !== undefined) return null;
   for (const record of index.get(surface.path) ?? []) {
     if (!record.fresh) continue;

@@ -5,9 +5,9 @@ OpenCode, or your own in-house agent runner) is **writing one
 object** against five small port interfaces, then registering it. The core never
 changes; the architecture boundary (`core ⊄ adapter`) guarantees it.
 
-> **Experimental.** The kit may change in any release until adapters can find and
-> parse their own files and a third agent's adapter ships. Pin the testbud
-> version you build against ([Stability](../STABILITY.md)).
+> **Experimental.** The kit may change in any release until a third
+> agent's adapter ships. Pin the testbud version you build against
+> ([Stability](../STABILITY.md)).
 
 Everything you need is one import:
 
@@ -355,7 +355,7 @@ now reads these skills like any other, and the report names each one
 - **Line numbers.** Set `linesBefore` when `body` is whole lines of the file, so a
   finding can name the line. Leave it out otherwise.
 
-The name starts with `experimental_`, so it may still change in a minor release.
+The name starts with `experimental_`, so it may still change in any release.
 
 ### Optional: the test tier
 

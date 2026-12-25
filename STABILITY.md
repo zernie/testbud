@@ -19,9 +19,10 @@ starts with `experimental_` ([details](docs/experimental.md)).
 
 ## Why is the version number so high?
 
-Until 25 December 2026, every merged change was released on its own, and any
-incompatible change made a new major version. That included the kit for writing
-your own adapter, which nobody outside testbud had used, as far as we know.
+Until 25 December 2026, each feature or fix was released as soon as it merged,
+and any incompatible change made a new major version. That included the kit for
+writing your own adapter, which nobody outside testbud had used, as far as we
+know.
 
 ## Can an update turn my CI red?
 

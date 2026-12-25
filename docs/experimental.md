@@ -76,13 +76,13 @@ A few entries are experimental as a whole, and their names carry no
 `experimental_` prefix: the entry's label is the warning, and each page says so
 under its title. Each stops being experimental when its own criterion holds.
 
-| Entry                   | Stable when                                                                                                                                                          |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `testbud/harness/codex` | Every gap in [every known gap on Codex](harnesses.md#every-known-gap-on-codex) is closed or written down as permanent.                                               |
-| `testbud/harness/kit`   | Adapters can find and parse their own files ([#999](https://github.com/zernie/testbud/issues/999)), and one for a third agent, besides Claude Code and Codex, ships. |
-| `testbud/hook`          | The compiled-hook criteria hold ([compiled hooks](compiled-hooks.md#status--pending)).                                                                               |
-| `testbud/fixtures`      | `experimental_stub` and the disposable-service tier leave the table above.                                                                                           |
-| `testbud/rule-proof`    | `experimental_ruleProof` leaves the table above.                                                                                                                     |
+| Entry                   | Stable when                                                                                                            |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `testbud/harness/codex` | Every gap in [every known gap on Codex](harnesses.md#every-known-gap-on-codex) is closed or written down as permanent. |
+| `testbud/harness/kit`   | An adapter for a third agent, besides Claude Code and Codex, ships.                                                    |
+| `testbud/hook`          | The compiled-hook criteria hold ([compiled hooks](compiled-hooks.md#status--pending)).                                 |
+| `testbud/fixtures`      | `experimental_stub` and the disposable-service tier leave the table above.                                             |
+| `testbud/rule-proof`    | `experimental_ruleProof` leaves the table above.                                                                       |
 
 ## When the prefix comes off
 

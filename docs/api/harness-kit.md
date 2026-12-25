@@ -1,8 +1,7 @@
 # `testbud/harness/kit`
 
-> **Experimental.** Usable, but may change in any release until adapters can
-> find and parse their own files and a third agent's adapter ships. See
-> [STABILITY.md](../../STABILITY.md).
+> **Experimental.** Usable, but may change in any release until a
+> third agent's adapter ships. See [STABILITY.md](../../STABILITY.md).
 
 The authoring kit for teaching testbud a new harness. It holds the five port
 interfaces you implement, the `HarnessAdapter` bundle that groups them, the
@@ -282,9 +281,8 @@ For a harness whose mock speaks the OpenAI Responses API, as Codex's does.
 
 The whole entry is experimental: a port, `HarnessAdapter` or a conformance function may
 change in any release, until
-[both criteria](../experimental.md) hold: adapters can find and parse their own
-files, and one for a third agent ships. If you publish an adapter, pin the testbud
-version you built it against. The registry the
+[an adapter for a third agent ships](../experimental.md). If you publish an
+adapter, pin the testbud version you built it against. The registry the
 CLI selects from (`ADAPTERS`, `resolveHarnessSelection`, ...) is not exported: an
 adapter is a value you pass, e.g. `runHarnessTest(myHarness(), spec)`. The
 behaviour _behind_ the descriptors (the renderers, the mock HTTP server) is

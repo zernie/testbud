@@ -131,10 +131,16 @@ path that does not start with `./` or leaves the plugin is reported as not
 loaded. A plugin that ships only LSP servers (`lspServers` or `.lsp.json`) has
 nothing testbud checks, so it is not scored rather than graded F.
 
-How deep a skill may sit differs too. Claude Code loads
-`.claude/skills/<name>/SKILL.md` and nothing deeper, so testbud lists a skill in
-`.claude/skills/<group>/<name>/` as not loaded. That is advice and costs no
-points. Codex also loads grouped skills, up to six folders down.
+Where in the folder a skill may sit differs too. Claude Code loads
+`.claude/skills/<name>/SKILL.md`, and in a plugin `skills/<name>/SKILL.md`.
+testbud lists these as not loaded, as advice that costs no points:
+
+- a skill in a group, `.claude/skills/<group>/<name>/` or `skills/<group>/<name>/`
+- a `SKILL.md` directly in `.claude/skills/`
+
+A plugin can load its group by naming it in `plugin.json`:
+`"skills": ["./skills/<group>"]`. Codex loads grouped skills with no such line,
+up to six folders down.
 
 Declare every tool the repo is for. If the repo also holds the files of a tool you
 left out, `lint` and `audit` print a note that never fails. `compile` stops in a repo that has files of

@@ -1,6 +1,6 @@
 /**
- * Which skills below `.claude/skills/` are reported as too deep to load, through
- * a whole scan. That Claude Code really leaves them is held by
+ * Which skills are reported as sitting where Claude Code never loads them,
+ * through a whole scan. That Claude Code really leaves them is held by
  * `../../loading-oracle.binary.test.ts`.
  */
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
@@ -18,6 +18,10 @@ import { claudeCodeAdapter } from "./adapter.js";
 const SKILLS = ".claude/skills";
 const GOOD = `${SKILLS}/good/SKILL.md`;
 
+const MANIFEST = ".claude-plugin/plugin.json";
+const MARKETPLACE = ".claude-plugin/marketplace.json";
+const DEEP = "skills/group/deep/SKILL.md";
+
 const made: string[] = [];
 afterEach(() => {
   made.splice(0).forEach((dir) => {
@@ -28,16 +32,18 @@ afterEach(() => {
 const skillText = (path: string): string =>
   `---\nname: ${dirname(path).split("/").at(-1) ?? ""}\ndescription: Use when the person asks for the thing this skill does.\n---\n\nDo it.\n`;
 
-/** A repository holding a `SKILL.md` at each of `skills`, and `others` as empty JSON. */
-function repo(
-  skills: readonly string[],
-  others: readonly string[] = [],
-): string {
+/** The other files of a repository, by path. */
+type Others = Readonly<Record<string, unknown>>;
+
+/** A repository holding a `SKILL.md` at each of `skills`, and `others` as JSON. */
+function repo(skills: readonly string[], others: Others = {}): string {
   const dir = makeTmpDir("skill-depth");
   made.push(dir);
   const files = [
     ...skills.map((path) => [path, skillText(path)] as const),
-    ...others.map((path) => [path, '{"name":"p"}'] as const),
+    ...Object.entries(others).map(
+      ([path, value]) => [path, JSON.stringify(value)] as const,
+    ),
   ];
   files.forEach(([path, text]) => {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -53,11 +59,12 @@ const read = (r: ScanReport): readonly string[] => r.skills.map((s) => s.path);
 const left = (r: ScanReport): readonly string[] =>
   (r.notLoadedSurfaces ?? []).map((s) => s.entry.path);
 
-describe("a skill one folder too deep", () => {
+describe("a skill where a project does not load one", () => {
   it.each([
     ["in a group", `${SKILLS}/group/deep/SKILL.md`],
     ["two groups down", `${SKILLS}/a/b/deep/SKILL.md`],
     ["in a plugin's folders with no manifest", `${SKILLS}/p/skills/x/SKILL.md`],
+    ["directly in the skills folder", `${SKILLS}/SKILL.md`],
   ])("%s is reported, not read", (_, path) => {
     const r = scan(repo([GOOD, path]));
     // Guards: a skill nobody is ever offered, passed over in silence or graded.
@@ -86,7 +93,7 @@ describe("a deep SKILL.md that is not a misplaced skill", () => {
   it("a plugin put whole into the skills folder keeps its skills", () => {
     const own = `${SKILLS}/p/skills/x/SKILL.md`;
     const r = scan(
-      repo([GOOD, own], [`${SKILLS}/p/.claude-plugin/plugin.json`]),
+      repo([GOOD, own], { [`${SKILLS}/p/${MANIFEST}`]: { name: "p" } }),
     );
     // Guards (P0): a skill that does load called dead.
     expect(read(r)).toEqual(expect.arrayContaining([GOOD, own]));
@@ -97,5 +104,100 @@ describe("a deep SKILL.md that is not a misplaced skill", () => {
     const r = scan(repo([GOOD, `${SKILLS}/good/examples/x/SKILL.md`]));
     // Guards: a template inside a working skill reported as a broken one.
     expect(left(r)).toEqual([]);
+  });
+});
+
+/** The scan of a plugin with this manifest. */
+const plugin = (
+  skills: readonly string[],
+  manifest: Others = {},
+  others: Others = {},
+): ScanReport =>
+  scan(repo(skills, { [MANIFEST]: { name: "p", ...manifest }, ...others }));
+
+describe("a plugin's own skills", () => {
+  it.each([
+    ["no skills key", {}],
+    ["the default folder named", { skills: "./skills/" }],
+    ["another folder named", { skills: ["./more"] }],
+    ["a path it refuses", { skills: ["../skills/group"] }],
+    ["a key of another shape", { skills: 1 }],
+  ])("a grouped one is reported with %s", (_, manifest) => {
+    const r = plugin(["skills/good/SKILL.md", DEEP], manifest);
+    // Guards: a skill of a published plugin that nobody is ever offered.
+    expect(left(r)).toEqual([DEEP]);
+    expect(read(r)).toEqual(["skills/good/SKILL.md"]);
+  });
+
+  it.each([
+    ["its group", { skills: ["./skills/group"] }],
+    ["its group as one string", { skills: "./skills/group/" }],
+    ["the skill itself", { skills: ["./skills/group/deep"] }],
+  ])("a grouped one is read when the manifest names %s", (_, manifest) => {
+    const r = plugin(["skills/good/SKILL.md", DEEP], manifest);
+    // Guards (P0): a skill that does load called dead.
+    expect(left(r)).toEqual([]);
+    expect(read(r)).toContain(DEEP);
+  });
+});
+
+describe("a plugin's folders and who names them", () => {
+  it("one too deep in a folder the manifest names is reported", () => {
+    const r = plugin(["more/x/SKILL.md", "more/g/y/SKILL.md"], {
+      skills: "./more",
+    });
+    expect(read(r)).toEqual(["more/x/SKILL.md"]);
+    expect(left(r)).toEqual(["more/g/y/SKILL.md"]);
+  });
+
+  it.each([
+    ["its skill", { source: "./", skills: ["./skills/group/deep"] }],
+    ["its group", { source: "./", skills: ["./skills/group"] }],
+    ["it as a plugin", { source: "./skills/group/deep" }],
+  ])("is not reported when a marketplace names %s", (_, entry) => {
+    const r = plugin([DEEP], {}, { [MARKETPLACE]: { plugins: [entry] } });
+    // Guards (P0): a skill people install from the marketplace called dead.
+    expect(left(r)).toEqual([]);
+  });
+
+  it("a plugin inside the skills folder keeps its own", () => {
+    const r = plugin(
+      ["skills/p/skills/x/SKILL.md"],
+      {},
+      {
+        [`skills/p/${MANIFEST}`]: { name: "inner" },
+      },
+    );
+    expect(left(r)).toEqual([]);
+  });
+});
+
+describe("a skills folder read as a whole", () => {
+  // Claude Code loads it as the skill `skills`, and none of its neighbours.
+  it("a SKILL.md directly in the folder is not reported", () => {
+    const r = plugin(["skills/SKILL.md", DEEP]);
+    expect(left(r)).toEqual([]);
+  });
+
+  it("belongs to a plugin a marketplace names, with no manifest", () => {
+    const market = { plugins: [{ name: "p", source: "./" }] };
+    expect(left(scan(repo([DEEP], { [MARKETPLACE]: market })))).toEqual([DEEP]);
+  });
+
+  it("says nothing of a skills folder that is no plugin's", () => {
+    // Guards: a collection people copy skills from, told each one is broken.
+    expect(left(scan(repo([DEEP])))).toEqual([]);
+  });
+
+  it("inside a project's skills folder are read where its manifest names them", () => {
+    const at = `${SKILLS}/p`;
+    const named = `${at}/more/x/SKILL.md`;
+    const r = scan(
+      repo([named, `${at}/${DEEP}`], {
+        [`${at}/${MANIFEST}`]: { name: "p", skills: "./more" },
+      }),
+    );
+    expect(read(r)).toEqual([named]);
+    expect(left(r)).toEqual([`${at}/${DEEP}`]);
   });
 });

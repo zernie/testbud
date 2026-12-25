@@ -30,6 +30,9 @@ export const DROP_IN = "drop-in";
 /** The same without its manifest, so no plugin at all. */
 const NO_MANIFEST = "no-manifest";
 const GROUP = "group";
+/** Folders a manifest names as holding skills: a group in the plugin's own, and one beside it. */
+const NAMED_GROUP = "named";
+const NAMED_BESIDE = "named-skills";
 const KINDS = ["skill", "agent", "command"] as const;
 
 /** The folders `layout` declares, of every kind and scope. */
@@ -82,6 +85,26 @@ const dropIns = (layout: PluginLayout, name = DROP_IN): readonly string[] =>
 const pluginDirs = (layout: PluginLayout): readonly string[] =>
   KINDS.flatMap((kind) => foldersOf(layout, kind, "plugin").map((f) => f.dir));
 
+/** The folders a plugin's manifest names for skills; none where its harness has no key for it. */
+const namedFolders = (layout: PluginLayout): readonly string[] =>
+  layout.manifestSurfaces?.skill === undefined
+    ? []
+    : [
+        ...foldersOf(layout, "skill", "plugin").map(({ dir }) =>
+          join(dir, NAMED_GROUP),
+        ),
+        NAMED_BESIDE,
+      ];
+
+/** A named folder and one more below it, in every plugin of the matrix. */
+const namedHomes = (layout: PluginLayout): readonly string[] =>
+  ["", ...dropIns(layout)].flatMap((plugin) =>
+    namedFolders(layout).flatMap((dir) => [
+      join(plugin, dir),
+      join(plugin, dir, GROUP),
+    ]),
+  );
+
 const manifestsIn = (
   layout: PluginLayout,
   home: string,
@@ -89,7 +112,15 @@ const manifestsIn = (
   layout.manifests.map(({ path }) => ({
     id: null,
     path: join(home, path),
-    text: JSON.stringify({ name: "matrix", version: "0.1.0" }),
+    text: JSON.stringify({
+      name: "matrix",
+      version: "0.1.0",
+      ...(layout.manifestSurfaces?.skill && {
+        [layout.manifestSurfaces.skill.key]: namedFolders(layout).map(
+          (dir) => `./${dir}`,
+        ),
+      }),
+    }),
   }));
 
 const surfaceFile = (id: string, path: string): MatrixFile => ({
@@ -121,7 +152,11 @@ export function loadingMatrix(
     ),
   );
   const homes = [...homesOf(layouts, tools), ...inDropIns];
-  const skills = unique([...homes, ...layouts.flatMap(deepSkillHomes)]);
+  const skills = unique([
+    ...homes,
+    ...layouts.flatMap(deepSkillHomes),
+    ...layouts.flatMap(namedHomes),
+  ]);
   return [
     ...skills.map((home, n) =>
       surfaceFile(`skill-${n}`, join(home, `skill-${n}`, "SKILL.md")),

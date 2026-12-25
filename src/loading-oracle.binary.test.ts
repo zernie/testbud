@@ -30,8 +30,17 @@ import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 import picomatch from "picomatch";
-import { entries, isDefined, mapValues, pickBy, pipe, unique } from "remeda";
-import { afterAll, beforeAll, expect } from "vitest";
+import {
+  difference,
+  entries,
+  intersection,
+  isDefined,
+  mapValues,
+  pickBy,
+  pipe,
+  unique,
+} from "remeda";
+import { afterAll, beforeAll, expect, test } from "vitest";
 
 /* eslint-disable local/no-harness-names -- a harness is asked in its own words, by the probe in its own folder; `suite` below fails to compile until a new harness has one */
 import { claudeLoads } from "./adapters/claude-code/loaded-session.test-support.js";
@@ -39,7 +48,7 @@ import { codexLoads } from "./adapters/codex/loaded-session.test-support.js";
 /* eslint-enable local/no-harness-names */
 import type { TestableAdapter } from "./core/harness-test-spec.js";
 import type { SurfaceKind } from "./core/layout.js";
-import type { FolderScope } from "./core/layout-files.js";
+import type { FileFolder, FolderScope } from "./core/layout-files.js";
 import { foldersOf } from "./core/layout-lists.js";
 import type { ReadSurfaces } from "./core/read-surface.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
@@ -135,9 +144,16 @@ function readBy(
   kind: SurfaceKind,
   { reads, as }: Start,
 ): readonly string[] {
-  const inScope = foldersOf(adapter.layout, kind, as).map((f) => `${f.dir}/`);
+  const isIn = (folders: readonly FileFolder[]) => (path: string) =>
+    folders.some(({ dir }) => path.startsWith(`${dir}/`));
+  const isInKind = isIn(foldersOf(adapter.layout, kind, "project"));
+  const isInAny = isIn(
+    KINDS.flatMap((k) => foldersOf(adapter.layout, k, "project")),
+  );
+  // A plugin's files may be in a folder only its manifest names, so they are
+  // the ones no project folder holds.
   const isInScope = (path: string): boolean =>
-    inScope.some((dir) => path.startsWith(dir));
+    as === "project" ? isInKind(path) : !isInAny(path);
   return reads.flatMap((folder) => {
     const read = readingOf(adapter, folder)[kind];
     return read
@@ -146,6 +162,17 @@ function readBy(
       .map((path) => join(folder, path));
   });
 }
+
+/** The files testbud says the agent never loads, below the folders of this start. */
+const reportedIn = (
+  adapter: TestableAdapter,
+  { reads }: Start,
+): readonly string[] =>
+  reads.flatMap((folder) =>
+    readingOf(adapter, folder).notLoaded.map(({ entry }) =>
+      join(folder, entry.path),
+    ),
+  );
 
 const inOrder = (paths: readonly string[]): readonly string[] =>
   [...unique(paths)].sort((a, b) => a.localeCompare(b));
@@ -204,12 +231,57 @@ const loadsAsRead =
             expectedOf(readBy(adapter, kind, start), limitsOn(kind)),
           ),
         );
+        // Guards (P0): a skill somebody uses, reported as one that never loads.
+        expect(
+          intersection(
+            Object.values(loaded).flat(),
+            reportedIn(adapter, start),
+          ),
+        ).toEqual([]);
       });
+  };
+
+/** The skills in the harness's own folders that testbud neither reads nor reports. */
+function passedOver(adapter: TestableAdapter): readonly string[] {
+  const { skill, notLoaded } = readingOf(adapter, "");
+  const own = foldersOf(adapter.layout, "skill").map((f) => `${f.dir}/`);
+  const files = MATRIX.map((f) => f.path).filter(
+    (path) =>
+      path.endsWith("/SKILL.md") && own.some((dir) => path.startsWith(dir)),
+  );
+  // THE CONTROL: with no skill to look for, none would be missing.
+  expect(files).not.toEqual([]);
+  return difference(
+    files,
+    [...skill, ...notLoaded].map((s) => s.entry.path),
+  );
+}
+
+/**
+ * The other half of an honest answer, and it needs no agent: a skill the agent
+ * never offers is named, not passed over in silence. `except` is what testbud
+ * leaves unsaid on purpose.
+ */
+const saysWhatItLeaves =
+  (except: string) =>
+  (adapter: TestableAdapter): void => {
+    test(`each skill in the folders of ${adapter.name} is read or reported`, () => {
+      const isExcepted = picomatch(except, { dot: true });
+      expect(passedOver(adapter).filter((p) => !isExcepted(p))).toEqual([]);
+    });
   };
 
 /* eslint-disable local/no-harness-names -- the probes imported above */
 suite("the agent loads what testbud reads, and nothing else", {
   "claude-code": loadsAsRead(claudeLoads),
   codex: loadsAsRead(codexLoads),
+});
+suite("testbud passes no skill over in silence", {
+  // A plugin put in the skills folder: a skill among its agents or commands.
+  "claude-code": saysWhatItLeaves(
+    ".claude/skills/drop-in/{agents,commands}/**",
+  ),
+  // The two rules of its own depth: a hidden folder, and one folder too deep.
+  codex: saysWhatItLeaves("**/skills/{.hidden,d1/d2/d3/d4/d5/d6}/**"),
 });
 /* eslint-enable local/no-harness-names */

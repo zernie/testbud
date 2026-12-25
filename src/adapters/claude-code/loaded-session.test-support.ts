@@ -115,7 +115,7 @@ export const claudeLoads: LoadingProbe = {
     {
       in: "nested",
       surface: "skill",
-      files: `.claude/skills/${DROP_IN}/skills/**`,
+      files: `.claude/skills/${DROP_IN}/**`,
       is: "read, not loaded",
       why: "a plugin in a skills folder loads in a session of that folder's own project, not in one started below it; testbud's reading of the root is of a session at the root",
     },

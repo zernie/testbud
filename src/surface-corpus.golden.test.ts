@@ -8,7 +8,10 @@
  * and the fields that differ from a repository with no surface, which say what
  * moved.
  *
- * Regenerate with `UPDATE_SCAN_GOLDEN=1`, only in a change that means to move it.
+ * Four headers are read differently on purpose; the file still holds the old
+ * reading and the tests below say what each became. Regenerating
+ * (`UPDATE_SCAN_GOLDEN=1`) drops that record, so do it only in a change that
+ * means to move something, and empty those lists with it.
  */
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -82,6 +85,30 @@ afterAll(() => {
   for (const { dir } of work) cleanupTmpDir(dir);
 });
 
+/**
+ * Headers the old scanner took for hidden, or missed: `disable-model-invocation`
+ * hides a skill only as the header's boolean `true`. Each now scans, byte for
+ * byte, as the header that says the same thing plainly.
+ */
+const NOW_READ_AS: Readonly<Record<string, string>> = {
+  "header: hidden, a string": "header: plain",
+  "header: hidden, in the body": "header: plain",
+  "header: hidden, capitalized": "header: hidden, true",
+};
+
+/** A refused header behind a comment: the old scanner took it for the text. */
+const HEADER_AS_TEXT = "header: dropped, after a comment";
+const TEXT = "Read the diff, then say what is wrong with it.";
+const describedAs = (text: string): string =>
+  `"hasDescription":true,"description":"${text}"`;
+const asItWas = (name: string, text: string): string =>
+  name === HEADER_AS_TEXT
+    ? text.replaceAll(
+        describedAs(TEXT),
+        describedAs(`<!-- c --> --- name: [ a --- ${TEXT}`),
+      )
+    : text;
+
 const hash = (text: string): string =>
   createHash("sha256").update(text).digest("hex").slice(0, 16);
 
@@ -101,7 +128,8 @@ function pinned(reader: string, readers: Readers): readonly string[] {
       report,
       (v, key) => !HASHED_ONLY.includes(key) && !isDeepEqual(v, nothing[key]),
     );
-    return textOf([reader, name, hash(text), says], dir);
+    const line = textOf([reader, name, hash(asItWas(name, text)), says], dir);
+    return asItWas(name, line);
   });
 }
 
@@ -110,11 +138,29 @@ if (UPDATE) {
   writeFileSync(GOLDEN, `[\n${all.join(",\n")}\n]\n`);
 }
 const GOLDEN_LINES = readFileSync(GOLDEN, "utf-8").split(/,?\n/);
+const lineOf = (reader: string, name: string): string =>
+  GOLDEN_LINES.find((l) => l.startsWith(`["${reader}","${name}",`)) ?? "";
+
+/** What a repository must read as: its own line, or the one it moved to. */
+const expected = (reader: string, name: string): string =>
+  lineOf(reader, NOW_READ_AS[name] ?? name).replace(
+    JSON.stringify(NOW_READ_AS[name] ?? name),
+    JSON.stringify(name),
+  );
 
 describe.each(Object.entries(READERS))("the corpus under %s", (name, r) => {
   // Guards: a finding, a count, a path or an order that moved for a repository users have.
   it("reads as it is pinned", () => {
-    const mine = GOLDEN_LINES.filter((l) => l.startsWith(`["${name}",`));
-    expect(pinned(name, r)).toEqual(mine);
+    expect(pinned(name, r)).toEqual(
+      CORPUS.map((repo) => expected(name, repo.name)),
+    );
+  });
+
+  it("four headers read differently from before, and no other", () => {
+    const moved = Object.keys(NOW_READ_AS).filter(
+      (shape) => lineOf(name, shape) !== expected(name, shape),
+    );
+    expect(moved).toEqual(Object.keys(NOW_READ_AS));
+    expect(lineOf(name, HEADER_AS_TEXT)).toContain("--- name: [ a ---");
   });
 });

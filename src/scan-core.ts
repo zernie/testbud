@@ -38,6 +38,7 @@ import { editDistance } from "./core/edit-distance.js";
 import {
   readFrontmatter,
   frontmatterAtStart,
+  frontmatterBody,
   frontmatterScalar,
   frontmatterList,
   loadFrontmatter,
@@ -331,13 +332,26 @@ function skillName(path: string): string {
 }
 
 /**
+ * Whether only a person can start the skill. The harness asks for the boolean
+ * `true`, so a quoted `"true"` hides nothing. A header no parser reads has no
+ * booleans: its text decides.
+ */
+function onlyByPerson(md: string): boolean {
+  const header = readFrontmatter(md);
+  const key = "disable-model-invocation";
+  return header.data === null
+    ? frontmatterScalar(header, key) === "true"
+    : header.data[key] === true;
+}
+
+/**
  * The first prose paragraph of a SKILL.md body (after the frontmatter and any
  * leading `#` headings) — Claude Code's FALLBACK skill description when the
  * frontmatter omits `description`. Used so the trigger-surface check doesn't
  * overclaim "can't trigger" for a skill that has a usable body paragraph.
  */
 function firstBodyParagraph(md: string): string | undefined {
-  const body = md.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
+  const body = frontmatterBody(md);
   const para: string[] = [];
   for (const line of body.split(/\r?\n/)) {
     const t = line.trim();
@@ -662,9 +676,7 @@ export function scanSkills(
     const effectiveDesc = fm.description ?? firstBodyParagraph(md);
     // Read from the header, never the body: a body that QUOTES the key (a code
     // block, an example) must not take a skill out of the Safety ring.
-    const userInvoked =
-      frontmatterScalar(readFrontmatter(md), "disable-model-invocation") ===
-      "true";
+    const userInvoked = onlyByPerson(md);
     // Bundled-resource refs resolve against the skill's OWN dir (resources ship
     // beside the SKILL.md).
     const skillDir = dirname(onDisk);
@@ -765,7 +777,7 @@ function modelInvocableSkillSurfaces(
   const surfaces: DescribedSurface[] = [];
   for (const [path, md] of Object.entries(files)) {
     if (!cls.isSkill(path)) continue;
-    if (/^\s*disable-model-invocation:\s*true\s*$/m.test(md)) continue;
+    if (onlyByPerson(md)) continue;
     const fm = frontmatter(md);
     const description = fm.description ?? firstBodyParagraph(md);
     if (!description || description.length < 20) continue;

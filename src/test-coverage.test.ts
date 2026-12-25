@@ -79,6 +79,19 @@ function skill(name: string, extra = ""): string {
   return `---\nname: ${name}\ndescription: A skill that does ${name} things for tests\n${extra}---\n\n# ${name}\n`;
 }
 
+/** A harness with its own folders, manifest and plugin-root token. */
+const ownFolders: PluginLayout = {
+  ...claudeCodeLayout,
+  surfaces: {
+    skill: [{ dir: "mysurf/skill", scope: "plugin" }],
+    agent: [{ dir: "mysurf/agent", scope: "plugin" }],
+    command: [{ dir: "mysurf/command", scope: "plugin" }],
+  },
+  manifests: [{ path: "my-manifest.json", codec: jsonSettingsCodec }],
+  manifestPath: "my-manifest.json",
+  pluginRootTokens: ["${MY_PLUGIN_ROOT}"],
+};
+
 test("surface discovery + hook-token are layout-driven (non-CC harness)", () => {
   // A harness with its OWN surface dirs and plugin-root token — proves the
   // de-CC-ing: skills/agents are found at the layout's dirs and a hook script is
@@ -101,19 +114,10 @@ test("surface discovery + hook-token are layout-driven (non-CC harness)", () => 
     }),
   );
 
-  const layout: PluginLayout = {
-    ...claudeCodeLayout,
-    surfaces: {
-      skill: [{ dir: "mysurf/skill", scope: "plugin" }],
-      agent: [{ dir: "mysurf/agent", scope: "plugin" }],
-      command: [{ dir: "mysurf/command", scope: "plugin" }],
-    },
-    manifests: [{ path: "my-manifest.json", codec: jsonSettingsCodec }],
-    manifestPath: "my-manifest.json",
-    pluginRootTokens: ["${MY_PLUGIN_ROOT}"],
-  };
-
-  const r = findUntestedSurfaces(diskView(dir), { basePath: dir, layout });
+  const r = findUntestedSurfaces(diskView(dir), {
+    basePath: dir,
+    layout: ownFolders,
+  });
   const byKind = (k: string) =>
     r.untested.filter((s) => s.kind === k).map((s) => s.name);
   assert.deepEqual(
@@ -2172,4 +2176,26 @@ test("no skill surface in the layout → a root SKILL.md is not a skill (both en
     "map view control: with a skill surface the root SKILL.md is found",
   );
   cleanupTmpDir(dir);
+});
+
+test("one agents folder with two spellings: each file is one agent, by its short name", () => {
+  const layout: PluginLayout = {
+    ...ownFolders,
+    surfaces: {
+      agent: [
+        {
+          dir: ".acme/agents",
+          scope: "project",
+          suffixes: [".md", ".agent.md"],
+        },
+      ],
+    },
+  };
+  const files = {
+    ".acme/agents/one.agent.md": skill("one"),
+    ".acme/agents/two.md": skill("two"),
+  };
+  const agents = inMap(files, layout).untested.map((s) => s.name);
+  // Guards: `one.agent.md` listed twice, once per suffix, or as `one.agent`.
+  assert.deepEqual(agents, ["one", "two"]);
 });

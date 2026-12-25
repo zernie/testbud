@@ -534,6 +534,27 @@ test("loadPlugin: a name in BOTH scopes yields two surfaces, neither overwritten
   }
 });
 
+test("loadPlugin does not read a rules folder at the repository root", () => {
+  const rule = "---\npaths: ['**']\n---\nbody\n";
+  const files = { ".claude/rules/a.md": rule, "rules/b.md": rule };
+  const loaded = loadPlugin(mapView(files, "/repo"), claudeCodeLayout);
+  // Guards: a plain `rules/` folder read as instructions Claude Code never loads.
+  assert.deepEqual(Object.keys(loaded.files), [".claude/rules/a.md"]);
+});
+
+test("loadPlugin counts a .mcp.json that does not parse as MCP, and one without the key as none", () => {
+  const saysMcp = (text: string): boolean =>
+    loadPlugin(
+      mapView({ ".mcp.json": text }, "/repo"),
+      claudeCodeLayout,
+    ).warnings.some((w) => w.includes("MCP server(s)"));
+  // Guards: a file that declares no server counted as MCP, a broken one as none.
+  assert.deepEqual(
+    ['{"mcpServers":{"a":{}}}', "servers: a", '{"other":1}'].map(saysMcp),
+    [true, true, false],
+  );
+});
+
 test("loadPlugin reads a folder listed in both scopes once", () => {
   const root = makeTmpDir("both-scopes");
   try {

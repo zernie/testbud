@@ -6094,7 +6094,7 @@
   },
   "src/plugin-loader.test.ts": {
     "local/no-harness-names": {
-      "count": 16
+      "count": 13
     }
   },
   "src/plugin-loader.ts": {

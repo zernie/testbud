@@ -3,9 +3,9 @@
  * read, which files count there, and that none is read twice. The layout is
  * invented, so a folder name written into the loader reads nothing here.
  */
+import { sortBy } from "remeda";
 import { describe, expect, test } from "vitest";
 
-import { claudeCodeLayout } from "./adapters/claude-code/layout.js";
 import { SESSION_SKILL_FILE, type PluginLayout } from "./core/layout.js";
 import { mapView } from "./core/map-view.js";
 import { loadPlugin } from "./plugin-loader.js";
@@ -42,6 +42,9 @@ const layout: PluginLayout = {
 const skill = (dir: string, name: string): string =>
   `${dir}/${name}/${SESSION_SKILL_FILE}`;
 
+const sorted = (paths: readonly string[]): readonly string[] =>
+  sortBy(paths, (path) => path);
+
 const treeOf = (paths: readonly string[]): Record<string, string> =>
   Object.fromEntries(
     paths.map((p) => [p, `---\nname: ${p}\ndescription: d\n---\nbody\n`]),
@@ -50,13 +53,12 @@ const treeOf = (paths: readonly string[]): Record<string, string> =>
 const load = (
   files: Readonly<Record<string, string>>,
   roots: readonly string[] = [],
-  of = layout,
-) => loadPlugin(mapView(files, "/repo"), of, undefined, roots);
+) => loadPlugin(mapView(files, "/repo"), layout, undefined, roots);
 
 const keysOf = (paths: readonly string[], roots?: readonly string[]) =>
-  Object.keys(load(treeOf(paths), roots).files).sort();
+  sorted(Object.keys(load(treeOf(paths), roots).files));
 
-const EVERY = [
+const EVERY = sorted([
   skill(".one/skills", "a"),
   skill(".two/skills", "b"),
   skill("pack/skills", "c"),
@@ -66,13 +68,13 @@ const EVERY = [
   "pack/verbs/g.md",
   ".one/rules/h.mdc",
   ".two/rules/i.instructions.md",
-].sort();
+]);
 
 describe("which folders are read", () => {
   test("every folder of every kind, each file once under its real path", () => {
     const { files, sources } = load(treeOf(EVERY));
     // Guards: the first folder of a kind read alone, or a file under two keys.
-    expect(Object.keys(files).sort()).toEqual(EVERY);
+    expect(sorted(Object.keys(files))).toEqual(EVERY);
     expect(new Set(Object.values(sources)).size).toBe(EVERY.length);
   });
 
@@ -91,7 +93,7 @@ describe("which folders are read", () => {
       skill(".two/skills", "x"),
       skill("pack/skills", "x"),
     ];
-    expect(keysOf(same)).toEqual([...same].sort());
+    expect(keysOf(same)).toEqual(sorted(same));
   });
 
   test("a plugin alone moves its first folder where a project keeps the kind", () => {
@@ -151,18 +153,9 @@ describe("what the warnings say", () => {
       says: true,
     },
     { what: "a file without the key", text: '{"other":1}', says: false },
-    { what: "a file that does not parse", text: "servers: a", says: true },
   ])("MCP: $what", ({ text, says }) => {
-    const { warnings } = load({ ".mcp.json": text }, [], claudeCodeLayout);
+    const { warnings } = load({ ".mcp.json": text });
     // Guards: a file that declares no server counted as MCP.
     expect(warnings.some((w) => w.includes("MCP server(s)"))).toBe(says);
   });
-});
-
-test("a rules folder at the repository root is not a project's rules", () => {
-  const files = treeOf([".claude/rules/a.md", "rules/b.md"]);
-  // Guards: a plain `rules/` folder read as instructions the harness never loads.
-  expect(Object.keys(load(files, [], claudeCodeLayout).files)).toEqual([
-    ".claude/rules/a.md",
-  ]);
 });

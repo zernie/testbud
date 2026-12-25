@@ -39,7 +39,7 @@ import type { PluginLayout } from "./core/layout.js";
 import { renderSettings } from "./core/settings-codec.js";
 import { SURFACE_KINDS } from "./core/layout.js";
 import type { ConfigFile } from "./core/layout-files.js";
-import { foldersOf } from "./core/layout-lists.js";
+import { foldersOf, type FolderKind } from "./core/layout-lists.js";
 import {
   executableSourceDirs,
   layoutLocations,
@@ -231,14 +231,13 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a] as const))(
 describe.each(IMPLEMENTATIONS.map((a) => [a.name, a.layout] as const))(
   "%s — the layout's derived readers",
   (_name, layout: PluginLayout) => {
-    const kinds = [...SURFACE_KINDS, "rule", "output-style"] as const;
+    const dirsOf = (kinds: readonly FolderKind[]): readonly string[] =>
+      kinds.flatMap((kind) => foldersOf(layout, kind)).map((f) => f.dir);
 
     it("surfaceDirs() is every folder of every surface kind — there is no second list to disagree with", () => {
       // A layout once named a skill folder that `surfaceDirs` left out, so the
       // harness's skills were named by the port and read by nothing.
-      const listed = SURFACE_KINDS.flatMap((kind) =>
-        foldersOf(layout, kind).map((f) => f.dir),
-      );
+      const listed = dirsOf(SURFACE_KINDS);
       expect(listed).not.toEqual([]);
       expect([...surfaceDirs(layout)].sort()).toEqual(unique(listed).sort());
     });
@@ -253,14 +252,12 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a.layout] as const))(
 
     it("no path is spelled as an empty string, and no list as an empty one", () => {
       // Absence has ONE spelling: the key is omitted.
-      const dirs = kinds.flatMap((k) => foldersOf(layout, k).map((f) => f.dir));
+      const dirs = dirsOf([...SURFACE_KINDS, "rule", "output-style"]);
       expect([...dirs, layout.hookScriptsDir]).not.toContain("");
-      const lists = [
-        ...Object.values(layout.surfaces),
-        layout.rules,
-        layout.outputStyles?.folders,
-      ];
-      expect(lists.filter((list) => list?.length === 0)).toEqual([]);
+      const { skill, agent, command } = layout.surfaces;
+      const lists = [skill, agent, command, layout.rules];
+      expect(lists).not.toContainEqual([]);
+      expect(layout.outputStyles?.folders).not.toEqual([]);
     });
   },
 );

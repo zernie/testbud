@@ -38,7 +38,7 @@ Sharded on 2026-12-20: the `macos-unit` row above is out of date. On the 2026-12
 | 4 shards | 50607827430 |       7.2 min |    ~2.3 min |  3.4 to 4.5 min |   1.5 min |                                   13.3 min |
 | 3 shards | 50609302443 |       9.1 min |    ~2.7 min |  3.9 to 6.2 min |   1.2 min |                                   13.2 min |
 
-Both wall-clock numbers include queueing: a dispatch run also starts the two macOS `sandbox-nightly` rows, and the account runs at most five macOS jobs at once. With four shards a pull request starts six macOS jobs (the shards, `macos-harness`, `macos-quickstart`), so one shard always waits. With three it starts five, so none waits by construction. Without a queue, three shards come to about 10 min: the slowest shard plus the merge job. That is still over the 5-minute goal. The remaining levers are the toolchain setup each shard repeats, and the uneven split (vitest shards by file, so one shard ran 6.2 min of tests and another 3.9).
+Both wall-clock numbers include queueing: a dispatch run also starts the two macOS sandbox rows (`sandbox-on-change` since 2026-12-25), and the account runs at most five macOS jobs at once. With four shards a pull request starts six macOS jobs (the shards, `macos-harness`, `macos-quickstart`), so one shard always waits. With three it starts five, so none waits by construction. Without a queue, three shards come to about 10 min: the slowest shard plus the merge job. That is still over the 5-minute goal. The remaining levers are the toolchain setup each shard repeats, and the uneven split (vitest shards by file, so one shard ran 6.2 min of tests and another 3.9).
 
 On 2026-12-10 the `e2e` job set `TESTBUD_EGRESS_E2E_STRICT=1` ([#904](https://github.com/zernie/testbud/issues/904)): the two egress allowlist tests in `src/run-hook.e2e.test.ts`, skipped on every run before, now run or fail. Locally, outside a container, they took 2.5 s together (vitest's `tests` time, one run), so the job stays within the goal.
 
@@ -53,6 +53,28 @@ Added on 2026-12-17: the `api-breaking` gate (`scripts/check-api-breaking.ts`), 
 Moved on 2026-12-17: the `api-breaking` gate left `npm run check` (and the `check` job lost its `PR_TITLE` variable) for a step of its own in the `validate` job of `.github/workflows/pr-title.yml`, which re-runs when a pull request's title is edited, so adding a `!` re-runs it with no push. That job's checkout now fetches full history (`fetch-depth: 0`, the repository's pack is about 52 MiB locally) to find the merge-base; the step itself measured 0.62 to 0.66 s locally (three runs against `origin/main`). No new job: the `validate` job already runs `npm ci`. The full-history fetch is not yet measured on a runner; the job's `timeout-minutes: 5` bounds it.
 
 Added on 2026-12-24 for [#1438](https://github.com/zernie/testbud/issues/1438): four test files that run the built CLI over whole repositories, `src/cli-shared-files.test.ts`, `src/cli-sync-tools.test.ts`, `src/cli-unread-surface.test.ts` and `src/cli-copied-skills.test.ts`. The second runs the real `skills`, rulesync and Ruler from pinned dev dependencies, offline. Measured locally (Linux container, one run, nothing else running): 72 tests in 11.9 s wall-clock for the four together. They add no job and no install step, but `npm ci` now fetches three more packages, and that cost is not measured. The newest floor among those packages is Node 22.22.2 (rulesync), above this package's own 22.12: a contributor on an older Node 22 can use testbud but not run that one file.
+
+Moved on 2026-12-25: sandbox scenarios 8, 9, 10-bounds and 10-noexec left the nightly `sandbox-nightly` job for `sandbox-on-change`, which runs when a pull request is opened or marked ready and changes what they test (`sandbox-changes` decides, with the same path-filter action as `ci.yml`). A breakage of ours now shows in the pull request, not the night after the merge. Job durations on two nights, checkout, `npm ci` and build included:
+
+| scenario  | runner       | run 51482763678 (2026-12-24) | run 51700939782 (2026-12-25) |
+| --------- | ------------ | ---------------------------: | ---------------------------: |
+| 8         | ubuntu-24.04 |                         91 s |                        156 s |
+| 8         | macos-15     |                        150 s |                        180 s |
+| 9         | ubuntu-24.04 |                        185 s |                        185 s |
+| 10-bounds | ubuntu-24.04 |                        138 s |                        128 s |
+| 10-bounds | macos-15     |                        152 s |                        171 s |
+| 10-noexec | ubuntu-24.04 |                        103 s |                        131 s |
+
+|                                           |  before |               after |
+| ----------------------------------------- | ------: | ------------------: |
+| `sandbox-nightly`                         | 12 jobs |              6 jobs |
+| pull request that changes what they test  |  0 jobs | 6 jobs + the filter |
+| any other pull request                    |  0 jobs |          the filter |
+| runner time added to a pull request (sum) |     0 s |        819 to 951 s |
+
+The six run side by side, so a pull request waits at most for the slowest (185 s), and none is a required check. By the file lists of the last 40 commits on `main`, 30 would have run them. The two macOS rows are the sixth and seventh macOS jobs of such a pull request, over the account's five at once. They wait for the filter first, so they queue behind the required ones. The time of `sandbox-on-change` in a real pull request is not measured yet.
+
+Added on 2026-12-25: `nightly-issue`, one Linux job after the nightly rows, on the schedule only, that opens or updates the issue about a red night. A few API calls, no checkout, not measured yet. No push waits for it.
 
 ## The per-file budget
 

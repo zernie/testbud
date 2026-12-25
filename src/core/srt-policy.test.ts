@@ -41,14 +41,19 @@ test("settings allow writes only where asked, and no network", () => {
   assert.deepEqual(s.network.allowedDomains, []);
 });
 
-test("the env is built from its inputs alone; the caller's env goes last but under the marker", () => {
+test("the env is built from its inputs alone; the caller's env goes last but under the seal", () => {
   const env = srtEnv({
     path: "/bin",
     home: "/h",
     tmp: "/t",
-    marker: "/m",
+    seal: "/seal",
     command: "c",
-    launch: { startDir: "/s", deadlineSeconds: 3, pgidFile: "/p" },
+    launch: {
+      startDir: "/s",
+      deadlineSeconds: 3,
+      pgidFile: "/p",
+      hostPidNamespace: "pid:[1]",
+    },
     extra: { GUARD: "ok", VIG_SRT_CMD: "hijack", TMPDIR: "/long/tmp" },
   });
   // Guards: nothing from process.env leaks in.
@@ -61,13 +66,14 @@ test("the env is built from its inputs alone; the caller's env goes last but und
       "TMPDIR",
       "VIG_SRT_CMD",
       "VIG_SRT_DEADLINE",
-      "VIG_SRT_LAUNCHED",
+      "VIG_SRT_HOST_PIDNS",
       "VIG_SRT_PGID",
+      "VIG_SRT_SEAL",
       "VIG_SRT_START",
       "VIG_SRT_TMP",
     ],
   );
-  // Guards: a caller's env cannot replace the command or the launch marker.
+  // Guards: a caller's env cannot replace the command or the launch seal.
   assert.equal(env.VIG_SRT_CMD, "c");
   assert.equal(env.GUARD, "ok");
   // Guards: srt's own TMPDIR stays short, whatever the caller's is; the
@@ -82,9 +88,14 @@ test("a loader variable from the caller reaches srt only under its held name", (
     path: "/bin",
     home: "/h",
     tmp: "/t",
-    marker: "/m",
+    seal: "/seal",
     command: "c",
-    launch: { startDir: "/s", deadlineSeconds: 3, pgidFile: "/p" },
+    launch: {
+      startDir: "/s",
+      deadlineSeconds: 3,
+      pgidFile: "/p",
+      hostPidNamespace: "pid:[1]",
+    },
     extra: { NODE_OPTIONS: "--require=/w/x.cjs", PATH: "/w/bin", GUARD: "ok" },
   });
   // Guards: srt runs on the host; it must not preload a file a hook can rewrite,

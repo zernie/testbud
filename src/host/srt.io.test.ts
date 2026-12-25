@@ -10,6 +10,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
@@ -17,7 +18,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { srtProbeScript } from "../core/srt-policy.js";
-import { locateRipgrep, locateSrt, probeSrt, runSrtSync } from "./srt.io.js";
+import {
+  locateRipgrep,
+  locateSrt,
+  probeSrt,
+  runSrt,
+  runSrtSync,
+  type SrtRun,
+} from "./srt.io.js";
 
 const where = locateSrt();
 const cli = where.kind === "found" ? where.cli : "";
@@ -166,7 +174,143 @@ test("srt failing to start reads as not launched", () => {
   });
   assert.equal(r.launched, false);
   assert.equal(r.status, 1);
-  assert.equal(existsSync(join(root, "io", "launched")), false);
+});
+
+/** One run over `srtCli`; its command is written from the run's own io directory. */
+function plainRun(srtCli: string, command: (io: string) => string): SrtRun {
+  const { root, work } = dirs();
+  const ioDir = join(root, "io");
+  return {
+    cli: srtCli,
+    command: command(ioDir),
+    stdin: "",
+    startDir: work,
+    writable: [work],
+    denyWrite: [],
+    ioDir,
+    env: {},
+    path: PATH,
+    secretHomes: [join(root, "home")],
+    harnessSecrets: [],
+    timeoutMs: 30_000,
+  };
+}
+
+/**
+ * A stand-in srt that runs the launch script with no sandbox, so the launch
+ * verdict is held on a machine with no srt too. The commands handed to it
+ * touch only the seal of their own run. Run it with the `job-group` launcher:
+ * the `namespace` one kills every process it can see at its deadline.
+ */
+function passThroughSrt(): string {
+  const file = join(dirs().root, "pass-through.mjs");
+  writeFileSync(
+    file,
+    [
+      'import { spawnSync } from "node:child_process";',
+      'const [cmd, ...args] = process.argv.slice(process.argv.indexOf("--") + 1);',
+      'process.exit(spawnSync(cmd, args, { stdio: "inherit" }).status ?? 1);',
+    ].join("\n"),
+  );
+  return file;
+}
+
+/** A run with no sandbox around it, stopped by its own group alone. */
+const unconfinedRun = (command: (io: string) => string): SrtRun => ({
+  ...plainRun(passThroughSrt(), command),
+  launcher: "job-group",
+});
+
+const sealIn = (io: string): string => `'${join(io, "launch-seal")}'`;
+
+const TAMPERS: readonly (readonly [string, (io: string) => string])[] = [
+  ["deletes the seal", (io) => `rm ${sealIn(io)}`],
+  ["writes to the seal", (io) => `printf not-launched > ${sealIn(io)}`],
+  [
+    // A host that opened the seal by its path after the run would hang here.
+    "puts a pipe nobody writes to in the seal's place",
+    (io) => `rm ${sealIn(io)} && mkfifo ${sealIn(io)}`,
+  ],
+];
+
+// Guards: a command that ran always reads as launched, whatever it does to the
+// file it can write; before, deleting one turned its run into "the sandbox
+// failed before the command started" (#1085).
+test.each(TAMPERS)("sync: a command that %s is launched", (_, command) => {
+  const r = runSrtSync(unconfinedRun(command));
+  assert.deepEqual([r.launched, r.status], [true, 0]);
+});
+
+test.each(TAMPERS)(
+  "async: a command that %s is launched",
+  async (_, command) => {
+    const r = await runSrt(unconfinedRun(command));
+    assert.deepEqual([r.launched, r.status], [true, 0]);
+  },
+);
+
+/**
+ * What busybox `rm -rf /` amounts to in the io directory: GNU rm refuses `/`,
+ * busybox does not, so on Alpine every file the sandbox lets it write is gone.
+ */
+const wipe = (io: string): string =>
+  `find '${io}' -mindepth 1 -delete 2>/dev/null; exit 0`;
+
+test.skipIf(!usable)(
+  "a confined command that removes everything in its io directory is launched",
+  async () => {
+    const sync = plainRun(cli, wipe);
+    assert.equal(runSrtSync(sync).launched, true);
+    // Guards: the wipe happened, so the verdict was not read off a kept file.
+    assert.equal(existsSync(join(sync.ioDir, "launch-seal")), false);
+    assert.equal((await runSrt(plainRun(cli, wipe))).launched, true);
+  },
+);
+
+test("the command finds the seal already empty", () => {
+  // Guards: the seal's text is gone before the command starts, so the command
+  // cannot put it back and pass its own run off as one that never started.
+  const r = runSrtSync(unconfinedRun((io) => `wc -c < ${sealIn(io)}`));
+  assert.equal(r.stdout.trim(), "0");
+});
+
+test("a start directory that is gone is not a launch", () => {
+  // Guards: the seal breaks last, right before the command, so a launch script
+  // that failed is never reported as the command's own exit 125.
+  const run = unconfinedRun(() => "true");
+  const r = runSrtSync({ ...run, startDir: join(run.startDir, "gone") });
+  assert.deepEqual([r.launched, r.status], [false, 125]);
+});
+
+test.skipIf(process.platform !== "linux")(
+  "the namespace launcher refuses to start in the host's own pid namespace",
+  () => {
+    // Guards: its deadline is `kill -KILL -1`, which there kills every process
+    // of the user. The `sleep` that fails keeps this test harmless without the
+    // guard: the kill comes only after a sleep that ended well.
+    const bin = join(dirs().root, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "sleep"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const r = runSrtSync({
+      ...plainRun(passThroughSrt(), () => "true"),
+      launcher: "namespace",
+      path: `${bin}:${PATH}`,
+    });
+    assert.deepEqual([r.launched, r.status], [false, 125]);
+    assert.match(r.stderr, /no process namespace of its own/);
+  },
+);
+
+test("each run gets its own seal", () => {
+  // Guards: nothing one run learned can answer for another.
+  const stopped = join(dirs().root, "stopped.mjs");
+  writeFileSync(stopped, "process.exit(1)");
+  const seal = (): string => {
+    const run = plainRun(stopped, () => "true");
+    assert.equal(runSrtSync(run).launched, false);
+    return readFileSync(join(run.ioDir, "launch-seal"), "utf-8");
+  };
+  assert.notEqual(seal(), seal());
 });
 
 test("srt scans with testbud's pinned ripgrep, not the PATH's", () => {

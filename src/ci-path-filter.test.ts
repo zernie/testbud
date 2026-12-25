@@ -42,24 +42,41 @@ import ts from "typescript";
 import { extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const CI = resolve(import.meta.dirname, "..", ".github", "workflows", "ci.yml");
+const WORKFLOWS = resolve(import.meta.dirname, "..", ".github", "workflows");
+const CI = join(WORKFLOWS, "ci.yml");
+const PLATFORM = join(WORKFLOWS, "platform.yml");
 
 interface Step {
   uses?: string;
   with?: Record<string, string>;
 }
 
-/** The `dorny/paths-filter` step the `changes` job actually declares. */
-function filterStep(): { version: string; with: Record<string, string> } {
-  const wf = yaml.load(readFileSync(CI, "utf8")) as {
-    jobs?: { changes?: { steps?: Step[] } };
+interface Job {
+  if?: string;
+  needs?: string;
+  permissions?: Record<string, string>;
+  steps?: Step[];
+}
+
+/** One job of a workflow file, by name; empty when the file has none. */
+function jobOf(file: string, name: string): Job {
+  const wf = yaml.load(readFileSync(file, "utf8")) as {
+    jobs?: Record<string, Job>;
   };
-  const step = (wf.jobs?.changes?.steps ?? []).find((x) =>
+  return wf.jobs?.[name] ?? {};
+}
+
+/** The `dorny/paths-filter` step a classifier job actually declares. */
+function filterStep(
+  file = CI,
+  job = "changes",
+): { version: string; with: Record<string, string> } {
+  const step = (jobOf(file, job).steps ?? []).find((x) =>
     (x.uses ?? "").startsWith("dorny/paths-filter@"),
   );
   if (step?.uses === undefined || step.with === undefined)
     throw new Error(
-      "no `dorny/paths-filter` step with a `with:` block in the `changes` job — " +
+      `no \`dorny/paths-filter\` step with a \`with:\` block in the \`${job}\` job — ` +
         "the classifier was replaced, and this test can no longer see the rule " +
         "it is asserting",
     );
@@ -68,10 +85,7 @@ function filterStep(): { version: string; with: Record<string, string> } {
 
 /** The `permissions:` the `changes` job declares for itself. */
 function changesPermissions(): Record<string, string> {
-  const wf = yaml.load(readFileSync(CI, "utf8")) as {
-    jobs?: { changes?: { permissions?: Record<string, string> } };
-  };
-  return wf.jobs?.changes?.permissions ?? {};
+  return jobOf(CI, "changes").permissions ?? {};
 }
 
 /** The filters, parsed out of the step's YAML block scalar. */
@@ -236,6 +250,54 @@ describe("the changes job classifies a diff", () => {
     // is also why this file can no longer assert them — they are not ours.
     expect(decide("root", [])).toBe(false);
     expect(decide("site", [])).toBe(false);
+  });
+});
+
+describe("platform.yml runs the sandbox rows a pull request can break", () => {
+  const step = filterStep(PLATFORM, "sandbox-changes");
+  const patterns =
+    (yaml.load(step.with["filters"] ?? "") as Record<string, string[]>)[
+      "sandbox"
+    ] ?? [];
+  const runs = (file: string): boolean => fileMatches(file, patterns);
+
+  it("uses the same pinned action and quantifier as ci.yml", () => {
+    // Guards: the predicate transcribed above holds for this filter too.
+    expect(step.version).toBe(filterStep().version);
+    expect(step.with["predicate-quantifier"]).toBe("some-with-excludes");
+  });
+
+  it.each([
+    "src/host/srt.io.ts",
+    "src/run-hook.ts",
+    "src/eval.ts",
+    "src/cli-flags.ts",
+    "package-lock.json",
+    "test/e2e/sandbox-scenarios/run-scenario.ts",
+    "test/fixtures/sandbox-guards/manifest.json",
+    ".github/workflows/platform.yml",
+  ])("runs them for %s", (file) => {
+    expect(runs(file)).toBe(true);
+  });
+
+  it.each([
+    "README.md",
+    "docs/safety.md",
+    "src/CLAUDE.md",
+    "src/host/srt.io.test.ts",
+    "src/rules/index.ts",
+    "site/src/App.tsx",
+  ])("does not run them for %s alone", (file) => {
+    expect(runs(file)).toBe(false);
+  });
+
+  it("a classifier that failed or gave no answer runs them", () => {
+    // Guards: without `!cancelled()` a failed classifier skips this job, and a
+    // skip looks like a pass; `== 'true'` would skip on an empty output.
+    const job = jobOf(PLATFORM, "sandbox-on-change");
+    expect(job.needs).toBe("sandbox-changes");
+    expect(job.if).toContain("!cancelled()");
+    expect(job.if).toContain("outputs.sandbox != 'false'");
   });
 });
 

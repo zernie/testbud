@@ -5,7 +5,7 @@
  *
  * Pure: every answer is about a path.
  */
-import { foldersOf, suffixOf } from "./layout-lists.js";
+import { foldersOf, stemIn } from "./layout-lists.js";
 import type { FileFolder } from "./layout-files.js";
 import {
   SESSION_SKILL_FILE,
@@ -27,7 +27,7 @@ export const isLoadable = (
 ): boolean =>
   kind === "skill"
     ? lastSegment(rel) === SESSION_SKILL_FILE
-    : rel.endsWith(suffixOf(folder));
+    : stemIn(folder, rel) !== null;
 
 /**
  * Whether `rel` is a markdown file that `folder` holds and the harness does not
@@ -109,11 +109,10 @@ export function isRuleFile(layout: PluginLayout, path: string): boolean {
  * A subagent's name: its path under the folder, `/` written `:`, without the
  * suffix, so `agents/review/security.md` is `review:security`. A file name alone
  * would not be unique once the folder is read recursively, and the delegation
- * graph keys agents by name. `null` when `path` is in no agents folder.
+ * graph keys agents by name. `null` when `path` is no agent file.
  */
 export function agentNameIn(layout: PluginLayout, path: string): string | null {
   const at = folderHolding(layout, "agent", path);
-  return at === null
-    ? null
-    : at.rel.slice(0, -suffixOf(at.folder).length).replaceAll("/", ":");
+  const stem = at === null ? null : stemIn(at.folder, at.rel);
+  return stem === null ? null : stem.replaceAll("/", ":");
 }

@@ -38,7 +38,7 @@ import {
   resolveImports,
 } from "./core/instruction-chain.js";
 import type { PluginLayout, SkillDiscovery } from "./core/layout.js";
-import { foldersOf, suffixOf } from "./core/layout-lists.js";
+import { foldersOf, stemIn } from "./core/layout-lists.js";
 import { sessionSkillDirs, skillDiscoveryOf } from "./core/layout.js";
 import type { EvidenceReader } from "./core/harness-evidence.js";
 import {
@@ -194,8 +194,8 @@ const ruleFiles = (
   excluded: (abs: string) => boolean,
 ): readonly string[] =>
   foldersOf(layout, "rule", "project").flatMap((folder) =>
-    filesOfDir(view, folder.dir, excluded).filter((path) =>
-      path.endsWith(suffixOf(folder)),
+    filesOfDir(view, folder.dir, excluded).filter(
+      (path) => stemIn(folder, path) !== null,
     ),
   );
 

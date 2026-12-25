@@ -125,7 +125,7 @@ function folderRuleFiles(
 ): readonly string[] {
   const homes = globSync(home, walkOptions(realRoot, fs));
   return onePerReal(realRoot, homes).flatMap(({ rel, real }) =>
-    globSync(files, { ...walkOptions(real, fs), nodir: true }).map(
+    globSync([...files], { ...walkOptions(real, fs), nodir: true }).map(
       (sub) => `${rel}/${sub}`,
     ),
   );

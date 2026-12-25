@@ -10,7 +10,8 @@ import {
   projectHome,
   rootedFolders,
   settingsFiles,
-  suffixOf,
+  stemIn,
+  suffixesOf,
 } from "./layout-lists.js";
 import { jsonSettingsCodec as codec } from "./settings-codec.js";
 
@@ -26,7 +27,7 @@ const layout: PluginLayout = {
     // A kind no project folder exists for.
     command: [{ dir: "commands", scope: "plugin" }],
   },
-  rules: [{ dir: ".one/rules", scope: "project", suffix: ".mdc" }],
+  rules: [{ dir: ".one/rules", scope: "project", suffixes: [".mdc"] }],
   settings: {
     repo: [
       { path: ".one/a.json", codec },
@@ -64,9 +65,20 @@ describe("foldersOf", () => {
     expect(projectHome(layout, "skill")).toBe(".one/skills");
   });
 
-  test("a folder says its own suffix, `.md` when it says none", () => {
-    expect(foldersOf(layout, "rule").map(suffixOf)).toEqual([".mdc"]);
-    expect(foldersOf(layout, "command").map(suffixOf)).toEqual([".md"]);
+  test("a folder says its own suffixes, `.md` when it says none", () => {
+    expect(foldersOf(layout, "rule").map(suffixesOf)).toEqual([[".mdc"]]);
+    expect(foldersOf(layout, "command").map(suffixesOf)).toEqual([[".md"]]);
+  });
+
+  test.each([
+    { suffixes: [".md", ".agent.md"] as const },
+    { suffixes: [".agent.md", ".md"] as const },
+  ])("a name loses the longest suffix it ends with: $suffixes", (listed) => {
+    const folder = { dir: ".one/agents", scope: "project", ...listed } as const;
+    // Guards: `one.agent.md` named `one.agent` when `.md` is written first.
+    expect(stemIn(folder, "one.agent.md")).toBe("one");
+    expect(stemIn(folder, "sub/two.md")).toBe("sub/two");
+    expect(stemIn(folder, "notes.txt")).toBeNull();
   });
 });
 

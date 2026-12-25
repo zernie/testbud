@@ -17,7 +17,7 @@ import {
   type SurfaceKind,
 } from "./core/layout.js";
 import type { FileFolder } from "./core/layout-files.js";
-import { foldersOf, suffixOf } from "./core/layout-lists.js";
+import { foldersOf, suffixesOf } from "./core/layout-lists.js";
 import { basename, join, normalize, relative } from "./posix-path.js";
 
 /**
@@ -98,6 +98,7 @@ type NamedEntry =
 interface KeyRead<F> {
   readonly r: OverlayReaders<F>;
   readonly kind: SurfaceKind;
+  /** The ending a named entry's file gets: the longest, so its name is cut back whole. */
   readonly suffix: string;
   readonly key: ManifestSurfaceKey;
 }
@@ -287,7 +288,7 @@ export function manifestOverlays<F>(
     if (key === undefined || folder === undefined || value === undefined)
       return [];
     const tree = overlayOf(
-      { r, kind, suffix: suffixOf(folder), key },
+      { r, kind, suffix: suffixesOf(folder).at(0) ?? "", key },
       parseListing(value, key),
       manifestPath,
     );

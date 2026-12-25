@@ -12,7 +12,7 @@
 import { minimatch } from "minimatch";
 import { sortBy } from "remeda";
 
-import { foldersOf, suffixOf } from "./layout-lists.js";
+import { foldersOf, suffixesOf } from "./layout-lists.js";
 import type { PluginLayout } from "./layout.js";
 
 /** One rules dir every folder may have, as globs. */
@@ -20,7 +20,7 @@ export interface FolderRules {
   /** Finds each folder's own dir (`pkg/.claude/rules`). */
   readonly home: string;
   /** Finds the rule files inside one. */
-  readonly files: string;
+  readonly files: readonly string[];
 }
 
 /**
@@ -36,7 +36,7 @@ export function folderRulesPatterns(
   if ((layout.folderInstructionFiles ?? []).length === 0) return [];
   return foldersOf(layout, "rule", "project").map((folder) => ({
     home: `**/*/${folder.dir}`,
-    files: `**/*${suffixOf(folder)}`,
+    files: suffixesOf(folder).map((suffix) => `**/*${suffix}`),
   }));
 }
 
@@ -56,7 +56,9 @@ export function folderInstructionPatterns(
 ): readonly string[] {
   return [
     ...folderNamePatterns(layout),
-    ...folderRulesPatterns(layout).map((r) => `${r.home}/${r.files}`),
+    ...folderRulesPatterns(layout).flatMap((r) =>
+      r.files.map((files) => `${r.home}/${files}`),
+    ),
   ];
 }
 

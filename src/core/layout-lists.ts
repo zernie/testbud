@@ -48,8 +48,19 @@ export const foldersOf = (
     (f) => scope === undefined || f.scope === scope,
   );
 
-/** What the name of a file the harness reads in `folder` ends with. */
-export const suffixOf = (folder: FileFolder): string => folder.suffix ?? ".md";
+/** What the name of a file the harness reads in `folder` may end with, the longest first. */
+export const suffixesOf = (folder: FileFolder): readonly string[] =>
+  [...(folder.suffixes ?? [".md"])].sort((a, b) => b.length - a.length);
+
+/**
+ * The path `rel` without the suffix the harness reads files of `folder` by, the
+ * longest one it ends with. `null` when it ends with none: the harness does not
+ * read it.
+ */
+export function stemIn(folder: FileFolder, rel: string): string | null {
+  const suffix = suffixesOf(folder).find((s) => rel.endsWith(s));
+  return suffix === undefined ? null : rel.slice(0, -suffix.length);
+}
 
 /**
  * Where a repository keeps `kind` for this harness, and so where testbud puts

@@ -88,7 +88,7 @@ import {
 } from "./source-kinds.js";
 import type { PluginLayout } from "./core/layout.js";
 import type { FileFolder } from "./core/layout-files.js";
-import { foldersOf, rootedFolders, suffixOf } from "./core/layout-lists.js";
+import { foldersOf, rootedFolders, suffixesOf } from "./core/layout-lists.js";
 import { agentNameIn } from "./core/surface-files.js";
 import {
   countEvidence,
@@ -601,10 +601,12 @@ function discoverAgents(
   const out: Surface[] = [];
   const homes = surfaceHomes("agent", harness);
   const found = view.glob(
-    homes.map((home) => `${home.dir}/**/*${suffixOf(home)}`),
+    homes.flatMap((home) =>
+      suffixesOf(home).map((suffix) => `${home.dir}/**/*${suffix}`),
+    ),
     { cwd: basePath, ignore },
   );
-  for (const path of [...found].sort()) {
+  for (const path of [...new Set(found)].sort()) {
     const content = hookDiskOf(view).read(join(basePath, path));
     // The scoped name is written in POSIX (`/`), as the classifier's is.
     const rel = path.split(sep).join("/");

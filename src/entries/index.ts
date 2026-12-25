@@ -1,6 +1,6 @@
 // 🔴 PUBLIC ENTRY POINT `testbud` — every export here is a promise to users. The default for a
 // symbol is INTERNAL. It is exported only if (a) a NAMED external consumer uses it, or (b) it is
-// a deliberate extension point listed in STABILITY.md (the adapter kit is the example). "Might
+// a deliberate extension point listed in docs/contributing/api-stability.md (the adapter kit is the example). "Might
 // be useful" is neither. Review point: the diff of `api-surface/testbud.api.md`, which
 // `npm run api:check` fails on.
 /**

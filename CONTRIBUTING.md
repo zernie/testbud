@@ -234,7 +234,9 @@ step-by-step lives in the `add-a-linter` contributor skill
   usually be asked to be reshaped so the same mistake cannot be written again.
 - **Breaking changes are allowed.** They ship as a major version, so say who is
   affected and what the upgrade path is, and mark the commit `feat!:` or with a
-  `BREAKING CHANGE:` footer.
+  `BREAKING CHANGE:` footer. They are rare and collected into one version: see
+  [API stability](docs/contributing/api-stability.md) for what counts as one, and
+  for how a public name is chosen.
 - **Credit.** Your commit keeps your authorship. Maintainers build on top of it
   rather than rewrite it, and the PR description names you.
 

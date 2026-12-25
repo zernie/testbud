@@ -48,7 +48,7 @@
  *    an in-process tool would remove the standing-up cost this surface assumes.
  *
  * Until then: not covered by the stability guarantee, may change or be removed
- * without a major bump. See `docs/../STABILITY.md` and `src/experimental.ts`.
+ * without a major bump. See `docs/experimental.md`.
  *
  * @experimental
  * @module

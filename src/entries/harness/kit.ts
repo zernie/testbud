@@ -1,6 +1,6 @@
 // 🔴 PUBLIC ENTRY POINT `testbud/harness/kit` — every export here is a promise to users. The default for a
 // symbol is INTERNAL. It is exported only if (a) a NAMED external consumer uses it, or (b) it is
-// a deliberate extension point listed in STABILITY.md (the adapter kit is the example). "Might
+// a deliberate extension point listed in docs/contributing/api-stability.md (the adapter kit is the example). "Might
 // be useful" is neither. Review point: the diff of `api-surface/testbud-harness-kit.api.md`, which
 // `npm run api:check` fails on.
 /**
@@ -12,13 +12,13 @@
  * eval runners call. testbud ships a Claude Code adapter; building your own is welcome and
  * supported — see `docs/authoring-an-adapter.md`.
  *
- * HOW THE PORTS GROW. An adapter is written against a version of these types
- * and must keep compiling against the next, so after a release a new member of
- * a port, of what its methods return, and of what `HarnessAdapter` holds is
- * OPTIONAL, and an adapter without it means "not declared", never a guess.
- * What testbud hands an adapter's method may gain members freely. A type
- * marked `@beta`, and a member named `experimental_…`, is not settled yet and
- * may change in a minor release.
+ * BETA, and HOW THE PORTS GROW. The entry may change in a minor release until an
+ * adapter for a third agent ships on it (docs/experimental.md, "Beta entries").
+ * Within that, prefer growth an existing adapter survives: a new member of a
+ * port, of what its methods return, or of `HarnessAdapter` is OPTIONAL, and an
+ * adapter without it means "not declared", never a guess. What testbud hands an
+ * adapter's method may gain members freely. A type marked `@beta`, and a member
+ * named `experimental_…`, is the least settled part.
  *
  *   import {
  *     type HarnessAdapter, type HarnessDialect, type PluginLayout,

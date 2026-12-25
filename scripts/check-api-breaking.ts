@@ -232,7 +232,7 @@ async function main(): Promise<number> {
   console.error(
     `api-breaking: ${String(findings.length)} stable declaration(s) removed or changed against ${at}. ` +
       "Make it additive (a new optional field or parameter, a new export, deprecate instead of remove), " +
-      'or mark the pull request breaking with a "!" title (feat!: …): editing the title re-runs this check; see STABILITY.md.',
+      'or mark the pull request breaking with a "!" title (feat!: …): editing the title re-runs this check; see docs/contributing/api-stability.md.',
   );
   return 1;
 }

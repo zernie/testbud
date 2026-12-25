@@ -81,6 +81,10 @@ is: `NaN` and `Infinity`, a `Map`, `Set`, `Date` or other class instance, a
 value that contains itself, and a value that reads differently each time (a
 getter, a clock).
 
+**A testbud upgrade makes a lock stale only in a major version.** What testbud
+itself hashes, such as a harness's run defaults and a battery's default model, does
+not change in a minor one.
+
 An eval file with no committed lock fails `--check` too. So does a lock an older
 testbud recorded in a format this one does not read: it is never replayed, and
 the message says to run `testbud eval --update`.

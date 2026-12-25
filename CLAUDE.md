@@ -1,4 +1,4 @@
-<!-- testbud:sha256:e44b9c513aab48f3 compiled from CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:ce20e63dcef0d3a2 compiled from CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -152,7 +152,7 @@ BUILD + TOOLING + GENERATED:
 ### Export Naming
 
 **Enforced by:** `local/experimental-name`
-**Why:** Unstable exports carry an `experimental_` name, `@experimental` and `@beta`, each implying the others (this lint), and stable ones `@public`; a name has one entry bar a `@deprecated` copy (scripts/export-gates.test.ts); `paid_` marks the last name before money is spent (scripts/check-export-prefixes.mjs); verb, noun, combinator and `define…` naming is guidance only. [Details](STABILITY.md#naming)
+**Why:** Unstable exports carry an `experimental_` name, `@experimental` and `@beta`, each implying the others (this lint), and stable ones `@public`; a name has one entry bar a `@deprecated` copy (scripts/export-gates.test.ts); `paid_` marks the last name before money is spent (scripts/check-export-prefixes.mjs); verb, noun, combinator and `define…` naming is guidance only. [Details](docs/contributing/api-stability.md#naming)
 
 ### Never Skip Tests
 

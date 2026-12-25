@@ -275,12 +275,16 @@ runs. When a newer testbud adds a rule to it, your repo gets that rule on
 upgrade — no edit, no re-run of `init`. A list of rules copied into your config
 would stay the list from the day you copied it.
 
-⚠️ **Adding a rule to `testbud:recommended` is a breaking change**, released as
-a new major version, because it can turn your CI red with no change on your
-side. ESLint treats `eslint:recommended` the same way. Removing a rule from the
-preset is not breaking. To control exactly when new rules start failing CI, pin
-the testbud version in `package.json` (the GitHub Action runs that version) or
-list the rules yourself in `rules` instead of extending the preset.
+⚠️ **Adding a rule to `testbud:recommended`, or raising one to `error` in it, is a
+breaking change**, released as a new major version. ESLint treats
+`eslint:recommended` the same way. Removing a rule from the preset is not breaking.
+
+**A rule that is already there may find more real mistakes in a minor or patch
+release.** That is not a breaking change, although it can turn your CI red.
+
+To control when either reaches your CI, pin the exact testbud version in
+`package.json` (the GitHub Action runs that version). Listing the rules yourself in
+`rules`, instead of extending the preset, stops only the first.
 
 An unknown preset name is refused:
 

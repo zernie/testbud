@@ -1,6 +1,6 @@
 // 🔴 PUBLIC ENTRY POINT `testbud/hook/testing` — every export here is a promise to users. The default
 // for a symbol is INTERNAL. It is exported only if (a) a NAMED external consumer uses it, or (b)
-// it is a deliberate extension point listed in STABILITY.md. Review point: the diff of
+// it is a deliberate extension point listed in docs/contributing/api-stability.md. Review point: the diff of
 // `api-surface/testbud-hook-testing.api.md`, which `npm run api:check` fails on.
 /**
  * `testbud/hook/testing` — everything for testing a hook: load a compiled hook

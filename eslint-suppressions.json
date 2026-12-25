@@ -362,7 +362,7 @@
   },
   "src/adapters/claude-code/hook-protocol.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
+      "count": 1
     },
     "boundaries/dependencies": {
       "count": 2
@@ -793,7 +793,7 @@
   },
   "src/adapters/codex/hook-protocol.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
+      "count": 2
     },
     "boundaries/dependencies": {
       "count": 2

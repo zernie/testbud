@@ -2,8 +2,8 @@
 
 Something experimental is shipped, but we do not promise to keep it. It can
 change shape, be renamed, or disappear in any release, including a patch
-release. Changing it is **not** a breaking change and does not bump the major
-version. Two things are experimental:
+release. Renaming an `experimental_` name is **not** a breaking change and does
+not bump the major version. Two things are experimental:
 
 - a name you import from testbud that starts with `experimental_`;
 - everything in an entry marked `experimental` in

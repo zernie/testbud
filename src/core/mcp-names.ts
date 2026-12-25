@@ -7,9 +7,11 @@
  */
 
 /**
- * Which of a harness's two spellings: the one the model calls a tool by, or
- * the one a config file (a `tools:` list, a hook matcher) uses. Most harnesses
- * have one spelling and ignore it.
+ * Which of a harness's two spellings of one tool. `model`: its name at run
+ * time, which the model calls it by and a hook matcher is tested against.
+ * `config`: its entry in a tools list (an agent's `tools:`, a skill's
+ * `allowed-tools:`), and nowhere else. Most harnesses have one spelling and
+ * ignore this.
  *
  * @public
  */

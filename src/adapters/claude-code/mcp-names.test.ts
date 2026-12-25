@@ -32,3 +32,19 @@ test("any other tool keeps the plain reading", () => {
   });
   expect(read("Read")).toEqual({ kind: "not-mcp" });
 });
+
+test.each([
+  "mcp__github__search",
+  "mcp__github",
+  "mcp__github__*",
+  "mcp__plugin_db__query",
+  "MCP__github__search",
+  "Read",
+])("%s reads the same in a tools list and at run time", (token) => {
+  // Guards: a hook matcher judged by a spelling the agent does not use there.
+  const at = (place: "model" | "config") => ({
+    ref: claudeCodeDialect.mcpTool.read({ token, servers: ["db"], place }),
+    name: claudeCodeDialect.mcpTool.name({ server: "db", tool: token, place }),
+  });
+  expect(at("model")).toEqual(at("config"));
+});

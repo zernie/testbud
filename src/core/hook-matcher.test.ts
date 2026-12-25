@@ -16,7 +16,7 @@ import {
   type HookMatcherEntry,
 } from "./hook-matcher.js";
 import { claudeCodeDialect as d } from "../adapters/claude-code/dialect.js";
-import { joinedMcpNames } from "./mcp-names.js";
+import { joinedMcpNames, type McpToolNames } from "./mcp-names.js";
 import { sharedSuite } from "../testing/harnesses.test-support.js";
 
 // ---------------------------------------------------------------------------
@@ -662,6 +662,18 @@ test("another spelling is probed, advised and resolved in its own names", () => 
   assert.equal(issues("srv:ghost/.*")[0]?.kind, "mcp-undeclared");
   // Guards: another harness's spelling means nothing here.
   assert.deepEqual(issues("mcp__ghost__.*"), []);
+});
+
+test("a matcher is read in the run-time spelling, not the tools list's", () => {
+  const at = { model: joinedMcpNames("srv:", "-"), config: d.mcpTool };
+  const names: McpToolNames = {
+    name: (q) => at[q.place].name(q),
+    read: (q) => at[q.place].read(q),
+  };
+  // Guards: a harness that spells one tool two ways, judged by the wrong one.
+  assert.deepEqual(kindsOf("srv:memory-.*", ["memory"], names), []);
+  const [kind] = kindsOf("srv:ghost-.*", ["memory"], names);
+  assert.equal(kind, "mcp-undeclared");
 });
 
 test("a spelling with no prefix gets no MCP finding", () => {

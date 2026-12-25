@@ -97,7 +97,6 @@ import {
   spellingOf,
   type Spelling,
 } from "./mcp-matcher.js";
-import { readMcpTool } from "./mcp-tool.js";
 import { judgeSourceMatcher, matcherSubjectOf } from "./matcher-subjects.js";
 
 // ---------------------------------------------------------------------------
@@ -339,7 +338,12 @@ function toolTypoFinding(
 ): Untagged | null {
   if (!isBareToolToken(matcher)) return null;
   // It may be an MCP tool, which is no typo of a built-in one.
-  if (readMcpTool(matcher, dialect).kind !== "not-mcp") return null;
+  const ref = dialect.mcpTool.read({
+    token: matcher,
+    servers: [],
+    place: "model",
+  });
+  if (ref.kind !== "not-mcp") return null;
   if (new Set(dialect.builtinAgentTools).has(matcher)) return null;
   const near = closestTool(matcher, dialect);
   if (near === null) return null; // far/unknown → likely a plugin tool, not a typo

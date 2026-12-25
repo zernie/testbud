@@ -20,12 +20,13 @@ const SERVER = "serverseg";
 const TOOL = "toolseg";
 
 /**
- * The prefix and the separator of the spelling a config file uses, or `null`
+ * The prefix and the separator of a tool's name at run time, which is what a
+ * matcher is tested against, or `null`
  * when a name does not show an MCP tool for what it is: it has no prefix, or
  * does not put the server before the tool.
  */
 function mcpAffixesOf(names: McpToolNames): McpAffixes | null {
-  const name = names.name({ server: SERVER, tool: TOOL, place: "config" });
+  const name = names.name({ server: SERVER, tool: TOOL, place: "model" });
   const at = name.indexOf(SERVER);
   if (at < 1 || !name.endsWith(TOOL)) return null;
   const separator = name.slice(at + SERVER.length, -TOOL.length);
@@ -44,7 +45,7 @@ export const nameIn = (
   { names }: Pick<Spelling, "names">,
   server: string,
   tool: string,
-): string => names.name({ server, tool, place: "config" });
+): string => names.name({ server, tool, place: "model" });
 
 /**
  * A token starts with the prefix's word (`mcp`) followed by a separator — it is
@@ -102,7 +103,7 @@ export function pinnedServer(
   { names, servers }: Spelling,
 ): { readonly server: string | null } | null {
   const token = `${literalHead(matcher)}x`;
-  const ref = names.read({ token, servers, place: "config" });
+  const ref = names.read({ token, servers, place: "model" });
   return ref.kind === "mcp" && ref.tool !== null ? ref : null;
 }
 
@@ -111,7 +112,7 @@ export function mayNameOneTool(
   token: string,
   { names, servers }: Spelling,
 ): boolean {
-  const ref = names.read({ token, servers, place: "config" });
+  const ref = names.read({ token, servers, place: "model" });
   return ref.kind === "unknown" || (ref.kind === "mcp" && ref.tool !== null);
 }
 

@@ -9,7 +9,7 @@
           "agents": 0,
           "commands": 0,
           "outputStyles": "not-supported",
-          "hooks": 2,
+          "hooks": 3,
           "mcp": false
         },
         "safetyUnits": 0,
@@ -74,6 +74,22 @@
           "pluginRootToken": "${PLUGIN_ROOT}"
         },
         "source": "loaded",
+        "file": ".codex/hooks.json",
+        "event": "PostToolUse",
+        "command": "echo from-hooks-file",
+        "line": {
+          "kind": "hand-written"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "harness": {
+          "name": "codex",
+          "pluginRootToken": "${PLUGIN_ROOT}"
+        },
+        "source": "loaded",
         "file": ".codex/config.toml",
         "event": "PreToolUse",
         "command": "echo from-settings",
@@ -102,6 +118,14 @@
       }
     ],
     "handWrittenHooks": [
+      {
+        "file": ".codex/hooks.json",
+        "event": "PostToolUse",
+        "command": "echo from-hooks-file",
+        "harnesses": [
+          "codex"
+        ]
+      },
       {
         "file": ".codex/config.toml",
         "event": "PreToolUse",
@@ -214,7 +238,7 @@
             "agents": 0,
             "commands": 0,
             "outputStyles": "not-supported",
-            "hooks": 2,
+            "hooks": 3,
             "mcp": false
           }
         }
@@ -245,10 +269,10 @@
           "weight": 1,
           "findings": [
             "1 hook on an unknown event (never fire)",
-            "2 hand-written hook lines not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
+            "3 hand-written hook lines not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
           ],
           "advisoryFindings": [
-            "2 hand-written hook lines not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
+            "3 hand-written hook lines not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
           ],
           "deadSurface": true
         },
@@ -266,7 +290,7 @@
           "weight": 1,
           "advisory": true,
           "findings": [
-            "2 hand-written hook lines not checked: coverage not measured"
+            "3 hand-written hook lines not checked: coverage not measured"
           ]
         },
         {
@@ -313,7 +337,7 @@
     "inventory": {
       "skills": 0,
       "agents": 0,
-      "hooks": 2,
+      "hooks": 3,
       "commands": 0,
       "outputStyles": "not-supported",
       "mcp": false,

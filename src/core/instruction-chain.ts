@@ -61,7 +61,7 @@
  * exists to prevent.
  */
 import type { PluginLayout } from "./layout.js";
-import { foldersOf, settingsFiles, suffixOf } from "./layout-lists.js";
+import { foldersOf, settingsFiles, stemIn } from "./layout-lists.js";
 import type { FileFolder } from "./layout-files.js";
 
 /**
@@ -378,12 +378,7 @@ export const INSTRUCTION_SHAPES: ReadonlyArray<{
 /** Does the harness read `path` as a file of `folder`, at any depth? */
 function isFileOf(folder: FileFolder, path: string): boolean {
   const name = path.slice(path.lastIndexOf("/") + 1);
-  const suffix = suffixOf(folder);
-  return (
-    path.startsWith(`${folder.dir}/`) &&
-    name.length > suffix.length &&
-    name.endsWith(suffix)
-  );
+  return path.startsWith(`${folder.dir}/`) && Boolean(stemIn(folder, name));
 }
 
 /**

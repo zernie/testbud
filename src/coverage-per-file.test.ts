@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { unique } from "remeda";
 
 import { mapNonEmpty } from "./core/harness-evidence.js";
-import { materializePrefix } from "./core/layout.js";
+import { projectHome } from "./core/layout-lists.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { coveragePerFile } from "./coverage-per-file.js";
 import { diskView } from "./host/disk-view.io.js";
@@ -15,11 +15,7 @@ import { findUntestedSurfaces } from "./test-coverage.js";
 import { THREE } from "./third-harness.test-support.js";
 
 const skillDirs = unique(
-  THREE.flatMap(({ layout }) =>
-    layout.legacySurfaces.skill === undefined
-      ? []
-      : [join(materializePrefix(layout), layout.legacySurfaces.skill)],
-  ),
+  THREE.flatMap(({ layout }) => projectHome(layout, "skill") ?? []),
 );
 const [home = "", ...others] = skillDirs;
 

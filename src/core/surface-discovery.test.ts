@@ -12,7 +12,8 @@ import assert from "node:assert/strict";
 
 import { claudeCodeLayout } from "../adapters/claude-code/layout.js";
 import { codexLayout } from "../adapters/codex/layout.js";
-import { skillsHome, type PluginLayout } from "./layout.js";
+import type { PluginLayout } from "./layout.js";
+import { projectHome } from "./layout-lists.js";
 import {
   declaredRootClaims,
   discoverSurfaces,
@@ -111,7 +112,7 @@ test("a folder only a harness outside the run reads is a finding that names it",
   // Guards: advice to move them where only a plugin's skills load.
   assert.deepEqual(
     unread(paths, [first]).map((f) => f.homes),
-    [[skillsHome(registered[0])]],
+    [[projectHome(registered[0], "skill")]],
   );
 });
 
@@ -141,7 +142,7 @@ test("covered files are not counted, and a folder of nothing else is no finding"
  * being redundant, not about the test being weak — so the asserted case is the
  * behaviour, and the neighbouring boundary test covers the other guard.
  */
-test("a layout with an empty materializeRoot does not claim the whole repo", () => {
+test("a layout that keeps skills under no root of its own does not claim the whole repo", () => {
   assert.equal(codexClaims(".agents/skills/beta/SKILL.md"), true);
   assert.equal(codexClaims("AGENTS.md"), true);
   assert.equal(codexClaims(".codex/config.toml"), true);

@@ -8,7 +8,9 @@
  * parent, a blocked `spawnSync`). Two forms, by what the OS gives:
  *
  * - `namespace` (Linux): bubblewrap gives the sandbox its own pid namespace, so
- *   `kill -KILL -1` from inside reaches only the sandbox's processes.
+ *   `kill -KILL -1` from inside reaches only the sandbox's processes. In the
+ *   host's namespace the same line would kill every process of the user, so the
+ *   script refuses to start there (`OWN_NAMESPACE`).
  * - `job-group` (macOS): Seatbelt has no pid namespace, and srt's SIGTERM does
  *   not take the sandboxed tree with it. So bash (`set -m`) runs the command as
  *   its own job group, writes the group id to `VIG_SRT_PGID` for testbud to
@@ -77,6 +79,8 @@ export interface SrtLaunchFacts {
   readonly deadlineSeconds: number;
   /** Where the job-group launcher writes the command's group id. */
   readonly pgidFile: string;
+  /** The host's pid namespace as `/proc` names it; empty where the OS has none. */
+  readonly hostPidNamespace: string;
 }
 
 /** The launcher this platform needs. */
@@ -106,19 +110,29 @@ const PREAMBLE =
 const STOP_GROUP =
   'stop_group() { for _ in 1 2 3 4 5; do kill -KILL -"$1" 2>/dev/null || return 0; sleep 0.02; done; }';
 
+/**
+ * The namespace deadline is `kill -KILL -1`: outside a pid namespace of its own
+ * it takes the whole machine down. So the script proves first that it left the
+ * host's, before the seal breaks: a run stopped here reads as not launched.
+ */
+const OWN_NAMESPACE =
+  'if [ "$(readlink /proc/self/ns/pid)" = "$VIG_SRT_HOST_PIDNS" ]; then ' +
+  'echo "testbud: the sandbox has no process namespace of its own" >&2; exit 125; fi';
+
 const SCRIPTS: Readonly<Record<SrtLauncher, string>> = {
   namespace: [
+    OWN_NAMESPACE,
     PREAMBLE,
     RESTORE_HELD,
-    '( sleep "$VIG_SRT_DEADLINE"; kill -KILL -1 ) >/dev/null 2>&1 </dev/null &',
-    "unset VIG_SRT_SEAL VIG_SRT_TMP VIG_SRT_START VIG_SRT_DEADLINE VIG_SRT_PGID no_proxy NO_PROXY",
+    '( sleep "$VIG_SRT_DEADLINE" && kill -KILL -1 ) >/dev/null 2>&1 </dev/null &',
+    "unset VIG_SRT_SEAL VIG_SRT_TMP VIG_SRT_START VIG_SRT_DEADLINE VIG_SRT_HOST_PIDNS VIG_SRT_PGID no_proxy NO_PROXY",
     'exec sh -c "$VIG_SRT_CMD"',
   ].join("\n"),
   "job-group": [
     PREAMBLE,
     RESTORE_HELD,
     'pgid_file="$VIG_SRT_PGID"; deadline="$VIG_SRT_DEADLINE"; cmd="$VIG_SRT_CMD"',
-    "unset VIG_SRT_SEAL VIG_SRT_TMP VIG_SRT_START VIG_SRT_DEADLINE VIG_SRT_PGID VIG_SRT_CMD no_proxy NO_PROXY",
+    "unset VIG_SRT_SEAL VIG_SRT_TMP VIG_SRT_START VIG_SRT_DEADLINE VIG_SRT_HOST_PIDNS VIG_SRT_PGID VIG_SRT_CMD no_proxy NO_PROXY",
     // Before the command starts, so no signal can find it running and the trap
     // not yet set. `$!` stands in for a name bash has not assigned yet.
     "job=; dog=",

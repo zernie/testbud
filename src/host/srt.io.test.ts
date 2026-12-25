@@ -199,7 +199,8 @@ function plainRun(srtCli: string, command: (io: string) => string): SrtRun {
 /**
  * A stand-in srt that runs the launch script with no sandbox, so the launch
  * verdict is held on a machine with no srt too. The commands handed to it
- * touch only the seal of their own run.
+ * touch only the seal of their own run. Run it with the `job-group` launcher:
+ * the `namespace` one kills every process it can see at its deadline.
  */
 function passThroughSrt(): string {
   const file = join(dirs().root, "pass-through.mjs");
@@ -213,6 +214,12 @@ function passThroughSrt(): string {
   );
   return file;
 }
+
+/** A run with no sandbox around it, stopped by its own group alone. */
+const unconfinedRun = (command: (io: string) => string): SrtRun => ({
+  ...plainRun(passThroughSrt(), command),
+  launcher: "job-group",
+});
 
 const sealIn = (io: string): string => `'${join(io, "launch-seal")}'`;
 
@@ -230,14 +237,14 @@ const TAMPERS: readonly (readonly [string, (io: string) => string])[] = [
 // file it can write; before, deleting one turned its run into "the sandbox
 // failed before the command started" (#1085).
 test.each(TAMPERS)("sync: a command that %s is launched", (_, command) => {
-  const r = runSrtSync(plainRun(passThroughSrt(), command));
+  const r = runSrtSync(unconfinedRun(command));
   assert.deepEqual([r.launched, r.status], [true, 0]);
 });
 
 test.each(TAMPERS)(
   "async: a command that %s is launched",
   async (_, command) => {
-    const r = await runSrt(plainRun(passThroughSrt(), command));
+    const r = await runSrt(unconfinedRun(command));
     assert.deepEqual([r.launched, r.status], [true, 0]);
   },
 );
@@ -263,19 +270,36 @@ test.skipIf(!usable)(
 test("the command finds the seal already empty", () => {
   // Guards: the seal's text is gone before the command starts, so the command
   // cannot put it back and pass its own run off as one that never started.
-  const r = runSrtSync(
-    plainRun(passThroughSrt(), (io) => `wc -c < ${sealIn(io)}`),
-  );
+  const r = runSrtSync(unconfinedRun((io) => `wc -c < ${sealIn(io)}`));
   assert.equal(r.stdout.trim(), "0");
 });
 
 test("a start directory that is gone is not a launch", () => {
   // Guards: the seal breaks last, right before the command, so a launch script
   // that failed is never reported as the command's own exit 125.
-  const run = plainRun(passThroughSrt(), () => "true");
+  const run = unconfinedRun(() => "true");
   const r = runSrtSync({ ...run, startDir: join(run.startDir, "gone") });
   assert.deepEqual([r.launched, r.status], [false, 125]);
 });
+
+test.skipIf(process.platform !== "linux")(
+  "the namespace launcher refuses to start in the host's own pid namespace",
+  () => {
+    // Guards: its deadline is `kill -KILL -1`, which there kills every process
+    // of the user. The `sleep` that fails keeps this test harmless without the
+    // guard: the kill comes only after a sleep that ended well.
+    const bin = join(dirs().root, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "sleep"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const r = runSrtSync({
+      ...plainRun(passThroughSrt(), () => "true"),
+      launcher: "namespace",
+      path: `${bin}:${PATH}`,
+    });
+    assert.deepEqual([r.launched, r.status], [false, 125]);
+    assert.match(r.stderr, /no process namespace of its own/);
+  },
+);
 
 test("each run gets its own seal", () => {
   // Guards: nothing one run learned can answer for another.

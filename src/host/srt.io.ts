@@ -26,7 +26,13 @@
  * leaves the command's job group (`setsid`) can outlive the run (and write
  * after the `filesWritten` snapshot). `docs/safety.md` says so.
  */
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readlinkSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
@@ -181,6 +187,11 @@ function writeSettings(run: SrtRun, file: string): void {
   writeFileSync(file, JSON.stringify(settings));
 }
 
+/** This process's pid namespace, which a sandboxed command must have left. */
+function hostPidNamespace(): string {
+  return process.platform === "linux" ? readlinkSync("/proc/self/ns/pid") : "";
+}
+
 /** The environment srt starts with (and hands the command). */
 function envOf(run: SrtRun, s: SrtScratch): Readonly<Record<string, string>> {
   return srtEnv({
@@ -193,6 +204,7 @@ function envOf(run: SrtRun, s: SrtScratch): Readonly<Record<string, string>> {
       startDir: run.startDir,
       deadlineSeconds: deadlineSeconds(run.timeoutMs),
       pgidFile: s.pgidFile,
+      hostPidNamespace: hostPidNamespace(),
     },
     extra: run.env,
   });

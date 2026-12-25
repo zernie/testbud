@@ -174,6 +174,7 @@ export function srtEnv(opts: {
     VIG_SRT_START: opts.launch.startDir,
     VIG_SRT_DEADLINE: String(opts.launch.deadlineSeconds),
     VIG_SRT_PGID: opts.launch.pgidFile,
+    VIG_SRT_HOST_PIDNS: opts.launch.hostPidNamespace,
   };
 }
 

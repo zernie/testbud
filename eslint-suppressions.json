@@ -5287,9 +5287,6 @@
     "functional/no-loop-statements": {
       "count": 2
     },
-    "functional/prefer-immutable-types": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     },

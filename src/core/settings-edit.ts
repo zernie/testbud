@@ -3,6 +3,7 @@
  * place a problem with its content becomes a line that names the file, so no
  * caller lets a parser's own error out. Pure: the caller reads and writes.
  */
+import type { ReadOutcome } from "./file-view.js";
 import { HooksShapeError } from "./hook-entries.js";
 import type { ConfigFile } from "./layout-files.js";
 import { renderSettings, SettingsEditError } from "./settings-codec.js";
@@ -31,6 +32,37 @@ export function parseSettingsText(
       { cause: e },
     );
   }
+}
+
+/**
+ * The text of the file, `undefined` when there is none yet. A file that is
+ * there but cannot be read is refused: taken for a new one, it would be
+ * written over.
+ */
+function textIn(path: string, file: ReadOutcome): string | undefined {
+  switch (file.kind) {
+    case "text":
+      return file.text;
+    case "missing":
+      return undefined;
+    case "not-a-file":
+      throw new SettingsFileError(
+        `${path} is not a file. Nothing was written.`,
+      );
+    case "unreadable":
+      throw new SettingsFileError(
+        `${path} cannot be read (${file.code}). Nothing was written to it: fix its permissions, then re-run.`,
+      );
+  }
+}
+
+/** The settings the file holds, `undefined` when there is none yet. */
+export function settingsIn(
+  file: ConfigFile,
+  previous: ReadOutcome,
+): Settings | undefined {
+  const text = textIn(file.path, previous);
+  return text === undefined ? undefined : parseSettingsText(file, text);
 }
 
 /** What an edit made of the file: its value before and after, and the new text. */
@@ -72,14 +104,14 @@ function rendered(
   }
 }
 
-/** Edit the settings in `previous` (absent: a new file) with `edit`. */
+/** Edit the settings in `previous` (missing: a new file) with `edit`. */
 export function editSettings(
   file: ConfigFile,
-  previous: string | undefined,
+  previous: ReadOutcome,
   edit: (settings: Settings) => Settings,
 ): SettingsEdit {
-  const before =
-    previous === undefined ? {} : parseSettingsText(file, previous);
+  const before = settingsIn(file, previous) ?? {};
   const after = edited(file.path, before, edit);
-  return { before, after, text: rendered(file, after, previous) };
+  const text = rendered(file, after, textIn(file.path, previous));
+  return { before, after, text };
 }

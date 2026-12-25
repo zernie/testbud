@@ -198,7 +198,10 @@ function migrateFile(
   const next = renamedDeclaration(withHooks);
   // Rendered only when something moved: an untouched file is never reformatted.
   if (next !== value)
-    ctx.disk.write(path, editSettings(target, previous, () => next).text);
+    ctx.disk.write(
+      path,
+      editSettings(target, { kind: "text", text: previous }, () => next).text,
+    );
   return settingsLines(target.path, {
     hooks,
     declared: next !== withHooks,

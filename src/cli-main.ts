@@ -664,6 +664,7 @@ import {
   pathsToFile,
 } from "./coverage-per-file.js";
 import { realFilesOf } from "./same-file.js";
+import { read } from "./host/disk-reads.io.js";
 import { diskView } from "./host/disk-view.io.js";
 import { evalHost } from "./host/workspace-host.io.js";
 import { processFacts } from "./host/process-facts.io.js";
@@ -6803,13 +6804,13 @@ function mergedRows(
   site: Readonly<RowSite>,
 ): RowsPlan {
   const path = resolve(process.cwd(), file.path);
-  const previous = readTextOrUndefined(path);
+  const previous = read(path);
   try {
     // Over the file as it is, so the user's comments survive (#1039).
     const { before, after, text } = editSettings(file, previous, (settings) =>
       withRows(protocol, settings, site),
     );
-    const changes = after !== before || previous === undefined;
+    const changes = after !== before || previous.kind === "missing";
     return { kind: "merge", rel: file.path, path, text, changes, protocol };
   } catch (e) {
     if (e instanceof SettingsFileError) return { kind: "none", why: e.message };
@@ -11787,11 +11788,8 @@ async function installHookFile(
   // merged wrong; neither port can be wrong about its own half.
   const settingsAbs = resolve(process.cwd(), target.path);
   // Over the file as it is, so the user's comments survive (#1039).
-  const { text } = editSettings(
-    target,
-    readTextOrUndefined(settingsAbs),
-    (existing) =>
-      adapter.hookProtocol.mergeRegistrations(existing, compiled.hooks, ref),
+  const { text } = editSettings(target, read(settingsAbs), (existing) =>
+    adapter.hookProtocol.mergeRegistrations(existing, compiled.hooks, ref),
   );
   mkdirSync(dirname(settingsAbs), { recursive: true });
   writeFileSync(settingsAbs, text);

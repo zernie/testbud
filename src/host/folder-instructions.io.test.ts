@@ -10,11 +10,13 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { cleanupTmpDir, makeTmpDir } from "../core/test-utils.js";
 import { folderInstructionFiles } from "./folder-instructions.io.js";
+import type { PluginLayout } from "../core/layout.js";
+import { thirdHarness } from "../third-harness.test-support.js";
 
-const LAYOUT = {
+const LAYOUT: PluginLayout = {
+  ...thirdHarness.layout,
   folderInstructionFiles: ["CLAUDE.md"],
-  rulesDir: "rules",
-  userSurfaceRoot: ".tool",
+  rules: [{ dir: ".tool/rules", scope: "project" }],
 };
 
 const tmps: string[] = [];

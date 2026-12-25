@@ -12,6 +12,8 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { thirdHarness } from "../third-harness.test-support.js";
+import type { PluginLayout } from "./layout.js";
 import { jsonSettingsCodec } from "./settings-codec.js";
 import type { OutputStyleRules } from "./output-style.js";
 import type { SkillListingRules } from "./skill-listing.js";
@@ -62,19 +64,27 @@ const listing: SkillListingRules = {
   capturedFrom: "test",
 };
 
+const LAYOUT: PluginLayout = {
+  ...thirdHarness.layout,
+  outputStyles: styles,
+  skillDiscovery: undefined,
+  surfaces: {
+    skill: [
+      { dir: ".h/skills", scope: "project" },
+      { dir: ".i/skills", scope: "project" },
+      { dir: "skills", scope: "plugin" },
+    ],
+  },
+  settings: { repo: [{ path: ".h/settings.json", codec: jsonSettingsCodec }] },
+};
+
 const input = (
   files: Record<string, string>,
   over: Partial<AlwaysLoadedInput> = {},
 ): AlwaysLoadedInput => ({
   weight: weight(100),
   files,
-  layout: {
-    outputStyles: styles,
-    userSurfaceRoot: ".h",
-    legacySurfaces: { skill: "skills" },
-    legacySettings: jsonSettingsCodec,
-    settingsPath: ".h/settings.json",
-  },
+  layout: LAYOUT,
   dialect: { skillListing: listing },
   ...over,
 });
@@ -183,8 +193,20 @@ describe("sessionSkills", () => {
     ]);
   });
 
+  it("reads every project folder the harness declares", () => {
+    const skills = sessionSkills(LAYOUT, {
+      ".h/skills/a/SKILL.md": "one",
+      ".i/skills/b/SKILL.md": "two",
+    });
+    // Guards: a listing that stops at the first folder and weighs too little.
+    expect(skills.map((s) => s.path)).toEqual([
+      ".h/skills/a/SKILL.md",
+      ".i/skills/b/SKILL.md",
+    ]);
+  });
+
   it("reads nothing when the harness has no skills folder", () => {
-    const layout = { ...input({}).layout, legacySurfaces: {} };
+    const layout = { ...LAYOUT, surfaces: {} };
     expect(sessionSkills(layout, { ".h/skills/a/SKILL.md": "x" })).toEqual([]);
   });
 });

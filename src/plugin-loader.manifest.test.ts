@@ -13,8 +13,21 @@ import { loadPlugin } from "./plugin-loader.js";
 import type { PluginLayout } from "./core/layout.js";
 import { excludeSet } from "./exclude.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+import { projectHome } from "./core/layout-lists.js";
 import { diskView } from "./host/disk-view.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+
+/** Write the layout's own plugin manifest; nothing for a harness with none. */
+function writeManifest(
+  at: { readonly root: string; readonly layout: PluginLayout },
+  manifest: Readonly<Record<string, unknown>>,
+): void {
+  const file = at.layout.manifests.at(0);
+  if (file === undefined) return;
+  const path = join(at.root, file.path);
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, file.codec.render(manifest));
+}
 
 /** Write a plugin whose manifest lists `listing` under the layout's key for `kind`. */
 function listedPlugin(
@@ -22,16 +35,11 @@ function listedPlugin(
   kind: "agent" | "skill",
   listing: readonly string[],
 ): boolean {
-  const { root, layout } = at;
+  const { layout } = at;
   const key = layout.manifestSurfaces?.[kind]?.key;
-  mkdirSync(join(root, layout.manifestPath, ".."), { recursive: true });
-  writeFileSync(
-    join(root, layout.manifestPath),
-    JSON.stringify(
-      key === undefined ? { name: "p" } : { name: "p", [key]: listing },
-    ),
-  );
-  return key !== undefined;
+  if (key === undefined) return false;
+  writeManifest(at, { name: "p", [key]: listing });
+  return true;
 }
 
 sharedSuite(
@@ -120,7 +128,7 @@ sharedSuite("loadPlugin: language servers", ({ layout }) => {
   test("declared only by their config file still count", () => {
     const root = makeTmpDir("plugin-lsp-file");
     try {
-      const file = layout.lspServers?.configFile;
+      const file = layout.lspServers?.files[0];
       if (file !== undefined)
         writeFileSync(
           join(root, file),
@@ -144,9 +152,8 @@ sharedSuite(
     test("yields each skill file once", () => {
       const root = makeTmpDir("plugin-listed-twice");
       try {
-        const skills = layout.legacySurfaces.skill;
-        if (skills === undefined) return;
-        const dir = join(layout.userSurfaceRoot ?? ".", skills);
+        const dir = projectHome(layout, "skill");
+        if (dir === null) return;
         listedPlugin({ root, layout }, "skill", [`./${dir}/`]);
         mkdirSync(join(root, dir, "one"), { recursive: true });
         writeFileSync(
@@ -171,13 +178,12 @@ sharedSuite("loadPlugin: inline manifest commands", ({ layout }) => {
     try {
       const key = layout.manifestSurfaces?.command?.key;
       if (key === undefined) return;
-      mkdirSync(join(root, layout.manifestPath, ".."), { recursive: true });
-      writeFileSync(
-        join(root, layout.manifestPath),
-        JSON.stringify({
+      writeManifest(
+        { root, layout },
+        {
           name: "p",
           [key]: { about: { content: "a" }, build: { content: "b" } },
-        }),
+        },
       );
       const { files } = loadPlugin(diskView(root), layout);
       const bodies = Object.values(files).sort((a, b) => a.localeCompare(b));
@@ -199,18 +205,17 @@ sharedSuite(
         const agents = layout.manifestSurfaces?.agent?.key;
         const commands = layout.manifestSurfaces?.command?.key;
         if (agents === undefined || commands === undefined) return;
-        mkdirSync(join(root, layout.manifestPath, ".."), { recursive: true });
         writeFileSync(
           join(root, "review.md"),
           "---\nname: review\ndescription: d\n---\nbody\n",
         );
-        writeFileSync(
-          join(root, layout.manifestPath),
-          JSON.stringify({
+        writeManifest(
+          { root, layout },
+          {
             name: "p",
             [agents]: ["./review.md"],
             [commands]: ["./review.md"],
-          }),
+          },
         );
         const { sources } = loadPlugin(diskView(root), layout);
         const routes = Object.values(sources).filter((s) =>

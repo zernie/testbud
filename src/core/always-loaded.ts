@@ -28,8 +28,8 @@
  *     a name no repository file declares (a built-in style, or a typo the
  *     harness silently resolves to its default) has no size testbud can read,
  *     and is reported by name rather than counted as zero.
- *   - skill listing: every skill in the folder a session at the repository
- *     root loads (`skillsHome`), at the depths the harness reads there
+ *   - skill listing: every skill in the folders a session at the repository
+ *     root loads (the layout's project folders), at the depths the harness reads there
  *     (`SkillDiscovery`: one folder per skill on Claude Code, a recursive walk
  *     on Codex), rendered by the harness's own entry format with its
  *     per-entry cap. A plugin's `skills/` folder is what the plugin's
@@ -45,10 +45,10 @@ import { sizeIn, type HarnessUnit } from "./harness-unit.js";
 import {
   sessionSkillDirs,
   skillDiscoveryOf,
-  skillsHome,
   type PluginLayout,
 } from "./layout.js";
-import { outputStyleHomes, type OutputStyle } from "./output-style.js";
+import { foldersOf } from "./layout-lists.js";
+import type { OutputStyle } from "./output-style.js";
 import type { ListedSkill, ListingLimit } from "./skill-listing.js";
 
 /** The parts that join the instructions in the always-loaded context. */
@@ -106,16 +106,6 @@ export interface AlwaysLoadedContext {
   readonly skillListingLimit: SkillListingLimit;
 }
 
-type AlwaysLoadedLayout = Pick<
-  PluginLayout,
-  | "outputStyles"
-  | "userSurfaceRoot"
-  | "legacySurfaces"
-  | "skillDiscovery"
-  | "legacySettings"
-  | "settingsPath"
->;
-
 /** The instructions' weight, as `weighInstructions` measured it. */
 export interface WeighedInstructions {
   readonly unit: HarnessUnit;
@@ -126,30 +116,48 @@ export interface WeighedInstructions {
 export interface AlwaysLoadedInput {
   readonly weight: WeighedInstructions;
   readonly files: Readonly<Record<string, string>>;
-  readonly layout: AlwaysLoadedLayout;
+  readonly layout: PluginLayout;
   readonly dialect: Pick<HarnessDialect, "skillListing">;
 }
 
 /** What one part is measured from: the input, in the weight's unit. */
 export interface LoadedPartInput {
   readonly files: Readonly<Record<string, string>>;
-  readonly layout: AlwaysLoadedLayout;
+  readonly layout: PluginLayout;
   readonly dialect: Pick<HarnessDialect, "skillListing">;
   readonly unit: HarnessUnit;
 }
 
-/** The committed settings object; `{}` when absent or not parseable. */
+/** The first committed settings file there is, parsed; `{}` when none parses. */
 function committedSettings(
-  layout: AlwaysLoadedLayout,
+  layout: PluginLayout,
   files: Readonly<Record<string, string>>,
 ): Readonly<Record<string, unknown>> {
-  const text = files[layout.settingsPath];
-  if (text === undefined) return {};
+  const file = layout.settings?.repo.find((f) => files[f.path] !== undefined);
+  const text = file === undefined ? undefined : files[file.path];
+  if (file === undefined || text === undefined) return {};
   try {
-    return layout.legacySettings.parse(text);
+    return file.codec.parse(text);
   } catch {
     return {};
   }
+}
+
+/** The folders of `kind` a session at the repository root reads. */
+const sessionHomes = (
+  layout: PluginLayout,
+  kind: "skill" | "output-style",
+): readonly string[] => foldersOf(layout, kind, "project").map((f) => f.dir);
+
+/** `path` split at the first of `homes` it is in, or `null` when it is in none. */
+function insideOneOf(
+  homes: readonly string[],
+  path: string,
+): { readonly home: string; readonly rest: string } | null {
+  const home = homes.find((h) => path.startsWith(`${h}/`));
+  return home === undefined
+    ? null
+    : { home, rest: path.slice(home.length + 1) };
 }
 
 const counted = (files: readonly LoadedPartFile[]): LoadedPart =>
@@ -161,17 +169,17 @@ const counted = (files: readonly LoadedPartFile[]): LoadedPart =>
         files,
       };
 
-/** The style files in the folder a session at the repository root reads. */
+/** The style files in the folders a session at the repository root reads. */
 function sessionStyles(
-  layout: AlwaysLoadedLayout,
+  layout: PluginLayout,
   files: Readonly<Record<string, string>>,
 ): readonly OutputStyle[] {
   const rules = layout.outputStyles;
-  const home = outputStyleHomes(layout).at(-1);
-  if (rules === undefined || home === undefined) return [];
+  if (rules === undefined) return [];
+  const homes = sessionHomes(layout, "output-style");
   // Direct children only — the folder the disk reader lists, one level.
   const nameIn = (path: string): string | null => {
-    const rest = path.startsWith(`${home}/`) ? path.slice(home.length + 1) : "";
+    const rest = insideOneOf(homes, path)?.rest ?? "";
     return rest === "" || rest.includes("/") ? null : rest;
   };
   return Object.entries(files)
@@ -201,24 +209,28 @@ export function outputStylePart(
 }
 
 /**
- * Every SKILL.md the session's skills folder holds at a depth the harness
+ * Every SKILL.md the session's skills folders hold at a depth the harness
  * reads ({@link skillDiscoveryOf}), read once.
  */
 export function sessionSkills(
-  layout: AlwaysLoadedLayout,
+  layout: PluginLayout,
   files: Readonly<Record<string, string>>,
 ): readonly ListedSkill[] {
-  const home = skillsHome(layout);
-  if (home === null) return [];
+  const homes = sessionHomes(layout, "skill");
   const discovery = skillDiscoveryOf(layout);
-  // A SKILL.md directly in the folder takes the folder's own name.
-  const homeName = home.split("/").at(-1) ?? home;
   const found = Object.entries(files).flatMap(([path, text]) => {
-    if (!path.startsWith(`${home}/`)) return [];
-    const dirs = sessionSkillDirs(path.slice(home.length + 1), discovery);
-    return dirs === null
+    const at = insideOneOf(homes, path);
+    const dirs = at === null ? null : sessionSkillDirs(at.rest, discovery);
+    // A SKILL.md directly in the folder takes the folder's own name.
+    return at === null || dirs === null
       ? []
-      : [{ path, dirName: dirs.at(-1) ?? homeName, text }];
+      : [
+          {
+            path,
+            dirName: dirs.at(-1) ?? at.home.split("/").at(-1) ?? at.home,
+            text,
+          },
+        ];
   });
   return [...found]
     .sort((a, b) => a.path.localeCompare(b.path))

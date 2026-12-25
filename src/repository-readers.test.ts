@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ADAPTERS } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { mapNonEmpty } from "./core/harness-evidence.js";
-import { skillsHome } from "./core/layout.js";
+import { projectHome } from "./core/layout-lists.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { withoutRoots } from "./harness-selection.js";
 import {
@@ -71,7 +71,7 @@ describe("what the readers are handed on as", () => {
   });
 
   const skillOf = (a: HarnessAdapter) =>
-    `${skillsHome(a.layout) ?? ""}/s/SKILL.md`;
+    `${projectHome(a.layout, "skill") ?? ""}/s/SKILL.md`;
 
   /** `third`, with a skills folder of its own and nothing to run a model with. */
   const undriven: HarnessAdapter = {

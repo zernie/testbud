@@ -35,7 +35,9 @@ import { isEvalScript } from "./coverage-evidence.js";
 import { SCRIPT_EXTS } from "./adapters/claude-code/run-scripts.js";
 import { surfaceSha } from "./coverage-artifact.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
-import { skillsHome, type PluginLayout } from "./core/layout.js";
+import type { PluginLayout } from "./core/layout.js";
+import { projectHome } from "./core/layout-lists.js";
+import { jsonSettingsCodec } from "./core/settings-codec.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { claudeCodeLayout } from "./adapters/claude-code/layout.js";
@@ -101,14 +103,14 @@ test("surface discovery + hook-token are layout-driven (non-CC harness)", () => 
 
   const layout: PluginLayout = {
     ...claudeCodeLayout,
-    legacySurfaces: {
-      skill: "mysurf/skill",
-      agent: "mysurf/agent",
-      command: "mysurf/command",
+    surfaces: {
+      skill: [{ dir: "mysurf/skill", scope: "plugin" }],
+      agent: [{ dir: "mysurf/agent", scope: "plugin" }],
+      command: [{ dir: "mysurf/command", scope: "plugin" }],
     },
-    userSurfaceRoot: undefined,
+    manifests: [{ path: "my-manifest.json", codec: jsonSettingsCodec }],
     manifestPath: "my-manifest.json",
-    pluginRootToken: "${MY_PLUGIN_ROOT}",
+    pluginRootTokens: ["${MY_PLUGIN_ROOT}"],
   };
 
   const r = findUntestedSurfaces(diskView(dir), { basePath: dir, layout });
@@ -127,7 +129,11 @@ test("surface discovery + hook-token are layout-driven (non-CC harness)", () => 
   // The hook line is read from the layout's manifest. It is hand-written, so it
   // is not a surface: its coverage is not measured, and it is counted as such.
   assert.deepEqual(byKind("hook"), []);
-  assert.equal(r.unmeasuredHookLines, 1, "hook read via layout.manifestPath");
+  assert.equal(
+    r.unmeasuredHookLines,
+    1,
+    "hook read from the manifest the layout names",
+  );
 
   // The default Claude Code layout sees none of it (different dirs/manifest).
   const cc = findUntestedSurfaces(diskView(dir), {
@@ -221,7 +227,7 @@ function linkSkill(
   dir: string,
   [name, target]: readonly [name: string, target: string],
 ): void {
-  const home = join(dir, skillsHome(layout) ?? "skills");
+  const home = join(dir, projectHome(layout, "skill") ?? "skills");
   mkdirSync(home, { recursive: true });
   symlinkSync(relative(home, join(dir, target)), join(home, name), "dir");
 }
@@ -1794,7 +1800,11 @@ const unmeasuredCaps = ({ layout }: HarnessAdapter): void => {
     // a view (the browser's map) has no Node to ask.
     const dir = makeTmpDir("tc-ts-caps-unmeasured");
     write(dir, "tsconfig.json", "{}");
-    write(dir, `${skillsHome(layout) ?? "skills"}/foo/SKILL.md`, skill("foo"));
+    write(
+      dir,
+      `${projectHome(layout, "skill") ?? "skills"}/foo/SKILL.md`,
+      skill("foo"),
+    );
     asNode20(() => {
       // Guards: an absent measurement is not a measured `false`.
       assert.equal(
@@ -2116,11 +2126,14 @@ test("no skill surface in the layout → a root SKILL.md is not a skill (both en
 
   const agentsOnly: PluginLayout = {
     ...claudeCodeLayout,
-    legacySurfaces: { agent: "agents", command: "commands" },
+    surfaces: { agent: [{ dir: "agents", scope: "plugin" }] },
   };
   const withSkills: PluginLayout = {
     ...claudeCodeLayout,
-    legacySurfaces: { skill: "skills", agent: "agents", command: "commands" },
+    surfaces: {
+      ...agentsOnly.surfaces,
+      skill: [{ dir: "skills", scope: "plugin" }],
+    },
   };
   const skillNames = (r: {
     untested: readonly { kind: string; name: string }[];

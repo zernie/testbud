@@ -68,11 +68,7 @@ import { isEmptyMachine } from "./score-core.js";
 import { groupFindings } from "./core/finding-groups.js";
 import { groupBlock, plain, type Paint } from "./term-render.js";
 import { brokenSkillRefs, formatSkillRefIssue } from "./skill-refs.js";
-import {
-  executableSourceDirs,
-  materializePrefix,
-  type PluginLayout,
-} from "./core/layout.js";
+import { executableSourceDirs, type PluginLayout } from "./core/layout.js";
 import { excludedBy, type ExcludeSet } from "./exclude.js";
 import { once } from "./core/once.js";
 import { hasInlineRules } from "./core/inline.js";
@@ -1382,7 +1378,6 @@ export function scanPlugin(
     root: resolve(dir),
     installedFrom: (skillDir) =>
       installedPackageOf(view, resolve(dir), skillDir),
-    materializeRoot: materializePrefix(lay),
     dialect,
     sources: loaded.sources,
     sharedDirs: opts.sharedDirs,

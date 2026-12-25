@@ -1,345 +1,155 @@
 /**
- * Unit tests for the surface SCOPING decision — the module that replaced "read
- * the repo-root surfaces OR the `.claude/` ones, never both".
- *
- * Both halves, every time: a test that fires on the planted defect AND a test
- * that stays silent on the shapes that were already right. A test that only
- * checks the new case would pass just as well against code that read `.claude/`
- * and dropped the root — the mirror-image of the bug.
+ * Which folders are read, which files a plugin alone moves, and when the
+ * two-level warning speaks. Over an invented layout, so a folder name written
+ * into the module cannot pass, and over every harness for what holds for all.
  */
-import { test } from "vitest";
-import assert from "node:assert/strict";
+import { describe, expect, test } from "vitest";
 
-import { claudeCodeLayout } from "../adapters/claude-code/layout.js";
-import { codexLayout } from "../adapters/codex/layout.js";
-import { opencodeLayout } from "../adapters/opencode/layout.js";
-import { materializePrefix, type PluginLayout } from "./layout.js";
+import { THREE, thirdHarness } from "../third-harness.test-support.js";
+import { keyOf } from "./layout-lists.js";
+import type { PluginLayout } from "./layout.js";
 import {
-  assertDistinctScopeKeys,
+  folderReads,
   multiScopeWarning,
   normalizeSurfaceRoots,
-  scopeKey,
-  surfaceSource,
-  type SurfaceScope,
+  relocates,
+  type FolderRead,
 } from "./surface-scopes.js";
 
-const probe = {
-  hasRootSkillFile: false,
-  skillName: "repo",
-  rootHasLoadable: false,
-  isPluginShaped: false,
-  userHasLoadable: false,
-  declaredRoots: [] as readonly string[],
+const layout: PluginLayout = {
+  ...thirdHarness.layout,
+  surfaces: {
+    skill: [
+      { dir: "pack/skills", scope: "plugin" },
+      { dir: ".one/skills", scope: "project" },
+      { dir: ".two/skills", scope: "project" },
+    ],
+    agent: [{ dir: "pack/agents", scope: "plugin" }],
+  },
+  rules: [{ dir: ".one/rules", scope: "project" }],
 };
 
-function scopesOf(p: Partial<typeof probe>, layout = claudeCodeLayout) {
-  const s = surfaceSource(layout, { ...probe, ...p });
-  assert.equal(s.kind, "scopes", "expected the multi-scope shape");
-  return s.kind === "scopes" ? s.scopes : [];
-}
+const dirsOf = (reads: readonly FolderRead[]) => reads.map((r) => r.folder.dir);
 
-// --- THE DEFECT: both levels present, one was dropped ------------------------
+/** The reads of `layout` whose folder is one of `dirs`. */
+const holding = (...dirs: readonly string[]) =>
+  folderReads(layout, [".ai"]).filter((r) => dirs.includes(r.folder.dir));
 
-test("both levels present → BOTH scopes are read", () => {
-  const scopes = scopesOf({ rootHasLoadable: true, userHasLoadable: true });
-  assert.deepEqual(
-    scopes.map((s) => s.base),
-    [".claude", ""],
-    "project scope first, plugin scope second",
-  );
-});
-
-test("both levels present → the two scopes mint DIFFERENT keys", () => {
-  const scopes = scopesOf({ rootHasLoadable: true, userHasLoadable: true });
-  const keys = scopes.map((s) => scopeKey(s, "skills", "dup/SKILL.md"));
-  assert.deepEqual(keys, [
-    ".claude/skills/dup/SKILL.md",
-    "skills/dup/SKILL.md",
-  ]);
-  assert.equal(new Set(keys).size, keys.length, "no key is claimed twice");
-});
-
-test("a plugin-shaped repo with NO root surfaces still reads .claude/", () => {
-  // The hook-only plugin: manifest + hooks, no `skills/`, but a real
-  // `.claude/skills` the session loads. It used to be dropped as "dev-only".
-  const scopes = scopesOf({ isPluginShaped: true, userHasLoadable: true });
-  assert.deepEqual(scopes.map((s) => s.base).sort(), ["", ".claude"]);
-});
-
-// --- THE OTHER HALF: shapes that were already right must not move ------------
-
-test("plugin-only repo is unchanged — root keeps the canonical key", () => {
-  const scopes = scopesOf({ rootHasLoadable: true });
-  assert.deepEqual(scopes, [
-    { base: "", materializeUnder: ".claude", label: "plugin" },
-  ]);
-  assert.equal(
-    scopeKey(scopes[0], "skills", "x/SKILL.md"),
-    ".claude/skills/x/SKILL.md",
-  );
-});
-
-test("plain-user repo is unchanged — .claude keeps the canonical key", () => {
-  const scopes = scopesOf({ userHasLoadable: true });
-  assert.deepEqual(scopes, [
-    { base: ".claude", materializeUnder: ".claude", label: "project" },
-  ]);
-});
-
-test("an empty repo still points at the project scope, not nothing", () => {
-  // A repo with no surfaces anywhere must still LOOK at `.claude/` — that
-  // fallback is why `userSurfaceRoot` exists.
-  assert.deepEqual(
-    scopesOf({}).map((s) => s.base),
-    [".claude"],
-  );
-});
-
-test("a root SKILL.md still wins outright (single-skill target)", () => {
-  const s = surfaceSource(claudeCodeLayout, {
-    ...probe,
-    hasRootSkillFile: true,
-    skillName: "solo",
-    userHasLoadable: true,
-  });
-  // The variant CARRIES the skill dir, because only a layout that has one can
-  // produce it. Both engines used to re-read it and guard an `undefined` case
-  // that nothing could reach — two dead returns they had to keep identical.
-  assert.deepEqual(s, {
-    kind: "single-skill",
-    skillName: "solo",
-    skillDir: claudeCodeLayout.legacySurfaces.skill,
-  });
-});
-
-test("a layout without a user surface root yields at most the root scope", () => {
-  // Codex/OpenCode declare no `userSurfaceRoot`; they must not grow a phantom
-  // second scope, and an empty repo must not synthesize one either.
-  for (const layout of [codexLayout, opencodeLayout]) {
-    assert.equal(layout.userSurfaceRoot, undefined, layout.name);
-    assert.deepEqual(scopesOf({ rootHasLoadable: true }, layout), [
-      {
-        base: "",
-        materializeUnder: materializePrefix(layout),
-        label: "plugin",
-      },
+describe("folderReads", () => {
+  test("reads every declared folder, the project's before the plugin's", () => {
+    // Guards: one level chosen over the other, or the first folder of a kind read alone.
+    expect(dirsOf(folderReads(layout, []))).toEqual([
+      ".one/skills",
+      ".two/skills",
+      ".one/rules",
+      "pack/skills",
+      "pack/agents",
     ]);
-    assert.deepEqual(scopesOf({}, layout), []);
-  }
-});
-
-// --- The loud backstop -------------------------------------------------------
-
-test("assertDistinctScopeKeys is silent on every scope set the shipped layouts produce", () => {
-  for (const layout of [claudeCodeLayout, codexLayout, opencodeLayout]) {
-    for (const p of [
-      { rootHasLoadable: true },
-      { userHasLoadable: true },
-      { rootHasLoadable: true, userHasLoadable: true },
-      {},
-    ]) {
-      assertDistinctScopeKeys(scopesOf(p, layout), layout.name);
-    }
-  }
-});
-
-test("assertDistinctScopeKeys THROWS when two scopes would share a prefix", () => {
-  // The planted defect: a future layout whose second scope relocates onto the
-  // first one's prefix — exactly the silent overwrite this module removed.
-  const colliding: SurfaceScope[] = [
-    { base: ".claude", materializeUnder: ".claude", label: "project" },
-    { base: "", materializeUnder: ".claude", label: "plugin" },
-  ];
-  assert.throws(() => {
-    assertDistinctScopeKeys(colliding, "hypothetical");
-  }, /silently shadow/);
-});
-
-test("a layout whose user root mints the same prefix as the plugin scope is caught", () => {
-  // Constructed against the real decision function, not a hand-built list.
-  //
-  // 🔴 THE DEFECT THIS PLANTS USED TO BE A DIFFERENT ONE, AND THAT DIFFERENCE
-  // IS THE RATCHET. It was `{ ...claudeCodeLayout, materializeRoot: "" }` — a
-  // layout whose materialize root DISAGREED with its `userSurfaceRoot`
-  // (".claude"), which is the state A5 removed: there is no second field to
-  // disagree with any more, and that line no longer type-checks.
-  //
-  // What is still reachable — and so is what this now plants — is a layout
-  // declaring `userSurfaceRoot: ""`: present, so the project scope is created,
-  // and empty, so its prefix equals the plugin scope's. Note the LAYERS: the
-  // type refuses the old shape, `adapter-conformance.ts` refuses `""` for any
-  // shipped adapter ("absence is spelled by omitting the key"), and this
-  // backstop catches a hand-built one that got past both.
-  const bad: PluginLayout = { ...claudeCodeLayout, userSurfaceRoot: "" };
-  const scopes = scopesOf(
-    { rootHasLoadable: true, userHasLoadable: true },
-    bad,
-  );
-  assert.throws(() => {
-    assertDistinctScopeKeys(scopes, bad.name);
-  }, /silently shadow/);
-});
-
-test("no shipped or prototype layout can produce two scopes with one prefix", () => {
-  // The property the test above plants a counterexample for, asserted over
-  // every implementation of the port in this repo and every probe shape — so it
-  // covers the THIRD implementation too, which is where the port's illegal
-  // states were actually live.
-  for (const layout of [claudeCodeLayout, codexLayout, opencodeLayout]) {
-    for (const probe of [
-      { rootHasLoadable: true },
-      { userHasLoadable: true },
-      { rootHasLoadable: true, userHasLoadable: true },
-      {},
-    ]) {
-      const prefixes = scopesOf(probe, layout).map((sc) => sc.materializeUnder);
-      assert.equal(
-        new Set(prefixes).size,
-        prefixes.length,
-        `${layout.name} minted a duplicate prefix: [${prefixes.join(", ")}]`,
-      );
-    }
-  }
-});
-
-// --- The warning -------------------------------------------------------------
-
-test("multiScopeWarning fires for two scopes and is silent for one or zero", () => {
-  const two = scopesOf({ rootHasLoadable: true, userHasLoadable: true });
-  const w = multiScopeWarning(two, { skills: 4 });
-  assert.ok(w?.includes("TWO discovery levels"), "names the situation");
-  assert.ok(w?.includes("4 file(s)"), "counts what was read");
-  assert.equal(
-    multiScopeWarning(scopesOf({ rootHasLoadable: true }), {}),
-    undefined,
-  );
-  assert.equal(multiScopeWarning([], {}), undefined);
-});
-
-test("scopeKey drops empty segments instead of emitting a leading slash", () => {
-  assert.equal(
-    scopeKey(
-      { base: "", materializeUnder: "", label: "plugin" },
-      "skills",
-      "x/SKILL.md",
-    ),
-    "skills/x/SKILL.md",
-  );
-});
-
-// --- Declared roots (`.testbudrc.json#harnesses.<name>.roots`, #240) --------
-
-/**
- * The repo owner names `.ai`; it becomes a real scope, keyed at its own real
- * location so it cannot land on top of the canonical `<materializeRoot>/…` key.
- *
- * The silent half is on the same call: with the declaration removed, the scope
- * list is just the project fallback — so "the loop ran" and "the loop is gone"
- * are distinguishable.
- */
-test("a declared root is APPENDED as a scope keyed at its own location", () => {
-  const withDecl = scopesOf({ declaredRoots: [".ai"] });
-  assert.deepEqual(
-    withDecl.map(
-      (s) => `${s.base}|${s.materializeUnder}|${String(s.declared)}`,
-    ),
-    // 🔴 The project fallback SURVIVES in front of it. A declaration adds; it
-    // never takes away what was already going to be read.
-    [".claude|.claude|undefined", ".ai|.ai|true"],
-  );
-  assert.equal(
-    scopeKey(withDecl[1], "skills", "x/SKILL.md"),
-    ".ai/skills/x/SKILL.md",
-  );
-  assert.deepEqual(
-    scopesOf({}).map((s) => s.base),
-    [".claude"],
-    "without the declaration: only the project fallback",
-  );
-});
-
-/**
- * 🔴 THE KEY COLLISION IS REFUSED BEFORE IT CAN SHADOW ANYTHING. Declaring the
- * dir the harness already reads is a NO-OP, not a second reading of the same
- * tree under the same prefix — which `assertDistinctScopeKeys` would throw on,
- * turning a harmless config line into a crashed audit.
- */
-test("declaring a root the layout already reads changes nothing", () => {
-  const scopes = scopesOf({
-    userHasLoadable: true,
-    declaredRoots: [".claude"],
   });
-  assert.deepEqual(
-    scopes.map((s) => s.base),
-    [".claude"],
-    "no duplicate scope",
-  );
-  assert.doesNotThrow(() => {
-    assertDistinctScopeKeys(scopes, claudeCodeLayout.name);
+
+  test("a declared root adds every folder of both scopes, after the harness's own", () => {
+    const own = folderReads(layout, []);
+    const all = folderReads(layout, [".ai"]);
+    expect(all.slice(0, own.length)).toEqual(own);
+    // Guards: a root read under one folder of the kind, or marked as the harness's own.
+    expect(all.slice(own.length)).toMatchObject([
+      { kind: "skill", declared: true, folder: { dir: ".ai/pack/skills" } },
+      { kind: "skill", declared: true, folder: { dir: ".ai/.one/skills" } },
+      { kind: "skill", declared: true, folder: { dir: ".ai/.two/skills" } },
+      { kind: "agent", declared: true, folder: { dir: ".ai/pack/agents" } },
+    ]);
   });
-  // And the same for a declaration that equals `materializeRoot` while the
-  // PLUGIN scope is the one holding it — the prefix is already spoken for.
-  const rootOnly = scopesOf({
-    rootHasLoadable: true,
-    declaredRoots: [".claude"],
+
+  test("a folder the layout lists twice, or a root reaches again, is read once", () => {
+    const twice: PluginLayout = {
+      ...layout,
+      surfaces: {
+        skill: [
+          { dir: ".one/skills", scope: "project" },
+          { dir: "skills", scope: "plugin" },
+          { dir: "skills", scope: "project" },
+        ],
+      },
+    };
+    const dirs = dirsOf(folderReads(twice, [".one"]));
+    // Guards: declaring the folder the harness already reads doubling every count.
+    expect(dirs.filter((d) => d === ".one/skills")).toHaveLength(1);
+    expect(dirs.filter((d) => d === "skills")).toHaveLength(1);
   });
-  assert.doesNotThrow(() => {
-    assertDistinctScopeKeys(rootOnly, claudeCodeLayout.name);
+
+  test.each(THREE)("$name: no folder is read twice for one kind", (adapter) => {
+    const reads = folderReads(adapter.layout, [".ai"]);
+    const ids = reads.map((r) => `${r.kind} ${r.folder.dir}`);
+    expect(reads).not.toEqual([]);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
 
-/**
- * Declared scopes are appended, never promoted: the canonical key stays with the
- * scope the HARNESS reads, so a declaration cannot relocate a real surface.
- */
-test("a declared root never takes the canonical materializeRoot key", () => {
-  const scopes = scopesOf({
-    rootHasLoadable: true,
-    userHasLoadable: true,
-    declaredRoots: [".ai"],
+describe("relocates", () => {
+  test("a plugin alone moves; a project folder of any kind holds it in place", () => {
+    expect(relocates([], "skill")).toBe(true);
+    expect(relocates(holding("pack/skills"), "skill")).toBe(true);
+    expect(relocates(holding("pack/agents", ".two/skills"), "agent")).toBe(
+      false,
+    );
   });
-  assert.deepEqual(
-    scopes.map((s) => s.materializeUnder),
-    [".claude", "", ".ai"],
-  );
-  assert.doesNotThrow(() => {
-    assertDistinctScopeKeys(scopes, claudeCodeLayout.name);
+
+  test("a root the owner declared is no project of the harness", () => {
+    // Guards: naming a root moving files that were already read.
+    expect(relocates(holding("pack/skills", ".ai/.one/skills"), "skill")).toBe(
+      true,
+    );
+  });
+
+  test("project rules leave a plugin's skills moving, and rules in place", () => {
+    const loaded = holding("pack/skills", ".one/rules");
+    expect(relocates(loaded, "skill")).toBe(true);
+    expect(relocates(loaded, "rule")).toBe(false);
+  });
+
+  test("files of one name in a project and a plugin folder keep two keys", () => {
+    const loaded = holding("pack/skills", ".one/skills");
+    const relocate = relocates(loaded, "skill");
+    const keys = loaded.map(({ folder }) =>
+      keyOf({ layout, kind: "skill", folder, relocate }, "dup/SKILL.md"),
+    );
+    // Guards: one of two `dup` skills shadowing the other, reported clean unread.
+    expect(keys).toEqual([
+      ".one/skills/dup/SKILL.md",
+      "pack/skills/dup/SKILL.md",
+    ]);
   });
 });
 
-/**
- * The multi-scope warning describes what a REAL SESSION loads under two names.
- * A declared root is not such a level, so it must not trip the warning — and the
- * genuine two-level case beside it must still trip it.
- */
-test("multiScopeWarning ignores a declared scope and still fires for two real ones", () => {
-  const declared = scopesOf({ userHasLoadable: true, declaredRoots: [".ai"] });
-  assert.equal(declared.length, 2, "two scopes exist");
-  assert.equal(
-    multiScopeWarning(declared, { skills: 3 }),
-    undefined,
-    "…but only one is a harness level",
-  );
-  assert.ok(
-    multiScopeWarning(
-      scopesOf({
-        rootHasLoadable: true,
-        userHasLoadable: true,
-        declaredRoots: [".ai"],
-      }),
-      { skills: 4 },
-    )?.includes("TWO discovery levels"),
-  );
+describe("multiScopeWarning", () => {
+  test("names both levels and the count when both hold surfaces", () => {
+    const warning = multiScopeWarning(holding("pack/skills", ".one/skills"), 4);
+    expect(warning).toContain("TWO discovery levels");
+    expect(warning).toContain("project → .one/");
+    expect(warning).toContain("plugin → pack/");
+    expect(warning).toContain("4 file(s)");
+  });
+
+  test.each([
+    { what: "nothing", dirs: [] },
+    { what: "a plugin alone", dirs: ["pack/skills", "pack/agents"] },
+    { what: "two project folders", dirs: [".one/skills", ".two/skills"] },
+    {
+      what: "a project and a declared root",
+      dirs: [".one/skills", ".ai/pack/skills"],
+    },
+    {
+      what: "a plugin beside project rules",
+      dirs: ["pack/skills", ".one/rules"],
+    },
+  ])("is silent for $what", ({ dirs }) => {
+    expect(multiScopeWarning(holding(...dirs), 3)).toBeUndefined();
+  });
 });
 
-/**
- * Normalization drops what cannot be honoured, and keeps everything else.
- *
- * `..` is the one entry that could do damage — it reaches OUTSIDE the audited
- * repo — so it is pinned on the same call as the forms that must survive.
- */
 test("normalizeSurfaceRoots drops escapes and keeps ordinary roots", () => {
-  assert.deepEqual(
+  // Guards: `..`, the one entry that reaches outside the audited repository.
+  expect(
     normalizeSurfaceRoots([
       ".ai",
       "./tools/",
@@ -351,7 +161,6 @@ test("normalizeSurfaceRoots drops escapes and keeps ordinary roots", () => {
       "../outside",
       "a/../../b",
     ]),
-    [".ai", "tools", "nested/skills-home"],
-  );
-  assert.deepEqual(normalizeSurfaceRoots(undefined), []);
+  ).toEqual([".ai", "tools", "nested/skills-home"]);
+  expect(normalizeSurfaceRoots(undefined)).toEqual([]);
 });

@@ -7,7 +7,8 @@ import { entries } from "remeda";
 import { join, resolve } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
-import type { PluginLayout } from "./core/layout.js";
+import { projectHome } from "./core/layout-lists.js";
+import type { PluginLayout, SurfaceKind } from "./core/layout.js";
 import type { AgentSpec, SkillSpec } from "./core/spec.js";
 
 const DIST = resolve(import.meta.dirname, "..", "dist");
@@ -20,20 +21,14 @@ export interface Fixture {
 }
 
 /**
- * `<root>/<surface>`, skipping a root the layout does not have. A surface the
- * harness lacks (Codex has no subagent directory) falls back to a plain
- * `<surface>s` folder: compile still writes the file beside its spec, and the
- * railway fixtures need the agent spec to resolve its name. That folder sits
- * below `specs/`, where no agent looks: at the root, lint rightly says the
- * harness never reads it.
+ * Where a project keeps `surface`. One the harness lacks (Codex has no subagent
+ * directory) falls back to a plain `<surface>s` folder: compile still writes the
+ * file beside its spec, and the railway fixtures need the agent spec to resolve
+ * its name. That folder sits below `specs/`, where no agent looks: at the root,
+ * lint rightly says the harness never reads it.
  */
-export const under = (
-  { userSurfaceRoot, legacySurfaces }: PluginLayout,
-  surface: "skill" | "agent" | "command",
-) =>
-  [userSurfaceRoot, legacySurfaces[surface] ?? `specs/${surface}s`]
-    .filter((part) => part !== undefined && part !== "")
-    .join("/");
+export const under = (layout: PluginLayout, surface: SurfaceKind): string =>
+  projectHome(layout, surface) ?? `specs/${surface}s`;
 
 /** The dialect's built-in tools that have no side effect. */
 export function readOnlyTools(adapter: HarnessAdapter): readonly string[] {

@@ -32,8 +32,12 @@ export interface SurfaceFolder {
  * @public
  */
 export interface FileFolder extends SurfaceFolder {
-  /** What the name of a file the harness reads ends with; `.md` when absent. */
-  readonly suffix?: string;
+  /**
+   * What the name of a file the harness reads may end with; `[".md"]` when
+   * absent. A name loses the longest one it ends with, whatever their order, so
+   * `x.agent.md` is `x` in a folder that lists both `.md` and `.agent.md`.
+   */
+  readonly suffixes?: NonEmpty<string>;
 }
 
 /**

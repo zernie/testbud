@@ -1,7 +1,8 @@
 # `testbud/harness/kit`
 
-> **Beta.** Usable, but may change in a minor release until a third agent's
-> adapter ships on it. See [STABILITY.md](../../STABILITY.md).
+> **Beta.** Usable, but may change in a minor release until adapters can
+> find and parse their own files and a third agent's adapter ships. See
+> [STABILITY.md](../../STABILITY.md).
 
 The authoring kit for teaching testbud a new harness. It holds the five port
 interfaces you implement, the `HarnessAdapter` bundle that groups them, the

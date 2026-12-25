@@ -32,7 +32,6 @@ const styles: OutputStyleRules = {
     { dir: ".h/styles", scope: "project" },
     { dir: "styles", scope: "plugin" },
   ],
-  dir: "styles",
   isStyleFile: (p) => p.endsWith(".md"),
   read: (path, text) => ({
     path,

@@ -20,6 +20,9 @@
       "HookOutput.decision": "the words a hook author prints, set by the harness's hook protocol and not by testbud; what testbud says of the run is HookRunResult.decision, which is open",
       "HookOutput.hookSpecificOutput.permissionDecision": "as HookOutput.decision",
       "StrandedOutput.stream": "a process has two output streams"
+    },
+    "testbud-harness-kit.api.md": {
+      "McpToolRef": "an adapter's author returns it from their own `read`, and a token names an MCP tool, does not, or cannot be told; what more is known about a tool is a field of the `mcp` arm"
     }
   },
   "unsealed": {
@@ -29,7 +32,8 @@
       "TriggerCase": "a battery case is data a user writes, as a test of their own scorer or report over triggerRate's cases does with fakeSample and fakeContext; the case reaches the API through a type parameter, so the derivation cannot see that a user builds it"
     },
     "testbud-harness-kit.api.md": {
-      "SettingsCodec": "an adapter author writes one for a settings format that is neither JSON nor TOML, as `PluginLayout.settings`; a new member is optional"
+      "SettingsCodec": "an adapter author writes one for a settings format that is neither JSON nor TOML, as the `codec` of a `ConfigFile`; a new member is optional",
+      "McpToolNames": "an adapter's author writes one for a harness that does not join the server and the tool (docs/authoring-an-adapter.md); the dialect they build reaches the API through HarnessAdapter, so the derivation cannot see that a user builds it"
     },
     "testbud-rule-proof.api.md": {
       "BaseReading": "a user writes one, as the `read` a proof is run on; the function that takes it (`experimental_ruleProof.prove`) is beta, so the derivation does not walk it; a new member is optional",

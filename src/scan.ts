@@ -68,7 +68,8 @@ import { isEmptyMachine } from "./score-core.js";
 import { groupFindings } from "./core/finding-groups.js";
 import { groupBlock, plain, type Paint } from "./term-render.js";
 import { brokenSkillRefs, formatSkillRefIssue } from "./skill-refs.js";
-import { executableSourceDirs, type PluginLayout } from "./core/layout.js";
+import type { PluginLayout } from "./core/layout.js";
+import { executableSourceDirs } from "./core/surface-discovery.js";
 import { excludedBy, type ExcludeSet } from "./exclude.js";
 import { once } from "./core/once.js";
 import { hasInlineRules } from "./core/inline.js";
@@ -101,7 +102,11 @@ import {
   serverIssues,
   type McpIssue,
 } from "./core/mcp-config.js";
-import { declaredMcpServers, type McpServerSources } from "./mcp-sources.js";
+import {
+  declaredMcpServers,
+  hidesServers,
+  type McpServerSources,
+} from "./mcp-sources.js";
 import { normalizeHooks, hookEventNames } from "./core/hook-normalize.js";
 import type { DescriptionOverlap } from "./core/description-overlap.js";
 import type { DescriptionBudgetIssue } from "./core/skill-description-budget.js";
@@ -778,7 +783,7 @@ function declaredForUndeclaredChecks(mcp: McpServerSources): readonly string[] {
 
 /** Does the repo declare MCP servers, read or not? */
 function declaresMcp(mcp: McpServerSources): boolean {
-  return Object.keys(mcp.servers).length > 0 || mcp.unread.length > 0;
+  return Object.keys(mcp.servers).length > 0 || mcp.unread.some(hidesServers);
 }
 
 /** The folders of the plugin manifests; none for a harness that has no manifest. */

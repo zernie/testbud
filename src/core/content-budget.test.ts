@@ -169,10 +169,8 @@ const harness = (budget: Omit<InstructionBudget, "capturedFrom">) =>
     builtinAgentTools: [],
     neverAvailableTools: [],
     mcpTool: joinedMcpNames("mcp__", "__"),
-    mcpToolPattern: /^mcp__/,
     hookEvents: [],
     instructionTargets: ["CLAUDE.md"],
-    pluginRootToken: "${PLUGIN_ROOT}",
     skillFrontmatterKeys: ["name", "description"],
     instructionBudget: { ...budget, capturedFrom: "test fixture" },
   }) satisfies HarnessDialect;

@@ -48,7 +48,8 @@ describe("joinedMcpNames without a prefix", () => {
     // Nothing in the name says MCP: only a declared server can.
     ["github_search", [], UNKNOWN],
     ["github", ["github"], UNKNOWN],
-    ["bash", ["github"], UNKNOWN],
+    // No separator, so no two names are joined in it.
+    ["bash", ["github"], NOT_MCP],
   ])("%s, declared %j", (token, servers, expected) => {
     // Guards: a built-in tool called an MCP tool, or the reverse.
     expect(bare.read({ token, servers, place })).toEqual(expected);

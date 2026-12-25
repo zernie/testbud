@@ -292,5 +292,7 @@ test("a name that may be an MCP tool is never called unknown", () => {
   assert.deepEqual(verdictsOf(["srv_do", "Read", "AskUserQuestion"], bare), [
     "AskUserQuestion",
   ]);
-  assert.deepEqual(disallowedToolIssues(["Bsh"], bare), []);
+  // Guards: a misspelled built-in, which no such name can be, is still caught.
+  assert.deepEqual(verdictsOf(["Bsh"], bare), ["Bsh"]);
+  assert.equal(disallowedToolIssues(["Bsh"], bare).length, 1);
 });

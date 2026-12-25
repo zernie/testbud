@@ -30,7 +30,6 @@ const voices: OutputStyleRules = {
     { dir: ".acme/voices", scope: "project" },
     { dir: "voices", scope: "plugin" },
   ],
-  dir: "voices",
   isStyleFile: (pathInDir) => pathInDir.endsWith(".txt"),
   read: (path, text) => {
     const [first = "", ...rest] = text.split("\n");
@@ -64,15 +63,7 @@ const layoutNamed = (name: string): PluginLayout => ({
     { path: `.${name}-plugin/plugin.json`, codec: jsonSettingsCodec },
   ],
   pluginRootTokens: [`\${${name.toUpperCase()}_PLUGIN_ROOT}`],
-  manifestPath: `.${name}-plugin/plugin.json`,
-  settingsPath: `.${name}/settings.json`,
-  legacySettings: jsonSettingsCodec,
   instructionFile: `${name.toUpperCase()}.md`,
-  legacySurfaces: { skill: "skills", agent: "agents" },
-  userSurfaceRoot: `.${name}`,
-  pluginRootToken: `\${${name.toUpperCase()}_PLUGIN_ROOT}`,
-  mcpConfigFile: ".mcp.json",
-  mcpManifestKey: "mcpServers",
   instructionChain: () => EMPTY_CHAIN,
 });
 const acme: PluginLayout = { ...layoutNamed("acme"), outputStyles: voices };

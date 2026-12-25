@@ -166,7 +166,8 @@ tool that should read it:
 
 Name the **parent** folder, not the skills folder: `".ai"`, not `".ai/skills"`.
 Under `claude-code` that one line covers `.ai/skills`, `.ai/agents` and
-`.ai/commands`.
+`.ai/commands`, and the same three under `.ai/.claude/`: every folder of the
+tool's layout, looked for under your root.
 
 It only adds — nothing that was read before stops being read. Name a folder under
 a tool that reads nothing there and `lint` and `audit` stop with an error rather than a silent no-op,

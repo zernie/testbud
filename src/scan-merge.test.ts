@@ -7,6 +7,7 @@ import { map } from "remeda";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { mapView } from "./core/map-view.js";
+import { foldersOf } from "./core/layout-lists.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
 import { cleanupTmpDir } from "./core/test-utils.js";
 import {
@@ -124,7 +125,10 @@ describe("the report of three harnesses", () => {
 describe("a fact only one of three scans has", () => {
   const scan = scanPlugin(
     mapView(
-      { [`${base.layout.legacySurfaces.agent ?? "agents"}/a.md`]: AGENT },
+      {
+        [`${foldersOf(base.layout, "agent", "plugin").at(0)?.dir ?? "agents"}/a.md`]:
+          AGENT,
+      },
       "/repo",
     ),
     base.layout,

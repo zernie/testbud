@@ -16,6 +16,7 @@ import type { HarnessAdapter } from "../../core/adapter.js";
 import { opencodeAdapter } from "./adapter.js";
 import { opencodeDialect } from "./dialect.js";
 import { opencodeLayout } from "./layout.js";
+import { settingsFiles } from "../../core/layout-lists.js";
 import { findOutputStyles } from "../../core/output-style.js";
 import {
   assertAdapterConformance,
@@ -193,11 +194,14 @@ test("AGENTS.md never decides for OpenCode either: it is not among the files Ope
   );
 });
 
-test("OpenCode's own config file is its own evidence", () => {
-  const own = harnessEvidence(
-    [...ADAPTERS, opencodeAdapter],
-    holding("AGENTS.md", opencodeLayout.settingsPath),
-  );
-  assert.equal(own.kind, "own");
-  assert.equal(own.kind === "own" && own.found[0].adapter, opencodeAdapter);
-});
+test.each(settingsFiles(opencodeLayout))(
+  "OpenCode's own config file is its own evidence: $path",
+  ({ path }) => {
+    const own = harnessEvidence(
+      [...ADAPTERS, opencodeAdapter],
+      holding("AGENTS.md", path),
+    );
+    assert.equal(own.kind, "own");
+    assert.equal(own.kind === "own" && own.found[0].adapter, opencodeAdapter);
+  },
+);

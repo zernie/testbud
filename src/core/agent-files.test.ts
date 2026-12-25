@@ -70,7 +70,7 @@ test("plugin scope, or a dialect without the rules: every file is an agent", () 
 test("rule problems: an agent-less layout, no project folder, no capturedFrom", () => {
   assert.deepEqual(agentFileRuleProblems(RULES, layout), []);
   assert.deepEqual(agentFileRuleProblems(undefined, agentless), []);
-  assert.equal(agentFileRuleProblems(RULES, agentless).length, 2);
+  assert.equal(agentFileRuleProblems(RULES, agentless).length, 1);
   assert.equal(agentFileRuleProblems(RULES, pluginOnly).length, 1);
   assert.equal(
     agentFileRuleProblems({ ...RULES, capturedFrom: " " }, layout).length,

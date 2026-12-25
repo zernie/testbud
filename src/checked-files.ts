@@ -85,9 +85,6 @@ const present =
       (p) => view.read(join(view.root, p)).kind === "text",
     );
 
-/** A field a list above replaced; it goes with its last reader. */
-const oldField = noFiles("a list replaced it");
-
 /** The loaded files of the kinds `is` picks, as the repository names them. */
 const loadedAs =
   (is: (cls: SurfaceClassifier, key: string) => boolean): FilesOf =>
@@ -103,9 +100,6 @@ const loadedAs =
  */
 const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
   name: noFiles("an identifier"),
-  // Kept while the field is there: it fixes the order the files are listed in
-  // for a harness whose settings were its "manifest" too.
-  manifestPath: present((l) => [l.manifestPath]),
   manifests: present((l) => l.manifests.map((f) => f.path)),
   marketplaces: noFiles("nothing in it is checked"),
   hookFiles: present((l, view) =>
@@ -140,18 +134,6 @@ const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
   hookFailureWiring: noFiles("how a hook's failure is wired"),
   initRows: noFiles("what init writes"),
   mcpFiles: ({ mcpFiles }) => mcpFiles,
-  marketplacePath: oldField,
-  hooksConventionPath: oldField,
-  settingsPath: oldField,
-  legacySettings: oldField,
-  legacySurfaces: oldField,
-  userSurfaceRoot: oldField,
-  rulesDir: oldField,
-  settingsLocalInfix: oldField,
-  pluginRootToken: oldField,
-  mcpConfigFile: oldField,
-  mcpFileSyntax: oldField,
-  mcpManifestKey: oldField,
 };
 
 const loadedPaths = (chain: InstructionChain): readonly string[] =>

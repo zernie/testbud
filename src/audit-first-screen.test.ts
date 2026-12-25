@@ -37,6 +37,12 @@ import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 import { projectHome } from "./core/layout-lists.js";
 
+/** One MCP server at a key path of a config file. */
+const serverUnder = (key: readonly string[]): Record<string, unknown> =>
+  key.reduceRight<Record<string, unknown>>((inner, k) => ({ [k]: inner }), {
+    docs: { command: "docs" },
+  });
+
 /**
  * R4: an alert never vanishes silently. A real scan of a directory whose
  * instruction file is over the harness's budget and which declares an MCP

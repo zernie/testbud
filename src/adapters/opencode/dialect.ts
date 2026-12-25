@@ -51,7 +51,6 @@ export const opencodeDialect: HarnessDialect = {
   // `<server>_<tool>`, with nothing in front: only a declared server tells such
   // a name from any other (opencode.ai/docs/mcp-servers).
   mcpTool: joinedMcpNames("", "_"),
-  mcpToolPattern: /^mcp__[a-z0-9_-]+__[a-z0-9_-]+$/i,
   // OpenCode's event-bus names, NOT shell hook events: a plugin module subscribes
   // to these in-process (no exit-code/env wire protocol → shellHooks:false).
   hookEvents: [

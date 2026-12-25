@@ -1,14 +1,15 @@
 /** Reading the lists of a layout: the order, the defaults, and where a file is keyed. */
 import { describe, expect, test } from "vitest";
 
-import { ADAPTERS } from "../adapter-registry.js";
 import { thirdHarness } from "../third-harness.test-support.js";
 import type { PluginLayout } from "./layout.js";
 import {
+  folderRuleFileRe,
   foldersOf,
   keyOf,
   projectHome,
   rootedFolders,
+  ruleFileRe,
   settingsFiles,
   settingsTarget,
   stemIn,
@@ -140,14 +141,46 @@ test("testbud writes to the first committed settings file, and to no other", () 
   expect(settingsTarget({ settings: undefined })).toBeUndefined();
 });
 
-describe.each(ADAPTERS)("$name", ({ layout: shipped }) => {
-  test("the lists name what the old fields name", () => {
-    const { userSurfaceRoot: root, settingsPath } = shipped;
-    const old = shipped.legacySurfaces.skill ?? "";
-    // Guards: a reader moved to the lists starting to read another folder.
-    expect(projectHome(shipped, "skill")).toBe(
-      root === undefined ? old : `${root}/${old}`,
+describe("rule files", () => {
+  const two: PluginLayout = {
+    ...layout,
+    rules: [
+      { dir: ".one/rules", scope: "project", suffixes: [".mdc", ".rule.md"] },
+      { dir: "two.d/rules", scope: "project" },
+    ],
+  };
+  const read = [
+    ".one/rules/a.mdc",
+    ".one/rules/deep/b.rule.md",
+    "two.d/rules/c.md",
+  ];
+  const unread = [
+    ".one/rules/a.md",
+    "two.d/rules/c.mdc",
+    "twoxd/rules/c.md",
+    ".one/rules/a.mdc.bak",
+  ];
+
+  test("at the root: every folder, each with its own suffixes", () => {
+    const re = ruleFileRe(two);
+    expect(read.filter((p) => re?.test(p))).toEqual(read);
+    // Guards: one folder's suffix read in another, or `.` matching any letter.
+    expect(unread.filter((p) => re?.test(p))).toEqual([]);
+    // Guards: another tool's rules tree under a folder read as the root's.
+    expect(read.filter((p) => re?.test(`pkg/${p}`))).toEqual([]);
+  });
+
+  test("in a folder: the same files, and group 1 is the folder", () => {
+    const re = folderRuleFileRe(two);
+    expect(read.map((p) => re?.exec(`pkg/sub/${p}`)?.[1])).toEqual(
+      read.map(() => "pkg/sub"),
     );
-    expect(settingsFiles(shipped)[0].path).toBe(settingsPath);
+    expect(unread.filter((p) => re?.test(`pkg/sub/${p}`))).toEqual([]);
+    expect(read.filter((p) => re?.test(p))).toEqual([]);
+  });
+
+  test("a layout with no rules folder has no matcher", () => {
+    const none = { ...layout, rules: undefined };
+    expect([ruleFileRe(none), folderRuleFileRe(none)]).toEqual([null, null]);
   });
 });

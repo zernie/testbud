@@ -678,7 +678,7 @@ test("a matcher is read in the run-time spelling, not the tools list's", () => {
 
 test("a spelling with no prefix gets no MCP finding", () => {
   const names = joinedMcpNames("", "_");
-  ["mcp_memory_search", "ghost_search", "ghost_.*", "bash"].forEach((m) => {
+  ["mcp_memory_search", "ghost_search", "ghost_.*"].forEach((m) => {
     // Guards: nothing says such a matcher means an MCP tool, so none is judged.
     assert.deepEqual(kindsOf(m, ["memory"], names), [], m);
   });

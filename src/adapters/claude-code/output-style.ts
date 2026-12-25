@@ -105,7 +105,6 @@ export const claudeCodeOutputStyles: OutputStyleRules = {
     { dir: ".claude/output-styles", scope: "project" },
     { dir: "output-styles", scope: "plugin" },
   ],
-  dir: "output-styles",
   isStyleFile: (pathInDir) => pathInDir.endsWith(".md"),
   read,
   select: (name) => ({ outputStyle: name }),

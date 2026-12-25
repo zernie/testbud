@@ -27,6 +27,8 @@ export type UnreadMcpFile =
       readonly kind: "unparsable";
       readonly file: string;
       readonly reason: string;
+      /** A manifest: most declare no servers, so a broken one is no sign of any. */
+      readonly manifest: boolean;
     }
   /**
    * A manifest that names a file of servers (or a list of them) instead of the
@@ -49,6 +51,10 @@ export interface McpServerSources {
   /** Non-empty: `servers` is missing whatever these files declare (#742). */
   readonly unread: readonly UnreadMcpFile[];
 }
+
+/** Whether a file whose servers were not read is itself a sign of servers. */
+export const hidesServers = (file: UnreadMcpFile): boolean =>
+  file.kind === "not-modelled" || !file.manifest;
 
 /** One MCP config source and what it says about servers. */
 interface JudgedMcpFile {
@@ -104,10 +110,11 @@ const standardFiles = (view: FileView): readonly McpFile[] =>
 const unreadIn =
   (manifests: ReadonlySet<string>) =>
   ({ file, config }: JudgedMcpFile): readonly UnreadMcpFile[] => {
-    if (config.kind === "wrong-shape" && manifests.has(file))
+    const manifest = manifests.has(file);
+    if (config.kind === "wrong-shape" && manifest)
       return [{ kind: "not-modelled", file }];
     return config.kind === "unparsable" || config.kind === "wrong-shape"
-      ? [{ kind: "unparsable", file, reason: config.reason }]
+      ? [{ kind: "unparsable", file, reason: config.reason, manifest }]
       : [];
   };
 

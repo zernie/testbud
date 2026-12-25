@@ -51,7 +51,7 @@ import {
   type PluginLayout,
   type SurfaceKind,
 } from "./core/layout.js";
-import { declaredMcpServers } from "./mcp-sources.js";
+import { declaredMcpServers, hidesServers } from "./mcp-sources.js";
 import { excludedBy, type Excluded } from "./exclude.js";
 import {
   manifestOverlays,
@@ -900,7 +900,7 @@ const folderName = (layout: PluginLayout, kind: SurfaceKind): string =>
  */
 function hasMcp(view: FileView, layout: PluginLayout): boolean {
   const { declaring, unread } = declaredMcpServers(view, layout);
-  return declaring.length > 0 || unread.length > 0;
+  return declaring.length > 0 || unread.some(hidesServers);
 }
 
 /** The key servers are declared under, and the file of their own. */

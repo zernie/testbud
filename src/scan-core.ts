@@ -913,7 +913,7 @@ type RootTokens = Omit<HookLineHarness, "name">;
 
 /** The harness's root variables, braced: what a planned file may start with. */
 function rootTokenList(roots: RootTokens): readonly string[] {
-  return [roots.pluginRootToken ?? [], roots.projectRootTokens ?? []].flat();
+  return [...roots.pluginRootTokens, ...(roots.projectRootTokens ?? [])];
 }
 
 /**
@@ -996,25 +996,14 @@ export type HookHarness = Pick<
   | "initRows"
 >;
 
-/**
- * The harness of one inventory entry. `pluginRootToken` is the first the layout
- * lists, the one a compiled line is spelled with; absent where it lists none.
- */
-export interface HookLineHarness extends Pick<
+/** The harness of one inventory entry: what a line of it may be written against. */
+export type HookLineHarness = Pick<
   PluginLayout,
-  "name" | "projectRootTokens"
-> {
-  readonly pluginRootToken?: string;
-}
+  "name" | "pluginRootTokens" | "projectRootTokens"
+>;
 
-const lineHarness = (layout: HookHarness): HookLineHarness => {
-  const pluginRootToken = layout.pluginRootTokens.at(0);
-  return {
-    name: layout.name,
-    ...(pluginRootToken === undefined ? {} : { pluginRootToken }),
-    ...pick(layout, ["projectRootTokens"]),
-  };
-};
+const lineHarness = (layout: HookHarness): HookLineHarness =>
+  pick(layout, ["name", "pluginRootTokens", "projectRootTokens"]);
 
 /** One hook registration, the harness that reads it, and what its line is. */
 export interface HookInventoryEntry {

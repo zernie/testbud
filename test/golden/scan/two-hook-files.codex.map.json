@@ -71,7 +71,9 @@
       {
         "harness": {
           "name": "codex",
-          "pluginRootToken": "${PLUGIN_ROOT}"
+          "pluginRootTokens": [
+            "${PLUGIN_ROOT}"
+          ]
         },
         "source": "loaded",
         "file": ".codex/hooks.json",
@@ -87,7 +89,9 @@
       {
         "harness": {
           "name": "codex",
-          "pluginRootToken": "${PLUGIN_ROOT}"
+          "pluginRootTokens": [
+            "${PLUGIN_ROOT}"
+          ]
         },
         "source": "loaded",
         "file": ".codex/config.toml",
@@ -103,7 +107,9 @@
       {
         "harness": {
           "name": "codex",
-          "pluginRootToken": "${PLUGIN_ROOT}"
+          "pluginRootTokens": [
+            "${PLUGIN_ROOT}"
+          ]
         },
         "source": "loaded",
         "file": ".codex/config.toml",
@@ -178,13 +184,13 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
-        "path": ".codex/config.toml",
+        "path": ".codex/hooks.json",
         "harnesses": [
           "codex"
         ]
       },
       {
-        "path": ".codex/hooks.json",
+        "path": ".codex/config.toml",
         "harnesses": [
           "codex"
         ]

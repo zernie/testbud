@@ -96,7 +96,7 @@ async function eachArmsRequest(adapter: HarnessAdapter): Promise<void> {
   expect(withRuns).toHaveLength(1);
   const files = withRuns.flatMap(filesOf);
   expect(files.map(([, text]) => text)).toEqual([readFileSync(STYLE, "utf-8")]);
-  expect(files[0]?.[0].endsWith(`${rules.dir}/status-footer.md`)).toBe(true);
+  expect(files[0]?.[0].endsWith("output-styles/status-footer.md")).toBe(true);
   expect(withRuns.map((r) => [r.prompt, r.settings])).toEqual([
     [PROMPT, rules.select("Status Footer")],
   ]);

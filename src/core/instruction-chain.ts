@@ -410,29 +410,15 @@ export function siblingNamed(path: string, infix: string): string {
     : `${path}.${infix}`;
 }
 
-/** A settings file the chain parses, and whether a teammate has it too. */
+/**
+ * A settings file the chain parses, and whether a teammate has it too. It is
+ * NOT an instruction: it decides which files are loaded, is never weighed and
+ * never appears in `loaded`.
+ */
 export interface SettingsSource {
   readonly path: string;
   readonly scope: InstructionScope;
 }
-
-/**
- * The settings files, each carrying its SCOPE: a pattern read out of a
- * gitignored one may not change what a teammate on this commit is scored for.
- *
- * 🔴 A SETTINGS SOURCE IS NOT AN INSTRUCTION. These files are handed to
- * `instructionChain` and are never weighed, never appear in `loaded` and never
- * get a `role`: they are not read TO the model, they decide WHICH files are.
- * Claude Code's `claudeMdExcludes` and Codex's
- * `project_doc_fallback_filenames` both live in one, which is why they are in
- * the bound at all.
- */
-export const settingsSources = (
-  layout: PluginLayout,
-): readonly SettingsSource[] => settingsFiles(layout);
-
-export const settingsSourcePaths = (layout: PluginLayout): readonly string[] =>
-  settingsFiles(layout).map((s) => s.path);
 
 /** Does this repo-relative path match one of the {@link INSTRUCTION_SHAPES}? */
 export function isInstructionShaped(path: string): boolean {

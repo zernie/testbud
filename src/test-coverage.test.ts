@@ -88,7 +88,6 @@ const ownFolders: PluginLayout = {
     command: [{ dir: "mysurf/command", scope: "plugin" }],
   },
   manifests: [{ path: "my-manifest.json", codec: jsonSettingsCodec }],
-  manifestPath: "my-manifest.json",
   pluginRootTokens: ["${MY_PLUGIN_ROOT}"],
 };
 

@@ -45,6 +45,7 @@ import {
   type SharedScanOptions,
 } from "./scan-harnesses.js";
 import type { ScanReport } from "./scan.js";
+import { foldersOf, projectHome } from "./core/layout-lists.js";
 import { scanFiles } from "./scan-files.js";
 import { buildAuditReport } from "./audit-report.js";
 import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "./core/test-utils.js";
@@ -114,8 +115,15 @@ const skillMd = (name: string, description: string): string =>
   `---\nname: ${name}\ndescription: ${description}\n---\n# ${name}\n\nDo the work.\n`;
 
 /** Where this harness reads skills; every harness has a skill surface today. */
-const skillDir = (h: HarnessAdapter): string =>
-  h.layout.legacySurfaces.skill ?? "skills";
+const homeOf = (
+  h: HarnessAdapter,
+  kind: "skill" | "agent" | "command",
+): string | undefined =>
+  foldersOf(h.layout, kind, "plugin").at(0)?.dir ??
+  projectHome(h.layout, kind) ??
+  undefined;
+
+const skillDir = (h: HarnessAdapter): string => homeOf(h, "skill") ?? "skills";
 
 /** Every registered harness's instruction file, the first real, the rest linked to it. */
 function instructionFiles(abs: string, linked: boolean): void {
@@ -159,7 +167,7 @@ function fillSymlinks(abs: string, h: HarnessAdapter): void {
   link(abs, "shared/linked/nested", "shared/other");
   link(abs, `${s}/gone`, "nowhere");
   // A surface root that is a link to a directory containing the scan root.
-  const command = h.layout.legacySurfaces.command ?? "commands";
+  const command = homeOf(h, "command") ?? "commands";
   link(abs, command, ".");
   write(abs, "unrelated/notes.md", "# not a surface\n");
 }
@@ -212,7 +220,7 @@ function fillHarnesses(abs: string): void {
   write(abs, ".testbudrc.json", JSON.stringify({ harnesses: declared }));
   instructionFiles(abs, false);
   for (const a of ADAPTERS) {
-    const s = a.layout.legacySurfaces.skill ?? "skills";
+    const s = skillDir(a);
     write(
       abs,
       `${s}/own-${a.name}/SKILL.md`,
@@ -245,7 +253,7 @@ async function fillStamps(abs: string, h: HarnessAdapter): Promise<void> {
     `${s}/t/SKILL.md`,
     `${skill.markdown.replace("name: s", "name: t")}edited\n`,
   );
-  const agentDir = h.layout.legacySurfaces.agent;
+  const agentDir = homeOf(h, "agent");
   if (agentDir === undefined) return;
   const agent = await compileAgent(
     experimental_agent({

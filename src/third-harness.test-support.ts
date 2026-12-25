@@ -9,6 +9,7 @@ import { ADAPTERS, adapterForInstructionFile } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
 import type { PluginLayout } from "./core/layout.js";
+import { settingsTarget } from "./core/layout-lists.js";
 import { settingsCodecs } from "./core/settings-codec.js";
 import { layoutClaims } from "./core/surface-discovery.js";
 
@@ -21,7 +22,10 @@ export function readerOf(file: "CLAUDE.md" | "AGENTS.md"): HarnessAdapter {
 
 const crossTool = readerOf("AGENTS.md");
 const SETTINGS = "third.json";
-const FILE = { path: SETTINGS, codec: crossTool.layout.legacySettings };
+const shared = settingsTarget(crossTool.layout);
+if (shared === undefined)
+  throw new Error(`${crossTool.name} names no settings file`);
+const FILE = { path: SETTINGS, codec: shared.codec };
 
 const layout: PluginLayout = {
   ...crossTool.layout,
@@ -37,14 +41,7 @@ const layout: PluginLayout = {
     { path: ".mcp.json", codec: settingsCodecs.json, key: ["mcpServers"] },
   ],
   manifests: [FILE],
-  manifestPath: SETTINGS,
-  settingsPath: SETTINGS,
   owns: { files: [SETTINGS], dirs: [".third"] },
-  hooksConventionPath: ".third/hooks.json",
-  legacySurfaces: {
-    ...crossTool.layout.legacySurfaces,
-    agent: ".third/agents",
-  },
 };
 
 /** The unregistered harness. */

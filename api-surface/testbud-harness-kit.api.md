@@ -237,7 +237,8 @@ export type ExtensionInstall = {
 
 // @public
 export interface FileFolder extends SurfaceFolder {
-    readonly suffix?: string;
+    // Warning: (ae-forgotten-export) The symbol "NonEmpty" needs to be exported by the entry point kit.d.ts
+    readonly suffixes?: NonEmpty<string>;
 }
 
 // @public
@@ -299,7 +300,6 @@ export interface HarnessDialect {
     readonly knownMcpServers?: readonly string[];
     readonly mainSessionAgentKeys?: readonly string[];
     readonly mcpTool: McpToolNames;
-    readonly mcpToolPattern: RegExp;
     readonly name: string;
     readonly neverAvailableTools: readonly string[];
     // @deprecated
@@ -307,7 +307,6 @@ export interface HarnessDialect {
     readonly onDemandFileLimit?: OnDemandFileLimit;
     // @deprecated
     readonly permissionDecisionHookEvents?: readonly string[];
-    readonly pluginRootToken: string;
     readonly sideEffectingTools?: readonly string[];
     readonly skillFrontmatterKeys: readonly string[];
     readonly skillListing?: SkillListingRules;
@@ -644,7 +643,7 @@ export type InstructionRole =
 * first-priority instruction file, and only its global copy as temporary.
 */
 | "root-local"
-/** A file under {@link PluginLayout.rulesDir}. */
+/** A file under {@link PluginLayout.rules}. */
 | "rule"
 /** A repo-configured alternate name (Codex `project_doc_fallback_filenames`). */
 | "fallback"
@@ -708,8 +707,6 @@ export interface LoadedInstruction {
 
 // @public
 export interface LspServerSources {
-    readonly configFile: string;
-    // Warning: (ae-forgotten-export) The symbol "NonEmpty" needs to be exported by the entry point kit.d.ts
     readonly files: NonEmpty<string>;
     readonly manifestKey: string;
 }
@@ -947,7 +944,6 @@ export interface OutputStyle {
 
 // @public
 export interface OutputStyleRules {
-    readonly dir: string;
     readonly folders: NonEmpty<SurfaceFolder>;
     readonly isStyleFile: (pathInDir: string) => boolean;
     readonly reached: (style: OutputStyle, request: ModelRequest) => boolean;
@@ -1023,37 +1019,24 @@ export interface PluginLayout {
     readonly folderInstructionFiles?: readonly string[];
     readonly hookFailureWiring?: HookFailureWiring;
     readonly hookFiles?: NonEmpty<HookFile>;
-    readonly hooksConventionPath?: string;
     readonly hookScriptsDir?: string;
     readonly initRows?: InitRowFacts;
     instructionChain(files: Readonly<Record<string, string>>): InstructionChain;
     readonly instructionFile: string;
-    readonly legacySettings: SettingsCodec;
-    readonly legacySurfaces: SurfaceDirs;
     readonly lspServers?: LspServerSources;
-    readonly manifestPath: string;
     readonly manifests: readonly ConfigFile[];
     readonly manifestSurfaces?: ManifestSurfaces;
-    readonly marketplacePath?: string;
     readonly marketplaces?: readonly string[];
-    readonly mcpConfigFile: string;
     readonly mcpFiles: readonly McpFile[];
-    readonly mcpFileSyntax?: "json" | "jsonc";
-    readonly mcpManifestKey: string;
     readonly name: string;
     readonly outputStyles?: OutputStyleRules;
     readonly owns: OwnedPaths;
-    readonly pluginRootToken: string;
     readonly pluginRootTokens: readonly string[];
     readonly projectRootTokens?: readonly string[];
     readonly rules?: NonEmpty<FileFolder>;
-    readonly rulesDir?: string;
     readonly settings?: SettingsFiles;
-    readonly settingsLocalInfix?: string;
-    readonly settingsPath: string;
     readonly skillDiscovery?: SkillDiscovery;
     readonly surfaces: SurfaceFolders;
-    readonly userSurfaceRoot?: string;
 }
 
 // @public
@@ -1424,9 +1407,6 @@ export type StyleSelection = {
     readonly kind: "named";
     readonly name: string;
 };
-
-// @public
-export type SurfaceDirs = Readonly<Partial<Record<SurfaceKind, string>>>;
 
 // @public
 export interface SurfaceFolder {

@@ -47,21 +47,8 @@ const codexLayout: PluginLayout = {
   ],
   manifests: [{ path: `${HOME}/config.json`, codec: jsonSettingsCodec }],
   pluginRootTokens: [ROOT_TOKEN],
-  manifestPath: `${HOME}/config.json`,
-  hooksConventionPath: HOOK_FILE,
-  settingsPath: `${HOME}/config.toml`,
-  legacySettings: tomlSettingsCodec,
   instructionFile: "AGENTS.md",
-  // 🔴 THIS FIXTURE USED TO NAME FOUR SURFACE DIRS IN THREE FIELDS AND
-  // DISAGREE WITH ITSELF: `surfaceDirs: ["prompts"]` beside `skillDir:
-  // "skills"`, i.e. a skill dir no reader ranged over — the same shape that
-  // shipped live in `opencodeLayout`. One record, one place.
-  legacySurfaces: { skill: "skills", command: "prompts" },
-  // No `agent` key: this shape has no subagent surface (it was `agentDir: ""`).
-  userSurfaceRoot: HOME,
-  pluginRootToken: ROOT_TOKEN,
-  mcpConfigFile: MCP_FILE,
-  mcpManifestKey: "mcp",
+  // No `agent` key: this shape has no subagent surface.
   hookScriptsDir: "hooks",
   // This fixture exists to exercise the LOADER, which never asks for the
   // instruction chain, so the empty answer is the honest one rather than a
@@ -72,7 +59,9 @@ const codexLayout: PluginLayout = {
 
 test("claudeCodeLayout is the default loadPlugin uses", () => {
   assert.equal(claudeCodeLayout.instructionFile, "CLAUDE.md");
-  assert.equal(claudeCodeLayout.pluginRootToken, "${CLAUDE_PLUGIN_ROOT}");
+  assert.deepEqual(claudeCodeLayout.pluginRootTokens, [
+    "${CLAUDE_PLUGIN_ROOT}",
+  ]);
 });
 
 test("loadPlugin reads an alternate (Codex-shaped) layout through the same loader", () => {

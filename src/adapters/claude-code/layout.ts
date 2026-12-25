@@ -9,8 +9,11 @@
  * edit; changing a VALUE in place does not, and nothing today catches that.
  */
 import type { PluginLayout } from "../../core/layout.js";
-import { folderRuleFileRe, ruleFileRe } from "../../core/layout-lists.js";
-import { settingsSources } from "../../core/instruction-chain.js";
+import {
+  folderRuleFileRe,
+  ruleFileRe,
+  settingsFiles,
+} from "../../core/layout-lists.js";
 import type { InstructionChain } from "../../core/instruction-chain.js";
 import { jsonSettingsCodec } from "../../core/settings-codec.js";
 import {
@@ -115,7 +118,7 @@ export const claudeCodeLayout: PluginLayout = {
     return claudeCodeInstructionChain(files, {
       instructionFile: claudeCodeLayout.instructionFile,
       projectDir: ".claude",
-      settingsSources: settingsSources(claudeCodeLayout),
+      settingsSources: settingsFiles(claudeCodeLayout),
       parseSettings: (text) => jsonSettingsCodec.parse(text),
       // ANCHORED to `.claude/rules`, not to any path segment spelled `rules`
       // — see `ruleFileRe`. `??` is safe here and not a silent default: this

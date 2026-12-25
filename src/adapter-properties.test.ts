@@ -39,7 +39,11 @@ import type { PluginLayout } from "./core/layout.js";
 import { renderSettings } from "./core/settings-codec.js";
 import { SURFACE_KINDS } from "./core/layout.js";
 import type { ConfigFile } from "./core/layout-files.js";
-import { foldersOf, type FolderKind } from "./core/layout-lists.js";
+import {
+  foldersOf,
+  settingsFiles,
+  type FolderKind,
+} from "./core/layout-lists.js";
 import {
   executableSourceDirs,
   layoutLocations,
@@ -49,7 +53,6 @@ import {
   EMPTY_CHAIN,
   instructionCandidatePaths,
   isInstructionShaped,
-  settingsSources,
   siblingNamed,
   type InstructionChain,
   type InstructionScope,
@@ -84,7 +87,7 @@ function importerScopes(
   chain: InstructionChain,
 ): ReadonlyMap<string, InstructionScope> {
   return new Map(
-    [...settingsSources(layout), ...chain.loaded].map((e) => [e.path, e.scope]),
+    [...settingsFiles(layout), ...chain.loaded].map((e) => [e.path, e.scope]),
   );
 }
 
@@ -627,19 +630,9 @@ const LAYOUT_BASE = {
   mcpFiles: [],
   manifests: [],
   pluginRootTokens: ["${X_PLUGIN_ROOT}"],
-  manifestPath: ".x/plugin.json",
-  settingsPath: ".x/settings.json",
-  legacySettings: { label: "json", parse: JSON.parse, render: JSON.stringify },
   instructionFile: "CLAUDE.md",
-  legacySurfaces: {},
-  pluginRootToken: "${X_PLUGIN_ROOT}",
-  mcpConfigFile: ".x/mcp.json",
-  mcpManifestKey: "mcpServers",
   instructionChain: () => EMPTY_CHAIN,
-} as const satisfies Omit<
-  PluginLayout,
-  "rules" | "rulesDir" | "userSurfaceRoot"
->;
+} as const satisfies Omit<PluginLayout, "rules">;
 
 const ARBITRARY_LAYOUTS: ReadonlyArray<readonly [string, PluginLayout]> = [
   [
@@ -647,25 +640,16 @@ const ARBITRARY_LAYOUTS: ReadonlyArray<readonly [string, PluginLayout]> = [
     {
       ...LAYOUT_BASE,
       rules: [{ dir: "rules", scope: "project" }],
-      rulesDir: "rules",
     },
   ],
   [
     "a rules home NOT spelled `rules`",
     {
       ...LAYOUT_BASE,
-      userSurfaceRoot: ".x",
       rules: [{ dir: ".x/guidelines", scope: "project" }],
-      rulesDir: "guidelines",
     },
   ],
-  [
-    "no rules home at all",
-    {
-      ...LAYOUT_BASE,
-      userSurfaceRoot: ".x",
-    },
-  ],
+  ["no rules home at all", LAYOUT_BASE],
 ];
 
 /** One repository, holding every rules-home shape at once. */

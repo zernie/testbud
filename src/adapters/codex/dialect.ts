@@ -23,7 +23,6 @@ export const codexDialect: HarnessDialect = {
   // No documented "never available to a subagent" set yet — left empty.
   neverAvailableTools: [],
   mcpTool: joinedMcpNames("mcp__", "__"),
-  mcpToolPattern: /^mcp__[a-z0-9_-]+__[a-z0-9_-]+$/i,
   // Codex hooks (near-1:1 with Claude Code) + its extras.
   hookEvents: [
     "SessionStart",

@@ -5,7 +5,7 @@
 import { mergeAll } from "remeda";
 
 import type { McpFile } from "../core/layout-files.js";
-import { settingsFiles } from "../core/layout-lists.js";
+import { settingsFiles, settingsTarget } from "../core/layout-lists.js";
 import type { PluginLayout } from "../core/layout.js";
 
 /** Repo-relative path to text. */
@@ -21,13 +21,17 @@ const hookOn = (event: string, command: string): object => ({
  * settings, where one event name is misspelled.
  */
 export function twoHookFiles(layout: PluginLayout): Files {
-  const own = layout.hooksConventionPath;
-  if (own === undefined) throw new Error(`${layout.name} names no hooks file`);
+  const own = layout.hookFiles
+    ?.flatMap((hook) => (hook.kind === "file" ? [hook.path] : []))
+    .at(0);
+  const settings = settingsTarget(layout);
+  if (own === undefined || settings === undefined)
+    throw new Error(`${layout.name} names no hooks file or no settings file`);
   return {
     [own]: JSON.stringify({
       hooks: hookOn("PostToolUse", "echo from-hooks-file"),
     }),
-    [layout.settingsPath]: layout.legacySettings.render({
+    [settings.path]: settings.codec.render({
       hooks: {
         ...hookOn("PreToolUse", "echo from-settings"),
         ...hookOn("PreToolUze", "echo misspelled-event"),

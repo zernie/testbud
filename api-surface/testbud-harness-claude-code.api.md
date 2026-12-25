@@ -202,11 +202,11 @@ export interface TurnInfo {
 
 // Warnings were encountered during analysis:
 //
-// src/adapters/claude-code/adapter.ts:163:3 - (ae-forgotten-export) The symbol "SkillFencePort" needs to be exported by the entry point claude-code.d.ts
-// src/adapters/claude-code/adapter.ts:169:3 - (ae-forgotten-export) The symbol "claudeCodeBuiltinAgentTools" needs to be exported by the entry point claude-code.d.ts
-// src/adapters/claude-code/adapter.ts:171:3 - (ae-forgotten-export) The symbol "claudeCodeSideEffectingTools" needs to be exported by the entry point claude-code.d.ts
-// src/adapters/claude-code/adapter.ts:173:3 - (ae-forgotten-export) The symbol "claudeCodeUnboundedTools" needs to be exported by the entry point claude-code.d.ts
-// src/adapters/claude-code/adapter.ts:180:3 - (ae-forgotten-export) The symbol "SkillTarget" needs to be exported by the entry point claude-code.d.ts
+// src/adapters/claude-code/adapter.ts:160:3 - (ae-forgotten-export) The symbol "SkillFencePort" needs to be exported by the entry point claude-code.d.ts
+// src/adapters/claude-code/adapter.ts:166:3 - (ae-forgotten-export) The symbol "claudeCodeBuiltinAgentTools" needs to be exported by the entry point claude-code.d.ts
+// src/adapters/claude-code/adapter.ts:168:3 - (ae-forgotten-export) The symbol "claudeCodeSideEffectingTools" needs to be exported by the entry point claude-code.d.ts
+// src/adapters/claude-code/adapter.ts:170:3 - (ae-forgotten-export) The symbol "claudeCodeUnboundedTools" needs to be exported by the entry point claude-code.d.ts
+// src/adapters/claude-code/adapter.ts:177:3 - (ae-forgotten-export) The symbol "SkillTarget" needs to be exported by the entry point claude-code.d.ts
 
 // (No @packageDocumentation comment for this package)
 

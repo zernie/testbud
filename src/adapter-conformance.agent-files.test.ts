@@ -8,6 +8,7 @@ import { expect, test } from "vitest";
 import { omit } from "remeda";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { AgentFileRules } from "./core/agent-files.js";
+import type { PluginLayout } from "./core/layout.js";
 import { runAdapterConformance } from "./adapter-conformance.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
@@ -36,10 +37,11 @@ function agentFileFailures(
 sharedSuite(
   "a dialect's agent-file rules fit its layout (#1123)",
   (adapter) => {
-    const withAgents = {
+    const plugin = { dir: "agents", scope: "plugin" } as const;
+    const project = { dir: ".home/agents", scope: "project" } as const;
+    const withAgents: PluginLayout = {
       ...adapter.layout,
-      legacySurfaces: { ...adapter.layout.legacySurfaces, agent: "agents" },
-      userSurfaceRoot: adapter.layout.userSurfaceRoot ?? ".home",
+      surfaces: { ...adapter.layout.surfaces, agent: [project, plugin] },
     };
 
     test("the registered adapter passes", () => {
@@ -54,12 +56,15 @@ sharedSuite(
       expect(agentFileFailures(adapter, withAgents)).toEqual([]);
       const noAgent = {
         ...withAgents,
-        legacySurfaces: omit(withAgents.legacySurfaces, ["agent"]),
+        surfaces: omit(withAgents.surfaces, ["agent"]),
       };
       // Guards: rules that no file can reach are caught.
       expect(agentFileFailures(adapter, noAgent)).toHaveLength(1);
       // Guards: a project rule with no project scope is caught.
-      const noHome = omit(withAgents, ["userSurfaceRoot"]);
+      const noHome: PluginLayout = {
+        ...withAgents,
+        surfaces: { ...withAgents.surfaces, agent: [plugin] },
+      };
       expect(agentFileFailures(adapter, noHome)).toHaveLength(1);
       // Guards: a claim about the harness without its evidence is caught.
       expect(agentFileFailures(adapter, withAgents, " ")).toHaveLength(1);

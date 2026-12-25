@@ -12,7 +12,6 @@
  */
 import type { OutputStyleRules } from "./output-style.js";
 import type { InstructionChain } from "./instruction-chain.js";
-import type { SettingsCodec } from "./settings-codec.js";
 import type { InitRowFacts } from "./hook-protocol.js";
 import type { NonEmpty } from "./harness-evidence.js";
 import type {
@@ -35,7 +34,7 @@ export type HookFailureWiring = "handler-field" | "shell-ending";
  * The three kinds of MODEL SURFACE — a thing a session can invoke by name.
  *
  * Instructions are deliberately not here: an instruction is READ, a surface is
- * CALLED. That is why {@link PluginLayout.rulesDir} is not a key — counted, not
+ * CALLED. That is why {@link PluginLayout.rules} is not a key — counted, not
  * felt: five of the seven consumers that range over the surfaces would have had
  * to grow a `kind !== "rules"` branch (the empty-machine decision, the per-kind
  * counts, the shape table, the known-homes map, `executableSourceDirs`), which
@@ -138,15 +137,9 @@ export interface OwnedPaths {
  * rather than hard-coding one harness's conventions, which is what lets a
  * second harness be a VALUE passed to the same loader instead of a fork of it.
  *
- * 🔴 EVERY FIELD HOLDS ITS FACT ONCE. Four of the fields this interface used to
- * have were second copies of a fact another field already held — `surfaceDirs`
- * beside `skillDir`/`agentDir`/`commandDir`, `intraRefDirs` beside both, and
- * `materializeRoot` beside `userSurfaceRoot` — and nothing related the copies,
- * so a layout could disagree with itself and no check would see it. One did:
- * `opencodeLayout` named a skill dir that `surfaceDirs` omitted, and OpenCode's
- * skills were read by nothing. The copies are now `surfaceDirs()`,
- * `executableSourceDirs()` and `materializePrefix()` — functions of what is
- * left, so there is no second place to disagree with.
+ * EVERY FIELD HOLDS ITS FACT ONCE: what can be derived from the lists is a
+ * function (`surfaceDirs`, `executableSourceDirs`, `projectHome`), never a
+ * second field that could disagree with them.
  *
  * @public
  */
@@ -215,7 +208,7 @@ export interface PluginLayout {
   readonly folderInstructionFiles?: readonly string[];
   /**
    * Manifest keys that list a surface's paths, e.g. `"agents": ["./x.md"]`
-   * (absent = this harness reads surfaces only from {@link legacySurfaces}). Read
+   * (absent = this harness reads surfaces only from {@link surfaces}). Read
    * from the plugin root's manifest only. See {@link ManifestSurfaces}.
    */
   readonly manifestSurfaces?: ManifestSurfaces;
@@ -232,7 +225,7 @@ export interface PluginLayout {
    */
   readonly outputStyles?: OutputStyleRules;
   /**
-   * How deep a session finds a `SKILL.md` under {@link skillsHome} (absent =
+   * How deep a session finds a `SKILL.md` under a skill folder (absent =
    * {@link ONE_FOLDER_PER_SKILL}). See {@link SkillDiscovery}.
    */
   readonly skillDiscovery?: SkillDiscovery;
@@ -270,18 +263,11 @@ export interface PluginLayout {
   ) => readonly string[] | undefined;
   /**
    * The directory a plugin keeps its EXECUTABLE HOOK SCRIPTS in (`hooks`) —
-   * distinct from where the hooks are REGISTERED ({@link hooksConventionPath},
-   * {@link settingsPath}). Absent means the harness has no scripts directory to
+   * distinct from where the hooks are REGISTERED ({@link hookFiles},
+   * {@link settings}). Absent means the harness has no scripts directory to
    * scan (OpenCode's hooks are in-process code modules).
-   *
-   * 🔴 IT REPLACES TWO AD-HOC DERIVATIONS AND ONE HAND-WRITTEN LIST, which is
-   * why it is a field rather than something computed at each site. The list was
-   * `intraRefDirs`, written out per layout and therefore free to disagree with
-   * the surfaces beside it (on `opencode` it did, dropping the skill dir). The
-   * derivations were `hooksConventionPath.split("/")[0]`, copied into `scan.ts`
-   * and `scan-files.ts` — which reads `hooks` from `hooks/hooks.json` but
-   * `.codex` from `.codex/hooks.json`, i.e. it did not name a scripts directory
-   * at all for Codex. Both are now {@link executableSourceDirs}.
+   * It cannot be derived from {@link hookFiles}: `hooks/hooks.json` sits beside
+   * its scripts and `.codex/hooks.json` does not.
    */
   readonly hookScriptsDir?: string;
   /**
@@ -289,7 +275,7 @@ export interface PluginLayout {
    * (`${CLAUDE_PROJECT_DIR}`); the unbraced spelling is derived. Optional — a
    * harness with no such variable omits it.
    *
-   * 🔴 SEPARATE FROM {@link pluginRootToken}, and its absence made a whole
+   * 🔴 SEPARATE FROM {@link pluginRootTokens}, and its absence made a whole
    * surface kind invisible. `hookScripts` stripped only the plugin token, so a
    * project's own `"$CLAUDE_PROJECT_DIR/.claude/hooks/x.sh"` — Claude Code's
    * DOCUMENTED spelling for a project hook, because hooks do not run with a
@@ -339,7 +325,7 @@ export const SURFACE_KINDS = ["skill", "agent", "command"] as const;
  * directory whose name starts with `.` is entered.
  *
  * WHY A LAYOUT FACT AND NOT A CORE CONSTANT. The always-loaded skill listing
- * read exactly `<skillsHome>/<dir>/SKILL.md`, which is Claude Code's shape and
+ * read exactly `<skills folder>/<dir>/SKILL.md`, which is Claude Code's shape and
  * not Codex's: Codex walks a repository skill root recursively (`max_depth` 6
  * in `codex-rs/ext/skills/src/loader/discovery.rs`, hidden directories
  * pruned), so a skill grouped under `.agents/skills/<group>/<name>/` loaded in
@@ -362,7 +348,7 @@ export interface SkillDiscovery {
   readonly skipHidden: boolean;
 }
 
-/** One directory per skill, `<skillsHome>/<name>/SKILL.md` — Claude Code's shape. */
+/** One directory per skill, `<skills folder>/<name>/SKILL.md` — Claude Code's shape. */
 export const ONE_FOLDER_PER_SKILL: SkillDiscovery = {
   minDepth: 1,
   maxDepth: 1,
@@ -396,7 +382,7 @@ export function sessionSkillDirs(
 }
 
 /**
- * How DEEP a harness reads its {@link PluginLayout.agentDir} — the one statement
+ * How DEEP a harness reads its agents folder — the one statement
  * of that rule, as a RegExp source fragment matching the part of a path AFTER
  * `<agentDir>/`. Anchor-free on purpose, so each caller can bound it its own way
  * (`(?:^|/)agents/` + this + `$` in the scan classifier; `^<prefix>/` + this +
@@ -428,7 +414,7 @@ export const AGENT_FILE_LEAF_RE = "(?:.+/)?[^/]+\\.md";
 
 /**
  * A subagent's identity, per the same docs paragraph: the path under
- * `<agentDir>/` with `/` → `:` and the `.md` dropped, so plugin
+ * `<agents folder>/` with `/` → `:` and the `.md` dropped, so plugin
  * `agents/review/security.md` is `review:security` (the scoped identifier minus
  * its plugin prefix, which the scan of a single plugin dir does not know).
  *
@@ -441,7 +427,7 @@ export const AGENT_FILE_LEAF_RE = "(?:.+/)?[^/]+\\.md";
  * nowhere to live. Degenerates to today's basename for a top-level agent, which
  * is why no existing report changes.
  *
- * Returns null when `path` holds no `<agentDir>/` segment (not an agent file).
+ * Returns null when `path` holds no `<agents folder>/` segment (not an agent file).
  */
 export function agentSurfaceName(
   path: string,

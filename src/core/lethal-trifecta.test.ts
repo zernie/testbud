@@ -582,10 +582,8 @@ const probeDialect: HarnessDialect = {
   builtinAgentTools: ["Read", "Grep", "WebFetch", "Bash"],
   neverAvailableTools: [],
   mcpTool: joinedMcpNames("mcp__", "__"),
-  mcpToolPattern: /^mcp__[a-z0-9-]+__[a-z0-9-]+$/i,
   hookEvents: [],
   instructionTargets: ["AGENTS.md"],
-  pluginRootToken: "PROBE_ROOT",
   skillFrontmatterKeys: ["name", "description"],
 };
 

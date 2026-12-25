@@ -118,7 +118,6 @@ export type {
 export type {
   PluginLayout,
   SkillDiscovery,
-  SurfaceDirs,
   SurfaceKind,
   HookFailureWiring,
   // `PluginLayout.manifestSurfaces` and `.lspServers`: what a manifest lists by path.

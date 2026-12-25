@@ -70,6 +70,7 @@ import {
   type HookProtocol,
   type InstructionChain,
   type PluginLayout,
+  joinedMcpNames,
 } from "testbud/harness/kit";
 
 const dialect: HarnessDialect = {
@@ -79,10 +80,10 @@ const dialect: HarnessDialect = {
   // The effect classes `purity` reads (see "Optional: effect classes" below).
   sideEffectingTools: ["Run", "Edit"],
   unboundedTools: ["Run"],
-  mcpToolPattern: /^mcp__[a-z0-9_-]+__[a-z0-9_-]+$/i,
+  // Spells `mcp__github__search`, and reads it back.
+  mcpTool: joinedMcpNames("mcp__", "__"),
   hookEvents: ["PreToolUse", "PostToolUse", "Stop"],
   instructionTargets: ["AGENTS.md"],
-  pluginRootToken: "${MY_PLUGIN_ROOT}",
   // The SKILL.md frontmatter keys your harness reads. `compile` writes only
   // these, so a skill compiled for your harness carries no inert keys.
   skillFrontmatterKeys: ["name", "description"],
@@ -90,23 +91,47 @@ const dialect: HarnessDialect = {
 
 const layout: PluginLayout = {
   name: "my-harness",
-  manifestPath: ".myagent/config.json",
-  settingsPath: ".myagent/settings.json",
-  // The ENCODING, as a codec. Two ship in the kit (`settingsCodecs.json`,
-  // `settingsCodecs.toml`); a harness with a third encoding supplies its own
-  // `{ label, parse, render }`. The entry SHAPE lives on
-  // `HookProtocol.registration`.
-  settings: settingsCodecs.json,
+  // Every list is ordered highest precedence first. Folders are spelled in full,
+  // from the repository root. Omit a kind your harness does not have.
+  surfaces: {
+    skill: [
+      { dir: ".myagent/skills", scope: "project" }, // <dir>/<name>/SKILL.md
+      { dir: "skills", scope: "plugin" },
+    ],
+    agent: [
+      {
+        dir: ".myagent/agents",
+        scope: "project",
+        // `review.agent.md` and `review.md` are both read as `review`.
+        suffixes: [".agent.md", ".md"],
+      },
+    ],
+    command: [{ dir: ".myagent/commands", scope: "project" }],
+  },
+  // `repo` is committed, and testbud writes the first one. `local` belongs to
+  // one machine. A codec is `{ label, parse, render }`; `settingsCodecs` has
+  // `json`, `jsonc` and `toml`.
+  settings: {
+    repo: [{ path: ".myagent/settings.json", codec: settingsCodecs.json }],
+    local: [
+      { path: ".myagent/settings.local.json", codec: settingsCodecs.json },
+    ],
+  },
+  // The first manifest that exists is the manifest. `[]`: no manifests.
+  manifests: [{ path: ".myagent/config.json", codec: settingsCodecs.json }],
+  // Expanded to the plugin's root in hook commands. `[]`: no such variable.
+  pluginRootTokens: ["${MY_PLUGIN_ROOT}"],
+  // The files that declare MCP servers, and the keys that lead to them.
+  mcpFiles: [
+    { path: ".mcp.json", codec: settingsCodecs.json, key: ["mcpServers"] },
+  ],
+  // Executable hook SCRIPTS, distinct from where hooks are REGISTERED. Omit it
+  // when the harness has no scripts dir (in-process code-module hooks).
+  hookScriptsDir: ".myagent/hooks",
   instructionFile: "AGENTS.md",
   // What says a repository uses YOUR harness. Leave out what other tools read
   // too: `AGENTS.md`, `.agents/`, `.mcp.json`.
   owns: { files: [], dirs: [".myagent"] },
-  // Repo-relative and complete. Omit a kind your harness does not have.
-  surfaces: {
-    skill: ".myagent/skills", // <dir>/<name>/SKILL.md
-    agent: ".myagent/agents",
-    command: ".myagent/commands", // <dir>/<name>.md
-  },
   // Which of the instruction files testbud found your harness loads, in load
   // order. `files` maps each repo-relative path to its text. A harness that
   // reads only its root AGENTS.md answers like this; the API reference covers
@@ -121,12 +146,6 @@ const layout: PluginLayout = {
       redirects: [],
     };
   },
-  pluginRootToken: "${MY_PLUGIN_ROOT}",
-  mcpConfigFile: ".mcp.json",
-  mcpManifestKey: "mcpServers",
-  // Executable hook SCRIPTS, distinct from where hooks are REGISTERED. Omit it
-  // when the harness has no scripts dir (in-process code-module hooks).
-  hookScriptsDir: ".myagent/hooks",
 };
 
 const hookProtocol: HookProtocol = {
@@ -202,6 +221,62 @@ export const myHarnessAdapter = {
   advisories: () => [],
 } satisfies HarnessAdapter;
 ```
+
+### The lists in a layout
+
+A layout names files and folders in lists. Every list is ordered **highest
+precedence first**. testbud reverses a list itself when it needs to.
+
+| List                  | What the order decides                                            |
+| --------------------- | ----------------------------------------------------------------- |
+| `surfaces.*`, `rules` | precedence; testbud puts a new file in the first `project` folder |
+| `settings.repo`       | testbud writes the first one                                      |
+| `manifests`           | the first one that exists is the manifest                         |
+| `marketplaces`        | the first one that is a marketplace is read                       |
+| `hookFiles`           | every one that exists is read, its entries in list order          |
+| `mcpFiles`            | a server name declared twice: the first file wins                 |
+| `pluginRootTokens`    | every one is expanded; put the main spelling first                |
+| a folder's `suffixes` | nothing: a name loses the longest suffix it ends with             |
+
+Hooks have one more rule. A plugin's own hooks hide the project's. Its own hooks
+are the manifest's `hooks` key, or else the `plugin` hook files. The project's
+hook files and committed settings load together.
+
+A folder and a hook file have a `scope`:
+
+| `scope`     | Where the path is                                 |
+| ----------- | ------------------------------------------------- |
+| `"project"` | in the repository a session runs in               |
+| `"plugin"`  | at the root of a plugin that the harness installs |
+
+A repository that is a plugin alone has no project files. testbud then keys the
+files of the first `plugin` folder under the first `project` folder of that kind.
+
+When your harness lacks something:
+
+| Your harness has no        | Write                                      |
+| -------------------------- | ------------------------------------------ |
+| plugin manifest            | `manifests: []`                            |
+| plugin-root variable       | `pluginRootTokens: []`                     |
+| MCP config file            | `mcpFiles: []`                             |
+| surface kind, rules folder | no key                                     |
+| settings file, hook file   | no `settings` key, no `hookFiles` key      |
+| marketplace, LSP servers   | no `marketplaces` key, no `lspServers` key |
+
+`manifests`, `pluginRootTokens` and `mcpFiles` are required, so an empty list
+says "none". Elsewhere leave the key out. The kit refuses an empty `surfaces`
+list, `rules`, `hookFiles` or `settings.repo`. The
+conformance kit also refuses:
+
+- a path with `./`, `..`, or a leading or trailing `/`;
+- one path twice in a list;
+- `""` among a folder's suffixes;
+- a `kind: "file"` hook file with no extension;
+- a codec that cannot read back what it wrote;
+- a `manifestSurfaces` key for a kind with no folder.
+
+`owns` is not one of these lists. It names only your tool's own files and
+folders, not everything your tool reads (see [Wire it up](#wire-it-up)).
 
 ### Optional: the test tier
 
@@ -465,7 +540,7 @@ and `SkillFencePort` in [the kit reference](api/harness-kit.md#pure-skills).
 
 Drop the conformance checks in your test suite. `conformance.assert`
 verifies every port is populated, the cross-port invariants hold (names agree,
-`instructionFile` is a declared target, the plugin-root tokens match), **and**
+`instructionFile` is a declared target, the layout's lists are well formed), **and**
 that your dialect drives the compiler. `conformance.assertLoadsHooks` is the
 behavioural one — it round-trips a real settings file through your `layout`, so
 a layout that points at the right file in the wrong format (the JSON-vs-TOML

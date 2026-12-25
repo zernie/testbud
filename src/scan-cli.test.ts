@@ -33,7 +33,7 @@ import { VERBS } from "./cli-commands.js";
 import { ADAPTERS, adapterForInstructionFile } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { notYet, suite } from "./testing/harnesses.test-support.js";
-import { skillsHome } from "./core/layout.js";
+import { foldersOf, projectHome, settingsTarget } from "./core/layout-lists.js";
 import { knownFlagsFor } from "./cli-flag-check.js";
 import { adoptInstructionFileRemedy } from "./core/instruction-remedies.js";
 import { z } from "zod";
@@ -83,7 +83,8 @@ const MD_HARNESS = adapterForInstructionFile("CLAUDE.md")?.name ?? "";
 const HARNESS = `--harness=${MD_HARNESS}`;
 const agentsReader = adapterForInstructionFile("AGENTS.md");
 const AGENTS_HARNESS = agentsReader?.name ?? "";
-const AGENTS_MANIFEST = agentsReader?.layout.manifestPath ?? "";
+const AGENTS_CONFIG =
+  (agentsReader && settingsTarget(agentsReader.layout)?.path) ?? "";
 const VENDOR = resolve(import.meta.dirname, "..", "test/dogfood");
 
 async function run(
@@ -141,22 +142,19 @@ function marketplaceWithAgent(
   memberManifest: boolean,
 ): void {
   const layout = adapterForInstructionFile("CLAUDE.md")?.layout;
-  assert.ok(
-    layout?.marketplacePath,
-    "a harness declares a marketplace listing",
-  );
+  const listing = layout?.marketplaces?.[0];
+  const manifest = layout?.manifests[0]?.path;
+  assert.ok(listing, "a harness declares a marketplace listing");
+  assert.ok(manifest, "a harness with a listing declares a manifest");
   mk(
-    join(name, layout.marketplacePath),
+    join(name, listing),
     JSON.stringify({
       name,
       plugins: [{ name: "team", source: "./plugins/team" }],
     }),
   );
   if (memberManifest)
-    mk(
-      join(name, "plugins/team", layout.manifestPath),
-      JSON.stringify({ name: "team" }),
-    );
+    mk(join(name, "plugins/team", manifest), JSON.stringify({ name: "team" }));
   mk(
     `${name}/plugins/team/agents/planner.md`,
     "---\nname: planner\ndescription: plans work\ntools: Read, AskUserQuestion\n---\nbody\n",
@@ -227,10 +225,10 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
 
     // 3. A mixed repo: OWN files of both harnesses → ambiguous. CLAUDE.md +
     // AGENTS.md alone is not: AGENTS.md is shared, so it never decides (#1025);
-    // the AGENTS.md reader's own manifest is what makes this repo both.
+    // the AGENTS.md reader's own config file is what makes this repo both.
     mk("mixed/CLAUDE.md", "# CC\nRun `npm test`.\n");
     mk("mixed/AGENTS.md", "# Codex\nRun `make`.\n");
-    mk(`mixed/${AGENTS_MANIFEST}`, "");
+    mk(`mixed/${AGENTS_CONFIG}`, "");
 
     // 3b. A repo that AUTO-DETECTS as claude-code (only a CLAUDE.md) but
     // config-DECLARES codex. Audit must honor the `.testbudrc.json` `harnesses`
@@ -385,7 +383,7 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     assert.match(
       auto.stdout,
       new RegExp(
-        `Harnesses: ${MD_HARNESS} \\(from .*\\), ${AGENTS_HARNESS} \\(from ${AGENTS_MANIFEST}\\)`,
+        `Harnesses: ${MD_HARNESS} \\(from .*\\), ${AGENTS_HARNESS} \\(from ${AGENTS_CONFIG}\\)`,
       ),
     );
 
@@ -590,13 +588,14 @@ describe("a marketplace member's inherited harness (#1011)", () => {
 
   it("does not erase the roots the config declares", async () => {
     const layout = adapterForInstructionFile("CLAUDE.md")?.layout;
-    assert.ok(layout?.marketplacePath);
+    const listing = layout?.marketplaces?.[0];
+    assert.ok(layout && listing);
     const put = (rel: string, content: string): void => {
       mkdirSync(dirname(join(root, rel)), { recursive: true });
       writeFileSync(join(root, rel), content);
     };
     put(
-      layout.marketplacePath,
+      listing,
       JSON.stringify({ name: "mp", plugins: [{ name: "self", source: "./" }] }),
     );
     put(
@@ -988,11 +987,18 @@ export default railway({ name: "ship", steps: [delegate("planner"), delegate("im
  * lattice reads its other surfaces (#747).
  */
 const capabilityDiffE2e = (adapter: HarnessAdapter): void => {
-  const agentsDir = adapter.layout.legacySurfaces.agent;
+  const agentsDir =
+    foldersOf(adapter.layout, "agent", "plugin").at(0)?.dir ??
+    projectHome(adapter.layout, "agent") ??
+    undefined;
   if (agentsDir === undefined)
     throw new Error(`${adapter.name} has no subagent surface to diff`);
-  const manifest = adapter.layout.manifestPath;
-  const plugin = JSON.stringify({ name: "demo" });
+  // No entry where the layout has no manifest.
+  const manifest: Record<string, string> = Object.fromEntries(
+    adapter.layout.manifests
+      .slice(0, 1)
+      .map(({ path, codec }) => [path, codec.render({ name: "demo" })]),
+  );
   const agent = (name: string, tools: string) =>
     `---\nname: ${name}\ndescription: A ${name} agent\ntools: ${tools}\n---\nbody\n`;
 
@@ -1001,7 +1007,7 @@ const capabilityDiffE2e = (adapter: HarnessAdapter): void => {
     const root = mkdtempSync(join(tmpdir(), "testbud-capdiff-"));
     const mk = (sub: string, tools: string) =>
       tree(root, sub, {
-        [manifest]: plugin,
+        ...manifest,
         [`${agentsDir}/worker.md`]: agent("worker", tools),
       });
     return {
@@ -1056,11 +1062,11 @@ const capabilityDiffE2e = (adapter: HarnessAdapter): void => {
     const root = mkdtempSync(join(tmpdir(), "testbud-capdiff-"));
     try {
       const before = tree(root, "before", {
-        [manifest]: plugin,
+        ...manifest,
         [`${agentsDir}/worker.md`]: agent("worker", "Read, Grep"),
       });
       const after = tree(root, "after", {
-        [manifest]: plugin,
+        ...manifest,
         [`${agentsDir}/worker.md`]: agent("worker", "Read, Grep"),
         [`${agentsDir}/evil.md`]: agent("evil", "Read, Bash"),
         ".testbudrc.json": JSON.stringify({
@@ -1083,7 +1089,7 @@ const capabilityDiffE2e = (adapter: HarnessAdapter): void => {
     const root = mkdtempSync(join(tmpdir(), "testbud-capdiff-"));
     try {
       const files = {
-        [manifest]: plugin,
+        ...manifest,
         [`${agentsDir}/worker.md`]: agent("worker", "Read, Grep"),
         [`${agentsDir}/vendored.md`]: agent("vendored", "Read, Bash"),
       };
@@ -1111,7 +1117,7 @@ const capabilityDiffE2e = (adapter: HarnessAdapter): void => {
     const root = mkdtempSync(join(tmpdir(), "testbud-capdiff-"));
     try {
       const files = {
-        [manifest]: plugin,
+        ...manifest,
         [`${agentsDir}/worker.md`]: agent("worker", "Read, Grep"),
         [`.ai/${agentsDir}/extra.md`]: agent("extra", "Read, Bash"),
         ".testbudrc.json": JSON.stringify({
@@ -1425,7 +1431,7 @@ describe("a skill ref that resolves only from the repo root is a note (#382)", (
   });
 
   for (const adapter of ADAPTERS) {
-    const skillsDir = skillsHome(adapter.layout);
+    const skillsDir = projectHome(adapter.layout, "skill");
     if (skillsDir === null) continue;
     const harness = `--harness=${adapter.name}`;
 
@@ -1584,7 +1590,7 @@ describe("the experimental rule group (skill-resource-resolves)", () => {
   });
 
   for (const adapter of ADAPTERS) {
-    const skillsDir = skillsHome(adapter.layout);
+    const skillsDir = projectHome(adapter.layout, "skill");
     if (skillsDir === null) continue;
     const harness = `--harness=${adapter.name}`;
     const graderOf = async (args: string, dir: string) =>

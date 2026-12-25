@@ -323,7 +323,7 @@ describe("extensionKinds declared present", () => {
       ...ALL_TRUE,
       layout: {
         ...base.layout,
-        legacySurfaces: omit(base.layout.legacySurfaces, ["skill"]),
+        surfaces: omit(base.layout.surfaces, ["skill"]),
       },
     };
     const r = await probe(noSkills, "extensionKinds", answering({}).runner);

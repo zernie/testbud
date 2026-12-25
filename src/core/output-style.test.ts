@@ -19,7 +19,6 @@ const acme: OutputStyleRules = {
     { dir: ".acme/voices", scope: "project" },
     { dir: "voices", scope: "plugin" },
   ],
-  dir: "voices",
   isStyleFile: (pathInDir) => pathInDir.endsWith(".txt"),
   read: (path, text): OutputStyle => {
     const [first = "", ...rest] = text.split("\n");

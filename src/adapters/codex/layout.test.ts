@@ -4,7 +4,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { executableSourceDirs } from "../../core/layout.js";
+import { executableSourceDirs } from "../../core/surface-discovery.js";
 import { codexLayout } from "./layout.js";
 
 test("Codex keeps hook scripts in hooks/, so a script misplaced inside .codex/ is found", () => {

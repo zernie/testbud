@@ -75,10 +75,8 @@ test("an injected dialect swaps the catalog — Codex-prep seam", async () => {
     builtinAgentTools: ["Shell", "Apply", "Search"],
     neverAvailableTools: [],
     mcpTool: joinedMcpNames("mcp__", "__"),
-    mcpToolPattern: /^mcp__[a-z0-9_-]+__[a-z0-9_-]+$/i,
     hookEvents: [],
     instructionTargets: ["AGENTS.md"],
-    pluginRootToken: "${CODEX_PLUGIN_ROOT}",
     skillFrontmatterKeys: ["name", "description"],
   };
   const a = experimental_agent({

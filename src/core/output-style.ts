@@ -41,8 +41,6 @@ export interface OutputStyle {
 export interface OutputStyleRules {
   /** The folders of style files, highest precedence first. */
   readonly folders: NonEmpty<SurfaceFolder>;
-  /** Old: {@link folders} replaces it. Deleted with the last reader. */
-  readonly dir: string;
   /** Whether a path inside that folder is a file the harness loads. */
   readonly isStyleFile: (pathInDir: string) => boolean;
   /** Reads one style file as this harness does. */

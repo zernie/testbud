@@ -95,6 +95,16 @@ export function describeAgentNotLoaded(path: string): string {
   return `${path}: not loaded, no \`name\` in its frontmatter — the harness reads it as documentation, not a subagent`;
 }
 
+function agentFolderProblems(layout: PluginLayout): readonly string[] {
+  if (foldersOf(layout, "agent").length === 0)
+    return ["the layout has no agent surface for the rules to apply to"];
+  return projectHome(layout, "agent") === null
+    ? [
+        "needs a `project` folder in `layout.surfaces.agent`: without it no file is in project scope",
+      ]
+    : [];
+}
+
 /**
  * What is wrong with a dialect's rules against its layout, one line each:
  * rules with no agent surface to apply to, a project rule with no project
@@ -106,14 +116,7 @@ export function agentFileRuleProblems(
 ): readonly string[] {
   if (rules === undefined) return [];
   return [
-    ...(foldersOf(layout, "agent").length === 0
-      ? ["the layout has no agent surface for the rules to apply to"]
-      : []),
-    ...(projectHome(layout, "agent") === null
-      ? [
-          "needs a `project` folder in `layout.surfaces.agent`: without it no file is in project scope",
-        ]
-      : []),
+    ...agentFolderProblems(layout),
     ...(rules.capturedFrom.trim() === ""
       ? ["needs `capturedFrom`: the vendor page or probe it was read from"]
       : []),

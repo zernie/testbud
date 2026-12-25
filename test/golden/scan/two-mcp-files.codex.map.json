@@ -199,7 +199,7 @@
           "score": 92,
           "weight": 1,
           "findings": [
-            "1 MCP server that can't start (no command/url)"
+            "1 MCP config problem: a server with no command/url, or a file that does not parse"
           ],
           "deadSurface": true
         },
@@ -236,10 +236,10 @@
       }
     },
     "verdict": {
-      "sentence": "B: 1 MCP server that can't start (no command/url); nothing on testbud's fix list applies, and an A is 1 point away.",
-      "headline": "1 MCP server that can't start (no command/url)",
+      "sentence": "B: 1 MCP config problem: a server with no command/url, or a file that does not parse; nothing on testbud's fix list applies, and an A is 1 point away.",
+      "headline": "1 MCP config problem: a server with no command/url, or a file that does not parse",
       "detail": "Nothing on testbud's fix list applies, and an A is 1 point away.",
-      "lead": "1 MCP server that can't start (no command/url)",
+      "lead": "1 MCP config problem: a server with no command/url, or a file that does not parse",
       "grade": "B",
       "pointsToNextGrade": 1,
       "fixesToNextGrade": null,

@@ -73,7 +73,7 @@
       "count": 4
     },
     "functional/no-loop-statements": {
-      "count": 7
+      "count": 6
     },
     "functional/prefer-immutable-types": {
       "count": 3
@@ -301,9 +301,6 @@
   },
   "src/adapters/claude-code/dialect.ts": {
     "boundaries/dependencies": {
-      "count": 1
-    },
-    "sonarjs/super-linear-regex": {
       "count": 1
     }
   },
@@ -746,9 +743,6 @@
   "src/adapters/codex/dialect.ts": {
     "boundaries/dependencies": {
       "count": 1
-    },
-    "sonarjs/super-linear-regex": {
-      "count": 1
     }
   },
   "src/adapters/codex/driver.ts": {
@@ -901,11 +895,6 @@
   },
   "src/adapters/codex/trace-facts.test.ts": {
     "sonarjs/different-types-comparison": {
-      "count": 1
-    }
-  },
-  "src/adapters/opencode/dialect.ts": {
-    "sonarjs/super-linear-regex": {
       "count": 1
     }
   },
@@ -2203,10 +2192,7 @@
   },
   "src/core/dialect.test.ts": {
     "local/no-harness-names": {
-      "count": 18
-    },
-    "sonarjs/super-linear-regex": {
-      "count": 1
+      "count": 17
     }
   },
   "src/core/doc-refs.test.ts": {
@@ -3220,9 +3206,6 @@
       "count": 2
     },
     "functional/no-loop-statements": {
-      "count": 1
-    },
-    "functional/prefer-immutable-types": {
       "count": 1
     },
     "local/no-skill-format": {
@@ -4242,17 +4225,6 @@
       "count": 2
     },
     "sonarjs/no-nested-template-literals": {
-      "count": 1
-    }
-  },
-  "src/core/surface-scopes.test.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
-    "local/no-harness-names": {
-      "count": 40
-    },
-    "sonarjs/no-alphabetical-sort": {
       "count": 1
     }
   },

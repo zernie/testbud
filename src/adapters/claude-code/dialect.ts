@@ -63,7 +63,6 @@ export const claudeCodeDialect: HarnessDialect = {
   // to delete the tool they exist to use.
   neverAvailableTools: claudeCodeWithheldAgentTools,
   mcpTool: withPluginServers(plainMcpNames),
-  mcpToolPattern: /^mcp__[a-z0-9_-]+__[a-z0-9_-]+$/i,
   // Claude Code's own built-in MCP server: the IDE integration provides
   // `mcp__ide__getDiagnostics` / `mcp__ide__executeCode` at runtime without any
   // plugin declaring it, so a contract that lists those must NOT be flagged as

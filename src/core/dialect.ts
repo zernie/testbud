@@ -108,11 +108,6 @@ export interface HarnessDialect {
    */
   readonly mcpTool: McpToolNames;
   /**
-   * Matches an MCP tool reference, e.g. `mcp__server__tool`. Old:
-   * {@link mcpTool} replaces it. Deleted with the last reader.
-   */
-  readonly mcpToolPattern: RegExp;
-  /**
    * MCP servers the harness provides itself, available to a contract WITHOUT the
    * plugin declaring them — e.g. Claude Code's built-in `ide` integration
    * (`mcp__ide__getDiagnostics`). The `mcp-tool-resolves` check allowlists these

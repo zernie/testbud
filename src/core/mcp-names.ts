@@ -106,13 +106,28 @@ const startsWithAnyCase = (token: string, prefix: string): boolean =>
   token.toLowerCase().startsWith(prefix.toLowerCase());
 
 /**
+ * A name with nothing in front: only a declared server says it is MCP at all,
+ * and a server's name alone could be anything. One with no separator in it
+ * joins no two names.
+ */
+function readBare(
+  token: string,
+  declared: Halves | undefined,
+  separator: string,
+): McpToolRef {
+  if (declared === undefined)
+    return token.includes(separator) ? UNKNOWN : NOT_MCP;
+  return declared.tool === null ? UNKNOWN : refOf(declared);
+}
+
+/**
  * The spelling `<prefix><server><separator><tool>`, e.g. `mcp__github__search`
  * for `joinedMcpNames("mcp__", "__")`.
  *
  * Reading back, a declared server decides where to split, the longest first.
  * With no declared server that fits, a non-empty prefix still says the token
  * is MCP, and it is split at the first separator; with an empty prefix nothing
- * does, so the answer is `unknown`. A token that has the prefix in another
+ * does, so the answer is `unknown`, or `not-mcp` for a token with no separator. A token that has the prefix in another
  * letter case is `unknown`; one with a character no name holds is `not-mcp`.
  *
  * @public
@@ -128,12 +143,9 @@ export function joinedMcpNames(
         return startsWithAnyCase(token, prefix) ? UNKNOWN : NOT_MCP;
       const rest = token.slice(prefix.length);
       const declared = atDeclared(rest, servers, separator);
-      if (prefix !== "") return refOf(declared ?? atFirst(rest, separator));
-      // Nothing but a declared server says such a name is MCP at all, and a
-      // server's name alone could be anything.
-      return declared === undefined || declared.tool === null
-        ? UNKNOWN
-        : refOf(declared);
+      return prefix === ""
+        ? readBare(rest, declared, separator)
+        : refOf(declared ?? atFirst(rest, separator));
     },
   };
 }

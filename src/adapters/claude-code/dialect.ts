@@ -202,7 +202,6 @@ export const claudeCodeDialect: HarnessDialect = {
   // reads it, not because it authors it. `docs/api/harness-kit.md` already documented
   // `["CLAUDE.md","AGENTS.md"]` for this adapter; the code now agrees with it.
   instructionTargets: ["CLAUDE.md", "AGENTS.md"],
-  pluginRootToken: "${CLAUDE_PLUGIN_ROOT}",
   // Claude Code reads the full SKILL.md frontmatter set. Spelled out rather than
   // aliased to the compiler's RENDERABLE_SKILL_FRONTMATTER_KEYS: that constant is
   // "what testbud can write", this list is "what Claude Code reads", and a new

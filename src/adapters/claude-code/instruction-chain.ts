@@ -484,7 +484,7 @@ export interface ClaudeCodeChainInput {
   /** `CLAUDE.md`. */
   readonly instructionFile: string;
   /** `.claude`. */
-  readonly userSurfaceRoot: string;
+  readonly projectDir: string;
   /**
    * The settings files, in precedence order (repo, then the local sibling),
    * each with its SCOPE — a pattern out of the gitignored sibling may not
@@ -817,7 +817,7 @@ function supersederOf(
   const candidates: readonly Superseder[] = [
     { path: input.instructionFile, scope: "repo" },
     {
-      path: `${input.userSurfaceRoot}/${input.instructionFile}`,
+      path: `${input.projectDir}/${input.instructionFile}`,
       scope: "repo",
     },
     { path: localSiblingOf(input.instructionFile), scope: "local" },
@@ -923,7 +923,7 @@ export function claudeCodeInstructionChain(
   // LAST — "the last thing Claude reads at that level" — so it is taken after
   // the rules rather than beside the root file it is named for.
   take(b, input.instructionFile, { role: "root", scope: "repo" });
-  take(b, `${input.userSurfaceRoot}/${input.instructionFile}`, {
+  take(b, `${input.projectDir}/${input.instructionFile}`, {
     role: "root",
     scope: "repo",
   });
@@ -940,7 +940,7 @@ export function claudeCodeInstructionChain(
   );
   const crossToolPaths = [
     AGENTS_FILE,
-    `${input.userSurfaceRoot}/${AGENTS_FILE}`,
+    `${input.projectDir}/${AGENTS_FILE}`,
   ];
   if (superseder === undefined) {
     for (const path of crossToolPaths) {

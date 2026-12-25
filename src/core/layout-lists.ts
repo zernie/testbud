@@ -140,3 +140,35 @@ export const settingsFiles = (
     scope: "local" as const,
   })),
 ];
+
+const escapeRe = (s: string): string =>
+  s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Any file of `folder`, at any depth, as a RegExp source without anchors. */
+const filesOf = (folder: FileFolder): string =>
+  `${escapeRe(folder.dir)}/(?:.+/)?[^/]+(?:${suffixesOf(folder).map(escapeRe).join("|")})`;
+
+const ruleFiles = (layout: PluginLayout): string =>
+  foldersOf(layout, "rule").map(filesOf).join("|");
+
+/**
+ * Matches a rule file of the repository root, at any depth of a rules folder:
+ * the vendor reads them recursively. Anchored, so another tool's `rules/` tree
+ * never matches (#271). `null` when the layout has no rules folder.
+ */
+export function ruleFileRe(layout: PluginLayout): RegExp | null {
+  const files = ruleFiles(layout);
+  return files === "" ? null : new RegExp(`^(?:${files})$`);
+}
+
+/**
+ * A rule file in a FOLDER's own rules folder, `pkg/.claude/rules/api.md`; group
+ * 1 is that folder. Claude Code loads one the first time a file in the folder
+ * is read, never at launch. Measured on 2.1.332 (2026-11-25): neither of
+ * `pkg/.claude/rules/{u,s}.md` loaded when `other/b.txt` was read; both arrived
+ * as `nested_memory` once `pkg/a.txt` was.
+ */
+export function folderRuleFileRe(layout: PluginLayout): RegExp | null {
+  const files = ruleFiles(layout);
+  return files === "" ? null : new RegExp(`^(.+?)/(?:${files})$`);
+}

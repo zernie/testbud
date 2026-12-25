@@ -81,16 +81,4 @@ export const opencodeLayout: PluginLayout = {
       settings: SETTINGS,
     }),
 
-  // The old fields, each deleted with its last reader.
-  manifestPath: CONFIG_FILE,
-  settingsPath: CONFIG_FILE,
-  legacySettings: jsonc,
-  legacySurfaces: {
-    skill: ".opencode/skill",
-    agent: ".opencode/agent",
-    command: ".opencode/command",
-  },
-  pluginRootToken: "${OPENCODE_PLUGIN_ROOT}",
-  mcpConfigFile: CONFIG_FILE,
-  mcpManifestKey: "mcp",
 };

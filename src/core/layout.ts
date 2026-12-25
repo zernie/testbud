@@ -46,27 +46,6 @@ export type HookFailureWiring = "handler-field" | "shell-ending";
 export type SurfaceKind = "skill" | "agent" | "command";
 
 /**
- * Where each model surface lives, keyed by kind — repo-relative and COMPLETE
- * (`.agents/skills`, never `skills` under a root the reader has to remember).
- *
- * A kind with no entry is a surface this harness does not have, and that is the
- * ONLY spelling of "none": there is no `""`.
- *
- * 🔴 A RECORD, NOT A LIST, AND NOT A SECOND FIELD BESIDE A LIST. What this
- * replaced was `surfaceDirs: readonly string[]` standing beside `skillDir`,
- * `agentDir` and `commandDir` — four places naming the same three directories,
- * with nothing relating them. `opencodeLayout` disagreed with itself in exactly
- * the way that invites: `skillDir: ".opencode/skill"` while `surfaceDirs` held
- * only the agent and command dirs, so OpenCode's skills were named by the port
- * and never read by anything. With one record there is no second place to
- * disagree with, `surfaceDirs()` is derived, and a duplicate kind is a
- * duplicate object key (TS1117) rather than a conformance finding.
- *
- * @public
- */
-export type SurfaceDirs = Readonly<Partial<Record<SurfaceKind, string>>>;
-
-/**
  * How a manifest key that lists surface paths combines with that surface's
  * default directory: `replaces` (the default directory is no longer read) or
  * `adds` (it is read too, and the listed paths load beside it).
@@ -139,8 +118,6 @@ export interface LspServerSources {
   readonly manifestKey: string;
   /** The config files at the plugin root, e.g. `[".lsp.json"]`. */
   readonly files: NonEmpty<string>;
-  /** Old: {@link files} replaces it. Deleted with the last reader. */
-  readonly configFile: string;
 }
 
 /**
@@ -217,48 +194,6 @@ export interface PluginLayout {
    */
   readonly marketplaces?: readonly string[];
 
-  // ─── OLD FIELDS ──────────────────────────────────────────────────────────
-  // Each is replaced by one of the lists above and is deleted with its last
-  // reader: manifestPath → manifests; marketplacePath → marketplaces;
-  // hooksConventionPath → hookFiles; settingsPath, settingsLocalInfix and
-  // legacySettings → settings; legacySurfaces and userSurfaceRoot → surfaces;
-  // rulesDir → rules; pluginRootToken → pluginRootTokens; mcpConfigFile,
-  // mcpFileSyntax and mcpManifestKey → mcpFiles.
-
-  /** Plugin manifest, e.g. `.claude-plugin/plugin.json`. */
-  readonly manifestPath: string;
-  /**
-   * The plugin-marketplace listing, e.g. `.claude-plugin/marketplace.json`.
-   * Absent means "beside {@link manifestPath}", which is where a layout
-   * written before this field put it.
-   */
-  readonly marketplacePath?: string;
-  /**
-   * The conventional standalone hooks FILE a plugin may ship instead of inline
-   * registrations, e.g. `hooks/hooks.json`. A file, never a directory.
-   *
-   * Optional because OpenCode has no such file — its `.opencode/plugin` is a
-   * DIRECTORY of JS modules, and naming it here made every reader that treats
-   * this as a file (dirname, parse, round-trip) wrong about it.
-   */
-  readonly hooksConventionPath?: string;
-  /** Repo settings carrying hooks, e.g. `.claude/settings.json` or `.codex/config.toml`. */
-  readonly settingsPath: string;
-  /**
-   * How {@link manifestPath} and {@link settingsPath} are ENCODED — a codec,
-   * not a format name. It knows bytes-to-value and nothing about what the value
-   * means; the hooks-entry SHAPE lives on `HookProtocol.registration`.
-   *
-   * 🔴 IT USED TO BE `settingsFormat: "json" | "toml"`, and nine call sites
-   * branched on it. The type had exactly two inhabitants and both were ours, so
-   * a third-party adapter whose settings are YAML could declare nothing the
-   * core would honour — and the conformance kit re-checked the enum, which is
-   * the tell: a data field whose legal values the core already knows is not
-   * data, it is a hidden `switch`. Six of the nine branches were the encoding
-   * and are now `settings.parse` / `settings.render`; three were the entry
-   * shape and moved to the port that owns shapes.
-   */
-  readonly legacySettings: SettingsCodec;
   /** Top-level instruction file, e.g. `CLAUDE.md`. */
   readonly instructionFile: string;
   /**
@@ -279,12 +214,6 @@ export interface PluginLayout {
    */
   readonly folderInstructionFiles?: readonly string[];
   /**
-   * Where each model surface lives — see {@link SurfaceDirs}. At least one kind
-   * is required (conformance); a kind this harness does not have is an absent
-   * key, never `""`.
-   */
-  readonly legacySurfaces: SurfaceDirs;
-  /**
    * Manifest keys that list a surface's paths, e.g. `"agents": ["./x.md"]`
    * (absent = this harness reads surfaces only from {@link legacySurfaces}). Read
    * from the plugin root's manifest only. See {@link ManifestSurfaces}.
@@ -297,36 +226,6 @@ export interface PluginLayout {
    */
   readonly lspServers?: LspServerSources;
   /**
-   * The dot-directory a plain END USER keeps the same surfaces under, when the
-   * harness has such a second home (`.claude` → `.claude/skills`). When set,
-   * every surface is read from BOTH `<surface>` and `<userSurfaceRoot>/<surface>`,
-   * and this is ALSO the prefix a relocated scope is keyed under.
-   *
-   * 🔴 IT USED TO BE TWO FIELDS. `materializeRoot` sat beside this one and was
-   * EQUAL to it in all three shipped layouts (`.claude`/`.claude`, `""`/absent,
-   * `""`/absent) while having no defined meaning when they differed — the
-   * scope-key guard existed precisely to catch a layout that named `.claude` as
-   * both its materialize root and a second scope's base, and with one field that
-   * state cannot be written. Absent means the surfaces have exactly one home and
-   * file-map keys equal on-disk paths; see {@link materializePrefix}.
-   */
-  readonly userSurfaceRoot?: string;
-  /**
-   * Path-scoped RULES dir, holding flat `<dir>/<name>.md`, e.g. `rules`
-   * (absent = this harness has no such layer; `""` is refused by conformance).
-   *
-   * Claude Code loads `.claude/rules/*.md` as project instructions, scoped by a
-   * `paths:` frontmatter key. It is an INSTRUCTION surface — often where a
-   * team's hardest policies actually live — and until now no layout named it, so
-   * `frontmatter-valid` and the rule map simply never saw those files. An
-   * adopter reported five such files arriving in a session labelled "project
-   * instructions" while `lint` did not mention them at all (#175.3).
-   *
-   * Not a {@link SurfaceKind}: an instruction is read, not invoked — see the
-   * docblock there for the count behind that.
-   */
-  readonly rulesDir?: string;
-  /**
    * Where this harness keeps output styles and how it switches one on (absent =
    * this harness has none). Not a {@link SurfaceKind}: like a rules file, a
    * style is read into the session, not invoked. See `output-style.ts`.
@@ -337,28 +236,6 @@ export interface PluginLayout {
    * {@link ONE_FOLDER_PER_SKILL}). See {@link SkillDiscovery}.
    */
   readonly skillDiscovery?: SkillDiscovery;
-  /**
-   * The WORD a per-machine settings sibling inserts before the extension, e.g.
-   * `local` → `.claude/settings.local.json` (absent = this harness has no
-   * per-machine settings layer that we have OBSERVED).
-   *
-   * 🔴 THE CORE USED TO SYNTHESIZE THIS FOR EVERYBODY, and the function it used
-   * says on its own docblock why that cannot be right: "Both vendors name a
-   * per-machine file by inserting a word before the extension, and they choose
-   * DIFFERENT words — Claude Code `local`, Codex `override` — so the word is the
-   * argument and the spelling is not." `settingsSourcePaths` passed `"local"`
-   * unconditionally three lines below it, so a Codex repository holding
-   * `.codex/config.local.toml` had that file read as a real settings layer, and
-   * a `project_doc_fallback_filenames` in it could name an instruction file we
-   * then scored — out of a file the harness never opens. `opencode.local.json`
-   * the same.
-   *
-   * Absence is the honest default: only the adapter knows whether its vendor
-   * has such a layer, and we model what has been observed rather than what is
-   * plausible by analogy. Every other {@link siblingNamed} caller already lives
-   * in an adapter for exactly this reason.
-   */
-  readonly settingsLocalInfix?: string;
   /**
    * Which of the instruction-shaped files the DOMAIN enumerated this harness
    * loads at a repo-root session, in load order — and for every one it does not
@@ -407,8 +284,6 @@ export interface PluginLayout {
    * at all for Codex. Both are now {@link executableSourceDirs}.
    */
   readonly hookScriptsDir?: string;
-  /** Env token expanded to the plugin's absolute root in hook commands. */
-  readonly pluginRootToken: string;
   /**
    * Tokens that root a path at the PROJECT being scanned, braced form
    * (`${CLAUDE_PROJECT_DIR}`); the unbraced spelling is derived. Optional — a
@@ -451,87 +326,12 @@ export interface PluginLayout {
    * the harness has no rows, and none is read as testbud's own.
    */
   readonly initRows?: InitRowFacts;
-  /** Standalone MCP config file, e.g. `.mcp.json`. */
-  readonly mcpConfigFile: string;
-  /**
-   * The syntax the harness reads `mcpConfigFile` in. `"json"`: strict JSON, so
-   * a file that does not parse is a finding (its servers were not read).
-   * `"jsonc"` (also when absent): comments and trailing commas are allowed, and
-   * testbud has no JSONC reader there, so a file strict JSON cannot read is left
-   * unjudged rather than called broken.
-   *
-   * Optional (additive): a third-party layout without it gets no new finding.
-   */
-  readonly mcpFileSyntax?: "json" | "jsonc";
-  /** Manifest key declaring MCP servers, e.g. `mcpServers`. */
-  readonly mcpManifestKey: string;
 }
 
 /** The kinds, in the order every derived list emits them. Iterating a record's
  *  own keys would make the output depend on literal order in each layout; this
  *  makes it depend on nothing. */
 export const SURFACE_KINDS = ["skill", "agent", "command"] as const;
-
-/**
- * Every surface dir a layout declares — what the `surfaceDirs` FIELD used to
- * be, minus the possibility of disagreeing with the per-kind fields, because
- * there are no per-kind fields left to disagree with.
- *
- * @public
- */
-export function surfaceDirs(layout: PluginLayout): readonly string[] {
-  return SURFACE_KINDS.map((k) => layout.legacySurfaces[k]).filter(
-    (d): d is string => d !== undefined,
-  );
-}
-
-/**
- * Dirs checked for misplacement inside the manifest dir: the surfaces plus
- * {@link PluginLayout.hookScriptsDir}.
- *
- * Equal to the old hand-written `intraRefDirs` as a SET on Claude Code and
- * Codex; on `opencode` it gains `.opencode/skill`, which the hand list had left
- * out along with the rest of that layout's skill surface.
- *
- * @public
- */
-export function executableSourceDirs(layout: PluginLayout): readonly string[] {
-  const dirs = surfaceDirs(layout);
-  return layout.hookScriptsDir === undefined
-    ? dirs
-    : [...dirs, layout.hookScriptsDir];
-}
-
-/**
- * The prefix a relocated surface is keyed under — `userSurfaceRoot` when the
- * harness has a second home for its surfaces, `""` when the surfaces carry
- * their own prefix and a file-map key equals the on-disk path.
- *
- * One line, named, because it used to be a FIELD (`materializeRoot`) and the
- * only thing that kept it equal to `userSurfaceRoot` was that nobody had
- * written a layout where they differed.
- */
-export function materializePrefix(layout: PluginLayout): string {
-  return layout.userSurfaceRoot ?? "";
-}
-
-/**
- * Where a REPOSITORY keeps its skills for this harness, repo-relative — the
- * skill surface under {@link materializePrefix}: `.claude/skills` on Claude
- * Code, `.agents/skills` on Codex. `null` when the layout has no skill surface.
- *
- * `testbud init` links the package's shipped skills here, so it must be the
- * directory the harness actually scans for a project; deriving it from the two
- * fields that already say so keeps a third spelling from appearing.
- */
-export function skillsHome(
-  layout: Pick<PluginLayout, "legacySurfaces" | "userSurfaceRoot">,
-): string | null {
-  const skill = layout.legacySurfaces.skill;
-  if (skill === undefined || skill === "") return null;
-  const root = layout.userSurfaceRoot;
-  return root === undefined || root === "" ? skill : `${root}/${skill}`;
-}
 
 /**
  * Where under the session's skills folder a harness finds a `SKILL.md`: the
@@ -625,103 +425,6 @@ export function sessionSkillDirs(
  * this. A fourth reader that hard-codes a depth is the defect coming back.
  */
 export const AGENT_FILE_LEAF_RE = "(?:.+/)?[^/]+\\.md";
-
-/**
- * How DEEP a harness reads its {@link PluginLayout.rulesDir} — the one statement
- * of that rule, as a RegExp source fragment matching the part of a path AFTER
- * `<rulesDir>/`. Same shape and same reason as {@link AGENT_FILE_LEAF_RE}.
- *
- * 🔴 IT USED TO SAY `[^/]+`, in the scan classifier, while the loader walked the
- * directory recursively — so a rule in a subdirectory was READ and never
- * CLASSIFIED, which means it was never frontmatter-checked, never counted and
- * never weighed. Verbatim from the vendor page (`code.claude.com/docs/en/memory`,
- * quoted in zernie/testbud#262): rules directories are read recursively, "all
- * `.md` files are discovered recursively".
- *
- * The two readers are the scan classifier (`makeClassifier`, scan-core.ts) and
- * the instruction chain (`core/instruction-chain.ts` implementations). They
- * quote this instead of each spelling the rule, for the reason the agent
- * constant above records: two readers that each spell it disagree silently.
- */
-export const RULE_FILE_LEAF_RE = "(?:.+/)?[^/]+\\.md";
-
-/**
- * The WHOLE rule-file matcher for a layout — the prefix as well as the leaf.
- *
- * 🔴 THE LEAF WAS SHARED AND THE PREFIX WAS NOT, so the two readers the constant
- * above names went on disagreeing about the half it did not cover. Both spelled
- * it `(?:^|/)<rulesDir>/`, which is deliberately loose for SURFACES — Claude
- * Code reads `skills/` at a published plugin's root AND at `.claude/skills`, two
- * legitimate homes — and wrong for RULES, which have exactly one home. Measured
- * on the instruction chain at 2026-09-22:
- *
- *   loaded: CLAUDE.md · .claude/rules/mine.md · .github/rules/policy.md
- *                                             · .agents/rules/policy.md
- *
- * The bound walks every depth-1 dot-directory's `rules` tree, so ANY of them
- * matched — 8,000 characters of somebody else's policy charged to the
- * always-loaded budget and able to push the report over it. Not one foreign
- * directory, as the review that found it supposed: all of them.
- *
- * Anchoring is what {@link PluginLayout.rulesDir} already says in prose —
- * "Claude Code loads `.claude/rules/*.md`" — and the prefix is built from
- * `userSurfaceRoot` so that moving either field moves both readers at once.
- * `null` when the layout declares no rules layer.
- */
-export function rulesHome(
-  layout: Pick<PluginLayout, "rulesDir" | "userSurfaceRoot">,
-): string | null {
-  const dir = layout.rulesDir;
-  if (dir === undefined || dir === "") return null;
-  const root = layout.userSurfaceRoot;
-  return root === undefined || root === "" ? dir : `${root}/${dir}`;
-}
-
-export function ruleFileRe(
-  layout: Pick<PluginLayout, "rulesDir" | "userSurfaceRoot">,
-): RegExp | null {
-  // 🔴 THREE READERS, ONE SPELLING. The regexp here, the disk walk in
-  // `surface-discovery-fs.ts` and the bound in `core/instruction-chain.ts` all
-  // need "where does this layout keep its rules"; each one spelling it
-  // separately is how #271 happened — the walk joined `<base>/<rulesDir>` for
-  // EVERY dot-directory while this anchored to one, so the pair disagreed about
-  // a repository they were both handed. `rulesHome` is that answer, once.
-  const under = rulesHome(layout);
-  return under === null
-    ? null
-    : new RegExp(`^${escapeRe(under)}/${RULE_FILE_LEAF_RE}$`);
-}
-
-/**
- * A rule file in a FOLDER's own rules dir — `pkg/.claude/rules/api.md` — as
- * opposed to the repository root's, which {@link ruleFileRe} matches. Claude
- * Code loads such a file the first time a file in that folder is read (and a
- * `paths:` one only for a matching file), never at launch; the vendor lists
- * "Rules files in a subdirectory's `.claude/rules/`" among the files cut past
- * the per-file limit. Measured on 2.1.332 (2026-11-25): neither of
- * `pkg/.claude/rules/{u,s}.md` loaded when `other/b.txt` was read; both
- * arrived as `nested_memory` once `pkg/a.txt` was. Built from the same
- * {@link rulesHome}, so the two readers cannot disagree about the dir.
- * Capture group 1 is the folder.
- */
-export function folderRuleFileRe(
-  layout: Readonly<Pick<PluginLayout, "rulesDir" | "userSurfaceRoot">>,
-): Readonly<RegExp> | null {
-  const under = rulesHome(layout);
-  return under === null
-    ? null
-    : new RegExp(`^(.+?)/${escapeRe(under)}/${RULE_FILE_LEAF_RE}$`);
-}
-
-/**
- * ⚠️ The fourth copy of this three-liner in `src/` (`core/linters.ts`,
- * `rule-inventory.ts`, `tool-intercept.ts` hold the others). Consolidating them is its own change with its own callers to walk;
- * duplicating it here is the smaller of two wrongs while the subject is a
- * measured over-report.
- */
-function escapeRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 /**
  * A subagent's identity, per the same docs paragraph: the path under

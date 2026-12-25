@@ -158,11 +158,6 @@ export interface HarnessDialect {
   /** Instruction-file targets the harness reads (also the h1 heading). */
   readonly instructionTargets: readonly string[];
   /**
-   * The env token expanded to the plugin root in hook commands. Old:
-   * `PluginLayout.pluginRootTokens` replaces it. Deleted with the last reader.
-   */
-  readonly pluginRootToken: string;
-  /**
    * The SKILL.md frontmatter keys this harness READS. The compiler emits a key
    * iff it is listed here, so a harness that reads only the cross-tool shape
    * declares `["name", "description"]` and the CC-only keys are omitted from its

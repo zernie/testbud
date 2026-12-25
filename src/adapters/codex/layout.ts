@@ -50,8 +50,8 @@
  * - MCP detection (`mcpConfigFile`/`mcpManifestKey`) is JSON-shaped, so it won't
  *   see Codex's `[mcp_servers]` TOML table — a known layout-port gap.
  * 🔴 THE PATHS BELOW ARE DOCUMENTED IN `docs/configuration.md`. Change any of
- * them — `instructionFile`, `surfaces`, `userSurfaceRoot`, `rulesDir` — and
- * that page is wrong until you edit it too. The page marks this symbol with
+ * them — `instructionFile`, `surfaces`, `settings` —
+ * and that page is wrong until you edit it too. The page marks this symbol with
  * `testbud:symbol`, so RENAMING it turns `testbud lint` red and forces the
  * edit; changing a VALUE in place does not, and nothing today catches that.
  */
@@ -92,10 +92,6 @@ export const codexLayout: PluginLayout = {
   // `config.toml` is the settings, not a manifest.
   manifests: [],
   pluginRootTokens: ["${PLUGIN_ROOT}"],
-  manifestPath: CONFIG_FILE,
-  hooksConventionPath: ".codex/hooks.json",
-  settingsPath: CONFIG_FILE,
-  legacySettings: tomlSettingsCodec,
   initRows: codexInitRows,
   instructionFile: "AGENTS.md",
   // Not `AGENTS.md` or `.agents/`: both are cross-tool standards (agents.md,
@@ -119,19 +115,6 @@ export const codexLayout: PluginLayout = {
   // (`codex-rs/ext/skills/src/loader/discovery.rs`; measured on 0.153.0 — see
   // `SkillDiscovery`).
   skillDiscovery: { minDepth: 0, maxDepth: 6, skipHidden: true },
-  legacySurfaces: {
-    skill: ".agents/skills",
-    // No `agent` key: Codex `[agents]` is a TOML concurrency table, not a
-    // subagent dir. An ABSENT key is the only spelling of "this harness has no
-    // such surface" — it used to be `agentDir: ""`, a second spelling that every
-    // reader had to remember to test for.
-    //
-    // Custom prompts are documented ONLY at `~/.codex/prompts` (user-global,
-    // top-level `.md`, and marked deprecated in favour of skills). No repo-level
-    // location is documented, so this prototype's root-level `prompts/` is left
-    // as it was rather than moved on a guess.
-    command: "prompts",
-  },
   // No `userSurfaceRoot`: the surfaces carry their own prefix, so the
   // materialize prefix is "" and a file-map key equals the on-disk path. That
   // used to be spelled twice, as `materializeRoot: ""` beside an absent
@@ -142,10 +125,6 @@ export const codexLayout: PluginLayout = {
   // `hooks/` directory for Codex; it is kept as it was rather than "aligned"
   // from a guess, the same stance `installCodexSkills` takes above.
   hookScriptsDir: "hooks",
-  pluginRootToken: "${PLUGIN_ROOT}",
-  mcpConfigFile: ".mcp.json",
-  mcpFileSyntax: "json",
-  mcpManifestKey: "mcp_servers",
   // The root directory's ONE slot — override, then the committed file, then the
   // names the repo itself declares in `config.toml`. See ./instruction-chain.ts
   // for the vendor wording and for why `"**/AGENTS.md"` was not merely unbounded
@@ -154,7 +133,7 @@ export const codexLayout: PluginLayout = {
     return codexInstructionChain(files, {
       instructionFile: codexLayout.instructionFile,
       settingsPaths: settingsSourcePaths(codexLayout),
-      parseSettings: (text) => codexLayout.legacySettings.parse(text),
+      parseSettings: (text) => tomlSettingsCodec.parse(text),
     });
   },
 };

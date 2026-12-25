@@ -65,7 +65,6 @@ export const codexDialect: HarnessDialect = {
   // the same bytes as the instructions; see ./skill-listing.ts.
   skillListing: codexSkillListing,
   instructionTargets: ["AGENTS.md"],
-  pluginRootToken: "${PLUGIN_ROOT}",
   // Codex SKILL.md frontmatter is name + description ONLY — the richer keys
   // (disable-model-invocation, argument-hint, disallowed-tools, …) are not part
   // of its format, so the compiler omits them instead of writing inert noise.

@@ -62,7 +62,6 @@ export const opencodeDialect: HarnessDialect = {
   ],
   // The first that is there (see ./instruction-chain.ts).
   instructionTargets: ["AGENTS.md", "CLAUDE.md", "CONTEXT.md"],
-  pluginRootToken: "${OPENCODE_PLUGIN_ROOT}",
   // OpenCode reads the minimal cross-tool SKILL.md frontmatter (name +
   // description); the richer keys are not part of its format.
   skillFrontmatterKeys: ["name", "description"],

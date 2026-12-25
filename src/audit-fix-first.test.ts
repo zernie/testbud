@@ -142,10 +142,10 @@ sharedSuite(
   "a dead matcher names the file the harness read it from",
   (adapter) => {
     it("names that file and the matcher's line, and the rule", () => {
-      const { hooksConventionPath } = adapter.layout;
+      const entry = adapter.layout.hookFiles?.[0];
       // Guards: the case is a real one on this harness, not a silent skip.
-      expect(hooksConventionPath).toBeDefined();
-      const file = hooksConventionPath ?? "";
+      expect(entry?.kind).toBe("file");
+      const file = entry?.kind === "file" ? entry.path : "";
       const dir = mkdtempSync(join(tmpdir(), "testbud-fix-first-"));
       try {
         mkdirSync(dirname(join(dir, file)), { recursive: true });

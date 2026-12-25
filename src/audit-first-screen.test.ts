@@ -42,12 +42,6 @@ import { projectHome } from "./core/layout-lists.js";
  * instruction file is over the harness's budget and which declares an MCP
  * config (a loader warning on every harness).
  */
-/** One MCP server at a key path of a config file. */
-const serverUnder = (key: readonly string[]): Record<string, unknown> =>
-  key.reduceRight<Record<string, unknown>>((inner, k) => ({ [k]: inner }), {
-    docs: { command: "docs" },
-  });
-
 sharedSuite("the first screen keeps every alert", (adapter) => {
   it("an over-budget instruction file prints, a loader warning is counted", () => {
     const { layout, dialect } = adapter;

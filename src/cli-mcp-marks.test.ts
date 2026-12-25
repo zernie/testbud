@@ -61,8 +61,8 @@ describe("lint starts no MCP server (#949)", () => {
 
   // Every harness whose MCP config is `.mcp.json`, each through its own
   // instruction file.
-  const harnesses = ADAPTERS.filter(
-    (a) => a.layout.mcpConfigFile === ".mcp.json",
+  const harnesses = ADAPTERS.filter((a) =>
+    a.layout.mcpFiles.some((f) => f.path === ".mcp.json"),
   ).map((a) => ({ name: a.name, file: a.layout.instructionFile }));
 
   test("more than one harness is covered", () => {

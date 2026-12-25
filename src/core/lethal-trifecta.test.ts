@@ -661,3 +661,40 @@ test("forkTrifectaIssue: an agent the scan cannot read is an advisory naming why
     why: "spawns",
   });
 });
+
+const joined = joinedMcpNames("mcp__", "__");
+/** `probeDialect`, not saying the server of a plugin's own tool. */
+const hiding: HarnessDialect = {
+  ...probeDialect,
+  mcpTool: {
+    name: (q) => joined.name(q),
+    read: (q) =>
+      q.token.startsWith("mcp__plugin_")
+        ? { kind: "mcp", server: null, tool: q.token.split("__")[2] ?? null }
+        : joined.read(q),
+  },
+};
+const exfilOf = (tool: string, dialect = hiding, servers: string[] = []) =>
+  classifyTrifectaLegs([tool], dialect, servers).exfil;
+
+test("no way to grant an MCP tool loses its leg", () => {
+  [
+    "mcp__slack",
+    "mcp__slack__*",
+    "mcp__Slack__zz",
+    "mcp__plugin_team_slack__zz",
+    "mcp__plugin_p_db__create_pull_request",
+  ].forEach((tool) => {
+    // Guards: a server-wide grant, or a server the name hides, is still a leg.
+    assert.deepEqual(exfilOf(tool), [tool]);
+  });
+  // Guards: the harness offers no tool for the prefix in another letter case.
+  assert.deepEqual(exfilOf("MCP__slack__*"), []);
+});
+
+test("a spelling with no prefix is classified by the declared servers", () => {
+  const bare = { ...probeDialect, mcpTool: joinedMcpNames("", "_") };
+  // Guards: without the servers no name says MCP, with them the leg is there.
+  assert.deepEqual(exfilOf("slack_send", bare), []);
+  assert.deepEqual(exfilOf("slack_send", bare, ["slack"]), ["slack_send"]);
+});

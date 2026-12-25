@@ -30,9 +30,9 @@ While the file does not parse, the checks that ask "is this server declared?"
 (`mcp-tool-resolves`, `mcp-hook-target-resolves`) stay silent instead of blaming
 the servers the file hides.
 
-Only a file its harness reads as strict JSON is judged. Claude Code and Codex
-read `.mcp.json` as JSON; a harness that does not say how it reads the file is
-not judged, so a valid file is never called broken.
+Each file is read in the format its harness reads it in, so a valid file is
+never called broken. A plugin manifest may also name a file of servers instead
+of the servers themselves; testbud does not follow it, and reports nothing.
 
 ## Configuration
 
@@ -50,9 +50,17 @@ not judged, so a valid file is never called broken.
 
 ## Scope
 
-Reads `mcpServers` from `.mcp.json` and the plugin manifest
-(`.claude-plugin/plugin.json`). Codex's TOML `[mcp_servers]` is not yet parsed (a
-documented gap — the JSON Claude Code shape is the common case).
+Reads every file the harness declares servers in. A name declared in two files
+is judged once, in the file that wins it:
+
+| Harness     | Files, the first one wins                                               |
+| ----------- | ----------------------------------------------------------------------- |
+| Claude Code | `.claude-plugin/plugin.json`, then `.mcp.json` (`mcpServers`)           |
+| Codex       | `.codex/config.toml` (`[mcp_servers]`), then `.mcp.json` (`mcpServers`) |
+
+In a settings file, such as `.codex/config.toml`, an entry with neither a
+`command` nor a `url` is not reported: `enabled = false` alone changes a server
+from the user's own settings, which testbud does not read.
 
 ## Why
 

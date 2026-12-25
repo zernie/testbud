@@ -47,6 +47,7 @@
  * fields today; see the "Recommended dialect additions" note at the bottom.
  */
 import type { HarnessDialect } from "./dialect.js";
+import { readMcpTool } from "./mcp-tool.js";
 import type { ForkReading } from "./skill-fence.js";
 import {
   describeFix,
@@ -315,27 +316,28 @@ function isWildcard(tool: string): boolean {
 }
 
 /**
- * Split an MCP grant into `{ server, tool }`, or null. Handles three forms:
- * - a concrete `mcp__<server>__<tool>` (tool = the named tool);
- * - a SERVER-WIDE grant `mcp__<server>` or `mcp__<server>__*` / `__.*` (tool = ""
- *   → classify by the SERVER alone, since it grants every tool on that server).
- * Without the server-wide case a contract like `mcp__slack__*` would grant an
- * exfil-capable server yet contribute no leg (reported clean when it isn't).
+ * An MCP grant as the texts its legs are looked up in, lower-cased, or null when
+ * the entry is not one. Two forms are kept that a name alone does not settle,
+ * since a leg lost here is a missed Safety finding:
+ * - every tool of a server (`tool: ""`): classified by the SERVER alone, since
+ *   it grants all of them. `mcp__slack__*` can send data out.
+ * - a server the name does not say (a plugin's own): all of the name before the
+ *   tool, which still holds the server's name somewhere.
+ *
+ * A name the dialect cannot tell is no grant. Claude Code gives a subagent
+ * nothing for `MCP__slack__*`, the prefix in another letter case (measured on
+ * 2.1.358, by what the subagent's model was offered).
  */
 function mcpParts(
   base: string,
   dialect: HarnessDialect,
-): { server: string; tool: string } | null {
-  if (dialect.mcpToolPattern.test(base)) {
-    const m = /^mcp__([^_]+(?:_[^_]+)*?)__(.+)$/.exec(base);
-    if (m) return { server: m[1].toLowerCase(), tool: m[2].toLowerCase() };
-  }
-  // Server-wide: `mcp__server`, `mcp__server__*`, `mcp__server__.*`.
-  const sw = /^mcp__([a-z0-9-]+(?:_[a-z0-9-]+)*?)(?:__(?:\*|\.\*))?$/i.exec(
-    base,
-  );
-  if (sw) return { server: sw[1].toLowerCase(), tool: "" };
-  return null;
+  servers: readonly string[],
+): { readonly server: string; readonly tool: string } | null {
+  const ref = readMcpTool(base, dialect, servers);
+  if (ref.kind !== "mcp") return null;
+  const tool = ref.tool ?? "";
+  const server = ref.server ?? base.slice(0, base.length - tool.length);
+  return { server: server.toLowerCase(), tool: tool.toLowerCase() };
 }
 
 function anySubstr(haystack: string, needles: readonly string[]): boolean {
@@ -354,10 +356,14 @@ function anySubstr(haystack: string, needles: readonly string[]): boolean {
  * NOTE on inherits-all: a wildcard (`""`/`"*"`) entry is NOT classified into a
  * named leg here (it has no concrete tool name); the inherits-all case is handled
  * by {@link lethalTrifectaIssues}, which knows it grants every leg.
+ *
+ * `servers` are the MCP servers the repository declares. A harness that puts
+ * nothing in front of an MCP name needs them: without one, no name says MCP.
  */
 export function classifyTrifectaLegs(
   tools: readonly string[],
   dialect: HarnessDialect,
+  servers: readonly string[] = [],
 ): TrifectaLegs {
   const priv = new Set<string>();
   const untrusted = new Set<string>();
@@ -381,7 +387,7 @@ export function classifyTrifectaLegs(
     if (UNTRUSTED_BUILTINS.has(base)) untrusted.add(base);
     if (EXFIL_BUILTINS.has(base)) exfil.add(base);
 
-    const parts = mcpParts(base, dialect);
+    const parts = mcpParts(base, dialect, servers);
     if (parts) {
       const { server, tool } = parts;
       if (
@@ -443,6 +449,8 @@ export interface TrifectaContext {
    * block, like the skill fence: a salvage may convict, never acquit.
    */
   readonly disallowed?: readonly string[];
+  /** The MCP servers the repository declares; see {@link classifyTrifectaLegs}. */
+  readonly servers?: readonly string[];
 }
 
 /**
@@ -463,6 +471,7 @@ export interface TrifectaContext {
 export function preApprovedLegTools(
   allowed: readonly string[],
   dialect: HarnessDialect,
+  servers: readonly string[] = [],
 ): readonly string[] {
   // TODO(#461): interim — the session baseline decides what a pre-approval adds
   const sideEffecting =
@@ -470,10 +479,10 @@ export function preApprovedLegTools(
       ? null
       : new Set(dialect.sideEffectingTools);
   return allowed.filter((raw) => {
-    if (mcpParts(baseTool(raw), dialect) !== null) return true;
+    if (mcpParts(baseTool(raw), dialect, servers) !== null) return true;
     if (sideEffecting !== null && !sideEffecting.has(baseTool(raw)))
       return false;
-    const legs = classifyTrifectaLegs([raw], dialect);
+    const legs = classifyTrifectaLegs([raw], dialect, servers);
     return legs.private.length + legs.untrusted.length + legs.exfil.length > 0;
   });
 }
@@ -644,7 +653,7 @@ export function lethalTrifectaIssues(
   if (tools.some((t) => isWildcard(baseTool(t)))) {
     return inheritsAllIssue(dialect, ctx);
   }
-  const legs = classifyTrifectaLegs(tools, dialect);
+  const legs = classifyTrifectaLegs(tools, dialect, ctx.servers);
   if (
     legs.private.length > 0 &&
     legs.untrusted.length > 0 &&
@@ -844,7 +853,7 @@ function unfencedFinding(
 ): TrifectaFinding {
   const added = ctx.contractUnreadable
     ? []
-    : preApprovedLegTools(ctx.preApproved ?? [], dialect);
+    : preApprovedLegTools(ctx.preApproved ?? [], dialect, ctx.servers);
   if (added.length > 0) {
     return finding({
       severity: "advisory",
@@ -880,9 +889,11 @@ function ineffectiveFenceCause(
   const denied = new Set(
     declared.filter((raw) => restriction(raw) === null).map(baseTool),
   );
-  const surviving = preApprovedLegTools(ctx.preApproved ?? [], dialect).filter(
-    (raw) => !denied.has(baseTool(raw)),
-  );
+  const surviving = preApprovedLegTools(
+    ctx.preApproved ?? [],
+    dialect,
+    ctx.servers,
+  ).filter((raw) => !denied.has(baseTool(raw)));
   return surviving.length > 0 ? "unit" : "fence";
 }
 

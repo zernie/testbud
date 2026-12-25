@@ -77,8 +77,8 @@
       {
         "kind": "server",
         "server": "db",
-        "message": "MCP server \"db\" declares neither a \"command\" (stdio) nor a \"url\" (http/sse) — it can't start.",
-        "configFile": ".mcp.json",
+        "message": "MCP server \"db\" is not a config object.",
+        "configFile": ".codex/config.toml",
         "harnesses": [
           "codex"
         ]

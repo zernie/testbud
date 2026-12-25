@@ -771,10 +771,10 @@ export interface HarnessScan {
 // ---------------------------------------------------------------------------
 
 /**
- * The declared set the "server X is not declared" checks get. A config file that
- * does not parse hides its servers, so such a finding could be false: those
- * checks then get no set, which is their own gate for "unknowable", and the
- * `mcp-config` finding names the file instead (#742).
+ * The declared set the "server X is not declared" checks get. A config file
+ * whose servers were not read hides them, so such a finding could be false:
+ * those checks then get no set, which is their own gate for "unknowable", and
+ * the `mcp-config` finding names a file that does not parse instead (#742).
  */
 function declaredForUndeclaredChecks(mcp: McpServerSources): readonly string[] {
   return mcp.unread.length > 0 ? [] : Object.keys(mcp.servers);
@@ -785,13 +785,18 @@ function declaresMcp(mcp: McpServerSources): boolean {
   return Object.keys(mcp.servers).length > 0 || mcp.unread.length > 0;
 }
 
+/** The folders of the plugin manifests; none for a harness that has no manifest. */
+const manifestDirs = (layout: PluginLayout): readonly string[] =>
+  unique(layout.manifests.map((m) => dirname(m.path)));
+
 /** What is wrong with the declared servers, each with the file that declares it. */
 function mcpIssuesIn(mcp: McpServerSources): readonly InConfigFile<McpIssue>[] {
   return [
-    ...mcp.unread.map(({ file, reason }) => ({
-      ...unreadConfigIssue(file, reason),
-      configFile: file,
-    })),
+    ...mcp.unread.flatMap((u) =>
+      u.kind === "unparsable"
+        ? [{ ...unreadConfigIssue(u.file, u.reason), configFile: u.file }]
+        : [],
+    ),
     ...serverIssues(mcp.servers).map((i) => ({
       ...i,
       configFile: i.kind === "server" ? mcp.declaredIn[i.server] : i.file,
@@ -1514,17 +1519,14 @@ export function scanPlugin(
       })),
       ...unreadableFiles(view, lay, loaded),
     ],
-    pluginLayoutIssues: pluginDirLayoutIssues(
-      resolve(dir, dirname(lay.manifestPath)),
-      // 🔴 THE HOOK SCRIPTS DIR IS NAMED, NOT DERIVED FROM A FILE PATH. This
-      // used to be `lay.hooksConventionPath.split("/")[0]`, copied here and into
-      // the twin: it reads `hooks` from `hooks/hooks.json`, but `.codex` from
-      // `.codex/hooks.json` — a REGISTRATION directory, not a scripts one, so
-      // for Codex the detector was watching the wrong directory entirely. The
-      // layout names it (`hookScriptsDir`) and `executableSourceDirs` joins it
-      // to the surfaces.
-      executableSourceDirs(lay),
-      { existsSync: hookDisk.exists, isDirectory: isDirectoryIn(view) },
+    pluginLayoutIssues: manifestDirs(lay).flatMap((manifestDir) =>
+      pluginDirLayoutIssues(
+        resolve(dir, manifestDir),
+        // The hook scripts folder is the one the layout names: a registration
+        // file's own folder (`.codex/hooks.json`) may hold no scripts.
+        executableSourceDirs(lay),
+        { existsSync: hookDisk.exists, isDirectory: isDirectoryIn(view) },
+      ),
     ),
     delegationRisks: collectDelegationTrifecta(agents, dialect),
     hookBlockFindings:

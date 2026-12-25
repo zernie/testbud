@@ -140,9 +140,8 @@ function isWildcard(tool: string): boolean {
  * Classification rules (in priority order):
  *  1. In `dialect.sideEffectingTools`  → `"side-effecting"`
  *  2. In `dialect.builtinAgentTools` (and NOT side-effecting) → `"read-only"`
- *  3. Matches `dialect.mcpToolPattern` → `"unknown"` (MCP tools are not
- *     classifiable from the name alone — treated as unknown-effect)
- *  4. Otherwise → `"unknown"` (unrecognized tool; may be a plugin tool or a typo)
+ *  3. Otherwise → `"unknown"`: an MCP tool (its name does not say what it
+ *     does), a plugin tool, or a typo
  */
 export function classifyToolEffect(
   tool: string,
@@ -152,7 +151,6 @@ export function classifyToolEffect(
   const sideEffecting = dialect.sideEffectingTools ?? [];
   if (sideEffecting.includes(base)) return "side-effecting";
   if (dialect.builtinAgentTools.includes(base)) return "read-only";
-  if (dialect.mcpToolPattern.test(base)) return "unknown";
   return "unknown";
 }
 

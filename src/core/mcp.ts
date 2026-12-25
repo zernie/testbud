@@ -344,7 +344,7 @@ function groupContractTools(
   const byServer = new Map<string, ContractRef[]>();
   const seen = new Set<string>();
   for (const raw of tools) {
-    const parts = mcpToolParts(raw, dialect);
+    const parts = mcpToolParts(raw, dialect, Object.keys(servers));
     if (!parts || !(parts.server in servers)) continue; // skip non-MCP/undeclared
     const full = raw.split("(")[0].trim();
     if (seen.has(full)) continue;

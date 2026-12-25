@@ -25,7 +25,7 @@ export type McpIssue =
       readonly message: string;
     }
   | {
-      /** A config file its harness reads as strict JSON does not parse (#742). */
+      /** A config file its harness cannot read either (#742). */
       readonly kind: "config-unread";
       readonly file: string;
       readonly message: string;

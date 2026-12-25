@@ -279,7 +279,7 @@ Names in `code` are the exact export names. Every name below is exported from `t
 | `check.runs(program, { force? })`                      | a shell command ran `program` — read by the compiled-hook parser, any spelling                | Trace                     |
 | `check(name, fn)`                                      | your own predicate holds — named, serialized and scored like the rest                         | anything                  |
 | `check.skill(id)`                                      | the skill `id` resolved (no error), as the harness's adapter reports it                       | Trace                     |
-| `check.mcp(server, tool)`                              | the agent used `mcp__server__tool`                                                            | Trace                     |
+| `check.mcp(server, tool)`                              | the agent used that tool of that MCP server                                                   | Trace                     |
 | `check.subagent(name, [checks])`                       | the `Task` subagent ran + passed nested checks                                                | Trace (nested)            |
 | `check.output(str \| /re/)`                            | the final answer contains/matches (`{ eachReply: true }`: every reply does)                   | Trace                     |
 | `check.received(str \| /re/)`                          | text reached the model (slash-command / injected)                                             | Trace (mock)              |

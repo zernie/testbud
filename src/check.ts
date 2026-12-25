@@ -1557,21 +1557,20 @@ export function subagent(
 }
 
 // ---------------------------------------------------------------------------
-// MCP — a tool call is just a name in the Trace; MCP tools are `mcp__srv__tool`
+// MCP — which server and tool a call ran is a fact the harness's parser fills
 // ---------------------------------------------------------------------------
 
-/** The agent used an MCP tool `<server>/<tool>` (CC names it `mcp__server__tool`). */
+/** The agent used the tool `toolName` of the MCP server `server`. */
 export function mcp(server: string, toolName: string): Check<AgentRun> {
-  const full = `mcp__${server}__${toolName}`;
   return factCheck({
     kind: "mcp",
     reads: toolCallsFact,
     asks: `whether the agent used MCP tool ${server}/${toolName}`,
     judge: (calls) =>
-      calls.some((c) => c.name === full)
+      calls.some((c) => c.mcp?.server === server && c.mcp.tool === toolName)
         ? ok(`used MCP tool ${server}/${toolName}`)
         : no(
-            `expected MCP tool ${server}/${toolName} (${full}), but the agent used ${distinctToolNames(calls)}`,
+            `expected MCP tool ${server}/${toolName}, but the agent used ${distinctToolNames(calls)}`,
           ),
     toJSON: () => ({ kind: "mcp", server, tool: toolName }),
   });

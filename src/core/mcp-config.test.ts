@@ -9,12 +9,13 @@ import assert from "node:assert/strict";
 
 import { serverIssues } from "./mcp-config.js";
 import { mcpServersFileOf, serversIn } from "./mcp-servers-file.js";
+import { settingsCodecs } from "./settings-codec.js";
 
 const parsed = (mcpServers: Record<string, unknown>) =>
   serversIn(
     mcpServersFileOf(
       { kind: "text", text: JSON.stringify({ mcpServers }) },
-      "json",
+      { codec: settingsCodecs.json, key: ["mcpServers"] },
     ),
   );
 
@@ -60,4 +61,9 @@ test("a command with a wrongly typed field is not reported here", () => {
     serverIssues(parsed({ s: { command: "node", args: "s.js" } })),
     [],
   );
+});
+
+test("an override of a server another settings layer declares is no issue", () => {
+  // Guards: `enabled = false` alone in a project's settings is valid.
+  assert.deepEqual(serverIssues({ db: { kind: "override" } }), []);
 });

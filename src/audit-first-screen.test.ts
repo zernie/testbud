@@ -52,8 +52,12 @@ sharedSuite("the first screen keeps every alert", (adapter) => {
         writeFileSync(join(dir, rel), text);
       };
       write(layout.instructionFile, `# Rules\n${"word ".repeat(30_000)}`);
-      const toml = layout.mcpConfigFile.endsWith(".toml");
-      write(layout.mcpConfigFile, toml ? "" : "{}");
+      const manifests = layout.manifests.map((m) => m.path);
+      layout.mcpFiles
+        .filter((f) => !manifests.includes(f.path))
+        .forEach((f) => {
+          write(f.path, f.codec.render({}));
+        });
       const scan = applyRules(
         RULES,
         RULE_GROUPS,

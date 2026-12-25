@@ -1,6 +1,6 @@
 # `testbud/hook`
 
-> **Beta.** Usable, but may change in a minor release; see [STABILITY.md](../../STABILITY.md).
+> **Experimental.** Usable, but may change in any release; see [STABILITY.md](../../STABILITY.md).
 
 The vocabulary for authoring a **compiled hook**: a pure typed function from an
 event to a decision, which `testbud compile` turns into the harness's hook

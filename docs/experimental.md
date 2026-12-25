@@ -1,21 +1,26 @@
-# What `experimental_` means
+# What experimental means
 
-If a name you import from testbud starts with `experimental_`, we ship it but do
-not promise to keep it. It can change shape, be renamed, or disappear in any
-release, including a patch release. Renaming it is **not** a breaking change and
-does not bump the major version.
+Something experimental is shipped, but we do not promise to keep it. It can
+change shape, be renamed, or disappear in any release, including a patch
+release. Changing it is **not** a breaking change and does not bump the major
+version. Two things are experimental:
 
-Everything so named has a stable alternative. The feature's own docs page says
+- a name you import from testbud that starts with `experimental_`;
+- everything in an entry marked `experimental` in
+  [the entry table](api/README.md), although the names there carry no prefix.
+
+Everything with the prefix has a stable alternative. The feature's own docs page says
 what it is.
 
 ## Contents
 
 - [The rule](#the-rule) · [What is experimental today](#what-is-experimental-today)
-- [Beta entries](#beta-entries) · [When the prefix comes off](#when-the-prefix-comes-off) · [How we learned this](#how-we-learned-this)
+- [Experimental entries](#experimental-entries) · [When the prefix comes off](#when-the-prefix-comes-off) · [How we learned this](#how-we-learned-this)
 
 ## The rule
 
-**If we export it and it is not stable, its name starts with `experimental_`.**
+**If we export it from a stable entry and it is not stable, its name starts with
+`experimental_`.**
 
 Why the name, and not a note in the docs or the changelog: the name is in every
 call site, every diff, every review and every autocomplete for as long as the
@@ -65,13 +70,13 @@ folded into `compare` (its `verdict` field, on `testbud/eval`), and
 `experimental_formatPluginGuardReport` is no longer exported (the report formatters
 are internal).
 
-## Beta entries
+## Experimental entries
 
-A few entries are beta as a whole, and their names carry no `experimental_`
-prefix: the entry's label is the warning, and each page says so under its
-title. Each leaves beta when its own criterion holds.
+A few entries are experimental as a whole, and their names carry no
+`experimental_` prefix: the entry's label is the warning, and each page says so
+under its title. Each stops being experimental when its own criterion holds.
 
-| Entry                   | Leaves beta when                                                                                                                                                     |
+| Entry                   | Stable when                                                                                                                                                          |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `testbud/harness/codex` | Every gap in [every known gap on Codex](harnesses.md#every-known-gap-on-codex) is closed or written down as permanent.                                               |
 | `testbud/harness/kit`   | Adapters can find and parse their own files ([#999](https://github.com/zernie/testbud/issues/999)), and one for a third agent, besides Claude Code and Codex, ships. |

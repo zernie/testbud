@@ -5,7 +5,7 @@ OpenCode, or your own in-house agent runner) is **writing one
 object** against five small port interfaces, then registering it. The core never
 changes; the architecture boundary (`core ⊄ adapter`) guarantees it.
 
-> **Beta.** The kit may change in a minor release until adapters can find and
+> **Experimental.** The kit may change in any release until adapters can find and
 > parse their own files and a third agent's adapter ships. Pin the testbud
 > version you build against ([Stability](../STABILITY.md)).
 

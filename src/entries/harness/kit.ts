@@ -12,8 +12,8 @@
  * eval runners call. testbud ships a Claude Code adapter; building your own is welcome and
  * supported — see `docs/authoring-an-adapter.md`.
  *
- * BETA, and HOW THE PORTS GROW. The entry may change in a minor release until an
- * adapter for a third agent ships on it (docs/experimental.md, "Beta entries").
+ * EXPERIMENTAL, and HOW THE PORTS GROW. The entry may change in any release until an
+ * adapter for a third agent ships on it (docs/experimental.md, "Experimental entries").
  * Within that, prefer growth an existing adapter survives: a new member of a
  * port, of what its methods return, or of `HarnessAdapter` is OPTIONAL, and an
  * adapter without it means "not declared", never a guess. What testbud hands an

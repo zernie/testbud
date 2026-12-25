@@ -20,7 +20,9 @@ function recording(files: Readonly<Record<string, string>>): {
     disk: {
       exists: (path) => at(path) in files,
       read: (path) => files[at(path)] ?? "",
-      write: (path, text) => void written.set(at(path), text),
+      write: (path, text) => {
+        written.set(at(path), text);
+      },
       rename: () => undefined,
       list: () => [],
       linkTarget: () => null,

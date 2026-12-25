@@ -1469,13 +1469,13 @@
   },
   "src/cli-main.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 21
+      "count": 20
     },
     "complexity": {
       "count": 23
     },
     "functional/immutable-data": {
-      "count": 78
+      "count": 77
     },
     "functional/no-let": {
       "count": 76
@@ -1511,7 +1511,7 @@
       "count": 25
     },
     "max-statements": {
-      "count": 74
+      "count": 73
     },
     "no-console": {
       "count": 330
@@ -3135,7 +3135,7 @@
   },
   "src/core/instruction-chain.test.ts": {
     "local/no-harness-names": {
-      "count": 32
+      "count": 27
     },
     "max-lines-per-function": {
       "count": 1
@@ -5384,10 +5384,10 @@
       "count": 2
     },
     "functional/prefer-immutable-types": {
-      "count": 2
+      "count": 1
     },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     },
     "no-console": {
       "count": 2
@@ -6492,7 +6492,7 @@
   },
   "src/scan-behavioral.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
+      "count": 2
     },
     "boundaries/dependencies": {
       "count": 2
@@ -7411,7 +7411,7 @@
       "count": 2
     },
     "functional/immutable-data": {
-      "count": 4
+      "count": 3
     },
     "functional/no-loop-statements": {
       "count": 3

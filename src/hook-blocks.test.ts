@@ -2,6 +2,7 @@
 import { describe, expect, test } from "vitest";
 
 import { ADAPTERS } from "./adapter-registry.js";
+import { thirdHarness } from "./third-harness.test-support.js";
 import type { PluginLayout } from "./core/layout.js";
 import { mapView } from "./core/map-view.js";
 import type { HookBlock } from "./core/hook-normalize.js";
@@ -88,11 +89,10 @@ describe.each(WITH_HOOKS)("$name, $path", ({ layout, path, scope }) => {
   );
 });
 
-const [{ layout: base }] = ADAPTERS;
 const codec = settingsCodecs.json;
 /** Nothing but instruction files, until a case adds a list. */
 const bare: PluginLayout = {
-  ...base,
+  ...thirdHarness.layout,
   manifests: [],
   hookFiles: undefined,
   settings: undefined,
@@ -145,8 +145,10 @@ describe("the lists of a layout", () => {
     });
     expect(manifestNameIn(sourceOf(files), bare)).toBeNull();
   });
+});
 
-  test("the first manifest that is there is the one read", () => {
+describe("the manifests of a layout", () => {
+  test("the first that is there is the one read", () => {
     const layout: PluginLayout = {
       ...bare,
       manifests: [

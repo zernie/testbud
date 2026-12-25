@@ -558,9 +558,7 @@ function userCommands(a: Rowed): readonly string[] {
 
 /** The user's own skill, beside the linked ones; returns its path. */
 function ownSkill(s: Scratch): string {
-  const home = ROWED.map((a) => projectHome(a.layout, "skill")).find(
-    (h) => h !== null,
-  );
+  const home = ROWED.flatMap((a) => projectHome(a.layout, "skill") ?? [])[0];
   assert.ok(home, "no adapter has a skills home");
   return join(s.dir, writeSkill(s.dir, { home, name: "my-own" }, "Mine.\n"));
 }

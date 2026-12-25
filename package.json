@@ -2,7 +2,7 @@
   "name": "testbud",
   "version": "0.0.0-semantically-released",
   "type": "module",
-  "description": "Like ESLint and Jest, for your Claude Code setup: check CLAUDE.md references, test skills, subagents and hooks.",
+  "description": "A linter and test runner for your Claude Code setup: CLAUDE.md, skills, subagents and hooks.",
   "keywords": [
     "claude-code",
     "codex",

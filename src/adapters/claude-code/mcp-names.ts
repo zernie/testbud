@@ -1,8 +1,7 @@
 /** What Claude Code adds to the plain spelling `mcp__<server>__<tool>`. */
-import {
-  joinedMcpNames,
-  type McpToolNames,
-} from "../../entries/harness/kit.js";
+import type { McpToolNames } from "../../entries/harness/kit.js";
+// A value of the kit loads the whole kit, and every react hook reaches this file.
+import { joinedMcpNames } from "../../core/mcp-names.js";
 
 /** Every MCP tool as Claude Code names it, a plugin's own servers included. */
 export const plainMcpNames = joinedMcpNames("mcp__", "__");

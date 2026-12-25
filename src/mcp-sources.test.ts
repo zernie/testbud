@@ -115,13 +115,14 @@ describe.each(FILES)("$name: what a scan says of $path", (at) => {
   const { layout, file, path } = at;
   const scan = (files: Files) => scanOne(mapView(files, "/repo"), at);
 
-  test("broken: one finding, and MCP is there", () => {
-    // Guards: a broken file is said once, and never read as "no MCP".
+  test("broken: one finding, and only a file made for MCP says MCP is there", () => {
+    // Guards: a broken file is said once; a broken MCP file is never read as
+    // "no MCP", and a broken manifest is never read as a server.
     const got = scan({ [path]: "{ [" });
     expect(got.mcpIssues.map((i) => [i.kind, i.configFile])).toEqual([
       ["config-unread", path],
     ]);
-    expect(got.mcp).toBe(true);
+    expect(got.mcp).toBe(!layout.manifests.some((m) => m.path === path));
   });
 
   test("a manifest naming a file of servers: no finding, and MCP is there", () => {

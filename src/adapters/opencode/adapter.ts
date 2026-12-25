@@ -31,9 +31,7 @@ export const opencodeAdapter = {
   layout: opencodeLayout,
   // Derived from the layout, never listed again here — see `claims` on
   // `HarnessAdapter` for why this method takes a PATH and not a root.
-  // The config files are asked here until `layouts.claims` reads `settings`.
-  claims: (path: string): boolean =>
-    CONFIG_FILES.includes(path) || layouts.claims(opencodeLayout, path),
+  claims: (path: string): boolean => layouts.claims(opencodeLayout, path),
   detect(exists: (repoRelative: string) => boolean): DetectSignal {
     // Its own config file is a strong signal; a bare AGENTS.md is weak, since
     // many harnesses read it.

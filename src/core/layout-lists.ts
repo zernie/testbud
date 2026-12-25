@@ -156,7 +156,7 @@ const ruleFiles = (layout: PluginLayout): string =>
  * the vendor reads them recursively. Anchored, so another tool's `rules/` tree
  * never matches (#271). `null` when the layout has no rules folder.
  */
-export function ruleFileRe(layout: PluginLayout): RegExp | null {
+export function ruleFileRe(layout: PluginLayout): Readonly<RegExp> | null {
   const files = ruleFiles(layout);
   return files === "" ? null : new RegExp(`^(?:${files})$`);
 }
@@ -168,7 +168,9 @@ export function ruleFileRe(layout: PluginLayout): RegExp | null {
  * `pkg/.claude/rules/{u,s}.md` loaded when `other/b.txt` was read; both arrived
  * as `nested_memory` once `pkg/a.txt` was.
  */
-export function folderRuleFileRe(layout: PluginLayout): RegExp | null {
+export function folderRuleFileRe(
+  layout: PluginLayout,
+): Readonly<RegExp> | null {
   const files = ruleFiles(layout);
   return files === "" ? null : new RegExp(`^(.+?)/(?:${files})$`);
 }

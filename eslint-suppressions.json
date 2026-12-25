@@ -445,6 +445,11 @@
       "count": 4
     }
   },
+  "src/adapters/claude-code/mcp-names.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
   "src/adapters/claude-code/model-mock.ts": {
     "boundaries/dependencies": {
       "count": 1

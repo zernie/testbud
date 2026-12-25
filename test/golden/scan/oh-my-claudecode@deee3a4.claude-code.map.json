@@ -560,7 +560,11 @@
     "mcp": true,
     "lsp": false,
     "ownTestSignal": false,
-    "deadReferences": []
+    "deadReferences": [],
+    "documentedCommands": {
+      "commands": [],
+      "project": {}
+    }
   },
   "audit": {
     "meta": {

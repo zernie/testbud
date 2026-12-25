@@ -22,6 +22,7 @@ const scanOf = (unclaimedSurfaces: readonly Unread[]): ScanInput => ({
   skills: [],
   instructionImportIssues: [],
   deadReferences: () => [],
+  documentedCommands: () => ({ commands: [], project: {} }),
   unclaimedSurfaces,
 });
 const said = (over: Partial<Unread>) =>

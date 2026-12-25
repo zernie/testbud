@@ -189,6 +189,8 @@ const PARSES_SHELL = [
   "src/core/bash-lookalikes.ts",
   // A subagent's tool contract: is a granted Bash read-only?
   "src/core/effects.ts",
+  // The commands an instruction file's code tells the agent to run (a prose model, not a hook line).
+  "src/core/documented-commands.ts",
   // Compiled hooks evaluate the agent's tool-input command, never their own line.
   "src/core/hook-program.ts",
   "src/core/hook-providers.ts",
@@ -454,7 +456,13 @@ const harnessScopeFences = [
  * MODELS, facts about the loaded harness that any rule may judge. A detector's
  * finding type is not one (see the rule-port block below).
  */
-const RULE_PORT_MODELS = ["allowed-tools", "held", "surface-discovery"];
+const RULE_PORT_MODELS = [
+  "allowed-tools",
+  "held",
+  "surface-discovery",
+  "documented-commands",
+  "project-facts",
+];
 /** Verdict types the port carried before the fence; testbud#390 removes them. */
 const RULE_PORT_GRANDFATHERED = [
   "skill-resources",

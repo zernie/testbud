@@ -21,7 +21,7 @@ Signatures are in the [generated API reference](https://zernie.github.io/testbud
 
 ## Typical tasks
 
-### Run a deterministic test against real `codex exec`
+### Run an integration test against real `codex exec`
 
 Pass `codex()`. The scripted model is text turns and scripted shell calls
 (`{ tool: "shell", input: { command } }`), with no key and no network.

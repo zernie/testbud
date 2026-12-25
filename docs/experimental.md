@@ -81,7 +81,7 @@ under its title. Each stops being experimental when its own criterion holds.
 | `testbud/harness/codex` | Every gap in [every known gap on Codex](harnesses.md#every-known-gap-on-codex) is closed or written down as permanent. |
 | `testbud/harness/kit`   | An adapter for a third agent, besides Claude Code and Codex, ships.                                                    |
 | `testbud/hook`          | The compiled-hook criteria hold ([compiled hooks](compiled-hooks.md#status--pending)).                                 |
-| `testbud/fixtures`      | `experimental_stub` and the disposable-service tier leave the table above.                                             |
+| `testbud/fixtures`      | `experimental_stub` and the disposable-service evals leave the table above.                                            |
 | `testbud/rule-proof`    | `experimental_ruleProof` leaves the table above.                                                                       |
 
 ## When the prefix comes off

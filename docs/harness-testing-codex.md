@@ -2,17 +2,17 @@
 
 The [harness-testing guide](harness-testing.md) is the harness-agnostic core: the
 levels, the `Trace` model, the runners, evals. This page is the **OpenAI Codex
-adapter** (`testbud/harness/codex`) — how you point the deterministic tier at real
+adapter** (`testbud/harness/codex`) — how you point an integration test at real
 `codex exec`, what maps from the agnostic API, and what doesn't.
 
 Codex support is **WIP (work in progress)** ([what works on Codex](harnesses.md#what-works-on-codex)):
 the CLI reads a repo as Codex's when `.testbudrc.json` or `--harness=codex` says so
 (`audit` also takes a `.codex/config.toml`), and the adapter is
-exported as `testbud/harness/codex`. The layer-2 **deterministic** path —
-`runHarnessTest(codex(), spec)` — runs against the real `codex` binary for
+exported as `testbud/harness/codex`. An **integration** test,
+`runHarnessTest(codex(), spec)`, runs against the real `codex` binary for
 **text turns and scripted shell calls**: a `{ tool: "shell", input: { command } }`
 turn runs as Codex's own shell command, and the run reports the call and the hooks
-that fired around it. Skill firing is not observable on this tier, so a "does my
+that fired around it. Skill firing is not observable there, so a "does my
 skill fire" check is not testable here yet. See the capability matrix in
 [`docs/harnesses.md`](harnesses.md) for where Codex sits relative to Claude Code.
 
@@ -24,7 +24,7 @@ skill fire" check is not testable here yet. See the capability matrix in
 - [A worked deterministic example](#a-worked-deterministic-example)
 - [The OpenAI Responses mock (`startCodexMock`)](#the-openai-responses-mock-startcodexmock)
 - [What maps, and what doesn't](#what-maps-and-what-doesnt)
-- [Authenticating Codex (for the eval tier)](#authenticating-codex-for-the-eval-tier)
+- [Authenticating Codex (for an eval)](#authenticating-codex-for-an-eval)
 - [Keeping eval results fresh + the nudge (Codex)](#keeping-eval-results-fresh--the-nudge-codex)
 - [See also](#see-also)
 
@@ -275,16 +275,16 @@ drives real `codex exec` against it.
 
 ## What maps, and what doesn't
 
-| Surface               | Codex                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Instructions          | `AGENTS.md` (plain markdown) — Lint compiles + verifies it; CC output byte-identical                                                                                                                                                                                                                                                                                                                                              |
-| Skills                | minimal `SKILL.md` (`name`/`description`, via `dialect.skillFrontmatterKeys`)                                                                                                                                                                                                                                                                                                                                                     |
-| Deterministic harness | ✅ `runHarnessTest(codex(), spec)` against real `codex exec` (keyless)                                                                                                                                                                                                                                                                                                                                                            |
-| Hook veto             | ✅ same wire level as CC — block via exit 2                                                                                                                                                                                                                                                                                                                                                                                       |
-| Plugin/MCP manifest   | TOML (`config.toml` + `[mcp_servers]`), read format-aware by the loader                                                                                                                                                                                                                                                                                                                                                           |
-| Subagents             | 🟡 a test sees a subagent's description; no lint, no compile, no tool contract                                                                                                                                                                                                                                                                                                                                                    |
-| Evals                 | ✅ a cases/task/score/report eval runs on Codex (`testbud eval --harness=codex`, or `paid_runEval(def, { adapter: codexAdapter })`).                                                                                                                                                                                                                                                                                              |
-| Trigger-rate          | 🧪 **EXPERIMENTAL — the number can be wrong** (Codex has no skill-selection event, so "did it fire?" is inferred from a `SKILL.md` read). Wired (`audit --harness=codex`, and `defineEval({ ...triggerRate({ extensions: [{ kind: "skills", dir: ".agents/skills" }], ... }) })` run with `testbud eval --harness=codex`), but do **not** treat the number as a measurement. See [below](#trigger-rate-on-codex-is-experimental). |
+| Surface             | Codex                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Instructions        | `AGENTS.md` (plain markdown) — Lint compiles + verifies it; CC output byte-identical                                                                                                                                                                                                                                                                                                                                              |
+| Skills              | minimal `SKILL.md` (`name`/`description`, via `dialect.skillFrontmatterKeys`)                                                                                                                                                                                                                                                                                                                                                     |
+| Integration test    | ✅ `runHarnessTest(codex(), spec)` against real `codex exec` (keyless)                                                                                                                                                                                                                                                                                                                                                            |
+| Hook veto           | ✅ same wire level as CC — block via exit 2                                                                                                                                                                                                                                                                                                                                                                                       |
+| Plugin/MCP manifest | TOML (`config.toml` + `[mcp_servers]`), read format-aware by the loader                                                                                                                                                                                                                                                                                                                                                           |
+| Subagents           | 🟡 a test sees a subagent's description; no lint, no compile, no tool contract                                                                                                                                                                                                                                                                                                                                                    |
+| Evals               | ✅ a cases/task/score/report eval runs on Codex (`testbud eval --harness=codex`, or `paid_runEval(def, { adapter: codexAdapter })`).                                                                                                                                                                                                                                                                                              |
+| Trigger-rate        | 🧪 **EXPERIMENTAL — the number can be wrong** (Codex has no skill-selection event, so "did it fire?" is inferred from a `SKILL.md` read). Wired (`audit --harness=codex`, and `defineEval({ ...triggerRate({ extensions: [{ kind: "skills", dir: ".agents/skills" }], ... }) })` run with `testbud eval --harness=codex`), but do **not** treat the number as a measurement. See [below](#trigger-rate-on-codex-is-experimental). |
 
 **Subagents.** Codex has subagents (`.codex/agents/<name>.toml`). A test shows
 that a subagent's description reached the model, with `check.received`. testbud does
@@ -292,19 +292,19 @@ not lint those files, does not compile `agent()` to them, and has not run one in
 test. The tool contracts and the typed result of a subagent
 ([railway](railway-subagents.md)) are Claude Code only.
 
-**Tool calls are read differently by tier.** The deterministic driver
+**Tool calls are read differently at each level.** The integration driver
 (`(await codexAdapter.harnessTestDriver()).parseRun`) reads `output` and the
 hooks from `codex exec`'s plain text, and the tool calls from the mock: plain
 output prints a call only as prose, and `codex exec --json` leaves out a call a
-hook blocked and prints no hook lines. The **eval** tier has no mock, so it
+hook blocked and prints no hook lines. An **eval** has no mock, so it
 reads `codex exec --json` and parses tool calls + usage via `parseCodexEvalRun`.
 
 ### Trigger-rate on Codex is EXPERIMENTAL
 
 **The deterministic `testbud audit` runs on Codex** — refs, rings, MCP, hooks —
 with the gaps listed in [every known gap on Codex](harnesses.md#every-known-gap-on-codex), some of them silent
-(Codex subagent files are not linted). This section is only about the **behavioral
-trigger-rate** tier ("does this skill actually fire?"), which is **experimental on
+(Codex subagent files are not linted). This section is only about the **trigger-rate**
+eval ("does this skill actually fire?"), which is **experimental on
 Codex — and Codex only.** On Claude Code it's a supported measurement.
 
 **Why — the number can be wrong in both directions.** Claude Code emits a discrete
@@ -315,7 +315,7 @@ what `check.skill(name)` and `codexSkillFired` read, so `fired: check.skill(name
 Codex. The command is read with the compiled-hook shell parser: a `SKILL.md`
 printed by `cat`, `sed`, `head` and the like counts; writing it, grepping it,
 listing it, or reading a sibling skill whose name ends the same way does not. On
-the deterministic tier (`codex exec` without `--json`) no command is captured, so
+an integration test (`codex exec` without `--json`) no command is captured, so
 `check.skill()` fails there saying skill activations are not observable on codex,
 rather than reporting a miss. The inference still fails two ways:
 
@@ -356,11 +356,11 @@ Claude Code it stops the eval, as
 [which model served the runs](eval-lock.md#which-model-served-the-runs)
 explains.
 
-## Authenticating Codex (for the eval tier)
+## Authenticating Codex (for an eval)
 
-The **deterministic** tier (`runHarnessTest`) is **keyless** — it points `codex
-exec` at the in-process Responses mock, so it needs no login. Only the **eval**
-tier (real model) needs Codex auth. Three ways, in order of fit:
+An **integration** test (`runHarnessTest`) is **keyless** — it points `codex
+exec` at the in-process Responses mock, so it needs no login. Only an **eval**
+(real model) needs Codex auth. Three ways, in order of fit:
 
 1. **Device-code flow — best for a headless / remote / sandbox env** (no browser
    on the box, no `localhost` callback to forward):
@@ -389,8 +389,8 @@ tier (real model) needs Codex auth. Three ways, in order of fit:
    Use this when you have a key and want a non-interactive setup, or when the
    ChatGPT plan on the account doesn't include Codex.
 
-The eval tier also needs **network egress** to the Codex/OpenAI backend (the
-deterministic tier doesn't — it only talks to the in-process mock). Install the
+An eval also needs **network egress** to the Codex/OpenAI backend (an
+integration test doesn't — it only talks to the in-process mock). Install the
 CLI with `npm i -g @openai/codex` (pin the version — the `codex exec --json`
 event schema can shift between releases; validated against `codex-cli` 0.141.0).
 

@@ -4,7 +4,7 @@ Flag two **model-invocable skills whose descriptions are near-identical**. The
 model selects a skill by its description; if two are basically the same, the
 selector can't tell them apart and the **wrong one fires** — a precision
 collision. This is a **deterministic proxy for a behavioral risk**: it catches a
-model-tier-class problem with **no model**, reusing the NCD engine in
+problem that normally takes an eval with **no model**, reusing the NCD engine in
 `src/core/proofs.ts`. Same detector `testbud audit` uses
 (`findDescriptionOverlaps` in `src/core/description-overlap.ts`); no other plugin
 linter has it.
@@ -53,7 +53,7 @@ the first body paragraph) — the same trigger surface `scan` reports.
 ## Why
 
 Skill _triggering_ is normally the model-gated behavioral column (the `audit`
-model trigger tier / the `triggerRate` eval), which costs tokens. A near-identical
+trigger-rate check / the `triggerRate` eval), which costs tokens. A near-identical
 description is the one precision failure you can catch **deterministically and
 for free** — a bridge between the deterministic and behavioral columns.
 

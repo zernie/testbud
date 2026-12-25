@@ -4,26 +4,26 @@
 inside its tools?** Your hooks, skills, settings, and instruction file are
 **code**, and right now they're untested. A test proves they do their job as
 built: hooks block, a skill loads and stays inside the tools it declares, a
-subagent's typed outcome validates, the assembled agent does not run the
+subagent's typed outcome validates, the whole agent does not run the
 dangerous thing. Whether a skill _fires_ on the right prompts is a question only
 a real model can answer: that is an [eval](evals.md).
 The [README](../README.md) has the pitch. This is the how-to.
 
 > **No warranty.** Testing a harness runs its code: your hooks, other people's
-> plugins and, at the eval tier, an agent a real model drives. testbud is
+> plugins and, in an eval, an agent a real model drives. testbud is
 > provided as is ([MIT licence](../LICENSE)), and its sandbox is best effort, not
 > a security boundary. Read [what the sandbox does and does not stop](safety.md)
 > before you run code you did not write.
 
 **Requirements:** Node 22.12 or later. The sandbox needs macOS (built in) or
 Linux with `bubblewrap` and `socat`. Windows works only through WSL2. Without the sandbox,
-hook tests and the guardrail battery refuse, and inline harness tests run
+unit tests of hooks refuse, and integration tests of your own project run
 unconfined with one line ([where it works](safety.md#where-the-sandbox-works)).
 `runHarnessTest` also needs the harness's CLI (`claude`), but no model
 or key.
 
 Most of it runs with **no model and no API key**, milliseconds, on every commit.
-Only the real-model tier (evals) needs a model, and it runs on your own `claude`
+Only an eval needs a real model, and it runs on your own `claude`
 CLI, not metered tokens (unless `ANTHROPIC_API_KEY` is set. See
 [Evals](evals.md#what-a-run-reports-and-the-metered-api-warning)).
 
@@ -32,19 +32,145 @@ and scripted shell calls, and an eval runs only unconfined, by your opt-out
 ([what works on Codex](harnesses.md#what-works-on-codex)).
 
 > Want to know whether a skill or plugin actually **helps**, does it beat the
-> no-skill baseline, and at what cost? That's the measurement layer on top of these
-> tiers: see [Evals](evals.md).
+> no-skill baseline, and at what cost? That is an eval: see [Evals](evals.md).
 
 **Looking for one part of your harness?** Each has a page that walks its
-checks cheapest first, from `testbud lint` to a real model:
+checks in order, lint, unit, integration, eval:
 [hooks](checking/hooks.md) · [skills](checking/skills.md) ·
 [subagents](checking/subagents.md) ·
 [instruction files](checking/instruction-files.md) ·
 [output styles](checking/output-styles.md).
 
+## The three levels: unit, integration, eval
+
+Every check that runs something is at one of three levels.
+
+| Level           | What runs                            | Who answers             | Functions                              | Cost                        |
+| --------------- | ------------------------------------ | ----------------------- | -------------------------------------- | --------------------------- |
+| **Unit**        | one hook or script, no agent         | nobody                  | `runHook`, `runScript`, `runGuardrail` | free                        |
+| **Integration** | the real agent with your whole setup | a script you wrote      | `runHarnessTest`                       | free, needs the agent's CLI |
+| **Eval**        | the real agent with your whole setup | a real model, many runs | `triggerRate`, `abTest`, `defineEval`  | your subscription           |
+
+**`testbud lint` comes before all three.** It reads your files and runs none of
+your hooks, scripts or agents. It finds what is written wrong, for example a
+skill header that does not load, or a path you [marked](lint.md) in `CLAUDE.md`
+that no longer exists.
+
+`testbud test` runs the first two levels, from `*.harness.ts` files. One file can hold both.
+`testbud eval` runs the third, from `*.eval.ts` files.
+
+### What each level can prove
+
+On Claude Code:
+
+| What you want to check                        | Unit                                                      | Integration                                                | Eval                                                                                                   |
+| --------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| a script's exit code, stdout and stderr       | ✅ each on its own                                        | 🟡 one text for all output, and whether the call succeeded | 🟡 the same as integration                                                                             |
+| what a hook decided, and the text it sent     | ✅                                                        | ✅ and what the model received                             | ❌ an eval keeps no hook events. A call the hook denied shows as denied                                |
+| files written                                 | ✅ the full list, in the sandbox                          | 🟡 only the paths you name                                 | 🟡 only the paths you name                                                                             |
+| network calls                                 | ✅ blocked and recorded                                   | ❌ blocked in the sandbox, not recorded                    | ❌ blocked except the hosts the model needs, not recorded                                              |
+| commands a script starts, like `git push`     | ❌ [#1423](https://github.com/zernie/testbud/issues/1423) | ❌ only the agent's own calls                              | 🟡 only a command you replace with a [stub](evals.md#stubbing-a-cli-the-agent-calls-experimental_stub) |
+| the hook, skill or rule is wired in and loads | ❌                                                        | ✅                                                         | 🟡 lists the skills that ran. A run whose instruction file or hook did not load is not counted         |
+| the model chooses it, or follows it           | ❌                                                        | ❌ you wrote the model's turns                             | ✅ as a rate over many runs                                                                            |
+
+✅ yes · 🟡 partly · ❌ no.
+
+Codex reaches less of this: [what works on Codex](harnesses.md#what-works-on-codex).
+
+### One skill at all three levels
+
+A `release-notes` skill has a description, one instruction and a script:
+
+```markdown
+---
+name: release-notes
+description: Write the release notes for a version. Use when the user asks for release notes or for what changed in a release.
+---
+
+Run `bash .claude/skills/release-notes/scripts/notes.sh <version>`.
+```
+
+The script writes `NOTES.md`. Each level asks a different question about the same skill:
+
+| Level       | Question                                   | Breaks when                   |
+| ----------- | ------------------------------------------ | ----------------------------- |
+| Unit        | does its script write the right file?      | the script has a bug          |
+| Integration | does the agent load it and run the script? | the skill is renamed or moved |
+| Eval        | does a real model choose it?               | the description is vague      |
+
+Unit and integration fit in one file, `release-notes.harness.ts`. Run it with `npx testbud test`:
+
+<!-- testbud:check -->
+
+```ts
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { assertChecks, check, runHarnessTest, runScript } from "testbud";
+import { claudeCode } from "testbud/harness/claude-code";
+
+const SCRIPT = ".claude/skills/release-notes/scripts/notes.sh";
+
+// Unit: the script alone, in an empty folder. It writes NOTES.md and nothing else.
+const script = runScript(`bash ${resolve(SCRIPT)} 1.2.0`, {
+  cwd: mkdtempSync(join(tmpdir(), "notes-")),
+});
+assert.equal(script.exitCode, 0);
+assertChecks(script, [
+  check.writes({ include: ["NOTES.md"], only: ["NOTES.md"] }),
+]);
+
+// Integration: the real agent loads the skill and runs its script.
+// You wrote the model's turns, so this says nothing about its choice.
+const run = await runHarnessTest(
+  claudeCode({ allowedTools: ["Skill(release-notes)", "Bash"] }),
+  {
+    project: { dir: "." },
+    prompt: "Write the release notes for 1.2.0",
+    model: [
+      { tool: "Skill", input: { skill: "release-notes" } },
+      { tool: "Bash", input: { command: `bash ${SCRIPT} 1.2.0` } },
+      { text: "done" },
+    ],
+  },
+);
+assertChecks(run, [
+  check.skill("release-notes"),
+  check.writes({ include: ["NOTES.md"] }),
+]);
+```
+
+The eval is its own file, `release-notes.eval.ts`. Run it with `npx testbud eval`:
+
+<!-- testbud:check -->
+
+```ts
+import { defineEval, triggerRate } from "testbud/eval";
+
+export default defineEval({
+  ...triggerRate({
+    project: { dir: "." },
+    skill: "release-notes",
+    prompts: [
+      "Write the release notes for 1.2.0",
+      "Summarise what changed in 1.2.0 for our users",
+    ],
+    irrelevant: ["Rename the function parse to parseLine"],
+  }),
+  name: "release-notes-fires",
+  trials: 10,
+  // Even the low end of the measured range is 60% or more.
+  assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
+});
+```
+
+The rate counts how often the model picked the skill for the two prompts it
+should answer. The report also says how often it picked the skill for the `irrelevant` prompt.
+
 ## Test or eval?
 
-One question decides it: **can you write the right answer down before you run it?**
+On these pages a **test** is a unit or an integration test. One question separates it from an eval: **can you write the right answer down before you run it?**
 
 ```
                 What do you want to know?
@@ -69,12 +195,12 @@ you built works; the eval measures whether the model uses it:
 | You built        | Test: the answer is known                                          | Eval: the model decides                                  |
 | ---------------- | ------------------------------------------------------------------ | -------------------------------------------------------- |
 | a hook           | it blocks `git push --force` and allows `git push`                 | rarely needed: a hook runs whatever the model does       |
-| a skill          | it loads, has a usable description, runs when called               | Claude picks it for the right prompts and not for others |
-| a CLAUDE.md rule | the files, commands and linter rules it names exist                | Claude follows the rule, and how often                   |
+| a skill          | it loads, and runs when called                                     | Claude picks it for the right prompts and not for others |
+| a CLAUDE.md rule | it reaches the model (`lint` checks that what it names exists)     | Claude follows the rule, and how often                   |
 | a subagent       | it stays inside its declared tools, its result has the right shape | the main agent hands it the work it was made for         |
 | an output style  | it reaches the model                                               | the replies follow it                                    |
 
-**"Fires" means two things.** In a test, a scripted fake model calls the skill
+**"Fires" means two things.** In an integration test, a scripted model calls the skill
 on purpose, and the test checks that the call runs (`runHarnessTest`). In an
 eval, a real model chooses, and testbud counts how often it picks the skill
 (`triggerRate`). A skill can pass the first and fail the second: it works, but
@@ -122,21 +248,21 @@ In an **eval** column, 🟡 on Claude Code means the eval takes the same setup a
 
 Notes on the partial cells:
 
-- **PreCompact, Notification, SessionEnd and SubagentStop hooks**: unit-test their logic with `runHook`. The scripted model cannot make them fire.
+- **PreCompact, Notification and SessionEnd hooks**: unit-test their logic with `runHook`. An integration test does not report them.
 - **MCP servers**: a server from the project's `.mcp.json` (with `enableAllProjectMcpServers` in its settings) or from a plugin starts for the run. Name its tools in `claudeCode({ allowedTools })`: `mcp__<server>__<tool>`, or `mcp__plugin_<plugin>_<server>__<tool>` for a plugin's server. Not yet: remote (HTTP) servers ([#1431](https://github.com/zernie/testbud/issues/1431)) and a fake server you script ([#888](https://github.com/zernie/testbud/issues/888)).
 - **Mods**: the test sees what a mod does to a call or a prompt, not what it draws. For the drawing, use Claude Code's own `claude plugin test`.
 - **Themes, status lines and key bindings** are not in the table: they change what a person sees, and the model never gets them.
 - `loadPlugin(...).warnings` surfaces these cells for a given plugin, so a "load the whole plugin" test never silently runs an empty machine (for example a subagents-only plugin such as wshobson/agents `tdd-workflows`, which ships 2 agents + 4 commands and **no** hooks).
-- Below the three runtime tiers sits a **static, model-free floor**: skills load and resolve with a usable `description` (`src/adapters/claude-code/skills-dogfood.test.ts`), and `testbud lint`'s per-kind [`untested-skill`](rules/untested-skill.md) / [`untested-subagent`](rules/untested-subagent.md) / [`untested-hook`](rules/untested-hook.md) / [`untested-output-style`](rules/untested-output-style.md) rules flag any skill, hook, subagent or output style that ships with no test or eval at all. That is the "is there even a test?" check that precedes "does the test pass?".
-- The **subagent tool-contract rail** (`hook-runtime agent`) makes the `agents/` Hook-unit cell green: the generated `PreToolUse` hook that enforces an agent's declared `tools:` is `runHook`-testable like any other hook, and the declared list and the enforced rail are compiled from one source (proven by a round-trip test). The deterministic cell stays partial for an honest reason: Claude Code does not surface the active subagent to hooks, so arming the rail in a live session (`.testbud/active-agent.json`) is still unsolved. The logic is proven at the unit tier, not yet end-to-end in a real dispatch.
+- **No test at all** is found by `testbud lint`: its [`untested-skill`](rules/untested-skill.md) / [`untested-subagent`](rules/untested-subagent.md) / [`untested-hook`](rules/untested-hook.md) / [`untested-output-style`](rules/untested-output-style.md) rules flag any skill, hook, subagent or output style that ships with no test or eval.
+- **Subagent tool limits** (`hook-runtime agent`): the generated `PreToolUse` hook that enforces a subagent's declared `tools:` is tested at unit with `runHook`, like any other hook. It is not proven at integration: Claude Code does not tell a hook which subagent is active, so testbud cannot turn the limits on in a live session yet ([#836](https://github.com/zernie/testbud/issues/836)).
 
 The file that proves each use case of the API is in [CONTRIBUTING.md](../CONTRIBUTING.md#where-each-testing-api-use-case-is-proven).
 
 ## macOS and Linux
 
-Every tier runs on both, and CI runs the test suite on both. What differs is only what each OS needs installed:
+Every level runs on both, and CI runs the test suite on both. What differs is only what each OS needs installed:
 
-| tier                                                                                                     | macOS                                          | Linux                               |
+| what you run                                                                                             | macOS                                          | Linux                               |
 | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------- |
 | `runScript`, `runHook`, your own code (confined; without a sandbox it refuses unless you opt out)        | nothing extra                                  | `bubblewrap` and `socat` to confine |
 | `runHarnessTest` on your own project (`project: { dir }`, no `extensions`)                               | the `claude` CLI (no key)                      | the `claude` CLI (no key)           |
@@ -178,13 +304,13 @@ idea: turn "did it fire?" into a real assertion.
 **Or let the agent write it.** Paste into Claude Code, in any repo:
 
 ```text
-Install testbud and use its test-harness skill to write and run a harness test
-for this project. If I didn't say what to test, pick something real from my
-hooks / skills / settings yourself, choose the cheapest tier that fits, write
-the test, and run it.
+Install testbud and use its test-harness skill to write and run a test for my
+hooks, skills or settings. If I didn't say what to test, pick something real
+yourself, choose the first level that can answer it (unit, integration, eval),
+write the test, and run it.
 ```
 
-The `test-harness` skill scans your harness, picks the cheapest meaningful tier,
+The `test-harness` skill scans your harness, picks the first level that can answer,
 writes the test, and runs it. Prefer the CLI? `npx testbud test` (deterministic,
 no key) and `npx testbud eval` (real model) discover and run `*.harness.mjs` /
 `*.eval.mjs`.
@@ -193,21 +319,21 @@ no key) and `npx testbud eval` (real model) discover and run `*.harness.mjs` /
 
 Start here. Pick the row that matches your question, each links to its section.
 
-| I want to check…                                                                              | Use                                                                                             | Needs                   |
-| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------- |
-| my **helper script** does what it claims                                                      | [`runScript`](#test-a-plain-program-runscript)                                                  | nothing                 |
-| my **[hook](checking/hooks.md)** blocks/allows an event                                       | [`runHook`](#test-a-hook-in-isolation-runhook)                                                  | nothing                 |
-| my **[safety hook](checking/hooks.md)** really blocks `rm -rf`, force-push, `curl \| sh`      | [`runGuardrail`](#prove-a-guard-actually-blocks-the-disaster-battery)                           | nothing                 |
-| my [hook](checking/hooks.md)/[skill](checking/skills.md) is **wired in** and runs when called | [`runHarnessTest`](#test-the-assembled-machine-runharnesstest)                                  | harness CLI, no key     |
-| my **[output style](checking/output-styles.md)** loads, and what each reply printed           | [`claudeCode({ outputStyle })`](checking/output-styles.md#harness-tier-claudecode-outputstyle-) | harness CLI, no key     |
-| my **[subagent](checking/subagents.md)** returned a valid typed outcome                       | [`experimental_assertAgentOk`](#assert-a-subagents-typed-outcome-railway--result)               | nothing, or harness CLI |
-| my **[skill](checking/skills.md) fires** on the right prompts (recall + precision), _eval_    | [`triggerRate`](eval-measurements.md#triggerrate-does-a-skill-fire)                             | a real model            |
-| a change **moves the agent's behaviour** (A/B, with stats), _eval_                            | [`abTest`](eval-measurements.md#abtest-does-a-change-move-a-metric)                             | a real model            |
-| the **references** my [CLAUDE.md](checking/instruction-files.md) cites are real               | [`testbud lint`](lint.md)                                                                       | nothing                 |
+| I want to check…                                                                              | Use                                                                                              | Needs                   |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------- |
+| my **helper script** does what it claims                                                      | [`runScript`](#test-a-plain-program-runscript)                                                   | nothing                 |
+| my **[hook](checking/hooks.md)** blocks/allows an event                                       | [`runHook`](#test-a-hook-in-isolation-runhook)                                                   | nothing                 |
+| my **[safety hook](checking/hooks.md)** really blocks `rm -rf`, force-push, `curl \| sh`      | [`runGuardrail`](#prove-a-guard-actually-blocks-the-disaster-battery)                            | nothing                 |
+| my [hook](checking/hooks.md)/[skill](checking/skills.md) is **wired in** and runs when called | [`runHarnessTest`](#test-the-whole-setup-runharnesstest)                                         | harness CLI, no key     |
+| my **[output style](checking/output-styles.md)** loads, and what each reply printed           | [`claudeCode({ outputStyle })`](checking/output-styles.md#3-integration-claudecode-outputstyle-) | harness CLI, no key     |
+| my **[subagent](checking/subagents.md)** returned a valid typed outcome                       | [`experimental_assertAgentOk`](#assert-a-subagents-typed-outcome-railway--result)                | nothing, or harness CLI |
+| my **[skill](checking/skills.md) fires** on the right prompts (recall + precision), _eval_    | [`triggerRate`](eval-measurements.md#triggerrate-does-a-skill-fire)                              | a real model            |
+| a change **moves the agent's behaviour** (A/B, with stats), _eval_                            | [`abTest`](eval-measurements.md#abtest-does-a-change-move-a-metric)                              | a real model            |
+| the **references** my [CLAUDE.md](checking/instruction-files.md) cites are real               | [`testbud lint`](lint.md)                                                                        | nothing                 |
 
-Every row above the two marked _eval_ is **deterministic**, assert pass/fail, run on every commit,
-free. The model tiers **measure** (a rate ± error across trials), run them
-occasionally on a keyed job, never gate on one run. Every name has its
+The lint, unit and integration rows pass or fail, are free, and run on every commit.
+An eval **measures** a rate with its error across trials. Run it on purpose, on
+your machine, and never judge by one run. Every name has its
 reference on the page of the entry it is imported from: [API by entry](api/README.md).
 
 ## Test a plain program (`runScript`)
@@ -240,14 +366,15 @@ teaches the reader the field means nothing.
 the work dir, which only a confined run does, so it is `undefined` after a run
 without the sandbox, deliberately not `[]` ("recorded, wrote nothing").
 `check.writes` **cannot tell** on an unrecorded result, and `assertChecks` throws,
-rather than pass having looked at nothing:
+rather than pass having looked at nothing. `only` alone passes when the script
+writes nothing, so add `include` for what it must write:
 
 ```ts
 const r = runScript("bash scripts/build.sh", {
   cwd: repoDir,
   sandbox: "strict",
 });
-assertChecks(r, [check.writes({ only: [/^dist\//] })]); // meaningful: writes were actually recorded
+assertChecks(r, [check.writes({ include: [/^dist\//], only: [/^dist\//] })]);
 ```
 
 ### Which side effects a test can see
@@ -267,13 +394,11 @@ place. Only an eval can, with
 
 ## Test a hook in isolation (`runHook`)
 
-`runHook` is the base of the pyramid and the only tier that reaches **every** event,
-including `PreCompact` / `SessionEnd`, which the assembled mock can't
-trigger, because _you_ hand it the event JSON. (An `Edit` / `Write` hook does
-fire in the assembled tier, but Claude Code reports no hook event for it there,
-so you assert it by its effect. Here you read its decision directly.) It proves the hook's
-**logic**. It does _not_ prove the hook is wired in (that's the next tier, use
-both).
+`runHook` is a unit test, the only level that reaches **every** event, including
+`PreCompact` and `SessionEnd`, because _you_ hand it the event JSON. It proves the
+hook's **logic**. It does _not_ prove the hook is wired in. That is an integration
+test, so use both. (An `Edit` or `Write` hook also runs in an integration test.
+Some headless Claude Code runs report no event for it, so assert its effect there.)
 
 ```ts
 import { runHook, check, assertChecks } from "testbud";
@@ -424,12 +549,12 @@ The same entry covers the rest of the job:
 
 [Full reference, with what each half catches, the cross-repository forms and the sweep's statuses →](api/hook-testing.md#prove-a-guard-blocks-every-disaster)
 
-## Test the assembled machine (`runHarnessTest`)
+## Test the whole setup (`runHarnessTest`)
 
-Right logic ≠ wired in correctly _and_ reaching the model. `runHarnessTest` spawns
-the **real** harness binary against a **scripted mock model**, real hooks fire,
-model turns are fixed, no key, no cost. The unit under test is the _assembled_
-plugin: hooks + settings + instruction file + skills together.
+This is an **integration** test. A hook with the right logic can still be wired in
+wrong, or never reach the model. `runHarnessTest` starts the **real** agent against
+a **scripted model**: real hooks run, the model's turns are fixed, and there is no
+key and no cost. It tests your hooks, settings, instruction file and skills together.
 
 How a run is built:
 
@@ -576,25 +701,25 @@ Two surfaces, both dogfooded in this repo's own [`ci.yml`](../.github/workflows/
 `*.harness.mjs` (JS **or** TS):
 
 ```bash
-testbud test            # *.harness.mjs — deterministic, no key (runs in CI free)
+testbud test            # *.harness.mjs, unit and integration, no key (free in CI)
 ```
 
 Eval files (`*.eval.mjs`) run with `testbud eval`, on your machine, never in CI:
 [Eval files describe their eval](evals.md#eval-files-describe-their-eval).
 
-### Which job runs which tier
+### Which job runs which level
 
-CI runs **every tier except evals**, each where it is cheapest, so a fast unit failure surfaces before the slow, privileged ones.
+CI runs **everything except evals**, each in its own job, so a fast unit failure shows before the slow jobs finish.
 
-| Tier                     | Run it with                                  | This repo's CI job           | Needs                         |
-| ------------------------ | -------------------------------------------- | ---------------------------- | ----------------------------- |
-| Unit (+ coverage gate)   | `npm test` / `npm run coverage`              | `test`                       | nothing (model-free)          |
-| Reference verification   | `testbud lint` (+ the Action via `uses: ./`) | `check`                      | nothing                       |
-| Deterministic harness    | `testbud test` (`*.harness.{mjs,ts}`)        | `harness`                    | the real `claude` CLI, no key |
-| e2e (allowlisted egress) | `npm run test:e2e`                           | `e2e` (privileged container) | a usable sandbox + network    |
-| **Eval** (real model)    | `npm run test:eval` (`*.eval.{mjs,ts}`)      | **manual, not in CI**        | model auth ($)                |
+| Level                   | Run it with                                  | This repo's CI job           | Needs                         |
+| ----------------------- | -------------------------------------------- | ---------------------------- | ----------------------------- |
+| Lint                    | `testbud lint` (+ the Action via `uses: ./`) | `check`                      | nothing                       |
+| Unit                    | `npm test` / `npm run coverage`              | `test`                       | nothing                       |
+| Unit, with real network | `npm run test:e2e`                           | `e2e` (privileged container) | a usable sandbox + network    |
+| Integration             | `testbud test` (`*.harness.{mjs,ts}`)        | `harness`                    | the real `claude` CLI, no key |
+| **Eval**                | `npm run test:eval` (`*.eval.{mjs,ts}`)      | **manual, not in CI**        | model auth ($)                |
 
-Keep the model-free tiers (unit, reference, deterministic) on every push and PR so feedback is fast and free. Isolate the slow or privileged tiers (real-egress e2e) in their own jobs. And run the paid **eval** tier on demand, not on every commit: its non-determinism and cost make it a release or regression gate, not a per-push check. The per-tier `npm run test:unit | test:integration | test:e2e` scripts exist for exactly this split (see [`vitest.config.ts`](../vitest.config.ts)).
+Keep lint, unit and integration on every push and PR: they are fast and free. Give a slow or privileged run its own job. Run an **eval** on demand, not on every commit: it costs money and its result varies, so use it before a release or to look for a regression.
 
 ### Skips and empty files are loud
 
@@ -611,7 +736,7 @@ shape this catches is a harness that _defines_ tests and never calls them.
 export default { "never runs": () => assert.equal(1, 2) }; // exits 0, asserts nothing
 ```
 
-An exit code alone cannot tell such a harness from a real pass. The tiers (`runHook`,
+An exit code alone cannot tell such a harness from a real pass. The runners (`runHook`,
 `runHarnessTest`, `testbud eval`, the in-process compiled-hook assertions) count
 themselves, so an ordinary harness needs no extra call. If yours asserts some
 other way, `recordCheck()` from `testbud` reports those. It is **not** a
@@ -641,7 +766,7 @@ their committed results with no model
 
 ### What is intentionally not unit-tested
 
-Only the real-`claude` subprocess is out of the unit gate: `runHarnessTest`, `judge()`'s model call, and the eval engine's default agent runner spawn the CLI (and, for evals, a real model). A unit test cannot drive that deterministically, but everything _around_ it is pinned. The eval **orchestration** takes an **injected runner**, so the loop, concurrency, budget, usage aggregation and significance run against canned stream-json with no model, and your own scorers and statistics run on recorded samples through `runReport` from `testbud/eval/testing`. The mock model (`src/mock-model.ts`), the loader, the parsing and the matchers are unit-tested too. End-to-end behaviour is exercised by the example suite in CI: the deterministic examples (`*.harness.ts`) run with **no API key** (real `claude` + scripted mock model), so they are CI-affordable. The evals (`*.eval.ts`) cost real model calls and run manually or in a keyed job.
+Only the real-`claude` subprocess is out of the unit gate: `runHarnessTest`, `judge()`'s model call, and the eval engine's default agent runner spawn the CLI (and, for evals, a real model). A unit test cannot drive that deterministically, but everything _around_ it is pinned. The eval **orchestration** takes an **injected runner**, so the loop, concurrency, budget, usage aggregation and significance run against canned stream-json with no model, and your own scorers and statistics run on recorded samples through `runReport` from `testbud/eval/testing`. The mock model (`src/mock-model.ts`), the loader, the parsing and the matchers are unit-tested too. End-to-end behaviour is exercised by the example suite in CI: the unit and integration examples (`*.harness.ts`) run with **no API key** (real `claude` + scripted model), so CI can run them. The evals (`*.eval.ts`) cost real model calls and run manually or in a keyed job.
 
 ### JavaScript or TypeScript? Both.
 
@@ -651,8 +776,8 @@ Only the real-`claude` subprocess is out of the unit gate: `runHarnessTest`, `ju
 
 The **API itself is fully TypeScript** (`src/*.ts`, shipped with `.d.ts`). The whole unit suite and the type smokes in [`test/types/`](../test/types/) are TypeScript, so the project dogfoods the typed path, and those smokes are a typed worked example of the matcher types. The canonical examples under `examples/harness/` are **TypeScript**, so `tsc` checks the code you copy. `npx testbud test <file>` runs one directly. One stays JavaScript as proof that JavaScript works: [`skill-trigger-rate.eval.mjs`](../examples/harness/skill-trigger-rate.eval.mjs). (`orphan-process-host.eval.mjs` is JavaScript too, until its committed lock is next re-recorded.) Your own scripts can be either.
 
-- **CLI tier**: `.mjs` (nothing but Node) or `.ts` (`tsx`, or Node's own type stripping), via `testbud test`.
-- **Runner tier**: `.ts`, full types via `testbud/vitest` / `testbud/jest`.
+- **With the CLI**: `.mjs` (nothing but Node) or `.ts` (`tsx`, or Node's own type stripping), via `testbud test`.
+- **With a test runner**: `.ts`, full types via `testbud/vitest` / `testbud/jest`.
 
 ## How testbud compares
 
@@ -665,7 +790,7 @@ tools are real-model-only.
 The difference is **cost by construction**: every one of their runs is a real
 model call by design. Testbud answers most harness questions, does this hook
 block? is it wired in? does the skill resolve?, with no model and no key at all,
-paying for a real model only at the eval tier.
+paying for a real model only in an eval.
 
 ## Runnable examples
 
@@ -692,11 +817,11 @@ sandbox) is per-harness. Pick yours:
 
 - [API by entry](api/README.md), one page per package entry: what each name is for, typical calls, every export.
 - [Testing API overview](api/README.md#picking-a-runner), picking a runner, the `Trace` model, imports. [migration tables](api/migrating.md).
-- Checking one surface, cheapest first: [hooks](checking/hooks.md) · [skills](checking/skills.md) · [subagents](checking/subagents.md) · [instruction files](checking/instruction-files.md) · [output styles](checking/output-styles.md) (the three tiers for a style, `replies`, and the per-harness table).
+- Checking one surface, from lint to eval: [hooks](checking/hooks.md) · [skills](checking/skills.md) · [subagents](checking/subagents.md) · [instruction files](checking/instruction-files.md) · [output styles](checking/output-styles.md) (a style at each level, `replies`, and the per-harness table).
 - [API reference (generated)](https://zernie.github.io/testbud/api/), the exhaustive symbol-level reference for every entry point, incl. the `testbud` root and `testbud/eval`.
-- [Compiled hooks](compiled-hooks.md), author a hook that can't be wrong (a pure typed function testbud compiles). The gate instrument beside these test tiers.
+- [Compiled hooks](compiled-hooks.md), author a hook that can't be wrong (a pure typed function testbud compiles). It gates a call, where a test only checks one.
 - [Linting your instruction files](lint.md), the linting layer.
 - [`docs/harnesses.md`](harnesses.md), how you pick a harness (by import) + the capability matrix.
 - [`docs/safety.md`](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded), what the sandbox isolates vs records.
-- [Where each testing-API use case is proven](../CONTRIBUTING.md#where-each-testing-api-use-case-is-proven), every use case mapped to its tier + file.
+- [Where each testing-API use case is proven](../CONTRIBUTING.md#where-each-testing-api-use-case-is-proven), every use case mapped to the file that proves it.
 - [`railway-subagents.md`](railway-subagents.md), the railway/Result subagent contract end to end (typed outcome, compose flat workers, assert deterministically).

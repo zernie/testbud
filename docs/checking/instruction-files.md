@@ -1,16 +1,15 @@
 # Checking instruction files
 
-The names an instruction file mentions are checked **statically**; whether the model **follows** it is an **eval**; in between a test proves only that the file reached the model. Which tier a question belongs to: [Test or eval?](../harness-testing.md#test-or-eval).
+Lint checks the names an instruction file mentions. An integration test proves the file reached the model. Whether the model **follows** it is an eval. What each level is: [The three levels](../harness-testing.md#the-three-levels-unit-integration-eval).
 
-Cheapest first:
+| Step           | Proves                                                                               | Needs                                              |
+| -------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| 1. Lint        | every marked reference and `@` import resolves, the file fits what the harness loads | nothing                                            |
+| 2. Unit        | does not apply: the file is text, so there is nothing to run                         |                                                    |
+| 3. Integration | the file's text reached the model in the real agent                                  | the agent's CLI (`claude` for Claude Code), no key |
+| 4. Eval        | a rule in the file changes what a real model does                                    | a real model                                       |
 
-| step      | proves                                                                               | needs                                              |
-| --------- | ------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| 1. static | every marked reference and `@` import resolves, the file fits what the harness loads | nothing                                            |
-| 2. test   | the file's text reached the model in the real harness                                | the harness CLI (`claude` for Claude Code), no key |
-| 3. eval   | a rule in the file changes what a real model does                                    | a real model                                       |
-
-## 1. Static: `testbud lint` / `testbud audit`
+## 1. Lint: `testbud lint` / `testbud audit`
 
 Reads the file and your repository. Nothing runs. This is where testbud is
 strongest: a linter rule is checked against the linter's own catalog for
@@ -47,13 +46,17 @@ The docs beside it have two opt-in rules: [`orphan-docs`](../rules/orphan-docs.m
 referenced tool exists (own repository only, after one consent).
 → [lint vs audit](../audit.md#audit-vs-lint-gate-vs-report)
 
-## 2. Test: deterministic, no model
+## 2. Unit: does not apply
+
+An instruction file is text. There is no hook or script to run, so go from lint to integration.
+
+## 3. Integration: `runHarnessTest`
 
 `runHarnessTest` loads the project's instruction files natively, then runs a
 scripted model. `check.received` reads every request the model got, so it
 proves the text arrived. That includes the harness's own built-in prompt, so
 check for a phrase only your file has.
-→ [`runHarnessTest`](../harness-testing.md#test-the-assembled-machine-runharnesstest)
+→ [`runHarnessTest`](../harness-testing.md#test-the-whole-setup-runharnesstest)
 
 ```ts
 import { runHarnessTest, check, assertChecks } from "testbud";
@@ -70,7 +73,7 @@ assertChecks(r, [check.received("Never edit generated/.")]);
 **Partial (🟡):** this proves the file is present, not that it is followed. A
 scripted model does not read what it is sent.
 
-## 3. Eval: real model
+## 4. Eval: real model
 
 `abTest` runs a task with and without the rule and measures the difference
 across trials. The rule below is invented, so no model could follow it unasked:

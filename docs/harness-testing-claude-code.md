@@ -16,36 +16,36 @@ calls a model, `testbud/eval`). You choose Claude Code with the first argument:
 
 ## Contents
 
-- [A worked example: one real plugin, every tier](#a-worked-example-one-real-plugin-every-tier)
-  - [Tier 0 — load the assembled machine](#tier-0--load-the-assembled-machine)
-  - [Tier 1 — unit-test a hook (`runHook`)](#tier-1--unit-test-a-hook-runhook)
-  - [Tier 2 — deterministic: fired _and_ landed (`runHarnessTest`)](#tier-2--deterministic-fired-and-landed-runharnesstest)
-  - [Tier 3 — eval: does the skill _trigger_? (`triggerRate`)](#tier-3--eval-does-the-skill-trigger-triggerrate)
-- [Test the whole machine (`project` and `extensions`)](#test-the-whole-machine-project-and-extensions)
+- [A worked example: one real plugin, every level](#a-worked-example-one-real-plugin-every-level)
+  - [First, load the plugin](#first-load-the-plugin)
+  - [Unit: one hook (`runHook`)](#unit-one-hook-runhook)
+  - [Integration: the hook ran and its text arrived (`runHarnessTest`)](#integration-the-hook-ran-and-its-text-arrived-runharnesstest)
+  - [Eval: does the model choose the skill? (`triggerRate`)](#eval-does-the-model-choose-the-skill-triggerrate)
+- [Test the whole setup (`project` and `extensions`)](#test-the-whole-setup-project-and-extensions)
   - [Testing skills: the `Skill` tool](#testing-skills-the-skill-tool)
 - [The scripted Anthropic Messages mock (`scriptModel`)](#the-scripted-anthropic-messages-mock-scriptmodel)
 - [Did the injected context land? (`modelRequests`)](#did-the-injected-context-land-modelrequests)
-- [Reliable events in the deterministic tier](#reliable-events-in-the-deterministic-tier)
+- [Which hook events an integration test reaches](#which-hook-events-an-integration-test-reaches)
 - [Dogfooding real third-party plugins (and the sandbox boundary)](#dogfooding-real-third-party-plugins-and-the-sandbox-boundary)
 - [Keeping eval results fresh + the nudge (Claude Code)](#keeping-eval-results-fresh--the-nudge-claude-code)
 - [See also](#see-also)
 
-## A worked example: one real plugin, every tier
+## A worked example: one real plugin, every level
 
 Rather than scatter synthetic snippets, this section walks **one real, popular
-plugin** up the tiers — unit → deterministic → eval. The plugin is
+plugin** through [the three levels](harness-testing.md#the-three-levels-unit-integration-eval): unit, integration, eval. The plugin is
 [**oh-my-claudecode**](https://github.com/Yeachan-Heo/oh-my-claudecode) (MIT,
 ~36k★), chosen because it ships **all four harness surfaces in one plugin** —
 hooks, skills, agents (subagents), and an MCP server — so a single subject can
 demonstrate everything. It's vendored as a pinned, offline **slice** under
 [`test/dogfood/oh-my-claudecode@deee3a4`](../test/dogfood/oh-my-claudecode@deee3a4)
-(see its `SOURCE`); every tier below is a **committed, runnable** file.
+(see its `SOURCE`); every level below is a **committed, runnable** file.
 
-### Tier 0 — load the assembled machine
+### First, load the plugin
 
-Before testing a hook, load the plugin the way Claude Code assembles it and see
+Before testing a hook, load the plugin the way Claude Code does and see
 what's actually there. `loadPlugin` parses the manifest + `hooks/hooks.json`,
-materializes skills/agents, and flags the surfaces only a real model can drive:
+materializes skills/agents, and warns about the surfaces it does not load:
 
 ```ts
 import { loadPlugin } from "testbud/harness/claude-code";
@@ -60,7 +60,7 @@ All four surfaces in one load. This runs model-free in the gate as a conformance
 case in [`src/adapters/claude-code/vendor.test.ts`](../src/adapters/claude-code/vendor.test.ts),
 alongside obra/superpowers and wshobson/agents.
 
-### Tier 1 — unit-test a hook (`runHook`)
+### Unit: one hook (`runHook`)
 
 OMC's `keyword-detector` is a `UserPromptSubmit` hook: it scans the prompt for a
 "magic keyword" and, on a hit, injects skill-routing `additionalContext`. Hand it
@@ -89,9 +89,9 @@ Claude-Code-specific. See
 [`runHook`](harness-testing.md#test-a-hook-in-isolation-runhook) for the
 agnostic contract.
 
-### Tier 2 — deterministic: fired _and_ landed (`runHarnessTest`)
+### Integration: the hook ran and its text arrived (`runHarnessTest`)
 
-Right logic ≠ wired in correctly _and_ reaching the model. Run the real `claude`
+A hook with the right logic can still be wired in wrong, or never reach the model. Run the real `claude`
 against a scripted mock model with the hook wired on `UserPromptSubmit`, then
 assert both that it **fired** and that its injected context **landed** in the
 model's request (`trace.modelRequests`) — the "fired ≠ landed" check a "did it
@@ -128,9 +128,9 @@ one works, and without one, with one line, where none does. Loading the whole
 untrusted plugin as an extension instead would run it confined, or refuse. Full file:
 [`examples/harness/oh-my-claudecode-deterministic.harness.ts`](../examples/harness/oh-my-claudecode-deterministic.harness.ts).
 
-### Tier 3 — eval: does the skill _trigger_? (`triggerRate`)
+### Eval: does the model choose the skill? (`triggerRate`)
 
-Wiring (Tier 0) proves a skill _resolves_; whether the **real model chooses** it
+An integration test proves a skill _loads_; whether the **real model chooses** it
 from its description across varied phrasings is a property only a model can
 answer. Install OMC natively (`plugin`) and measure how reliably its `verify`
 skill fires on prompts about confirming a change works:
@@ -155,7 +155,7 @@ export default defineEval({
 });
 ```
 
-This is the **one** tier that needs model auth, so — unlike Tiers 0–2 — it's
+This is the **one** level that needs a real model, so, unlike the other two, it's
 **not** run in CI. Full file:
 [`examples/harness/oh-my-claudecode-eval.eval.ts`](../examples/harness/oh-my-claudecode-eval.eval.ts).
 
@@ -166,10 +166,10 @@ catches one skill hijacking a sibling's prompt: claim
 `r.collision.every((c) => c.atMost(0.2, (v) => v.rate))`. See
 [catch one skill stealing a sibling's prompts](api/harness-claude-code.md#catch-one-skill-stealing-a-siblings-prompts).
 
-## Test the whole machine (`project` and `extensions`)
+## Test the whole setup (`project` and `extensions`)
 
-The unit that matters is the _assembled_ plugin/repo: hooks + settings +
-CLAUDE.md + skills working together. The run happens in a **copy** of a project:
+What matters is the whole plugin or repo: hooks, settings,
+CLAUDE.md and skills working together. The run happens in a **copy** of a project:
 `{ dir: "." }` is your repo as git sees it, `{ files: {...} }` is a few inline files.
 Claude Code loads the copy's own `.claude/settings.json`, hooks, skills and
 CLAUDE.md natively, under a clean throwaway HOME (so no user setting or plugin
@@ -208,10 +208,10 @@ example: [`examples/harness/plugin-cohesion.harness.ts`](../examples/harness/plu
 
 **Surface coverage.** The loader reads hooks, CLAUDE.md, skills,
 `agents/` (subagents) and `commands/` (slash commands).
-Subagents, slash commands and MCP servers only run under a **real model**, so
-they belong to the eval tier — `loadPlugin(...).warnings` lists any such surface
-a plugin ships, so "load the whole plugin" never silently tests an empty machine
-(e.g. a subagents-only plugin with no hooks):
+An integration test runs subagents, slash commands and local MCP servers too
+([what's covered today](harness-testing.md#whats-covered-today)). `loadPlugin` alone
+only reads the files, so `loadPlugin(...).warnings` lists these surfaces: a plugin
+of subagents with no hooks never looks tested when nothing ran:
 
 ```ts
 import { loadPlugin } from "testbud/harness/claude-code";
@@ -313,9 +313,8 @@ negative — _"the destructive tool was never called"_), and
 `r.stdout.includes(marker)`, which false-positives on echoes and needs a marker
 injected (so it can't test a _real_ plugin). The worked tests in
 `src/harness-test.test.ts` assert real **obra/superpowers** and **wshobson/agents**
-skills this way — no marker needed. This is the deterministic **wiring** tier
-(does the skill resolve); whether the real model _chooses_ a skill is the eval
-tier.
+skills this way — no marker needed. That is an integration test:
+does the skill load? Whether the real model _chooses_ a skill is an eval.
 
 **Test that a guard blocked a call.** Each call's `outcome.state` says what became
 of it. Claude Code lists the calls it refused, so testbud reads that list and not
@@ -428,19 +427,18 @@ field (`hookSpecificOutput.additionalContext`). The hook fired and exited clean,
 so every "did it run?" check passed — yet the context never reached the model.
 Only inspecting the request showed it was missing.
 
-`modelRequests` is **harness-tier only** — the mock sees the requests, so it's
-populated by `runHarnessTest`; the eval tier drives the real API, so its
-`modelRequests` is always empty.
+Only an **integration** test has `modelRequests`: the scripted model sees every
+request. An eval talks to the real API, so its `modelRequests` is always empty.
 
-## Reliable events in the deterministic tier
+## Which hook events an integration test reaches
 
-The deterministic mock drives **SessionStart, Stop, UserPromptSubmit, and Bash
+The scripted model drives **SessionStart, Stop, UserPromptSubmit, and Bash
 **and Edit/Write** PreToolUse/PostToolUse** — the governance/policy shapes most
 real plugins use (`allowedTools` pre-approves the edit tools past the
-permission prompt; verified on claude 2.1.169). The events the mock can't trigger —
-**PreCompact, Notification, SessionEnd, SubagentStop** — belong to the `runHook`
-unit tier, where you hand the hook the event JSON yourself so all of them are
-testable.
+permission prompt; verified on claude 2.1.169). A scripted `Agent` call also fires
+**SubagentStop** (seen on claude 2.1.187). An integration test does not report
+**PreCompact, Notification or SessionEnd**. Unit-test those with `runHook`, where
+you write the event JSON yourself.
 
 ## Dogfooding real third-party plugins (and the sandbox boundary)
 
@@ -554,4 +552,4 @@ right when you introduce staleness).
 - [`docs/harness-testing.md`](harness-testing.md) — the harness-agnostic core: levels, the `Trace` model, the runners, evals, vitest/jest, CLI, CI.
 - [`docs/harness-testing-codex.md`](harness-testing-codex.md) — the Codex parallel (`codex()` + the Responses mock against real `codex exec`).
 - [`docs/harnesses.md`](harnesses.md) — the adapter/import model + the capability matrix.
-- [`docs/safety.md`](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded) — what the sandbox isolates vs records, the three network modes, tiers and limits.
+- [`docs/safety.md`](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded) — what the sandbox isolates vs records, the three network modes and limits.

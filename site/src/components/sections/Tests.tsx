@@ -26,7 +26,7 @@ const CHECKS = [
   "CLAUDE.md reaches the model and settings.json is applied",
 ] as const;
 
-/** `#tests`: the deterministic tier, one hook test and its real failure. */
+/** `#tests`: unit and integration tests, shown as one hook test and its real failure. */
 export function Tests() {
   return (
     <Section
@@ -34,7 +34,7 @@ export function Tests() {
       tint
       verb="test"
       title="fails CI when a hook or skill breaks."
-      lead="A test has one right answer, so it needs no model and gives the same result every run. It belongs in CI and fails the build when something breaks."
+      lead="Test one hook or script alone (unit), or the real agent with your whole setup and scripted answers (integration). No model, same result every run, so it belongs in CI."
     >
       <TierBody
         checks={CHECKS}

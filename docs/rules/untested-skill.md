@@ -7,8 +7,7 @@ together they replace the former umbrella `untested-surface` rule, so each kind
 gets its own severity (a skill's "does it still fire and behave?" is a different
 question from an agent's tool-contract or a hook's block/allow).
 
-A skill with no test is a probabilistic-compliance gap hiding in the
-deterministic layer — nothing measures whether it still does what it claims. A
+A skill with no test is a gap nobody sees: nothing measures whether it still does what it claims. A
 skill does **not** need a `.spec.ts` (hand-written prose is a supported on-ramp);
 it needs a way to know it still _works_ — a trigger eval (does the description
 fire?), an outcome eval (is the result right?), or a colocated
@@ -72,7 +71,7 @@ hash at that moment. Coverage prefers that record over any file name, and prints
 `MEASURED BY A RUN` instead of `colocated`.
 
 The attribution is **derived, never declared**. `runScript` / `runHook` take it
-from the command line they executed; the model tiers take it from the run's
+from the command line they executed; an integration test and an eval take it from the run's
 transcript — the `Skill` call that actually resolved, not the set that happened
 to be installed. There is deliberately no field you can fill in: that was
 `testbud:covers`, and it was removed for the reasons below.
@@ -83,15 +82,15 @@ Two things it will not do:
   it and the record is reported as "measured, but not this version"; coverage
   falls back to the name until you re-run. A tick against a document somebody
   rewrote afterwards is not evidence.
-- **One tier cannot answer for the other.** A `testbud test` run satisfies the
-  deterministic tier only — "nothing has measured whether this fires" still
+- **A test cannot answer for an eval.** A `testbud test` run counts as a
+  test only: "nothing has measured whether this fires" still
   stands until an eval runs.
 
 The file records one checkout at one moment, so **it is never committed** — and
 you do not have to remember that: when testbud writes it, it also keeps
 `.testbud/.gitignore` listing it (together with the other per-checkout files
 under `.testbud/`), so git never offers it. A committed one would credit coverage
-on a machine where nothing ran, which is precisely the substitution this tier
+on a machine where nothing ran, which is precisely the substitution this record
 exists to remove.
 
 **Already committed one?** An ignore rule does not untrack a tracked file, so
@@ -100,7 +99,7 @@ exists to remove.
 your index itself.
 
 **No artifact = the rule below, unchanged.** A fresh clone, CI, and anybody
-else's repo see colocation exactly as they did before this tier existed — not one
+else's repo see colocation exactly as they did before this record existed — not one
 extra finding, and not one fewer.
 
 ### 2. Colocation — the fallback, and the test must be NAMED after the surface
@@ -165,9 +164,8 @@ Nothing else changes — same file, same contents, same assertions.
 
 **Why a rename and not `include`.** You _can_ point `include` back at
 `**/*.test.mjs` and the count will come back, but that restores the number while
-leaving the actual problem in place. A harness test is not a unit test: it calls
-`runHarnessTest` / `testbud eval`, which **spawn an agent**, and the paid
-tier spends real model budget. Meanwhile `*.test.*` is what every third-party
+leaving the actual problem in place. An integration test or an eval is not a unit test: it **spawns an agent**, and
+an eval spends real model budget. Meanwhile `*.test.*` is what every third-party
 runner collects by default:
 
 | runner | default pattern                                                             |
@@ -194,13 +192,13 @@ rename a working test. The last was an ordinary offline test that injects a fake
 Nothing is at risk, because the protection was never the warning. `testbud`
 refuses to spawn an agent at all when it detects it is running inside a foreign
 test runner — see `refuseUnderForeignRunner`, which guards every spawn door. A
-misnamed harness test cannot spend model budget under `npx vitest`/`npx jest`; it
+misnamed test cannot spend model budget under `npx vitest`/`npx jest`; it
 simply refuses. What you lose is the early heads-up in the report, not the
 safety. The reasoning and the measurements are recorded in
 `src/core/foreign-runner.ts`.
 
 If the file really is an ordinary offline unit test of a bundled script — no
-agent, no model — it is not a harness test at all, and it never counted toward
+agent, no model — it needs no `*.harness.*` name, and it never counted toward
 Tested even under the old rule. Leave it where it is.
 
 ### Why only one (changed 2026-08-11)
@@ -229,7 +227,7 @@ pressure — a per-surface test belongs with its surface.
 
 > ⚠️ **What colocation still does not prove.** It says the file **exists**, not
 > that it **ran**: an empty `foo.eval.mjs` counts, and the report says so on every
-> run. That is why the execution tier above sits on top of it rather than beside
+> run. That is why the recorded run above sits on top of it rather than beside
 > it — a surface answered by `colocated` is one that nothing has ever been run
 > against.
 
@@ -302,7 +300,6 @@ the skip is visible, never silent.
 
 ## Why
 
-testbud's second layer is testing the harness as the assembled machine it ships
-as. This rule closes the loop for skills: every activatable skill should have
+testbud tests the harness as it ships. This rule closes the loop for skills: every activatable skill should have
 _something_ that measures it. Warning-by-default keeps adoption gradual; flip to
 `"error"` to gate CI.

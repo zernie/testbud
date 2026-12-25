@@ -43,16 +43,16 @@ Usable, but they may change in any release. Each page says so under its title.
 Four runners, keyed on the question you actually have. The first three are free
 and deterministic; only the last needs a model.
 
-| Your question                                                  | Runner                                                      | Result              | Cost                |
-| -------------------------------------------------------------- | ----------------------------------------------------------- | ------------------- | ------------------- |
-| does my **helper script** do what it claims?                   | `runScript`                                                 | `ScriptRunResult`   | free                |
-| does my **hook** block what it says it blocks?                 | `runHook`                                                   | `HookRunResult`     | free                |
-| does the **assembled harness** behave (hooks+settings+skills)? | `runHarnessTest`                                            | `HarnessTestResult` | free, needs the CLI |
-| does the **real model** pick my skill / do the job?            | `defineEval` with `triggerRate` / `abTest` (`testbud eval`) | reports             | **paid**            |
+| Your question                                          | Runner                                                      | Result              | Cost                |
+| ------------------------------------------------------ | ----------------------------------------------------------- | ------------------- | ------------------- |
+| does my **helper script** do what it claims?           | `runScript`                                                 | `ScriptRunResult`   | free                |
+| does my **hook** block what it says it blocks?         | `runHook`                                                   | `HookRunResult`     | free                |
+| does the **whole setup** work (hooks+settings+skills)? | `runHarnessTest`                                            | `HarnessTestResult` | free, needs the CLI |
+| does the **real model** pick my skill / do the job?    | `defineEval` with `triggerRate` / `abTest` (`testbud eval`) | reports             | **paid**            |
 
 `runHarnessTest` is deterministic and **free** despite its `model:` field — those
 are _scripted_ turns (`ModelTurn[]`) served by a mock. Nothing reaches a real
-model at that tier.
+model there. Which runner is at which level: [the three levels](../harness-testing.md#the-three-levels-unit-integration-eval).
 
 **`runScript` is the primitive; `runHook` is it plus the hook protocol** (event →
 stdin, exit code → allow/deny). A **hook** has a _decision_; a **script** has
@@ -71,8 +71,7 @@ on the former, and `assertChecks` throws instead of passing vacuously.
 
 ## The `Trace` model
 
-Every tier produces one **`Trace`**: the observable record of a run. A
-`runHarnessTest` result _is_ a `Trace`. An eval's `score` gets a `Run` instead
+A `runHarnessTest` result is a **`Trace`**: the observable record of a run. An eval's `score` gets a `Run` instead
 ([what a run carries](../eval-measurements.md#what-a-run-carries)). Its fields:
 
 | Field           | What it holds                                                                                   |
@@ -88,7 +87,7 @@ Every tier produces one **`Trace`**: the observable record of a run. A
 
 `trace.hooks` is **recorded**, not inferred: each `HookFire` comes from the CLI's
 stream events, so a test asserts a hook _actually_ fired and blocked — no marker
-file the hook had to write. The stream is always captured, on the harness and eval tiers alike; a check
+file the hook had to write. The stream is always captured, in an integration test and an eval alike; a check
 over a run that captured nothing throws instead of passing.
 
 ## Where the reference lives
@@ -136,10 +135,10 @@ release adds.
 calls one spends real money. See
 [eval files describe their eval](../evals.md#eval-files-describe-their-eval).
 
-**The testing surface splits by reader, not by test tier.** The package root is
+**The testing surface splits by reader, not by level.** The package root is
 the free testing surface; there is no `testbud/test` — the bare package name _is_
 the testing surface — and the old `testbud/unit` / `testbud/integration` /
-`testbud/e2e` / `testbud/testing` barrels are gone. Tiers were never a property
+`testbud/e2e` / `testbud/testing` barrels are gone. Levels were never a property
 of the module graph: express them where they belong, in test-file naming and
 runner config (`vitest --project integration`), the way `@playwright/test` does.
 

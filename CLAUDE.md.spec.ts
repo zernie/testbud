@@ -283,7 +283,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "lint-rule-calibration": guidance(
-      "Every deterministic check sits at the strongest enforcement its decidability allows, and no further.",
+      "Every deterministic check sits at the strongest enforcement its decidability allows, and no further. A new check names its three places: what finds the problem, what keeps it from coming back, and what makes it impossible to write, or why nothing can.",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "lint-rule-calibration",

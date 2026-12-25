@@ -80,6 +80,33 @@ Claude Code publishes a schema only for `settings.json`; frontmatter and agent f
 
 Every deterministic check sits at the STRONGEST enforcement its DECIDABILITY allows — and no further, because going further IS the bug (false confidence, or crying wolf). Prevention is a GRADIENT: `unrepresentable → won't-typecheck → won't-build → error → warning → measured`, weakening as the property gets less decidable. Every rule lands in exactly ONE of three BUCKETS, and the bucket sets the CEILING. (A) `structural-closed` — decidable from the artifact's own content over a closed vocabulary; a TYPE could make it impossible for spec-authors, so the ceiling is won't-typecheck and it is error-capable (subagent-tool-contract, skill-missing-fence, hook-block-ineffective). (B) `external-decidable` — decidable but needs the EXTERNAL world (filesystem, linter catalog, another file or server); no type can read those, so the ceiling is a hard ERROR at cross-ref or lint, NEVER a type (hook-script-exists, mcp-tool-resolves, spec-refs). (C) `heuristic-behavioral` — undecidable or a fuzzy proxy; the ceiling is a WARNING or a model MEASUREMENT, and an `error` here cries wolf (description-overlap's NCD proxy, frontmatter-valid, unmarked-refs). The reframe that kills 'why isn't it all types?': bucket B is type-IMPOSSIBLE yet still hard-gating, just later, and bucket C is warn-CORRECT rather than a compromise. SEVERITY TRACKS CONFIDENCE, NOT IMPORTANCE — a clean fact (A/B) may be `error`; a proxy (C) must be `warn`. The bucket is the CEILING, `defaultSeverity` is where the rule sits TODAY, and the gap is meaningful: an A/B rule at `warn` is a promotion candidate, a C rule at `warn` is permanent. MECHANICALLY ENFORCED: every rule MUST be declared in `src/core/rule-meta.ts` with bucket / surface / defaultSeverity / detector / cure / optional upstreamPrevention (`cure` names what fixes a finding — `"edit"`, a CLI verb, or a public export — so `src/rule-cure.test.ts` can fail CI when a rule that is on by default could only be cured through an `experimental_` export) — `Record<RuleName, RuleMeta>` makes completeness a tsc error, and `rule-meta.test.ts` binds the registry to `docs/rules/*.md` by exact set match and cross-checks each severity against the real defaults. NEVER move a rule onto specs: no lint rule reads a `.spec.ts`'s content, because spec correctness is a separate, earlier pipeline (the user's tsc, then `testbud compile`) and a lint rule there would duplicate tsc. The same defect is PREVENTED at stage 1 for spec-authors (recorded as `upstreamPrevention`) and DETECTED at stage 3 for everyone else — two populations, not duplication. The full model, the results it rests on, and why the registry is central rather than co-located: the header of `src/core/rule-meta.ts` and `research/enforcement-model.md`. Adding or calibrating a rule is not done until rule-meta.ts and that model are updated alongside the docs (sibling of rules-docs-in-sync).
 
+### A new check names its three places
+
+Say what **finds** the problem, what **keeps it from coming back**, and what makes it **impossible to write**, or why nothing can.
+
+### Where the levels sit
+
+The levels are the rows ([unit, integration, eval](../harness-testing.md#the-three-levels-unit-integration-eval), with files first). How strongly a problem is held is the column.
+
+| Question                                               | Found by              | Held by             | Cannot be written                                                                         |
+| ------------------------------------------------------ | --------------------- | ------------------- | ----------------------------------------------------------------------------------------- |
+| **Files:** is it written right?                        | `audit`               | `lint` in CI        | a `.spec.ts` or a compiled hook: it does not compile                                      |
+| **Unit:** does one hook or script do its job?          | `audit`: no test      | a unit test         | partly: a compiled hook cannot answer in a wrong format, its condition can still be wrong |
+| **Integration:** does the real agent load and call it? | `audit`: no test      | an integration test | partly: `compile` writes the wiring, delivery belongs to the agent program                |
+| **Eval:** does the model choose it, does it help?      | `audit`, with consent | an eval             | no. Move the rule from prose to a hook, and the model no longer decides it                |
+
+`audit` says whether a surface has a test and whether it has an eval. It does not tell a missing unit test from a missing integration test.
+
+**Worked example: a hook that should block `git push --force` and does not.**
+
+| Place                   | What it is                                                                                                                                                                                   |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Finds it                | `audit`, by [`hook-block-ineffective`](../rules/hook-block-ineffective.md), when the hook answers in a field or on an event that cannot block. A wrong condition in the script it cannot see |
+| Keeps it from returning | the same rule in `lint`, plus a unit test: `assertChecks(runGuardrail("bash hooks/guard.sh"), [guardrail()])`. The unit test also catches the wrong condition                                |
+| Impossible to write     | partly. A [compiled hook](../compiled-hooks.md) cannot answer in a wrong field or block on an event that does not allow it. Its condition can still be wrong, so the unit test stays         |
+
+Today a contributor writes the three places in the pull request. Making the second one a required typed field on every lint rule is [#971](https://github.com/zernie/testbud/issues/971).
+
 ## measured-before-it-counts
 
 `audit` is a score a reader trusts without re-checking it, the way a Lighthouse score is. That trust holds only while a finding that counts is almost never wrong, so a rule earns its place in the score with a number, not with an argument about its bucket. The model is axe-core, the engine under Lighthouse's accessibility score: it "returns zero false positives (bugs notwithstanding)", accepts finding about 57% of issues to keep it that way, and returns what it cannot decide as "incomplete" for manual review. Google's static-analysis practice (Sadowski et al., "Lessons from Building Static Analysis Tools at Google", CACM 2018) draws the same line: no effective false positives in a check that stops the build, at most 10% in one shown in code review.
@@ -261,12 +288,12 @@ What this asks of a change:
 
 A new check goes in the CHEAPEST tier that can decide it — cost rises steeply, and each tier is only worth what the one below cannot reach.
 
-| what the check needs                                | tier              | run it with                                                |
-| --------------------------------------------------- | ----------------- | ---------------------------------------------------------- |
-| nothing executes — a pure detector over given input | unit              | `npm run test:unit` (CI reaches it via `npm run coverage`) |
-| a real `claude`/`codex` binary, but no model        | harness           | `npm run test:harness`                                     |
-| a real model — real money                           | eval              | not in CI; run by hand                                     |
-| real network or Docker                              | integration / e2e | `npm run test:integration` / `npm run test:e2e`            |
+| what the check needs                               | tier              | run it with                                                |
+| -------------------------------------------------- | ----------------- | ---------------------------------------------------------- |
+| nothing executes: a pure detector over given input | unit              | `npm run test:unit` (CI reaches it via `npm run coverage`) |
+| a real `claude`/`codex` binary, but no model       | harness           | `npm run test:harness`                                     |
+| a real model, real money                           | eval              | not in CI; run by hand                                     |
+| real network or Docker                             | integration / e2e | `npm run test:integration` / `npm run test:e2e`            |
 
 The FULL tier map — where each lives, what it needs, and which CI job (if any) runs it — is the `### Test` section of `CONTRIBUTING.md`, kept honest by `src/doc-test-script-coverage.test.ts` (every `test:*` script must appear there). What a new test still OWES is already written down and is deliberately not restated here: both harnesses (`test-both-harnesses`), a tier that cannot run saying so out loud (`no-silent-skips`), and a vendored fixture (`dogfood-vendoring-policy`).
 

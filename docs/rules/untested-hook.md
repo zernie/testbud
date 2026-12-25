@@ -7,7 +7,7 @@ surface-coverage rules alongside [`untested-skill`](untested-skill.md) and
 A hook is the most deterministic surface: a process that makes a block/allow
 decision. Its natural test is a `runHook` unit test (pipe a synthesized
 event, assert the decision) — cheap, no model, runs in CI for free. A hook with no
-test is an unmeasured gate in the deterministic layer.
+test is an unmeasured gate.
 
 ## Configuration
 
@@ -58,7 +58,7 @@ fires this hook covers it wherever the test file happens to live — and coverag
 prints `MEASURED BY A RUN`; a harness that evaluates a compiled hook in-process
 (`experimental_loadHook` + `runHookProgram`) records it too. **Colocation second**, as the
 fallback: a test named after the program, beside it. A test elsewhere that
-merely NAMES the hook does not count (that tier was removed 2026-08-11; it was
+merely NAMES the hook does not count (removed 2026-08-11; it was
 crediting these very hooks from the coverage detector's own fixtures). See
 [`untested-skill`](untested-skill.md#what-counts-as-tested) for the shared
 mechanics and why the three are reported separately.
@@ -70,6 +70,6 @@ Every compiled hook is held to this; the only opt-out is an explicit
 
 ## Why
 
-The second layer tests the assembled harness. A hook's block/allow logic is the
-cheapest thing to test (the `runHook` unit tier needs no model), so an untested
+A hook's block/allow logic is the
+cheapest thing to test (a `runHook` unit test needs no model), so an untested
 hook is low-hanging fruit. Warning-by-default; flip to `"error"` to gate CI.

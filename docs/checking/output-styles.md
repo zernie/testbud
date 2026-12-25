@@ -6,9 +6,6 @@ code you discuss". The harness sends it to the model with every request of the
 main session, chosen by a name in the settings. Nothing enforces it: the model
 follows it or does not, and when the style stops loading, nothing says so.
 
-This page is about testing one. The audit rule that asks for a test is
-[`untested-output-style`](../rules/untested-output-style.md).
-
 ## Why a style needs a test
 
 Two ways a style fails without anyone seeing it:
@@ -22,27 +19,36 @@ Two ways a style fails without anyone seeing it:
   agent replied again, and each reply ended with a block. The run's `output`
   holds only the last reply, so a test reading `output` saw one block.
 
-## The three tiers
+## What each level answers
 
-```
-                    what runs              model           cost   answers
- audit              testbud audit / lint   none            free   is there a test beside the style?
- harness            runHarnessTest         scripted fake   free   did the style reach the model?
-                                                                  what did the agent print, reply by reply?
- eval               testbud/eval           real            paid   does a real model FOLLOW the style?
-```
+What each level is: [The three levels](../harness-testing.md#the-three-levels-unit-integration-eval).
 
-Each tier answers only its own question. A green harness test proves the style
-was delivered; a scripted model does not read it, so nothing in that tier says
-it is followed.
+| Step           | Question                                                                 | Needs                    |
+| -------------- | ------------------------------------------------------------------------ | ------------------------ |
+| 1. Lint        | is there a test beside the style?                                        | nothing                  |
+| 2. Unit        | does not apply: a style is text, so there is nothing to run              |                          |
+| 3. Integration | did the style reach the model? What did the agent print, reply by reply? | the `claude` CLI, no key |
+| 4. Eval        | does a real model **follow** the style?                                  | a real model             |
 
-**What no tier sees: the client.** How a chat client draws the run — whether a
+Each level answers only its own question. A green integration test proves the
+style was delivered. A scripted model does not read it, so nothing there says it
+is followed.
+
+**What no level sees: the client.** How a chat client draws the run — whether a
 reply the Stop hook forced appears inside the same message as the one before
 it — happens after the agent is done. A test can show the agent printed two
 status blocks for one user message; whether a reader sees them as one message
 is the client's rendering, outside any harness.
 
-## Harness tier: `claudeCode({ outputStyle })`
+## 1. Lint: `testbud lint` / `testbud audit`
+
+[`untested-output-style`](../rules/untested-output-style.md) reports each style no test or eval covers.
+
+## 2. Unit: does not apply
+
+A style is text. There is no hook or script to run, so go from lint to integration.
+
+## 3. Integration: `claudeCode({ outputStyle })`
 
 Pass the style **file**. testbud writes it where the harness keeps styles and
 selects it by the name the harness reads from the file — you never type the
@@ -113,7 +119,7 @@ const footers = r.replies.items.filter((t) => t.includes("**Status**"));
 not tell replies apart (Codex). A reply check then cannot tell, and `assertChecks`
 throws rather than pass on nothing.
 
-## Eval tier: does a real model follow it?
+## 4. Eval: does a real model follow it?
 
 A style is not chosen by the model, so there is no trigger rate to measure
 (`triggerRate` does not apply). Compare runs with and without the style with
@@ -169,7 +175,7 @@ paid run with `env: { kind: "local", inherit: "all" }` uses your real home direc
 switched on for every project in `~/.claude/settings.json` would load in both
 arms, and the eval would compare the style with itself. On Claude Code the arm
 sets `outputStyle: "default"`, which wins over the user-wide setting (measured
-on 2.1.292). The arms are built for the harness the paid tier drives, which is
+on 2.1.292). The arms are built for the harness the eval drives, which is
 Claude Code.
 
 Do not use the `output_style` field of Claude Code's `init` stream event as
@@ -177,7 +183,7 @@ proof that a style loaded: measured on 2.1.291, it repeats the setting even
 when no style by that name exists.
 
 For a rule with no checkable shape, score with `paid_judged` from
-[`testbud/eval/score`](../api/eval-score.md). This tier calls a real model and costs money; run it on purpose,
+[`testbud/eval/score`](../api/eval-score.md). It calls a real model and costs money, so run it on purpose,
 not on every push.
 
 Pick what the score reads by what the rule counts. `run.replies` is for a rule
@@ -223,5 +229,5 @@ by tests in `src/adapters/claude-code/output-style.test.ts`.
 ## See also
 
 - [`untested-output-style`](../rules/untested-output-style.md) — the audit rule.
-- [Testing your harness](../harness-testing.md) — every tier, and which to pick.
+- [Testing your harness](../harness-testing.md) — every level, and which to pick.
 - Other surfaces: [hooks](hooks.md) · [skills](skills.md) · [subagents](subagents.md) · [instruction files](instruction-files.md)

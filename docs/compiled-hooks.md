@@ -743,7 +743,7 @@ it("blocks a force-push, even hidden in a compound command", () => {
 });
 ```
 
-`experimental_loadHook` is the same loader the runtime uses (so a hook that loads in a test loads identically in production) and it is what makes this tier reachable from a `.harness.mjs` file, which has a hook's PATH and not its object. A TypeScript hook (`guard.hook.ts`) loads the same way under tsx / Node ≥ 23.6. If you already have the object — a static `import guard from "./guard.hook.mjs"` — pass it directly.
+`experimental_loadHook` is the same loader the runtime uses (so a hook that loads in a test loads identically in production) and it is what makes this unit test possible in a `.harness.mjs` file, which has a hook's PATH and not its object. A TypeScript hook (`guard.hook.ts`) loads the same way under tsx / Node ≥ 23.6. If you already have the object — a static `import guard from "./guard.hook.mjs"` — pass it directly.
 
 The test functions are on their own entry, `testbud/hook/testing`, and never on `testbud/hook`. A compiled hook may import only `testbud/hook`, so anything that entry exports is callable from inside every hook — and a loader there would let a hook run a second module that the import check never reads and the stamp never covers. A hook that imports `testbud/hook/testing` does not compile.
 
@@ -797,9 +797,9 @@ Runnable end to end: [`examples/harness/compiled-hook-inprocess.harness.ts`](../
 
 **2. Through the real runtime.** `runHook("node … hook-runtime run-program guard.hook.mjs", event)` drives the actual compiled CLI (stamp check + dispatch) — proves the wired artifact behaves, still no model. Pair it with the disaster battery: `assertChecks(runGuardrail(hook), [guardrail()])` with the loaded hook object checks the gate exactly — `decide()` per case, no process — that it blocks every textbook disaster and lets the same text through as data; `runGuardrail("node … hook-runtime run-program guard.mjs")` runs the same cases through the wired runtime.
 
-**3. Does it fire in the assembled harness?** `runHarnessTest` (a scripted mock model emits the tool call; assert the hook blocked) — the delivery question, key-free, and capped by [how the harness delivers events to hooks](#limitations--trade-offs-the-cons).
+**3. Does it fire in the real agent?** That is an integration test: `runHarnessTest` (a scripted model emits the tool call; assert the hook blocked) — the delivery question, key-free, and capped by [how the harness delivers events to hooks](#limitations--trade-offs-the-cons).
 
-See [Testing your harness](harness-testing.md) for the tiers in full.
+The first two are unit tests. What each level proves: [the three levels](harness-testing.md#the-three-levels-unit-integration-eval).
 
 ## Proof: the OSS dogfood
 
@@ -966,9 +966,9 @@ the thirty-first from shipping unmarked. Same reasoning as
   What this bullet said until 2026-09-07 — _"neither is this repository's own
   harness, which still wires its hooks as plain shell"_ — is no longer true.
   `.testbud/hooks/test-tier-nudge.hook.mjs` is this repo's own first compiled
-  hook: a `react` that reminds a contributor which **test tier** a file they just
+  hook: a `react` that reminds a contributor which **level of test** a file they just
   edited belongs to, throttled with `record`/`state` so it speaks at most hourly
-  and again whenever the tier changes. It was written to use the _least_-used
+  and again whenever the level changes. It was written to use the _least_-used
   corner of the vocabulary on purpose. Its tests are `src/test-tier-nudge.test.ts`
   (pure classification in-process, then both throttle directions against the real
   runtime via [`experimental_hookState`](#testing-a-hook-that-remembers)).
@@ -1012,7 +1012,7 @@ unrepresentable.
 
 ## See also
 
-- [Testing your harness](harness-testing.md) — the test tiers; `runHook` unit-tests a hook's decision, and `runGuardrail` with the `guardrail()` check proves a guardrail blocks every disaster and allows its harmless look-alikes.
+- [Testing your harness](harness-testing.md) — the three levels; `runHook` unit-tests a hook's decision, and `runGuardrail` with the `guardrail()` check proves a guardrail blocks every disaster and allows its harmless look-alikes.
 - [Linting your instruction files](lint.md) — the linting layer (references are _true_); compiled hooks are the **gate** instrument beside it.
 - [CLI & GitHub Action](cli.md) — `compile` / `hook-runtime` reference.
 - [API reference (generated)](https://zernie.github.io/testbud/api/) — every `testbud/hook` symbol (`experimental_defineHook`, `provide`/`dangerously`/`defineProvider`, the `Decision`/`Reaction` types, …).

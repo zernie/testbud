@@ -91,8 +91,8 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `DetectSignal`: what `detect` returns: how strongly a repo looks like this harness.
 - `InstallReader`: what `advisories` receives: the repo files this adapter claims, plus the facts it needs from `package.json`.
 - `AdapterBase`: the fields every adapter has, whatever it can drive: `name`, `dialect`, `layout`, `subagents`, `detect`, `claims`, `advisories`.
-- `TestingPorts`: the harness-test ports (`harnessTestDriver`, `harnessTest`, `liveDriver`), present exactly when `harnessTesting` is `true`, so a flag without its ports does not compile.
-- `HarnessTestCaps`: the `harnessTest` record: what one harness-test run can be asked for, measured against the driver. Keep the adapter `as const satisfies HarnessAdapter` and these literals type the spec.
+- `TestingPorts`: the integration-test ports (`harnessTestDriver`, `harnessTest`, `liveDriver`), present exactly when `harnessTesting` is `true`, so a flag without its ports does not compile.
+- `HarnessTestCaps`: the `harnessTest` record: what one integration-test run can be asked for, measured against the driver. Keep the adapter `as const satisfies HarnessAdapter` and these literals type the spec.
 - `ShellHookPorts`: the shell-hook port, present exactly when `shellHooks` is `true`.
 
 ### Harness value
@@ -465,7 +465,7 @@ declares is `unresolved`.
 
 ### `HarnessRuntime` (transport)
 
-How the test tiers drive the agent against a no-key mock.
+How an integration test drives the agent against a no-key mock.
 
 | Field             | Type     | Meaning                          | Claude Code            |
 | ----------------- | -------- | -------------------------------- | ---------------------- |
@@ -494,7 +494,7 @@ nothing removed. Claude Code's lists are in `src/adapters/claude-code/runtime.ts
 confined run may not read them, whichever harness the run is for. The run's own
 HOME is a throwaway, so the copy an eval seeds there stays readable. testbud
 denies the lists of the harnesses it registers (Claude Code, Codex) in every
-confined run. A third-party adapter's list is denied in a confined harness test
+confined run. A third-party adapter's list is denied in a confined integration test
 run with that adapter; `runHook` and `runScript` take no adapter, so a hook
 run does not deny it.
 
@@ -623,7 +623,7 @@ knowing your harness's tools:
 - `skills` — `{ observable: true, fired: [{ id, outcome, resultText }] }` for
   every skill activation the run shows (possibly none), or `{ observable:
 false, harness, why }` when this run cannot show one (it was not streamed,
-  the tier captures no commands). `check.skill(id)` reads it, and a "not observable"
+  the run captures no commands). `check.skill(id)` reads it, and a "not observable"
   fails with your `harness` name and `why` instead of "did not fire". Leave it
   out and the contract suite fails.
 - `shell` on each `ToolCall` that ran a shell command — the command the agent

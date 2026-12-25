@@ -57,7 +57,7 @@ If your plugin ships an instruction file (`CLAUDE.md` / `AGENTS.md`), also run [
 
 A skill only helps if its description reliably **triggers** on the prompts your users actually type — and stays quiet on the ones it shouldn't hijack. That's **recall** and **precision**. A well-formed description tells you nothing about either.
 
-This is the model-gated trigger tier, measured on your own subscription. As a local report, `audit` runs it interactively — it **asks on every run** (a no is remembered):
+This is an eval, measured on your own subscription. As a local report, `audit` runs it interactively — it **asks on every run** (a no is remembered):
 
 ```bash
 # audit asks "run the executing checks?" — say yes; probes are auto-generated from
@@ -93,7 +93,7 @@ npx testbud audit ./marketplace
 
 Use this to see where your plugin lands against the rest of a collection before you publish, and to find the highest-impact fixes. The marketplace ranking is the **structural** signal — it's deterministic and covers every member at once.
 
-The model-gated trigger tier (step 3) is **per-plugin**, not a marketplace operation. Point it at an individual plugin directory, not the marketplace root:
+The trigger-rate eval (step 3) is **per-plugin**, not a marketplace operation. Point it at an individual plugin directory, not the marketplace root:
 
 ```bash
 npx testbud audit ./marketplace/my-plugin   # then say yes to run the checks
@@ -104,8 +104,8 @@ npx testbud audit ./marketplace/my-plugin   # then say yes to run the checks
 Ship the checks — don't just run them once. A `*.harness.mjs` (or `.ts`) test pins a hook's block/allow decision and checks a skill loads and stays inside its tools, so a regression fails the build. Whether a skill fires is an eval ([Checking skills](checking/skills.md)):
 
 ```bash
-npx testbud test    # the deterministic tiers — free, no key, every commit
-npx testbud eval    # the real-model tiers — on your own subscription
+npx testbud test    # unit and integration: free, no key, every commit
+npx testbud eval    # evals: a real model, on your own subscription
 ```
 
 Wire `lint` and `test` into CI via the [GitHub Action](github-action.md). `audit` is a local report, not a CI step, and evals run on a dev's subscription: CI checks only their committed results (`eval --check`, no model, no login).
@@ -165,6 +165,6 @@ One detail worth knowing: the standard's `mcp.json` is read **only when your roo
 ## See also
 
 - [Linting your instruction files](lint.md) — lint a `CLAUDE.md` / `AGENTS.md`.
-- [Harness testing](harness-testing.md) · [Evals](evals.md) — the test and eval tiers in depth.
+- [Harness testing](harness-testing.md) · [Evals](evals.md) — unit, integration and eval in depth.
 - [Compiled hooks](compiled-hooks.md) — safety hooks that can't fail open.
 - [CLI reference](cli.md) · [Skills](skills.md) · [Harnesses](harnesses.md) (Claude Code + Codex).

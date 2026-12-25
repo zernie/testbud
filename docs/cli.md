@@ -13,10 +13,10 @@ npx testbud eject [file]            # Un-manage a compiled file → plain hand-o
 npx testbud migrate                 # Move a repo set up by vigiles (testbud's former name) onto the new names
 npx testbud lint [files...]         # Verify references + integrity + symbols + coverage (incl. instruction-file symbol marks)
 npx testbud lint --preset=experimental  # Also run the experimental rules (warn only, never fail) — a preset on top of your config
-npx testbud test [files...]         # Run *.harness.{mjs,ts} deterministic harness tests (no API key)
+npx testbud test [files...]         # Run *.harness.{mjs,ts}: unit and integration tests (no API key)
 npx testbud test --changed=origin/main  # Run only the harness files a change since that ref can reach
 npx testbud test --changed          # The same, with the base decided: the PR's base in CI, the default branch locally
-npx testbud eval [files...]         # Run *.eval.{mjs,ts} real-model harness evals (--trials=N) — local, on your subscription
+npx testbud eval [files...]         # Run *.eval.{mjs,ts}: evals on a real model (--trials=N) — local, on your subscription
 npx testbud eval x.eval.ts::greet   # Run one eval of a file that exports several under keys
 npx testbud eval --all              # Run ALL discovered evals — a bare no-target `eval` asks first (it spends model quota)
 npx testbud eval --update           # Record each eval's result to a committed lock in .testbud/eval-locks/ (local)
@@ -87,9 +87,9 @@ separately, never a fake green. A script does not skip by itself: a
 `runHarnessTest` with no `claude` CLI on `PATH` throws `WorkspaceRefusalError`
 and the file **fails** (exit `1`), unless it checks first and calls `skip()`
 ([the guard](checking/skills.md#no-claude-cli-skip-instead-of-failing)).
-Unit-tier `runHook` tests need no `claude` and always run. A skip passes by
+Unit tests (`runHook`) need no `claude` and always run. A skip passes by
 default; in a CI job that **asserts** the capability is present, add `--no-skip`
-so a skipped tier **fails** (a green-with-skips is untested surface).
+so a skipped file **fails** (a green-with-skips is untested surface).
 
 **A run that matches no file fails.** `testbud test` / `testbud eval` exit `1` with
 a message naming the path, glob or default pattern that matched nothing, the same
@@ -130,7 +130,7 @@ its own; with `--min=1`, a suite in which every file skipped fails.
 **A file that verified nothing says so: `∅ … 0 CHECKS`.** Exit codes answer "did
 it fail?", never "did it do anything?", so a script that ran NOTHING used to print
 the same `✓` as one that ran and passed. The classic shape is a file that
-_defines_ tests (`export default { … }`) and never calls them. Each tier now
+_defines_ tests (`export default { … }`) and never calls them. Each runner now
 records its own runs, and the runner reports a clean exit with **zero** recorded
 checks as its own state. It is **not** a failure (the exit code is unchanged), and
 a script that never imports `testbud` cannot report at all, so it stays a
@@ -149,8 +149,8 @@ always runs everything it finds. (Discovery is by name: `*.harness.*` / `*.eval.
 never `*.test.*` / `*.spec.*`, so it won't pick up your vitest/jest files.)
 
 **`test` runs several scripts at once. `eval` runs them one at a time.** The two share a runner
-and want opposite defaults, so the default follows the tier rather than a flag. Harness scripts are
-free and deterministic by construction, the tier drives the agent CLI against a mock model with no
+and want opposite defaults, so the default follows the command rather than a flag. Harness scripts are
+free and deterministic by construction, they drive the agent CLI against a mock model with no
 API key, so running them concurrently cannot cost anything, and on one real repository of 48
 harness files it took the suite from **270s to 77s with byte-identical results**. Evals spend real
 model quota, where concurrency means simultaneous billed calls and rate limits, so they stay
@@ -303,8 +303,8 @@ Turborepo's `--affected`):
 When none of those resolves (no default branch, a base that cannot be fetched), every file runs
 and the run says why. A base is never guessed: a wrong one could only narrow the run.
 
-**Already have vitest or jest? You don't need a second runner for the
-deterministic tier.** The testing API (`runHook`, `runHarnessTest`, the check
+**Already have vitest or jest? You don't need a second runner for
+unit and integration tests.** The testing API (`runHook`, `runHarnessTest`, the check
 vocabulary, and the matchers (via `testbud/vitest` / `testbud/jest`) are plain
 functions you call inside your existing suite (testbud's own unit suite runs on
 vitest). The standalone `testbud test` CLI is the **zero-dependency floor** for
@@ -334,7 +334,7 @@ which layers, CI, and the skills + hooks. Run by an agent, in CI, or with piped 
 | `--full`                      | Run the whole setup even on a repo that already uses testbud (a bare re-run there is minimal, see below)                                                   |
 | `--ci-only`                   | The CI check only: the lint gate (`.testbudrc.json`) + CI workflow, **`package.json` untouched**, no skills/hooks/spec/test (see below)                    |
 | `--lint` / `--no-lint`        | Lint layer, verify instruction-file references (default on)                                                                                                |
-| `--test` / `--no-test`        | Test layer, scaffold a harness test (default on)                                                                                                           |
+| `--test` / `--no-test`        | Test layer, scaffold a starter test (default on)                                                                                                           |
 | `--harness=claude-code,codex` | Which harness(es) to set up (default: the repo's own files; asks at a terminal, refuses headless without them)                                             |
 | `--no-gha`                    | Skip wiring CI                                                                                                                                             |
 | `--no-plugin`                 | Skip testbud's skills + hooks for the agent: no skill links and no hook rows ([install](install.md))                                                       |
@@ -807,7 +807,7 @@ without saying which. Both rings are **advisory**: neither moves your grade.
 | state          | meaning                                                                                                       |
 | -------------- | ------------------------------------------------------------------------------------------------------------- |
 | a number       | measured, evals exist here; this is their coverage                                                            |
-| `0`            | the firing tier ran this session and nothing covers these surfaces                                            |
+| `0`            | the trigger-rate checks ran this session and nothing covers these surfaces                                    |
 | `not measured` | nobody asked. No eval on disk **and** the executing checks were skipped (headless, `--json`, a remembered no) |
 
 `not measured` is deliberately not a `0`: reporting the absence of a check as the
@@ -1105,7 +1105,7 @@ finding). `totals` is a fold over `findings` and `fatal`. `coverage` says how
 many agent files were checked and lists each one that was not, with its `reason`:
 `unsupported-tool` (and the `tool`), `unread-folder` or `unreadable`.
 
-**Running the harness tier without installing into the project.** A harness
+**Running `testbud test` without installing into the project.** A harness
 imports `testbud` by name, and in a repo that already has a `package.json` a root
 install pulls the entire dependency tree. `testbud test` now resolves that import
 from the CLI's own installation, so `npx testbud@<version> test` works with
@@ -1276,7 +1276,7 @@ a human to consent (there's **no execution flag**, see below):
 - **No execution flag.** `audit` is a local report. It runs the executing checks
   only when a human can consent. For automation, test the harness through the
   [testbud testing API](harness-testing.md) (`defineEval({ ...triggerRate(…) })` run by `testbud eval`, `guardrail-check` on `testbud`)
-  - skills, the layered tiers that exist for exactly that. The deterministic read is
+  - skills, which exist for exactly that. The deterministic read is
     identical on every OS. There's deliberately no `--measure`/`--fast`.
 
 ```bash
@@ -1284,7 +1284,7 @@ npx testbud audit ./some-plugin                                # read; asks to r
 npx testbud audit ./some-plugin --prompts=./probes.json       # curated trigger set (used when you say yes)
 ```
 
-The trigger tier needs the harness CLI + model auth; it **degrades**
+The trigger-rate eval needs the harness CLI + model auth; it **degrades**
 ("unavailable") when absent, runs on your own Claude Pro/Max subscription (or
 `ANTHROPIC_API_KEY`). `--harness=codex` routes the trigger probe through the native
 Codex driver. See
@@ -1417,7 +1417,7 @@ The map of testbud's commands: what each one is for, and how they fit together. 
 | **`eval`**  | Drive a **real model**, does a skill actually fire / help? `triggerRate` evals run here.         | Yes, on **your** subscription                                                                                                                               | On demand / release gate     |
 | **`init`**  | **Set up**: dev dependency, CI workflow, starter test, testbud's skills + hooks, optional specs. | No                                                                                                                                                          | Once, to set up              |
 
-`audit` and `lint` overlap: see [Audit vs lint](audit.md#audit-vs-lint-gate-vs-report). `test` and `eval` are the two testing tiers (cheap deterministic → real-model).
+`audit` and `lint` overlap: see [Audit vs lint](audit.md#audit-vs-lint-gate-vs-report). `test` runs [unit and integration tests](harness-testing.md#the-three-levels-unit-integration-eval), `eval` runs evals.
 
 ### Why measuring "do my skills fire?" uses `init`, not `audit`
 
@@ -1431,7 +1431,7 @@ about **who's allowed to spend model quota**:
 - **An agent** (pasting a prompt into Claude Code), **CI, or `--json`:** `audit`
   deliberately **stays a read-only report**. It never spends quota without a human
   to consent, so it won't run the measurement. To measure it from an agent, you use
-  the explicit test tier, the `triggerRate` eval, which the **`test-harness` skill**
+  the `triggerRate` eval, which the **`test-harness` skill**
   wraps. That skill is installed by **`init`**.
 
 So a prompt that says _"run `npx testbud init`, then use the test-harness skill to

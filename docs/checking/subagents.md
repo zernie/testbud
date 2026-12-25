@@ -1,16 +1,15 @@
 # Checking subagents
 
-A subagent's declared contract (which tools, which result) is **test** tier; whether the main agent dispatches it, and what it does with a real model, is **eval** tier. Which tier a question belongs to: [Test or eval?](../harness-testing.md#test-or-eval).
+Lint and unit check a subagent's declared contract: which tools, which result. Whether the main agent hands it work, and what it does with that work, is an eval. What each level is: [The three levels](../harness-testing.md#the-three-levels-unit-integration-eval).
 
-Cheapest first:
+| Step           | Proves                                                                    | Needs                    |
+| -------------- | ------------------------------------------------------------------------- | ------------------------ |
+| 1. Lint        | the frontmatter is valid and every declared tool is real                  | nothing                  |
+| 2. Unit        | the tool limits allow and deny the right calls; a typed outcome validates | nothing                  |
+| 3. Integration | the subagent loads, and runs when called, in the real agent               | the agent's CLI (no key) |
+| 4. Eval        | a real model hands it work and it does the work                           | a real model             |
 
-| step      | proves                                                                    | needs                   |
-| --------- | ------------------------------------------------------------------------- | ----------------------- |
-| 1. static | the frontmatter is valid and every declared tool is real                  | nothing                 |
-| 2. test   | the tool-contract rail allows and denies right; a typed outcome validates | nothing, or harness CLI |
-| 3. eval   | a real model dispatches the subagent and it does the work                 | a real model            |
-
-## 1. Static: `testbud lint` / `testbud audit`
+## 1. Lint: `testbud lint` / `testbud audit`
 
 Reads the agent files. Nothing runs.
 
@@ -26,21 +25,20 @@ If you author subagents in a typed spec, the compiler adds a check no linter
 can make: a pipeline whose handoffs do not line up does not compile.
 → [Typed composition](../railway-subagents.md#typed-composition--handoffs-that-must-line-up)
 
-## 2. Test: deterministic, no model
+## 2. Unit: its tool limits and its outcome
 
-**The tool-contract rail.** `testbud hook-runtime agent` is a generated
+**Its tool limits.** `testbud hook-runtime agent` is a generated
 `PreToolUse` hook that enforces the declared `tools:` list. Being a hook, it
 is tested with `runHook` like any other
 ([`runHook`](../harness-testing.md#test-a-hook-in-isolation-runhook)).
-**Partial:** the rail is proven at the unit tier only. Claude Code does not
-tell hooks which subagent is active, so arming it in a live session is not
-solved ([testing tiers](../harness-testing.md#whats-covered-today)).
+**Partial:** the limits are proven at unit only. Claude Code does not
+tell a hook which subagent is active, so testbud cannot turn them on in a live
+session yet ([#836](https://github.com/zernie/testbud/issues/836)).
 
 **A typed outcome.** Give the subagent a `result()` contract and it ends its
 turn with a `testbud:ok` or `testbud:err` block. `experimental_assertAgentOk`
 validates that block: a deterministic assert where you would otherwise pay a
-model judge. It runs over plain text, or over `r.output` from
-`runHarnessTest` (harness CLI, no key).
+model judge. It runs over plain text, so it needs no agent.
 → [Assert a subagent's typed outcome](../harness-testing.md#assert-a-subagents-typed-outcome-railway--result),
 [Test the outcome deterministically](../railway-subagents.md#test-the-outcome-deterministically)
 
@@ -57,11 +55,15 @@ const ok = experimental_assertAgentOk(output, implementer); // throws unless a v
 
 Runnable: [`railway-result.harness.ts`](../../examples/harness/railway-result.harness.ts).
 
-In `runHarnessTest` a plugin's subagents are loaded (materialized), but the
-rail is not live-armed: 🟡 in
-[What's covered today](../harness-testing.md#whats-covered-today).
+## 3. Integration: `runHarnessTest`
 
-## 3. Eval: real model
+The real agent loads the subagent, and a scripted `Agent` call starts it. You wrote the
+model's turns, so this checks the wiring, not what a real model would return.
+The tool limits above are not on here: 🟡 in
+[What's covered today](../harness-testing.md#whats-covered-today).
+→ [`runHarnessTest`](../harness-testing.md#test-the-whole-setup-runharnesstest)
+
+## 4. Eval: real model
 
 A scorer reads `run.experimental_subagents`: each subagent the run started,
 with its `name`, the tool calls it made itself and the text it returned. So an

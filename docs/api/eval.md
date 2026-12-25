@@ -166,7 +166,7 @@ if (outcome.kind !== "passed") throw new Error(`greet-fires: ${outcome.kind}`);
 `experimental_outputStyleArms` builds the `with` and `without` arms from the
 style file, as `abTest` takes them:
 `abTest({ arms: await experimental_outputStyleArms(path), baseline: "without", treatment: "with", … })`.
-A complete example: [checking output styles](../checking/output-styles.md#eval-tier-does-a-real-model-follow-it).
+A complete example: [checking output styles](../checking/output-styles.md#4-eval-does-a-real-model-follow-it).
 
 ## Reference
 
@@ -201,7 +201,7 @@ and the fix.
 ### `RunRequest` and `Run`
 
 A `task` returns a `RunRequest`: the setup a
-[harness test](testbud.md) takes, plus who runs it and what it asks.
+[integration test](testbud.md) takes, plus who runs it and what it asks.
 
 | Field                                                            | What it is                                                                                                                                                          |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

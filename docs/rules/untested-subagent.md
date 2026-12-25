@@ -8,18 +8,17 @@ An agent's contract is different from a skill's: it's dispatched by name (via th
 `Task` tool) and carries a **tool contract** (`tools:` frontmatter). The test that
 matters is "does it honor its contract and produce the right result?" — not "does
 its description fire", which is the skill question. An agent with no test is an
-unmeasured surface in the deterministic layer.
+unmeasured surface.
 
-## Which tier answers what
+## Which level answers what
 
-The two tiers ask the same question of an agent and differ in **who plays the
-model** — so a passing deterministic test does not make the eval tier redundant,
-and this is the split the coverage nudge now reflects:
+An integration test and an eval ask the same question of an agent and differ in
+**who plays the model**, so a passing integration test does not replace the eval:
 
-| tier                             | model          | what it establishes                                                                                                       |
-| -------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| deterministic (`runHarnessTest`) | scripted mock  | the contract parses and the rail holds — `check.subagent(...)`, `check.tool(…, { max: 0 })`, `experimental_assertAgentOk` |
-| eval (`testbud eval`)            | **real**, paid | a real model, handed this agent's prompt, stays inside the contract                                                       |
+| level                          | model          | what it establishes                                                                                                       |
+| ------------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| integration (`runHarnessTest`) | scripted mock  | the subagent loads and runs when called: `check.subagent(...)`, `check.tool(…, { max: 0 })`, `experimental_assertAgentOk` |
+| eval (`testbud eval`)          | **real**, paid | a real model, handed this agent's prompt, stays inside the contract                                                       |
 
 Keep the same assertions across both; only the model changes. The typed-outcome
 helpers are model-free by design — see
@@ -44,7 +43,7 @@ In an eval, score the subagent from `run.experimental_subagents`: each one's
 `name`, `toolCalls` and returned `output` (`Reported`: the text, or why the run
 has none)
 ([`testbud/eval`](../api/eval.md#runrequest-and-run)). On a harness other than
-Claude Code the eval tier has no public dispatch for a subagent yet. Codex has no
+Claude Code an eval has no public dispatch for a subagent yet. Codex has no
 subagent dir at all (its layout names no `agent` surface), so in practice this
 concerns OpenCode.
 
@@ -73,7 +72,7 @@ Scans `agents/*.md` and `.claude/agents/*.md`.
 
 **A recorded run first** (`.testbud/coverage.json`), then **colocation** as the
 fallback — `agents/bar.harness.mjs` next to `agents/bar.md`. A test elsewhere
-that merely NAMES the agent does not count (that tier was removed 2026-08-11).
+that merely NAMES the agent does not count (removed 2026-08-11).
 See
 [`untested-skill`](untested-skill.md#what-counts-as-tested) for the shared
 mechanics.
@@ -98,6 +97,6 @@ Every agent is held to this; the only opt-out is an explicit
 
 ## Why
 
-Same as the skill rule: the second layer tests the assembled harness. A subagent
+Same as the skill rule: testbud tests the harness, not only its text. A subagent
 is a high-risk surface (it acts with tools), so leaving it unmeasured is exactly
 the gap this family closes. Warning-by-default; flip to `"error"` to gate CI.

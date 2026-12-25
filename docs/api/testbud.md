@@ -4,7 +4,7 @@
 import { runHook, runHarnessTest, check, assertChecks } from "testbud";
 ```
 
-**Who it is for:** anyone who tests an agent harness — hooks, skills, settings, instruction files, the assembled agent — and wants it to run on every commit. Nothing on this entry calls a model, so nothing on it bills you. (Free is not the same as fast: `runHarnessTest` starts the real harness binary and can take tens of seconds.)
+**Who it is for:** anyone who tests an agent harness — hooks, skills, settings, instruction files, the whole agent — and wants it to run on every commit. Nothing on this entry calls a model, so nothing on it bills you. (Free is not the same as fast: `runHarnessTest` starts the real harness binary and can take tens of seconds.)
 
 The paid half lives on [`testbud/eval`](eval.md). Writing a spec is [`testbud/spec`](spec.md). Testing a compiled hook in process is [`testbud/hook/testing`](hook-testing.md). The index of every entry is [the API index](README.md).
 
@@ -49,7 +49,7 @@ assertChecks(r, [
 ]);
 ```
 
-### Check the assembled harness
+### Check the whole setup
 
 `runHarnessTest` drives the real harness binary against a **scripted** model, so hooks, settings and skills are loaded exactly as they ship, and what the "model" does is fixed by your script.
 
@@ -203,14 +203,14 @@ the guard battery on [`testbud/hook/testing`](hook-testing.md):
 ### Strict and scored
 
 A **check** is data, not a throwing assert: `check.tool("Bash")` is an object that knows
-how to `eval` itself against a `Trace` (or a hook decision) and `toJSON`. In the
-deterministic tiers it is strict:
+how to `eval` itself against a `Trace` (or a hook decision) and `toJSON`. In
+unit and integration tests it is strict:
 
 ```ts
 import { assertChecks, check, runHarnessTest } from "testbud";
 import { claudeCode } from "testbud/harness/claude-code";
 
-// STRICT (deterministic tiers): throws, collecting ALL failures with messages.
+// STRICT (unit and integration): throws, collecting ALL failures with messages.
 // A check that cannot tell (the harness does not report the fact) throws too.
 assertChecks(
   await runHarnessTest(claudeCode(), {
@@ -305,49 +305,49 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 
 ### Types: results of a run
 
-| Type                 | What it describes                                                                                                                                                                               |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ScriptRunResult`    | What `runScript` returns.                                                                                                                                                                       |
-| `EgressAttempt`      | One network egress attempt a confined run made and the sandbox blocked, in `ScriptRunResult.egress`.                                                                                            |
-| `MatcherOutput`      | What each matcher in `testbudMatchers` returns: `pass` and `message`, the pair `expect.extend` reads.                                                                                           |
-| `HookRunResult`      | What `runHook` returns: a script result plus decision, `verdict`, delivery.                                                                                                                     |
-| `HookVerdict`        | How to read a hook run: `blocked`, `allowed`, `timed-out`, or `inconclusive` (a confined deny the hook also gave a harmless canary). More may be added, so keep a `default`.                    |
-| `Confinement`        | The sandbox a run actually had, in `ScriptRunResult.confinement`: confined (its profile, env, writable dirs, network) or unconfined and why. More may be added, so keep a `default`.            |
-| `HookDecision`       | The word a hook's JSON said, in `HookRunResult.decision`: `allow`, `deny`, `ask`, `approve` or `block`. More may be added, so keep a `default`.                                                 |
-| `ConfinedProfile`    | How much of your machine a confined run saw: `guarded` or `isolated`. More may be added, so keep a `default`.                                                                                   |
-| `ConfinedEnv`        | Where a confined run's environment came from: `inherited` or `built`. More may be added, so keep a `default`.                                                                                   |
-| `ConfinedProcesses`  | Whether what a confined run started ends with it: `contained` or `may-outlive`. More may be added, so keep a `default`.                                                                         |
-| `Termination`        | How the process ended, in `ScriptRunResult.termination`: exited, signalled, or timed out. More may be added, so keep a `default`.                                                               |
-| `SandboxOption`      | The `sandbox` option: `"auto"`, `"strict"`, `{ external: what }` or `{ dangerouslyUnsandboxed: why }`, the same for every runner.                                                               |
-| `Writable`           | Which directories a confined run may write, in `Confinement`. More may be added, so keep a `default`.                                                                                           |
-| `ConfineNetwork`     | What a confined run may reach, in `Confinement`: nothing, nothing but recorded, listed hosts, or the harness test's mock answering as the model's host. More may be added, so keep a `default`. |
-| `CaBundle`           | In the `mock-model` network: where the run's CA certificate is written, and the CA files it already trusted that go first.                                                                      |
-| `UnconfinedWhy`      | Why a run went without a sandbox: opted out, or the sandbox is unavailable here (`model-hosts-unknown` is only read back from an older report). More may be added, so keep a `default`.         |
-| `Missing`            | One reason the sandbox cannot run on this machine, in `UnconfinedWhy`. More may be added, so keep a `default`.                                                                                  |
-| `SandboxTool`        | A program the sandbox needs on Linux (`bwrap`, `socat`, `bash`, `which`, `ripgrep`), named in a `Missing` of kind `packages`. More may be added, so keep a `default`.                           |
-| `UsernsKnob`         | The kernel switch that is off, named in a `Missing` of kind `userns-sysctl`. More may be added, so keep a `default`.                                                                            |
-| `NonEmpty`           | A list that holds at least one item.                                                                                                                                                            |
-| `HarnessTestResult`  | What `runHarnessTest` returns; a `Trace` that owns its temp directory.                                                                                                                          |
-| `Trace`              | The record of one agent run: tool calls, hooks, skills, output, turns.                                                                                                                          |
-| `SubagentTrace`      | The part of a trace belonging to one subagent.                                                                                                                                                  |
-| `ToolCall`           | One tool call with its input, result and `outcome`. `mcp` names the server and tool of an MCP call.                                                                                             |
-| `CallOutcome`        | What became of a call: `succeeded`, `failed`, `denied` (refused before it ran), or `unknown` with `why`.                                                                                        |
-| `HookFire`           | One hook invocation seen in a run.                                                                                                                                                              |
-| `SkillFire`          | One skill activation.                                                                                                                                                                           |
-| `SkillFacts`         | Which skills fired, or why the harness cannot tell.                                                                                                                                             |
-| `ModelRequest`       | What the harness sent to the scripted model.                                                                                                                                                    |
-| `ModelTurn`          | One scripted model turn: text, or a tool call.                                                                                                                                                  |
-| `TextTurn`           | A model turn that only replies with text.                                                                                                                                                       |
-| `ToolTurn`           | A model turn that calls a tool with an input.                                                                                                                                                   |
-| `Facts`              | A list the harness reports (`observable: true`), or why it cannot (`observable: false`).                                                                                                        |
-| `HookFacts`          | The declared and fired hooks of a run, or why the harness cannot report them.                                                                                                                   |
-| `DeclaredHook`       | One hook the run's settings or extensions declare: its event and source.                                                                                                                        |
-| `HookExit`           | A fired hook's exit code, or a note that the harness did not report it.                                                                                                                         |
-| `LoadFacts`          | What the harness loaded: agents, plugins, skills, each a `Facts`.                                                                                                                               |
-| `HarnessTestSubject` | What was under test: the project and extension digests of the run.                                                                                                                              |
-| `LoadedExtension`    | One extension as loaded: kind, directory and digest.                                                                                                                                            |
-| `ContextEvidence`    | Whether expected context files reached the model's first request.                                                                                                                               |
-| `UnobservableWhy`    | Why context delivery could not be observed.                                                                                                                                                     |
+| Type                 | What it describes                                                                                                                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ScriptRunResult`    | What `runScript` returns.                                                                                                                                                                           |
+| `EgressAttempt`      | One network egress attempt a confined run made and the sandbox blocked, in `ScriptRunResult.egress`.                                                                                                |
+| `MatcherOutput`      | What each matcher in `testbudMatchers` returns: `pass` and `message`, the pair `expect.extend` reads.                                                                                               |
+| `HookRunResult`      | What `runHook` returns: a script result plus decision, `verdict`, delivery.                                                                                                                         |
+| `HookVerdict`        | How to read a hook run: `blocked`, `allowed`, `timed-out`, or `inconclusive` (a confined deny the hook also gave a harmless canary). More may be added, so keep a `default`.                        |
+| `Confinement`        | The sandbox a run actually had, in `ScriptRunResult.confinement`: confined (its profile, env, writable dirs, network) or unconfined and why. More may be added, so keep a `default`.                |
+| `HookDecision`       | The word a hook's JSON said, in `HookRunResult.decision`: `allow`, `deny`, `ask`, `approve` or `block`. More may be added, so keep a `default`.                                                     |
+| `ConfinedProfile`    | How much of your machine a confined run saw: `guarded` or `isolated`. More may be added, so keep a `default`.                                                                                       |
+| `ConfinedEnv`        | Where a confined run's environment came from: `inherited` or `built`. More may be added, so keep a `default`.                                                                                       |
+| `ConfinedProcesses`  | Whether what a confined run started ends with it: `contained` or `may-outlive`. More may be added, so keep a `default`.                                                                             |
+| `Termination`        | How the process ended, in `ScriptRunResult.termination`: exited, signalled, or timed out. More may be added, so keep a `default`.                                                                   |
+| `SandboxOption`      | The `sandbox` option: `"auto"`, `"strict"`, `{ external: what }` or `{ dangerouslyUnsandboxed: why }`, the same for every runner.                                                                   |
+| `Writable`           | Which directories a confined run may write, in `Confinement`. More may be added, so keep a `default`.                                                                                               |
+| `ConfineNetwork`     | What a confined run may reach, in `Confinement`: nothing, nothing but recorded, listed hosts, or the integration test's mock answering as the model's host. More may be added, so keep a `default`. |
+| `CaBundle`           | In the `mock-model` network: where the run's CA certificate is written, and the CA files it already trusted that go first.                                                                          |
+| `UnconfinedWhy`      | Why a run went without a sandbox: opted out, or the sandbox is unavailable here (`model-hosts-unknown` is only read back from an older report). More may be added, so keep a `default`.             |
+| `Missing`            | One reason the sandbox cannot run on this machine, in `UnconfinedWhy`. More may be added, so keep a `default`.                                                                                      |
+| `SandboxTool`        | A program the sandbox needs on Linux (`bwrap`, `socat`, `bash`, `which`, `ripgrep`), named in a `Missing` of kind `packages`. More may be added, so keep a `default`.                               |
+| `UsernsKnob`         | The kernel switch that is off, named in a `Missing` of kind `userns-sysctl`. More may be added, so keep a `default`.                                                                                |
+| `NonEmpty`           | A list that holds at least one item.                                                                                                                                                                |
+| `HarnessTestResult`  | What `runHarnessTest` returns; a `Trace` that owns its temp directory.                                                                                                                              |
+| `Trace`              | The record of one agent run: tool calls, hooks, skills, output, turns.                                                                                                                              |
+| `SubagentTrace`      | The part of a trace belonging to one subagent.                                                                                                                                                      |
+| `ToolCall`           | One tool call with its input, result and `outcome`. `mcp` names the server and tool of an MCP call.                                                                                                 |
+| `CallOutcome`        | What became of a call: `succeeded`, `failed`, `denied` (refused before it ran), or `unknown` with `why`.                                                                                            |
+| `HookFire`           | One hook invocation seen in a run.                                                                                                                                                                  |
+| `SkillFire`          | One skill activation.                                                                                                                                                                               |
+| `SkillFacts`         | Which skills fired, or why the harness cannot tell.                                                                                                                                                 |
+| `ModelRequest`       | What the harness sent to the scripted model.                                                                                                                                                        |
+| `ModelTurn`          | One scripted model turn: text, or a tool call.                                                                                                                                                      |
+| `TextTurn`           | A model turn that only replies with text.                                                                                                                                                           |
+| `ToolTurn`           | A model turn that calls a tool with an input.                                                                                                                                                       |
+| `Facts`              | A list the harness reports (`observable: true`), or why it cannot (`observable: false`).                                                                                                            |
+| `HookFacts`          | The declared and fired hooks of a run, or why the harness cannot report them.                                                                                                                       |
+| `DeclaredHook`       | One hook the run's settings or extensions declare: its event and source.                                                                                                                            |
+| `HookExit`           | A fired hook's exit code, or a note that the harness did not report it.                                                                                                                             |
+| `LoadFacts`          | What the harness loaded: agents, plugins, skills, each a `Facts`.                                                                                                                                   |
+| `HarnessTestSubject` | What was under test: the project and extension digests of the run.                                                                                                                                  |
+| `LoadedExtension`    | One extension as loaded: kind, directory and digest.                                                                                                                                                |
+| `ContextEvidence`    | Whether expected context files reached the model's first request.                                                                                                                                   |
+| `UnobservableWhy`    | Why context delivery could not be observed.                                                                                                                                                         |
 
 `check.mcp()` reads `ToolCall.mcp` (`{ server, tool }`) and never splits a tool's
 name. A third-party run parser must fill it on every MCP call, or the check does
@@ -359,7 +359,7 @@ not see the call.
 | ---------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `HarnessTestSpec`      | The second argument of `runHarnessTest`: a `Setup` with the scripted `model` and the `prompt`.                  |
 | `Setup`                | What a run is set up with, in the same words on every harness: `project`, `extensions`, `timeoutMs`, `sandbox`. |
-| `TestableAdapter`      | A harness adapter that can drive a harness test.                                                                |
+| `TestableAdapter`      | A harness adapter that can drive an integration test.                                                           |
 | `Project`              | The repo a run copies: `DirProject` or `FilesProject`.                                                          |
 | `DirProject`           | A directory to copy: `dir`, with `includeIgnored`, `overlay` and `ref`.                                         |
 | `FilesProject`         | A project written from a path-to-contents map: `files`.                                                         |

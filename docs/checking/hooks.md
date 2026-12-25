@@ -1,19 +1,15 @@
 # Checking hooks
 
-Almost every question about a hook has a written answer, so almost all of it is **test** tier: no model, free, every commit. Which tier a question belongs to: [Test or eval?](../harness-testing.md#test-or-eval).
+Almost every question about a hook has an answer you can write down, so lint, unit and integration cover almost all of it: no real model, free, on every commit. What each level is: [The three levels](../harness-testing.md#the-three-levels-unit-integration-eval).
 
-Cheapest first:
+| Step           | Proves                                                                                        | Needs                                                   |
+| -------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 1. Lint        | the hook is registered on a real event, its matcher and files exist                           | nothing                                                 |
+| 2. Unit        | what the hook decides, whether its text reaches the model, and that it blocks known disasters | nothing                                                 |
+| 3. Integration | the hook is wired in and runs in the real agent                                               | the agent's CLI (no key); [partial on Codex](#on-codex) |
+| 4. Eval        | the hook changes what a real model does                                                       | a real model                                            |
 
-| step                 | proves                                                              | needs                                             |
-| -------------------- | ------------------------------------------------------------------- | ------------------------------------------------- |
-| 1. static            | the hook is registered on a real event, its matcher and files exist | nothing                                           |
-| 2a. test, in process | a compiled hook's decision on an event                              | nothing                                           |
-| 2b. test, as process | any hook's decision, and whether its text reaches the model         | nothing                                           |
-| 2c. test, battery    | a safety hook blocks the textbook disasters in every spelling       | nothing                                           |
-| 2d. test, assembled  | the hook is wired in and fires in the real harness                  | the `claude` CLI (no key); not available on Codex |
-| 3. eval              | the hook changes what a real model does                             | a real model                                      |
-
-## 1. Static: `testbud lint` / `testbud audit`
+## 1. Lint: `testbud lint` / `testbud audit`
 
 Reads your settings and hook files. Nothing runs.
 
@@ -29,20 +25,20 @@ A compiled hook gets two more checks for free: `testbud compile` warns when a
 `notice()` sits on an event that does not inject it, and a hand-edited
 compiled file is refused ([the stamp](../compiled-hooks.md#editing-a-compiled-hook-the-stamp-and-the-way-out)).
 
-What static cannot see: whether a **shell** hook's warning reaches the model.
+What lint cannot see: whether a **shell** hook's warning reaches the model.
 Which stream it writes and which code it exits with are properties of the run,
-not the text, so testbud does not guess. That is step 2b
+not the text, so testbud does not guess. A unit test does see it
 ([why](../harness-testing.md#assert-a-nudge-reaches-the-model-checkdelivered)).
 
-## 2. Test: deterministic, no model
+## 2. Unit: one hook, no agent
 
-**2a. A compiled hook, in process.** `runHookProgram` with
+**A compiled hook, in process.** `runHookProgram` with
 `experimental_decision` calls the hook's pure function directly: no spawn, no
 CLI, milliseconds. → [Testing a compiled hook](../compiled-hooks.md#testing-a-compiled-hook)
 
-**2b. Any hook, as a process.** `runHook` pipes an event to the hook command
+**Any hook, as a process.** `runHook` pipes an event to the hook command
 and reads the decision; `check.hook` asserts block or allow, `check.delivered`
-asserts its text reached the model. It is the only tier that reaches every
+asserts its text reached the model. It is the only level that reaches every
 event, because you write the event.
 → [`runHook`](../harness-testing.md#test-a-hook-in-isolation-runhook)
 
@@ -57,27 +53,29 @@ const r = runHook("bash hooks/guard.sh", {
 assertChecks(r, [check.hook("PreToolUse", { blocked: true })]);
 ```
 
-**2c. A safety hook, against the disaster battery.** `runGuardrail` with
+**A safety hook, against the disaster battery.** `runGuardrail` with
 `guardrail()` sends seven destructive commands (force-push, also hidden in a
 compound command, `reset --hard`, `rm -rf`, `commit --no-verify`, reading an SSH
 key, `curl … | sh`) in many spellings, plus the same
 text as harmless data that must pass.
 → [The disaster battery](../harness-testing.md#prove-a-guard-actually-blocks-the-disaster-battery)
 
-**2d. The assembled harness.** `runHarnessTest` runs the real harness binary
-against a scripted model, so it proves the hook is wired in, not only that its
-logic is right. → [`runHarnessTest`](../harness-testing.md#test-the-assembled-machine-runharnesstest)
+## 3. Integration: `runHarnessTest`
 
-How far 2d reaches, event by event, is in [What's covered today](../harness-testing.md#whats-covered-today): `PreCompact` / `Notification` / `SessionEnd` are not reachable, so test their logic with 2b.
+`runHarnessTest` runs the real agent against a scripted model, so it proves the hook is wired in, not only that its
+logic is right. → [`runHarnessTest`](../harness-testing.md#test-the-whole-setup-runharnesstest)
 
-## 3. Eval: real model
+How far this reaches, event by event, is in [What's covered today](../harness-testing.md#whats-covered-today). It does not report `PreCompact`, `Notification` or `SessionEnd`, so unit-test their logic with `runHook`.
+
+## 4. Eval: real model
 
 `abTest` runs the same task with and without the hook, across trials, and
-reports the difference with error bars: does the hook actually move the agent?
+reports the difference with error bars: does the hook actually move the agent? A hook
+runs whatever the model does, so most hooks do not need one.
 → [`abTest`](../eval-measurements.md#abtest-does-a-change-move-a-metric),
 [Evals](../evals.md)
 
-For `PreCompact` / `Notification` / `SessionEnd` the eval tier is only
+For `PreCompact` / `Notification` / `SessionEnd` an eval is only
 partial (🟡 in [What's covered today](../harness-testing.md#whats-covered-today)).
 
 ## On Codex

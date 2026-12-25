@@ -15,7 +15,7 @@ import { codexAdapter } from "./adapter.js";
 import * as door from "../../entries/harness/codex.js";
 import { codexDialect } from "./dialect.js";
 import { codexLayout } from "./layout.js";
-import { settingsTarget } from "../../core/layout-lists.js";
+import { projectHome, settingsTarget } from "../../core/layout-lists.js";
 import { findOutputStyles } from "../../core/output-style.js";
 import { assertAdapterConformance } from "../../adapter-conformance.js";
 import { conformance } from "../../entries/harness/kit.js";
@@ -108,10 +108,7 @@ test("the loader reads a real Codex-shaped plugin through codexLayout", () => {
   const dir = makeTmpDir("codex");
   try {
     // AGENTS.md + a skills surface + hooks in TOML config.toml referencing the
-    // Codex plugin-root token. The skills surface sits at `.agents/skills`
-    // because that is where Codex scans (vendor, learn.chatgpt.com/docs/build-skills);
-    // this fixture used a root-level `skills/` until 2026-09-21, i.e. it proved
-    // the loader reads a directory the harness never opens.
+    // Codex plugin-root token.
     writeFileSync(join(dir, "AGENTS.md"), "# Agent rules\n");
     mkdirSync(join(dir, ".agents", "skills", "review"), { recursive: true });
     writeFileSync(
@@ -169,34 +166,22 @@ test("the loader detects Codex MCP servers from the TOML [mcp_servers] table", (
 });
 
 /**
- * The layout's skills path, pinned in BOTH directions.
- *
- * Fixed 2026-09-21. `codexLayout` declared `materializeRoot: ".codex"` +
- * `skillDir: "skills"`, so the tool believed Codex skills lived under
- * `.codex/skills`. The vendor page (fetched 2026-09-21,
- * `https://learn.chatgpt.com/docs/build-skills`) says otherwise, verbatim:
- *
- * > Codex scans `.agents/skills` in every directory from your current working
- * > directory up to the repository root.
- *
- * Two measured consequences, both reproduced on a fixture before the fix:
- *  1. a real Codex repo's skills were read as ZERO (`r.skills` was `[]`);
- *  2. `pluginDirLayoutIssues` got `dirname(".codex/config.toml")` and emitted a
- *     Claude-Code-worded finding — "`skills/` lives inside the `.codex/`
- *     manifest directory … only `plugin.json` belongs there" — i.e. the tool
- *     DEDUCTED POINTS for skills sitting exactly where its own layout said they
- *     should. The fix removes it rather than suppressing it: nothing named in
- *     `surfaceDirs` is nested under `.codex/` any more.
+ * The layout's skill folders, read and graded as clean. That the real binary
+ * loads both is held by `../../loading-oracle.binary.test.ts`.
  */
-test("codexLayout reads skills from `.agents/skills`, and grades that as clean", () => {
-  const dir = makeTmpDir("codex-agents-skills");
+test.each([
+  ".agents/skills/demo",
+  ".codex/skills/demo",
+  ".agents/skills/group/demo",
+])("codexLayout reads the skill in `%s`, and grades it as clean", (home) => {
+  const dir = makeTmpDir("codex-skills");
   try {
     writeFileSync(join(dir, "AGENTS.md"), "# rules\n");
     mkdirSync(join(dir, ".codex"), { recursive: true });
     writeFileSync(join(dir, ".codex", "config.toml"), "[mcp_servers]\n");
-    mkdirSync(join(dir, ".agents", "skills", "demo"), { recursive: true });
+    mkdirSync(join(dir, home), { recursive: true });
     writeFileSync(
-      join(dir, ".agents", "skills", "demo", "SKILL.md"),
+      join(dir, home, "SKILL.md"),
       "---\nname: demo\ndescription: a demo skill used by the layout regression\n---\n\nBody.\n",
     );
 
@@ -204,51 +189,18 @@ test("codexLayout reads skills from `.agents/skills`, and grades that as clean",
     assert.deepEqual(
       r.skills.map((s) => s.name),
       ["demo"],
-      "a skill at the vendor's path must be READ (it measured [] before the fix)",
     );
-    // The QUIET half of consequence 2: no layout finding on a correct repo.
-    assert.deepEqual(
-      r.pluginLayoutIssues.map((i) => i.message),
-      [],
-      "a correctly laid-out Codex repo must not be docked for its own layout",
-    );
+    // Guards: skills beside `config.toml` read as a plugin's, laid out wrong.
+    assert.deepEqual(r.pluginLayoutIssues, []);
   } finally {
     cleanupTmpDir(dir);
   }
 });
 
-test("codexLayout does NOT read skills from the old `.codex/skills` path", () => {
-  // The FIRING half: the same repo with the skill at the path the layout used to
-  // name. Nothing is read from it — which is the fact the fix asserts, and the
-  // thing that would silently come back if `skillDir`/`materializeRoot` were
-  // reverted (this test would then find a skill here and fail).
-  const dir = makeTmpDir("codex-dot-codex-skills");
-  try {
-    writeFileSync(join(dir, "AGENTS.md"), "# rules\n");
-    mkdirSync(join(dir, ".codex", "skills", "demo"), { recursive: true });
-    writeFileSync(join(dir, ".codex", "config.toml"), "[mcp_servers]\n");
-    writeFileSync(
-      join(dir, ".codex", "skills", "demo", "SKILL.md"),
-      "---\nname: demo\ndescription: a demo skill at the path Codex does not scan\n---\n\nBody.\n",
-    );
-
-    const r = scanOne(diskView(dir), CX);
-    assert.deepEqual(
-      r.skills.map((s) => s.name),
-      [],
-      "`.codex/skills` is not a Codex discovery path — reading it is the old bug",
-    );
-    // And the false finding that used to accompany it is gone: it fired because
-    // `skills` was in `surfaceDirs` AND nested under the manifest dir. It is no
-    // longer in `surfaceDirs` under that spelling, so there is nothing to emit.
-    assert.deepEqual(
-      r.pluginLayoutIssues.map((i) => i.message),
-      [],
-      "the Claude-Code-worded `move skills/ to the plugin root` finding must be gone",
-    );
-  } finally {
-    cleanupTmpDir(dir);
-  }
+test("testbud writes a new Codex skill to the documented folder", () => {
+  // Guards: `init`, an eval's install and every "move it to" advice take the
+  // first project folder, so the order of the two is a decision.
+  assert.equal(projectHome(codexLayout, "skill"), ".agents/skills");
 });
 
 test("codex has no output styles, so audit reports n/a rather than zero", () => {

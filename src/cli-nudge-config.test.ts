@@ -224,11 +224,8 @@ test("…and one turning it ON for that folder, with the rule off, makes both re
 // skill as untested. Silence is the worst failure mode a nudge has: nobody goes
 // looking for a message that never arrives.
 //
-// The PATH here moved 2026-09-21, and the reason is not cosmetic: this fixture is
-// the stand-in for "a real Codex repo", so it has to sit where Codex actually
-// looks. The vendor scans `.agents/skills` (learn.chatgpt.com/docs/build-skills);
-// `.codex/skills` — what this said before — is a directory Codex reads nothing
-// from, so the old fixture proved the nudge fires on a path no user has.
+// This fixture is the stand-in for "a real Codex repo", so it sits where Codex
+// looks: the documented `.agents/skills` (learn.chatgpt.com/docs/build-skills).
 const CODEX_SKILL = ".agents/skills/demo/SKILL.md";
 
 test("a CODEX repo gets the nudge its own linter gives — the layout is not assumed", () => {

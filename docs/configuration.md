@@ -131,6 +131,11 @@ path that does not start with `./` or leaves the plugin is reported as not
 loaded. A plugin that ships only LSP servers (`lspServers` or `.lsp.json`) has
 nothing testbud checks, so it is not scored rather than graded F.
 
+How deep a skill may sit differs too. Claude Code loads
+`.claude/skills/<name>/SKILL.md` and nothing deeper, so testbud lists a skill in
+`.claude/skills/<group>/<name>/` as not loaded. That is advice and costs no
+points. Codex also loads grouped skills, up to six folders down.
+
 Declare every tool the repo is for. If the repo also holds the files of a tool you
 left out, `lint` and `audit` print a note that never fails. `compile` stops in a repo that has files of
 two and declares neither, because it cannot tell which to write for
@@ -171,12 +176,12 @@ tool's layout, looked for under your root.
 
 It only adds — nothing that was read before stops being read. Name a folder under
 a tool that reads nothing there and `lint` and `audit` stop with an error rather than a silent no-op,
-because Codex keeps its skills in `.agents/skills`:
+because Codex keeps its skills in `.agents/skills` or `.codex/skills`:
 
 ```
 ✗ .testbudrc.json: harnesses["codex"].roots names ".ai", but codex reads no surface
   there — nothing would be graded and nothing would be said.
-  Looked for: .ai/.agents/skills/, .ai/prompts/
+  Looked for: .ai/.agents/skills/, .ai/.codex/skills/, .ai/prompts/
 ```
 
 Absolute paths, `"."`, and anything containing `..` are ignored.

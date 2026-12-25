@@ -284,8 +284,8 @@ function installOrStop(args: AgentRunArgs): void {
 
 /* v8 ignore start -- real codex subprocess; validated against the binary, not the unit gate */
 /**
- * The Codex eval-tier `AgentRunner`: install the run's skills into `.agents/skills`
- * (Codex's discovery path, vs Claude's `--plugin-dir`), then drive a real
+ * The Codex eval-tier `AgentRunner`: install the run's skills into the layout's
+ * first skill folder (vs Claude's `--plugin-dir`), then drive a real
  * `codex exec --json` turn. The seam the eval tier dispatches through.
  */
 export function codexEvalAgentRunner(args: AgentRunArgs): Promise<RunOut> {

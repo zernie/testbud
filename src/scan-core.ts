@@ -80,7 +80,12 @@ import {
   type CapabilityNode,
 } from "./core/delegation-trifecta.js";
 import { effectSurface } from "./core/effects.js";
-import type { PluginLayout, SurfaceKind } from "./core/layout.js";
+import {
+  sessionSkillDirs,
+  skillDiscoveryOf,
+  type PluginLayout,
+  type SurfaceKind,
+} from "./core/layout.js";
 import { foldersOf } from "./core/layout-lists.js";
 import { agentNameIn, isFileOf, isRuleFile } from "./core/surface-files.js";
 import type { HarnessDialect } from "./core/dialect.js";
@@ -194,6 +199,22 @@ const matcherOf = (pattern: string | null): ((f: string) => boolean) => {
   return (f) => re.test(f);
 };
 
+/** The `SKILL.md` files in the layout's skill folders, as deep as the harness looks. */
+function skillFilesOf(layout: PluginLayout): (f: string) => boolean {
+  const homes = foldersOf(layout, "skill").map((f) => `${f.dir}/`);
+  const discovery = skillDiscoveryOf(layout);
+  const isRead = (path: string): boolean =>
+    homes.some(
+      (home) =>
+        path.startsWith(home) &&
+        sessionSkillDirs(path.slice(home.length), discovery) !== null,
+    );
+  return (f) => {
+    const parts = f.split("/");
+    return parts.some((_, from) => isRead(parts.slice(from).join("/")));
+  };
+}
+
 /** `pattern` over the folders of two kinds; `null` when the harness lacks either. */
 const nesting = (
   outer: string | null,
@@ -221,7 +242,7 @@ export function makeClassifier(layout: PluginLayout): SurfaceClassifier {
   const skill = dirsPattern(layout, "skill");
   const agent = dirsPattern(layout, "agent");
   const command = dirsPattern(layout, "command");
-  const inSkill = matcherOf(skill && `${skill}/[^/]+/SKILL\\.md$`);
+  const inSkill = skillFilesOf(layout);
   const skillInAgent = matcherOf(nesting(agent, "(?:.+/)?", skill));
   const agentInSkill = matcherOf(nesting(skill, ".+/", agent));
   const agentInCommand = matcherOf(nesting(command, "(?:.+/)?", agent));

@@ -282,6 +282,33 @@ const linkedSkills = ({ layout }: HarnessAdapter): void => {
 
 sharedSuite("a linked skill is graded where it really lives", linkedSkills);
 
+/** Skills in group folders, for a harness that looks more than one folder deep. */
+const groupedSkills: PluginLayout = {
+  ...ownFolders,
+  skillDiscovery: { minDepth: 0, maxDepth: 3, skipHidden: false },
+};
+
+test("a skill is held to the test bar as deep as the harness looks", () => {
+  const dir = makeTmpDir("tc-grouped");
+  const home = "mysurf/skill";
+  write(dir, `${home}/a/SKILL.md`, skill("a"));
+  write(dir, `${home}/group/b/SKILL.md`, skill("b"));
+  write(dir, `${home}/1/2/3/4/SKILL.md`, skill("too-deep"));
+  // `a/c` is a second link away: a scan does not read it, so nor does this.
+  write(dir, "shared/l/SKILL.md", skill("l"));
+  write(dir, "shared/c/SKILL.md", skill("c"));
+  symlinkSync(join(dir, "shared/l"), join(dir, home, "l"));
+  symlinkSync(join(dir, "shared/c"), join(dir, "shared/l/c"));
+  const names = (layout: PluginLayout) =>
+    findUntestedSurfaces(diskView(dir), { basePath: dir, layout })
+      .untested.map((u) => u.name)
+      .sort((x, y) => x.localeCompare(y));
+  // Guards: a skill the scan grades and the coverage report never mentions.
+  assert.deepEqual(names(groupedSkills), ["a", "b", "l"]);
+  assert.deepEqual(names(ownFolders), ["a", "l"]);
+  cleanupTmpDir(dir);
+});
+
 test("a command-only (disable-model-invocation) skill is NOT exempt — it still needs a test", () => {
   const dir = makeTmpDir("tc-userinvoked");
   write(
@@ -931,10 +958,7 @@ test("skillTestNudge: a NON-default harness gets its own route, never another on
   // The half that pins the reason. Same repo shape, Codex layout: the surfaces
   // live under `.agents/skills/`, the nudge finds them (that is what
   // layout-awareness bought), and the nudge must not name an eval this harness
-  // cannot run. The path moved off `.codex/skills` on 2026-09-21 because that
-  // is not a directory Codex reads — the vendor scans `.agents/skills`
-  // (learn.chatgpt.com/docs/build-skills) — so the old fixture measured
-  // layout-awareness against a location no Codex user has.
+  // cannot run.
   const dir = makeTmpDir("nudge-uneval-codex");
   write(dir, ".agents/skills/foo/SKILL.md", skill("foo"));
   write(dir, ".agents/skills/foo/foo.harness.mjs", "// deterministic only\n");

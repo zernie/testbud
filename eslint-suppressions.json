@@ -730,9 +730,6 @@
     }
   },
   "src/adapters/codex/codex.test.ts": {
-    "local/no-harness-names": {
-      "count": 1
-    },
     "local/no-rule-ids": {
       "count": 1
     }

@@ -62,7 +62,7 @@
  */
 
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { uniqueBy } from "remeda";
+import { range, uniqueBy } from "remeda";
 import { matchesAny } from "./core/glob-ignore.js";
 import { testFileExt } from "./core/test-file-ext.js";
 import { assertNever } from "./core/assert-never.js";
@@ -86,7 +86,11 @@ import {
   DEFAULT_TEST_GLOBS as TABLE_TEST_GLOBS,
   RUNNABLE_EXTS,
 } from "./source-kinds.js";
-import { SESSION_SKILL_FILE, type PluginLayout } from "./core/layout.js";
+import {
+  SESSION_SKILL_FILE,
+  skillDiscoveryOf,
+  type PluginLayout,
+} from "./core/layout.js";
 import type { FileFolder } from "./core/layout-files.js";
 import { foldersOf, rootedFolders, suffixesOf } from "./core/layout-lists.js";
 import { agentNameIn } from "./core/surface-files.js";
@@ -530,6 +534,24 @@ function spelledPath(view: FileView, skillDir: string): string | undefined {
   return parent === undefined ? undefined : resolve(parent, at.entry.target);
 }
 
+/** The skills folder `dir`, one glob for each depth the harness looks at. */
+function skillGlobs(dir: string, layout: PluginLayout): readonly string[] {
+  const { minDepth, maxDepth } = skillDiscoveryOf(layout);
+  return range(minDepth, maxDepth + 1).map((depth) =>
+    [dir, ...range(0, depth).map(() => "*"), SESSION_SKILL_FILE].join("/"),
+  );
+}
+
+/** Whether two links lead to `dir`: the scan follows one and refuses the next. */
+function isPastSecondLink({ view, basePath }: Under, dir: string): boolean {
+  const parts = dir.split("/");
+  const links = parts.filter((_, i) => {
+    const at = view.entry(join(basePath, ...parts.slice(0, i + 1)));
+    return at.kind === "present" && at.entry.kind === "symlink";
+  });
+  return links.length > 1;
+}
+
 function listedSkills(
   { view, basePath, rootName }: Under,
   ignore: readonly string[],
@@ -543,12 +565,13 @@ function listedSkills(
   if (homes.length === 0) return out;
   const found = view
     .glob(
-      homes.map(({ dir }) => `${dir}/*/${SESSION_SKILL_FILE}`),
+      homes.flatMap(({ dir }) => skillGlobs(dir, harness.layout)),
       { cwd: basePath, ignore },
     )
     .filter(
       (path) =>
-        !isDependencySkill(view, basePath, join(basePath, dirname(path))),
+        !isDependencySkill(view, basePath, join(basePath, dirname(path))) &&
+        !isPastSecondLink({ view, basePath }, dirname(path)),
     );
   for (const path of found.sort()) {
     out.push({

@@ -19,10 +19,21 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { uniqueBy } from "remeda";
+
+import { codexLayout } from "./layout.js";
 import { codexDroppedParts } from "./plugin-parts.io.js";
 
-/** Where Codex reads a project's skills (`./layout.ts`). */
-const SKILL_ROOT = join(".agents", "skills");
+/** Every folder Codex reads a project's skills from. */
+const SKILL_ROOTS = (codexLayout.surfaces.skill ?? []).map((f) => f.dir);
+
+/** The one of them a new skill goes to: the layout lists it first. */
+function skillHome(): string {
+  const home = SKILL_ROOTS.at(0);
+  if (home === undefined)
+    throw new Error("the Codex layout names no skills folder");
+  return home;
+}
 
 /** One thing a run loads skills from. */
 export interface CodexSkillSource {
@@ -63,20 +74,22 @@ function copyFollowed(
   });
 }
 
-/** The folder that holds the source's skills: a plugin's own, or a Codex project's. */
-const skillsRoot = ({ kind, dir }: CodexSkillSource): string | undefined =>
-  (kind === "skills"
-    ? [dir]
-    : [join(dir, "skills"), join(dir, SKILL_ROOT)]
-  ).find((root) => existsSync(root));
-
-function skillsOf(source: CodexSkillSource): readonly PlannedSkill[] {
-  const root = skillsRoot(source);
-  if (root === undefined) return [];
-  return readdirSync(root)
-    .filter((name) => existsSync(join(root, name, "SKILL.md")))
-    .map((name) => ({ name, from: join(root, name), source: source.dir }));
+/** The folders that hold the source's skills: a plugin's own, or a Codex project's. */
+function skillsRoots({ kind, dir }: CodexSkillSource): readonly string[] {
+  const own = kind === "skills" ? dir : join(dir, "skills");
+  const roots = existsSync(own)
+    ? [own]
+    : SKILL_ROOTS.map((root) => join(dir, root)).filter((r) => existsSync(r));
+  // One folder may be a link to the other: its skills are one set, not two.
+  return uniqueBy(roots, (root) => realpathSync(root));
 }
+
+const skillsOf = (source: CodexSkillSource): readonly PlannedSkill[] =>
+  skillsRoots(source).flatMap((root) =>
+    readdirSync(root)
+      .filter((name) => existsSync(join(root, name, "SKILL.md")))
+      .map((name) => ({ name, from: join(root, name), source: source.dir })),
+  );
 
 const refused = (why: string, cure: string): CodexInstall => ({
   kind: "refused",
@@ -107,9 +120,9 @@ function takenRefusal(
   cwd: string,
 ): CodexInstall | undefined {
   const inProject = ({ name }: PlannedSkill): readonly string[] =>
-    existsSync(join(cwd, SKILL_ROOT, name))
-      ? [`the project itself (${SKILL_ROOT}/${name})`]
-      : [];
+    SKILL_ROOTS.filter((root) => existsSync(join(cwd, root, name))).map(
+      (root) => `the project itself (${root}/${name})`,
+    );
   const clashes = skills.flatMap((s, i) =>
     [
       ...inProject(s),
@@ -126,7 +139,7 @@ function takenRefusal(
 }
 
 /**
- * Install every skill of `sources` into `<cwd>/.agents/skills/<name>/`, or
+ * Install every skill of `sources` where a new one goes in `cwd`, or
  * refuse with nothing copied: a source Codex cannot load whole, or a name the
  * project or another source has.
  */
@@ -139,8 +152,9 @@ export function installCodexSkills(
   const skills = sources.flatMap(skillsOf);
   const taken = takenRefusal(skills, cwd);
   if (taken !== undefined) return taken;
+  const home = skillHome();
   skills.forEach(({ name, from }) => {
-    copyFollowed(from, join(cwd, SKILL_ROOT, name));
+    copyFollowed(from, join(cwd, home, name));
   });
   return { kind: "installed", skills: skills.map((s) => s.name) };
 }

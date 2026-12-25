@@ -4,13 +4,13 @@
  * large, untested. `surface-corpus.golden.test.ts` pins what a scan of each
  * says and proves an adapter's own source that adds nothing changes none of it.
  *
- * A path names no harness: `{skill}` is every folder a registered harness keeps
- * a project's skills in, `{plugin-skill}` a plugin's, so one repository is worth
- * reading under each of them.
+ * A path names no harness: `{skill}` is the folder each registered harness keeps
+ * a project's skills in (`projectHome`), `{plugin-skill}` a plugin's, so one
+ * repository is worth reading under each of them.
  */
 import { ADAPTERS } from "../adapter-registry.js";
 import type { SurfaceKind } from "../core/layout.js";
-import { foldersOf } from "../core/layout-lists.js";
+import { foldersOf, projectHome } from "../core/layout-lists.js";
 import { HEADER_SHAPES } from "./header-shapes.test-support.js";
 
 /** Paths to text, or link paths to what they lead to. */
@@ -26,7 +26,11 @@ export interface CorpusRepo {
 }
 
 const homes = (kind: SurfaceKind, scope: "project" | "plugin") =>
-  ADAPTERS.flatMap((a) => foldersOf(a.layout, kind, scope)).map((f) => f.dir);
+  scope === "project"
+    ? ADAPTERS.flatMap((a) => projectHome(a.layout, kind) ?? [])
+    : ADAPTERS.flatMap((a) => foldersOf(a.layout, kind, scope)).map(
+        (f) => f.dir,
+      );
 
 const FOLDER_OF: Readonly<Record<string, readonly string[]>> = {
   "{skill}": homes("skill", "project"),

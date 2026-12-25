@@ -279,7 +279,7 @@ Names in `code` are the exact export names. Every name below is exported from `t
 | `check.runs(program, { force? })`                      | a shell command ran `program` — read by the compiled-hook parser, any spelling                | Trace                     |
 | `check(name, fn)`                                      | your own predicate holds — named, serialized and scored like the rest                         | anything                  |
 | `check.skill(id)`                                      | the skill `id` resolved (no error), as the harness's adapter reports it                       | Trace                     |
-| `check.mcp(server, tool)`                              | the agent used `mcp__server__tool`                                                            | Trace                     |
+| `check.mcp(server, tool)`                              | the agent used that tool of that MCP server                                                   | Trace                     |
 | `check.subagent(name, [checks])`                       | the `Task` subagent ran + passed nested checks                                                | Trace (nested)            |
 | `check.output(str \| /re/)`                            | the final answer contains/matches (`{ eachReply: true }`: every reply does)                   | Trace                     |
 | `check.received(str \| /re/)`                          | text reached the model (slash-command / injected)                                             | Trace (mock)              |
@@ -330,7 +330,7 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 | `HarnessTestResult`  | What `runHarnessTest` returns; a `Trace` that owns its temp directory.                                                                                                                          |
 | `Trace`              | The record of one agent run: tool calls, hooks, skills, output, turns.                                                                                                                          |
 | `SubagentTrace`      | The part of a trace belonging to one subagent.                                                                                                                                                  |
-| `ToolCall`           | One tool call with its input, result and `outcome`.                                                                                                                                             |
+| `ToolCall`           | One tool call with its input, result and `outcome`. `mcp` names the server and tool of an MCP call.                                                                                             |
 | `CallOutcome`        | What became of a call: `succeeded`, `failed`, `denied` (refused before it ran), or `unknown` with `why`.                                                                                        |
 | `HookFire`           | One hook invocation seen in a run.                                                                                                                                                              |
 | `SkillFire`          | One skill activation.                                                                                                                                                                           |
@@ -348,6 +348,10 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 | `LoadedExtension`    | One extension as loaded: kind, directory and digest.                                                                                                                                            |
 | `ContextEvidence`    | Whether expected context files reached the model's first request.                                                                                                                               |
 | `UnobservableWhy`    | Why context delivery could not be observed.                                                                                                                                                     |
+
+`check.mcp()` reads `ToolCall.mcp` (`{ server, tool }`) and never splits a tool's
+name. A third-party run parser must fill it on every MCP call, or the check does
+not see the call.
 
 ### Types: inputs and options
 

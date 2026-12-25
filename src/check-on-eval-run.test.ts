@@ -41,7 +41,7 @@ const RUN = fakeRun({
     items: [
       call("Read"),
       call("Bash", { shell: "git push" }),
-      call("mcp__srv__search"),
+      call("mcp__srv__search", { mcp: { server: "srv", tool: "search" } }),
     ],
   },
   skills: {

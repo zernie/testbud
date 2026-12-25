@@ -73,6 +73,7 @@ const ToolCallSchema = open({
   resultText: Schema.String,
   outcome: OutcomeSchema,
   shell: Schema.optional(Schema.String),
+  mcp: Schema.optional(open({ server: Schema.String, tool: Schema.String })),
 });
 
 const SubagentSchema = open({

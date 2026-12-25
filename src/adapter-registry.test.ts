@@ -18,10 +18,15 @@ import {
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { PluginLayout } from "./core/layout.js";
+import { settingsTarget } from "./core/layout-lists.js";
 import { THREE, readerOf, thirdHarness } from "./third-harness.test-support.js";
 
 const mdReader = readerOf("CLAUDE.md");
 const agentsReader = readerOf("AGENTS.md");
+
+/** The path of a file the layout declares; the fixture needs it to exist. */
+const pathOf = (file: { readonly path: string } | undefined): string =>
+  file?.path ?? assert.fail("the layout declares no such file");
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -145,7 +150,7 @@ describe("a config declares harnesses", () => {
   });
 
   test("it beats the repo's own files, and so does a flag", () => {
-    const root = repo({ [mdReader.layout.settingsPath]: "{}" });
+    const root = repo({ [pathOf(settingsTarget(mdReader.layout))]: "{}" });
     const byFlag = resolveHarnessSelection({ root, flag: agentsReader.name });
     const byConfig = resolveHarnessSelection({
       root,
@@ -186,8 +191,8 @@ describe("several harnesses are all of them, in registry order", () => {
   test("own files of three harnesses, none declared: a stronger file does not reorder or drop one", () => {
     const root = repo({
       "CLAUDE.md": "# rules\n",
-      [agentsReader.layout.manifestPath]: "",
-      [thirdHarness.layout.manifestPath]: "{}",
+      [pathOf(settingsTarget(agentsReader.layout))]: "",
+      [pathOf(thirdHarness.layout.manifests[0])]: "{}",
     });
     const chosen = chosenOf(resolveHarnessSelection({ root }, THREE));
     assert.deepEqual(
@@ -199,8 +204,8 @@ describe("several harnesses are all of them, in registry order", () => {
       chosen.map((h) => h.basis),
       [
         "CLAUDE.md",
-        agentsReader.layout.manifestPath,
-        thirdHarness.layout.manifestPath,
+        pathOf(settingsTarget(agentsReader.layout)),
+        pathOf(thirdHarness.layout.manifests[0]),
       ].map((path) => ({ kind: "evidence", path })),
     );
   });
@@ -220,13 +225,16 @@ describe("several harnesses are all of them, in registry order", () => {
 
 /** A plugin marketplace root as #1011 found it: a listing and one vendored plugin, no root plugin manifest. */
 function marketplace(layout: PluginLayout): Readonly<Record<string, string>> {
-  assert.ok(layout.marketplacePath);
+  const listing = layout.marketplaces?.[0];
+  assert.ok(listing);
   return {
-    [layout.marketplacePath]: JSON.stringify({
+    [listing]: JSON.stringify({
       name: "m",
       plugins: [{ name: "team", source: "./plugins/team" }],
     }),
-    [`plugins/team/${layout.manifestPath}`]: JSON.stringify({ name: "team" }),
+    [`plugins/team/${pathOf(layout.manifests[0])}`]: JSON.stringify({
+      name: "team",
+    }),
   };
 }
 
@@ -254,7 +262,7 @@ describe("the repo's own files", () => {
   test("a harness's own config beside another's marketplace listing: both", () => {
     const root = repo({
       ...marketplace(mdReader.layout),
-      [agentsReader.layout.manifestPath]: "",
+      [pathOf(settingsTarget(agentsReader.layout))]: "",
     });
     assert.deepEqual(adaptersOf(resolveHarnessSelection({ root })), ADAPTERS);
   });
@@ -307,7 +315,10 @@ describe("a hook line that names no harness", () => {
     );
     assert.equal(
       harnessOfUnnamedHookLine(
-        repo({ "CLAUDE.md": "#\n", [agentsReader.layout.manifestPath]: "" }),
+        repo({
+          "CLAUDE.md": "#\n",
+          [pathOf(settingsTarget(agentsReader.layout))]: "",
+        }),
       ),
       agentsReader,
     );

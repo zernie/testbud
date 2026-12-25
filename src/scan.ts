@@ -53,6 +53,7 @@ import {
   diskHookScan,
   type DependencyFiles,
 } from "./hook-inventory.js";
+import { hookBlocksOf, hookSourceOf } from "./hook-blocks.js";
 // 🔴 THIS MODULE NO LONGER IMPORTS AN ADAPTER, and that is the point of the
 // change rather than tidiness. It is listed as a harness-agnostic detector and
 // it used to import `claudeCodeLayout` + `claudeCodeDialect` to DEFAULT five
@@ -67,11 +68,8 @@ import { isEmptyMachine } from "./score-core.js";
 import { groupFindings } from "./core/finding-groups.js";
 import { groupBlock, plain, type Paint } from "./term-render.js";
 import { brokenSkillRefs, formatSkillRefIssue } from "./skill-refs.js";
-import {
-  executableSourceDirs,
-  materializePrefix,
-  type PluginLayout,
-} from "./core/layout.js";
+import type { PluginLayout } from "./core/layout.js";
+import { executableSourceDirs } from "./core/surface-discovery.js";
 import { excludedBy, type ExcludeSet } from "./exclude.js";
 import { once } from "./core/once.js";
 import { hasInlineRules } from "./core/inline.js";
@@ -105,13 +103,10 @@ import {
   type McpIssue,
 } from "./core/mcp-config.js";
 import {
-  serversIn,
-  mcpServersFileOf,
-  type McpFileSyntax,
-  type McpServers,
-  type McpServersFile,
-} from "./core/mcp-servers-file.js";
-import { agentPluginsMcpSources } from "./core/agent-plugins.js";
+  declaredMcpServers,
+  hidesServers,
+  type McpServerSources,
+} from "./mcp-sources.js";
 import { normalizeHooks, hookEventNames } from "./core/hook-normalize.js";
 import type { DescriptionOverlap } from "./core/description-overlap.js";
 import type { DescriptionBudgetIssue } from "./core/skill-description-budget.js";
@@ -410,10 +405,9 @@ export interface ScanTrifectaFinding {
 }
 
 /**
- * A hook-matcher finding with where its registration is written: the file the
- * loader read the hooks from (`LoadedPlugin.hooksFile`, relative to the
- * scanned directory), and the matcher's line there or why there is none
- * (`core/matcher-location.ts`). The file is carried in `at`, once.
+ * A hook-matcher finding with where its registration is written: the file it
+ * was read from, relative to the scanned directory, and the matcher's line
+ * there or why there is none (`core/matcher-location.ts`). The file is carried in `at`, once.
  */
 export type ScanHookMatcherFinding = Omit<HookMatcherFinding, "path"> & {
   readonly at: SourceLocation;
@@ -777,53 +771,11 @@ export interface HarnessScan {
 // Internals
 // ---------------------------------------------------------------------------
 
-/** An MCP config file its harness reads as strict JSON that does not parse. */
-export interface UnreadMcpFile {
-  readonly file: string;
-  readonly reason: string;
-}
-
-/** The declared MCP servers, and the config files whose servers were not read. */
-export interface McpServerSources {
-  readonly servers: McpServers;
-  /** Every file of the ones looked in that is there, declaring any or not. */
-  readonly files: readonly string[];
-  /** The file each of `servers` is declared in, by server name. */
-  readonly declaredIn: Readonly<Record<string, string>>;
-  /** Non-empty: `servers` is missing whatever these files declare (#742). */
-  readonly unread: readonly UnreadMcpFile[];
-}
-
-/** One MCP config source and what it says about servers. */
-export interface JudgedMcpFile {
-  readonly file: string;
-  readonly config: McpServersFile;
-}
-
 /**
- * The harness's standalone MCP config file (`layout.mcpConfigFile`), judged in
- * the syntax the harness reads it in. One reader for scan and for the CLI's
- * `testbud:mcp` mark check, so the two never disagree about the same file.
- */
-export function standaloneMcpFile(
-  view: FileView,
-  layout: PluginLayout,
-): JudgedMcpFile {
-  const file = layout.mcpConfigFile;
-  return {
-    file,
-    config: mcpServersFileOf(
-      view.read(join(view.root, file)),
-      layout.mcpFileSyntax ?? "jsonc",
-    ),
-  };
-}
-
-/**
- * The declared set the "server X is not declared" checks get. A config file that
- * does not parse hides its servers, so such a finding could be false: those
- * checks then get no set, which is their own gate for "unknowable", and the
- * `mcp-config` finding names the file instead (#742).
+ * The declared set the "server X is not declared" checks get. A config file
+ * whose servers were not read hides them, so such a finding could be false:
+ * those checks then get no set, which is their own gate for "unknowable", and
+ * the `mcp-config` finding names a file that does not parse instead (#742).
  */
 function declaredForUndeclaredChecks(mcp: McpServerSources): readonly string[] {
   return mcp.unread.length > 0 ? [] : Object.keys(mcp.servers);
@@ -831,69 +783,21 @@ function declaredForUndeclaredChecks(mcp: McpServerSources): readonly string[] {
 
 /** Does the repo declare MCP servers, read or not? */
 function declaresMcp(mcp: McpServerSources): boolean {
-  return Object.keys(mcp.servers).length > 0 || mcp.unread.length > 0;
+  return Object.keys(mcp.servers).length > 0 || mcp.unread.some(hidesServers);
 }
 
-/**
- * Collect declared MCP servers from the JSON sources (`.mcp.json` + the plugin
- * manifest's `mcpServers`). Codex's TOML `[mcp_servers]` isn't parsed here (a
- * documented gap); the JSON CC shape is the common case. Merged so a server
- * defined in both sources appears once. Shared by the `mcp-config` check (does
- * each server start?) and `mcp-tool-resolves` (is each referenced server here?).
- *
- * A standalone config file that does not parse is reported in `unread` rather
- * than read as "no servers", but only in the syntax its harness reads it in
- * (`mcpFileSyntax`): a JSONC file strict JSON cannot read is left unjudged.
- * The manifest is read leniently: a manifest that does not parse is the
- * loader's concern (#740), and Codex's is TOML, which never parses as JSON.
- */
-export function collectMcpServers(
-  view: FileView,
-  layout: PluginLayout,
-): McpServerSources {
-  const read = (file: string): string | undefined =>
-    textAt(view, join(view.root, file));
-  // The harness's own locations (from the layout — never a hard-coded literal),
-  // plus the Agent Plugins standard's root `mcp.json` when the repo ships that
-  // manifest. A plugin in the vendor-neutral format declares its servers there,
-  // which no harness layout names — without this the MCP checks would silently
-  // pass over it. Later sources win a name declared twice.
-  const judge =
-    (syntax: McpFileSyntax) =>
-    (file: string): JudgedMcpFile => ({
-      file,
-      config: mcpServersFileOf(view.read(join(view.root, file)), syntax),
-    });
-  const judged = [
-    standaloneMcpFile(view, layout),
-    judge("jsonc")(layout.manifestPath),
-    ...agentPluginsMcpSources(read).map(judge("json")),
-  ];
-  return {
-    files: judged
-      .filter(({ config }) => config.kind !== "absent")
-      .map(({ file }) => file),
-    servers: Object.fromEntries(
-      judged.flatMap(({ config }) => Object.entries(serversIn(config))),
-    ),
-    declaredIn: Object.fromEntries(
-      judged.flatMap(({ file, config }) =>
-        Object.keys(serversIn(config)).map((server) => [server, file]),
-      ),
-    ),
-    unread: judged.flatMap(({ file, config }) =>
-      config.kind === "malformed" ? [{ file, reason: config.reason }] : [],
-    ),
-  };
-}
+/** The folders of the plugin manifests; none for a harness that has no manifest. */
+const manifestDirs = (layout: PluginLayout): readonly string[] =>
+  unique(layout.manifests.map((m) => dirname(m.path)));
 
 /** What is wrong with the declared servers, each with the file that declares it. */
 function mcpIssuesIn(mcp: McpServerSources): readonly InConfigFile<McpIssue>[] {
   return [
-    ...mcp.unread.map(({ file, reason }) => ({
-      ...unreadConfigIssue(file, reason),
-      configFile: file,
-    })),
+    ...mcp.unread.flatMap((u) =>
+      u.kind === "unparsable"
+        ? [{ ...unreadConfigIssue(u.file, u.reason), configFile: u.file }]
+        : [],
+    ),
     ...serverIssues(mcp.servers).map((i) => ({
       ...i,
       configFile: i.kind === "server" ? mcp.declaredIn[i.server] : i.file,
@@ -1293,18 +1197,15 @@ function notesOf(
 }
 
 /**
- * The hook-matcher findings of the hooks file the loader read, each located
- * in its file. No hooks file means no hooks were loaded, so no matcher to
- * judge. The file is read once, and only when it holds a finding, so a
+ * The hook-matcher findings, each located in the file its hook is written in.
+ * A file is read once, and only when it holds a finding, so a
  * repository with no dead matcher reads nothing more and never loads the
  * positional parser.
  */
 function locatedMatchers(
   view: FileView,
-  hooksFile: string | undefined,
-  judge: (file: string) => readonly HookMatcherFinding[],
+  found: readonly HookMatcherFinding[],
 ): readonly ScanHookMatcherFinding[] {
-  const found = hooksFile === undefined ? [] : judge(hooksFile);
   const reads = new Map(
     [...new Set(found.map((f) => f.path))].map((p) => [
       p,
@@ -1420,10 +1321,17 @@ export function scanPlugin(
   // tolerant of the Claude Code nested shape AND the Codex flat shape, so every
   // hook detector below consumes typed `HookRegistration[]` instead of re-walking
   // `unknown`. The single seam where the per-harness hook shape is absorbed.
-  const hookRegs = normalizeHooks(loaded.settings.hooks);
-  // As WRITTEN: a line is read by identity with what compile would write.
-  const asWritten = normalizeHooks(loaded.hooksAsWritten);
   const hookDisk = hookDiskOf(view);
+  // One file at a time, so a finding names the file its hook is written in: a
+  // harness may load several together. As WRITTEN, because a line is read by
+  // identity with what compile would write.
+  const { loaded: hookFiles } = hookBlocksOf(hookSourceOf(view), lay);
+  const inEachHooksFile = <T extends object>(
+    judge: (hooks: unknown) => readonly T[],
+  ): readonly InConfigFile<T>[] =>
+    hookFiles.flatMap(({ hooks: written, file }) =>
+      judge(written).map((issue) => ({ ...issue, configFile: file })),
+    );
   const hookReading = { disk: hookDisk, dependencies: reading.dependencies };
   const hookScan = diskHookScan(dir, lay, hookReading);
   // Every hook on disk — not the loader's choice, which is what a run executes.
@@ -1436,9 +1344,8 @@ export function scanPlugin(
   // (e.g. ananddtyagi/sugar's `[{event:"tool-use",…}]`) — `hookEventNames` reads
   // object keys only and returns [] for an array. We don't interpret a format we
   // don't own.
-  const eventNames = hookEventNames(loaded.settings.hooks);
-  const allHookEventIssues = verifyHookEvents(eventNames, dialect);
-  const hookEventIssues = scoredIssues(allHookEventIssues);
+  const unknownEvents = (written: unknown) =>
+    verifyHookEvents(hookEventNames(written), dialect);
   // The BOUNDED candidate set, read once and handed to the harness that owns
   // the instruction file this repo has. It replaced `readAlwaysLoaded`, which
   // expanded an ADAPTER's globs by walking the whole tree; the bound and the
@@ -1458,7 +1365,7 @@ export function scanPlugin(
     file: lay.instructionFile,
     harnesses: [own],
   });
-  const mcp = collectMcpServers(view, lay);
+  const mcp = declaredMcpServers(view, lay);
   const declaredServers = declaredForUndeclaredChecks(mcp);
   // The stamp is judged here, where the hash and the disk are: the spec a stamp
   // names is checked for existence from the root compile ran in, never run.
@@ -1476,7 +1383,6 @@ export function scanPlugin(
     root: resolve(dir),
     installedFrom: (skillDir) =>
       installedPackageOf(view, resolve(dir), skillDir),
-    materializeRoot: materializePrefix(lay),
     dialect,
     sources: loaded.sources,
     sharedDirs: opts.sharedDirs,
@@ -1562,10 +1468,6 @@ export function scanPlugin(
     checked: checked.map((f) => f.path),
   });
   const where = { root: resolve(dir), sources: loaded.sources };
-  const inHooksFile = <T extends object>(issue: T): InConfigFile<T> => ({
-    ...issue,
-    configFile: loaded.hooksFile ?? "",
-  });
   return {
     dir,
     counted,
@@ -1591,18 +1493,21 @@ export function scanPlugin(
     skillRefIssues: brokenSkillRefs(
       skillRefSources(loaded.files, cls, where),
     ).map((i) => ({ path: i.path, message: formatSkillRefIssue(i) })),
-    hookEventIssues: hookEventIssues.map(inHooksFile),
-    vocabularyNotes: collectVocabularyNotes(allHookEventIssues, agents),
+    hookEventIssues: inEachHooksFile((written) =>
+      scoredIssues(unknownEvents(written)),
+    ),
+    vocabularyNotes: collectVocabularyNotes(
+      unknownEvents(loaded.settings.hooks),
+      agents,
+    ),
     ...(notLoadedAgents.length > 0 ? { notLoadedAgents } : {}),
     frontmatterIssues: remap(frontmatterIssuesFor(loaded.files, cls)),
     frontmatterValueIssues: remap(frontmatterValueIssuesFor(loaded.files, cls)),
     skillMetaIssues: remap(skillMetaIssuesFor(loaded.files, cls)),
     mcpIssues: mcpIssuesIn(mcp),
-    mcpHookIssues: verifyMcpHookTargets(
-      loaded.settings.hooks,
-      declaredServers,
-      dialect,
-    ).map(inHooksFile),
+    mcpHookIssues: inEachHooksFile((written) =>
+      verifyMcpHookTargets(written, declaredServers, dialect),
+    ),
     descriptionOverlaps: descriptionOverlapsFor(loaded.files, cls, where),
     descriptionBudgetIssues: descriptionBudgetFor(loaded.files, cls, where),
     ...collectSurfaceFindings(agents, skills),
@@ -1616,32 +1521,37 @@ export function scanPlugin(
       })),
       ...unreadableFiles(view, lay, loaded),
     ],
-    pluginLayoutIssues: pluginDirLayoutIssues(
-      resolve(dir, dirname(lay.manifestPath)),
-      // 🔴 THE HOOK SCRIPTS DIR IS NAMED, NOT DERIVED FROM A FILE PATH. This
-      // used to be `lay.hooksConventionPath.split("/")[0]`, copied here and into
-      // the twin: it reads `hooks` from `hooks/hooks.json`, but `.codex` from
-      // `.codex/hooks.json` — a REGISTRATION directory, not a scripts one, so
-      // for Codex the detector was watching the wrong directory entirely. The
-      // layout names it (`hookScriptsDir`) and `executableSourceDirs` joins it
-      // to the surfaces.
-      executableSourceDirs(lay),
-      { existsSync: hookDisk.exists, isDirectory: isDirectoryIn(view) },
+    pluginLayoutIssues: manifestDirs(lay).flatMap((manifestDir) =>
+      pluginDirLayoutIssues(
+        resolve(dir, manifestDir),
+        // The hook scripts folder is the one the layout names: a registration
+        // file's own folder (`.codex/hooks.json`) may hold no scripts.
+        executableSourceDirs(lay),
+        { existsSync: hookDisk.exists, isDirectory: isDirectoryIn(view) },
+      ),
     ),
     delegationRisks: collectDelegationTrifecta(agents, dialect),
     hookBlockFindings:
       blockIneffectiveEventsOf(dialect).length > 0
-        ? hookBlockIssues(collectHookBlockEntries(asWritten, hookScan), {
-            noEffectEvents: new Set(blockIneffectiveEventsOf(dialect)),
-            permissionDecisionEvents: new Set(
-              permissionDecisionEventsOf(dialect),
+        ? inEachHooksFile((written) =>
+            hookBlockIssues(
+              collectHookBlockEntries(normalizeHooks(written), hookScan),
+              {
+                noEffectEvents: new Set(blockIneffectiveEventsOf(dialect)),
+                permissionDecisionEvents: new Set(
+                  permissionDecisionEventsOf(dialect),
+                ),
+                readFileSync: hookDisk.read,
+              },
             ),
-            readFileSync: hookDisk.read,
-          }).map(inHooksFile)
+          )
         : [],
-    hookMatcherFindings: locatedMatchers(view, loaded.hooksFile, (file) =>
+    hookMatcherFindings: locatedMatchers(
+      view,
       hookMatcherIssues(
-        collectHookMatchers(hookRegs, file),
+        hookFiles.flatMap(({ hooks: written, file }) =>
+          collectHookMatchers(normalizeHooks(written), file),
+        ),
         declaredServers,
         dialect,
       ),

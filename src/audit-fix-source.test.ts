@@ -74,10 +74,12 @@ describe("a dead hook matcher names the matcher and its fix", () => {
     ).toBeNull();
   });
 
-  it("says a form to write when no suggestion is recoverable, and invents none", () => {
-    const form = hookMatcherBrief({ kind: "mcp-form", matcher: "mcp_x" });
-    // Guards: an MCP form finding with no way forward.
-    expect(form?.edit).toContain("mcp__<server>__<tool>");
+  it("keeps the full message of an MCP form with no server to suggest", () => {
+    // Guards: the way forward, which only the message spells as the agent does.
+    expect(hookMatcherBrief({ kind: "mcp-form", matcher: "mcp_" })).toBeNull();
+  });
+
+  it("invents no fix for a typo with no near tool", () => {
     // Guards: a typo with no near tool inventing a replacement.
     expect(
       hookMatcherBrief({ kind: "tool-typo", matcher: "zzz" })?.edit,

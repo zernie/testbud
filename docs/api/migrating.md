@@ -2,6 +2,82 @@
 
 The migration tables for names the testing API and the adapter kit renamed or moved, with what to write instead.
 
+## Migrating to v83.2
+
+### For an adapter author: a layout names files and folders in lists
+
+A layout can now name several files or folders for one thing. Every list is
+ordered highest precedence first
+([what each order decides](../authoring-an-adapter.md#the-lists-in-a-layout)).
+The old single fields are deleted. A folder is now spelled in full, from the
+repository root.
+
+| Before                                             | After                                                                         |
+| -------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `manifestPath: p`                                  | `manifests: [{ path: p, codec }]`; `[]` for no manifest                       |
+| `marketplacePath: p`                               | `marketplaces: [p]`                                                           |
+| `hooksConventionPath: p`                           | `hookFiles: [{ kind: "file", path: p, scope }]`                               |
+| `settingsPath: p`                                  | `settings: { repo: [{ path: p, codec }] }`                                    |
+| `settingsLocalInfix: "local"`                      | `settings.local: [{ path: ".x/settings.local.json", codec }]`, the whole path |
+| `settings: codec`                                  | the `codec` of each file in `settings`, `manifests` and `mcpFiles`            |
+| `surfaces: { skill: "skills" }`                    | a list per kind: `surfaces: { skill: [{ dir: "skills", scope: "plugin" }] }`  |
+| `userSurfaceRoot: ".x"`                            | a folder of its own in each list: `{ dir: ".x/skills", scope: "project" }`    |
+| `rulesDir: "rules"`                                | `rules: [{ dir: ".x/rules", scope: "project" }]`, the whole path              |
+| `pluginRootToken` on the layout                    | `pluginRootTokens: ["${X}"]`; `[]` for none                                   |
+| `pluginRootToken` on the dialect                   | deleted: the layout alone names the tokens                                    |
+| `mcpConfigFile: p`                                 | `mcpFiles: [{ path: p, codec, key }]`                                         |
+| `mcpFileSyntax: "jsonc"`                           | `codec: settingsCodecs.jsonc` on that file                                    |
+| `mcpManifestKey: "mcpServers"`                     | the manifest as a file of `mcpFiles`, with `key: ["mcpServers"]`              |
+| `lspServers.configFile: p`                         | `lspServers.files: [p]`                                                       |
+| `outputStyles.dir: "output-styles"`                | `outputStyles.folders: [{ dir, scope }]`, each a whole path                   |
+| `mcpToolPattern` on the dialect                    | `mcpTool`: `joinedMcpNames(prefix, separator)`, or your own `{ name, read }`  |
+| the type `SurfaceDirs`                             | `SurfaceFolders`                                                              |
+| `layouts.surfaceDirs(layout)`: one folder per kind | every folder of every kind                                                    |
+| a run parser with no `mcp` on a `ToolCall`         | fill `mcp: { server, tool }` on every MCP call, for `check.mcp()`             |
+
+<!-- testbud:ignore -->
+
+```ts
+// before
+const layout: PluginLayout = {
+  // …name, instructionFile, owns and instructionChain stay
+  manifestPath: ".myagent/config.json",
+  settingsPath: ".myagent/settings.json",
+  settings: settingsCodecs.json,
+  surfaces: { skill: "skills", agent: "agents" },
+  userSurfaceRoot: ".myagent",
+  rulesDir: "rules",
+  pluginRootToken: "${MY_PLUGIN_ROOT}",
+  mcpConfigFile: ".mcp.json",
+  mcpManifestKey: "mcpServers",
+};
+
+// after
+const json = settingsCodecs.json;
+const manifest = { path: ".myagent/config.json", codec: json };
+const layout: PluginLayout = {
+  // …name, instructionFile, owns and instructionChain stay
+  manifests: [manifest],
+  settings: { repo: [{ path: ".myagent/settings.json", codec: json }] },
+  surfaces: {
+    skill: [
+      { dir: ".myagent/skills", scope: "project" },
+      { dir: "skills", scope: "plugin" },
+    ],
+    agent: [
+      { dir: ".myagent/agents", scope: "project" },
+      { dir: "agents", scope: "plugin" },
+    ],
+  },
+  rules: [{ dir: ".myagent/rules", scope: "project" }],
+  pluginRootTokens: ["${MY_PLUGIN_ROOT}"],
+  mcpFiles: [
+    { ...manifest, key: ["mcpServers"] },
+    { path: ".mcp.json", codec: json, key: ["mcpServers"] },
+  ],
+};
+```
+
 ## Migrating to v82
 
 ### For an eval author: an eval takes the setup a test takes

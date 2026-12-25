@@ -8,6 +8,8 @@ import { describe, expect, test } from "vitest";
 
 import { manifestOverlays, type OverlayReaders } from "./manifest-surfaces.js";
 import type { PluginLayout } from "./core/layout.js";
+import { jsonSettingsCodec } from "./core/settings-codec.js";
+import { thirdHarness } from "./third-harness.test-support.js";
 
 type Reason = "missing" | "not-a-file" | "not-a-dir";
 
@@ -26,7 +28,8 @@ function readers(
     rootName: "p",
     excluded,
     kindOf: (path) => {
-      if (Object.hasOwn(files, at(path))) return "file";
+      if (path === "/p/manifest.json" || Object.hasOwn(files, at(path)))
+        return "file";
       return path === "/p" || under(path).length > 0 ? "dir" : "missing";
     },
     readDir: (dir) => ({
@@ -44,9 +47,14 @@ function readers(
 }
 
 /** A test layout declaring one key of each entry kind. */
-const layout = {
-  manifestPath: "manifest.json",
-  surfaces: { skill: "skills", agent: "agents", command: "commands" },
+const layout: PluginLayout = {
+  ...thirdHarness.layout,
+  manifests: [{ path: "manifest.json", codec: jsonSettingsCodec }],
+  surfaces: {
+    skill: [{ dir: "skills", scope: "plugin" }],
+    agent: [{ dir: "agents", scope: "plugin" }],
+    command: [{ dir: "commands", scope: "plugin" }],
+  },
   manifestSurfaces: {
     agent: { key: "agents", combine: "replaces", entries: "file" },
     skill: {
@@ -62,10 +70,7 @@ const layout = {
       namedObject: true,
     },
   },
-} as const satisfies Pick<
-  PluginLayout,
-  "manifestPath" | "surfaces" | "manifestSurfaces"
->;
+};
 
 const overlays = (
   manifest: Readonly<Record<string, unknown>>,
@@ -93,7 +98,7 @@ describe("manifestOverlays", () => {
       { agents: ["./a.md", "./sub/b.md"] },
       { "a.md": "A", "sub/b.md": "B" },
     );
-    expect(o).toMatchObject({ surface: "agents", combine: "replaces" });
+    expect(o).toMatchObject({ kind: "agent", combine: "replaces" });
     expect(o.tree.files).toEqual({ "a.md": "A", "b.md": "B" });
     expect(o.tree.origin).toEqual({ "a.md": "/p/a.md", "b.md": "/p/sub/b.md" });
   });

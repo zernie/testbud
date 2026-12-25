@@ -9,7 +9,7 @@
  * `testbud lint` did not mention them at all.
  *
  * The additive promise is tested as hard as the feature: a layout without
- * `rulesDir` must behave EXACTLY as before, and rules must not start counting as
+ * `rules` must behave EXACTLY as before, and rules must not start counting as
  * a loadable machine (they are instructions, not an invocable surface).
  */
 import { test } from "vitest";
@@ -113,7 +113,7 @@ test("frontmatter-valid now sees a broken rule file", () => {
 });
 
 test("a rule in a SUBDIRECTORY is classified — the dir is read recursively", () => {
-  // 🔴 THE CLASSIFIER USED TO BE FLAT (`<rulesDir>/[^/]+\.md`) WHILE THE LOADER
+  // 🔴 THE CLASSIFIER USED TO BE FLAT (`<rules folder>/[^/]+\.md`) WHILE THE LOADER
   // WALKED THE DIRECTORY RECURSIVELY, so a nested rule was READ into the file
   // map and classified as nothing: never frontmatter-checked, never counted,
   // never weighed (zernie/testbud#262 §3). Vendor: all `.md` files under a rules
@@ -183,9 +183,9 @@ test("rules alone are NOT a loadable machine", () => {
   }
 });
 
-test("a layout WITHOUT rulesDir reads nothing and classifies nothing", () => {
+test("a layout WITHOUT rules folders reads nothing and classifies nothing", () => {
   // Byte-for-byte the old behaviour for any harness that does not have the layer.
-  const noRules = { ...claudeCodeLayout, rulesDir: undefined };
+  const noRules = { ...claudeCodeLayout, rules: undefined };
   const dir = withRules((d) => {
     skillAt(d, ".claude", "demo");
     mkdirSync(join(d, ".claude", "rules"), { recursive: true });

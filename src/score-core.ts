@@ -457,7 +457,8 @@ function contractRows(r: ScanReport): readonly Deduction[] {
       caps: true,
       n: r.mcpIssues.length,
       weight: W_DANGLING_REF,
-      label: "MCP server(s) that can't start (no command/url)",
+      label:
+        "MCP config problem(s): a server with no command/url, or a file that does not parse",
     },
     {
       id: "mcp-hook",

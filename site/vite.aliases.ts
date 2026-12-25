@@ -52,6 +52,8 @@ export const ENGINE_MODULES = [
   // harness directories it fetches from them, instead of keeping a hand-written
   // copy of the directory names the layout already holds.
   "core/layout",
+  "core/layout-lists",
+  "core/surface-discovery",
   "adapters/claude-code/layout",
   // And the DIALECT beside it, for the same "derive, do not re-list" reason:
   // `fetchRepo.ts` takes the root instruction filenames it fetches from

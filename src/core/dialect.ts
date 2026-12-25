@@ -26,6 +26,7 @@ import type { SkillListingRules } from "./skill-listing.js";
 import type { FrontmatterLoadRules } from "./frontmatter-read.js";
 import type { HookMatcherSubjects } from "./matcher-subjects.js";
 import type { AgentFileRules } from "./agent-files.js";
+import type { McpToolNames } from "./mcp-names.js";
 
 /**
  * Every SKILL.md frontmatter key the COMPILER knows how to render, in the order
@@ -100,8 +101,12 @@ export interface HarnessDialect {
   readonly builtinAgentTools: readonly string[];
   /** Tools the platform never exposes to a subagent (a listed one is dead). */
   readonly neverAvailableTools: readonly string[];
-  /** Matches an MCP tool reference, e.g. `mcp__server__tool`. */
-  readonly mcpToolPattern: RegExp;
+  /**
+   * How this harness spells an MCP tool, e.g. `mcp__server__tool`, both ways.
+   * `joinedMcpNames(prefix, separator)` makes it for a harness that joins the
+   * two names.
+   */
+  readonly mcpTool: McpToolNames;
   /**
    * MCP servers the harness provides itself, available to a contract WITHOUT the
    * plugin declaring them — e.g. Claude Code's built-in `ide` integration
@@ -147,8 +152,6 @@ export interface HarnessDialect {
   readonly permissionDecisionHookEvents?: readonly string[];
   /** Instruction-file targets the harness reads (also the h1 heading). */
   readonly instructionTargets: readonly string[];
-  /** The env token expanded to the plugin root in hook commands. */
-  readonly pluginRootToken: string;
   /**
    * The SKILL.md frontmatter keys this harness READS. The compiler emits a key
    * iff it is listed here, so a harness that reads only the cross-tool shape

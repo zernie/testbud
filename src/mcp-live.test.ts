@@ -11,7 +11,9 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { ADAPTERS } from "./adapter-registry.js";
+import { projectHome, settingsFiles } from "./core/layout-lists.js";
 import { mapView } from "./core/map-view.js";
+import { settingsCodecs } from "./core/settings-codec.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import type { PluginLayout } from "./core/layout.js";
 import { diskView } from "./host/disk-view.io.js";
@@ -24,6 +26,7 @@ import {
 } from "./mcp-live.js";
 
 import { THREE } from "./third-harness.test-support.js";
+import { declaring } from "./testing/two-sources.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 
 function write(dir: string, rel: string, content: string): void {
@@ -40,14 +43,12 @@ const FIXTURE = join(
 
 /** The `probe` subagent's file in the layout's agent folder. */
 function agentFile(layout: PluginLayout): string {
-  return [layout.userSurfaceRoot, layout.surfaces.agent, "probe.md"]
-    .filter((part) => part !== undefined && part !== "")
-    .join("/");
+  return `${projectHome(layout, "agent") ?? ""}/probe.md`;
 }
 
 /** Live resolution checks the tools an agent declares: only a harness with subagents has any. */
 const WITH_AGENTS = ADAPTERS.filter(
-  (a) => a.layout.surfaces.agent !== undefined,
+  (a) => projectHome(a.layout, "agent") !== null,
 );
 
 test("some registered harness has subagents to check", () => {
@@ -134,6 +135,7 @@ test("serverConfigs starts a stdio entry and nothing else", () => {
     local: { kind: "stdio", config: { command: "node", args: ["s.js"] } },
     remote: { kind: "remote", url: "https://x" },
     broken: { kind: "unstartable", why: "bad-launch-field" },
+    changed: { kind: "override" },
   });
   // Guards: a stdio entry is started with its own parsed config.
   assert.deepEqual(configs.local, { command: "node", args: ["s.js"] });
@@ -143,14 +145,16 @@ test("serverConfigs starts a stdio entry and nothing else", () => {
     [configs.remote, configs.broken],
     [{ command: "" }, { command: "" }],
   );
+  // Guards: how an override starts is not in this repository, so it is not tried.
+  assert.ok(!("changed" in configs));
 });
 
 /** `mcp-refs` on for every file. */
 const ON = (): boolean => true;
 
-/** The mark check reads the MCP config at `.mcp.json`; every adapter that does. */
-const WITH_MCP_JSON = ADAPTERS.filter(
-  (a) => a.layout.mcpConfigFile === ".mcp.json",
+/** Every adapter that reads servers from `.mcp.json`. */
+const WITH_MCP_JSON = ADAPTERS.filter((a) =>
+  a.layout.mcpFiles.some((f) => f.path === ".mcp.json"),
 );
 
 for (const adapter of WITH_MCP_JSON) {
@@ -268,7 +272,13 @@ for (const adapter of WITH_MCP_JSON) {
 describe("verifyLiveMcpMarks over several harnesses", () => {
   const LAYOUTS: readonly PluginLayout[] = THREE.map(({ layout, name }) => ({
     ...layout,
-    mcpConfigFile: `${name}.mcp.json`,
+    mcpFiles: [
+      {
+        path: `${name}.mcp.json`,
+        codec: settingsCodecs.json,
+        key: ["mcpServers"],
+      },
+    ],
   }));
   const server = { command: process.execPath, args: [FIXTURE] };
   const declares = (name: string): string =>
@@ -281,7 +291,7 @@ describe("verifyLiveMcpMarks over several harnesses", () => {
     );
   /** Each harness declares a server of its own: `s0`, `s1`, `s2`. */
   const OWN = Object.fromEntries(
-    LAYOUTS.map((l, i) => [l.mcpConfigFile, declares(`s${String(i)}`)]),
+    LAYOUTS.map((l, i) => [l.mcpFiles[0].path, declares(`s${String(i)}`)]),
   );
 
   // Guards: a server one harness declares is not "undeclared" for the others.
@@ -311,8 +321,38 @@ describe("verifyLiveMcpMarks over several harnesses", () => {
 
   // Guards: an unreadable config may declare the server, so nothing is called undeclared.
   it("a config that does not parse leaves the marks to lint", async () => {
-    const files = { ...OWN, [LAYOUTS[0].mcpConfigFile]: "{" };
+    const files = { ...OWN, [LAYOUTS[0].mcpFiles[0].path]: "{" };
     const text = "Use `testbud:mcp s0#echo`.\n";
     expect(await check({ ...files, "RULES.md": text })).toEqual([]);
   });
 });
+
+/** Every settings file a harness reads servers from. */
+const OVERRIDING = ADAPTERS.flatMap(({ name, layout }) =>
+  layout.mcpFiles
+    .filter((f) => settingsFiles(layout).some((s) => s.path === f.path))
+    .map((file) => ({ name, layout, file, path: file.path })),
+);
+
+test("some harness reads servers from its settings", () => {
+  // Guards: the cases below run at least once.
+  assert.ok(OVERRIDING.length > 0);
+});
+
+test.each(OVERRIDING)(
+  "$name: a mark of a server $path only overrides is left alone",
+  async ({ layout, file }) => {
+    const files = {
+      ...declaring(file, { db: { enabled: false } }),
+      "RULES.md": "Use `testbud:mcp db#query`.\n",
+    };
+    const got = await verifyLiveMcpMarks(
+      mapView(files, "/r"),
+      { files: ["RULES.md"], ruleOn: ON },
+      { layouts: [layout] },
+    );
+    // Guards: a server the user's own settings start is not called undeclared
+    // or unreachable because the project's settings only change it.
+    expect(got).toEqual([]);
+  },
+);

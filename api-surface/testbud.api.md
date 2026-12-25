@@ -1053,6 +1053,10 @@ export type TokenBudget = {
 export interface ToolCall {
     // (undocumented)
     readonly input: unknown;
+    readonly mcp?: {
+        readonly server: string;
+        readonly tool: string;
+    };
     // (undocumented)
     readonly name: string;
     readonly outcome: CallOutcome;

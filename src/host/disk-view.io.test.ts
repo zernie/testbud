@@ -35,10 +35,10 @@ import {
   listingOf,
   type GlobOptions,
 } from "../core/file-view.js";
-import { materializePrefix, type PluginLayout } from "../core/layout.js";
+import type { PluginLayout } from "../core/layout.js";
+import { foldersOf, type FolderKind } from "../core/layout-lists.js";
 import { layered } from "../core/layered-view.js";
 import { mapView } from "../core/map-view.js";
-import { outputStyleHomes } from "../core/output-style.js";
 import { makeTmpDir } from "../core/tmp-root.js";
 import { excludeSet } from "../exclude.js";
 import type { HookDisk } from "../hook-inventory.js";
@@ -277,23 +277,12 @@ describe("projections over the disk, listing", () => {
 
 /** A repository laid out for `layout`: a match and a near miss for each glob the coverage scan makes. */
 function coverageFixture(layout: PluginLayout): Fixture {
-  const prefix = materializePrefix(layout);
-  const homes = (dir: string | undefined): readonly string[] =>
-    dir === undefined ? [] : [dir, ...(prefix ? [`${prefix}/${dir}`] : [])];
-  const under = (dir: string | undefined, rels: readonly string[]) =>
-    homes(dir).flatMap((h) => rels.map((r) => `${h}/${r}`));
+  const under = (kind: FolderKind, rels: readonly string[]) =>
+    foldersOf(layout, kind).flatMap((f) => rels.map((r) => `${f.dir}/${r}`));
   const paths = [
-    ...under(layout.surfaces.skill, [
-      "a/SKILL.md",
-      "a/deep/SKILL.md",
-      "a/a.eval.mjs",
-    ]),
-    ...under(layout.surfaces.agent, ["r.md", "t/l.md", "r.spec.ts"]),
-    ...outputStyleHomes(layout).flatMap((h) => [
-      `${h}/s.md`,
-      `${h}/.d.md`,
-      `${h}/sub/t.md`,
-    ]),
+    ...under("skill", ["a/SKILL.md", "a/deep/SKILL.md", "a/a.eval.mjs"]),
+    ...under("agent", ["r.md", "t/l.md", "r.spec.ts"]),
+    ...under("output-style", ["s.md", ".d.md", "sub/t.md"]),
     "t/u.harness.mjs",
     "up/U.HARNESS.mjs", // not beside t/u.harness.mjs: one file on macOS
     ".d/v.harness.mjs",

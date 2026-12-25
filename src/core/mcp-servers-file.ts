@@ -1,26 +1,18 @@
 /**
- * What a standalone MCP config file (`.mcp.json`) says about servers (#742).
+ * What one file of a layout's `mcpFiles` says about servers (#742).
  *
- * "No file", "a file that does not parse" and "a file with no `mcpServers`" are
- * different facts, so they are different cases instead of one `{}`: a `{}` made
- * a broken `.mcp.json` read as "no servers declared", and every check downstream
- * either passed silently or blamed a server for not being declared. Pure: the
- * caller hands in what reading the file gave and the syntax its harness reads
- * the file in (the layout's `mcpFileSyntax`).
- *
- * Only a file its harness reads as strict JSON can be called malformed. A JSONC
- * file (comments, trailing commas) that strict JSON cannot read is `unjudged`:
- * testbud has no JSONC reader on this path, and calling a valid file broken is
- * worse than not reading it.
+ * "No file", "a file that does not parse", "a file whose key holds something
+ * else than servers" and "a file without the key" are different facts, so they
+ * are different cases instead of one `{}`: a `{}` made a broken `.mcp.json`
+ * read as "no servers declared", and every check downstream either passed
+ * silently or blamed a server for not being declared. Pure: the caller hands in
+ * what reading the file gave, with the codec its harness reads it with and the
+ * key the servers are under.
  */
-import * as Result from "effect/Result";
 import { z } from "zod";
 import type { ReadOutcome } from "./file-view.js";
-import type { PluginLayout } from "./layout.js";
+import type { McpFile } from "./layout-files.js";
 import type { McpServerConfig } from "./mcp.js";
-
-/** How a harness reads its MCP config file: the layout's own field. */
-export type McpFileSyntax = NonNullable<PluginLayout["mcpFileSyntax"]>;
 
 /**
  * Why a server entry cannot start. Only the first two are reported by the
@@ -32,10 +24,15 @@ export type Unstartable =
   | "no-command-or-url"
   | "bad-launch-field";
 
-/** One `mcpServers` entry, parsed once: how it is reached, or why it cannot be. */
+/** One server entry, parsed once: how it is reached, or why it cannot be. */
 export type McpServer =
   | { readonly kind: "stdio"; readonly config: McpServerConfig }
   | { readonly kind: "remote"; readonly url: string }
+  /**
+   * Changes a server of the same name that another layer of the settings
+   * declares (the user's own file), and says nothing of how to reach it.
+   */
+  | { readonly kind: "override" }
   | { readonly kind: "unstartable"; readonly why: Unstartable };
 
 /** Declared servers by name. */
@@ -44,10 +41,10 @@ export type McpServers = Readonly<Record<string, McpServer>>;
 /** What an MCP config file says about servers, one case per distinct fact. */
 export type McpServersFile =
   | { readonly kind: "absent" }
-  /** Cannot be read, or is strict JSON that does not parse or has the wrong shape. */
-  | { readonly kind: "malformed"; readonly reason: string }
-  /** A JSONC file strict JSON cannot read: not judged, no servers read. */
-  | { readonly kind: "unjudged"; readonly reason: string }
+  /** Cannot be read, or not in the format its harness reads it in. */
+  | { readonly kind: "unparsable"; readonly reason: string }
+  /** Parses, but what is under its key is not an object of servers. */
+  | { readonly kind: "wrong-shape"; readonly reason: string }
   | { readonly kind: "no-servers" }
   | { readonly kind: "servers"; readonly servers: McpServers };
 
@@ -79,69 +76,92 @@ function serverOf(entry: unknown): McpServer {
   return { kind: "unstartable", why: unstartableWhy(entry) };
 }
 
-// Only the part testbud reads is checked; every other key passes through. Each
-// server entry is parsed here, once, so no reader downstream sees `unknown`.
-const McpJson = z.looseObject({
-  mcpServers: z.record(z.string(), z.unknown().transform(serverOf)).optional(),
-});
+// Each server entry is parsed here, once, so no reader downstream sees `unknown`.
+const Servers = z.record(z.string(), z.unknown().transform(serverOf));
 
-const messageOf = (e: unknown): string =>
-  e instanceof Error ? e.message : String(e);
+/**
+ * Why a codec refused the text, on one line. The TOML parser ends its first
+ * line with a colon and draws the place under it; the drawing is dropped.
+ */
+function reasonOf(e: unknown): string {
+  const lines = (e instanceof Error ? e.message : String(e)).split("\n");
+  return lines[0].endsWith(":")
+    ? lines[0].slice(0, -1)
+    : lines.map((l) => l.trim()).join(" ");
+}
 
-// eslint-disable-next-line functional/prefer-immutable-types -- effect/Result is a library class instance; its shape is not ours to freeze.
-function parseJson(text: string): Result.Result<unknown, string> {
+type Parsed = { readonly value: unknown } | { readonly failed: string };
+
+function parsed(text: string, codec: McpFile["codec"]): Parsed {
   try {
-    const value: unknown = JSON.parse(text);
-    return Result.succeed(value);
+    return { value: codec.parse(text) };
   } catch (e) {
-    return Result.fail(messageOf(e));
+    return { failed: reasonOf(e) };
   }
 }
 
 // A leading byte order mark is stripped: no reader is known to reject one, so
-// it is not called malformed (a miss toward silence, never a false finding).
+// it is not called unparsable (a miss toward silence, never a false finding).
 const BOM = "\uFEFF";
 const withoutBom = (text: string): string =>
   text.startsWith(BOM) ? text.slice(BOM.length) : text;
 
-/** The servers in parsed JSON, or why the shape is wrong. */
-// eslint-disable-next-line functional/prefer-immutable-types -- effect/Result, as above.
-function serversOf(value: unknown): Result.Result<McpServersFile, string> {
-  const parsed = McpJson.safeParse(value);
-  if (!parsed.success) {
-    // One line: the prettified issue list spans several.
-    return Result.fail(z.prettifyError(parsed.error).split("\n").join(" "));
-  }
-  const { mcpServers } = parsed.data;
-  return Result.succeed(
-    mcpServers === undefined
-      ? { kind: "no-servers" }
-      : { kind: "servers", servers: mcpServers },
+type Step = { readonly at: unknown } | { readonly wrong: string };
+
+/** One step down the key, stopping at the first value that is not an object. */
+const down = (from: Step, step: string, name: string): Step => {
+  if ("wrong" in from || from.at === undefined) return from;
+  const here = ConfigObject.safeParse(from.at);
+  return here.success ? { at: here.data[step] } : { wrong: name };
+};
+
+/** What is under `key`, or the part of the key that holds no object. */
+const under = (value: unknown, key: McpFile["key"]): Step =>
+  key.reduce<Step>(
+    (from, step, i) => down(from, step, key.slice(0, i).join(".")),
+    { at: value },
   );
+
+const wrongShape = (name: string): McpServersFile => ({
+  kind: "wrong-shape",
+  reason: `"${name}" is not an object of servers`,
+});
+
+function serversUnder(value: unknown, key: McpFile["key"]): McpServersFile {
+  const found = under(value, key);
+  if ("wrong" in found) return wrongShape(found.wrong);
+  if (found.at === undefined) return { kind: "no-servers" };
+  const servers = Servers.safeParse(found.at);
+  return servers.success
+    ? { kind: "servers", servers: servers.data }
+    : wrongShape(key.join("."));
 }
 
-function configOfText(text: string, syntax: McpFileSyntax): McpServersFile {
-  const got = Result.flatMap(parseJson(withoutBom(text)), serversOf);
-  if (Result.isSuccess(got)) return got.success;
-  return syntax === "json"
-    ? { kind: "malformed", reason: got.failure }
-    : { kind: "unjudged", reason: got.failure };
+function configOfText(
+  text: string,
+  { codec, key }: Pick<McpFile, "codec" | "key">,
+): McpServersFile {
+  const got = parsed(withoutBom(text), codec);
+  if ("failed" in got) return { kind: "unparsable", reason: got.failed };
+  return ConfigObject.safeParse(got.value).success
+    ? serversUnder(got.value, key)
+    : { kind: "unparsable", reason: "not an object" };
 }
 
 /** What reading an MCP config file gave, as servers. */
 export function mcpServersFileOf(
   read: ReadOutcome,
-  syntax: McpFileSyntax,
+  file: Pick<McpFile, "codec" | "key">,
 ): McpServersFile {
   switch (read.kind) {
     case "missing":
       return { kind: "absent" };
     case "not-a-file":
-      return { kind: "malformed", reason: "not a file" };
+      return { kind: "unparsable", reason: "not a file" };
     case "unreadable":
-      return { kind: "malformed", reason: `could not read (${read.code})` };
+      return { kind: "unparsable", reason: `could not read (${read.code})` };
     case "text":
-      return configOfText(read.text, syntax);
+      return configOfText(read.text, file);
   }
 }
 

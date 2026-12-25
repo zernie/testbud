@@ -33,6 +33,7 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import { runHarnessTest } from "./entries/index.js";
 import { testWithBinary } from "./testing/binaries.test-support.js";
 import { harnessOn } from "./testing/harnesses.test-support.js";
+import { projectFolder } from "./testing/layout-files.test-support.js";
 
 /** A subagent whose whole job is one observable side effect. */
 const ECHOER = `---
@@ -66,9 +67,7 @@ process.stdin.on("end", () => {
 
 /** Where `a` reads project subagents from, repo-relative. */
 function agentsDir({ layout }: HarnessAdapter): string {
-  const root = layout.userSurfaceRoot ?? "";
-  const agent = layout.surfaces.agent ?? "agents";
-  return root === "" ? agent : `${root}/${agent}`;
+  return projectFolder(layout, "agent");
 }
 
 // Only a harness with subagents can deliver a subagent's call; the others

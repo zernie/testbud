@@ -30,6 +30,7 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { experimental_hookState } from "./hook-state-store.js";
 import { declaring } from "./testing/harness-list.test-support.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const CLI = resolve(REPO_ROOT, "dist", "cli.js");
@@ -80,7 +81,7 @@ function toOldLayout(dir: string, adapter: HarnessAdapter): void {
     const text = readFileSync(resolve(dir, file), "utf-8");
     writeFileSync(resolve(dir, file), text.replaceAll(INSIDE, OUTSIDE));
   };
-  swap(adapter.layout.settingsPath);
+  swap(committedSettings(adapter.layout).path);
   swap(`${INSIDE}.json`);
   experimental_hookState(OUTSIDE, { cwd: dir }).seed(FACT);
 }
@@ -128,7 +129,7 @@ function prune(value: unknown): Pruned {
 
 /** Step 4 of the doc: delete the entry that names the old path. */
 function deleteOldEntry(dir: string, adapter: HarnessAdapter): void {
-  const { settingsPath, settings: codec } = adapter.layout;
+  const { path: settingsPath, codec } = committedSettings(adapter.layout);
   const path = resolve(dir, settingsPath);
   const pruned = prune(codec.parse(readFileSync(path, "utf-8")));
   if (pruned.kind !== "keep" || !isRecord(pruned.value))
@@ -141,8 +142,8 @@ const lintReport = (dir: string): unknown => {
   return JSON.parse(r.stdout.replaceAll(dir, "<repo>"));
 };
 const settingsOf = (dir: string, adapter: HarnessAdapter): unknown =>
-  adapter.layout.settings.parse(
-    readFileSync(resolve(dir, adapter.layout.settingsPath), "utf-8"),
+  committedSettings(adapter.layout).codec.parse(
+    readFileSync(resolve(dir, committedSettings(adapter.layout).path), "utf-8"),
   );
 
 /** The steps of `docs/compiled-hooks.md#move-a-hook-into-testbudhooks`, in its order. */
@@ -155,7 +156,10 @@ function moveByTheDoc(dir: string, adapter: HarnessAdapter): void {
   expect(compileFor(dir, adapter).status).toBe(0);
   // Guards: between steps 3 and 4 BOTH lines are wired, so a gate is never lost mid-move,
   // and both find their once-only records, so neither runs its first time again.
-  const mid = readFileSync(resolve(dir, adapter.layout.settingsPath), "utf-8");
+  const mid = readFileSync(
+    resolve(dir, committedSettings(adapter.layout).path),
+    "utf-8",
+  );
   expect(mid).toContain(INSIDE);
   expect(mid).toContain(OUTSIDE);
   expect(seen(dir, INSIDE)).toBe(true);

@@ -150,8 +150,8 @@ export const ROW_PHRASE: { readonly [K in DeductionId]: RowPhrase } = {
   },
   "mcp-server": {
     subject: "count",
-    one: "MCP server cannot start",
-    many: "MCP servers cannot start",
+    one: "MCP config problem",
+    many: "MCP config problems",
   },
   "mcp-hook": {
     subject: "count",

@@ -14,7 +14,7 @@
 > each is meaningless without a subagent, and because `result`/`needs`/`start`/`pipe`
 > are far too generic to own a package-level name. Destructure them if you prefer the
 > short spelling — `const { result, railway, delegate } = experimental_agent;` — the
-> examples below do exactly that. See [STABILITY.md](../STABILITY.md#the-corollary-one-experimental-root-per-feature).
+> examples below do exactly that. See [one experimental root per feature](experimental.md#the-rule).
 
 ## Contents
 

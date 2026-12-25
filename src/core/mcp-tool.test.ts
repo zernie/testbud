@@ -7,7 +7,12 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { verifyMcpToolServers, mcpToolServer } from "./mcp-tool.js";
+import {
+  verifyMcpToolServers,
+  mcpToolParts,
+  mcpToolServer,
+} from "./mcp-tool.js";
+import { sharedSuite } from "../testing/harnesses.test-support.js";
 import { claudeCodeDialect } from "../adapters/claude-code/dialect.js";
 
 test("a declared server resolves cleanly", () => {
@@ -92,4 +97,22 @@ test("mcpToolServer extracts the server and skips non-MCP / plugin forms", () =>
     mcpToolServer("mcp__plugin_foo_bar__do", claudeCodeDialect),
     null,
   );
+});
+
+sharedSuite("which tool of which server an entry names", ({ dialect }) => {
+  const named = (server: string, tool: string) =>
+    dialect.mcpTool.name({ server, tool, place: "config" });
+
+  test("a declared server with the separator in its name resolves", () => {
+    // Guards: the split follows the declared servers, not the first separator.
+    assert.deepEqual(
+      verifyMcpToolServers([named("a__b", "do")], ["a__b"], dialect),
+      [],
+    );
+  });
+
+  test("a grant of every tool of a server names no one tool", () => {
+    // Guards: only a full tool name is checked against the declared servers.
+    assert.equal(mcpToolParts(named("ghost", "*"), dialect), null);
+  });
 });

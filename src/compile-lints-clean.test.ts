@@ -57,6 +57,7 @@ import {
   under,
   type Fixture,
 } from "./compile-field-fixtures.js";
+import { foldersOf } from "./core/layout-lists.js";
 
 const DIST = resolve(import.meta.dirname, "..", "dist");
 const CLI = join(DIST, "cli.js");
@@ -403,7 +404,7 @@ sharedSuite(
 
 /** Every harness with an agent surface, as `describe.each` rows. */
 const WITH_AGENTS = ADAPTERS.filter(
-  (adapter) => adapter.layout.surfaces.agent !== undefined,
+  (adapter) => foldersOf(adapter.layout, "agent").length > 0,
 ).map((adapter) => [adapter.name, adapter] as const);
 
 describe.each(WITH_AGENTS)(
@@ -457,7 +458,7 @@ describe.each(WITH_AGENTS)(
 describe.each(WITH_AGENTS)(
   "a stamped opt-out in a nested bundle, linted with every bundle (%s)",
   (_name, adapter) => {
-    const agents = `plugins/p/${adapter.layout.surfaces.agent ?? "agents"}`;
+    const agents = `plugins/p/${foldersOf(adapter.layout, "agent", "plugin")[0].dir}`;
     const nested = [
       {
         specs: {
@@ -473,9 +474,12 @@ describe.each(WITH_AGENTS)(
     const run = useRun([adapter.name], nested, {
       config: { bundles: "all" },
       files: {
-        [`plugins/p/${adapter.layout.manifestPath}`]: JSON.stringify({
-          name: "p",
-        }),
+        ...Object.fromEntries(
+          adapter.layout.manifests.map(({ path }) => [
+            `plugins/p/${path}`,
+            JSON.stringify({ name: "p" }),
+          ]),
+        ),
       },
     });
 

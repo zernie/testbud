@@ -24,7 +24,6 @@ import { z } from "zod";
 import { AUDIT_SUMMARY_MARKER } from "./audit-pr-summary.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { HOOK_CHECK_REF, sessionCheckCommand } from "./core/hook-command.js";
-import { skillsHome } from "./core/layout.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import {
@@ -32,13 +31,15 @@ import {
   LAST_AUDIT_FILE,
   TESTBUD_DIR,
 } from "./local-files.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
+import { projectHome } from "./core/layout-lists.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 /** Shell-hook adapters: the base wires a hook line in its settings. */
 type ShellAdapter = Extract<HarnessAdapter, { readonly shellHooks: true }>;
 /** Where `adapter` reads skills from, repo-relative. */
 const skillsOf = (adapter: HarnessAdapter): string =>
-  skillsHome(adapter.layout) ?? "skills";
+  projectHome(adapter.layout, "skill") ?? "skills";
 
 /** A person's terminal: ci-info reads `CI=false` as "not CI", whatever else is set. */
 const LOCAL: NodeJS.ProcessEnv = {
@@ -103,8 +104,8 @@ function commitBase(adapter: ShellAdapter): string {
   // A hook line testbud writes, whose script is checked for existence
   // (`hook-script-exists`). The script itself is generated and git-ignored.
   write(
-    layout.settingsPath,
-    layout.settings.render(
+    committedSettings(layout).path,
+    committedSettings(layout).codec.render(
       adapter.hookProtocol.mergeRegistrations(
         {},
         {

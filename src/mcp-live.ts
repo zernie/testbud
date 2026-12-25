@@ -5,13 +5,13 @@
  * consent, on the user's own repository (`src/cli-main.ts`).
  */
 import { join } from "node:path";
-import { mapValues, uniqueBy } from "remeda";
+import { uniqueBy } from "remeda";
 
 import type { FileView } from "./core/file-view.js";
 import type { HarnessDialect } from "./core/dialect.js";
 import { inOrder } from "./core/in-order.js";
 import type { PluginLayout } from "./core/layout.js";
-import { serversIn, type McpServers } from "./core/mcp-servers-file.js";
+import type { McpServer, McpServers } from "./core/mcp-servers-file.js";
 import {
   mcpRefMessage,
   verifyMcpContractTools,
@@ -24,16 +24,13 @@ import {
   type McpContractToolError,
 } from "./core/mcp-contract-message.js";
 import { declaredMcp } from "./mcp-declared.js";
-import {
-  collectMcpServers,
-  standaloneMcpFile,
-  type ScanReport,
-} from "./scan.js";
+import { declaredMcpServers } from "./mcp-sources.js";
+import type { ScanReport } from "./scan.js";
 
 /**
  * LIVE MCP tool resolution for a scanned plugin — the dynamic check no static
  * linter can do: it STARTS each declared MCP server and checks every
- * `mcp__server__tool` the plugin's agents reference actually exists on it
+ * MCP tool the plugin's agents reference actually exists on it
  * (catching rename/removal rot, e.g. `create_issue`→`issue_write`). Reuses the
  * already-computed `report` (its agents' tool lists) + the server configs
  * declared in `view`; returns `[]` when the plugin declares no MCP servers
@@ -51,7 +48,7 @@ export async function verifyLiveMcpTools(
   },
 ): Promise<McpContractToolError[]> {
   const servers = serverConfigs(
-    collectMcpServers(view, harness.layout).servers,
+    declaredMcpServers(view, harness.layout).servers,
   );
   if (Object.keys(servers).length === 0) return [];
   const tools = report.agents.flatMap((a) => a.tools ?? []);
@@ -69,21 +66,21 @@ export interface McpMarkFileErrors {
   readonly errors: readonly McpRefError[];
 }
 
-/** Servers one config file declares, and how long one may take to answer. */
+/** Servers one harness has, and how long one may take to answer. */
 interface LiveServers {
-  readonly servers: Readonly<Record<string, McpServerConfig>>;
+  readonly servers: McpServers;
   readonly timeoutMs: number;
 }
 
-/** What each distinct MCP config file of `layouts` declares. */
+/** What `layouts` declare, each distinct set of servers once. */
 const declaredSets = (
   view: FileView,
   layouts: readonly PluginLayout[],
-): readonly LiveServers["servers"][] =>
+): readonly McpServers[] =>
   uniqueBy(
-    layouts.map((l) => standaloneMcpFile(view, l)),
-    ({ file }) => file,
-  ).map(({ config }) => serverConfigs(serversIn(config)));
+    layouts.map((l) => declaredMcpServers(view, l).servers),
+    (servers) => JSON.stringify(servers),
+  );
 
 const sameMark = (a: McpRefError, b: McpRefError): boolean =>
   a.line === b.line && a.server === b.server && a.tool === b.tool;
@@ -151,9 +148,15 @@ async function marksOf(
   live: LiveServers,
 ): Promise<readonly McpRefError[]> {
   const read = view.read(join(view.root, file));
-  return read.kind === "text"
-    ? verifyMcpRefs(read.text, { ...live.servers }, live.timeoutMs)
-    : [];
+  if (read.kind !== "text") return [];
+  const errors = await verifyMcpRefs(
+    read.text,
+    { ...serverConfigs(live.servers) },
+    live.timeoutMs,
+  );
+  // An override has no config of its own to start, so a mark of it is not
+  // checked here: reporting it as undeclared would be false.
+  return errors.filter((e) => live.servers[e.server]?.kind !== "override");
 }
 
 /** Render the live `testbud:mcp` mark check (human-readable). */
@@ -179,21 +182,37 @@ export function formatMcpMarksReport(
  */
 const UNSTARTABLE: McpServerConfig = { command: "" };
 
-/** How to start each declared server; one that cannot start keeps its name. */
-export function serverConfigs(
-  servers: McpServers,
-): Readonly<Record<string, McpServerConfig>> {
-  return mapValues(servers, (server) =>
-    server.kind === "stdio" ? server.config : UNSTARTABLE,
-  );
+function startOf(server: McpServer): readonly McpServerConfig[] {
+  switch (server.kind) {
+    case "stdio":
+      return [server.config];
+    case "override":
+      return [];
+    case "remote":
+    case "unstartable":
+      return [UNSTARTABLE];
+  }
 }
+
+/**
+ * How to start each declared server. One that cannot start keeps its name; an
+ * override is left out, since how to start it is in a file of the user's.
+ */
+export const serverConfigs = (
+  servers: McpServers,
+): Readonly<Record<string, McpServerConfig>> =>
+  Object.fromEntries(
+    Object.entries(servers).flatMap(([name, server]) =>
+      startOf(server).map((config) => [name, config] as const),
+    ),
+  );
 
 /** Render the live MCP tool-check result (human-readable). */
 export function formatMcpContractReport(
   errors: readonly McpContractToolError[],
 ): string {
   if (errors.length === 0) {
-    return "Live MCP tool check: every referenced mcp__server__tool resolves ✓";
+    return "Live MCP tool check: every referenced MCP tool resolves ✓";
   }
   return [
     `Live MCP tool check — ${String(errors.length)} issue(s):`,

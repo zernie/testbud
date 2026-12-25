@@ -53,7 +53,6 @@ import { LEGACY_NAME } from "./core/legacy-names.js";
 import { TESTBUD_PLUGIN_ID } from "./plugin-declaration.js";
 import { HOOK_ENTRY_FILE, initHookCommand } from "./core/init-hooks.js";
 import type { InitHookKind } from "./core/hook-protocol.js";
-import { skillsHome } from "./core/layout.js";
 import { PNP_ISSUE } from "./core/package-install.js";
 import { RULES } from "./rules/index.js";
 import { decideHook, parseHookOutput } from "./run-hook.js";
@@ -86,6 +85,7 @@ import {
   versionOf,
   type Scratch,
 } from "./host/install-e2e.io.js";
+import { projectHome } from "./core/layout-lists.js";
 
 const ROOT = resolve(".");
 const CLI = join(ROOT, "dist", "cli.js");
@@ -296,7 +296,7 @@ function assertSkillLinks(dir: string): void {
   // Guards: the loops below passing over an empty list.
   assert.notDeepEqual(names, [], "the installed package ships no skills");
   for (const adapter of ROWED) {
-    const home = skillsHome(adapter.layout);
+    const home = projectHome(adapter.layout, "skill");
     const broken =
       home === null
         ? []
@@ -434,7 +434,7 @@ function denyAndAllow(s: Scratch, rows: readonly Row[], compiled: string) {
 
 /** A skill in the adapter's skills home with an unmarked rule reference. */
 function refsSkill(s: Scratch, adapter: Rowed): string {
-  const home = skillsHome(adapter.layout);
+  const home = projectHome(adapter.layout, "skill");
   assert.ok(home !== null, `${adapter.name} has no skills home`);
   const body = "Enforce `eslint/no-console` here.\n";
   return writeSkill(s.dir, { home, name: "own-refs" }, body);
@@ -558,7 +558,7 @@ function userCommands(a: Rowed): readonly string[] {
 
 /** The user's own skill, beside the linked ones; returns its path. */
 function ownSkill(s: Scratch): string {
-  const home = ROWED.map((a) => skillsHome(a.layout)).find((h) => h !== null);
+  const home = ROWED.flatMap((a) => projectHome(a.layout, "skill") ?? [])[0];
   assert.ok(home, "no adapter has a skills home");
   return join(s.dir, writeSkill(s.dir, { home, name: "my-own" }, "Mine.\n"));
 }

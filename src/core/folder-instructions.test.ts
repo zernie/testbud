@@ -10,11 +10,13 @@ import {
   folderInstructionPatterns,
   folderInstructionsInMap,
 } from "./folder-instructions.js";
+import type { PluginLayout } from "./layout.js";
+import { thirdHarness } from "../third-harness.test-support.js";
 
-const LAYOUT = {
+const LAYOUT: PluginLayout = {
+  ...thirdHarness.layout,
   folderInstructionFiles: ["CLAUDE.md", ".tool/CLAUDE.md"],
-  rulesDir: "rules",
-  userSurfaceRoot: ".tool",
+  rules: [{ dir: ".tool/rules", scope: "project" }],
 };
 
 describe("folderInstructionsInMap", () => {
@@ -38,13 +40,37 @@ describe("folderInstructionsInMap", () => {
   });
 
   it("a layout that declares no folder files walks nothing", () => {
-    expect(folderInstructionPatterns({})).toEqual([]);
-    expect(folderInstructionsInMap({ "a/CLAUDE.md": "x" }, {})).toEqual({});
+    const none: PluginLayout = {
+      ...LAYOUT,
+      folderInstructionFiles: undefined,
+      rules: undefined,
+    };
+    expect(folderInstructionPatterns(none)).toEqual([]);
+    expect(folderInstructionsInMap({ "a/CLAUDE.md": "x" }, none)).toEqual({});
+  });
+
+  it("a folder rule is a file the harness reads there, whatever its suffix", () => {
+    const layout: PluginLayout = {
+      ...LAYOUT,
+      rules: [{ dir: ".tool/rules", scope: "project", suffixes: [".mdc"] }],
+    };
+    const files = {
+      "web/.tool/rules/a.mdc": "read",
+      "web/.tool/rules/b.md": "",
+    };
+    // Guards: a `.md` note weighed as a rule in a harness that reads `.mdc`.
+    expect(folderInstructionsInMap(files, layout)).toEqual({
+      "web/.tool/rules/a.mdc": "read",
+    });
   });
 
   it("a layout without a rules layer reads only the declared names", () => {
     expect(
-      folderInstructionPatterns({ folderInstructionFiles: ["AGENTS.md"] }),
+      folderInstructionPatterns({
+        ...LAYOUT,
+        folderInstructionFiles: ["AGENTS.md"],
+        rules: undefined,
+      }),
     ).toEqual(["**/AGENTS.md"]);
   });
 });

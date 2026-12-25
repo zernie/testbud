@@ -32,31 +32,26 @@
  * to preserve `loadPlugin(dir)` ergonomics and the public `testbud/*` exports).
  */
 import { futureArm, seal } from "./core/future.js";
-import {
-  chosenHooks,
-  hookBlocks,
-  type HookBlock,
-  type PluginHooks,
-} from "./core/hook-normalize.js";
+import { everyHookBlock, hookSourceOf, manifestIn } from "./hook-blocks.js";
+import { chosenHooks } from "./core/hook-normalize.js";
 import * as Result from "effect/Result";
 
 import { join, relative, basename } from "./posix-path.js";
 import {
   hookDiskOf,
   type FileView,
-  type HookReads,
   type ListFailure,
   type ReadFailure,
   type ViewOf,
 } from "./core/file-view.js";
 
-import { assertNever } from "./core/hash.js";
-import type { SettingsCodec } from "./core/settings-codec.js";
+import { foldersOf, keyOf, projectHome } from "./core/layout-lists.js";
 import {
-  materializePrefix,
-  surfaceDirs,
+  SESSION_SKILL_FILE,
   type PluginLayout,
+  type SurfaceKind,
 } from "./core/layout.js";
+import { declaredMcpServers, hidesServers } from "./mcp-sources.js";
 import { excludedBy, type Excluded } from "./exclude.js";
 import {
   manifestOverlays,
@@ -71,37 +66,44 @@ import {
   type LinkHop,
 } from "./core/view-walk.js";
 import {
-  assertDistinctScopeKeys,
+  isLoadable,
+  isRefusedMarkdown,
+  type LoadedKind,
+} from "./core/surface-files.js";
+import {
+  folderReads,
   multiScopeWarning,
   normalizeSurfaceRoots,
-  scopeKey,
-  surfaceSource,
-  type SurfaceScope,
+  relocates,
+  type FolderRead,
 } from "./core/surface-scopes.js";
 
-/**
- * What one materialization pass produced: per-surface file counts, and the
- * discovery scopes it actually read from. They travel together because the
- * warnings need both — how much was read, and from how many levels.
- */
+/** How many files of each kind were materialized. */
+type Counts = Readonly<Partial<Record<LoadedKind, number>>>;
+
+/** What one materialization pass produced, and what the warnings need of it. */
 interface MaterializedSurfaces {
-  readonly counts: Record<string, number>;
+  /** Every file to write, with where it was read. */
+  readonly files: readonly LoadedFile[];
+  readonly counts: Counts;
   /**
-   * The same tally EXCLUDING declared roots — what the HARNESS itself reads.
-   *
-   * Two tallies because two warnings ask different questions of the number.
-   * `counts` feeds the eval-tier notices ("N subagent file(s)"), which are about
-   * everything materialized and must therefore include a declared root's files.
-   * `multiScopeWarning` is about how much sits at the harness's OWN two levels,
-   * so folding a declared root into its total would report files it is not
-   * talking about.
+   * How many of the surface files the HARNESS itself reads: a declared root's
+   * are not among them, so `multiScopeWarning` reports no file it is not about.
    */
-  readonly harnessCounts: Record<string, number>;
-  readonly scopes: readonly SurfaceScope[];
+  readonly harnessCount: number;
+  /** The folders that added a file of their own. */
+  readonly contributing: readonly FolderRead[];
   /** The keys only the project scope reads; see {@link LoadedPlugin.projectOnly}. */
   readonly projectOnly: readonly string[];
-  /** What the walks found and could not read — every tree read, materialized or not. */
+  /** What the walks found and could not read: every tree read, materialized or not. */
   readonly notLoaded: readonly NotLoaded[];
+}
+
+/** One file of the map: its key, its text, and its absolute path on disk. */
+interface LoadedFile {
+  readonly key: string;
+  readonly text: string;
+  readonly onDisk: string;
 }
 
 /**
@@ -187,7 +189,7 @@ export interface LoadedPlugin {
   readonly hooksFile?: string;
   /**
    * The {@link files} keys only the PROJECT scope reads (the layout's
-   * `userSurfaceRoot`, `.claude/` on Claude Code): the harness loads them for
+   * project folders, `.claude/` on Claude Code): the harness loads them for
    * whoever works in the repo, and no plugin install ships them. A file the
    * plugin also reads, from its own directories or a manifest listing, is not
    * here, whatever its path. Absent when there is none.
@@ -232,7 +234,7 @@ interface Tree {
   readonly files: Readonly<Record<string, string>>;
   readonly notLoaded: readonly NotLoaded[];
   /**
-   * Where a key came from, when that is not `<base>/<surface>/<key>`: a file a
+   * Where a key came from, when that is not `<folder>/<key>`: a file a
    * manifest listed by path lives anywhere in the plugin.
    */
   readonly origin?: Readonly<Record<string, string>>;
@@ -278,152 +280,7 @@ export function describeNotLoaded({ path, reason }: NotLoaded): string {
   }
 }
 
-const MAX_SKILL_FILE_BYTES = 256 * 1024;
-
-/** Parse a JSON file, or null on any error (missing / malformed). */
-function safeReadJson(
-  reads: HookReads,
-  path: string,
-): Record<string, unknown> | null {
-  try {
-    return JSON.parse(reads.read(path)) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
-
-/** Read and return the `.hooks` field of a JSON file, or undefined on any error. */
-function readHooksFile(reads: HookReads, path: string): unknown {
-  return safeReadJson(reads, path)?.hooks;
-}
-
-/**
- * Parse the layout's manifest through its own CODEC. A TOML harness's manifest
- * (hooks, `[mcp_servers]`) would otherwise read as empty through a JSON parse.
- *
- * One code path now, where there used to be `if (settingsFormat === "toml")`
- * over a JSON fallback: the codec is the branch, so a third encoding needs no
- * edit here.
- */
-function safeReadManifest(
-  reads: HookReads,
-  root: string,
-  layout: PluginLayout,
-): Record<string, unknown> | null {
-  const path = join(root, layout.manifestPath);
-  // `exists` first: `read` answers "" for a missing file, and a codec may parse
-  // "" as an empty table where a missing manifest must stay `null`.
-  if (!reads.exists(path)) return null;
-  try {
-    return layout.settings.parse(reads.read(path));
-  } catch {
-    // Missing, unreadable, or malformed — the caller falls through to the
-    // other hook locations, exactly as it did for a bad JSON manifest.
-    return null;
-  }
-}
-
-/**
- * Read the `.hooks` field of a settings file through the layout's codec. A TOML
- * harness's hooks would otherwise be read as zero by a JSON parse.
- */
-function readSettingsHooks(
-  reads: HookReads,
-  path: string,
-  codec: SettingsCodec,
-): unknown {
-  try {
-    return codec.parse(reads.read(path)).hooks;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Read the hooks block, handling the real-world plugin layouts:
- *   1. inline `hooks` object in .claude-plugin/plugin.json,
- *   2. a `hooks` *string* in plugin.json pointing at a hooks JSON file,
- *   3. the `hooks/hooks.json` convention (e.g. obra/superpowers) — auto-discovered,
- *   4. a plain repo's `.claude/settings.json`.
- */
-function readHooks(
-  view: FileView,
-  read: ManifestRead,
-): ReturnType<typeof chosenHooks> {
-  return chosenHooks(hookBlocksOf(view.root, hookDiskOf(view), read));
-}
-
-/**
- * Every `hooks` block ONE harness reads in the repo at the absolute `root`,
- * through `reads`, as written, each with the file it came from — what the hook inventory is built
- * from. {@link loadPlugin} keeps only the block a run executes; an inventory of
- * what the repo registers reads every one, here.
- */
-export function readHookBlocks(
-  root: string,
-  reads: HookReads,
-  layout: PluginLayout,
-): readonly HookBlock[] {
-  return hookBlocksOf(root, reads, {
-    layout,
-    manifest: safeReadManifest(reads, root, layout),
-  });
-}
-
-/** {@link readHookBlocks} over a manifest the caller already parsed. */
-function hookBlocksOf(
-  root: string,
-  reads: HookReads,
-  read: ManifestRead,
-): readonly HookBlock[] {
-  const { layout } = read;
-  const settingsPath = join(root, layout.settingsPath);
-  const settings = (): unknown =>
-    reads.exists(settingsPath)
-      ? readSettingsHooks(reads, settingsPath, layout.settings)
-      : undefined;
-  return hookBlocks(readPluginHooks(root, reads, read), layout, settings);
-}
-
-/** Layouts 1–3 of {@link readHooks}: what the PLUGIN declares, and whether it declared anything. */
-function readPluginHooks(
-  root: string,
-  reads: HookReads,
-  { layout, manifest: m }: ManifestRead,
-): PluginHooks {
-  // A malformed manifest must not crash the loader — fall through to the
-  // other layouts (safeReadManifest returns null on a parse error). Format-aware
-  // so a Codex `config.toml` manifest's `[hooks]` is read, not skipped.
-  if (m) {
-    if (typeof m.hooks === "string") {
-      const file = join(root, m.hooks);
-      return {
-        declared: true,
-        hooks: readHooksFile(reads, file),
-        file: relative(root, file),
-      };
-    }
-    if (m.hooks !== undefined)
-      return {
-        declared: true,
-        hooks: m.hooks,
-        file: layout.manifestPath,
-        inManifest: true,
-      };
-  }
-  // Optional: a harness whose hooks are in-process code modules has no
-  // standalone hooks FILE, so there is nothing to look for here.
-  if (layout.hooksConventionPath !== undefined) {
-    const conventionPath = join(root, layout.hooksConventionPath);
-    if (reads.exists(conventionPath))
-      return {
-        declared: true,
-        hooks: readHooksFile(reads, conventionPath),
-        file: layout.hooksConventionPath,
-      };
-  }
-  return { declared: false };
-}
+const MAX_SESSION_SKILL_FILE_BYTES = 256 * 1024;
 
 /**
  * The {@link LinkHop} of every walk but a SKILLS folder's: only that one may
@@ -499,7 +356,7 @@ function entryTree(walk: Walk, full: string, links: LinkHop): Tree {
   // comes from the SAME stat that classified the entry. Asking a second time
   // needed its own `catch` — reachable only if the file vanished between the two
   // calls — which is dead code the 100% coverage gate could only ever fail on.
-  if (kind !== "file" || size > MAX_SKILL_FILE_BYTES) return EMPTY_TREE;
+  if (kind !== "file" || size > MAX_SESSION_SKILL_FILE_BYTES) return EMPTY_TREE;
   return fileTree(walk.view, full, relative(walk.base, full));
 }
 
@@ -577,30 +434,35 @@ export function loadPlugin(
   const excluded = excludedBy(excludes);
   const read: ManifestRead = {
     layout,
-    manifest: safeReadManifest(hookDiskOf(view), root, layout),
+    manifest: manifestIn(hookSourceOf(view), layout),
   };
-  const { hooks, file, shadowed } = readHooks(view, read);
+  const { hooks, file, shadowed } = chosenHooks(
+    everyHookBlock(hookSourceOf(view), layout),
+  );
   // Expand the plugin-root token to the real absolute path so the actual hook
   // scripts execute — we test the shipped wiring, not a reimplementation.
   const resolvedHooks = hooks
     ? (JSON.parse(
-        JSON.stringify(hooks).replaceAll(layout.pluginRootToken, root),
+        layout.pluginRootTokens.reduce(
+          (text, token) => text.replaceAll(token, root),
+          JSON.stringify(hooks),
+        ),
       ) as unknown)
     : undefined;
 
   const instruction = instructionTree(view, layout, excluded);
-  const files: Record<string, string> = { ...instruction.files };
-  const sources: Record<string, string> = Object.fromEntries(
-    Object.keys(instruction.files).map((k) => [k, join(root, k)]),
-  );
-  const surfaces = materializeSurfaces(
-    view,
-    read,
-    { files, sources },
-    excluded,
-    surfaceRoots,
-    rootName,
-  );
+  const at = { view, layout, excluded, rootName };
+  const surfaces = materializeSurfaces(at, read.manifest, surfaceRoots);
+  const loaded: readonly LoadedFile[] = [
+    ...Object.entries(instruction.files).map(([key, text]) => ({
+      key,
+      text,
+      onDisk: join(root, key),
+    })),
+    ...surfaces.files,
+  ];
+  const files = Object.fromEntries(loaded.map((f) => [f.key, f.text]));
+  const sources = Object.fromEntries(loaded.map((f) => [f.key, f.onDisk]));
 
   return seal<LoadedPlugin>({
     settings: resolvedHooks ? { hooks: resolvedHooks } : {},
@@ -639,40 +501,6 @@ function hooksFileKey(
 }
 
 /**
- * Materialize every model surface (skills/agents/commands) into `files`, and
- * record each file's real on-disk path in `sources`. Best-effort (headless
- * activation of plugin skills/subagents/commands is not guaranteed; the body is
- * present to read).
- *
- * EVERY discovery level present is read — the repo-root `<surface>` (the
- * published-plugin / skills-library shape) AND the project-level
- * `<userSurfaceRoot>/<surface>` (the shape a plain Claude Code user has). The
- * loader used to read one OR the other and materialize the winner under the
- * loser's canonical key; `src/core/surface-scopes.ts` carries the measurement
- * that killed that, and the vendor quote that settles which one the harness
- * loads (both, in different namespaces). The KEY now comes from the scope, so
- * two files can no longer claim one. Plus the single-skill-directory case
- * (`<root>/SKILL.md`), so pointing at one skill dir works. Returns the
- * per-surface counts (drives the surface warnings).
- */
-
-/**
- * A surface holds a LOADABLE file — a `<name>/SKILL.md` for skills, a `.md` for
- * agents/commands. A stray non-surface file (`skills/README.md`, `.gitkeep`) does
- * NOT count, else an empty-but-present dir would mark a scope populated.
- */
-function surfaceHasLoadable(
-  layout: PluginLayout,
-  surface: string,
-  tree: Record<string, string>,
-): boolean {
-  const keys = Object.keys(tree);
-  return surface === layout.surfaces.skill
-    ? keys.some((k) => basename(k) === "SKILL.md")
-    : keys.some((k) => k.endsWith(".md"));
-}
-
-/**
  * One surface dir's tree, or `{}` when there is nothing to read.
  *
  * `walkableRootIn` classifies the walk's ENTRY POINT — `stat` follows a symlink,
@@ -705,20 +533,21 @@ function isDirIn(view: FileView, path: string): boolean {
   );
 }
 
-/** Where {@link materializeSurfaces} writes: the file map and its sources. */
-interface MaterializeInto {
-  readonly files: Record<string, string>;
-  readonly sources: Record<string, string>;
+/** What reading the folders of one repository shares. */
+interface LoadAt {
+  readonly view: FileView;
+  readonly layout: PluginLayout;
+  readonly excluded: Excluded;
+  /** The name a nameless root skill goes under. */
+  readonly rootName: string;
 }
 
-/** Where one surface tree sits, and how a path on disk resolves. */
-interface EntryContext {
-  readonly base: string;
-  readonly surface: string;
-  readonly realOf: (onDisk: string) => string;
+/** One declared folder with what the walk (and the manifest) found in it. */
+interface ReadFolder extends FolderRead {
+  readonly tree: Tree;
 }
 
-/** The entry a surface-relative path belongs to: its skill folder, or the file itself. */
+/** The entry a folder-relative path belongs to: its skill folder, or the file itself. */
 const entryOf = (rel: string): string => rel.split("/")[0] ?? rel;
 
 /**
@@ -731,51 +560,35 @@ const entryOf = (rel: string): string => rel.split("/")[0] ?? rel;
  * inline manifest entry's origin is the manifest itself, which no walked entry
  * shares.
  */
-function entryIdentity(at: EntryContext, tree: Tree, rel: string): string {
-  const onDisk = sourceOf(tree, rel, join(at.base, at.surface));
+function entryIdentity(
+  view: FileView,
+  { kind, folder, tree }: ReadFolder,
+  rel: string,
+): string {
+  const onDisk = sourceOf(tree, rel, join(view.root, folder.dir));
   const tail = rel.length - entryOf(rel).length;
-  return `${at.surface}\u0000${at.realOf(onDisk.slice(0, onDisk.length - tail))}`;
+  const entry = onDisk.slice(0, onDisk.length - tail);
+  return `${kind}\u0000${view.realpath(entry) ?? entry}`;
 }
 
-/** The identity of every entry (skill folder, or top-level file) in one surface tree. */
-function entryReals(tree: Tree, at: EntryContext): readonly string[] {
-  return [
-    ...new Set(
-      Object.keys(tree.files).map((rel) => entryIdentity(at, tree, rel)),
+/** The identity of every entry (skill folder, or top-level file) in `reads`. */
+const entriesIn = (
+  view: FileView,
+  reads: readonly ReadFolder[],
+): ReadonlySet<string> =>
+  new Set(
+    reads.flatMap((read) =>
+      Object.keys(read.tree.files).map((rel) => entryIdentity(view, read, rel)),
     ),
-  ];
-}
-
-/**
- * The files of one surface tree whose ENTRY no earlier scope already loaded.
- * Dedup is by whole entry, never by file: `.claude/skills` linked to
- * `../skills` resolves every skill folder to one already read, so each is read
- * once (#761); two distinct skill folders keep every file they hold, even a
- * helper they share through a link.
- */
-function freshFiles(
-  tree: Tree,
-  at: EntryContext & { readonly taken: readonly string[] },
-): readonly (readonly [string, string])[] {
-  return Object.entries(tree.files).filter(
-    ([rel]) => !at.taken.includes(entryIdentity(at, tree, rel)),
   );
-}
 
 /**
  * The link policy a surface's walk gets: the SKILLS surface may cross one
  * directory link per path — a linked skill folder is how `testbud init`
  * installs a skill, and the harness lists it — every other surface none.
  */
-function linksFor(
-  layout: PluginLayout,
-  surface: string,
-  root: string,
-): LinkHop {
-  return surface === layout.surfaces.skill
-    ? { scanRoot: root, mayFollow: true }
-    : NO_DIR_LINKS;
-}
+const linksFor = (kind: LoadedKind, root: string): LinkHop =>
+  kind === "skill" ? { scanRoot: root, mayFollow: true } : NO_DIR_LINKS;
 
 /**
  * The readers {@link manifestOverlays} needs, over this loader's own walk: a
@@ -784,22 +597,15 @@ function linksFor(
  */
 function overlayReaders({
   view,
-  layout,
   excluded,
   rootName,
-}: {
-  readonly view: FileView;
-  readonly layout: PluginLayout;
-  readonly excluded: Excluded;
-  readonly rootName: string;
-}): OverlayReaders<PluginNotLoadedReason> {
+}: Omit<LoadAt, "layout">): OverlayReaders<PluginNotLoadedReason> {
   return {
     root: view.root,
     rootName,
     kindOf: (path) => entryKindIn(view, path),
     excluded,
-    readDir: (dir, surface) =>
-      listedDirTree({ view, layout, excluded }, dir, surface),
+    readDir: (dir, kind) => listedDirTree({ view, excluded }, dir, kind),
     readFile: (path) => textOrFailure(view, path),
     missing: { kind: "missing" },
     notAFile: { kind: "not-a-file" },
@@ -809,17 +615,12 @@ function overlayReaders({
 
 /** A manifest-listed directory, walked as its surface's default directory is. */
 function listedDirTree(
-  at: {
-    readonly view: FileView;
-    readonly layout: PluginLayout;
-    readonly excluded: Excluded;
-  },
+  { view, excluded }: Pick<LoadAt, "view" | "excluded">,
   dir: string,
-  surface: string,
+  kind: SurfaceKind,
 ): Tree {
-  const { view, layout, excluded } = at;
   if (!walkableRootIn(view, dir, view.root)) return EMPTY_TREE;
-  const links = linksFor(layout, surface, view.root);
+  const links = linksFor(kind, view.root);
   return readTree({ view, base: dir, excluded }, dir, links);
 }
 
@@ -841,295 +642,205 @@ function textOrFailure(
 }
 
 /** Where a tree's file came from: a manifest-listed origin, else under its walked dir. */
-function sourceOf(tree: Tree | undefined, rel: string, dir: string): string {
-  return tree?.origin?.[rel] ?? join(dir, rel);
+function sourceOf(tree: Tree, rel: string, dir: string): string {
+  return tree.origin?.[rel] ?? join(dir, rel);
 }
 
+/** `tree` with the files a manifest lists merged in beside its own. */
+const merged = (tree: Tree, overlay: Tree): Tree => ({
+  files: { ...tree.files, ...overlay.files },
+  notLoaded: [...tree.notLoaded, ...overlay.notLoaded],
+  origin: { ...tree.origin, ...overlay.origin },
+});
+
 /**
- * The root scope's trees with the manifest's listed paths applied: a key that
- * REPLACES its directory swaps that surface's tree for the listed files, one
- * that ADDS merges them in beside it. A surface the manifest does not set is
- * left exactly as the directory walk read it.
+ * One folder with the manifest's listed paths applied: a key that REPLACES its
+ * directory empties every plugin folder of that kind, and the listed files go
+ * into the first of them; one that ADDS leaves them all as the walk read them.
  */
-function withOverlays(
-  trees: ReadonlyMap<string, Tree>,
+function overlaid(
+  read: ReadFolder,
   overlays: readonly ManifestOverlay<PluginNotLoadedReason>[],
-): ReadonlyMap<string, Tree> {
-  const replaced = overlays.map(
-    ({ surface, combine, tree }): readonly [string, Tree] => {
-      const base =
-        combine === "adds" ? (trees.get(surface) ?? EMPTY_TREE) : EMPTY_TREE;
-      return [
-        surface,
-        {
-          files: { ...base.files, ...tree.files },
-          notLoaded: [...base.notLoaded, ...tree.notLoaded],
-          origin: { ...base.origin, ...tree.origin },
-        },
-      ];
-    },
-  );
-  return new Map([...trees, ...replaced]);
+): ReadFolder {
+  const overlay = overlays.find((o) => o.kind === read.kind);
+  if (overlay === undefined || read.declared) return read;
+  const isTarget = overlay.folder.dir === read.folder.dir;
+  if (!isTarget && read.folder.scope !== "plugin") return read;
+  const own = overlay.combine === "adds" ? read.tree : EMPTY_TREE;
+  return { ...read, tree: isTarget ? merged(own, overlay.tree) : own };
 }
 
-function materializeSurfaces(
-  view: FileView,
-  { layout, manifest }: ManifestRead,
-  { files, sources }: MaterializeInto,
-  excluded: Excluded,
-  surfaceRoots: readonly string[] | undefined,
-  rootName: string,
-): MaterializedSurfaces {
-  const { root } = view;
-  const exists = hookDiskOf(view).exists;
-  const counts: Record<string, number> = {};
-  const harnessCounts: Record<string, number> = {};
-  const surfaceTree = (dir: string, links?: LinkHop) =>
-    surfaceTreeAt(view, dir, excluded, links);
-  /** Every surface tree of one scope, read once, keyed by surface dir. */
-  const scopeTrees = (base: string): Map<string, Tree> => {
-    const trees = new Map<string, Tree>();
-    for (const surface of surfaceDirs(layout)) {
-      const dir = join(root, base, surface);
-      trees.set(surface, surfaceTree(dir, linksFor(layout, surface, root)));
-    }
-    return trees;
-  };
-  const hasLoadable = (trees: ReadonlyMap<string, Tree>) =>
-    surfaceDirs(layout).some((s) =>
-      surfaceHasLoadable(layout, s, trees.get(s)?.files ?? {}),
-    );
-  const add = (key: string, content: string, onDisk: string): void => {
-    files[key] = content;
-    sources[key] = onDisk;
-  };
-
-  // Both candidate scopes are read ONCE, up front, because the decision needs to
-  // know whether each holds anything — and then the same trees are materialized.
-  const rootTrees = withOverlays(
-    scopeTrees(""),
-    manifestOverlays(
-      layout,
-      manifest,
-      overlayReaders({ view, layout, excluded, rootName }),
-    ),
+/** One declared folder as the harness reads it: its walk, less the markdown it refuses. */
+function readFolder({ view, excluded }: LoadAt, read: FolderRead): ReadFolder {
+  const { kind, folder } = read;
+  const links = linksFor(kind, view.root);
+  const tree = surfaceTreeAt(
+    view,
+    join(view.root, folder.dir),
+    excluded,
+    links,
   );
-  const userTrees =
-    layout.userSurfaceRoot !== undefined
-      ? scopeTrees(layout.userSurfaceRoot)
-      : new Map<string, Tree>();
-  // Declared roots are read HERE, up front and once, for the same reason the two
-  // above are: `surfaceSource` needs to know which of them hold anything before
-  // it can decide the scope list, and re-reading them afterwards would be a
-  // second walk that could disagree with the first.
-  const declaredRoots = normalizeSurfaceRoots(surfaceRoots);
-  const declaredTrees = new Map<string, ReadonlyMap<string, Tree>>();
-  for (const base of declaredRoots) declaredTrees.set(base, scopeTrees(base));
-
-  /** The already-read trees a scope materializes from — never a second walk. */
-  const treesOf = (scope: SurfaceScope): ReadonlyMap<string, Tree> =>
-    scope.declared === true
-      ? (declaredTrees.get(scope.base) ?? new Map())
-      : scope.base === ""
-        ? rootTrees
-        : userTrees;
-
-  const realOf = (onDisk: string): string => view.realpath(onDisk) ?? onDisk;
-  /** The real path of every entry a scope holds, across its surfaces. */
-  const entriesOf = (scope: SurfaceScope): readonly string[] =>
-    surfaceDirs(layout).flatMap((surface) =>
-      entryReals(treesOf(scope).get(surface) ?? EMPTY_TREE, {
-        base: join(root, scope.base),
-        surface,
-        realOf,
-      }),
-    );
-
-  /**
-   * Copy one scope's already-read trees into `files`, keyed by that scope, and
-   * say whether it added anything. An entry an earlier scope already loaded
-   * (`taken`) is skipped, see `freshFiles`.
-   */
-  const materializeScope = (
-    scope: SurfaceScope,
-    taken: readonly string[],
-  ): boolean => {
-    const before = Object.keys(files).length;
-    const trees = treesOf(scope);
-    for (const surface of surfaceDirs(layout)) {
-      const tree = trees.get(surface);
-      const dir = join(root, scope.base, surface);
-      const fresh = freshFiles(tree ?? EMPTY_TREE, {
-        base: join(root, scope.base),
-        surface,
-        realOf,
-        taken,
-      });
-      for (const [rel, content] of fresh)
-        add(scopeKey(scope, surface, rel), content, sourceOf(tree, rel, dir));
-      counts[surface] = (counts[surface] ?? 0) + fresh.length;
-      if (scope.declared !== true)
-        harnessCounts[surface] = (harnessCounts[surface] ?? 0) + fresh.length;
-    }
-    return Object.keys(files).length > before;
-  };
-
-  /**
-   * Read the path-scoped RULES dir (`.claude/rules/*.md` on Claude Code).
-   *
-   * DELIBERATELY NOT a `surfaceDirs` entry, and the distinction is the whole
-   * design: `surfaceDirs` decides whether a directory counts as a LOADABLE
-   * MACHINE, and rules are instructions, not an invocable surface — folding them
-   * in would silently change what "an empty machine" means for every harness.
-   * So they are read here, added to `files` for the checks that read text
-   * (frontmatter-valid, the rule map), and left out of `counts` and
-   * `hasLoadable`. A layout with no `rulesDir` reads nothing and behaves exactly
-   * as before. Closes #175.3: a whole instruction layer the audit could not see.
-   */
-  const materializeRules = (): readonly NotLoaded[] => {
-    const dir = layout.rulesDir;
-    if (!dir) return [];
-    // Read BOTH candidate bases, and NOT the resolved `scopes`. Rules are not
-    // tied to where the invocable surfaces live: a repo can keep its skills at
-    // the root (a published plugin) while its rules sit under `.claude/`, and
-    // keying off scopes then read the wrong directory and found nothing —
-    // measured on exactly that shape while building this.
-    //
-    // Each base keys at its own real path (`rules/…` and `.claude/rules/…`), so
-    // a repo with both loses neither and nothing collides.
-    const bases = [
-      "",
-      ...(layout.userSurfaceRoot !== undefined ? [layout.userSurfaceRoot] : []),
-    ];
-    return bases.flatMap((base) => {
-      const tree = surfaceTree(join(root, base, dir));
-      for (const [rel, content] of Object.entries(tree.files))
-        add(join(base, dir, rel), content, join(root, base, dir, rel));
-      return tree.notLoaded;
-    });
-  };
-
-  // Every scope read above, whether or not it is materialized below: a file it
-  // found and could not read is reported either way.
-  const readFailures = [rootTrees, userTrees, ...declaredTrees.values()]
-    .flatMap((trees) => [...trees.values()])
-    .flatMap((t) => t.notLoaded);
-
-  const source = surfaceSource(layout, {
-    hasRootSkillFile: exists(join(root, "SKILL.md")),
-    skillName: rootName,
-    rootHasLoadable: hasLoadable(rootTrees),
-    isPluginShaped:
-      exists(join(root, layout.manifestPath)) ||
-      (layout.hooksConventionPath !== undefined &&
-        exists(join(root, layout.hooksConventionPath))),
-    userHasLoadable: hasLoadable(userTrees),
-    declaredRoots,
-  });
-
-  switch (source.kind) {
-    case "single-skill": {
-      // Materialize the WHOLE skill dir under the canonical skills key, so its
-      // bundled resources (scripts/references/assets) ship too, not just SKILL.md.
-      // No `walkableRootIn` here on purpose: `root` is the directory the CALLER
-      // named (`testbud audit <dir>`), not one this walk discovered, and refusing
-      // to read the path someone explicitly pointed at is not a containment rule.
-      const tree = readTree({ view, base: root, excluded }, root);
-      // The skill dir is CARRIED on the variant, because only a layout that has
-      // one can produce it. This used to re-read `layout.surfaces.skill` and
-      // guard the `undefined` case with a `return` that nothing could reach —
-      // see `SurfaceSource` for why that shape kept coming back.
-      const { skillDir } = source;
-      for (const [rel, content] of Object.entries(tree.files)) {
-        add(
-          join(materializePrefix(layout), skillDir, source.skillName, rel),
-          content,
-          join(root, rel),
-        );
-      }
-      counts[skillDir] = Object.keys(tree.files).length;
-      harnessCounts[skillDir] = counts[skillDir];
-      return {
-        counts,
-        harnessCounts,
-        scopes: [],
-        projectOnly: [],
-        notLoaded: [...readFailures, ...tree.notLoaded],
-      };
-    }
-    case "scopes": {
-      assertDistinctScopeKeys(source.scopes, layout.name);
-      // Only a scope that contributed a file of its own is a discovery level:
-      // one that is a link to another adds nothing and must not trigger the
-      // two-levels warning.
-      const contributing = source.scopes.filter((scope, i) =>
-        materializeScope(scope, source.scopes.slice(0, i).flatMap(entriesOf)),
-      );
-      const ruleFailures = materializeRules();
-      return {
-        counts,
-        harnessCounts,
-        scopes: contributing,
-        projectOnly: source.scopes
-          .filter((scope) => scope.label === "project")
-          .flatMap((scope) =>
-            projectOnlyKeys(scope, {
-              root,
-              surfaces: surfaceDirs(layout),
-              trees: treesOf(scope),
-              realOf,
-              plugin: entriesOf({
-                base: "",
-                materializeUnder: "",
-                label: "plugin",
-              }),
-            }),
-          ),
-        notLoaded: [...readFailures, ...ruleFailures],
-      };
-    }
-    /* v8 ignore next 2 -- exhaustiveness guard, unreachable given SurfaceSource */
-    default:
-      return assertNever(source);
-  }
+  const files = Object.entries(tree.files).filter(
+    ([rel]) => !isRefusedMarkdown(kind, folder, rel),
+  );
+  return { ...read, tree: { ...tree, files: Object.fromEntries(files) } };
 }
 
-/** What {@link projectOnlyKeys} reads from one materialization pass. */
-interface ProjectScopeRead {
-  readonly root: string;
-  readonly surfaces: readonly string[];
-  readonly trees: ReadonlyMap<string, Tree>;
-  readonly realOf: (onDisk: string) => string;
-  /** The identity of every entry the plugin reads: its directories and its manifest's listings. */
-  readonly plugin: readonly string[];
+/** Whether a folder holds a file the harness loads; a stray `README.md` is none. */
+const holdsLoadable = ({ kind, folder, tree }: ReadFolder): boolean =>
+  Object.keys(tree.files).some((rel) => isLoadable(kind, folder, rel));
+
+/** A folder with the files of it that no earlier folder already loaded. */
+interface FreshFolder {
+  readonly read: ReadFolder;
+  readonly files: readonly LoadedFile[];
 }
 
 /**
- * The keys a project scope holds that no plugin reads. A project file the
+ * The files of each folder whose ENTRY no earlier one already loaded. Dedup is
+ * by whole entry, never by file: `.claude/skills` linked to `../skills`
+ * resolves every skill folder to one already read, so each is read once (#761);
+ * two distinct skill folders keep every file they hold, even a helper they
+ * share through a link.
+ */
+function freshFolders(
+  { view, layout }: LoadAt,
+  loaded: readonly ReadFolder[],
+): readonly FreshFolder[] {
+  return loaded.map((read, i) => {
+    const { kind, folder, tree } = read;
+    const taken = entriesIn(
+      view,
+      loaded.slice(0, i).filter((earlier) => earlier.kind === kind),
+    );
+    const relocate = !read.declared && relocates(loaded, kind);
+    const at = { layout, kind, folder, relocate };
+    const files = Object.entries(tree.files)
+      .filter(([rel]) => !taken.has(entryIdentity(view, read, rel)))
+      .map(([rel, text]) => ({
+        key: keyOf(at, rel),
+        text,
+        onDisk: sourceOf(tree, rel, join(view.root, folder.dir)),
+      }));
+    return { read, files };
+  });
+}
+
+/** Files per kind. */
+const countsIn = (fresh: readonly FreshFolder[]): Counts =>
+  fresh.reduce<Counts>(
+    (counts, { read, files }) => ({
+      ...counts,
+      [read.kind]: (counts[read.kind] ?? 0) + files.length,
+    }),
+    {},
+  );
+
+/**
+ * The keys a project folder holds that no plugin reads. A project file the
  * plugin manifest lists ships with the plugin, so it is not here whatever its
- * path. A project scope is always first, so every file it holds is
- * materialized under these keys.
+ * path.
  */
 function projectOnlyKeys(
-  scope: SurfaceScope,
-  read: ProjectScopeRead,
+  view: FileView,
+  reads: readonly ReadFolder[],
+  fresh: readonly FreshFolder[],
 ): readonly string[] {
-  return read.surfaces.flatMap((surface) =>
-    keysNoPluginReads(scope, surface, read),
-  );
+  const isPlugin = (r: FolderRead) =>
+    !r.declared && r.folder.scope === "plugin";
+  const plugin = entriesIn(view, reads.filter(isPlugin));
+  return fresh
+    .filter(({ read }) => isProjectSurface(read))
+    .flatMap(({ read, files }) => {
+      const dir = `${read.folder.dir}/`;
+      return files
+        .map((f) => f.key)
+        .filter(
+          (key) =>
+            !plugin.has(entryIdentity(view, read, key.slice(dir.length))),
+        );
+    });
 }
 
-/** {@link projectOnlyKeys} over one surface. */
-function keysNoPluginReads(
-  scope: SurfaceScope,
-  surface: string,
-  { root, trees, realOf, plugin }: ProjectScopeRead,
-): readonly string[] {
-  const tree = trees.get(surface) ?? EMPTY_TREE;
-  const at = { base: join(root, scope.base), surface, realOf };
-  return Object.keys(tree.files)
-    .filter((rel) => !plugin.includes(entryIdentity(at, tree, rel)))
-    .map((rel) => scopeKey(scope, surface, rel));
+/** A project's own surface folder: rules are instructions, not a surface. */
+const isProjectSurface = (r: FolderRead): boolean =>
+  r.kind !== "rule" && !r.declared && r.folder.scope === "project";
+
+/**
+ * Read every folder the layout declares, and those under each root the owner
+ * declared, into the file map. A folder with no file the harness loads
+ * contributes nothing; `core/surface-scopes.ts` says which folders and why, and
+ * `keyOf` what a file is keyed under.
+ *
+ * Rules (`.claude/rules/*.md` on Claude Code) are read for the checks that read
+ * text and are never counted: they are instructions, not something a run
+ * invokes, so they do not make a machine out of an empty directory (#175).
+ *
+ * `<root>/SKILL.md` is a directory that IS one skill, so pointing at it works.
+ */
+function materializeSurfaces(
+  at: LoadAt,
+  manifest: ManifestRead["manifest"],
+  surfaceRoots: readonly string[] | undefined,
+): MaterializedSurfaces {
+  const { view, layout } = at;
+  const overlays = manifestOverlays(layout, manifest, overlayReaders(at));
+  const reads = folderReads(layout, normalizeSurfaceRoots(surfaceRoots)).map(
+    (read) => overlaid(readFolder(at, read), overlays),
+  );
+  // Every folder read above, whether or not it is materialized below: a file it
+  // found and could not read is reported either way.
+  const notLoaded = reads.flatMap((r) => r.tree.notLoaded);
+  const single = singleSkill(at);
+  if (single !== null)
+    return { ...single, notLoaded: [...notLoaded, ...single.notLoaded] };
+  const fresh = freshFolders(at, reads.filter(holdsLoadable));
+  const surfaces = fresh.filter(({ read }) => read.kind !== "rule");
+  return {
+    files: fresh.flatMap((f) => f.files),
+    counts: countsIn(surfaces),
+    harnessCount: surfaces
+      .filter(({ read }) => !read.declared)
+      .reduce((n, { files }) => n + files.length, 0),
+    // Only a folder that added a file of its own is a discovery level: one that
+    // is a link to another adds nothing and must not trigger the warning.
+    contributing: fresh.filter((f) => f.files.length > 0).map((f) => f.read),
+    projectOnly: projectOnlyKeys(view, reads, fresh),
+    notLoaded,
+  };
+}
+
+/**
+ * The whole directory as one skill, when it holds a `SKILL.md` and the harness
+ * has skills: its bundled resources (scripts, references, assets) ship too.
+ */
+function singleSkill(at: LoadAt): MaterializedSurfaces | null {
+  const { view, layout, excluded, rootName } = at;
+  const { root } = view;
+  const home =
+    projectHome(layout, "skill") ?? foldersOf(layout, "skill").at(0)?.dir;
+  if (
+    home === undefined ||
+    !hookDiskOf(view).exists(join(root, SESSION_SKILL_FILE))
+  )
+    return null;
+  // No `walkableRootIn` here on purpose: `root` is the directory the CALLER
+  // named (`testbud audit <dir>`), not one this walk discovered, and refusing
+  // to read the path someone explicitly pointed at is not a containment rule.
+  const tree = readTree({ view, base: root, excluded }, root);
+  const files = Object.entries(tree.files).map(([rel, text]) => ({
+    key: join(home, rootName, rel),
+    text,
+    onDisk: join(root, rel),
+  }));
+  return {
+    files,
+    counts: { skill: files.length },
+    harnessCount: files.length,
+    contributing: [],
+    projectOnly: [],
+    notLoaded: tree.notLoaded,
+  };
 }
 
 /**
@@ -1148,28 +859,28 @@ export const NOTHING_LOADED =
  */
 function pluginWarnings(
   view: FileView,
-  { counts, harnessCounts, scopes }: MaterializedSurfaces,
+  { counts, harnessCount, contributing }: MaterializedSurfaces,
   hooks: unknown,
   files: Record<string, string>,
   read: ManifestRead,
 ): string[] {
   const { layout } = read;
   const warnings: string[] = [];
-  const multiScope = multiScopeWarning(scopes, harnessCounts);
+  const multiScope = multiScopeWarning(contributing, harnessCount);
   if (multiScope !== undefined) warnings.push(multiScope);
-  if (counts.agents) {
+  if (counts.agent) {
     warnings.push(
-      `plugin defines ${String(counts.agents)} subagent file(s) under agents/ — one runs only when the model calls it: script that call in runHarnessTest, or run an eval.`,
+      `plugin defines ${String(counts.agent)} subagent file(s) under ${folderName(layout, "agent")}/ — one runs only when the model calls it: script that call in runHarnessTest, or run an eval.`,
     );
   }
-  if (counts.commands) {
+  if (counts.command) {
     warnings.push(
-      `plugin defines ${String(counts.commands)} slash-command file(s) under commands/ — one runs only when the prompt is its slash command.`,
+      `plugin defines ${String(counts.command)} slash-command file(s) under ${folderName(layout, "command")}/ — one runs only when the prompt is its slash command.`,
     );
   }
-  if (hasMcp(view, read)) {
+  if (hasMcp(view, layout)) {
     warnings.push(
-      `plugin declares MCP server(s) (${layout.mcpManifestKey} / ${layout.mcpConfigFile}) — the loaded files do not start it; pass the plugin in \`extensions\` and the run does.`,
+      `plugin declares MCP server(s) (${mcpPlace(layout)}) — the loaded files do not start it; pass the plugin in \`extensions\` and the run does.`,
     );
   }
   if (!hooks && Object.keys(files).length === 0) {
@@ -1178,14 +889,23 @@ function pluginWarnings(
   return warnings;
 }
 
-/** Whether the plugin declares any MCP servers (manifest key or standalone file).
- *  Format-aware: reads the layout's `mcpManifestKey` from a JSON OR TOML manifest,
- *  so Codex's `[mcp_servers]` TOML table is detected, not silently missed. */
-function hasMcp(view: FileView, { layout, manifest }: ManifestRead): boolean {
-  if (hookDiskOf(view).exists(join(view.root, layout.mcpConfigFile)))
-    return true;
-  return manifest?.[layout.mcpManifestKey] !== undefined;
+/** What a layout calls its folder of `kind`: the last segment of the first one. */
+const folderName = (layout: PluginLayout, kind: SurfaceKind): string =>
+  basename(foldersOf(layout, kind).at(0)?.dir ?? kind);
+
+/**
+ * Whether the harness finds MCP servers declared: a file holds the servers'
+ * key, or cannot be read and may. A file that is there without the key declares
+ * none.
+ */
+function hasMcp(view: FileView, layout: PluginLayout): boolean {
+  const { declaring, unread } = declaredMcpServers(view, layout);
+  return declaring.length > 0 || unread.some(hidesServers);
 }
+
+/** The key servers are declared under, and the file of their own. */
+const mcpPlace = ({ mcpFiles }: PluginLayout): string =>
+  [mcpFiles.at(0)?.key.join("."), mcpFiles.at(-1)?.path].join(" / ");
 
 /**
  * Whether the plugin declares LSP servers: the layout's config file at the
@@ -1197,7 +917,8 @@ function declaresLspServers(
 ): boolean {
   const lsp = layout.lspServers;
   if (lsp === undefined) return false;
-  if (hookDiskOf(view).exists(join(view.root, lsp.configFile))) return true;
+  const { exists } = hookDiskOf(view);
+  if (lsp.files.some((file) => exists(join(view.root, file)))) return true;
   return manifest?.[lsp.manifestKey] !== undefined;
 }
 

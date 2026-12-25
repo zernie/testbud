@@ -18,6 +18,8 @@ import { delimiter, dirname, join } from "node:path";
 import { z } from "zod";
 import type { HookProtocol } from "../core/hook-protocol.js";
 import { findIntegrityHeader } from "../core/integrity-header.js";
+import type { ConfigFile } from "../core/layout-files.js";
+import { settingsTarget } from "../core/layout-lists.js";
 import type { PluginLayout } from "../core/layout.js";
 import {
   onPath,
@@ -88,16 +90,25 @@ export function commandsIn(value: unknown): readonly string[] {
   );
 }
 
-type SettingsLayout = Pick<PluginLayout, "settingsPath" | "settings">;
+type SettingsLayout = Pick<PluginLayout, "name" | "settings">;
+
+/** The settings file testbud writes for a harness that has one. */
+function targetOf(layout: SettingsLayout): ConfigFile {
+  const target = settingsTarget(layout);
+  if (target === undefined)
+    throw new Error(`${layout.name} has no settings file`);
+  return target;
+}
 
 /** A harness's settings parsed by its own codec; `{}` when the file is absent. */
 export function settingsAt(
   dir: string,
   layout: SettingsLayout,
 ): Readonly<Record<string, unknown>> {
-  const path = join(dir, layout.settingsPath);
+  const target = targetOf(layout);
+  const path = join(dir, target.path);
   return existsSync(path)
-    ? layout.settings.parse(readFileSync(path, "utf-8"))
+    ? target.codec.parse(readFileSync(path, "utf-8"))
     : {};
 }
 
@@ -184,7 +195,7 @@ const hooksTable = z.record(z.string(), z.array(z.unknown()));
 
 /** A harness as far as writing a user's own hooks into its settings goes. */
 interface HookSettings {
-  readonly layout: Pick<PluginLayout, "settingsPath" | "settings">;
+  readonly layout: SettingsLayout;
   readonly hookProtocol: Pick<HookProtocol, "registration">;
 }
 
@@ -202,9 +213,10 @@ export function appendUserHooks(
         .PostToolUse ?? [],
   );
   const PostToolUse = [...(hooks.PostToolUse ?? []), ...added];
-  const text = harness.layout.settings.render({
+  const target = targetOf(harness.layout);
+  const text = target.codec.render({
     ...settings,
     hooks: { ...hooks, PostToolUse },
   });
-  writeFileSync(join(dir, harness.layout.settingsPath), text);
+  writeFileSync(join(dir, target.path), text);
 }

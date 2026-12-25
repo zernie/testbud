@@ -37,8 +37,11 @@ afterAll(() => {
 /** A HOME whose user settings switch `Everywhere` on for every project. */
 function homeWithUserStyle(): string {
   const home = scratch("testbud-user-style-home-");
-  mkdirSync(join(home, ".claude", rules.dir), { recursive: true });
-  writeFileSync(join(home, ".claude", rules.dir, "everywhere.md"), STYLE_TEXT);
+  mkdirSync(join(home, ".claude", "output-styles"), { recursive: true });
+  writeFileSync(
+    join(home, ".claude", "output-styles", "everywhere.md"),
+    STYLE_TEXT,
+  );
   writeFileSync(
     join(home, ".claude", "settings.json"),
     JSON.stringify(rules.select("Everywhere")),

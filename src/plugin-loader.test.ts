@@ -15,12 +15,16 @@ import { join } from "node:path";
 
 import { describeNotLoaded, loadPlugin } from "./plugin-loader.js";
 import { claudeCodeLayout } from "./adapters/claude-code/layout.js";
-import type { PluginLayout } from "./core/layout.js";
+import {
+  SURFACE_KINDS,
+  type PluginLayout,
+  type SurfaceKind,
+} from "./core/layout.js";
 import { excludeSet } from "./exclude.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { diskView } from "./host/disk-view.io.js";
 import { mapView } from "./core/map-view.js";
-import { surfaceDirs } from "./core/layout.js";
+import { foldersOf, projectHome } from "./core/layout-lists.js";
 import type { FileView } from "./core/file-view.js";
 import { ADAPTERS } from "./adapter-registry.js";
 
@@ -115,60 +119,28 @@ test("loadPlugin: an excluded instruction file is not read", () => {
   }
 });
 
-/**
- * A declared root that holds NOTHING LOADABLE must not become a scope.
- *
- * 🔴 WHY THIS TEST EXISTS, AND IT IS NOT A HYPOTHETICAL. `surfaceSource` falls
- * back to the project scope only when the scope list is EMPTY — that fallback is
- * the reason a plain repo is not read as an empty machine. An empty declared
- * root, counted as a scope, makes the list non-empty and cancels the fallback,
- * so a repo loses the `.claude/` tree it always had by adding one config line
- * that names a directory with nothing in it.
- *
- * MEASURED both ways on this exact fixture: with the probe filter the keys are
- * `["CLAUDE.md", ".claude/skills/alpha/README.md"]`; with it removed they are
- * `["CLAUDE.md"]` — the project tree silently gone.
- */
-test("loadPlugin: an EMPTY declared root does not cancel the project scope", () => {
+test("loadPlugin: a declared root adds what it holds and moves nothing", () => {
   const root = makeTmpDir("declared-empty");
+  const keys = (): readonly string[] =>
+    Object.keys(
+      loadPlugin(diskView(root), claudeCodeLayout, undefined, [".ai"]).files,
+    );
+  const skill = (at: string, name: string): void => {
+    mkdirSync(join(root, at, name), { recursive: true });
+    writeFileSync(
+      join(root, at, name, "SKILL.md"),
+      `---\nname: ${name}\ndescription: d\n---\nbody\n`,
+    );
+  };
   try {
     writeFileSync(join(root, "CLAUDE.md"), "# demo project\n");
-    // Declared, and present on disk, but holding no loadable file.
+    skill(".claude/skills", "alpha");
     mkdirSync(join(root, ".ai", "skills"), { recursive: true });
-    // The project tree the fallback exists to keep reading. Deliberately a
-    // NON-loadable file: that is what makes `userHasLoadable` false and puts the
-    // repo on the fallback path this test is about.
-    mkdirSync(join(root, ".claude", "skills", "alpha"), { recursive: true });
-    writeFileSync(
-      join(root, ".claude", "skills", "alpha", "README.md"),
-      "hi\n",
-    );
-
-    assert.deepEqual(
-      Object.keys(
-        loadPlugin(diskView(root), claudeCodeLayout, undefined, [".ai"]).files,
-      ),
-      ["CLAUDE.md", ".claude/skills/alpha/README.md"],
-      "the empty declaration changed nothing",
-    );
-    // The positive half, on the same fixture: fill the declared root and it DOES
-    // become a scope — so "no new key" above is about emptiness, not about the
-    // declaration being ignored outright.
-    mkdirSync(join(root, ".ai", "skills", "check-dor"), { recursive: true });
-    writeFileSync(
-      join(root, ".ai", "skills", "check-dor", "SKILL.md"),
-      "---\nname: check-dor\ndescription: checks the definition of ready\n---\nbody\n",
-    );
-    assert.deepEqual(
-      Object.keys(
-        loadPlugin(diskView(root), claudeCodeLayout, undefined, [".ai"]).files,
-      ),
-      [
-        "CLAUDE.md",
-        ".claude/skills/alpha/README.md",
-        ".ai/skills/check-dor/SKILL.md",
-      ],
-    );
+    const own = ["CLAUDE.md", ".claude/skills/alpha/SKILL.md"];
+    // Guards: an empty declared folder costing the repo the tree it had.
+    assert.deepEqual(keys(), own);
+    skill(".ai/skills", "check-dor");
+    assert.deepEqual(keys(), [...own, ".ai/skills/check-dor/SKILL.md"]);
   } finally {
     cleanupTmpDir(root);
   }
@@ -210,34 +182,49 @@ test("loadPlugin: the two-level warning excludes a declared root from its count"
   }
 });
 
+/** The first plugin folder and the first project folder of `kind`; throws without both. */
+function levelsOf(
+  layout: PluginLayout,
+  kind: SurfaceKind,
+): readonly [plugin: string, project: string] {
+  const plugin = foldersOf(layout, kind, "plugin").at(0)?.dir;
+  const project = projectHome(layout, kind);
+  if (plugin === undefined || project === null)
+    throw new Error(`${layout.name}: ${kind} has one level`);
+  return [plugin, project];
+}
+
+/** The harnesses that read every kind at two levels; only there can one link the other. */
+const twoLevel = ADAPTERS.filter(({ layout }) =>
+  SURFACE_KINDS.every((kind) =>
+    (["plugin", "project"] as const).every(
+      (scope) => foldersOf(layout, kind, scope).length > 0,
+    ),
+  ),
+);
+
 /**
  * A surface dir LINKED to the root one (`.claude/skills` → `../skills`, the
  * common way to share one skill set) is one set of skills, not two. Read
  * twice, every skill overlapped itself and the grade fell to F (#761).
  */
 test("loadPlugin: a linked surface dir is read once and is not a second level (#761)", () => {
-  // Only a layout with a second (user) level can link one to the other.
-  const twoLevel = ADAPTERS.filter(
-    (a) => a.layout.userSurfaceRoot !== undefined,
-  );
   // Guards: the loop below is not vacuous.
   assert.ok(twoLevel.length > 0, "some adapter reads two levels");
   for (const { name, layout } of twoLevel) {
-    const surface = surfaceDirs(layout).at(0);
-    const userRoot = layout.userSurfaceRoot;
-    if (surface === undefined || userRoot === undefined) continue;
+    const [plugin, project] = levelsOf(layout, "skill");
     const root = makeTmpDir(`linked-${name}`);
     try {
       writeFileSync(join(root, layout.instructionFile), "# demo\n");
       for (const skill of ["one", "two"]) {
-        mkdirSync(join(root, surface, skill), { recursive: true });
+        mkdirSync(join(root, plugin, skill), { recursive: true });
         writeFileSync(
-          join(root, surface, skill, "SKILL.md"),
+          join(root, plugin, skill, "SKILL.md"),
           `---\nname: ${skill}\ndescription: does ${skill} things for the fixture\n---\nbody\n`,
         );
       }
-      mkdirSync(join(root, userRoot), { recursive: true });
-      symlinkSync(join("..", surface), join(root, userRoot, surface));
+      mkdirSync(join(root, project, ".."), { recursive: true });
+      symlinkSync(join(root, plugin), join(root, project));
 
       const loaded = loadPlugin(diskView(root), layout);
       const skillFiles = Object.keys(loaded.files).filter((k) =>
@@ -260,14 +247,14 @@ test("loadPlugin: a linked surface dir is read once and is not a second level (#
 function linkedHelpers(
   layout: PluginLayout,
   at: {
-    readonly surface: string;
+    /** The skills folder that holds the helper, and the one that links it. */
     readonly owner: string;
     readonly linker: string;
     /** Folder names of the two skills; the same name in both is the #814 case. */
     readonly names?: readonly [string, string];
   },
 ): readonly string[] {
-  const { surface, owner, linker } = at;
+  const { owner, linker } = at;
   const [ownerName, linkerName] = at.names ?? ["owner", "linker"];
   const root = makeTmpDir("shared-file");
   try {
@@ -276,20 +263,17 @@ function linkedHelpers(
       [owner, ownerName],
       [linker, linkerName],
     ] as const) {
-      mkdirSync(join(root, base, surface, skill, "scripts"), {
+      mkdirSync(join(root, base, skill, "scripts"), {
         recursive: true,
       });
       writeFileSync(
-        join(root, base, surface, skill, "SKILL.md"),
+        join(root, base, skill, "SKILL.md"),
         `---\nname: ${skill}\ndescription: does ${skill} things for the fixture\n---\nbody\n`,
       );
     }
-    const real = join(root, owner, surface, ownerName, "scripts", "h.py");
+    const real = join(root, owner, ownerName, "scripts", "h.py");
     writeFileSync(real, "print(1)\n");
-    symlinkSync(
-      real,
-      join(root, linker, surface, linkerName, "scripts", "h.py"),
-    );
+    symlinkSync(real, join(root, linker, linkerName, "scripts", "h.py"));
     const loaded = loadPlugin(diskView(root), layout);
     return Object.keys(loaded.files).filter((k) => k.endsWith("h.py"));
   } finally {
@@ -299,10 +283,10 @@ function linkedHelpers(
 
 /** Every way a two-level adapter can share a helper: link at either level, same or different folder names. */
 function linkedHelperCases({ name, layout }: (typeof ADAPTERS)[number]) {
-  const userRoot = layout.userSurfaceRoot ?? "";
+  const [plugin, project] = levelsOf(layout, "skill");
   const orders = [
-    { owner: "", linker: userRoot },
-    { owner: userRoot, linker: "" },
+    { owner: plugin, linker: project },
+    { owner: project, linker: plugin },
   ];
   const namePairs = [
     ["owner", "linker"],
@@ -314,17 +298,13 @@ function linkedHelperCases({ name, layout }: (typeof ADAPTERS)[number]) {
 }
 
 test("loadPlugin: a skill keeps a file it links from another skill (#761)", () => {
-  const twoLevel = ADAPTERS.filter(
-    (a) => a.layout.userSurfaceRoot !== undefined,
-  );
   // Guards: the loop below is not vacuous.
   assert.ok(twoLevel.length > 0, "some adapter reads two levels");
   // Either level may hold the link, and the two skills may share a folder
   // name: every combination must keep both files.
   const cases = twoLevel.flatMap(linkedHelperCases);
   for (const { name, layout, owner, linker, names } of cases) {
-    const surface = surfaceDirs(layout).at(0) ?? "";
-    const helpers = linkedHelpers(layout, { surface, owner, linker, names });
+    const helpers = linkedHelpers(layout, { owner, linker, names });
     // Guards: a retained skill is not stripped of a file it links, even when
     // the other skill has the same folder name.
     assert.equal(helpers.length, 2, `${name}: ${helpers.join(", ")}`);
@@ -332,30 +312,26 @@ test("loadPlugin: a skill keeps a file it links from another skill (#761)", () =
 });
 
 test("loadPlugin: a nested path that ends like a root skill does not hide it (#761)", () => {
-  const twoLevel = ADAPTERS.filter(
-    (a) => a.layout.userSurfaceRoot !== undefined,
-  );
   // Guards: the loop below is not vacuous.
   assert.ok(twoLevel.length > 0, "some adapter reads two levels");
   for (const { name, layout } of twoLevel) {
-    const surface = surfaceDirs(layout).at(0) ?? "";
-    const userRoot = layout.userSurfaceRoot ?? "";
+    const [plugin, project] = levelsOf(layout, "skill");
     const root = makeTmpDir("nested-tail");
     try {
       writeFileSync(join(root, layout.instructionFile), "# demo\n");
-      const rootSkill = join(root, surface, "foo");
+      const rootSkill = join(root, plugin, "foo");
       mkdirSync(rootSkill, { recursive: true });
       writeFileSync(
         join(rootSkill, "SKILL.md"),
         "---\nname: foo\ndescription: does foo things for the fixture\n---\nbody\n",
       );
-      const nested = join(root, userRoot, surface, "group", surface, "foo");
+      const nested = join(root, project, "group", plugin, "foo");
       mkdirSync(nested, { recursive: true });
       symlinkSync(join(rootSkill, "SKILL.md"), join(nested, "SKILL.md"));
       const loaded = loadPlugin(diskView(root), layout);
       // Guards: the root skill is loaded although a deeper path ends the same way.
       assert.ok(
-        `${surface}/foo/SKILL.md` in loaded.files,
+        `${plugin}/foo/SKILL.md` in loaded.files,
         `${name}: ${Object.keys(loaded.files).join(", ")}`,
       );
     } finally {
@@ -365,23 +341,19 @@ test("loadPlugin: a nested path that ends like a root skill does not hide it (#7
 });
 
 test("loadPlugin: one file shared by two surface kinds loads as both (#761)", () => {
-  const twoLevel = ADAPTERS.filter(
-    (a) => a.layout.userSurfaceRoot !== undefined,
-  );
   // Guards: the loop below is not vacuous.
   assert.ok(twoLevel.length > 0, "some adapter reads two levels");
   for (const { name, layout } of twoLevel) {
-    const { agent, command } = layout.surfaces;
-    const userRoot = layout.userSurfaceRoot ?? "";
-    if (agent === undefined || command === undefined) continue;
+    const [, agent] = levelsOf(layout, "agent");
+    const [command] = levelsOf(layout, "command");
     const root = makeTmpDir("cross-surface");
     try {
       writeFileSync(join(root, layout.instructionFile), "# demo\n");
       mkdirSync(join(root, command), { recursive: true });
       const real = join(root, command, "review.md");
       writeFileSync(real, "---\ndescription: review the diff\n---\nbody\n");
-      mkdirSync(join(root, userRoot, agent), { recursive: true });
-      symlinkSync(real, join(root, userRoot, agent, "review.md"));
+      mkdirSync(join(root, agent), { recursive: true });
+      symlinkSync(real, join(root, agent, "review.md"));
       const loaded = loadPlugin(diskView(root), layout);
       const keys = Object.keys(loaded.files);
       // Guards: an agent and a command sharing a source are two surfaces, not one.
@@ -403,9 +375,8 @@ test("loadPlugin: one file shared by two surface kinds loads as both (#761)", ()
  */
 test("loadPlugin: every harness reports an unreadable instruction file and an unlistable surface, and loads the rest", () => {
   for (const { name, layout } of ADAPTERS) {
-    const surface = surfaceDirs(layout).at(0);
-    if (surface === undefined)
-      throw new Error(`${name}: a layout with no surface dir`);
+    const surface = projectHome(layout, "skill");
+    if (surface === null) throw new Error(`${name}: no project skills folder`);
     const map = mapView(
       {
         [layout.instructionFile]: "# rules",

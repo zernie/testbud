@@ -62,7 +62,7 @@
  */
 
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { unique } from "remeda";
+import { uniqueBy } from "remeda";
 import { matchesAny } from "./core/glob-ignore.js";
 import { testFileExt } from "./core/test-file-ext.js";
 import { assertNever } from "./core/assert-never.js";
@@ -86,12 +86,10 @@ import {
   DEFAULT_TEST_GLOBS as TABLE_TEST_GLOBS,
   RUNNABLE_EXTS,
 } from "./source-kinds.js";
-import {
-  AGENT_FILE_LEAF_RE,
-  agentSurfaceName,
-  materializePrefix,
-  type PluginLayout,
-} from "./core/layout.js";
+import type { PluginLayout } from "./core/layout.js";
+import type { FileFolder } from "./core/layout-files.js";
+import { foldersOf, rootedFolders, suffixesOf } from "./core/layout-lists.js";
+import { agentNameIn } from "./core/surface-files.js";
 import {
   countEvidence,
   declaredSurfaceName,
@@ -131,24 +129,32 @@ export interface HarnessToRead {
 }
 
 /**
- * The on-disk locations a surface dir can occupy: the plugin-root form
- * (`skills/…`), the materialized form (`.claude/skills/…`) and one under each
- * declared root — derived from the
- * layout so a non-Claude-Code harness (its own materialize prefix / surface dir)
- * is discovered without hard-coding `.claude`. An ABSENT `dir` (a harness
- * lacking the surface, e.g. Codex subagents) yields none — it used to be an
- * empty string, which was a second spelling of the same fact.
+ * Every folder one harness reads a surface from: those its layout lists, then
+ * the same folders under each declared root. None for a harness without it.
  */
 function surfaceHomes(
-  dir: string | undefined,
+  kind: "skill" | "agent",
   { layout, roots }: HarnessToRead,
-): readonly string[] {
-  if (dir === undefined) return [];
-  const bases = [materializePrefix(layout), ...normalizeSurfaceRoots(roots)];
-  return unique([
-    dir,
-    ...bases.map((base) => (base === "" ? dir : `${base}/${dir}`)),
-  ]);
+): readonly FileFolder[] {
+  const declared = normalizeSurfaceRoots(roots).flatMap((root) =>
+    rootedFolders(layout, kind, root),
+  );
+  return uniqueBy([...foldersOf(layout, kind), ...declared], (f) => f.dir);
+}
+
+/**
+ * How a test may name the skill: its path from any folder the harness reads
+ * skills from, or its plugin-scoped name. A folder that another one ends in is
+ * left out, since a path through it holds the shorter one.
+ */
+function skillTokens(layout: PluginLayout, name: string): readonly string[] {
+  const dirs = foldersOf(layout, "skill").map((f) => f.dir);
+  return [
+    ...dirs
+      .filter((dir) => !dirs.some((other) => dir.endsWith(`/${other}`)))
+      .map((dir) => `${dir}/${name}`),
+    `:${name}`,
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -527,18 +533,13 @@ function discoverSkills(
 ): Surface[] {
   const disk = hookDiskOf(view);
   const out: Surface[] = [];
-  // 🔴 ONE GATE FOR THE WHOLE FUNCTION, and it is structural rather than
-  // repeated. A harness whose layout declares no skill surface has no skills to
-  // find — `surfaceHomes` already returned `[]` for the nested case, but the
-  // root-`SKILL.md` case below did not ask, so a third-party layout with only
-  // agents or commands still reported an untested skill, and its token read
-  // `undefined/<name>`. Narrowing here makes that token unwritable instead of
-  // merely unwritten: `skillDir` is a `string` from this line on.
-  const skillDir = harness.layout.surfaces.skill;
-  if (skillDir === undefined) return out;
+  // A harness with no skill folder has no skills to find, the root `SKILL.md`
+  // below included.
+  const homes = surfaceHomes("skill", harness);
+  if (homes.length === 0) return out;
   const found = view
     .glob(
-      surfaceHomes(skillDir, harness).map((home) => `${home}/*/SKILL.md`),
+      homes.map(({ dir }) => `${dir}/*/SKILL.md`),
       { cwd: basePath, ignore },
     )
     .filter(
@@ -552,7 +553,7 @@ function discoverSkills(
       kind: "skill",
       path,
       name,
-      tokens: [`${skillDir}/${name}`, `:${name}`],
+      tokens: skillTokens(harness.layout, name),
       ignored: content.includes(IGNORE_MARKER),
     });
   }
@@ -574,7 +575,7 @@ function discoverSkills(
       kind: "skill",
       path: "SKILL.md",
       name,
-      tokens: [`${skillDir}/${name}`, `:${name}`],
+      tokens: skillTokens(harness.layout, name),
       ignored: content.includes(IGNORE_MARKER),
     });
   }
@@ -598,37 +599,18 @@ function discoverAgents(
   harness: HarnessToRead,
 ): Surface[] {
   const out: Surface[] = [];
-  // The glob is a COARSE FETCH — deliberately wider than the rule — and
-  // AGENT_FILE_LEAF_RE decides. Spelling the depth rule a second time in glob
-  // dialect is exactly how these two discoverers drifted from the scan
-  // classifier in the first place, so only one dialect is authoritative and the
-  // other is allowed to over-match.
-  const agentDir = harness.layout.surfaces.agent;
-  const homes = surfaceHomes(agentDir, harness);
+  const homes = surfaceHomes("agent", harness);
   const found = view.glob(
-    homes.map((home) => `${home}/**/*.md`),
+    homes.flatMap((home) =>
+      suffixesOf(home).map((suffix) => `${home.dir}/**/*${suffix}`),
+    ),
     { cwd: basePath, ignore },
   );
-  const isAgentFile = agentDir
-    ? new RegExp(
-        `^(?:${homes
-          .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-          .join("|")})/${AGENT_FILE_LEAF_RE}$`,
-      )
-    : null;
-  for (const path of [...found].sort()) {
-    if (path.endsWith(".spec.ts")) continue;
-    // Both the depth rule and the scoped name are written in POSIX (`/`), so
-    // normalize ONCE and derive both from the same string. Normalizing for one
-    // and not the other is how a Windows checkout would match the pattern and
-    // then fail to find `agents/` when naming — silently falling back to a
-    // basename, re-introducing the collision the scoped name exists to prevent.
-    const rel = path.split(sep).join("/");
-    if (isAgentFile && !isAgentFile.test(rel)) continue;
+  for (const path of [...new Set(found)].sort()) {
     const content = hookDiskOf(view).read(join(basePath, path));
-    const name =
-      (agentDir === undefined ? null : agentSurfaceName(rel, agentDir)) ??
-      basename(rel, ".md");
+    // The scoped name is written in POSIX (`/`), as the classifier's is.
+    const rel = path.split(sep).join("/");
+    const name = agentNameIn(harness.layout, rel) ?? basename(rel, ".md");
     const dir = dirname(path);
     out.push({
       kind: "agent",

@@ -290,7 +290,7 @@ function checkMarked(symbol) {
         return bad(
           "MARKED",
           `${where} is named experimental_ but its JSDoc has no @experimental tag`,
-          "STABILITY.md: the tag is how it is DECLARED; add it so the lint rule can hold tag↔name",
+          "docs/contributing/api-stability.md: the tag is how it is DECLARED; add it so the lint rule can hold tag↔name",
         );
       if (typeof stable === "string" && stable.trim())
         return ok("MARKED", `${where} stable — ${stable.trim()}`);

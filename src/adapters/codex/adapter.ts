@@ -87,12 +87,11 @@ export const codexAdapter: CodexAdapter = {
   /** Scores how strongly a repository looks like a Codex project, so the CLI can pick the harness without a flag. */
   detect(exists: (repoRelative: string) => boolean): DetectSignal {
     // A `.codex/config.toml` is a strong signal; a bare AGENTS.md is weak (many
-    // harnesses read it). The manifest path IS `.codex/config.toml` — asked for
-    // by the layout field rather than respelled, so a layout that moves takes
-    // its detection with it (the path used to be typed out here as
-    // `join(root, ".codex", "config.toml")`).
-    if (exists(codexLayout.manifestPath))
-      return { specificity: 3, via: "manifest" };
+    // harnesses read it). Asked for by the layout field rather than respelled,
+    // so a layout that moves takes its detection with it. 3, not the 2 of
+    // another harness's settings: it is all Codex has in place of a manifest.
+    if (codexLayout.settings?.repo.some((f) => exists(f.path)))
+      return { specificity: 3, via: "settings" };
     if (exists(codexLayout.instructionFile))
       return { specificity: 1, via: "instruction-file" };
     return { specificity: 0, via: "instruction-file" };

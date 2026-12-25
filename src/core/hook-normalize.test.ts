@@ -3,6 +3,8 @@
  */
 import { describe, it, expect } from "vitest";
 import {
+  chosenHooks,
+  type HookBlock,
   normalizeHooks,
   hookEventNames,
   nonCommandHookActions,
@@ -137,5 +139,45 @@ describe("nonCommandHookActions — what normalizeHooks correctly drops", () => 
   it("returns [] for malformed input and never throws", () => {
     for (const bad of [null, undefined, 42, "x", [], { PreToolUse: 3 }])
       expect(nonCommandHookActions(bad)).toEqual([]);
+  });
+});
+
+describe("chosenHooks", () => {
+  const block = (file: string, hooks: unknown): HookBlock => ({
+    origin: "loaded",
+    file,
+    hooks,
+  });
+
+  it("gives the hooks of one file as they are written", () => {
+    const hooks = [{ event: "tool-use" }];
+    expect(chosenHooks([block("a", hooks)])).toEqual({
+      hooks,
+      file: "a",
+      shadowed: undefined,
+    });
+  });
+
+  it("joins the entries of files that load together, event by event", () => {
+    const { hooks, file } = chosenHooks([
+      block("a", { Stop: ["a1"], PreToolUse: ["a2"] }),
+      block("b", { Stop: ["b1"] }),
+      block("c", "not hooks"),
+    ]);
+    // Guards: the second file's hooks replacing the first's.
+    expect(hooks).toEqual({ Stop: ["a1", "b1"], PreToolUse: ["a2"] });
+    expect(file).toBe("a");
+  });
+
+  it("keeps hidden hooks apart from the ones that run", () => {
+    const hidden = {
+      ...block("s", { Stop: ["s1"] }),
+      origin: "shadowed-settings",
+    } as const;
+    const got = chosenHooks([block("a", { Stop: ["a1"] }), hidden]);
+    expect([got.hooks, got.shadowed]).toEqual([
+      { Stop: ["a1"] },
+      { Stop: ["s1"] },
+    ]);
   });
 });

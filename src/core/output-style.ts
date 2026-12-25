@@ -8,6 +8,9 @@
  * them is a harness that has no output styles.
  */
 import type { ModelRequest } from "./harness-driver.js";
+import type { NonEmpty } from "./harness-evidence.js";
+import type { SurfaceFolder } from "./layout-files.js";
+import { foldersOf, projectHome } from "./layout-lists.js";
 import type { PluginLayout } from "./layout.js";
 
 /**
@@ -36,8 +39,8 @@ export interface OutputStyle {
  * @public
  */
 export interface OutputStyleRules {
-  /** The folder of style files, e.g. `output-styles`. */
-  readonly dir: string;
+  /** The folders of style files, highest precedence first. */
+  readonly folders: NonEmpty<SurfaceFolder>;
   /** Whether a path inside that folder is a file the harness loads. */
   readonly isStyleFile: (pathInDir: string) => boolean;
   /** Reads one style file as this harness does. */
@@ -79,22 +82,16 @@ export type OutputStyleScan =
   | { readonly kind: "not-supported" }
   | { readonly kind: "found"; readonly styles: readonly OutputStyle[] };
 
-type StyleLayout = Pick<PluginLayout, "outputStyles" | "userSurfaceRoot">;
-
-/** The folders a harness reads styles from: a plugin's root and the user surface root. */
-export function outputStyleHomes(layout: StyleLayout): readonly string[] {
-  const dir = layout.outputStyles?.dir;
-  if (dir === undefined) return [];
-  const root = layout.userSurfaceRoot;
-  return root === undefined || root === "" ? [dir] : [dir, `${root}/${dir}`];
-}
+/** The folders a harness reads styles from, highest precedence first. */
+export const outputStyleHomes = (layout: PluginLayout): readonly string[] =>
+  foldersOf(layout, "output-style").map((f) => f.dir);
 
 const pathInside = (home: string, path: string): string | null =>
   path.startsWith(`${home}/`) ? path.slice(home.length + 1) : null;
 
 /** Every style among `files` (repository path → text). Pure: the caller reads the disk. */
 export function findOutputStyles(
-  layout: StyleLayout,
+  layout: PluginLayout,
   files: ReadonlyMap<string, string>,
 ): OutputStyleScan {
   const rules = layout.outputStyles;
@@ -130,12 +127,12 @@ const isPlainObject = (v: unknown): v is Readonly<Record<string, unknown>> =>
 
 /** Where the style goes and what it is called there, or why it cannot go. */
 function placeStyle(
-  layout: StyleLayout,
+  layout: PluginLayout,
   source: { readonly path: string; readonly text: string },
 ): OutputStyle | string {
   const rules = layout.outputStyles;
-  const home = outputStyleHomes(layout).at(-1);
-  if (rules === undefined || home === undefined)
+  const home = projectHome(layout, "output-style");
+  if (rules === undefined || home === null)
     return "this harness has no output styles";
   // Either separator: a Windows path from `path.resolve` uses backslashes.
   const file = source.path.split(/[\\/]/).at(-1) ?? source.path;
@@ -167,7 +164,7 @@ function selectIn(
  * not load such a file, cannot tell its name, or the fixture already decides.
  */
 export function planStyleRun(
-  layout: StyleLayout,
+  layout: PluginLayout,
   source: { readonly path: string; readonly text: string },
   fixture: {
     readonly files: Readonly<Record<string, string>>;

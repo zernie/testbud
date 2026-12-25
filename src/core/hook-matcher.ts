@@ -39,7 +39,7 @@
  * 2. **invalid-regex** — the matcher does not COMPILE. A dead hook no other check
  *    catches, and its own finding rather than a silent skip.
  * 3. **mcp-form** — an MCP-ish matcher that can match NO MCP tool name at all:
- *    a literal that isn't the `mcp__<server>__<tool>` shape (`mcp_memory_search`),
+ *    a literal the dialect does not read as one MCP tool (`mcp_memory_search`),
  *    or a pattern that matches none of the synthetic probes (`mcp_memory_*`).
  * 4. **mcp-narrow** — an MCP-ish pattern that DOES fire, but not on the server
  *    naming that occurs in the wild. `mcp__[^_]+__[^_]+` cannot cross the `_` in
@@ -74,13 +74,29 @@
  * carrying regex/glob syntax is skipped too (it is a pattern over built-in tool
  * names, not a name).
  *
+ * The examples here are Claude Code's. How an MCP tool is spelled comes from the
+ * dialect (`mcpTool`), probes and advice included; a harness whose MCP names
+ * have no prefix gets no MCP findings, since nothing says a matcher means one.
+ *
  * Pure + ONE detector reused by `scan` + the `hook-matcher` lint rule
  * (one-detector-no-drift). The dialect is injected (core ⊄ adapter).
  */
 import { uniqueBy } from "remeda";
 import type { HarnessDialect } from "./dialect.js";
 import { closestTool } from "./tool-contract.js";
-import { mcpToolServer } from "./mcp-tool.js";
+import {
+  looksMcpIsh,
+  mayNameOneTool,
+  mcpProbes,
+  nameIn,
+  pinnedServer,
+  realShapeProbes,
+  recoverMcpServer,
+  REGEX_META,
+  simpleProbe,
+  spellingOf,
+  type Spelling,
+} from "./mcp-matcher.js";
 import { judgeSourceMatcher, matcherSubjectOf } from "./matcher-subjects.js";
 
 // ---------------------------------------------------------------------------
@@ -138,39 +154,8 @@ export interface HookMatcherFinding extends HookMatcherEntry {
 type Untagged = Omit<HookMatcherFinding, "event" | "path">;
 
 // ---------------------------------------------------------------------------
-// The probe corpus
+// Match-all matchers
 // ---------------------------------------------------------------------------
-
-/**
- * Server segments an MCP tool name really carries. `Google_Calendar` is
- * Anthropic's own connector naming (an underscore INSIDE the server segment);
- * the uuid is the SAME server as it appears in another session (hyphens). A
- * matcher meant to catch "MCP tools" has to reach both.
- */
-const PROBE_SERVERS = [
-  "srv",
-  "Google_Calendar",
-  "4f54037d-0499-426a-8573-6130f3da1ef8",
-] as const;
-
-/** Tool segments: plain, underscored, and the second underscored form. */
-const PROBE_TOOLS = ["tool", "list_events", "update_event"] as const;
-
-/** The simplest possible MCP tool name — "does this pattern match MCP at all". */
-const PROBE_SIMPLE = "mcp__srv__tool";
-
-/**
- * The two REAL-SHAPE probes a generic MCP matcher must also reach. Both are
- * measured: `mcp__[^_]+__[^_]+` does not fire on the first, `mcp__\w+__\w+`
- * does not fire on the second.
- */
-const REAL_SHAPE_PROBES = [
-  "mcp__Google_Calendar__list_events",
-  "mcp__4f54037d-0499-426a-8573-6130f3da1ef8__update_event",
-] as const;
-
-/** The widest correct MCP matcher — what a too-narrow one should become. */
-const WIDE_MCP_MATCHER = "mcp__.*__.*";
 
 /**
  * Match-all matchers the harness special-cases (and `*` isn't even a regex).
@@ -198,15 +183,9 @@ const WIDE_MCP_MATCHER = "mcp__.*__.*";
  */
 const MATCH_ALL = new Set(["", "*", ".*"]);
 
-/** Cap on segments harvested from a matcher — bounds the probe corpus. */
-const MAX_DERIVED_SEGMENTS = 4;
-
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
-
-/** Regex metacharacters — their presence is what makes a matcher a PATTERN. */
-const REGEX_META = /[\\^$.*+?()[\]{}|]/;
 
 /** A matcher with no metacharacter is compared by string equality (measured). */
 function isLiteralMatcher(matcher: string): boolean {
@@ -220,16 +199,6 @@ function compileMatcher(matcher: string): RegExp | null {
   } catch {
     return null;
   }
-}
-
-/**
- * A token starts with `mcp` followed by a separator — it is trying to be an MCP
- * tool reference, whether or not it succeeds. A leading `^` is tolerated so an
- * ANCHORED pattern (`^mcp__srv$`, which cannot reach the tool segment) is judged
- * as MCP rather than skipped as an unknown built-in.
- */
-function looksMcpIsh(token: string): boolean {
-  return /^\^?mcp[_-]/i.test(token);
 }
 
 /**
@@ -247,99 +216,25 @@ function isBareToolToken(token: string): boolean {
   return true;
 }
 
-/**
- * Strip the regex anchors so an anchored matcher (`^mcp__memory__.*$`) is read
- * structurally the same as its unanchored twin. The anchors stay in the compiled
- * regex — this is only for reading the matcher's literal segments.
- */
-function withoutAnchors(matcher: string): string {
-  return matcher.replace(/^\^/, "").replace(/\$$/, "");
-}
-
-/** The literal server segment of `mcp__<server>__…`, or null when it's a pattern. */
-function literalServerSegment(matcher: string): string | null {
-  return /^mcp__([A-Za-z0-9_-]+)__/.exec(withoutAnchors(matcher))?.[1] ?? null;
-}
-
-/** Literal name-shaped runs inside one segment of a matcher (`mem.*` → `mem`). */
-function literalRuns(segment: string): string[] {
-  return (segment.match(/[A-Za-z0-9][A-Za-z0-9_-]*/g) ?? []).slice(
-    0,
-    MAX_DERIVED_SEGMENTS,
-  );
-}
-
-/**
- * Synthetic MCP tool names to test a matcher against: the generic corpus (the
- * real-world server/tool shapes) PLUS names built from the matcher's OWN literal
- * segments, so a legitimately scoped `mcp__memory__search.*` has something to
- * match. Derivation is POSITIONAL — segments are read from the `mcp__`-split
- * positions they occupy, never re-used as a different segment — so a malformed
- * `mcp_memory_search` cannot manufacture a probe that rescues it.
- */
-function mcpProbes(matcher: string): string[] {
-  const parts = withoutAnchors(matcher).split("__");
-  const derivedServers =
-    parts[0] === "mcp" && parts.length > 1 ? literalRuns(parts[1]) : [];
-  const derivedTools =
-    parts[0] === "mcp" && parts.length > 2
-      ? literalRuns(parts.slice(2).join("__"))
-      : [];
-  const servers = [...derivedServers, ...PROBE_SERVERS];
-  const tools = [...derivedTools, ...PROBE_TOOLS];
-  const probes: string[] = [];
-  for (const server of servers)
-    for (const tool of tools) probes.push(`mcp__${server}__${tool}`);
-  return probes;
-}
-
-/**
- * Recover the server segment from a malformed MCP token so the corrected
- * `mcp__<server>__.*` form can be suggested. Returns null when nothing
- * name-shaped can be recovered (then the message spells the form out instead).
- *
- * Handles the `__`-separated form first — the segment the user actually wrote is
- * kept whole (`mcp__memory_search` → `memory_search`, since a real server IS
- * named like `Google_Calendar`) — then the single-underscore / hyphen typos
- * (`mcp_memory_search`, `mcp-memory-search`, `mcp_memory_*` → `memory`).
- */
-function recoverMcpServer(token: string): string | null {
-  const parts = withoutAnchors(token).split("__");
-  const candidate =
-    parts.length > 1 && parts[1].length > 0
-      ? parts[1]
-      : firstSeparatedSegment(token);
-  if (candidate === null) return null;
-  // A recovered segment must be name-shaped, or the "suggestion" would be a
-  // regex fragment — the bug that made the old advice grow `__.*` forever.
-  return /^[A-Za-z][A-Za-z0-9_-]*$/.test(candidate) ? candidate : null;
-}
-
-/** The segment after a single `_`/`-` separator following the `mcp` prefix. */
-function firstSeparatedSegment(token: string): string | null {
-  const rest = withoutAnchors(token).replace(/^mcp(?:_|-)/i, "");
-  if (rest === token || rest.length === 0) return null;
-  const segment = rest.split(/(?<!_)_(?!_)|-/)[0];
-  return segment.length > 0 ? segment : null;
-}
-
 // ---------------------------------------------------------------------------
 // Finding builders
 // ---------------------------------------------------------------------------
 
 /** The matcher can match NO MCP tool name — the hook is dead. */
-function unreachableFinding(matcher: string): Untagged {
-  const server = recoverMcpServer(matcher);
-  const suggestion = server === null ? undefined : `mcp__${server}__.*`;
+function unreachableFinding(matcher: string, spelling: Spelling): Untagged {
+  const server = recoverMcpServer(matcher, spelling);
+  const suggestion =
+    server === null ? undefined : nameIn(spelling, server, ".*");
+  const form = nameIn(spelling, "<server>", "<tool>");
   const hint =
     suggestion === undefined
-      ? " Use the form `mcp__<server>__<tool>` (double underscores), or a pattern that produces it."
+      ? ` Use the form \`${form}\`, or a pattern that produces it.`
       : ` Did you mean "${suggestion}"?`;
   return {
     matcher,
     kind: "mcp-form",
     ...(suggestion === undefined ? {} : { suggestion }),
-    message: `Hook matcher "${matcher}" matches no MCP tool name — MCP tools are named \`mcp__<server>__<tool>\`, so this hook never fires.${hint}`,
+    message: `Hook matcher "${matcher}" matches no MCP tool name — MCP tools are named \`${form}\`, so this hook never fires.${hint}`,
   };
 }
 
@@ -348,13 +243,20 @@ function unreachableFinding(matcher: string): Untagged {
  * message names the probes it actually misses — not the whole corpus — so the
  * finding is checkable rather than a vague "too narrow".
  */
-function narrowFinding(matcher: string, missed: readonly string[]): Untagged {
+function narrowFinding(
+  matcher: string,
+  missed: readonly string[],
+  spelling: Spelling,
+): Untagged {
+  // The widest correct matcher: what a too-narrow one should become.
+  const wide = nameIn(spelling, ".*", ".*");
+  const seen = (server: string): string => nameIn(spelling, server, "…");
   const names = missed.map((m) => `"${m}"`).join(" or ");
   return {
     matcher,
     kind: "mcp-narrow",
-    suggestion: WIDE_MCP_MATCHER,
-    message: `Hook matcher "${matcher}" fires on some MCP tools but not on ${names} — real server segments contain "_" and "-" (the same server appears as \`mcp__Google_Calendar__…\` in one session and \`mcp__<uuid>__…\` in another), so this matcher silently skips them. Did you mean "${WIDE_MCP_MATCHER}"?`,
+    suggestion: wide,
+    message: `Hook matcher "${matcher}" fires on some MCP tools but not on ${names} — real server segments contain "_" and "-" (the same server appears as \`${seen("Google_Calendar")}\` in one session and \`${seen("<uuid>")}\` in another), so this matcher silently skips them. Did you mean "${wide}"?`,
   };
 }
 
@@ -380,44 +282,48 @@ function invalidRegexFinding(matcher: string): Untagged {
 function mcpShapeFinding(
   matcher: string,
   re: RegExp | null,
-  dialect: HarnessDialect,
+  spelling: Spelling,
 ): Untagged | null {
   if (re === null)
-    return dialect.mcpToolPattern.test(matcher)
+    return mayNameOneTool(matcher, spelling)
       ? null
-      : unreachableFinding(matcher);
-  if (!mcpProbes(matcher).some((p) => re.test(p)))
-    return unreachableFinding(matcher);
-  // The narrowness check applies only to a matcher meant to be GENERIC: one that
-  // pins no literal server yet matches the simplest MCP name. A matcher scoped to
-  // one server (or to specific tools) is narrow ON PURPOSE — never flag it.
-  if (literalServerSegment(matcher) !== null || !re.test(PROBE_SIMPLE))
-    return null;
-  const missed = REAL_SHAPE_PROBES.filter((p) => !re.test(p));
-  return missed.length === 0 ? null : narrowFinding(matcher, missed);
+      : unreachableFinding(matcher, spelling);
+  if (!mcpProbes(matcher, spelling).some((p) => re.test(p)))
+    return unreachableFinding(matcher, spelling);
+  return tooNarrow(matcher, re, spelling);
+}
+
+/**
+ * The narrowness check applies only to a matcher meant to be GENERIC: one that
+ * pins no literal server yet matches the simplest MCP name. A matcher scoped to
+ * one server (or to specific tools) is narrow ON PURPOSE — never flag it.
+ */
+function tooNarrow(
+  matcher: string,
+  re: RegExp,
+  spelling: Spelling,
+): Untagged | null {
+  const generic =
+    pinnedServer(matcher, spelling) === null && re.test(simpleProbe(spelling));
+  if (!generic) return null;
+  const missed = realShapeProbes(spelling).filter((p) => !re.test(p));
+  return missed.length === 0 ? null : narrowFinding(matcher, missed, spelling);
 }
 
 /**
  * The resolution half: a matcher pinning a literal server the plugin doesn't
  * declare can't fire. Gated EXACTLY like `mcp-tool-resolves` — no declared set →
- * silent (the server may be user-global), built-ins allowlisted, the
- * plugin-namespaced form skipped.
+ * silent (the server may be user-global), built-ins allowlisted, a name that does
+ * not say its server skipped.
  */
 function mcpUndeclaredFinding(
   matcher: string,
   declaredServers: readonly string[],
-  dialect: HarnessDialect,
+  spelling: Spelling,
 ): Untagged | null {
   if (declaredServers.length === 0) return null;
-  const server =
-    mcpToolServer(matcher, dialect) ?? literalServerSegment(matcher);
-  if (server === null) return null;
-  if (/^plugin_/i.test(server)) return null;
-  const known = new Set<string>([
-    ...declaredServers,
-    ...(dialect.knownMcpServers ?? []),
-  ]);
-  if (known.has(server)) return null;
+  const server = pinnedServer(matcher, spelling)?.server ?? null;
+  if (server === null || spelling.servers.includes(server)) return null;
   return {
     matcher,
     kind: "mcp-undeclared",
@@ -431,6 +337,13 @@ function toolTypoFinding(
   dialect: HarnessDialect,
 ): Untagged | null {
   if (!isBareToolToken(matcher)) return null;
+  // It may be an MCP tool, which is no typo of a built-in one.
+  const ref = dialect.mcpTool.read({
+    token: matcher,
+    servers: [],
+    place: "model",
+  });
+  if (ref.kind !== "not-mcp") return null;
   if (new Set(dialect.builtinAgentTools).has(matcher)) return null;
   const near = closestTool(matcher, dialect);
   if (near === null) return null; // far/unknown → likely a plugin tool, not a typo
@@ -455,10 +368,11 @@ function matcherFinding(
   const literal = isLiteralMatcher(matcher);
   const re = literal ? null : compileMatcher(matcher);
   if (!literal && re === null) return invalidRegexFinding(matcher);
-  if (looksMcpIsh(matcher))
+  const spelling = spellingOf(dialect, declaredServers);
+  if (spelling !== null && looksMcpIsh(matcher, spelling))
     return (
-      mcpShapeFinding(matcher, re, dialect) ??
-      mcpUndeclaredFinding(matcher, declaredServers, dialect)
+      mcpShapeFinding(matcher, re, spelling) ??
+      mcpUndeclaredFinding(matcher, declaredServers, spelling)
     );
   return literal ? toolTypoFinding(matcher, dialect) : null;
 }

@@ -6,20 +6,27 @@ import { join } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { KitRunMachine } from "./core/eval-kit/machine.js";
+import { settingsFiles } from "./core/layout-lists.js";
 import { memoryMachine } from "./eval-kit-tree.js";
 import { projectHooks } from "./hook-inventory.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
+const HOOKED = {
+  hooks: {
+    PreToolUse: [
+      { matcher: "Bash", hooks: [{ type: "command", command: "jq ." }] },
+    ],
+  },
+};
+
 /** The adapter's settings registering one PreToolUse line, `jq .`. */
 const hookedProject = (adapter: HarnessAdapter) => ({
-  [adapter.layout.settingsPath]: adapter.layout.settings.render({
-    hooks: {
-      PreToolUse: [
-        { matcher: "Bash", hooks: [{ type: "command", command: "jq ." }] },
-      ],
-    },
-  }),
+  ...Object.fromEntries(
+    settingsFiles(adapter.layout)
+      .slice(0, 1)
+      .map((file) => [file.path, file.codec.render(HOOKED)]),
+  ),
   "notes/a.md": "# not a hook\n",
 });
 

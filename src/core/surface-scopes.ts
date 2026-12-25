@@ -1,107 +1,37 @@
 /**
- * WHERE a repo's model surfaces (skills/agents/commands) live — and the key each
- * one is materialized under.
+ * WHICH folders a repo's model surfaces are read from, and in what order.
  *
- * 🔴 THIS EXISTS BECAUSE THE LOADER USED TO CHOOSE. It read the repo-root
- * `skills/` **or** the project-level `.claude/skills/` — never both — and
- * materialized whichever it picked under the SAME canonical
- * `<materializePrefix>/<surface>/…` key. Two real files, one key: the loser was
- * never read, and the winner's content sat under the loser's name. Measured
- * 2026-08-18 on `nyldn/claude-octopus` (pinned corpus): **50 skill names exist in
- * both `skills/` and `.claude/skills/`, and all 50 pairs differ** — the `.claude/`
- * copies carry multi-line unquoted `description:` blocks that a strict YAML
- * loader rejects. testbud reported those fifty skills as clean without ever
- * having opened the files it named.
+ * Every folder the layout declares is read, never one chosen over another. A
+ * loader that read the root `skills/` OR `.claude/skills/` and keyed the winner
+ * under the loser's name reported fifty skills of one real plugin
+ * (`nyldn/claude-octopus`, pinned corpus) as clean without opening the files it
+ * named. The vendor loads both, under two names:
  *
- * The vendor settles it — Claude Code loads BOTH, in two namespaces:
- *
- * > Plugin skills use a `plugin-name:skill-name` namespace, so they can't
- * > conflict with other levels.
  * > For example, `my-plugin/skills/deploy/SKILL.md` becomes `/my-plugin:deploy`
  * > and loads alongside a `deploy` skill in your project's `.claude/skills/`.
  * > — https://code.claude.com/docs/en/skills § "Where skills live"
  *
- * So "pick one" was never a tie-break to get right; it was a question that has no
- * answer, asked because the key shape forced one. The fix removes the question:
- * every scope present is read, and **a scope's key prefix is derived from the
- * scope, not from a winner**, so two files can no longer claim one key.
+ * A file's key is its real path (`keyOf` in `./layout-lists.ts`), so two files
+ * cannot claim one key. The one relocation, of a plugin that stands alone, moves
+ * files only into a folder nothing is loaded from ({@link relocates}).
  *
- * Node-free and IO-free on purpose: the one loader (`src/plugin-loader.ts`)
- * probes a file view (the disk for the CLI, a file map for the browser) and
- * calls THIS for the decision.
+ * Pure: the loader (`src/plugin-loader.ts`) reads the folders through a file
+ * view and calls this for the decisions.
  */
-import { materializePrefix, type PluginLayout } from "./layout.js";
+import { foldersOf, rootedFolders } from "./layout-lists.js";
+import type { FileFolder } from "./layout-files.js";
+import { SURFACE_KINDS, type PluginLayout } from "./layout.js";
+import type { LoadedKind } from "./surface-files.js";
 
-/**
- * One discovery level, and the prefix its files are materialized under.
- *
- * `base` is the repo-relative dir the surfaces really live under (`""` = the repo
- * root, the published-plugin shape; `.claude` = the plain-user project shape).
- * `materializeUnder` is the prefix prepended to `<surface>/<rel>` to form the
- * `LoadedPlugin.files` key.
- */
-export interface SurfaceScope {
-  /** Repo-relative dir holding `<surface>/…`; `""` for the repo root. */
-  readonly base: string;
-  /** Key prefix for this scope's files; `""` for none. */
-  readonly materializeUnder: string;
-  /** Human label for warnings — `plugin` (root) or `project` (`.claude/`). */
-  readonly label: string;
+/** One folder to read, and what it holds. */
+export interface FolderRead {
+  readonly kind: LoadedKind;
+  readonly folder: FileFolder;
   /**
-   * This scope exists only because the REPO OWNER named its base in
-   * `.testbudrc.json#harnesses["<name>"].roots` — it is not a location the harness itself
-   * reads. Marked so {@link multiScopeWarning} can stay about the ambiguity it
-   * describes (plugin-vs-project, both of which a real session loads) instead of
-   * claiming the harness loads a declared root too.
+   * The folder is read only because the repo owner named a root above it in
+   * `.testbudrc.json`: the harness itself does not load it.
    */
-  readonly declared?: boolean;
-}
-
-/** Which shape the audited target is, and every scope to read from it. */
-export type SurfaceSource =
-  | {
-      readonly kind: "single-skill";
-      readonly skillName: string;
-      /**
-       * The layout's skill dir, CARRIED rather than re-read by the consumer.
-       *
-       * 🔴 IT USED TO BE RE-DERIVED AT BOTH CONSUMERS, AND THE BRANCH THAT
-       * FOLLOWED WAS UNREACHABLE. `layout.surfaces.skill` is optional, so each
-       * of `plugin-loader.ts` and `scan-files.ts` narrowed it again and wrote a
-       * `return` for the `undefined` case — a case this variant is never
-       * constructed in, since the test below is the condition for making one.
-       * Two dead returns, in two engines that must agree, plus a comment in each
-       * explaining why the code beneath it cannot run. Carrying the value is the
-       * same construction the rest of this port uses: keep one copy, where it is
-       * KNOWN, instead of re-deriving it where it is not.
-       */
-      readonly skillDir: string;
-    }
-  | { readonly kind: "scopes"; readonly scopes: readonly SurfaceScope[] };
-
-/** What the caller must probe on its own storage for {@link surfaceSource}. */
-export interface SurfaceProbe {
-  /** A `<root>/SKILL.md` exists — the target IS one skill dir. */
-  readonly hasRootSkillFile: boolean;
-  /** Name to give that single skill (the target dir's basename). */
-  readonly skillName: string;
-  /** Some `<root>/<surface>/` holds a loadable file. */
-  readonly rootHasLoadable: boolean;
-  /** A plugin manifest or the hooks convention path exists. */
-  readonly isPluginShaped: boolean;
-  /** Some `<root>/<userSurfaceRoot>/<surface>/` holds a loadable file. */
-  readonly userHasLoadable: boolean;
-  /**
-   * The repo owner's declared roots, normalized by {@link normalizeSurfaceRoots},
-   * in declaration order.
-   *
-   * Unlike the flags above this is NOT a probe result — the caller passes the
-   * declaration as written and does not check whether each root holds anything.
-   * It does not have to: a declared scope is appended AFTER the no-scope
-   * fallback, so an empty one adds an empty tree and changes nothing, while a
-   * filter here would be a guard with no observable behaviour to defend.
-   */
-  readonly declaredRoots?: readonly string[];
+  readonly declared: boolean;
 }
 
 /**
@@ -139,155 +69,106 @@ export function normalizeSurfaceRoots(
   return out;
 }
 
-/**
- * Classify the target and list every scope to read, HIGHEST-PRECEDENCE FIRST.
- *
- * Precedence decides only one thing: which scope keeps the canonical
- * `<materializePrefix>/…` key. The project scope takes it, because that key IS
- * where a project skill lives — `.claude/skills/deploy/SKILL.md` is loaded from
- * exactly that path and answers to `/deploy`. A plugin scope keeps its own real
- * location (`skills/deploy/SKILL.md`), which is likewise where the harness reads
- * it from, under `/plugin:deploy`. Nothing is relocated on top of something else.
- *
- * 🔴 THE COLLISION IS STRUCTURAL, NOT CHECKED. Only the FIRST scope is relocated;
- * every later one keeps `base` as its prefix. Since the first scope is the only
- * one that can produce a `<materializePrefix>/…` key, and every other prefix is a
- * distinct real directory, two scopes cannot mint the same key — there is no
- * ordering, no "if already taken", and no last-write-wins to get wrong.
- * {@link assertDistinctScopeKeys} is the LOUD backstop for a future
- * `PluginLayout` that breaks the premise (e.g. one naming `.claude` as BOTH the
- * materialize prefix and a second scope's base).
- *
- * ⚠️ HALF OF WHAT IT GUARDED IS NOW UNREPRESENTABLE. The premise used to have
- * two ways to break: a declared root colliding with the prefix, and a layout
- * whose `materializeRoot` differed from its `userSurfaceRoot` at all. The second
- * field is gone — the prefix IS `userSurfaceRoot ?? ""` — so only the first
- * remains, and this backstop is kept for it.
- */
-export function surfaceSource(
-  layout: PluginLayout,
-  probe: SurfaceProbe,
-): SurfaceSource {
-  const skillDir = layout.surfaces.skill;
-  if (skillDir !== undefined && probe.hasRootSkillFile) {
-    return { kind: "single-skill", skillName: probe.skillName, skillDir };
-  }
-  const scopes: SurfaceScope[] = [];
-  if (layout.userSurfaceRoot !== undefined && probe.userHasLoadable) {
-    scopes.push({
-      base: layout.userSurfaceRoot,
-      materializeUnder: materializePrefix(layout),
-      label: "project",
-    });
-  }
-  if (probe.rootHasLoadable || probe.isPluginShaped) {
-    scopes.push({
-      base: "",
-      materializeUnder: scopes.length === 0 ? materializePrefix(layout) : "",
-      label: "plugin",
-    });
-  }
-  // A layout with no user root and nothing at the root still has to read the
-  // project shape, or a plain repo would load as an empty machine — the reason
-  // `userSurfaceRoot` exists. An empty list means genuinely nothing loadable.
-  if (scopes.length === 0 && layout.userSurfaceRoot !== undefined) {
-    scopes.push({
-      base: layout.userSurfaceRoot,
-      materializeUnder: materializePrefix(layout),
-      label: "project",
-    });
-  }
-  // The repo owner's declared roots, read with the DETECTED layout's surface
-  // dirs — `.ai` + `skills` for Claude Code. It does not invent a dialect: the
-  // declaration says WHERE, the layout still says what a surface is and how it
-  // is read. A root already serving as a scope's base is skipped (declaring
-  // `.claude` to Claude Code is a no-op, not a second reading of one tree), and
-  // so is one equal to the materialize prefix — that key belongs to the scope holding
-  // it, and two scopes minting one prefix is what {@link assertDistinctScopeKeys}
-  // exists to refuse. Each keeps its OWN base as the key prefix, like a non-first
-  // plugin scope, so nothing is relocated on top of anything.
-  //
-  // 🔴 APPENDED LAST, AFTER THE NO-SCOPE FALLBACK, AND THE ORDER IS THE POINT: a
-  // declaration may only ADD. Run before the fallback, a declared root makes the
-  // list non-empty and CANCELS it — measured on a repo whose `.claude/skills`
-  // held only a non-loadable file: adding one config line naming another
-  // directory dropped `.claude/skills/alpha/README.md` out of the loaded files.
-  // Nobody would connect that to the line they wrote. Pinned by
-  // `plugin-loader.test.ts` ("an EMPTY declared root does not cancel the project
-  // scope"), which asserts the full key list both before and after filling it.
-  for (const base of probe.declaredRoots ?? []) {
-    if (base === materializePrefix(layout)) continue;
-    if (scopes.some((sc) => sc.base === base)) continue;
-    scopes.push({
-      base,
-      materializeUnder: base,
-      label: "declared",
+/** Every surface folder under one declared root. */
+const readsUnder = (layout: PluginLayout, root: string): FolderRead[] =>
+  SURFACE_KINDS.flatMap((kind) =>
+    rootedFolders(layout, kind, root).map((folder) => ({
+      kind,
+      folder,
       declared: true,
-    });
-  }
-  return { kind: "scopes", scopes };
-}
+    })),
+  );
 
-/** The `LoadedPlugin.files` key for one file under one scope. */
-export function scopeKey(
-  scope: SurfaceScope,
-  surface: string,
-  rel: string,
-): string {
-  return [scope.materializeUnder, surface, rel]
-    .filter((s) => s !== "")
-    .join("/");
-}
+/** Every folder of one scope, kind by kind. */
+const readsOf = (
+  layout: PluginLayout,
+  scope: FileFolder["scope"],
+): FolderRead[] =>
+  ([...SURFACE_KINDS, "rule"] as const).flatMap((kind) =>
+    foldersOf(layout, kind, scope).map((folder) => ({
+      kind,
+      folder,
+      declared: false,
+    })),
+  );
+
+/** `reads` with each folder of a kind once, its first mention kept. */
+const oncePerFolder = (reads: readonly FolderRead[]): readonly FolderRead[] =>
+  reads.filter(
+    (r, i) =>
+      reads.findIndex(
+        (o) => o.kind === r.kind && o.folder.dir === r.folder.dir,
+      ) === i,
+  );
 
 /**
- * Throw when two scopes would mint the same key prefix. Unreachable for every
- * shipped layout (see {@link surfaceSource}) — it exists so a NEW layout that
- * breaks the premise fails loudly at load, rather than silently dropping a
- * surface file the way the shadowing bug did for a year.
+ * Every folder to read: the project's, the plugin's, then those under each root
+ * the owner declared. A declared root that names a folder the layout already
+ * lists adds nothing, so declaring `.claude` reads no tree twice.
  */
-export function assertDistinctScopeKeys(
-  scopes: readonly SurfaceScope[],
-  layoutName: string,
-): void {
-  const seen = new Map<string, string>();
-  for (const s of scopes) {
-    const prev = seen.get(s.materializeUnder);
-    if (prev !== undefined) {
-      throw new Error(
-        `layout "${layoutName}": surface scopes "${prev}" and "${s.base}" both materialize under ` +
-          `"${s.materializeUnder || "<repo root>"}" — one would silently shadow the other. ` +
-          `Give each scope a distinct materialize prefix (see src/core/surface-scopes.ts).`,
-      );
-    }
-    seen.set(s.materializeUnder, s.base);
-  }
+export const folderReads = (
+  layout: PluginLayout,
+  declaredRoots: readonly string[],
+): readonly FolderRead[] =>
+  oncePerFolder([
+    ...readsOf(layout, "project"),
+    ...readsOf(layout, "plugin"),
+    ...declaredRoots.flatMap((root) => readsUnder(layout, root)),
+  ]);
+
+/** Whether a project's own folder is among `loaded`, of any kind but rules, or of `kind`. */
+const holdsProjectFiles =
+  (kind: LoadedKind) =>
+  (read: FolderRead): boolean =>
+    !read.declared &&
+    read.folder.scope === "project" &&
+    (read.kind !== "rule" || kind === "rule");
+
+/**
+ * Whether the plugin's `kind` moves into the project's folder: the repository is
+ * a plugin alone, since none of `loaded` (the folders holding a file the harness
+ * loads) is the project's. Rules beside a plugin's skills are its author's own
+ * instructions, so they leave the skills where a sandbox runs them.
+ */
+export const relocates = (
+  loaded: readonly FolderRead[],
+  kind: LoadedKind,
+): boolean => !loaded.some(holdsProjectFiles(kind));
+
+/** The folder above a folder, as the warning spells it. */
+const levelOf = ({ folder }: FolderRead): string => {
+  const cut = folder.dir.lastIndexOf("/");
+  return cut === -1 ? "<repo root>/" : `${folder.dir.slice(0, cut)}/`;
+};
+
+/** One scope's level in the warning, or nothing when no surface is read from it. */
+function levelsOf(
+  reads: readonly FolderRead[],
+  scope: FileFolder["scope"],
+): readonly string[] {
+  const at = reads.filter((r) => r.folder.scope === scope).map(levelOf);
+  return at.length === 0
+    ? []
+    : [`${scope} → ${[...new Set(at)].join(" and ")}`];
 }
 
 /**
- * The warning to emit when more than one scope is present. Both scopes load in a
- * real session under DIFFERENT names, but the deterministic sandbox is a project
- * dir — it registers the project scope only, so a plugin-scope skill sitting at
- * `skills/…` in the fixture never activates there. Say so,
- * rather than quietly relocating one on top of the other.
+ * The warning for a repository whose project and plugin folders both hold
+ * surfaces. A real session loads both under DIFFERENT names, but the
+ * deterministic sandbox is a project dir: a plugin skill at `skills/…` never
+ * activates there. A declared root is no level of the harness, so it is not
+ * counted.
  */
 export function multiScopeWarning(
-  allScopes: readonly SurfaceScope[],
-  counts: Record<string, number>,
+  contributing: readonly FolderRead[],
+  fileCount: number,
 ): string | undefined {
-  // Declared roots are excluded, and not for tidiness: every sentence below is
-  // about what a REAL SESSION loads under two names. A harness does not load a
-  // declared root at all — testbud reads it because the repo owner said to — so
-  // including one here would make the warning state a falsehood about the
-  // harness the moment someone declares `harnesses.<name>.roots`.
-  const scopes = allScopes.filter((s) => s.declared !== true);
-  if (scopes.length < 2) return undefined;
-  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  const own = contributing.filter((r) => !r.declared && r.kind !== "rule");
+  const levels = [...levelsOf(own, "project"), ...levelsOf(own, "plugin")];
+  if (levels.length < 2) return undefined;
   return (
-    `repo carries surfaces at TWO discovery levels (${scopes
-      .map((s) => `${s.label} → ${s.base === "" ? "<repo root>" : s.base}/`)
-      .join(
-        ", ",
-      )}); ${String(total)} file(s) were read from both. Claude Code loads both — ` +
+    `repo carries surfaces at TWO discovery levels (${levels.join(", ")}); ` +
+    `${String(fileCount)} file(s) were read from both. Claude Code loads both — ` +
     `a plugin skill as \`/<plugin>:<name>\`, a project skill as \`/<name>\` — so a name in both ` +
     `places is TWO surfaces, not one. The deterministic sandbox is a project dir and registers ` +
     `the project scope only; install the plugin scope with \`pluginDir\` to exercise it.`

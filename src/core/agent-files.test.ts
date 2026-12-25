@@ -9,13 +9,23 @@ import {
   agentFileVerdict,
   type AgentFileRules,
 } from "./agent-files.js";
+import type { PluginLayout } from "./layout.js";
+import { thirdHarness } from "../third-harness.test-support.js";
 
 const RULES: AgentFileRules = {
   unnamed: { project: "documentation", plugin: "agent" },
   capturedFrom: "a probe",
 };
 const dialect = { experimental_agentFiles: RULES };
-const layout = { surfaces: { agent: "agents" }, userSurfaceRoot: ".home" };
+const layout: PluginLayout = {
+  ...thirdHarness.layout,
+  surfaces: { agent: [{ dir: ".home/agents", scope: "project" }] },
+};
+const agentless: PluginLayout = { ...layout, surfaces: {} };
+const pluginOnly: PluginLayout = {
+  ...layout,
+  surfaces: { agent: [{ dir: "agents", scope: "plugin" }] },
+};
 
 test("project scope: a file with no `name` is documentation", () => {
   const unnamed = [
@@ -57,14 +67,11 @@ test("plugin scope, or a dialect without the rules: every file is an agent", () 
   assert.deepEqual(agentFileVerdict(prose, "project", {}), { kind: "agent" });
 });
 
-test("rule problems: an agent-less layout, a missing user root, no capturedFrom", () => {
+test("rule problems: an agent-less layout, no project folder, no capturedFrom", () => {
   assert.deepEqual(agentFileRuleProblems(RULES, layout), []);
-  assert.deepEqual(agentFileRuleProblems(undefined, { surfaces: {} }), []);
-  assert.equal(agentFileRuleProblems(RULES, { surfaces: {} }).length, 2);
-  assert.equal(
-    agentFileRuleProblems(RULES, { surfaces: { agent: "agents" } }).length,
-    1,
-  );
+  assert.deepEqual(agentFileRuleProblems(undefined, agentless), []);
+  assert.equal(agentFileRuleProblems(RULES, agentless).length, 1);
+  assert.equal(agentFileRuleProblems(RULES, pluginOnly).length, 1);
   assert.equal(
     agentFileRuleProblems({ ...RULES, capturedFrom: " " }, layout).length,
     1,

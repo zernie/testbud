@@ -35,7 +35,10 @@ function inMap(
 }
 
 const voices: OutputStyleRules = {
-  dir: "voices",
+  folders: [
+    { dir: ".acme/voices", scope: "project" },
+    { dir: "voices", scope: "plugin" },
+  ],
   isStyleFile: (pathInDir) => pathInDir.endsWith(".txt"),
   read: (path, text) => {
     const [first = "", ...rest] = text.split("\n");
@@ -49,15 +52,21 @@ const voices: OutputStyleRules = {
 const withoutStyles: PluginLayout = {
   name: "acme",
   owns: { files: [], dirs: [".acme-plugin"] },
-  manifestPath: ".acme-plugin/plugin.json",
-  settingsPath: ".acme/settings.json",
-  settings: jsonSettingsCodec,
+  surfaces: {
+    skill: [
+      { dir: ".acme/skills", scope: "project" },
+      { dir: "skills", scope: "plugin" },
+    ],
+  },
+  settings: {
+    repo: [{ path: ".acme/settings.json", codec: jsonSettingsCodec }],
+  },
+  mcpFiles: [
+    { path: ".mcp.json", codec: jsonSettingsCodec, key: ["mcpServers"] },
+  ],
+  manifests: [{ path: ".acme-plugin/plugin.json", codec: jsonSettingsCodec }],
+  pluginRootTokens: ["${ACME_PLUGIN_ROOT}"],
   instructionFile: "ACME.md",
-  surfaces: { skill: "skills" },
-  userSurfaceRoot: ".acme",
-  pluginRootToken: "${ACME_PLUGIN_ROOT}",
-  mcpConfigFile: ".mcp.json",
-  mcpManifestKey: "mcpServers",
   instructionChain: () => EMPTY_CHAIN,
 };
 const acme: PluginLayout = { ...withoutStyles, outputStyles: voices };

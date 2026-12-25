@@ -5,31 +5,30 @@
  */
 import type { FileView } from "./core/file-view.js";
 import type { PluginLayout } from "./core/layout.js";
-import { serversIn } from "./core/mcp-servers-file.js";
-import { standaloneMcpFile } from "./scan.js";
+import { declaredMcpServers } from "./mcp-sources.js";
 
 /** The declared servers, or why they are not known. */
 export type DeclaredMcp =
   | { readonly kind: "declared"; readonly servers: ReadonlySet<string> }
   /** These files do not parse, so no mark can be checked. */
   | { readonly kind: "malformed"; readonly files: readonly string[] }
-  /** A file this reader cannot judge may declare any server. */
+  /** A manifest names its servers elsewhere, so any server may be declared. */
   | { readonly kind: "unjudged" };
 
-/** What the standalone MCP config files of `layouts` declare, together. */
+/** What the MCP config files of `layouts` declare, together. */
 export function declaredMcp(
   view: FileView,
   layouts: readonly PluginLayout[],
 ): DeclaredMcp {
-  const judged = layouts.map((l) => standaloneMcpFile(view, l));
-  const malformed = judged.filter((j) => j.config.kind === "malformed");
-  if (malformed.length > 0)
+  const read = layouts.map((l) => declaredMcpServers(view, l));
+  const unread = read.flatMap((r) => r.unread);
+  const broken = unread.filter((u) => u.kind === "unparsable");
+  if (broken.length > 0)
     return {
       kind: "malformed",
-      files: [...new Set(malformed.map((j) => j.file))],
+      files: [...new Set(broken.map((u) => u.file))],
     };
-  if (judged.some((j) => j.config.kind === "unjudged"))
-    return { kind: "unjudged" };
-  const names = judged.flatMap((j) => Object.keys(serversIn(j.config)));
+  if (unread.length > 0) return { kind: "unjudged" };
+  const names = read.flatMap((r) => Object.keys(r.servers));
   return { kind: "declared", servers: new Set(names) };
 }

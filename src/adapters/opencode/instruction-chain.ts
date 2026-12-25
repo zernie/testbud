@@ -1,103 +1,66 @@
 /**
  * OpenCode's instruction chain — EXPERIMENTAL, like the rest of this adapter.
  *
- * It exists because it is the port's THIRD implementation, and the third one is
- * where a shape has room to go wrong: both of the layout port's live illegal
- * states were here, in the implementation the contract suite did not range over.
- * For `instructionChain` it earns its keep a second way — it is the only
- * implementation in this repo that populates {@link InstructionChain.patterns},
- * so without it that half of the interface would be typed, documented and
- * exercised by nothing.
+ * Two sources, read on 2026-12-24 from the published `opencode-ai` 1.19.6 and
+ * from opencode.ai/docs/instructions:
  *
- * ⚠️ SOURCE OF THE `instructions` FACT, NAMED RATHER THAN IMPLIED. The key and
- * its glob shape (`instructions: ["packages/*\/AGENTS.md"]`) are taken from
- * the 2026-09-21 port-redesign notes, which is where this adapter's other
- * shapes come from too. They are NOT a vendor page anyone fetched, and the
- * adapter is unregistered and unexported, so nothing a user runs depends on it
- * being exactly right. Do not promote it to a registered
- * adapter without re-reading the vendor.
+ *  - ONE family of root files: the first name of `AGENTS.md`, `CLAUDE.md`,
+ *    `CONTEXT.md` that is there. A later name is not read beside it.
+ *  - `instructions` of every config file, together: paths, globs and URLs, in
+ *    the order the files are merged.
  *
- * What it does NOT do is expand those globs. A pattern is reported so the weight
- * can say "plus N pattern(s) not weighed" instead of printing a number that is
- * quietly missing them — the same stance the Codex chain takes towards a nested
- * file, and the opposite of what the glob list this replaced did, which was to
- * expand an adapter's pattern by walking the user's repository.
+ * A glob is reported and never expanded: the weight then says "plus N
+ * pattern(s) not weighed" rather than printing a number that misses them.
  */
 import type {
+  ConfigFile,
   InstructionChain,
   LoadedInstruction,
-  PatternFrom,
   NamedImport,
-  SettingsSource,
-} from "../../core/instruction-chain.js";
+  UnloadedInstruction,
+} from "../../entries/harness/kit.js";
 import {
   isRepoRootedImport,
   resolveImportPath,
 } from "../../core/instruction-chain.js";
 
-/** The manifest key listing extra instruction files, as the design records it. */
-const INSTRUCTIONS_KEY = "instructions";
+type Files = Readonly<Partial<Record<string, string>>>;
 
-/** A value the domain would have to WALK to expand, rather than look up. */
-function isPattern(value: string): boolean {
-  return /[*?[\]{}]/.test(value) || value.includes("://");
-}
-
-/** Inputs the layout supplies so this module names no path of its own. */
+/** What the layout supplies, so this module names no path of its own. */
 export interface OpencodeChainInput {
-  /** `AGENTS.md`. */
-  readonly instructionFile: string;
-  /**
-   * `opencode.json` — both the manifest and the settings file here — each with
-   * its scope, which an import named in it carries as `fromScope`.
-   */
-  readonly settingsSources: readonly SettingsSource[];
-  /** The layout's own codec — this module does not know the encoding. */
-  readonly parseSettings: (text: string) => Record<string, unknown>;
+  /** The names of the root file, the one read first in front. */
+  readonly rootFiles: readonly string[];
+  /** The config files, highest precedence first, as a layout lists them. */
+  readonly settings: readonly ConfigFile[];
 }
 
-/** The `instructions` entries one settings file declares, in declared order. */
-function declaredInstructions(
-  files: Readonly<Record<string, string>>,
-  input: OpencodeChainInput,
-): readonly NamedImport[] {
-  const out: NamedImport[] = [];
-  for (const { path: from, scope: fromScope } of input.settingsSources) {
-    const text = files[from];
-    if (text === undefined) continue;
-    let value: Record<string, unknown>;
-    try {
-      value = input.parseSettings(text);
-    } catch {
-      continue;
-    }
-    const raw = value[INSTRUCTIONS_KEY];
-    if (!Array.isArray(raw)) continue;
-    for (const entry of raw) {
-      if (typeof entry === "string" && entry !== "") {
-        // The token AS WRITTEN is the manifest string itself — OpenCode names
-        // a path directly rather than prefixing it. The PATH is that string
-        // made canonical by the one resolver the Claude Code chain uses
-        // (`./docs/a.md`, `docs/./a.md`, `docs//a.md` → `docs/a.md`): the
-        // directory listing and the browser's file map hold canonical keys
-        // only, so a raw `./` would read as a missing file.
-        out.push({
-          path: resolveImportPath("", entry),
-          token: entry,
-          from,
-          fromScope,
-          line: lineOf(text, entry),
-        });
-      }
-    }
+/** One `instructions` entry, and the file it is written in. */
+interface Declared {
+  readonly entry: string;
+  readonly from: string;
+  readonly line: number;
+}
+
+/** A value the domain would have to WALK or fetch, rather than look up. */
+const isPattern = (value: string): boolean =>
+  /[*?[\]{}]/.test(value) || value.includes("://");
+
+/** The `instructions` strings of one config file; none when it does not parse. */
+function entriesIn(text: string, { codec }: ConfigFile): readonly string[] {
+  try {
+    const raw = codec.parse(text).instructions;
+    return Array.isArray(raw)
+      ? raw.filter((e): e is string => typeof e === "string" && e !== "")
+      : [];
+  } catch {
+    return [];
   }
-  return out;
 }
 
 /**
- * The line an `instructions` entry is written on: the first line holding it as
- * a JSON string, else the first holding it at all. The manifest is parsed by
- * the layout's codec, which keeps no positions, so the line is found in the text.
+ * The line an entry is written on: the first holding it as a JSON string, else
+ * the first holding it at all. A codec keeps no positions, so it is found in
+ * the text.
  */
 function lineOf(text: string, entry: string): number {
   const quoted = JSON.stringify(entry);
@@ -105,40 +68,83 @@ function lineOf(text: string, entry: string): number {
   return Math.max(1, text.split("\n").findIndex((l) => l.includes(needle)) + 1);
 }
 
+function declaredIn(files: Files, file: ConfigFile): readonly Declared[] {
+  const text = files[file.path];
+  if (text === undefined) return [];
+  return entriesIn(text, file).map((entry) => ({
+    entry,
+    from: file.path,
+    line: lineOf(text, entry),
+  }));
+}
+
+/** The first root file there is, and the others it is read instead of. */
+function rootFamily(
+  files: Files,
+  names: readonly string[],
+): Pick<InstructionChain, "loaded" | "unloaded"> {
+  const [first, ...rest] = names
+    .filter((name) => files[name] !== undefined)
+    .map((path): LoadedInstruction => ({ path, role: "root", scope: "repo" }));
+  if (first === undefined) return { loaded: [], unloaded: [] };
+  const unloaded = rest.map(
+    (file): UnloadedInstruction => ({
+      ...file,
+      reason: { kind: "replaced", by: first.path },
+    }),
+  );
+  return { loaded: [first], unloaded };
+}
+
+/**
+ * The entry as an import. The token is the string itself, since OpenCode names
+ * a path with no prefix; the path is that string made canonical, as the keys
+ * of the file map are.
+ */
+const importOf = ({ entry, from, line }: Declared): NamedImport => ({
+  path: resolveImportPath("", entry),
+  token: entry,
+  from,
+  fromScope: "repo",
+  line,
+});
+
 export function opencodeInstructionChain(
-  files: Readonly<Record<string, string>>,
-  input: OpencodeChainInput,
+  files: Files,
+  { rootFiles, settings }: OpencodeChainInput,
 ): InstructionChain {
-  const loaded: LoadedInstruction[] = [];
-  const imports: NamedImport[] = [];
-  const patterns: PatternFrom[] = [];
-  if (files[input.instructionFile] !== undefined) {
-    loaded.push({ path: input.instructionFile, role: "root", scope: "repo" });
-  }
-  for (const entry of declaredInstructions(files, input)) {
-    // Judged on the entry AS WRITTEN (`token`), never on the canonical `path`:
-    // canonicalising `/outside/guide.md` drops its leading slash, and a path
-    // check after that would accept a file outside the repository.
-    if (isPattern(entry.token)) {
-      patterns.push({ pattern: entry.token, from: entry.from });
-      continue;
-    }
-    if (!isRepoRootedImport(entry.token)) continue;
-    imports.push(entry);
-    if (files[entry.path] === undefined) continue;
-    if (loaded.some((e) => e.path === entry.path)) continue;
-    loaded.push({
-      path: entry.path,
-      role: "import",
-      // Inherited from the manifest that names it, as Claude Code's imported
-      // files inherit their importer's — one statement of the same fact.
-      scope: entry.fromScope,
-      via: { from: entry.from, token: entry.token },
-    });
-  }
-  // No `unloaded`, and no `redirects`: nothing in OpenCode's documented shape
-  // hides one file behind another, and its extra instruction files are named in
-  // the MANIFEST rather than inside the root file, so the root file cannot be a
-  // pure pointer. Empty arrays are the statement, not a gap.
-  return { loaded, unloaded: [], imports, patterns, redirects: [] };
+  // Merged lowest precedence first, so that is the order the entries load in.
+  const declared = [...settings]
+    .reverse()
+    .flatMap((file) => declaredIn(files, file));
+  const root = rootFamily(files, rootFiles);
+  // Judged on the entry AS WRITTEN: made canonical, `/outside/guide.md` loses
+  // its slash and would pass for a file of the repository.
+  const imports = declared
+    .filter(({ entry }) => !isPattern(entry) && isRepoRootedImport(entry))
+    .map(importOf);
+  const imported = imports
+    .filter(({ path }) => files[path] !== undefined)
+    .filter(({ path }, i, all) => all.findIndex((o) => o.path === path) === i)
+    .filter(({ path }) => root.loaded.every((l) => l.path !== path))
+    .map(
+      ({ path, from, token }): LoadedInstruction => ({
+        path,
+        role: "import",
+        scope: "repo",
+        via: { from, token },
+      }),
+    );
+  return {
+    loaded: [...root.loaded, ...imported],
+    // A file `instructions` names is loaded after all, whatever its name.
+    unloaded: root.unloaded.filter((u) =>
+      imported.every((l) => l.path !== u.path),
+    ),
+    imports,
+    patterns: declared
+      .filter(({ entry }) => isPattern(entry))
+      .map(({ entry, from }) => ({ pattern: entry, from })),
+    redirects: [],
+  };
 }

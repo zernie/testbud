@@ -9,6 +9,7 @@ import { omit, pick } from "remeda";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { cleanupTmpDir, REPO_ROOT } from "./core/test-utils.js";
+import { foldersOf } from "./core/layout-lists.js";
 import { diskView } from "./host/disk-view.io.js";
 import { scanPlugin, type HarnessScan, type ScanReport } from "./scan.js";
 import { scanFiles } from "./scan-files.js";
@@ -83,18 +84,25 @@ describe("a skill every harness reads", () => {
 describe("one file two layouts keep under different names", () => {
   // Same dialect and folder; the second also has a home of its own, so the
   // loader files the root folder's skill under that home's name.
+  const [rootSkills] = foldersOf(first.layout, "skill", "plugin");
   const plain = readBy({
     ...first,
-    layout: { ...first.layout, userSurfaceRoot: undefined },
+    layout: { ...first.layout, surfaces: { skill: [rootSkills] } },
   });
   const relocating = readBy({
     ...first,
-    layout: { ...first.layout, name: "relocating", userSurfaceRoot: ".mirror" },
+    layout: {
+      ...first.layout,
+      name: "relocating",
+      surfaces: {
+        skill: [{ dir: ".mirror/skills", scope: "project" }, rootSkills],
+      },
+    },
   });
 
   it("is still one skill", () => {
     // Guards: the merge keyed on the name a harness files the skill under.
-    const file = `${first.layout.surfaces.skill}/alpha/SKILL.md`;
+    const file = `${rootSkills.dir}/alpha/SKILL.md`;
     const dir = repo({ files: { [file]: skillText("alpha") } });
     const { skills } = scanUnder(dir, [plain, relocating]);
     expect(heldBy(skills)).toEqual([

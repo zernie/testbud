@@ -15,7 +15,6 @@ For signatures and option types, see the generated [API reference](https://zerni
 | `testbud/spec`                   | authors of a `.spec.ts` instruction-file spec                                | [spec.md](spec.md)                               | stable    |
 | `testbud/hook/testing`           | proving a guard blocks, and testing a compiled hook in process               | [hook-testing.md](hook-testing.md)               | stable    |
 | `testbud/harness/claude-code`    | tests that drive or read Claude Code specifically                            | [harness-claude-code.md](harness-claude-code.md) | stable    |
-| `testbud/harness/kit`            | authors of a new harness adapter                                             | [harness-kit.md](harness-kit.md)                 | stable    |
 | `testbud/vitest`, `testbud/jest` | registering the testbud matchers in vitest or jest (no names exported)       | [matchers.md](matchers.md)                       | stable    |
 
 ## Beta entries
@@ -28,6 +27,7 @@ Usable, but they may change in a minor release. Each page says so under its titl
 | `testbud/fixtures`      | what a test runs against: tool stubs on PATH, disposable services | [fixtures.md](fixtures.md)           | beta      |
 | `testbud/rule-proof`    | proving a linter rule actually fires on a planted pair            | [rule-proof.md](rule-proof.md)       | beta      |
 | `testbud/harness/codex` | tests that drive or read Codex                                    | [harness-codex.md](harness-codex.md) | beta      |
+| `testbud/harness/kit`   | authors of a new harness adapter                                  | [harness-kit.md](harness-kit.md)     | beta      |
 
 ## Which entry do I import from?
 
@@ -107,6 +107,24 @@ imported from:
 | `triggerRate` and `abTest` options                            | [`testbud/eval`](eval.md#triggerrate-options)                                 |
 | statistics, claims and missing runs                           | [`testbud/eval`](eval.md#stat-and-the-claims)                                 |
 | the selection-collision matrix (experimental)                 | [`testbud/eval`](eval.md#experimental_selectionmatrix-options)                |
+
+## Results that may grow
+
+A minor release may add to what testbud hands you. Two habits keep your code
+compiling.
+
+**Keep a `default` branch in a `switch` over a kind.** Some unions may gain a
+kind, such as a new way an eval can end (`EvalOutcome`) or a new reason a run was
+lost (`RunLoss`). Each has one extra arm no value can hold, `"~future"`, so a
+`switch` with no `default` fails to compile now and not on the upgrade that adds
+a kind. A kind that exists is removed or changed only in a major release.
+
+**Do not write a result by hand.** Results such as `Run`, `Sample`, `Stat` and a
+judge's verdict are sealed: a literal of one does not compile, so a release can
+add a field to them. In a test, build one with `fakeRun`, `fakeTrace`,
+`fakeSample`, `fakeContext`, `fakeIo` or `fakeJudgeResult` from
+[`testbud/eval/testing`](eval-score.md). Each gives a default to every field a
+release adds.
 
 ## Imports &amp; harness selection
 

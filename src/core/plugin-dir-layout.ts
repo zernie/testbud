@@ -16,7 +16,7 @@
  * clean in a browser (path ops come from the node-free `posix-path`).
  *
  * Harness-agnostic: the surface directory names are INJECTED from the layout
- * (PluginLayout.skillDir / agentDir / commandDir / hookDir, or equivalent), never
+ * (its `surfaces` and `hookScriptsDir`), never
  * hard-coded here. ONE detector reused by both `testbud lint` (the
  * `plugin-dir-layout` rule) and `testbud audit` (the read-only report) — one
  * detector, no drift.

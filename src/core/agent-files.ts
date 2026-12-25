@@ -21,11 +21,12 @@ import {
   loadedFields,
   type FrontmatterDialect,
 } from "./frontmatter-read.js";
+import { foldersOf, projectHome } from "./layout-lists.js";
 import type { PluginLayout } from "./layout.js";
 
 /**
- * Who loads an agent file: only the project it sits in (the layout's user
- * surface root, read by whoever works in the repo), or a plugin (its own
+ * Who loads an agent file: only the project it sits in (a `project`
+ * folder of the layout, read by whoever works in the repo), or a plugin (its own
  * directories, or a file its manifest lists).
  *
  * @beta
@@ -94,8 +95,15 @@ export function describeAgentNotLoaded(path: string): string {
   return `${path}: not loaded, no \`name\` in its frontmatter — the harness reads it as documentation, not a subagent`;
 }
 
-/** The layout facts the rules are checked against. */
-type ScopeLayout = Pick<PluginLayout, "surfaces" | "userSurfaceRoot">;
+function agentFolderProblems(layout: PluginLayout): readonly string[] {
+  if (foldersOf(layout, "agent").length === 0)
+    return ["the layout has no agent surface for the rules to apply to"];
+  return projectHome(layout, "agent") === null
+    ? [
+        "needs a `project` folder in `layout.surfaces.agent`: without it no file is in project scope",
+      ]
+    : [];
+}
 
 /**
  * What is wrong with a dialect's rules against its layout, one line each:
@@ -104,18 +112,11 @@ type ScopeLayout = Pick<PluginLayout, "surfaces" | "userSurfaceRoot">;
  */
 export function agentFileRuleProblems(
   rules: AgentFileRules | undefined,
-  layout: ScopeLayout,
+  layout: PluginLayout,
 ): readonly string[] {
   if (rules === undefined) return [];
   return [
-    ...(layout.surfaces.agent === undefined
-      ? ["the layout has no agent surface for the rules to apply to"]
-      : []),
-    ...(layout.userSurfaceRoot === undefined
-      ? [
-          "needs `layout.userSurfaceRoot`: without it no file is in project scope",
-        ]
-      : []),
+    ...agentFolderProblems(layout),
     ...(rules.capturedFrom.trim() === ""
       ? ["needs `capturedFrom`: the vendor page or probe it was read from"]
       : []),

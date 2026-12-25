@@ -32,6 +32,7 @@ import { handWrittenInstructionRemedy } from "./core/instruction-remedies.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/tmp-root.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { singleHarness } from "./single-harness.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
 
 /** The config built over the shipped rule set, as the CLI builds it. */
 const CONFIG = configFor(RULES, RULE_GROUPS);
@@ -70,7 +71,7 @@ function severalRefusals(): Readonly<Record<string, string>> {
   const dir = makeTmpDir("snippets");
   try {
     for (const file of ["CLAUDE.md", "AGENTS.md"])
-      put(dir, harnessOf(file).layout.manifestPath, "");
+      put(dir, committedSettings(harnessOf(file).layout).path, "");
     const sel = resolveHarnessSelection({ root: dir });
     const one = singleHarness(sel, { target: dir, cwd: dir });
     return {

@@ -814,7 +814,7 @@ describe("rules are anchored to THIS harness's directory, not to the word", () =
   //
   // The loose form is right for SURFACES — `skills/` lives both at a published
   // plugin's root and under `.claude/` — and wrong here, because
-  // `PluginLayout.rulesDir` says in prose that rules have exactly one home.
+  // `PluginLayout.rules` says in prose that rules have exactly one home.
   it("loads its own rules tree and no other directory's", () => {
     const files = {
       "CLAUDE.md": "root",

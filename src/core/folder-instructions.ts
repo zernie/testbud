@@ -12,33 +12,37 @@
 import { minimatch } from "minimatch";
 import { sortBy } from "remeda";
 
-import { rulesHome, type PluginLayout } from "./layout.js";
+import { foldersOf, suffixesOf } from "./layout-lists.js";
+import type { PluginLayout } from "./layout.js";
 
-/** The layout fields the folder walk reads. */
-export type FolderLayout = Pick<
-  PluginLayout,
-  "folderInstructionFiles" | "rulesDir" | "userSurfaceRoot"
->;
+/** One rules dir every folder may have, as globs. */
+export interface FolderRules {
+  /** Finds each folder's own dir (`pkg/.claude/rules`). */
+  readonly home: string;
+  /** Finds the rule files inside one. */
+  readonly files: readonly string[];
+}
 
 /**
- * The glob that finds each folder's own rules dir (`pkg/.claude/rules`), or
- * `null` when the layout has none or declares no folder file. A folder segment
- * comes first: the root's rules dir is the launch read. `**` leads, so glob
- * follows no symbolic link on the way; the dir itself may be one, and the disk
- * walk decides by its real path whether to read under it.
+ * The globs of each rules dir a folder may have of its own; none when the
+ * layout has no rules or declares no folder file. A folder segment comes first:
+ * the root's rules dir is the launch read. `**` leads, so glob follows no
+ * symbolic link on the way; the dir itself may be one, and the disk walk
+ * decides by its real path whether to read under it.
  */
-export function folderRulesHomePattern(
-  layout: Readonly<FolderLayout>,
-): string | null {
-  const home = rulesHome(layout);
-  return (layout.folderInstructionFiles ?? []).length === 0 || home === null
-    ? null
-    : `**/*/${home}`;
+export function folderRulesPatterns(
+  layout: Readonly<PluginLayout>,
+): readonly FolderRules[] {
+  if ((layout.folderInstructionFiles ?? []).length === 0) return [];
+  return foldersOf(layout, "rule", "project").map((folder) => ({
+    home: `**/*/${folder.dir}`,
+    files: suffixesOf(folder).map((suffix) => `**/*${suffix}`),
+  }));
 }
 
 /** The globs of the declared names, each at any depth (`**` leads, as above). */
 export function folderNamePatterns(
-  layout: Readonly<FolderLayout>,
+  layout: Readonly<PluginLayout>,
 ): readonly string[] {
   return (layout.folderInstructionFiles ?? []).map((n) => `**/${n}`);
 }
@@ -48,12 +52,13 @@ export function folderNamePatterns(
  * file under a folder's own rules dir. No declared name ⇒ no walk at all.
  */
 export function folderInstructionPatterns(
-  layout: Readonly<FolderLayout>,
+  layout: Readonly<PluginLayout>,
 ): readonly string[] {
-  const home = folderRulesHomePattern(layout);
   return [
     ...folderNamePatterns(layout),
-    ...(home === null ? [] : [`${home}/**/*.md`]),
+    ...folderRulesPatterns(layout).flatMap((r) =>
+      r.files.map((files) => `${r.home}/${files}`),
+    ),
   ];
 }
 
@@ -72,7 +77,7 @@ function isFolderInstruction(
 /** The folder instruction files in a file map (path → text), the disk walk's twin. */
 export function folderInstructionsInMap(
   files: Readonly<Record<string, string>>,
-  layout: Readonly<FolderLayout>,
+  layout: Readonly<PluginLayout>,
 ): Readonly<Record<string, string>> {
   const patterns = folderInstructionPatterns(layout);
   const kept = Object.entries(files).filter(([p]) =>

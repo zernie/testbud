@@ -19,9 +19,10 @@ import { z } from "zod";
 import { makeTmpDir, cleanupTmpDir } from "../../core/test-utils.js";
 import { claudeCodeLayout as layout } from "./layout.js";
 import { declaringMd } from "../../testing/harness-list.test-support.js";
+import { projectFolder } from "../../testing/layout-files.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "..", "..", "dist", "cli.js");
-const AGENTS = `${layout.userSurfaceRoot}/${layout.surfaces.agent}`;
+const AGENTS = projectFolder(layout, "agent");
 const DOC = `${AGENTS}/README.md`;
 const AGENT = `${AGENTS}/real-one.md`;
 

@@ -15,11 +15,8 @@
 import { firstBy, identity, unique } from "remeda";
 
 import type { FileView } from "./core/file-view.js";
-import {
-  materializePrefix,
-  SURFACE_KINDS,
-  type PluginLayout,
-} from "./core/layout.js";
+import { foldersOf } from "./core/layout-lists.js";
+import { SURFACE_KINDS, type PluginLayout } from "./core/layout.js";
 import { basename, dirname, join, relative, resolve } from "./posix-path.js";
 import { isTestbudTest } from "./source-kinds.js";
 
@@ -48,10 +45,9 @@ interface Homes {
 const homesByKind = (layouts: readonly PluginLayout[]): readonly Homes[] =>
   SURFACE_KINDS.map((kind) => ({
     dirs: unique(
-      layouts.flatMap((layout) => {
-        const dir = layout.surfaces[kind];
-        return dir === undefined ? [] : [join(materializePrefix(layout), dir)];
-      }),
+      layouts.flatMap((layout) =>
+        foldersOf(layout, kind, "project").map((f) => f.dir),
+      ),
     ),
     unit: kind === "skill" ? "folder" : "file",
   }));

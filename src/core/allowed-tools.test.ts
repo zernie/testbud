@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 
 import { ADAPTERS } from "../adapter-registry.js";
 import { resolveAllowedTools } from "./allowed-tools.js";
+import type { HarnessDialect } from "./dialect.js";
+import { MARKDOWN } from "./markdown-surfaces.js";
 import { joinedMcpNames } from "./mcp-names.js";
 import { skillToolVocabulary } from "./tool-contract.js";
 
@@ -17,6 +19,9 @@ const KEY = "allowed-tools";
 function skill(allowed: string): string {
   return `---\nname: s\ndescription: A skill under test.\n${KEY}: ${allowed}\n---\n`;
 }
+
+const resolvedIn = (md: string, dialect: HarnessDialect) =>
+  resolveAllowedTools(MARKDOWN.skill(md, dialect).allowedTools ?? [], dialect);
 
 const READERS = ADAPTERS.filter((a) =>
   a.dialect.skillFrontmatterKeys.includes(KEY),
@@ -33,7 +38,7 @@ describe("resolveAllowedTools", () => {
       const real = skillToolVocabulary(dialect).terms[0]?.name ?? "";
       const md = skill(`${real}(x *), mcp__srv__do, Zzzzzzzzzz`);
       // Guards: each entry keeps its base name and gets the fact the catalog gives it.
-      expect(resolveAllowedTools(md, dialect), name).toEqual([
+      expect(resolvedIn(md, dialect), name).toEqual([
         { tool: real, resolution: { kind: "known" } },
         { tool: "mcp__srv__do", resolution: { kind: "mcp" } },
         { tool: "Zzzzzzzzzz", resolution: { kind: "unknown", nearest: null } },
@@ -46,7 +51,7 @@ describe("resolveAllowedTools", () => {
       const real = skillToolVocabulary(dialect).terms[0]?.name ?? "";
       const slip = `${real[0]}${real[1] === "q" ? "x" : "q"}${real.slice(2)}`;
       // Guards: the nearest name is the fact a typo check reads.
-      expect(resolveAllowedTools(skill(slip), dialect), name).toEqual([
+      expect(resolvedIn(skill(slip), dialect), name).toEqual([
         { tool: slip, resolution: { kind: "unknown", nearest: real } },
       ]);
     }
@@ -57,16 +62,20 @@ describe("resolveAllowedTools", () => {
     expect(IGNORERS.length).toBeGreaterThan(0);
     for (const { name, dialect } of IGNORERS) {
       // Guards: a field the harness does not read holds nothing it acts on.
-      expect(resolveAllowedTools(skill("Bash, Bsh"), dialect), name).toEqual(
-        [],
-      );
+      expect(resolvedIn(skill("Bash, Bsh"), dialect), name).toEqual([]);
     }
   });
 
   it("an entry with no tool name before its restriction is dropped", () => {
     for (const { name, dialect } of READERS) {
       // Guards: `(x *)` names no tool, so it resolves to nothing rather than an unknown "".
-      expect(resolveAllowedTools(skill("(x *)"), dialect), name).toEqual([]);
+      expect(
+        resolveAllowedTools(
+          MARKDOWN.skill(skill("(x *)"), dialect).allowedTools ?? [],
+          dialect,
+        ),
+        name,
+      ).toEqual([]);
     }
   });
 
@@ -74,7 +83,7 @@ describe("resolveAllowedTools", () => {
     const bare = "---\nname: s\ndescription: A skill under test.\n---\n";
     for (const { name, dialect } of READERS) {
       // Guards: an absent list is an empty list, not an error.
-      expect(resolveAllowedTools(bare, dialect), name).toEqual([]);
+      expect(resolvedIn(bare, dialect), name).toEqual([]);
     }
   });
 });
@@ -94,7 +103,12 @@ describe("a retired tool name in allowed-tools (#1099)", () => {
       it(`${a.dialect.name}: ${name} resolves as retired, not as a typo`, () => {
         const md = `---\nname: s\ndescription: d\nallowed-tools: Read, ${name}\n---\nbody\n`;
         // Guards: `LS` was offered "did you mean LSP?" as a one-edit typo.
-        expect(resolveAllowedTools(md, a.dialect)).toContainEqual({
+        expect(
+          resolveAllowedTools(
+            MARKDOWN.skill(md, a.dialect).allowedTools ?? [],
+            a.dialect,
+          ),
+        ).toContainEqual({
           tool: name,
           resolution: { kind: "retired" },
         });
@@ -107,7 +121,13 @@ describe("resolveAllowedTools without a prefix on MCP names", () => {
       const real = skillToolVocabulary(dialect).terms[0]?.name ?? "";
       const bare = { ...dialect, mcpTool: joinedMcpNames("", "_") };
       // Guards: a tool of a server nobody declared is not called a typo.
-      expect(resolveAllowedTools(skill(`${real}_x`), bare), name).toEqual([
+      expect(
+        resolveAllowedTools(
+          MARKDOWN.skill(skill(`${real}_x`), bare).allowedTools ?? [],
+          bare,
+        ),
+        name,
+      ).toEqual([
         { tool: `${real}_x`, resolution: { kind: "unknown", nearest: null } },
       ]);
     }

@@ -1,4 +1,5 @@
 import { ChevronRight } from "lucide-react";
+import { entryLabel } from "../lib/entry-label";
 import type { AlwaysLoadedPart, AlwaysLoadedReport } from "../schema";
 import { cn } from "../lib/utils";
 
@@ -85,10 +86,10 @@ function Files({
       <ul className="mt-1.5 space-y-1 border-l border-border pl-3">
         {files.map((f) => (
           <li
-            key={f.path}
+            key={entryLabel(f)}
             className="flex justify-between gap-3 font-mono text-sm text-foreground-soft"
           >
-            <span className="min-w-0 break-all">{f.path}</span>
+            <span className="min-w-0 break-all">{entryLabel(f)}</span>
             <span className="shrink-0 tabular-nums">{fmt(f.size)}</span>
           </li>
         ))}

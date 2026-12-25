@@ -100,9 +100,10 @@ interface SkillResourceRef {
    * 1-based line of the reference in the SKILL.md FILE — not in the body string
    * the detector was handed. The caller strips frontmatter before calling, so a
    * body-relative number is short by exactly that block and points the author at
-   * the wrong line (#206); `lineOffset` is what closes the gap.
+   * the wrong line (#206); `lineOffset` is what closes the gap. Absent when the
+   * body is not lines of the file.
    */
-  readonly line: number;
+  readonly line?: number;
 }
 
 /**
@@ -165,7 +166,7 @@ export interface SkillResourceOptions {
    * consumer to remember; same shape as `doc-refs.ts`'s `firstLine + line`.
    * Defaults to 0 — a caller passing a whole file needs nothing.
    */
-  readonly lineOffset?: number;
+  readonly lineOffset?: number | "unknown";
 }
 
 // ---------------------------------------------------------------------------
@@ -455,6 +456,14 @@ function lookup(
   return sharedDirs.includes(rel.split("/")[0]) ? "found" : "repo-root-only";
 }
 
+/** A reference on its line of the file, or on none when the body's place is not known. */
+function inFile<R extends { readonly line: number }>(
+  { line, ...ref }: R,
+  offset: SkillResourceOptions["lineOffset"] = 0,
+): Omit<R, "line"> & { readonly line?: number } {
+  return offset === "unknown" ? ref : { ...ref, line: line + offset };
+}
+
 /**
  * Reads a SKILL.md body, finds every file it mentions (`scripts/x.sh`,
  * `[guide](references/guide.md)`), and returns the ones that are NOT in the
@@ -481,16 +490,15 @@ export function skillResourceIssues(
   opts: SkillResourceOptions,
 ): readonly SkillResourceFinding[] {
   if (DISABLE_RE.test(skillBody)) return [];
-  const lineOffset = opts.lineOffset ?? 0;
   const lines = skillBody.split("\n");
   const reported = markdownRefs(skillBody).flatMap(
     (ref): readonly SkillResourceFinding[] => {
-      const c = candidateFor(ref, lines[ref.line - 1] ?? "");
-      if (c === null) return [];
-      const resolution = lookup(c.resolved, skillDir, opts);
+      const found = candidateFor(ref, lines[ref.line - 1] ?? "");
+      if (found === null) return [];
+      const resolution = lookup(found.resolved, skillDir, opts);
       return resolution === "found"
         ? []
-        : [{ ...c, line: c.line + lineOffset, resolution }];
+        : [{ ...inFile(found, opts.lineOffset), resolution }];
     },
   );
   // De-dupe the same file referenced several times in the body: the first

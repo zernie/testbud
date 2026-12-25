@@ -64,11 +64,11 @@ Claude Code and Codex each have a built-in adapter. Claude Code covers every sur
 - [`harnesses.md`](harnesses.md): which harness testbud targets and how you pick one, plus the capability matrix.
 - [`harness-testing-claude-code.md`](harness-testing-claude-code.md): Claude Code specifics: `scriptModel`, `${CLAUDE_PLUGIN_ROOT}` / plugin `extensions` / the `Skill` tool, the srt sandbox.
 - [`harness-testing-codex.md`](harness-testing-codex.md): Codex specifics: `runHarnessTest(codex(), spec)` against real `codex exec`, the Responses mock, what maps and what doesn't.
-- [`authoring-an-adapter.md`](authoring-an-adapter.md): teach testbud a new harness: the five ports, a worked skeleton, the conformance kit. Beta. Every port field is in [`api/harness-kit.md`](api/harness-kit.md).
+- [`authoring-an-adapter.md`](authoring-an-adapter.md): teach testbud a new harness: the five ports, a worked skeleton, the conformance kit. Experimental. Every port field is in [`api/harness-kit.md`](api/harness-kit.md).
 
 ## Reference
 
-Everything here is stable unless marked **beta** or **experimental**: [STABILITY.md](../STABILITY.md) says what stable promises, and [`experimental.md`](experimental.md) lists what is experimental and what has to be true before the `experimental_` prefix comes off.
+Everything here is stable unless marked **experimental**: [STABILITY.md](../STABILITY.md) says what stable promises, and [`experimental.md`](experimental.md) lists what is experimental and what has to be true before the `experimental_` prefix comes off.
 
 - [`cli.md`](cli.md): the full CLI: every verb and flag, exit codes, `lint` vs `audit`.
 - [`configuration.md`](configuration.md): every `.testbudrc.json` key: what it does, its default, an example.
@@ -76,7 +76,7 @@ Everything here is stable unless marked **beta** or **experimental**: [STABILITY
 - [`api/`](api/README.md): the library, one page per import path (`testbud`, `testbud/spec`, `testbud/eval`, …): who it is for, typical tasks, every exported name; also picking a runner, the `Trace` model, and imports and harness selection. Every symbol with its signature: the [generated API reference](https://zernie.github.io/testbud/api/).
 - [`spec-format.md`](spec-format.md): the typed `.spec.ts` format (target, sections, rules, verified references).
 - [`linter-support.md`](linter-support.md): the 11 linters + `generate-types` / `generate-schema`.
-- [`compiled-hooks.md`](compiled-hooks.md): author a hook as a pure typed function against the closed `testbud/hook` vocabulary and compile it (beta, [`api/hook.md`](api/hook.md), and testing one: [`api/hook-testing.md`](api/hook-testing.md)).
+- [`compiled-hooks.md`](compiled-hooks.md): author a hook as a pure typed function against the closed `testbud/hook` vocabulary and compile it (experimental, [`api/hook.md`](api/hook.md), and testing one: [`api/hook-testing.md`](api/hook-testing.md)).
 
 ## Experimental
 

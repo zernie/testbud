@@ -276,7 +276,7 @@ function toolIssue(
  */
 export function agentRole(
   frontmatterKeys: readonly string[],
-  dialect: HarnessDialect,
+  dialect: Pick<HarnessDialect, "mainSessionAgentKeys">,
 ): AgentRole {
   const keys = dialect.mainSessionAgentKeys ?? [];
   return frontmatterKeys.some((k) => keys.includes(k))

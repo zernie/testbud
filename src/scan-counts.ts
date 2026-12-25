@@ -14,6 +14,7 @@ import {
   type CoverageEvidence,
   type EvidenceCounts,
 } from "./coverage-evidence.js";
+import type { SurfaceEntry } from "./core/surface-source.js";
 import type { NamedImport } from "./core/instruction-chain.js";
 import {
   coverageCaveats,
@@ -27,6 +28,8 @@ import {
 export interface SurfaceCoverage {
   readonly kind: SurfaceKind;
   readonly path: string;
+  /** Which entry of `path` this is, when one file holds several. */
+  readonly id?: string;
   /** What decided it is covered, or `null` when neither tier covers it. */
   readonly evidence: CoverageEvidence | null;
   /** A deterministic harness test covers it. */
@@ -43,7 +46,7 @@ export type CheckedImport = Pick<
 
 /** The lists a scan's counts are counted from. */
 export interface CountedLists {
-  readonly commands: readonly string[];
+  readonly commands: readonly SurfaceEntry[];
   /** `"not-supported"` when the harness has no output styles. */
   readonly outputStyles: readonly string[] | "not-supported";
   readonly surfaces: readonly SurfaceCoverage[];
@@ -65,8 +68,8 @@ export interface ScanCounts {
   readonly coverageCaveats?: readonly string[];
 }
 
-const identityOf = (s: Pick<Surface, "kind" | "path">): string =>
-  `${s.kind} ${s.path}`;
+const identityOf = (s: Pick<Surface, "kind" | "path" | "id">): string =>
+  `${s.kind} ${s.path} ${s.id ?? ""}`;
 
 /** Each surface of a coverage report with what covers it, in report order. */
 export function surfacesOf(
@@ -83,6 +86,7 @@ export function surfacesOf(
   return [...report.covered, ...report.untested].map((s) => ({
     kind: s.kind,
     path: s.path,
+    ...(s.id === undefined ? {} : { id: s.id }),
     evidence: evidence.get(identityOf(s)) ?? null,
     harnessTested: byHarness.has(identityOf(s)),
     evaluated: byEval.has(identityOf(s)),

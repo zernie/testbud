@@ -10,6 +10,7 @@
  * Paths are repo-relative (POSIX-style, `join`-friendly). The Claude Code
  * implementation is `claudeCodeLayout` in `src/adapters/claude-code/layout.ts`.
  */
+import type { SurfaceSources } from "./surface-source.js";
 import type { OutputStyleRules } from "./output-style.js";
 import type { InstructionChain } from "./instruction-chain.js";
 import type { InitRowFacts } from "./hook-protocol.js";
@@ -229,6 +230,12 @@ export interface PluginLayout {
    * {@link ONE_FOLDER_PER_SKILL}). See {@link SkillDiscovery}.
    */
   readonly skillDiscovery?: SkillDiscovery;
+  /**
+   * How this harness finds and reads its skills, agents or commands when they
+   * are not one markdown file per folder entry (absent = {@link surfaces} and
+   * markdown under a YAML header). See {@link SurfaceSources}.
+   */
+  readonly experimental_sources?: SurfaceSources;
   /**
    * Which of the instruction-shaped files the DOMAIN enumerated this harness
    * loads at a repo-root session, in load order — and for every one it does not

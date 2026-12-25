@@ -86,7 +86,7 @@ import {
   DEFAULT_TEST_GLOBS as TABLE_TEST_GLOBS,
   RUNNABLE_EXTS,
 } from "./source-kinds.js";
-import type { PluginLayout } from "./core/layout.js";
+import { SESSION_SKILL_FILE, type PluginLayout } from "./core/layout.js";
 import type { FileFolder } from "./core/layout-files.js";
 import { foldersOf, rootedFolders, suffixesOf } from "./core/layout-lists.js";
 import { agentNameIn } from "./core/surface-files.js";
@@ -119,6 +119,8 @@ import {
   type ExecutedRecord,
 } from "./coverage-artifact.js";
 import type { HookInventory } from "./scan-core.js";
+import type { ListedFile } from "./core/read-surface.js";
+import { readKind } from "./read-surfaces.js";
 import { diskHookInventory } from "./hook-inventory.js";
 
 /** One harness surfaces are looked for under: its layout, and its declared roots. */
@@ -167,6 +169,8 @@ export interface Surface {
   readonly kind: SurfaceKind;
   /** Repo-relative path to the surface file (SKILL.md / agent .md / hook script). */
   readonly path: string;
+  /** Which entry of `path` this is, when one file holds several. */
+  readonly id?: string;
   /** Stable name: skill dir, agent basename, or hook script basename. */
   readonly name: string;
   /** Substrings a test may reference to "cover" this surface (path / namespace). */
@@ -526,20 +530,20 @@ function spelledPath(view: FileView, skillDir: string): string | undefined {
   return parent === undefined ? undefined : resolve(parent, at.entry.target);
 }
 
-function discoverSkills(
+function listedSkills(
   { view, basePath, rootName }: Under,
   ignore: readonly string[],
   harness: HarnessToRead,
-): Surface[] {
+): readonly ListedFile[] {
   const disk = hookDiskOf(view);
-  const out: Surface[] = [];
+  const out: ListedFile[] = [];
   // A harness with no skill folder has no skills to find, the root `SKILL.md`
   // below included.
   const homes = surfaceHomes("skill", harness);
   if (homes.length === 0) return out;
   const found = view
     .glob(
-      homes.map(({ dir }) => `${dir}/*/SKILL.md`),
+      homes.map(({ dir }) => `${dir}/*/${SESSION_SKILL_FILE}`),
       { cwd: basePath, ignore },
     )
     .filter(
@@ -547,21 +551,18 @@ function discoverSkills(
         !isDependencySkill(view, basePath, join(basePath, dirname(path))),
     );
   for (const path of found.sort()) {
-    const name = basename(dirname(path));
-    const content = disk.read(join(basePath, path));
     out.push({
-      kind: "skill",
-      path,
-      name,
-      tokens: skillTokens(harness.layout, name),
-      ignored: content.includes(IGNORE_MARKER),
+      key: path,
+      entry: { path },
+      loadedAs: basename(dirname(path)),
+      text: disk.read(join(basePath, path)),
     });
   }
   // Single-skill-directory target: a bare `SKILL.md` AT the base (the dir you
   // pointed lint/audit at). The globs above only match `<skillDir>/*/SKILL.md`
   // NESTED under the base, so without this the untested-skill check would silently
   // vanish for exactly the single-skill target that scoping now supports.
-  const rootSkill = join(basePath, "SKILL.md");
+  const rootSkill = join(basePath, SESSION_SKILL_FILE);
   if (disk.exists(rootSkill)) {
     // 🔴 The DECLARED name wins here, and only here. For a nested skill the
     // directory IS the identity (`skills/foo/SKILL.md` → `foo`), but the base of
@@ -569,14 +570,12 @@ function discoverSkills(
     // a temp dir, `~/src/wip-2`, a CI workspace. Since colocation now requires
     // the test to be NAMED after the surface, taking the identity from the path
     // would ask the author to name their test after their checkout directory.
-    const content = disk.read(rootSkill);
-    const name = declaredSurfaceName(content) ?? rootName ?? basename(basePath);
+    const text = disk.read(rootSkill);
     out.push({
-      kind: "skill",
-      path: "SKILL.md",
-      name,
-      tokens: skillTokens(harness.layout, name),
-      ignored: content.includes(IGNORE_MARKER),
+      key: SESSION_SKILL_FILE,
+      entry: { path: SESSION_SKILL_FILE },
+      loadedAs: declaredSurfaceName(text) ?? rootName ?? basename(basePath),
+      text,
     });
   }
   return out;
@@ -593,12 +592,11 @@ function discoverSkills(
  */
 const LEGACY_COVERS = "testbud:covers";
 
-function discoverAgents(
+function listedAgents(
   { view, basePath }: Under,
   ignore: readonly string[],
   harness: HarnessToRead,
-): Surface[] {
-  const out: Surface[] = [];
+): readonly ListedFile[] {
   const homes = surfaceHomes("agent", harness);
   const found = view.glob(
     homes.flatMap((home) =>
@@ -606,21 +604,46 @@ function discoverAgents(
     ),
     { cwd: basePath, ignore },
   );
-  for (const path of [...new Set(found)].sort()) {
-    const content = hookDiskOf(view).read(join(basePath, path));
+  return [...new Set(found)].sort().map((path) => {
     // The scoped name is written in POSIX (`/`), as the classifier's is.
     const rel = path.split(sep).join("/");
-    const name = agentNameIn(harness.layout, rel) ?? basename(rel, ".md");
-    const dir = dirname(path);
-    out.push({
-      kind: "agent",
-      path,
-      name,
-      tokens: [`${dir}/${name}`],
-      ignored: content.includes(IGNORE_MARKER),
-    });
-  }
-  return out;
+    return {
+      key: path,
+      entry: { path },
+      loadedAs: agentNameIn(harness.layout, rel) ?? basename(rel, ".md"),
+      text: hookDiskOf(view).read(join(basePath, path)),
+    };
+  });
+}
+
+/** The files of each kind the harness's folders list, by any path a test may name. */
+const LISTED = { skill: listedSkills, agent: listedAgents } as const;
+
+/** One kind's surfaces: the listed files, as the harness's own source has them. */
+function discoverKind(
+  kind: "skill" | "agent",
+  at: Under & Pick<TestCoverageOptions, "excludes">,
+  harness: HarnessToRead,
+): readonly Surface[] {
+  const { layout, roots } = harness;
+  const listed = LISTED[kind](at, DEFAULT_IGNORE, harness);
+  const { read } = readKind(kind, listed, {
+    view: { ...at.view, root: at.basePath },
+    layout,
+    roots,
+    dialect: {},
+    excludes: at.excludes,
+  });
+  return read.map(({ entry, loadedAs: name, text }) => ({
+    kind,
+    ...entry,
+    name,
+    tokens:
+      kind === "skill"
+        ? skillTokens(layout, name)
+        : [`${dirname(entry.path)}/${name}`],
+    ignored: text.includes(IGNORE_MARKER),
+  }));
 }
 
 /**
@@ -678,8 +701,12 @@ function discoverSurfaces(
   const on = (flag: boolean | undefined): boolean => flag !== false;
   const found = [
     ...harnessesOf(layout, options).flatMap((each) => [
-      ...(on(options.skills) ? discoverSkills(at, DEFAULT_IGNORE, each) : []),
-      ...(on(options.agents) ? discoverAgents(at, DEFAULT_IGNORE, each) : []),
+      ...(on(options.skills)
+        ? discoverKind("skill", { ...at, excludes: options.excludes }, each)
+        : []),
+      ...(on(options.agents)
+        ? discoverKind("agent", { ...at, excludes: options.excludes }, each)
+        : []),
       ...(on(options.outputStyles)
         ? discoverOutputStyles(at, DEFAULT_IGNORE, each.layout)
         : []),
@@ -688,7 +715,11 @@ function discoverSurfaces(
     ...discoverHooks(hookDiskOf(at.view), at.basePath, inventory),
   ];
   // Two declared harnesses can read the same file: one surface per file.
-  return [...new Map(found.map((s) => [`${s.kind}\0${s.path}`, s])).values()];
+  return [
+    ...new Map(
+      found.map((s) => [`${s.kind}\0${s.path}\0${s.id ?? ""}`, s]),
+    ).values(),
+  ];
 }
 
 /**
@@ -849,6 +880,8 @@ function executedOf(
   index: ReadonlyMap<string, ExecutedRecord[]>,
   tier: CoverageTierName | undefined,
 ): CoverageDecision | null {
+  // TODO(#1490): a run names the file it measured, not which entry of it.
+  if (surface.id !== undefined) return null;
   for (const record of index.get(surface.path) ?? []) {
     if (!record.fresh) continue;
     if (tier !== undefined && record.run.tier !== tier) continue;

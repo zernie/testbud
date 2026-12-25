@@ -15,6 +15,9 @@ import {
   referenceSources,
   type ReferenceSourceInput,
 } from "./reference-sources.js";
+import { thirdHarness } from "./third-harness.test-support.js";
+import { mapView } from "./core/map-view.js";
+import { loadedFiles, readSurfaces } from "./read-surfaces.js";
 import type { SurfaceClassifier } from "./scan-core.js";
 
 const under =
@@ -44,10 +47,24 @@ const views = (
   committed: { ...EMPTY_CHAIN, loaded: committed.map(loaded) },
 });
 
-const input = (more: Partial<ReferenceSourceInput>): ReferenceSourceInput => ({
-  files: {},
-  cls: CLS,
-  root: "/repo",
+interface Loaded {
+  readonly files?: Readonly<Record<string, string>>;
+  readonly sources?: Readonly<Record<string, string>>;
+  readonly cls?: SurfaceClassifier;
+}
+
+const input = ({
+  files = {},
+  sources = {},
+  cls = CLS,
+  ...more
+}: Partial<ReferenceSourceInput> & Loaded): ReferenceSourceInput => ({
+  surfaces: readSurfaces(loadedFiles({ files, sources }, cls, "/repo"), {
+    view: mapView({}, "/repo"),
+    layout: thirdHarness.layout,
+    roots: [],
+    dialect: {},
+  }),
   instructionFiles: {},
   views: views([], []),
   skills: [],

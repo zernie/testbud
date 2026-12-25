@@ -189,7 +189,6 @@ export function frontmatterBlock(markdown: string): string | null {
  * dialect. The two differ: a harness may read a block
  * js-yaml rejects (#1108).
  */
-// TODO(#999): an adapter port, not core: not every harness writes skills as Markdown with YAML frontmatter.
 export function readFrontmatter(markdown: string): FrontmatterRead {
   const block = frontmatterBlock(markdown);
   if (block === null) return { data: null, block: null, malformed: false };

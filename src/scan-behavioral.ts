@@ -182,7 +182,7 @@ interface ReadOptions {
  * there is no reading of a repository under one harness's layout that another
  * harness then runs.
  */
-// TODO(#999): hand the adapter to a discover port instead of its layout to a core walk.
+// TODO(#1490): hand the adapter to a discover port instead of its layout to a core walk.
 function readerFor(opts: ReadOptions): {
   readonly layout: PluginLayout;
   readonly dialect: HarnessDialect;

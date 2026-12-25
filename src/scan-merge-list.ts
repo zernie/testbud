@@ -8,7 +8,16 @@
  * which harness came first, so the result does not depend on how many
  * harnesses there are or in what order they were read.
  */
-import { filter, flatMap, groupBy, map, pipe, sortBy, values } from "remeda";
+import {
+  filter,
+  flatMap,
+  groupBy,
+  isObjectType,
+  map,
+  pipe,
+  sortBy,
+  values,
+} from "remeda";
 
 import type { NonEmpty } from "./core/harness-evidence.js";
 import type { Held } from "./core/held.js";
@@ -27,22 +36,33 @@ export type Group<T> = NonEmpty<FromHarness<T>>;
 export interface ListRule<T> {
   /** The files the entry is about, as its scan spells them. */
   readonly files: (item: T) => readonly string[];
+  /**
+   * Which entry of each file, in the order of `files`, for an item about more
+   * than one. Default: the item's own `id`.
+   */
+  readonly ids?: (item: T) => readonly (string | undefined)[];
   /** What it says about them, its verdict included. */
   readonly about: (item: T) => readonly (string | number | null | undefined)[];
   /** How bad a reading is, for an entry two harnesses judge differently. */
   readonly rank?: (item: T) => number;
 }
 
+/** The entry of a shared file an item is about: every row tells them apart by it. */
+const ownId = (item: unknown): unknown =>
+  isObjectType(item) && "id" in item ? item.id : undefined;
+
 /** What `rule` identifies an entry by: its real files and what it says. */
 export function identityOf<T>(
   { real }: RealFiles,
   rule: ListRule<T>,
 ): (item: T) => string {
-  return (item) =>
-    JSON.stringify([
-      sortBy(rule.files(item).map(real), (p) => p),
-      rule.about(item),
-    ]);
+  return (item) => {
+    const ids = rule.ids?.(item) ?? [ownId(item)];
+    const places = rule
+      .files(item)
+      .map((file, at) => JSON.stringify([real(file), ids[at]]));
+    return JSON.stringify([sortBy(places, (p) => p), rule.about(item)]);
+  };
 }
 
 /** Each entry of one harness, its nth repeat told apart from the first. */

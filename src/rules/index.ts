@@ -323,7 +323,7 @@ export const RULES = [
     surface: ["subagent", "mcp"],
     defaultSeverity: "warn",
     cure: "edit",
-    summary: "A subagent's mcp__server__tool names a declared server.",
+    summary: "A subagent's MCP tool names a declared server.",
     detector: "verifyMcpToolServers",
   }),
   defineRule({

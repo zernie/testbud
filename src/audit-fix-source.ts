@@ -85,9 +85,9 @@ type MatcherSaid = Pick<
   "kind" | "matcher" | "suggestion"
 >;
 
-/** `use "X"` when the finding names a fix, else `fallback`. */
-const useOr = (f: MatcherSaid, fallback: string | null): string | null =>
-  f.suggestion === undefined ? fallback : `use "${f.suggestion}"`;
+/** `use "X"` when the finding names a fix. */
+const useSuggested = (f: MatcherSaid): string | null =>
+  f.suggestion === undefined ? null : `use "${f.suggestion}"`;
 
 /** `A hook never fires: matcher "X" <why>`. */
 const dead = (f: MatcherSaid, why: string): string =>
@@ -104,19 +104,20 @@ const MATCHER_SAYS: {
 } = {
   "tool-typo": (f) => ({
     problem: dead(f, "matches no tool"),
-    edit: useOr(f, null),
+    edit: useSuggested(f),
   }),
   "invalid-regex": (f) => ({
     problem: dead(f, "is not a valid pattern"),
     edit: null,
   }),
-  "mcp-form": (f) => ({
-    problem: dead(f, "matches no MCP tool"),
-    edit: useOr(f, "name it `mcp__<server>__<tool>`"),
-  }),
+  // With no server to suggest, its message spells the agent's own form out.
+  "mcp-form": (f) =>
+    f.suggestion === undefined
+      ? null
+      : { problem: dead(f, "matches no MCP tool"), edit: useSuggested(f) },
   "mcp-narrow": (f) => ({
     problem: `A hook skips some MCP tools: matcher "${f.matcher}" is too narrow`,
-    edit: useOr(f, null),
+    edit: useSuggested(f),
   }),
   "mcp-undeclared": (f) => ({
     problem: dead(f, "names an MCP server the plugin does not declare"),

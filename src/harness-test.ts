@@ -38,6 +38,7 @@ import * as Result from "effect/Result";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { terminationOfReport } from "./core/child-run.js";
 import type { Termination } from "./core/confinement.js";
+import type { HarnessDialect } from "./core/dialect.js";
 import type {
   HarnessTestDriver,
   HarnessDriverContext,
@@ -385,6 +386,15 @@ export const HOOK_EVENTS_FLAG = "--include-hook-events";
 /** The first Claude Code release with {@link HOOK_EVENTS_FLAG} (bisected over the published tarballs: 2.1.87 lacks it). */
 const HOOK_EVENTS_FLAG_MIN_CLAUDE = "2.1.89";
 
+/** A name that is an MCP tool, or could be one for all its spelling says. */
+const mayBeMcpTool = (
+  tool: string,
+  dialect: Pick<HarnessDialect, "mcpTool" | "builtinAgentTools">,
+): boolean =>
+  !dialect.builtinAgentTools.includes(tool) &&
+  dialect.mcpTool.read({ token: tool, servers: [], place: "model" }).kind !==
+    "not-mcp";
+
 /**
  * A scripted call to a tool an EXPLICIT `tools` list leaves out. The CLI answers
  * it with "No such tool available" and the run goes on, so a test that scripts
@@ -392,18 +402,20 @@ const HOOK_EVENTS_FLAG_MIN_CLAUDE = "2.1.89";
  * happened. A tool that exists but is not in `allowedTools` is NOT this: the CLI
  * refuses it for permission, which is a result a test can assert on. Returns the
  * message to throw, or undefined. MCP tools are not built-ins, so `--tools` does
- * not withhold them and they are skipped. Pure.
+ * not withhold them: a name `dialect` reads as one, or cannot tell from one, is
+ * skipped. Pure.
  */
 export function unofferedScriptedTool(
   model: readonly ModelTurn[],
   tools: readonly string[] | undefined,
+  dialect: Pick<HarnessDialect, "mcpTool" | "builtinAgentTools">,
 ): string | undefined {
   if (tools === undefined) return undefined;
   const at = model.findIndex(
     (t) =>
       t.tool !== undefined &&
-      !t.tool.startsWith("mcp__") &&
-      !tools.includes(t.tool),
+      !tools.includes(t.tool) &&
+      !mayBeMcpTool(t.tool, dialect),
   );
   return at < 0
     ? undefined
@@ -413,10 +425,10 @@ export function unofferedScriptedTool(
 /**
  * The agent's own tool results, read off the requests it sent back to the model,
  * that say a scripted tool does not exist. The CLI answers an unknown name
- * (`Bsh` for `Bash`, an `mcp__` server that is not configured) with an error
+ * (`Bsh` for `Bash`, a tool of an MCP server that is not configured) with an error
  * RESULT and carries on, exit 0, so a test that asserts "the call errored and
  * left no side effect" passes on a typo. `tools` cannot catch it: the pre-flight
- * skips `mcp__` names and only runs when `tools` is given. Side-channel requests
+ * skips MCP names and only runs when `tools` is given. Side-channel requests
  * are the CLI's own bookkeeping and are not read. Returns the message to throw,
  * or undefined. Pure.
  *
@@ -447,7 +459,7 @@ export function noSuchToolMessage(
   if (hit === undefined) return undefined;
   const at = model.findIndex((t) => t.tool === hit);
   const turn = at < 0 ? "" : ` on turn ${String(at + 1)}`;
-  return `scripted call to "${hit}"${turn}: the CLI answered "No such tool available: ${hit}", so the call never ran and the test would carry on over a step that did not happen. Check the name for a typo; an mcp__ tool also needs its server configured in the fixture.`;
+  return `scripted call to "${hit}"${turn}: the CLI answered "No such tool available: ${hit}", so the call never ran and the test would carry on over a step that did not happen. Check the name for a typo; an MCP tool also needs its server configured in the fixture.`;
 }
 
 /** The text after "No such tool available: " inside the CLI's error wrapper. */
@@ -800,7 +812,7 @@ function readRun(parts: HarnessParts, given: unknown) {
   const spec = parsedSpec(parts, given);
   const style = styleFor(parts.options, parts.adapter);
   const runnable = runnableOf(spec, style.options);
-  refuseUnrunnableSpec(runnable);
+  refuseUnrunnableSpec(runnable, parts.adapter.dialect);
   return { spec, style, runnable };
 }
 
@@ -874,16 +886,16 @@ const runnableOf = (
  * the tools the request declares (`isMainLoopRequest`). An agent with none is
  * never served a script turn, and the run would decide on nothing.
  */
-function refuseUnrunnableSpec({
-  model,
-  options: { tools },
-}: Pick<RunnableSpec, "model" | "options">): void {
+function refuseUnrunnableSpec(
+  { model, options: { tools } }: Pick<RunnableSpec, "model" | "options">,
+  dialect: HarnessDialect,
+): void {
   if (tools?.length === 0) {
     throw new Error(
       "tools: [] leaves the agent with no tools, and the scripted model only serves a turn to a request that declares tools — no script turn would be consumed. Name the tools the agent has.",
     );
   }
-  const unoffered = unofferedScriptedTool(model, tools);
+  const unoffered = unofferedScriptedTool(model, tools, dialect);
   if (unoffered !== undefined) throw new Error(unoffered);
 }
 

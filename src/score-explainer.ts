@@ -139,7 +139,7 @@ function agentMcpExplanations(report: ScanReport): readonly ScoreExplanation[] {
       cause: m.message,
       detector: "mcp-tool-resolves",
       deduction: null,
-      fix: `"${a.name}" lists the MCP tool "${m.tool}" but its server "${m.server}" isn't declared in the plugin's mcpServers. Declare the server, or document that the user must configure it; without either the call can't resolve.`,
+      fix: `"${a.name}" lists the MCP tool "${m.tool}" but its server "${m.server}" isn't declared in the plugin's MCP config. Declare the server, or document that the user must configure it; without either the call can't resolve.`,
       confidence: "possible" as const,
       harnesses: m.harnesses,
     })),

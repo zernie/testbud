@@ -18,7 +18,6 @@ function hiddenIn(
   return (path) => {
     const real = view.realpath(join(view.root, path));
     return (
-      path.split("/").includes("..") ||
       excluded(join(view.root, path)) ||
       real === undefined ||
       relativeUnder(realRoot, real) === undefined

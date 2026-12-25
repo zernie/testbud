@@ -19,6 +19,7 @@ import type {
   SurfaceSource,
   SurfaceSources,
 } from "./core/surface-source.js";
+import { surfaceSha } from "./coverage-artifact.js";
 import { coveragePerFile } from "./coverage-per-file.js";
 import { excludeSet } from "./exclude.js";
 import { ruleResolver } from "./overrides.js";
@@ -215,6 +216,30 @@ describe("several surfaces in one JSON file", () => {
     for (const finding of [...issues, ...dead])
       expect(finding).not.toHaveProperty("line");
   });
+});
+
+// Guards: one run of the file credited to every entry in it.
+it("a recorded run of the file covers no entry by itself", () => {
+  const run = {
+    kind: "skill",
+    path: FILE,
+    name: "review",
+    tier: "harness",
+    how: "fired",
+    by: "x.harness.mjs",
+    at: "2026-08-11T10:00:00.000Z",
+    sha: surfaceSha(repo[FILE]),
+  };
+  const ran = mapView(
+    {
+      ...repo,
+      "x.harness.mjs": "// ran\n",
+      ".testbud/coverage.json": JSON.stringify({ v: 1, runs: [run] }),
+    },
+    "/r",
+  );
+  const { covered } = findUntestedSurfaces(ran, { basePath: "/r", layout });
+  expect(covered.map((s) => s.name)).toEqual(["deploy"]);
 });
 
 describe("the files of a JSON harness", () => {

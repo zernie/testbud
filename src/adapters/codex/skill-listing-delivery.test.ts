@@ -31,7 +31,7 @@ import { dirname, join } from "node:path";
 
 import { describe, expect } from "vitest";
 
-import { sessionSkills } from "../../core/always-loaded.js";
+import { listedIn } from "../../testing/listed-skills.test-support.js";
 import { projectHome } from "../../core/layout-lists.js";
 import { codexLayout } from "./layout.js";
 import { startCodexMock } from "./mock-model.js";
@@ -148,7 +148,7 @@ describe("Codex skill listing, as the binary sends it", () => {
           s.split("\n"),
         );
         const home = projectHome(codexLayout, "skill") ?? "";
-        const rendered = sessionSkills(codexLayout, FILES).flatMap((s) => {
+        const rendered = listedIn(codexLayout, FILES).flatMap((s) => {
           const entry = codexSkillListing.entry(s, {});
           return entry === null ? [] : [{ path: s.path, entry }];
         });

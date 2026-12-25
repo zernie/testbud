@@ -2,7 +2,7 @@
 
 testbud ships one npm package with several **entries** (the `exports` of `package.json`). Each entry serves one audience, and each public name lives in exactly one entry, so you can pick the page by what you are doing and every name on it is imported from the path in the first column.
 
-This table is the one list of entries. The Stability column is the entry's own ([STABILITY.md](../../STABILITY.md) says what each level promises): **stable** (depend on it) or **beta** (usable, may change in a minor release). A name that starts with `experimental_` can change in any release, whatever its entry.
+This table is the one list of entries. The Stability column is the entry's own ([STABILITY.md](../../STABILITY.md) says what each level promises): **stable** (depend on it) or **experimental** (usable, may change in any release). A name that starts with `experimental_` can change in any release, whatever its entry. Anything you cannot import from an entry in this table is not public and may change at any time.
 
 For signatures and option types, see the generated [API reference](https://zernie.github.io/testbud/api/). These pages say what each name is for and show the typical calls. What belongs to no single entry (picking a runner, the `Trace` model, imports and harness selection) is in the sections [below](#picking-a-runner), and the migration tables for renamed names are in [Migrating between versions](migrating.md). The task-first how-to is [Testing your harness](../harness-testing.md).
 
@@ -17,17 +17,17 @@ For signatures and option types, see the generated [API reference](https://zerni
 | `testbud/harness/claude-code`    | tests that drive or read Claude Code specifically                            | [harness-claude-code.md](harness-claude-code.md) | stable    |
 | `testbud/vitest`, `testbud/jest` | registering the testbud matchers in vitest or jest (no names exported)       | [matchers.md](matchers.md)                       | stable    |
 
-## Beta entries
+## Experimental entries
 
-Usable, but they may change in a minor release. Each page says so under its title.
+Usable, but they may change in any release. Each page says so under its title.
 
-| Entry                   | Who it is for                                                     | Page                                 | Stability |
-| ----------------------- | ----------------------------------------------------------------- | ------------------------------------ | --------- |
-| `testbud/hook`          | authors of a compiled hook                                        | [hook.md](hook.md)                   | beta      |
-| `testbud/fixtures`      | what a test runs against: tool stubs on PATH, disposable services | [fixtures.md](fixtures.md)           | beta      |
-| `testbud/rule-proof`    | proving a linter rule actually fires on a planted pair            | [rule-proof.md](rule-proof.md)       | beta      |
-| `testbud/harness/codex` | tests that drive or read Codex                                    | [harness-codex.md](harness-codex.md) | beta      |
-| `testbud/harness/kit`   | authors of a new harness adapter                                  | [harness-kit.md](harness-kit.md)     | beta      |
+| Entry                   | Who it is for                                                     | Page                                 | Stability    |
+| ----------------------- | ----------------------------------------------------------------- | ------------------------------------ | ------------ |
+| `testbud/hook`          | authors of a compiled hook                                        | [hook.md](hook.md)                   | experimental |
+| `testbud/fixtures`      | what a test runs against: tool stubs on PATH, disposable services | [fixtures.md](fixtures.md)           | experimental |
+| `testbud/rule-proof`    | proving a linter rule actually fires on a planted pair            | [rule-proof.md](rule-proof.md)       | experimental |
+| `testbud/harness/codex` | tests that drive or read Codex                                    | [harness-codex.md](harness-codex.md) | experimental |
+| `testbud/harness/kit`   | authors of a new harness adapter                                  | [harness-kit.md](harness-kit.md)     | experimental |
 
 ## Which entry do I import from?
 

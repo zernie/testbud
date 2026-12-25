@@ -208,6 +208,8 @@ export interface Adoptable {
 /** One file's share of an always-loaded part, in the report's unit. */
 export interface AlwaysLoadedFile {
   readonly path: string;
+  /** Which entry of `path` this is, when one file holds several. */
+  readonly id?: string;
   readonly size: number;
 }
 
@@ -357,6 +359,21 @@ export interface AuditReport {
    * unchanged.
    */
   readonly coverage?: CheckedCoverage;
+  /**
+   * Skills, agents and commands a harness finds and does not load, each with
+   * the reason. Absent when there is none. Never scored. Additive: schema
+   * version unchanged.
+   */
+  readonly notLoaded?: readonly NotLoadedEntry[];
+}
+
+/** An entry no harness loads; `id` says which one of a file that holds several. */
+export interface NotLoadedEntry {
+  readonly surface: "skill" | "agent" | "command";
+  readonly path: string;
+  readonly id?: string;
+  readonly why: string;
+  readonly harnesses: NonEmpty<string>;
 }
 
 export interface BuildAuditReportOptions extends AuditScoreOptions {
@@ -445,6 +462,19 @@ function loadedPartReport(
     case "not-modelled":
       return { part, kind: value.kind };
   }
+}
+
+/** The report's `notLoaded`, or nothing when every entry found is loaded. */
+function notLoadedField({
+  notLoadedSurfaces = [],
+}: ScanReport): Pick<AuditReport, "notLoaded"> {
+  if (notLoadedSurfaces.length === 0) return {};
+  return {
+    notLoaded: notLoadedSurfaces.map(({ entry, ...said }) => ({
+      ...entry,
+      ...said,
+    })),
+  };
 }
 
 /** The report's `contextCost`, or nothing when no harness weighed its instructions. */
@@ -560,6 +590,7 @@ export function buildAuditReport(
     ...scanFindingLists(report),
     ...contextCostField(report),
     coverage: checkedCoverage(report),
+    ...notLoadedField(report),
     ...(adoptable ? { adoptable } : {}),
     ...(opts.observations ? { observations: opts.observations } : {}),
     ...(opts.rulesInventory && opts.rulesInventory.length

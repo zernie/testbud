@@ -12,6 +12,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { listedIn } from "../testing/listed-skills.test-support.js";
 import { thirdHarness } from "../third-harness.test-support.js";
 import type { PluginLayout } from "./layout.js";
 import { jsonSettingsCodec } from "./settings-codec.js";
@@ -19,7 +20,7 @@ import type { OutputStyleRules } from "./output-style.js";
 import type { SkillListingRules } from "./skill-listing.js";
 import {
   partTotal,
-  sessionSkills,
+  sessionSkillFiles,
   weighAlwaysLoaded,
   type AlwaysLoadedInput,
 } from "./always-loaded.js";
@@ -84,6 +85,7 @@ const input = (
   weight: weight(100),
   files,
   layout: LAYOUT,
+  skills: listedIn(over.layout ?? LAYOUT, files),
   dialect: { skillListing: listing },
   ...over,
 });
@@ -178,9 +180,9 @@ describe("weighAlwaysLoaded — what is not counted", () => {
   });
 });
 
-describe("sessionSkills", () => {
+describe("sessionSkillFiles", () => {
   it("reads one level under the skills folder, sorted, malformed YAML as null", () => {
-    const skills = sessionSkills(input({}).layout, {
+    const skills = listedIn(LAYOUT, {
       ".h/skills/b/SKILL.md": "---\nname: [\n---\nx",
       ".h/skills/a/SKILL.md": "no frontmatter",
       ".h/skills/a/deep/SKILL.md": "---\nname: deep\n---\n",
@@ -193,12 +195,12 @@ describe("sessionSkills", () => {
   });
 
   it("reads every project folder the harness declares", () => {
-    const skills = sessionSkills(LAYOUT, {
+    const skills = sessionSkillFiles(LAYOUT, {
       ".h/skills/a/SKILL.md": "one",
       ".i/skills/b/SKILL.md": "two",
     });
     // Guards: a listing that stops at the first folder and weighs too little.
-    expect(skills.map((s) => s.path)).toEqual([
+    expect(skills.map((s) => s.key)).toEqual([
       ".h/skills/a/SKILL.md",
       ".i/skills/b/SKILL.md",
     ]);
@@ -206,6 +208,8 @@ describe("sessionSkills", () => {
 
   it("reads nothing when the harness has no skills folder", () => {
     const layout = { ...LAYOUT, surfaces: {} };
-    expect(sessionSkills(layout, { ".h/skills/a/SKILL.md": "x" })).toEqual([]);
+    expect(sessionSkillFiles(layout, { ".h/skills/a/SKILL.md": "x" })).toEqual(
+      [],
+    );
   });
 });

@@ -14,6 +14,12 @@
 > import is a subpath with extra steps.
 > [What would have to be true to drop the prefix](#status--pending).
 >
+> The whole `testbud/hook` entry is experimental, and so are the names and
+> extensions of hook and provider files: any of them may change in any release.
+> Testing a hook with `testbud/hook/testing` is stable. If a compiled hook stops
+> loading after an upgrade, it
+> [prints the fix](#when-a-hook-cannot-load).
+>
 > **Stable alternative:** a hand-written shell hook wired in `settings.json`. Same
 > events, same protocol, none of the guarantees this page is about.
 

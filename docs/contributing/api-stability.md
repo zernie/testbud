@@ -59,18 +59,17 @@ names the root. Types stay top-level.
 Build the root with `Object.assign(fn, { … })`, not a TypeScript `namespace`:
 `@typescript-eslint/no-namespace` is an error here.
 
-## Beta entries
+## Experimental entries
 
-An entry's stability is its row in [the entry table](../api/README.md). A beta
-entry's page carries a **Beta.** banner, and
-[`experimental.md`](../experimental.md#beta-entries) says when it leaves beta.
-STABILITY.md repeats the list. `scripts/export-gates.test.ts` fails when any of
-these disagree.
+An entry's stability is its row in [the entry table](../api/README.md). An
+experimental entry's page carries an **Experimental.** banner, and
+[`experimental.md`](../experimental.md#experimental-entries) says when it leaves
+that state. `scripts/export-gates.test.ts` fails when any of these disagree.
 
-Names inside a beta entry keep a plain name and `@public`. The label on the entry
+Names inside an experimental entry keep a plain name and `@public`. The label on the entry
 is the warning, because `@beta` is allowed only together with the `experimental_`
 prefix. The add-only check below reads tags, not entry labels, so it is stricter
-than the beta promise: changing a `@public` name in a beta entry still needs a
+than the entry's own promise: changing a `@public` name in an experimental entry still needs a
 breaking title.
 
 ## The add-only check

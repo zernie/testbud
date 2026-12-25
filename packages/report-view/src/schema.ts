@@ -382,6 +382,17 @@ export interface AuditReport {
   contextCost?: ContextCostReport[];
   /** How many agent files were checked, and each that was not, with the reason. */
   coverage?: CheckedCoverage;
+  /** Entries a harness finds and does not load, with the reason; absent when none. */
+  notLoaded?: NotLoadedEntry[];
+}
+
+/** An entry no harness loads; `id` says which one of a file that holds several. */
+export interface NotLoadedEntry {
+  surface: "skill" | "agent" | "command";
+  path: string;
+  id?: string;
+  why: string;
+  harnesses: string[];
 }
 
 /** One agent file nothing was checked in; `tool` when it belongs to an unsupported one. */
@@ -398,6 +409,8 @@ export interface CheckedCoverage {
 /** One file's share of an always-loaded part. */
 export interface AlwaysLoadedFile {
   path: string;
+  /** Which entry of `path` this is, when one file holds several. */
+  id?: string;
   size: number;
 }
 

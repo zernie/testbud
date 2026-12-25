@@ -1,3 +1,4 @@
+import { entryLabel } from "./lib/entry-label";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { CheckCircle2, ChevronRight, Copy, Check, Info } from "lucide-react";
 import type {
@@ -639,6 +640,23 @@ function CoverageLine({ coverage }: { coverage: AuditReport["coverage"] }) {
   );
 }
 
+/** The entries no harness loads, said only when there is one. */
+function NotLoadedLines({ entries }: { entries: AuditReport["notLoaded"] }) {
+  if (entries === undefined || entries.length === 0) return null;
+  return (
+    <div className="mt-4 text-[15px] text-foreground-soft">
+      <p>Not loaded:</p>
+      <ul className="mt-1 list-disc pl-5">
+        {entries.map((e) => (
+          <li key={`${e.surface} ${entryLabel(e)} ${e.why}`}>
+            {e.surface} <code>{entryLabel(e)}</code>: {e.why}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** "What it ships" — context, not a finding, so it closes the report as one
  * line; the optional spec-adoption fold sits under it, collapsed. */
 function ShipsSection({ data, alt }: { data: AuditReport; alt: boolean }) {
@@ -665,6 +683,7 @@ function ShipsSection({ data, alt }: { data: AuditReport; alt: boolean }) {
           )}
         </p>
         <CoverageLine coverage={data.coverage} />
+        <NotLoadedLines entries={data.notLoaded} />
         {/* Optional, folded, last on purpose: spec-adoption is a hardening
             upsell, not a failure — surfacing "N surfaces not yet managed" high
             up reads as a nag to a first-time reader. Collapsed by default. */}

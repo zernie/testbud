@@ -16,11 +16,16 @@ import { once } from "./core/once.js";
 import { NOTHING_LOADED } from "./plugin-loader.js";
 import { summarizePurity } from "./scan-core.js";
 import { countsOf } from "./scan-counts.js";
+import type { SurfaceEntry } from "./core/surface-source.js";
 import { mergeCounted } from "./scan-merge-counts.js";
 import { mergeList, type FromHarness } from "./scan-merge-list.js";
 import { type RealFiles } from "./same-file.js";
 import { each, listsOf } from "./scan-merge-lists.js";
-import { DEAD_REFERENCE, DOCUMENTED_COMMAND } from "./scan-merge-rules.js";
+import {
+  DEAD_REFERENCE,
+  DOCUMENTED_COMMAND,
+  NOT_LOADED_SURFACE,
+} from "./scan-merge-rules.js";
 import { mergeAgents, mergeSkills } from "./scan-merge-units.js";
 import type { HarnessReading, ListField, ScanReport } from "./scan-report.js";
 import type { HarnessScan } from "./scan.js";
@@ -104,6 +109,45 @@ function unitsOf(files: RealFiles, scans: Scans) {
   return { agents, skills, puritySummary: summarizePurity(agents) };
 }
 
+/** Which entry of which file, whatever path a harness reaches it by. */
+const entryId = (
+  files: RealFiles,
+  surface: string,
+  { path, id }: SurfaceEntry,
+): string => JSON.stringify([surface, files.real(path), id]);
+
+/** Every entry one scan loads. */
+const loadedIds = (files: RealFiles, scan: HarnessScan): ReadonlySet<string> =>
+  new Set([
+    ...scan.skills.map((s) => entryId(files, "skill", s)),
+    ...scan.agents.map((a) => entryId(files, "agent", a)),
+    ...scan.counted.commands.map((c) => entryId(files, "command", c)),
+  ]);
+
+/** The entries some harness leaves out, less those another one loads. */
+function leftOut(
+  files: RealFiles,
+  scans: Scans,
+): Pick<ScanReport, "notLoadedSurfaces"> {
+  const loaded = scans.map(({ harness, item }) => ({
+    harness,
+    ids: loadedIds(files, item),
+  }));
+  const notLoadedSurfaces = mergeList(
+    files,
+    each(scans, (s) => s.notLoadedSurfaces),
+    NOT_LOADED_SURFACE,
+  ).filter(
+    ({ surface, entry, harnesses }) =>
+      !loaded.some(
+        (by) =>
+          !harnesses.includes(by.harness) &&
+          by.ids.has(entryId(files, surface, entry)),
+      ),
+  );
+  return notLoadedSurfaces.length > 0 ? { notLoadedSurfaces } : {};
+}
+
 /** What a file or a config key is there for, whichever harness reads it. */
 const presenceOf = (scans: Scans) => ({
   mcp: anyOf(scans, (s) => s.mcp),
@@ -154,6 +198,7 @@ export function mergeScans(files: RealFiles, given: Scans): ScanReport {
     ...countsOf(mergeCounted(files, counted)),
     ...trueOfAll(files, scans, listsOf(files, scans)),
     ...unitsOf(files, scans),
+    ...leftOut(files, scans),
     ...presenceOf(scans),
     deadReferences: once(deadReferences),
     documentedCommands: once(() => mergedCommands(files, scans)),

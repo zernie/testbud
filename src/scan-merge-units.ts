@@ -26,8 +26,8 @@ import type { ScanAgent, ScanSkill } from "./scan.js";
 /** What a unit is found to hold: all three legs, named or inherited. */
 type TrifectaFinding = NonNullable<ScanSkill["trifecta"]>;
 
-/** A unit is its file: whatever two harnesses read there is one unit. */
-const BY_FILE: ListRule<{ readonly path: string }> = {
+/** A unit is its file, and its id in a file that holds several. */
+const BY_FILE: ListRule<{ readonly path: string; readonly id?: string }> = {
   files: (u) => [u.path],
   about: () => [],
 };

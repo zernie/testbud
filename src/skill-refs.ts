@@ -40,7 +40,9 @@ export interface SkillRefSource {
   readonly name: string;
   /** Repo-relative path of its SKILL.md, for the message. */
   readonly path: string;
-  /** Its markdown. */
+  /** Which entry of `path`, when one file holds several. */
+  readonly id?: string;
+  /** Its text. */
   readonly content: string;
 }
 
@@ -49,6 +51,8 @@ export interface SkillRefIssue {
   readonly from: string;
   /** Path of the file to open. */
   readonly path: string;
+  /** Which entry of `path`, when one file holds several. */
+  readonly id?: string;
   /** The name it referred to. */
   readonly missing: string;
   /** The existing skill it most resembles — the likely intended target. */
@@ -120,6 +124,7 @@ export function brokenSkillRefs(
         issues.push({
           from: skill.name,
           path: skill.path,
+          ...(skill.id === undefined ? {} : { id: skill.id }),
           missing: token,
           didYouMean: best.name,
         });
@@ -130,8 +135,9 @@ export function brokenSkillRefs(
 
 /** One line per issue, in the report's voice. */
 export function formatSkillRefIssue(i: SkillRefIssue): string {
+  const at = i.id === undefined ? i.path : `${i.path}#${i.id}`;
   return (
-    `${i.path}: refers to \`${i.missing}\`, and no such skill exists — did you mean ` +
+    `${at}: refers to \`${i.missing}\`, and no such skill exists — did you mean ` +
     `\`${i.didYouMean}\`? Nothing crashes on a broken skill reference: the agent reads ` +
     `a route to a skill that is not there and does something adjacent.`
   );

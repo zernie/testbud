@@ -96,6 +96,16 @@ export interface ToolCall {
    * @public
    */
   readonly shell?: string;
+  /**
+   * The server and the tool, when this call ran an MCP tool: a fact the ADAPTER
+   * fills, like `shell`, so `check.mcp()` never has to know how a harness joins
+   * the two into one name. Each is spelled as it stands in that name. Absent for
+   * every other call, and for a call recorded by a parser that does not know
+   * this field.
+   *
+   * @public
+   */
+  readonly mcp?: { readonly server: string; readonly tool: string };
 }
 
 /**

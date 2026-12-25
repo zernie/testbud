@@ -301,7 +301,7 @@
   },
   "src/adapters/claude-code/dialect.ts": {
     "boundaries/dependencies": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/super-linear-regex": {
       "count": 1

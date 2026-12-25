@@ -188,6 +188,14 @@ export const codexCallOutcome = (
   noticed(NOTICES, result) ??
   (wireName === EXEC_COMMAND ? execOutcome(result) : otherOutcome(result));
 
+/** The MCP tool a scripted name calls. */
+function mcpOf(token: string): ToolCall["mcp"] {
+  const ref = codexDialect.mcpTool.read({ token, servers: [], place: "model" });
+  return ref.kind === "mcp" && ref.server !== null && ref.tool !== null
+    ? { server: ref.server, tool: ref.tool }
+    : undefined;
+}
+
 /**
  * The tool call the agent made for `turn`, served as `wire`, with the result it
  * sent back: named and shaped as the script wrote it, so `check.tool("shell")`
@@ -200,6 +208,7 @@ export function codexToolCall(
   result: string,
 ): ToolCall {
   const command = turn.input.command;
+  const mcp = mcpOf(turn.tool);
   return {
     name: turn.tool,
     input: turn.input,
@@ -208,5 +217,6 @@ export function codexToolCall(
     ...(isShell(turn.tool) && typeof command === "string"
       ? { shell: command }
       : {}),
+    ...(mcp === undefined ? {} : { mcp }),
   };
 }

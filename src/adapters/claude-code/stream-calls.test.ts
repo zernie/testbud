@@ -220,3 +220,35 @@ describe("a subagent's call", () => {
     ]);
   });
 });
+
+const init = (...names: readonly string[]) => ({
+  type: "system",
+  subtype: "init",
+  mcp_servers: names.map((name) => ({ name, status: "connected" })),
+});
+
+describe("the MCP tool a call ran", () => {
+  const mcpOf = (name: string, ...lines: readonly object[]) =>
+    streamToolCalls(
+      [...lines, use("t", name)].map((l) => JSON.stringify(l)).join("\n"),
+    ).at(0)?.mcp;
+
+  test.each([
+    ["mcp__srv__echo", ["srv"], { server: "srv", tool: "echo" }],
+    // Guards: a server whose name holds the separator, split in the wrong place.
+    ["mcp__a__b__echo", ["a__b"], { server: "a__b", tool: "echo" }],
+    // Guards: a plugin's own server, which `check.mcp` can name in full.
+    [
+      "mcp__plugin_p_db__q",
+      ["plugin:p:db"],
+      { server: "plugin_p_db", tool: "q" },
+    ],
+    ["Bash", ["srv"], undefined],
+  ])("%s, with the servers %j", (name, servers, expected) => {
+    expect(mcpOf(name, init(...servers))).toEqual(expected);
+  });
+
+  test("a stream with no init line still names the server", () => {
+    expect(mcpOf("mcp__srv__echo")).toEqual({ server: "srv", tool: "echo" });
+  });
+});

@@ -19,6 +19,7 @@
 import * as Schema from "effect/Schema";
 
 import type { ParsedModelRun } from "../../entries/harness/kit.js";
+import { plainMcpNames } from "./mcp-names.js";
 import { subagentReturn } from "./subagent-return.js";
 import { bashCommandOf } from "./trace-facts.js";
 
@@ -64,6 +65,13 @@ const isAccepted = Schema.is(
   Schema.Struct({
     id: Schema.String,
     permission_decision: Schema.Struct({ decision: Schema.Literal("accept") }),
+  }),
+);
+const isInit = Schema.is(
+  Schema.Struct({
+    type: Schema.Literal("system"),
+    subtype: Schema.Literal("init"),
+    mcp_servers: Schema.Array(Schema.Struct({ name: Schema.String })),
   }),
 );
 const isDispatchInput = Schema.is(
@@ -210,6 +218,20 @@ interface StreamCall {
   readonly result: CallResult | undefined;
 }
 
+/** The run's servers, spelled as a tool's name holds them (`plugin:p:s` → `plugin_p_s`). */
+const serversOf = (lines: readonly Line[]): readonly string[] =>
+  lines
+    .flatMap(({ value }) => (isInit(value) ? value.mcp_servers : []))
+    .map((s) => s.name.replace(/[^a-zA-Z0-9_-]/g, "_"));
+
+/** The MCP tool a call's name says it ran. */
+function mcpOf(token: string, servers: readonly string[]): ToolCall["mcp"] {
+  const ref = plainMcpNames.read({ token, servers, place: "model" });
+  return ref.kind === "mcp" && ref.server !== null && ref.tool !== null
+    ? { server: ref.server, tool: ref.tool }
+    : undefined;
+}
+
 const linesOf = (streamJson: string): readonly Line[] =>
   streamJson.split("\n").map((line, at) => ({ at, value: parseJson(line) }));
 
@@ -217,15 +239,18 @@ const linesOf = (streamJson: string): readonly Line[] =>
 function streamCalls(lines: readonly Line[]): readonly StreamCall[] {
   const results = new Map(lines.flatMap(resultsOf));
   const refusals = refusalsOf(lines);
+  const servers = serversOf(lines);
   return lines.flatMap(usesOf).map((use) => {
     const result = results.get(keyOf(use.parent, use.id));
     const shell = bashCommandOf(use.name, use.input);
+    const mcp = mcpOf(use.name, servers);
     const call = {
       name: use.name,
       input: use.input,
       resultText: result?.text ?? "",
       outcome: outcomeOf(use, result, refusals),
       ...(shell === undefined ? {} : { shell }),
+      ...(mcp === undefined ? {} : { mcp }),
     };
     return { use, call, result };
   });

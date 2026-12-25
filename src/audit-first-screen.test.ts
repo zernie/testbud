@@ -42,12 +42,6 @@ import { projectHome } from "./core/layout-lists.js";
  * instruction file is over the harness's budget and which declares an MCP
  * config (a loader warning on every harness).
  */
-/** One MCP server at a key path of a config file. */
-const serverUnder = (key: readonly string[]): Record<string, unknown> =>
-  key.reduceRight<Record<string, unknown>>((inner, k) => ({ [k]: inner }), {
-    docs: { command: "docs" },
-  });
-
 sharedSuite("the first screen keeps every alert", (adapter) => {
   it("an over-budget instruction file prints, a loader warning is counted", () => {
     const { layout, dialect } = adapter;
@@ -58,8 +52,12 @@ sharedSuite("the first screen keeps every alert", (adapter) => {
         writeFileSync(join(dir, rel), text);
       };
       write(layout.instructionFile, `# Rules\n${"word ".repeat(30_000)}`);
-      for (const { path, key, codec } of layout.mcpFiles)
-        write(path, codec.render(serverUnder(key)));
+      const manifests = layout.manifests.map((m) => m.path);
+      layout.mcpFiles
+        .filter((f) => !manifests.includes(f.path))
+        .forEach((f) => {
+          write(f.path, f.codec.render({}));
+        });
       const scan = applyRules(
         RULES,
         RULE_GROUPS,

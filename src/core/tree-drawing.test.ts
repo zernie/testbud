@@ -36,14 +36,9 @@ describe("treeCandidates — fires", () => {
     ]);
   });
 
-  it("reads an indented listing with no glyphs, and ASCII branches", () => {
-    const listing = "```text\nsrc/\n  core/\n    a.ts\n```";
+  it("reads ASCII branches", () => {
     const ascii = "```\ndocs/\n|-- guide.md\n`-- api.md\n```";
-    // Guards: both drawing styles besides the Unicode glyphs.
-    expect(paths(listing).map(([p]) => p)).toEqual([
-      "src/core/",
-      "src/core/a.ts",
-    ]);
+    // Guards: the ASCII drawing style besides the Unicode glyphs.
     expect(paths(ascii).map(([p]) => p)).toEqual([
       "docs/guide.md",
       "docs/api.md",
@@ -58,7 +53,43 @@ describe("treeCandidates — fires", () => {
   });
 });
 
+const FLOW_WITH_GLYPHS = [
+  "```",
+  "1. Start → main.py",
+  "   ├── Read the input",
+  "   └── Hand off → worker.py",
+  "",
+  "2. Store → db.py",
+  "   └── Write the row",
+  "```",
+].join("\n");
+
+describe("treeCandidates — a numbered flow", () => {
+  it("fires on a real drawing whose entries are names, glyphs and all", () => {
+    const drawing = "```\nsteps/\n├── one.py\n└── two.py\n```";
+    // Guards: a numbered flow drawn with glyphs — a glyph drawing of names still reads.
+    expect(paths(drawing).map(([p]) => p)).toEqual([
+      "steps/one.py",
+      "steps/two.py",
+    ]);
+  });
+
+  it("stays silent on numbered steps, with glyphs under them or none", () => {
+    const plain = "```\n1. Upload → api.py\n2. Process → worker.py\n```";
+    // Guards: a numbered flow drawn with glyphs — a list marker names no path, nor anything under it.
+    expect(paths(FLOW_WITH_GLYPHS)).toEqual([]);
+    // Guards: a numbered flow without glyphs is no drawing.
+    expect(paths(plain)).toEqual([]);
+  });
+});
+
 describe("treeCandidates — stays silent", () => {
+  it("an indented listing with no glyphs", () => {
+    const listing = "```text\nsrc/\n  core/\n    a.ts\n```";
+    // Guards: an indented listing without glyphs — an outline is the same shape, so only glyphs make a drawing.
+    expect(paths(listing)).toEqual([]);
+  });
+
   it("a fence in a language, or a plain-text fence that draws no tree", () => {
     // Guards: only a drawing is read, never code or commands.
     expect(paths("```bash\nsrc/\n├── a.ts\n```")).toEqual([]);

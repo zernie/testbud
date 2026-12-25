@@ -263,6 +263,45 @@ describe("referenceCandidate — bare file names", () => {
       ),
     ).toEqual([null, null, null, null, null]);
   });
+
+  it("a well-known object's property, and a placeholder name, stay silent", () => {
+    // Guards: a dotted identifier read as a bare file name — `env` is a file extension too.
+    expect(["process.env", "import.meta.env"].map((v) => code(v))).toEqual([
+      null,
+      null,
+    ]);
+    // Guards: a placeholder bare name — a slot for the reader, never a file to find.
+    expect(
+      ["example.ts", "my-notes.md", "foo.ts", "noFooBar.ts", "my-*.md"].map(
+        (v) => code(v),
+      ),
+    ).toEqual([null, null, null, null, null]);
+  });
+
+  it("a real bare name with the same extensions fires", () => {
+    // Guards: a dotted identifier read as a bare file name — a file stem is still read.
+    expect(code("production.env")?.via).toBe("bare-name");
+    // Guards: a placeholder bare name — a name that only contains a common word is read.
+    expect(code("examples-index.ts")?.via).toBe("bare-name");
+    expect(code("progress_bar.py")?.via).toBe("bare-name");
+  });
+});
+
+describe("referenceCandidate — a placeholder word inside a path", () => {
+  it("a segment holding foo, baz or qux stays silent", () => {
+    // Guards: a placeholder segment — `test_foo.py` and `noFooBar.ts` name an example file.
+    expect(
+      ["tests/test_foo.py::test_bar[case1]", "lint/rules/noFooBar.spec.ts"].map(
+        (v) => code(v),
+      ),
+    ).toEqual([null, null]);
+  });
+
+  it("a segment whose word only starts like one fires", () => {
+    // Guards: a placeholder segment — `food`, `bazaar` are words, not placeholders.
+    expect(code("src/food.ts")?.via).toBe("code");
+    expect(code("src/bazaar/menu.ts")?.via).toBe("code");
+  });
 });
 
 describe("referenceCandidate — an example cue", () => {

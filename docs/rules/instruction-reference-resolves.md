@@ -106,11 +106,15 @@ to. The frontmatter of every file read is not prose and is not read.
   same stem under an extension of the same family (`validate-migration.ts`), or,
   for a stem of six letters or more, a name one edit away (`REAMDE.md` →
   `README.md`). So `` `output.json` ``, `` `biome.json` ``, `` `.env` ``,
-  `` `Dockerfile` `` stay silent;
+  `` `Dockerfile` `` stay silent, and so do a property of a well-known object
+  (`` `process.env` ``) and a placeholder name (`` `example.ts` ``,
+  `` `my-notes.md` ``, `` `test_foo.py` ``);
 - a path in a **fenced tree drawing** (a fence with no language or `text`, drawn
-  with `├ └ │`, ASCII `|--`, or an indented listing): the drawing's root line is
-  joined to every entry under it, so `packages/ui/Button/` over `├── index.ts`
-  checks `packages/ui/Button/index.ts`. The root line itself is not checked. A
+  with `├ └ │` or ASCII `|--`; an indented listing without them is an outline,
+  not a drawing): the drawing's root line is joined to every entry under it, so
+  `packages/ui/Button/` over `├── index.ts` checks
+  `packages/ui/Button/index.ts`. The root line itself is not checked, and a
+  numbered step (`2. Store → db.py`) names no path, nor does anything under it. A
   drawing the paragraph before it introduces as an example or a layout to create
   ("Create the following structure:", "for example", "looks like") is not read.
   This shape is the noisiest; each drawn path is checked only when its whole
@@ -120,8 +124,8 @@ A code span is checked only when **its directory exists**. For a skill, a
 subagent or a command, which a plugin carries into other repositories, that is
 the whole directory: a missing file in a directory the repository has is a
 broken pointer, while `` `repro/tools/x.py` `` in a repository with no
-`repro/tools/` names a file of _another_ repository — the one the skill is used
-in, or the one an example was copied from. For an instruction file of this
+`repro/tools/` names a file of _another_ repository (the one the skill is used
+in, or the one an example was copied from). For an instruction file of this
 repository (the root's, a folder's), it is the **first segment**: `` `src/test/resources/x/` ``
 in a folder whose `src/` exists is checked even when `src/test/` does not. A link
 is the author's explicit pointer and is always checked.

@@ -15,11 +15,14 @@
  * Pure, node-free, harness-agnostic.
  *
  * A fence is a drawing when it has no info string (or `text`, `txt`,
- * `plaintext`, `tree`) and either draws with tree glyphs (`├ └ │`, or ASCII
- * `|--`, `` `-- ``, `+--`) or is an indented listing of one name per line
- * with at least one directory. The drawing's ROOT line (a first entry with
- * children) is joined to every entry below it and is not itself checked: it
- * is as often the repository's own name as a directory in it.
+ * `plaintext`, `tree`) and draws with tree glyphs (`├ └ │`, or ASCII `|--`,
+ * `` `-- ``, `+--`). An indented listing without glyphs is not one: a numbered
+ * flow or an outline is the same shape. The drawing's ROOT line (a first
+ * entry with children) is joined to every entry below it and is not itself
+ * checked: it is as often the repository's own name as a directory in it. An
+ * entry that is no name (a list marker such as `2.`, a word with punctuation)
+ * names no path, and neither does anything drawn under it: such a fence is a
+ * flow or an outline drawn with tree glyphs.
  *
  * Every path is a `directory`-gated candidate: read only when its whole parent
  * exists. The block is illustrative, and not read, when the prose just before
@@ -108,6 +111,12 @@ const LEAD = /^[\s│├└─┬┼┌╰╭|`+-]*/u;
 const GLYPH_LINE = /[├└│]|^\s*[|`+]--/u;
 /** A name made of path characters only. */
 const NAME = /^[\p{L}\p{N}_./@-]+$/u;
+/** A list marker: `2.`, `3)`. A step of a flow, never a directory. */
+const LIST_MARKER = /^\d+[.)]$/;
+
+/** Whether an entry can be part of a path at all. */
+const isName = (e: Entry): boolean =>
+  NAME.test(e.name) && !LIST_MARKER.test(e.name);
 
 /** The entry one line of the body holds, if any. */
 function entryOf(line: string, offset: number): readonly Entry[] {
@@ -116,29 +125,12 @@ function entryOf(line: string, offset: number): readonly Entry[] {
   return name === "" ? [] : [{ col, name, rest: more.join(" "), offset }];
 }
 
-/**
- * An indented listing: one path-shaped name per line (a `#` comment after it
- * allowed), at least one indented and one a directory.
- */
-function isListing(entries: readonly Entry[]): boolean {
-  return (
-    entries.length >= 2 &&
-    entries.every(
-      (e) => NAME.test(e.name) && (e.rest === "" || e.rest.startsWith("#")),
-    ) &&
-    entries.some((e) => e.col > 0) &&
-    entries.some((e) => e.name.endsWith("/"))
-  );
-}
-
 /** The entries of a drawing, or none when the body draws no tree. */
 function drawingEntries(body: string): readonly Entry[] {
   const lines = body.split("\n");
   const entries = lines.flatMap(entryOf);
   if (entries.some((e) => /^[/~]/.test(e.name))) return [];
-  return lines.some((l) => GLYPH_LINE.test(l)) || isListing(entries)
-    ? entries
-    : [];
+  return lines.some((l) => GLYPH_LINE.test(l)) ? entries : [];
 }
 
 /** A drawing's path: the names of its ancestors and its own, `.` and slashes dropped. */
@@ -153,17 +145,24 @@ function joinedPath(names: readonly string[], dir: boolean): string {
 /** The walk over the entries: the open ancestors, and the paths so far. */
 interface Walk {
   readonly stack: readonly Entry[];
-  readonly paths: readonly { readonly path: string; readonly offset: number }[];
+  /** One per entry; `null` when the entry, or one above it, is no name. */
+  readonly paths: readonly {
+    readonly path: string | null;
+    readonly offset: number;
+  }[];
 }
 
 /** The walk after one entry; `next` is the entry after it, which says whether it has children. */
 function step(walk: Walk, e: Entry, next: Entry | undefined): Walk {
   const stack = walk.stack.filter((s) => s.col < e.col);
   const dir = e.name.endsWith("/") || (next !== undefined && next.col > e.col);
-  const path = joinedPath(
-    [...stack, e].map((s) => s.name),
-    dir,
-  );
+  const line = [...stack, e];
+  const path = line.every(isName)
+    ? joinedPath(
+        line.map((s) => s.name),
+        dir,
+      )
+    : null;
   return {
     stack: [...stack, e],
     paths: [...walk.paths, { path, offset: e.offset }],
@@ -171,13 +170,17 @@ function step(walk: Walk, e: Entry, next: Entry | undefined): Walk {
 }
 
 /** Every path a drawing names, its root line left out (see the module header). */
-function drawnPaths(entries: readonly Entry[]): Walk["paths"] {
+function drawnPaths(
+  entries: readonly Entry[],
+): readonly { readonly path: string; readonly offset: number }[] {
   const walk = entries.reduce<Walk>((w, e, i) => step(w, e, entries[i + 1]), {
     stack: [],
     paths: [],
   });
   const rooted = (entries.at(1)?.col ?? -1) > (entries.at(0)?.col ?? 0);
-  return rooted ? walk.paths.slice(1) : walk.paths;
+  return (rooted ? walk.paths.slice(1) : walk.paths).flatMap((p) =>
+    p.path === null ? [] : [{ path: p.path, offset: p.offset }],
+  );
 }
 
 /** The candidates one fence makes: none unless it is an unannounced drawing. */

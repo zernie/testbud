@@ -359,6 +359,7 @@
             "skills/test-driven-development",
             ""
           ],
+          "movedByCd": false,
           "harnesses": [
             "claude-code"
           ]
@@ -385,6 +386,7 @@
             "skills/test-driven-development",
             ""
           ],
+          "movedByCd": false,
           "harnesses": [
             "claude-code"
           ]
@@ -407,6 +409,7 @@
             "skills/test-driven-development",
             ""
           ],
+          "movedByCd": false,
           "harnesses": [
             "claude-code"
           ]
@@ -429,6 +432,7 @@
             "skills/test-driven-development",
             ""
           ],
+          "movedByCd": false,
           "harnesses": [
             "claude-code"
           ]

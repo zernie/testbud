@@ -92,6 +92,32 @@ describe("documentedCommands — where a command runs", () => {
     expect(cmds.map((c) => c.cwds)).toEqual([["web"]]);
   });
 
+  it("marks whether a literal `cd` placed the command", () => {
+    const cmds = commandsOf(
+      ["```sh", "make docs", "cd web", "make build", "```"].join("\n"),
+      "AGENTS.md",
+    );
+    // Guards: a make command whose folder has no Makefile — the detector needs to know a cd named the folder.
+    expect(cmds.map((c) => c.movedByCd)).toEqual([false, true]);
+  });
+
+  it("a later span repeating a command an earlier `cd` placed runs there too", () => {
+    const md = [
+      "```sh",
+      "cd docs && make coverage",
+      "```",
+      "",
+      "Re-run `make coverage`, then `make html`.",
+    ].join("\n");
+    const cmds = commandsOf(md, "skills/x/SKILL.md");
+    // Guards: a make command whose folder has no Makefile — the prose repeats a command the block placed with a cd.
+    expect(cmds.map((c) => [c.text, c.cwds, c.movedByCd])).toEqual([
+      ["make coverage", ["skills/x/docs", "docs"], true],
+      ["make coverage", ["skills/x/docs", "docs"], true],
+      ["make html", ["skills/x", ""], false],
+    ]);
+  });
+
   it("a `cd` to somewhere it cannot follow drops the commands after it", () => {
     const cmds = commandsOf(
       ["```sh", 'cd "$REPO"', "make build", "```"].join("\n"),

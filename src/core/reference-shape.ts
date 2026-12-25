@@ -112,6 +112,23 @@ export const OUTPUT_DIRS: ReadonlySet<string> = new Set([
 /** Placeholder segments: `foo/bar.md` is an example, not a file. */
 const PLACEHOLDER_SEGMENT = /^(?:foo|bar|baz|qux)(?:\.[^./]+)?$/i;
 /**
+ * A metasyntactic word inside a segment: `test_foo.py`, `noFooBar.ts`,
+ * `my-baz.md`. `bar` alone is left out (`progress_bar.py`, `nav-bar.tsx`).
+ */
+const PLACEHOLDER_WORD: ReadonlySet<string> = new Set(["foo", "baz", "qux"]);
+
+/** The words of a segment: split at `_ - .` and at a lower-to-upper case change. */
+const wordsOfSegment = (segment: string): readonly string[] =>
+  segment
+    .replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
+    .toLowerCase()
+    .split(/[\s_.-]+/);
+
+/** Whether a segment is, or holds, a metasyntactic placeholder word. */
+const isPlaceholderSegment = (segment: string): boolean =>
+  PLACEHOLDER_SEGMENT.test(segment) ||
+  wordsOfSegment(segment).some((w) => PLACEHOLDER_WORD.has(w));
+/**
  * A segment that names a slot for the reader to fill, in the spellings
  * templates use: `ComponentName/`, `MAJOR.MINOR.mdx`, `myplugin.md`,
  * `my-skill/`. A real `WORKSPACES.md` or `README.md` is none of them: the
@@ -236,7 +253,7 @@ function isNotAConcretePath(path: string, via: WrittenAs): boolean {
   if (NOT_ONE_FILE.test(path) || !chars.test(path)) return true;
   if (PLACEHOLDER_TEXT.test(path) || path.includes("path/to/")) return true;
   if (PLACEHOLDER_LINKS.has(path.toLowerCase())) return true;
-  return path.split("/").some((s) => PLACEHOLDER_SEGMENT.test(s) || isSlot(s));
+  return path.split("/").some((s) => isPlaceholderSegment(s) || isSlot(s));
 }
 
 /**
@@ -288,11 +305,41 @@ const fileOrDirShape = (path: string): boolean =>
   hasKnownExtension(path) || path.endsWith("/");
 
 /**
+ * Objects whose property reads like a bare file name: `process.env`,
+ * `import.meta.env`, `sys.path`. A name whose first part is one of these is
+ * code. Objects that are also common file stems (`state`, `event`, `module`)
+ * are left out.
+ */
+const IDENTIFIER_OBJECTS: ReadonlySet<string> = new Set([
+  ...["process", "import", "window", "document", "globalThis", "self"],
+  ...["this", "os", "sys"],
+]);
+
+/**
+ * A bare name that stands for a file the reader picks: `example.ts`,
+ * `filename.md`, `my-notes.md`, `your-skill.md`.
+ */
+const BARE_PLACEHOLDER =
+  /^(?:example|sample|file|filename|something|(?:my|your|some)[-_].+)$/i;
+
+/** Whether a slash-less name is code or a placeholder, by the part before its first dot. */
+function isNotABareFile(path: string): boolean {
+  const first = path.slice(0, path.indexOf("."));
+  const stem = path.slice(0, path.lastIndexOf("."));
+  return IDENTIFIER_OBJECTS.has(first) || BARE_PLACEHOLDER.test(stem);
+}
+
+/**
  * A slash-less code span with a known extension: `validate-migration.js`. A
- * leading dot is a suffix (`.spec.ts`) far more often than a file.
+ * leading dot is a suffix (`.spec.ts`) far more often than a file, and a
+ * property of a well-known object (`process.env`) or a placeholder
+ * (`example.ts`) is no file.
  */
 const isBareName = (path: string): boolean =>
-  !path.includes("/") && !path.startsWith(".") && hasKnownExtension(path);
+  !path.includes("/") &&
+  !path.startsWith(".") &&
+  hasKnownExtension(path) &&
+  !isNotABareFile(path);
 
 /** A code span with a directory part and a known extension or a trailing slash. */
 const isDirectoryPath = (path: string): boolean =>

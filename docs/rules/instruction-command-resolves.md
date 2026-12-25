@@ -54,15 +54,15 @@ alone:
 ⚠ AGENTS.md:12: dotnet run: runs `dotnet run`, but there is no .csproj, .fsproj or .sln in samples/Hello.
 ```
 
-| Command                                     | Reported when                                                                                                                                                  |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run x`, `pnpm run x`                   | the nearest `package.json` at or above where it runs declares no script `x`                                                                                    |
-| `npm test`, `npm start`, `pnpm test`        | no `test` (or `start`) script; `npm start` with a `server.js` beside the manifest runs it, and is fine                                                         |
-| `yarn run x`, `bun run x`                   | `x` is no script **and** is one edit from a script (two edits from eight characters): these runners fall back to a dependency's bin, which an audit cannot see |
-| bare `pnpm x`, `yarn x`, `bun x`            | the same typo test, and `x` is not the runner's own command (`pnpm install`, `bun test`) or a declared dependency                                              |
-| `make x`                                    | the Makefile in that directory has no target `x`, or there is no Makefile there at all                                                                         |
-| `dotnet run`, `dotnet build`, `dotnet test` | no `--project` named, and no `.csproj`, `.fsproj`, `.vbproj`, `.sln` or `.slnx` in that directory                                                              |
-| `cargo <subcommand>`                        | no `Cargo.toml` in that directory or above it; `cargo install`, `cargo new`, `cargo init` and other subcommands that need no manifest are not checked          |
+| Command                                     | Reported when                                                                                                                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run x`, `pnpm run x`                   | no `package.json` at or above where it runs declares a script `x` (after a `cd`, only the nearest one counts)                                                       |
+| `npm test`, `npm start`, `pnpm test`        | no `test` (or `start`) script; `npm start` with a `server.js` beside the manifest runs it, and is fine                                                              |
+| `yarn run x`, `bun run x`                   | `x` is no script **and** is one edit from a script (two edits from eight characters): these runners fall back to a dependency's bin, which an audit cannot see      |
+| bare `pnpm x`, `yarn x`, `bun x`            | the same typo test, and `x` is not the runner's own command (`pnpm install`, `bun test`) or a declared dependency                                                   |
+| `make x`                                    | the Makefile in that directory has no target `x`, or, after a `cd` into it, there is no Makefile there at all                                                       |
+| `dotnet run`, `dotnet build`, `dotnet test` | after a `cd` into it, no `--project` named, and no `.csproj`, `.fsproj`, `.vbproj`, `.sln` or `.slnx` in that directory                                             |
+| `cargo <subcommand>`                        | after a `cd`, no `Cargo.toml` in that directory or above it. `cargo install`, `cargo new`, `cargo init` and other subcommands that need no manifest are not checked |
 
 When a declared name is close, the message names it as a hint. It is a hint,
 not a claim about what you meant.
@@ -92,6 +92,13 @@ dev`, or `cd web` on an earlier line of the same block) moves it. The text names
 no base for `dir`, so both the file's own folder and the repository root are
 tried, and the command is reported only when it **fails from every one**.
 
+**A missing project file needs a `cd`.** No Makefile, no `Cargo.toml` or no
+.NET project where a command runs is reported only when a literal `cd` names
+that folder. Without one, the text usually means a folder it names in words
+("run this from `docs/`") or the repository a shipped skill is used in, so
+that folder is not judged. A missing target in a Makefile that is there, or a
+missing script in a `package.json` that is there, is still reported.
+
 **Cost.** Nothing of this runs while the rule is off. When it is on, each file
 is parsed once, and each directory a command may run from is read once.
 
@@ -103,6 +110,7 @@ is parsed once, and each directory a command may run from is read once.
 | A placeholder                         | `make <target>`, `npm run $SCRIPT`, `make {x}`, `make TARGET`, `npm run ...`              | a slot for the reader to fill                                  |
 | A `cd` that cannot be followed        | `cd "$REPO"`, `cd -`, `cd ~/x`, `cd /tmp`                                                 | the directory is a guess, so the commands after it are dropped |
 | No `package.json` anywhere it may run | `npm run build` in a plugin repository with no manifest                                   | the command is for another project                             |
+| No project file, and no `cd`          | `make coverage` in a skill whose folder has no Makefile, `cargo xtask` in a shipped skill | the folder is named in the prose, or is another repository     |
 | A Makefile beyond a narrow read       | one with `include`, a pattern rule (`%.o: %.c`) or a computed target (`$(BIN):`)          | a target it pulls in would read as missing                     |
 | A dependency's bin                    | `pnpm vitest`, `bun tsc`, `yarn run eslint`                                               | an audit has no `node_modules` to look in                      |
 | Any other tool                        | `npx x`, `go test`, `pytest`                                                              | not checked yet                                                |
@@ -116,8 +124,12 @@ is parsed once, and each directory a command may run from is read once.
   understood. A target hidden that way can be reported missing.
 - **A command inside an `if`, a loop or a function** in a shell block is not
   read.
-- **A shipped skill that tells a user to run `make build` in their own
-  project** is reported in a repository that has no Makefile.
+- **A shipped skill that tells a user to `cd app && make build` in their own
+  project** is reported in a repository that has no `app/Makefile`.
+- **A script only a folder named in the prose declares** (`apps/docs` two
+  sentences before `pnpm run embeddings`) is reported: the command is judged
+  from the file's folder, the root and the manifests above them, not from a
+  folder the words name.
 - **In the browser** (the testbud.dev demo) the rule reports nothing: the page
   fetches the harness files and the root `package.json`, not the Makefiles and
   manifests a command depends on.

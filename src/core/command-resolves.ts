@@ -10,6 +10,20 @@
  * undecidable and stays silent: a runner that falls back to a dependency's bin
  * (`pnpm vitest`, `bun tsc`: an audit has no `node_modules`), a flag that moves
  * the command (`--filter`, `-C`, `--prefix`), a placeholder (`<file>`, `$X`).
+ *
+ * A MISSING PROJECT FILE (no Makefile, no `Cargo.toml`, no .NET project) is a
+ * finding only when a literal `cd <dir>` before the command names the folder.
+ * Without one the prose usually means a folder it names in words ("from
+ * `docs/`", the repository the skill is used in), so that candidate is set
+ * aside rather than judged; a missing target in a Makefile that is there, or a
+ * missing script in a `package.json` that is there, still counts. Without a
+ * `cd`, a script is looked up in every `package.json` on the way up from each
+ * candidate, not only the nearest; after one, the nearest decides, as it does
+ * for the runner.
+ *
+ * TODO(#383): a command whose folder is named only in the prose around it
+ * (`apps/docs` two sentences before `pnpm run x`) is judged from the file's
+ * folder and the root, and fires when only that named folder declares it.
  */
 import {
   builtinOf,
@@ -132,7 +146,7 @@ function judgeMake(
   const make = facts.make;
   switch (make.kind) {
     case "no-makefile":
-      return { kind: "dead", problem: { kind: "no-makefile", dir } };
+      return { kind: "dead", problem: { kind: make.kind, dir } };
     case "unknown":
       return UNDECIDABLE;
     case "known":
@@ -245,12 +259,37 @@ function runnerProjectAt(
   };
 }
 
+/** A problem that says a project file is absent, rather than what it lacks. */
+const isMissingProject = (problem: CommandProblem): boolean =>
+  problem.kind === "no-makefile" || problem.kind === "no-project";
+
+/**
+ * The directories a command is judged from: its candidates, and for a package
+ * runner no `cd` placed, every directory with a `package.json` above each.
+ */
+function candidatesOf(
+  cmd: Readonly<DocumentedCommand>,
+  project: ProjectFacts,
+): readonly string[] {
+  const head = cmd.argv.at(0);
+  const runner = head?.kind === "literal" && builtinOf(head.text) !== undefined;
+  if (!runner || cmd.movedByCd) return cmd.cwds;
+  const above = cmd.cwds.flatMap((d) =>
+    dirChain(d).filter((a) => factsAt(project, a).scripts.kind !== "absent"),
+  );
+  return [...new Set([...cmd.cwds, ...above])];
+}
+
 /** Why a command is dead from every candidate, or `null` when one runs it. */
 function problemOf(
   cmd: Readonly<DocumentedCommand>,
   project: ProjectFacts,
 ): CommandProblem | null {
-  const judged = cmd.cwds.map((d) => judgeFrom(cmd.argv, project, d));
+  const judged = candidatesOf(cmd, project)
+    .map((d) => judgeFrom(cmd.argv, project, d))
+    .filter(
+      (j) => cmd.movedByCd || j.kind !== "dead" || !isMissingProject(j.problem),
+    );
   const [first] = judged;
   if (first?.kind !== "dead") return null;
   return judged.every((j) => j.kind === "dead") ? first.problem : null;

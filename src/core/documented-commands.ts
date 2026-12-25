@@ -17,8 +17,12 @@
  * dropped rather than guessed. The author names no base, so both the file's
  * own folder and the repository root are candidates, each joined with the
  * `cd`: the detector calls a command dead only when it fails from every one.
+ * Whether a `cd` placed it is kept (`movedByCd`): a missing project file is
+ * a finding only where the code itself names the folder. A command with no
+ * `cd` of its own that repeats the text of an earlier one a `cd` placed, in
+ * the same file, runs where that one did.
  */
-import { uniqueBy } from "remeda";
+import { sortBy, uniqueBy } from "remeda";
 
 import { dirOf } from "./kept-out.js";
 import {
@@ -56,17 +60,29 @@ export interface DocumentedCommand {
   readonly argv: readonly CommandWord[];
   /**
    * Repo-relative directories it may run from (`""` is the root): the file's
-   * own folder first, then the root, each joined with the `cd` before it.
+   * own folder first, then the root, each joined with the `cd` path before
+   * it, then each joined with the last `cd` alone.
    */
   readonly cwds: readonly string[];
+  /**
+   * Whether a literal `cd` before it (in its `&&` chain or on an earlier line
+   * of its block) named where it runs. Without one the author named no folder
+   * in code, so a folder named in the prose may be meant.
+   */
+  readonly movedByCd: boolean;
 }
 
 /** Where a command runs, relative to its candidate base: known, or not. */
 type Cwd =
-  | { readonly kind: "known"; readonly dir: string }
+  | {
+      readonly kind: "known";
+      readonly dir: string;
+      /** The last `cd`'s own target, as if it were the first: see {@link Call.alone}. */
+      readonly alone: string;
+    }
   | { readonly kind: "unknown" };
 
-const START: Cwd = { kind: "known", dir: "" };
+const START: Cwd = { kind: "known", dir: "", alone: "" };
 
 /**
  * A snippet's text by the parser's offsets, which count UTF-8 BYTES: a
@@ -89,6 +105,12 @@ interface Call {
   readonly text: string;
   readonly argv: readonly CommandWord[];
   readonly cwd: string;
+  /**
+   * The last `cd`'s target alone. A block that opens a second terminal
+   * ("# Terminal 2", then `cd web`) starts from the base again, so a second
+   * `cd` is tried both ways.
+   */
+  readonly alone: string;
 }
 
 /** What reading a statement gives: its commands, and where the next one runs. */
@@ -129,7 +151,11 @@ function cdTarget(cwd: Cwd, args: readonly CommandWord[]): Cwd {
   const t = target.text;
   if (t === "" || t === "-" || t.startsWith("/") || t.startsWith("~"))
     return { kind: "unknown" };
-  return { kind: "known", dir: cwd.dir === "" ? t : `${cwd.dir}/${t}` };
+  return {
+    kind: "known",
+    dir: cwd.dir === "" ? t : `${cwd.dir}/${t}`,
+    alone: t,
+  };
 }
 
 /** A simple command: a `cd` moves the next one, anything else is a call. */
@@ -142,7 +168,10 @@ function readCall(node: Readonly<ShNode>, cwd: Cwd, src: Source): Read {
   const start = node.Start ?? 0;
   const row = src.slice(0, start).split("\n").length - 1;
   const text = src.slice(start, node.End);
-  return { cwd, calls: [{ row, text, argv, cwd: cwd.dir }] };
+  return {
+    cwd,
+    calls: [{ row, text, argv, cwd: cwd.dir, alone: cwd.alone }],
+  };
 }
 
 /** `&&` (sh-syntax `AndStmt`): the right side runs where the left side left it. */
@@ -231,17 +260,52 @@ function joinUnder(base: string, rel: string): string | null {
   );
 }
 
-/** The directories a call in `from` may run from: its folder, then the root. */
-function cwdsOf(from: string, cd: string): readonly string[] {
+/**
+ * The directories a call in `from` may run from: its folder, then the root,
+ * each joined with the `cd` path, then with the last `cd` alone.
+ */
+function cwdsOf(from: string, cds: readonly string[]): readonly string[] {
   const bases = uniqueBy([dirOf(from), ""], (d) => d);
   return uniqueBy(
-    bases.flatMap((b) => {
-      const dir = joinUnder(b, cd);
-      return dir === null ? [] : [dir];
-    }),
+    cds.flatMap((cd) =>
+      bases.flatMap((b) => {
+        const dir = joinUnder(b, cd);
+        return dir === null ? [] : [dir];
+      }),
+    ),
     (d) => d,
   );
 }
+
+/** A call with the 1-based line of its file. */
+type PlacedCall = Call & { readonly line: number };
+
+/**
+ * Calls in line order, each with no `cd` of its own taking the folder of the
+ * first earlier call of the same text that a `cd` placed: a block says
+ * `cd docs && make coverage`, and the prose after it says "re-run
+ * `make coverage`".
+ */
+function withEarlierCd(calls: readonly PlacedCall[]): readonly PlacedCall[] {
+  const sorted = sortBy(calls, (c) => c.line);
+  const earlier = (c: PlacedCall, i: number): PlacedCall =>
+    sorted.slice(0, i).find((e) => e.cwd !== "" && e.text === c.text) ?? c;
+  return sorted.map((c, i) => {
+    if (c.cwd !== "") return c;
+    const { cwd, alone } = earlier(c, i);
+    return { ...c, cwd, alone };
+  });
+}
+
+/** The command one placed call of `from` makes. */
+const commandOf = (from: string, c: PlacedCall): DocumentedCommand => ({
+  from,
+  line: c.line,
+  text: c.text,
+  argv: c.argv,
+  cwds: cwdsOf(from, [c.cwd, c.alone]),
+  movedByCd: c.cwd !== "",
+});
 
 /** Every command one file's code names, in source order. */
 function commandsIn(
@@ -253,20 +317,15 @@ function commandsIn(
     const head = c.argv.at(0);
     return head?.kind === "literal" && wanted(head.text);
   };
-  return [...inlineSnippets(source.text), ...fencedSnippets(source.text)]
-    .flatMap((s) =>
-      callsOf(s.code).map((c) => ({ ...c, line: s.line + c.row })),
-    )
-    .filter(isWanted)
-    .map((c) => ({
-      from: source.path,
-      line: c.line,
-      text: c.text,
-      argv: c.argv,
-      cwds: cwdsOf(source.path, c.cwd),
-    }))
-    .filter((c) => c.cwds.length > 0 && !silenced(c.line))
-    .sort((a, b) => a.line - b.line);
+  const calls = [
+    ...inlineSnippets(source.text),
+    ...fencedSnippets(source.text),
+  ].flatMap((s) =>
+    callsOf(s.code).map((c) => ({ ...c, line: s.line + c.row })),
+  );
+  return withEarlierCd(calls.filter(isWanted))
+    .map((c) => commandOf(source.path, c))
+    .filter((c) => c.cwds.length > 0 && !silenced(c.line));
 }
 
 /**

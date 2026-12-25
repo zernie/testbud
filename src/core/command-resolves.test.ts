@@ -114,6 +114,47 @@ describe("deadCommands — where a script is looked up, and what stays silent", 
   });
 });
 
+describe("deadCommands — a workspace package beside the file", () => {
+  const files = (root: Readonly<Record<string, string>>) => ({
+    "package.json": pkg(root),
+    "tools/package.json": pkg({ lint: "eslint" }),
+  });
+
+  it("a script only the root package.json declares stays silent", () => {
+    // Guards: a script whose nearest package.json is a workspace package — the root, a candidate too, declares it.
+    expect(
+      problemsOf(
+        "`pnpm run embeddings --refresh`",
+        files({ embeddings: "node e.js" }),
+        "tools/skills/AGENTS.md",
+      ),
+    ).toEqual([]);
+    // Guards: a script whose nearest package.json is a workspace package — one further up, not the root, declares it.
+    expect(
+      problemsOf(
+        "`pnpm run embeddings`",
+        {
+          "package.json": pkg({ build: "tsc" }),
+          "apps/package.json": pkg({ embeddings: "node e.js" }),
+          "apps/web/package.json": pkg({ dev: "vite" }),
+        },
+        "apps/web/docs/AGENTS.md",
+      ),
+    ).toEqual([]);
+  });
+
+  it("a script no package.json on the way up declares fires", () => {
+    // Guards: a script whose nearest package.json is a workspace package — dead when no candidate declares it.
+    expect(
+      problemsOf(
+        "`pnpm run embeddings --refresh`",
+        files({ build: "tsc" }),
+        "tools/skills/AGENTS.md",
+      ),
+    ).toMatchObject([{ kind: "missing-script", script: "embeddings" }]);
+  });
+});
+
 describe("deadCommands — make", () => {
   const makefile = { Makefile: ".PHONY: build\nbuild:\n\tgo build\n" };
 
@@ -128,9 +169,12 @@ describe("deadCommands — make", () => {
     ]);
   });
 
-  it("`make` with no Makefile anywhere it may run fires", () => {
-    expect(problemsOf("`make build`", {})).toEqual([
-      { kind: "no-makefile", dir: "" },
+  it("a target missing from a Makefile that is there fires with no `cd`", () => {
+    // Guards: a make command whose folder has no Makefile — a Makefile at another candidate still answers.
+    expect(
+      problemsOf("`make sync-docs`", makefile, "docs/a/b/AGENTS.md"),
+    ).toEqual([
+      { kind: "missing-target", target: "sync-docs", makefile: "Makefile" },
     ]);
   });
 
@@ -140,6 +184,59 @@ describe("deadCommands — make", () => {
         Makefile: "include rules.mk\nbuild:\n",
       }),
     ).toEqual([]);
+  });
+});
+
+describe("deadCommands — make, and the folder a `cd` names", () => {
+  const makefile = { Makefile: ".PHONY: build\nbuild:\n\tgo build\n" };
+
+  it("`make` after a `cd` into a folder with no Makefile fires", () => {
+    // Guards: a make command whose folder has no Makefile — the cd names the folder, so its absence is a finding.
+    expect(problemsOf("`cd docs && make coverage`", {})).toEqual([
+      { kind: "no-makefile", dir: "docs" },
+    ]);
+  });
+
+  it("`make` with no `cd` and no Makefile beside the file stays silent", () => {
+    const md =
+      "Run these from the `docs/` folder.\n\n```sh\nmake coverage\n```";
+    // Guards: a make command whose folder has no Makefile — with no cd, the prose names the folder.
+    expect(problemsOf(md, {}, "skills/docs-check/SKILL.md")).toEqual([]);
+    // Guards: a make command in a deep docs folder — no Makefile there or at the root, no cd.
+    expect(problemsOf("`make sync-docs`", {}, "docs/a/b/AGENTS.md")).toEqual(
+      [],
+    );
+  });
+
+  it("a span repeating a command a `cd` placed earlier is judged there", () => {
+    const md = [
+      "```sh",
+      "cd docs && make coverage",
+      "```",
+      "",
+      "Then re-run `make coverage`.",
+    ].join("\n");
+    const files = { ...makefile, "docs/Makefile": "coverage:\n\tsphinx\n" };
+    // Guards: a make command whose folder has no Makefile — the root Makefile lacks the target, the folder the earlier cd named has it.
+    expect(problemsOf(md, files, "skills/x/SKILL.md")).toEqual([]);
+  });
+
+  it("a second `cd` in a block is also read from the base, as a new terminal", () => {
+    const md = [
+      "```bash",
+      "# Terminal 1",
+      "cd server/",
+      "serve -p 3000",
+      "",
+      "# Terminal 2",
+      "cd web",
+      "make dev",
+      "```",
+    ].join("\n");
+    // Guards: two terminals in one block — the second cd starts from the root, where web/Makefile has the target.
+    expect(problemsOf(md, { "web/Makefile": "dev:\n\tvite\n" })).toEqual([]);
+    // Guards: two terminals in one block — still dead when neither reading has a Makefile.
+    expect(problemsOf(md, {})).toMatchObject([{ kind: "no-makefile" }]);
   });
 });
 
@@ -168,6 +265,13 @@ describe("deadCommands — dotnet and cargo", () => {
     expect(problemsOf("`cd tools && cargo build`", {})).toMatchObject([
       { kind: "no-project", tool: "cargo" },
     ]);
+  });
+
+  it("`cargo` in a shipped skill of a repository with no Cargo.toml stays silent", () => {
+    // Guards: a cargo command in a skill of a repo without Cargo.toml — no cd, so the skill means the repo it is used in.
+    expect(
+      problemsOf("```sh\ncargo xtask codegen\n```", {}, "skills/x/SKILL.md"),
+    ).toEqual([]);
   });
 
   it("`cargo test` under a Cargo.toml, and `cargo install`, stay silent", () => {

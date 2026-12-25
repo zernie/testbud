@@ -19,6 +19,12 @@
  * `suffixFound`). The accepted cost: a path that resolves from a base the
  * author did not mean is reported clean.
  *
+ * TODO(#675): two classes of false finding are known and not handled. A path
+ * relative to a directory the same sentence names ("in `packages/ui`, edit
+ * `src/theme.ts`") is resolved from the bases above, not from that directory.
+ * A file in another repository or an installed package (a dependency's
+ * `lib/index.d.ts`, a sibling checkout) is looked up in this one.
+ *
  * Existence comes from the {@link DirListing} port the import check uses, so a
  * case-only difference is told apart from a missing file the same way, on disk
  * and in the browser.

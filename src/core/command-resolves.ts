@@ -90,9 +90,16 @@ const MOVERS: ReadonlySet<string> = words(
     "--manifest-path --project --solution",
 );
 
-/** Whether an argument moves the command: a mover, alone or as `--mover=value`. */
-const moves = (arg: string | null): boolean =>
-  arg !== null && MOVERS.has(arg.split("=")[0] ?? arg);
+/** Arguments that make a missing script succeed: `npm run --if-present x` exits 0. */
+const TOLERATES_MISSING: ReadonlySet<string> = words("--if-present");
+
+/** Whether an argument takes the command out of this read: a mover or `--if-present`, alone or as `--flag=value`. */
+const moves = (arg: string | null): boolean => {
+  const flag = arg?.split("=")[0];
+  return (
+    flag !== undefined && (MOVERS.has(flag) || TOLERATES_MISSING.has(flag))
+  );
+};
 
 /** The directory's facts, or nothing when the scan did not read it. */
 const factsAt = (project: ProjectFacts, dir: string): DirFacts =>

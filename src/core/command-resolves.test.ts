@@ -102,6 +102,18 @@ describe("deadCommands — where a script is looked up, and what stays silent", 
     ).toEqual([]);
   });
 
+  it("`--if-present` stays silent: npm exits 0 for a missing script", () => {
+    // Guards: a documented optional script is not a dead command.
+    expect(
+      problemsOf(
+        "`npm run --if-present optional`, `npm run optional --if-present`",
+        {
+          "package.json": pkg({ build: "tsc" }),
+        },
+      ),
+    ).toEqual([]);
+  });
+
   it("a command that resolves from one candidate directory stays silent", () => {
     // From docs/, the folder has no package.json; the root's has the script.
     expect(

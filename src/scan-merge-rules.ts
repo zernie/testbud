@@ -9,6 +9,7 @@
  * is the one shown.
  */
 import type { DeadReference } from "./core/instruction-references.js";
+import type { NotLoadedSurface } from "./core/read-surface.js";
 import type { HookStatus } from "./scan.js";
 import type { HookLine } from "./scan-core.js";
 import type { ListRule } from "./scan-merge-list.js";
@@ -124,6 +125,12 @@ export const LIST_RULES: ListRules = {
   deprecatedKeyFiles: { files: (f) => [f.path], about: () => [] },
   malformedFrontmatter: { files: (i) => [i.path], about: (i) => [i.kind] },
   warnings: { files: () => [], about: (w) => [w.message] },
+};
+
+/** Merged apart from the table: the report leaves the list out when empty. */
+export const NOT_LOADED_SURFACE: ListRule<NotLoadedSurface> = {
+  files: (n) => [n.entry.path],
+  about: (n) => [n.surface, n.entry.id, n.why],
 };
 
 /** Dead references merge apart from the table: the scan reads them lazily. */

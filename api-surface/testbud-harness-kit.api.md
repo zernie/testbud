@@ -41,6 +41,21 @@ export interface AgentFileRules {
 // @beta
 export type AgentFileScope = "project" | "plugin";
 
+// @beta (undocumented)
+export interface AgentRecord extends SurfaceRecord {
+    // (undocumented)
+    readonly color?: string;
+    // (undocumented)
+    readonly disallowedTools?: readonly string[];
+    // (undocumented)
+    readonly model?: string;
+    readonly role?: AgentRole;
+    readonly tools?: readonly string[];
+}
+
+// @public
+export type AgentRole = "subagent" | "main-session";
+
 // @public
 export interface AgentRunArgs {
     readonly allowedTools?: readonly string[];
@@ -117,6 +132,9 @@ export type CapabilityProbeResult = {
 // @beta
 export type CapabilityRunner = (harness: Harness, spec: HarnessTestSpec) => Promise<HarnessTestResult>;
 
+// @beta (undocumented)
+export type CommandRecord = SurfaceRecord;
+
 // @public
 export interface ConfigFile {
     // (undocumented)
@@ -169,6 +187,15 @@ export type DenyShape = "exit-code" | "permission-decision";
 export interface DetectSignal {
     readonly specificity: number;
     readonly via: "manifest" | "settings" | "instruction-file";
+}
+
+// @beta
+export interface DiscoverInput {
+    readonly layout: PluginLayout;
+    readonly listed: readonly FoundSurface[];
+    // (undocumented)
+    readonly repo: SurfaceRepo;
+    readonly roots: readonly string[];
 }
 
 // @public
@@ -263,6 +290,16 @@ export type ForkReading = {
     readonly kind: "open";
     readonly agent: string;
     readonly why: ForkOpenReason;
+};
+
+// @beta
+export type FoundSurface = {
+    readonly kind: "loaded";
+    readonly entry: SurfaceEntry;
+} | {
+    readonly kind: "not-loaded";
+    readonly entry: SurfaceEntry;
+    readonly why: string;
 };
 
 // @beta
@@ -686,6 +723,7 @@ export interface ListedSkill {
     readonly body: string;
     readonly dirName: string;
     readonly frontmatter: Readonly<Record<string, unknown>> | null;
+    readonly id?: string;
     readonly path: string;
 }
 
@@ -999,6 +1037,15 @@ export interface ParsedRun {
     readonly turns?: number;
 }
 
+// @beta
+export interface ParseInput<R extends SurfaceRecord> {
+    readonly asMarkdown: () => R;
+    // (undocumented)
+    readonly entry: SurfaceEntry;
+    readonly repo: SurfaceRepo;
+    readonly text: string;
+}
+
 // @public
 export interface PatternFrom {
     // (undocumented)
@@ -1016,6 +1063,7 @@ export interface PlainParsedModelRun extends ParsedModelRun {
 // @public
 export interface PluginLayout {
     readonly experimental_redirectTargets?: (text: string) => readonly string[] | undefined;
+    readonly experimental_sources?: SurfaceSources;
     readonly folderInstructionFiles?: readonly string[];
     readonly hookFailureWiring?: HookFailureWiring;
     readonly hookFiles?: NonEmpty<HookFile>;
@@ -1392,6 +1440,13 @@ export interface SkillListingRules {
     readonly entry: (skill: ListedSkill, settings: Readonly<Record<string, unknown>>) => string | null;
 }
 
+// @beta (undocumented)
+export interface SkillRecord extends SurfaceRecord {
+    readonly allowedTools?: readonly string[];
+    readonly disallowedTools?: readonly string[];
+    readonly userInvoked?: boolean;
+}
+
 // @beta
 export interface StartedWith {
     readonly permissionMode?: string;
@@ -1407,6 +1462,12 @@ export type StyleSelection = {
     readonly kind: "named";
     readonly name: string;
 };
+
+// @beta
+export interface SurfaceEntry {
+    readonly id?: string;
+    readonly path: string;
+}
 
 // @public
 export interface SurfaceFolder {
@@ -1425,8 +1486,58 @@ export interface SurfaceFolders {
     readonly skill?: NonEmpty<SurfaceFolder>;
 }
 
+// @beta
+export type SurfaceHeader = {
+    readonly kind: "absent";
+} | {
+    readonly kind: "loaded";
+} | {
+    readonly kind: "loaded-lenient";
+    readonly strictError: string;
+} | {
+    readonly kind: "dropped";
+};
+
 // @public
 export type SurfaceKind = "skill" | "agent" | "command";
+
+// @beta
+export interface SurfaceRecord {
+    readonly body: string;
+    readonly description?: string;
+    readonly header?: SurfaceHeader;
+    readonly linesBefore?: number;
+    // (undocumented)
+    readonly name?: string;
+}
+
+// @beta
+export interface SurfaceRecords {
+    // (undocumented)
+    readonly agent: AgentRecord;
+    // (undocumented)
+    readonly command: CommandRecord;
+    // (undocumented)
+    readonly skill: SkillRecord;
+}
+
+// @beta
+export interface SurfaceRepo {
+    readonly files: (dir: string) => readonly string[];
+    // (undocumented)
+    readonly read: (path: string) => string | null;
+}
+
+// @beta
+export interface SurfaceSource<R extends SurfaceRecord> {
+    readonly discover?: (input: DiscoverInput) => readonly FoundSurface[];
+    readonly parse?: (input: ParseInput<R>) => R;
+}
+
+// @beta
+export type SurfaceSources = {
+    readonly [K in keyof SurfaceRecords]?: SurfaceSource<SurfaceRecords[K]>;
+};
 
 // @public
 export type TermStatus = "available" | "withheld" | "conditional";

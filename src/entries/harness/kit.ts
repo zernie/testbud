@@ -87,6 +87,9 @@ export type {
   BuiltInToolNames,
   RunWorkspaceDefault,
   SkillFiringSignal,
+  // What `liveDriver()` returns, for an adapter with executing audit tiers.
+  CostReporting,
+  HarnessLiveDriver,
 } from "../../core/live-driver.js";
 export type { VersionCheck } from "../../core/version-check.js";
 export type {
@@ -94,12 +97,7 @@ export type {
   HookConditionCall,
   HookConditionVerdict,
 } from "../../core/hook-condition.js";
-// What `liveDriver()` returns, for an adapter with executing audit tiers.
-export type {
-  CostReporting,
-  HarnessLiveDriver,
-} from "../../core/live-driver.js";
-export type { HarnessDialect } from "../../core/dialect.js";
+export type { AgentRole, HarnessDialect } from "../../core/dialect.js";
 export type {
   FrontmatterLeniency,
   FrontmatterLoadRules,
@@ -141,6 +139,23 @@ export type {
   SurfaceFolder,
   SurfaceFolders,
 } from "../../core/layout-files.js";
+// `PluginLayout.experimental_sources`: how a harness finds and reads its skills,
+// agents and commands when they are not one markdown file per folder entry.
+export type {
+  AgentRecord,
+  CommandRecord,
+  DiscoverInput,
+  FoundSurface,
+  ParseInput,
+  SkillRecord,
+  SurfaceEntry,
+  SurfaceHeader,
+  SurfaceRecord,
+  SurfaceRecords,
+  SurfaceRepo,
+  SurfaceSource,
+  SurfaceSources,
+} from "../../core/surface-source.js";
 // `HarnessDialect.mcpTool`: how the harness spells an MCP tool. Most harnesses
 // join the server and the tool, which `joinedMcpNames` does both ways.
 export {

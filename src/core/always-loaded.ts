@@ -39,8 +39,9 @@
  * committed settings, the style files and the SKILL.md files. The CLI reads
  * them from disk; the browser engine passes the tree it fetched.
  */
+import { pick } from "remeda";
+
 import type { HarnessDialect } from "./dialect.js";
-import { frontmatterBody, readFrontmatter } from "./frontmatter-read.js";
 import { sizeIn, type HarnessUnit } from "./harness-unit.js";
 import {
   sessionSkillDirs,
@@ -49,6 +50,7 @@ import {
 } from "./layout.js";
 import { foldersOf } from "./layout-lists.js";
 import type { OutputStyle } from "./output-style.js";
+import type { ListedFile } from "./read-surface.js";
 import type { ListedSkill, ListingLimit } from "./skill-listing.js";
 
 /** The parts that join the instructions in the always-loaded context. */
@@ -57,6 +59,8 @@ export type LoadedPartName = "output-style" | "skill-listing";
 /** One file's share of a part, in the harness's unit. */
 export interface LoadedPartFile {
   readonly path: string;
+  /** Which entry of `path` this is, when one file holds several. */
+  readonly id?: string;
   readonly size: number;
 }
 
@@ -118,6 +122,8 @@ export interface AlwaysLoadedInput {
   readonly files: Readonly<Record<string, string>>;
   readonly layout: PluginLayout;
   readonly dialect: Pick<HarnessDialect, "skillListing">;
+  /** Every skill a session at the repository root loads. */
+  readonly skills: readonly ListedSkill[];
 }
 
 /** What one part is measured from: the input, in the weight's unit. */
@@ -126,6 +132,7 @@ export interface LoadedPartInput {
   readonly layout: PluginLayout;
   readonly dialect: Pick<HarnessDialect, "skillListing">;
   readonly unit: HarnessUnit;
+  readonly skills: readonly ListedSkill[];
 }
 
 /** The first committed settings file there is, parsed; `{}` when none parses. */
@@ -210,12 +217,12 @@ export function outputStylePart(
 
 /**
  * Every SKILL.md the session's skills folders hold at a depth the harness
- * reads ({@link skillDiscoveryOf}), read once.
+ * reads ({@link skillDiscoveryOf}): what the harness's skills are then read from.
  */
-export function sessionSkills(
+export function sessionSkillFiles(
   layout: PluginLayout,
   files: Readonly<Record<string, string>>,
-): readonly ListedSkill[] {
+): readonly ListedFile[] {
   const homes = sessionHomes(layout, "skill");
   const discovery = skillDiscoveryOf(layout);
   const found = Object.entries(files).flatMap(([path, text]) => {
@@ -226,23 +233,14 @@ export function sessionSkills(
       ? []
       : [
           {
-            path,
-            dirName: dirs.at(-1) ?? at.home.split("/").at(-1) ?? at.home,
+            key: path,
+            entry: { path },
+            loadedAs: dirs.at(-1) ?? at.home.split("/").at(-1) ?? at.home,
             text,
           },
         ];
   });
-  return [...found]
-    .sort((a, b) => a.path.localeCompare(b.path))
-    .map(({ path, dirName, text }) => {
-      const fm = readFrontmatter(text);
-      return {
-        path,
-        dirName,
-        frontmatter: fm.malformed ? null : (fm.data ?? {}),
-        body: frontmatterBody(text),
-      };
-    });
+  return [...found].sort((a, b) => a.key.localeCompare(b.key));
 }
 
 /** The skill listing's part: each listed skill's entry, sized. */
@@ -253,11 +251,12 @@ export function skillListingPart(
   const rules = input.dialect.skillListing;
   if (rules === undefined) return { kind: "not-modelled" };
   return counted(
-    sessionSkills(input.layout, input.files).flatMap((skill) => {
+    input.skills.flatMap((skill) => {
       const line = rules.entry(skill, settings);
-      return line === null
-        ? []
-        : [{ path: skill.path, size: sizeIn(line, input.unit) }];
+      if (line === null) return [];
+      return [
+        { ...pick(skill, ["path", "id"]), size: sizeIn(line, input.unit) },
+      ];
     }),
   );
 }
@@ -290,6 +289,7 @@ export function weighAlwaysLoaded(
     layout: input.layout,
     dialect: input.dialect,
     unit: input.weight.unit,
+    skills: input.skills,
   };
   const settings = committedSettings(input.layout, input.files);
   const outputStyle = outputStylePart(part, settings);

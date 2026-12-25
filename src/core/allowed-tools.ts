@@ -12,7 +12,6 @@
  * name is the part before `(`.
  */
 import type { HarnessDialect } from "./dialect.js";
-import { frontmatterList, readFrontmatter } from "./frontmatter-read.js";
 import { readMcpTool } from "./mcp-tool.js";
 import { skillToolVocabulary } from "./tool-contract.js";
 import { classify, typoOf, type HarnessVocabulary } from "./vocabulary.js";
@@ -47,11 +46,10 @@ export interface AllowedToolEntry {
  * holds nothing it acts on.
  */
 export function resolveAllowedTools(
-  markdown: string,
+  entries: readonly string[],
   dialect: HarnessDialect,
 ): readonly AllowedToolEntry[] {
   if (!dialect.skillFrontmatterKeys.includes(KEY)) return [];
-  const entries = frontmatterList(readFrontmatter(markdown), KEY) ?? [];
   const vocab = skillToolVocabulary(dialect);
   return entries.flatMap((raw): readonly AllowedToolEntry[] => {
     const tool = raw.split("(")[0].trim();

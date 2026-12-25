@@ -12,7 +12,10 @@
  * stack on top later; this core stays pure so it runs anywhere in CI for free.
  */
 
-import { pick, unique, uniqueBy } from "remeda";
+import { pick, pickBy, unique, uniqueBy } from "remeda";
+
+import { labelOf, type NotLoadedSurface } from "./core/read-surface.js";
+import { loadedFiles, readSurfaces, sessionSkills } from "./read-surfaces.js";
 
 import { heldLabel, linesPerHarness } from "./held-label.js";
 import { uncheckedHooks } from "./audit-wiring-claim.js";
@@ -204,7 +207,6 @@ import {
   summarizePurity,
   detectOwnTestSignal,
   remapFindingPaths,
-  reportedSurfacePath,
   collectVocabularyNotes,
   handWrittenHookMessage,
   type HandWrittenHook,
@@ -250,6 +252,8 @@ export type * from "./scan-report.js";
 
 export interface ScanSkill {
   readonly name: string;
+  /** Which entry of `path` this is, when one file holds several. */
+  readonly id?: string;
   readonly path: string;
   readonly hasDescription: boolean;
   /**
@@ -311,6 +315,8 @@ export interface ScanSkill {
 
 export interface ScanAgent {
   readonly name: string;
+  /** Which entry of `path` this is, when one file holds several. */
+  readonly id?: string;
   readonly path: string;
   /** Declared tool contract, or null when the agent ships no `tools:` (inherits all). */
   readonly tools: readonly string[] | null;
@@ -596,6 +602,8 @@ export interface HarnessScan {
    * a file is unchanged.
    */
   readonly notLoadedAgents?: readonly UnregisteredAgentFile[];
+  /** Entries an adapter's own source found and the harness leaves, with why. */
+  readonly notLoadedSurfaces?: readonly NotLoadedSurface[];
   /** Skills/agents missing a required frontmatter field (name; agents also description). */
   readonly frontmatterIssues: readonly FrontmatterIssue[];
   /** Agent frontmatter fields with an invalid value (a typo of a real model/color). */
@@ -986,8 +994,8 @@ function alwaysLoadedOf(
     alwaysLoaded: weighAlwaysLoaded({
       weight: instructionWeight,
       files,
-      layout: harness.layout,
-      dialect: harness.dialect,
+      ...harness,
+      skills: sessionSkills(files, { view, ...harness }),
     }),
   };
 }
@@ -1222,7 +1230,6 @@ function locatedMatchers(
 }
 
 /** Scan a plugin/repo directory and report its surfaces + structural issues. */
-// TODO(#999): discovery and parsing move to adapter ports; this walk assumes SKILL.md + YAML frontmatter.
 export function scanPlugin(
   view: FileView,
   layout: PluginLayout,
@@ -1374,17 +1381,17 @@ export function scanPlugin(
     hashOf: sha256short,
     specExists: (specFile) => hookDisk.exists(resolve(stampRoot, specFile)),
   });
-  const agents = scanAgents(loaded.files, dialect, declaredServers, cls, {
-    root: resolve(dir),
-    sources: loaded.sources,
-    stamp,
+  const read = readSurfaces(loadedFiles(loaded, cls, resolve(dir)), {
+    view,
+    ...own,
+    excludes: opts.excludes,
   });
-  const skills = scanSkills(loaded.files, cls, {
+  const agents = scanAgents(read.agent, dialect, declaredServers, { stamp });
+  const skills = scanSkills(read.skill, {
     root: resolve(dir),
     installedFrom: (skillDir) =>
       installedPackageOf(view, resolve(dir), skillDir),
     dialect,
-    sources: loaded.sources,
     sharedDirs: opts.sharedDirs,
     sharedDirsRoot: opts.sharedDirsRoot,
     existsSync: hookDisk.exists,
@@ -1430,11 +1437,7 @@ export function scanPlugin(
     opts,
   );
   const counted: CountedLists = {
-    commands: Object.keys(loaded.files)
-      .filter(cls.isCommand)
-      .map((key) =>
-        reportedSurfacePath(key, loaded.sources[key], resolve(dir)),
-      ),
+    commands: read.command.map((c) => c.entry),
     outputStyles: outputStylesOf([lay], coverage),
     surfaces: surfacesOf(coverage),
     imports,
@@ -1444,6 +1447,7 @@ export function scanPlugin(
     view,
     loaded,
     cls,
+    surfaces: read,
     layout: lay,
     instructions: views,
     folderFiles: folderPaths(view, {
@@ -1467,7 +1471,6 @@ export function scanPlugin(
     cls: surfaces,
     checked: checked.map((f) => f.path),
   });
-  const where = { root: resolve(dir), sources: loaded.sources };
   return {
     dir,
     counted,
@@ -1490,9 +1493,10 @@ export function scanPlugin(
     // already-loaded file map by its CANONICAL key — keying by `ScanSkill.path`
     // (the real on-disk path) missed every skill in a `skills/` plugin. See
     // `skillRefSources`.
-    skillRefIssues: brokenSkillRefs(
-      skillRefSources(loaded.files, cls, where),
-    ).map((i) => ({ path: i.path, message: formatSkillRefIssue(i) })),
+    skillRefIssues: brokenSkillRefs(skillRefSources(read.skill)).map((i) => ({
+      path: i.path,
+      message: formatSkillRefIssue(i),
+    })),
     hookEventIssues: inEachHooksFile((written) =>
       scoredIssues(unknownEvents(written)),
     ),
@@ -1501,15 +1505,16 @@ export function scanPlugin(
       agents,
     ),
     ...(notLoadedAgents.length > 0 ? { notLoadedAgents } : {}),
-    frontmatterIssues: remap(frontmatterIssuesFor(loaded.files, cls)),
-    frontmatterValueIssues: remap(frontmatterValueIssuesFor(loaded.files, cls)),
-    skillMetaIssues: remap(skillMetaIssuesFor(loaded.files, cls)),
+    ...pickBy({ notLoadedSurfaces: read.notLoaded }, (l) => l.length > 0),
+    frontmatterIssues: remap(frontmatterIssuesFor(read.agent)),
+    frontmatterValueIssues: remap(frontmatterValueIssuesFor(read.agent)),
+    skillMetaIssues: remap(skillMetaIssuesFor(read.skill)),
     mcpIssues: mcpIssuesIn(mcp),
     mcpHookIssues: inEachHooksFile((written) =>
       verifyMcpHookTargets(written, declaredServers, dialect),
     ),
-    descriptionOverlaps: descriptionOverlapsFor(loaded.files, cls, where),
-    descriptionBudgetIssues: descriptionBudgetFor(loaded.files, cls, where),
+    descriptionOverlaps: descriptionOverlapsFor(read.skill),
+    descriptionBudgetIssues: descriptionBudgetFor(read.skill),
     ...collectSurfaceFindings(agents, skills),
     unclaimedSurfaces: unread.surfaces,
     checkedFiles: checked,
@@ -1557,10 +1562,15 @@ export function scanPlugin(
       ),
     ),
     malformedFrontmatter: remap(
-      malformedFrontmatterFor(loaded.files, cls, dialect),
+      malformedFrontmatterFor(
+        [...read.skill, ...read.agent],
+        pickBy(loaded.files, (_, key) => cls.isRule(key)),
+        dialect,
+      ),
     ),
     warnings: [
       ...loaded.warnings,
+      ...read.failures,
       // A file the loader found and could not read: one line each, and the rest
       // of the repo is graded without it (#737) — not a crash that grades nothing.
       ...loaded.notLoaded.map((n) =>
@@ -1585,10 +1595,7 @@ export function scanPlugin(
     ...importIssues,
     deadReferences: once(() =>
       referencesIn(view, opts.excludes, {
-        files: loaded.files,
-        cls,
-        root: resolve(dir),
-        sources: loaded.sources,
+        surfaces: read,
         instructionFiles,
         views,
         skills,
@@ -2263,6 +2270,14 @@ function badYamlNote(
   ];
 }
 
+/** One entry no harness loads, with the reason. */
+const notLoadedLine = ({
+  surface,
+  entry,
+  why,
+}: Pick<NotLoadedSurface, "surface" | "entry" | "why">): string =>
+  `  · ${surface} ${labelOf({ key: entry.path, entry })}: ${why}`;
+
 /** The report's lines up to and including the verdict — everything graded. */
 function gradedReportLines(
   r: FilteredScan<ScanReport>,
@@ -2283,7 +2298,10 @@ function gradedReportLines(
   // already looking at when they wonder what it costs.
   out.push(...instructionCostLines(r));
 
-  out.push(...section("Skills", r.skills.map(skillLine)));
+  out.push(
+    ...section("Skills", r.skills.map(skillLine)),
+    ...section("Not loaded", (r.notLoadedSurfaces ?? []).map(notLoadedLine)),
+  );
 
   // Beside the agents, a file the harness reads as documentation (#1123).
   out.push(

@@ -22,6 +22,11 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { ADAPTERS } from "./adapter-registry.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
+import type {
+  DiscoverInput,
+  ParseInput,
+  SurfaceRecord,
+} from "./core/surface-source.js";
 import { cleanupTmpDir, REPO_ROOT } from "./core/test-utils.js";
 import { excludeSet } from "./exclude.js";
 import { diskView } from "./host/disk-view.io.js";
@@ -148,12 +153,37 @@ const expected = (reader: string, name: string): string =>
     JSON.stringify(name),
   );
 
+/** An adapter that finds and reads its surfaces itself, and gives the default answer. */
+const asItsOwn = (reader: HarnessToScan): HarnessToScan => {
+  const source = {
+    discover: ({ listed }: DiscoverInput) => listed.map((f) => ({ ...f })),
+    parse: <R extends SurfaceRecord>({ asMarkdown }: ParseInput<R>): R => ({
+      ...asMarkdown(),
+    }),
+  };
+  return {
+    ...reader,
+    layout: {
+      ...reader.layout,
+      experimental_sources: { skill: source, agent: source, command: source },
+    },
+  };
+};
+
 describe.each(Object.entries(READERS))("the corpus under %s", (name, r) => {
   // Guards: a finding, a count, a path or an order that moved for a repository users have.
   it("reads as it is pinned", () => {
     expect(pinned(name, r)).toEqual(
       CORPUS.map((repo) => expected(name, repo.name)),
     );
+  });
+
+  // Guards: a second way to read surfaces, taken only by an adapter with a source.
+  it("reads the same through a source that gives the default answer", () => {
+    for (const { repo, dir } of work)
+      expect(said(dir, repo, map(r, asItsOwn)).text, repo.name).toBe(
+        said(dir, repo, r).text,
+      );
   });
 
   it("four headers read differently from before, and no other", () => {

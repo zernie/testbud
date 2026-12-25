@@ -86,6 +86,8 @@ interface Reshaped extends ScanCounts {
   readonly lsp: boolean;
   readonly ownTestSignal: boolean;
   readonly puritySummary: HarnessScan["puritySummary"];
+  /** Entries an adapter's own source found and no harness loads; absent: none. */
+  readonly notLoadedSurfaces?: HeldList<HarnessScan["notLoadedSurfaces"]>;
 }
 
 /** What a scan carries per harness, or only to be counted. */

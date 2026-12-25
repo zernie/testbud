@@ -13,7 +13,7 @@ import type { CoverageTier, Surface, UntestedReport } from "./test-coverage.js";
 
 const SURFACE: ListRule<Surface> = {
   files: (s) => [s.path],
-  about: (s) => [s.kind, s.name],
+  about: (s) => [s.kind, s.name, ...(s.id === undefined ? [] : [s.id])],
 };
 
 /** Each surface file once, by the path that names the real file if one does. */

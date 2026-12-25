@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { weighAlwaysLoaded } from "../../core/always-loaded.js";
+import { listedIn } from "../../testing/listed-skills.test-support.js";
 import { sizeIn } from "../../core/harness-unit.js";
 import { cleanupTmpDir, makeTmpDir } from "../../core/test-utils.js";
 import { excludeSet } from "../../exclude.js";
@@ -39,6 +40,7 @@ function weigh(files: Record<string, string>) {
     },
     files,
     layout: codexLayout,
+    skills: listedIn(codexLayout, files),
     dialect: codexDialect,
   });
 }

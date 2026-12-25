@@ -5,6 +5,7 @@
 import type { ConfigFile, HookFile } from "./layout-files.js";
 import { foldersOf, suffixesOf, type FolderKind } from "./layout-lists.js";
 import type { PluginLayout, SurfaceKind } from "./layout.js";
+import { sourceProblems } from "./source-problems.js";
 
 /** One list a layout holds, under the name of its field. */
 interface NamedList {
@@ -112,7 +113,10 @@ const manifestKeyProblems = (layout: PluginLayout): readonly string[] =>
   );
 
 const noSurface = (layout: PluginLayout): readonly string[] =>
-  KINDS.some((kind) => foldersOf(layout, kind).length > 0)
+  KINDS.some((kind) => foldersOf(layout, kind).length > 0) ||
+  Object.values(layout.experimental_sources ?? {}).some(
+    (source) => source.discover !== undefined,
+  )
     ? []
     : ["layout.surfaces names no surface — at least one kind is required"];
 
@@ -150,6 +154,7 @@ const codecProblems = (layout: PluginLayout): readonly string[] =>
 /** Every problem with the lists of a layout, in words for its author. */
 export const layoutListProblems = (layout: PluginLayout): readonly string[] => [
   ...noSurface(layout),
+  ...sourceProblems(layout),
   ...emptyLists(layout),
   ...listsOf(layout).flatMap(listProblems),
   ...hookFileProblems(layout),

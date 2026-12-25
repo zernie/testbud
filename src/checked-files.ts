@@ -14,6 +14,7 @@ import type {
   InstructionViews,
 } from "./core/instruction-chain.js";
 import type { PluginLayout } from "./core/layout.js";
+import type { ReadSurfaces } from "./core/read-surface.js";
 import { hookFilePaths, hookSourceOf } from "./hook-blocks.js";
 import { join, relative } from "./posix-path.js";
 import type { LoadedPlugin } from "./plugin-loader.js";
@@ -54,6 +55,7 @@ interface ScanRead {
   readonly view: FileView;
   readonly loaded: Pick<LoadedPlugin, "files" | "sources" | "hooksFile">;
   readonly cls: SurfaceClassifier;
+  readonly surfaces: ReadSurfaces;
   readonly layout: PluginLayout;
   /** The instruction files the harness loads, imports and local ones included. */
   readonly instructions: InstructionViews;
@@ -114,9 +116,11 @@ const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
     Object.values(instructions).flatMap(loadedPaths),
   owns: noFiles("which files say a repository is this harness's"),
   folderInstructionFiles: ({ folderFiles }) => folderFiles,
-  surfaces: loadedAs((cls, key) =>
-    [cls.isSkill, cls.isAgent, cls.isCommand].some((is) => is(key)),
-  ),
+  surfaces: ({ surfaces: { skill, agent, command } }) =>
+    [skill, agent, command].flatMap((read) => read.map((s) => s.entry.path)),
+  // An entry left out was read all the same.
+  experimental_sources: ({ surfaces }) =>
+    surfaces.notLoaded.map((s) => s.entry.path),
   manifestSurfaces: noFiles("another place `surfaces` are listed"),
   lspServers: noFiles("nothing in it is checked"),
   rules: loadedAs((cls, key) => cls.isRule(key)),

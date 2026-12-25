@@ -9,7 +9,6 @@
  * fires get.
  */
 
-import { sessionSkills } from "./core/always-loaded.js";
 import type { FoundSkill } from "./core/eval-kit/loaded-skills.js";
 import type { KitRunMachine } from "./core/eval-kit/machine.js";
 import type { SkillsSetup } from "./core/eval-kit/samples.js";
@@ -30,6 +29,7 @@ import {
   type LaidSetup,
 } from "./eval-kit-lay.js";
 import { copyWorkspace, type WorkspacePort } from "./eval-kit-workspace.js";
+import { sessionSkills } from "./read-surfaces.js";
 import { alwaysLoadedFiles } from "./surface-discovery-fs.js";
 
 /** What finding a run's skills asks of its harness, and the port its copies are laid by. */
@@ -96,15 +96,19 @@ const ofExtension =
   };
 
 /** The skills the project laid at `cwd` holds as its own. */
-const ofProject = (at: SkillPlaces, cwd: string): readonly FoundSkill[] =>
-  sessionSkills(
-    at.layout,
-    alwaysLoadedFiles(at.port.machine.view(cwd), at.layout),
-  ).map(({ dirName: name }) => ({
+function ofProject(at: SkillPlaces, cwd: string): readonly FoundSkill[] {
+  const { layout, port, live } = at;
+  const view = port.machine.view(cwd);
+  return sessionSkills(alwaysLoadedFiles(view, layout), {
+    view,
+    layout,
+    dialect: {},
+  }).map(({ dirName: name }) => ({
     name,
-    firesAs: at.live.skillId?.(name, { name: null }) ?? name,
+    firesAs: live.skillId?.(name, { name: null }) ?? name,
     from: "the project",
   }));
+}
 
 /** Every skill a run with `setup` loads, its project's own first. */
 export const foundSkills = (

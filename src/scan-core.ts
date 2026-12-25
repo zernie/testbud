@@ -23,11 +23,10 @@ import {
   unique,
   uniqueBy,
 } from "remeda";
-import { basename, dirname, join, relative, resolve } from "./posix-path.js";
+import { dirname, join, relative, resolve } from "./posix-path.js";
 
 import {
   verifyToolContract,
-  agentRole,
   scoredIssues,
   advisoryIssues,
   disallowedToolIssues,
@@ -35,17 +34,7 @@ import {
 } from "./core/tool-contract.js";
 import type { HookEventIssue } from "./core/hook-events.js";
 import { editDistance } from "./core/edit-distance.js";
-import {
-  readFrontmatter,
-  frontmatterAtStart,
-  frontmatterBody,
-  frontmatterScalar,
-  frontmatterList,
-  loadFrontmatter,
-  loadedFields,
-  droppedByHarness,
-  type LoadVerdict,
-} from "./core/frontmatter-read.js";
+import { loadFrontmatter, type LoadVerdict } from "./core/frontmatter-read.js";
 import { assertNever } from "./core/assert-never.js";
 import {
   findDescriptionOverlaps,
@@ -80,6 +69,12 @@ import {
 } from "./core/hook-command.js";
 import { skillMissingFence } from "./core/skill-missing-fence.js";
 import type { SkillRefSource } from "./skill-refs.js";
+import type {
+  SkillRecord,
+  SurfaceHeader,
+  SurfaceRecord,
+} from "./core/surface-source.js";
+import { labelOf, type ReadSurface } from "./core/read-surface.js";
 import {
   delegationTrifectaIssues,
   type CapabilityNode,
@@ -88,7 +83,7 @@ import { effectSurface } from "./core/effects.js";
 import type { PluginLayout, SurfaceKind } from "./core/layout.js";
 import { foldersOf } from "./core/layout-lists.js";
 import { agentNameIn, isFileOf, isRuleFile } from "./core/surface-files.js";
-import type { AgentRole, HarnessDialect } from "./core/dialect.js";
+import type { HarnessDialect } from "./core/dialect.js";
 import {
   normalizeHooks,
   type HookBlock,
@@ -113,80 +108,25 @@ import type {
   VocabularyNoteTerm,
 } from "./scan.js";
 
-// The scalar fields scan reads from a skill/agent `---` block, via the shared
-// lenient reader (core/frontmatter-read.ts) — a real YAML parse with a regex
-// salvage on malformed input, so block scalars / multi-line quoted values parse
-// for free and a bad block still yields what it can. One reader, no drift.
-function frontmatter(md: string): {
-  name?: string;
-  description?: string;
-  model?: string;
-  color?: string;
-} {
-  const fm = readFrontmatter(md);
-  return {
-    name: frontmatterScalar(fm, "name"),
-    description: frontmatterScalar(fm, "description"),
-    model: frontmatterScalar(fm, "model"),
-    color: frontmatterScalar(fm, "color"),
-  };
-}
+/** What the harness made of the entry's header; a record that says nothing loaded. */
+const headerKind = ({ header }: SurfaceRecord): SurfaceHeader["kind"] =>
+  header?.kind ?? "loaded";
 
-/**
- * Whether this unit's declared TOOL CONTRACT is unreadable — the frontmatter
- * block exists and the HARNESS drops it ({@link loadFrontmatter}, read from the
- * dialect). A block only a strict parser rejects is not this: Claude Code reads
- * it with every field (#1108), so its contract is a contract, and
- * `frontmatter-valid` warns about the strict-YAML half alone.
- *
- * 🔴 WHY SCORING MUST NOT USE THE SALVAGE. The shared reader is deliberately
- * lenient: on a block js-yaml rejects it falls back to a regex salvage, so the
- * live PreToolUse rail still has *something* to enforce and the other fields
- * keep working. That is right for a rail and wrong for a SCORE. Measured
- * 2026-08-08: `readFrontmatter(bad)` returns `{data: null, malformed: true}` —
- * the tool KNOWS the block is broken — while `frontmatterList(…, "allowed-tools")`
- * on the same block returns `["Read","Bash"]`, the narrow contract the author
- * MEANT. Strict js-yaml on it throws `bad indentation of a mapping entry`. So a
- * unit whose contract a strict loader rejects was graded as though it had
- * declared exactly that narrow contract: the Safety ring read BETTER than the
- * truth, on the optimistic branch, in the tool whose own thesis is that the
- * presence of a declaration is not the enforcement of it.
- *
- * The trifecta detector is therefore told the list is a SALVAGE, and reads it as
- * one: it can only make the verdict worse (a salvaged all-three still convicts),
- * and anything short of that falls back to what the harness really yields from a
- * block it drops — no contract, i.e. inherits-all. The finding says which happened, so the author
- * can tell a dropped grade from a real capability. Strictly one-directional, the
- * same shape as the inherits-all monotonicity fix (#119). `frontmatter-valid`
- * reports the broken block itself; this is the half that stops the SCORE
- * disagreeing with it.
- *
- * DELIBERATELY NOT WIDER. The typo / never-available / MCP-server /
- * disallowed-tools cross-references keep using the salvage: they are diagnostics,
- * and suppressing them on a malformed file DELETES findings, which moves the
- * grade the optimistic way — the direction this whole fix exists to close. A real
- * vendored plugin in `test/dogfood` proves the point: `madappgang-frontend`'s
- * `tester.md` has both a malformed description and an explicit all-three-legs
- * tool list, and its `AskUserQuestion` never-available finding is true whether or
- * not the block parses.
- */
-function contractIsUnreadable(md: string, dialect: HarnessDialect): boolean {
-  return droppedByHarness(loadFrontmatter(md, dialect));
-}
+/** A header the harness ignores: a tool list in it bounds nothing. */
+const headerDropped = (record: SurfaceRecord): boolean =>
+  headerKind(record) === "dropped";
 
-/**
- * A tool-list field as the harness reads it: from the block it loads, even one
- * a strict parser rejects (#1108), and from the salvage of one it drops (which
- * {@link contractIsUnreadable} keeps out of the score). `null` when the key is
- * absent (inherits all), `[]` when it is present and empty.
- */
-function harnessToolList(
-  md: string,
-  key: string,
-  dialect: HarnessDialect,
-): readonly string[] | null {
-  return frontmatterList(loadedFields(loadFrontmatter(md, dialect)), key);
-}
+/** The name written, else the one the harness gives. */
+const nameOf = ({ record, loadedAs }: ReadSurface): string =>
+  record.name ?? loadedAs;
+
+/** The text the selector keys on: the description, else the first paragraph. */
+const effectiveDescription = (record: SurfaceRecord): string | undefined =>
+  record.description ?? firstBodyParagraph(record.body);
+
+/** Which entry of its file a unit is, said only where a file holds several. */
+const idField = ({ entry }: ReadSurface): { readonly id?: string } =>
+  entry.id === undefined ? {} : { id: entry.id };
 
 /**
  * The trifecta detectors this scan runs, for compile to refuse with: a skill
@@ -322,36 +262,13 @@ export function makeUnionClassifier(
   };
 }
 
-function skillName(path: string): string {
-  return (
-    path
-      .replace(/\/SKILL\.md$/, "")
-      .split("/")
-      .pop() ?? path
-  );
-}
-
-/**
- * Whether only a person can start the skill. The harness asks for the boolean
- * `true`, so a quoted `"true"` hides nothing. A header no parser reads has no
- * booleans: its text decides.
- */
-function onlyByPerson(md: string): boolean {
-  const header = readFrontmatter(md);
-  const key = "disable-model-invocation";
-  return header.data === null
-    ? frontmatterScalar(header, key) === "true"
-    : header.data[key] === true;
-}
-
 /**
  * The first prose paragraph of a SKILL.md body (after the frontmatter and any
  * leading `#` headings) — Claude Code's FALLBACK skill description when the
  * frontmatter omits `description`. Used so the trigger-surface check doesn't
  * overclaim "can't trigger" for a skill that has a usable body paragraph.
  */
-function firstBodyParagraph(md: string): string | undefined {
-  const body = frontmatterBody(md);
+function firstBodyParagraph(body: string): string | undefined {
   const para: string[] = [];
   for (const line of body.split(/\r?\n/)) {
     const t = line.trim();
@@ -364,36 +281,10 @@ function firstBodyParagraph(md: string): string | undefined {
   return para.join(" ").trim() || undefined;
 }
 
-/**
- * The body of a SKILL.md with the leading `---` frontmatter block stripped, PLUS
- * how many lines that block consumed.
- *
- * 🔴 The count is returned rather than discarded because a downstream detector
- * emits LINE NUMBERS. `markdownRefs` counts from one over whatever string it is
- * given, so a coordinate computed over the body is short by exactly the stripped
- * frontmatter — on a 5-line block, the ref on file line 11 printed as 6 (#206).
- * A struct instead of a bare string so the offset is in the caller's hand at the
- * call site, not something to remember.
- */
-function skillBody(md: string): { body: string; strippedLines: number } {
-  const body = md.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
-  const consumed = md.slice(0, md.length - body.length);
-  // Newlines in the consumed prefix == lines before the body starts. Counts a
-  // CRLF file identically (the `\r` rides along inside the line).
-  return { body, strippedLines: consumed.split("\n").length - 1 };
-}
-
 /** The plugin-root + dialect context skill scanning needs. */
 export interface SkillScanContext {
   readonly root: string;
   readonly dialect: HarnessDialect;
-  /**
-   * Materialized-key → real on-disk path (from `loadPlugin`). A surface can be
-   * materialized under a canonical key while living at a different root (repo-root
-   * `skills/` vs project-level `.claude/skills/`), so bundled-resource resolution
-   * uses the true dir from here rather than reverse-guessing from the key.
-   */
-  readonly sources?: Record<string, string>;
   /** OPT-IN top-level shared-resource dirs (`.testbudrc.json` `sharedDirs`). */
   readonly sharedDirs?: readonly string[];
   /**
@@ -482,23 +373,19 @@ function afterOptOut(
  * bounded by its own `disallowed-tools:` (see `skillTrifectaIssue`).
  */
 function skillPoolTrifecta(
-  md: string,
+  record: SkillRecord,
   fork: ForkReading,
   dialect: HarnessDialect,
 ): TrifectaFinding | null {
   if (fork.kind !== "not-forked") return forkTrifectaIssue(fork, dialect);
-  return skillTrifectaIssue(
-    harnessToolList(md, "disallowed-tools", dialect),
-    dialect,
-    {
-      // Whether that list came out of a block the harness DROPS — a fence
-      // inside frontmatter that does not load is no fence.
-      contractUnreadable: contractIsUnreadable(md, dialect),
-      // Never a bound — read only to tell whether the skill ADDS a leg tool
-      // itself, which makes the finding the skill's rather than the session's.
-      preApproved: harnessToolList(md, "allowed-tools", dialect),
-    },
-  );
+  return skillTrifectaIssue(record.disallowedTools ?? null, dialect, {
+    // Whether that list came out of a block the harness DROPS — a fence
+    // inside frontmatter that does not load is no fence.
+    contractUnreadable: headerDropped(record),
+    // Never a bound — read only to tell whether the skill ADDS a leg tool
+    // itself, which makes the finding the skill's rather than the session's.
+    preApproved: record.allowedTools ?? null,
+  });
 }
 
 /**
@@ -508,16 +395,18 @@ function skillPoolTrifecta(
  * attacker content, so a user-invoked one is excluded.
  */
 function skillSafetyTrifecta(
-  md: string,
+  { text, record }: ReadSurface<"skill">,
   skill: {
-    readonly userInvoked: boolean;
     readonly fork: () => ForkReading;
     readonly dialect: HarnessDialect;
   },
 ): TrifectaFinding | null {
-  if (!frontmatterAtStart(md)) return skillTrifectaIssue(null, skill.dialect);
-  if (skill.userInvoked) return null;
-  return skillPoolTrifecta(md, skill.fork(), skill.dialect);
+  // A harness reads a header only at the top of the file: one behind a comment
+  // bounds nothing, though the parse finds it.
+  if (headerKind(record) === "absent" || text.trimStart().startsWith("<!--"))
+    return skillTrifectaIssue(null, skill.dialect);
+  if (record.userInvoked === true) return null;
+  return skillPoolTrifecta(record, skill.fork(), skill.dialect);
 }
 
 /**
@@ -527,19 +416,19 @@ function skillSafetyTrifecta(
  */
 function forkOf(
   ctx: SkillScanContext,
-  md: string,
+  { text, record }: ReadSurface<"skill">,
   onDiskDir: string | undefined,
 ): ForkReading {
   // A header a strict loader rejects names no agent: the skill runs in the session.
   if (
     ctx.readFork === undefined ||
     onDiskDir === undefined ||
-    contractIsUnreadable(md, ctx.dialect)
+    headerDropped(record)
   )
     return { kind: "not-forked" };
   const rel = relative(ctx.root, onDiskDir);
   if (rel === "" || rel.startsWith("..")) return { kind: "not-forked" };
-  return ctx.readFork({ path: rel, content: md });
+  return ctx.readFork({ path: rel, content: text });
 }
 
 /**
@@ -624,7 +513,6 @@ export function detectOwnTestSignal(
 interface SkillPlace {
   readonly skillDir: string;
   readonly onDiskDir: string | undefined;
-  readonly userInvoked: boolean;
 }
 
 /**
@@ -634,26 +522,24 @@ interface SkillPlace {
  */
 function skillUnit(
   ctx: SkillScanContext,
-  md: string,
+  skill: ReadSurface<"skill">,
   at: SkillPlace,
 ): ReturnType<typeof withStamp> & { readonly installedFrom?: string } {
   const installedFrom = ctx.installedFrom?.(at.skillDir);
   if (installedFrom !== undefined)
-    return { ...withStamp(md, ctx.stamp, null), installedFrom };
+    return { ...withStamp(skill.text, ctx.stamp, null), installedFrom };
   return withStamp(
-    md,
+    skill.text,
     ctx.stamp,
-    skillSafetyTrifecta(md, {
-      userInvoked: at.userInvoked,
-      fork: () => forkOf(ctx, md, at.onDiskDir),
+    skillSafetyTrifecta(skill, {
+      fork: () => forkOf(ctx, skill, at.onDiskDir),
       dialect: ctx.dialect,
     }),
   );
 }
 
 export function scanSkills(
-  files: Record<string, string>,
-  cls: SurfaceClassifier,
+  found: readonly ReadSurface<"skill">[],
   ctx: SkillScanContext,
 ): ScanSkill[] {
   const { root, sharedDirs } = ctx;
@@ -662,21 +548,17 @@ export function scanSkills(
   // subdir. Resolve them against that, not the scoped subdir.
   const sharedDirsRoot = ctx.sharedDirsRoot ?? root;
   const out: ScanSkill[] = [];
-  for (const [path, md] of Object.entries(files)) {
-    if (!cls.isSkill(path)) continue;
+  for (const skill of found) {
+    const { key: path, record } = skill;
     // A plugin's skill is keyed where a project keeps one, so the loader says
     // where it really is; without a loader the key is the path.
-    const source = ctx.sources?.[path];
+    const source = skill.onDisk;
     const onDisk = source ?? resolve(root, path);
-    const fm = frontmatter(md);
     // A skill's trigger surface is its frontmatter `description` OR — when that's
     // absent — Claude Code's fallback to the first body paragraph. Only when
     // NEITHER exists is the skill genuinely undescribed (can't be selected). The
     // explicit-frontmatter best-practice is the separate `skill-frontmatter` rule.
-    const effectiveDesc = fm.description ?? firstBodyParagraph(md);
-    // Read from the header, never the body: a body that QUOTES the key (a code
-    // block, an example) must not take a skill out of the Safety ring.
-    const userInvoked = onlyByPerson(md);
+    const effectiveDesc = effectiveDescription(record);
     // Bundled-resource refs resolve against the skill's OWN dir (resources ship
     // beside the SKILL.md).
     const skillDir = dirname(onDisk);
@@ -685,14 +567,13 @@ export function scanSkills(
     // a ref under one of those declared dirs against the repo root — OPT-IN, so a
     // repo that doesn't set it is byte-identical to before (no masking of a real
     // missing bundled resource). See feedback P1-4.
-    const { body: bodyMd, strippedLines } = skillBody(md);
-    const resourceIssues = skillResourceIssues(bodyMd, skillDir, {
+    const resourceIssues = skillResourceIssues(record.body, skillDir, {
       repoRoot: sharedDirsRoot,
       sharedDirs,
       existsSync: ctx.existsSync,
       // Findings carry a line number the author is meant to OPEN, so give the
       // detector back the frontmatter it never saw (#206).
-      lineOffset: strippedLines,
+      lineOffset: record.linesBefore ?? "unknown",
     });
     // The lethal trifecta is a property of what a unit CAN do. For a SKILL that is
     // NOT its `allowed-tools:` — measured 2026-08-11, and documented by Claude Code
@@ -704,24 +585,22 @@ export function scanSkills(
     // why the two fence states are presented differently but graded the same.
     // Only a model-invocable skill can be hijacked by attacker content, so a
     // user-invoked one is excluded.
-    const unit = skillUnit(ctx, md, {
-      skillDir,
-      onDiskDir: source,
-      userInvoked,
-    });
+    const unit = skillUnit(ctx, skill, { skillDir, onDiskDir: source });
     out.push({
-      name: fm.name ?? skillName(path),
+      name: nameOf(skill),
+      ...idField(skill),
       // Report the real on-disk path, not the synthetic materialize key (E1).
-      path: reportedSurfacePath(path, source, root),
+      path: skill.entry.path,
       hasDescription: Boolean(effectiveDesc && effectiveDesc.length >= 20),
       description: effectiveDesc?.trim(),
-      userInvoked,
+      userInvoked: record.userInvoked === true,
       resourceIssues,
-      allowedTools: resolveAllowedTools(md, ctx.dialect),
+      allowedTools: resolveAllowedTools(record.allowedTools ?? [], ctx.dialect),
       // A SKILL.md opening with `name:`/`description:` but no `---` fence loads
       // as plain body → the skill is invisible. Inspect the RAW md (not the
       // frontmatter-stripped body) so the unfenced keys are visible.
-      fenceIssue: skillMissingFence(md),
+      fenceIssue:
+        headerKind(record) === "absent" ? skillMissingFence(skill.text) : null,
       ...unit,
     });
   }
@@ -746,20 +625,11 @@ export function scanSkills(
  * reader can open.
  */
 export function skillRefSources(
-  files: Record<string, string>,
-  cls: SurfaceClassifier,
-  ctx: { readonly root: string; readonly sources?: Record<string, string> },
+  found: readonly ReadSurface<"skill">[],
 ): SkillRefSource[] {
-  const out: SkillRefSource[] = [];
-  for (const [path, content] of Object.entries(files)) {
-    if (!cls.isSkill(path)) continue;
-    out.push({
-      name: frontmatter(content).name ?? skillName(path),
-      path: reportedSurfacePath(path, ctx.sources?.[path], ctx.root),
-      content,
-    });
-  }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
+  return found
+    .map((s) => ({ name: nameOf(s), path: s.entry.path, content: s.text }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**
@@ -770,48 +640,22 @@ export function skillRefSources(
  * the NCD precision-proxy. See description-overlap.ts.
  */
 function modelInvocableSkillSurfaces(
-  files: Record<string, string>,
-  cls: SurfaceClassifier,
-  where?: SurfacePathContext,
+  found: readonly ReadSurface<"skill">[],
 ): DescribedSurface[] {
-  const surfaces: DescribedSurface[] = [];
-  for (const [path, md] of Object.entries(files)) {
-    if (!cls.isSkill(path)) continue;
-    if (onlyByPerson(md)) continue;
-    const fm = frontmatter(md);
-    const description = fm.description ?? firstBodyParagraph(md);
-    if (!description || description.length < 20) continue;
-    surfaces.push({
-      name: fm.name ?? skillName(path),
-      description,
-      // The NAME alone stopped identifying a surface once the loader began
-      // reading both discovery levels: a repo carrying `skills/x` AND
-      // `.claude/skills/x` has two skills called `x`. Report the real path
-      // (never the synthetic key) so the pair is actionable.
-      ...(where
-        ? {
-            where: reportedSurfacePath(path, where.sources?.[path], where.root),
-          }
-        : {}),
-    });
-  }
-  return surfaces;
-}
-
-/** Where a materialized key really lives — for reporting a surface by path. */
-export interface SurfacePathContext {
-  readonly root: string;
-  readonly sources?: Record<string, string>;
+  return found.flatMap((skill): readonly DescribedSurface[] => {
+    const description = effectiveDescription(skill.record);
+    if (skill.record.userInvoked === true) return [];
+    if (description === undefined || description.length < 20) return [];
+    // The NAME alone does not identify a surface: `skills/x` and
+    // `.claude/skills/x` are both called `x`, so the pair names its files.
+    return [{ name: nameOf(skill), description, where: skill.entry.path }];
+  });
 }
 
 export function descriptionOverlapsFor(
-  files: Record<string, string>,
-  cls: SurfaceClassifier,
-  where?: SurfacePathContext,
+  found: readonly ReadSurface<"skill">[],
 ): DescriptionOverlap[] {
-  return findDescriptionOverlaps(
-    modelInvocableSkillSurfaces(files, cls, where),
-  );
+  return findDescriptionOverlaps(modelInvocableSkillSurfaces(found));
 }
 
 /**
@@ -820,20 +664,15 @@ export function descriptionOverlapsFor(
  * overlap check. See skill-description-budget.ts.
  */
 export function descriptionBudgetFor(
-  files: Record<string, string>,
-  cls: SurfaceClassifier,
-  where?: SurfacePathContext,
+  found: readonly ReadSurface<"skill">[],
 ): DescriptionBudgetIssue[] {
-  return findDescriptionBudgetIssues(
-    modelInvocableSkillSurfaces(files, cls, where),
-  );
+  return findDescriptionBudgetIssues(modelInvocableSkillSurfaces(found));
 }
 
 export function scanAgents(
-  files: Record<string, string>,
+  found: readonly ReadSurface<"agent">[],
   dialect: HarnessDialect,
   declaredServers: readonly string[],
-  cls: SurfaceClassifier,
   // Source-mapping context (dogfood E1): the scan `root` + the loader's canonical
   // key → real on-disk path map, so a materialized agent reports its REAL path
   // instead of the synthetic `.claude/agents/…` key. Optional so a caller that
@@ -841,15 +680,13 @@ export function scanAgents(
   // `stamp`: how to judge testbud's stamp on a compiled agent (see
   // `SkillScanContext.stamp`); left off, no stamp is read.
   ctx?: {
-    root: string;
-    sources?: Record<string, string>;
     stamp?: StampCheck;
   },
 ): ScanAgent[] {
   const out: ScanAgent[] = [];
-  for (const [path, md] of Object.entries(files)) {
-    if (!cls.isAgent(path)) continue;
-    const tools = harnessToolList(md, "tools", dialect);
+  for (const agent of found) {
+    const { record } = agent;
+    const tools = record.tools ?? null;
     // Whether that list came out of a block a strict loader REJECTS — see
     // `contractIsUnreadable`. Scoped to the trifecta (the Safety ring) on
     // purpose: the typo / MCP / disallowed-tools cross-references below are
@@ -857,7 +694,7 @@ export function scanAgents(
     // findings — moving the grade in the optimistic direction this fix exists to
     // stop. A salvage is too weak to earn a unit a clean bill of health; it is
     // plenty strong enough to convict.
-    const contractUnreadable = contractIsUnreadable(md, dialect);
+    const contractUnreadable = headerDropped(record);
     // An inherits-all agent (no `tools:` line) grants access to every tool
     // including every side-effecting one — pass the wildcard sentinel so
     // effectSurface correctly classifies it as `"unrestricted"`.
@@ -865,17 +702,16 @@ export function scanAgents(
     // Classify ONCE; the scored and advisory halves are two views of one result,
     // so they cannot disagree about what the vocabulary said.
     const vocabIssues = tools
-      ? verifyToolContract(tools, dialect, agentRoleOf(md, dialect))
+      ? verifyToolContract(tools, dialect, record.role ?? "subagent")
       : [];
-    const disallowed = harnessToolList(md, "disallowedTools", dialect) ?? [];
+    const disallowed = record.disallowedTools ?? [];
     out.push({
       // The layout-scoped identity, NOT the basename — see `agentSurfaceName`
       // for why recursion makes a basename unsafe here. Identical to the
       // basename for a top-level agent, so no existing report moves.
-      name: cls.agentName(path) ?? basename(path, ".md"),
-      path: ctx
-        ? reportedSurfacePath(path, ctx.sources?.[path], ctx.root)
-        : path,
+      name: agent.loadedAs,
+      ...idField(agent),
+      path: agent.entry.path,
       tools,
       // Cross-reference the declared rail against the dialect catalog — the moat.
       // The SCORED half only: a tool the platform withholds unconditionally, or a
@@ -908,7 +744,7 @@ export function scanAgents(
       // case — pass the wildcard sentinel so it's distinguished from an EXPLICIT
       // empty `tools: []` (zero tools → no trifecta). One detector, no drift.
       ...withStamp(
-        md,
+        agent.text,
         ctx?.stamp,
         TRIFECTA_DETECTORS.unit(tools ?? ["*"], dialect, {
           contractUnreadable,
@@ -1299,22 +1135,20 @@ export function isDependencyPath(absPath: string): boolean {
 function agentIssue(
   path: string,
   missing: readonly ("name" | "description")[],
-  cls: SurfaceClassifier,
+  loadedAs: string,
 ): string {
-  const loadedAs = cls.agentName(path);
-  return missing.includes("name") && loadedAs !== null
+  return missing.includes("name")
     ? `agent ${path} has no \`name\` in its frontmatter, so it loads under its file name, as \`${loadedAs}\`; name and describe it, or move it out of the agents directory if it is documentation.`
     : `agent ${path} is missing required frontmatter: ${missing.join(", ")}, so it won't register.`;
 }
 
 export function frontmatterIssuesFor(
-  files: Record<string, string>,
-  cls: SurfaceClassifier,
+  found: readonly ReadSurface<"agent">[],
 ): FrontmatterIssue[] {
   const out: FrontmatterIssue[] = [];
-  for (const [path, md] of Object.entries(files)) {
-    if (!cls.isAgent(path)) continue; // skills require no frontmatter (dir/body fallbacks)
-    const fm = frontmatter(md);
+  // skills require no frontmatter (dir/body fallbacks)
+  for (const agent of found) {
+    const { key: path, record: fm } = agent;
     const missing: ("name" | "description")[] = [];
     if (!fm.name) missing.push("name");
     if (!fm.description) missing.push("description");
@@ -1323,7 +1157,7 @@ export function frontmatterIssuesFor(
       path,
       kind: "agent",
       missing,
-      message: agentIssue(path, missing, cls),
+      message: agentIssue(labelOf(agent), missing, agent.loadedAs),
     });
   }
   return out.sort((a, b) => a.path.localeCompare(b.path));
@@ -1375,13 +1209,12 @@ function closeCandidate(
  * into the `subagent-frontmatter` rule. Agents only (skills have no model/color).
  */
 export function frontmatterValueIssuesFor(
-  files: Record<string, string>,
-  cls: SurfaceClassifier,
+  found: readonly ReadSurface<"agent">[],
 ): FrontmatterValueIssue[] {
   const out: FrontmatterValueIssue[] = [];
-  for (const [path, md] of Object.entries(files)) {
-    if (!cls.isAgent(path)) continue;
-    const fm = frontmatter(md);
+  for (const agent of found) {
+    const { key: path, record: fm } = agent;
+    const label = labelOf(agent);
     // A model id with a digit/hyphen is an explicit form, not an alias typo.
     if (fm.model && !/[0-9-]/.test(fm.model)) {
       const near = closeCandidate(fm.model, MODEL_ALIASES);
@@ -1391,7 +1224,7 @@ export function frontmatterValueIssuesFor(
           field: "model",
           value: fm.model,
           suggestion: near,
-          message: `agent ${path} has model "${fm.model}", not a known alias, so it silently falls back. Did you mean "${near}"?`,
+          message: `agent ${label} has model "${fm.model}", not a known alias, so it silently falls back. Did you mean "${near}"?`,
         });
       }
     }
@@ -1403,7 +1236,7 @@ export function frontmatterValueIssuesFor(
           field: "color",
           value: fm.color,
           suggestion: near,
-          message: `agent ${path} has color "${fm.color}", not a valid color, so it's ignored. Did you mean "${near}"?`,
+          message: `agent ${label} has color "${fm.color}", not a valid color, so it's ignored. Did you mean "${near}"?`,
         });
       }
     }
@@ -1434,42 +1267,52 @@ export type HarnessFrontmatterDialect = Pick<
  * `paths:` strictly too, so a strict-invalid rule reads as dropped.
  */
 export function malformedFrontmatterFor(
-  files: Record<string, string>,
-  cls: SurfaceClassifier,
+  units: readonly ReadSurface<"skill" | "agent">[],
+  rules: Readonly<Record<string, string>>,
   dialect: HarnessFrontmatterDialect,
 ): FrontmatterParseIssue[] {
-  const out: FrontmatterParseIssue[] = [];
-  for (const [path, md] of Object.entries(files)) {
-    // Rules join skills + agents here: `.claude/rules/*.md` carries a `paths:`
-    // frontmatter key that SCOPES the instruction, so unparseable YAML there
-    // silently changes which files the rule applies to — the same defect this
-    // check exists for, on a surface no layout named until now (#175.3).
-    const unit = cls.isSkill(path) || cls.isAgent(path);
-    if (!unit && !cls.isRule(path)) continue;
-    const verdict = loadFrontmatter(md, unit ? dialect : {});
-    const issue = parseIssueOf(path, verdict, dialect.name);
-    if (issue !== null) out.push(issue);
-  }
-  return out.sort((a, b) => a.path.localeCompare(b.path));
+  // Rules join skills + agents here: `.claude/rules/*.md` carries a `paths:`
+  // frontmatter key that SCOPES the instruction, so unparseable YAML there
+  // silently changes which files the rule applies to (#175.3). A rule is not a
+  // surface with a record, so its text is read here.
+  const read = [
+    ...units.map((u) => ({
+      path: u.key,
+      label: labelOf(u),
+      header: u.record.header,
+    })),
+    ...Object.entries(rules).map(([path, text]) => ({
+      path,
+      label: path,
+      header: loadFrontmatter(text, {}),
+    })),
+  ];
+  return read
+    .flatMap(({ path, label, header }) => {
+      const issue = parseIssueOf({ path, label }, header, dialect.name);
+      return issue === null ? [] : [issue];
+    })
+    .sort((a, b) => a.path.localeCompare(b.path));
 }
 
 /** The `frontmatter-valid` finding for one verdict, or null when the block parses. */
 function parseIssueOf(
-  path: string,
-  verdict: LoadVerdict,
+  { path, label }: { readonly path: string; readonly label: string },
+  verdict: SurfaceHeader | LoadVerdict = { kind: "loaded" },
   harness: string,
 ): FrontmatterParseIssue | null {
   switch (verdict.kind) {
     case "absent":
+    case "loaded":
     case "loaded-strict":
       return null;
     case "loaded-lenient": {
       const { strictError } = verdict;
-      const message = `${path}: strict YAML parsers reject this frontmatter (${strictError}); ${harness} reads it, other tools may not; quoting the value makes it valid YAML.`;
+      const message = `${label}: strict YAML parsers reject this frontmatter (${strictError}); ${harness} reads it, other tools may not; quoting the value makes it valid YAML.`;
       return { kind: "loaded-lenient", path, strictError, message };
     }
     case "dropped": {
-      const message = `${path}: frontmatter is not valid YAML; fields may not parse as intended (a colon, quote, or bracket likely needs escaping/quoting).`;
+      const message = `${label}: frontmatter is not valid YAML; fields may not parse as intended (a colon, quote, or bracket likely needs escaping/quoting).`;
       return { kind: "dropped", path, message };
     }
     default:
@@ -1487,13 +1330,11 @@ function parseIssueOf(
  * scored) and gated by the `skill-frontmatter` lint rule (warn by default).
  */
 export function skillMetaIssuesFor(
-  files: Record<string, string>,
-  cls: SurfaceClassifier,
+  found: readonly ReadSurface<"skill">[],
 ): FrontmatterIssue[] {
   const out: FrontmatterIssue[] = [];
-  for (const [path, md] of Object.entries(files)) {
-    if (!cls.isSkill(path)) continue;
-    const fm = frontmatter(md);
+  for (const skill of found) {
+    const { key: path, record: fm } = skill;
     const missing: ("name" | "description")[] = [];
     if (!fm.name) missing.push("name");
     if (!fm.description) missing.push("description");
@@ -1502,7 +1343,7 @@ export function skillMetaIssuesFor(
       path,
       kind: "skill",
       missing,
-      message: `skill ${path} has no explicit frontmatter ${missing.join(" / ")}; recommended for a reliable trigger surface (it still loads via the dir-name / first-paragraph fallback).`,
+      message: `skill ${labelOf(skill)} has no explicit frontmatter ${missing.join(" / ")}; recommended for a reliable trigger surface (it still loads via the dir-name / first-paragraph fallback).`,
     });
   }
   return out.sort((a, b) => a.path.localeCompare(b.path));
@@ -1683,12 +1524,6 @@ export function collectVocabularyNotes(
     })),
     ...agents.flatMap((a) => groupAgentToolNotes(a)),
   ];
-}
-
-/** The role an agent file is written for, read from its own frontmatter keys. */
-function agentRoleOf(md: string, dialect: HarnessDialect): AgentRole {
-  const { data } = loadedFields(loadFrontmatter(md, dialect));
-  return agentRole(Object.keys(data ?? {}), dialect);
 }
 
 /**

@@ -45,7 +45,11 @@ import {
 export interface ReferenceSource {
   /** Repo-relative path of the file. */
   readonly path: string;
+  /** Which entry of `path` this is, when one file holds several. */
+  readonly id?: string;
   readonly text: string;
+  /** Set when `text` is not lines of the file as they stand: findings name no line. */
+  readonly linesUnknown?: boolean;
   /** Further directories its paths may be relative to (a skill's own directory). */
   readonly roots?: readonly string[];
   /**
@@ -69,8 +73,8 @@ export type DeadResolution =
 export interface DeadReference {
   /** Repo-relative path of the file that makes it. */
   readonly from: string;
-  /** 1-based line of the reference in that file. */
-  readonly line: number;
+  /** 1-based line of the reference in that file; absent when it is not known. */
+  readonly line?: number;
   /** The reference as written. */
   readonly token: string;
   readonly via: ReferenceVia;
@@ -323,7 +327,7 @@ const deadOf = (
   resolution: DeadResolution,
 ): DeadReference => ({
   from: source.path,
-  line: c.line,
+  ...(source.linesUnknown === true ? {} : { line: c.line }),
   token: c.token,
   via: c.via,
   resolution,
@@ -375,6 +379,6 @@ export function deadReferences(
   const allPaths = (): readonly string[] => walk("");
   return uniqueBy(
     sources.filter((s) => !excluded(s.path)),
-    (s) => s.path,
+    (s) => JSON.stringify([s.path, s.id]),
   ).flatMap((s) => deadIn(s, { list, ignores }, allPaths));
 }

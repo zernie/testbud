@@ -16,9 +16,10 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import { checkPaths, commandsIn, renderHookCheck } from "./hook-check.js";
 import { HOOK_CHECK_REF, sessionCheckCommand } from "./core/hook-command.js";
 import { readHookRuntime } from "./hook-install.js";
+import type { ReadOutcome } from "./core/file-view.js";
 import type { ConfigFile } from "./core/layout-files.js";
 import { settingsTarget } from "./core/layout-lists.js";
-import { renderSettings } from "./core/settings-codec.js";
+import { editSettings, settingsIn } from "./core/settings-edit.js";
 
 /** A harness whose hooks are shell commands listed in a settings file. */
 type ShellAdapter = Extract<HarnessAdapter, { readonly shellHooks: true }>;
@@ -31,45 +32,37 @@ function isShellAdapter(adapter: HarnessAdapter): adapter is ShellAdapter {
 interface Installed {
   readonly adapter: ShellAdapter;
   readonly target: ConfigFile;
-  readonly settings: Record<string, unknown>;
+  readonly settings: Readonly<Record<string, unknown>>;
+}
+
+/** The file's text, or that there is none yet; one that cannot be read throws. */
+function read(path: string): ReadOutcome {
+  return existsSync(path)
+    ? { kind: "text", text: readFileSync(path, "utf-8") }
+    : { kind: "missing" };
 }
 
 /** One harness's settings as a plain object, or `undefined` if the file does not exist yet. */
 function readSettings(
   target: ConfigFile,
   cwd: string,
-): Record<string, unknown> | undefined {
-  const file = resolve(cwd, target.path);
-  return existsSync(file)
-    ? target.codec.parse(readFileSync(file, "utf-8"))
-    : undefined;
+): Installed["settings"] | undefined {
+  return settingsIn(target, read(resolve(cwd, target.path)));
 }
 
 /** Add the check's `SessionStart` entry to one harness's settings, or replace it where it already is. */
-function registerCheck(
-  { adapter, target, settings: existing }: Installed,
-  cwd: string,
-): void {
-  const merged = adapter.hookProtocol.mergeRegistrations(
-    existing,
-    {
-      SessionStart: [
-        {
-          hooks: [
-            {
-              type: "command",
-              command: sessionCheckCommand(adapter.layout.projectRootTokens),
-            },
-          ],
-        },
-      ],
-    },
-    HOOK_CHECK_REF,
-  );
+function registerCheck({ adapter, target }: Installed, cwd: string): void {
+  const command = sessionCheckCommand(adapter.layout.projectRootTokens);
   const path = resolve(cwd, target.path);
   // Over the file as it is, so the user's comments survive (#1039).
-  const previous = existsSync(path) ? readFileSync(path, "utf-8") : undefined;
-  writeFileSync(path, renderSettings(target.codec, merged, previous));
+  const { text } = editSettings(target, read(path), (existing) =>
+    adapter.hookProtocol.mergeRegistrations(
+      existing,
+      { SessionStart: [{ hooks: [{ type: "command", command }] }] },
+      HOOK_CHECK_REF,
+    ),
+  );
+  writeFileSync(path, text);
 }
 
 export function installHookCheck(

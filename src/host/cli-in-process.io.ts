@@ -18,6 +18,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Console } from "node:console";
 import { Writable } from "node:stream";
+import { failureText } from "../core/failure-text.js";
 
 /** How the run ended: the two endings `run` reports, or an error it let out. */
 export type CliEnd = "stopped" | "finished" | "threw";
@@ -179,14 +180,13 @@ function endOf(value: unknown): {
 
 /**
  * What the bin does with an error a verb throws (`die` in `src/cli.ts`): one
- * `✗ <message>` line on stderr, exit 2. `cli.ts` keeps no top-level imports so it
- * can report even a broken install, which is why the two lines are not shared.
+ * `✗ <text>` line on stderr, exit 2.
  */
 function died(
   e: unknown,
   err: Sink,
 ): { readonly end: CliEnd; readonly exitCode: number } {
-  err.write(`✗ ${e instanceof Error ? e.message : String(e)}\n`);
+  err.write(`✗ ${failureText(e)}\n`);
   return { end: "threw", exitCode: 2 };
 }
 

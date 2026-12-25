@@ -95,6 +95,20 @@ describe("the printed command", () => {
       await stepCommand({ kind: "install" }, { ...facts, name: "npm" }),
     ).toBe("npm install");
   });
+
+  test("a package.json nypm cannot read still leaves the lockfile to answer", async () => {
+    // Guards: nypm throws on each of these, naming no file.
+    for (const text of ["{", "null", '{"packageManager":[]}'])
+      expect(
+        await detectManager(project({ "package.json": text, "yarn.lock": "" })),
+      ).toMatchObject({ name: "yarn" });
+  });
+
+  test("a manager testbud cannot run names the file it is written in", async () => {
+    await expect(
+      stepCommand({ kind: "install" }, { ...facts, name: "zz" }),
+    ).rejects.toThrow(/^package\.json names .*"zz"/);
+  });
 });
 
 describe("the binary a step runs", () => {

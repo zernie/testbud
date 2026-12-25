@@ -1,6 +1,11 @@
-import { readFileSync, lstatSync, existsSync, realpathSync } from "node:fs";
+import {
+  readFileSync,
+  lstatSync,
+  statSync,
+  existsSync,
+  realpathSync,
+} from "node:fs";
 import { resolve, basename as pathBasename } from "node:path";
-import { cosmiconfigSync } from "cosmiconfig";
 // 🔴 A TOP-LEVEL IMPORT, and the lazy `require` it replaced is recorded because
 // the instinct to reintroduce it is correct-sounding: Zod is a ~45 ms cold
 // import and this module is on the CLI's barrel. Two measured facts settle it.
@@ -25,6 +30,7 @@ import { instructionSpecState } from "./integrity.js";
 import { INSTRUCTIONS, type InstructionKind } from "./instruction-kind.js";
 import { assertNever } from "./assert-never.js";
 import { handWrittenInstructionRemedy } from "./instruction-remedies.js";
+import { rawConfigOf, type RawConfig } from "./config-text.js";
 import {
   DEFAULT_RULE_MARKERS,
   formatConfigIssues,
@@ -136,24 +142,24 @@ export function findInstructionFiles(
 // Config loading
 // ---------------------------------------------------------------------------
 
+/** The one config file, read from the directory asked about and no other. */
+const CONFIG_FILE = ".testbudrc.json";
+
+function rawConfigIn(dir: string): RawConfig {
+  const path = resolve(dir, CONFIG_FILE);
+  if (!existsSync(path) || !statSync(path).isFile()) return { kind: "none" };
+  return rawConfigOf(() => readFileSync(path, "utf-8"));
+}
+
 /**
- * `.testbudrc.json` as the user wrote it — before defaults and presets — found
- * by the same search {@link loadConfig} makes; undefined when there is none or
- * it cannot be read. For the one question a parsed config cannot answer: did
- * the user's OWN config set a key, or did a default fill it in?
+ * `.testbudrc.json` as the user wrote it — before defaults and presets, from
+ * the directory {@link loadConfig} reads; undefined when there is none or it
+ * cannot be read. For the one question a parsed config cannot answer: did the
+ * user's OWN config set a key, or did a default fill it in?
  */
-export function readRawConfig(searchFrom?: string): unknown {
-  try {
-    const explorer = cosmiconfigSync("testbud", {
-      searchPlaces: [".testbudrc.json"],
-      mergeSearchPlaces: false,
-    });
-    return explorer.search(searchFrom)?.config;
-  } catch {
-    // No file, unreadable file, malformed JSON — the defaults, as always. A
-    // config we CAN read and refuse is a different thing, for `loadConfig`.
-    return undefined;
-  }
+export function readRawConfig(searchFrom = "."): unknown {
+  const raw = rawConfigIn(searchFrom);
+  return raw.kind === "read" ? raw.value : undefined;
 }
 
 /**
@@ -174,9 +180,9 @@ function warnOnce(lines: readonly string[]): void {
 /**
  * Read and VALIDATE `.testbudrc.json`.
  *
- * 🔴 `searchFrom` IS NOT A CONVENIENCE. cosmiconfig defaults to the process's
- * working directory and walks up — right for a CLI verb, where the user is
- * standing in the project they mean, and wrong for a hook, whose process has no
+ * 🔴 `searchFrom` IS NOT A CONVENIENCE. The default is the process's working
+ * directory — right for a CLI verb, where the user is standing in the project
+ * they mean, and wrong for a hook, whose process has no
  * stable cwd. A hook rail that omits it reads a DIFFERENT project's config, or
  * none, and the failure runs the wrong way: a missing file means defaults, so a
  * rule the author switched OFF comes back on, silently, because the file saying
@@ -219,10 +225,18 @@ export function loadConfig<C>(
   }> = {},
 ): C {
   const fallback = (): C => configDefaults(set, presets);
-  const read = readRawConfig(searchFrom);
-  if (read === undefined || read === null) return fallback();
+  const file = rawConfigIn(searchFrom ?? ".");
+  if (file.kind === "none") return fallback();
+  const refuse = (problems: readonly string[]): C => {
+    if (onInvalid === "throw")
+      throw new TestbudConfigError(problems.join("\n"));
+    for (const line of problems) console.warn(`⚠ ${line}`);
+    console.warn("⚠ Using default configuration.");
+    return fallback();
+  };
+  if (file.kind === "broken") return refuse([`${CONFIG_FILE}: ${file.why}`]);
   // A retired rule's key is dropped with one warning line, never refused.
-  const { raw, warnings } = withoutRetiredRules(read);
+  const { raw, warnings } = withoutRetiredRules(file.value);
   warnOnce(warnings);
 
   // The replaced keys get their own message BEFORE the schema's, because the
@@ -253,10 +267,7 @@ export function loadConfig<C>(
     if (parsed.success) return parsed.data;
     problems.push(...formatConfigIssues(set.schema, parsed.error.issues));
   }
-  if (onInvalid === "throw") throw new TestbudConfigError(problems.join("\n"));
-  for (const line of problems) console.warn(`⚠ ${line}`);
-  console.warn("⚠ Using default configuration.");
-  return fallback();
+  return refuse(problems);
 }
 
 // ---------------------------------------------------------------------------

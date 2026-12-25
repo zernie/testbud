@@ -53,6 +53,7 @@ import {
   diskHookScan,
   type DependencyFiles,
 } from "./hook-inventory.js";
+import { hookBlocksOf, hookSourceOf } from "./hook-blocks.js";
 // 🔴 THIS MODULE NO LONGER IMPORTS AN ADAPTER, and that is the point of the
 // change rather than tidiness. It is listed as a harness-agnostic detector and
 // it used to import `claudeCodeLayout` + `claudeCodeDialect` to DEFAULT five
@@ -403,10 +404,9 @@ export interface ScanTrifectaFinding {
 }
 
 /**
- * A hook-matcher finding with where its registration is written: the file the
- * loader read the hooks from (`LoadedPlugin.hooksFile`, relative to the
- * scanned directory), and the matcher's line there or why there is none
- * (`core/matcher-location.ts`). The file is carried in `at`, once.
+ * A hook-matcher finding with where its registration is written: the file it
+ * was read from, relative to the scanned directory, and the matcher's line
+ * there or why there is none (`core/matcher-location.ts`). The file is carried in `at`, once.
  */
 export type ScanHookMatcherFinding = Omit<HookMatcherFinding, "path"> & {
   readonly at: SourceLocation;
@@ -1196,18 +1196,15 @@ function notesOf(
 }
 
 /**
- * The hook-matcher findings of the hooks file the loader read, each located
- * in its file. No hooks file means no hooks were loaded, so no matcher to
- * judge. The file is read once, and only when it holds a finding, so a
+ * The hook-matcher findings, each located in the file its hook is written in.
+ * A file is read once, and only when it holds a finding, so a
  * repository with no dead matcher reads nothing more and never loads the
  * positional parser.
  */
 function locatedMatchers(
   view: FileView,
-  hooksFile: string | undefined,
-  judge: (file: string) => readonly HookMatcherFinding[],
+  found: readonly HookMatcherFinding[],
 ): readonly ScanHookMatcherFinding[] {
-  const found = hooksFile === undefined ? [] : judge(hooksFile);
   const reads = new Map(
     [...new Set(found.map((f) => f.path))].map((p) => [
       p,
@@ -1323,10 +1320,17 @@ export function scanPlugin(
   // tolerant of the Claude Code nested shape AND the Codex flat shape, so every
   // hook detector below consumes typed `HookRegistration[]` instead of re-walking
   // `unknown`. The single seam where the per-harness hook shape is absorbed.
-  const hookRegs = normalizeHooks(loaded.settings.hooks);
-  // As WRITTEN: a line is read by identity with what compile would write.
-  const asWritten = normalizeHooks(loaded.hooksAsWritten);
   const hookDisk = hookDiskOf(view);
+  // One file at a time, so a finding names the file its hook is written in: a
+  // harness may load several together. As WRITTEN, because a line is read by
+  // identity with what compile would write.
+  const { loaded: hookFiles } = hookBlocksOf(hookSourceOf(view), lay);
+  const inEachHooksFile = <T extends object>(
+    judge: (hooks: unknown) => readonly T[],
+  ): readonly InConfigFile<T>[] =>
+    hookFiles.flatMap(({ hooks: written, file }) =>
+      judge(written).map((issue) => ({ ...issue, configFile: file })),
+    );
   const hookReading = { disk: hookDisk, dependencies: reading.dependencies };
   const hookScan = diskHookScan(dir, lay, hookReading);
   // Every hook on disk — not the loader's choice, which is what a run executes.
@@ -1339,9 +1343,8 @@ export function scanPlugin(
   // (e.g. ananddtyagi/sugar's `[{event:"tool-use",…}]`) — `hookEventNames` reads
   // object keys only and returns [] for an array. We don't interpret a format we
   // don't own.
-  const eventNames = hookEventNames(loaded.settings.hooks);
-  const allHookEventIssues = verifyHookEvents(eventNames, dialect);
-  const hookEventIssues = scoredIssues(allHookEventIssues);
+  const unknownEvents = (written: unknown) =>
+    verifyHookEvents(hookEventNames(written), dialect);
   // The BOUNDED candidate set, read once and handed to the harness that owns
   // the instruction file this repo has. It replaced `readAlwaysLoaded`, which
   // expanded an ADAPTER's globs by walking the whole tree; the bound and the
@@ -1465,10 +1468,6 @@ export function scanPlugin(
     checked: checked.map((f) => f.path),
   });
   const where = { root: resolve(dir), sources: loaded.sources };
-  const inHooksFile = <T extends object>(issue: T): InConfigFile<T> => ({
-    ...issue,
-    configFile: loaded.hooksFile ?? "",
-  });
   return {
     dir,
     counted,
@@ -1494,18 +1493,21 @@ export function scanPlugin(
     skillRefIssues: brokenSkillRefs(
       skillRefSources(loaded.files, cls, where),
     ).map((i) => ({ path: i.path, message: formatSkillRefIssue(i) })),
-    hookEventIssues: hookEventIssues.map(inHooksFile),
-    vocabularyNotes: collectVocabularyNotes(allHookEventIssues, agents),
+    hookEventIssues: inEachHooksFile((written) =>
+      scoredIssues(unknownEvents(written)),
+    ),
+    vocabularyNotes: collectVocabularyNotes(
+      unknownEvents(loaded.settings.hooks),
+      agents,
+    ),
     ...(notLoadedAgents.length > 0 ? { notLoadedAgents } : {}),
     frontmatterIssues: remap(frontmatterIssuesFor(loaded.files, cls)),
     frontmatterValueIssues: remap(frontmatterValueIssuesFor(loaded.files, cls)),
     skillMetaIssues: remap(skillMetaIssuesFor(loaded.files, cls)),
     mcpIssues: mcpIssuesIn(mcp),
-    mcpHookIssues: verifyMcpHookTargets(
-      loaded.settings.hooks,
-      declaredServers,
-      dialect,
-    ).map(inHooksFile),
+    mcpHookIssues: inEachHooksFile((written) =>
+      verifyMcpHookTargets(written, declaredServers, dialect),
+    ),
     descriptionOverlaps: descriptionOverlapsFor(loaded.files, cls, where),
     descriptionBudgetIssues: descriptionBudgetFor(loaded.files, cls, where),
     ...collectSurfaceFindings(agents, skills),
@@ -1531,17 +1533,25 @@ export function scanPlugin(
     delegationRisks: collectDelegationTrifecta(agents, dialect),
     hookBlockFindings:
       blockIneffectiveEventsOf(dialect).length > 0
-        ? hookBlockIssues(collectHookBlockEntries(asWritten, hookScan), {
-            noEffectEvents: new Set(blockIneffectiveEventsOf(dialect)),
-            permissionDecisionEvents: new Set(
-              permissionDecisionEventsOf(dialect),
+        ? inEachHooksFile((written) =>
+            hookBlockIssues(
+              collectHookBlockEntries(normalizeHooks(written), hookScan),
+              {
+                noEffectEvents: new Set(blockIneffectiveEventsOf(dialect)),
+                permissionDecisionEvents: new Set(
+                  permissionDecisionEventsOf(dialect),
+                ),
+                readFileSync: hookDisk.read,
+              },
             ),
-            readFileSync: hookDisk.read,
-          }).map(inHooksFile)
+          )
         : [],
-    hookMatcherFindings: locatedMatchers(view, loaded.hooksFile, (file) =>
+    hookMatcherFindings: locatedMatchers(
+      view,
       hookMatcherIssues(
-        collectHookMatchers(hookRegs, file),
+        hookFiles.flatMap(({ hooks: written, file }) =>
+          collectHookMatchers(normalizeHooks(written), file),
+        ),
         declaredServers,
         dialect,
       ),

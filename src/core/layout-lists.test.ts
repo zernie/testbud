@@ -10,6 +10,7 @@ import {
   projectHome,
   rootedFolders,
   settingsFiles,
+  settingsTarget,
   suffixOf,
 } from "./layout-lists.js";
 import { jsonSettingsCodec as codec } from "./settings-codec.js";
@@ -119,6 +120,12 @@ test("settings: the committed files first, each with its scope", () => {
     [".one/a.local.json", "local"],
   ]);
   expect(settingsFiles({ ...layout, settings: undefined })).toEqual([]);
+});
+
+test("testbud writes to the first committed settings file, and to no other", () => {
+  // Guards: a write to a personal file, or to the second file of the list.
+  expect(settingsTarget(layout)?.path).toBe(".one/a.json");
+  expect(settingsTarget({ settings: undefined })).toBeUndefined();
 });
 
 describe.each(ADAPTERS)("$name", ({ layout: shipped }) => {

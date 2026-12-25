@@ -33,7 +33,7 @@ import { ADAPTERS } from "./adapter-registry.js";
 import { checkHookStamp } from "./core/hook-stamp.js";
 import { stampHook } from "./core/hook-program.js";
 import { findIntegrityHeader } from "./core/integrity-header.js";
-import { skillsHome } from "./core/layout.js";
+import { projectHome } from "./core/layout-lists.js";
 import {
   LEGACY_CONFIG_FILE,
   LEGACY_NAME,
@@ -79,7 +79,7 @@ afterAll(() => {
 
 /** The skill homes of every harness that has one. */
 const SKILL_HOMES = ADAPTERS.flatMap((a) => {
-  const home = skillsHome(a.layout);
+  const home = projectHome(a.layout, "skill");
   return home === null ? [] : [home];
 });
 

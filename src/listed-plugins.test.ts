@@ -1,5 +1,4 @@
 /** Whichever harness lists a directory's plugins, the listing is found. */
-import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { HarnessAdapter } from "./core/adapter.js";
@@ -9,13 +8,16 @@ import { withoutRoots } from "./harness-selection.js";
 import { listedPlugins } from "./listed-plugins.js";
 import { readerOf, THREE } from "./third-harness.test-support.js";
 
+const listingOf = ({ name }: HarnessAdapter): string => `.${name}/market.json`;
+
+/** Each harness with a listing of its own: some registered ones have none. */
+const listing = (a: HarnessAdapter): HarnessAdapter => ({
+  ...a,
+  layout: { ...a.layout, marketplaces: [listingOf(a)] },
+});
 const md = readerOf("CLAUDE.md");
 const agents = readerOf("AGENTS.md");
-const three = mapNonEmpty(THREE, withoutRoots);
-
-const listingOf = ({ layout }: HarnessAdapter): string =>
-  layout.marketplacePath ??
-  join(dirname(layout.manifestPath), "marketplace.json");
+const three = mapNonEmpty(THREE, (a) => withoutRoots(listing(a)));
 
 /** `a`'s listing of these plugin sources. */
 const lists = (a: HarnessAdapter, ...sources: readonly unknown[]) => ({

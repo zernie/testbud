@@ -28,7 +28,6 @@ import {
 } from "./core/apply-rules.js";
 import { defaultSeverities } from "./core/rule.js";
 import { diskView } from "./host/disk-view.io.js";
-import { skillsHome } from "./core/layout.js";
 import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { auditAlertList, type AuditAlert, type ScanReport } from "./scan.js";
@@ -36,12 +35,19 @@ import { FINDINGS, reportWith } from "./score-fixtures.test-support.js";
 import { PRINTED_COVERAGE, PRINTED_RINGS } from "./score-core.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
+import { projectHome } from "./core/layout-lists.js";
 
 /**
  * R4: an alert never vanishes silently. A real scan of a directory whose
  * instruction file is over the harness's budget and which declares an MCP
  * config (a loader warning on every harness).
  */
+/** One MCP server at a key path of a config file. */
+const serverUnder = (key: readonly string[]): Record<string, unknown> =>
+  key.reduceRight<Record<string, unknown>>((inner, k) => ({ [k]: inner }), {
+    docs: { command: "docs" },
+  });
+
 sharedSuite("the first screen keeps every alert", (adapter) => {
   it("an over-budget instruction file prints, a loader warning is counted", () => {
     const { layout, dialect } = adapter;
@@ -55,8 +61,8 @@ sharedSuite("the first screen keeps every alert", (adapter) => {
       const manifests = layout.manifests.map((m) => m.path);
       layout.mcpFiles
         .filter((f) => !manifests.includes(f.path))
-        .forEach((f) => {
-          write(f.path, f.codec.render({}));
+        .forEach(({ path, key, codec }) => {
+          write(path, codec.render(serverUnder(key)));
         });
       const scan = applyRules(
         RULES,
@@ -351,7 +357,10 @@ sharedSuite(
       expect(integrity).toMatch(/not measured/);
     });
     it("beside a skill, the all-clear says it covers only what was checked", () => {
-      const skill = join(skillsHome(adapter.layout) ?? "skills", "notes");
+      const skill = join(
+        projectHome(adapter.layout, "skill") ?? "skills",
+        "notes",
+      );
       const { out, checked } = scannedScreen(adapter, {
         [adapter.layout.instructionFile]: prose,
         [join(skill, "SKILL.md")]:
@@ -410,7 +419,11 @@ sharedSuite("every ring row fits the first screen", (adapter) => {
     try {
       writeFileSync(join(dir, layout.instructionFile), "# Rules\n");
       // One skill with every leg closed: Tested has a surface, Safety is clean.
-      const skillDir = join(dir, skillsHome(layout) ?? "skills", "notes");
+      const skillDir = join(
+        dir,
+        projectHome(layout, "skill") ?? "skills",
+        "notes",
+      );
       mkdirSync(skillDir, { recursive: true });
       writeFileSync(
         join(skillDir, "SKILL.md"),

@@ -103,14 +103,11 @@ const claudeCodePorts = {
     // read it / AGENTS.md). The listing scores 2, not 3: it outranks a shared
     // AGENTS.md (#1011) but not another harness's own config, since a Codex
     // repo may also publish a listing for Claude Code users.
-    if (exists(claudeCodeLayout.manifestPath))
+    if (claudeCodeLayout.manifests.some((f) => exists(f.path)))
       return { specificity: 3, via: "manifest" };
-    if (exists(claudeCodeLayout.settingsPath))
+    if (claudeCodeLayout.settings?.repo.some((f) => exists(f.path)))
       return { specificity: 2, via: "settings" };
-    if (
-      claudeCodeLayout.marketplacePath !== undefined &&
-      exists(claudeCodeLayout.marketplacePath)
-    )
+    if (claudeCodeLayout.marketplaces?.some(exists))
       return { specificity: 2, via: "manifest" };
     if (exists(claudeCodeLayout.instructionFile))
       return { specificity: 1, via: "instruction-file" };

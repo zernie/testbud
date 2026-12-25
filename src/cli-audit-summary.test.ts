@@ -23,7 +23,6 @@ import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { AUDIT_SUMMARY_MARKER } from "./audit-pr-summary.js";
 import type { HarnessAdapter } from "./core/adapter.js";
-import { skillsHome } from "./core/layout.js";
 import { lastAuditRecord } from "./core/last-audit.js";
 import { enumerateEslintCatalog } from "./core/rule-catalog.js";
 import {
@@ -32,6 +31,7 @@ import {
   TESTBUD_DIR,
 } from "./local-files.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { projectHome } from "./core/layout-lists.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -73,7 +73,7 @@ function repoFor(adapter: HarnessAdapter): void {
     join(dir, layout.instructionFile),
     "# Project\n\nBe careful.\n",
   );
-  const skill = join(dir, skillsHome(layout) ?? "skills", "greet");
+  const skill = join(dir, projectHome(layout, "skill") ?? "skills", "greet");
   mkdirSync(skill, { recursive: true });
   writeFileSync(
     join(skill, "SKILL.md"),

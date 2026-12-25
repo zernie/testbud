@@ -11,11 +11,13 @@ import { describe, it, expect } from "vitest";
 import {
   INSTRUCTION_SHAPES,
   instructionCandidatePaths,
+  instructionViews,
   isInstructionShaped,
   isRepoRootedImport,
-  settingsSourcePaths,
   siblingNamed,
 } from "./instruction-chain.js";
+import type { PluginLayout } from "./layout.js";
+import { settingsCodecs } from "./settings-codec.js";
 import { claudeCodeLayout } from "../adapters/claude-code/layout.js";
 import { codexLayout } from "../adapters/codex/layout.js";
 
@@ -103,36 +105,56 @@ describe("the bound: what may be handed to a harness at all", () => {
   });
 });
 
-describe("settingsSourcePaths: the parse target and its per-machine sibling", () => {
-  // 🔴 THIS USED TO ASSERT THE SIBLING WAS DERIVED FOR EVERY LAYOUT, and the
-  // derivation was the defect: `siblingNamed`'s own docblock says the two
-  // vendors choose DIFFERENT words, so a core that picks one picks wrong for
-  // somebody. It spelled `.codex/config.local.toml` — a file Codex is not known
-  // to read — into the candidate set. The spelling is still derived from the
-  // word; the WORD is now declared by the adapter that observed it.
-  it("spells the sibling from the infix the LAYOUT declares", () => {
-    expect(settingsSourcePaths(claudeCodeLayout)).toEqual([
-      ".claude/settings.json",
-      ".claude/settings.local.json",
-    ]);
-  });
+describe("the settings files an instruction key is read from", () => {
+  const codec = settingsCodecs.json;
+  const layout: PluginLayout = {
+    ...codexLayout,
+    settings: {
+      repo: [
+        { path: ".one/a.json", codec },
+        { path: ".one/b.json", codec },
+      ],
+      local: [{ path: ".one/a.local.json", codec }],
+    },
+  };
 
-  it("names no sibling for a layout that declares no infix", () => {
-    expect(codexLayout.settingsLocalInfix).toBeUndefined();
-    expect(settingsSourcePaths(codexLayout)).toEqual([".codex/config.toml"]);
-  });
-
-  it("still DERIVES the spelling, so moving the settings path moves both", () => {
-    // Not a literal second path on the layout: the infix is the one fact that
-    // is not already known, and a layout carrying both would let them disagree.
-    const moved = {
-      ...claudeCodeLayout,
-      settingsPath: ".elsewhere/conf.json",
+  it("a file on one machine is never scored as committed", () => {
+    const asked: (readonly string[])[] = [];
+    const recording: PluginLayout = {
+      ...layout,
+      instructionChain: (files) => {
+        asked.push(Object.keys(files));
+        return codexLayout.instructionChain(files);
+      },
     };
-    expect(settingsSourcePaths(moved)).toEqual([
-      ".elsewhere/conf.json",
-      ".elsewhere/conf.local.json",
+    instructionViews(recording, {
+      ".one/a.json": "{}",
+      ".one/b.json": "{}",
+      ".one/a.local.json": "{}",
+    });
+    // Guards: a personal settings file changing the grade a teammate sees, and
+    // a second committed file taken for a personal one.
+    expect(asked).toEqual([
+      [".one/a.json", ".one/b.json", ".one/a.local.json"],
+      [".one/a.json", ".one/b.json"],
     ]);
+  });
+
+  it("every one of them is a candidate, and none for a harness with no settings", () => {
+    const paths = ["one/a.json", "one/b.json", "one/a.local.json"];
+    const at = (path: string) => ({ path, codec });
+    const plain: PluginLayout = {
+      ...layout,
+      settings: {
+        repo: [at("one/a.json"), at("one/b.json")],
+        local: [at("one/a.local.json")],
+      },
+    };
+    expect(instructionCandidatePaths(paths, plain)).toEqual(paths);
+    // Guards: a layout without settings crashing the scan.
+    const bare = { ...layout, settings: undefined };
+    expect(instructionCandidatePaths(paths, bare)).toEqual([]);
+    expect(instructionViews(bare, {}).committed.loaded).toEqual([]);
   });
 });
 

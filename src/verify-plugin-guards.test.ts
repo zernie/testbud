@@ -46,6 +46,7 @@ import { hookMatcherReach } from "./core/hook-matcher.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 // eslint-disable-next-line local/harness-scope -- opencode is the prototype without shell hooks, outside the registry
 import { opencodeAdapter } from "./adapters/opencode/adapter.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
 
 /** Denies every call it is spawned for — the unconditional-guard shape. */
 /**
@@ -438,9 +439,12 @@ function harnessRepo(
     for (const [on, entries] of Object.entries(reg))
       hooks[on] = [...(hooks[on] ?? []), ...entries];
   }
-  const file = join(at, adapter.layout.settingsPath);
+  const file = join(at, committedSettings(adapter.layout).path);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, adapter.layout.legacySettings.render({ hooks }));
+  writeFileSync(
+    file,
+    committedSettings(adapter.layout).codec.render({ hooks }),
+  );
   return at;
 }
 
@@ -828,6 +832,40 @@ describe("the variables checked are the ones the RUN will actually have", () => 
       delete process.env["TESTBUD_AMBIENT_PROBE"];
       rmSync(at, { recursive: true, force: true });
     }
+  });
+});
+
+sharedSuite("the plugin root variables a harness sets", (adapter) => {
+  const statuses = (pluginRootTokens: readonly string[]) => {
+    const at = harnessRepo(
+      adapter,
+      ["FIRST_ROOT", "SECOND_ROOT"].map((name) => ({
+        on: "PreToolUse",
+        matcher: "Bash",
+        command: `sh "$${name}/deny.sh"`,
+      })),
+    );
+    try {
+      writeFileSync(join(at, "deny.sh"), DENY_SCRIPT);
+      return experimental_runPluginGuards(at, {
+        cwd: at,
+        adapter: {
+          ...adapter,
+          layout: { ...adapter.layout, pluginRootTokens },
+        },
+      }).hooks.map((h) => h.status);
+    } finally {
+      rmSync(at, { recursive: true, force: true });
+    }
+  };
+
+  it("are all given to a hook, and none for a harness that sets none", () => {
+    // Guards: a harness's second name for the root reading as a missing variable.
+    expect(statuses(["${FIRST_ROOT}", "${SECOND_ROOT}"])).toEqual([
+      "measured",
+      "measured",
+    ]);
+    expect(statuses([])).toEqual(["unresolved", "unresolved"]);
   });
 });
 

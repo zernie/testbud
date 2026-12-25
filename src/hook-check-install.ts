@@ -16,6 +16,8 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import { checkPaths, commandsIn, renderHookCheck } from "./hook-check.js";
 import { HOOK_CHECK_REF, sessionCheckCommand } from "./core/hook-command.js";
 import { readHookRuntime } from "./hook-install.js";
+import type { ConfigFile } from "./core/layout-files.js";
+import { settingsTarget } from "./core/layout-lists.js";
 import { renderSettings } from "./core/settings-codec.js";
 
 /** A harness whose hooks are shell commands listed in a settings file. */
@@ -25,21 +27,27 @@ function isShellAdapter(adapter: HarnessAdapter): adapter is ShellAdapter {
   return adapter.shellHooks;
 }
 
+/** A harness, the settings file its hooks are written to, and what that holds. */
+interface Installed {
+  readonly adapter: ShellAdapter;
+  readonly target: ConfigFile;
+  readonly settings: Record<string, unknown>;
+}
+
 /** One harness's settings as a plain object, or `undefined` if the file does not exist yet. */
 function readSettings(
-  adapter: ShellAdapter,
+  target: ConfigFile,
   cwd: string,
 ): Record<string, unknown> | undefined {
-  const file = resolve(cwd, adapter.layout.settingsPath);
+  const file = resolve(cwd, target.path);
   return existsSync(file)
-    ? adapter.layout.legacySettings.parse(readFileSync(file, "utf-8"))
+    ? target.codec.parse(readFileSync(file, "utf-8"))
     : undefined;
 }
 
 /** Add the check's `SessionStart` entry to one harness's settings, or replace it where it already is. */
 function registerCheck(
-  adapter: ShellAdapter,
-  existing: Record<string, unknown>,
+  { adapter, target, settings: existing }: Installed,
   cwd: string,
 ): void {
   const merged = adapter.hookProtocol.mergeRegistrations(
@@ -58,13 +66,10 @@ function registerCheck(
     },
     HOOK_CHECK_REF,
   );
-  const path = resolve(cwd, adapter.layout.settingsPath);
+  const path = resolve(cwd, target.path);
   // Over the file as it is, so the user's comments survive (#1039).
   const previous = existsSync(path) ? readFileSync(path, "utf-8") : undefined;
-  writeFileSync(
-    path,
-    renderSettings(adapter.layout.legacySettings, merged, previous),
-  );
+  writeFileSync(path, renderSettings(target.codec, merged, previous));
 }
 
 export function installHookCheck(
@@ -72,8 +77,10 @@ export function installHookCheck(
   cwd: string = process.cwd(),
 ): void {
   const found = adapters.filter(isShellAdapter).flatMap((adapter) => {
-    const settings = readSettings(adapter, cwd);
-    return settings === undefined ? [] : [{ adapter, settings }];
+    const target = settingsTarget(adapter.layout);
+    if (target === undefined) return [];
+    const settings = readSettings(target, cwd);
+    return settings === undefined ? [] : [{ adapter, target, settings }];
   });
   const { paths, unsafe } = checkPaths(
     found.flatMap((f) => commandsIn(f.settings.hooks)),
@@ -90,8 +97,7 @@ export function installHookCheck(
   // The cure the notice names depends on WHICH runtime this project starts: a
   // consumer installs it, the testbud package itself builds it (`hookRuntimeFor`).
   writeFileSync(script, renderHookCheck(paths, readHookRuntime(cwd).cure));
-  for (const { adapter, settings } of found)
-    registerCheck(adapter, settings, cwd);
+  for (const installed of found) registerCheck(installed, cwd);
   console.log(
     `✓ ${HOOK_CHECK_REF} → SessionStart notice for ${paths.length} wired hook file(s)`,
   );

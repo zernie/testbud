@@ -28,6 +28,7 @@ import { opencodeAdapter } from "./adapters/opencode/adapter.js";
 import { commandsIn } from "./hook-check.js";
 import { installHookCheck } from "./hook-check-install.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
 
 /** A harness whose hooks are shell commands in a settings file. */
 type ShellHookAdapter = HarnessAdapter & {
@@ -42,11 +43,11 @@ function wired(adapter: ShellHookAdapter, ref: string, exit = 2): string {
 
 /** Write the harness's settings file with one PreToolUse Bash hook running `command`. */
 function wire(adapter: ShellHookAdapter, dir: string, command: string): void {
-  const file = join(dir, adapter.layout.settingsPath);
+  const file = join(dir, committedSettings(adapter.layout).path);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(
     file,
-    adapter.layout.legacySettings.render(
+    committedSettings(adapter.layout).codec.render(
       adapter.hookProtocol.registration("PreToolUse", "Bash", command),
     ),
   );
@@ -75,11 +76,11 @@ function quietly<T>(fn: () => T): { result: T; warnings: string[] } {
 }
 
 const settingsOf = (adapter: ShellHookAdapter, dir: string): string =>
-  readFileSync(join(dir, adapter.layout.settingsPath), "utf-8");
+  readFileSync(join(dir, committedSettings(adapter.layout).path), "utf-8");
 
 /** The SessionStart commands in the harness's settings, whatever its shape. */
 function sessionStartOf(adapter: ShellHookAdapter, dir: string): string[] {
-  const settings = adapter.layout.legacySettings.parse(
+  const settings = committedSettings(adapter.layout).codec.parse(
     settingsOf(adapter, dir),
   );
   const hooks = settings["hooks"];
@@ -132,7 +133,7 @@ sharedSuite("installHookCheck writes the check once", (adapter) => {
       });
       assert.equal(existsSync(join(dir, ".testbud", "hook-check.sh")), false);
       assert.equal(
-        existsSync(join(dir, dirname(adapter.layout.settingsPath))),
+        existsSync(join(dir, dirname(committedSettings(adapter.layout).path))),
         false,
       );
     } finally {
@@ -168,6 +169,54 @@ sharedSuite("installHookCheck leaves out what it cannot cover", (adapter) => {
         readFileSync(join(dir, ".testbud", "hook-check.sh"), "utf-8"),
         /odd:dir/,
       );
+    } finally {
+      cleanupTmpDir(dir);
+    }
+  });
+});
+
+sharedSuite("installHookCheck writes one settings file", (adapter) => {
+  it("the first committed one: a second, and a personal one, stay as they were", () => {
+    const { codec } = committedSettings(adapter.layout);
+    const others = ["second.settings", "personal.settings"] as const;
+    const two: HarnessAdapter = {
+      ...adapter,
+      layout: {
+        ...adapter.layout,
+        settings: {
+          repo: [committedSettings(adapter.layout), { path: others[0], codec }],
+          local: [{ path: others[1], codec }],
+        },
+      },
+    };
+    const dir = project(adapter, wired(adapter, G_HOOK));
+    const text = codec.render({ model: "m" });
+    try {
+      for (const other of others) writeFileSync(join(dir, other), text);
+      quietly(() => {
+        installHookCheck([two], dir);
+      });
+      assert.equal(sessionStartOf(adapter, dir).length, 1);
+      // Guards: a hook testbud wires landing in somebody's personal file.
+      for (const other of others)
+        assert.equal(readFileSync(join(dir, other), "utf-8"), text, other);
+    } finally {
+      cleanupTmpDir(dir);
+    }
+  });
+
+  it("a harness that declares no settings file is skipped", () => {
+    const none: HarnessAdapter = {
+      ...adapter,
+      layout: { ...adapter.layout, settings: undefined },
+    };
+    const dir = project(adapter, wired(adapter, G_HOOK));
+    const before = settingsOf(adapter, dir);
+    try {
+      quietly(() => {
+        installHookCheck([none], dir);
+      });
+      assert.equal(settingsOf(adapter, dir), before);
     } finally {
       cleanupTmpDir(dir);
     }

@@ -102,6 +102,15 @@ export const rootedFolders = (
 ): readonly FileFolder[] =>
   foldersOf(layout, kind).map((f) => ({ ...f, dir: `${root}/${f.dir}` }));
 
+/**
+ * The one settings file testbud writes: the first committed one. Every write
+ * asks here, so none lands in a file of one machine or of another agent.
+ * `undefined` when the harness has no settings file.
+ */
+export const settingsTarget = (
+  layout: Pick<PluginLayout, "settings">,
+): ConfigFile | undefined => layout.settings?.repo[0];
+
 /** One settings file, and whether a teammate has it too. */
 export interface ScopedSettingsFile extends ConfigFile {
   readonly scope: InstructionScope;

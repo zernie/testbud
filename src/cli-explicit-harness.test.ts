@@ -26,6 +26,10 @@ import {
 import type { HarnessAdapter } from "./core/adapter.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
+import {
+  committedSettings,
+  projectFolder,
+} from "./testing/layout-files.test-support.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const SPEC_JS = resolve(REPO_ROOT, "dist", "core", "spec.js");
@@ -161,19 +165,19 @@ describe("a named harness runs, and says what named it", () => {
 
   it("own files decide: the terminal line names the file that chose the harness", async () => {
     const dir = repo({
-      [md.layout.settingsPath]: "{}\n",
+      [committedSettings(md.layout).path]: "{}\n",
       "AGENTS.md": "# A\n",
     });
     const r = await cli(dir, "audit");
     expect(r.stdout).toContain(
-      `Harness: ${md.name} (from ${md.layout.settingsPath})`,
+      `Harness: ${md.name} (from ${committedSettings(md.layout).path})`,
     );
   });
 });
 
 describe("linked surfaces (supported by the loader) as evidence", () => {
   it("a linked skill folder is own evidence: the loader reads it, so selection counts it", async () => {
-    const own = `${md.layout.userSurfaceRoot ?? ""}/${md.layout.legacySurfaces.skill}`;
+    const own = projectFolder(md.layout, "skill");
     const dir = repo({
       "shared-skill/SKILL.md":
         "---\nname: s\ndescription: A skill.\n---\nBody.\n",
@@ -187,7 +191,7 @@ describe("linked surfaces (supported by the loader) as evidence", () => {
   });
 
   it("a dangling link is not evidence", async () => {
-    const own = `${md.layout.userSurfaceRoot ?? ""}/${md.layout.legacySurfaces.skill}`;
+    const own = projectFolder(md.layout, "skill");
     const dir = repo();
     mkdirSync(join(dir, own), { recursive: true });
     symlinkSync(join(dir, "missing"), join(dir, own, "s"), "dir");
@@ -249,7 +253,10 @@ describe("writers refuse rather than guess", () => {
     expect(r.stderr).toContain(`--harness=${agents.name}`);
     for (const a of ADAPTERS) {
       // Guards: v1 P0 — hook rows written into a harness's settings the repo never chose.
-      expect(existsSync(join(dir, a.layout.settingsPath)), a.name).toBe(false);
+      expect(
+        existsSync(join(dir, committedSettings(a.layout).path)),
+        a.name,
+      ).toBe(false);
     }
   });
 });
@@ -264,7 +271,7 @@ describe("init picks from own files, and refuses without them", () => {
     );
 
   it("a marketplace beside AGENTS.md is the marketplace's harness alone (v1 P0)", async () => {
-    const market = md.layout.marketplacePath;
+    const market = md.layout.marketplaces?.[0];
     if (market === undefined) throw new Error("no marketplace path");
     const dir = repo({
       "AGENTS.md": "# A\n",
@@ -273,13 +280,14 @@ describe("init picks from own files, and refuses without them", () => {
     const r = await cli(dir, "init", "--no-plugin", "--no-gha", "--yes");
     expect(r.exitCode, r.stdout + r.stderr).toBe(0);
     expect(harnessesOf(dir)).toEqual([md.name]);
-    expect(existsSync(join(dir, agents.layout.settingsPath))).toBe(false);
+    expect(existsSync(join(dir, committedSettings(agents.layout).path))).toBe(
+      false,
+    );
   });
 
   it("a skill under a harness's own directory is that harness", async () => {
-    const skills = md.layout.legacySurfaces.skill;
     const dir = repo({
-      [`${md.layout.userSurfaceRoot ?? ""}/${skills}/s/SKILL.md`]:
+      [`${projectFolder(md.layout, "skill")}/s/SKILL.md`]:
         "---\nname: s\ndescription: A skill.\n---\nBody.\n",
     });
     const r = await cli(dir, "init", "--no-plugin", "--no-gha");

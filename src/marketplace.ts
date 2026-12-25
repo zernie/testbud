@@ -1,10 +1,9 @@
 /**
- * A plugin MARKETPLACE (`marketplace.json` beside the layout's plugin manifest)
- * read through a file view and decomposed into its members. Moved out of
+ * A plugin MARKETPLACE (one of the layout's `marketplaces` files) read through a file view and decomposed into its members. Moved out of
  * `scan.ts`: it is a question about OTHER directories, asked by `audit` before
  * it decides what to scan, and not part of a scan.
  */
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { z } from "zod";
 
 import { isDirectoryIn, type FileView } from "./core/file-view.js";
@@ -39,18 +38,12 @@ const MarketplaceFile = z
 /** A member vendored in-tree: its `source` is a path, not a url/git/github object. */
 const PathSource = z.object({ source: z.string() });
 
-/** The `marketplace.json` in `view`, or `undefined` when there is none, it is not JSON, or it is not a marketplace. */
-function readMarketplace(
+/** The marketplace at `path`, or `undefined` when there is none, it is not JSON, or it is not a marketplace. */
+function marketplaceAt(
   view: FileView,
-  layout: PluginLayout,
+  path: string,
 ): z.infer<typeof MarketplaceFile> | undefined {
-  const got = view.read(
-    join(
-      view.root,
-      layout.marketplacePath ??
-        join(dirname(layout.manifestPath), "marketplace.json"),
-    ),
-  );
+  const got = view.read(join(view.root, path));
   if (got.kind !== "text") return undefined;
   try {
     const json: unknown = JSON.parse(got.text);
@@ -60,6 +53,15 @@ function readMarketplace(
     return undefined;
   }
 }
+
+/** The first of the layout's marketplace files that is one. */
+const readMarketplace = (
+  view: FileView,
+  { marketplaces }: PluginLayout,
+): z.infer<typeof MarketplaceFile> | undefined =>
+  marketplaces
+    ?.map((path) => marketplaceAt(view, path))
+    .find((found) => found !== undefined);
 
 /**
  * The absolute directory a member names, or `undefined` for an external one: an
@@ -76,8 +78,7 @@ function memberDir(view: FileView): (entry: unknown) => string | undefined {
 }
 
 /**
- * Read a `marketplace.json` beside the layout's plugin manifest and classify its
- * members into on-disk vs external. Returns `null` when `view` is not a
+ * Read the layout's marketplace file and classify its members into on-disk vs external. Returns `null` when `view` is not a
  * marketplace. The source of truth behind {@link expandMarketplace} and the
  * curated-marketplace report in `testbud audit`.
  */
@@ -103,8 +104,8 @@ export function inspectMarketplace(
 }
 
 /**
- * If `view` is a plugin MARKETPLACE (a `marketplace.json` beside the layout's
- * plugin manifest, e.g. `.claude-plugin/marketplace.json`), expand it into the
+ * If `view` is a plugin MARKETPLACE (a file the layout lists in `marketplaces`,
+ * e.g. `.claude-plugin/marketplace.json`), expand it into the
  * absolute dirs of its member plugins. Returns `null` when there's no
  * marketplace, `[]` when it's a marketplace whose members are all external (not
  * on disk). Used by `testbud audit` to rank a whole marketplace — wshobson/agents

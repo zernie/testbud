@@ -9,7 +9,9 @@ import { join } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
 import { HOOK_CHECK_REF } from "./core/hook-command.js";
-import { skillsHome, type PluginLayout } from "./core/layout.js";
+import type { PluginLayout } from "./core/layout.js";
+import type { ConfigFile } from "./core/layout-files.js";
+import { projectHome, settingsTarget } from "./core/layout-lists.js";
 import {
   LEGACY_MARKETPLACE_NAME,
   LEGACY_NAME,
@@ -63,7 +65,7 @@ function migrateSkillLinks(
   ctx: MigrateContext,
   layout: PluginLayout,
 ): readonly MigrateLine[] {
-  const home = skillsHome(layout);
+  const home = projectHome(layout, "skill");
   return home === null
     ? []
     : SHIPPED_SKILLS.flatMap((name) => relinkSkill(ctx, home, name));
@@ -176,10 +178,19 @@ function migrateSettings(
   ctx: MigrateContext,
   layout: PluginLayout,
 ): readonly MigrateLine[] {
-  const path = join(ctx.root, layout.settingsPath);
+  const target = settingsTarget(layout);
+  return target === undefined ? [] : migrateFile(ctx, layout, target);
+}
+
+function migrateFile(
+  ctx: MigrateContext,
+  layout: PluginLayout,
+  target: ConfigFile,
+): readonly MigrateLine[] {
+  const path = join(ctx.root, target.path);
   if (!ctx.disk.exists(path)) return [];
   const text = ctx.disk.read(path);
-  const value = layout.legacySettings.parse(text);
+  const value = target.codec.parse(text);
   const legacy = legacyHookLines(plannedLines(ctx, layout));
   const hooks = renameHookLines(value.hooks, legacy);
   const withHooks =
@@ -187,8 +198,8 @@ function migrateSettings(
   const next = renamedDeclaration(withHooks);
   // Rendered only when something moved: an untouched file is never reformatted.
   if (next !== value)
-    ctx.disk.write(path, renderSettings(layout.legacySettings, next, text));
-  return settingsLines(layout.settingsPath, {
+    ctx.disk.write(path, renderSettings(target.codec, next, text));
+  return settingsLines(target.path, {
     hooks,
     declared: next !== withHooks,
   });

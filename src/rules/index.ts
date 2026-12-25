@@ -32,6 +32,7 @@ export { onDemandLimitOptions } from "./context-truncation.js";
 import { skillResourceResolves } from "./skill-resource-resolves.js";
 import { skillAllowedToolsTypo } from "./skill-allowed-tools-typo.js";
 import { instructionReferenceResolves } from "./instruction-reference-resolves.js";
+import { instructionCommandResolves } from "./instruction-command-resolves.js";
 import { unreadSurface } from "./unread-surface.js";
 
 export { RULE_GROUPS };
@@ -443,6 +444,7 @@ export const RULES = [
   }),
   skillResourceResolves,
   instructionReferenceResolves,
+  instructionCommandResolves,
   skillAllowedToolsTypo,
   defineRule({
     id: "skill-missing-fence",

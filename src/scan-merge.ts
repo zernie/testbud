@@ -11,6 +11,7 @@ import { map, pick, sortBy } from "remeda";
 import type { SkippedFile } from "./checked-files.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
 import type { Held } from "./core/held.js";
+import type { DocumentedCommands } from "./core/rule.js";
 import { once } from "./core/once.js";
 import { NOTHING_LOADED } from "./plugin-loader.js";
 import { summarizePurity } from "./scan-core.js";
@@ -20,7 +21,11 @@ import { mergeCounted } from "./scan-merge-counts.js";
 import { mergeList, type FromHarness } from "./scan-merge-list.js";
 import { type RealFiles } from "./same-file.js";
 import { each, listsOf } from "./scan-merge-lists.js";
-import { DEAD_REFERENCE, NOT_LOADED_SURFACE } from "./scan-merge-rules.js";
+import {
+  DEAD_REFERENCE,
+  DOCUMENTED_COMMAND,
+  NOT_LOADED_SURFACE,
+} from "./scan-merge-rules.js";
 import { mergeAgents, mergeSkills } from "./scan-merge-units.js";
 import type { HarnessReading, ListField, ScanReport } from "./scan-report.js";
 import type { HarnessScan } from "./scan.js";
@@ -151,6 +156,26 @@ const presenceOf = (scans: Scans) => ({
 });
 
 /**
+ * The documented commands of every harness, each once with the harnesses that
+ * read it, and what each directory declares: one repository, so the facts any
+ * scan read are the same facts, joined.
+ */
+function mergedCommands(files: RealFiles, scans: Scans): DocumentedCommands {
+  return {
+    commands: mergeList(
+      files,
+      each(scans, (s) => s.documentedCommands().commands),
+      DOCUMENTED_COMMAND,
+    ),
+    project: Object.fromEntries(
+      scans.flatMap(({ item }) =>
+        Object.entries(item.documentedCommands().project),
+      ),
+    ),
+  };
+}
+
+/**
  * The scans as one report; one scan gives the same facts it carries. They are
  * read in name order, so the order a repository names its harnesses in decides
  * nothing, the order of a list included.
@@ -176,5 +201,6 @@ export function mergeScans(files: RealFiles, given: Scans): ScanReport {
     ...leftOut(files, scans),
     ...presenceOf(scans),
     deadReferences: once(deadReferences),
+    documentedCommands: once(() => mergedCommands(files, scans)),
   };
 }

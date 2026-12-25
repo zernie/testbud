@@ -35,6 +35,7 @@ function lint(
     instructionImportIssues: [],
     unclaimedSurfaces: [],
     deadReferences: () => [],
+    documentedCommands: () => ({ commands: [], project: {} }),
     skills: [
       {
         name: "release",

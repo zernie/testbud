@@ -4,7 +4,7 @@ import {
   type MarkdownRef,
   type MarkdownToken,
 } from "./markdown.js";
-import { proseWords, type ProseContext } from "./prose-cues.js";
+import { proseWords, sentenceWords, type ProseContext } from "./prose-cues.js";
 
 /**
  * testbud — the references a markdown file's PROSE makes: a link's or an
@@ -73,7 +73,7 @@ const IGNORE_FILE_MARK = /^<!--\s*testbud:ignore-file\s*-->$/;
 const IGNORE_LINE_MARK = /^<!--\s*testbud:ignore\s*-->$/;
 
 /** The 0-based source lines the non-prose blocks cover. */
-function nonProseLines(tokens: readonly MdToken[]): ReadonlySet<number> {
+export function nonProseLines(tokens: readonly MdToken[]): ReadonlySet<number> {
   return new Set(
     tokens.flatMap((t) => {
       if (!NOT_PROSE_BLOCKS.has(t.type) || t.map === null) return [];
@@ -84,7 +84,7 @@ function nonProseLines(tokens: readonly MdToken[]): ReadonlySet<number> {
 }
 
 /** A destination as the author wrote it; a malformed escape stays as it came. */
-function writtenDestination(href: string): string {
+export function writtenDestination(href: string): string {
   try {
     return decodeURI(href);
   } catch {
@@ -98,8 +98,10 @@ interface InlineWalk {
   readonly depth: number;
   /** How many double quotes the line's text has opened so far: odd means inside a quotation. */
   readonly quotes: number;
-  /** The line's prose words so far, code spans left out. */
+  /** The line's prose words so far, code spans left out, `""` where a sentence ends. */
   readonly words: readonly string[];
+  /** The text of the child just before, when it is text: what stands right before a reference. */
+  readonly last: string;
   readonly refs: readonly LineRef[];
 }
 
@@ -107,6 +109,7 @@ interface InlineWalk {
 interface LineRef extends MarkdownRef {
   readonly before: readonly string[];
   readonly onLine: readonly string[];
+  readonly adjacent: string;
 }
 
 /** The double quotes a text child carries, straight and curly. */
@@ -127,25 +130,22 @@ function refOfChild(
 ): readonly LineRef[] {
   const attr = DESTINATION_ATTR[child.type];
   const dest = attr === undefined ? null : child.attrGet(attr);
-  const before = walk.words;
+  const at = { line, before: walk.words, onLine: [], adjacent: walk.last };
   if (typeof dest === "string" && dest !== "")
-    return [
-      {
-        kind: "link",
-        value: writtenDestination(dest),
-        line,
-        before,
-        onLine: [],
-      },
-    ];
+    return [{ kind: "link", value: writtenDestination(dest), ...at }];
   return child.type === "code_inline" && standsInProse(walk)
-    ? [{ kind: "code", value: child.content, line, before, onLine: [] }]
+    ? [{ kind: "code", value: child.content, ...at }]
     : [];
 }
 
-/** The prose words one inline child adds: a text child's, nothing for code or HTML. */
-const wordsOfChild = (child: Readonly<MdToken>): readonly string[] =>
-  child.type === "text" ? proseWords(child.content) : [];
+/** Where a code span stood among the words: read by a sentence cue ("in the `x` package"), dropped from the block. */
+const CODE_MARK = "`";
+
+/** The prose words one inline child adds, sentence ends marked: a text child's, a mark for a code span, nothing for HTML. */
+function wordsOfChild(child: Readonly<MdToken>): readonly string[] {
+  if (child.type === "code_inline") return [CODE_MARK];
+  return child.type === "text" ? sentenceWords(child.content) : [];
+}
 
 /** The walk after one child: `link_open`/`link_close` move the depth; any child may add a reference. */
 function stepInline(
@@ -159,6 +159,7 @@ function stepInline(
     depth: walk.depth + opens - closes,
     quotes: walk.quotes + quotesIn(child),
     words: [...walk.words, ...wordsOfChild(child)],
+    last: child.type === "text" ? child.content : "",
     refs: [...walk.refs, ...refOfChild(child, walk, line)],
   };
 }
@@ -174,6 +175,7 @@ function refsOnLine(text: string, line: number): readonly LineRef[] {
     depth: 0,
     quotes: 0,
     words: [],
+    last: "",
     refs: [],
   });
   return walk.refs.map((r) => ({ ...r, onLine: walk.words }));
@@ -277,6 +279,22 @@ const blocksOf = (tokens: readonly MdToken[]): readonly Block[] =>
     blocks: [],
   }).blocks;
 
+/** Words without their sentence-end and code marks. */
+const unmarked = (words: readonly string[]): readonly string[] =>
+  words.filter((w) => w !== "" && w !== CODE_MARK);
+
+/** The sentence around a reference: the words since the last end before it, up to the next end after it. */
+function sentenceOf(
+  before: readonly string[],
+  after: readonly string[],
+): readonly string[] {
+  const end = after.indexOf("");
+  return [
+    ...before.slice(before.lastIndexOf("") + 1),
+    ...(end === -1 ? after : after.slice(0, end)),
+  ];
+}
+
 /** The prose around a reference on 0-based line `i`, from the blocks that cover it. */
 function contextAt(
   blocks: readonly Block[],
@@ -287,18 +305,25 @@ function contextAt(
     (b) => b.start <= i && i < b.start + b.lines.length,
   );
   // A table cell's inline token carries no source map: the row's own line is its block.
-  if (covering.length === 0)
-    return { block: ref.onLine, before: ref.before, lead: [] };
   const earlier = covering.flatMap((b) => b.lines.slice(0, i - b.start).flat());
+  const later = covering.flatMap((b) => b.lines.slice(i - b.start + 1).flat());
+  const before = [...earlier, ...ref.before];
+  const after = [...ref.onLine.slice(ref.before.length), ...later];
+  const block =
+    covering.length === 0
+      ? ref.onLine
+      : covering.flatMap((b) => b.lines.flat());
   return {
-    block: covering.flatMap((b) => b.lines.flat()),
-    before: [...earlier, ...ref.before],
+    adjacent: ref.adjacent,
     lead: covering[0]?.lead ?? [],
+    block: unmarked(block),
+    before: unmarked(before),
+    sentence: sentenceOf(before, after),
   };
 }
 
 /** Whether the parse carries the whole-file opt-out. */
-const ignoresFile = (tokens: readonly MdToken[]): boolean =>
+export const ignoresFile = (tokens: readonly MdToken[]): boolean =>
   tokens.some(
     (t) => t.type === "html_block" && IGNORE_FILE_MARK.test(t.content.trim()),
   );

@@ -81,6 +81,12 @@ import {
   type DeadReference,
 } from "./core/instruction-references.js";
 import {
+  documentedCommands,
+  type DocumentedCommand,
+} from "./core/documented-commands.js";
+import { projectFactsOf, type ProjectFacts } from "./core/project-facts.js";
+import { isJudgedTool } from "./core/command-resolves.js";
+import {
   referenceSources,
   type ReferenceSourceInput,
   isNotOwn,
@@ -580,6 +586,12 @@ export interface HarnessScan {
    * Lazy and computed once: see `ScanInput` in `core/rule.ts`.
    */
   readonly deadReferences: () => readonly DeadReference[];
+  /**
+   * The commands the code of the same files tells the agent to run, and what
+   * each directory they may run from declares — read by the command rule.
+   * Never scored; lazy and computed once, like `deadReferences`.
+   */
+  readonly documentedCommands: () => HarnessCommands;
   /** Hooks registered under an event name the harness doesn't define (typo / dead). */
   readonly hookEventIssues: readonly InConfigFile<HookEventIssue>[];
   /**
@@ -1061,6 +1073,57 @@ function referencesIn(
   );
 }
 
+/** What one harness's scan reads about documented commands. */
+export interface HarnessCommands {
+  readonly commands: readonly DocumentedCommand[];
+  readonly project: ProjectFacts;
+}
+
+/**
+ * The commands the scanned files' code tells the agent to run, and what each
+ * directory they may run from declares, read through the view: nothing runs.
+ * A snapshot (the browser's fetch) holds the harness files and the root
+ * `package.json` only, so a Makefile or a manifest it lacks says nothing, and
+ * it reads none. TODO(#383): fetch the manifests the commands name, so the
+ * browser report can show these too.
+ */
+function commandsIn(
+  view: FileView,
+  [excludes, dependencies]: readonly [ExcludeSet | undefined, DependencyFiles],
+  input: ReferenceSourceInput,
+): HarnessCommands {
+  switch (dependencies) {
+    case "never-fetched":
+      return { commands: [], project: {} };
+    case "present":
+      return commandsOnDisk(view, excludes, input);
+  }
+}
+
+/** The documented commands of a working tree, and the facts of where they run. */
+function commandsOnDisk(
+  view: FileView,
+  excludes: ExcludeSet | undefined,
+  input: ReferenceSourceInput,
+): HarnessCommands {
+  const excluded = excludedBy(excludes);
+  const real = atRealPath(view);
+  const reader = {
+    list: listingOf(view),
+    read: (path: string) => textAt(view, join(view.root, path)),
+  };
+  const commands = documentedCommands(
+    referenceSources(input).map((s) => ({ path: real(s.path), text: s.text })),
+    {
+      excluded: (from) => excluded(join(view.root, from)),
+      wanted: isJudgedTool,
+    },
+    reader.list,
+  );
+  const dirs = commands.flatMap((c) => [...c.cwds, ...c.named]);
+  return { commands, project: projectFactsOf(reader, dirs) };
+}
+
 /**
  * A repo-relative path as the file it resolves to, so a skill a layout links
  * in (`.claude/skills/x` → `skills/x`) is read once and reported where it is
@@ -1470,6 +1533,18 @@ export function scanPlugin(
     cls: surfaces,
     checked: checked.map((f) => f.path),
   });
+  // What the dead-reference and the command detectors read, assembled once.
+  const referenceInput = once(
+    (): ReferenceSourceInput => ({
+      surfaces: read,
+      instructionFiles,
+      views,
+      skills,
+      ...(opts.folderFiles === undefined
+        ? {}
+        : { folderFiles: opts.folderFiles() }),
+    }),
+  );
   return {
     dir,
     counted,
@@ -1594,15 +1669,10 @@ export function scanPlugin(
     ...alwaysLoadedOf(view, own, instructionFiles),
     ...importIssues,
     deadReferences: once(() =>
-      referencesIn(view, opts.excludes, {
-        surfaces: read,
-        instructionFiles,
-        views,
-        skills,
-        ...(opts.folderFiles === undefined
-          ? {}
-          : { folderFiles: opts.folderFiles() }),
-      }),
+      referencesIn(view, opts.excludes, referenceInput()),
+    ),
+    documentedCommands: once(() =>
+      commandsIn(view, [opts.excludes, reading.dependencies], referenceInput()),
     ),
     ...deprecatedKeyFilesField(opts.deprecatedKeyFiles),
     ...onDemandField(view, own, opts.onDemand),

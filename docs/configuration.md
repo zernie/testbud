@@ -333,6 +333,7 @@ entry wins over the preset either way.
 | --------------------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`skill-resource-resolves`](rules/skill-resource-resolves.md)               | 44% (7 of 16)      | 9 of its 16 findings in the measurement were false alarms; [#388](https://github.com/zernie/testbud/issues/388) tracks raising it                                       |
 | [`instruction-reference-resolves`](rules/instruction-reference-resolves.md) | 56% (67 of 119)    | measured on 119 held-out findings from public repositories it was not written against; whether a code span is a path is a judgment, and the bar for graded rules is 90% |
+| [`instruction-command-resolves`](rules/instruction-command-resolves.md)     | not measured       | new; whether a code span is a command for this repository (and not for the project a shipped skill is used in) is a judgment                                            |
 
 ### `rules`
 
@@ -460,7 +461,8 @@ at that file's path:
 `subagent-frontmatter`, `skill-frontmatter`, `disallowed-tools-contract`,
 `frontmatter-valid`, `mcp-tool-resolves`, `lethal-trifecta`,
 `delegation-trifecta`, `skill-resource-resolves`, `skill-missing-fence`,
-`instruction-reference-resolves`, `skill-allowed-tools-typo`, `plugin-dir-layout`,
+`instruction-reference-resolves`, `instruction-command-resolves`,
+`skill-allowed-tools-typo`, `plugin-dir-layout`,
 `unread-surface`.
 
 These rules report about the repository or a settings entry rather than one

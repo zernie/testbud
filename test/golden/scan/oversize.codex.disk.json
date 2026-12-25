@@ -156,7 +156,11 @@
           "codex"
         ]
       }
-    ]
+    ],
+    "documentedCommands": {
+      "commands": [],
+      "project": {}
+    }
   },
   "audit": {
     "meta": {

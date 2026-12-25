@@ -119,7 +119,11 @@ export function canonical(value: unknown): string {
 
 /** What a report says, whatever order its lists are in. */
 export const factsOf = (report: ScanReport): readonly string[] =>
-  Object.entries({ ...report, deadReferences: report.deadReferences() })
+  Object.entries({
+    ...report,
+    deadReferences: report.deadReferences(),
+    documentedCommands: report.documentedCommands(),
+  })
     .flatMap(([field, value]) =>
       Array.isArray(value)
         ? value.map((entry) => `${field} ${canonical(entry)}`)

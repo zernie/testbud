@@ -34,7 +34,6 @@ const PROBE = (
   hooks: string,
 ): string => `import { appendFileSync } from "node:fs";
 import { createRequire, register } from "node:module";
-import { committedSettings } from "./testing/layout-files.test-support.js";
 register(${JSON.stringify(hooks)});
 const cache = createRequire(import.meta.url).cache;
 process.on("exit", () => {

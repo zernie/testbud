@@ -241,7 +241,7 @@ describe("a declared root reaches lint as it reaches audit", () => {
     }),
   });
   const under: Files = {
-    [`.shared/${foldersOf(md.layout, "skill")[0].dir}/far/SKILL.md`]: `---\nname: far\ndescription: ${ONE}\n---\n# far\n`,
+    [`.shared/${foldersOf(md.layout, "skill", "plugin")[0].dir}/far/SKILL.md`]: `---\nname: far\ndescription: ${ONE}\n---\n# far\n`,
   };
 
   it("a skill under the root is checked", async () => {

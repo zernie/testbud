@@ -318,7 +318,10 @@ sharedSuite(
 
     it("are read under a declared root", async () => {
       declare(adapter, { roots: [".github"] });
-      skill(`.github/${foldersOf(adapter.layout, "skill")[0].dir}`, "cut");
+      skill(
+        `.github/${foldersOf(adapter.layout, "skill").at(-1)?.dir ?? ""}`,
+        "cut",
+      );
       // Guards: a folder testbud was told to check called unsupported.
       expect(await coverageIn(["audit"])).toEqual({ checked: 2, skipped: [] });
     });

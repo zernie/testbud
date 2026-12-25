@@ -4,42 +4,60 @@
  * shared by `lint`, `audit` and the browser engine (one-detector-no-drift).
  *
  * Extraction is the parser's (`proseRefs`: link and image destinations, code
- * spans outside code, HTML and quotes); whether a token is a path at all is
- * `./reference-shape.ts`; this module RESOLVES. The sources are handed in by
- * the scan, which got them from the harness adapter: nothing here names a
- * harness, a file name or a rule.
+ * spans outside code, HTML and quotes; `./tree-drawing.ts`: the paths a fenced
+ * tree drawing names); whether a token is a path at all is
+ * `./reference-shape.ts`; this module gathers and reports, and
+ * `./reference-lookup.ts` RESOLVES. The sources are handed in by the scan,
+ * which got them from the harness adapter: nothing here names a harness, a
+ * file name or a rule.
  *
  * 🔴 DEAD ONLY WHEN NO BASE RESOLVES IT. A path in prose has no declared base,
  * so the reader's every plausible one is tried: the file's own directory, the
  * repository root, the nearest package root (a manifest file beside it), the
  * source's own roots (a skill's directory), and finally a suffix match against
- * every path in the tree. The accepted cost: a path that resolves from a base
- * the author did not mean is reported clean.
+ * the paths of the tree (narrowed for an instruction file: see
+ * `suffixFound`). The accepted cost: a path that resolves from a base the
+ * author did not mean is reported clean.
+ *
+ * A path the usual bases miss gets one more try, from the folders its
+ * paragraph and the heading above it name (`./named-folders.ts`: "in
+ * `packages/ui`, edit `src/theme.ts`"); found there, it is clean.
+ *
+ * TODO(#675): a file in another repository or an installed package that the
+ * prose names without one of the cue words of `./prose-cues.ts` (a
+ * dependency's `lib/index.d.ts`, a sibling checkout named only by its name)
+ * is looked up in this one.
  *
  * Existence comes from the {@link DirListing} port the import check uses, so a
  * case-only difference is told apart from a missing file the same way, on disk
  * and in the browser.
  */
-import { uniqueBy } from "remeda";
+import { sortBy, uniqueBy } from "remeda";
 
-import { entryResolution, type DirListing } from "./instruction-imports.js";
+import type { DirListing } from "./instruction-imports.js";
 import {
   ancestors,
   dirOf,
-  hasTemplateSibling,
   ignoreSetOf,
   isGitignored,
-  type IgnoreSet,
   type KeptOutTree,
 } from "./kept-out.js";
+import { foldersNear } from "./named-folders.js";
 import { proseRefs } from "./prose-refs.js";
+import {
+  lookup,
+  presentFrom,
+  type DeadResolution,
+  type LookupContext,
+  type ReadTree,
+} from "./reference-lookup.js";
 import { treePaths } from "./reference-walk.js";
 import {
-  isUnderOutputDir,
   referenceCandidate,
   type ReferenceCandidate,
   type ReferenceVia,
 } from "./reference-shape.js";
+import { fenceBlocks, treeCandidates } from "./tree-drawing.js";
 
 /** One file whose prose is checked. */
 export interface ReferenceSource {
@@ -57,17 +75,18 @@ export interface ReferenceSource {
    * resources): one reference, at most one finding across rules.
    */
   readonly owned?: ReadonlySet<string>;
+  /**
+   * Whose tree its paths describe. `repository`: an instruction file of this
+   * repository (the root's, a folder's), read only here, so a code span whose
+   * FIRST segment exists is checked even when the rest of its directory does
+   * not. `shipped`, the default: a skill, subagent or command, which a plugin
+   * carries into other repositories, so a code span is checked only when its
+   * whole directory exists here.
+   */
+  readonly reach?: "repository" | "shipped";
 }
 
-/** Why a reference is dead. A tagged union: each reason is its own fact. */
-export type DeadResolution =
-  /**
-   * Nothing at that path from any base. `moved` is set when exactly one file
-   * in the tree has the same name — a hint, not a claim.
-   */
-  | { readonly kind: "missing"; readonly moved?: string }
-  /** It exists only under another letter case: opens on macOS, not on Linux or in CI. */
-  | { readonly kind: "case-mismatch"; readonly actual: string };
+export type { DeadResolution } from "./reference-lookup.js";
 
 /** A reference no base resolves. */
 export interface DeadReference {
@@ -84,15 +103,6 @@ export interface DeadReference {
 /** What the detector reads the repository through. */
 export interface ReferenceTree extends KeptOutTree {
   readonly list: DirListing;
-}
-
-/**
- * The tree as one detector call reads it: listings memoized as a checkout
- * holds them ({@link checkoutListing}), and each `.gitignore` parsed once.
- */
-interface ReadTree {
-  readonly list: DirListing;
-  readonly ignores: (dir: string) => IgnoreSet;
 }
 
 /** Files whose presence marks a package root. */
@@ -120,22 +130,6 @@ function memoized<T extends object>(f: (key: string) => T): (key: string) => T {
   };
 }
 
-/**
- * `rel` read from `dir`, with `.` and `..` segments applied and a trailing
- * `/` dropped — or `null` when it climbs out of the repository.
- */
-function joined(dir: string, rel: string): string | null {
-  const segments = [...dir.split("/"), ...rel.split("/")].filter(
-    (s) => s !== "" && s !== ".",
-  );
-  const kept = segments.reduce<readonly string[] | null>((acc, s) => {
-    if (acc === null) return null;
-    if (s !== "..") return [...acc, s];
-    return acc.length === 0 ? null : acc.slice(0, -1);
-  }, []);
-  return kept === null ? null : kept.join("/");
-}
-
 /** The nearest directory above `path` that holds a package manifest, if any. */
 function packageRoot(path: string, list: DirListing): string | undefined {
   return ancestors(path).find((dir) =>
@@ -154,176 +148,80 @@ function basesOf(source: ReferenceSource, list: DirListing): readonly string[] {
   return [...new Set(bases)];
 }
 
-/**
- * Whether `path` runs through a directory testbud cannot see into: one that
- * holds its own `.git` (a submodule or a nested repository) or one that is
- * empty (a submodule not checked out).
- */
-function throughNestedRepo(path: string, list: DirListing): boolean {
-  const segments = path.split("/");
-  return segments.slice(0, -1).some((_, i) => {
-    const dir = segments.slice(0, i + 1).join("/");
-    const parent = segments.slice(0, i).join("/");
-    const isDir = list(parent).some(
-      (e) => e.kind === "dir" && e.name === segments[i],
-    );
-    const inside = isDir ? list(dir) : [];
-    return (
-      isDir && (inside.length === 0 || inside.some((e) => e.name === ".git"))
-    );
+/** A candidate with the 1-based line it is written on. */
+type Placed = ReferenceCandidate & { readonly line: number };
+
+/** The candidates one source's prose makes. */
+function proseCandidates(source: ReferenceSource): readonly Placed[] {
+  const lines = source.text.split("\n");
+  return proseRefs(source.text).flatMap((ref) => {
+    const via = ref.kind === "link" ? "link" : "code";
+    const line = lines.slice(ref.line - 1, ref.line).join("");
+    const c = referenceCandidate(ref.value, via, { line, prose: ref.prose });
+    return c === null ? [] : [{ ...c, line: ref.line }];
   });
 }
 
-/** What a lookup reads: the source's bases, the tree, and every path in it (walked on first need). */
-interface LookupContext {
-  readonly bases: readonly string[];
-  readonly tree: ReadTree;
-  readonly allPaths: () => readonly string[];
-}
-
-/** What one candidate resolves to from the bases: found, out of the tree's view, or dead. */
-type Lookup =
-  | { readonly kind: "found" }
-  | { readonly kind: "unseen" }
-  | { readonly kind: "dead"; readonly resolution: DeadResolution };
-
-/** The candidate's path from each base that stays inside the repository. */
-function joinedFromBases(
-  candidate: ReferenceCandidate,
-  bases: readonly string[],
-): readonly string[] {
-  return bases.flatMap((b) => {
-    const p = joined(b, candidate.path);
-    return p === null ? [] : [p];
-  });
-}
-
-/**
- * A gated code span is a path only when its DIRECTORY exists from some base:
- * a missing file in a directory the repository has is a broken pointer, while
- * a span into a directory it lacks (`repro/tools/x.py` "copied from another
- * paper", `.claude/hooks/x.ts` of the repository a skill is installed in)
- * points into another repository's tree.
- */
-function gateFails(
-  candidate: ReferenceCandidate,
-  bases: readonly string[],
-  list: DirListing,
-): boolean {
-  if (!candidate.gated) return false;
-  const parent = dirOf(candidate.path.replace(/\/$/, ""));
-  return !bases.some((b) => {
-    const p = joined(b, parent);
-    return p !== null && entryResolution(p, list)?.kind !== "missing";
-  });
-}
-
-/** The path without leading `../`, for a match against the tree's suffixes. */
-const suffixOf = (path: string): string =>
-  path.replace(/^(?:\.\.\/)+/, "").replace(/\/$/, "");
-
-/**
- * The lookups that need no walk of the tree: `found` when some base has the
- * path exactly, `unseen` when no base stays inside the repository, a
- * gated span's directory exists from no base, or the path runs into
- * what testbud cannot see. `null` when only the tree walk can decide.
- */
-function directLookup(
-  candidate: ReferenceCandidate,
-  paths: readonly string[],
-  ctx: LookupContext,
-): Lookup | null {
-  if (paths.length === 0 || gateFails(candidate, ctx.bases, ctx.tree.list))
-    return { kind: "unseen" };
-  if (paths.some((p) => entryResolution(p, ctx.tree.list) === null))
-    return { kind: "found" };
-  return paths.some((p) => hiddenFromTree(p, ctx.tree))
-    ? { kind: "unseen" }
-    : null;
-}
-
-/**
- * Look a candidate up: {@link directLookup} first; then a suffix of some path
- * in the tree is `found`; else it is dead — a case mismatch when one base has
- * it under another letter case, else missing.
- */
-function lookup(candidate: ReferenceCandidate, ctx: LookupContext): Lookup {
-  const paths = joinedFromBases(candidate, ctx.bases);
-  const direct = directLookup(candidate, paths, ctx);
-  if (direct !== null) return direct;
-  const suffix = suffixOf(candidate.path);
-  if (ctx.allPaths().some((p) => p === suffix || p.endsWith(`/${suffix}`)))
-    return { kind: "found" };
-  const cased = paths.flatMap((p) => {
-    const r = entryResolution(p, ctx.tree.list);
-    return r?.kind === "case-mismatch" ? [r] : [];
-  });
-  return {
-    kind: "dead",
-    resolution: cased[0] ?? missing(candidate.path, ctx.allPaths()),
-  };
-}
-
-/**
- * A path testbud cannot judge: under a gitignored entry, an output dir or a
- * submodule, or a local file made from a committed template beside it.
- */
-function hiddenFromTree(path: string, tree: ReadTree): boolean {
-  return (
-    isUnderOutputDir(path) ||
-    isGitignored(path, tree.ignores) ||
-    throughNestedRepo(path, tree.list) ||
-    hasTemplateSibling(path, tree.list)
+/** The candidates of one source, prose and tree drawings, in line order, minus what another rule owns. */
+function candidatesOf(source: ReferenceSource): readonly Placed[] {
+  const drawn = fenceBlocks(source.text).flatMap(treeCandidates);
+  return sortBy([...proseCandidates(source), ...drawn], (c) => c.line).filter(
+    (c) => source.owned?.has(c.token) !== true,
   );
 }
 
-/** A `missing` resolution, with the one same-named file in the tree as a hint. */
-function missing(path: string, all: readonly string[]): DeadResolution {
-  const bare = suffixOf(path);
-  const name = bare.slice(bare.lastIndexOf("/") + 1);
-  const same = all.filter((p) => p === name || p.endsWith(`/${name}`));
-  return same.length === 1
-    ? { kind: "missing", moved: same[0] }
-    : { kind: "missing" };
-}
-
-/** The candidates one source's prose makes, minus what another rule owns. */
-function candidatesOf(
-  source: ReferenceSource,
-): readonly (ReferenceCandidate & { readonly line: number })[] {
-  const lines = source.text.split("\n");
-  return proseRefs(source.text).flatMap((ref) => {
-    const via: ReferenceVia = ref.kind === "link" ? "link" : "code";
-    const line = lines.slice(ref.line - 1, ref.line).join("");
-    const c = referenceCandidate(ref.value, via, { line, prose: ref.prose });
-    return c === null || source.owned?.has(c.token) === true
-      ? []
-      : [{ ...c, line: ref.line }];
-  });
-}
-
-/** The dead references of one source, the first mention of each path only. */
+/** The dead references of one source, each path once per line. */
 function deadIn(
   source: ReferenceSource,
   tree: ReadTree,
-  allPaths: () => readonly string[],
+  walks: Pick<LookupContext, "allPaths" | "everyPath">,
 ): readonly DeadReference[] {
-  const ctx = { bases: basesOf(source, tree.list), tree, allPaths };
+  const ctx: LookupContext = {
+    bases: basesOf(source, tree.list),
+    reach: source.reach ?? "shipped",
+    tree,
+    ...walks,
+  };
+  const nearby = foundNearby(source, ctx);
   const dead = candidatesOf(source).flatMap((c) => {
     const found = lookup(c, ctx);
-    return found.kind === "dead"
+    return found.kind === "dead" && !nearby(c)
       ? [{ path: c.path, ref: deadOf(source, c, found.resolution) }]
       : [];
   });
-  // One finding per PATH: `[a](./docs/gone.md)` and `docs/gone.md` on one
-  // line name one file, and the reader fixes it once.
-  return uniqueBy(dead, (d) => d.path).map((d) => d.ref);
+  // One finding per PATH per LINE: `[a](./docs/gone.md)` and `docs/gone.md`
+  // on one line name one file, fixed once; the same path on two lines is two
+  // places to fix.
+  return uniqueBy(dead, (d) => `${String(d.ref.line)}:${d.path}`).map(
+    (d) => d.ref,
+  );
+}
+
+/**
+ * Whether a candidate no usual base resolves is there from a folder its
+ * paragraph or the heading above names ("Rule docs live in
+ * `docs/rules/<plugin>/`; copy `lintkit/no-eq.mdx`"). Read only for a code
+ * span, a link or a bare name: a tree drawing and a root-anchored path say
+ * their own base. The source is parsed for it once, on first need.
+ */
+function foundNearby(
+  source: ReferenceSource,
+  ctx: LookupContext,
+): (c: Placed) => boolean {
+  const at = { bases: ctx.bases, list: ctx.tree.list };
+  const near = memoized(() => ({
+    folders: foldersNear(source.text, "paragraph", at),
+  }));
+  return (c) =>
+    c.via !== "tree" &&
+    c.via !== "root-anchored" &&
+    presentFrom(c, near(source.path).folders(c.line), ctx.tree.list);
 }
 
 /** The finding one dead candidate makes. */
 const deadOf = (
   source: ReferenceSource,
-  c: ReferenceCandidate & { readonly line: number },
+  c: Placed,
   resolution: DeadResolution,
 ): DeadReference => ({
   from: source.path,
@@ -377,8 +275,14 @@ export function deadReferences(
     excluded(p) || isGitignored(p, ignores, isDir);
   const walk = memoized(() => treePaths({ list, skip }));
   const allPaths = (): readonly string[] => walk("");
+  // The same walk with what the user excluded kept in: an excluded file
+  // still exists, which a bare name's near-miss reading needs to know.
+  const wide = memoized(() =>
+    treePaths({ list, skip: (p, isDir) => isGitignored(p, ignores, isDir) }),
+  );
+  const everyPath = (): readonly string[] => wide("");
   return uniqueBy(
     sources.filter((s) => !excluded(s.path)),
     (s) => JSON.stringify([s.path, s.id]),
-  ).flatMap((s) => deadIn(s, { list, ignores }, allPaths));
+  ).flatMap((s) => deadIn(s, { list, ignores }, { allPaths, everyPath }));
 }

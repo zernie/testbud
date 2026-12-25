@@ -79,10 +79,11 @@ describe("referenceSources", () => {
         views: views(["A.md"], ["B.md"]),
       }),
     );
-    // Guards: a file neither view loads is not the harness's, so it is not read.
+    // Guards: a file neither view loads is not the harness's, so it is not
+    // read; one it loads is this repository's own (the relaxed code-span gate).
     expect(sources).toEqual([
-      { path: "A.md", text: "a" },
-      { path: "B.md", text: "b" },
+      { path: "A.md", text: "a", reach: "repository" },
+      { path: "B.md", text: "b", reach: "repository" },
     ]);
   });
 
@@ -102,6 +103,9 @@ describe("referenceSources", () => {
       "agents/b.md",
       "commands/c.md",
     ]);
+    // Guards: a shipped surface keeps the strict gate (its paths may name the
+    // repository it is installed in).
+    expect(sources.some((s) => s.reach === "repository")).toBe(false);
   });
 
   it("blanks the frontmatter but keeps every line number", () => {

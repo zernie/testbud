@@ -24,6 +24,7 @@ const findingsOf = (issues: readonly Held<UnresolvedImport>[]) =>
   instructionImportResolves.findings({
     skills: [],
     deadReferences: () => [],
+    documentedCommands: () => ({ commands: [], project: {} }),
     unclaimedSurfaces: [],
     instructionImportIssues: issues,
   });
@@ -42,6 +43,7 @@ describe("instruction-import-resolves", () => {
           {
             skills: [],
             deadReferences: () => [],
+            documentedCommands: () => ({ commands: [], project: {} }),
             unclaimedSurfaces: [],
             instructionImportIssues: [ISSUE, { ...ISSUE, from: "kept.md" }],
           },
@@ -98,6 +100,7 @@ describe("instruction-import-resolves — scope and kinds", () => {
     const scan = {
       skills: [],
       deadReferences: () => [],
+      documentedCommands: () => ({ commands: [], project: {} }),
       unclaimedSurfaces: [],
       instructionImportIssues: [ISSUE, local, hidden],
     };

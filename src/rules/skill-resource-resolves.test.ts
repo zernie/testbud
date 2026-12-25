@@ -28,6 +28,7 @@ describe("skill-resource-resolves", () => {
       instructionImportIssues: [],
       unclaimedSurfaces: [],
       deadReferences: () => [],
+      documentedCommands: () => ({ commands: [], project: {} }),
       skills: [
         {
           ...SKILL,
@@ -75,6 +76,7 @@ describe("skill-resource-resolves", () => {
         instructionImportIssues: [],
         unclaimedSurfaces: [],
         deadReferences: () => [],
+        documentedCommands: () => ({ commands: [], project: {} }),
         skills: [{ ...SKILL, resourceIssues: [], allowedTools: [] }],
       }),
     ).toEqual([]);

@@ -56,6 +56,7 @@ const CLEAN_SCAN: HarnessScan = {
   instructionImportIssues: [],
   instructionImportsChecked: 0,
   deadReferences: () => [],
+  documentedCommands: () => ({ commands: [], project: {} }),
   pluginLayoutIssues: [],
   unclaimedSurfaces: [],
   checkedFiles: [],

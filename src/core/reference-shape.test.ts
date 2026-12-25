@@ -13,13 +13,13 @@ const link = (v: string, line = `see [x](${v})`) =>
   referenceCandidate(v, "link", { line });
 
 describe("referenceCandidate — kept", () => {
-  it("a code span with a directory and a known extension, gated", () => {
+  it("a code span with a directory and a known extension, gated by its source", () => {
     // Guards: the whole value, not only that something came back.
     expect(code("docs/setup.md")).toEqual({
       token: "docs/setup.md",
       path: "docs/setup.md",
       via: "code",
-      gated: true,
+      gate: "source",
     });
   });
 
@@ -28,7 +28,7 @@ describe("referenceCandidate — kept", () => {
       token: "src/core/",
       path: "src/core/",
       via: "code",
-      gated: true,
+      gate: "source",
     });
   });
 
@@ -37,7 +37,7 @@ describe("referenceCandidate — kept", () => {
       token: "guide",
       path: "guide",
       via: "link",
-      gated: false,
+      gate: "none",
     });
   });
 
@@ -55,7 +55,7 @@ describe("referenceCandidate — kept", () => {
       token: "docs/my file.md",
       path: "docs/my file.md",
       via: "link",
-      gated: false,
+      gate: "none",
     });
     expect(code("docs/my file.md")).toBeNull();
     expect(link("docs/my\tfile.md")).toBeNull();
@@ -77,7 +77,7 @@ describe("referenceCandidate — silent", () => {
     ["a node builtin", "node:fs/promises"],
     ["an npm specifier", "npm:left-pad/index.js"],
     ["a bare anchor", "#install"],
-    ["an absolute path", "/etc/hosts.conf"],
+    ["an absolute path without an extension", "/etc/hosts"],
     ["a home path", "~/notes/a.md"],
     ["a variable", "$HOME/a.md"],
     ["a braced variable", "${ROOT}/a.md"],
@@ -115,7 +115,6 @@ describe("referenceCandidate — silent", () => {
 
 describe("referenceCandidate — silent code spans (a link of the same shape is kept)", () => {
   it.each([
-    ["a slash-less file name — a kind of file, not a pointer", "biome.json"],
     ["a suffix", ".spec.ts"],
     ["a git branch", "origin/main"],
     ["a feature branch", "feat/new-rule"],
@@ -199,7 +198,7 @@ describe("referenceCandidate — slots, placeholder links and prose cues", () =>
   });
 
   it("a prose cue drops the candidate; without one it is kept", () => {
-    const cue = { block: ["examples"], before: ["examples"], lead: [] };
+    const cue = { block: ["deleted"], before: ["deleted"], lead: [] };
     const none = { block: ["see"], before: ["see"], lead: [] };
     // Guards: referenceCandidate reads the prose it is handed.
     expect(
@@ -214,5 +213,138 @@ describe("referenceCandidate — slots, placeholder links and prose cues", () =>
         prose: none,
       })?.path,
     ).toBe("references/finance.md");
+  });
+});
+
+describe("referenceCandidate — root-anchored code spans", () => {
+  it("a code span from the root with a directory part is read from the root", () => {
+    // Guards: the leading slash is dropped and the gate is the root's.
+    expect(code("/src/core/a.ts")).toEqual({
+      token: "/src/core/a.ts",
+      path: "src/core/a.ts",
+      via: "root-anchored",
+      gate: "root",
+    });
+  });
+
+  it("the clean twins: a slash command, a route, a system path, a scheme-less URL, a root link", () => {
+    // Guards: what has no directory part and extension (or trailing slash) is
+    // no root-anchored path; a link from the root stays unread.
+    expect(
+      [
+        "/review",
+        "/compact",
+        "/api/users",
+        "/etc/hosts",
+        "/usr/local/bin/x",
+        "//cdn.example.com/lib/a.js",
+      ].map((v) => code(v)),
+    ).toEqual([null, null, null, null, null, null]);
+    expect(link("/docs/a.md")).toBeNull();
+  });
+});
+
+describe("referenceCandidate — bare file names", () => {
+  it("a slash-less code span with a known extension is a bare-name candidate", () => {
+    // Guards: the shape the near-miss lookup reads, tagged so the finding says so.
+    expect(code("validate-migration.js")).toEqual({
+      token: "validate-migration.js",
+      path: "validate-migration.js",
+      via: "bare-name",
+      gate: "name",
+    });
+  });
+
+  it("the clean twins: a dotfile, a suffix, an extensionless name, a local-only file", () => {
+    // Guards: these never reach the near-miss lookup at all.
+    expect(
+      [".env", ".spec.ts", "Dockerfile", "CLAUDE.local.md", "run.log"].map(
+        (v) => code(v),
+      ),
+    ).toEqual([null, null, null, null, null]);
+  });
+
+  it("a well-known object's property, and a placeholder name, stay silent", () => {
+    // Guards: a dotted identifier read as a bare file name — `env` is a file extension too.
+    expect(["process.env", "import.meta.env"].map((v) => code(v))).toEqual([
+      null,
+      null,
+    ]);
+    // Guards: a placeholder bare name — a slot for the reader, never a file to find.
+    expect(
+      ["example.ts", "my-notes.md", "foo.ts", "noFooBar.ts", "my-*.md"].map(
+        (v) => code(v),
+      ),
+    ).toEqual([null, null, null, null, null]);
+  });
+
+  it("a real bare name with the same extensions fires", () => {
+    // Guards: a dotted identifier read as a bare file name — a file stem is still read.
+    expect(code("production.env")?.via).toBe("bare-name");
+    // Guards: a placeholder bare name — a name that only contains a common word is read.
+    expect(code("examples-index.ts")?.via).toBe("bare-name");
+    expect(code("progress_bar.py")?.via).toBe("bare-name");
+  });
+});
+
+describe("referenceCandidate — a placeholder word inside a path", () => {
+  it("a segment holding foo, baz or qux stays silent", () => {
+    // Guards: a placeholder segment — `test_foo.py` and `noFooBar.ts` name an example file.
+    expect(
+      ["tests/test_foo.py::test_bar[case1]", "lint/rules/noFooBar.spec.ts"].map(
+        (v) => code(v),
+      ),
+    ).toEqual([null, null]);
+  });
+
+  it("a segment whose word only starts like one fires", () => {
+    // Guards: a placeholder segment — `food`, `bazaar` are words, not placeholders.
+    expect(code("src/food.ts")?.via).toBe("code");
+    expect(code("src/bazaar/menu.ts")?.via).toBe("code");
+  });
+});
+
+describe("referenceCandidate — an example cue", () => {
+  const example = { block: ["e.g"], before: ["e.g"], lead: [] };
+
+  it("keeps a code span with a directory, gated on its whole directory", () => {
+    // Guards: an example is read only where its directory exists (rails `e.g. tools/release.rb`).
+    expect(
+      referenceCandidate("tools/release.rb", "code", {
+        line: "",
+        prose: example,
+      }),
+    ).toEqual({
+      token: "tools/release.rb",
+      path: "tools/release.rb",
+      via: "code",
+      gate: "directory",
+    });
+  });
+
+  it("drops a bare name and a root-anchored span named as an example", () => {
+    // Guards: an example bare name is a kind of file, never a near miss.
+    expect(
+      ["config.json", "/src/a.ts"].map((v) =>
+        referenceCandidate(v, "code", { line: "", prose: example }),
+      ),
+    ).toEqual([null, null]);
+  });
+});
+
+describe("referenceCandidate — a pytest node id", () => {
+  it("is stripped from a code span; the token stays as written", () => {
+    // Guards: `tests/x.py::C::t` names the file `tests/x.py`.
+    expect(code("tests/x.py::TestC::test_a")).toEqual({
+      token: "tests/x.py::TestC::test_a",
+      path: "tests/x.py",
+      via: "code",
+      gate: "source",
+    });
+  });
+
+  it("the clean twin: a Rust path is no path once its tail is gone", () => {
+    // Guards: the `::` cut does not invent a path out of a module path.
+    expect(code("std::fs::read")).toBeNull();
   });
 });

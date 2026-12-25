@@ -20,15 +20,27 @@
 import type { DeadReference } from "../core/instruction-references.js";
 import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
 
+/** How the reference was written, said where it is not plain: a bare name, a root-anchored span, a tree drawing. */
+const WRITTEN: Readonly<Record<DeadReference["via"], string>> = {
+  link: "",
+  code: "",
+  "root-anchored": " (a path from the repository root)",
+  "bare-name": " (a bare file name)",
+  tree: " (a path in a tree drawing)",
+};
+
 /** What is wrong with one reference, in the words a report prints. */
 function messageOf(ref: DeadReference): string {
+  const named = `names ${ref.token}${WRITTEN[ref.via]}`;
   switch (ref.resolution.kind) {
     case "missing":
       return ref.resolution.moved === undefined
-        ? `names ${ref.token}, which exists nowhere in the repository, so the agent follows it and gets nothing.`
-        : `names ${ref.token}, which does not exist; a file of that name is at ${ref.resolution.moved}, moved?`;
+        ? `${named}, which exists nowhere in the repository, so the agent follows it and gets nothing.`
+        : `${named}, which does not exist; a file of that name is at ${ref.resolution.moved}, moved?`;
     case "case-mismatch":
-      return `names ${ref.token}, but it is ${ref.resolution.actual}; it opens on a case-insensitive file system (macOS) and not on Linux or in CI.`;
+      return `${named}, but it is ${ref.resolution.actual}; it opens on a case-insensitive file system (macOS) and not on Linux or in CI.`;
+    case "near-miss":
+      return `${named}, which no file in the repository is called; ${ref.resolution.similar} is, renamed or a typo?`;
   }
 }
 

@@ -120,16 +120,19 @@ describe("deadReferences — directories, hints, dedupe", () => {
     expect(d?.resolution).toEqual({ kind: "missing" });
   });
 
-  it("one finding per token per file; each file reports its own", () => {
+  it("one finding per path per line; each file reports its own", () => {
     const text = "[x](gone.md)\n[y](gone.md)";
     const found = deadReferences(
       [src("CLAUDE.md", text), src("docs/guide.md", text)],
       TREE,
       never,
     );
+    // Guards: the same dead path on two lines is two places to fix.
     expect(found.map((d) => [d.from, d.line])).toEqual([
       ["CLAUDE.md", 1],
+      ["CLAUDE.md", 2],
       ["docs/guide.md", 1],
+      ["docs/guide.md", 2],
     ]);
   });
 
@@ -354,5 +357,147 @@ describe("deadReferences — scope", () => {
     expect(
       tokens([src(from, text, { roots: ["skills/demo"], owned })], TREE),
     ).toEqual(["scripts/other.sh"]);
+  });
+});
+
+describe("deadReferences — a fenced tree drawing", () => {
+  const drawing = (root: string) =>
+    ["Layout:", "", "```", root, "├── a.ts", "└── gone.ts", "```"].join("\n");
+
+  it("a drawn file missing from a directory that exists is reported at its line", () => {
+    // Guards: tree candidates join the prose ones, in line order, with their kind.
+    expect(
+      deadReferences([src("CLAUDE.md", drawing("src/core/"))], TREE, never).map(
+        (d) => [d.token, d.line, d.via],
+      ),
+    ).toEqual([["src/core/gone.ts", 6, "tree"]]);
+  });
+
+  it("the clean twin: a drawing rooted at a directory the repository lacks is silent", () => {
+    // Guards: a root line naming the project itself gates every entry off.
+    expect(tokens([src("CLAUDE.md", drawing("myproject/"))], TREE)).toEqual([]);
+  });
+});
+
+/** An instruction file of this repository at `path`, saying `text`. */
+const own = (path: string, text: string): ReferenceSource =>
+  src(path, text, { reach: "repository" });
+
+describe("deadReferences — a slot folder named in the same paragraph is a base", () => {
+  const slotTree = (file: string) =>
+    treeOf(["lintkit/README.md", "docs/lint/rules/js/README.md", file]);
+  const slotText =
+    "Rule docs live in `docs/lint/rules/<plugin>/`; for example `lintkit/no-eq.mdx`.";
+
+  it("a slot folder: a path under no folder of that level fires", () => {
+    // Guards: a path relative to a slot folder (`docs/rules/<plugin>/`), missing from every folder the slot stands for.
+    const tree = slotTree("docs/lint/rules/js/lintkit/other.mdx");
+    expect(tokens([own("CLAUDE.md", slotText)], tree)).toEqual([
+      "lintkit/no-eq.mdx",
+    ]);
+  });
+
+  it("the clean twin: the path is there under one folder the slot stands for", () => {
+    // Guards: a path relative to a slot folder named in the same paragraph.
+    const tree = slotTree("docs/lint/rules/js/lintkit/no-eq.mdx");
+    expect(tokens([own("CLAUDE.md", slotText)], tree)).toEqual([]);
+  });
+
+  it("a span that fills the slot itself is read from the folder above it", () => {
+    // Guards: `lintkit/no-eq.mdx` under `docs/rules/<plugin>/<rule>.mdx`, the plugin being `lintkit`.
+    const tree = treeOf(["lintkit/README.md", "docs/rules/lintkit/no-eq.mdx"]);
+    const text =
+      "Every rule has a page: `docs/rules/<plugin>/<rule>.mdx`. Copy `lintkit/no-eq.mdx`.";
+    expect(tokens([own("CLAUDE.md", text)], tree)).toEqual([]);
+  });
+});
+
+describe("deadReferences — a folder the sentence or a link names is a base", () => {
+  const appTree = (file: string) =>
+    treeOf(["src/main.rs", "crates/fmt/Cargo.toml", file]);
+  const appText = "In `apps/fmt`, see `src/api/text_to_doc.rs`.";
+
+  it("a path the named folder lacks still fires", () => {
+    // Guards: a folder named in the sentence that does not hold the path clears nothing.
+    const tree = appTree("apps/fmt/src/api/other.rs");
+    expect(tokens([own("crates/fmt/AGENTS.md", appText)], tree)).toEqual([
+      "src/api/text_to_doc.rs",
+    ]);
+  });
+
+  it("the clean twin: the path is there under the folder the sentence names", () => {
+    // Guards: "in `apps/x`, see `src/y.rs`" read from the repository root only.
+    const tree = appTree("apps/fmt/src/api/text_to_doc.rs");
+    expect(tokens([own("crates/fmt/AGENTS.md", appText)], tree)).toEqual([]);
+  });
+
+  it("the nearest heading names the folder", () => {
+    // Guards: a folder named in the heading over the paragraph is a base too.
+    const tree = appTree("apps/fmt/src/api/text_to_doc.rs");
+    const text = "## `apps/fmt`\n\nSee `src/api/text_to_doc.rs`.";
+    expect(tokens([own("crates/fmt/AGENTS.md", text)], tree)).toEqual([]);
+  });
+
+  it("a folder named two paragraphs away is no base", () => {
+    // Guards: the scope stays the paragraph and its heading, not the file.
+    const tree = appTree("apps/fmt/src/api/text_to_doc.rs");
+    const text =
+      "In `apps/fmt` the API lives.\n\nSee `src/api/text_to_doc.rs`.";
+    expect(tokens([own("crates/fmt/AGENTS.md", text)], tree)).toEqual([
+      "src/api/text_to_doc.rs",
+    ]);
+  });
+
+  const linkTree = (file: string) =>
+    treeOf([
+      "test/README.md",
+      "src/host/AGENTS.md",
+      "src/host/node/x/AGENTS.md",
+      file,
+    ]);
+  const linkText =
+    "Pinned by `test/node/x.test.ts`; the rules are in [the guide](../../AGENTS.md).";
+
+  it("the folder of a file the paragraph links: a path it lacks fires", () => {
+    // Guards: a linked file's folder that does not hold the path clears nothing.
+    const tree = linkTree("src/host/test/node/y.test.ts");
+    expect(tokens([own("src/host/node/x/AGENTS.md", linkText)], tree)).toEqual([
+      "test/node/x.test.ts",
+    ]);
+  });
+
+  it("the clean twin: the path is there beside the file the paragraph links", () => {
+    // Guards: `test/node/x.ts` that exists as `<folder of a linked file>/test/node/x.ts`.
+    const tree = linkTree("src/host/test/node/x.test.ts");
+    expect(tokens([own("src/host/node/x/AGENTS.md", linkText)], tree)).toEqual(
+      [],
+    );
+  });
+});
+
+describe("deadReferences — a sentence about another project's tree", () => {
+  const tree = treeOf(["src/a.ts", "docs/guide.md"]);
+
+  it("a path in a plain sentence fires", () => {
+    // Guards: the twin of each cue below — no cue, the dead path is reported.
+    const text =
+      "Formats as `src/main/core.js` does. Read `docs/README.md` first.";
+    expect(tokens([own("CLAUDE.md", text)], tree)).toEqual([
+      "src/main/core.js",
+      "docs/README.md",
+    ]);
+  });
+
+  it("the clean twin: a name's possessive, or an installed package, in the same sentence", () => {
+    // Guards: "Formatly's `src/main/core.js`" and "`docs/README.md` inside that installed package".
+    const text =
+      "Formats as Formatly's `src/main/core.js` does. Read `docs/README.md` inside that installed package first.";
+    expect(tokens([own("CLAUDE.md", text)], tree)).toEqual([]);
+  });
+
+  it("a cue in the sentence before leaves the next sentence's path reported", () => {
+    // Guards: the cue's reach is its own sentence, not the paragraph.
+    const text = "The schema comes from upstream. See `src/gen.ts`.";
+    expect(tokens([own("CLAUDE.md", text)], tree)).toEqual(["src/gen.ts"]);
   });
 });

@@ -16,6 +16,7 @@ const scanOf = (deadReferences: readonly Held<DeadReference>[]) => ({
   instructionImportsChecked: 0,
   skills: [],
   deadReferences: () => deadReferences,
+  documentedCommands: () => ({ commands: [], project: {} }),
 });
 
 const dead = (
@@ -62,6 +63,21 @@ describe("instruction-reference-resolves", () => {
     expect(moved?.message).toContain("lib/gone.ts");
     expect(cased?.message).toContain("src/Gone.ts");
     expect(new Set([moved?.message, cased?.message]).size).toBe(2);
+  });
+
+  it("a near miss names the file it plausibly meant, and the bare-name kind is said", () => {
+    const [near] = instructionReferenceResolves.findings(
+      scanOf([
+        {
+          ...dead({ kind: "near-miss", similar: "scripts/validate.ts" }),
+          token: "validate.js",
+          via: "bare-name",
+        },
+      ]),
+    );
+    // Guards: the reader sees both the file to open and how the reference was written.
+    expect(near?.message).toContain("scripts/validate.ts");
+    expect(near?.message).toContain("bare file name");
   });
 
   it("nothing dead finds nothing", () => {

@@ -18,6 +18,7 @@ import {
   pluginSkillsAt,
   type SkillPlaces,
 } from "./eval-kit-skills.js";
+import { pluginFormats, writtenFormat } from "./plugin-format.js";
 import { testProc } from "./eval.test-support.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
@@ -45,9 +46,9 @@ const found = (
 ) => foundSkills({ extensions }, placesOf(adapter, live));
 
 /** A plugin named `plug` with one skill, `greet`. */
-const plugin = (adapter: HarnessAdapter): string => {
+const plugin = (): string => {
   const dir = makeTmpDir("kit-plugin");
-  const manifest = join(dir, adapter.layout.manifestPath);
+  const manifest = join(dir, writtenFormat(pluginFormats()).manifest.path);
   mkdirSync(dirname(manifest), { recursive: true });
   writeFileSync(manifest, JSON.stringify({ name: "plug" }));
   mkdirSync(join(dir, "skills", "greet"), { recursive: true });
@@ -62,7 +63,7 @@ sharedSuite("the name of a skill an eval's setup installs", (adapter) => {
   it("spells each skill id as the harness's live driver spells it", async () => {
     if (!adapter.harnessTesting) throw new Error("not a live adapter");
     const live = await adapter.liveDriver();
-    const extensions = [{ kind: "plugin" as const, dir: plugin(adapter) }];
+    const extensions = [{ kind: "plugin" as const, dir: plugin() }];
     // Guards (P0): a fire spelled by the app, not the adapter, never matches one on the other harness.
     expect(found(adapter, live, extensions)).toMatchObject([
       {
@@ -73,7 +74,7 @@ sharedSuite("the name of a skill an eval's setup installs", (adapter) => {
   });
 
   it("asks the driver it is handed how a skill fires, and keeps the bare name without one", () => {
-    const extensions = [{ kind: "plugin" as const, dir: plugin(adapter) }];
+    const extensions = [{ kind: "plugin" as const, dir: plugin() }];
     const asked: string[] = [];
     const skillId = (skill: string): string => {
       asked.push(skill);
@@ -90,7 +91,7 @@ sharedSuite("the name of a skill an eval's setup installs", (adapter) => {
   });
 
   it("names a skill as its author does, whatever the harness calls it", () => {
-    const extensions = [{ kind: "plugin" as const, dir: plugin(adapter) }];
+    const extensions = [{ kind: "plugin" as const, dir: plugin() }];
     const live = { skillId: (s: string) => `spelled:${s}` };
     const io = kitInputReader(evalKitMachine, {
       name: adapter.name,

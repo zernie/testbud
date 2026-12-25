@@ -20,8 +20,41 @@ import {
   packageSkillsDir,
   packageInstallSet,
   stubbedPluginDir,
+  installedSkillsDir,
+  linkSkills,
+  pluginName,
 } from "./eval-skill-install.js";
+import { jsonSettingsCodec } from "./core/settings-codec.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+test("a plugin is read where its format says, whatever the folders are called", () => {
+  const root = makeTmpDir("skills-format");
+  const formats = [
+    {
+      skills: "abilities",
+      otherSkills: [".one/abilities"],
+      manifest: { path: "pack.json", codec: jsonSettingsCodec },
+    },
+  ];
+  try {
+    writeFileSync(join(root, "pack.json"), '{"name":"packed"}');
+    mkdirSync(join(root, ".one/abilities/greet"), { recursive: true });
+    writeFileSync(join(root, ".one/abilities/greet/SKILL.md"), "greet");
+    // Guards: a folder or manifest path spelled here instead of read from the layout.
+    assert.equal(pluginName(root, formats), "packed");
+    linkSkills(root, ".one/abilities", formats);
+    assert.equal(
+      readFileSync(
+        join(installedSkillsDir(root, formats), "greet/SKILL.md"),
+        "utf-8",
+      ),
+      "greet",
+    );
+    assert.ok(existsSync(join(root, "abilities")));
+  } finally {
+    cleanupTmpDir(root);
+  }
+});
+
 test("packageSkillsDir throws when the skills dir does not exist", () => {
   assert.throws(
     () => packageSkillsDir("/no/such/skills/dir"),

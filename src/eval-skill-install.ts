@@ -66,16 +66,15 @@ export const installedSkillsDir = (
 ): string => join(dir, writtenFormat(formats).skills);
 
 /** The folders of skills `dir` has: a plugin's own, then those of a project named as one. */
-const skillDirsIn = (
-  dir: string,
-  formats: readonly PluginFormat[] = pluginFormats(),
-): readonly string[] =>
-  [
+const skillDirsIn = (dir: string): readonly string[] => {
+  const formats = pluginFormats();
+  return [
     ...formats.map((format) => format.skills),
     ...formats.flatMap((format) => format.otherSkills),
   ]
     .map((folder) => join(dir, folder))
     .filter((path) => existsSync(path));
+};
 
 /** What the manifest `file` calls the plugin, for one that is there and parses. */
 function declaredName(dir: string, file: ConfigFile): readonly string[] {
@@ -100,12 +99,11 @@ export const pluginName = (
 function emptyPlugin(
   tag: string,
   name: string,
-  formats: readonly PluginFormat[] = pluginFormats(),
 ): { readonly root: string; readonly skillsOut: string } {
-  const { manifest } = writtenFormat(formats);
+  const { manifest } = writtenFormat(pluginFormats());
   const root = makeTmpDir(tag);
   const file = join(root, manifest.path);
-  const skillsOut = installedSkillsDir(root, formats);
+  const skillsOut = installedSkillsDir(root);
   mkdirSync(dirname(file), { recursive: true });
   mkdirSync(skillsOut, { recursive: true });
   writeFileSync(file, manifest.codec.render({ name, version: "0.0.0" }));

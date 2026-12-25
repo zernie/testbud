@@ -35,7 +35,7 @@ on:
   # They test a world that changes without us (an image, a package, a kernel policy), so a night
   # finds what no diff does. The rows our own code can break run on pull requests
   # (`sandbox-on-change`). A scheduled run reports to the default branch, never to a PR's checks.
-  # 21:17 UTC, outside the busy US-morning hours. Only `sandbox-nightly` runs on it: every
+  # 21:17 UTC, outside the busy US-morning hours. Only `sandbox-nightly` and `nightly-issue` run on it: every
   # other job's `if:` names pull_request or workflow_dispatch.
   schedule:
     - cron: "17 21 * * *"
@@ -411,6 +411,66 @@ jobs:
       - run: npm run build
       - name: Sandbox scenario ${{ matrix.scenario }}
         run: node test/e2e/sandbox-scenarios/run-scenario.ts --scenario "${{ matrix.scenario }}"
+
+  # A red night is noticed: ONE open issue, found again by its label `nightly-sandbox-red`. The
+  # first red night opens it, the next ones comment on it, and the first green night after a red
+  # one says so there. It stays open until a person closes it: a green night does not say why.
+  # The schedule only, so no pull request and no dispatch ever holds `issues: write`.
+  #
+  # drivendataorg/failed-build-issue-action finds the open issue by label and opens or comments.
+  # It sets one label and knows only the run, so the failed cells, `P1` and the green note are
+  # the `gh` steps around it. Its v1 tag gets no more updates; the SHA is v1.4.0.
+  nightly-issue:
+    needs: sandbox-nightly
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    # A few API calls, no checkout.
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      LABEL: nightly-sandbox-red
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: List the failed scenarios
+        id: failed
+        if: ${{ needs.sandbox-nightly.result != 'success' }}
+        run: |
+          {
+            echo 'rows<<END_OF_ROWS'
+            gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+              --jq '.jobs[] | select((.name | startswith("sandbox-nightly")) and .conclusion != "success") | "- [\(.name)](\(.html_url)): \(.conclusion)"'
+            echo 'END_OF_ROWS'
+          } >> "$GITHUB_OUTPUT"
+      # Also when the list above failed: an issue with only the run's link beats none.
+      - name: Open the issue or comment on it
+        id: issue
+        if: ${{ !cancelled() && needs.sandbox-nightly.result != 'success' }}
+        uses: drivendataorg/failed-build-issue-action@20c082d7b8ad9e32464211b83fe07b1175164335 # v1.4.0
+        with:
+          label-name: ${{ env.LABEL }}
+          label-description: "The nightly sandbox run is red (platform.yml)"
+          title-template: "The nightly sandbox run is red"
+          body-template: |
+            [The nightly sandbox run](${{ env.RUN_URL }}) failed on `{{sha}}`.
+
+            ${{ steps.failed.outputs.rows }}
+      # Only on a new issue, so a priority a person changed later stays as they set it.
+      - name: Label a new issue P1
+        if: ${{ !cancelled() && steps.issue.outcome == 'success' && !contains(steps.issue.outputs.html-url, '#issuecomment') }}
+        env:
+          ISSUE: ${{ steps.issue.outputs.issue-number }}
+        run: gh issue edit "$ISSUE" --add-label P1
+      - name: Say a green night on the open issue, once
+        if: ${{ needs.sandbox-nightly.result == 'success' }}
+        run: |
+          issue=$(gh issue list --label "$LABEL" --state open --limit 1 --json number --jq '.[].number')
+          [ -n "$issue" ] || exit 0
+          said=$(gh issue view "$issue" --json comments --jq '.comments | last | .body // "" | startswith("Green again: ")')
+          [ "$said" = true ] || gh issue comment "$issue" --body "Green again: [the nightly sandbox run]($RUN_URL) passed every scenario."
 
   # One test file on a Mac, on demand (testbud#815): only a dispatch with `test` runs it. It reads
   # its result through the same checker with an EMPTY skip list, so a skip, a failure or a run

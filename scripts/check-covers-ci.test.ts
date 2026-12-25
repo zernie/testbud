@@ -34,6 +34,13 @@ interface Workflow {
   readonly jobs?: Record<string, unknown>;
 }
 
+/** What the red-night invariants read of a job. */
+interface PlatformJob {
+  readonly if?: string;
+  readonly permissions?: Readonly<Record<string, string>>;
+  readonly steps?: ReadonlyArray<{ readonly uses?: string }>;
+}
+
 // Parsed with a YAML parser, not scanned by line — `on:` and `jobs:` are structure.
 const WF_DIR = join(root, ".github", "workflows");
 const workflows: Record<string, Workflow> = Object.fromEntries(
@@ -213,5 +220,28 @@ describe("platform trigger invariants", () => {
     expect(triggerViolations(bad)).toContain(
       "ci.yml must listen to ready_for_review",
     );
+  });
+});
+
+// platform.yml's nightly run was red 17 nights in a row and nobody knew.
+describe("a red night opens an issue, and only a night does", () => {
+  const jobs = Object.entries(
+    (workflows["platform.yml"]?.jobs ?? {}) as Record<string, PlatformJob>,
+  );
+  const writers = jobs.filter(([, j]) => j.permissions?.issues === "write");
+
+  it("one job may write issues, and it runs on the schedule alone", () => {
+    expect(writers.map(([name]) => name)).toEqual(["nightly-issue"]);
+    // Guards: no code from a pull request ever runs with a token that writes issues.
+    expect(writers[0]?.[1].if).toBe(
+      "${{ !cancelled() && github.event_name == 'schedule' }}",
+    );
+  });
+
+  it("every action that job uses is pinned to a commit", () => {
+    const uses = (writers[0]?.[1].steps ?? []).flatMap((s) => s.uses ?? []);
+    expect(uses.length).toBeGreaterThan(0);
+    // Guards: a moved tag cannot put other code behind the write token.
+    for (const u of uses) expect(u).toMatch(/@[0-9a-f]{40}$/);
   });
 });

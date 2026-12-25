@@ -129,6 +129,11 @@ export const CI_JOBS_NOT_COVERED = [
     why: "platform.yml, nightly: the distro and AppArmor sandbox rows (#1062) — same machine requirement as sandbox-scenarios",
   },
   {
+    job: "nightly-issue",
+    cmd: "",
+    why: "platform.yml, nightly: opens or updates the one issue about a red night — acts on GitHub, checks nothing itself",
+  },
+  {
     job: "harness",
     cmd: "npm run test:harness",
     why: "the deterministic harness tier — needs the claude binary",

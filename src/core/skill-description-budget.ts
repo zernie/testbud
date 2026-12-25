@@ -19,12 +19,16 @@ export interface BudgetedSurface {
   readonly description: string;
   /** Repo-relative path of the skill, when the caller has one. */
   readonly where?: string;
+  /** Which entry of `where`, when one file holds several. */
+  readonly id?: string;
 }
 
 export interface DescriptionBudgetIssue {
   readonly name: string;
   /** Where the skill is, or its name when the caller gave no path. */
   readonly path: string;
+  /** Which entry of `path`, when one file holds several. */
+  readonly id?: string;
   /** Length of the description in characters. */
   readonly length: number;
   /** The budget it exceeded. */
@@ -57,6 +61,7 @@ export function findDescriptionBudgetIssues(
     issues.push({
       name: s.name,
       path: s.where ?? s.name,
+      ...(s.id === undefined ? {} : { id: s.id }),
       length,
       budget,
       message: `skill "${s.name}" has a ${String(length)}-char description (budget ${String(budget)}) — the selector weighs the opening most, so a long description buries the trigger signal and hurts recall + precision. Tighten it to a concise what + when.`,

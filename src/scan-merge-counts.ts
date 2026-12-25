@@ -25,7 +25,7 @@ type Lists = NonEmpty<FromHarness<CountedLists>>;
 
 const SURFACE: ListRule<Pick<SurfaceCoverage, "kind" | "path" | "id">> = {
   files: (s) => [s.path],
-  about: (s) => (s.id === undefined ? [s.kind] : [s.kind, s.id]),
+  about: (s) => [s.kind],
 };
 
 const IMPORT: ListRule<CheckedImport> = {
@@ -35,7 +35,7 @@ const IMPORT: ListRule<CheckedImport> = {
 
 const ENTRY: ListRule<SurfaceEntry> = {
   files: (e) => [e.path],
-  about: (e) => (e.id === undefined ? [] : [e.id]),
+  about: () => [],
 };
 
 /** One list of every harness's lists, under its harness's name. */

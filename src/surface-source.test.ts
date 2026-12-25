@@ -3,7 +3,7 @@
  * through every check that reads a surface: the scan, coverage, the merge of two
  * harnesses, the audit report and the conformance kit.
  */
-import { Option, Schema } from "effect";
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { runAdapterConformance } from "./adapter-conformance.js";
@@ -22,6 +22,16 @@ import type {
 import { surfaceSha } from "./coverage-artifact.js";
 import { coveragePerFile } from "./coverage-per-file.js";
 import { excludeSet } from "./exclude.js";
+import {
+  FILE,
+  inJson,
+  layout,
+  odd,
+  SOURCES,
+  type Team,
+  TeamFile,
+  withSources,
+} from "./json-harness.test-support.js";
 import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { realFilesOf } from "./same-file.js";
@@ -30,99 +40,6 @@ import { scanHarnesses } from "./scan-harnesses.js";
 import { findUntestedSurfaces } from "./test-coverage.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 import { readerOf } from "./third-harness.test-support.js";
-
-const FILE = ".odd/agent.json";
-
-const RowSchema = Schema.Struct({
-  about: Schema.optional(Schema.String),
-  text: Schema.optional(Schema.String),
-  draft: Schema.optional(Schema.Boolean),
-  byHand: Schema.optional(Schema.Boolean),
-  tools: Schema.optional(Schema.Array(Schema.String)),
-  model: Schema.optional(Schema.String),
-});
-const Rows = Schema.optional(Schema.Record(Schema.String, RowSchema));
-const TeamSchema = Schema.Struct({
-  skills: Rows,
-  agents: Rows,
-  commands: Rows,
-});
-const TeamFile = Schema.fromJsonString(TeamSchema);
-type Row = typeof RowSchema.Type;
-type Team = typeof TeamSchema.Type;
-
-/** One section of the file; a file that is not one has no entries. */
-const rowsOf = (
-  text: string,
-  section: keyof Team,
-): Readonly<Record<string, Row>> =>
-  Option.getOrUndefined(Schema.decodeUnknownOption(TeamFile)(text))?.[
-    section
-  ] ?? {};
-
-const recordOf = (id: string, row: Row | undefined) => ({
-  name: id,
-  description: row?.about,
-  body: row?.text ?? "",
-  userInvoked: row?.byHand,
-  tools: row?.tools,
-  model: row?.model,
-});
-
-/** One section as a source; a draft is found and not loaded. */
-const inJson = <K extends keyof SurfaceRecords>(
-  section: keyof Team,
-): SurfaceSource<SurfaceRecords[K]> => ({
-  discover: ({ repo, listed }) => [
-    ...listed,
-    ...Object.entries(rowsOf(repo.read(FILE) ?? "", section)).map(
-      ([id, row]): FoundSurface => {
-        const entry = { path: FILE, id };
-        return row.draft === true
-          ? { kind: "not-loaded", entry, why: "it is a draft" }
-          : { kind: "loaded", entry };
-      },
-    ),
-  ],
-  parse: ({ entry: { id }, text, asMarkdown }) =>
-    id === undefined ? asMarkdown() : recordOf(id, rowsOf(text, section)[id]),
-});
-
-const SOURCES: SurfaceSources = {
-  skill: inJson<"skill">("skills"),
-  agent: inJson<"agent">("agents"),
-  command: inJson<"command">("commands"),
-};
-
-const base = readerOf("AGENTS.md");
-const layout: PluginLayout = {
-  ...base.layout,
-  name: "odd",
-  surfaces: {},
-  owns: { files: [], dirs: [".odd"] },
-  experimental_sources: SOURCES,
-};
-const odd: HarnessAdapter = {
-  ...base,
-  name: "odd",
-  layout,
-  dialect: {
-    ...base.dialect,
-    name: "odd",
-    skillListing: {
-      entry: ({ frontmatter }) =>
-        frontmatter?.["disable-model-invocation"] === true
-          ? null
-          : `${String(frontmatter?.["name"])}: ${String(frontmatter?.["description"])}`,
-      capturedFrom: "a test",
-    },
-  },
-};
-/** The odd harness with some of its sources replaced. */
-const withSources = (sources: SurfaceSources): PluginLayout => ({
-  ...layout,
-  experimental_sources: { ...SOURCES, ...sources },
-});
 
 const REVIEW = "Reviews a pull request for correctness bugs.";
 const TEAM: Team = {
@@ -438,7 +355,11 @@ describe("two harnesses over one JSON file", () => {
   const merged = (id: string, kind: "skill" | "command" = "skill") =>
     scanHarnesses(view, [
       { layout, dialect: odd.dialect, roots: [] },
-      { layout: loading(id, kind), dialect: base.dialect, roots: [] },
+      {
+        layout: loading(id, kind),
+        dialect: readerOf("AGENTS.md").dialect,
+        roots: [],
+      },
     ]);
 
   // Guards: entries of one file merged by path alone, so two become one.

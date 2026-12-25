@@ -390,10 +390,15 @@ export interface VocabularyNoteTerm {
   readonly replacedBy?: string;
 }
 
-/** A backticked name in a skill that is one slip from a sibling skill's. */
-export interface SkillRefFinding {
-  /** The skill file that carries the reference. */
+/** The skill or agent a finding is about: its file, and which entry of it. */
+export interface SurfacePlace {
   readonly path: string;
+  /** Which entry of `path`, when one file holds several. */
+  readonly id?: string;
+}
+
+/** A backticked name in a skill that is one slip from a sibling skill's. */
+export interface SkillRefFinding extends SurfacePlace {
   readonly message: string;
 }
 
@@ -403,8 +408,7 @@ export type InConfigFile<T> = T & {
   readonly configFile: string;
 };
 
-export interface ScanTrifectaFinding {
-  readonly path: string;
+export interface ScanTrifectaFinding extends SurfacePlace {
   readonly kind: "subagent" | "skill";
   readonly name: string;
   readonly finding: TrifectaFinding;
@@ -427,14 +431,12 @@ export interface ScanSkillFenceFinding {
 }
 
 /** A delegation-trifecta finding tagged with the subagent path that holds it. */
-export interface ScanDelegationFinding {
-  readonly path: string;
+export interface ScanDelegationFinding extends SurfacePlace {
   readonly finding: DelegationTrifectaFinding;
 }
 
 /** A skill/agent whose frontmatter is missing a required field (name / description). */
-export interface FrontmatterIssue {
-  readonly path: string;
+export interface FrontmatterIssue extends SurfacePlace {
   readonly kind: "skill" | "agent";
   readonly missing: readonly ("name" | "description")[];
   readonly message: string;
@@ -447,21 +449,18 @@ export interface FrontmatterIssue {
  * only other tools are affected and the finding is never more than a warning.
  */
 export type FrontmatterParseIssue =
-  | {
+  | (SurfacePlace & {
       readonly kind: "dropped";
-      readonly path: string;
       readonly message: string;
-    }
-  | {
+    })
+  | (SurfacePlace & {
       readonly kind: "loaded-lenient";
-      readonly path: string;
       readonly strictError: string;
       readonly message: string;
-    };
+    });
 
 /** An agent frontmatter field whose VALUE is invalid (a typo of a real model/color). */
-export interface FrontmatterValueIssue {
-  readonly path: string;
+export interface FrontmatterValueIssue extends SurfacePlace {
   readonly field: "model" | "color";
   readonly value: string;
   readonly suggestion: string;
@@ -1495,6 +1494,7 @@ export function scanPlugin(
     // `skillRefSources`.
     skillRefIssues: brokenSkillRefs(skillRefSources(read.skill)).map((i) => ({
       path: i.path,
+      ...(i.id === undefined ? {} : { id: i.id }),
       message: formatSkillRefIssue(i),
     })),
     hookEventIssues: inEachHooksFile((written) =>

@@ -29,7 +29,7 @@ type TrifectaFinding = NonNullable<ScanSkill["trifecta"]>;
 /** A unit is its file, and its id in a file that holds several. */
 const BY_FILE: ListRule<{ readonly path: string; readonly id?: string }> = {
   files: (u) => [u.path],
-  about: (u) => (u.id === undefined ? [] : [u.id]),
+  about: () => [],
 };
 
 /** A problem inside one unit: told apart by everything it says. */

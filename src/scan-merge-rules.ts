@@ -90,7 +90,11 @@ export const LIST_RULES: ListRules = {
     files: (i) => [i.configFile],
     about: (i) => [i.kind, i.server, i.message],
   },
-  descriptionOverlaps: { files: (o) => o.paths, about: () => [] },
+  descriptionOverlaps: {
+    files: (o) => o.paths,
+    ids: (o) => o.ids ?? [],
+    about: () => [],
+  },
   descriptionBudgetIssues: {
     files: (i) => [i.path],
     about: (i) => [i.length, i.budget],

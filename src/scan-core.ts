@@ -101,6 +101,7 @@ import type {
   FrontmatterValueIssue,
   FrontmatterParseIssue,
   ScanTrifectaFinding,
+  SurfacePlace,
   ScanSkillFenceFinding,
   ScanDelegationFinding,
   HarnessScan,
@@ -125,8 +126,16 @@ const effectiveDescription = (record: SurfaceRecord): string | undefined =>
   record.description ?? firstBodyParagraph(record.body);
 
 /** Which entry of its file a unit is, said only where a file holds several. */
-const idField = ({ entry }: ReadSurface): { readonly id?: string } =>
+const idField = ({
+  entry,
+}: Pick<ReadSurface, "entry">): Pick<SurfacePlace, "id"> =>
   entry.id === undefined ? {} : { id: entry.id };
+
+/** Where a finding about one unit points. */
+const placeOf = ({ path, id }: SurfacePlace): SurfacePlace => ({
+  path,
+  ...(id === undefined ? {} : { id }),
+});
 
 /**
  * The trifecta detectors this scan runs, for compile to refuse with: a skill
@@ -629,7 +638,12 @@ export function skillRefSources(
   found: readonly ReadSurface<"skill">[],
 ): SkillRefSource[] {
   return found
-    .map((s) => ({ name: nameOf(s), path: s.entry.path, content: s.text }))
+    .map((s) => ({
+      name: nameOf(s),
+      ...placeOf(s.entry),
+      // What the model reads of it, wherever its adapter took that from.
+      content: [s.record.description ?? "", s.record.body].join("\n"),
+    }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -649,7 +663,14 @@ function modelInvocableSkillSurfaces(
     if (description === undefined || description.length < 20) return [];
     // The NAME alone does not identify a surface: `skills/x` and
     // `.claude/skills/x` are both called `x`, so the pair names its files.
-    return [{ name: nameOf(skill), description, where: skill.entry.path }];
+    return [
+      {
+        name: nameOf(skill),
+        description,
+        where: skill.entry.path,
+        ...idField(skill),
+      },
+    ];
   });
 }
 
@@ -1156,6 +1177,7 @@ export function frontmatterIssuesFor(
     if (missing.length === 0) continue;
     out.push({
       path,
+      ...idField(agent),
       kind: "agent",
       missing,
       message: agentIssue(labelOf(agent), missing, agent.loadedAs),
@@ -1222,6 +1244,7 @@ export function frontmatterValueIssuesFor(
       if (near) {
         out.push({
           path,
+          ...idField(agent),
           field: "model",
           value: fm.model,
           suggestion: near,
@@ -1234,6 +1257,7 @@ export function frontmatterValueIssuesFor(
       if (near) {
         out.push({
           path,
+          ...idField(agent),
           field: "color",
           value: fm.color,
           suggestion: near,
@@ -1278,19 +1302,19 @@ export function malformedFrontmatterFor(
   // surface with a record, so its text is read here.
   const read = [
     ...units.map((u) => ({
-      path: u.key,
+      at: { path: u.key, ...idField(u) },
       label: labelOf(u),
       header: u.record.header,
     })),
     ...Object.entries(rules).map(([path, text]) => ({
-      path,
+      at: { path },
       label: path,
       header: loadFrontmatter(text, {}),
     })),
   ];
   return read
-    .flatMap(({ path, label, header }) => {
-      const issue = parseIssueOf({ path, label }, header, dialect.name);
+    .flatMap(({ at, label, header }) => {
+      const issue = parseIssueOf({ at, label }, header, dialect.name);
       return issue === null ? [] : [issue];
     })
     .sort((a, b) => a.path.localeCompare(b.path));
@@ -1298,7 +1322,7 @@ export function malformedFrontmatterFor(
 
 /** The `frontmatter-valid` finding for one verdict, or null when the block parses. */
 function parseIssueOf(
-  { path, label }: { readonly path: string; readonly label: string },
+  { at, label }: { readonly at: SurfacePlace; readonly label: string },
   verdict: SurfaceHeader | LoadVerdict = { kind: "loaded" },
   harness: string,
 ): FrontmatterParseIssue | null {
@@ -1310,11 +1334,11 @@ function parseIssueOf(
     case "loaded-lenient": {
       const { strictError } = verdict;
       const message = `${label}: strict YAML parsers reject this frontmatter (${strictError}); ${harness} reads it, other tools may not; quoting the value makes it valid YAML.`;
-      return { kind: "loaded-lenient", path, strictError, message };
+      return { kind: "loaded-lenient", ...at, strictError, message };
     }
     case "dropped": {
       const message = `${label}: frontmatter is not valid YAML; fields may not parse as intended (a colon, quote, or bracket likely needs escaping/quoting).`;
-      return { kind: "dropped", path, message };
+      return { kind: "dropped", ...at, message };
     }
     default:
       return assertNever(verdict);
@@ -1342,6 +1366,7 @@ export function skillMetaIssuesFor(
     if (missing.length === 0) continue;
     out.push({
       path,
+      ...idField(skill),
       kind: "skill",
       missing,
       message: `skill ${labelOf(skill)} has no explicit frontmatter ${missing.join(" / ")}; recommended for a reliable trigger surface (it still loads via the dir-name / first-paragraph fallback).`,
@@ -1365,7 +1390,7 @@ export function collectSurfaceFindings(
   for (const a of agents) {
     if (a.trifecta) {
       trifectaFindings.push({
-        path: a.path,
+        ...placeOf(a),
         kind: "subagent",
         name: a.name,
         finding: a.trifecta,
@@ -1375,7 +1400,7 @@ export function collectSurfaceFindings(
   for (const s of skills) {
     if (s.trifecta) {
       trifectaFindings.push({
-        path: s.path,
+        ...placeOf(s),
         kind: "skill",
         name: s.name,
         finding: s.trifecta,
@@ -1428,16 +1453,16 @@ export function collectDelegationTrifecta(
   // proper fix, and a larger one — `finding.name` itself carries only the bare
   // name), an ambiguous name resolves to NO path rather than to an arbitrary one.
   // Nothing changes for the overwhelmingly common case of distinct names.
-  const pathByName = new Map<string, string>();
+  const placeByName = new Map<string, SurfacePlace>();
   const ambiguous = new Set<string>();
   for (const a of agents) {
-    if (pathByName.has(a.name)) ambiguous.add(a.name);
-    else pathByName.set(a.name, a.path);
+    if (placeByName.has(a.name)) ambiguous.add(a.name);
+    else placeByName.set(a.name, placeOf(a));
   }
   return delegationTrifectaIssues(nodes, dialect).map((finding) => ({
-    path: ambiguous.has(finding.name)
-      ? ""
-      : (pathByName.get(finding.name) ?? ""),
+    ...((ambiguous.has(finding.name)
+      ? undefined
+      : placeByName.get(finding.name)) ?? { path: "" }),
     finding,
   }));
 }

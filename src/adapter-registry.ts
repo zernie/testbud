@@ -249,11 +249,24 @@ function rootsDeclaredFor(
   return [...new Set(roots)];
 }
 
+/** {@link adapterNamed} for a config key: the refusal says where the name stands. */
+function declaredAdapter(
+  key: string,
+  registered: readonly HarnessAdapter[],
+): HarnessAdapter {
+  try {
+    return adapterNamed(key, registered);
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    throw new Error(`.testbudrc.json: harnesses: ${why}`, { cause: e });
+  }
+}
+
 /**
  * Every declared harness with its roots, in REGISTRY order: the config is a
  * record, so the order of its keys says nothing.
  *
- * Throws on an unknown key, with the message an unknown `--harness=` gets. A
+ * Throws on an unknown key, naming the config file it is written in. A
  * root sits under the harness whose layout reads it, so there is no order to
  * get wrong and nothing to guess (#240).
  */
@@ -262,7 +275,7 @@ export function resolveDeclaredHarnesses(
   registered: readonly HarnessAdapter[] = ADAPTERS,
 ): readonly DeclaredHarness[] {
   const named = new Set(
-    Object.keys(declared).map((k) => adapterNamed(k, registered).name),
+    Object.keys(declared).map((k) => declaredAdapter(k, registered).name),
   );
   return registered
     .filter((a) => named.has(a.name))

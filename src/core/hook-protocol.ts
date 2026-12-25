@@ -103,10 +103,9 @@ export interface HookProtocol {
    * not replaced, which is what keeps a user's own hooks intact.
    *
    * On `HookProtocol` because it is the same SHAPE question `registration`
-   * answers, from the other direction: the CC shape nests several commands
-   * under one matcher (so the granularity has to be the command), the Codex
-   * shape carries one command per entry (so entry- and command-granularity
-   * coincide). Typed structurally here, because the concrete entry types are
+   * answers, from the other direction: the block it ADDS is in this
+   * harness's form. What it reads from a user's file may be in either form
+   * (`hook-entries.ts`). Typed structurally here, because the concrete entry types are
    * the application layer's.
    *
    * ⚠️ There is no `registrations(config)` INVERSE yet — reading a third shape

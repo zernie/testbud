@@ -34,6 +34,7 @@ import {
   INSTALLED_HOOK_RUNTIME,
   type HookRuntime,
 } from "./core/hook-command.js";
+import { mergeHookEntries, type OwnsCommand } from "./core/hook-entries.js";
 import { HOOKS_DIR, hookDirEntry, hookStampRef } from "./core/hook-paths.js";
 import type { HookFailurePolicy, HookProtocol } from "./core/hook-protocol.js";
 import { createRequire } from "node:module";
@@ -365,6 +366,7 @@ interface CommandHook {
   /** The failure policy `compile` writes on a harness that carries it as a key. */
   readonly onFailure?: HookFailurePolicy;
 }
+/** One entry of the block testbud compiles, nested for every harness. */
 interface HookEntry {
   readonly matcher?: string;
   readonly hooks: readonly CommandHook[];
@@ -372,10 +374,8 @@ interface HookEntry {
 /** The CC-shaped structured block a compiled hook program carries. */
 export type CompiledHooks = Record<string, readonly HookEntry[]>;
 
-interface SettingsJson {
-  hooks?: Readonly<Record<string, readonly HookEntry[]>>;
-  [k: string]: unknown;
-}
+/** A settings file's content, read or written: what the user keeps in it is opaque. */
+type Settings = Readonly<Record<string, unknown>>;
 
 /**
  * The CANONICAL form of a hook-source reference — how the path is written into
@@ -446,183 +446,81 @@ function ownedRefs(hookPath: string): readonly string[] {
 }
 
 /**
- * True when an entry's command routes through the runtime for `hookPath`
- * (or for the name it had before it carried its marker, see {@link ownedRefs}).
+ * Whether a command line runs `hookPath` through the runtime (or runs it under
+ * the name it had before it carried its marker, see {@link ownedRefs}).
  *
  * Compares CANONICALIZED path tokens rather than testing for a raw substring:
  * `./x.hook.ts` and `x.hook.ts` are the same file (so the entry is replaced,
  * which also de-duplicates settings written by an older version), while
  * `x.hook.ts` and `my-x.hook.ts` are not (a substring test said they were).
+ *
+ * The merge drops exactly these COMMANDS, never the entry they sit in
+ * (`withoutOwnCommands`). Measured 2026-09-15 on a real settings file: one
+ * matcher block held four testbud hooks and two checks of the user, and a merge
+ * that dropped the block silently stopped the two. A miss leaves a visible
+ * duplicate; an over-match deletes a hook the user wrote.
  */
-function managesHook(
-  entry: HookEntry,
+function runsHook(
   hookPath: string,
   rootTokens: readonly string[],
-): boolean {
+): OwnsCommand {
   const refs = ownedRefs(hookPath);
-  return entry.hooks.some((h) =>
+  return (command) =>
     commandNamesRef(
-      h.command,
+      command,
       refs,
       (word) => normalizeHookRef(word),
       rootTokens,
-    ),
-  );
+    );
 }
 
 /**
- * Drop only the COMMANDS this hook file owns from one entry, keeping the rest.
- *
- * Returns the entry UNCHANGED (same reference) when it owns nothing here, a
- * narrowed copy when it owns some, and `null` when the entry is left empty and
- * should disappear.
- *
- * 🔴 THE GRANULARITY IS THE WHOLE POINT, and getting it wrong cost a consumer
- * repo half its hook wiring. Claude Code's shape is
- * `{matcher, hooks: [command, command, …]}` — SEVERAL commands share one
- * matcher block — so "is this entry mine?" is the wrong question: an entry can
- * be partly mine. The previous merge asked exactly that (`managesHook(e)` →
- * drop `e`), which is true when ANY command matches, and then deleted the
- * block wholesale.
- *
- * Measured 2026-09-15 on a real `.claude/settings.json`: its
- * `PostToolUse`/`Edit|Write|MultiEdit` entry held SIX commands — four testbud
- * hooks and the user's own `kb-lint.mjs post` and `paper-lint.mjs post`.
- * Recompiling any ONE of the four took all six, so two hand-written checks
- * silently stopped running. Silently is the operative word: the file stayed
- * valid JSON, the remaining hooks kept firing, and nothing reported a loss —
- * the same failure mode this repo has already paid for three times (a step
- * that stops executing without saying so).
- *
- * The cost asymmetry that decides the rule: a MISS leaves a duplicate block
- * (visible, harmless, fixed by the next recompile), an OVER-MATCH deletes a
- * hook the user wrote (invisible, unrecoverable from the file itself). So the
- * filter is per-command, and an entry is removed only when we emptied it.
- */
-function withoutHookCommands(
-  entry: HookEntry,
-  hookPath: string,
-  rootTokens: readonly string[],
-): HookEntry | null {
-  if (!managesHook(entry, hookPath, rootTokens)) return entry;
-  const kept = entry.hooks.filter(
-    (h) =>
-      !managesHook(
-        { matcher: entry.matcher, hooks: [h] },
-        hookPath,
-        rootTokens,
-      ),
-  );
-  if (kept.length === entry.hooks.length) return entry;
-  return kept.length === 0 ? null : { ...entry, hooks: kept };
-}
-
-/**
- * Idempotently merge a compiled hook's block into an existing `settings.json`
- * object. Commands managed by THIS hook file (the runtime command references
- * `hookPath`) are replaced; every unrelated command — including the user's own
- * hand-written hooks SHARING A MATCHER BLOCK with ours — is preserved. See
- * {@link withoutHookCommands} for why the granularity is the command and not
- * the entry.
+ * Idempotently merge a compiled hook's block into an existing settings object.
+ * Commands managed by THIS hook file are replaced where they stood; every other
+ * entry, the user's hooks SHARING A MATCHER BLOCK with ours included, is kept.
  */
 export function mergeHooksJson(
-  existing: SettingsJson,
+  existing: Settings,
   compiled: CompiledHooks,
   hookPath: string,
   /** The harness's project-root variables, from its layout: the merge key strips them. */
   rootTokens: readonly string[],
-): SettingsJson {
-  // No keyed assignment into a shallow copy, and the containers are `readonly`.
-  // That copy would SHARE its arrays with the caller's object, so the purity of
-  // the old loop rested on every future author reaching for `hooks[e] = [...]`
-  // rather than `hooks[e].push(...)` — one is fine, the other silently mutates
-  // the argument, and nothing told them apart. `readonly` makes the bad one a
-  // tsc error instead of a convention (ts-essentials: irrepresentable beats
-  // remembered).
-  const before = existing.hooks ?? {};
-  const rewritten = Object.fromEntries(
-    Object.entries(compiled).map(([event, entries]) => [
-      event,
-      replaceInPlace(
-        before[event] ?? [],
-        (e) => withoutHookCommands(e, hookPath, rootTokens),
-        entries,
-      ),
-    ]),
-  );
-  return { ...existing, hooks: { ...before, ...rewritten } };
-}
-
-/**
- * Put `fresh` where this hook's old entry stood, not at the end. Appending made
- * a recompile whose wiring changed read as a reshuffle: measured on a real
- * settings.json, one guard gained `|| exit 2` and the diff showed three entries
- * swapping places. `strip` returns the entry unchanged when it is not ours, a
- * narrowed entry when it shared a matcher with ours, or null when it was only
- * ours. A hook wired for the first time is still appended.
- */
-function replaceInPlace<E>(
-  list: readonly E[],
-  strip: (e: E) => E | null,
-  fresh: readonly E[],
-): E[] {
-  const at = list.findIndex((e) => strip(e) !== e);
-  const slot = at === -1 ? list.length : at;
-  return [
-    ...list.flatMap((e, i) => {
-      const kept = strip(e);
-      const here = kept === null ? [] : [kept];
-      return i === slot ? [...here, ...fresh] : here;
-    }),
-    ...(slot === list.length ? fresh : []),
-  ];
+): Settings {
+  return mergeHookEntries(existing, compiled, runsHook(hookPath, rootTokens));
 }
 
 interface TomlHookEntry {
   readonly matcher?: string;
   readonly command: string;
 }
-interface ConfigToml {
-  hooks?: Readonly<Record<string, readonly TomlHookEntry[]>>;
-  [k: string]: unknown;
-}
 
-/** Flatten a CC-shaped entry to Codex's flat `{matcher?, command}` form. */
-function toTomlEntries(entries: readonly HookEntry[]): TomlHookEntry[] {
-  return entries.flatMap((e) =>
-    e.hooks.map((h) =>
-      e.matcher === undefined
-        ? { command: h.command }
-        : { matcher: e.matcher, command: h.command },
-    ),
+/** Flatten a nested entry to the flat `{matcher?, command}` form. */
+function toTomlEntries({
+  matcher,
+  hooks,
+}: HookEntry): readonly TomlHookEntry[] {
+  return hooks.map(({ command }) =>
+    matcher === undefined ? { command } : { matcher, command },
   );
 }
 
-/** The TOML sibling of {@link mergeHooksJson} (Codex `[[hooks.<event>]]`). */
+/**
+ * The TOML sibling of {@link mergeHooksJson}: testbud's own lines are written
+ * flat. What is already there may be flat, nested or neither, and is kept.
+ */
 export function mergeHooksToml(
-  existing: ConfigToml,
+  existing: Settings,
   compiled: CompiledHooks,
   hookPath: string,
   rootTokens: readonly string[],
-): ConfigToml {
-  // Same canonical-path keying as the JSON merge, and the same no-assignment
-  // shape. No per-command narrowing is needed HERE, and that is a fact about the
-  // format rather than an oversight: Codex's `[[hooks.<event>]]` carries ONE
-  // command per entry (see `toTomlEntries`), so entry- and command-granularity
-  // coincide. The CC shape nests several commands under one matcher, which is
-  // where the loss happened.
-  const before = existing.hooks ?? {};
-  const rewritten = Object.fromEntries(
+): Settings {
+  const flat = Object.fromEntries(
     Object.entries(compiled).map(([event, entries]) => [
       event,
-      replaceInPlace(
-        before[event] ?? [],
-        (e) => managesHook({ hooks: [{ type: "command", command: e.command }] }, hookPath, rootTokens) ? null : e, // prettier-ignore
-        toTomlEntries(entries),
-      ),
+      entries.flatMap(toTomlEntries),
     ]),
   );
-  return { ...existing, hooks: { ...before, ...rewritten } };
+  return mergeHookEntries(existing, flat, runsHook(hookPath, rootTokens));
 }
 
 /**

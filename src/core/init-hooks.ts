@@ -20,6 +20,12 @@
  * Pure and harness-agnostic: the harness name, its protocol and the paths come
  * from the caller.
  */
+import {
+  entryCommands,
+  eventEntries,
+  hookTable,
+  withoutOwnCommands,
+} from "./hook-entries.js";
 import type {
   HookProtocol,
   InitHookCommand,
@@ -125,29 +131,6 @@ export function ownedInitCommands(
   return new Set([...rows, ...(protocol.legacyInitHooks ?? [])]);
 }
 
-const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-const isOwned = (v: unknown, owned: ReadonlySet<string>): boolean =>
-  isRecord(v) && typeof v.command === "string" && owned.has(v.command);
-
-/**
- * One settings entry without the owned commands: a nested entry (`{matcher,
- * hooks: [...]}`) loses those handlers and disappears only when they were all
- * it had; a flat entry (`{matcher, command}`) disappears when it is one.
- */
-function withoutOwned(
-  entry: unknown,
-  owned: ReadonlySet<string>,
-): readonly unknown[] {
-  if (isOwned(entry, owned)) return [];
-  if (!isRecord(entry) || !Array.isArray(entry.hooks)) return [entry];
-  const handlers: readonly unknown[] = entry.hooks;
-  const kept = handlers.filter((h) => !isOwned(h, owned));
-  if (kept.length === handlers.length) return [entry];
-  return kept.length === 0 ? [] : [{ ...entry, hooks: kept }];
-}
-
 /** The settings' hooks table without the owned commands; emptied events dropped. */
 function keptHooks(
   hooks: Readonly<Record<string, unknown>>,
@@ -157,7 +140,9 @@ function keptHooks(
     Object.entries(hooks).flatMap(([event, entries]) => {
       if (!Array.isArray(entries)) return [[event, entries]];
       const list: readonly unknown[] = entries;
-      const kept = list.flatMap((e) => withoutOwned(e, owned));
+      const kept = list.flatMap((e) =>
+        withoutOwnCommands(e, (command) => owned.has(command)),
+      );
       return kept.length === 0 && list.length > 0 ? [] : [[event, kept]];
     }),
   );
@@ -177,8 +162,7 @@ function withRow(
 ): Readonly<Record<string, unknown>> {
   const added = protocol.registration(row.event, row.matcher, row.command)
     .hooks[row.event];
-  const before: unknown = hooks[row.event];
-  const prior: readonly unknown[] = Array.isArray(before) ? before : [];
+  const prior = eventEntries(hooks, row.event);
   return { ...hooks, [row.event]: [...prior, ...(added ?? [])] };
 }
 
@@ -194,7 +178,7 @@ export function mergeInitHooks(
   existing: Readonly<Record<string, unknown>>,
   plan: InitHookPlan,
 ): Readonly<Record<string, unknown>> {
-  const hooks = isRecord(existing.hooks) ? existing.hooks : {};
+  const hooks = hookTable(existing);
   if (holdsExactly(hooks, plan)) return existing;
   const merged = plan.rows.reduce(
     (acc, row) => withRow(protocol, acc, row),
@@ -207,17 +191,6 @@ export function mergeInitHooks(
 const slot = (event: string, matcher: unknown, command: string): string =>
   JSON.stringify([event, typeof matcher === "string" ? matcher : "", command]);
 
-/** The commands of one entry with its matcher: itself, or its nested handlers. */
-function entryCommands(
-  entry: unknown,
-): readonly { readonly matcher: unknown; readonly handler: unknown }[] {
-  if (!isRecord(entry)) return [];
-  if (!Array.isArray(entry.hooks))
-    return [{ matcher: entry.matcher, handler: entry }];
-  const handlers: readonly unknown[] = entry.hooks;
-  return handlers.map((handler) => ({ matcher: entry.matcher, handler }));
-}
-
 const listOf = (v: unknown): readonly unknown[] => (Array.isArray(v) ? v : []);
 
 /** Every owned registration in the table, as an (event, matcher, command) slot. */
@@ -228,11 +201,8 @@ function ownedIn(
   return Object.entries(hooks).flatMap(([event, entries]) =>
     listOf(entries)
       .flatMap(entryCommands)
-      .flatMap(({ matcher, handler }) =>
-        isOwned(handler, owned) && isRecord(handler)
-          ? [slot(event, matcher, String(handler.command))]
-          : [],
-      ),
+      .filter(({ command }) => owned.has(command))
+      .map(({ matcher, command }) => slot(event, matcher, command)),
   );
 }
 

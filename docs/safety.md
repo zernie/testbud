@@ -912,7 +912,7 @@ version check**, and testbud ships no HTTP client. Its runtime dependencies are:
 
 - **parsers and matchers:** `@ast-grep/napi`, `@vscode/tree-sitter-wasm`,
   `@iarna/toml`, `@decimalturn/toml-patch`, `js-yaml`, `markdown-it`,
-  `sh-syntax`, `glob`, `minimatch`, `cosmiconfig`, `ci-info`, `typescript`;
+  `sh-syntax`, `glob`, `minimatch`, `ci-info`, `typescript`;
 - **libraries for its own code:** `effect`, `remeda`, `ts-essentials`, `zod`,
   and `pako` (compression, used to compare texts for near-duplicates);
 - **process runners:** `tinyexec`, and `nypm`, which `init` uses to run **your

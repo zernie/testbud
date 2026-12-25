@@ -228,7 +228,6 @@
     "@vscode/ripgrep": "1.18.0",
     "@vscode/tree-sitter-wasm": "0.3.1",
     "ci-info": "^4.4.0",
-    "cosmiconfig": "^9.0.1",
     "effect": "^4.1.5",
     "glob": "^15.0.0",
     "js-yaml": "^4.3.3",

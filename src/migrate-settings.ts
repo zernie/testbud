@@ -31,7 +31,7 @@ import {
   renameHookLines,
   type HookLineRename,
 } from "./core/legacy-hook-lines.js";
-import { renderSettings } from "./core/settings-codec.js";
+import { editSettings, parseSettingsText } from "./core/settings-edit.js";
 import { diskHookScan } from "./hook-inventory.js";
 import { installHookCheck } from "./hook-check-install.js";
 import {
@@ -189,8 +189,8 @@ function migrateFile(
 ): readonly MigrateLine[] {
   const path = join(ctx.root, target.path);
   if (!ctx.disk.exists(path)) return [];
-  const text = ctx.disk.read(path);
-  const value = target.codec.parse(text);
+  const previous = ctx.disk.read(path);
+  const value = parseSettingsText(target, previous);
   const legacy = legacyHookLines(plannedLines(ctx, layout));
   const hooks = renameHookLines(value.hooks, legacy);
   const withHooks =
@@ -198,7 +198,10 @@ function migrateFile(
   const next = renamedDeclaration(withHooks);
   // Rendered only when something moved: an untouched file is never reformatted.
   if (next !== value)
-    ctx.disk.write(path, renderSettings(target.codec, next, text));
+    ctx.disk.write(
+      path,
+      editSettings(target, { kind: "text", text: previous }, () => next).text,
+    );
   return settingsLines(target.path, {
     hooks,
     declared: next !== withHooks,

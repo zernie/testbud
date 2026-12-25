@@ -115,7 +115,7 @@ test("refs-hook ignores a clean instruction file and non-instruction files", () 
 // ---------------------------------------------------------------------------
 // THE CONFIG IS READ FROM THE PROJECT, NOT FROM WHEREVER THE PROCESS STANDS.
 //
-// cosmiconfig searches from the process's cwd and walks up. On a CLI verb that
+// The config is read from the process's cwd unless told otherwise. On a CLI verb that
 // is right — the user is standing in the project they mean. On a hook it is
 // not: the process has no stable cwd, so the rail used to read a different
 // project's `.testbudrc.json`, or none at all.

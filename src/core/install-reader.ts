@@ -57,6 +57,16 @@ function dirNames(dir: string): readonly string[] {
   }
 }
 
+/** The top-level fields of a `package.json` text; none when it holds no object. */
+function packageFields(pkgJson: string): Readonly<Record<string, unknown>> {
+  try {
+    const value: unknown = JSON.parse(pkgJson);
+    return typeof value === "object" && value !== null ? { ...value } : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Is `testbud` a declared dependency of this `package.json` text? Pure. Any of
  * the four dependency fields counts — the question is "did this repo take
@@ -64,12 +74,7 @@ function dirNames(dir: string): readonly string[] {
  * package, so it answers false.
  */
 export function declaresTestbudDependency(pkgJson: string): boolean {
-  let pkg: Record<string, unknown>;
-  try {
-    pkg = JSON.parse(pkgJson) as Record<string, unknown>;
-  } catch {
-    return false;
-  }
+  const pkg = packageFields(pkgJson);
   if (pkg.name === "testbud") return false;
   return [
     "dependencies",

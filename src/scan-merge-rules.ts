@@ -9,6 +9,7 @@
  * is the one shown.
  */
 import type { DeadReference } from "./core/instruction-references.js";
+import type { DocumentedCommand } from "./core/documented-commands.js";
 import type { HookStatus } from "./scan.js";
 import type { HookLine } from "./scan-core.js";
 import type { ListRule } from "./scan-merge-list.js";
@@ -130,4 +131,10 @@ export const LIST_RULES: ListRules = {
 export const DEAD_REFERENCE: ListRule<DeadReference> = {
   files: (r) => [r.from],
   about: (r) => [r.line, r.token, JSON.stringify(r.resolution)],
+};
+
+/** Documented commands merge apart from the table: the scan reads them lazily. */
+export const DOCUMENTED_COMMAND: ListRule<DocumentedCommand> = {
+  files: (c) => [c.from],
+  about: (c) => [c.line, c.text, JSON.stringify(c.cwds)],
 };

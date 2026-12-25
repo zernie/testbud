@@ -25,6 +25,7 @@ References:
 - [`instruction-import-resolves`](../rules/instruction-import-resolves.md) — an `@path` import names a file that exists, in the same letter case.
 - [`unmarked-refs`](../rules/unmarked-refs.md) — code-shaped references are marked, so they can be verified.
 - [`instruction-reference-resolves`](../rules/instruction-reference-resolves.md) (experimental, off) — a path named in the prose exists. Until you turn it on, a bare path or command in prose is not checked: mark it.
+- [`instruction-command-resolves`](../rules/instruction-command-resolves.md) (experimental, off): a command in a code span or a shell block (`npm run x`, `make x`, `dotnet run`, `cargo build`) names a script, target or project the repository has.
 
 Size, as the harness loads it:
 

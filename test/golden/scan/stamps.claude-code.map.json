@@ -400,7 +400,11 @@
           "claude-code"
         ]
       }
-    ]
+    ],
+    "documentedCommands": {
+      "commands": [],
+      "project": {}
+    }
   },
   "audit": {
     "meta": {

@@ -69,6 +69,7 @@ const SCAN = {
   unclaimedSurfaces: [],
   instructionImportsChecked: 0,
   deadReferences: () => [],
+  documentedCommands: () => ({ commands: [], project: {} }),
 };
 const switchOf = (on: readonly string[]) => ({
   mayFire: (id: string) => on.includes(id),

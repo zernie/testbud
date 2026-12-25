@@ -16,6 +16,7 @@ const scanOf = (deadReferences: readonly Held<DeadReference>[]) => ({
   instructionImportsChecked: 0,
   skills: [],
   deadReferences: () => deadReferences,
+  documentedCommands: () => ({ commands: [], project: {} }),
 });
 
 const dead = (

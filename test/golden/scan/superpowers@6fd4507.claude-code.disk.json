@@ -334,7 +334,145 @@
     "mcp": false,
     "lsp": false,
     "ownTestSignal": false,
-    "deadReferences": []
+    "deadReferences": [],
+    "documentedCommands": {
+      "commands": [
+        {
+          "from": "skills/test-driven-development/SKILL.md",
+          "line": 118,
+          "text": "npm test path/to/test.test.ts",
+          "argv": [
+            {
+              "kind": "literal",
+              "text": "npm"
+            },
+            {
+              "kind": "literal",
+              "text": "test"
+            },
+            {
+              "kind": "literal",
+              "text": "path/to/test.test.ts"
+            }
+          ],
+          "cwds": [
+            "skills/test-driven-development",
+            ""
+          ],
+          "harnesses": [
+            "claude-code"
+          ]
+        },
+        {
+          "from": "skills/test-driven-development/SKILL.md",
+          "line": 173,
+          "text": "npm test path/to/test.test.ts",
+          "argv": [
+            {
+              "kind": "literal",
+              "text": "npm"
+            },
+            {
+              "kind": "literal",
+              "text": "test"
+            },
+            {
+              "kind": "literal",
+              "text": "path/to/test.test.ts"
+            }
+          ],
+          "cwds": [
+            "skills/test-driven-development",
+            ""
+          ],
+          "harnesses": [
+            "claude-code"
+          ]
+        },
+        {
+          "from": "skills/test-driven-development/SKILL.md",
+          "line": 304,
+          "text": "npm test",
+          "argv": [
+            {
+              "kind": "literal",
+              "text": "npm"
+            },
+            {
+              "kind": "literal",
+              "text": "test"
+            }
+          ],
+          "cwds": [
+            "skills/test-driven-development",
+            ""
+          ],
+          "harnesses": [
+            "claude-code"
+          ]
+        },
+        {
+          "from": "skills/test-driven-development/SKILL.md",
+          "line": 320,
+          "text": "npm test",
+          "argv": [
+            {
+              "kind": "literal",
+              "text": "npm"
+            },
+            {
+              "kind": "literal",
+              "text": "test"
+            }
+          ],
+          "cwds": [
+            "skills/test-driven-development",
+            ""
+          ],
+          "harnesses": [
+            "claude-code"
+          ]
+        }
+      ],
+      "project": {
+        "skills/test-driven-development": {
+          "scripts": {
+            "kind": "absent"
+          },
+          "hasServerJs": false,
+          "packages": [],
+          "make": {
+            "kind": "no-makefile"
+          },
+          "cargoToml": false,
+          "dotnetProject": false
+        },
+        "skills": {
+          "scripts": {
+            "kind": "absent"
+          },
+          "hasServerJs": false,
+          "packages": [],
+          "make": {
+            "kind": "no-makefile"
+          },
+          "cargoToml": false,
+          "dotnetProject": false
+        },
+        "": {
+          "scripts": {
+            "kind": "absent"
+          },
+          "hasServerJs": false,
+          "packages": [],
+          "make": {
+            "kind": "no-makefile"
+          },
+          "cargoToml": false,
+          "dotnetProject": false
+        }
+      }
+    }
   },
   "audit": {
     "meta": {

@@ -14,6 +14,7 @@
 import type { NonEmpty } from "./core/harness-evidence.js";
 import type { Held } from "./core/held.js";
 import type { DeadReference } from "./core/instruction-references.js";
+import type { DocumentedCommands } from "./core/rule.js";
 import type { ScanCounts } from "./scan-counts.js";
 import type { HarnessScan, ScanAgent, ScanSkill } from "./scan.js";
 
@@ -82,6 +83,8 @@ interface Reshaped extends ScanCounts {
   readonly agents: readonly MergedAgent[];
   /** Lazy and computed once: see `ScanInput` in `core/rule.ts`. */
   readonly deadReferences: () => readonly Held<DeadReference>[];
+  /** Lazy and computed once: see `ScanInput` in `core/rule.ts`. */
+  readonly documentedCommands: () => DocumentedCommands;
   readonly mcp: boolean;
   readonly lsp: boolean;
   readonly ownTestSignal: boolean;

@@ -12,7 +12,7 @@
 import type { FoundSkill } from "./core/eval-kit/loaded-skills.js";
 import type { KitRunMachine } from "./core/eval-kit/machine.js";
 import type { SkillsSetup } from "./core/eval-kit/samples.js";
-import { projectHome } from "./core/layout-lists.js";
+import { projectSkillsOf } from "./plugin-format.js";
 import type { PluginLayout } from "./core/layout.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import {
@@ -55,7 +55,7 @@ function withLaid<T>(
       laySetup(machine, setup, {
         base,
         workspace,
-        skillsHome: projectHome(layout, "skill") ?? undefined,
+        skillsHomes: projectSkillsOf(layout),
       }),
     );
   } finally {

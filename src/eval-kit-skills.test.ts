@@ -17,7 +17,7 @@ import { expect, it, onTestFinished } from "vitest";
 
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { SkillsSetup } from "./core/eval-kit/samples.js";
-import { projectHome } from "./core/layout-lists.js";
+import { foldersOf, projectHome } from "./core/layout-lists.js";
 import { pluginFormats, writtenFormat } from "./plugin-format.js";
 import { servedLedger } from "./core/served-model.js";
 import { makeTmpDir } from "./core/tmp-root.js";
@@ -259,6 +259,24 @@ sharedSuite(
     });
   },
 );
+
+sharedSuite("the skills of a project named as a plugin", (adapter) => {
+  const homes = foldersOf(adapter.layout, "skill", "project").map((f) => f.dir);
+  it.each([
+    ...homes.map((dir) => [dir, [dir]] as const),
+    ["all of them", homes] as const,
+  ])(
+    "the ones a project named as a plugin keeps in %s",
+    async (_where, dirs) => {
+      const names = dirs.map((_, n) => `own-${n}`);
+      const own = dirs.map((dir, n) => `${dir}/own-${n}`);
+      const setup = { extensions: [plugin(repoWith(...own))] };
+      // Guards (P0): a trigger rate measured without the skills of the harness's second folder.
+      expect(await idsOn(adapter, setup)).toEqual(names);
+      expect((await startedWith(adapter, setup)).skills).toEqual(names);
+    },
+  );
+});
 
 sharedSuite("the skills listed for a setup at a commit", (adapter) => {
   const home = projectHome(adapter.layout, "skill") ?? "none";

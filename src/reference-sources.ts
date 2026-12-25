@@ -12,6 +12,10 @@
  * build directory is not the repository's own instruction and is not read. A surface file is reported by its real path, not the loader's
  * materialized key, so a finding opens the file the author edits.
  *
+ * An instruction file (the root's, a folder's) is marked as this repository's
+ * own (`reach: "repository"`); a skill, subagent or command is not, since a
+ * plugin carries it into other repositories.
+ *
  * A skill brings two things more: its own directory, a base its paths may be
  * relative to, and the tokens `skill-resource-resolves` already reports for it,
  * which this check then leaves alone — one reference, at most one finding.
@@ -85,6 +89,16 @@ function reportedPath(key: string, input: ReferenceSourceInput): string {
   return rel !== "" && !rel.startsWith("..") ? rel : key;
 }
 
+/**
+ * An instruction file of this repository as a source: it describes this
+ * repository only, unlike a skill a plugin ships into others.
+ */
+const ownSource = (path: string, text: string): ReferenceSource => ({
+  path,
+  text: bodyKeepingLines(text),
+  reach: "repository",
+});
+
 /** The instruction files either view of the chain loads, each once. */
 function instructionSources(
   input: ReferenceSourceInput,
@@ -96,7 +110,7 @@ function instructionSources(
   );
   return Object.entries(input.instructionFiles)
     .filter(([path]) => loaded.has(path))
-    .map(([path, text]) => ({ path, text: bodyKeepingLines(text) }));
+    .map(([path, text]) => ownSource(path, text));
 }
 
 /** The folder files the launch read did not already cover, the repository's own only. */
@@ -106,7 +120,7 @@ function folderSources(
   return Object.entries(input.folderFiles ?? {})
     .filter(([path]) => !(path in input.instructionFiles))
     .filter(([path]) => !isNotOwn(path))
-    .map(([path, text]) => ({ path, text: bodyKeepingLines(text) }));
+    .map(([path, text]) => ownSource(path, text));
 }
 
 /** One surface file as a source; a skill with its directory and its owned tokens. */

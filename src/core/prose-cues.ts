@@ -63,6 +63,21 @@ const EXAMPLE_WORDS: ReadonlySet<string> = new Set([
   "eg",
 ]);
 
+/** Word pairs that introduce an example the same way: "such as `a.md`". */
+const EXAMPLE_PHRASES: ReadonlySet<string> = new Set([
+  "such as",
+  "for instance",
+]);
+
+/**
+ * Word pairs that introduce a drawing of a layout rather than the layout
+ * itself: "the tree should look like:".
+ */
+const ILLUSTRATION_PHRASES: ReadonlySet<string> = new Set([
+  ...EXAMPLE_PHRASES,
+  ...["look like", "looks like", "something like"],
+]);
+
 /** Single words saying the file was taken away. */
 const GONE_WORDS: ReadonlySet<string> = new Set([
   ...["deleted", "deleting", "removed", "gone", "obsolete", "superseded"],
@@ -120,11 +135,23 @@ function trimmed(w: string): string {
   return start === -1 ? "" : chars.slice(start, end).join("");
 }
 
+/** Every pair of neighbouring words, joined by a space. */
+const pairsOf = (words: readonly string[]): readonly string[] =>
+  words.slice(1).map((w, i) => `${words[i] ?? ""} ${w}`);
+
 /** The cue the first of {@link PHRASES} found in `words` carries. */
 function phraseCue(words: readonly string[]): ProseCue | null {
-  const pairs = words.slice(1).map((w, i) => `${words[i] ?? ""} ${w}`);
-  return pairs.map((p) => PHRASES.get(p)).find((c) => c !== undefined) ?? null;
+  return (
+    pairsOf(words)
+      .map((p) => PHRASES.get(p))
+      .find((c) => c !== undefined) ?? null
+  );
 }
+
+/** Whether `words` holds an example word or an example phrase. */
+const saysExample = (words: readonly string[]): boolean =>
+  words.some((w) => EXAMPLE_WORDS.has(w)) ||
+  pairsOf(words).some((p) => EXAMPLE_PHRASES.has(p));
 
 /** Whether a condition word stands at most {@link REACH} words before an existence word. */
 function conditionsExistence(words: readonly string[]): boolean {
@@ -170,6 +197,21 @@ export function proseCue(
   const plain = blockCue(ctx.block);
   if (plain !== null) return plain;
   if (governedByCreate(ctx.before)) return "to-create";
-  const example = [...ctx.block, ...ctx.lead].some((w) => EXAMPLE_WORDS.has(w));
+  const example = saysExample(ctx.block) || saysExample(ctx.lead);
   return via === "code" && example ? "example" : null;
+}
+
+/**
+ * Whether the prose right before a drawing (a fenced tree) says the drawing
+ * is illustrative, not this repository's layout: a cue of {@link proseCue}'s
+ * block classes, a create verb ("Create the following structure:"), an
+ * example word, or a "looks like".
+ */
+export function introducesIllustration(words: readonly string[]): boolean {
+  return (
+    blockCue(words) !== null ||
+    words.some((w) => CREATE_VERBS.has(w)) ||
+    saysExample(words) ||
+    pairsOf(words).some((p) => ILLUSTRATION_PHRASES.has(p))
+  );
 }

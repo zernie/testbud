@@ -120,16 +120,19 @@ describe("deadReferences — directories, hints, dedupe", () => {
     expect(d?.resolution).toEqual({ kind: "missing" });
   });
 
-  it("one finding per token per file; each file reports its own", () => {
+  it("one finding per path per line; each file reports its own", () => {
     const text = "[x](gone.md)\n[y](gone.md)";
     const found = deadReferences(
       [src("CLAUDE.md", text), src("docs/guide.md", text)],
       TREE,
       never,
     );
+    // Guards: the same dead path on two lines is two places to fix.
     expect(found.map((d) => [d.from, d.line])).toEqual([
       ["CLAUDE.md", 1],
+      ["CLAUDE.md", 2],
       ["docs/guide.md", 1],
+      ["docs/guide.md", 2],
     ]);
   });
 
@@ -354,5 +357,24 @@ describe("deadReferences — scope", () => {
     expect(
       tokens([src(from, text, { roots: ["skills/demo"], owned })], TREE),
     ).toEqual(["scripts/other.sh"]);
+  });
+});
+
+describe("deadReferences — a fenced tree drawing", () => {
+  const drawing = (root: string) =>
+    ["Layout:", "", "```", root, "├── a.ts", "└── gone.ts", "```"].join("\n");
+
+  it("a drawn file missing from a directory that exists is reported at its line", () => {
+    // Guards: tree candidates join the prose ones, in line order, with their kind.
+    expect(
+      deadReferences([src("CLAUDE.md", drawing("src/core/"))], TREE, never).map(
+        (d) => [d.token, d.line, d.via],
+      ),
+    ).toEqual([["src/core/gone.ts", 6, "tree"]]);
+  });
+
+  it("the clean twin: a drawing rooted at a directory the repository lacks is silent", () => {
+    // Guards: a root line naming the project itself gates every entry off.
+    expect(tokens([src("CLAUDE.md", drawing("myproject/"))], TREE)).toEqual([]);
   });
 });

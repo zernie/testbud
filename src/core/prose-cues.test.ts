@@ -5,7 +5,12 @@
  */
 import { describe, it, expect } from "vitest";
 
-import { proseCue, proseWords, type ProseContext } from "./prose-cues.js";
+import {
+  introducesIllustration,
+  proseCue,
+  proseWords,
+  type ProseContext,
+} from "./prose-cues.js";
 
 /** A context for a reference at the end of `before`, in a block of `before` + `after`. */
 function at(before: string, after = "", lead = ""): ProseContext {
@@ -38,6 +43,7 @@ describe("proseCue — fires", () => {
       "example",
     ],
     ["e.g. in the block", at("In your file (e.g., ", ")"), "example"],
+    ["such as, a phrase", at("a config file such as ", ""), "example"],
     [
       "an example lead-in over a list",
       at(
@@ -88,6 +94,7 @@ describe("proseCue — stays silent", () => {
       at("enforces that the field, when present, is set in ", ""),
     ],
     ["a lead-in that is no example", at("1. Run ", "", "Steps:")],
+    ["such alone, as alone", at("such a file lives in ", " as configured")],
   ];
   it.each(plain)("%s", (_, ctx) => {
     // Guards: the twin of each class — a real pointer keeps its finding.
@@ -101,5 +108,26 @@ describe("proseCue — stays silent", () => {
 
   it("a gone word silences a link too", () => {
     expect(proseCue(at("the old ", " was removed"), "link")).toBe("gone");
+  });
+});
+
+describe("introducesIllustration", () => {
+  it("a create verb, an example word or a look-like before a drawing", () => {
+    // Guards: each class that makes a tree drawing illustrative.
+    expect(
+      [
+        "Create the following structure:",
+        "For example, a package might hold:",
+        "The result looks like:",
+        "The old layout, now removed:",
+      ].map((t) => introducesIllustration(proseWords(t))),
+    ).toEqual([true, true, true, true]);
+  });
+
+  it("the clean twin: a plain lead-in describes this repository", () => {
+    // Guards: a drawing introduced as the layout is read.
+    expect(introducesIllustration(proseWords("The layout of src/:"))).toBe(
+      false,
+    );
   });
 });

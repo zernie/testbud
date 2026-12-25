@@ -298,7 +298,7 @@ function contextAt(
 }
 
 /** Whether the parse carries the whole-file opt-out. */
-const ignoresFile = (tokens: readonly MdToken[]): boolean =>
+export const ignoresFile = (tokens: readonly MdToken[]): boolean =>
   tokens.some(
     (t) => t.type === "html_block" && IGNORE_FILE_MARK.test(t.content.trim()),
   );

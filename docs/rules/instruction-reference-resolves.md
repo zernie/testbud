@@ -36,6 +36,11 @@ or the agent writes at run time. The bar for leaving the experimental group is
 90%, so it stays opt-in: use it to find candidates you then check by hand, not
 as a gate.
 
+That measurement predates four readings: root-anchored code spans, bare file
+names, tree drawings, and the relaxed directory check for an instruction file's
+own code spans (all under "Which references" below). Their precision is not
+measured yet.
+
 **Turn it on for one run:**
 
 ```bash
@@ -63,7 +68,9 @@ alone:
 
 When exactly one file in the repository has the same name, the message names it
 as a hint (`a file of that name is at guides/release.md — moved?`). It is a hint,
-not a claim that it moved.
+not a claim that it moved. A reference that is not a plain link or code span says
+how it was written: `(a bare file name)`, `(a path from the repository root)`,
+`(a path in a tree drawing)`.
 
 ## What it covers
 
@@ -87,13 +94,37 @@ to. The frontmatter of every file read is not prose and is not read.
 - a **link** or **image** destination: `[guide](docs/guide.md)`, `![](img/a.png)`,
   `[notes](<docs/my notes.md>)` (a destination with a space);
 - a **code span** with a directory part and either a known file extension or a
-  trailing slash: `` `src/core/rule.ts` ``, `` `docs/rules/` ``.
+  trailing slash: `` `src/core/rule.ts` ``, `` `docs/rules/` ``. A pytest node id
+  is stripped first: `` `tests/test_x.py::TestA::test_b` `` checks `tests/test_x.py`;
+- a **root-anchored code span**, `` `/src/core/rule.ts` ``: read from the
+  repository root only, and only when its first segment (`src`) is a top-level
+  entry, so `` `/review` ``, `` `/api/users` ``, `` `/etc/hosts` `` and
+  `` `/tmp/out.json` `` stay silent;
+- a **bare file name** with a known extension, `` `validate-migration.js` ``:
+  reported only when no file of that exact name exists anywhere in the tree
+  (a path `.testbudrc.json#exclude` names counts) **and** a near miss does — the
+  same stem under an extension of the same family (`validate-migration.ts`), or,
+  for a stem of six letters or more, a name one edit away (`REAMDE.md` →
+  `README.md`). So `` `output.json` ``, `` `biome.json` ``, `` `.env` ``,
+  `` `Dockerfile` `` stay silent;
+- a path in a **fenced tree drawing** (a fence with no language or `text`, drawn
+  with `├ └ │`, ASCII `|--`, or an indented listing): the drawing's root line is
+  joined to every entry under it, so `packages/ui/Button/` over `├── index.ts`
+  checks `packages/ui/Button/index.ts`. The root line itself is not checked. A
+  drawing the paragraph before it introduces as an example or a layout to create
+  ("Create the following structure:", "for example", "looks like") is not read.
+  This shape is the noisiest; each drawn path is checked only when its whole
+  directory exists.
 
-A code span is checked only when **its directory exists**: a missing file in a
-directory the repository has is a broken pointer, while `` `repro/tools/x.py` ``
-in a repository with no `repro/tools/` names a file of _another_ repository — the
-one a shipped skill is used in, or the one an example was copied from. A link is
-the author's explicit pointer and is always checked.
+A code span is checked only when **its directory exists**. For a skill, a
+subagent or a command, which a plugin carries into other repositories, that is
+the whole directory: a missing file in a directory the repository has is a
+broken pointer, while `` `repro/tools/x.py` `` in a repository with no
+`repro/tools/` names a file of _another_ repository — the one the skill is used
+in, or the one an example was copied from. For an instruction file of this
+repository (the root's, a folder's), it is the **first segment**: `` `src/test/resources/x/` ``
+in a folder whose `src/` exists is checked even when `src/test/` does not. A link
+is the author's explicit pointer and is always checked.
 
 **How it resolves.** A path in prose has no declared base, so every plausible one
 is tried, and the reference is dead only when **none** resolves it:
@@ -103,15 +134,20 @@ is tried, and the reference is dead only when **none** resolves it:
 3. the nearest package root (a directory holding `package.json`, `Cargo.toml`,
    `pyproject.toml` or `go.mod`);
 4. the skill's own directory, for a reference in a skill;
-5. any path in the repository that **ends with** it (`web/README.md` matches
-   `packages/web/README.md`). This walk never enters a symbolic link (a link
+5. any path in the repository that **ends with** it, at a segment boundary
+   (`web/README.md` matches `packages/web/README.md`). For an instruction file,
+   when the path's first segment exists from one of the bases above, only a
+   match under that directory counts: `` `server/src/content-types/` `` next to a
+   `server/` folder is not found in another package's `server/`. This walk
+   never enters a symbolic link (a link
    inside the repository is listed, so the link itself still matches), a build directory, a vendored or
    fixture tree (the folder names above), a path `.testbudrc.json#exclude` names,
    or a literal `.gitignore` entry.
 
 A directory counts as resolved. A `#heading`, a link's `?query` and a `:12` line
-suffix are stripped first. A file reports each path once, at its first mention:
-`[a](./docs/gone.md)` and `` `docs/gone.md` `` are one finding.
+suffix are stripped first. A file reports each path once per line:
+`[a](./docs/gone.md)` and `` `docs/gone.md` `` on one line are one finding, the
+same path on two lines is two.
 
 **Cost.** Nothing of this runs while the rule is off. When it is on, the parse
 and the walk run once per scan, the first time the rule's findings are read.
@@ -120,14 +156,14 @@ and the walk run once per scan, the first time the rule's findings are read.
 
 | Shape                                                  | Example                                                                                   | Why                                                                                             |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Code, raw HTML, a blockquote                           | a fenced block, an indented block, `<div>`, `<!-- -->`, `> quoted`                        | a drawing or a quotation, not a pointer                                                         |
+| Code, raw HTML, a blockquote                           | a fenced block (bar a tree drawing), an indented block, `<div>`, `<!-- -->`, `> quoted`   | a drawing or a quotation, not a pointer                                                         |
 | A code span in a link's text, or inside a double quote | ``[`a.ts`](b.ts)`` (only `b.ts` is read), `"`` `x/y.sh` `` fails on Y"`                   | display text, an example sentence                                                               |
 | A URL or any `scheme:`                                 | `https://…`, `mailto:`, `node:fs`                                                         | not a repository path                                                                           |
 | A bare anchor                                          | `#install`                                                                                | same file                                                                                       |
 | A symbol reference in a code span                      | `` `src/a.ts#parse` ``                                                                    | the symbol-reference check reads that shape, file and symbol together                           |
-| Absolute, home, variables                              | `/etc/x`, `~/x`, `$HOME/x`, `${X}/y`, `%APPDATA%\x`                                       | not relative to the repository                                                                  |
+| Absolute, home, variables                              | `/etc/x`, `~/x`, `$HOME/x`, `${X}/y`, `%APPDATA%\x`, a link to `/docs/a.md`               | not relative to the repository (a root-anchored code span is read, see above)                   |
 | Patterns and placeholders                              | `*.ts`, `{a,b}`, `<name>.md`, `path/to/x`, `YYYY`, `NNN`, `xxx`, `useXxx.ts`, `foo/`      | not one file                                                                                    |
-| A slash-less code span                                 | `` `biome.json` ``, `` `.spec.ts` ``                                                      | names a kind of file far more often than a file (see above)                                     |
+| A slash-less code span, unless a near miss             | `` `biome.json` ``, `` `.spec.ts` ``                                                      | names a kind of file far more often than a file (see above)                                     |
 | An extensionless code span without a trailing slash    | `origin/main`, `application/json`, `tools/list`, `and/or`, `owner/repo`                   | a branch, a MIME type, a method — the same shape as a path                                      |
 | Dotted code, calls, routes, scoped packages            | `process.env.X`, `foo.bar()`, `GET /health`, `@scope/pkg`                                 | code, not a path                                                                                |
 | A line that says the file is produced                  | "the build writes `` `out/report.json` ``", "the generated …"                             | absent until something runs                                                                     |
@@ -158,10 +194,13 @@ list is small on purpose, and lives in `src/core/prose-cues.ts`.
 | not there yet        | "coming soon", "not yet"                                                        | anywhere in the block                                                                                                                                          |
 | kept out of git      | "never commit", "not committed", "don't commit", "not tracked"                  | anywhere in the block                                                                                                                                          |
 | to create            | `add`, `adds`, `create`, `initialize`, `initialise`, `scaffold`                 | up to three words before the reference, with no `to`/`in`/`into`/`under`/`from`/`of`/`on`/`at`/`inside` between: "add a row **to** `x.md`" still checks `x.md` |
-| example (code spans) | `example`, `examples`, `e.g.`, `eg`                                             | the block, or a lead-in paragraph ending in a colon over the list                                                                                              |
+| example (code spans) | `example`, `examples`, `e.g.`, `eg`, "such as", "for instance"                  | the block, or a lead-in paragraph ending in a colon over the list                                                                                              |
 
 An example word does not silence a **link**: a link is the author's explicit
-pointer even inside an example.
+pointer even inside an example. Nor does it silence a code span whose **whole
+directory exists**: "e.g. `` `tools/release.rb` ``" where `tools/` exists is
+checked, "e.g. `` `src/components/Button.tsx` ``" where `src/components/` does
+not is silent. An example bare name or root-anchored span is never read.
 
 The produced-file words are read on the reference's **source line**, links and
 code spans alike, and any one of them anywhere on that line silences every

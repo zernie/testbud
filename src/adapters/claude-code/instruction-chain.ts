@@ -938,10 +938,7 @@ export function claudeCodeInstructionChain(
     input,
     (p) => b.excluderOf(p) !== undefined,
   );
-  const crossToolPaths = [
-    AGENTS_FILE,
-    `${input.projectDir}/${AGENTS_FILE}`,
-  ];
+  const crossToolPaths = [AGENTS_FILE, `${input.projectDir}/${AGENTS_FILE}`];
   if (superseder === undefined) {
     for (const path of crossToolPaths) {
       take(b, path, { role: "root", scope: "repo" });

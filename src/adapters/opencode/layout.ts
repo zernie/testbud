@@ -80,5 +80,4 @@ export const opencodeLayout: PluginLayout = {
       rootFiles: ["AGENTS.md", "CLAUDE.md", "CONTEXT.md"],
       settings: SETTINGS,
     }),
-
 };

@@ -10,6 +10,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import * as Schema from "effect/Schema";
 import type { PackageManager } from "nypm";
 import {
   yarnMajor,
@@ -20,6 +21,21 @@ import {
 /** A step that runs something. */
 export type RunnableStep = Exclude<InstallStep, { kind: "none" }>;
 
+/** The one field nypm reads from a package.json, as it must be written for nypm. */
+const readsManager = Schema.is(
+  Schema.Struct({ packageManager: Schema.optional(Schema.String) }),
+);
+
+/** Whether nypm can read this package.json: absent, or an object with a usable field. */
+function managerFieldReadable(path: string): boolean {
+  if (!existsSync(path)) return true;
+  try {
+    return readsManager(JSON.parse(readFileSync(path, "utf-8")));
+  } catch {
+    return false;
+  }
+}
+
 /** The manager this directory uses; npm when nothing names one. */
 export async function detectManager(dir: string): Promise<PackageManager> {
   const nypm = await import("nypm");
@@ -27,6 +43,8 @@ export async function detectManager(dir: string): Promise<PackageManager> {
     includeParentDirs: false,
     // argv[1] is this CLI, often under an npx cache: not the repo's choice.
     ignoreArgv: true,
+    // nypm throws on a package.json it cannot read; the lockfiles still answer.
+    ignorePackageJSON: !managerFieldReadable(join(dir, "package.json")),
   });
   if (found !== undefined) return found;
   const npm = nypm.packageManagers.find((p) => p.name === "npm");
@@ -56,8 +74,12 @@ export async function stepCommand(
   facts: ManagerFacts,
 ): Promise<string> {
   const nypm = await import("nypm");
-  const name = nypm.packageManagers.find((p) => p.name === facts.name)?.name;
-  if (name === undefined) throw new Error(`nypm knows no ${facts.name}`);
+  const known = nypm.packageManagers.map((p) => p.name);
+  const name = known.find((n) => n === facts.name);
+  if (name === undefined)
+    throw new Error(
+      `package.json names the package manager "${facts.name}", which testbud cannot run (it runs ${known.join(", ")}). Add testbud to devDependencies and install it yourself, then re-run.`,
+    );
   return step.kind === "add"
     ? nypm.addDependencyCommand(name, `testbud@${step.spec}`, {
         dev: true,

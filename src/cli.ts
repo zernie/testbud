@@ -51,17 +51,19 @@
  */
 
 /**
- * Print a top-level failure the way the CLI always has: the MESSAGE, not a raw
- * stack (dogfood C2); `TESTBUD_DEBUG=1` for the stack when diagnosing an
- * internal bug. Duplicated here rather than imported, because importing it would
- * load the thing this file exists not to load.
+ * Print a top-level failure as one line, not a raw stack (dogfood C2);
+ * `TESTBUD_DEBUG=1` for the stack. The text is loaded here, on the way out; an
+ * install too broken to load it falls back to the bare message.
  */
-function die(e: unknown): never {
-  if (process.env.TESTBUD_DEBUG && e instanceof Error && e.stack) {
-    console.error(e.stack);
-  } else {
-    console.error(`✗ ${e instanceof Error ? e.message : String(e)}`);
-  }
+async function die(e: unknown): Promise<never> {
+  const message = e instanceof Error ? e.message : String(e);
+  const text = await import("./core/failure-text.js").then(
+    ({ failureText }) => failureText(e),
+    () => message,
+  );
+  const stack =
+    process.env.TESTBUD_DEBUG && e instanceof Error ? e.stack : undefined;
+  console.error(stack ?? `✗ ${text}`);
   process.exit(2);
 }
 

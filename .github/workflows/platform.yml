@@ -31,9 +31,10 @@ on:
   # it in this workflow would report `alpine` as skipped, and a skipped job satisfies the required
   # check without running it (the trap the label note above describes).
   workflow_dispatch:
-  # The nightly sandbox rows (`sandbox-nightly` below, #1062): distros, AppArmor, concurrency,
-  # air-gap, resource bounds. Too slow for every PR, and none of them is what a diff usually
-  # breaks; a scheduled run reports to the default branch, never to a PR's required checks.
+  # The nightly sandbox rows (`sandbox-nightly` below, #1062): the distros and Ubuntu's AppArmor.
+  # They test a world that changes without us (an image, a package, a kernel policy), so a night
+  # finds what no diff does. The rows our own code can break run on pull requests
+  # (`sandbox-on-change`). A scheduled run reports to the default branch, never to a PR's checks.
   # 21:17 UTC, outside the busy US-morning hours. Only `sandbox-nightly` runs on it: every
   # other job's `if:` names pull_request or workflow_dispatch.
   schedule:
@@ -305,29 +306,62 @@ jobs:
       - name: Sandbox scenarios (${{ matrix.suite }})
         run: node test/e2e/sandbox-scenarios/run-scenario.ts --suite "${{ matrix.suite }}"
 
-  # The nightly sandbox rows (#1062, plan §7 rows 5, 6, 8, 9, 10): every distro's exact cure
-  # and a confined run after it, the narrow AppArmor profile beside Ubuntu's own bwrap
-  # restriction, two processes at once, no network at all, 100 MB of stdout, a noexec /tmp, a
-  # SIGKILLed test runner mid-battery. Rows 8 and 10-bounds run on macOS too. Row 7 (SELinux
-  # enforcing) has no cell: no GitHub-hosted runner enforces SELinux; the driver runs it by
-  # hand on a machine that does.
-  sandbox-nightly:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+  # Whether this pull request changes what `sandbox-on-change` tests. The same action and the same
+  # reasoning as ci.yml's `changes` job: any doubt runs the rows. The filter is wide on purpose:
+  # the probe and the CLI load most of src/, and the night these rows were moved here for was
+  # broken by a change to the eval command, not to the sandbox. Pinned by
+  # src/ci-path-filter.test.ts.
+  sandbox-changes:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The action reads the file list over REST on a pull request, so it needs no checkout.
+    permissions:
+      pull-requests: read
+    outputs:
+      sandbox: ${{ steps.f.outputs.sandbox }}
+    steps:
+      - uses: dorny/paths-filter@v4.0.3
+        id: f
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            # The code the packed tarball ships, what builds it, and the scenarios. Not a unit
+            # test (it is not in the tarball) and not a lint rule (no scenario lints).
+            sandbox:
+              - 'src/**'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'tsconfig*.json'
+              - 'scripts/build-*.mjs'
+              - 'test/e2e/sandbox-scenarios/**'
+              - 'test/fixtures/sandbox-guards/**'
+              - '.github/workflows/platform.yml'
+              - '!src/**/*.test.ts'
+              - '!src/rules/**'
+              - '!**/*.md'
+              - '!**/*.md.spec.ts'
+
+  # The sandbox rows our own code can break (#1062, plan §7 rows 8, 9, 10): two processes at
+  # once, no network at all, 100 MB of stdout and a SIGKILLed test runner mid-battery, a noexec
+  # /tmp. They ran nightly until 2026-12-25, and a breakage merged by day turned up at night.
+  # Rows 8 and 10-bounds run on macOS too.
+  #
+  # 🔴 A FILTER THAT CANNOT ANSWER RUNS THEM: `!cancelled()` starts this job when `sandbox-changes`
+  # failed (or was skipped, on a dispatch), and only the word 'false' skips it. The event is named
+  # because on a schedule that output is empty too. ADVISORY: the ruleset requires none of these,
+  # so a skip satisfies nothing.
+  sandbox-on-change:
+    needs: sandbox-changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.sandbox-changes.outputs.sandbox != 'false')) }}
     runs-on: ${{ matrix.os }}
-    # Not measured yet. Estimate per cell: npm ci + build ~70 s, then 1-2 min (plan §7: ~2 min
-    # for a distro row, ~1-1.5 min for the others). Set it from the first runs.
-    timeout-minutes: 10
+    # Measured on two nights (2026-12-24 and 25): 91 to 185 s a cell, ~70 s of it npm ci + build.
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04]
         scenario:
-          - 5-debian
-          - 5-fedora
-          - 5-arch
-          - 5-alpine
-          - 5-opensuse
-          - "6"
           - "8"
           - "9"
           - 10-bounds
@@ -337,6 +371,36 @@ jobs:
             scenario: "8"
           - os: macos-15
             scenario: 10-bounds
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run build
+      - name: Sandbox scenario ${{ matrix.scenario }}
+        run: node test/e2e/sandbox-scenarios/run-scenario.ts --scenario "${{ matrix.scenario }}"
+
+  # The nightly sandbox rows (#1062, plan §7 rows 5 and 6): every distro's exact cure and a
+  # confined run after it, and the narrow AppArmor profile beside Ubuntu's own bwrap
+  # restriction. Row 7 (SELinux enforcing) has no cell: no GitHub-hosted runner enforces
+  # SELinux; the driver runs it by hand on a machine that does.
+  sandbox-nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    # Measured on 2026-12-25: 108 to 206 s a cell.
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario:
+          - 5-debian
+          - 5-fedora
+          - 5-arch
+          - 5-alpine
+          - 5-opensuse
+          - "6"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

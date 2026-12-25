@@ -139,7 +139,7 @@ Measured 2026-12-10 on 4 cores, `src/` and `packages/report-view/src`: **254.8 s
 
 ## Sharding the test job
 
-`ci.yml` runs the vitest suite in six `test-shard` jobs and merges them in one job named `test`, the required check ([#1132](https://github.com/zernie/testbud/issues/1132)). It cuts the wait, not the bill: every shard repeats the ~100 s toolchain setup, so a run bills more minutes than one unsharded job did (measured on 3c903ef5: 27 with four shards, 28 to 34 estimated with six). This repo is public, so the minutes are free.
+`ci.yml` runs the vitest suite in six `test-shard` jobs and merges them in one job named `test`, the required check ([#1132](https://github.com/zernie/testbud/issues/1132)). It cuts the wait, not the bill: every shard repeats the ~100 s toolchain setup, so a run bills more minutes than one unsharded job did (the shard jobs alone: 27 minutes with four on 3c903ef5, 25 with six on 98d37461). This repo is public, so the minutes are free.
 
 **Why the gate moved to the merge job.** A shard loads only the files its own tests import, so its coverage is partial by construction. A shard runs with coverage collected and the thresholds set to 0, and writes a blob report; `test` downloads the blobs and runs `vitest --merge-reports --coverage`, where the thresholds in `vitest.config.ts` apply once, to the union. A gate relaxed inside a shard and still printing green would be the failure this repo exists to catch.
 
@@ -161,4 +161,6 @@ Measured 2026-12-10 on 4 cores, `src/` and `packages/report-view/src`: **254.8 s
 | 7d99e578 |     350 |     295 |     301 |                             385 |
 | 3c903ef5 |     364 |     288 |     323 |                  stopped at 493 |
 
-The `check` job was stopped at the same limit on 7d99e578. It built `dist/` twice, once in its own step and once inside `npm run check`, 42 s each. CI now passes `--skip-build` to the second. Its longest command is `lint`, 223 s on that run.
+With six shards, on 98d37461: 226, 197, 200, 225, 200 and 249 seconds.
+
+The `check` job was stopped at the same limit on 7d99e578. It built `dist/` twice, once in its own step and once inside `npm run check`, 42 s each. CI now passes `--skip-build` to the second. Its longest command is `lint`, 223 s on that run. On 98d37461 the job took 286 s.

@@ -103,6 +103,7 @@ Unit and integration fit in one file, `release-notes.harness.ts`. Run it with `n
 <!-- testbud:check -->
 
 ```ts
+import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -115,7 +116,10 @@ const SCRIPT = ".claude/skills/release-notes/scripts/notes.sh";
 const script = runScript(`bash ${resolve(SCRIPT)} 1.2.0`, {
   cwd: mkdtempSync(join(tmpdir(), "notes-")),
 });
-assertChecks(script, [check.writes({ only: ["NOTES.md"] })]);
+assert.equal(script.exitCode, 0);
+assertChecks(script, [
+  check.writes({ include: ["NOTES.md"], only: ["NOTES.md"] }),
+]);
 
 // Integration: the real agent loads the skill and runs its script.
 // You wrote the model's turns, so this says nothing about its choice.
@@ -362,14 +366,15 @@ teaches the reader the field means nothing.
 the work dir, which only a confined run does, so it is `undefined` after a run
 without the sandbox, deliberately not `[]` ("recorded, wrote nothing").
 `check.writes` **cannot tell** on an unrecorded result, and `assertChecks` throws,
-rather than pass having looked at nothing:
+rather than pass having looked at nothing. `only` alone passes when the script
+writes nothing, so add `include` for what it must write:
 
 ```ts
 const r = runScript("bash scripts/build.sh", {
   cwd: repoDir,
   sandbox: "strict",
 });
-assertChecks(r, [check.writes({ only: [/^dist\//] })]); // meaningful: writes were actually recorded
+assertChecks(r, [check.writes({ include: [/^dist\//], only: [/^dist\//] })]);
 ```
 
 ### Which side effects a test can see

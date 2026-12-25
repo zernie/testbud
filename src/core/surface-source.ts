@@ -95,6 +95,12 @@ export interface SkillRecord extends SurfaceRecord {
   readonly allowedTools?: readonly string[];
   /** Tools it may not use. */
   readonly disallowedTools?: readonly string[];
+  /**
+   * A strict loader may miss the fields where they stand (a markdown header
+   * behind a comment), so nothing in them counts as a limit on the skill.
+   * Default false.
+   */
+  readonly headerMayBeMissed?: boolean;
 }
 
 /** @beta */

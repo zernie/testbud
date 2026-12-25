@@ -1444,6 +1444,7 @@ export interface SkillListingRules {
 export interface SkillRecord extends SurfaceRecord {
     readonly allowedTools?: readonly string[];
     readonly disallowedTools?: readonly string[];
+    readonly headerMayBeMissed?: boolean;
     readonly userInvoked?: boolean;
 }
 

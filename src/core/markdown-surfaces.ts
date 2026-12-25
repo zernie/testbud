@@ -7,6 +7,7 @@ import { pickBy } from "remeda";
 
 import type { HarnessDialect } from "./dialect.js";
 import {
+  frontmatterAtStart,
   frontmatterBody,
   frontmatterList,
   frontmatterScalar,
@@ -102,6 +103,8 @@ export const MARKDOWN: {
       userInvoked: fields.isTrue(ONLY_BY_PERSON),
       allowedTools: fields.list("allowed-tools"),
       disallowedTools: fields.list("disallowed-tools"),
+      headerMayBeMissed:
+        base.header?.kind !== "absent" && !frontmatterAtStart(text),
     };
   },
   agent: (text, dialect) => {

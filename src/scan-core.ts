@@ -395,15 +395,13 @@ function skillPoolTrifecta(
  * attacker content, so a user-invoked one is excluded.
  */
 function skillSafetyTrifecta(
-  { text, record }: ReadSurface<"skill">,
+  { record }: ReadSurface<"skill">,
   skill: {
     readonly fork: () => ForkReading;
     readonly dialect: HarnessDialect;
   },
 ): TrifectaFinding | null {
-  // A harness reads a header only at the top of the file: one behind a comment
-  // bounds nothing, though the parse finds it.
-  if (headerKind(record) === "absent" || text.trimStart().startsWith("<!--"))
+  if (headerKind(record) === "absent" || record.headerMayBeMissed === true)
     return skillTrifectaIssue(null, skill.dialect);
   if (record.userInvoked === true) return null;
   return skillPoolTrifecta(record, skill.fork(), skill.dialect);
@@ -599,8 +597,11 @@ export function scanSkills(
       // A SKILL.md opening with `name:`/`description:` but no `---` fence loads
       // as plain body → the skill is invisible. Inspect the RAW md (not the
       // frontmatter-stripped body) so the unfenced keys are visible.
+      // An entry of a shared file has no fence to miss.
       fenceIssue:
-        headerKind(record) === "absent" ? skillMissingFence(skill.text) : null,
+        headerKind(record) === "absent" && skill.entry.id === undefined
+          ? skillMissingFence(skill.text)
+          : null,
       ...unit,
     });
   }

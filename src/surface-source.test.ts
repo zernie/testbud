@@ -218,6 +218,32 @@ describe("several surfaces in one JSON file", () => {
   });
 });
 
+describe("an entry whose text looks like markdown", () => {
+  // The one whose skills can be limited, so that a missing limit is a finding.
+  const { dialect } = readerOf("CLAUDE.md");
+  const scanText = (text: string, record: Partial<SurfaceRecords["skill"]>) => {
+    const files = { [FILE]: JSON.stringify({ skills: { odd: { text } } }) };
+    const parse = () => ({ name: "odd", body: text, ...record });
+    const own = withSources({ skill: { ...SOURCES.skill, parse } });
+    return scanOne(mapView(files, "/r"), { ...odd, dialect, layout: own })
+      .skills[0];
+  };
+
+  // Guards: a comment in decoded instructions taken for one before a markdown header.
+  it("a leading comment does not undo the limits its record states", () => {
+    const text = "<!-- note -->\nRead the diff.";
+    expect(scanText(text, {})?.trifecta).not.toBeNull();
+    expect(scanText(text, { userInvoked: true })?.trifecta).toBeNull();
+  });
+
+  it("a first line `name:` is not a missing fence", () => {
+    const header = { kind: "absent" } as const;
+    expect(scanText("name: x\ndescription: y\n", { header })?.fenceIssue).toBe(
+      null,
+    );
+  });
+});
+
 // Guards: one run of the file credited to every entry in it.
 it("a recorded run of the file covers no entry by itself", () => {
   const run = {

@@ -63,7 +63,6 @@ function unsupportedOnlySelection(): NeedsChoice {
   const dir = makeTmpDir();
   try {
     mkdirSync(join(dir, ".github"));
-    // eslint-disable-next-line local/no-harness-names -- the tool, by the name a user knows it under: no adapter for it is registered.
     writeFileSync(join(dir, ".github", "copilot-instructions.md"), "# x\n");
     const sel = resolveHarnessSelection({ root: dir });
     if (sel.kind !== "needs-choice") throw new Error(`got ${sel.kind}`);

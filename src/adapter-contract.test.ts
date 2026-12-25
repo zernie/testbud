@@ -26,8 +26,6 @@ import { ADAPTERS, defaultAdapter } from "./adapter-registry.js";
 import { DEFAULT_INSTRUCTION_TARGETS } from "./core/dialect.js";
 // eslint-disable-next-line local/harness-scope -- opencode is a prototype outside the registry; the contract holds it by name
 import { opencodeAdapter } from "./adapters/opencode/adapter.js";
-// eslint-disable-next-line local/harness-scope, local/no-harness-names -- copilot is a prototype outside the registry; the contract holds it by name
-import { copilotAdapter } from "./adapters/copilot/adapter.js";
 import {
   testWithBinary,
   type BinaryTest,
@@ -61,11 +59,7 @@ import {
 // Adapter dirs deliberately NOT in ADAPTERS — experimental prototypes that
 // validate the architecture but aren't shipped (see research/*-prototype-findings.md).
 // A new dir that's neither registered nor listed here FAILS the meta-test below.
-const UNREGISTERED_PROTOTYPES = [
-  "opencode",
-  // eslint-disable-next-line local/no-harness-names -- a folder name, compared with the disk
-  "copilot",
-];
+const UNREGISTERED_PROTOTYPES = ["opencode"];
 
 /**
  * The unregistered prototypes as ADAPTERS, so the port properties below run
@@ -80,8 +74,6 @@ const UNREGISTERED_PROTOTYPES = [
  */
 const PROTOTYPES = [
   opencodeAdapter,
-  // eslint-disable-next-line local/no-harness-names -- held by name, like the import
-  copilotAdapter,
 ] as const satisfies readonly HarnessAdapter[];
 
 /** Every implementation of the port in this repo: shipped and prototype. */

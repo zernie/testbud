@@ -4,7 +4,6 @@
  * named as skipped, are never a finding, and never move the grade. The tools'
  * names and paths come from the one list (`./unsupported-tools.ts`).
  */
-/* eslint-disable local/no-harness-names -- the tool, by the name a user knows it under: no adapter for it is registered. */
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import * as Schema from "effect/Schema";

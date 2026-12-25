@@ -76,9 +76,7 @@ it("does not call a file its main one imports skipped", async () => {
     ".testbudrc.json": JSON.stringify({
       harnesses: { [claudeCodeAdapter.name]: {} },
     }),
-    // eslint-disable-next-line local/no-harness-names -- the tool, by the name a user knows it under: no adapter for it is registered.
     "CLAUDE.md": "# Rules\n\n@.github/copilot-instructions.md\n",
-    // eslint-disable-next-line local/no-harness-names -- the tool, by the name a user knows it under: no adapter for it is registered.
     ".github/copilot-instructions.md": "# Shared\n\nBe brief.\n",
   }).forEach(([path, text]) => {
     write(path, text);

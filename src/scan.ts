@@ -1522,13 +1522,8 @@ export function scanPlugin(
     pluginLayoutIssues: manifestDirs(lay).flatMap((manifestDir) =>
       pluginDirLayoutIssues(
         resolve(dir, manifestDir),
-        // 🔴 THE HOOK SCRIPTS DIR IS NAMED, NOT DERIVED FROM A FILE PATH. This
-        // used to be `lay.hooksConventionPath.split("/")[0]`, copied here and into
-        // the twin: it reads `hooks` from `hooks/hooks.json`, but `.codex` from
-        // `.codex/hooks.json` — a REGISTRATION directory, not a scripts one, so
-        // for Codex the detector was watching the wrong directory entirely. The
-        // layout names it (`hookScriptsDir`) and `executableSourceDirs` joins it
-        // to the surfaces.
+        // The hook scripts folder is the one the layout names: a registration
+        // file's own folder (`.codex/hooks.json`) may hold no scripts.
         executableSourceDirs(lay),
         { existsSync: hookDisk.exists, isDirectory: isDirectoryIn(view) },
       ),

@@ -8,15 +8,22 @@ import {
   documentedCommands,
   type DocumentedCommand,
 } from "./documented-commands.js";
+import { listingOfPaths } from "./instruction-imports.js";
 
 const never = (): boolean => false;
 const every = (): boolean => true;
+
+const NO_FILES = listingOfPaths([]);
 
 const commandsOf = (
   text: string,
   path = "docs/guide.md",
 ): readonly DocumentedCommand[] =>
-  documentedCommands([{ path, text }], never, every);
+  documentedCommands(
+    [{ path, text }],
+    { excluded: never, wanted: every },
+    NO_FILES,
+  );
 
 /** Each command as its literal words joined by a space. */
 const said = (cmds: readonly DocumentedCommand[]): readonly string[] =>
@@ -147,8 +154,8 @@ describe("documentedCommands — what is kept", () => {
   it("keeps only the programs the caller wants", () => {
     const cmds = documentedCommands(
       [{ path: "a.md", text: "`make a` and `.octo/STATE.md`" }],
-      never,
-      (head) => head === "make",
+      { excluded: never, wanted: (head) => head === "make" },
+      NO_FILES,
     );
     // Guards: every code span that parses as shell kept in the model.
     expect(said(cmds)).toEqual(["make a"]);
@@ -168,8 +175,8 @@ describe("documentedCommands — what is kept", () => {
     expect(
       documentedCommands(
         [{ path: "vendor/x.md", text: "`make build`" }],
-        (p) => p.startsWith("vendor/"),
-        every,
+        { excluded: (p) => p.startsWith("vendor/"), wanted: every },
+        NO_FILES,
       ),
     ).toEqual([]);
   });

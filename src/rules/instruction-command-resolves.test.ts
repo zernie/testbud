@@ -29,6 +29,7 @@ const command = (text: string): Held<DocumentedCommand> => ({
   argv: text.split(" ").map((w) => ({ kind: "literal", text: w })),
   cwds: [""],
   movedByCd: false,
+  named: [],
   harnesses: ["reads-it"],
 });
 

@@ -109,24 +109,6 @@ describe("proseRefs — opt-outs", () => {
 describe("proseRefs — the prose around each reference", () => {
   const prose = (src: string) => proseRefs(src).map((r) => r.prose);
 
-  it("the block's words across a line break, code spans left out, and the words before", () => {
-    const src =
-      "`a/x.json` and the ledger,\n`b/y.json` (rows), are both deleted.";
-    // Guards: the cue unit is the paragraph, so a word on the next line reaches both spans.
-    expect(prose(src)).toEqual([
-      {
-        block: ["and", "the", "ledger", "rows", "are", "both", "deleted"],
-        before: [],
-        lead: [],
-      },
-      {
-        block: ["and", "the", "ledger", "rows", "are", "both", "deleted"],
-        before: ["and", "the", "ledger"],
-        lead: [],
-      },
-    ]);
-  });
-
   it("a list introduced by a paragraph ending in a colon carries its lead-in", () => {
     const src =
       "Example: when building a skill, it shows:\n\n1. Use it\n2. A `scripts/r.py` helps";
@@ -157,12 +139,80 @@ describe("proseRefs — the prose around each reference", () => {
     expect(prose("gone  \n`a/b.md` here")[0]?.before).toEqual(["gone"]);
     expect(prose("`x`\n\nFile: `docs/a.md`")[1]?.lead).toEqual([]);
   });
+});
+
+describe("proseRefs — a block across a line break", () => {
+  const prose = (src: string) => proseRefs(src).map((r) => r.prose);
+
+  it("the block's words across a line break, code spans left out, and the words before", () => {
+    const src =
+      "`a/x.json` and the ledger,\n`b/y.json` (rows), are both deleted.";
+    const words = ["and", "the", "ledger", "rows", "are", "both", "deleted"];
+    const sentence = [
+      "`",
+      "and",
+      "the",
+      "ledger",
+      "`",
+      "rows",
+      "are",
+      "both",
+      "deleted",
+    ];
+    // Guards: the cue unit is the paragraph, so a word on the next line reaches both spans.
+    expect(prose(src)).toEqual([
+      {
+        block: words,
+        before: [],
+        lead: [],
+        sentence,
+        adjacent: "",
+      },
+      {
+        block: words,
+        before: ["and", "the", "ledger"],
+        lead: [],
+        sentence,
+        adjacent: "",
+      },
+    ]);
+  });
+});
+
+describe("proseRefs — the sentence around each reference, and its neighbour", () => {
+  const prose = (src: string) => proseRefs(src).map((r) => r.prose);
 
   it("a table row is its own block", () => {
     const src = "| a | b |\n|---|---|\n| Deleting `x/y.yml` now | z |";
     // Guards: a table cell has no source map, so the row's line stands in for the block.
     expect(prose(src)).toEqual([
-      { block: ["deleting", "now", "z"], before: ["deleting"], lead: [] },
+      {
+        block: ["deleting", "now", "z"],
+        before: ["deleting"],
+        lead: [],
+        sentence: ["deleting", "`", "now", "z"],
+        adjacent: "| Deleting ",
+      },
     ]);
+  });
+
+  it("the sentence ends at a full stop, across a line break, an abbreviation's dot aside", () => {
+    const src =
+      "Read it. Upstream has\n`a/b.md`, e.g. `c/d.md` too! Then `e/f.md`.";
+    // Guards: a sentence cue reaches only the spans of its own sentence; a code span stands as a mark.
+    expect(prose(src).map((p) => p.sentence)).toEqual([
+      ["upstream", "has", "`", "e.g", "`", "too"],
+      ["upstream", "has", "`", "e.g", "`", "too"],
+      ["then", "`"],
+    ]);
+  });
+
+  it("the text right before a reference, and none after a code span", () => {
+    // Guards: what stands next to a reference is read raw, for a name's possessive.
+    expect(
+      prose("See Formatly's `a/b.js` and `x`'s `c/d.ts`").map(
+        (p) => p.adjacent,
+      ),
+    ).toEqual(["See Formatly's ", " and ", "'s "]);
   });
 });

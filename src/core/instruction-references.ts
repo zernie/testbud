@@ -19,11 +19,14 @@
  * `suffixFound`). The accepted cost: a path that resolves from a base the
  * author did not mean is reported clean.
  *
- * TODO(#675): two classes of false finding are known and not handled. A path
- * relative to a directory the same sentence names ("in `packages/ui`, edit
- * `src/theme.ts`") is resolved from the bases above, not from that directory.
- * A file in another repository or an installed package (a dependency's
- * `lib/index.d.ts`, a sibling checkout) is looked up in this one.
+ * A path the usual bases miss gets one more try, from the folders its
+ * paragraph and the heading above it name (`./named-folders.ts`: "in
+ * `packages/ui`, edit `src/theme.ts`"); found there, it is clean.
+ *
+ * TODO(#675): a file in another repository or an installed package that the
+ * prose names without one of the cue words of `./prose-cues.ts` (a
+ * dependency's `lib/index.d.ts`, a sibling checkout named only by its name)
+ * is looked up in this one.
  *
  * Existence comes from the {@link DirListing} port the import check uses, so a
  * case-only difference is told apart from a missing file the same way, on disk
@@ -39,9 +42,11 @@ import {
   isGitignored,
   type KeptOutTree,
 } from "./kept-out.js";
+import { foldersNear } from "./named-folders.js";
 import { proseRefs } from "./prose-refs.js";
 import {
   lookup,
+  presentFrom,
   type DeadResolution,
   type LookupContext,
   type ReadTree,
@@ -173,9 +178,10 @@ function deadIn(
     tree,
     ...walks,
   };
+  const nearby = foundNearby(source, ctx);
   const dead = candidatesOf(source).flatMap((c) => {
     const found = lookup(c, ctx);
-    return found.kind === "dead"
+    return found.kind === "dead" && !nearby(c)
       ? [{ path: c.path, ref: deadOf(source, c, found.resolution) }]
       : [];
   });
@@ -185,6 +191,27 @@ function deadIn(
   return uniqueBy(dead, (d) => `${String(d.ref.line)}:${d.path}`).map(
     (d) => d.ref,
   );
+}
+
+/**
+ * Whether a candidate no usual base resolves is there from a folder its
+ * paragraph or the heading above names ("Rule docs live in
+ * `docs/rules/<plugin>/`; copy `lintkit/no-eq.mdx`"). Read only for a code
+ * span, a link or a bare name: a tree drawing and a root-anchored path say
+ * their own base. The source is parsed for it once, on first need.
+ */
+function foundNearby(
+  source: ReferenceSource,
+  ctx: LookupContext,
+): (c: Placed) => boolean {
+  const at = { bases: ctx.bases, list: ctx.tree.list };
+  const near = memoized(() => ({
+    folders: foldersNear(source.text, "paragraph", at),
+  }));
+  return (c) =>
+    c.via !== "tree" &&
+    c.via !== "root-anchored" &&
+    presentFrom(c, near(source.path).folders(c.line), ctx.tree.list);
 }
 
 /** The finding one dead candidate makes. */

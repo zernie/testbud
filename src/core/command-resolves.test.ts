@@ -17,14 +17,15 @@ function problemsOf(
   files: Readonly<Record<string, string>>,
   from = "AGENTS.md",
 ) {
+  const list = listingOfPaths(Object.keys(files));
   const commands = documentedCommands(
     [{ path: from, text: markdown }],
-    () => false,
-    isJudgedTool,
+    { excluded: () => false, wanted: isJudgedTool },
+    list,
   );
   const project = projectFactsOf(
-    { list: listingOfPaths(Object.keys(files)), read: (p) => files[p] },
-    commands.flatMap((c) => c.cwds),
+    { list, read: (p) => files[p] },
+    commands.flatMap((c) => [...c.cwds, ...c.named]),
   );
   return deadCommands(commands, project).map((d) => d.problem);
 }
@@ -291,6 +292,92 @@ describe("deadCommands — dotnet and cargo", () => {
       problemsOf("`cd crates/a && cargo test` and `cargo install ripgrep`", {
         "Cargo.toml": "",
         "crates/a/src/lib.rs": "",
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("deadCommands — a folder the prose of its section names", () => {
+  const md = [
+    "# Docs",
+    "",
+    "The docs app lives in `apps/docs/`.",
+    "",
+    "```sh",
+    "pnpm run embeddings --refresh",
+    "```",
+  ].join("\n");
+
+  it("a script no candidate declares, the named folder included, fires", () => {
+    // Guards: a folder named in the prose that lacks the script clears nothing.
+    expect(
+      problemsOf(md, {
+        "package.json": pkg({ build: "tsc" }),
+        "apps/docs/package.json": pkg({ dev: "next" }),
+      }),
+    ).toMatchObject([{ kind: "missing-script", script: "embeddings" }]);
+  });
+
+  it("the clean twin: only the folder the prose names declares the script", () => {
+    // Guards: "The docs app lives in `apps/docs/`." over a block running a script of apps/docs/package.json.
+    expect(
+      problemsOf(md, {
+        "package.json": pkg({ build: "tsc" }),
+        "apps/docs/package.json": pkg({ embeddings: "node x.js" }),
+      }),
+    ).toEqual([]);
+  });
+
+  it("a heading above the section names the folder for every block under it", () => {
+    // Guards: the folder named in a parent section's prose reaches a command in a subsection.
+    const nested = md.replace("```sh", "## Refresh\n\n```sh");
+    expect(
+      problemsOf(nested, {
+        "package.json": pkg({ build: "tsc" }),
+        "apps/docs/package.json": pkg({ embeddings: "node x.js" }),
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("deadCommands — what a folder named in prose cannot do", () => {
+  const md = [
+    "# Docs",
+    "",
+    "The docs app lives in `apps/docs/`.",
+    "",
+    "```sh",
+    "pnpm run embeddings --refresh",
+    "```",
+  ].join("\n");
+
+  it("a folder named in a sibling section is no candidate", () => {
+    // Guards: the scope stays the heading chain, not the whole file.
+    const sibling = md.replace("```sh", "# Other\n\n```sh");
+    expect(
+      problemsOf(sibling, {
+        "package.json": pkg({ build: "tsc" }),
+        "apps/docs/package.json": pkg({ embeddings: "node x.js" }),
+      }),
+    ).toMatchObject([{ kind: "missing-script", script: "embeddings" }]);
+  });
+
+  it("after a literal cd the named folder is not tried", () => {
+    // Guards: a cd names where the command runs; prose around it does not move it.
+    const moved = md.replace("pnpm run", "cd web && pnpm run");
+    expect(
+      problemsOf(moved, {
+        "web/package.json": pkg({ build: "tsc" }),
+        "apps/docs/package.json": pkg({ embeddings: "node x.js" }),
+      }),
+    ).toMatchObject([{ kind: "missing-script", script: "embeddings" }]);
+  });
+
+  it("a named folder with no Makefile never makes `make` dead", () => {
+    // Guards: a folder named nearby only clears; without a cd, no project file is no finding.
+    expect(
+      problemsOf("See `apps/docs/`: run `make html`.", {
+        "apps/docs/README.md": "",
       }),
     ).toEqual([]);
   });

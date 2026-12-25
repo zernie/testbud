@@ -92,6 +92,15 @@ dev`, or `cd web` on an earlier line of the same block) moves it. The text names
 no base for `dir`, so both the file's own folder and the repository root are
 tried, and the command is reported only when it **fails from every one**.
 
+**A folder the prose names.** A command no `cd` placed is also tried from the
+folders the prose of its section names: every code span or link that is a
+directory (or a file in one) under the nearest heading and the headings above
+it, written before the command. "The docs app lives in `` `apps/docs/` ``" over a
+block running `pnpm run embeddings` is clean when `apps/docs/package.json`
+declares `embeddings`. Such a folder only ever clears a command: one that runs
+it, or that cannot be judged there, is enough; one that lacks it reports
+nothing new.
+
 **A missing project file needs a `cd`.** No Makefile, no `Cargo.toml` or no
 .NET project where a command runs is reported only when a literal `cd` names
 that folder. Without one, the text usually means a folder it names in words
@@ -126,10 +135,10 @@ is parsed once, and each directory a command may run from is read once.
   read.
 - **A shipped skill that tells a user to `cd app && make build` in their own
   project** is reported in a repository that has no `app/Makefile`.
-- **A script only a folder named in the prose declares** (`apps/docs` two
-  sentences before `pnpm run embeddings`) is reported: the command is judged
-  from the file's folder, the root and the manifests above them, not from a
-  folder the words name.
+- **A script only a folder named in plain words declares** ("in the docs app"
+  before `pnpm run embeddings`), or in another section, is reported: only a
+  folder written as a code span or a link, in the command's own section or the
+  sections above it, is tried.
 - **In the browser** (the testbud.dev demo) the rule reports nothing: the page
   fetches the harness files and the root `package.json`, not the Makefiles and
   manifests a command depends on.

@@ -1101,16 +1101,19 @@ function commandsOnDisk(
 ): HarnessCommands {
   const excluded = excludedBy(excludes);
   const real = atRealPath(view);
-  const commands = documentedCommands(
-    referenceSources(input).map((s) => ({ path: real(s.path), text: s.text })),
-    (from) => excluded(join(view.root, from)),
-    isJudgedTool,
-  );
   const reader = {
     list: listingOf(view),
     read: (path: string) => textAt(view, join(view.root, path)),
   };
-  const dirs = commands.flatMap((c) => c.cwds);
+  const commands = documentedCommands(
+    referenceSources(input).map((s) => ({ path: real(s.path), text: s.text })),
+    {
+      excluded: (from) => excluded(join(view.root, from)),
+      wanted: isJudgedTool,
+    },
+    reader.list,
+  );
+  const dirs = commands.flatMap((c) => [...c.cwds, ...c.named]);
   return { commands, project: projectFactsOf(reader, dirs) };
 }
 

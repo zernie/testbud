@@ -17,7 +17,10 @@
  * left out (a path named `upcoming/x.md` says nothing about the future), and
  * the unit is the markdown block the reference sits in (a paragraph, a list
  * item, a table row), so "`a.json` and `b.json` … are both deleted" reaches
- * both spans across a line break.
+ * both spans across a line break. One class reads less: whether the path is
+ * in ANOTHER project's tree ("Formatly's `src/main/core.js`", "inside that
+ * installed package") is read in the reference's own SENTENCE, because a
+ * paragraph about this repository often mentions upstream in passing.
  *
  * WHAT IT CANNOT SEE: a cue in another block than the reference's (a heading
  * "Deprecated" over a list), a negation the author spelled with other words,
@@ -38,6 +41,13 @@ export interface ProseContext {
    * skill … the analysis shows:" over a numbered list); else empty.
    */
   readonly lead: readonly string[];
+  /**
+   * The prose words of the sentence the reference sits in, both sides of it,
+   * each code span standing as a "`" (the reference's own included).
+   */
+  readonly sentence?: readonly string[];
+  /** The raw text right before the reference on its line, when that is text. */
+  readonly adjacent?: string;
 }
 
 /** Why the prose says the path is not a pointer to an existing file. */
@@ -53,7 +63,13 @@ export type ProseCue =
   /** The sentence tells the reader to make it: "then add `tests/checks.py`". */
   | "to-create"
   /** The sentence says it is kept out of git: "never commit `.claude/poc/`". */
-  | "uncommitted";
+  | "uncommitted"
+  /**
+   * The sentence puts it in another project's tree: "Formatly's
+   * `src/main/core.js`", "`docs/README.md` inside that installed package",
+   * "in the deploy repository under `docs/specs/`".
+   */
+  | "foreign";
 
 /** Words that introduce an example. `e.g` is how the tokenizer leaves "e.g.". */
 const EXAMPLE_WORDS: ReadonlySet<string> = new Set([
@@ -112,8 +128,63 @@ const CONTAINER_WORDS: ReadonlySet<string> = new Set([
 const CONDITION_WORDS: ReadonlySet<string> = new Set(["if", "when", "whether"]);
 const EXIST_WORDS: ReadonlySet<string> = new Set(["exist", "exists"]);
 
+/** Single words that put the sentence in another project's tree. */
+const FOREIGN_WORDS: ReadonlySet<string> = new Set(["upstream"]);
+
+/** Word pairs that do the same: a dependency's own files. */
+const FOREIGN_PAIRS: ReadonlySet<string> = new Set([
+  ...["installed package", "installed packages", "node modules"],
+]);
+
+/** Nouns for a repository: another one when a word other than {@link SELF_WORDS} qualifies it. */
+const REPO_NOUNS: ReadonlySet<string> = new Set([
+  ...["repo", "repos", "repository", "repositories"],
+]);
+
+/** Nouns for a project's code: another one when a name's possessive qualifies it ("Formatly's source"). */
+const SOURCE_NOUNS: ReadonlySet<string> = new Set([
+  ...["source", "sources", "codebase", "checkout"],
+]);
+
+/** Words that put a repository, a package or a source in THIS project, or name none in particular. */
+const SELF_WORDS: ReadonlySet<string> = new Set([
+  ...["this", "our", "the", "a", "an", "your", "its", "same", "current"],
+  ...["whole", "entire", "main", "root", "git", "local", "project"],
+  ...["repo", "repository", "workspace", "monorepo", "that", "each", "every"],
+]);
+
+/** Words that put what follows inside a package: "in the `x` package". */
+const INSIDE_WORDS: ReadonlySet<string> = new Set(["in", "inside", "within"]);
+
+/**
+ * A capitalised name's possessive right before the reference: "Formatly's
+ * `src/main/core.js`". A code span's possessive (`apps/web`'s `src/x.ts`)
+ * names a folder of this repository and is no cue.
+ */
+const NAME_POSSESSIVE =
+  /(?:^|[^\p{L}\p{N}])\p{Lu}[\p{L}\p{N}.+-]*['\u2019]s\s*$/u;
+
 /** How many words a verb or a condition may stand from what it governs. */
 const REACH = 3;
+
+/** Abbreviations whose dot ends no sentence. */
+const ABBREVIATIONS: ReadonlySet<string> = new Set([
+  ...["e.g", "i.e", "eg", "ie", "etc", "vs", "cf", "approx"],
+]);
+
+/**
+ * {@link proseWords} with `""` after each word that ends a sentence (a `.`,
+ * `!` or `?` before a space or the end, an abbreviation's dot aside).
+ */
+export function sentenceWords(text: string): readonly string[] {
+  const pieces = text.split(/(?<=[.!?])(?=\s|$)/u);
+  return pieces.flatMap((piece, i) => {
+    const words = proseWords(piece);
+    const ends =
+      i < pieces.length - 1 && !ABBREVIATIONS.has(words.at(-1) ?? "");
+    return ends ? [...words, ""] : words;
+  });
+}
 
 /** The prose words of a run of text: lowercased, split on what is not part of a word. */
 export function proseWords(text: string): readonly string[] {
@@ -184,6 +255,53 @@ function blockCue(block: readonly string[]): ProseCue | null {
   );
 }
 
+/** A word without its possessive `'s`. */
+const stemOf = (w: string): string => w.replace(/'s$/, "");
+
+/** Whether the word before `i` qualifies it as someone else's: present, and no {@link SELF_WORDS}. */
+const othersAt = (words: readonly string[], i: number): boolean =>
+  i > 0 && !SELF_WORDS.has(stemOf(words[i - 1] ?? ""));
+
+/** Whether a repository noun is someone else's ("the deploy repository", "Formatly's repo"). */
+const saysOtherRepo = (words: readonly string[]): boolean =>
+  words.some((w, i) => REPO_NOUNS.has(stemOf(w)) && othersAt(words, i));
+
+/** Whether a source noun follows a possessive that is not this project's ("Formatly's source"). */
+const saysOtherSource = (words: readonly string[]): boolean =>
+  words.some(
+    (w, i) =>
+      SOURCE_NOUNS.has(w) &&
+      (words[i - 1] ?? "").endsWith("'s") &&
+      othersAt(words, i),
+  );
+
+/**
+ * Whether a package is named and placed: "in the kitbox package", "in the `x`
+ * package" (a code span stands as "`"). "in the package" alone is this one.
+ */
+function saysInPackage(words: readonly string[]): boolean {
+  return words.some(
+    (w, i) =>
+      w === "package" &&
+      words[i - 2] === "the" &&
+      INSIDE_WORDS.has(words[i - 3] ?? "") &&
+      othersAt(words, i),
+  );
+}
+
+/** Whether the sentence, or the text right before the reference, puts it in another project's tree. */
+function saysForeign(ctx: ProseContext): boolean {
+  const words = ctx.sentence ?? [];
+  return (
+    NAME_POSSESSIVE.test(ctx.adjacent ?? "") ||
+    words.some((w) => FOREIGN_WORDS.has(w)) ||
+    pairsOf(words).some((p) => FOREIGN_PAIRS.has(p)) ||
+    saysOtherRepo(words) ||
+    saysOtherSource(words) ||
+    saysInPackage(words)
+  );
+}
+
 /**
  * The cue the prose around one reference carries, or `null` when it reads as a
  * plain pointer. An example cue applies to a code span only: a link is the
@@ -197,8 +315,13 @@ export function proseCue(
   const plain = blockCue(ctx.block);
   if (plain !== null) return plain;
   if (governedByCreate(ctx.before)) return "to-create";
-  const example = saysExample(ctx.block) || saysExample(ctx.lead);
-  return via === "code" && example ? "example" : null;
+  return via === "code" ? codeCue(ctx) : null;
+}
+
+/** The cues a code span alone carries: another project's tree, then an example. */
+function codeCue(ctx: ProseContext): ProseCue | null {
+  if (saysForeign(ctx)) return "foreign";
+  return saysExample(ctx.block) || saysExample(ctx.lead) ? "example" : null;
 }
 
 /**

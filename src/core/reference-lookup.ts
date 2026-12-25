@@ -116,6 +116,21 @@ function joinedFromBases(
   });
 }
 
+/**
+ * Whether some base has the candidate exactly as written: the plain question,
+ * with no gate, no suffix and no near miss, for a base the prose names (a
+ * folder of the same paragraph, `./named-folders.ts`).
+ */
+export function presentFrom(
+  candidate: ReferenceCandidate,
+  bases: readonly string[],
+  list: DirListing,
+): boolean {
+  return joinedFromBases(candidate, bases).some(
+    (p) => entryResolution(p, list) === null,
+  );
+}
+
 /** Whether `rel` is an entry, in any letter case, from some base. */
 function existsFromSome(
   rel: string,

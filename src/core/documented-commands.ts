@@ -18,18 +18,22 @@
  * own folder and the repository root are candidates, each joined with the
  * `cd`: the detector calls a command dead only when it fails from every one.
  * Whether a `cd` placed it is kept (`movedByCd`): a missing project file is
- * a finding only where the code itself names the folder. A command with no
+ * a finding only where the code itself names the folder; without one, the
+ * folders the prose of its section names are kept apart (`named`), to clear
+ * it, never to fault it. A command with no
  * `cd` of its own that repeats the text of an earlier one a `cd` placed, in
  * the same file, runs where that one did.
  */
 import { sortBy, uniqueBy } from "remeda";
 
+import type { DirListing } from "./instruction-imports.js";
 import { dirOf } from "./kept-out.js";
 import {
   fencedSnippets,
   inlineSnippets,
   silencedLines,
 } from "./code-snippets.js";
+import { foldersNear } from "./named-folders.js";
 import {
   nodeType,
   parseShell,
@@ -70,6 +74,12 @@ export interface DocumentedCommand {
    * in code, so a folder named in the prose may be meant.
    */
   readonly movedByCd: boolean;
+  /**
+   * Folders the prose names around it (its section's headings and the prose
+   * under them, `./named-folders.ts`), for a command no `cd` placed: tried
+   * only to clear it, never to fault it. Empty after a `cd`.
+   */
+  readonly named: readonly string[];
 }
 
 /** Where a command runs, relative to its candidate base: known, or not. */
@@ -298,21 +308,25 @@ function withEarlierCd(calls: readonly PlacedCall[]): readonly PlacedCall[] {
 }
 
 /** The command one placed call of `from` makes. */
-const commandOf = (from: string, c: PlacedCall): DocumentedCommand => ({
+const commandOf = (
+  from: string,
+  c: PlacedCall,
+  named: readonly string[],
+): DocumentedCommand => ({
   from,
   line: c.line,
   text: c.text,
   argv: c.argv,
   cwds: cwdsOf(from, [c.cwd, c.alone]),
   movedByCd: c.cwd !== "",
+  named,
 });
 
-/** Every command one file's code names, in source order. */
-function commandsIn(
+/** The calls of one file's code whose program is `wanted`, in line order. */
+function wantedCalls(
   source: Readonly<CommandSource>,
   wanted: (head: string) => boolean,
-): readonly DocumentedCommand[] {
-  const silenced = silencedLines(source.text);
+): readonly PlacedCall[] {
   const isWanted = (c: Readonly<Call>): boolean => {
     const head = c.argv.at(0);
     return head?.kind === "literal" && wanted(head.text);
@@ -323,8 +337,24 @@ function commandsIn(
   ].flatMap((s) =>
     callsOf(s.code).map((c) => ({ ...c, line: s.line + c.row })),
   );
-  return withEarlierCd(calls.filter(isWanted))
-    .map((c) => commandOf(source.path, c))
+  return withEarlierCd(calls.filter(isWanted));
+}
+
+/** Every command one file's code names, in source order. */
+function commandsIn(
+  source: Readonly<CommandSource>,
+  wanted: (head: string) => boolean,
+  list: DirListing,
+): readonly DocumentedCommand[] {
+  const calls = wantedCalls(source, wanted);
+  if (calls.length === 0) return [];
+  const silenced = silencedLines(source.text);
+  const named = foldersNear(source.text, "section", {
+    bases: uniqueBy([dirOf(source.path), ""], (d) => d),
+    list,
+  });
+  return calls
+    .map((c) => commandOf(source.path, c, c.cwd === "" ? named(c.line) : []))
     .filter((c) => c.cwds.length > 0 && !silenced(c.line));
 }
 
@@ -335,16 +365,22 @@ function commandsIn(
  * detector can judge, not every code span that parses as shell.
  *
  * @param sources - the files to read, each once.
- * @param excluded - whether a repo-relative path is excluded.
- * @param wanted - whether a command whose first word is this is kept.
+ * @param select - whether a repo-relative path is excluded, and whether a command whose first word is this is kept.
+ * @param list - the repository's listing, for the folders the prose names.
  */
 export function documentedCommands(
   sources: readonly CommandSource[],
-  excluded: (path: string) => boolean,
-  wanted: (head: string) => boolean,
+  select: CommandSelection,
+  list: DirListing,
 ): readonly DocumentedCommand[] {
   return uniqueBy(
-    sources.filter((s) => !excluded(s.path)),
+    sources.filter((s) => !select.excluded(s.path)),
     (s) => s.path,
-  ).flatMap((s) => commandsIn(s, wanted));
+  ).flatMap((s) => commandsIn(s, select.wanted, list));
+}
+
+/** Which sources and which commands {@link documentedCommands} reads. */
+export interface CommandSelection {
+  readonly excluded: (path: string) => boolean;
+  readonly wanted: (head: string) => boolean;
 }

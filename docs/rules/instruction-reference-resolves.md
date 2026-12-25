@@ -148,6 +148,17 @@ is tried, and the reference is dead only when **none** resolves it:
    fixture tree (the folder names above), a path `.testbudrc.json#exclude` names,
    or a literal `.gitignore` entry.
 
+A path the bases miss gets **one more try, from the folders its paragraph names**:
+every code span or link in the same block, or in the nearest heading above it,
+that is a directory of the repository, or a file whose directory is. A slot in
+such a name stands for every folder at that level, and the folder above the slot
+counts too. So "Rule docs live in `` `docs/lint/rules/<plugin>/` ``; for example
+`` `lintkit/no-eq.mdx` ``" is clean when some `docs/lint/rules/<plugin>/lintkit/no-eq.mdx`
+exists, and "In `` `apps/fmt` ``, see `` `src/api.rs` ``" is clean when
+`apps/fmt/src/api.rs` does. A folder named in another paragraph is not tried,
+and this try never makes a reference dead. A tree drawing and a root-anchored
+code span say their own base and skip it.
+
 A directory counts as resolved. A `#heading`, a link's `?query` and a `:12` line
 suffix are stripped first. A file reports each path once per line:
 `[a](./docs/gone.md)` and `` `docs/gone.md` `` on one line are one finding, the
@@ -191,14 +202,15 @@ the parse (a code span's own text is left out), and the unit is the markdown
 **block** the reference sits in: a paragraph, a list item, a table row. Each
 list is small on purpose, and lives in `src/core/prose-cues.ts`.
 
-| Class                | Words                                                                           | Where they are read                                                                                                                                            |
-| -------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| gone                 | `deleted`, `deleting`, `removed`, `gone`, `obsolete`, `superseded`, "no longer" | anywhere in the block                                                                                                                                          |
-| conditional          | "if present"; `if`/`when`/`whether` up to three words before `exist`/`exists`   | anywhere in the block                                                                                                                                          |
-| not there yet        | "coming soon", "not yet"                                                        | anywhere in the block                                                                                                                                          |
-| kept out of git      | "never commit", "not committed", "don't commit", "not tracked"                  | anywhere in the block                                                                                                                                          |
-| to create            | `add`, `adds`, `create`, `initialize`, `initialise`, `scaffold`                 | up to three words before the reference, with no `to`/`in`/`into`/`under`/`from`/`of`/`on`/`at`/`inside` between: "add a row **to** `x.md`" still checks `x.md` |
-| example (code spans) | `example`, `examples`, `e.g.`, `eg`, "such as", "for instance"                  | the block, or a lead-in paragraph ending in a colon over the list                                                                                              |
+| Class                        | Words                                                                                                                                                                                                                                                                                                                                                             | Where they are read                                                                                                                                            |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| gone                         | `deleted`, `deleting`, `removed`, `gone`, `obsolete`, `superseded`, "no longer"                                                                                                                                                                                                                                                                                   | anywhere in the block                                                                                                                                          |
+| conditional                  | "if present"; `if`/`when`/`whether` up to three words before `exist`/`exists`                                                                                                                                                                                                                                                                                     | anywhere in the block                                                                                                                                          |
+| not there yet                | "coming soon", "not yet"                                                                                                                                                                                                                                                                                                                                          | anywhere in the block                                                                                                                                          |
+| kept out of git              | "never commit", "not committed", "don't commit", "not tracked"                                                                                                                                                                                                                                                                                                    | anywhere in the block                                                                                                                                          |
+| to create                    | `add`, `adds`, `create`, `initialize`, `initialise`, `scaffold`                                                                                                                                                                                                                                                                                                   | up to three words before the reference, with no `to`/`in`/`into`/`under`/`from`/`of`/`on`/`at`/`inside` between: "add a row **to** `x.md`" still checks `x.md` |
+| example (code spans)         | `example`, `examples`, `e.g.`, `eg`, "such as", "for instance"                                                                                                                                                                                                                                                                                                    | the block, or a lead-in paragraph ending in a colon over the list                                                                                              |
+| another project (code spans) | a capitalised name's possessive right before the span ("Formatly's"); `upstream`; "installed package"; "node_modules"; "in the package", "in the `x` package"; `repo`/`repository` after a word that is not `this`, `our`, `the`, `your`, `same`, `root` or the like ("the deploy repository", "(widget/core repo)"); `source`/`codebase` after such a possessive | the **sentence** the span sits in, not the whole block                                                                                                         |
 
 An example word does not silence a **link**: a link is the author's explicit
 pointer even inside an example. Nor does it silence a code span whose **whole
@@ -247,6 +259,11 @@ check `src/parse.ts`: a missed finding, never a wrong one.
   spans. After an odd number of them (an inch mark, a quotation that closes on
   the next line) a later code span on that line counts as quoted and is not
   read. A missed finding, never a wrong one.
+- **A folder named only by a word that is no path of this repository**
+  ("`fmt_core`'s `tests/…`" for a sibling crate, a project named in plain
+  words) is not tried as a base, and a path relative to it is reported.
+- **Another project named without a cue word** ("in acme-enterprise
+  `pkg/x/README.md`") is looked up in this repository and reported.
 - **A cue word about something else in the same block silences the reference.**
   "Removed the flag; see `docs/x.md`" drops `docs/x.md`. This is the accepted
   cost of reading words: a missed finding, never a wrong one. A cue in another

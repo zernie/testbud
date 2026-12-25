@@ -360,6 +360,7 @@
             ""
           ],
           "movedByCd": false,
+          "named": [],
           "harnesses": [
             "claude-code"
           ]
@@ -387,6 +388,7 @@
             ""
           ],
           "movedByCd": false,
+          "named": [],
           "harnesses": [
             "claude-code"
           ]
@@ -410,6 +412,7 @@
             ""
           ],
           "movedByCd": false,
+          "named": [],
           "harnesses": [
             "claude-code"
           ]
@@ -433,6 +436,7 @@
             ""
           ],
           "movedByCd": false,
+          "named": [],
           "harnesses": [
             "claude-code"
           ]

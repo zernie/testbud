@@ -21,9 +21,13 @@
  * candidate, not only the nearest; after one, the nearest decides, as it does
  * for the runner.
  *
- * TODO(#383): a command whose folder is named only in the prose around it
- * (`apps/docs` two sentences before `pnpm run x`) is judged from the file's
- * folder and the root, and fires when only that named folder declares it.
+ * A command no `cd` placed is also tried from the folders the prose of its
+ * section names (`named`: "The docs app lives in `apps/docs/`" over a
+ * `pnpm run x`): one that runs it, or cannot be judged, clears it. Those
+ * folders never fault it.
+ *
+ * TODO(#383): a folder the prose names only by a word that is no path
+ * ("in the docs app"), or in another section, is not tried.
  */
 import {
   builtinOf,
@@ -299,8 +303,17 @@ function problemOf(
     );
   const [first] = judged;
   if (first?.kind !== "dead") return null;
-  return judged.every((j) => j.kind === "dead") ? first.problem : null;
+  const dead =
+    judged.every((j) => j.kind === "dead") && !clearedNearby(cmd, project);
+  return dead ? first.problem : null;
 }
+
+/** Whether a folder the prose around the command names runs it, or cannot judge it. */
+const clearedNearby = (
+  cmd: Readonly<DocumentedCommand>,
+  project: ProjectFacts,
+): boolean =>
+  cmd.named.some((d) => judgeFrom(cmd.argv, project, d).kind !== "dead");
 
 /**
  * Every command no candidate directory runs, in the order given.

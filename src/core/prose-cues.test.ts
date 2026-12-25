@@ -9,6 +9,7 @@ import {
   introducesIllustration,
   proseCue,
   proseWords,
+  sentenceWords,
   type ProseContext,
 } from "./prose-cues.js";
 
@@ -31,6 +32,23 @@ describe("proseWords", () => {
       "a",
       "root-level",
       "don't",
+    ]);
+  });
+});
+
+describe("sentenceWords", () => {
+  it("marks each sentence end with an empty word, an abbreviation's dot aside", () => {
+    // Guards: the sentence boundary the foreign cue is scoped by.
+    expect(sentenceWords("It ends. Next, e.g. this one! Last")).toEqual([
+      "it",
+      "ends",
+      "",
+      "next",
+      "e.g",
+      "this",
+      "one",
+      "",
+      "last",
     ]);
   });
 });
@@ -108,6 +126,75 @@ describe("proseCue — stays silent", () => {
 
   it("a gone word silences a link too", () => {
     expect(proseCue(at("the old ", " was removed"), "link")).toBe("gone");
+  });
+});
+
+/** A context whose sentence is `before` + `after`, the reference between, `before` standing right next to it. */
+function said(before: string, after = ""): ProseContext {
+  const ctx = at(before, after);
+  return { ...ctx, sentence: ctx.block, adjacent: before };
+}
+
+describe("proseCue — another project's tree", () => {
+  const foreign: readonly (readonly [string, ProseContext])[] = [
+    ["a name's possessive right before", said("cursor offset: Formatly's ")],
+    [
+      "inside the installed package",
+      said("Read ", " inside that installed package first"),
+    ],
+    ["in the <x> package", said("Read ", " in the kitbox package")],
+    [
+      "in the `x` package",
+      {
+        ...said("Read "),
+        sentence: ["read", "`", "in", "the", "`", "package"],
+      },
+    ],
+    ["upstream", said("The schema mirrors upstream ", "")],
+    ["node_modules", said("Under node_modules/x, read ", "")],
+    [
+      "another repository",
+      said("which live in the deploy_tools repository under ", ""),
+    ],
+    [
+      "another repo, after the span",
+      said("documented in ", " (widget/core repo)"),
+    ],
+    ["a name's repo", said("See Formatly's repo: ", "")],
+    ["a name's source", said("In Formatly's source, ", " does it")],
+  ];
+  it.each(foreign)("%s", (_, ctx) => {
+    // Guards: each cue word of another project's tree silences its code span.
+    expect(proseCue(ctx, "code")).toBe("foreign");
+  });
+});
+
+describe("proseCue — this project's own tree", () => {
+  const own: readonly (readonly [string, ProseContext])[] = [
+    ["a code span's possessive (a folder here)", said("from `apps/fmt`'s ")],
+    ["a lowercase possessive", said("update the provider's ", "")],
+    ["this repository", said("In this repository, see ", "")],
+    ["the repo root", said("At the repo root, edit ", "")],
+    ["this repo's own", said("This repo's ", " holds it")],
+    ["the project's source", said("The project's source is in ", "")],
+    ["in the same package", said("Read ", " in the same package")],
+    ["the package alone", said("The package ships ", "")],
+    ["in the package", said("files included in the package build: ", "")],
+  ];
+  it.each(own)("the clean twin: %s", (_, ctx) => {
+    // Guards: a sentence about this project keeps its pointer.
+    expect(proseCue(ctx, "code")).toBeNull();
+  });
+
+  it("a cue in another sentence of the block silences nothing", () => {
+    // Guards: the foreign cue reads the sentence, not the paragraph ("comes from upstream. See `x`").
+    const ctx = { ...at("comes from upstream. See ", ""), sentence: ["see"] };
+    expect(proseCue(ctx, "code")).toBeNull();
+  });
+
+  it("a link keeps its pointer in a foreign sentence", () => {
+    // Guards: a link is the author's explicit pointer into this repository.
+    expect(proseCue(said("Formatly's "), "link")).toBeNull();
   });
 });
 

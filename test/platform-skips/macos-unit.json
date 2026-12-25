@@ -166,5 +166,11 @@
     "name": "missing-binary behavior checkstyle absent from PATH \u2192 honest CLI-not-found error",
     "kind": "impossible",
     "reason": "tests a linter that is absent from PATH, so it skips wherever the linter is installed; macOS installs all four, as Linux CI does"
+  },
+  {
+    "file": "src/host/srt.io.test.ts",
+    "name": "the namespace launcher refuses to start in the host's own pid namespace",
+    "kind": "impossible",
+    "reason": "macOS has no pid namespaces, so the launcher under test never runs there; the job-group launcher does"
   }
 ]

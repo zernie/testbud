@@ -86,7 +86,11 @@ export interface SettingsCodec {
  */
 export const jsonSettingsCodec: SettingsCodec = {
   label: "json",
-  parse: (text) => JSON.parse(text) as Record<string, unknown>,
+  parse: (text) => {
+    const value: unknown = JSON.parse(text);
+    if (!isJsonObject(value)) throw new SyntaxError("not an object");
+    return { ...value };
+  },
   render: (value) => JSON.stringify(value, null, 2) + "\n",
 };
 

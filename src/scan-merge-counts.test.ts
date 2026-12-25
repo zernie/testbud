@@ -47,9 +47,9 @@ describe("the counts of three harnesses", () => {
   it("count a command two of them reach once, and a copy again", () => {
     // Guards: a shared folder of commands counted once per harness.
     const counts = countsUnder([
-      { ...NOTHING, commands: ["real/ship.md"] },
-      { ...NOTHING, commands: ["link/ship.md"] },
-      { ...NOTHING, commands: ["copy/ship.md"] },
+      { ...NOTHING, commands: [{ path: "real/ship.md" }] },
+      { ...NOTHING, commands: [{ path: "link/ship.md" }] },
+      { ...NOTHING, commands: [{ path: "copy/ship.md" }] },
     ]);
     for (const c of counts) expect(c.commands).toBe(2);
   });

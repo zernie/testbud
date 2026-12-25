@@ -32,6 +32,8 @@ export interface DescribedSurface {
    * the only thing that distinguishes them.
    */
   readonly where?: string;
+  /** Which entry of `where`, when one file holds several. */
+  readonly id?: string;
 }
 
 export interface DescriptionOverlap {
@@ -41,6 +43,8 @@ export interface DescriptionOverlap {
   readonly b: string;
   /** Where the two are (`where`, else the name): a label is for reading, this is for comparing. */
   readonly paths: readonly [string, string];
+  /** Which entry of each path, when a file of the pair holds several. */
+  readonly ids?: readonly [string | undefined, string | undefined];
   /** 0–1, higher = more alike (1 − NCD), rounded to 2 dp. */
   readonly similarity: number;
   readonly message: string;
@@ -65,6 +69,14 @@ function label(s: DescribedSurface): string {
   return s.where === undefined ? `"${s.name}"` : `"${s.name}" (${s.where})`;
 }
 
+const placesOf = (
+  a: DescribedSurface,
+  b: DescribedSurface,
+): Pick<DescriptionOverlap, "paths" | "ids"> => ({
+  paths: [a.where ?? a.name, b.where ?? b.name],
+  ...(a.id === undefined && b.id === undefined ? {} : { ids: [a.id, b.id] }),
+});
+
 export function findDescriptionOverlaps(
   surfaces: readonly DescribedSurface[],
   cutoff: number = OVERLAP_NCD_CUTOFF,
@@ -79,10 +91,7 @@ export function findDescriptionOverlaps(
       overlaps.push({
         a,
         b,
-        paths: [
-          surfaces[i].where ?? surfaces[i].name,
-          surfaces[j].where ?? surfaces[j].name,
-        ],
+        ...placesOf(surfaces[i], surfaces[j]),
         similarity: Math.round((1 - d) * 100) / 100,
         message: `skills ${a} and ${b} have near-identical descriptions (${String(Math.round((1 - d) * 100))}% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.`,
       });

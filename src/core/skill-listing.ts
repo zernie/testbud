@@ -27,6 +27,8 @@
 export interface ListedSkill {
   /** The SKILL.md path, relative to the scanned directory, `/`-separated. */
   readonly path: string;
+  /** Which entry of `path` this is, when one file holds several. */
+  readonly id?: string;
   /** The skill's directory name — the fallback name when frontmatter has none. */
   readonly dirName: string;
   /**

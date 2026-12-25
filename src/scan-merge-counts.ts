@@ -2,6 +2,7 @@
  * The lists a scan's counts are counted from (`./scan-counts.ts`), merged. The
  * counts themselves are never merged: they are taken from these lists again.
  */
+import type { SurfaceEntry } from "./core/surface-source.js";
 import type {
   CheckedImport,
   CountedLists,
@@ -22,7 +23,7 @@ import { map } from "remeda";
 
 type Lists = NonEmpty<FromHarness<CountedLists>>;
 
-const SURFACE: ListRule<Pick<SurfaceCoverage, "kind" | "path">> = {
+const SURFACE: ListRule<Pick<SurfaceCoverage, "kind" | "path" | "id">> = {
   files: (s) => [s.path],
   about: (s) => [s.kind],
 };
@@ -32,8 +33,8 @@ const IMPORT: ListRule<CheckedImport> = {
   about: (i) => [i.line, i.token, i.path],
 };
 
-const PATH: ListRule<{ readonly path: string }> = {
-  files: (p) => [p.path],
+const ENTRY: ListRule<SurfaceEntry> = {
+  files: (e) => [e.path],
   about: () => [],
 };
 
@@ -73,7 +74,7 @@ const pathsOf = (
   mergeList(
     files,
     each(lists, (c) => listOf(c).map((path) => ({ path }))),
-    PATH,
+    ENTRY,
   ).map((p) => p.path);
 
 /** The notes any harness's reading makes, each once; absent when none reads them. */
@@ -108,7 +109,11 @@ function stylesOf(
 
 /** Every harness's counted lists, as one set of lists. */
 export const mergeCounted = (files: RealFiles, lists: Lists): CountedLists => ({
-  commands: pathsOf(files, lists, (c) => c.commands),
+  commands: mergeList(
+    files,
+    each(lists, (c) => c.commands),
+    ENTRY,
+  ),
   outputStyles: stylesOf(files, lists),
   surfaces: sameItems(
     each(lists, (c) => c.surfaces),

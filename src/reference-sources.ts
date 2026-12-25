@@ -21,25 +21,20 @@ import type { InstructionViews } from "./core/instruction-chain.js";
 import type { ReferenceSource } from "./core/instruction-references.js";
 import { isUnderOutputDir } from "./core/reference-shape.js";
 import { FOREIGN_TREE_DIRS } from "./core/reference-walk.js";
-import { relative } from "./posix-path.js";
-import type { SurfaceClassifier } from "./scan-core.js";
+import type { ReadSurface, ReadSurfaces } from "./core/read-surface.js";
 
 /** A scanned skill, as far as this module reads it. */
 export interface SkillWithResources {
   /** Repo-relative path of the SKILL.md. */
   readonly path: string;
+  readonly id?: string;
   readonly resourceIssues: readonly { readonly ref: string }[];
 }
 
 /** What the sources are assembled from. */
 export interface ReferenceSourceInput {
-  /** The loaded surface files, keyed by the loader's canonical key. */
-  readonly files: Readonly<Record<string, string>>;
-  readonly cls: SurfaceClassifier;
-  /** The scanned directory, absolute (the browser engine's synthetic root). */
-  readonly root: string;
-  /** Canonical key → absolute on-disk path, where the loader moved a file. */
-  readonly sources?: Readonly<Record<string, string>>;
+  /** Every skill, agent and command the scan read. */
+  readonly surfaces: ReadSurfaces;
   /** The bounded instruction files, repo-relative path → text. */
   readonly instructionFiles: Readonly<Record<string, string>>;
   readonly views: InstructionViews;
@@ -77,14 +72,6 @@ function bodyKeepingLines(text: string): string {
   return "\n".repeat(head.split("\n").length - 1) + body;
 }
 
-/** The repo-relative path a surface file is reported at. */
-function reportedPath(key: string, input: ReferenceSourceInput): string {
-  const onDisk = input.sources?.[key];
-  if (onDisk === undefined) return key;
-  const rel = relative(input.root, onDisk);
-  return rel !== "" && !rel.startsWith("..") ? rel : key;
-}
-
 /** The instruction files either view of the chain loads, each once. */
 function instructionSources(
   input: ReferenceSourceInput,
@@ -109,20 +96,32 @@ function folderSources(
     .map(([path, text]) => ({ path, text: bodyKeepingLines(text) }));
 }
 
-/** One surface file as a source; a skill with its directory and its owned tokens. */
-function surfaceSource(
-  key: string,
-  text: string,
-  input: ReferenceSourceInput,
+/** One surface as a source: its body, on the lines it has in its file. */
+const surfaceSource = ({
+  key,
+  entry,
+  record,
+}: ReadSurface): ReferenceSource => ({
+  // A file linked in from outside the repository is named as the harness keys it.
+  path: entry.path.startsWith("/") ? key : entry.path,
+  ...(entry.id === undefined ? {} : { id: entry.id }),
+  ...(record.linesBefore === undefined ? { linesUnknown: true } : {}),
+  text: "\n".repeat(record.linesBefore ?? 0) + record.body,
+});
+
+/** A skill brings its own directory and the tokens its own check reports. */
+function skillSource(
+  read: ReadSurface<"skill">,
+  skills: readonly SkillWithResources[],
 ): ReferenceSource {
-  const path = reportedPath(key, input);
-  const base = { path, text: bodyKeepingLines(text) };
-  if (!input.cls.isSkill(key)) return base;
-  const skill = input.skills.find((s) => s.path === path);
-  const slash = path.lastIndexOf("/");
+  const base = surfaceSource(read);
+  const skill = skills.find(
+    (s) => s.path === base.path && s.id === read.entry.id,
+  );
+  const slash = base.path.lastIndexOf("/");
   return {
     ...base,
-    roots: slash === -1 ? [] : [path.slice(0, slash)],
+    roots: slash === -1 ? [] : [base.path.slice(0, slash)],
     owned: new Set(skill?.resourceIssues.map((f) => f.ref) ?? []),
   };
 }
@@ -131,10 +130,11 @@ function surfaceSource(
 export function referenceSources(
   input: ReferenceSourceInput,
 ): readonly ReferenceSource[] {
-  const { cls } = input;
-  const surfaces = Object.entries(input.files)
-    .filter(([k]) => cls.isSkill(k) || cls.isAgent(k) || cls.isCommand(k))
-    .map(([k, text]) => surfaceSource(k, text, input));
+  const { skill, agent, command } = input.surfaces;
+  const surfaces = [
+    ...skill.map((s) => skillSource(s, input.skills)),
+    ...[...agent, ...command].map(surfaceSource),
+  ];
   return [...instructionSources(input), ...folderSources(input), ...surfaces];
 }
 

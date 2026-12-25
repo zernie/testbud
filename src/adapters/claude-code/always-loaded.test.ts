@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { applyRules } from "../../core/apply-rules.js";
 import { weighAlwaysLoaded } from "../../core/always-loaded.js";
+import { listedIn } from "../../testing/listed-skills.test-support.js";
 import { cleanupTmpDir, makeTmpDir } from "../../core/test-utils.js";
 import { excludeSet } from "../../exclude.js";
 import { formatScanReport, measureAlwaysLoaded } from "../../scan.js";
@@ -42,6 +43,7 @@ function weigh(files: Record<string, string>) {
     },
     files,
     layout: claudeCodeLayout,
+    skills: listedIn(claudeCodeLayout, files),
     dialect: claudeCodeDialect,
   });
 }

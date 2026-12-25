@@ -23,7 +23,7 @@
  */
 import { describe, expect } from "vitest";
 
-import { sessionSkills } from "../../core/always-loaded.js";
+import { listedIn } from "../../testing/listed-skills.test-support.js";
 import { styleReached } from "../../core/output-style.js";
 import { claudeCodeRuntime } from "./runtime.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";
@@ -88,7 +88,7 @@ describe("Claude Code skill listing and output style, as the binary sends them",
           ...(first?.messages ?? []).map((m) => m.text),
         ].join("\n");
         const lines = new Set(sent.split("\n"));
-        const rendered = sessionSkills(claudeCodeLayout, FILES).map(
+        const rendered = listedIn(claudeCodeLayout, FILES).map(
           (skill) =>
             [
               skill.dirName,

@@ -1,6 +1,6 @@
 # `testbud/harness/codex`
 
-> **Beta.** Usable, but may change in a minor release until
+> **Experimental.** Usable, but may change in any release until
 > [every known gap on Codex](../harnesses.md#every-known-gap-on-codex) is closed
 > or written down as permanent; see [STABILITY.md](../../STABILITY.md).
 

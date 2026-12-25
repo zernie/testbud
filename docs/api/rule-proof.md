@@ -1,6 +1,6 @@
 # `testbud/rule-proof`
 
-> **Beta.** Usable, but may change in a minor release; see [STABILITY.md](../../STABILITY.md).
+> **Experimental.** Usable, but may change in any release; see [STABILITY.md](../../STABILITY.md).
 
 Prove that a linter configuration actually **fires**, then list the repository
 files it flags. Supports ESLint and Ruff.
@@ -12,7 +12,7 @@ reading of the config. It is explicit and runs on demand; `testbud audit` and
 
 It installs another repository's linter and plugins. Install scripts are off, but
 linting loads plugin code, so run it on a throwaway machine such as a CI runner.
-The entry is beta and its reading shape may change.
+The entry is experimental and its reading shape may change.
 
 The guide, with the reasoning and the install rules per linter, is
 [Does a linter rule actually fire?](../linter-support.md#does-a-linter-rule-actually-fire--experimental_ruleproof). This entry is not part of

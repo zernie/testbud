@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { ADAPTERS, defaultAdapter } from "../adapter-registry.js";
 import type { HarnessDialect } from "./dialect.js";
 import { resolveAllowedTools } from "./allowed-tools.js";
+import { MARKDOWN } from "./markdown-surfaces.js";
 import { allowedToolTypos } from "./skill-allowed-tools.js";
 import { skillToolVocabulary } from "./tool-contract.js";
 import { vocabularyFromLists } from "./vocabulary.js";
@@ -41,7 +42,12 @@ function fakeDialect(keys: readonly string[]): HarnessDialect {
 
 /** The typos `allowedToolTypos` finds in `md` read under `dialect`. */
 function skillAllowedToolTypos(md: string, dialect: HarnessDialect) {
-  return allowedToolTypos(resolveAllowedTools(md, dialect));
+  return allowedToolTypos(
+    resolveAllowedTools(
+      MARKDOWN.skill(md, dialect).allowedTools ?? [],
+      dialect,
+    ),
+  );
 }
 
 /** One-edit slip of `name` that is not a prefix pair: its second letter swapped. */

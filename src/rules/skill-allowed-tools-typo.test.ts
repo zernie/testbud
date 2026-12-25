@@ -12,6 +12,7 @@ import { defaultAdapter } from "../adapter-registry.js";
 import type { HarnessDialect } from "../core/dialect.js";
 import type { Finding } from "../core/rule.js";
 import { resolveAllowedTools } from "../core/allowed-tools.js";
+import { MARKDOWN } from "../core/markdown-surfaces.js";
 import { RULE_GROUPS } from "./groups.js";
 import { skillAllowedToolsTypo } from "./skill-allowed-tools-typo.js";
 
@@ -39,7 +40,10 @@ function lint(
         name: "release",
         path: PATH,
         resourceIssues: [],
-        allowedTools: resolveAllowedTools(md, dialect).map((entry) => ({
+        allowedTools: resolveAllowedTools(
+          MARKDOWN.skill(md, dialect).allowedTools ?? [],
+          dialect,
+        ).map((entry) => ({
           ...entry,
           harnesses: HOLDS,
         })),

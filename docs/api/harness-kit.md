@@ -1,8 +1,7 @@
 # `testbud/harness/kit`
 
-> **Beta.** Usable, but may change in a minor release until adapters can
-> find and parse their own files and a third agent's adapter ships. See
-> [STABILITY.md](../../STABILITY.md).
+> **Experimental.** Usable, but may change in any release until a
+> third agent's adapter ships. See [STABILITY.md](../../STABILITY.md).
 
 The authoring kit for teaching testbud a new harness. It holds the five port
 interfaces you implement, the `HarnessAdapter` bundle that groups them, the
@@ -188,6 +187,25 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `ContainerImageDeclaration`: the `HarnessRuntime.containerImage` field: how a run without your login can authenticate (`authEnv`, `authCure`), and, experimental until an eval can run in a container, the image to build (`experimental_recipe`) and the URL a container must reach (`experimental_egressProbe`).
 - `HarnessImageRecipe`: what `experimental_recipe` returns for one run: the base image, the npm packages that put the harness binary in it, and the binary. Experimental.
 
+### Surfaces the adapter reads itself
+
+For a harness whose skills, agents or commands are not one markdown file each, such as several skills in one JSON file. [Skills that are not one markdown file each](../authoring-an-adapter.md#optional-skills-that-are-not-one-markdown-file-each) has a worked example.
+
+- `SurfaceSources`: the kinds the adapter finds or reads itself (`PluginLayout.experimental_sources`), one `SurfaceSource` per kind.
+- `SurfaceSource`: `discover` names the entries, `parse` turns one into a record. Both are optional and get testbud's default answer to add to.
+- `DiscoverInput`: what `discover` is given: the repository, the layout, the extra folders and the default list.
+- `ParseInput`: what `parse` is given: the entry, its file's text and the default markdown reading.
+- `SurfaceRepo`: the files and text an adapter may read. Excluded files are not in it.
+- `SurfaceEntry`: where one skill, agent or command is written: its file, and its `id` when the file holds several.
+- `FoundSurface`: an entry the harness loads, or one it leaves out and why.
+- `SurfaceRecords`: the record type of each kind.
+- `SurfaceRecord`: what every record has: name, description, instructions and `SurfaceHeader`.
+- `SurfaceHeader`: what the harness makes of the fields written beside the text: absent, read, read leniently or ignored.
+- `SkillRecord`: a skill, with who may start it and its tool lists.
+- `AgentRecord`: a subagent, with its tools, model, color and `AgentRole`.
+- `AgentRole`: whether an agent file is a helper the model spawns or the main session.
+- `CommandRecord`: a slash command.
+
 ### Output styles and skill listing
 
 - `OutputStyleRules`: how a harness stores output styles and switches one on.
@@ -239,9 +257,9 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `AgentRunArgs`: the arguments of one start, which an `AgentRunner` receives. A minor release may add optional fields. testbud sends a new one only when your adapter declares it, so your runner may ignore a field it does not know. A runner that wraps another must pass on the whole object. Its optional `availableTools` are the built-in tools that exist in the run, and `allowedTools` the tools that run without asking: an empty list means none, and an absent one that nobody named any. `permissionMode` is present only when somebody named a mode: pass it, and otherwise pass none, so the harness starts in the mode its settings say. `maxBudgetUsd` caps this one start. Its optional `signal` fires when the eval no longer needs the run, because another trial failed: stop the agent when it fires. The built-in runner kills its process; a runner that ignores the signal runs to its own `timeoutMs`. Its optional `experimental_noTools` asks for a turn with no tool at all and no edit accepted (the judge turn sets it, since it reads untrusted agent output): a runner that cannot remove every tool must refuse such a run, never run it with tools.
 - `ModelOutputParser`: maps the raw output of one start to run facts.
 - `ParsedModelRun`: those facts: output, tool calls, turns, hooks, subagents and usage, for one start of the agent. When the start resumed a session, the harness may print the whole session's cost: give the number it printed. Set `toolCallsNotCaptured: { why }` (a `NotCaptured`) when the output captured no tool call at all (a run that was not streamed), so an eval reads "not captured" rather than "the agent used no tool". Set `outputNotCaptured: { why }` on a subagent whose returned text the output does not hold (its `output` is then `""`), so an eval reads the reason and not an empty answer. Set `experimental_servedModel` to `{ state: "reported", value }` with a `ServedModel` when the output names the model that answered the run, or `{ state: "unreported", why }` when it cannot; left out, the run reads as unreported. Experimental.
-- `StartedWith`: what a parser puts in `ParsedModelRun.experimental_startedWith`, as `{ state: "reported", value }`: the `tools` the harness itself says the run started with, MCP tools included, and the `permissionMode` it started in. testbud compares it with what the run asked for, and a difference stops the eval as a setup failure. Return it when your harness prints it: a value your harness dropped silently is then caught. Without it, nothing is compared. Beta.
-- `ServedModel`: what `experimental_servedModel` holds: `answered`, every distinct `ServedId` that answered a main-agent turn in first-seen order, and `asked`, the id the harness printed for what it set out to use. testbud compares the `answered` ids with each other and across the eval's runs, never with `asked` or with the requested model: an alias and its dated snapshot are spelled differently. Beta.
-- `ServedId`: one model id, as `{ model }`. An object, so a later field is an addition. Beta.
+- `StartedWith`: what a parser puts in `ParsedModelRun.experimental_startedWith`, as `{ state: "reported", value }`: the `tools` the harness itself says the run started with, MCP tools included, and the `permissionMode` it started in. testbud compares it with what the run asked for, and a difference stops the eval as a setup failure. Return it when your harness prints it: a value your harness dropped silently is then caught. Without it, nothing is compared. Experimental.
+- `ServedModel`: what `experimental_servedModel` holds: `answered`, every distinct `ServedId` that answered a main-agent turn in first-seen order, and `asked`, the id the harness printed for what it set out to use. testbud compares the `answered` ids with each other and across the eval's runs, never with `asked` or with the requested model: an alias and its dated snapshot are spelled differently. Experimental.
+- `ServedId`: one model id, as `{ model }`. An object, so a later field is an addition. Experimental.
 - `RunOut`: the raw output of one start: exit code, streams and timeout flag. A runner that could not start the process sets `experimental_notStarted: { why, code? }`, with the spawn error's code (`ENOENT`, `E2BIG`, ...) when it has one. The code decides whether the eval or only the case stops.
 - `ExtensionInstall`: what `HarnessTestDriver.installExtensions` answers: nothing when every extension is in place, or why the run is refused. Declare the method when your harness reads plugins or skills from files, not from arguments.
 - `HarnessMockHandle`: a running mock model, what `HarnessTestDriver.startMock` returns: its URL, the requests it received, and the script turns it served. Its optional `toolCalls` is for a harness whose output does not carry its tool calls: the mock joins each scripted call with the result the agent sent back, and the run reports those calls instead of parsing them from the output.
@@ -280,11 +298,10 @@ For a harness whose mock speaks the OpenAI Responses API, as Codex's does.
 
 ## Stability
 
-The whole entry is beta: a port, `HarnessAdapter` or a conformance function may
-change in a minor release, until
-[both criteria](../experimental.md) hold: adapters can find and parse their own
-files, and one for a third agent ships. If you publish an adapter, pin the testbud
-version you built it against. The registry the
+The whole entry is experimental: a port, `HarnessAdapter` or a conformance function may
+change in any release, until
+[an adapter for a third agent ships](../experimental.md). If you publish an
+adapter, pin the testbud version you built it against. The registry the
 CLI selects from (`ADAPTERS`, `resolveHarnessSelection`, ...) is not exported: an
 adapter is a value you pass, e.g. `runHarnessTest(myHarness(), spec)`. The
 behaviour _behind_ the descriptors (the renderers, the mock HTTP server) is

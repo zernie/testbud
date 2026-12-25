@@ -6,7 +6,9 @@
  * skills, agents and commands were read as records, so it holds this one to
  * what users saw. Per scan it keeps a hash of the whole report, which decides,
  * and the fields that differ from a repository with no surface, which say what
- * moved.
+ * moved. The rows about how deep a skill sits ("nested skills", "a skill in the
+ * folder itself", "a hidden skill") hold what the agents themselves load, which
+ * `loading-oracle.binary.test.ts` asks them.
  *
  * Four headers are read differently on purpose; the file still holds the old
  * reading and the tests below say what each became. Regenerating
@@ -22,6 +24,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { ADAPTERS } from "./adapter-registry.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
+import type { SurfaceKind } from "./core/layout.js";
 import type {
   DiscoverInput,
   ParseInput,
@@ -153,19 +156,28 @@ const expected = (reader: string, name: string): string =>
     JSON.stringify(name),
   );
 
-/** An adapter that finds and reads its surfaces itself, and gives the default answer. */
+/**
+ * An adapter that finds and reads its surfaces itself, and gives the default
+ * answer; one that finds a kind its own way already keeps doing so.
+ */
 const asItsOwn = (reader: HarnessToScan): HarnessToScan => {
-  const source = {
-    discover: ({ listed }: DiscoverInput) => listed.map((f) => ({ ...f })),
+  const own = reader.layout.experimental_sources;
+  const source = (kind: SurfaceKind) => ({
+    discover: (input: DiscoverInput) =>
+      (own?.[kind]?.discover?.(input) ?? input.listed).map((f) => ({ ...f })),
     parse: <R extends SurfaceRecord>({ asMarkdown }: ParseInput<R>): R => ({
       ...asMarkdown(),
     }),
-  };
+  });
   return {
     ...reader,
     layout: {
       ...reader.layout,
-      experimental_sources: { skill: source, agent: source, command: source },
+      experimental_sources: {
+        skill: source("skill"),
+        agent: source("agent"),
+        command: source("command"),
+      },
     },
   };
 };

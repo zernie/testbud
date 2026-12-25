@@ -12,9 +12,10 @@ import * as Schema from "effect/Schema";
 
 import { adapterForInstructionFile } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
-import { skillsHome } from "./core/layout.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
+import { projectHome, foldersOf } from "./core/layout-lists.js";
 
 const SPEC_JS = resolve(import.meta.dirname, "..", "dist", "core", "spec.js");
 
@@ -51,7 +52,7 @@ function repo(files: Files): string {
 
 /** Where `a` loads the skill `name` from. */
 const skillPath = (a: HarnessAdapter, name: string): string =>
-  `${skillsHome(a.layout) ?? ""}/${name}/SKILL.md`;
+  `${projectHome(a.layout, "skill") ?? ""}/${name}/SKILL.md`;
 
 const skill = (a: HarnessAdapter, name: string, about: string): Files => ({
   [skillPath(a, name)]:
@@ -166,7 +167,7 @@ describe("nothing declared, files of two harnesses (#1438)", () => {
     const found = {
       ...instructions(md),
       ...instructions(agents),
-      [agents.layout.settingsPath]: 'model = "m"\n',
+      [committedSettings(agents.layout).path]: 'model = "m"\n',
       ...files,
     };
     // Guards: the harness that reads nothing is preferred, and 0 skills are graded.
@@ -174,7 +175,10 @@ describe("nothing declared, files of two harnesses (#1438)", () => {
   });
 
   it("lint stops and names both; the printed list reads both (#919)", async () => {
-    const files = { ...BOTH, [agents.layout.settingsPath]: 'model = "m"\n' };
+    const files = {
+      ...BOTH,
+      [committedSettings(agents.layout).path]: 'model = "m"\n',
+    };
     const r = await cli(repo(files), "lint");
     // Guards: a run that read only the harness it guessed.
     expect(r.exitCode).toBe(2);
@@ -237,7 +241,7 @@ describe("a declared root reaches lint as it reaches audit", () => {
     }),
   });
   const under: Files = {
-    [`.shared/${md.layout.surfaces.skill}/far/SKILL.md`]: `---\nname: far\ndescription: ${ONE}\n---\n# far\n`,
+    [`.shared/${foldersOf(md.layout, "skill", "plugin")[0].dir}/far/SKILL.md`]: `---\nname: far\ndescription: ${ONE}\n---\n# far\n`,
   };
 
   it("a skill under the root is checked", async () => {

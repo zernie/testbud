@@ -41,6 +41,7 @@
  * {@link skillToolVocabulary} and reports only a one-edit typo of a real name.
  */
 import type { AgentRole, HarnessDialect } from "./dialect.js";
+import { readMcpTool } from "./mcp-tool.js";
 import {
   classify,
   suggest,
@@ -168,6 +169,18 @@ export function closestTool(
 }
 
 /**
+ * Whether a name the catalog does not hold names an MCP tool, or could: a token
+ * the dialect cannot tell is never reported. Asked after the catalog, since a
+ * harness that puts nothing in front of an MCP name can tell none of its own
+ * tools from one. Every tool of a server at once (`tool: null`) is not a tool
+ * name, so it stays an unknown one here.
+ */
+function mayBeMcpTool(tool: string, dialect: HarnessDialect): boolean {
+  const ref = readMcpTool(tool, dialect);
+  return ref.kind === "unknown" || (ref.kind === "mcp" && ref.tool !== null);
+}
+
+/**
  * Verify a subagent's `disallowedTools:` BLOCK-list — the mirror of the allow
  * contract. A typo here is dangerous: you meant to block `Bash` but wrote `Bsh`,
  * so nothing is blocked and the dangerous tool stays available, silently. Returns
@@ -193,8 +206,8 @@ export function disallowedToolIssues(
   for (const raw of tools) {
     const tool = raw.split("(")[0].trim();
     if (tool === "" || tool === "*") continue;
-    if (dialect.mcpToolPattern.test(tool)) continue; // a real plugin/MCP tool to block
     if (classify(vocab, tool).kind !== "unrecognised") continue; // a real name — blocking it is fine
+    if (mayBeMcpTool(tool, dialect)) continue; // a real plugin/MCP tool to block
     const near = suggest(vocab, tool);
     if (near === null) continue; // bare unknown → likely a plugin tool, not a typo
     issues.push({
@@ -225,8 +238,9 @@ export function verifyToolContract(
   for (const raw of tools) {
     const tool = raw.split("(")[0].trim(); // strip a Tool(restriction) suffix
     if (tool === "" || tool === "*") continue; // "" / "*" = wildcard, inherits all
-    if (dialect.mcpToolPattern.test(tool)) continue;
     const verdict = classify(vocab, tool);
+    if (verdict.kind === "unrecognised" && mayBeMcpTool(tool, dialect))
+      continue;
     const issue = termIssue(
       vocab,
       verdict,

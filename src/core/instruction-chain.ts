@@ -61,7 +61,8 @@
  * exists to prevent.
  */
 import type { PluginLayout } from "./layout.js";
-import { ruleFileRe } from "./layout.js";
+import { foldersOf, settingsFiles, stemIn } from "./layout-lists.js";
+import type { FileFolder } from "./layout-files.js";
 
 /**
  * What a file IS to the harness that loads it.
@@ -77,7 +78,7 @@ export type InstructionRole =
    * first-priority instruction file, and only its global copy as temporary.
    */
   | "root-local"
-  /** A file under {@link PluginLayout.rulesDir}. */
+  /** A file under {@link PluginLayout.rules}. */
   | "rule"
   /** A repo-configured alternate name (Codex `project_doc_fallback_filenames`). */
   | "fallback"
@@ -374,52 +375,23 @@ export const INSTRUCTION_SHAPES: ReadonlyArray<{
   { what: "dot-directory markdown", re: /^\.[^/]+\/[^/]+\.md$/ },
 ];
 
-/**
- * 🔴 THE RULES TREE IS NOT IN THE TABLE ABOVE, and that is the fix for #271.
- *
- * It used to be, as `/^\.[^/]+\/rules\/…/` — a shape that spelled the word
- * `rules` itself and demanded a leading dot. Measured against three layouts
- * built from the TYPE rather than taken from the registry, it answered the same
- * thing for all of them:
- *
- *   rulesDir "rules", no userSurfaceRoot   -> `rules/a.md` NOT a candidate
- *   rulesDir "guidelines" under `.x`       -> `.x/guidelines/a.md` NOT a candidate
- *   no rulesDir at all                     -> `.github/rules/a.md` IS a candidate
- *
- * Three wrong answers of two kinds: a home the layout DECLARED going unread,
- * and somebody else's tree being read for a layout that declared none. The
- * second is the same defect `ruleFileRe` was created for one commit earlier —
- * fixed there for the CLASSIFIER and left standing here in the BOUND, which is
- * exactly the "two readers, one fact" split this port exists to remove.
- *
- * So the bound asks the layout, through the same function the classifier uses.
- * This does not let an adapter widen the bound: `rulesDir` is a directory NAME,
- * the regexp is anchored at the repository root, and a layout that declares no
- * rules home gets `null` and matches nothing.
- */
-function isDeclaredRuleFile(path: string, layout: PluginLayout): boolean {
-  const re = ruleFileRe(layout);
-  return re !== null && re.test(path);
+/** Does the harness read `path` as a file of `folder`, at any depth? */
+function isFileOf(folder: FileFolder, path: string): boolean {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  return path.startsWith(`${folder.dir}/`) && Boolean(stemIn(folder, name));
 }
 
 /**
- * The files that carry SETTINGS for one layout — the parse target and the
- * per-machine override beside it.
- *
- * 🔴 A SETTINGS SOURCE IS NOT AN INSTRUCTION, and keeping the two roles apart
- * is the whole point of this function having its own name. These files are
- * handed to `instructionChain` and are never weighed, never appear in `loaded`
- * and never get a `role`: they are not read TO the model, they decide WHICH
- * files are. Claude Code's `claudeMdExcludes` and Codex's
- * `project_doc_fallback_filenames` both live in one, which is why they are in
- * the bound at all.
- *
- * The `.local` sibling is DERIVED from `settingsPath` rather than listed,
- * because a second list is the defect this whole redesign removes. It is
- * advisory for the same reason `scope: "local"` is: it is gitignored by
- * convention, so the browser twin can never see it, and anything that DEPENDED
- * on it would make the two engines disagree. It can only narrow what loads.
+ * Is `path` in a rules folder the layout declares? Not a shape in the table
+ * above: a shape spelled `rules` itself, so it missed a home a layout declared
+ * under another name and read another tool's tree for a layout with none
+ * (#271). A declared folder is anchored at the repository root, so an adapter
+ * cannot widen the bound with it.
  */
+function isDeclaredRuleFile(path: string, layout: PluginLayout): boolean {
+  return foldersOf(layout, "rule").some((folder) => isFileOf(folder, path));
+}
+
 /**
  * `AGENTS.md` + `override` → `AGENTS.override.md`; `settings.json` + `local` →
  * `settings.local.json`. The ONE place the "sibling file" spelling lives.
@@ -438,40 +410,14 @@ export function siblingNamed(path: string, infix: string): string {
     : `${path}.${infix}`;
 }
 
-/** A settings file the chain parses, and whether a teammate has it too. */
+/**
+ * A settings file the chain parses, and whether a teammate has it too. It is
+ * NOT an instruction: it decides which files are loaded, is never weighed and
+ * never appears in `loaded`.
+ */
 export interface SettingsSource {
   readonly path: string;
   readonly scope: InstructionScope;
-}
-
-/**
- * The settings files in precedence order, each carrying its SCOPE.
- *
- * The scope is the whole point: a pattern read out of a gitignored sibling may
- * not change what a teammate on this commit is scored for. Callers that only
- * need the paths use {@link settingsSourcePaths}, which is this list flattened.
- */
-export function settingsSources(
-  layout: PluginLayout,
-): readonly SettingsSource[] {
-  const infix = layout.settingsLocalInfix;
-  const committed: SettingsSource = {
-    path: layout.settingsPath,
-    scope: "repo",
-  };
-  return infix === undefined
-    ? [committed]
-    : [
-        committed,
-        { path: siblingNamed(layout.settingsPath, infix), scope: "local" },
-      ];
-}
-
-export function settingsSourcePaths(layout: PluginLayout): readonly string[] {
-  // DECLARED, not derived — see `PluginLayout.settingsLocalInfix` for the
-  // measurement. A harness that names no infix has no per-machine settings
-  // layer, and inventing one for it manufactures a file to read.
-  return settingsSources(layout).map((s) => s.path);
 }
 
 /** Does this repo-relative path match one of the {@link INSTRUCTION_SHAPES}? */
@@ -493,7 +439,7 @@ export function instructionCandidatePaths(
 ): readonly string[] {
   const named = new Set([
     layout.instructionFile,
-    ...settingsSourcePaths(layout),
+    ...settingsFiles(layout).map((s) => s.path),
   ]);
   return paths.filter(
     (p) =>
@@ -604,7 +550,7 @@ export function instructionViews(
     ...[...effective.loaded, ...effective.unloaded]
       .filter((e) => e.scope === "local" && e.role !== "import")
       .map((e) => e.path),
-    ...settingsSources(layout)
+    ...settingsFiles(layout)
       .filter((src) => src.scope === "local")
       .map((src) => src.path),
   ]);

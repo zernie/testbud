@@ -372,20 +372,9 @@ test("loadPlugin tolerates a malformed plugin.json (does not crash)", () => {
 });
 
 /**
- * 🔴 THE STANDALONE HOOKS FILE HAD NO MALFORMED CASE, and that gap became
- * visible only as a coverage number.
- *
- * `loadPlugin tolerates a malformed plugin.json` above used to reach
- * `safeReadJson`'s catch, because `safeReadManifest` ended in `return
- * safeReadJson(path)` for a JSON layout. The codec refactor (7945515) gave the
- * manifest read and the settings read each their OWN try/catch, so that test now
- * lands in `safeReadManifest` and `safeReadJson` was left with one caller —
- * `readHooksFile` — and no test that made it fail.
- *
- * The missing ASSERTION, not the missing line, is the point: nothing said that a
- * broken `hooks/hooks.json` leaves the rest of the plugin loadable. The two
- * tests below are the two ways that caller is reached — the convention path, and
- * a manifest that names a hooks file that is not there.
+ * A broken `hooks/hooks.json` leaves the rest of the plugin loadable. The two
+ * tests below are the two ways the hook file is reached: the convention path,
+ * and a manifest that names a hooks file that is not there.
  */
 test("loadPlugin tolerates a malformed hooks/hooks.json — no hooks, everything else still loads", () => {
   const root = makeTmpDir("badhooksfile");
@@ -545,31 +534,43 @@ test("loadPlugin: a name in BOTH scopes yields two surfaces, neither overwritten
   }
 });
 
-test("loadPlugin THROWS on a layout whose scopes would collide, rather than dropping one", () => {
-  // The call-site half of `assertDistinctScopeKeys`: the unit test proves the
-  // function fires, this proves the loader actually calls it. A layout with an
-  // empty `materializeRoot` makes the project and plugin scopes mint the same
-  // prefix — the exact silent overwrite this whole change removed. No shipped
-  // layout can reach it, so without this the call could be deleted unnoticed.
-  const root = makeTmpDir("collide-layout");
+test("loadPlugin does not read a rules folder at the repository root", () => {
+  const rule = "---\npaths: ['**']\n---\nbody\n";
+  const files = { ".claude/rules/a.md": rule, "rules/b.md": rule };
+  const loaded = loadPlugin(mapView(files, "/repo"), claudeCodeLayout);
+  // Guards: a plain `rules/` folder read as instructions Claude Code never loads.
+  assert.deepEqual(Object.keys(loaded.files), [".claude/rules/a.md"]);
+});
+
+test("loadPlugin counts a .mcp.json that does not parse as MCP, and one without the key as none", () => {
+  const saysMcp = (text: string): boolean =>
+    loadPlugin(
+      mapView({ ".mcp.json": text }, "/repo"),
+      claudeCodeLayout,
+    ).warnings.some((w) => w.includes("MCP server(s)"));
+  // Guards: a file that declares no server counted as MCP, a broken one as none.
+  assert.deepEqual(
+    ['{"mcpServers":{"a":{}}}', "servers: a", '{"other":1}'].map(saysMcp),
+    [true, true, false],
+  );
+});
+
+test("loadPlugin reads a folder listed in both scopes once", () => {
+  const root = makeTmpDir("both-scopes");
   try {
     mkdirSync(join(root, "skills", "a"), { recursive: true });
     writeFileSync(join(root, "skills", "a", "SKILL.md"), "# a\n");
-    mkdirSync(join(root, ".claude", "skills", "b"), { recursive: true });
-    writeFileSync(join(root, ".claude", "skills", "b", "SKILL.md"), "# b\n");
-    assert.throws(
-      // Was `{ ...claudeCodeLayout, materializeRoot: "" }` — a layout whose
-      // materialize root disagreed with its `userSurfaceRoot`. That state has
-      // no field to live in any more; `userSurfaceRoot: ""` is the remaining
-      // way to make both scopes mint the same prefix (present, so the project
-      // scope exists; empty, so it does not relocate).
-      () =>
-        loadPlugin(diskView(root), {
-          ...claudeCodeLayout,
-          userSurfaceRoot: "",
-        }),
-      /silently shadow/,
-    );
+    const { files } = loadPlugin(diskView(root), {
+      ...claudeCodeLayout,
+      surfaces: {
+        skill: [
+          { dir: "skills", scope: "project" },
+          { dir: "skills", scope: "plugin" },
+        ],
+      },
+    });
+    // Guards: one folder read as two levels, its files claiming each key twice.
+    assert.deepEqual(Object.keys(files), ["skills/a/SKILL.md"]);
   } finally {
     cleanupTmpDir(root);
   }

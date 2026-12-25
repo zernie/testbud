@@ -17,10 +17,11 @@ import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { HarnessAdapter } from "./core/adapter.js";
-import { skillsHome } from "./core/layout.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
 import { readerOf } from "./third-harness.test-support.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
+import { projectHome } from "./core/layout-lists.js";
 
 const DIST = resolve(import.meta.dirname, "..", "dist");
 const md = readerOf("CLAUDE.md");
@@ -47,7 +48,7 @@ function repo(files: Files): string {
 /** Files of both harnesses, and no declaration. */
 const FOUND: Files = {
   "CLAUDE.md": "# Rules\n",
-  [agents.layout.settingsPath]: 'model = "m"\n',
+  [committedSettings(agents.layout).path]: 'model = "m"\n',
 };
 const declared = (...order: readonly HarnessAdapter[]): Files => ({
   ".testbudrc.json": JSON.stringify({
@@ -58,7 +59,7 @@ const SPEC = `import { instructionFile, guidance } from ${JSON.stringify(join(DI
 export default instructionFile({ rules: { a: guidance("Be brief.") } });
 `;
 const skillPath = (a: HarnessAdapter): string =>
-  `${skillsHome(a.layout) ?? ""}/demo/SKILL.md`;
+  `${projectHome(a.layout, "skill") ?? ""}/demo/SKILL.md`;
 const SKILL = "---\nname: demo\ndescription: demo skill\n---\n\nBody.\n";
 
 async function cli(dir: string, ...args: readonly string[]) {
@@ -186,9 +187,9 @@ describe("the record of a test run", () => {
     expect(await recordedSkills(copied)).toEqual(BOTH.map(skillPath));
 
     const linked = repo({ ...declared(md, agents), [skillPath(md)]: SKILL });
-    const link = join(linked, skillsHome(agents.layout) ?? "");
+    const link = join(linked, projectHome(agents.layout, "skill") ?? "");
     mkdirSync(dirname(link), { recursive: true });
-    symlinkSync(join(linked, skillsHome(md.layout) ?? ""), link);
+    symlinkSync(join(linked, projectHome(md.layout, "skill") ?? ""), link);
     expect(await recordedSkills(linked)).toEqual(BOTH.map(skillPath));
   });
 

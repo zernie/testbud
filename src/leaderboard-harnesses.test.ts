@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
-import { skillsHome } from "./core/layout.js";
+import { projectHome, settingsTarget } from "./core/layout-lists.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { diskView } from "./host/disk-view.io.js";
 import { rankPlugins } from "./leaderboard.js";
@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 const skillOf = (a: HarnessAdapter, name: string) => ({
-  [`${skillsHome(a.layout) ?? ""}/${name}/SKILL.md`]: `---\nname: ${name}\ndescription: Use when ${name} is asked for by name.\n---\n`,
+  [`${projectHome(a.layout, "skill") ?? ""}/${name}/SKILL.md`]: `---\nname: ${name}\ndescription: Use when ${name} is asked for by name.\n---\n`,
 });
 
 /** The skills the ranking saw in a directory of these files. */
@@ -51,7 +51,7 @@ describe("rankPlugins", () => {
   });
 
   it("skills of several harnesses are all read", () => {
-    const settings = { [agents.layout.settingsPath ?? ""]: "" };
+    const settings = { [settingsTarget(agents.layout)?.path ?? ""]: "" };
     expect(
       skillsIn({ "CLAUDE.md": "# Rules\n", ...settings, ...BOTH }),
     ).toEqual(["one", "two"]);

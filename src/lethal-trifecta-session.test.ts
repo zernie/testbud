@@ -30,7 +30,7 @@ import {
 import { join, relative, resolve } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
-import { skillsHome } from "./core/layout.js";
+import { projectHome } from "./core/layout-lists.js";
 import { formatScanReport, TRIFECTA_SECTION, type ScanReport } from "./scan.js";
 import { scanFiles } from "./scan-files.js";
 import { sessionShare } from "./core/trifecta-fix.js";
@@ -87,17 +87,14 @@ const AGENTS: Record<string, readonly [string, string]> = {
 
 /** The harness's agents folder, beside its skills folder; null without subagents. */
 function agentsHome(a: HarnessAdapter): string | null {
-  const agent = a.layout.surfaces.agent;
-  if (!a.subagents || agent === undefined || agent === "") return null;
-  const root = a.layout.userSurfaceRoot;
-  return root === undefined || root === "" ? agent : `${root}/${agent}`;
+  return a.subagents ? projectHome(a.layout, "agent") : null;
 }
 
 function fixtureFiles(
   a: HarnessAdapter,
   skills = SKILLS,
 ): Record<string, string> {
-  const sk = skillsHome(a.layout) ?? "skills";
+  const sk = projectHome(a.layout, "skill") ?? "skills";
   const ag = agentsHome(a);
   return {
     ...Object.fromEntries(
@@ -195,7 +192,7 @@ for (const a of ADAPTERS.filter(fenced)) {
 
   test(`Safety charges the inheriting units once, however many (#392, ${a.name})`, () => {
     const safety = (count: number): number | null | undefined => {
-      const sk = skillsHome(a.layout) ?? "skills";
+      const sk = projectHome(a.layout, "skill") ?? "skills";
       const dir = put(
         Object.fromEntries(
           Array.from({ length: count }, (_, i) => [

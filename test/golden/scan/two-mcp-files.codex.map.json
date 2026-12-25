@@ -1,0 +1,300 @@
+{
+  "scan": {
+    "dir": "/__testbud_repo__",
+    "harnesses": [
+      {
+        "name": "codex",
+        "read": {
+          "skills": 0,
+          "agents": 0,
+          "commands": 0,
+          "outputStyles": "not-supported",
+          "hooks": 0,
+          "mcp": true
+        },
+        "safetyUnits": 0,
+        "instructions": {
+          "file": "AGENTS.md",
+          "state": "hand-written",
+          "references": "unmarked"
+        },
+        "instructionWeight": {
+          "unit": "bytes",
+          "limit": 32768,
+          "onExceed": "truncates",
+          "files": [
+            {
+              "path": "AGENTS.md",
+              "size": 54,
+              "role": "root",
+              "scope": "repo"
+            }
+          ],
+          "committedTotal": 54,
+          "effectiveTotal": 54,
+          "overBy": null,
+          "unreadImports": [],
+          "unweighedPatterns": [],
+          "redirects": []
+        },
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "instructions": 54,
+          "outputStyle": {
+            "kind": "not-supported"
+          },
+          "skillListing": {
+            "kind": "none"
+          },
+          "total": 54,
+          "skillListingLimit": {
+            "kind": "limit",
+            "limit": 8000
+          }
+        }
+      }
+    ],
+    "commands": 0,
+    "outputStyles": "not-supported",
+    "instructionImportsChecked": 0,
+    "untested": 0,
+    "untestedHarness": 0,
+    "unevaluated": 0,
+    "evaluable": 0,
+    "coverageEvidence": {
+      "executed": 0,
+      "colocated": 0,
+      "configured": 0
+    },
+    "hooks": [],
+    "hookInventory": [],
+    "handWrittenHooks": [],
+    "staleHooks": [],
+    "hookEventIssues": [],
+    "hookBlockFindings": [],
+    "hookMatcherFindings": [],
+    "mcpIssues": [
+      {
+        "kind": "server",
+        "server": "db",
+        "message": "MCP server \"db\" is not a config object.",
+        "configFile": ".codex/config.toml",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "mcpHookIssues": [],
+    "pluginLayoutIssues": [],
+    "frontmatterIssues": [],
+    "frontmatterValueIssues": [],
+    "malformedFrontmatter": [],
+    "skillMetaIssues": [],
+    "skillFenceIssues": [],
+    "descriptionOverlaps": [],
+    "descriptionBudgetIssues": [],
+    "trifectaFindings": [],
+    "delegationRisks": [],
+    "skillRefIssues": [],
+    "instructionImportIssues": [],
+    "vocabularyNotes": [],
+    "deprecatedKeyFiles": [],
+    "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": ".codex/config.toml",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": "AGENTS.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": ".mcp.json",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "skippedFiles": [],
+    "unclaimedSurfaces": [],
+    "warnings": [
+      {
+        "message": "plugin declares MCP server(s) (mcp_servers / .mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "agents": [],
+    "skills": [],
+    "puritySummary": {
+      "pure": 0,
+      "bounded": 0,
+      "unrestricted": 0
+    },
+    "mcp": true,
+    "lsp": false,
+    "ownTestSignal": false,
+    "deadReferences": [
+      {
+        "from": "AGENTS.md",
+        "line": 3,
+        "token": "docs/also-gone.md",
+        "via": "code",
+        "resolution": {
+          "kind": "missing"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ]
+  },
+  "audit": {
+    "meta": {
+      "schemaVersion": 8,
+      "tool": "testbud",
+      "kind": "audit",
+      "testbudVersion": "0.0.0-scan-golden",
+      "harnesses": [
+        {
+          "name": "codex",
+          "read": {
+            "skills": 0,
+            "agents": 0,
+            "commands": 0,
+            "outputStyles": "not-supported",
+            "hooks": 0,
+            "mcp": true
+          }
+        }
+      ],
+      "dir": "/__testbud_repo__"
+    },
+    "score": {
+      "overall": 89,
+      "grade": "B",
+      "categories": [
+        {
+          "key": "Truthfulness",
+          "score": 100,
+          "weight": 1,
+          "findings": []
+        },
+        {
+          "key": "Triggering",
+          "score": null,
+          "weight": 1,
+          "findings": [
+            "skill triggering not scored: no skills where the harness loads them"
+          ]
+        },
+        {
+          "key": "Structure",
+          "score": 92,
+          "weight": 1,
+          "findings": [
+            "1 MCP config problem: a server with no command/url, or a file that does not parse"
+          ],
+          "deadSurface": true
+        },
+        {
+          "key": "Safety",
+          "score": null,
+          "weight": 1,
+          "findings": [
+            "no tool-bearing surface to assess"
+          ]
+        },
+        {
+          "key": "Tested",
+          "score": 100,
+          "weight": 1,
+          "advisory": true,
+          "findings": []
+        },
+        {
+          "key": "Evaluated",
+          "score": null,
+          "weight": 1,
+          "advisory": true,
+          "findings": [
+            "no surface a real model could be measured on"
+          ]
+        }
+      ],
+      "empty": false,
+      "instructionsOnly": false,
+      "cap": {
+        "summed": 92,
+        "at": 89
+      }
+    },
+    "verdict": {
+      "sentence": "B: 1 MCP config problem: a server with no command/url, or a file that does not parse; nothing on testbud's fix list applies, and an A is 1 point away.",
+      "headline": "1 MCP config problem: a server with no command/url, or a file that does not parse",
+      "detail": "Nothing on testbud's fix list applies, and an A is 1 point away.",
+      "lead": "1 MCP config problem: a server with no command/url, or a file that does not parse",
+      "grade": "B",
+      "pointsToNextGrade": 1,
+      "fixesToNextGrade": null,
+      "perRecommendation": []
+    },
+    "recommendations": [],
+    "inventory": {
+      "skills": 0,
+      "agents": 0,
+      "hooks": 0,
+      "commands": 0,
+      "outputStyles": "not-supported",
+      "mcp": true,
+      "untested": 0,
+      "untestedHarness": 0,
+      "unevaluated": 0,
+      "coverageEvidence": {
+        "executed": 0,
+        "colocated": 0,
+        "configured": 0
+      }
+    },
+    "contextCost": [
+      {
+        "harness": "codex",
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "total": 54,
+          "parts": [
+            {
+              "part": "instructions",
+              "kind": "counted",
+              "total": 54,
+              "files": [
+                {
+                  "path": "AGENTS.md",
+                  "size": 54
+                }
+              ]
+            },
+            {
+              "part": "output-style",
+              "kind": "not-supported"
+            },
+            {
+              "part": "skill-listing",
+              "kind": "none"
+            }
+          ]
+        }
+      }
+    ],
+    "coverage": {
+      "checked": 3,
+      "skipped": []
+    }
+  }
+}

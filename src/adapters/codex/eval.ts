@@ -38,6 +38,7 @@ import {
   experimental_withReportedRead as withReportedRead,
   type BuiltInEvalDriver,
 } from "../../entries/harness/kit.js";
+import { codexDialect } from "./dialect.js";
 import { codexRunLoss, codexRunOut } from "./eval-loss.js";
 import { didFire, firedAnswer } from "../../core/skill-fired.js";
 import { itemOutcome } from "./item-outcome.js";
@@ -93,21 +94,25 @@ function isToolItem(itemType: string): boolean {
   );
 }
 
-/**
- * The name of an MCP call: its item carries the server and the tool apart, and
- * a trace names an MCP tool `mcp__<server>__<tool>` on every harness.
- */
-function mcpName(item: Readonly<Record<string, unknown>>): string {
+/** The MCP tool an item ran: its item carries the server and the tool apart. */
+function mcpOf(item: Readonly<Record<string, unknown>>): ToolCall["mcp"] {
   const [server, tool] = [str(item.server), str(item.tool)];
-  return server && tool ? `mcp__${server}__${tool}` : "";
+  return server && tool ? { server, tool } : undefined;
 }
+
+/** That tool's name, as the model calls it. */
+const mcpName = (mcp: ToolCall["mcp"]): string =>
+  mcp === undefined
+    ? ""
+    : codexDialect.mcpTool.name({ ...mcp, place: "model" });
 
 function buildCall(item: Record<string, unknown>, itemType: string): ToolCall {
   const command = str(item.command);
+  const mcp = mcpOf(item);
   return {
     // command_execution → the shell command; an MCP call → its full tool name;
     // function-style → its name.
-    name: command || mcpName(item) || str(item.name) || itemType,
+    name: command || mcpName(mcp) || str(item.name) || itemType,
     input: item,
     resultText: str(item.aggregated_output),
     outcome: itemOutcome(item),
@@ -116,6 +121,7 @@ function buildCall(item: Record<string, unknown>, itemType: string): ToolCall {
     ...(itemType === "command_execution" && command !== ""
       ? { shell: codexShell(command) }
       : {}),
+    ...(mcp === undefined ? {} : { mcp }),
   };
 }
 

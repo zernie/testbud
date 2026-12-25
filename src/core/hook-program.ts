@@ -1406,7 +1406,7 @@ export interface CompileHookOptions {
   /** Matcher style (exact vs anchored regex). Defaults to Claude Code's `"exact"`. */
   readonly hookProtocol?: HookProtocol;
   /**
-   * Settings ENCODING, from `PluginLayout.settings`. Absent ⇒ JSON, the
+   * Settings ENCODING, from the settings file's codec. Absent ⇒ JSON, the
    * backwards-compatible default for a caller that injects no layout.
    *
    * It used to be `settingsFormat?: "json" | "toml"` and `renderSettingsBlock`
@@ -1857,7 +1857,7 @@ export function compileHookProgram(
     // A matcher IS a regex — `tools("mcp__github__.*")` is correct and must not
     // be cross-referenced as a name — so the check is scoped to the spellings a
     // typo actually produces. MCP names are skipped inside verifyToolContract
-    // itself (dialect.mcpToolPattern), so a fully-spelled server tool passes on
+    // itself (dialect.mcpTool), so a fully-spelled server tool passes on
     // both counts.
     if (opts.dialect) {
       const literal = literalToolNames(hook.match.tools);

@@ -26,7 +26,10 @@ import { diskView } from "./host/disk-view.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
 const voices: OutputStyleRules = {
-  dir: "voices",
+  folders: [
+    { dir: ".acme/voices", scope: "project" },
+    { dir: "voices", scope: "plugin" },
+  ],
   isStyleFile: (pathInDir) => pathInDir.endsWith(".txt"),
   read: (path, text) => {
     const [first = "", ...rest] = text.split("\n");
@@ -40,15 +43,27 @@ const voices: OutputStyleRules = {
 const layoutNamed = (name: string): PluginLayout => ({
   name,
   owns: { files: [], dirs: [".x"] },
-  manifestPath: `.${name}-plugin/plugin.json`,
-  settingsPath: `.${name}/settings.json`,
-  settings: jsonSettingsCodec,
+  surfaces: {
+    skill: [
+      { dir: `.${name}/skills`, scope: "project" },
+      { dir: "skills", scope: "plugin" },
+    ],
+    agent: [
+      { dir: `.${name}/agents`, scope: "project" },
+      { dir: "agents", scope: "plugin" },
+    ],
+  },
+  settings: {
+    repo: [{ path: `.${name}/settings.json`, codec: jsonSettingsCodec }],
+  },
+  mcpFiles: [
+    { path: ".mcp.json", codec: jsonSettingsCodec, key: ["mcpServers"] },
+  ],
+  manifests: [
+    { path: `.${name}-plugin/plugin.json`, codec: jsonSettingsCodec },
+  ],
+  pluginRootTokens: [`\${${name.toUpperCase()}_PLUGIN_ROOT}`],
   instructionFile: `${name.toUpperCase()}.md`,
-  surfaces: { skill: "skills", agent: "agents" },
-  userSurfaceRoot: `.${name}`,
-  pluginRootToken: `\${${name.toUpperCase()}_PLUGIN_ROOT}`,
-  mcpConfigFile: ".mcp.json",
-  mcpManifestKey: "mcpServers",
   instructionChain: () => EMPTY_CHAIN,
 });
 const acme: PluginLayout = { ...layoutNamed("acme"), outputStyles: voices };

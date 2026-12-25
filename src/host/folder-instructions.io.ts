@@ -1,7 +1,7 @@
 /**
  * Every FOLDER's own instruction file under `root` — the names the layout
  * declares in `folderInstructionFiles`, plus each rule file in a folder's own
- * rules dir (`pkg/.claude/rules/*.md`, from `rulesHome`) — with its contents,
+ * rules dir (`pkg/.claude/rules/*.md`, from the layout's `rules`) — with its contents,
  * keyed by repo-relative POSIX path. The root's own files are left out: those
  * are the launch-time read (`boundedInstructionFiles`).
  *
@@ -37,9 +37,10 @@ import { sortBy, uniqueBy } from "remeda";
 
 import {
   folderNamePatterns,
-  folderRulesHomePattern,
-  type FolderLayout,
+  folderRulesPatterns,
+  type FolderRules,
 } from "../core/folder-instructions.js";
+import type { PluginLayout } from "../core/layout.js";
 
 /** A repo-relative path with the real absolute path it resolves to. */
 interface Resolved {
@@ -119,12 +120,12 @@ function walkOptions(cwd: string, fs: Readonly<FSOption> | undefined) {
  */
 function folderRuleFiles(
   realRoot: string,
-  home: string,
+  { home, files }: FolderRules,
   fs: Readonly<FSOption> | undefined,
 ): readonly string[] {
   const homes = globSync(home, walkOptions(realRoot, fs));
   return onePerReal(realRoot, homes).flatMap(({ rel, real }) =>
-    globSync("**/*.md", { ...walkOptions(real, fs), nodir: true }).map(
+    globSync([...files], { ...walkOptions(real, fs), nodir: true }).map(
       (sub) => `${rel}/${sub}`,
     ),
   );
@@ -136,18 +137,19 @@ function folderRuleFiles(
  */
 export function folderInstructionFiles(
   root: string,
-  layout: Readonly<FolderLayout>,
+  layout: Readonly<PluginLayout>,
   fs?: Readonly<FSOption>,
 ): Readonly<Record<string, string>> {
   const names = folderNamePatterns(layout);
   const realRoot = realRootOf(root);
   if (names.length === 0 || realRoot === undefined) return {};
-  const home = folderRulesHomePattern(layout);
   const named = globSync([...names], {
     ...walkOptions(realRoot, fs),
     nodir: true,
   }).filter((rel) => rel.includes("/"));
-  const ruled = home === null ? [] : folderRuleFiles(realRoot, home, fs);
+  const ruled = folderRulesPatterns(layout).flatMap((rules) =>
+    folderRuleFiles(realRoot, rules, fs),
+  );
   const files = onePerReal(realRoot, [...named, ...ruled]).flatMap((r) => {
     const text = readFile(r);
     return text === undefined ? [] : [[r.rel, text] as const];

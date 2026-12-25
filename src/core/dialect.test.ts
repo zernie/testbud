@@ -12,6 +12,7 @@ import type { HarnessDialect } from "./dialect.js";
 // of the injection seam reaches for the reference dialect directly.
 import { claudeCodeDialect } from "../adapters/claude-code/dialect.js";
 import { REPO_ROOT } from "./test-utils.js";
+import { joinedMcpNames } from "./mcp-names.js";
 
 test("the Claude Code dialect has the expected shape", () => {
   assert.equal(claudeCodeDialect.name, "claude-code");
@@ -26,7 +27,14 @@ test("the Claude Code dialect has the expected shape", () => {
   // All 31 documented hook events, not the 9 this held until 2026-08-17.
   assert.equal(claudeCodeDialect.hookEvents.length, 31);
   assert.ok(claudeCodeDialect.hookEvents.includes("Setup"));
-  assert.ok(claudeCodeDialect.mcpToolPattern.test("mcp__server__do_thing"));
+  assert.deepEqual(
+    claudeCodeDialect.mcpTool.read({
+      token: "mcp__server__do_thing",
+      servers: [],
+      place: "config",
+    }),
+    { kind: "mcp", server: "server", tool: "do_thing" },
+  );
 });
 
 test("compileAgent verifies the tool contract against the injected CC dialect", async () => {
@@ -66,10 +74,9 @@ test("an injected dialect swaps the catalog — Codex-prep seam", async () => {
     name: "codexish",
     builtinAgentTools: ["Shell", "Apply", "Search"],
     neverAvailableTools: [],
-    mcpToolPattern: /^mcp__[a-z0-9_-]+__[a-z0-9_-]+$/i,
+    mcpTool: joinedMcpNames("mcp__", "__"),
     hookEvents: [],
     instructionTargets: ["AGENTS.md"],
-    pluginRootToken: "${CODEX_PLUGIN_ROOT}",
     skillFrontmatterKeys: ["name", "description"],
   };
   const a = experimental_agent({

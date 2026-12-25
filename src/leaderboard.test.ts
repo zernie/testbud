@@ -30,7 +30,7 @@ import { scanOne } from "./testing/scan-one.test-support.js";
 
 /** One compiled hook line — what a report's hook FILES come from. */
 const COMPILED_LINE = {
-  harness: { name: "test-harness", pluginRootToken: "$ROOT" },
+  harness: { name: "test-harness", pluginRootTokens: ["$ROOT"] },
   source: "loaded",
   event: "PreToolUse",
   file: "hooks.json",
@@ -367,7 +367,7 @@ test("score clamps at 0 and an empty machine is not scored", () => {
 test("a hooks-only plugin is a real surface, not score 0", () => {
   // hand-written lines, which testbud does not read — the shape from #199.
   const line = (kind: "hand-written" | "compiled") => ({
-    harness: { name: "test-harness", pluginRootToken: "$ROOT" },
+    harness: { name: "test-harness", pluginRootTokens: ["$ROOT"] },
     source: "loaded" as const,
     event: "Stop",
     file: "hooks.json",

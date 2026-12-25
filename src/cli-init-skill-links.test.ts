@@ -38,8 +38,9 @@ import { z } from "zod";
 
 import { SHIPPED_SKILLS } from "./setup-plan.js";
 import { getAdapter } from "./adapter-registry.js";
-import { skillsHome } from "./core/layout.js";
 import { relinkTempPath } from "./skill-links.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
+import { projectHome } from "./core/layout-lists.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -49,7 +50,8 @@ const [CC, CX] = ["claude", "codex"] as const;
 /** The layout's skills home for an `init` harness name. */
 function homeOf(harness: string): string {
   const adapter = getAdapter(harness);
-  const home = adapter === undefined ? null : skillsHome(adapter.layout);
+  const home =
+    adapter === undefined ? null : projectHome(adapter.layout, "skill");
   assert.ok(home !== null, `no skills home for ${harness}`);
   return home;
 }
@@ -444,7 +446,7 @@ test("a git-root anchor in a workspace member: the rows spell the package path f
     const adapter = getAdapter(CX);
     assert.ok(adapter !== undefined);
     const settings = readFileSync(
-      join(member, adapter.layout.settingsPath),
+      join(member, committedSettings(adapter.layout).path),
       "utf-8",
     );
     // Guards: a member-relative `../../node_modules` under a git-root anchor, failing open on every event.
@@ -471,7 +473,7 @@ test("settings that do not parse are left byte-identical, and init names the fil
     withEntry(s.root);
     const adapter = getAdapter(CC);
     assert.ok(adapter !== undefined);
-    const path = join(s.root, adapter.layout.settingsPath);
+    const path = join(s.root, committedSettings(adapter.layout).path);
     mkdirSync(dirname(path), { recursive: true });
     const broken = '{ "hooks": { ,\n';
     writeFileSync(path, broken);
@@ -480,7 +482,7 @@ test("settings that do not parse are left byte-identical, and init names the fil
     assert.equal(readFileSync(path, "utf-8"), broken);
     const lines = out
       .split("\n")
-      .filter((l) => l.includes(adapter.layout.settingsPath));
+      .filter((l) => l.includes(committedSettings(adapter.layout).path));
     // Guards: the rows silently missing, with no word on which file stopped them.
     assert.ok(
       lines.some((l) => l.includes("not valid")),
@@ -496,7 +498,7 @@ test("an installed testbud without the hook entry gets no rows, and init names t
       const out = init(s, harness);
       const adapter = getAdapter(harness);
       assert.ok(adapter !== undefined);
-      const path = join(s.root, adapter.layout.settingsPath);
+      const path = join(s.root, committedSettings(adapter.layout).path);
       const settings = existsSync(path) ? readFileSync(path, "utf-8") : "";
       // Guards: rows that would fail open on every event, written where nothing can run them.
       assert.ok(!settings.includes("hook-entry.js"), settings);

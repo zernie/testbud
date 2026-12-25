@@ -12,6 +12,7 @@
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { CompileError } from "./core/compile.js";
 import type { SurfaceKind } from "./core/layout.js";
+import { foldersOf } from "./core/layout-lists.js";
 import type { SpecKind } from "./core/spec.js";
 import {
   mapNonEmpty,
@@ -74,9 +75,7 @@ function withSurfaceOf(
 ): NonEmpty<HarnessAdapter> {
   const surface = SURFACE_OF[kind];
   if (surface === undefined) return harnesses;
-  const have = harnesses.filter(
-    (a) => a.layout.surfaces[surface] !== undefined,
-  );
+  const have = harnesses.filter((a) => foldersOf(a.layout, surface).length > 0);
   return nonEmpty(have) ?? harnesses;
 }
 

@@ -373,7 +373,10 @@ import {
   type MigrateLine,
 } from "./core/migrate.js";
 import { nodeMigrateDisk } from "./host/migrate-disk.io.js";
-import { skillsHome, type PluginLayout } from "./core/layout.js";
+import type { PluginLayout } from "./core/layout.js";
+import type { ConfigFile } from "./core/layout-files.js";
+import { foldersOf, projectHome, settingsTarget } from "./core/layout-lists.js";
+import { hookSourceOf, manifestNameIn } from "./hook-blocks.js";
 import type {
   ChosenHarnesses,
   DeclaredHarness,
@@ -1618,7 +1621,7 @@ async function compileSkillToFile(
         // (name + description), or the full set.
         dialect,
         fence: skillFenceFor(excludes.root, outputPath, specFile),
-        requirePurity: layout.surfaces.skill !== undefined,
+        requirePurity: foldersOf(layout, "skill").length > 0,
         trifecta: TRIFECTA_DETECTORS,
       }),
     textOf: skillText,
@@ -1676,7 +1679,7 @@ async function compileAgentToFile(
         specFile: specPath,
         dialect,
         // An agent spec must declare `purity` where the harness reads agents.
-        requirePurity: layout.surfaces.agent !== undefined,
+        requirePurity: foldersOf(layout, "agent").length > 0,
         trifecta: TRIFECTA_DETECTORS,
         catalogOnly: config.catalogOnly,
         linters: config.linters,
@@ -3151,8 +3154,12 @@ export function discoverNestedBundles(
     ".testbud",
   ]);
   const isBundle = (dir: string): boolean =>
-    existsSync(join(dir, ".claude-plugin", "plugin.json")) ||
-    existsSync(join(dir, "skills"));
+    ADAPTERS.some(({ layout }) =>
+      [
+        ...layout.manifests.map((f) => f.path),
+        ...foldersOf(layout, "skill", "plugin").map((f) => f.dir),
+      ].some((path) => existsSync(join(dir, path))),
+    );
   // Root-relative to the REPO (excludes.root), not to `root`: `lint some/dir`
   // still honours a repo-root `exclude`. One predicate for every walk (#192).
   const excluded = (dir: string): boolean =>
@@ -6415,10 +6422,10 @@ function globalInstallStep(
     );
 }
 
-/** The repo-relative skills home of the harness `init` calls `name`, or null. */
+/** Where the harness `init` calls `name` keeps a repo's skills, or null. */
 function harnessSkillsHome(name: string): string | null {
   const adapter = getAdapter(name);
-  return adapter === undefined ? null : skillsHome(adapter.layout);
+  return adapter === undefined ? null : projectHome(adapter.layout, "skill");
 }
 
 /** The repo-relative paths of the links this run created or rewrote — the ones git sees change. */
@@ -6791,16 +6798,27 @@ function plannedRows(name: string, at: Readonly<PackageSiteFacts>): RowsPlan {
       kind: "none",
       why: "its rows find testbud from the git root, and this is not a git repository",
     };
-  const { settingsPath: rel, settings: codec } = adapter.layout;
+  const target = settingsTarget(adapter.layout);
+  return target === undefined
+    ? { kind: "none", why: "it has no settings file" }
+    : mergedRows(protocol, target, {
+        ...at,
+        packageDir,
+        harness: adapter.name,
+      });
+}
+
+/** The rows merged into the text of one settings file, without writing. */
+function mergedRows(
+  protocol: HookProtocol,
+  { path: rel, codec }: ConfigFile,
+  site: Readonly<RowSite>,
+): RowsPlan {
   const path = resolve(process.cwd(), rel);
   const settings = readSettings(path, codec);
   if (settings === null)
     return { kind: "none", why: `${rel} is not valid ${codec.label}` };
-  const merged = withRows(protocol, settings, {
-    ...at,
-    packageDir,
-    harness: adapter.name,
-  });
+  const merged = withRows(protocol, settings, site);
   const changes = merged !== settings || !existsSync(path);
   // Over the file as it is, so the user's comments survive (#1039).
   const text = renderSettings(codec, { ...merged }, readTextOrUndefined(path));
@@ -9493,11 +9511,18 @@ function noteExplicitOverride(
   return path;
 }
 
-/** Where the harnesses keep subagents: none for one that has no such folder. */
+/**
+ * Where the harnesses' plugins keep subagents. A project's own are not walked,
+ * as its skills are not: the scan reads both (`checkCompiledUnitIntegrity`).
+ */
 const agentDirs = (
   harnesses: readonly { readonly adapter: HarnessAdapter }[],
 ): readonly string[] => [
-  ...new Set(harnesses.flatMap((h) => h.adapter.layout.surfaces.agent ?? [])),
+  ...new Set(
+    harnesses.flatMap((h) =>
+      foldersOf(h.adapter.layout, "agent", "plugin").map((f) => f.dir),
+    ),
+  ),
 ];
 
 function findInstructionFiles(
@@ -10090,7 +10115,7 @@ function resolveRecords(
    * `other-plugin:foo` credits a local `foo` (that was the defect). Two sources,
    * and both are needed:
    *
-   *   1. `.claude-plugin/plugin.json#name` — the repo's own declared name, used
+   *   1. The plugin manifest's `name` — the repo's own declared name, used
    *      when the run installed the repo AS a plugin (`pluginDir`).
    *   2. `testbud-loose-skills` — the synthetic name OUR OWN packaging gives a
    *      loose `.claude/skills` dir (`packageSkillsDir`, and `installNamespace`'s
@@ -10101,18 +10126,11 @@ function resolveRecords(
    * An unreadable or nameless manifest contributes nothing rather than a guess.
    */
   function selfNamespaces(cwd: string): readonly string[] {
-    const names = new Set<string>(["testbud-loose-skills"]);
-    try {
-      const raw = readFileSync(
-        resolve(cwd, ".claude-plugin", "plugin.json"),
-        "utf-8",
-      );
-      const name = (JSON.parse(raw) as { name?: unknown }).name;
-      if (typeof name === "string" && name.trim()) names.add(name.trim());
-    } catch {
-      /* no manifest, or unreadable → the synthetic name alone */
-    }
-    return [...names];
+    const source = hookSourceOf(diskView(cwd));
+    const names = ADAPTERS.flatMap(
+      ({ layout }) => manifestNameIn(source, layout)?.trim() || [],
+    );
+    return [...new Set(["testbud-loose-skills", ...names])];
   }
 
   // A broken config is `lint`'s finding: here it must not lose the run's record.
@@ -11702,6 +11720,14 @@ async function installHookFile(
   registeredProviders: readonly string[],
   runtime: HookRuntime,
 ): Promise<HookInstallResult> {
+  // `shellHooks` narrows the adapter union: a harness whose hooks are code
+  // modules has no settings block to install into, and the type says so.
+  const target = settingsTarget(adapter.layout);
+  if (!adapter.shellHooks || target === undefined) {
+    throw new Error(
+      `Harness "${adapter.name}" has no shell-hook settings to install into.`,
+    );
+  }
   const source = readFileSync(resolve(process.cwd(), file), "utf-8");
   const program = await loadHookProgram(file);
   // Emit the CANONICAL path so two spellings of the same file produce the same
@@ -11728,7 +11754,7 @@ async function installHookFile(
     dialect: adapter.dialect,
     hookProtocol: adapter.hookProtocol,
     hookFailureWiring: adapter.layout.hookFailureWiring,
-    settings: adapter.layout.settings,
+    settings: target.codec,
     registeredProviders,
   });
 
@@ -11750,23 +11776,16 @@ async function installHookFile(
   //
   // 🔴 THREE FORMAT BRANCHES BECAME ZERO, and they were three because the ONE
   // enum they all read was standing in for two different questions. Reading
-  // and writing the file is the ENCODING (`layout.settings`, a codec); folding
+  // and writing the file is the ENCODING (the file's codec); folding
   // our registrations into what is already there is the entry SHAPE
   // (`hookProtocol.mergeRegistrations` — CC nests several commands under one
   // matcher, Codex carries one command per entry). A TOML harness with
   // CC-shaped entries was expressible under the enum and would have been
   // merged wrong; neither port can be wrong about its own half.
-  const settingsAbs = resolve(process.cwd(), adapter.layout.settingsPath);
+  const settingsAbs = resolve(process.cwd(), target.path);
   const previous = readTextOrUndefined(settingsAbs);
   const existing: Record<string, unknown> =
-    previous === undefined ? {} : adapter.layout.settings.parse(previous);
-  // `shellHooks` narrows the adapter union: a harness whose hooks are code
-  // modules has no settings block to install into, and the type says so.
-  if (!adapter.shellHooks) {
-    throw new Error(
-      `Harness "${adapter.name}" has no shell-hook settings to install into (hooks are code modules).`,
-    );
-  }
+    previous === undefined ? {} : target.codec.parse(previous);
   const merged = adapter.hookProtocol.mergeRegistrations(
     existing,
     compiled.hooks,
@@ -11774,10 +11793,7 @@ async function installHookFile(
   );
   mkdirSync(dirname(settingsAbs), { recursive: true });
   // Over the file as it is, so the user's comments survive (#1039).
-  writeFileSync(
-    settingsAbs,
-    renderSettings(adapter.layout.settings, merged, previous),
-  );
+  writeFileSync(settingsAbs, renderSettings(target.codec, merged, previous));
 
   // No silent skips: warn loudly only where a hook's OUTPUT genuinely may not
   // apply on this harness. INJECT's `additionalContext` shape is now CONFIRMED
@@ -11836,7 +11852,7 @@ async function installHookFile(
   // path at all — a nudge with no delivery, inside the check for exactly that.
   return {
     role,
-    settingsPath: adapter.layout.settingsPath,
+    settingsPath: target.path,
     warnings: [...(compiled.warnings ?? []), ...(warning ? [warning] : [])],
   };
 }

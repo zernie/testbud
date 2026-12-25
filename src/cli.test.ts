@@ -1627,7 +1627,7 @@ describe("CLI: testbud init auto-detection", () => {
     );
     // A FILE under the directory: an empty dot-directory is no evidence (#1025).
     const adapter = adapterForInstructionFile("CLAUDE.md");
-    const settings = adapter?.layout.settingsPath;
+    const settings = adapter?.layout.settings?.repo[0].path;
     assert.ok(settings);
     mkdirSync(dirname(join(dir, settings)), { recursive: true });
     writeFileSync(join(dir, settings), "{}\n");

@@ -4,7 +4,7 @@
  * on an untagged export (scripts/api-extractor.test.ts).
  *
  * `ae-missing-release-tag` is an ERROR: every declaration an entry exports carries
- * @public, @beta, @alpha or @internal. See STABILITY.md and the
+ * @public, @beta, @alpha or @internal. See docs/contributing/api-stability.md and the
  * `public-exports-are-opt-in` rule.
  */
 import { ExtractorConfig } from "@microsoft/api-extractor";

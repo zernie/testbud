@@ -35,6 +35,7 @@ import { ADAPTERS } from "./adapter-registry.js";
 import { initHookCommands, mergeInitHooksWith } from "./core/init-hooks.js";
 import { diskView } from "./host/disk-view.io.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
 
 type Files = Readonly<Record<string, string>>;
 
@@ -64,20 +65,19 @@ function settings(
 ): Files {
   return {
     [layout.instructionFile]: "# x\n",
-    [layout.settingsPath]: layout.settings.render(
+    [committedSettings(layout).path]: committedSettings(layout).codec.render(
       hooksBlock("PreToolUse", commands),
     ),
   };
 }
 
-/** The layout's hook-convention file registering one PostToolUse line. */
+/** The layout's first hook file registering one PostToolUse line. */
 function pluginHooks(layout: PluginLayout, command: Handler): Files {
-  if (layout.hooksConventionPath === undefined)
-    throw new Error(`${layout.name} declares no hook-convention file`);
+  const entry = layout.hookFiles?.[0];
+  if (entry?.kind !== "file")
+    throw new Error(`${layout.name} declares no hook file`);
   return {
-    [layout.hooksConventionPath]: JSON.stringify(
-      hooksBlock("PostToolUse", [command]),
-    ),
+    [entry.path]: JSON.stringify(hooksBlock("PostToolUse", [command])),
   };
 }
 
@@ -155,7 +155,11 @@ function initRowsReadAsWiring(h: (typeof INVENTORY_HARNESSES)[number]): void {
         }),
       {},
     );
-  const files = { [h.layout.settingsPath]: h.layout.settings.render(merged) };
+  const files = {
+    [committedSettings(h.layout).path]: committedSettings(
+      h.layout,
+    ).codec.render(merged),
+  };
   const disk = onDisk(files, (dir) => scanOne(diskView(dir), h));
   const map = scanFiles(files, h.layout, h.dialect);
   for (const r of [disk, map]) {

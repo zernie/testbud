@@ -52,7 +52,8 @@ afterEach(() => {
  * The empty settings file of the harness that reads `CLAUDE.md`: these repos
  * are that harness's, and `lint` never guesses a harness (#1025).
  */
-const ownSettings = adapterForInstructionFile("CLAUDE.md")?.layout.settingsPath;
+const ownSettings =
+  adapterForInstructionFile("CLAUDE.md")?.layout.settings?.repo[0].path;
 
 /** A scratch repo with these files, `.testbudrc.json` serialized from `config`. */
 function repo(config: object, files: Readonly<Record<string, string>>): string {

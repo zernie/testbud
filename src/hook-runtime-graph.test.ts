@@ -370,6 +370,7 @@ export default experimental_defineReact({
     // holds a LOADER for the sanitiser (`KeptHomeFile.sanitizer`), so only an
     // eval that copies the file pays for the parser.
     expect(has(graph, "node_modules/zod/")).toBe(false);
+    expect(has(graph, "node_modules/jsonc-parser/")).toBe(false);
     expect(graph.some((m) => m.endsWith(".node"))).toBe(false);
 
     // 🔴 AND A CEILING, because every assertion above names something we ALREADY
@@ -412,10 +413,17 @@ export default experimental_defineReact({
     // import is a js-yaml TYPE, erased at build; js-yaml itself stays lazy (the
     // assertion above). It hangs off the frontmatter reader, already on the path.
     // 90 still fails long before the 107-module eager tree.
+    //
+    // Raised 90 → 100 on 2026-12-24, measured at 92 (89 on main). Added: how a
+    // harness spells an MCP tool (`core/mcp-names.js` and Claude Code's part of
+    // it, reached from the dialects) and `core/jsonc-edit.js`, reached from the
+    // settings codecs. None imports a library: `jsonc-parser` is handed in, and
+    // loaded only when a codec method runs (asserted above).
+    // 100 still fails before the 107-module eager tree.
     expect(
       graph.length,
       `react graph grew to ${graph.length} modules — re-measure and justify before raising the bound`,
-    ).toBeLessThan(90);
+    ).toBeLessThan(100);
   });
 
   // The other direction, because an "is absent" assertion that can never fail is

@@ -36,8 +36,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 
 import { SHIPPED_SKILLS, STARTER_HARNESS_NAMES } from "./setup-plan.js";
 import { getAdapter } from "./adapter-registry.js";
-import { skillsHome } from "./core/layout.js";
 import { declaringMd } from "./testing/harness-list.test-support.js";
+import { projectHome } from "./core/layout-lists.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -46,7 +46,8 @@ const CC = "claude";
 /** The Claude Code skills home, read off the layout. */
 function ccSkillsHome(): string {
   const adapter = getAdapter(CC);
-  const home = adapter === undefined ? null : skillsHome(adapter.layout);
+  const home =
+    adapter === undefined ? null : projectHome(adapter.layout, "skill");
   assert.ok(home !== null);
   return home;
 }

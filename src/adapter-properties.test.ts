@@ -33,20 +33,26 @@ import { describe, it, expect } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { unique } from "remeda";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { PluginLayout } from "./core/layout.js";
 import { renderSettings } from "./core/settings-codec.js";
+import { SURFACE_KINDS } from "./core/layout.js";
+import type { ConfigFile } from "./core/layout-files.js";
+import {
+  foldersOf,
+  settingsFiles,
+  type FolderKind,
+} from "./core/layout-lists.js";
 import {
   executableSourceDirs,
-  materializePrefix,
+  layoutLocations,
   surfaceDirs,
-} from "./core/layout.js";
-import { layoutLocations } from "./core/surface-discovery.js";
+} from "./core/surface-discovery.js";
 import {
   EMPTY_CHAIN,
   instructionCandidatePaths,
   isInstructionShaped,
-  settingsSources,
   siblingNamed,
   type InstructionChain,
   type InstructionScope,
@@ -64,6 +70,13 @@ const IMPLEMENTATIONS: readonly HarnessAdapter[] = [
   opencodeAdapter,
 ];
 
+/** The first committed settings file: the one testbud writes hooks into. */
+function settingsOf(layout: PluginLayout): ConfigFile {
+  const file = layout.settings?.repo[0];
+  if (file === undefined) throw new Error(`${layout.name}: no settings file`);
+  return file;
+}
+
 /**
  * The scope a chain gives each file an import can be written in: its `loaded`
  * entry, or the settings source for a manifest import. `fromScope` keeps one
@@ -74,7 +87,7 @@ function importerScopes(
   chain: InstructionChain,
 ): ReadonlyMap<string, InstructionScope> {
   return new Map(
-    [...settingsSources(layout), ...chain.loaded].map((e) => [e.path, e.scope]),
+    [...settingsFiles(layout), ...chain.loaded].map((e) => [e.path, e.scope]),
   );
 }
 
@@ -221,20 +234,15 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a] as const))(
 describe.each(IMPLEMENTATIONS.map((a) => [a.name, a.layout] as const))(
   "%s — the layout's derived readers",
   (_name, layout: PluginLayout) => {
-    it("names at least one surface, and every surface dir is non-empty", () => {
-      const dirs = surfaceDirs(layout);
-      expect(dirs.length).toBeGreaterThan(0);
-      for (const d of dirs) expect(d).not.toBe("");
-    });
+    const dirsOf = (kinds: readonly FolderKind[]): readonly string[] =>
+      kinds.flatMap((kind) => foldersOf(layout, kind)).map((f) => f.dir);
 
-    it("surfaceDirs() is exactly the values of `surfaces` — there is no second list to disagree with", () => {
-      // The property that makes A1 unreachable, stated as a property rather
-      // than left to the type: `opencodeLayout` used to name `.opencode/skill`
-      // in `skillDir` while `surfaceDirs` held only the agent and command
-      // dirs, so its skills were named by the port and read by nothing.
-      expect([...surfaceDirs(layout)].sort()).toEqual(
-        Object.values(layout.surfaces).sort(),
-      );
+    it("surfaceDirs() is every folder of every surface kind — there is no second list to disagree with", () => {
+      // A layout once named a skill folder that `surfaceDirs` left out, so the
+      // harness's skills were named by the port and read by nothing.
+      const listed = dirsOf(SURFACE_KINDS);
+      expect(listed).not.toEqual([]);
+      expect([...surfaceDirs(layout)].sort()).toEqual(unique(listed).sort());
     });
 
     it("executableSourceDirs() is the surfaces plus the hook scripts dir, and nothing else", () => {
@@ -245,23 +253,14 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a.layout] as const))(
       expect([...executableSourceDirs(layout)].sort()).toEqual(expected.sort());
     });
 
-    it("the materialize prefix is the user surface root, or empty — never a third value", () => {
-      // A5: these were two fields, equal in every shipped layout and undefined
-      // when they differed. One field cannot differ from itself; this states it
-      // for a layout arriving from outside TypeScript too.
-      expect(materializePrefix(layout)).toBe(layout.userSurfaceRoot ?? "");
-    });
-
-    it("no optional path is spelled as an empty string", () => {
-      // A2. Absence has ONE spelling: the key is omitted.
-      for (const [field, value] of [
-        ["rulesDir", layout.rulesDir],
-        ["hookScriptsDir", layout.hookScriptsDir],
-        ["hooksConventionPath", layout.hooksConventionPath],
-        ["userSurfaceRoot", layout.userSurfaceRoot],
-      ] as const) {
-        expect(value, `layout.${field} is ""`).not.toBe("");
-      }
+    it("no path is spelled as an empty string, and no list as an empty one", () => {
+      // Absence has ONE spelling: the key is omitted.
+      const dirs = dirsOf([...SURFACE_KINDS, "rule", "output-style"]);
+      expect([...dirs, layout.hookScriptsDir]).not.toContain("");
+      const { skill, agent, command } = layout.surfaces;
+      const lists = [skill, agent, command, layout.rules];
+      expect(lists).not.toContainEqual([]);
+      expect(layout.outputStyles?.folders).not.toEqual([]);
     });
   },
 );
@@ -460,21 +459,23 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a] as const))(
       // principle. What IS checkable is that it is a codec and not a reader —
       // it round-trips a value it was handed, with no IO.
       const probe = { hooks: { PreToolUse: [{ command: "echo probe" }] } };
-      const text = adapter.layout.settings.render(probe);
+      const text = settingsOf(adapter.layout).codec.render(probe);
       expect(typeof text).toBe("string");
-      expect(adapter.layout.settings.parse(text)).toEqual(probe);
+      expect(settingsOf(adapter.layout).codec.parse(text)).toEqual(probe);
     });
 
     it("writing a value over the file rendered for it changes nothing (#1039)", () => {
       // The write over an existing file (`renderSettings`) must not reformat a
       // file it has no edit for: a no-op write is a byte-for-byte no-op.
       const value = { hooks: { PreToolUse: [{ command: "echo probe" }] } };
-      const text = adapter.layout.settings.render(value);
-      expect(renderSettings(adapter.layout.settings, value, text)).toBe(text);
+      const text = settingsOf(adapter.layout).codec.render(value);
+      expect(
+        renderSettings(settingsOf(adapter.layout).codec, value, text),
+      ).toBe(text);
     });
 
     it("settings.render ends in exactly one newline — the shape a harness's own tooling writes", () => {
-      const text = adapter.layout.settings.render({ a: 1 });
+      const text = settingsOf(adapter.layout).codec.render({ a: 1 });
       expect(text.endsWith("\n")).toBe(true);
       expect(text.endsWith("\n\n")).toBe(false);
     });
@@ -484,7 +485,7 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a] as const))(
       // would turn "this file is broken" into "this file has no hooks", which
       // is the failure mode the format wiring exists to prevent.
       expect(() =>
-        adapter.layout.settings.parse("\u0000 not a config \u0000 ["),
+        settingsOf(adapter.layout).codec.parse("\u0000 not a config \u0000 ["),
       ).toThrow();
     });
 
@@ -516,8 +517,8 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a] as const))(
           undefined,
           "echo probe",
         ) as unknown as Record<string, unknown>;
-        const back = adapter.layout.settings.parse(
-          adapter.layout.settings.render(block),
+        const back = settingsOf(adapter.layout).codec.parse(
+          settingsOf(adapter.layout).codec.render(block),
         );
         expect(back).toEqual(block);
       });
@@ -607,61 +608,48 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a] as const))(
 // Every property above ranges over `IMPLEMENTATIONS`, which is the registry
 // plus one prototype. That is the right bound for "can a SHIPPED adapter widen
 // what the domain sees" and the wrong one for "is the PORT's contract sound":
-// all three registered layouts happen to declare `rulesDir` and
-// `userSurfaceRoot` together, or neither, so no test in this repository has
-// ever handed the pair a layout that declares one without the other.
+// every registered layout keeps its rules in a dot-directory, or has none,
+// so no test in this repository has ever handed the pair another home.
 //
 // These cases are generated from the TYPE instead. `PluginLayout` permits a
-// `rulesDir` with no `userSurfaceRoot`, and permits a rules home not spelled
-// `rules`; a third-party adapter may write either, and the port owes them an
-// answer. The property is the one `instructionCandidatePaths` already claims in
+// rules folder at the repository root, and one not spelled `rules`; a
+// third-party adapter may write either, and the port owes them an answer. The property is the one `instructionCandidatePaths` already claims in
 // its own docblock — "the pair cannot disagree about what is a candidate" —
 // asserted against a layout that did not come from the registry.
 /**
  * The fields a `PluginLayout` requires but this property does not exercise.
  *
  * Spelled out rather than spread from a shipped layout on purpose: borrowing
- * Claude Code's object would smuggle its `rulesDir` and `userSurfaceRoot` back
- * in, and the whole point of these cases is to be a layout the registry does
- * NOT hold.
+ * Claude Code's object would smuggle its rules folder back in, and the whole
+ * point of these cases is to be a layout the registry does NOT hold.
  */
 const LAYOUT_BASE = {
   name: "arbitrary",
   owns: { files: [], dirs: [".x"] },
-  manifestPath: ".x/plugin.json",
-  settingsPath: ".x/settings.json",
-  settings: { label: "json", parse: JSON.parse, render: JSON.stringify },
-  instructionFile: "CLAUDE.md",
   surfaces: {},
-  pluginRootToken: "${X_PLUGIN_ROOT}",
-  mcpConfigFile: ".x/mcp.json",
-  mcpManifestKey: "mcpServers",
+  mcpFiles: [],
+  manifests: [],
+  pluginRootTokens: ["${X_PLUGIN_ROOT}"],
+  instructionFile: "CLAUDE.md",
   instructionChain: () => EMPTY_CHAIN,
-} as const satisfies Omit<PluginLayout, "rulesDir" | "userSurfaceRoot">;
+} as const satisfies Omit<PluginLayout, "rules">;
 
 const ARBITRARY_LAYOUTS: ReadonlyArray<readonly [string, PluginLayout]> = [
   [
-    "a rules home at the repository ROOT (rulesDir, no userSurfaceRoot)",
+    "a rules home at the repository ROOT (the layout lists it)",
     {
       ...LAYOUT_BASE,
-      rulesDir: "rules",
+      rules: [{ dir: "rules", scope: "project" }],
     },
   ],
   [
     "a rules home NOT spelled `rules`",
     {
       ...LAYOUT_BASE,
-      userSurfaceRoot: ".x",
-      rulesDir: "guidelines",
+      rules: [{ dir: ".x/guidelines", scope: "project" }],
     },
   ],
-  [
-    "no rules home at all",
-    {
-      ...LAYOUT_BASE,
-      userSurfaceRoot: ".x",
-    },
-  ],
+  ["no rules home at all", LAYOUT_BASE],
 ];
 
 /** One repository, holding every rules-home shape at once. */
@@ -747,24 +735,20 @@ describe.each(ARBITRARY_LAYOUTS)(
       expect(fromMap).not.toContain(".github/rules/a.md");
     });
 
-    it("finds the rules home this layout DECLARED", () => {
+    it("finds the rules home this layout DECLARED, and no other", () => {
       // 🔴 THE HALF PARITY CANNOT SUPPLY, and the run that proved it: with only
       // the two assertions above, the ROOT-rules case passed GREEN. Both
       // enumerators miss `rules/a.md` in the same way — the disk walk guards
       // the root base out, the file map demands a leading dot — and a property
       // that compares two readers is satisfied by both being wrong together.
       // Agreement is not correctness; this asserts the layout's own claim.
-      const declared = layout.rulesDir;
-      if (declared === undefined) return;
-      const root = layout.userSurfaceRoot;
-      const home = root === undefined ? declared : `${root}/${declared}`;
-      const want = `${home}/a.md`;
+      const want = foldersOf(layout, "rule").map((f) => `${f.dir}/a.md`);
       // The fixture really holds it, so a miss below is the bound's answer and
       // not a typo in this test.
-      expect(Object.keys(RULES_HOMES)).toContain(want);
-      expect(
-        instructionCandidatePaths(Object.keys(RULES_HOMES), layout),
-      ).toContain(want);
+      const paths = Object.keys(RULES_HOMES);
+      expect(paths).toEqual(expect.arrayContaining(want));
+      const read = instructionCandidatePaths(paths, layout);
+      expect(read.filter((p) => p.includes("/"))).toEqual(want);
     });
   },
 );
@@ -777,7 +761,7 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a.layout] as const))(
     it("(ii.b) every import's LINE is a line of its file that holds the token", () => {
       const F: Readonly<Record<string, string>> = {
         [layout.instructionFile]: "intro\n\nsee @docs/style.md\n",
-        [layout.settingsPath]: JSON.stringify(
+        [settingsOf(layout).path]: JSON.stringify(
           { instructions: ["docs/style.md"] },
           null,
           2,
@@ -794,7 +778,7 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a.layout] as const))(
     it("(ii.d) every import's PATH is canonical — no `.` or empty segment", () => {
       const F: Readonly<Record<string, string>> = {
         [layout.instructionFile]: "see @./docs/a.md and @docs/./b.md\n",
-        [layout.settingsPath]: JSON.stringify({
+        [settingsOf(layout).path]: JSON.stringify({
           instructions: ["./docs/c.md", "docs//d.md"],
         }),
         "docs/a.md": "a",
@@ -813,7 +797,9 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a.layout] as const))(
       const F: Readonly<Record<string, string>> = {
         [layout.instructionFile]: "team @docs/style.md\n",
         [siblingNamed(layout.instructionFile, "local")]: "mine @docs/own.md\n",
-        [layout.settingsPath]: JSON.stringify({ instructions: ["docs/a.md"] }),
+        [settingsOf(layout).path]: JSON.stringify({
+          instructions: ["docs/a.md"],
+        }),
         "docs/own.md": "@deeper.md",
       };
       const chain = layout.instructionChain(F);

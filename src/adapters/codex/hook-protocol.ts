@@ -3,7 +3,7 @@
  * Finding: it is essentially IDENTICAL to Claude Code's (exit 2 / `decision:block`
  * / `permissionDecision:deny`) — the thin `HookProtocol` port was the right call.
  * The genuine deltas are the env vars a hook receives + the TOML config format
- * (the ENCODING lives in PluginLayout.settings, a codec; the entry SHAPE is
+ * (the ENCODING lives in the codec of the settings file; the entry SHAPE is
  * `registration`/`mergeRegistrations` below).
  *
  * Context injection (`hookSpecificOutput.additionalContext`) is ALSO shared — same

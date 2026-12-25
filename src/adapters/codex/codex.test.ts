@@ -15,6 +15,7 @@ import { codexAdapter } from "./adapter.js";
 import * as door from "../../entries/harness/codex.js";
 import { codexDialect } from "./dialect.js";
 import { codexLayout } from "./layout.js";
+import { settingsTarget } from "../../core/layout-lists.js";
 import { findOutputStyles } from "../../core/output-style.js";
 import { assertAdapterConformance } from "../../adapter-conformance.js";
 import { conformance } from "../../entries/harness/kit.js";
@@ -38,6 +39,8 @@ import { diskView } from "../../host/disk-view.io.js";
 import { scanOne } from "../../testing/scan-one.test-support.js";
 
 const CX = { layout: codexLayout, dialect: codexDialect };
+const SETTINGS =
+  settingsTarget(codexLayout)?.path ?? assert.fail("codex has no settings");
 
 /** A scan as `audit` shows it under the shipped defaults (`applyRules`). */
 const shown = <S extends ScanInput>(scan: S) =>
@@ -301,7 +304,7 @@ test("hook-script-exists: a compiled hook's relative RUNNER is checked — missi
     const hook = "export default {};\n";
     // The role compile records: the line above is the one it writes for it.
     const stamp = JSON.stringify({ stamp: "s", role: "react" });
-    writeFileSync(join(dir, codexLayout.settingsPath), toml);
+    writeFileSync(join(dir, SETTINGS), toml);
     writeFileSync(join(dir, ".testbud", "hooks", "x.hook.mjs"), hook);
     writeFileSync(join(dir, ".testbud", "hooks", "x.hook.mjs.json"), stamp);
     const statusOf = (
@@ -316,7 +319,7 @@ test("hook-script-exists: a compiled hook's relative RUNNER is checked — missi
     // The file map is a fetch: it never holds node_modules, so it cannot know.
     const map = scanFiles(
       {
-        [codexLayout.settingsPath]: toml,
+        [SETTINGS]: toml,
         ".testbud/hooks/x.hook.mjs": hook,
         ".testbud/hooks/x.hook.mjs.json": stamp,
       },
@@ -349,7 +352,7 @@ test("a Codex gate's wiring carries no failure key: its `|| exit 2` line is comp
       JSON.stringify({ stamp: "s", role: "bash-gate" }),
     );
     writeFileSync(
-      join(dir, codexLayout.settingsPath),
+      join(dir, SETTINGS),
       `[[hooks.PreToolUse]]\nmatcher = "^Bash$"\ncommand = "${line}"\n`,
     );
     const scan = scanOne(diskView(dir), CX);

@@ -12,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const CLI = join(REPO_ROOT, "dist", "cli.js");
@@ -64,7 +65,7 @@ sharedSuite("a written hook the harness does not run", (adapter) => {
     try {
       const out = printed(dir, [...args, flag]);
       expect(out).toContain(
-        (adapter satisfies HarnessAdapter).layout.settingsPath,
+        committedSettings((adapter satisfies HarnessAdapter).layout).path,
       );
       // Guards: testbud#1040, a hook written with a plain success line though
       // nothing runs it; and the line repeated per hook, or on a harness that

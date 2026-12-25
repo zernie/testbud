@@ -6,6 +6,8 @@ import {
   planStyleRun,
   styleReached,
 } from "./output-style.js";
+import type { PluginLayout } from "./layout.js";
+import { thirdHarness } from "../third-harness.test-support.js";
 import type { OutputStyle, OutputStyleRules } from "./output-style.js";
 
 /**
@@ -13,7 +15,10 @@ import type { OutputStyle, OutputStyleRules } from "./output-style.js";
  * styles as `.txt` files in `voices/`, and the first line is the name.
  */
 const acme: OutputStyleRules = {
-  dir: "voices",
+  folders: [
+    { dir: ".acme/voices", scope: "project" },
+    { dir: "voices", scope: "plugin" },
+  ],
   isStyleFile: (pathInDir) => pathInDir.endsWith(".txt"),
   read: (path, text): OutputStyle => {
     const [first = "", ...rest] = text.split("\n");
@@ -24,15 +29,15 @@ const acme: OutputStyleRules = {
   reached: (style, request) => request.system.includes(style.body),
 };
 
-const withStyles = { outputStyles: acme, userSurfaceRoot: ".acme" };
-const withoutStyles = { userSurfaceRoot: ".acme" };
+const withStyles: PluginLayout = { ...thirdHarness.layout, outputStyles: acme };
+const withoutStyles: PluginLayout = { ...withStyles, outputStyles: undefined };
 
 const files = (entries: Record<string, string>) =>
   new Map(Object.entries(entries));
 
 describe("outputStyleHomes", () => {
-  it("is the folder at the plugin root and under the user surface root", () => {
-    expect(outputStyleHomes(withStyles)).toEqual(["voices", ".acme/voices"]);
+  it("is every folder the layout lists, in its order", () => {
+    expect(outputStyleHomes(withStyles)).toEqual([".acme/voices", "voices"]);
   });
 
   it("is nothing for a harness that has no output styles", () => {

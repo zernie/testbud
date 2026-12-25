@@ -8,6 +8,7 @@ import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { everyReader } from "./harness-selection.js";
 import { initHarnesses, type InitHarnesses } from "./init-harnesses.js";
 import { readerOf } from "./third-harness.test-support.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
 
 const md = readerOf("CLAUDE.md");
 const agents = readerOf("AGENTS.md");
@@ -33,7 +34,7 @@ function chosenBy(answer: InitHarnesses): readonly string[] {
   return answer.harnesses.map((a) => a.name);
 }
 
-const BOTH = ["CLAUDE.md", agents.layout.settingsPath];
+const BOTH = ["CLAUDE.md", committedSettings(agents.layout).path];
 
 describe("initHarnesses", () => {
   it.each([

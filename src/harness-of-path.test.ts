@@ -2,14 +2,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { HarnessAdapter } from "./core/adapter.js";
-import { skillsHome } from "./core/layout.js";
+import { projectHome } from "./core/layout-lists.js";
 import { harnessesLoading, instructionReadersOf } from "./harness-of-path.js";
 import { readerOf, THREE, thirdHarness } from "./third-harness.test-support.js";
 
 const md = readerOf("CLAUDE.md");
 const agents = readerOf("AGENTS.md");
 const skillOf = (a: HarnessAdapter) =>
-  `${skillsHome(a.layout) ?? ""}/s/SKILL.md`;
+  `${projectHome(a.layout, "skill") ?? ""}/s/SKILL.md`;
 
 describe("harnessesLoading", () => {
   it.each([
@@ -21,7 +21,10 @@ describe("harnessesLoading", () => {
     { path: ".third/agents/worker.md", by: [thirdHarness] },
     { path: "docs/guide.md", by: [] },
     // An instruction file in a folder another harness loads skills from.
-    { path: `${skillsHome(agents.layout) ?? ""}/CLAUDE.md`, by: [md] },
+    {
+      path: `${projectHome(agents.layout, "skill") ?? ""}/CLAUDE.md`,
+      by: [md],
+    },
   ])("$path", ({ path, by }) => {
     expect(harnessesLoading(path, THREE)).toEqual(by);
   });

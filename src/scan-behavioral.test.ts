@@ -39,6 +39,7 @@ import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { diskView } from "./host/disk-view.io.js";
 import { recording, testContext, testProc } from "./eval.test-support.js";
+import { projectFolder } from "./testing/layout-files.test-support.js";
 
 /**
  * The measurement cores on a fake runner. testbud cannot confine a runner
@@ -831,7 +832,7 @@ test("gateRubric embeds the rule and asks to detect a violation", () => {
 // it had measured something.
 function harnessRepo({ layout }: HarnessAdapter): string {
   const dir = makeTmpDir("scan-behavioral-own-layout");
-  const root = layout.surfaces.skill;
+  const root = projectFolder(layout, "skill");
   for (const name of ["deploy", "rollback"])
     write(
       dir,

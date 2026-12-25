@@ -180,3 +180,16 @@ test("the recorded call is named and shaped as the script wrote it", () => {
     codexToolCall({ tool: "Bsh", input: { command: "x" } }, "Bsh", UNSUPPORTED),
   ).not.toHaveProperty("shell");
 });
+
+test("a scripted MCP call carries its server and its tool", () => {
+  // Guards: `check.mcp` on the harness tier, which reads this fact and no name.
+  const call = codexToolCall(
+    { tool: "mcp__probe__x", input: {} },
+    "mcp__probe__x",
+    "ok",
+  );
+  expect(call.mcp).toEqual({ server: "probe", tool: "x" });
+  expect(
+    codexToolCall({ tool: "update_plan", input: {} }, "update_plan", "ok"),
+  ).not.toHaveProperty("mcp");
+});

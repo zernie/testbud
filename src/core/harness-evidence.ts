@@ -92,12 +92,12 @@ const under = (path: string, base: string): boolean =>
 function namedFiles(adapter: HarnessAdapter): readonly string[] {
   const l = adapter.layout;
   const named = [
-    l.manifestPath,
-    l.settingsPath,
-    l.marketplacePath,
+    ...l.manifests.map((f) => f.path),
+    ...(l.settings?.repo ?? []).map((f) => f.path),
+    ...(l.marketplaces ?? []),
     l.instructionFile,
     ...layoutLocations(l).files,
-  ].filter((f): f is string => f !== undefined && f !== "");
+  ].filter((f) => f !== "");
   return [...new Set(named)].filter(isNamespaced);
 }
 

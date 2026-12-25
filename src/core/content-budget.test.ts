@@ -18,6 +18,7 @@ import { MOVE_OUT_OF_ALWAYS_LOADED } from "./instruction-remedies.js";
 import type { InstructionBudget } from "./instruction-weight.js";
 import { file, guidance, prose, type InstructionFragment } from "./spec.js";
 import { REPO_ROOT } from "./test-utils.js";
+import { joinedMcpNames } from "./mcp-names.js";
 
 const spec = (
   extra: Partial<Parameters<typeof compileInstructionFile>[0]>,
@@ -167,10 +168,9 @@ const harness = (budget: Omit<InstructionBudget, "capturedFrom">) =>
     name: `test-${budget.unit}`,
     builtinAgentTools: [],
     neverAvailableTools: [],
-    mcpToolPattern: /^mcp__/,
+    mcpTool: joinedMcpNames("mcp__", "__"),
     hookEvents: [],
     instructionTargets: ["CLAUDE.md"],
-    pluginRootToken: "${PLUGIN_ROOT}",
     skillFrontmatterKeys: ["name", "description"],
     instructionBudget: { ...budget, capturedFrom: "test fixture" },
   }) satisfies HarnessDialect;

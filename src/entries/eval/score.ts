@@ -1,6 +1,6 @@
 // 🔴 PUBLIC ENTRY POINT `testbud/eval/score` — every export here is a promise to users. The default
 // for a symbol is INTERNAL. It is exported only if (a) a NAMED external consumer uses it, or (b) it
-// is a deliberate extension point listed in STABILITY.md. Review point: the diff of
+// is a deliberate extension point listed in docs/contributing/api-stability.md. Review point: the diff of
 // `api-surface/testbud-eval-score.api.md`, which `npm run api:check` fails on.
 /**
  * `testbud/eval/score` — the pieces an eval scores and reduces its runs with:

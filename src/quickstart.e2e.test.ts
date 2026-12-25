@@ -75,6 +75,7 @@ import {
   type Registry,
 } from "./host/quickstart-e2e.io.js";
 import { notYet, suite } from "./testing/harnesses.test-support.js";
+import { projectFolder } from "./testing/layout-files.test-support.js";
 
 const ROOT = resolve(".");
 const online = registryReachable();
@@ -180,11 +181,7 @@ type Layout = HarnessAdapter["layout"];
 
 /** The fixture's one subagent, where the harness reads subagents. */
 const agentPath = (layout: Layout): string =>
-  posix.join(
-    layout.userSurfaceRoot ?? "",
-    layout.surfaces.agent ?? assert.fail("this harness has no subagents"),
-    "reviewer.md",
-  );
+  posix.join(projectFolder(layout, "agent"), "reviewer.md");
 
 /** The files eject must give back as they were. */
 const instructionFiles = (layout: Layout): readonly string[] => [

@@ -45,6 +45,7 @@ import {
   type SharedScanOptions,
 } from "./scan-harnesses.js";
 import type { ScanReport } from "./scan.js";
+import { foldersOf, projectHome } from "./core/layout-lists.js";
 import { scanFiles } from "./scan-files.js";
 import { buildAuditReport } from "./audit-report.js";
 import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "./core/test-utils.js";
@@ -70,6 +71,10 @@ import {
   stabilize,
 } from "./scan-report-compare.js";
 import { readBy } from "./testing/shared-repo.test-support.js";
+import {
+  twoHookFiles,
+  twoMcpFiles,
+} from "./testing/two-sources.test-support.js";
 
 const UPDATE = process.env.UPDATE_SCAN_GOLDEN === "1";
 const GOLDEN_DIR = join(REPO_ROOT, "test", "golden", "scan");
@@ -110,8 +115,15 @@ const skillMd = (name: string, description: string): string =>
   `---\nname: ${name}\ndescription: ${description}\n---\n# ${name}\n\nDo the work.\n`;
 
 /** Where this harness reads skills; every harness has a skill surface today. */
-const skillDir = (h: HarnessAdapter): string =>
-  h.layout.surfaces.skill ?? "skills";
+const homeOf = (
+  h: HarnessAdapter,
+  kind: "skill" | "agent" | "command",
+): string | undefined =>
+  foldersOf(h.layout, kind, "plugin").at(0)?.dir ??
+  projectHome(h.layout, kind) ??
+  undefined;
+
+const skillDir = (h: HarnessAdapter): string => homeOf(h, "skill") ?? "skills";
 
 /** Every registered harness's instruction file, the first real, the rest linked to it. */
 function instructionFiles(abs: string, linked: boolean): void {
@@ -155,7 +167,7 @@ function fillSymlinks(abs: string, h: HarnessAdapter): void {
   link(abs, "shared/linked/nested", "shared/other");
   link(abs, `${s}/gone`, "nowhere");
   // A surface root that is a link to a directory containing the scan root.
-  const command = h.layout.surfaces.command ?? "commands";
+  const command = homeOf(h, "command") ?? "commands";
   link(abs, command, ".");
   write(abs, "unrelated/notes.md", "# not a surface\n");
 }
@@ -208,7 +220,7 @@ function fillHarnesses(abs: string): void {
   write(abs, ".testbudrc.json", JSON.stringify({ harnesses: declared }));
   instructionFiles(abs, false);
   for (const a of ADAPTERS) {
-    const s = a.layout.surfaces.skill ?? "skills";
+    const s = skillDir(a);
     write(
       abs,
       `${s}/own-${a.name}/SKILL.md`,
@@ -241,7 +253,7 @@ async function fillStamps(abs: string, h: HarnessAdapter): Promise<void> {
     `${s}/t/SKILL.md`,
     `${skill.markdown.replace("name: s", "name: t")}edited\n`,
   );
-  const agentDir = h.layout.surfaces.agent;
+  const agentDir = homeOf(h, "agent");
   if (agentDir === undefined) return;
   const agent = await compileAgent(
     experimental_agent({
@@ -324,6 +336,14 @@ function fillFolders(abs: string, h: HarnessAdapter): void {
   write(abs, "pkg/real.md", "# real\n");
 }
 
+const fillFrom =
+  (filesFor: (layout: HarnessAdapter["layout"]) => Record<string, string>) =>
+  (abs: string, h: HarnessAdapter): void => {
+    instructionFiles(abs, false);
+    for (const [rel, body] of Object.entries(filesFor(h.layout)))
+      write(abs, rel, body);
+  };
+
 const SITE_SAMPLE = join(
   REPO_ROOT,
   "test/fixtures/site-sample/sample-repo.files.json",
@@ -383,6 +403,16 @@ const CASES: readonly Case[] = [
     fill: fillFolders,
     modes: ["disk"],
     own: folderReaders,
+  },
+  {
+    name: "two-hook-files",
+    fill: fillFrom(twoHookFiles),
+    modes: ["disk", "map"],
+  },
+  {
+    name: "two-mcp-files",
+    fill: fillFrom(twoMcpFiles),
+    modes: ["disk", "map"],
   },
   {
     name: "site-sample",

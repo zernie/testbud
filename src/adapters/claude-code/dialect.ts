@@ -7,9 +7,10 @@
  * the CLI/composition root supplies it). A second harness defines its own dialect
  * in its adapter (e.g. `src/adapters/codex/dialect.ts` exporting `codexDialect`).
  */
-import type { HarnessDialect } from "../../core/dialect.js";
+import type { HarnessDialect } from "../../entries/harness/kit.js";
 import type { ClaudeCodeAdapter } from "./adapter.js";
 import { claudeCodeEventCapabilities } from "./event-capability.js";
+import { plainMcpNames, withPluginServers } from "./mcp-names.js";
 import { claudeCodeSkillListing } from "./skill-listing.js";
 import {
   claudeCodeAvailableAgentTools,
@@ -61,7 +62,7 @@ export const claudeCodeDialect: HarnessDialect = {
   // and reported as a note. Listing them here is what told delegating subagents
   // to delete the tool they exist to use.
   neverAvailableTools: claudeCodeWithheldAgentTools,
-  mcpToolPattern: /^mcp__[a-z0-9_-]+__[a-z0-9_-]+$/i,
+  mcpTool: withPluginServers(plainMcpNames),
   // Claude Code's own built-in MCP server: the IDE integration provides
   // `mcp__ide__getDiagnostics` / `mcp__ide__executeCode` at runtime without any
   // plugin declaring it, so a contract that lists those must NOT be flagged as
@@ -200,7 +201,6 @@ export const claudeCodeDialect: HarnessDialect = {
   // reads it, not because it authors it. `docs/api/harness-kit.md` already documented
   // `["CLAUDE.md","AGENTS.md"]` for this adapter; the code now agrees with it.
   instructionTargets: ["CLAUDE.md", "AGENTS.md"],
-  pluginRootToken: "${CLAUDE_PLUGIN_ROOT}",
   // Claude Code reads the full SKILL.md frontmatter set. Spelled out rather than
   // aliased to the compiler's RENDERABLE_SKILL_FRONTMATTER_KEYS: that constant is
   // "what testbud can write", this list is "what Claude Code reads", and a new

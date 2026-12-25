@@ -47,7 +47,8 @@
  * above, it is the ACCEPTED COST of the rate-limit-safe approximation, not a new bug.
  * ────────────────────────────────────────────────────────────────────────────
  */
-import { executableSourceDirs } from "@engine/core/layout";
+import { foldersOf, settingsFiles } from "@engine/core/layout-lists";
+import { executableSourceDirs } from "@engine/core/surface-discovery";
 import { HOOKS_DIR } from "@engine/core/hook-paths";
 import { claudeCodeLayout } from "@engine/adapters/claude-code/layout";
 import { claudeCodeDialect } from "@engine/adapters/claude-code/dialect";
@@ -140,7 +141,7 @@ const CONCURRENCY = 6;
  */
 const HARNESS_ROOT_FILES = new Set([
   ...claudeCodeDialect.instructionTargets,
-  claudeCodeLayout.mcpConfigFile,
+  ...claudeCodeLayout.mcpFiles.map((f) => f.path),
   "SKILL.md",
 ]);
 /**
@@ -160,13 +161,10 @@ const HARNESS_ROOT_FILES = new Set([
 const HARNESS_DIRS = new Set(
   [
     ...executableSourceDirs(claudeCodeLayout),
-    claudeCodeLayout.userSurfaceRoot,
-    claudeCodeLayout.manifestPath,
-    // A plugin's own styles live at its root (`output-styles/`); the user-level
-    // ones are under `userSurfaceRoot`, already above.
-    claudeCodeLayout.outputStyles?.dir,
+    ...settingsFiles(claudeCodeLayout).map((f) => f.path),
+    ...claudeCodeLayout.manifests.map((f) => f.path),
+    ...foldersOf(claudeCodeLayout, "output-style").map((f) => f.dir),
   ]
-    .filter((d): d is string => d !== undefined)
     // First segment only: `isHarnessPath` compares the first segment of a path,
     // and a layout may name a nested dir (`.agents/skills`) or a file
     // (`.claude-plugin/plugin.json`).
@@ -199,9 +197,11 @@ export function isTestPath(path: string): boolean {
 
 /** A plugin-root style file, by the layout's own rule for what loads as a style. */
 function isRootOutputStyle(path: string): boolean {
-  const styles = claudeCodeLayout.outputStyles;
-  if (styles === undefined || !path.startsWith(`${styles.dir}/`)) return false;
-  return styles.isStyleFile(path.slice(styles.dir.length + 1));
+  return foldersOf(claudeCodeLayout, "output-style", "plugin").some(
+    ({ dir }) =>
+      path.startsWith(`${dir}/`) &&
+      claudeCodeLayout.outputStyles?.isStyleFile(path.slice(dir.length + 1)),
+  );
 }
 
 /**

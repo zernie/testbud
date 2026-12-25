@@ -17,7 +17,8 @@ import { expect, it, onTestFinished } from "vitest";
 
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { SkillsSetup } from "./core/eval-kit/samples.js";
-import { skillsHome } from "./core/layout.js";
+import { projectHome } from "./core/layout-lists.js";
+import { pluginFormats, writtenFormat } from "./plugin-format.js";
 import { servedLedger } from "./core/served-model.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 import { kitRun } from "./eval-kit-adapter.js";
@@ -40,13 +41,9 @@ function skillsIn(dir: string, ...names: readonly string[]): string {
 }
 
 /** A plugin dir named `name` that carries `skills`. */
-function pluginNamed(
-  adapter: HarnessAdapter,
-  name: string,
-  ...skills: readonly string[]
-): string {
+function pluginNamed(name: string, ...skills: readonly string[]): string {
   const dir = makeTmpDir("kit-skills");
-  const manifest = join(dir, adapter.layout.manifestPath);
+  const manifest = join(dir, writtenFormat(pluginFormats()).manifest.path);
   mkdirSync(join(manifest, ".."), { recursive: true });
   writeFileSync(manifest, JSON.stringify({ name }));
   skillsIn(join(dir, "skills"), ...skills);
@@ -74,7 +71,7 @@ const foldersIn = (dir: string): readonly string[] =>
  * harness: the skills in its plugin dirs and its project, and those dirs.
  */
 async function startedWith(adapter: HarnessAdapter, setup: SkillsSetup) {
-  const home = skillsHome(adapter.layout) ?? "none";
+  const home = projectHome(adapter.layout, "skill") ?? "none";
   const got: { readonly skills: string[]; readonly dirs: string[] } = {
     skills: [],
     dirs: [],
@@ -116,13 +113,13 @@ const loose = (dir: string) => ({ kind: "skills", dir }) as const;
 
 sharedSuite("the skills a setup loads", (adapter) => {
   /** The folder this harness finds a project's own skills in. */
-  const home = skillsHome(adapter.layout) ?? "none";
+  const home = projectHome(adapter.layout, "skill") ?? "none";
 
   it("are its extensions' and its project's own, each by its author's name", async () => {
     const work = repoWith(join(home, "own"));
     const setup = {
       extensions: [
-        plugin(pluginNamed(adapter, "kit", "tdd")),
+        plugin(pluginNamed("kit", "tdd")),
         loose(skillsIn(makeTmpDir("kit-loose"), "wave")),
       ],
       project: { dir: work },
@@ -178,9 +175,7 @@ sharedSuite("the skills of a setup that cannot be loaded", (adapter) => {
     if (!adapter.harnessTesting) throw new Error("not a live adapter");
     const live = await adapter.liveDriver();
     const setup = {
-      extensions: ["a", "b"].map((name) =>
-        plugin(pluginNamed(adapter, name, "tdd")),
-      ),
+      extensions: ["a", "b"].map((name) => plugin(pluginNamed(name, "tdd"))),
     };
     const distinct =
       live.skillId?.("tdd", { name: "a" }) !==
@@ -211,7 +206,7 @@ async function runsWorkspaces(adapter: HarnessAdapter): Promise<boolean> {
 sharedSuite(
   "the skills listed for a setup are those its run loads",
   (adapter) => {
-    const home = skillsHome(adapter.layout) ?? "none";
+    const home = projectHome(adapter.layout, "skill") ?? "none";
 
     it.each([
       ["a plugin", "plugin", "skills/"],
@@ -266,7 +261,7 @@ sharedSuite(
 );
 
 sharedSuite("the skills listed for a setup at a commit", (adapter) => {
-  const home = skillsHome(adapter.layout) ?? "none";
+  const home = projectHome(adapter.layout, "skill") ?? "none";
 
   it("are those of the project's commit, not of the checkout", async () => {
     const setup = { project: { dir: movedRepo(home), ref: "HEAD" } };
@@ -302,7 +297,7 @@ sharedSuite("the copies a setup's skills are read from", (adapter) => {
         return dir;
       },
     };
-    const good = plugin(pluginNamed(adapter, "kit", "tdd"));
+    const good = plugin(pluginNamed("kit", "tdd"));
     const bad = loose(makeTmpDir("kit-empty"));
     await idsOn(adapter, { extensions: [good] }, machine);
     await expect(

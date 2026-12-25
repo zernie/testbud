@@ -3,7 +3,7 @@
  * checker, not by importing the modules.
  *
  * The three export gates (one name one door, a function budget per door, the
- * STABILITY.md table) all need the same facts: the entries are the keys of
+ * docs/api/README.md entry table) all need the same facts: the entries are the keys of
  * package.json `exports`, each entry's source is the file its `dist` path was
  * compiled from, and an export is a VALUE (it exists at runtime) or a TYPE
  * (it does not). The checker answers all of that, `export *` and re-exports
@@ -143,7 +143,7 @@ export function budgetNames(entry) {
 }
 
 /** The prefix a name carries when its export is not stable yet
- *  (STABILITY.md, "Naming"). */
+ *  (docs/contributing/api-stability.md, "Naming"). */
 export const EXPERIMENTAL_PREFIX = "experimental_";
 
 /**

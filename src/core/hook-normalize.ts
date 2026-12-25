@@ -194,24 +194,9 @@ export function hookEventNames(raw: unknown): string[] {
 }
 
 /**
- * What a plugin declares for hooks: nothing, or a block read from `file` (the
- * repo-relative path it came from) — `inManifest` when inline in the manifest
- * itself.
- */
-export type PluginHooks = { readonly declared: false } | DeclaredPluginHooks;
-
-/** A plugin's own hook declaration, and the file it was read from. */
-export interface DeclaredPluginHooks {
-  readonly declared: true;
-  readonly hooks: unknown;
-  readonly file: string;
-  readonly inManifest?: true;
-}
-
-/**
- * Where a registration came from: the hooks the loader chose for the repo
- * (a plugin manifest, its hook-convention file, or the project settings), or the
- * project settings a plugin manifest shadowed (`LoadedPlugin.shadowedSettingsHooks`).
+ * Where a registration came from: the hooks a session of the harness runs (a
+ * plugin's own, or the project's), or the project's hooks a plugin's own hide
+ * (`LoadedPlugin.shadowedSettingsHooks`).
  * Both are live — the first for whoever installs the plugin, the second for
  * whoever works in it.
  */
@@ -228,65 +213,46 @@ export interface HookBlock {
   readonly hooks: unknown;
 }
 
-/**
- * The project settings' hooks a plugin declaration shadows — none when the
- * declaration IS the settings file. A harness whose manifest and settings are
- * one file (Codex's `config.toml`) otherwise read the same lines twice: once as
- * the plugin's, once as the shadowed settings, and every hook was counted twice.
- */
-export function shadowedBy(
-  plugin: DeclaredPluginHooks,
-  layout: { readonly manifestPath: string; readonly settingsPath: string },
-  settings: () => unknown,
-): unknown {
-  return plugin.inManifest === true &&
-    layout.manifestPath === layout.settingsPath
-    ? undefined
-    : settings();
+/** The entries `hooks` registers for `event`: none unless they are a list. */
+function entriesOf(
+  hooks: Readonly<Record<string, unknown>>,
+  event: string,
+): readonly unknown[] {
+  const entries = hooks[event];
+  return Array.isArray(entries) ? entries : [];
 }
 
 /**
- * The blocks one harness reads: the plugin's declaration and the settings it
- * shadows, or the settings alone. The one reading both engines (disk and file
- * map) make, so they cannot disagree about which file a block came from. A
- * block that is absent is not a block.
+ * The hooks of files a harness loads together, as one value: each event's
+ * entries of every file, in the order of the files. One file is returned as it
+ * was written, so a shape testbud does not know stays readable to its checks.
  */
-export function hookBlocks(
-  plugin: PluginHooks,
-  layout: { readonly manifestPath: string; readonly settingsPath: string },
-  settings: () => unknown,
-): readonly HookBlock[] {
-  const at = (
-    origin: HookOrigin,
-    file: string,
-    hooks: unknown,
-  ): readonly HookBlock[] =>
-    hooks === undefined ? [] : [{ origin, file, hooks }];
-  if (!plugin.declared) return at("loaded", layout.settingsPath, settings());
-  return [
-    ...at("loaded", plugin.file, plugin.hooks),
-    ...at(
-      "shadowed-settings",
-      layout.settingsPath,
-      shadowedBy(plugin, layout, settings),
-    ),
-  ];
+function mergedHooks(loaded: readonly unknown[]): unknown {
+  if (loaded.length < 2) return loaded.at(0);
+  const known = loaded.filter(isRecord);
+  const events = [...new Set(known.flatMap((hooks) => Object.keys(hooks)))];
+  return Object.fromEntries(
+    events.map((event) => [event, known.flatMap((h) => entriesOf(h, event))]),
+  );
 }
 
 /**
- * The fields the loader reports from a harness's blocks: the hooks it chose
- * (what a run executes), the file it read them from, and the project settings
- * those shadow.
+ * The fields the loader reports from a harness's blocks: the hooks a run
+ * executes, the first file they were read from, and the project's hooks a
+ * plugin's own hide. A finding about one hook reads its block, which names the
+ * file, never this one.
  */
 export function chosenHooks(blocks: readonly HookBlock[]): {
   readonly hooks: unknown;
   readonly file: string | undefined;
   readonly shadowed: unknown;
 } {
-  const loaded = blocks.find((b) => b.origin === "loaded");
+  const from = (origin: HookOrigin): readonly HookBlock[] =>
+    blocks.filter((b) => b.origin === origin);
+  const loaded = from("loaded");
   return {
-    hooks: loaded?.hooks,
-    file: loaded?.file,
-    shadowed: blocks.find((b) => b.origin === "shadowed-settings")?.hooks,
+    hooks: mergedHooks(loaded.map((b) => b.hooks)),
+    file: loaded.at(0)?.file,
+    shadowed: mergedHooks(from("shadowed-settings").map((b) => b.hooks)),
   };
 }

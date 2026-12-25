@@ -3,7 +3,7 @@
  * tier's `stubs`. The rules and their matching are in `core/stub-rules.ts`; this
  * is the typed helper and the check over a run's recorded calls.
  *
- * ONE experimental root (STABILITY.md "one root per feature"): `rest` and
+ * ONE experimental root (docs/contributing/api-stability.md, "One experimental root per feature"): `rest` and
  * `called` are members, so no stable name rests on an unstable one. The rules
  * themselves are plain data (`ToolStub`): a `.mjs` literal of the same shape is
  * accepted, because the spec boundary parses `stubs` either way.

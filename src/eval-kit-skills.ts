@@ -8,19 +8,20 @@
  * ask here, so the names a scorer is checked against are the names its runs'
  * fires get.
  */
-import { join } from "node:path";
 
 import { sessionSkills } from "./core/always-loaded.js";
 import type { FoundSkill } from "./core/eval-kit/loaded-skills.js";
 import type { KitRunMachine } from "./core/eval-kit/machine.js";
 import type { SkillsSetup } from "./core/eval-kit/samples.js";
-import { skillsHome, type PluginLayout } from "./core/layout.js";
+import { projectHome } from "./core/layout-lists.js";
+import type { PluginLayout } from "./core/layout.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import {
   LOOSE_SKILLS_NAMESPACE,
-  pluginName,
   skillNamesIn,
   type PluginSkills,
+  installedSkillsDir,
+  pluginName,
 } from "./eval-skill-install.js";
 import {
   extensionNamed,
@@ -54,7 +55,7 @@ function withLaid<T>(
       laySetup(machine, setup, {
         base,
         workspace,
-        skillsHome: skillsHome(layout) ?? undefined,
+        skillsHome: projectHome(layout, "skill") ?? undefined,
       }),
     );
   } finally {
@@ -70,7 +71,7 @@ function carriedBy(ext: LaidExtension): PluginSkills {
     case "plugin":
       return {
         namespace: pluginName(ext.copy) ?? LOOSE_SKILLS_NAMESPACE,
-        skills: skillNamesIn(join(ext.copy, "skills")),
+        skills: skillNamesIn(installedSkillsDir(ext.copy)),
       };
     case "skills":
       return {

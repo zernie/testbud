@@ -18,6 +18,7 @@ import {
 import { claudeCodeDialect } from "../adapters/claude-code/dialect.js";
 import { codexDialect } from "../adapters/codex/dialect.js";
 import type { HarnessDialect } from "./dialect.js";
+import { joinedMcpNames } from "./mcp-names.js";
 
 test("clean 2-of-3 (Read + WebFetch, no exfil-only leg beyond fetch) → ...", () => {
   // Read (leg A) + WebSearch (leg B only) — no exfil leg → safe.
@@ -580,10 +581,9 @@ const probeDialect: HarnessDialect = {
   name: "probe",
   builtinAgentTools: ["Read", "Grep", "WebFetch", "Bash"],
   neverAvailableTools: [],
-  mcpToolPattern: /^mcp__[a-z0-9-]+__[a-z0-9-]+$/i,
+  mcpTool: joinedMcpNames("mcp__", "__"),
   hookEvents: [],
   instructionTargets: ["AGENTS.md"],
-  pluginRootToken: "PROBE_ROOT",
   skillFrontmatterKeys: ["name", "description"],
 };
 
@@ -658,4 +658,41 @@ test("forkTrifectaIssue: an agent the scan cannot read is an advisory naming why
     agent: "a",
     why: "spawns",
   });
+});
+
+const joined = joinedMcpNames("mcp__", "__");
+/** `probeDialect`, not saying the server of a plugin's own tool. */
+const hiding: HarnessDialect = {
+  ...probeDialect,
+  mcpTool: {
+    name: (q) => joined.name(q),
+    read: (q) =>
+      q.token.startsWith("mcp__plugin_")
+        ? { kind: "mcp", server: null, tool: q.token.split("__")[2] ?? null }
+        : joined.read(q),
+  },
+};
+const exfilOf = (tool: string, dialect = hiding, servers: string[] = []) =>
+  classifyTrifectaLegs([tool], dialect, servers).exfil;
+
+test("no way to grant an MCP tool loses its leg", () => {
+  [
+    "mcp__slack",
+    "mcp__slack__*",
+    "mcp__Slack__zz",
+    "mcp__plugin_team_slack__zz",
+    "mcp__plugin_p_db__create_pull_request",
+  ].forEach((tool) => {
+    // Guards: a server-wide grant, or a server the name hides, is still a leg.
+    assert.deepEqual(exfilOf(tool), [tool]);
+  });
+  // Guards: the harness offers no tool for the prefix in another letter case.
+  assert.deepEqual(exfilOf("MCP__slack__*"), []);
+});
+
+test("a spelling with no prefix is classified by the declared servers", () => {
+  const bare = { ...probeDialect, mcpTool: joinedMcpNames("", "_") };
+  // Guards: without the servers no name says MCP, with them the leg is there.
+  assert.deepEqual(exfilOf("slack_send", bare), []);
+  assert.deepEqual(exfilOf("slack_send", bare, ["slack"]), ["slack_send"]);
 });

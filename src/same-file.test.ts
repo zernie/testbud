@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { pipe, reverse, unique } from "remeda";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { skillsHome } from "./core/layout.js";
+import { projectHome } from "./core/layout-lists.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { diskView } from "./host/disk-view.io.js";
 import { realFilesOf } from "./same-file.js";
@@ -12,7 +12,7 @@ import { THREE } from "./third-harness.test-support.js";
 
 const LAYOUTS = THREE.map((h) => h.layout);
 const [A = "", B = "", ...REST] = unique(
-  LAYOUTS.flatMap((l) => skillsHome(l) ?? []),
+  LAYOUTS.flatMap((l) => projectHome(l, "skill") ?? []),
 );
 
 let dir = "";
@@ -72,7 +72,7 @@ it("two skills of one harness with one text are two", () => {
 
 it("a folder no harness of the run keeps skills in has no copies", () => {
   // Guards: a file being merged away because of a folder nobody reads.
-  const only = LAYOUTS.filter((l) => skillsHome(l) === A);
+  const only = LAYOUTS.filter((l) => projectHome(l, "skill") === A);
   expect(
     filesIn([write(`${A}/ship/SKILL.md`), write(`${B}/ship/SKILL.md`)], only),
   ).toBe(2);

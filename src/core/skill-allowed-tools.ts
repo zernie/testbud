@@ -12,7 +12,7 @@
  *  - a name the vocabulary holds, under any status: the subagent table's
  *    `withheld`/`conditional` say what a SUBAGENT loses, and a skill runs in
  *    the main session ({@link skillToolVocabulary});
- *  - an MCP tool (the dialect's `mcpToolPattern`);
+ *  - an MCP tool (as the dialect's `mcpTool` reads it);
  *  - an unknown name with no near match (`MultiEdit`, `BashOutput`, a tool
  *    newer than the catalog): testbud cannot tell a retired or new tool from
  *    an invented one, and this check claims only typos;

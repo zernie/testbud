@@ -9,10 +9,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
-import { skillsHome } from "./core/layout.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
 import { readerOf } from "./third-harness.test-support.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
+import { projectHome } from "./core/layout-lists.js";
 
 const CONFIG = ".testbudrc.json";
 const md = readerOf("CLAUDE.md");
@@ -20,7 +21,7 @@ const agents = readerOf("AGENTS.md");
 
 /** A file only `a` has: enough to say the repository uses it. */
 const ownFile = ({ layout }: HarnessAdapter): string =>
-  layout.settingsPath ?? layout.manifestPath;
+  committedSettings(layout).path;
 const listOf = (...harnesses: readonly HarnessAdapter[]): string =>
   JSON.stringify({
     harnesses: Object.fromEntries(harnesses.map((a) => [a.name, {}])),
@@ -40,7 +41,12 @@ const write = (rel: string, text: string): void => {
 };
 /** A skill where `a` looks for skills. */
 const writeSkill = (a: HarnessAdapter, at = "."): string => {
-  const rel = join(at, skillsHome(a.layout) ?? "", "invoice", "SKILL.md");
+  const rel = join(
+    at,
+    projectHome(a.layout, "skill") ?? "",
+    "invoice",
+    "SKILL.md",
+  );
   write(
     rel,
     "---\nname: invoice\ndescription: Use when the user wants an invoice written.\n---\n\nDo it.\n",

@@ -13,6 +13,7 @@
  */
 import type { HarnessDialect } from "./dialect.js";
 import { frontmatterList, readFrontmatter } from "./frontmatter-read.js";
+import { readMcpTool } from "./mcp-tool.js";
 import { skillToolVocabulary } from "./tool-contract.js";
 import { classify, typoOf, type HarnessVocabulary } from "./vocabulary.js";
 
@@ -55,11 +56,26 @@ export function resolveAllowedTools(
   return entries.flatMap((raw): readonly AllowedToolEntry[] => {
     const tool = raw.split("(")[0].trim();
     if (tool === "") return [];
-    if (dialect.mcpToolPattern.test(tool)) {
-      return [{ tool, resolution: { kind: "mcp" } }];
-    }
-    return [{ tool, resolution: resolutionOf(vocab, tool) }];
+    const known = resolutionOf(vocab, tool);
+    return [
+      {
+        tool,
+        resolution:
+          known.kind === "unknown" ? (asMcp(tool, dialect) ?? known) : known,
+      },
+    ];
   });
+}
+
+/**
+ * A name the catalog does not hold, read as an MCP tool or a whole server of
+ * them. One that only may be an MCP tool has no nearest name, so nothing calls
+ * it a typo.
+ */
+function asMcp(tool: string, dialect: HarnessDialect): ToolResolution | null {
+  const ref = readMcpTool(tool, dialect);
+  if (ref.kind === "unknown") return { kind: "unknown", nearest: null };
+  return ref.kind === "mcp" ? { kind: "mcp" } : null;
 }
 
 /** What the catalog says about one name, as an entry's resolution. */

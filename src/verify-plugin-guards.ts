@@ -402,7 +402,7 @@ const DERIVABLE_EVENT_VARS: Readonly<
  * Setting the variable rather than doing a second string substitution covers
  * BOTH spellings with one mechanism, and it is what the harness itself does: the
  * shell in a real session resolves that name because the harness put it in the
- * environment. The NAME is derived from `layout.pluginRootToken`, never written
+ * environment. The NAMES are derived from `layout.pluginRootTokens`, never written
  * out, so this stays correct for a harness that spells its root differently.
  *
  * The DECLARED half is the same argument one layer up. `HookProtocol.eventEnvVars`
@@ -490,7 +490,7 @@ function effectiveCwd(opts: SweepOptions, root: string): string {
  * Setting the variable rather than doing a second string substitution covers
  * BOTH spellings with one mechanism, and it is what the harness itself does: the
  * shell in a real session resolves that name because the harness put it in the
- * environment. The NAMES are derived from `layout.pluginRootToken` and
+ * environment. The NAMES are derived from `layout.pluginRootTokens` and
  * `layout.projectRootTokens`, never written out, so this stays correct for a
  * harness that spells its roots differently.
  *
@@ -531,9 +531,12 @@ function hookEnvironment(
   event: string,
   opts: SweepOptions,
 ): HookEnvironment {
-  const derived: Record<string, string> = {};
-  const rootVar = tokenName(adapter.layout.pluginRootToken);
-  if (rootVar !== null) derived[rootVar] = root;
+  const derived: Record<string, string> = Object.fromEntries(
+    adapter.layout.pluginRootTokens.flatMap((token) => {
+      const name = tokenName(token);
+      return name === null ? [] : [[name, root]];
+    }),
+  );
   for (const token of adapter.layout.projectRootTokens ?? []) {
     const name = tokenName(token);
     if (name !== null) derived[name] = project;

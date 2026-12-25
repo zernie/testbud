@@ -6,12 +6,12 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 
 import { ADAPTERS } from "./adapter-registry.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
+import { mapView } from "./core/map-view.js";
 import { diskView } from "./host/disk-view.io.js";
-import type { PluginLayout } from "./core/layout.js";
 import { expandMarketplace, inspectMarketplace } from "./marketplace.js";
 
 function write(dir: string, rel: string, content: string): void {
@@ -20,17 +20,21 @@ function write(dir: string, rel: string, content: string): void {
   writeFileSync(abs, content);
 }
 
-/** Where a marketplace lists its members: beside the layout's plugin manifest. */
-function marketplaceFile(layout: PluginLayout): string {
-  return join(dirname(layout.manifestPath), "marketplace.json");
-}
+const LISTING = "market.json";
+const SECOND = "market/second.json";
 
-for (const adapter of ADAPTERS) {
+/** Every harness, given listings of its own: a registered one may have none. */
+const LISTED = ADAPTERS.map(({ name, layout }) => ({
+  name,
+  layout: { ...layout, marketplaces: [LISTING, SECOND] },
+}));
+
+for (const adapter of LISTED) {
   test(`${adapter.name}: expandMarketplace expands a marketplace root into member plugin dirs`, () => {
     const dir = makeTmpDir("scan-mp");
     write(
       dir,
-      marketplaceFile(adapter.layout),
+      LISTING,
       JSON.stringify({
         name: "mp",
         plugins: [
@@ -61,7 +65,7 @@ for (const adapter of ADAPTERS) {
     const dir = makeTmpDir("scan-mp-inspect");
     write(
       dir,
-      marketplaceFile(adapter.layout),
+      LISTING,
       JSON.stringify({
         name: "mp",
         plugins: [
@@ -102,7 +106,7 @@ for (const adapter of ADAPTERS) {
     const dir = makeTmpDir("scan-mp-curated");
     write(
       dir,
-      marketplaceFile(adapter.layout),
+      LISTING,
       JSON.stringify({
         name: "curated",
         plugins: [
@@ -124,7 +128,7 @@ for (const adapter of ADAPTERS) {
     const dir = makeTmpDir("scan-mp-unnamed");
     write(
       dir,
-      marketplaceFile(adapter.layout),
+      LISTING,
       JSON.stringify({ plugins: [{ name: "a", source: "./plugins/a" }] }),
     );
     write(dir, "plugins/a/skills/sa/SKILL.md", "---\nname: sa\n---\n# sa\n");
@@ -132,5 +136,29 @@ for (const adapter of ADAPTERS) {
     cleanupTmpDir(dir);
     // Guards: `name` is optional in marketplace.json; without it the marketplace is still read, named by its directory.
     assert.deepEqual([mp?.name, mp?.onDisk.length], [basename(dir), 1]);
+  });
+
+  test(`${adapter.name}: every listing the layout names is looked at, the first that is one wins`, () => {
+    const listing = (name: string) =>
+      JSON.stringify({ name, plugins: [{ name: "a", source: "./a" }] });
+    const nameIn = (files: Readonly<Record<string, string>>) =>
+      inspectMarketplace(mapView(files, "/m"), adapter.layout)?.name;
+    // Guards: only the first path of the list being read.
+    assert.equal(nameIn({ [SECOND]: listing("second") }), "second");
+    assert.equal(
+      nameIn({ [LISTING]: "{ broken", [SECOND]: listing("second") }),
+      "second",
+    );
+    assert.equal(
+      nameIn({ [LISTING]: listing("first"), [SECOND]: listing("second") }),
+      "first",
+    );
+  });
+
+  test(`${adapter.name}: a layout with no listing makes no directory a marketplace`, () => {
+    const files = { [LISTING]: JSON.stringify({ name: "m", plugins: [] }) };
+    const layout = { ...adapter.layout, marketplaces: undefined };
+    // Guards: a path guessed for a harness that declares none.
+    assert.equal(inspectMarketplace(mapView(files, "/m"), layout), null);
   });
 }

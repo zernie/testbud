@@ -630,7 +630,7 @@ export function mergeHooksToml(
  *
  * ⚠️ DEPRECATED IN PLACE, not deleted, and the distinction matters: the
  * harness-driven path (`installHookFile` in `cli-main.ts`) goes through
- * `PluginLayout.settings.render` now, so no adapter's encoding is decided here
+ * the codec's `render` now, so no adapter's encoding is decided here
  * any more. The one remaining caller is `cli-main.ts`'s Codex-plugin wiring,
  * which writes `.codex/config.toml` for a harness it names ITSELF, at the
  * composition root — a caller that already knows the encoding, rather than one

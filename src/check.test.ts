@@ -633,12 +633,21 @@ test("check.hook over runHook: 126/127 fail both directions under every adapter'
   }
 });
 
-test("mcp(): matches an mcp__server__tool call", () => {
-  const t = makeTrace({ toolCalls: [toolCall("mcp__github__create_issue")] });
+test("mcp(): matches the server and the tool, whatever the call is named", () => {
+  const t = makeTrace({
+    toolCalls: [
+      toolCall("github-create_issue", {
+        mcp: { server: "github", tool: "create_issue" },
+      }),
+    ],
+  });
   assert.equal(mcp("github", "create_issue").eval(t).verdict, "pass");
   const miss = mcp("github", "list_issues").eval(t);
   assert.equal(miss.verdict, "fail");
-  assert.match(miss.message, /mcp__github__list_issues/);
+  assert.match(
+    miss.message,
+    /github\/list_issues, but the agent used .*github-create_issue/,
+  );
   assert.deepEqual(mcp("github", "x").toJSON(), {
     kind: "mcp",
     server: "github",

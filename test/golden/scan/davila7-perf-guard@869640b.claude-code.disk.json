@@ -60,7 +60,9 @@
       {
         "harness": {
           "name": "claude-code",
-          "pluginRootToken": "${CLAUDE_PLUGIN_ROOT}",
+          "pluginRootTokens": [
+            "${CLAUDE_PLUGIN_ROOT}"
+          ],
           "projectRootTokens": [
             "${CLAUDE_PROJECT_DIR}",
             "${CLAUDE_PROJECT}"
@@ -80,7 +82,9 @@
       {
         "harness": {
           "name": "claude-code",
-          "pluginRootToken": "${CLAUDE_PLUGIN_ROOT}",
+          "pluginRootTokens": [
+            "${CLAUDE_PLUGIN_ROOT}"
+          ],
           "projectRootTokens": [
             "${CLAUDE_PROJECT_DIR}",
             "${CLAUDE_PROJECT}"

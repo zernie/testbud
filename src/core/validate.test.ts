@@ -17,6 +17,7 @@ import {
   findInstructionFiles,
   loadConfig as loadConfigFor,
   configDefaults,
+  readRawConfig,
 } from "./validate.js";
 import { claudeCodeDialect } from "../adapters/claude-code/dialect.js";
 import {
@@ -655,6 +656,25 @@ const SHIPPED_RULE_DEFAULTS = {
   // A deprecation notice: reported, never gating on upgrade.
   "deprecated-key-files": "warn",
 };
+
+it("a config that is not JSON is refused by name, and an empty one is no config", () => {
+  const dir = mkdtempSync(join(tmpdir(), "config-text-"));
+  const write = (text: string): void => {
+    writeFileSync(join(dir, ".testbudrc.json"), text);
+  };
+  try {
+    write('{ "rules": ');
+    // Guards: a typo that silently puts every default back.
+    assert.throws(() => loadConfig(dir), /\.testbudrc\.json: not valid JSON/);
+    assert.equal(readRawConfig(dir), undefined);
+    write("null");
+    assert.throws(() => loadConfig(dir), /\.testbudrc\.json/);
+    write("");
+    assert.deepEqual(loadConfig(dir), loadConfig(join(dir, "none")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 describe("loadConfig", () => {
   let tmpDir: string;

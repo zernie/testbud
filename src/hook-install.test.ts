@@ -2,6 +2,7 @@
  * Hook-install suite (vitest): mergeHooksJson adds to an empty/existing settings object, preserves the user's own + a sibling testbud hook for a different file, is idempotent (recompile replaces, never duplicates), preserves non-hook top-level keys; mergeHooksToml flattens to Codex's {matcher,command} + round-trips; discoverHookFiles finds JS/TS under .testbud/hooks excluding stamps, [] when absent
  */
 import { describe, it, expect } from "vitest";
+import * as Schema from "effect/Schema";
 import {
   hookGateRef,
   hookRuntimeRef,
@@ -42,19 +43,39 @@ import { join } from "node:path";
 /** The project-root variables of the harness these merges are written for. */
 const CC = ["${CLAUDE_PROJECT_DIR}", "${CLAUDE_PROJECT}"] as const;
 
+/** A record with these fields known and every other key kept. */
+const open = <const F extends Schema.Struct.Fields>(fields: F) =>
+  Schema.StructWithRest(Schema.Struct(fields), [
+    Schema.Record(Schema.String, Schema.Unknown),
+  ]);
+const command = open({ type: Schema.String, command: Schema.String });
+const Nested = open({
+  hooks: Schema.Record(
+    Schema.String,
+    Schema.Array(open({ hooks: Schema.Array(command) })),
+  ),
+});
+const Flat = open({
+  hooks: Schema.Record(
+    Schema.String,
+    Schema.Array(open({ command: Schema.String })),
+  ),
+});
+const asNested = Schema.decodeUnknownSync(Nested);
+const asFlat = Schema.decodeUnknownSync(Flat);
+
 /** The merges as the Claude Code adapter calls them: its root variables bound. */
 const mergeHooksJson = (
   existing: Parameters<typeof mergeJsonWith>[0],
   compiled: Parameters<typeof mergeJsonWith>[1],
   hookPath: string,
-): ReturnType<typeof mergeJsonWith> =>
-  mergeJsonWith(existing, compiled, hookPath, CC);
+): typeof Nested.Type =>
+  asNested(mergeJsonWith(existing, compiled, hookPath, CC));
 const mergeHooksToml = (
   existing: Parameters<typeof mergeTomlWith>[0],
   compiled: Parameters<typeof mergeTomlWith>[1],
   hookPath: string,
-): ReturnType<typeof mergeTomlWith> =>
-  mergeTomlWith(existing, compiled, hookPath, CC);
+): typeof Flat.Type => asFlat(mergeTomlWith(existing, compiled, hookPath, CC));
 
 const compiled = {
   PreToolUse: [

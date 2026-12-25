@@ -65,7 +65,7 @@ export const codexHookProtocol: HookProtocol = {
   },
   mergeRegistrations(existing, compiled, managedBy) {
     return mergeHooksToml(
-      existing as Parameters<typeof mergeHooksToml>[0],
+      existing,
       compiled as Parameters<typeof mergeHooksToml>[1],
       managedBy,
       codexLayout.projectRootTokens ?? [],

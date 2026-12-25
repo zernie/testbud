@@ -81,7 +81,7 @@ export const claudeCodeHookProtocol: HookProtocol = {
   // and a core port may not name it.
   mergeRegistrations(existing, compiled, managedBy) {
     return mergeHooksJson(
-      existing as Parameters<typeof mergeHooksJson>[0],
+      existing,
       compiled as Parameters<typeof mergeHooksJson>[1],
       managedBy,
       claudeCodeLayout.projectRootTokens ?? [],

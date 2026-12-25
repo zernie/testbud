@@ -284,7 +284,7 @@ import {
 } from "./skill-links.js";
 import { removeTestbudDeclaration } from "./plugin-declaration.js";
 import type { HookProtocol } from "./core/hook-protocol.js";
-import { renderSettings, type SettingsCodec } from "./core/settings-codec.js";
+import { editSettings, SettingsFileError } from "./core/settings-edit.js";
 import {
   HOOK_ENTRY_FILE,
   initHookCommands,
@@ -664,6 +664,7 @@ import {
   pathsToFile,
 } from "./coverage-per-file.js";
 import { realFilesOf } from "./same-file.js";
+import { read } from "./host/disk-reads.io.js";
 import { diskView } from "./host/disk-view.io.js";
 import { evalHost } from "./host/workspace-host.io.js";
 import { processFacts } from "./host/process-facts.io.js";
@@ -6747,18 +6748,6 @@ type RowsPlan =
       readonly protocol: HookProtocol;
     };
 
-/** A settings file parsed by its codec: `{}` when absent, null when malformed. */
-function readSettings(
-  path: string,
-  codec: Readonly<SettingsCodec>,
-): Readonly<Record<string, unknown>> | null {
-  try {
-    return existsSync(path) ? codec.parse(readFileSync(path, "utf-8")) : {};
-  } catch {
-    return null;
-  }
-}
-
 /**
  * The repository's top level, or null outside one: the nearest directory up
  * from `dir` holding `.git` (a directory, or a worktree's file) — where
@@ -6811,18 +6800,22 @@ function plannedRows(name: string, at: Readonly<PackageSiteFacts>): RowsPlan {
 /** The rows merged into the text of one settings file, without writing. */
 function mergedRows(
   protocol: HookProtocol,
-  { path: rel, codec }: ConfigFile,
+  file: ConfigFile,
   site: Readonly<RowSite>,
 ): RowsPlan {
-  const path = resolve(process.cwd(), rel);
-  const settings = readSettings(path, codec);
-  if (settings === null)
-    return { kind: "none", why: `${rel} is not valid ${codec.label}` };
-  const merged = withRows(protocol, settings, site);
-  const changes = merged !== settings || !existsSync(path);
-  // Over the file as it is, so the user's comments survive (#1039).
-  const text = renderSettings(codec, { ...merged }, readTextOrUndefined(path));
-  return { kind: "merge", rel, path, text, changes, protocol };
+  const path = resolve(process.cwd(), file.path);
+  const previous = read(path);
+  try {
+    // Over the file as it is, so the user's comments survive (#1039).
+    const { before, after, text } = editSettings(file, previous, (settings) =>
+      withRows(protocol, settings, site),
+    );
+    const changes = after !== before || previous.kind === "missing";
+    return { kind: "merge", rel: file.path, path, text, changes, protocol };
+  } catch (e) {
+    if (e instanceof SettingsFileError) return { kind: "none", why: e.message };
+    throw e;
+  }
 }
 
 /** The settings with the rows merged in and the legacy declaration removed. */
@@ -6846,7 +6839,9 @@ function wireHarnessRows(
 ): readonly string[] {
   const rows = plannedRows(name, at);
   if (rows.kind === "none") {
-    console.log(`  No testbud hook rows for ${name}: ${rows.why}.`);
+    console.log(
+      `  No testbud hook rows for ${name}: ${rows.why.replace(/\.$/, "")}.`,
+    );
     return [];
   }
   const written = writeRows(rows);
@@ -7039,9 +7034,18 @@ function plannedGitignore(cwd: string): string | null {
  */
 async function packageManagerAccepted(plugin: boolean): Promise<boolean> {
   if (!plugin) return true;
-  const refusal = pnpRefusal((await managerHere(process.cwd())).facts);
+  const cwd = process.cwd();
+  const { facts, pkg } = await managerHere(cwd);
+  const unreadable = pkg === null && existsSync(resolve(cwd, PACKAGE_JSON));
+  const refusal = pnpRefusal(facts);
+  const lines = [
+    unreadable
+      ? `⚠ ${PACKAGE_JSON} cannot be read, so testbud is not added to it: fix the file, then re-run.`
+      : null,
+    refusal,
+  ].filter((line) => line !== null);
+  if (lines.length > 0) console.error(lines.join("\n"));
   if (refusal === null) return true;
-  console.error(refusal);
   setExitCode(1);
   return false;
 }
@@ -11783,17 +11787,12 @@ async function installHookFile(
   // CC-shaped entries was expressible under the enum and would have been
   // merged wrong; neither port can be wrong about its own half.
   const settingsAbs = resolve(process.cwd(), target.path);
-  const previous = readTextOrUndefined(settingsAbs);
-  const existing: Record<string, unknown> =
-    previous === undefined ? {} : target.codec.parse(previous);
-  const merged = adapter.hookProtocol.mergeRegistrations(
-    existing,
-    compiled.hooks,
-    ref,
+  // Over the file as it is, so the user's comments survive (#1039).
+  const { text } = editSettings(target, read(settingsAbs), (existing) =>
+    adapter.hookProtocol.mergeRegistrations(existing, compiled.hooks, ref),
   );
   mkdirSync(dirname(settingsAbs), { recursive: true });
-  // Over the file as it is, so the user's comments survive (#1039).
-  writeFileSync(settingsAbs, renderSettings(target.codec, merged, previous));
+  writeFileSync(settingsAbs, text);
 
   // No silent skips: warn loudly only where a hook's OUTPUT genuinely may not
   // apply on this harness. INJECT's `additionalContext` shape is now CONFIRMED
@@ -12947,6 +12946,14 @@ async function runVerb(argv: readonly string[]): Promise<void> {
     await runMigrate(args);
     return;
   }
+  // Hidden umbrella for runtime entrypoints emitted into hooks configs — never
+  // typed by a human. See handleHookRuntime / the cohesive-cli-surface rule.
+  // Before the config is read: a typo in it would exit 2 here, which a harness
+  // takes as a block, on every edit. A hook that needs the config reads it itself.
+  if (command === "hook-runtime") {
+    await handleHookRuntime(restArgs[0], restArgs.slice(1));
+    return;
+  }
   const config = loadRunConfig(projectRoot, args);
   // `.testbudrc.json#exclude`, parsed ONCE here and threaded to every walk that
   // polices the repo (src/exclude.ts). Built where the config is loaded so a
@@ -13733,12 +13740,6 @@ async function runVerb(argv: readonly string[]): Promise<void> {
 
     case "generate":
       await handleGenerate(restArgs, args);
-      break;
-
-    // Hidden umbrella for runtime entrypoints emitted into hooks configs — never
-    // typed by a human. See handleHookRuntime / the cohesive-cli-surface rule.
-    case "hook-runtime":
-      await handleHookRuntime(restArgs[0], restArgs.slice(1));
       break;
 
     default:

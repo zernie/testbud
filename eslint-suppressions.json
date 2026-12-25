@@ -362,7 +362,7 @@
   },
   "src/adapters/claude-code/hook-protocol.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
+      "count": 1
     },
     "boundaries/dependencies": {
       "count": 2
@@ -793,7 +793,7 @@
   },
   "src/adapters/codex/hook-protocol.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
+      "count": 2
     },
     "boundaries/dependencies": {
       "count": 2
@@ -1447,7 +1447,7 @@
       "count": 92
     },
     "functional/prefer-immutable-types": {
-      "count": 168
+      "count": 167
     },
     "local/no-group-names": {
       "count": 3
@@ -3063,17 +3063,8 @@
     }
   },
   "src/core/install-reader.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "boundaries/dependencies": {
       "count": 2
-    },
-    "functional/no-let": {
-      "count": 1
-    },
-    "functional/prefer-immutable-types": {
-      "count": 1
     }
   },
   "src/core/instruction-chain.test.ts": {
@@ -3934,7 +3925,7 @@
   },
   "src/core/settings-codec.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
+      "count": 3
     },
     "functional/prefer-immutable-types": {
       "count": 2
@@ -4439,7 +4430,7 @@
       "count": 2
     },
     "boundaries/dependencies": {
-      "count": 2
+      "count": 1
     },
     "complexity": {
       "count": 4
@@ -5291,9 +5282,6 @@
     "functional/no-loop-statements": {
       "count": 2
     },
-    "functional/prefer-immutable-types": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     },
@@ -5399,7 +5387,7 @@
       "count": 1
     },
     "functional/prefer-immutable-types": {
-      "count": 14
+      "count": 8
     },
     "max-lines": {
       "count": 1

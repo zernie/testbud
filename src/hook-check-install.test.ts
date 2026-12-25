@@ -175,6 +175,54 @@ sharedSuite("installHookCheck leaves out what it cannot cover", (adapter) => {
   });
 });
 
+sharedSuite("installHookCheck writes one settings file", (adapter) => {
+  it("the first committed one: a second, and a personal one, stay as they were", () => {
+    const { codec } = committedSettings(adapter.layout);
+    const others = ["second.settings", "personal.settings"] as const;
+    const two: HarnessAdapter = {
+      ...adapter,
+      layout: {
+        ...adapter.layout,
+        settings: {
+          repo: [committedSettings(adapter.layout), { path: others[0], codec }],
+          local: [{ path: others[1], codec }],
+        },
+      },
+    };
+    const dir = project(adapter, wired(adapter, G_HOOK));
+    const text = codec.render({ model: "m" });
+    try {
+      for (const other of others) writeFileSync(join(dir, other), text);
+      quietly(() => {
+        installHookCheck([two], dir);
+      });
+      assert.equal(sessionStartOf(adapter, dir).length, 1);
+      // Guards: a hook testbud wires landing in somebody's personal file.
+      for (const other of others)
+        assert.equal(readFileSync(join(dir, other), "utf-8"), text, other);
+    } finally {
+      cleanupTmpDir(dir);
+    }
+  });
+
+  it("a harness that declares no settings file is skipped", () => {
+    const none: HarnessAdapter = {
+      ...adapter,
+      layout: { ...adapter.layout, settings: undefined },
+    };
+    const dir = project(adapter, wired(adapter, G_HOOK));
+    const before = settingsOf(adapter, dir);
+    try {
+      quietly(() => {
+        installHookCheck([none], dir);
+      });
+      assert.equal(settingsOf(adapter, dir), before);
+    } finally {
+      cleanupTmpDir(dir);
+    }
+  });
+});
+
 test("with every registered harness together, every config gets the entry and they share one script", () => {
   const dir = makeTmpDir("hook-check-install");
   // One hook file per harness, each wired only in its own harness's settings.

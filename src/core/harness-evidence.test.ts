@@ -21,6 +21,7 @@ import {
   committedSettings,
   projectFolder,
 } from "../testing/layout-files.test-support.js";
+import type { PluginLayout } from "./layout.js";
 
 /** The registered harness that reads `file` as its instruction file. */
 function harnessOf(file: string): HarnessAdapter {
@@ -192,4 +193,35 @@ test("without a directory reader only the files a layout names count", () => {
     exists: (rel) => files.includes(rel),
   });
   assert.deepEqual(ev, { kind: "none" });
+});
+
+test("every file of a layout's lists is evidence, and an empty layout has none", () => {
+  const { codec } = committedSettings(agentsReader.layout);
+  const layout: PluginLayout = {
+    ...agentsReader.layout,
+    owns: { files: ["a.json", "b.json", "m.json", "l.json"], dirs: [] },
+    settings: {
+      repo: [
+        { path: "a.json", codec },
+        { path: "b.json", codec },
+      ],
+    },
+    manifests: [{ path: "m.json", codec }],
+    marketplaces: ["l.json"],
+  };
+  const of = (l: PluginLayout, file: string) =>
+    harnessEvidence<HarnessAdapter>([{ ...agentsReader, layout: l }], {
+      exists: (rel) => rel === file,
+    }).kind;
+  for (const file of ["a.json", "b.json", "m.json", "l.json"])
+    // Guards: a repository that only has the second file of a list "cannot tell".
+    assert.equal(of(layout, file), "own", file);
+  const none: PluginLayout = {
+    ...layout,
+    owns: { files: [], dirs: [] },
+    settings: undefined,
+    manifests: [],
+    marketplaces: undefined,
+  };
+  assert.notEqual(of(none, "a.json"), "own");
 });

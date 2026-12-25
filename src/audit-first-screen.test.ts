@@ -58,7 +58,7 @@ sharedSuite("the first screen keeps every alert", (adapter) => {
         writeFileSync(join(dir, rel), text);
       };
       write(layout.instructionFile, `# Rules\n${"word ".repeat(30_000)}`);
-      for (const { path, key, codec } of layout.mcpFiles.slice(0, 1))
+      for (const { path, key, codec } of layout.mcpFiles)
         write(path, codec.render(serverUnder(key)));
       const scan = applyRules(
         RULES,

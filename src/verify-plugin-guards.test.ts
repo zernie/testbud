@@ -835,6 +835,40 @@ describe("the variables checked are the ones the RUN will actually have", () => 
   });
 });
 
+sharedSuite("the plugin root variables a harness sets", (adapter) => {
+  const statuses = (pluginRootTokens: readonly string[]) => {
+    const at = harnessRepo(
+      adapter,
+      ["FIRST_ROOT", "SECOND_ROOT"].map((name) => ({
+        on: "PreToolUse",
+        matcher: "Bash",
+        command: `sh "$${name}/deny.sh"`,
+      })),
+    );
+    try {
+      writeFileSync(join(at, "deny.sh"), DENY_SCRIPT);
+      return experimental_runPluginGuards(at, {
+        cwd: at,
+        adapter: {
+          ...adapter,
+          layout: { ...adapter.layout, pluginRootTokens },
+        },
+      }).hooks.map((h) => h.status);
+    } finally {
+      rmSync(at, { recursive: true, force: true });
+    }
+  };
+
+  it("are all given to a hook, and none for a harness that sets none", () => {
+    // Guards: a harness's second name for the root reading as a missing variable.
+    expect(statuses(["${FIRST_ROOT}", "${SECOND_ROOT}"])).toEqual([
+      "measured",
+      "measured",
+    ]);
+    expect(statuses([])).toEqual(["unresolved", "unresolved"]);
+  });
+});
+
 describe("the harness's own project-root variables are supplied", () => {
   it("measures the commonest project-hook shape", () => {
     // `layout.projectRootTokens` declares what the harness sets, and the sweep

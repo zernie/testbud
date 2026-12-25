@@ -159,7 +159,7 @@ jobs:
               - '!.claude/**'
               - '!*.md'
 
-  # The vitest suite in four shards (#1132). Each shard runs its slice with
+  # The vitest suite in shards (#1132). Each shard runs its slice with
   # coverage collected but NOT gated, and hands a blob to `test` below, which
   # merges them and applies the 100% gate once. Every shard repeats the full
   # toolchain setup: the linter-binary tests live in the unit project, so a
@@ -172,7 +172,8 @@ jobs:
       # Every shard runs to the end, so one red run shows every failing file.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        # The one place the count lives: the steps read `strategy.job-total`.
+        shard: [1, 2, 3, 4, 5, 6]
     # Bounded 2026-08-19. Every job in this repository was unbounded, so a hung one
     # ran to GitHub's six-hour ceiling — the one failure mode a green checkmark
     # cannot show you, because it does not fail, it bills. Sizes are ~3-4x the
@@ -180,9 +181,9 @@ jobs:
     # see where the number came from instead of guessing again.
     # Unsharded, this job measured 13.5 min on 2026-12-09
     # (docs/contributing/ci-speed.md). A shard is the same ~100 s setup plus
-    # its slice of the suite, and the slowest slice is more than a quarter:
-    # shards split by path hash, not by duration. Estimated ~5 min; re-measure
-    # after the first sharded runs.
+    # its slice of the suite, and the slices are uneven: shards split by path
+    # hash, not by duration. Six since 2026-12-25: with four, the slowest shard
+    # took 4.7 to 6.7 min and twice in one day ran into the limit below.
     # TODO(#1137): 5 once every job runs under 3.5 min.
     timeout-minutes: 8
     steps:
@@ -294,10 +295,10 @@ jobs:
       # is `test`, over the merged blobs. `--coverage.reporter=none` drops the
       # partial table, which would read like a coverage figure; the blob keeps
       # the raw coverage either way.
-      - name: Run test shard ${{ matrix.shard }}/4 (coverage collected, gated in `test`)
+      - name: Run test shard ${{ matrix.shard }}/${{ strategy.job-total }} (coverage collected, gated in `test`)
         run: >-
           npm run coverage --
-          --shard=${{ matrix.shard }}/4
+          --shard=${{ matrix.shard }}/${{ strategy.job-total }}
           --reporter=default --reporter=blob
           --coverage.reporter=none
           --coverage.thresholds.lines=0
@@ -507,7 +508,8 @@ jobs:
       # stopped failing. A longer list to remember would not have fixed that; a
       # single list that CI INVOKES does — the pre-commit / just / mise pattern.
       #
-      # `npm run check` runs `build`, then the read-only checks in parallel, then
+      # `npm run check` runs `build` (skipped here: the Build step above did it,
+      # and nothing since wrote `dist/`), then the read-only checks in parallel, then
       # the file-WRITING ones serially (a writer beside a reader is a race), and
       # names whatever failed — which is what the per-step names here used to buy.
       # `node scripts/check.mjs --list` prints the commands without running them.
@@ -515,7 +517,7 @@ jobs:
       # The `uses: ./` steps in this job are NOT in it on purpose: they dogfood
       # this repo's own composite Action, which has no shell equivalent.
       - name: Check suite (`npm run check` locally; the unit suite runs in the `test` job)
-        run: npm run check -- --skip-unit
+        run: npm run check -- --skip-unit --skip-build
 
       # The Action's `compile` path (specs → markdown, ~6 s), so every command the
       # Action accepts runs through it here (src/action-dogfood.test.ts).

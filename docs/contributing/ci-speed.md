@@ -126,7 +126,7 @@ Measured 2026-12-10 on 4 cores, `src/` and `packages/report-view/src`: **254.8 s
 
 | lever                                                                                                                                                                                                                                                                 | measured or estimated saving                                   | issue                                                |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------- |
-| **Shard `test`** (done, [#1132](https://github.com/zernie/testbud/issues/1132)): four `test-shard` jobs and a merge job named `test`. See [Sharding the test job](#sharding-the-test-job).                                                                            | wall-clock only; billed minutes go up                          | [#439](https://github.com/zernie/testbud/issues/439) |
+| **Shard `test`** (done, [#1132](https://github.com/zernie/testbud/issues/1132)): six `test-shard` jobs and a merge job named `test`. See [Sharding the test job](#sharding-the-test-job).                                                                             | wall-clock only; billed minutes go up                          | [#439](https://github.com/zernie/testbud/issues/439) |
 | **`npm ci` in every job** (done, [#1133](https://github.com/zernie/testbud/issues/1133)): `.github/actions/node-deps` restores `node_modules` from a cache keyed on the OS, CPU architecture, Node version and `package-lock.json`, and runs `npm ci` only on a miss. | `npm ci` took 63 s in `check`; a restore is ~141 MB compressed | [#440](https://github.com/zernie/testbud/issues/440) |
 | **`platform.yml` triggers.** It runs when a pull request is opened or marked ready, on dispatch, and nightly, not on every push. Which of its jobs run on each event decides what a push waits for.                                                                   | not measured                                                   | [#438](https://github.com/zernie/testbud/issues/438) |
 | **Fewer jobs.** Each job repeats checkout, `npm ci` and build. Merging small jobs removes the repeats.                                                                                                                                                                | one setup per merged job                                       | [#902](https://github.com/zernie/testbud/issues/902) |
@@ -139,9 +139,9 @@ Measured 2026-12-10 on 4 cores, `src/` and `packages/report-view/src`: **254.8 s
 
 ## Sharding the test job
 
-`ci.yml` runs the vitest suite in four `test-shard` jobs and merges them in one job named `test`, the required check ([#1132](https://github.com/zernie/testbud/issues/1132)). It cuts the wait, not the bill: every shard repeats the ~100 s toolchain setup, so a run bills more minutes than one unsharded job did (an estimated ~14 → 20 to 24 per run). This repo is public, so the minutes are free.
+`ci.yml` runs the vitest suite in six `test-shard` jobs and merges them in one job named `test`, the required check ([#1132](https://github.com/zernie/testbud/issues/1132)). It cuts the wait, not the bill: every shard repeats the ~100 s toolchain setup, so a run bills more minutes than one unsharded job did (measured on 3c903ef5: 27 with four shards, 28 to 34 estimated with six). This repo is public, so the minutes are free.
 
-**Why the gate moved to the merge job.** A shard loads only the files its own tests import, so its coverage is partial by construction. A shard runs with coverage collected and the thresholds set to 0, and writes a blob report; `test` downloads the four blobs and runs `vitest --merge-reports --coverage`, where the thresholds in `vitest.config.ts` apply once, to the union. A gate relaxed inside a shard and still printing green would be the failure this repo exists to catch.
+**Why the gate moved to the merge job.** A shard loads only the files its own tests import, so its coverage is partial by construction. A shard runs with coverage collected and the thresholds set to 0, and writes a blob report; `test` downloads the blobs and runs `vitest --merge-reports --coverage`, where the thresholds in `vitest.config.ts` apply once, to the union. A gate relaxed inside a shard and still printing green would be the failure this repo exists to catch.
 
 **Why it stays honest.** Each was run locally:
 
@@ -149,4 +149,16 @@ Measured 2026-12-10 on 4 cores, `src/` and `packages/report-view/src`: **254.8 s
 - **Still bites** (2026-08-12): with `src/share-link.test.ts` removed, every shard exits 0 and the merged report shows `share-link.ts` at 0% and fails. Each shard records the whole include list and zero-fills what it never loaded. Again on 2026-12-10 with two shards: an uncovered function planted in `src/share-link.ts` fails the merged lines, functions and statements thresholds.
 - **Fails closed** (2026-12-10): merging one blob of two reports 85.91% of the same 3,734 statements and fails, so a lost or empty artifact turns the gate red rather than shrinking it.
 
-**Details that matter.** `.vitest/blob` sits under a dotdir, so the upload needs `include-hidden-files: true` or the artifact is silently empty. The merge needs no build: the v8 remap reads the TypeScript sources. `--coverage.reporter=none` on a shard drops only the partial table, not the blob. `test` runs whenever the shards ran (`!cancelled()`) and fails when any shard did not succeed, so a red shard never leaves the required check `skipped`, which a ruleset reads as a pass. vitest shards by a hash of the file path, not by duration, so the slowest shard carries more than a quarter of the time.
+**Details that matter.** `.vitest/blob` sits under a dotdir, so the upload needs `include-hidden-files: true` or the artifact is silently empty. The merge needs no build: the v8 remap reads the TypeScript sources. `--coverage.reporter=none` on a shard drops only the partial table, not the blob. `test` runs whenever the shards ran (`!cancelled()`) and fails when any shard did not succeed, so a red shard never leaves the required check `skipped`, which a ruleset reads as a pass. vitest shards by a hash of the file path, not by duration, so the slowest shard carries more than its share of the time.
+
+**Six shards since 2026-12-25.** With four, two jobs on that day were stopped at the 8-minute limit with every finished test green, and passed on a re-run or another commit. Job durations in seconds, setup included:
+
+| commit   | shard 1 | shard 2 | shard 3 |                         shard 4 |
+| -------- | ------: | ------: | ------: | ------------------------------: |
+| 4f3c48d0 |     302 |     304 |     305 | stopped at 481, re-run took 400 |
+| 5290fe6b |     265 |     364 |     310 |                             284 |
+| be7a7392 |     347 |     392 |     259 |                             280 |
+| 7d99e578 |     350 |     295 |     301 |                             385 |
+| 3c903ef5 |     364 |     288 |     323 |                  stopped at 493 |
+
+The `check` job was stopped at the same limit on 7d99e578. It built `dist/` twice, once in its own step and once inside `npm run check`, 42 s each. CI now passes `--skip-build` to the second. Its longest command is `lint`, 223 s on that run.

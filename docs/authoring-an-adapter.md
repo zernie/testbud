@@ -278,6 +278,85 @@ conformance kit also refuses:
 `owns` is not one of these lists. It names only your tool's own files and
 folders, not everything your tool reads (see [Wire it up](#wire-it-up)).
 
+### Optional: skills that are not one markdown file each
+
+By default testbud reads each skill, agent and command as one markdown file with
+a YAML header, in the folders `surfaces` lists. If your harness keeps them in
+another way, tell testbud with `experimental_sources` on the layout. Each kind
+(`skill`, `agent`, `command`) takes two functions, both optional:
+
+- `discover` says which entries exist. An entry is a file, plus an `id` when one
+  file holds several.
+- `parse` turns one entry into a record: its name, description, instructions and
+  tools.
+
+This harness keeps all its skills in `.myagent/skills.json`:
+
+<!-- testbud:check -->
+
+```ts
+import type {
+  FoundSurface,
+  SkillRecord,
+  SurfaceSource,
+} from "testbud/harness/kit";
+
+const FILE = ".myagent/skills.json";
+
+interface Row {
+  about: string;
+  text: string;
+  draft?: boolean;
+}
+
+// The file may be missing or broken: then it holds no skills.
+function rowsIn(text: string | null): Record<string, Row> {
+  try {
+    return JSON.parse(text ?? "{}")?.skills ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export const skills: SurfaceSource<SkillRecord> = {
+  discover: ({ repo, listed }) => [
+    ...listed, // what the folders in `surfaces` hold
+    ...Object.entries(rowsIn(repo.read(FILE))).map(
+      ([id, row]): FoundSurface => {
+        const entry = { path: FILE, id };
+        return row.draft
+          ? { kind: "not-loaded", entry, why: "it is a draft" }
+          : { kind: "loaded", entry };
+      },
+    ),
+  ],
+  parse({ entry, text, asMarkdown }) {
+    if (entry.id === undefined) return asMarkdown(); // a file from a folder
+    const row = rowsIn(text)[entry.id];
+    return { name: entry.id, description: row?.about, body: row?.text ?? "" };
+  },
+};
+```
+
+Then add it to the layout: `experimental_sources: { skill: skills }`. Every check
+now reads these skills like any other, and the report names each one
+`.myagent/skills.json#deploy`.
+
+- **Start from the default.** `listed` and `asMarkdown()` are what testbud would
+  have done without your code. Leave out a function to keep its default.
+- **testbud reads the files.** `repo` never shows an excluded path or one outside
+  the repository. Both functions are synchronous.
+- **Say what you skip.** A `not-loaded` entry is shown in the report with your
+  reason.
+- **Do not throw.** If `discover` throws, only the listed entries are read. If
+  `parse` throws, that entry is not loaded. The report says so in both cases, and
+  the conformance kit tries both functions on an empty repository and on broken
+  files.
+- **Line numbers.** Set `linesBefore` when `body` is whole lines of the file, so a
+  finding can name the line. Leave it out otherwise.
+
+The name starts with `experimental_`, so it may still change in a minor release.
+
 ### Optional: the test tier
 
 Set `harnessTesting: true` once testbud can spawn your binary against a mock

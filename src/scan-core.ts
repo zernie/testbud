@@ -530,8 +530,8 @@ function forkOf(
 
 /**
  * The path to REPORT for a scanned surface (dogfood E1). A plugin skill/agent is
- * materialized under a SYNTHETIC canonical key (the layout's `materializeRoot`
- * prefix, e.g. `.claude/agents/x.md`) that does NOT exist on disk; `sources[key]`
+ * materialized under a SYNTHETIC canonical key (`keyOf`: the folder a project
+ * keeps that kind in, e.g. `.claude/agents/x.md`) that does NOT exist on disk; `sources[key]`
  * holds the real absolute on-disk path. Report the real path made REPO-RELATIVE —
  * clickable in the terminal AND valid as a GitHub annotation `file=` — falling
  * back to the canonical key when no source is recorded (a repo-root surface whose

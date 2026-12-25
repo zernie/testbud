@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ADAPTERS } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { mapNonEmpty } from "./core/harness-evidence.js";
-import { projectHome } from "./core/layout-lists.js";
+import type { PluginLayout } from "./core/layout.js";
+import { projectHome, settingsFiles } from "./core/layout-lists.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { withoutRoots } from "./harness-selection.js";
 import {
@@ -34,13 +35,19 @@ function repo(...files: readonly string[]): string {
   return dir;
 }
 
+/** The first settings file of a layout. */
+const configOf = (layout: PluginLayout): readonly string[] =>
+  settingsFiles(layout)
+    .slice(0, 1)
+    .map((f) => f.path);
+
 const namesAt = (input: Parameters<typeof readersAt>[0]) =>
   readersAt(input).map((h) => h.adapter.name);
 const every = ADAPTERS.map((a) => a.name);
 
 describe("readersAt", () => {
   it("a repository several harnesses have files in is read as all of them", () => {
-    const root = repo("CLAUDE.md", agents.layout.settingsPath);
+    const root = repo("CLAUDE.md", ...configOf(agents.layout));
     expect(namesAt({ root })).toEqual(every);
   });
 

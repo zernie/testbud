@@ -563,9 +563,13 @@ const RUNNERS: Readonly<Record<ScenarioId, Runner>> = {
       new Container(ctx, image, dir, ["--network", "none", "--privileged"]),
       (c) => [
         c.probe("probe", dir, "standard"),
-        c.exec("eval", "npx testbud eval preflight.eval.mjs", {
-          ANTHROPIC_API_KEY: "sk-ant-scenario-dummy",
-        }),
+        c.exec(
+          "eval",
+          "npx testbud eval --harness=claude-code preflight.eval.mjs",
+          {
+            ANTHROPIC_API_KEY: "sk-ant-scenario-dummy",
+          },
+        ),
       ],
     );
   },

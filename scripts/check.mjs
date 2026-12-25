@@ -112,10 +112,26 @@ export const CI_JOBS_NOT_COVERED = [
     why: "platform.yml: the per-PR sandbox scenarios (#1062) — run a hook that executes its input, install packages with sudo and start Docker, so only on a machine you can throw away",
   },
   {
+    job: "sandbox-changes",
+    cmd: "",
+    why: "platform.yml: the path filter that decides whether `sandbox-on-change` runs; nothing to run locally",
+  },
+  {
+    job: "sandbox-on-change",
+    cmd: "npm run build && node test/e2e/sandbox-scenarios/run-scenario.ts --scenario 8",
+    ciOnly: true,
+    why: "platform.yml: the concurrency, air-gap and bounds sandbox rows (#1062), on a PR that changes what they test — same machine requirement as sandbox-scenarios",
+  },
+  {
     job: "sandbox-nightly",
     cmd: "npm run build && node test/e2e/sandbox-scenarios/run-scenario.ts --scenario 5-fedora",
     ciOnly: true,
-    why: "platform.yml, nightly: the distro, AppArmor, concurrency, air-gap and bounds sandbox rows (#1062) — same machine requirement as sandbox-scenarios",
+    why: "platform.yml, nightly: the distro and AppArmor sandbox rows (#1062) — same machine requirement as sandbox-scenarios",
+  },
+  {
+    job: "nightly-issue",
+    cmd: "",
+    why: "platform.yml, nightly: opens or updates the one issue about a red night — acts on GitHub, checks nothing itself",
   },
   {
     job: "harness",

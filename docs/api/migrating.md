@@ -2,7 +2,7 @@
 
 The migration tables for names the testing API and the adapter kit renamed or moved, with what to write instead.
 
-## Migrating to v84
+## Migrating to v83.2
 
 ### For an adapter author: a layout names files and folders in lists
 

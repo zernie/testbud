@@ -280,9 +280,10 @@ For a harness whose mock speaks the OpenAI Responses API, as Codex's does.
 ## Stability
 
 The whole entry is beta: a port, `HarnessAdapter` or a conformance function may
-change in a minor release, until an adapter for a third agent, besides Claude Code
-and Codex, ships on it. If you publish an adapter, pin the testbud version you
-built it against. The registry the
+change in a minor release, until
+[both criteria](../experimental.md) hold: adapters can find and parse their own
+files, and one for a third agent ships. If you publish an adapter, pin the testbud
+version you built it against. The registry the
 CLI selects from (`ADAPTERS`, `resolveHarnessSelection`, ...) is not exported: an
 adapter is a value you pass, e.g. `runHarnessTest(myHarness(), spec)`. The
 behaviour _behind_ the descriptors (the renderers, the mock HTTP server) is

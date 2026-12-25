@@ -52,7 +52,9 @@ Every check that runs something is at one of three levels.
 | **Eval**        | the real agent with your whole setup | a real model, many runs | `triggerRate`, `abTest`, `defineEval`  | your subscription           |
 
 **`testbud lint` comes before all three.** It reads your files and runs none of
-your hooks, scripts or agents.
+your hooks, scripts or agents. It finds what is written wrong, for example a
+skill header that does not load, or a path you [marked](lint.md) in `CLAUDE.md`
+that no longer exists.
 
 `testbud test` runs the first two levels, from `*.harness.ts` files. One file can hold both.
 `testbud eval` runs the third, from `*.eval.ts` files.

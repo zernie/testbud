@@ -608,7 +608,7 @@ and failed".
 
 ### The request a `task` returns
 
-It is the setup a harness test takes, plus the prompt and who runs it:
+It is the setup an integration test takes, plus the prompt and who runs it:
 
 | Field                  | What it is                                                                  |
 | ---------------------- | --------------------------------------------------------------------------- |

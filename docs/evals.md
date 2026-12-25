@@ -53,7 +53,7 @@ It does that by running the thing under test on both sides of an A/B and reading
 
 The signal is the **delta** between arms, not an absolute. Absolutes drift with model and task. Deltas are comparable.
 
-This is `abTest`: arms × trials → mean ± se per field, and a delta only counts if it clears the noise floor (`r.deltas.<field>` is `better` or `worse` only then, judged [case by case](api/eval-score.md#when-abdelta-gives-a-verdict)). It is **not** a prompt eval: the unit under test is the assembled harness, which a generic YAML-configured eval runner cannot reproduce.
+This is `abTest`: arms × trials → mean ± se per field, and a delta only counts if it clears the noise floor (`r.deltas.<field>` is `better` or `worse` only then, judged [case by case](api/eval-score.md#when-abdelta-gives-a-verdict)). It is **not** a prompt eval: the thing under test is your whole harness, which a generic YAML-configured eval runner cannot reproduce.
 
 ## The metric triple: bill, target, blast radius
 
@@ -76,7 +76,7 @@ This is `abTest`: arms × trials → mean ± se per field, and a delta only coun
 | promptfoo, DeepEval, … | metered API SDK         | billed **per token, every run** |
 | **testbud**            | your Claude Pro/Max sub | **$0 extra** beyond your sub    |
 
-That's why testbud can measure continuously, on every change, not once, while a per-token competitor cannot. Most of testbud needs no model at all. Only this measurement tier does, and it runs where your subscription already is.
+That's why testbud can measure continuously, on every change, not once, while a per-token competitor cannot. Most of testbud needs no model at all. Only an eval does, and it runs where your subscription already is.
 
 ### What a run reports, and the metered-API warning
 
@@ -646,9 +646,9 @@ Output was about 0.6% of session tokens but about 20% of the bill, so even a per
 
 > ⚠️ **Experimental & unstable.** Import from `testbud`, R3 starts containers rather than calling a model, so it is not behind the paid `testbud/eval` door. This surface is **not** covered by the [stability guarantee](../STABILITY.md), it may change shape or be removed without a major-version bump. Don't build a production workflow on it yet.
 
-The tiers above cover a skill's **output** and its **side-effect safety**, did it call / not call a tool, write / not write a file, with no container. What they don't yet do turnkey is let a skill **actually perform a side effect against a real service and verify the resulting state**: apply a migration to a real Postgres, then check the row landed.
+The evals above cover a skill's **output** and its **side-effect safety**, did it call / not call a tool, write / not write a file, with no container. What they don't yet do turnkey is let a skill **actually perform a side effect against a real service and verify the resulting state**: apply a migration to a real Postgres, then check the row landed.
 
-That's this tier. testbud **composes with a throwaway container** rather than reinventing a sandbox: a `ServiceSpec` declares a disposable service, it's started fresh, and it's force-removed on teardown.
+That's what this one adds. testbud **composes with a throwaway container** rather than reinventing a sandbox: a `ServiceSpec` declares a disposable service, it's started fresh, and it's force-removed on teardown.
 
 ### Safety: read this before running R3
 
@@ -760,8 +760,8 @@ testing it has two structural costs:
 - **It bills per token, every run.** The default `anthropic:` provider hits the
   metered API. Complex skills × trials × redteam matrices is how a suite reaches
   four figures a year.
-- **It tests a re-assembled agent, not your shipped harness.** A skill's real
-  behavior depends on the assembled harness, the real system prompt + your
+- **It tests an agent rebuilt from a config, not your shipped harness.** A skill's real
+  behavior depends on the whole harness, the real system prompt + your
   `CLAUDE.md`/`AGENTS.md` + skill selection + hooks. A YAML-configured provider
   can't reproduce that, and the #1 skill question, _does the description actually
   fire?_, isn't something completion-grading reaches.
@@ -892,7 +892,7 @@ To A/B a skill against no-skill, spread `abTest` with `arms: { baseline: {}, ski
 | "Does the skill fire?"                                  | ✅ Better, the `triggerRate` eval (recall + precision).                                                                                                                                                                                                                                                            |
 | Baseline vs skill A/B                                   | ✅ First-class (an `abTest` eval: arms + significance).                                                                                                                                                                                                                                                            |
 | **Redteam suites**                                      | ⚠️ **Not covered.** testbud has a safety-hook battery (`runGuardrail`) and judged adversarial checks, but **no redteam _generator_**. Keep promptfoo (or your own adversarial prompts) for that.                                                                                                                   |
-| Skills with **real side effects** (write to a DB, etc.) | 🧪 testbud has an **experimental** tier that runs the skill against a disposable container and checks the real result, [R3](#experimental-real-side-effect-testing). promptfoo has **no equivalent** (it grades the model's text. It never runs a real side effect), so this is a capability you _gain_, not lose. |
+| Skills with **real side effects** (write to a DB, etc.) | 🧪 testbud has an **experimental** eval that runs the skill against a disposable container and checks the real result, [R3](#experimental-real-side-effect-testing). promptfoo has **no equivalent** (it grades the model's text. It never runs a real side effect), so this is a capability you _gain_, not lose. |
 | `javascript`/`python` assertions                        | ✍️ Manual, port the logic into your own `score` function.                                                                                                                                                                                                                                                          |
 
 ## Runnable examples
@@ -907,5 +907,5 @@ To A/B a skill against no-skill, spread `abTest` with `arms: { baseline: {}, ski
 - [Coming from promptfoo](#coming-from-promptfoo): move your existing skill evals onto the subscription, check by check.
 - [What an eval can measure](eval-measurements.md): the reference, the batteries, your own scorers and statistics, the claims.
 - [The eval lock](eval-lock.md): how CI checks a committed eval result with no model.
-- [Testing your harness](harness-testing.md): the deterministic tiers (no model) under this one.
+- [Testing your harness](harness-testing.md): unit and integration tests, which need no real model.
 - [Linting your instruction files](lint.md): the lint layer, the free pre-filter to measurement.

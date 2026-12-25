@@ -41,7 +41,7 @@ Following prose is a matter of degree. The same memory docs say longer files "co
 
 ## Does my rule change what Claude does?
 
-Measure it. An `abTest` eval runs the same task with and without the rule on a real model, over several trials, on your Claude subscription. [The eval example](../checking/instruction-files.md#3-eval-real-model) uses an invented rule that no model could follow unasked.
+Measure it. An `abTest` eval runs the same task with and without the rule on a real model, over several trials, on your Claude subscription. [The eval example](../checking/instruction-files.md#4-eval-real-model) uses an invented rule that no model could follow unasked.
 
 To see whether a hook does better than the line in `CLAUDE.md`, compare the two: [a rule or a hook?](../eval-measurements.md#recipe-a-rule-or-a-hook) is one file to copy.
 

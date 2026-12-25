@@ -1,6 +1,6 @@
 # `testbud/harness/claude-code`
 
-The Claude Code pieces of a harness test: `claudeCode()`, the adapter object, the plugin loader,
+The Claude Code pieces of an integration test: `claudeCode()`, the adapter object, the plugin loader,
 the scripted Anthropic Messages mock, the parsers of Claude Code's output, and
 the typed spec builders checked against Claude Code's tool catalog.
 

@@ -6,7 +6,7 @@
 > `Result<ok, err>`, so the orchestrator's control flow is **deterministic** and a
 > test **asserts** the outcome instead of paying an LLM to judge prose.
 >
-> Where this fits the testing tiers: [`harness-testing.md`](harness-testing.md).
+> Where this fits: [the three levels](harness-testing.md#the-three-levels-unit-integration-eval).
 
 > **One import, one root.** Everything on this page hangs off `experimental_agent`:
 > `.result()`, `.railway()`, `.delegate()`, `.pipe()`, `.pipeStep()`, `.needs()`,
@@ -357,7 +357,7 @@ export default experimental_skill({
 
 ## See also
 
-- [`harness-testing.md`](harness-testing.md) — the testing tiers; the
+- [`harness-testing.md`](harness-testing.md) — unit, integration and eval; the
   "assert a subagent's typed outcome" section sits in the same family.
 - [`spec-format.md`](spec-format.md) — the spec format reference (targets,
   sections, rules, reference helpers).

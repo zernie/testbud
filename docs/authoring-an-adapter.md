@@ -56,7 +56,7 @@ the audit found on its own; and `advisories(read)`, which reports problems with
 your harness's install on this machine.
 
 CI type-checks this adapter against the current kit on every change. It has
-shell hooks and no test tier yet, the smallest shape that still runs your
+shell hooks and no integration tests yet, the smallest shape that still runs your
 users' hooks:
 
 <!-- testbud:check -->
@@ -357,7 +357,7 @@ now reads these skills like any other, and the report names each one
 
 The name starts with `experimental_`, so it may still change in any release.
 
-### Optional: the test tier
+### Optional: integration tests
 
 Set `harnessTesting: true` once testbud can spawn your binary against a mock
 model. The type then requires five more fields on the adapter: `runtime` and
@@ -403,10 +403,10 @@ export const runtime: HarnessRuntime = {
   },
   // Optional. Other files under HOME that hold your harness's login or keys,
   // beside `keepHomeFiles`. The sandbox denies them, with `keepHomeFiles`, to
-  // a confined harness test run with this adapter (harness-kit.md).
+  // a confined integration test run with this adapter (harness-kit.md).
   credentialFiles: [".myagent/config.json"],
   // Optional. Declare it once your binary, run inside the sandbox, reaches the
-  // mock through the egress proxy. Without it every harness test of this
+  // mock through the egress proxy. Without it every integration test of this
   // harness runs unconfined, and one that must be confined throws.
   // confinedRun: true,
   // Optional, read only with `confinedRun`. How the confined binary reaches the
@@ -712,7 +712,7 @@ extracted opportunistically as a second real implementation lands: the instructi
 in the compiler, the hook **decision-decode** beyond exit-code/values, and the
 model-mock **HTTP server** (the `ModelMock` descriptor names the wire format; the
 SSE renderer is per-harness). For a harness whose model can't be pointed at a
-custom endpoint (a closed, hosted agent), the mock-backed test tiers don't apply
+custom endpoint (a closed, hosted agent), integration tests don't apply
 — you still get the full **reference-verification** layer.
 
 ## See also

@@ -26,7 +26,7 @@ type-checked code**, and when you cross from **declaring** your harness to
    [railway-subagents.md](railway-subagents.md)). A frontmatter `description:` is a
    flat string; it can't carry a multi-field outcome, and a test has nothing
    deterministic to parse. **This is the differentiator** — the substrate the
-   [Test](harness-testing.md) and [Eval](evals.md) tiers build on.
+   [tests](harness-testing.md) and [evals](evals.md) build on.
 2. **Checked by a compiler you already run.** Rules are a type union, so tool
    names and rule IDs get a red squiggle at edit time via the generated `.d.ts`,
    before any testbud command, and `tsc` makes a stale reference

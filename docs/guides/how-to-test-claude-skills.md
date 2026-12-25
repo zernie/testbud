@@ -1,11 +1,11 @@
 ---
-title: "How to test Claude skills: a static check, a test, then an eval"
-description: "Test Claude Code skills cheapest first: a static check that needs nothing, a deterministic test with no API key, then a real-model eval."
+title: "How to test Claude skills: lint, unit, integration, eval"
+description: "Test Claude Code skills cheapest first: lint, a unit test of its scripts, an integration test with no API key, then an eval on a real model."
 ---
 
 # How to test Claude skills
 
-Test a Claude skill in three steps, cheapest first: a static check that needs nothing, a deterministic test that runs the real `claude` CLI against a scripted model with no API key, and a real-model eval on your Claude subscription. Only the eval shows whether the skill fires and whether its output is right. This is the short version. Every option is in [Checking skills](../checking/skills.md).
+Test a Claude skill cheapest first. **Lint** needs nothing. A **unit** test runs one of its scripts alone. An **integration** test runs the real `claude` CLI against a scripted model, with no API key. An **eval** runs a real model on your Claude subscription. Only the eval shows whether the skill fires and whether its output is right. This is the short version. Every option is in [Checking skills](../checking/skills.md).
 
 ## How do I check a skill without running it?
 
@@ -13,7 +13,9 @@ Test a Claude skill in three steps, cheapest first: a static check that needs no
 
 ## How do I test a skill without a model?
 
-`runHarnessTest` starts the real `claude` CLI with your skill loaded and a script in place of the model, so the run is free and repeatable. Adapted from testbud's own harness tests:
+Does the skill run a script? Unit-test that script with [`runScript`](../harness-testing.md#test-a-plain-program-runscript).
+
+Then write an integration test: `runHarnessTest` starts the real `claude` CLI with your skill loaded and a script in place of the model, so the run is free and repeatable. Adapted from testbud's own tests:
 
 ```js
 import { runHarnessTest, skip } from "testbud";
@@ -61,7 +63,7 @@ An eval runs the model several times and reports a rate, so judge the rate, neve
 - Does it steal a sibling's prompts? `experimental_selectionMatrix` (experimental: its report may change)
 - What does it try to do? `interceptTools` on the run request + a scorer over `run.toolCalls`
 
-Examples: [Checking skills](../checking/skills.md#3-eval-real-model). A trigger-rate eval with real numbers: [Claude skill not triggering?](claude-skill-not-triggering.md#how-do-i-measure-whether-a-skill-fires)
+Examples: [Checking skills](../checking/skills.md#4-eval-real-model). A trigger-rate eval with real numbers: [Claude skill not triggering?](claude-skill-not-triggering.md#how-do-i-measure-whether-a-skill-fires)
 
 ## How is this different from Claude's own tools?
 

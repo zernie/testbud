@@ -17,7 +17,7 @@ For every repository:
 - **the dependency:** `testbud` in `devDependencies`, added with your own package manager, because the spec and the test import it (`--ci-only` writes neither, so it leaves `package.json` and the lockfile alone). A repository with no `package.json` gets a private one, and `node_modules/` in `.gitignore`;
 - **the config:** `.testbudrc.json`, which harnesses you use and which rule groups fail the build;
 - **CI:** `.github/workflows/testbud.yml`, the `lint` gate on every pull request, plus `test` and [the eval check](eval-lock.md) when the repository has a `package.json`;
-- **the spec and a test:** an optional typed `.spec.ts` beside your instruction file (the instruction file itself stays as it is), its generated types and schema (`.testbud/generated.d.ts`, `.testbud/schema.json`), and [a starter harness test](#the-starter-test).
+- **the spec and a test:** an optional typed `.spec.ts` beside your instruction file (the instruction file itself stays as it is), its generated types and schema (`.testbud/generated.d.ts`, `.testbud/schema.json`), and [a starter test](#the-starter-test).
 
 Then, for each harness it detects (or you name with `--harness`):
 
@@ -137,7 +137,7 @@ each with the command that fixes it.
 
 ### The starter test
 
-`init` writes a starter harness test, `testbud.harness.ts`. A `.ts` harness gets type errors as you edit
+`init` writes a starter test, `testbud.harness.ts`. A `.ts` harness gets type errors as you edit
 it: a misspelled option or a wrong argument is red in your editor, not a failure
 after the run. `init` writes `testbud.harness.ts` whenever this machine can run
 it (`tsx` is installed, or Node strips the types itself), and
@@ -176,7 +176,7 @@ is **minimal**:
 - ✅ it adds `testbud` to `devDependencies` only if nothing declares it;
 - ✅ it writes the [`harnesses` list](harnesses.md#how-the-cli-picks-a-harness) into `.testbudrc.json` if it is missing, because `lint` needs it;
 - ❌ it does **not** add a CI workflow, change anything else in `.testbudrc.json`, scaffold a
-  harness test or schema, write specs for your hand-written files, change an
+  starter test or schema, write specs for your hand-written files, change an
   existing version pin.
 
 It then lists what a full setup would add in this repo, and the flag that does
@@ -415,7 +415,7 @@ Everything below runs with **only `npx`** (Node is fetched on demand), identical
 | `npx testbud audit`   |   ✅   | The four graded rings plus the two advisory ones ([the six rings](audit.md#the-six-rings)). A local report, like Lighthouse.                                                                                |
 | `npx testbud lint`    |   ✅   | The CI gate, reference integrity, subagent tool contracts, hook events/scripts, MCP resolution, skill triggers, lethal-trifecta. Exits `0`, or `2` on an `error` finding ([exit codes](cli.md#exit-codes)). |
 | `npx testbud compile` |   ✅   | The typed-spec path. A spec's `import … from "testbud/spec"` is resolved from the CLI's own install, so it needs no `node_modules/testbud` in your repo.                                                    |
-| `npx testbud test`    |   ✅   | The deterministic harness tier (`*.harness.mjs`), same resolution, so `import { runHook } from "testbud"` works uninstalled. You still author the test file in JS (see below).                              |
+| `npx testbud test`    |   ✅   | Unit and integration tests (`*.harness.mjs`), same resolution, so `import { runHook } from "testbud"` works uninstalled. You still author the test file in JS (see below).                                  |
 
 None of these read your repo's source language: they read the **harness** (`CLAUDE.md`/`AGENTS.md`, `skills/`, `agents/`, hooks, MCP config), which is markdown + shell regardless of what your app is written in.
 
@@ -435,7 +435,7 @@ jobs:
       - uses: zernie/testbud@v1
 ```
 
-On a repo with no `package.json`, `init` creates the private `package.json` described in the table above (so the install step has somewhere to land). The workflow's `harness` job, which runs `*.harness.*` files that `import "testbud"`, is written only when a `package.json` existed at that point. A non-JS repo that wants the JS test tier in CI adds one and re-runs `init`.
+On a repo with no `package.json`, `init` creates the private `package.json` described in the table above (so the install step has somewhere to land). The workflow's `harness` job, which runs `*.harness.*` files that `import "testbud"`, is written only when a `package.json` existed at that point. A non-JS repo that wants the JS tests in CI adds one and re-runs `init`.
 
 ### Linter cross-referencing for JVM / Go
 
@@ -459,7 +459,7 @@ See [`linter-support.md`](linter-support.md) for the full linter list and each t
 
 ### The Tested / Evaluated metrics for a native test loop
 
-`audit`/`lint` count testbud-native files for two advisory metrics (printed together as Tests & evals), split by what they cost and what they answer: `*.harness.mjs` feeds **Tested** (free, deterministic, every push) and `*.eval.mjs` feeds **Evaluated**, the paid real-model tier that is the only thing that can say whether a skill fires. A file matched by a custom `include` counts toward **Tested**.
+`audit`/`lint` count testbud-native files for two advisory metrics (printed together as Tests & evals), split by what they cost and what they answer: `*.harness.mjs` feeds **Tested** (free, deterministic, every push) and `*.eval.mjs` feeds **Evaluated**, the paid level that is the only thing that can say whether a skill fires. A file matched by a custom `include` counts toward **Tested**.
 
 > ⚠️ **Changed in 15.x:** `*.test.*` / `*.spec.*` no longer count. If you have a `foo.test.mjs` beside a skill, **rename it `foo.harness.mjs`**, see [the migration note](rules/untested-skill.md#migrating-a-test-named-footestmjs-changed-in-15x). If you test your skills through a native loop instead (a Kotlin test suite, a Go benchmark, a promptfoo config), point `include` at it so those files count, see [the external-suite section in the untested-skill rule](rules/untested-skill.md#counting-an-external-test-suite-promptfoo-a-home-grown-eval-loop).
 

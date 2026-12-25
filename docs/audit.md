@@ -126,14 +126,14 @@ skill trigger work as named? A missing file a compiled hook needs, a tool name t
 available and a skill whose description cannot route all answer it "no". The
 JSON (`audit --json`) keeps all six rings as they are.
 
-| Ring             | Asks                                            | Counts toward the grade? | Fed by                                                                                                                                                                                                                                                                                                |
-| ---------------- | ----------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Truthfulness** | Do the references resolve?                      | graded                   | instruction imports naming a missing file, a missing file a compiled hook needs (hand-written hook scripts are not checked). A skill naming a sibling skill that is not there is shown here as advisory and costs nothing. A path in prose needs a `testbud:` mark and is checked by `lint`, not here |
-| **Triggering**   | Can each skill fire, and fire alone?            | graded                   | skills whose description is missing or shorter than 20 characters, near-identical descriptions (the wrong one fires)                                                                                                                                                                                  |
-| **Structure**    | Will the harness load what you wrote?           | graded                   | unavailable agent tools, a typo in a skill's `allowed-tools`, MCP servers that cannot start, hooks on an unknown event, matchers that never fire, hooks that look like they block but do not, missing frontmatter, misplaced folders                                                                  |
-| **Safety**       | Does any unit hold the "lethal trifecta"?       | graded                   | a static read of each unit's tool set: can it read private data, take in untrusted content **and** send data out, a path for a prompt injection to send secrets out                                                                                                                                   |
-| **Tested**       | Does each surface have a testbud harness test?  | advisory                 | `*.harness.*` files covering your skills, agents and hooks (free, deterministic)                                                                                                                                                                                                                      |
-| **Evaluated**    | Has each surface been measured on a real model? | advisory                 | `*.eval.*` files covering your surfaces (real model, on your subscription)                                                                                                                                                                                                                            |
+| Ring             | Asks                                               | Counts toward the grade? | Fed by                                                                                                                                                                                                                                                                                                |
+| ---------------- | -------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Truthfulness** | Do the references resolve?                         | graded                   | instruction imports naming a missing file, a missing file a compiled hook needs (hand-written hook scripts are not checked). A skill naming a sibling skill that is not there is shown here as advisory and costs nothing. A path in prose needs a `testbud:` mark and is checked by `lint`, not here |
+| **Triggering**   | Can each skill fire, and fire alone?               | graded                   | skills whose description is missing or shorter than 20 characters, near-identical descriptions (the wrong one fires)                                                                                                                                                                                  |
+| **Structure**    | Will the harness load what you wrote?              | graded                   | unavailable agent tools, a typo in a skill's `allowed-tools`, MCP servers that cannot start, hooks on an unknown event, matchers that never fire, hooks that look like they block but do not, missing frontmatter, misplaced folders                                                                  |
+| **Safety**       | Does any unit hold the "lethal trifecta"?          | graded                   | a static read of each unit's tool set: can it read private data, take in untrusted content **and** send data out, a path for a prompt injection to send secrets out                                                                                                                                   |
+| **Tested**       | Does each surface have a unit or integration test? | advisory                 | `*.harness.*` files covering your skills, agents and hooks (free, deterministic)                                                                                                                                                                                                                      |
+| **Evaluated**    | Has each surface been measured on a real model?    | advisory                 | `*.eval.*` files covering your surfaces (real model, on your subscription)                                                                                                                                                                                                                            |
 
 Every ring is computed from files on disk. None of them runs anything. The
 Safety ring reads declared tool sets only. Whether your hooks _actually block_ is
@@ -377,7 +377,7 @@ every-commit).
 | Adoptability preview (broken refs in your instruction file)       |    -     |       -       |          ✓⁴           |
 | Safety battery (does a hook block?), `testbud`                    |    -     |       -       |          -⁵           |
 | Config severities + CI exit codes                                 |    ✓     |   read-only   |       read-only       |
-| **Cost tier**                                                     | free/det |   free/det    |     **model/sub**     |
+| **Cost**                                                          | free/det |   free/det    |     **model/sub**     |
 
 The executing checks ([the list](cli.md#the-executing-checks-audit-asks-interactive-only))
 share **one consent**: a plain `audit` is a read. At a TTY it **asks on every
@@ -386,7 +386,7 @@ the `testbud` testing API, not the report verb.
 
 ¹ Live MCP **starts your servers** (connects to real backends), so it's **own-repo
 only**. A foreign plugin's servers are never spawned.
-² The trigger tier needs model auth. It **degrades** ("unavailable") when
+² The trigger-rate eval needs model auth. It **degrades** ("unavailable") when
 absent and runs on your subscription (or a metered key).
 ⁴ The adoptability preview uses a model to draft a spec from your instruction file and
 then verifies every reference deterministically. The model runs only in the

@@ -24,7 +24,7 @@ Grade first, set up when you like what you see.
 
 ## Test
 
-- [`harness-testing.md`](harness-testing.md): tests only, no model: when a check is a test and when it is an eval, then pick what you want to test (script / hook / safety-hook battery / wiring / subagent outcome / side-effect boundary) and the tier that answers it, with a copy-paste first test and test CI.
+- [`harness-testing.md`](harness-testing.md): [the three levels](harness-testing.md#the-three-levels-unit-integration-eval), unit, integration and eval, and what each can prove. Then pick what you want to test (script / hook / safety-hook battery / wiring / subagent outcome / side-effect boundary) and what answers it, with a copy-paste first test and test CI.
 
 ## Eval
 
@@ -34,13 +34,13 @@ Grade first, set up when you like what you see.
 
 ## Check one part of your harness
 
-Each page walks one surface from the cheapest check to the most expensive: static (`lint` / `audit`), then a deterministic test, then an eval on a real model.
+Each page walks one surface in the same order: lint, unit, integration, eval. It says when a level does not apply. What the levels are: [unit, integration, eval](harness-testing.md#the-three-levels-unit-integration-eval).
 
 - [`checking/instruction-files.md`](checking/instruction-files.md): CLAUDE.md / AGENTS.md: references real, rules enabled, size, then present in context, then behaviour.
 - [`checking/hooks.md`](checking/hooks.md): matcher and event valid, blocks really block, `runHook` / the disaster battery, wired in, behaviour.
 - [`checking/skills.md`](checking/skills.md): **the page for testing a skill**: frontmatter, collisions, description budget, loads in the harness, trigger rate, A/B cost.
 - [`checking/subagents.md`](checking/subagents.md): tool contract, dangerous tool combinations, typed outcome, behaviour via the Task tool.
-- [`checking/output-styles.md`](checking/output-styles.md): an output style loads, what each reply printed, and the eval tier.
+- [`checking/output-styles.md`](checking/output-styles.md): an output style loads, what each reply printed, and whether a real model follows it.
 - [`skills.md`](skills.md): writing a SKILL.md: what belongs in prose and what in a gate.
 
 ## Guides
@@ -48,7 +48,7 @@ Each page walks one surface from the cheapest check to the most expensive: stati
 Short answers to common questions, each with the command that checks it. Also served at [testbud.dev/guides](https://testbud.dev/guides/).
 
 - [`guides/claude-skill-not-triggering.md`](guides/claude-skill-not-triggering.md): a skill that never fires, does not show up or does not load: every static cause, then how to measure the trigger rate.
-- [`guides/how-to-test-claude-skills.md`](guides/how-to-test-claude-skills.md): the short version of [`checking/skills.md`](checking/skills.md): static check, deterministic test, real-model eval.
+- [`guides/how-to-test-claude-skills.md`](guides/how-to-test-claude-skills.md): the short version of [`checking/skills.md`](checking/skills.md): lint, unit, integration, eval.
 - [`guides/claude-plugin-eval-vs-testbud.md`](guides/claude-plugin-eval-vs-testbud.md): Claude Code's own plugin evals beside testbud: what loads, what it costs, CI, and when each is enough.
 - [`guides/skill-creator-vs-testbud.md`](guides/skill-creator-vs-testbud.md): Anthropic's skill-writing skill beside testbud, and how to use both.
 - [`guides/agents-md-vs-claude-md.md`](guides/agents-md-vs-claude-md.md): which of `AGENTS.md` and `CLAUDE.md` Claude Code and Codex read, and one setup for both.
@@ -107,7 +107,7 @@ These work and are tested, but their names start with `experimental_` and can ch
 - **Arm**: one side of an A/B eval: the setup with the thing under test, or the one without it.
 - **Trial**: one run of one arm on one task. An eval repeats trials to average out model noise.
 - **Blast radius**: the correctness column of an eval: did the code still work, as a 1/0 check over what the agent wrote.
-- **R3**: the experimental eval tier where a skill performs a real side effect against a throwaway service container ([details](evals.md#experimental-real-side-effect-testing)).
+- **R3**: the experimental eval where a skill performs a real side effect against a throwaway service container ([details](evals.md#experimental-real-side-effect-testing)).
 - **srt**: `@anthropic-ai/sandbox-runtime`, the sandbox testbud uses to confine code it did not write (Seatbelt on macOS, bubblewrap on Linux) ([details](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded)).
 
 ## For AI agents

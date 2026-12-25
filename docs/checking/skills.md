@@ -1,16 +1,15 @@
 # Checking skills
 
-Whether a skill is **well-formed and loads** is a test; whether it **fires** on the right prompts only a real model can tell you (an eval). Which tier a question belongs to: [Test or eval?](../harness-testing.md#test-or-eval).
+Lint, unit and integration say whether a skill is **well-formed, loads and works**. Whether it **fires** on the right prompts, only a real model can tell you. What each level is, with one skill taken through all three: [The three levels](../harness-testing.md#the-three-levels-unit-integration-eval).
 
-Cheapest first:
+| Step           | Proves                                                                           | Needs                    |
+| -------------- | -------------------------------------------------------------------------------- | ------------------------ |
+| 1. Lint        | the frontmatter parses, the description is present (20+ characters) and distinct | nothing                  |
+| 2. Unit        | each script the skill runs does its job; its gates pass                          | nothing                  |
+| 3. Integration | the skill loads in the real agent and stays inside its tools                     | the agent's CLI (no key) |
+| 4. Eval        | it fires on the right prompts, and its output, cost and actions hold up          | a real model             |
 
-| step      | proves                                                                           | needs                      |
-| --------- | -------------------------------------------------------------------------------- | -------------------------- |
-| 1. static | the frontmatter parses, the description is present (20+ characters) and distinct | nothing                    |
-| 2. test   | the skill resolves in the real harness and stays inside its tools                | the harness's CLI (no key) |
-| 3. eval   | it fires on the right prompts, and its output, cost and actions hold up          | a real model               |
-
-## 1. Static: `testbud lint` / `testbud audit`
+## 1. Lint: `testbud lint` / `testbud audit`
 
 Reads the skill files. Nothing runs.
 
@@ -24,17 +23,34 @@ Reads the skill files. Nothing runs.
 - [`untested-skill`](../rules/untested-skill.md) — the skill ships with a test or eval.
 - Off by default: [`require-skill-spec`](../rules/require-skill-spec.md) (a `.spec.ts` behind each skill), and the experimental [`skill-resource-resolves`](../rules/skill-resource-resolves.md) and [`instruction-reference-resolves`](../rules/instruction-reference-resolves.md) (paths the skill names exist; never graded).
 
-Static checks can say a description is _usable_ (present, and 20 characters or
-longer; `audit` scores a shorter one as unable to trigger). They cannot say it _fires_:
-that is decided by a model at run time, which is why step 3a exists.
+Lint can say a description is _usable_ (present, and 20 characters or
+longer; `audit` scores a shorter one as unable to trigger). It cannot say it _fires_:
+the model decides that at run time, so it takes [an eval](#does-it-fire).
 
-## 2. Test: deterministic, no model
+## 2. Unit: the skill's scripts
+
+**A skill that is only text has nothing to unit-test.** Go to [integration](#3-integration-runharnesstest).
+
+**A skill that runs a script:** test the script alone with `runScript`, as in
+[the worked example](../harness-testing.md#one-skill-at-all-three-levels).
+→ [`runScript`](../harness-testing.md#test-a-plain-program-runscript)
+
+**A skill with `testbud:gate` markers** has its gates to test too. Its gate
+ladder is the list of commands those markers name (for example `npm test`), run
+in order and stopping at the first failure. Run it from a test with
+`runScript("npx testbud hook-runtime run-skill skills/my-skill/SKILL.md")` and
+assert the exit code (0 passed, 2 blocked). It is the one
+[runtime entrypoint](../cli.md#hook-runtime-kind-runtime-entrypoints-not-typed-by-hand)
+meant to be called from a test.
+→ [Testing a skill](../skills.md#testing-a-skill)
+
+## 3. Integration: `runHarnessTest`
 
 `runHarnessTest` loads the skill the way a real session does, against a
 scripted model. `check.skill(id)` asserts the skill resolved without error.
 `readSkillContract` reads the skill's own `allowed-tools:` and returns ready
 checks, so the tools it claims are verified rather than restated.
-→ [`runHarnessTest`](../harness-testing.md#test-the-assembled-machine-runharnesstest),
+→ [`runHarnessTest`](../harness-testing.md#test-the-whole-setup-runharnesstest),
 [Check a skill against its own `allowed-tools:`](../api/testbud.md#check-a-skill-against-its-own-allowed-tools)
 
 A skill of your own project, in `.claude/skills/<name>/`, runs in the sandbox,
@@ -67,7 +83,7 @@ assertChecks(trace, [c.activation, ...c.surface]);
 `runHarnessTest` needs the `claude` CLI on `PATH`. Without it the run throws
 (`WorkspaceRefusalError: … cannot read a version from claude-code --version`)
 and `testbud test` reports the file as **failed** (exit `1`). A machine that
-should not run this tier, such as a CI job without `claude`, needs the test to
+should not run this test, such as a CI job without `claude`, needs the test to
 say so. Check first and call `skip(reason)` from `testbud`:
 
 ```ts
@@ -79,7 +95,7 @@ if (spawnSync("claude", ["--version"]).error) skip("no claude CLI on PATH");
 ```
 
 The script exits `77` and `testbud test` prints `⊘ … SKIPPED`, still exit `0`.
-Add `--no-skip` in a CI job that must run this tier, so a skip fails it.
+Add `--no-skip` in a CI job that must run it, so a skip fails it.
 
 A folder of skills outside the project loads as `extensions: [{ kind: "skills", dir }]`,
 where `dir` holds `<name>/SKILL.md`. On Claude Code such a skill's id is
@@ -116,16 +132,7 @@ const trace = await runHarnessTest(
 The scripted model loads the skill because the script says so. This proves
 the wiring and the tool surface, never that a real model would pick it.
 
-A skill with `testbud:gate` markers has one more deterministic check. Its gate
-ladder is the list of commands those markers name (for example `npm test`), run
-in order and stopping at the first failure. Run it from a test with
-`runScript("npx testbud hook-runtime run-skill skills/my-skill/SKILL.md")` and
-assert the exit code (0 passed, 2 blocked). It is the one
-[runtime entrypoint](../cli.md#hook-runtime-kind-runtime-entrypoints-not-typed-by-hand)
-meant to be called from a test.
-→ [Testing a skill](../skills.md#testing-a-skill)
-
-## 3. Eval: real model
+## 4. Eval: real model
 
 An eval runs a real model on your Claude subscription, not a metered API key
 ([what it costs](../evals.md#why-you-can-afford-to-run-it)). Firing is the

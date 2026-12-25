@@ -28,6 +28,7 @@ import {
 import { buildHarnessWorld, type WorldAdditions } from "./harness-world-run.js";
 import { worldHost } from "./host/world-host.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
 
 interface Attempt {
   readonly spec?: Setup;
@@ -91,7 +92,7 @@ function hookWithoutRuntime(layout: PluginLayout): Record<string, string> {
   return {
     [program]: "export default {};\n",
     [`${program}.json`]: JSON.stringify({ stamp: "s", role: "react" }),
-    [layout.settingsPath]: layout.legacySettings.render({
+    [committedSettings(layout).path]: committedSettings(layout).codec.render({
       hooks: { PreToolUse: [{ matcher: "Bash", hooks: [handler] }] },
     }),
   };

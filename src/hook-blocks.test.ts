@@ -5,6 +5,7 @@ import { ADAPTERS } from "./adapter-registry.js";
 import type { PluginLayout } from "./core/layout.js";
 import { mapView } from "./core/map-view.js";
 import { hookBlocksOf, hookFilePaths, hookSourceOf } from "./hook-blocks.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
 
 type Files = Readonly<Record<string, string>>;
 
@@ -13,7 +14,7 @@ const block = (command: string) => ({
   PreToolUse: [{ hooks: [{ type: "command", command }] }],
 });
 const settingsWith = (layout: PluginLayout, command: string): Files => ({
-  [layout.settingsPath]: layout.legacySettings.render({
+  [committedSettings(layout).path]: committedSettings(layout).codec.render({
     hooks: block(command),
   }),
 });
@@ -31,7 +32,7 @@ describe.each(WITH_HOOKS)("$name", ({ layout, hookFile }) => {
       loaded: [
         {
           origin: "loaded",
-          file: layout.settingsPath,
+          file: committedSettings(layout).path,
           hooks: block("from-settings"),
         },
       ],

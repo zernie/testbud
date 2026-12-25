@@ -33,6 +33,7 @@ import {
   yaml,
 } from "./core/frontmatter-read.js";
 import { declaringMd } from "./testing/harness-list.test-support.js";
+import { projectFolder } from "./testing/layout-files.test-support.js";
 
 const REPO = resolve(import.meta.dirname, "..");
 const CLI = join(REPO, "dist", "cli.js");
@@ -57,19 +58,12 @@ function run(...args: readonly string[]): { code: number; out: string } {
   return { code: r.status ?? 1, out: `${r.stdout}${r.stderr}` };
 }
 
-/** `<root>/<surface>/<rest>`, skipping a root the layout does not have. */
+/** `rest` in the folder a project keeps `surface` in. */
 const under = (
   layout: PluginLayout,
   surface: "skill" | "agent",
   rest: string,
-): string =>
-  [
-    layout.userSurfaceRoot,
-    layout.legacySurfaces[surface] ?? `${surface}s`,
-    rest,
-  ]
-    .filter((part) => part !== undefined && part !== "")
-    .join("/");
+): string => `${projectFolder(layout, surface)}/${rest}`;
 
 /** The fence fields of a pure skill fenced for `harness`, as spec source. */
 const pureFields = (harness: string): string =>

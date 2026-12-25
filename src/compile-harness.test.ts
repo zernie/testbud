@@ -12,7 +12,6 @@ import {
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { CompileError } from "./core/compile.js";
 import { mapNonEmpty, type NonEmpty } from "./core/harness-evidence.js";
-import { skillsHome } from "./core/layout.js";
 import type { SpecKind } from "./core/spec.js";
 import type {
   ChosenHarnesses,
@@ -20,6 +19,7 @@ import type {
   HarnessSelection,
 } from "./harness-selection.js";
 import { readerOf, THREE, thirdHarness } from "./third-harness.test-support.js";
+import { projectHome } from "./core/layout-lists.js";
 
 const md = readerOf("CLAUDE.md");
 const agents = readerOf("AGENTS.md");
@@ -54,7 +54,7 @@ const under = (
 
 const names = (...as: readonly HarnessAdapter[]) => as.map((a) => a.name);
 const skillOf = (a: HarnessAdapter) =>
-  `${skillsHome(a.layout) ?? ""}/s/SKILL.md`;
+  `${projectHome(a.layout, "skill") ?? ""}/s/SKILL.md`;
 
 describe("the spec's own path names its harnesses", () => {
   it("an instruction file is its reader's, and one two of three read is both of theirs", () => {

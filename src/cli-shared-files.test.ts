@@ -12,13 +12,13 @@ import * as Schema from "effect/Schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { adapterForInstructionFile } from "./adapter-registry.js";
-import { skillsHome } from "./core/layout.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
+import { projectHome } from "./core/layout-lists.js";
 
 const readerOf = (file: "CLAUDE.md" | "AGENTS.md") => {
   const a = adapterForInstructionFile(file);
-  const home = a === undefined ? null : skillsHome(a.layout);
+  const home = a === undefined ? null : projectHome(a.layout, "skill");
   if (a === undefined || home === null) throw new Error(`nobody reads ${file}`);
   return { name: a.name, home };
 };

@@ -28,6 +28,7 @@ import { opencodeAdapter } from "./adapters/opencode/adapter.js";
 import { commandsIn } from "./hook-check.js";
 import { installHookCheck } from "./hook-check-install.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
 
 /** A harness whose hooks are shell commands in a settings file. */
 type ShellHookAdapter = HarnessAdapter & {
@@ -42,11 +43,11 @@ function wired(adapter: ShellHookAdapter, ref: string, exit = 2): string {
 
 /** Write the harness's settings file with one PreToolUse Bash hook running `command`. */
 function wire(adapter: ShellHookAdapter, dir: string, command: string): void {
-  const file = join(dir, adapter.layout.settingsPath);
+  const file = join(dir, committedSettings(adapter.layout).path);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(
     file,
-    adapter.layout.legacySettings.render(
+    committedSettings(adapter.layout).codec.render(
       adapter.hookProtocol.registration("PreToolUse", "Bash", command),
     ),
   );
@@ -75,11 +76,11 @@ function quietly<T>(fn: () => T): { result: T; warnings: string[] } {
 }
 
 const settingsOf = (adapter: ShellHookAdapter, dir: string): string =>
-  readFileSync(join(dir, adapter.layout.settingsPath), "utf-8");
+  readFileSync(join(dir, committedSettings(adapter.layout).path), "utf-8");
 
 /** The SessionStart commands in the harness's settings, whatever its shape. */
 function sessionStartOf(adapter: ShellHookAdapter, dir: string): string[] {
-  const settings = adapter.layout.legacySettings.parse(
+  const settings = committedSettings(adapter.layout).codec.parse(
     settingsOf(adapter, dir),
   );
   const hooks = settings["hooks"];
@@ -132,7 +133,7 @@ sharedSuite("installHookCheck writes the check once", (adapter) => {
       });
       assert.equal(existsSync(join(dir, ".testbud", "hook-check.sh")), false);
       assert.equal(
-        existsSync(join(dir, dirname(adapter.layout.settingsPath))),
+        existsSync(join(dir, dirname(committedSettings(adapter.layout).path))),
         false,
       );
     } finally {

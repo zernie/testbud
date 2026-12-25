@@ -11,12 +11,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ADAPTERS } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
-import { skillsHome } from "./core/layout.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
 import { RULES } from "./rules/index.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { UNSUPPORTED_TOOLS } from "./unsupported-tools.js";
+import { projectHome, foldersOf } from "./core/layout-lists.js";
 
 const COPILOT = "GitHub Copilot";
 const COPILOT_FILE = ".github/copilot-instructions.md";
@@ -50,7 +50,7 @@ const copilot = (): void => {
   skill(".github/skills", "tag");
 };
 const homeOf = ({ name, layout }: HarnessAdapter): string => {
-  const home = skillsHome(layout);
+  const home = projectHome(layout, "skill");
   if (home === null) throw new Error(`${name} reads no skills folder`);
   return home;
 };
@@ -318,7 +318,7 @@ sharedSuite(
 
     it("are read under a declared root", async () => {
       declare(adapter, { roots: [".github"] });
-      skill(`.github/${adapter.layout.legacySurfaces.skill ?? ""}`, "cut");
+      skill(`.github/${foldersOf(adapter.layout, "skill")[0].dir}`, "cut");
       // Guards: a folder testbud was told to check called unsupported.
       expect(await coverageIn(["audit"])).toEqual({ checked: 2, skipped: [] });
     });

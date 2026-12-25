@@ -17,6 +17,10 @@ import {
   type EvidenceReader,
   type HarnessEvidence,
 } from "./harness-evidence.js";
+import {
+  committedSettings,
+  projectFolder,
+} from "../testing/layout-files.test-support.js";
 
 /** The registered harness that reads `file` as its instruction file. */
 function harnessOf(file: string): HarnessAdapter {
@@ -35,15 +39,15 @@ function declared(path: string | undefined, what: string): string {
 }
 
 const md = {
-  manifest: mdReader.layout.manifestPath,
-  settings: declared(mdReader.layout.settingsPath, "settings"),
-  marketplace: declared(mdReader.layout.marketplacePath, "a marketplace"),
+  manifest: declared(mdReader.layout.manifests.at(0)?.path, "a manifest"),
+  settings: declared(committedSettings(mdReader.layout).path, "settings"),
+  marketplace: declared(mdReader.layout.marketplaces?.[0], "a marketplace"),
 };
 /** A file in the CLAUDE.md reader's own dot-directory. */
 const inMdDir = (rel: string): string => `${dirname(md.settings)}/${rel}`;
 const agents = {
-  manifest: agentsReader.layout.manifestPath,
-  skill: `${declared(agentsReader.layout.legacySurfaces.skill, "a skill dir")}/foo/SKILL.md`,
+  settings: committedSettings(agentsReader.layout).path,
+  skill: `${projectFolder(agentsReader.layout, "skill")}/foo/SKILL.md`,
 };
 
 /** An in-memory repository holding exactly `files` (a directory exists when a file is under it). */
@@ -84,7 +88,7 @@ test("a harness registered later that also reads CLAUDE.md changes no answer", (
       owns: { files: [], dirs: [".late"] },
     },
   };
-  for (const files of [["CLAUDE.md"], [md.settings], [agents.manifest]]) {
+  for (const files of [["CLAUDE.md"], [md.settings], [agents.settings]]) {
     const longer = harnessEvidence([...ADAPTERS, late], repo(...files));
     // Guards: a new registration making a repository that worked "cannot tell".
     assert.equal(winner(longer), winner(evidence(...files)), files.join());
@@ -102,13 +106,13 @@ function winner(ev: HarnessEvidence): HarnessAdapter | undefined {
 test("a plugin manifest, a settings file, a marketplace listing are each own evidence", () => {
   for (const file of [md.manifest, md.settings, md.marketplace])
     assert.equal(winner(evidence(file)), mdReader, file);
-  assert.equal(winner(evidence(agents.manifest)), agentsReader);
+  assert.equal(winner(evidence(agents.settings)), agentsReader);
 });
 
 test("a file under a harness's dot-directory is own evidence — a skill with no settings counts (v1 R#3)", () => {
   const ev = evidence(inMdDir("skills/x/SKILL.md"));
   assert.equal(winner(ev), mdReader);
-  assert.equal(winner(evidence(agents.manifest, "AGENTS.md")), agentsReader);
+  assert.equal(winner(evidence(agents.settings, "AGENTS.md")), agentsReader);
 });
 
 test("an empty dot-directory is not evidence (v2 P2)", () => {
@@ -153,14 +157,14 @@ test("generic plugin-root dirs are never evidence: AGENTS.md + commands/ + hooks
 
 test("own files of several harnesses name all of them in registry order, each with its strength", () => {
   for (const other of ["CLAUDE.md", inMdDir("settings.local.json")]) {
-    const ev = evidence(agents.manifest, other);
+    const ev = evidence(agents.settings, other);
     const found = ev.kind === "own" ? ev.found : [];
     // Guards: a harness with a stronger file drops, or goes before, one registered earlier (#1438).
     assert.deepEqual(
       found.map((f) => [f.adapter, f.path, f.strength]),
       [
         [mdReader, other, 1],
-        [agentsReader, agents.manifest, 3],
+        [agentsReader, agents.settings, 3],
       ],
     );
   }

@@ -46,6 +46,7 @@ import { hookMatcherReach } from "./core/hook-matcher.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 // eslint-disable-next-line local/harness-scope -- opencode is the prototype without shell hooks, outside the registry
 import { opencodeAdapter } from "./adapters/opencode/adapter.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
 
 /** Denies every call it is spawned for — the unconditional-guard shape. */
 /**
@@ -438,9 +439,12 @@ function harnessRepo(
     for (const [on, entries] of Object.entries(reg))
       hooks[on] = [...(hooks[on] ?? []), ...entries];
   }
-  const file = join(at, adapter.layout.settingsPath);
+  const file = join(at, committedSettings(adapter.layout).path);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, adapter.layout.legacySettings.render({ hooks }));
+  writeFileSync(
+    file,
+    committedSettings(adapter.layout).codec.render({ hooks }),
+  );
   return at;
 }
 

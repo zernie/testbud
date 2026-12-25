@@ -34,6 +34,7 @@ const PROBE = (
   hooks: string,
 ): string => `import { appendFileSync } from "node:fs";
 import { createRequire, register } from "node:module";
+import { committedSettings } from "./testing/layout-files.test-support.js";
 register(${JSON.stringify(hooks)});
 const cache = createRequire(import.meta.url).cache;
 process.on("exit", () => {
@@ -59,7 +60,8 @@ beforeAll(() => {
   project = join(dir, "project");
   mkdirSync(project, { recursive: true });
   writeFileSync(join(project, "README.md"), "# Project\n");
-  const settings = adapterForInstructionFile("CLAUDE.md")?.layout.settingsPath;
+  const settings =
+    adapterForInstructionFile("CLAUDE.md")?.layout.settings?.repo[0].path;
   if (settings === undefined) throw new Error("no settings path to write");
   mkdirSync(dirname(join(project, settings)), { recursive: true });
   writeFileSync(

@@ -14,6 +14,7 @@
 import { uncheckedHooksFinding } from "./audit-wiring-claim.js";
 import { sortBy, unique, uniqueBy } from "remeda";
 import type { AuditReport } from "./audit-report.js";
+import { unknownFoldersFinding } from "./audit-score.js";
 import { groupFindings, type NamedFinding } from "./core/finding-groups.js";
 import {
   deadToolBrief,
@@ -241,15 +242,19 @@ function scanNotes(r: GradedView<ScanReport>): readonly SlotBody[] {
   ];
 }
 
-/** Notes that move no grade: the scan's, then each graded ring's advisories. */
+/**
+ * Notes that move no grade: the scan's, then each graded ring's advisories,
+ * but for the ones the lines under the rings already say.
+ */
 function noteBodies(
   r: GradedView<ScanReport>,
   score: AuditReport["score"],
 ): readonly SlotBody[] {
+  const saidAbove = [uncheckedHooksFinding(r), unknownFoldersFinding(r)];
   const advisories = score.categories
     .filter((c) => GRADED_RINGS.some((k) => k === c.key))
     .flatMap((c) => c.advisoryFindings ?? [])
-    .filter((problem) => problem !== uncheckedHooksFinding(r))
+    .filter((problem) => !saidAbove.includes(problem))
     .map((problem) => asIs({ problem, edit: null, names: [] }));
   return [...scanNotes(r), ...advisories];
 }

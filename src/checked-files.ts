@@ -6,7 +6,7 @@
  * agent files of a tool testbud does not support are found in
  * `./unread-surfaces.ts`, against the one list in `./unsupported-tools.ts`.
  */
-import { map, pipe, sumBy, unique, uniqueBy } from "remeda";
+import { map, pipe, unique, uniqueBy } from "remeda";
 
 import type { FileView } from "./core/file-view.js";
 import type {
@@ -15,6 +15,7 @@ import type {
 } from "./core/instruction-chain.js";
 import type { PluginLayout } from "./core/layout.js";
 import type { ReadSurfaces } from "./core/read-surface.js";
+import { folderReader } from "./core/folder-reader.js";
 import { hookFilePaths, hookSourceOf } from "./hook-blocks.js";
 import { join, relative } from "./posix-path.js";
 import type { LoadedPlugin } from "./plugin-loader.js";
@@ -40,7 +41,12 @@ export type SkippedFile =
   /** The system refused to open it; it may be a folder. */
   | { readonly path: string; readonly reason: "unreadable" }
   /** It is in a folder no harness of the run reads. */
-  | { readonly path: string; readonly reason: "unread-folder" };
+  | {
+      readonly path: string;
+      readonly reason: "unread-folder";
+      /** The folder, when testbud knows no agent that reads it (`folderReader`). */
+      readonly unknownFolder?: string;
+    };
 
 /** How much of a repository's agent files a run covered. */
 export interface CheckedCoverage {
@@ -181,14 +187,24 @@ type Covered = Pick<
   "checkedFiles" | "skippedFiles" | "unclaimedSurfaces"
 >;
 
+/** The files of one folder no harness of the run reads. */
+function unreadIn(
+  folder: Covered["unclaimedSurfaces"][number],
+): readonly SkippedFile[] {
+  const isUnknown = folderReader(folder).kind === "unknown";
+  return folder.files.map((path) => ({
+    path,
+    reason: "unread-folder",
+    ...(isUnknown ? { unknownFolder: folder.dir } : {}),
+  }));
+}
+
 /** What the report covers: no harness's file counted twice, nor on both sides. */
 export function checkedCoverage(r: Covered): CheckedCoverage {
   const checked = r.checkedFiles.map((f) => f.path);
   const skipped = [
     ...r.skippedFiles.map(withoutHarnesses),
-    ...r.unclaimedSurfaces.flatMap((u) =>
-      u.files.map((path) => ({ path, reason: "unread-folder" }) as const),
-    ),
+    ...r.unclaimedSurfaces.flatMap(unreadIn),
   ];
   return {
     checked: checked.length,
@@ -223,69 +239,37 @@ export function runCoverage(
   const skipped = bundles.flatMap(({ report, real, shown }) =>
     checkedCoverage(report)
       .skipped.filter((s) => !checked.includes(real(s.path)))
-      .map((s) => ({ ...s, path: shown(s.path) })),
+      .map((s) => shownSkipped(s, shown)),
   );
   return { checked: checked.length, skipped: uniqueBy(skipped, (s) => s.path) };
 }
+
+/** The folder of a skipped file no agent is known to read, or none. */
+export const unknownFolderOf = (s: SkippedFile): readonly string[] =>
+  s.reason === "unread-folder" && s.unknownFolder !== undefined
+    ? [s.unknownFolder]
+    : [];
+
+/** A skipped file by the paths a run over several bundles prints. */
+const shownSkipped = (
+  s: SkippedFile,
+  shown: BundleReport["shown"],
+): SkippedFile => ({
+  ...s,
+  path: shown(s.path),
+  ...Object.fromEntries(
+    unknownFolderOf(s).map((dir) => ["unknownFolder", shown(dir)]),
+  ),
+});
 
 /** A skipped file as a reader of the JSON gets it. */
 function withoutHarnesses(f: SkippedFile): SkippedFile {
   switch (f.reason) {
     case "unsupported-tool":
       return { path: f.path, reason: f.reason, tool: f.tool };
+    // Unread folders are found apart from a scan's skipped files (`unreadIn`).
     case "unreadable":
     case "unread-folder":
       return { path: f.path, reason: f.reason };
   }
 }
-
-const files = (n: number): string =>
-  `${String(n)} ${n === 1 ? "file" : "files"}`;
-
-/** One reason's line: how many files, and why. */
-function reasonLines(skipped: readonly SkippedFile[]): readonly string[] {
-  const tools = unique(
-    skipped.flatMap((s) => (s.reason === "unsupported-tool" ? [s.tool] : [])),
-  );
-  const count = (is: (s: SkippedFile) => boolean): number =>
-    sumBy(skipped, (s) => (is(s) ? 1 : 0));
-  const unreadable = count((s) => s.reason === "unreadable");
-  const unread = count((s) => s.reason === "unread-folder");
-  return [
-    ...tools.map((tool) => {
-      const n = count(
-        (s) => s.reason === "unsupported-tool" && s.tool === tool,
-      );
-      return `  ${String(n)} ${tool} ${n === 1 ? "file" : "files"}: not supported yet`;
-    }),
-    ...(unreadable > 0 ? [`  ${String(unreadable)} could not be opened`] : []),
-    ...(unread > 0
-      ? [`  ${files(unread)}: in folders none of your agents reads`]
-      : []),
-  ];
-}
-
-/** `ℹ checked 3 files, skipped 5:` and a line per reason. */
-export function coverageLines({
-  checked,
-  skipped,
-}: CheckedCoverage): readonly string[] {
-  const end = skipped.length > 0 ? ":" : "";
-  return [
-    `ℹ checked ${files(checked)}, skipped ${String(skipped.length)}${end}`,
-    ...reasonLines(skipped),
-  ];
-}
-
-/** The same as one markdown paragraph; nothing when every file was checked. */
-export const skippedMarkdown = (
-  coverage: CheckedCoverage | undefined,
-): readonly string[] =>
-  coverage === undefined || coverage.skipped.length === 0
-    ? []
-    : [
-        coverageLines(coverage)
-          .map((l) => l.trim())
-          .join("<br>"),
-        "",
-      ];

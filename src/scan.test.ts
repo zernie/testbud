@@ -2563,7 +2563,7 @@ test("weight: .claude/rules counts toward the Claude Code sum, docs/ does not", 
 });
 
 /**
- * A harness living where NO registered adapter reads is reported and GRADED,
+ * A harness living where NO registered adapter reads is reported by name,
  * instead of being graded around in silence (#240).
  *
  * Measured on the real CLI before this shipped, on a repo whose 37 skills sat
@@ -2576,7 +2576,7 @@ test("weight: .claude/rules counts toward the Claude Code sum, docs/ does not", 
  * the reporter's own warning was that an unbounded walk finds 53 vendored
  * third-party skills and grades them as this repo's machine.
  */
-test("a surface directory no harness reads is graded alone, shown beside a read one; its neighbours are not", () => {
+test("a surface directory no known harness reads is named, alone or beside a read one, and never charged; its neighbours are not", () => {
   const dir = makeTmpDir("unclaimed");
   try {
     const skill = (name: string): string =>
@@ -2612,18 +2612,14 @@ test("a surface directory no harness reads is graded alone, shown beside a read 
       JSON.stringify(structure.findings),
     );
 
-    // With nothing else read, it reaches the GRADE (#240) — the ring and the
-    // headline carry the same row on purpose, so they cannot disagree about it.
+    // With nothing else read there is no grade at all, never a clean one
+    // (#240), and the folder is still named.
     rmSync(join(dir, alpha));
-    const alone = auditScore(scan()).categories.find(
-      (c) => c.key === "Structure",
-    );
-    assert.ok(alone !== undefined);
-    assert.ok(alone.score !== null && alone.score < 100);
-    assert.ok(
-      alone.findings.some((f) => f.includes("never load")),
-      JSON.stringify(alone.findings),
-    );
+    const alone = auditScore(scan());
+    assert.equal(alone.grade, null);
+    const said = alone.categories.flatMap((c) => c.findings).join("\n");
+    assert.match(said, /testbud does not know which agent reads/);
+    assert.match(said, /\.ai\/skills \(2\)/);
 
     // …and the report NAMES the directory, so the reader can act on it.
     const text = formatScanReport(shown(r));

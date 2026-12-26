@@ -1,7 +1,7 @@
 /**
  * `unread-surface` — a folder of skills, subagents or commands that none of the
- * harnesses of this run reads, so nothing in it loads and nothing in it is
- * graded. Reported once per folder, with the ways out that work for it.
+ * harnesses of this run reads, so nothing in it is graded. Reported once per
+ * folder, with the ways out that work for it.
  *
  * The DETECTOR is core's `unclaimedSurfaceFindings`, run by the scan over a
  * bounded walk; a file a harness already loads through a link or a copy never
@@ -10,12 +10,13 @@
  * which are read is the layouts'.
  *
  * In the `nudge` group: such a folder may belong to a tool testbud does not
- * know, which reads it well. It costs points only when no harness reads
- * anything else. See docs/rules/unread-surface.md.
+ * know, which reads it well (`folderReader`). It costs no points. See
+ * docs/rules/unread-surface.md.
  */
 import { capitalize } from "remeda";
 
 import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
+import { folderReader } from "../core/folder-reader.js";
 
 type Unread = ScanInput["unclaimedSurfaces"][number];
 
@@ -73,10 +74,21 @@ function move({ homes, files }: Unread): readonly string[] {
     : [`move ${files.length === 1 ? "it" : "them"} to ${quoted.join(" or ")}`];
 }
 
-/** The whole line: what is wrong, then every way out. */
-function messageOf(unread: Unread): string {
+/** What is known of who reads the folder. */
+function readerLine(unread: Unread): string {
   const names = unread.harnesses.join(", ");
-  const what = `none of your agents (${names}) reads ${unread.files.length === 1 ? "it" : "them"}.`;
+  const what = unread.files.length === 1 ? "it" : "them";
+  switch (folderReader(unread).kind) {
+    case "known":
+      return `none of your agents (${names}) reads ${what}.`;
+    case "unknown":
+      return `testbud does not know which agent reads ${what} (your agents: ${names}).`;
+  }
+}
+
+/** The whole line: what is known, then every way out. */
+function messageOf(unread: Unread): string {
+  const what = readerLine(unread);
   const ways = [
     ...listReader(unread),
     ...declareRoot(unread),
@@ -107,8 +119,8 @@ export const unreadSurface = defineRule({
     "Every folder of skills, subagents or commands is read by a harness this repository is for.",
   detector: "unclaimedSurfaceFindings",
   scored: {
-    // Charged in Structure when nothing else is read: emptied where the rule
-    // does not fire, so an off rule or a folder override moves no grade.
+    // Never charged. Emptied where the rule does not fire, so an off rule or a
+    // folder override takes the folder off the whole report.
     narrow: (scan, firesAt) => ({
       unclaimedSurfaces: scan.unclaimedSurfaces.filter((u) => firesAt(u.dir)),
     }),

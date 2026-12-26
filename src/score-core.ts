@@ -317,7 +317,6 @@ export type DeductionId =
   | "mcp-hook"
   | "fence"
   | "plugin-layout"
-  | "unclaimed"
   | "hook-block"
   | "dead-matcher";
 
@@ -352,11 +351,9 @@ export interface Deduction {
    * exposure. So the heuristic rows stay out by construction — a
    * lethal-trifecta unit and a description overlap are real signals but are a
    * capability PATTERN and a calibrated PROXY, and capping on either is how a
-   * gate earns the reputation that gets it switched off. A surface dir no
-   * harness reads stays out too: it may be a sync tool's source directory, read
-   * by nothing on purpose. Setting it is a deliberate act: it makes a finding
-   * grade-capping for every consumer, so it belongs only to a check whose
-   * false-positive rate is already known to be ~0.
+   * gate earns the reputation that gets it switched off. Setting it is a
+   * deliberate act: it makes a finding grade-capping for every consumer, so it
+   * belongs only to a check whose false-positive rate is already known to be ~0.
    */
   readonly caps: boolean;
   /**
@@ -500,25 +497,6 @@ function contractRows(r: ScanReport): readonly Deduction[] {
   ];
 }
 
-/**
- * Whether the surface dirs no harness of the run reads cost points: only when the repo
- * has no surface a harness reads at all ({@link isEmptyMachine}, the one list
- * of what loads, hand-written hooks, MCP and output styles included), the #240
- * shape (skills under `.ai/` and nothing else). Beside a read surface they are most likely another agent
- * tool's folders, which load in that tool, so they are shown as advisory
- * (#1120). The folders of a tool testbud knows by name never get here: they are
- * skipped files (`./unsupported-tools.ts`), not unread ones (#1432).
- */
-export function unreadSurfacesCharged(r: ScanReport): boolean {
-  return r.unclaimedSurfaces.length > 0 && isEmptyMachine(r);
-}
-
-/** The unread folders by name, each with how many files it holds. */
-export const unreadFolders = (r: ScanReport): string =>
-  r.unclaimedSurfaces
-    .map((u) => `${u.dir} (${String(u.files.length)})`)
-    .join(", ");
-
 /** The Structure rows about where a surface sits and whether a hook works. */
 function layoutRows(r: ScanReport): readonly Deduction[] {
   return [
@@ -530,21 +508,6 @@ function layoutRows(r: ScanReport): readonly Deduction[] {
       weight: W_NO_DESCRIPTION,
       label:
         "folder(s) inside `.claude-plugin/` the harness never loads (only `plugin.json` belongs there)",
-    },
-    {
-      // A surface dir NO harness of the run reads (#240): charged, because a
-      // repo whose skills sit where nothing loads them must not read as clean.
-      // Charged ONCE however many dirs (#1100): they are one root cause, a
-      // layout no harness reads. Not capping: a sync tool's source dir is read
-      // by nothing on purpose. Charged only when nothing else is read: beside
-      // a surface a harness does read, the dir is most likely another agent
-      // tool's (`.cursor/skills`), so it is shown, not charged (#1120).
-      id: "unclaimed",
-      caps: false,
-      n: unreadSurfacesCharged(r) ? r.unclaimedSurfaces.length : 0,
-      weight: W_NO_DESCRIPTION,
-      points: unreadSurfacesCharged(r) ? W_NO_DESCRIPTION : 0,
-      label: `surface dir(s) none of this repo's harnesses read, so their files never load: ${unreadFolders(r)}`,
     },
     {
       id: "fence",
@@ -585,7 +548,9 @@ function layoutRows(r: ScanReport): readonly Deduction[] {
  * was this), so it is a least-privilege nudge shown on Structure, never
  * charged. Untested surfaces are a hardening gap, not breakage. An UNGRADED
  * group's findings never reach a scorer (a `GradedView` has none —
- * core/apply-rules.ts). delegationRisks is a ⚠ risk, surfaced, not graded.
+ * core/apply-rules.ts). delegationRisks is a ⚠ risk, surfaced, not graded. A
+ * folder whose reader testbud does not know costs nothing either: `folderReader`
+ * says why.
  */
 export function ringDeductions(r: ScanReport): {
   readonly [K in GradedRingKey]: readonly Deduction[];
@@ -622,9 +587,8 @@ const HEADLINE_RANK: Record<DeductionId, number> = {
   "mcp-hook": 14,
   fence: 15,
   "plugin-layout": 16,
-  unclaimed: 17,
-  "hook-block": 18,
-  "dead-matcher": 19,
+  "hook-block": 17,
+  "dead-matcher": 18,
 };
 
 /**

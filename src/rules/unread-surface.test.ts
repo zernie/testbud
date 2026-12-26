@@ -41,9 +41,14 @@ describe("unread-surface", () => {
       kind: "finding",
       path: ".x/skills",
       subject: "2 skills",
-      message: "none of your agents (one, two) reads them.",
+      message:
+        "testbud does not know which agent reads them (your agents: one, two).",
       harnesses: ["one", "two"],
     });
+    // Guards: a folder a known harness reads told as one nobody knows.
+    expect(said({ readBy: ["three"] })?.message).toContain(
+      "none of your agents (one, two) reads them.",
+    );
     // Guards: a subagent called by the detector's word for it, and "1 skills".
     expect(said({ kind: "agent", files: [".x/agents/a.md"] })?.subject).toBe(
       "1 subagent",

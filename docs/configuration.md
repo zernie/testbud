@@ -156,17 +156,17 @@ by default.
 
 testbud looks for `skills/`, `agents/` and `commands/` folders in two places: the
 repo root, and one level down inside **any** folder whose name starts with a dot.
-When it finds skills that none of the run's tools read, `lint` and `audit` report
-it ([`unread-surface`](rules/unread-surface.md), a warning) rather than skipping it quietly. In `audit`:
+When it finds skills that none of the run's tools is known to read, `lint` and
+`audit` report it ([`unread-surface`](rules/unread-surface.md), a warning) rather
+than skipping it quietly. In `audit`:
 
 ```
 unread-surface (1):
-  ✗ .ai/skills: 37 skills: none of your agents (claude-code) reads them. Put `{"harnesses":…}` in .testbudrc.json, or move them to `.claude/skills/`.
+  ✗ .ai/skills: 37 skills: testbud does not know which agent reads them (your agents: claude-code). If a tool copies them to your agents, run that tool first. If not: put `{"harnesses":…}` in .testbudrc.json, or move them to `.claude/skills/`.
 ```
 
-It costs points only when nothing else in the repo is read. Beside skills a
-tool does read, such a folder is most likely another agent tool's, and it is
-shown without a charge.
+It costs no points: another tool may read the folder. A repo with nothing else to
+check gets no grade rather than a clean one.
 
 If that folder is yours and you want it graded where it is, name it under the
 tool that should read it:

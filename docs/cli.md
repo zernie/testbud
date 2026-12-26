@@ -1103,7 +1103,8 @@ for. `notes` are the lines `--summary` adds
 `kind` is `error`, `warning` or `unchecked` (a `?` line: not checked, not a
 finding). `totals` is a fold over `findings` and `fatal`. `coverage` says how
 many agent files were checked and lists each one that was not, with its `reason`:
-`unsupported-tool` (and the `tool`), `unread-folder` or `unreadable`.
+`unsupported-tool` (and the `tool`), `unread-folder` (and `unknownFolder`, when
+testbud does not know which agent reads that folder) or `unreadable`.
 
 **Running `testbud test` without installing into the project.** A harness
 imports `testbud` by name, and in a repo that already has a `package.json` a root

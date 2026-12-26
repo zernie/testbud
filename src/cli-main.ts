@@ -429,10 +429,11 @@ import { shareLinkForRemote } from "./share-link.js";
 import { formatAuditScore } from "./audit-score.js";
 import { formatFirstScreen } from "./audit-first-screen.js";
 import {
-  coverageLines,
+  checkedCoverage,
   runCoverage,
   type CheckedCoverage,
 } from "./checked-files.js";
+import { coverageLines, unknownFolderLines } from "./coverage-lines.js";
 import type { HarnessEvidence } from "./core/harness-evidence.js";
 import type { OtherToolFile } from "./core/other-tool.js";
 import { installedSkillsLine, pluralizeLabel } from "./score-core.js";
@@ -10932,9 +10933,14 @@ function unsupportedLine(root: string): readonly string[] {
  */
 function formatNothingToAudit(
   root: string,
-  harness: string,
-  market?: MarketplaceInfo | null,
+  looked: Readonly<{
+    harness: string;
+    market: MarketplaceInfo | null;
+    /** The folders no known agent reads (`unknownFolderLines`). */
+    unknown: readonly string[];
+  }> = { harness: "", market: null, unknown: [] },
 ): string {
+  const { market } = looked;
   if (!existsSync(root)) {
     return [
       `✗ testbud audit: ${root} does not exist`,
@@ -10945,8 +10951,9 @@ function formatNothingToAudit(
   }
   const lines = [
     `✗ testbud audit: nothing to audit in ${root}`,
-    `  No instruction file and no ${harness} surface (skills / subagents / hooks / commands / MCP) was found there.`,
+    `  No instruction file and no ${looked.harness} surface (skills / subagents / hooks / commands / MCP) was found there.`,
     ...unsupportedLine(root),
+    ...looked.unknown,
     "  This is NOT a grade: there was nothing to measure, so no score is reported.",
   ];
   if (market && market.onDisk.length === 0 && market.total > 0) {
@@ -12397,7 +12404,7 @@ async function settleAuditHarness(
   if (!isNeedsChoice(sel)) return sel;
   // A typo'd path is not a repo of unknown harness: say it does not exist.
   if (!existsSync(ctx.target)) {
-    console.error(formatNothingToAudit(ctx.target, ""));
+    console.error(formatNothingToAudit(ctx.target));
     return stopRun(EXIT.cannotRun);
   }
   const choice = await chooseHarness(sel, ctx, {
@@ -13423,11 +13430,11 @@ async function runVerb(argv: readonly string[]): Promise<void> {
               ),
             );
           console.error(
-            formatNothingToAudit(
-              root,
-              adapters.map((a) => a.name).join(" or "),
+            formatNothingToAudit(root, {
+              harness: adapters.map((a) => a.name).join(" or "),
               market,
-            ),
+              unknown: unknownFolderLines(checkedCoverage(report).skipped),
+            }),
           );
           stopRun(EXIT.cannotRun);
         }

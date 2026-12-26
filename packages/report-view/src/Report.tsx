@@ -621,7 +621,9 @@ function skippedText(skipped: readonly SkippedFile[]): string {
       case "unreadable":
         return "unreadable";
       case "unread-folder":
-        return "in folders none of your agents reads";
+        return s.unknownFolder === undefined
+          ? "in folders none of your agents reads"
+          : `in ${s.unknownFolder} (testbud does not know which agent reads it)`;
     }
   });
   return [...new Set(reasons)]

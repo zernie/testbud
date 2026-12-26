@@ -22,11 +22,11 @@ import { uncheckedHooks } from "./audit-wiring-claim.js";
 import {
   checkedCoverage,
   checkedFilesIn,
-  coverageLines,
   unreadableFiles,
   type CheckedFile,
   type SkippedFile,
 } from "./checked-files.js";
+import { coverageLines } from "./coverage-lines.js";
 import {
   instructionSpecState,
   type InstructionSpecState,

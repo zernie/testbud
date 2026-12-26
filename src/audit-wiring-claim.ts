@@ -38,7 +38,6 @@ const REFERENCE_KIND: { readonly [K in DeductionId]: string | null } = {
   "mcp-hook": "MCP",
   fence: null,
   "plugin-layout": null,
-  unclaimed: null,
 };
 
 /**

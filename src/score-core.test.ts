@@ -129,7 +129,7 @@ describe("the class cap on a row's own points", () => {
     // future `points` row cannot cost more than one class may.
     expect(
       deductionCost({
-        id: "unclaimed",
+        id: "trifecta-session",
         n: 1,
         weight: 0,
         points: W_CLASS_MAX + 40,

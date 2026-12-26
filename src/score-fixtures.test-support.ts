@@ -244,12 +244,6 @@ export const FINDINGS: Readonly<Record<DeductionId, (n: number) => Fragment>> =
         message: "m",
       })),
     }),
-    unclaimed: (n) => ({
-      unclaimedSurfaces: times(n, (i) => ({
-        dir: `.x${String(i)}/skills`,
-        files: [`.x${String(i)}/skills/a/SKILL.md`],
-      })),
-    }),
     "hook-block": blanks("hookBlockFindings"),
     "dead-matcher": (n) => ({
       hookMatcherFindings: times(n, (i) => ({
@@ -261,6 +255,17 @@ export const FINDINGS: Readonly<Record<DeductionId, (n: number) => Fragment>> =
       })),
     }),
   };
+
+/** `n` folders of skills no agent testbud knows reads: shown, never charged. */
+export const unknownFolders = (n: number): Fragment => ({
+  unclaimedSurfaces: times(n, (i) => ({
+    kind: "skill",
+    dir: `.x${String(i)}/skills`,
+    files: [`.x${String(i)}/skills/a/SKILL.md`],
+    readBy: [],
+    homes: [],
+  })),
+});
 
 /** A base holding an instruction file at `path` and nothing else a harness loads. */
 export const instructionsOnly = (path: string): Fragment => ({

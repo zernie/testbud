@@ -399,7 +399,8 @@ export interface NotLoadedEntry {
 export type SkippedFile =
   | { path: string; reason: "unsupported-tool"; tool: string }
   | { path: string; reason: "unreadable" }
-  | { path: string; reason: "unread-folder" };
+  /** `unknownFolder`: its folder, when testbud knows no agent that reads it. */
+  | { path: string; reason: "unread-folder"; unknownFolder?: string };
 
 export interface CheckedCoverage {
   checked: number;

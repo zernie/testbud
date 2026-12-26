@@ -21,7 +21,7 @@
  */
 import { sortBy } from "remeda";
 import { AUDIT_SCHEMA_VERSION, type AuditReport } from "./audit-report.js";
-import { skippedMarkdown } from "./checked-files.js";
+import { skippedMarkdown } from "./coverage-lines.js";
 import {
   gradeDerivation,
   printedBandScore,

@@ -77,18 +77,23 @@ function copyFollowed(
 /** The folders that hold the source's skills: a plugin's own, or a Codex project's. */
 function skillsRoots({ kind, dir }: CodexSkillSource): readonly string[] {
   const own = kind === "skills" ? dir : join(dir, "skills");
-  const roots = existsSync(own)
+  return existsSync(own)
     ? [own]
     : SKILL_ROOTS.map((root) => join(dir, root)).filter((r) => existsSync(r));
-  // One folder may be a link to the other: its skills are one set, not two.
-  return uniqueBy(roots, (root) => realpathSync(root));
 }
 
+/**
+ * The source's skills, each once: a folder may link to the other folder, or one
+ * skill in it to its twin there, and either way it is one skill, not two.
+ */
 const skillsOf = (source: CodexSkillSource): readonly PlannedSkill[] =>
-  skillsRoots(source).flatMap((root) =>
-    readdirSync(root)
-      .filter((name) => existsSync(join(root, name, "SKILL.md")))
-      .map((name) => ({ name, from: join(root, name), source: source.dir })),
+  uniqueBy(
+    skillsRoots(source).flatMap((root) =>
+      readdirSync(root)
+        .filter((name) => existsSync(join(root, name, "SKILL.md")))
+        .map((name) => ({ name, from: join(root, name), source: source.dir })),
+    ),
+    ({ name, from }) => JSON.stringify([name, realpathSync(from)]),
   );
 
 const refused = (why: string, cure: string): CodexInstall => ({

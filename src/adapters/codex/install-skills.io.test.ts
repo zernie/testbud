@@ -79,7 +79,12 @@ it("takes a project's skills from every folder Codex reads, a linked one once", 
     join(root, "linked", ".agents", "skills"),
     join(root, "linked", ".codex", "skills"),
   );
-  // Guards: half the project's skills left out of the run, or one refused as its own twin.
+  symlinkSync(
+    join(root, "repo", ".agents", "skills", "alpha"),
+    join(root, "repo", ".codex", "skills", "alpha"),
+  );
+  // Guards: half the project's skills left out of the run, or one refused as
+  // its own twin, whether the folder is linked or the one skill in it.
   expect(installCodexSkills([plugin("repo"), plugin("linked")], cwd())).toEqual(
     { kind: "installed", skills: ["alpha", "beta", "gamma"] },
   );

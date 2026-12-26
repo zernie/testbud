@@ -8,6 +8,7 @@ import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { excludeSet } from "./exclude.js";
 import { diskView } from "./host/disk-view.io.js";
 import { repoSetups } from "./repo-setups.js";
+import { projectFolder } from "./testing/layout-files.test-support.js";
 import {
   MARKET,
   market,
@@ -29,6 +30,10 @@ const setups = (files: Files, exclude: readonly string[] = []) =>
   });
 const others = (files: Files, exclude?: readonly string[]) =>
   setups(files, exclude).others.map((o) => o.dir);
+const STYLES = projectFolder(owning.layout, "output-style");
+const hookFile = (sharing.layout.hookFiles ?? [])
+  .flatMap((h) => (h.kind === "file" ? [h.path] : []))
+  .join("");
 const [ownRule = ""] = owning.layout.folderInstructionFiles ?? [];
 const [sharedRule = ""] = sharing.layout.folderInstructionFiles ?? [];
 
@@ -37,7 +42,10 @@ describe("a folder with agent files of its own", () => {
     { what: "an instruction file", files: rules(`a/b/${ownRule}`) },
     { what: "skills", files: skills(`a/b/${OWN}`, ["cut"]) },
     { what: "settings", files: { [`a/b/${SETTINGS}`]: "{}" } },
+    { what: "hooks", files: { [`a/b/${hookFile}`]: "{}" } },
+    { what: "an output style", files: { [`a/b/${STYLES}/calm.md`]: "x" } },
   ])("is one by $what", ({ files }) => {
+    // Guards: a folder an agent reads left off the list, by the kind of file.
     expect(others(files)).toEqual(["a/b"]);
   });
 
@@ -79,6 +87,20 @@ describe("a folder with agent files of its own", () => {
       expect(others(files, [excluded])).toEqual(["b"]);
     },
   );
+});
+
+it("a folder is a setup by a file of a folder of hooks", () => {
+  const folder = {
+    kind: "folder",
+    dir: ".acme/hooks",
+    suffix: ".json",
+    scope: "project",
+  } as const;
+  const { others: found } = repoSetups(
+    mapView({ "a/.acme/hooks/x.json": "{}", "b/.acme/hooks/x.md": "x" }, "/r"),
+    { layouts: [{ ...owning.layout, hookFiles: [folder] }] },
+  );
+  expect(found.map((o) => o.dir)).toEqual(["a"]);
 });
 
 it("a root its own marketplace lists is the project, not another setup", () => {

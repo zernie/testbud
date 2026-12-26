@@ -12,12 +12,7 @@ import {
   type IgnoreTest,
 } from "./core/file-view.js";
 import { SESSION_SKILL_FILE, type PluginLayout } from "./core/layout.js";
-import {
-  foldersOf,
-  settingsFiles,
-  suffixesOf,
-  type FolderKind,
-} from "./core/layout-lists.js";
+import { foldersOf, suffixesOf, type FolderKind } from "./core/layout-lists.js";
 import { excludeSet, type ExcludeSet } from "./exclude.js";
 import { join } from "./posix-path.js";
 import type { Mention } from "./setup.js";
@@ -29,40 +24,82 @@ interface AgentFiles {
   readonly files: readonly string[];
 }
 
-/** The files a harness reads in a folder by their exact path. */
-const namedFiles = (layout: PluginLayout): readonly AgentFiles[] =>
-  [
-    ...(layout.folderInstructionFiles ?? []),
-    ...[
-      ...layout.manifests,
-      ...layout.mcpFiles,
-      ...settingsFiles(layout).filter((f) => f.scope === "repo"),
-    ].map((f) => f.path),
-  ].map((at) => ({ at, files: [] }));
+/** The places one layout field names. */
+type PlacesOf = (layout: PluginLayout) => readonly AgentFiles[];
 
-const KINDS: readonly FolderKind[] = ["skill", "agent", "command", "rule"];
+/** A layout field that makes no folder a setup, and why. */
+const noPlace =
+  (_why: string): PlacesOf =>
+  () => [];
+
+/** Files a harness reads in a folder by their exact path. */
+const exact =
+  (paths: (layout: PluginLayout) => readonly string[]): PlacesOf =>
+  (layout) =>
+    paths(layout).map((at) => ({ at, files: [] }));
 
 /**
- * The folders of a project's skills, agents, commands and rules. A plain name
- * such as `prompts` is left out: below the root it is an ordinary folder.
+ * The project's folders of `kinds`. A plain name such as `prompts` is left
+ * out: below the root it is an ordinary folder.
  */
-const surfaceFolders = (layout: PluginLayout): readonly AgentFiles[] =>
-  KINDS.flatMap((kind) =>
-    foldersOf(layout, kind, "project")
-      .filter((folder) => folder.dir.startsWith("."))
-      .map((folder) => ({
-        at: folder.dir,
-        files:
-          kind === "skill"
-            ? [`**/${SESSION_SKILL_FILE}`]
-            : suffixesOf(folder).map((suffix) => `**/*${suffix}`),
-      })),
-  );
+const folders =
+  (...kinds: readonly FolderKind[]): PlacesOf =>
+  (layout) =>
+    kinds.flatMap((kind) =>
+      foldersOf(layout, kind, "project")
+        .filter((folder) => folder.dir.startsWith("."))
+        .map((folder) => ({
+          at: folder.dir,
+          files:
+            kind === "skill"
+              ? [`**/${SESSION_SKILL_FILE}`]
+              : suffixesOf(folder).map((suffix) => `**/*${suffix}`),
+        })),
+    );
 
-const agentFilesOf = (layout: PluginLayout): readonly AgentFiles[] => [
-  ...namedFiles(layout),
-  ...surfaceFolders(layout),
-];
+const projectHooks: PlacesOf = ({ hookFiles = [] }) =>
+  hookFiles
+    .filter((h) => h.scope === "project")
+    .map((h) =>
+      h.kind === "file"
+        ? { at: h.path, files: [] }
+        : { at: h.dir, files: [`*${h.suffix}`] },
+    );
+
+/**
+ * Where each layout field puts agent files. A `Record` over every field, so a
+ * kind of file an adapter can newly declare does not compile until it is
+ * looked for below the root, or says why not.
+ */
+const PLACES_BY_FIELD: Readonly<Record<keyof PluginLayout, PlacesOf>> = {
+  name: noPlace("an identifier"),
+  folderInstructionFiles: exact((l) => l.folderInstructionFiles ?? []),
+  manifests: exact((l) => l.manifests.map((f) => f.path)),
+  mcpFiles: exact((l) => l.mcpFiles.map((f) => f.path)),
+  settings: exact((l) => l.settings?.repo.map((f) => f.path) ?? []),
+  hookFiles: projectHooks,
+  surfaces: folders("skill", "agent", "command"),
+  rules: folders("rule"),
+  outputStyles: folders("output-style"),
+  instructionFile: noPlace("the root's; a folder's own are listed apart"),
+  instructionChain: noPlace("which of the files found load"),
+  owns: noPlace("which files say a repository is this harness's"),
+  marketplaces: noPlace("a list of plugins, each found by its own files"),
+  manifestSurfaces: noPlace("read from a manifest, which is a place already"),
+  lspServers: noPlace("a plugin's, and testbud checks nothing in it"),
+  experimental_enabledPlugins: noPlace("which plugins the settings switch on"),
+  experimental_sources: noPlace("how the files of `surfaces` are read"),
+  skillDiscovery: noPlace("how skills are found"),
+  experimental_redirectTargets: noPlace("how a file points at another"),
+  hookScriptsDir: noPlace("scripts, which load only where a hook names them"),
+  pluginRootTokens: noPlace("path tokens"),
+  projectRootTokens: noPlace("path tokens"),
+  hookFailureWiring: noPlace("how a hook's failure is wired"),
+  initRows: noPlace("what init writes"),
+};
+
+const agentFilesOf: PlacesOf = (layout) =>
+  Object.values(PLACES_BY_FIELD).flatMap((places) => places(layout));
 
 const globsOf = ({ at, files }: AgentFiles): readonly string[] =>
   files.length === 0 ? [`**/${at}`] : files.map((f) => `**/${at}/${f}`);

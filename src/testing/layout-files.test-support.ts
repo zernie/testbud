@@ -13,10 +13,10 @@ export function committedSettings(
   return target;
 }
 
-/** The folder a project of this harness keeps its skills or subagents in. */
+/** The folder a project of this harness keeps its skills, subagents or output styles in. */
 export function projectFolder(
   layout: PluginLayout,
-  kind: "skill" | "agent",
+  kind: "skill" | "agent" | "output-style",
 ): string {
   const home = projectHome(layout, kind);
   if (home === null)

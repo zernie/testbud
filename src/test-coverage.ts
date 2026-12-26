@@ -591,7 +591,9 @@ function skillFilesIn(
   return view
     .glob([...skillGlobs(home, layout)], { cwd: basePath, ignore })
     .filter((path) => {
-      const below = relative(home, dirname(path)).split(sep).filter(Boolean);
+      // Cut, not `relative`: that asks for the current folder, and the site's
+      // demo runs this in a browser, which has none.
+      const below = dirname(path).slice(home.length).split("/").filter(Boolean);
       return (
         !isDependencySkill(view, basePath, join(basePath, dirname(path))) &&
         isWalked(under, home, { below, mayFollow: true })

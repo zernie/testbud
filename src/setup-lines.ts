@@ -9,6 +9,13 @@ import { shellWord } from "./harness-selection.js";
 import { join } from "./posix-path.js";
 import type { OtherSetup, SetupOrigin } from "./setup.js";
 
+/** The setups a report is not on, and where they are. */
+export interface Beside {
+  /** The repository, as it was typed: each setup's `dir` is relative to it. */
+  readonly root: string;
+  readonly setups: readonly OtherSetup[];
+}
+
 /** How many are named; the rest are a count, and the JSON has every one. */
 const SHOWN = 3;
 
@@ -69,29 +76,23 @@ function nestedLine(nested: readonly OtherSetup[]): readonly string[] {
 }
 
 /** How to audit one: the command itself when there is only one to name. */
-function commandLine(beside: readonly OtherSetup[], root: string): string {
-  const first = beside.at(0);
-  return first === undefined || beside.length > 1
+function commandLine({ setups, root }: Beside): string {
+  const first = setups.at(0);
+  return first === undefined || setups.length > 1
     ? "audit one: npx testbud audit <folder>"
     : `audit it: ${auditCommand(join(root, first.dir))}`;
 }
 
-/**
- * The block under a report on the project, or nothing when it is the only
- * setup. `root` is the audited directory as it was typed.
- */
-export function setupLines(
-  beside: readonly OtherSetup[],
-  root: string,
-): readonly string[] {
-  if (beside.length === 0) return [];
-  const [plugins, nested] = partition(beside, isPlugin);
+/** The block under a report, or nothing when it is on every setup. */
+export function setupLines(beside: Beside): readonly string[] {
+  if (beside.setups.length === 0) return [];
+  const [plugins, nested] = partition(beside.setups, isPlugin);
   return [
     "Also in this repository, not graded here:",
     ...[
       ...pluginLines(plugins),
       ...nestedLine(nested),
-      commandLine(beside, root),
+      commandLine(beside),
     ].map((line) => `  ${line}`),
   ];
 }

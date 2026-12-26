@@ -13171,7 +13171,12 @@ async function runVerb(argv: readonly string[]): Promise<void> {
           : undefined;
         const text = md
           ? formatLeaderboardMarkdown(scores, command)
-          : formatLeaderboard(scores, command);
+          : [
+              formatLeaderboard(scores, command),
+              ...setupLines(chosen.beside).flatMap((line, i) =>
+                i === 0 ? ["", line] : [line],
+              ),
+            ].join("\n");
         console.log(
           json
             ? JSON.stringify(
@@ -13358,7 +13363,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
             setups,
             // A listed plugin has a report of its own, so a root that only
             // lists some still has nothing to audit in it.
-            hasOtherSetups: chosen.beside.some((s) => !isListed(s)),
+            hasOtherSetups: chosen.beside.setups.some((s) => !isListed(s)),
             adoptableSurfaces,
             observations: summarizeObservations(ledgerRecords),
             rulesInventory: computeRuleInventory(
@@ -13435,7 +13440,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // machine read prints neither.
         const verbose = args.includes("--verbose");
         const fullReport = fullReportPath(outDir, args);
-        const beside = setupLines(chosen.beside, chosen.dir);
+        const beside = setupLines(chosen.beside);
         // The deterministic READ leads: rings + report + fixes + nudges print
         // BEFORE the consent prompt, so a plain `audit` shows its findings first.
         // (JSON stays silent until the single blob below, after consent.)

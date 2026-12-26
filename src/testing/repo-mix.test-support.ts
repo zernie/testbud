@@ -72,10 +72,17 @@ export function mixOf(seed: number): RepoMix {
   };
 }
 
+/** Every file each harness reads as the instructions of the folder `at` leads to. */
+const allRules = (at = ""): Files =>
+  mergeAll(
+    [owning, sharing]
+      .flatMap((h) => h.layout.folderInstructionFiles ?? [])
+      .map((file) => rules(`${at}${file}`)),
+  );
+
 /** The files of the project itself, as each harness keeps them. */
 const ownFiles: Files = {
-  ...rules(owning.layout.instructionFile),
-  ...rules(sharing.layout.instructionFile),
+  ...allRules(),
   ...skills(OWN, ["cut"]),
   ...skills(SHARED, ["cut"]),
 };
@@ -96,9 +103,6 @@ export const filesOf = (mix: RepoMix): Files =>
       ...enabling(`${leaf(d)}@shelf`, d),
       ...market(`${d}/${MARKET}`, { [leaf(d)]: "./" }),
     })),
-    ...mix.nested.flatMap((d) => [
-      rules(`${d}/${owning.layout.instructionFile}`),
-      rules(`${d}/${sharing.layout.instructionFile}`),
-    ]),
+    ...mix.nested.map((d) => allRules(`${d}/`)),
     ...mix.invented.map(inventedFile),
   ]);

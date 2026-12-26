@@ -9,12 +9,16 @@ import { dirname, join } from "node:path";
 import { range } from "remeda";
 import { describe, expect, it } from "vitest";
 
+import { planAudit } from "./audit-plan.js";
 import { auditScore, formatAuditScore } from "./audit-score.js";
 import { auditTarget } from "./audit-target.js";
 import { checkedCoverage } from "./checked-files.js";
+import { mapNonEmpty } from "./core/harness-evidence.js";
 import { mapView } from "./core/map-view.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { coverageLines } from "./coverage-lines.js";
+import { excludeSet } from "./exclude.js";
+import { withoutRoots } from "./harness-selection.js";
 import { diskView } from "./host/disk-view.io.js";
 import { repoSetups } from "./repo-setups.js";
 import { scanHarnesses } from "./scan-harnesses.js";
@@ -83,6 +87,28 @@ describe.each(CASES)("mix $seed read by $names", ({ mix, readers }) => {
     mix.nested.forEach((dir) => {
       expect(withOrigin("nested")).toContain(dir);
     });
+    const made = [...mix.nested, ...plugins.listed, ...plugins.enabled];
+    // Guards: a setup listed that nobody made.
+    expect(dirs.filter((dir) => !made.includes(dir))).toEqual([]);
+  });
+
+  it("each setup is reported on, or named beside the report", () => {
+    const root = "/r";
+    const plan = planAudit({
+      dirs: [root],
+      single: false,
+      readers: mapNonEmpty(readers, withoutRoots),
+      excludes: excludeSet(root, []),
+      viewOf: () => mapView(filesOf(mix), root),
+      hasFiles: () => mix.hasOwn,
+    });
+    const reported = plan.kind === "one" ? [plan.dir] : plan.dirs;
+    const named = plan.beside.setups.map((s) => join(root, s.dir));
+    const all = setupsIn(mix, readers).others.map((s) => join(root, s.dir));
+    // Guards: a setup neither graded nor named, for any kind of report.
+    const said = [...reported, ...named].filter((dir) => dir !== root);
+    expect(said).toHaveLength(all.length);
+    expect(new Set(said)).toEqual(new Set(all));
   });
 
   it("the project's own files are in the report, or named by it", () => {

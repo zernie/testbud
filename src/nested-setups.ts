@@ -4,7 +4,7 @@
  * use: through no dot-directory it does not name and no link, and it
  * leaves out installed packages and what the repository excludes (`./exclude.ts`).
  */
-import { sortBy, unique } from "remeda";
+import { firstBy, sortBy, unique } from "remeda";
 
 import {
   relativeUnder,
@@ -67,12 +67,52 @@ const agentFilesOf = (layout: PluginLayout): readonly AgentFiles[] => [
 const globsOf = ({ at, files }: AgentFiles): readonly string[] =>
   files.length === 0 ? [`**/${at}`] : files.map((f) => `**/${at}/${f}`);
 
-/** The folder `path` is an agent file of, or nothing for one of the root's own. */
-function folderOf(path: string, { at, files }: AgentFiles): readonly string[] {
-  const end = files.length === 0 ? path.length : path.indexOf(`/${at}/`);
-  const start = files.length === 0 ? end - at.length - 1 : end;
-  const isHere = files.length > 0 || path.endsWith(`/${at}`);
-  return isHere && start > 0 ? [path.slice(0, start)] : [];
+/** Where the place `at` starts in `rooted`, or -1. */
+function startOf(rooted: string, { at, files }: AgentFiles): number {
+  if (files.length > 0) return rooted.indexOf(`/${at}/`);
+  return rooted.endsWith(`/${at}`) ? rooted.length - at.length - 1 : -1;
+}
+
+/**
+ * The folder `path` is an agent file of by one place: `""` for the root, or
+ * nothing when it is not in that place.
+ */
+function folderOf(path: string, place: AgentFiles): readonly string[] {
+  const rooted = `/${path}`;
+  const start = startOf(rooted, place);
+  return start < 0 ? [] : [rooted.slice(1, start)];
+}
+
+/** A harness with the places it reads. */
+interface Reader {
+  readonly name: string;
+  readonly places: readonly AgentFiles[];
+}
+
+const foldersBy = (path: string, { places }: Reader): readonly string[] =>
+  places.flatMap((at) => folderOf(path, at));
+
+/**
+ * The folder `path` is for and who reads it there. Two places can claim one
+ * file: `.claude/CLAUDE.md` is also a `CLAUDE.md` in `.claude`. The outermost
+ * folder has it, whichever harness names that place.
+ */
+function claimOf(
+  path: string,
+  readers: readonly Reader[],
+): { readonly folder: string; readonly by: readonly string[] } | undefined {
+  const folder = firstBy(
+    readers.flatMap((r) => foldersBy(path, r)),
+    (f) => f.length,
+  );
+  return folder === undefined
+    ? undefined
+    : {
+        folder,
+        by: readers
+          .filter((r) => foldersBy(path, r).includes(folder))
+          .map((r) => r.name),
+      };
 }
 
 /** `folder` as a mention, unless its real path is outside the repository. */
@@ -113,10 +153,11 @@ export function nestedFolders(
     nodir: true,
     ignore: passedOver(excludes),
   });
-  const found = read.flatMap(({ name, places }) =>
-    unique(
-      paths.flatMap((path) => places.flatMap((at) => folderOf(path, at))),
-    ).flatMap((folder) => mentionOf(view, folder, name)),
+  const claims = paths.flatMap((path) => claimOf(path, read) ?? []);
+  const found = read.flatMap(({ name }) =>
+    unique(claims.filter((c) => c.by.includes(name)).map((c) => c.folder))
+      .filter((folder) => folder !== "")
+      .flatMap((folder) => mentionOf(view, folder, name)),
   );
   return sortBy(found, (m) => m.abs);
 }

@@ -16,7 +16,8 @@ import { alsoExcluding, type ExcludeSet } from "./exclude.js";
 import { curatedMarketplace, type MarketplaceInfo } from "./marketplace.js";
 import { join, resolve } from "./posix-path.js";
 import { repoSetups } from "./repo-setups.js";
-import type { OtherSetup, RepoSetups } from "./setup.js";
+import type { Beside } from "./setup-lines.js";
+import type { RepoSetups } from "./setup.js";
 
 /** What an audit is asked for. */
 export interface AuditRequest {
@@ -38,8 +39,7 @@ export interface OneReport {
   /** The harness whose marketplace lists it, when one harness's does. */
   readonly listedBy?: HarnessAdapter;
   readonly setups?: RepoSetups;
-  /** The other setups, when the report is on the project. */
-  readonly beside: readonly OtherSetup[];
+  readonly beside: Beside;
   readonly excludes: ExcludeSet;
   /** The marketplace it is, when every plugin it lists is kept elsewhere. */
   readonly curated: MarketplaceInfo | null;
@@ -52,6 +52,7 @@ export interface Ranking {
   readonly listedBy?: HarnessAdapter;
   readonly setups?: RepoSetups;
   readonly hasOwnProject: boolean;
+  readonly beside: Beside;
 }
 
 export type AuditPlan = OneReport | Ranking;
@@ -133,22 +134,32 @@ function readingOf({
   };
 }
 
+/** Every setup the run does not report on, so none is left out in silence. */
+const besideOf = (
+  { dirs: [root] }: AuditRequest,
+  { others }: RepoSetups,
+  reported: readonly string[],
+): Beside => ({
+  root,
+  setups: others.filter((o) => !reported.includes(o.dir)),
+});
+
 /** The report on the directory named, whatever it lists. */
 const onProject = (
-  { dirs: [dir], excludes }: AuditRequest,
+  request: AuditRequest,
   { setups, curated }: Reading,
 ): OneReport => ({
   kind: "one",
-  dir,
+  dir: request.dirs[0],
   setups,
-  beside: setups.others,
-  excludes,
+  beside: besideOf(request, setups, []),
+  excludes: request.excludes,
   curated,
 });
 
 /** The report on the one plugin a repository holds and nothing else. */
 const onPlugin = (
-  { excludes }: AuditRequest,
+  request: AuditRequest,
   { view, setups, curated, under }: Reading,
   plugin: string,
 ): OneReport => ({
@@ -156,8 +167,8 @@ const onPlugin = (
   dir: resolve(view.root, plugin),
   ...under,
   setups,
-  beside: [],
-  excludes,
+  beside: besideOf(request, setups, [plugin]),
+  excludes: request.excludes,
   curated,
 });
 
@@ -177,7 +188,8 @@ function planFound(request: AuditRequest, read: Reading): AuditPlan {
       return onPlugin(request, read, target.dir);
     case "ranking": {
       const dirs = target.dirs.map((d) => resolve(view.root, d));
-      return { ...target, dirs, ...under, setups };
+      const beside = besideOf(request, setups, target.dirs);
+      return { ...target, dirs, ...under, setups, beside };
     }
   }
 }
@@ -185,7 +197,12 @@ function planFound(request: AuditRequest, read: Reading): AuditPlan {
 /** What `request` reports on. */
 export function planAudit(request: AuditRequest): AuditPlan {
   if (request.dirs.length > 1)
-    return { kind: "ranking", dirs: request.dirs, hasOwnProject: false };
+    return {
+      kind: "ranking",
+      dirs: request.dirs,
+      hasOwnProject: false,
+      beside: { root: request.dirs[0], setups: [] },
+    };
   const read = readingOf(request);
   return request.single ? onProject(request, read) : planFound(request, read);
 }

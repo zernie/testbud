@@ -36,7 +36,11 @@ const TWO = { ...market(MARKET, { p: "./a", q: "./b" }), "a/x": "", "b/x": "" };
 describe("the directory an audit reports on", () => {
   it("is the one plugin, under the harness that lists it", () => {
     const plan = planned(ONE);
-    expect(plan).toMatchObject({ kind: "one", dir: "/r/a", beside: [] });
+    expect(plan).toMatchObject({
+      kind: "one",
+      dir: "/r/a",
+      beside: { setups: [] },
+    });
     expect(plan.listedBy?.name).toBe(owning.name);
   });
 
@@ -45,7 +49,7 @@ describe("the directory an audit reports on", () => {
     expect(plan).toMatchObject({
       kind: "one",
       dir: "/r",
-      beside: [{ dir: "a" }],
+      beside: { root: "/r", setups: [{ dir: "a" }] },
     });
   });
 
@@ -70,6 +74,7 @@ describe("the directory an audit reports on", () => {
       kind: "ranking",
       dirs: ["/x", "/y"],
       hasOwnProject: false,
+      beside: { root: "/x", setups: [] },
     });
   });
 });

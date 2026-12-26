@@ -8,6 +8,7 @@
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as Schema from "effect/Schema";
+import { mergeAll } from "remeda";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { HarnessAdapter } from "./core/adapter.js";
@@ -233,6 +234,26 @@ describe("what audit reports on when only folders have agent files", () => {
       ]);
     },
   );
+});
+
+describe("a folder beside the plugins a repository lists", () => {
+  it.each([
+    { names: ["foo"], report: "one plugin's report" },
+    { names: ["foo", "bar"], report: "the ranking" },
+  ])("is named under $report", async ({ names }) => {
+    write(
+      mergeAll([
+        market(MARKET, Object.fromEntries(names.map((n) => [n, `./${n}`]))),
+        ...names.map((n) => plugin(n, n)),
+        rules("src/simd/CLAUDE.md"),
+      ]),
+    );
+    const { stdout } = await screen();
+    // Guards: a folder with agent files left out without a word.
+    expect(stdout).toContain("src/simd has agent files of its own");
+    // Guards: a command that looks for the folder inside the plugin's.
+    expect(stdout).toContain("npx testbud audit src/simd");
+  });
 });
 
 describe("plugins the settings switch on", () => {

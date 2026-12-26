@@ -41,6 +41,15 @@ describe("a folder with agent files of its own", () => {
     expect(others(files)).toEqual(["a/b"]);
   });
 
+  it.each(owning.layout.folderInstructionFiles ?? [])(
+    "is the folder %s is for, never a folder inside its path",
+    (file) => {
+      const files = { ...rules(file), ...rules(`a/b/${file}`) };
+      // Guards: the root's own file, or a folder's, listed as one more setup.
+      expect(others(files)).toEqual(["a/b"]);
+    },
+  );
+
   it("has every harness that reads it", () => {
     const files = { ...rules(`a/${ownRule}`), ...rules(`a/${sharedRule}`) };
     expect(setups(files).others).toEqual([

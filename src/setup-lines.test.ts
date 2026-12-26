@@ -15,10 +15,11 @@ import {
 } from "./testing/setup-files.test-support.js";
 
 const printed = (files: Files, root = "."): string =>
-  setupLines(
-    repoSetups(mapView(files, "/r"), { layouts: [owning.layout] }).others,
+  setupLines({
     root,
-  ).join("\n");
+    setups: repoSetups(mapView(files, "/r"), { layouts: [owning.layout] })
+      .others,
+  }).join("\n");
 const [ownRule = ""] = owning.layout.folderInstructionFiles ?? [];
 const nested = (...dirs: readonly string[]): Files =>
   mergeAll(dirs.map((d) => rules(`${d}/${ownRule}`)));

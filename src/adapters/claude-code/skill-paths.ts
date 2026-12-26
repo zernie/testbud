@@ -31,12 +31,17 @@ function recordAt(
   }
 }
 
-/** The path or paths `value` lists, below `root`, as Claude Code takes them: only `./…`. */
+/** Whether Claude Code takes a listed path: it starts with `./` and stays inside its root. */
+const isTaken = (listed: string): boolean =>
+  (listed === "." || listed.startsWith("./")) &&
+  posix.normalize(listed).split("/")[0] !== "..";
+
+/** The path or paths `value` lists, below `root`, without those Claude Code refuses. */
 function pathsIn(value: unknown, root: string): readonly string[] {
   const items: readonly unknown[] = Array.isArray(value) ? value : [value];
   return items
     .filter((v): v is string => typeof v === "string")
-    .filter((v) => v === "." || v.startsWith("./"))
+    .filter(isTaken)
     .map((v) => folder(posix.join(root, v)));
 }
 

@@ -90,6 +90,18 @@ describe("a skill where a project does not load one", () => {
 });
 
 describe("a deep SKILL.md that is not a misplaced skill", () => {
+  it("a plugin in the skills folder cannot name a folder outside itself", () => {
+    const beside = `${SKILLS}/group/deep/SKILL.md`;
+    const r = scan(
+      repo([GOOD, beside], {
+        [`${SKILLS}/p/${MANIFEST}`]: { name: "p", skills: ["./../group"] },
+      }),
+    );
+    // Guards: a path the harness refuses making a dead skill look loaded.
+    expect(read(r)).toEqual([GOOD]);
+    expect(left(r)).toEqual([beside]);
+  });
+
   it("a plugin put whole into the skills folder keeps its skills", () => {
     const own = `${SKILLS}/p/skills/x/SKILL.md`;
     const r = scan(

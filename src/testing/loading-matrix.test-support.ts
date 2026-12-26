@@ -29,6 +29,8 @@ export const NESTED = "pkg";
 export const DROP_IN = "drop-in";
 /** The same without its manifest, so no plugin at all. */
 const NO_MANIFEST = "no-manifest";
+/** A plugin whose manifest names the {@link GROUP} beside it, outside its own folder. */
+const REACHES_OUT = "reaches-out";
 const GROUP = "group";
 /** Folders a manifest names as holding skills: a group in the plugin's own, and one beside it. */
 const NAMED_GROUP = "named";
@@ -108,6 +110,7 @@ const namedHomes = (layout: PluginLayout): readonly string[] =>
 const manifestsIn = (
   layout: PluginLayout,
   home: string,
+  skills: readonly string[] = namedFolders(layout),
 ): readonly MatrixFile[] =>
   layout.manifests.map(({ path }) => ({
     id: null,
@@ -116,9 +119,7 @@ const manifestsIn = (
       name: "matrix",
       version: "0.1.0",
       ...(layout.manifestSurfaces?.skill && {
-        [layout.manifestSurfaces.skill.key]: namedFolders(layout).map(
-          (dir) => `./${dir}`,
-        ),
+        [layout.manifestSurfaces.skill.key]: skills.map((dir) => `./${dir}`),
       }),
     }),
   }));
@@ -170,6 +171,11 @@ export function loadingMatrix(
     ),
     ...layouts.flatMap((layout) =>
       ["", ...dropIns(layout)].flatMap((home) => manifestsIn(layout, home)),
+    ),
+    ...layouts.flatMap((layout) =>
+      dropIns(layout, REACHES_OUT).flatMap((home) =>
+        manifestsIn(layout, home, [`../${GROUP}`]),
+      ),
     ),
   ];
 }

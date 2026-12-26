@@ -168,11 +168,6 @@ export const ROW_PHRASE: { readonly [K in DeductionId]: RowPhrase } = {
     one: "folder is in the wrong place",
     many: "folders are in the wrong place",
   },
-  unclaimed: {
-    subject: "count",
-    one: "folder is never loaded",
-    many: "folders are never loaded",
-  },
 };
 
 /** What a row phrase is said about: the printed count, the number it agrees with, the unit noun. */

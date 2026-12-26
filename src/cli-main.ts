@@ -429,10 +429,11 @@ import { shareLinkForRemote } from "./share-link.js";
 import { formatAuditScore } from "./audit-score.js";
 import { formatFirstScreen } from "./audit-first-screen.js";
 import {
-  coverageLines,
+  checkedCoverage,
   runCoverage,
   type CheckedCoverage,
 } from "./checked-files.js";
+import { coverageLines, unknownFolderLines } from "./coverage-lines.js";
 import type { HarnessEvidence } from "./core/harness-evidence.js";
 import type { OtherToolFile } from "./core/other-tool.js";
 import { installedSkillsLine, pluralizeLabel } from "./score-core.js";
@@ -10096,7 +10097,7 @@ function resolveRecords(
 ): CoverageRun[] {
   // 🔴 DISCOVERY MUST USE THE ACTIVE LAYOUT, or resolution silently resolves
   // nothing. This called the detector with a path alone, so a Codex repo (surfaces
-  // only under `.codex/skills/`) discovered ZERO surfaces, `recordsFrom` matched
+  // only under `.agents/skills/`) discovered ZERO surfaces, `recordsFrom` matched
   // every successful probe against an empty list and dropped it, and `testbud
   // test` / `testbud eval` never granted execution coverage there — while
   // `testbud lint`, which passes `adapter.layout` to the same function, saw the
@@ -10932,9 +10933,14 @@ function unsupportedLine(root: string): readonly string[] {
  */
 function formatNothingToAudit(
   root: string,
-  harness: string,
-  market?: MarketplaceInfo | null,
+  looked: Readonly<{
+    harness: string;
+    market: MarketplaceInfo | null;
+    /** The folders no known agent reads (`unknownFolderLines`). */
+    unknown: readonly string[];
+  }> = { harness: "", market: null, unknown: [] },
 ): string {
+  const { market } = looked;
   if (!existsSync(root)) {
     return [
       `✗ testbud audit: ${root} does not exist`,
@@ -10945,8 +10951,9 @@ function formatNothingToAudit(
   }
   const lines = [
     `✗ testbud audit: nothing to audit in ${root}`,
-    `  No instruction file and no ${harness} surface (skills / subagents / hooks / commands / MCP) was found there.`,
+    `  No instruction file and no ${looked.harness} surface (skills / subagents / hooks / commands / MCP) was found there.`,
     ...unsupportedLine(root),
+    ...looked.unknown,
     "  This is NOT a grade: there was nothing to measure, so no score is reported.",
   ];
   if (market && market.onDisk.length === 0 && market.total > 0) {
@@ -11518,7 +11525,7 @@ export async function evalLockEditNudge(
   // 🔴 THE SAME LAYOUT `testbud lint` RESOLVES, for the same reason as the config
   // above. This used to pass `basePath` alone, so the detector fell back to the
   // Claude Code layout: in a Codex repo whose surfaces live at
-  // `.codex/skills/foo/SKILL.md`, it discovered NOTHING, found the edited skill in
+  // `.agents/skills/foo/SKILL.md`, it discovered NOTHING, found the edited skill in
   // nothing, and stayed silent — while `testbud lint`, one `adapter.layout` away,
   // reported that very skill as untested. A hook that contradicts the linter by
   // omission is worse than no hook: nobody is looking for the message that never
@@ -12397,7 +12404,7 @@ async function settleAuditHarness(
   if (!isNeedsChoice(sel)) return sel;
   // A typo'd path is not a repo of unknown harness: say it does not exist.
   if (!existsSync(ctx.target)) {
-    console.error(formatNothingToAudit(ctx.target, ""));
+    console.error(formatNothingToAudit(ctx.target));
     return stopRun(EXIT.cannotRun);
   }
   const choice = await chooseHarness(sel, ctx, {
@@ -13423,11 +13430,11 @@ async function runVerb(argv: readonly string[]): Promise<void> {
               ),
             );
           console.error(
-            formatNothingToAudit(
-              root,
-              adapters.map((a) => a.name).join(" or "),
+            formatNothingToAudit(root, {
+              harness: adapters.map((a) => a.name).join(" or "),
               market,
-            ),
+              unknown: unknownFolderLines(checkedCoverage(report).skipped),
+            }),
           );
           stopRun(EXIT.cannotRun);
         }

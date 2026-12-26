@@ -1,29 +1,25 @@
 /**
- * codexLayout — the OpenAI Codex `PluginLayout`: `.agents/skills` skills,
- * `.codex/config.toml` (TOML) settings/hooks, `AGENTS.md`, `${PLUGIN_ROOT}`.
+ * codexLayout — the OpenAI Codex `PluginLayout`: `.agents/skills` and
+ * `.codex/skills` skills, `.codex/config.toml` (TOML) settings/hooks,
+ * `AGENTS.md`, `${PLUGIN_ROOT}`.
  * Exported as `testbud/harness/codex` and registered in `src/adapter-registry.ts`.
  *
- * 🔴 SKILLS LIVE AT `.agents/skills`, NOT `.codex/skills`. This descriptor said
- * `.codex` + `skills` until 2026-09-21 — so the loader read `<root>/skills` and
- * reported it under a `.codex/skills/…` key, and a real Codex repo's skills were
- * read as ZERO. Verbatim from the vendor page
- * (`https://learn.chatgpt.com/docs/build-skills`, redirected from
- * `developers.openai.com/codex/skills`), fetched 2026-09-21:
+ * SKILLS LIVE IN TWO FOLDERS. The vendor page
+ * (`https://learn.chatgpt.com/docs/build-skills`, fetched 2026-09-21) names one:
  *
  * > Codex scans `.agents/skills` in every directory from your current working
  * > directory up to the repository root.
  *
- * The same page lists `$HOME/.agents/skills` ("any skills checked into the
- * user's personal folder") and `/etc/codex/skills` as the other scopes, and
- * never mentions `.codex/skills` at all. Corroborated in-repo by
- * `src/cli-install.e2e.test.ts`, which drives the real `skills` CLI and finds the
- * install at `~/.agents/skills/`.
+ * It never mentions `.codex/skills`, and the binary loads that one the same way
+ * (see `surfaces` below). `.agents/skills` is listed first because the first
+ * project folder is where testbud WRITES a skill (`projectHome`), and a new one
+ * belongs in the documented folder.
  *
  * 🔴 KNOWN LIMITATION — WALK-UP IS STILL NOT EXPRESSED, AND NOT BY OVERSIGHT.
- * The vendor scans `.agents/skills` in EVERY directory from the cwd up to the
- * repository root; `PluginLayout` names a single root-relative dir, so this
- * descriptor covers only `<root>/.agents/skills`. A skill in a SUBDIRECTORY's own
- * `.agents/skills` is still invisible.
+ * Codex scans both folders in EVERY directory from the cwd up to the repository
+ * root; `PluginLayout` names root-relative dirs, so this descriptor covers only
+ * the root's two. A skill in a SUBDIRECTORY's own `.agents/skills` or
+ * `.codex/skills` is still invisible.
  *
  * The 2026-09-21 discovery refactor (`src/core/surface-discovery.ts`) did NOT
  * close it, and the reason is the refactor's own bound: discovery looks in the
@@ -39,9 +35,8 @@
  * at that subdirectory to audit it.
  *
  * `installCodexSkills` (`./install-skills.io.ts`) writes the eval tier's skills to
- * `<cwd>/.agents/skills/`, this skill root. The captured transcript in
- * `eval.test.ts` reads `/tmp/cxreal/.codex/skills/…` because it was recorded on
- * an older Codex; firing is matched on `<name>/SKILL.md`, so it holds on both.
+ * the first of these folders. Firing is matched on `<name>/SKILL.md`, whichever
+ * folder the skill is in.
  *
  * Other findings from the prototype (see research/codex-prototype-findings.md):
  * - `.codex/config.toml` holds the settings, the hooks and the MCP servers, so
@@ -69,7 +64,13 @@ const CONFIG_FILE = ".codex/config.toml";
 export const codexLayout: PluginLayout = {
   name: "codex",
   surfaces: {
-    skill: [{ dir: ".agents/skills", scope: "project" }],
+    skill: [
+      { dir: ".agents/skills", scope: "project" },
+      // Not in the vendor's pages. Codex (0.153.0 and 0.180.0) lists the
+      // skills in it as it lists the ones above, grouped ones too
+      // (../../loading-oracle.binary.test.ts).
+      { dir: ".codex/skills", scope: "project" },
+    ],
     // No `agent`: Codex `[agents]` is a TOML concurrency table, not a folder.
     // `prompts/` is a guess kept as it was: custom prompts are documented only
     // at `~/.codex/prompts`, which is no repository's.

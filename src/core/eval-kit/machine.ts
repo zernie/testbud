@@ -19,6 +19,15 @@ export type MachineFile =
   | { readonly state: "absent" }
   | { readonly state: "unreadable"; readonly why: string };
 
+/** The copy of a project named as a plugin, and where its skills are and go. */
+export interface ProjectSkills {
+  readonly root: string;
+  /** The folder a plugin keeps its skills in, relative to `root`. */
+  readonly into: string;
+  /** Every folder the harness reads a project's skills from, relative to `root`. */
+  readonly homes: readonly string[];
+}
+
 /** The machine one run's tree lives on. */
 export interface KitRunMachine {
   /** A fresh, empty directory for one run. */
@@ -40,6 +49,8 @@ export interface KitRunMachine {
   readonly copyProject: WorldHost["copyProject"] | undefined;
   /** Copy an extension that lives outside the project; absent, a request naming one is refused. */
   readonly copyExtension: WorldHost["copyExtension"] | undefined;
+  /** Give a project named as a plugin the skills folder a plugin has, where it has none. */
+  readonly linkSkills: (at: ProjectSkills) => void;
   /** Copy a git repository's commit into a run's tree; absent, a request naming a workspace is refused. */
   readonly workspace: KitWorkspaceHost | undefined;
   /** The reads the hook scan makes of a laid project: which hooks it registers. */

@@ -61,11 +61,11 @@ export interface LivePortOptions extends Pick<ProbeAt, "host" | "proc"> {
    */
   readonly skills?: (request: PlannedRequest) => readonly FoundSkill[];
   /**
-   * Where the harness keeps a project's skills (`skillsHome` of its layout),
-   * which a plugin dir that is a project holds them in. Absent: only the
-   * plugin's own `skills/` is read.
+   * Every folder the harness reads a project's skills from, by its layout: a
+   * plugin dir that is a project holds them there. Absent: only the plugin's
+   * own `skills/` is read.
    */
-  readonly skillsHome?: string;
+  readonly skillsHomes?: readonly string[];
   /** How the harness writes a hook: absent, a request's `interceptTools` is refused. */
   readonly hookProtocol?: DenyHookWriter;
 }

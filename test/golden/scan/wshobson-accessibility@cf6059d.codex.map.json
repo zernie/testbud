@@ -132,7 +132,7 @@
     ],
     "warnings": [
       {
-        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — the deterministic harness would run an effectively empty machine.",
+        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — an integration test of it would run an agent with nothing installed.",
         "harnesses": [
           "codex"
         ]
@@ -264,6 +264,7 @@
     "findings": [
       {
         "rule": "unread-surface",
+        "advisory": true,
         "findings": [
           {
             "kind": "finding",

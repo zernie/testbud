@@ -39,7 +39,7 @@ const installed = (name: string): string =>
   join(cwd(), ".agents", "skills", name, "SKILL.md");
 
 it("installs a plugin's skills and a folder's where Codex discovers a project's", () => {
-  // Guards: `.agents/skills` is the layout's root, not the `.codex/skills` Codex never reads.
+  // Guards: Codex reads two folders, and a new skill goes to the documented one.
   skill("plugin/skills", "alpha");
   skill("repo/.agents/skills", "beta");
   skill("loose", "gamma");
@@ -68,6 +68,36 @@ it("never overwrites the project's own skill: the name is refused, nothing is co
   expect(done.kind === "refused" && done.why).toMatch(
     /"review" comes from both the project itself .* and .*plugin/,
   );
+});
+
+it("takes a project's skills from every folder Codex reads, a linked one once", () => {
+  skill("repo/.agents/skills", "alpha");
+  skill("repo/.codex/skills", "beta");
+  skill("linked/.agents/skills", "gamma");
+  mkdirSync(join(root, "linked", ".codex"));
+  symlinkSync(
+    join(root, "linked", ".agents", "skills"),
+    join(root, "linked", ".codex", "skills"),
+  );
+  symlinkSync(
+    join(root, "repo", ".agents", "skills", "alpha"),
+    join(root, "repo", ".codex", "skills", "alpha"),
+  );
+  // Guards: half the project's skills left out of the run, or one refused as
+  // its own twin, whether the folder is linked or the one skill in it.
+  expect(installCodexSkills([plugin("repo"), plugin("linked")], cwd())).toEqual(
+    { kind: "installed", skills: ["alpha", "beta", "gamma"] },
+  );
+});
+
+it("refuses a name the project has in the folder testbud does not write to", () => {
+  skill("run/.codex/skills", "review", "the project's own");
+  skill("plugin/skills", "review", "the plugin's");
+  // Guards: Codex would list both, and the run could follow either.
+  expect(installCodexSkills([plugin("plugin")], cwd())).toMatchObject({
+    kind: "refused",
+  });
+  expect(existsSync(installed("review"))).toBe(false);
 });
 
 it("refuses one name from two sources, naming both", () => {

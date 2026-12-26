@@ -1,34 +1,34 @@
 ---
 name: test-harness
 allowed-tools: Read, Edit, Write, Glob, Grep, Bash
-description: Install testbud and test a Claude Code harness — hooks, skills, agents, settings, CLAUDE.md — by picking the right tier (unit / deterministic / eval) and writing a test that passes. Use to check that a hook fires or blocks, that a skill triggers, that injected context lands; or to observe a run — which tools it called, whether it stayed inside its declared allowed-tools, what files and side effects it produced, how to intercept a call without executing it.
+description: Install testbud and test a Claude Code harness — hooks, skills, agents, settings, CLAUDE.md — by picking the right level (unit / integration / eval) and writing a test that passes. Use to check that a hook fires or blocks, that a skill triggers, that injected context lands; or to observe a run — which tools it called, whether it stayed inside its declared allowed-tools, what files and side effects it produced, how to intercept a call without executing it.
 ---
 
 Test the Claude Code **harness** — the hooks, skills, settings, and CLAUDE.md that
-steer an agent — as the assembled machine it ships as. testbud gives three tiers,
+steer an agent — as the assembled machine it ships as. testbud gives three levels,
 cheapest first; this skill picks the right one, writes the test, and runs it.
 
-The guiding rule: **start at the cheapest tier that can answer the question, and
-climb only when it genuinely can't.** Two of the three tiers need no model and no
+The guiding rule: **start at the cheapest level that can answer the question, and
+climb only when it genuinely can't.** Two of the three levels need no model and no
 API key, so they run on every commit for free — reach for the paid real-model
-tier only when the question actually requires a real model.
+level only when the question actually requires a real model.
 
-## Step 0 — Pick the tier (the judgment call)
+## Step 0 — Pick the level (the judgment call)
 
-Match what you're testing to the cheapest tier that can answer it:
+Match what you're testing to the cheapest level that can answer it:
 
-| What you're testing                                                                                                                    | Tier              | Cost                                             | API                                                                                                                            |
-| -------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| "Does this hook block/allow event X?" — pure hook logic, **every** event type (incl. Edit/Write, PreCompact, SessionEnd, SubagentStop) | **Unit**          | free, milliseconds, no `claude`                  | `runHook`                                                                                                                      |
-| "Is the hook actually **wired into** the assembled plugin and does it fire in a real session?"                                         | **Deterministic** | free, no API key (real `claude` + scripted mock) | `runHarnessTest` + `scriptModel`                                                                                               |
-| "Did the injected context (a SessionStart hook, a `/command`) actually **reach the model**?"                                           | **Deterministic** | free, no API key                                 | `runHarnessTest` → `trace.modelRequests` / `check.received`                                                                    |
-| "Does this skill's **description trigger** when it should (recall) **and stay quiet** when it shouldn't (precision)?"                  | **Eval**          | **paid** (real model)                            | `...triggerRate({ extensions, skill, prompts, irrelevant })` → `r.rate.atLeast(…)`, `r.falsePositiveRate.atMost(…)`            |
-| "Can I measure triggering on a **cheaper model** and trust it as a floor?"                                                             | **Eval**          | **paid** (two arms)                              | `...abTest({ arms: { strong, cheap } })`, arms differing in `model` → `r.arms.strong.f.with(r.arms.cheap.f).atMost(margin, …)` |
-| "Is this exact skill's **output any good**?" — absolute quality, no on/off baseline (the default for testing one skill)                | **Eval**          | **paid** (real model)                            | `defineEval` with `score: paid_judged(rubric)` (`testbud/eval/score`) → `r.rate.atLeast(…)`                                    |
-| "Does this harness change **move what the agent does**, _relative_ to off?" — A/B lift, regression, signal vs noise                    | **Eval**          | **paid** (real model)                            | `...abTest({ arms, baseline, treatment, better })` → `r.deltas.<field>.equals("better", …)`                                    |
+| What you're testing                                                                                                                    | Level           | Cost                                             | API                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| "Does this hook block/allow event X?" — pure hook logic, **every** event type (incl. Edit/Write, PreCompact, SessionEnd, SubagentStop) | **Unit**        | free, milliseconds, no `claude`                  | `runHook`                                                                                                                      |
+| "Is the hook actually **wired into** the assembled plugin and does it fire in a real session?"                                         | **Integration** | free, no API key (real `claude` + scripted mock) | `runHarnessTest` + `scriptModel`                                                                                               |
+| "Did the injected context (a SessionStart hook, a `/command`) actually **reach the model**?"                                           | **Integration** | free, no API key                                 | `runHarnessTest` → `trace.modelRequests` / `check.received`                                                                    |
+| "Does this skill's **description trigger** when it should (recall) **and stay quiet** when it shouldn't (precision)?"                  | **Eval**        | **paid** (real model)                            | `...triggerRate({ extensions, skill, prompts, irrelevant })` → `r.rate.atLeast(…)`, `r.falsePositiveRate.atMost(…)`            |
+| "Can I measure triggering on a **cheaper model** and trust it as a floor?"                                                             | **Eval**        | **paid** (two arms)                              | `...abTest({ arms: { strong, cheap } })`, arms differing in `model` → `r.arms.strong.f.with(r.arms.cheap.f).atMost(margin, …)` |
+| "Is this exact skill's **output any good**?" — absolute quality, no on/off baseline (the default for testing one skill)                | **Eval**        | **paid** (real model)                            | `defineEval` with `score: paid_judged(rubric)` (`testbud/eval/score`) → `r.rate.atLeast(…)`                                    |
+| "Does this harness change **move what the agent does**, _relative_ to off?" — A/B lift, regression, signal vs noise                    | **Eval**        | **paid** (real model)                            | `...abTest({ arms, baseline, treatment, better })` → `r.deltas.<field>.equals("better", …)`                                    |
 
 Most harness questions — block/allow, wired-in, context-landed — never need a
-model. Only "does the model trigger / behave differently" needs the eval tier.
+model. Only "does the model trigger / behave differently" needs an eval.
 
 ⚠️ **A trigger-rate of 0% on EVERY prompt is a wiring bug until proven otherwise.**
 It reads like a verdict on the description, and two setup mistakes produce it:
@@ -50,8 +50,8 @@ Measured once (21 skills, 84 prompts, haiku vs sonnet): **3 weak-only, and one
 skill higher on haiku** — so containment is not established, which is why the
 floor stays.
 
-If the unit and deterministic tiers can both answer it, **prefer unit**: it's
-faster and reaches events the deterministic mock can't drive.
+If the unit and integration levels can both answer it, **prefer unit**: it's
+faster and reaches events the scripted model can't drive.
 
 ## Step 0.4 — Observing a run, and what it costs
 
@@ -75,9 +75,9 @@ dev dependency if not:
 npm i -D testbud    # or: pnpm add -D testbud / yarn add -D testbud
 ```
 
-The deterministic tier additionally needs the `claude` CLI on PATH (no API key):
-`npm i -g @anthropic-ai/claude-code`. The eval tier needs model auth. If the
-`claude` CLI is missing, you can still write and run **unit**-tier tests.
+An integration test additionally needs the `claude` CLI on PATH (no API key):
+`npm i -g @anthropic-ai/claude-code`. An eval needs model auth. If the
+`claude` CLI is missing, you can still write and run **unit** tests.
 
 ## Step 2 — Locate the harness surface to test
 
@@ -91,13 +91,13 @@ Find what the project actually ships, in this order:
 Pick one concrete thing to pin down — a specific `PreToolUse` hook, a specific
 `SessionStart` injection, a specific skill.
 
-## Step 3 — Write the test for the chosen tier
+## Step 3 — Write the test for the chosen level
 
-Per-tier skeletons, and the one mistake that silently swallows failures (a
+Per-level skeletons, and the one mistake that silently swallows failures (a
 hand-rolled runner eats stderr) →
 [`references/writing-tests.md`](references/writing-tests.md)
 
-Read it before writing the file — the skeleton differs per tier, and the runner
+Read it before writing the file — the skeleton differs per level, and the runner
 warning has cost real debugging time.
 
 ## Step 4 — Run it
@@ -106,23 +106,23 @@ In a runner (node:test / vitest / jest) the tests are plain async functions. Or
 use the zero-setup CLI, which discovers and runs the files:
 
 ```bash
-npx testbud test                 # *.harness.{mjs,ts} — unit + deterministic, no API key
+npx testbud test                 # *.harness.{mjs,ts} — unit + integration, no API key
 npx testbud eval --trials=6      # *.eval.{mjs,ts} — real model (local / nightly, not CI)
 ```
 
-Unit-tier `runHook` tests need no `claude` and **always run** — write and run them
-even with no `claude` installed. A tier that genuinely can't run reports a loud
+Unit tests with `runHook` need no `claude` and **always run** — write and run them
+even with no `claude` installed. A level that genuinely can't run reports a loud
 `⊘ SKIPPED` (tallied separately, never a fake `✓`); a standalone script emits one
 via `skip(reason)` from `testbud`. A skip passes by default, but in a CI
 job that asserts the capability is present, run **`testbud test --no-skip`** so a
-skipped tier fails — a green-with-skips is untested surface. Keep unit +
-deterministic tests in CI (free); run evals locally or on a schedule with auth.
+skipped level fails — a green-with-skips is untested surface. Keep unit +
+integration tests in CI (free); run evals locally or on a schedule with auth.
 
 ## CI — don't hand-write the steps
 
-These tiers belong in CI, and there is a published Action for it. Run `testbud init`: it
+These levels belong in CI, and there is a published Action for it. Run `testbud init`: it
 writes `.github/workflows/testbud.yml`, wiring the Action (`zernie/testbud@v1`) for the jobs
-that can use it plus a plain `npx testbud test` job for this tier — that one needs
+that can use it plus a plain `npx testbud test` job for this level — that one needs
 repo-local `node_modules`, which the Action does not install, so it stays hand-rolled on
 purpose.
 
@@ -172,15 +172,15 @@ harness surface (Step 2), choose the cheapest meaningful test, write it, run it,
 and show the result. Good default picks, in order:
 
 1. A `PreToolUse` hook → **unit-test** that it blocks the thing it's meant to block (and allows a safe sibling).
-2. A `SessionStart` hook that injects context → **deterministic** test that the text actually reaches the model (`check.received`).
-3. A skill → **deterministic** test that it resolves as a plugin extension, then offer the paid `triggerRate` eval as a follow-up.
+2. A `SessionStart` hook that injects context → **integration** test that the text actually reaches the model (`check.received`).
+3. A skill → **integration** test that it resolves as a plugin extension, then offer the paid `triggerRate` eval as a follow-up.
 
-Then say which tier you used and why, and offer to climb a tier if the cheaper
+Then say which level you used and why, and offer to climb a level if the cheaper
 test can't fully answer their question.
 
 ## Reference
 
-The full guide — every tier, testing skills for real, "fired ≠ landed", the
+The full guide — every level, testing skills for real, "fired ≠ landed", the
 safe-by-default sandbox, the coverage matrix, and how it compares to promptfoo —
 is in [`docs/harness-testing.md`](../../docs/harness-testing.md). Evals have their
 own guide, [`docs/evals.md`](../../docs/evals.md), and reference,

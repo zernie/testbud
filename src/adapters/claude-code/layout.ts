@@ -22,6 +22,7 @@ import {
 } from "./instruction-chain.js";
 import { claudeCodeOutputStyles } from "./output-style.js";
 import { claudeCodeInitRows } from "./init-rows.js";
+import { claudeCodeSkillDepth } from "./skill-depth.js";
 
 export const claudeCodeLayout: PluginLayout = {
   name: "claude-code",
@@ -41,6 +42,10 @@ export const claudeCodeLayout: PluginLayout = {
       { dir: "commands", scope: "plugin" },
     ],
   },
+  // A skill in a group (`.claude/skills/<group>/<name>/`, or a plugin's
+  // `skills/<group>/<name>/` its manifest does not name) never loads, seen on
+  // 2.1.187 and 2.1.358, so it is reported and not graded.
+  experimental_sources: { skill: claudeCodeSkillDepth },
   // One home: Claude Code reads no `rules/` at a repository's or a plugin's root.
   rules: [{ dir: ".claude/rules", scope: "project" }],
   settings: {

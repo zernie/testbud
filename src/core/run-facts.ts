@@ -59,7 +59,7 @@ export const isEvalRun = (run: unknown): run is Run =>
 
 /** The name a message gives a run whose facts nobody recorded. */
 const HAND_BUILT = "a hand-built run";
-const EVAL_TIER = "the eval tier";
+const EVAL_TIER = "an eval";
 const SUBAGENT = "subagent";
 
 const noField = <V>(field: string): Reported<V> =>

@@ -191,6 +191,8 @@ export function memoryMachine(): KitRunMachine {
     hostSh: () => Promise.resolve(RUNS_NOTHING),
     copyProject: undefined,
     copyExtension: undefined,
+    // It copies no extension, so there is none to link skills for.
+    linkSkills: () => undefined,
     workspace: undefined,
     hookReads: () => memoryHookReads(files),
     textFiles: (dir) => memoryTextFiles(files, dir),

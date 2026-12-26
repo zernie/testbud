@@ -7,7 +7,8 @@ import type { FixSlot } from "./audit-fix-first.js";
 import type { FixScan } from "./audit-fix-source.js";
 import type { Paint } from "./term-render.js";
 import { uncheckedHooks } from "./audit-wiring-claim.js";
-import { checkedCoverage, coverageLines } from "./checked-files.js";
+import { checkedCoverage } from "./checked-files.js";
+import { coverageLines } from "./coverage-lines.js";
 import {
   dropsFrontmatter,
   unverifiedInstructions,

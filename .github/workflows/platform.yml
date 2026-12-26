@@ -35,8 +35,9 @@ on:
   # They test a world that changes without us (an image, a package, a kernel policy), so a night
   # finds what no diff does. The rows our own code can break run on pull requests
   # (`sandbox-on-change`). A scheduled run reports to the default branch, never to a PR's checks.
-  # 21:17 UTC, outside the busy US-morning hours. Only `sandbox-nightly` and `nightly-issue` run on it: every
-  # other job's `if:` names pull_request or workflow_dispatch.
+  # `loading-nightly` watches another such world: the newest agents.
+  # 21:17 UTC, outside the busy US-morning hours. Only `sandbox-nightly`, `loading-nightly` and
+  # `nightly-issue` run on it: every other job's `if:` names pull_request or workflow_dispatch.
   schedule:
     - cron: "17 21 * * *"
 
@@ -412,6 +413,33 @@ jobs:
       - name: Sandbox scenario ${{ matrix.scenario }}
         run: node test/e2e/sandbox-scenarios/run-scenario.ts --scenario "${{ matrix.scenario }}"
 
+  # Which skills, agents and commands testbud says an agent loads, asked of the NEWEST agents. A
+  # pull request runs the same file on the pinned versions, so an agent that changes what it
+  # loads is seen here first, and no pull request turns red over somebody else's release.
+  # No key and no model call: the test points both agents at an address nothing listens on.
+  loading-nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    # Not run in CI yet. `sandbox-nightly` does the same install and more in 108 to 206 s; on a
+    # dev container the agents install in 6 s and the test takes 3 s.
+    timeout-minutes: 5
+    env:
+      # A missing agent fails the test instead of skipping it.
+      TESTBUD_REQUIRE_BINARIES: claude,codex
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - name: Install the newest agents
+        run: |
+          npm i -g @anthropic-ai/claude-code@latest @openai/codex@latest
+          claude --version
+          codex --version
+      - run: npx vitest run --project unit src/loading-oracle.binary.test.ts
+
   # A red night is noticed: ONE open issue, found again by its label `nightly-sandbox-red`. The
   # first red night opens it, the next ones comment on it, and the first green night after a red
   # one says so there. It stays open until a person closes it: a green night does not say why.
@@ -421,7 +449,7 @@ jobs:
   # It sets one label and knows only the run, so the failed cells, `P1` and the green note are
   # the `gh` steps around it. Its v1 tag gets no more updates; the SHA is v1.4.0.
   nightly-issue:
-    needs: sandbox-nightly
+    needs: [sandbox-nightly, loading-nightly]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     # A few API calls, no checkout.
@@ -433,29 +461,30 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       LABEL: nightly-sandbox-red
+      RED: ${{ needs.sandbox-nightly.result != 'success' || needs.loading-nightly.result != 'success' }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - name: List the failed scenarios
+      - name: List the failed jobs
         id: failed
-        if: ${{ needs.sandbox-nightly.result != 'success' }}
+        if: ${{ env.RED == 'true' }}
         run: |
           {
             echo 'rows<<END_OF_ROWS'
             gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-              --jq '.jobs[] | select((.name | startswith("sandbox-nightly")) and .conclusion != "success") | "- [\(.name)](\(.html_url)): \(.conclusion)"'
+              --jq '.jobs[] | select((.name | startswith("sandbox-nightly") or . == "loading-nightly") and .conclusion != "success") | "- [\(.name)](\(.html_url)): \(.conclusion)"'
             echo 'END_OF_ROWS'
           } >> "$GITHUB_OUTPUT"
       # Also when the list above failed: an issue with only the run's link beats none.
       - name: Open the issue or comment on it
         id: issue
-        if: ${{ !cancelled() && needs.sandbox-nightly.result != 'success' }}
+        if: ${{ !cancelled() && env.RED == 'true' }}
         uses: drivendataorg/failed-build-issue-action@20c082d7b8ad9e32464211b83fe07b1175164335 # v1.4.0
         with:
           label-name: ${{ env.LABEL }}
-          label-description: "The nightly sandbox run is red (platform.yml)"
-          title-template: "The nightly sandbox run is red"
+          label-description: "The nightly run is red (platform.yml)"
+          title-template: "The nightly run is red"
           body-template: |
-            [The nightly sandbox run](${{ env.RUN_URL }}) failed on `{{sha}}`.
+            [The nightly run](${{ env.RUN_URL }}) failed on `{{sha}}`.
 
             ${{ steps.failed.outputs.rows }}
       # Only on a new issue, so a priority a person changed later stays as they set it.
@@ -465,12 +494,12 @@ jobs:
           ISSUE: ${{ steps.issue.outputs.issue-number }}
         run: gh issue edit "$ISSUE" --add-label P1
       - name: Say a green night on the open issue, once
-        if: ${{ needs.sandbox-nightly.result == 'success' }}
+        if: ${{ env.RED == 'false' }}
         run: |
           issue=$(gh issue list --label "$LABEL" --state open --limit 1 --json number --jq '.[].number')
           [ -n "$issue" ] || exit 0
           said=$(gh issue view "$issue" --json comments --jq '.comments | last | .body // "" | startswith("Green again: ")')
-          [ "$said" = true ] || gh issue comment "$issue" --body "Green again: [the nightly sandbox run]($RUN_URL) passed every scenario."
+          [ "$said" = true ] || gh issue comment "$issue" --body "Green again: [the nightly run]($RUN_URL) passed."
 
   # One test file on a Mac, on demand (testbud#815): only a dispatch with `test` runs it. It reads
   # its result through the same checker with an EMPTY skip list, so a skip, a failure or a run

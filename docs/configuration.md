@@ -131,6 +131,17 @@ path that does not start with `./` or leaves the plugin is reported as not
 loaded. A plugin that ships only LSP servers (`lspServers` or `.lsp.json`) has
 nothing testbud checks, so it is not scored rather than graded F.
 
+Where in the folder a skill may sit differs too. Claude Code loads
+`.claude/skills/<name>/SKILL.md`, and in a plugin `skills/<name>/SKILL.md`.
+testbud lists these as not loaded, as advice that costs no points:
+
+- a skill in a group, `.claude/skills/<group>/<name>/` or `skills/<group>/<name>/`
+- a `SKILL.md` directly in `.claude/skills/`
+
+A plugin can load its group by naming it in `plugin.json`:
+`"skills": ["./skills/<group>"]`. Codex loads grouped skills with no such line,
+up to six folders down.
+
 Declare every tool the repo is for. If the repo also holds the files of a tool you
 left out, `lint` and `audit` print a note that never fails. `compile` stops in a repo that has files of
 two and declares neither, because it cannot tell which to write for
@@ -145,17 +156,17 @@ by default.
 
 testbud looks for `skills/`, `agents/` and `commands/` folders in two places: the
 repo root, and one level down inside **any** folder whose name starts with a dot.
-When it finds skills that none of the run's tools read, `lint` and `audit` report
-it ([`unread-surface`](rules/unread-surface.md), a warning) rather than skipping it quietly. In `audit`:
+When it finds skills that none of the run's tools is known to read, `lint` and
+`audit` report it ([`unread-surface`](rules/unread-surface.md), a warning) rather
+than skipping it quietly. In `audit`:
 
 ```
 unread-surface (1):
-  ✗ .ai/skills: 37 skills: none of your agents (claude-code) reads them. Put `{"harnesses":…}` in .testbudrc.json, or move them to `.claude/skills/`.
+  ⚠ .ai/skills: 37 skills: testbud does not know which agent reads them (your agents: claude-code). If a tool copies them to your agents, run that tool first. If not: put `{"harnesses":…}` in .testbudrc.json, or move them to `.claude/skills/`.
 ```
 
-It costs points only when nothing else in the repo is read. Beside skills a
-tool does read, such a folder is most likely another agent tool's, and it is
-shown without a charge.
+It costs no points: another tool may read the folder. A repo with nothing else to
+check gets no grade rather than a clean one.
 
 If that folder is yours and you want it graded where it is, name it under the
 tool that should read it:
@@ -171,12 +182,12 @@ tool's layout, looked for under your root.
 
 It only adds — nothing that was read before stops being read. Name a folder under
 a tool that reads nothing there and `lint` and `audit` stop with an error rather than a silent no-op,
-because Codex keeps its skills in `.agents/skills`:
+because Codex keeps its skills in `.agents/skills` or `.codex/skills`:
 
 ```
 ✗ .testbudrc.json: harnesses["codex"].roots names ".ai", but codex reads no surface
   there — nothing would be graded and nothing would be said.
-  Looked for: .ai/.agents/skills/, .ai/prompts/
+  Looked for: .ai/.agents/skills/, .ai/.codex/skills/, .ai/prompts/
 ```
 
 Absolute paths, `"."`, and anything containing `..` are ignored.

@@ -37,6 +37,7 @@
  * (`notMeasured`): the run never asked the firing question, which is not the same
  * fact as "asked and got zero". Pure over the `ScanReport`, so it's fully testable.
  */
+import { folderReader } from "./core/folder-reader.js";
 import {
   triggerRateEvalRemedy,
   type TriggerRateRoute,
@@ -64,13 +65,11 @@ import {
   trifectaExposure,
   installedSkillsLine,
   agentsWithoutContract,
-  unreadSurfacesCharged,
   type AdvisoryRingKey,
   type Deduction,
   type GradedRingKey,
   type PrintedGradedLabel,
   type PrintedRing,
-  unreadFolders,
 } from "./score-core.js";
 import { uncheckedHooks, uncheckedHooksFinding } from "./audit-wiring-claim.js";
 import { heldLabel } from "./held-label.js";
@@ -366,16 +365,39 @@ function undeclaredMcpLine(r: ScanReport): readonly string[] {
     : [];
 }
 
-/**
- * The advisory line for surface dirs no harness of the run reads beside a
- * surface one does: most likely another agent tool's folders, shown, not charged (#1120).
- */
-function unreadDirsLine(r: ScanReport): readonly string[] {
-  return r.unclaimedSurfaces.length > 0 && !unreadSurfacesCharged(r)
-    ? [
-        `${String(r.unclaimedSurfaces.length)} ${pluralizeLabel(r.unclaimedSurfaces.length, "surface dir(s)")} none of this repo's harnesses read: ${unreadFolders(r)}. Another tool may load them, so this doesn't change your grade`,
-      ]
-    : [];
+/** Folders by name, each with how many files it holds. */
+const foldersText = (folders: ScanReport["unclaimedSurfaces"]): string =>
+  folders.map((u) => `${u.dir} (${String(u.files.length)})`).join(", ");
+
+const surfaceDirs = (n: number): string =>
+  `${String(n)} ${pluralizeLabel(n, "surface dir(s)")}`;
+
+/** The note on the folders no known agent reads (`folderReader`), or `null`. */
+export function unknownFoldersFinding(
+  r: Pick<ScanReport, "unclaimedSurfaces">,
+): string | null {
+  const unknown = r.unclaimedSurfaces.filter(
+    (u) => folderReader(u).kind === "unknown",
+  );
+  return unknown.length === 0
+    ? null
+    : `testbud does not know which agent reads ${surfaceDirs(unknown.length)}: ${foldersText(unknown)}. This doesn't change your grade`;
+}
+
+/** The advisory lines for folders of surfaces no harness of the run reads. */
+function unreadDirsLines(r: ScanReport): readonly string[] {
+  const known = r.unclaimedSurfaces.filter(
+    (u) => folderReader(u).kind === "known",
+  );
+  const unknown = unknownFoldersFinding(r);
+  return [
+    ...(known.length > 0
+      ? [
+          `${surfaceDirs(known.length)} none of this repo's harnesses read: ${foldersText(known)}. Another tool may load them, so this doesn't change your grade`,
+        ]
+      : []),
+    ...(unknown === null ? [] : [unknown]),
+  ];
 }
 
 /** One advisory line naming units, or none when the list is empty. */
@@ -412,7 +434,7 @@ function structure(r: ScanReport): CategoryScore {
     // server may come from the user's or the project's MCP config, which is not
     // in the repo, so the tool is not provably dead. Counted by server.
     ...undeclaredMcpLine(r),
-    ...unreadDirsLine(r),
+    ...unreadDirsLines(r),
     ...[uncheckedHooksFinding(r) ?? []].flat(),
   ];
   return gradedRing("Structure", rows, {

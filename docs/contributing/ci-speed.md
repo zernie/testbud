@@ -76,6 +76,8 @@ The six run side by side, so a pull request waits at most for the slowest (185 s
 
 Added on 2026-12-25: `nightly-issue`, one Linux job after the nightly rows, on the schedule only, that opens or updates the issue about a red night. A few API calls, no checkout, not measured yet. No push waits for it.
 
+Added on 2026-12-26: `src/loading-oracle.binary.test.ts`, which starts the real agents five times and takes 2.3 to 3.1 s on a dev container (Linux). It runs in the Linux and macOS unit shards on the pinned versions, and in `loading-nightly`, one Linux job on the schedule only, on the newest ones. That job is not measured in CI yet. No push waits for it.
+
 ## The per-file budget
 
 The `test` job prints every test file that ran longer than the budget in [`test/file-budget.json`](../../test/file-budget.json), as a warning annotation on that file. `scripts/test-file-budget.ts` reads vitest's JSON report. The workflow only passes it the report path.

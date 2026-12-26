@@ -288,6 +288,8 @@ export interface RuleFinding {
 /** One rule that is on, and what it found (possibly nothing). */
 export interface RuleResult {
   rule: string;
+  /** Shown with `⚠`, never counted as a structural issue. */
+  advisory?: true;
   findings: RuleFinding[];
 }
 
@@ -399,7 +401,8 @@ export interface NotLoadedEntry {
 export type SkippedFile =
   | { path: string; reason: "unsupported-tool"; tool: string }
   | { path: string; reason: "unreadable" }
-  | { path: string; reason: "unread-folder" };
+  /** `unknownFolder`: its folder, when testbud knows no agent that reads it. */
+  | { path: string; reason: "unread-folder"; unknownFolder?: string };
 
 export interface CheckedCoverage {
   checked: number;

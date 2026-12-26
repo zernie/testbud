@@ -120,7 +120,7 @@ async function runStubCommand(raw: readonly string[]): Promise<void> {
   const [root, name, ...argv] = raw;
   if (root === undefined || name === undefined) {
     console.error(
-      "testbud hook-runtime stub: emitted into a tool-stub shim by the eval tier, never typed by hand.",
+      "testbud hook-runtime stub: emitted into a tool-stub shim by an eval, never typed by hand.",
     );
     process.exit(2);
   }

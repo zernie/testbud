@@ -730,9 +730,6 @@
     }
   },
   "src/adapters/codex/codex.test.ts": {
-    "local/no-harness-names": {
-      "count": 1
-    },
     "local/no-rule-ids": {
       "count": 1
     }
@@ -7147,7 +7144,7 @@
   },
   "src/test-coverage.ts": {
     "functional/immutable-data": {
-      "count": 15
+      "count": 14
     },
     "functional/no-let": {
       "count": 2

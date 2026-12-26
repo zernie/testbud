@@ -251,7 +251,7 @@ test("a root under a harness that reads nothing there is refused, by name", () =
   assert.match(refused[0], /codex reads no surface there/);
   assert.match(
     refused[0],
-    /Looked for: \.ai\/\.agents\/skills\/, \.ai\/prompts\//,
+    /Looked for: \.ai\/\.agents\/skills\/, \.ai\/\.codex\/skills\/, \.ai\/prompts\//,
   );
 
   assert.deepEqual(

@@ -14,11 +14,10 @@ import {
   readFileSync,
   rmSync,
   statSync,
-  symlinkSync,
   writeFileSync,
   type Dirent,
 } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { stubSkillBody } from "./core/eval-skill-files.js";
 import { LOOSE_SKILLS_NAMESPACE } from "./core/run-setup.js";
@@ -26,6 +25,7 @@ import type { ConfigFile } from "./core/layout-files.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 import {
   pluginFormats,
+  projectSkillFolders,
   writtenFormat,
   type PluginFormat,
 } from "./plugin-format.js";
@@ -65,15 +65,23 @@ export const installedSkillsDir = (
   formats: readonly PluginFormat[] = pluginFormats(),
 ): string => join(dir, writtenFormat(formats).skills);
 
-/** The folders of skills `dir` has: a plugin's own, then those of a project named as one. */
+/**
+ * The folders of skills `dir` has: a plugin's own, else every folder ONE
+ * harness reads a project's from: the first registered one that has any.
+ */
 const skillDirsIn = (dir: string): readonly string[] => {
   const formats = pluginFormats();
-  return [
-    ...formats.map((format) => format.skills),
-    ...formats.flatMap((format) => format.otherSkills),
-  ]
-    .map((folder) => join(dir, folder))
-    .filter((path) => existsSync(path));
+  return (
+    [
+      ...formats.map((format) => [format.skills]),
+      ...formats.map((format) => format.otherSkills),
+      ...projectSkillFolders(),
+    ]
+      .map((folders) =>
+        folders.map((folder) => join(dir, folder)).filter((p) => existsSync(p)),
+      )
+      .find((found) => found.length > 0) ?? []
+  );
 };
 
 /** What the manifest `file` calls the plugin, for one that is there and parses. */
@@ -111,53 +119,43 @@ function emptyPlugin(
 }
 
 /**
- * Give `pluginCopy`, a copy made for one run, a skills folder where it has none:
- * a link to `home`, the folder the harness keeps a project's skills in, so a
- * project named as a plugin hands its skills to every harness.
- */
-export function linkSkills(
-  pluginCopy: string,
-  home: string,
-  formats: readonly PluginFormat[] = pluginFormats(),
-): void {
-  const direct = installedSkillsDir(pluginCopy, formats);
-  const kept = join(pluginCopy, home);
-  if (existsSync(direct) || !existsSync(kept)) return;
-  mkdirSync(dirname(direct), { recursive: true });
-  symlinkSync(relative(dirname(direct), kept), direct);
-}
-
-/**
  * Package loose `<skillsDir>/<name>/SKILL.md` skills into a throwaway plugin dir
  * that `claude --plugin-dir` accepts — so repo-local skills (e.g. `.claude/skills`)
  * can be trigger-tested without hand-rolling a `plugin.json`. Writes a minimal
  * manifest and copies each `<name>/` (recursively, so
  * `references/` etc. come along) under `skills/<name>/`. Returns the temp plugin
  * dir; the caller removes it (`measureTriggerRate` does). Throws if the directory
- * is missing or holds no `<name>/SKILL.md`.
+ * is missing or holds no `<name>/SKILL.md`. Several dirs are one set, where the
+ * first dir with a name wins it.
  */
 export function packageSkillsDir(
-  skillsDir: string,
+  skillsDir: string | readonly string[],
   opts: { name?: string; stub?: boolean } = {},
 ): string {
-  const abs = resolve(skillsDir);
-  if (!existsSync(abs))
-    throw new Error(`skillsDir not found: ${skillsDir} (resolved ${abs})`);
+  const dirs = [skillsDir].flat();
+  const missing = firstMissing(dirs.map((dir) => resolve(dir)));
+  if (missing !== undefined) throw new Error(`skillsDir not found: ${missing}`);
   const { root, skillsOut } = emptyPlugin(
     "skills",
     opts.name ?? LOOSE_SKILLS_NAMESPACE,
   );
-  const copied = copySkillsInto(abs, skillsOut, opts.stub ?? false, new Set());
+  const present = new Set<string>();
+  const copied = dirs.reduce(
+    (n, dir) => n + copySkillsInto(dir, skillsOut, opts.stub ?? false, present),
+    0,
+  );
   if (copied === 0) {
     rmSync(root, { recursive: true, force: true });
-    throw new Error(`No <name>/SKILL.md skills found under ${skillsDir}`);
+    throw new Error(`No <name>/SKILL.md skills found under ${dirs.join(", ")}`);
   }
   return root;
 }
 
-/** The skills directory inside a plugin; where it would be, for a plugin with none. */
-const skillsDirOf = (pluginDir: string): string =>
-  skillDirsIn(pluginDir).at(0) ?? installedSkillsDir(pluginDir);
+/** The skills directories of a plugin; where its own would be, for a plugin with none. */
+const skillsDirsOf = (pluginDir: string): readonly string[] => {
+  const found = skillDirsIn(pluginDir);
+  return found.length > 0 ? found : [installedSkillsDir(pluginDir)];
+};
 
 /**
  * Build a throwaway plugin dir mirroring `pluginDir`'s skills with their BODIES
@@ -167,7 +165,7 @@ const skillsDirOf = (pluginDir: string): string =>
  * See {@link stubSkillBody} for why the body is irrelevant to selection.
  */
 export function stubbedPluginDir(pluginDir: string): string {
-  return packageSkillsDir(skillsDirOf(pluginDir), {
+  return packageSkillsDir(skillsDirsOf(pluginDir), {
     stub: true,
     name: pluginName(pluginDir),
   });
@@ -179,11 +177,12 @@ export function stubbedPluginDir(pluginDir: string): string {
  * be set. `packaged` is present only when testbud built it, so the caller knows
  * to remove it afterward.
  */
-/** The dir holding `<name>/SKILL.md` for a source that may be a plugin or a
+/** The dirs holding `<name>/SKILL.md` for a source that may be a plugin or a
  *  project, or already a loose skills dir. */
-function collectSkillsSource(dir: string): string {
+function collectSkillsSource(dir: string): readonly string[] {
   const abs = resolve(dir);
-  return skillDirsIn(abs).at(0) ?? abs;
+  const found = skillDirsIn(abs);
+  return found.length > 0 ? found : [abs];
 }
 
 /**
@@ -232,7 +231,7 @@ function copySkillsInto(
  * dir. Pure (filesystem only).
  */
 export function packageInstallSet(opts: {
-  underTestSrc: string;
+  underTestSrc: string | readonly string[];
   name: string;
   installSet: readonly string[];
   stub: boolean;
@@ -240,24 +239,19 @@ export function packageInstallSet(opts: {
   const { root, skillsOut } = emptyPlugin("harness", opts.name);
   try {
     const present = new Set<string>();
-    const underTest = copySkillsInto(
-      opts.underTestSrc,
-      skillsOut,
-      opts.stub,
-      present,
-    );
+    const underTest = [opts.underTestSrc]
+      .flat()
+      .reduce(
+        (n, src) => n + copySkillsInto(src, skillsOut, opts.stub, present),
+        0,
+      );
     if (underTest === 0)
       throw new Error(
-        `No <name>/SKILL.md skills under the skill-under-test source ${opts.underTestSrc}`,
+        `No <name>/SKILL.md skills under the skill-under-test source ${[opts.underTestSrc].flat().join(", ")}`,
       );
     let added = 0;
-    for (const src of opts.installSet)
-      added += copySkillsInto(
-        collectSkillsSource(src),
-        skillsOut,
-        opts.stub,
-        present,
-      );
+    for (const src of opts.installSet.flatMap(collectSkillsSource))
+      added += copySkillsInto(src, skillsOut, opts.stub, present);
     return { dir: root, added };
   } catch (e) {
     rmSync(root, { recursive: true, force: true }); // don't leak the temp dir
@@ -329,7 +323,7 @@ export function resolveSkillInstall(
     // Whole-harness tier: merge the under-test skills with the install set so
     // selection is competitive (the realistic, differentiated measurement).
     const { dir } = packageInstallSet({
-      underTestSrc: src.skillsDir ?? skillsDirOf(src.pluginDir as string),
+      underTestSrc: src.skillsDir ?? skillsDirsOf(src.pluginDir as string),
       name: namespace,
       installSet,
       stub: opts.stub,
@@ -377,6 +371,6 @@ export interface PluginSkills {
 export function pluginSkills(pluginDir: string): PluginSkills {
   return {
     namespace: pluginName(pluginDir) ?? LOOSE_SKILLS_NAMESPACE,
-    skills: skillNamesIn(skillsDirOf(pluginDir)),
+    skills: [...new Set(skillsDirsOf(pluginDir).flatMap(skillNamesIn))],
   };
 }

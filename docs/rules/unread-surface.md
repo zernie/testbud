@@ -1,8 +1,8 @@
 # unread-surface
 
-Flag a **folder of skills, subagents or commands that none of your harnesses
-reads**. A Claude Code repository whose skills sit in `.agents/skills` has skills
-Claude Code never loads: nothing fails, the skills just never fire. The detector
+Flag a **folder of skills, subagents or commands that none of your harnesses is
+known to read**. testbud checked nothing in it, and your agent may not load it
+either: skills in `.agents/skills` do nothing in Claude Code. The detector
 is `unclaimedSurfaceFindings` in `src/core/surface-discovery.ts`, shared by
 `lint` and `audit`.
 
@@ -15,8 +15,8 @@ This rule is in the **`nudge`** group: `testbud lint` reports it at **`warn`**
 and still exits 0, with or without `testbud:recommended`. The folder may belong
 to another tool, which reads it well.
 
-In the `audit` grade it costs points only when your harnesses read nothing else.
-Beside a skill they do read, the folder is shown and not charged.
+It costs no points in `audit`. When there is nothing else to check, the
+repository gets no grade at all, so skills nobody checked never read as clean.
 
 Turn it off for the repository, in both commands:
 
@@ -31,6 +31,17 @@ down inside a folder whose name starts with a dot. One line per folder:
 
 ```
 ⚠ [unread-surface] .agents/skills: 2 skills: none of your agents (claude-code) reads them. Add codex beside claude-code to `harnesses` in .testbudrc.json, or move them to `.claude/skills/`.
+```
+
+The line says how much testbud knows:
+
+| The line says                                | It means                                                                                             |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `none of your agents (claude-code) reads it` | another harness testbud supports reads the folder, and it is not one of yours                        |
+| `testbud does not know which agent reads it` | no harness testbud supports reads it. Another tool may, so testbud does not say the files never load |
+
+```
+⚠ [unread-surface] .ai/skills: 2 skills: testbud does not know which agent reads them (your agents: claude-code). If a tool copies them to your agents, run that tool first. If not: put `{"harnesses":{"claude-code":{"roots":[".ai"]}}}` in .testbudrc.json, or move them to `.claude/skills/`.
 ```
 
 ## What it does not flag

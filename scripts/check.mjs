@@ -131,6 +131,12 @@ export const CI_JOBS_NOT_COVERED = [
     why: "platform.yml, nightly: the distro and AppArmor sandbox rows (#1062) — same machine requirement as sandbox-scenarios",
   },
   {
+    job: "loading-nightly",
+    cmd: "npx vitest run --project unit src/loading-oracle.binary.test.ts",
+    ciOnly: true,
+    why: "platform.yml, nightly: testbud's loading rules against the newest agents — the unit project runs the same file on the installed ones",
+  },
+  {
     job: "nightly-issue",
     cmd: "",
     why: "platform.yml, nightly: opens or updates the one issue about a red night — acts on GitHub, checks nothing itself",

@@ -25,17 +25,24 @@ export function pluginFormatsOf(layout: PluginLayout): readonly PluginFormat[] {
   const skills = folders.at(0);
   const manifest = layout.manifests.at(0);
   if (skills === undefined || manifest === undefined) return [];
-  const others = [
-    ...folders.slice(1),
-    ...foldersOf(layout, "skill", "project"),
+  const otherSkills = [
+    ...folders.slice(1).map((folder) => folder.dir),
+    ...projectSkillsOf(layout),
   ];
-  const otherSkills = others.map((folder) => folder.dir);
   return [{ skills: skills.dir, otherSkills, manifest }];
 }
 
 /** The formats of the registered harnesses, in registry order. */
 export const pluginFormats = (): readonly PluginFormat[] =>
   ADAPTERS.flatMap((adapter) => pluginFormatsOf(adapter.layout));
+
+/** The folders each registered harness reads a project's skills from, one list per harness. */
+export const projectSkillFolders = (): readonly (readonly string[])[] =>
+  ADAPTERS.map((adapter) => projectSkillsOf(adapter.layout));
+
+/** The folders the harness of `layout` reads a project's skills from. */
+export const projectSkillsOf = (layout: PluginLayout): readonly string[] =>
+  foldersOf(layout, "skill", "project").map((folder) => folder.dir);
 
 /** The format a package is written in: the first one a registered harness has. */
 export function writtenFormat(formats: readonly PluginFormat[]): PluginFormat {

@@ -233,7 +233,7 @@ describe("folders of other tools", () => {
     const [found, ...more] = await linted();
     // Guards: the answer depending on which harness the repository declares.
     expect(found).toContain(`${UNKNOWN}: 1 skill`);
-    expect(found).toContain(`(${harnesses.map((h) => h.name).join(", ")})`);
+    expect(found).toContain(harnesses.map((h) => h.name).join(", "));
     expect(more).toEqual([]);
   });
 });

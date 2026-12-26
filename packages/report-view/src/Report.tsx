@@ -327,7 +327,7 @@ function FindingsBlock({
               {res.findings.map((f) => (
                 <li key={`${f.path}:${f.line ?? 0}:${f.subject}`}>
                   <span aria-hidden className="mr-1">
-                    ✗
+                    {res.advisory ? "⚠" : "✗"}
                   </span>
                   <span className="break-all font-mono">
                     {f.path}
@@ -381,7 +381,7 @@ function UngradedBlock({ group }: { group: UngradedGroup }) {
                       />
                     ) : (
                       <span aria-hidden className="mr-1">
-                        ✗
+                        {res.advisory ? "⚠" : "✗"}
                       </span>
                     )}
                     <span className="break-all font-mono">{f.subject}</span>{" "}
@@ -621,7 +621,9 @@ function skippedText(skipped: readonly SkippedFile[]): string {
       case "unreadable":
         return "unreadable";
       case "unread-folder":
-        return "in folders none of your agents reads";
+        return s.unknownFolder === undefined
+          ? "in folders none of your agents reads"
+          : `in ${s.unknownFolder} (testbud does not know which agent reads it)`;
     }
   });
   return [...new Set(reasons)]

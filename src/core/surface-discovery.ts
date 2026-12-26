@@ -51,8 +51,8 @@
  * adapter could add a root we would be back to the inverted dependency above.
  *
  * ⚠️ KNOWN LIMITATION, NAMED RATHER THAN FAKED — the Codex WALK-UP is still not
- * expressed. The vendor scans `.agents/skills` in EVERY directory from the cwd up
- * to the repository root; this bound covers `<root>/.agents/skills` only, so a
+ * expressed. Codex scans its skill folders in EVERY directory from the cwd up
+ * to the repository root; this bound covers the root's only, so a
  * subdirectory's own `.agents/skills` stays invisible. Reaching it means walking
  * arbitrary directories, which is exactly what the paragraph above refuses. For
  * the normal case — `testbud audit` at the repo root — the root IS the whole
@@ -272,8 +272,8 @@ export function layoutClaims(layout: PluginLayout, path: string): boolean {
  *
  * The consequence is the point: a declaration silences the finding only where it
  * actually reaches. Declaring `.ai` under `"codex"` does not silence a
- * `.ai/skills/` tree, because Codex's skill dir is `.agents/skills` and
- * `.ai/skills` is still read by nobody. Under the flat `surfaceRoots` key that
+ * `.ai/skills/` tree, because Codex's skill dirs are `.agents/skills` and
+ * `.codex/skills`, and `.ai/skills` is still read by nobody. Under the flat `surfaceRoots` key that
  * was where the story ended — the tool stayed quiet about a declaration that
  * changed nothing. Now the harness is part of the declaration, so the same fact
  * is an ERROR the owner can act on ({@link unresolvedDeclaredRoots}).
@@ -329,8 +329,8 @@ export interface DeclaredRootScope {
  * 🔴 WHY THIS IS AN ERROR AND NOT A WARNING. A root under a harness whose layout
  * keeps that surface somewhere else is not a near-miss, it is a statement that
  * cannot be true: `{"codex": {"roots": [".ai"]}}` over a `.ai/skills/` tree makes
- * testbud look at `.ai/.agents/skills/` and `.ai/prompts/`, finds neither, reads
- * nothing, and changes not one line of the report. The owner wrote a line
+ * testbud look at `.ai/.agents/skills/`, `.ai/.codex/skills/` and
+ * `.ai/prompts/`, finds none, reads nothing, and changes not one line of the report. The owner wrote a line
  * believing their skills were now graded. Silence there is the tool agreeing.
  *
  * ⚠️ IT CHECKS THE DIRECTORY, NOT ITS CONTENTS, and the difference is

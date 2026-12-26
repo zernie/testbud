@@ -10,6 +10,7 @@ import { makeTmpDir, removeTrees } from "../core/tmp-root.js";
 import type { KitRunMachine, MachineFile } from "../core/eval-kit/machine.js";
 import type { SpawnOutcome } from "../core/eval-kit/run.js";
 import { snapshotExtension, snapshotProject } from "./snapshot.io.js";
+import { linkSkills } from "./link-skills.io.js";
 import { kitWorkspaceHost } from "./kit-workspace.io.js";
 import { hookDiskOf } from "../core/file-view.js";
 import { diskView } from "./disk-view.io.js";
@@ -103,5 +104,6 @@ export const evalKitMachine: KitRunMachine = {
     ),
   copyProject: snapshotProject,
   copyExtension: snapshotExtension,
+  linkSkills,
   workspace: kitWorkspaceHost,
 };

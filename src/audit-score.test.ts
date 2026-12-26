@@ -43,6 +43,7 @@ import {
   instructionsOnly,
   reportWith,
   scoringSweep,
+  unknownFolders,
 } from "./score-fixtures.test-support.js";
 import type { CategoryScore } from "./audit-score.js";
 import type { HarnessScan, ScanAgent, ScanReport } from "./scan.js";
@@ -1224,41 +1225,27 @@ describe("a ring's dead-surface mark and its n/a state", () => {
     expect(formatAuditScore(s)).not.toMatch(/^ {2}= /m);
   });
 
-  it("surface dirs no harness reads are charged once, and neither cap nor mark their ring", () => {
-    const unread = instructionsOnly("AGENTS.md");
-    const one = auditScore(reportWith([FINDINGS.unclaimed(1)], unread));
-    const four = auditScore(reportWith([FINDINGS.unclaimed(4)], unread));
-    // Guards: a sync tool's source dir reading as a dead surface.
-    expect(ring(one, "Structure").deadSurface).toBeUndefined();
-    // Guards: skills where no harness reads them grading clean (#240).
-    expect(one.overall).toBe(90);
-    // Guards: one root cause charged once per dir (#1100).
-    expect(four.overall).toBe(90);
-  });
-
-  it("surface dirs no harness reads beside a surface one does are shown, not charged", () => {
-    const s = auditScore(reportWith([FINDINGS.unclaimed(2)]));
-    // Guards: a repo that also ships folders for other agent tools graded down
-    // for them, as if those files never loaded anywhere (#1120).
-    expect(s.overall).toBe(100);
-    // Guards: the unread dirs vanishing from the report once they stop costing.
-    const shown = ring(s, "Structure").findings.join("\n");
-    expect(shown).toMatch(/doesn.t change your grade/);
-    // Guards: a count of folders with nothing to say which ones they are.
-    expect(shown).toContain(".x0/skills (1), .x1/skills (1)");
-  });
-
-  it("an unread surface dir beside hand-written hooks is shown, not charged", () => {
-    const s = auditScore(
-      reportWith([FINDINGS.unclaimed(1)], {
-        ...HOOKS_ONLY,
-        skills: [],
-      }),
-    );
-    // Guards: "is anything else read?" asked of compiled hooks only, so a repo
-    // whose only live surface is a hand-written hook was still charged (#1120).
-    expect(s.overall).toBe(100);
-  });
+  it.each([
+    ["an instruction file", instructionsOnly("AGENTS.md")],
+    ["a skill", CLEAN_REPORT],
+    ["hand-written hooks", { ...HOOKS_ONLY, skills: [] }],
+  ] as const)(
+    "a folder no known agent reads costs nothing beside %s, and is named",
+    (_beside, base) => {
+      const without = auditScore(reportWith([], base));
+      const s = auditScore(reportWith([unknownFolders(2)], base));
+      // Guards: a repository graded down for what testbud does not know.
+      expect(s.overall).toBe(without.overall);
+      const structure = ring(s, "Structure");
+      expect(structure.score).toBe(ring(without, "Structure").score);
+      expect(structure.deadSurface).toBeUndefined();
+      const shown = structure.findings.join("\n");
+      // Guards: the folders vanishing from the report because they cost nothing.
+      expect(shown).toContain(".x0/skills (1), .x1/skills (1)");
+      // Guards: testbud's own gap told as a fact about the files.
+      expect(shown).toContain("testbud does not know which agent reads");
+    },
+  );
 
   it("a ring with points charged is never n/a", () => {
     const s = auditScore(

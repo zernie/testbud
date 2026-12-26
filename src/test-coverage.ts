@@ -62,7 +62,7 @@
  */
 
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { uniqueBy } from "remeda";
+import { range, unique, uniqueBy } from "remeda";
 import { matchesAny } from "./core/glob-ignore.js";
 import { testFileExt } from "./core/test-file-ext.js";
 import { assertNever } from "./core/assert-never.js";
@@ -86,7 +86,11 @@ import {
   DEFAULT_TEST_GLOBS as TABLE_TEST_GLOBS,
   RUNNABLE_EXTS,
 } from "./source-kinds.js";
-import { SESSION_SKILL_FILE, type PluginLayout } from "./core/layout.js";
+import {
+  SESSION_SKILL_FILE,
+  skillDiscoveryOf,
+  type PluginLayout,
+} from "./core/layout.js";
 import type { FileFolder } from "./core/layout-files.js";
 import { foldersOf, rootedFolders, suffixesOf } from "./core/layout-lists.js";
 import { agentNameIn } from "./core/surface-files.js";
@@ -118,6 +122,7 @@ import {
   type CoverageTierName,
   type ExecutedRecord,
 } from "./coverage-artifact.js";
+import { skillTreeEntryOfIn } from "./core/view-walk.js";
 import type { HookInventory } from "./scan-core.js";
 import type { ListedFile } from "./core/read-surface.js";
 import { readKind } from "./read-surfaces.js";
@@ -530,27 +535,90 @@ function spelledPath(view: FileView, skillDir: string): string | undefined {
   return parent === undefined ? undefined : resolve(parent, at.entry.target);
 }
 
+/** The skills folder `dir`, one glob for each depth the harness looks at. */
+function skillGlobs(dir: string, layout: PluginLayout): readonly string[] {
+  const { minDepth, maxDepth } = skillDiscoveryOf(layout);
+  return range(minDepth, maxDepth + 1).map((depth) =>
+    [dir, ...range(0, depth).map(() => "*"), SESSION_SKILL_FILE].join("/"),
+  );
+}
+
+/** The folders still to walk, and whether one of them may be a link. */
+interface Descent {
+  readonly below: readonly string[];
+  readonly mayFollow: boolean;
+}
+
+/**
+ * Whether the scan walks from the skills folder `home` down `below` it. It asks
+ * the scan's own link policy at each step, so coverage neither lists a skill
+ * the scan does not read nor drops one it does.
+ */
+function isWalked(
+  under: Under,
+  home: string,
+  { below, mayFollow }: Descent,
+): boolean {
+  const next = below.at(0);
+  if (next === undefined) return true;
+  const { view, basePath } = under;
+  const path = join(home, next);
+  const step = skillTreeEntryOfIn(view, join(basePath, path), {
+    scanRoot: basePath,
+    mayFollow,
+  });
+  return (
+    step.kind === "dir" &&
+    isWalked(under, path, {
+      below: below.slice(1),
+      mayFollow: step.mayFollowBelow,
+    })
+  );
+}
+
+/** The skill files under the skills folder `home` that the scan reads too. */
+function skillFilesIn(
+  under: Under,
+  home: string,
+  {
+    ignore,
+    layout,
+  }: Pick<HarnessToRead, "layout"> & {
+    readonly ignore: readonly string[];
+  },
+): readonly string[] {
+  const { view, basePath } = under;
+  return view
+    .glob([...skillGlobs(home, layout)], { cwd: basePath, ignore })
+    .filter((path) => {
+      // Cut, not `relative`: that asks for the current folder, and the site's
+      // demo runs this in a browser, which has none.
+      const below = dirname(path).slice(home.length).split("/").filter(Boolean);
+      return (
+        !isDependencySkill(view, basePath, join(basePath, dirname(path))) &&
+        isWalked(under, home, { below, mayFollow: true })
+      );
+    });
+}
+
 function listedSkills(
-  { view, basePath, rootName }: Under,
+  under: Under,
   ignore: readonly string[],
   harness: HarnessToRead,
 ): readonly ListedFile[] {
+  const { view, basePath, rootName } = under;
   const disk = hookDiskOf(view);
   const out: ListedFile[] = [];
   // A harness with no skill folder has no skills to find, the root `SKILL.md`
   // below included.
   const homes = surfaceHomes("skill", harness);
   if (homes.length === 0) return out;
-  const found = view
-    .glob(
-      homes.map(({ dir }) => `${dir}/*/${SESSION_SKILL_FILE}`),
-      { cwd: basePath, ignore },
-    )
-    .filter(
-      (path) =>
-        !isDependencySkill(view, basePath, join(basePath, dirname(path))),
-    );
-  for (const path of found.sort()) {
+  const found: readonly string[] = unique(
+    homes.flatMap(({ dir }) =>
+      skillFilesIn(under, dir, { ignore, layout: harness.layout }),
+    ),
+  );
+  for (const path of [...found].sort()) {
     out.push({
       key: path,
       entry: { path },
@@ -1142,10 +1210,10 @@ export async function skillTestNudge(
       `testbud: you edited ${untested.path}, and nothing measures whether it ` +
       `still does what it claims: no test or eval covers it.\n` +
       `Don't hand-roll a runner: the \`test-harness\` skill carries the ` +
-      `tier→API table (runHook · runHarnessTest+scriptModel · ` +
+      `table of which function answers what (runHook · runHarnessTest+scriptModel · ` +
       `${triggerRateApi(await triggerRoute())} · defineEval with your own score) ` +
       `and picks the cheapest ` +
-      `tier that can answer your question. Start there, then add e.g. ` +
+      `test that can answer your question. Start there, then add e.g. ` +
       `${suggestedTestPath(untested, report.testExt)}.\n` +
       `This is a reminder, not a block.`
     );
@@ -1215,7 +1283,7 @@ export function evalTierQuestion(
         `A deterministic test covers it, but nothing has ever measured whether ` +
         `its description actually FIRES, and a harness structurally cannot ` +
         `tell you that.\n` +
-        `See the \`test-harness\` skill for which tier answers it, then ` +
+        `See the \`test-harness\` skill for which test answers it, then ` +
         `${triggerRateEvalRemedy(route)}.`
       );
     case "agent":
@@ -1232,11 +1300,11 @@ export function evalTierQuestion(
         `\`<name>/SKILL.md\` skills and decides "fired" by skill SELECTION, ` +
         `so it cannot address an agent, and refuses an agent's name before ` +
         `any run.\n` +
-        `See the \`test-harness\` skill: run the real-model tier (\`defineEval\`, ` +
+        `See the \`test-harness\` skill: write an eval (\`defineEval\`, ` +
         `its \`score\` reading \`run.experimental_subagents\`) and keep the assertions your deterministic test already ` +
         `makes: \`check.subagent(name, [...])\` for the nested trace, \`check.tool(name, { max: 0 })\` for ` +
         `the tool contract, \`experimental_assertAgentOk\` for the typed result. ` +
-        `On a harness other than Claude Code this tier has no public dispatch ` +
+        `On a harness other than Claude Code evals have no public dispatch ` +
         `for an agent yet.`
       );
     case "output-style":

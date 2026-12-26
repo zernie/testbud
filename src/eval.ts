@@ -208,7 +208,7 @@ function subagentsOf(p: ReportedModelRun): NonNullable<Trace["subagents"]> {
 /** No mock stands between the agent and the model here, so an empty list would say none was sent. */
 const noRequests = (): never =>
   notCaptured("model requests are", {
-    harness: "the eval tier",
+    harness: "an eval",
     why: "an eval drives the real model, so no run records the requests it received",
   });
 

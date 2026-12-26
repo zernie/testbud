@@ -28,9 +28,9 @@ import {
   WorkspaceRefusalError,
 } from "./core/world-refusal.js";
 import { KIT_CALLER } from "./eval-kit-tree.js";
+import { pluginFormats, writtenFormat } from "./plugin-format.js";
 import {
   firstMissing,
-  linkSkills,
   resolveSkillInstall,
   skillNamesIn,
   type ResolvedInstall,
@@ -53,8 +53,8 @@ export interface LaidSetup<W> {
 export interface LayAt<W> {
   readonly base: string;
   readonly workspace: (cwd: string) => W;
-  /** Where the harness keeps a project's skills; absent where no harness reads the copies. */
-  readonly skillsHome?: string;
+  /** Every folder the harness reads a project's skills from; absent where no harness reads the copies. */
+  readonly skillsHomes?: readonly string[];
 }
 
 /** The layout of a setup under `base`, or a throw naming the path that leaves it. */
@@ -174,11 +174,16 @@ function layExtension(
 }
 
 /** Link the skills of each plugin copied apart; one in the project's copy is the agent's own tree, left as it is. */
-function linkPlugins(planned: readonly PlannedExtension[], home: string): void {
+function linkPlugins(
+  m: KitRunMachine,
+  planned: readonly PlannedExtension[],
+  homes: readonly string[],
+): void {
+  const into = writtenFormat(pluginFormats()).skills;
   planned
     .filter((p) => p.kind === "plugin" && p.placement !== "in-project")
     .forEach((p) => {
-      linkSkills(p.loadDir, home);
+      m.linkSkills({ root: p.loadDir, into, homes });
     });
 }
 
@@ -200,7 +205,7 @@ export function laySetup<W>(
   const extensions = R.zip(setup.extensions ?? [], plan.extensions).map(
     ([ext, planned]) => layExtension(m, ext, planned),
   );
-  if (at.skillsHome !== undefined) linkPlugins(plan.extensions, at.skillsHome);
+  linkPlugins(m, plan.extensions, at.skillsHomes ?? []);
   return { cwd, workspace, extensions };
 }
 

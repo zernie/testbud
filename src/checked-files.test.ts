@@ -1,35 +1,8 @@
-/** The line that says what was checked and what was skipped. */
+/** What was checked and what was skipped, each file once. */
 import { describe, expect, it } from "vitest";
 
-import {
-  checkedCoverage,
-  coverageLines,
-  runCoverage,
-} from "./checked-files.js";
+import { checkedCoverage, runCoverage } from "./checked-files.js";
 import { oneHarnessReport } from "./testing/one-harness-report.test-support.js";
-
-describe("coverageLines", () => {
-  it("gives every reason its own count", () => {
-    const lines = coverageLines({
-      checked: 3,
-      skipped: [
-        { path: "a", reason: "unsupported-tool", tool: "Quill" },
-        { path: "b", reason: "unsupported-tool", tool: "Quill" },
-        { path: "c", reason: "unsupported-tool", tool: "Pen" },
-        { path: "d", reason: "unreadable" },
-        { path: "e", reason: "unread-folder" },
-      ],
-    });
-    // Guards: two tools, or two reasons, added up under one name.
-    expect(lines).toEqual([
-      "ℹ checked 3 files, skipped 5:",
-      "  2 Quill files: not supported yet",
-      "  1 Pen file: not supported yet",
-      "  1 could not be opened",
-      "  1 file: in folders none of your agents reads",
-    ]);
-  });
-});
 
 describe("checkedCoverage", () => {
   it("counts the files of an unread folder, and names each skipped file", () => {
@@ -51,7 +24,11 @@ describe("checkedCoverage", () => {
       checked: 1,
       skipped: [
         { path: "x", reason: "unreadable" },
-        { path: ".ai/skills/cut/SKILL.md", reason: "unread-folder" },
+        {
+          path: ".ai/skills/cut/SKILL.md",
+          reason: "unread-folder",
+          unknownFolder: ".ai/skills",
+        },
       ],
     });
   });
@@ -83,5 +60,18 @@ describe("runCoverage", () => {
     );
     // Guards: a nested bundle's file counted twice, or on both sides.
     expect(coverage).toEqual({ checked: 2, skipped: [lost("in/b")] });
+  });
+
+  it("names a nested bundle's unknown folder by the run's path", () => {
+    const report = oneHarnessReport({
+      unclaimedSurfaces: [
+        { kind: "skill", dir: ".x", files: [".x/a"], readBy: [], homes: [] },
+      ],
+    });
+    const at = (path: string) => `in/${path}`;
+    // Guards: a folder name the reader cannot find from where they ran it.
+    expect(runCoverage([], [{ report, real: at, shown: at }]).skipped).toEqual([
+      { path: "in/.x/a", reason: "unread-folder", unknownFolder: "in/.x" },
+    ]);
   });
 });

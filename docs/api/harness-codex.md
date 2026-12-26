@@ -68,7 +68,9 @@ Some keys are refused, each with its reason
 A cases/task/score/report eval runs on Codex with `testbud eval --harness=codex`,
 or from a script with `paid_runEval(def, { adapter: codexAdapter })`. The
 `triggerRate` battery runs there too. A Codex repo keeps its skills at
-`.agents/skills/<name>/SKILL.md`, so the eval loads that folder as loose skills.
+`.agents/skills/<name>/SKILL.md` or `.codex/skills/<name>/SKILL.md`. Name the
+repo as a plugin and the eval takes the skills of both folders. Two different
+skills of one name are refused, because a run installs one skill per name.
 Each run installs the skills with stub bodies:
 Codex lists a skill from its frontmatter alone, and a fire is a read of its
 `SKILL.md`, so the body never changes what is measured.

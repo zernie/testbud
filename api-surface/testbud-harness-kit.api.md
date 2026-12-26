@@ -199,6 +199,21 @@ export interface DiscoverInput {
 }
 
 // @public
+export interface EnabledPlugin {
+    readonly by: string;
+    readonly id: string;
+    // (undocumented)
+    readonly marketplace: string;
+    // (undocumented)
+    readonly plugin: string;
+    // (undocumented)
+    readonly source: MarketplaceSource;
+}
+
+// @public
+export type EnabledPluginsReader = (read: (path: string) => string | undefined) => readonly EnabledPlugin[];
+
+// @public
 export interface EvalDriver {
     readonly experimental?: string;
     readonly experimental_runLoss?: (out: Readonly<RunOut>) => {
@@ -788,6 +803,27 @@ export type ManifestSurfaceKey =
 export type ManifestSurfaces = Readonly<Partial<Record<SurfaceKind, ManifestSurfaceKey>>>;
 
 // @public
+export type MarketplaceSource =
+/** A folder that holds a marketplace, as the settings write its path. */
+    {
+    readonly kind: "folder";
+    readonly path: string;
+}
+/** The marketplace file itself, as the settings write its path. */
+| {
+    readonly kind: "file";
+    readonly path: string;
+}
+/** Another repository, a package or a URL. */
+| {
+    readonly kind: "remote";
+}
+/** The settings name a marketplace and do not say where it is. */
+| {
+    readonly kind: "not-said";
+};
+
+// @public
 export interface McpFile extends ConfigFile {
     readonly key: NonEmpty<string>;
 }
@@ -1062,6 +1098,7 @@ export interface PlainParsedModelRun extends ParsedModelRun {
 
 // @public
 export interface PluginLayout {
+    readonly experimental_enabledPlugins?: EnabledPluginsReader;
     readonly experimental_redirectTargets?: (text: string) => readonly string[] | undefined;
     readonly experimental_sources?: SurfaceSources;
     readonly folderInstructionFiles?: readonly string[];

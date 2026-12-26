@@ -254,14 +254,15 @@ files of the first `plugin` folder under the first `project` folder of that kind
 
 When your harness lacks something:
 
-| Your harness has no        | Write                                      |
-| -------------------------- | ------------------------------------------ |
-| plugin manifest            | `manifests: []`                            |
-| plugin-root variable       | `pluginRootTokens: []`                     |
-| MCP config file            | `mcpFiles: []`                             |
-| surface kind, rules folder | no key                                     |
-| settings file, hook file   | no `settings` key, no `hookFiles` key      |
-| marketplace, LSP servers   | no `marketplaces` key, no `lspServers` key |
+| Your harness has no             | Write                                      |
+| ------------------------------- | ------------------------------------------ |
+| plugin manifest                 | `manifests: []`                            |
+| plugin-root variable            | `pluginRootTokens: []`                     |
+| MCP config file                 | `mcpFiles: []`                             |
+| surface kind, rules folder      | no key                                     |
+| settings file, hook file        | no `settings` key, no `hookFiles` key      |
+| marketplace, LSP servers        | no `marketplaces` key, no `lspServers` key |
+| plugins switched on in settings | no `experimental_enabledPlugins` key       |
 
 `manifests`, `pluginRootTokens` and `mcpFiles` are required, so an empty list
 says "none". Elsewhere leave the key out. The kit refuses an empty `surfaces`
@@ -277,6 +278,19 @@ conformance kit also refuses:
 
 `owns` is not one of these lists. It names only your tool's own files and
 folders, not everything your tool reads (see [Wire it up](#wire-it-up)).
+
+### Optional: plugins the settings switch on
+
+If a project's committed settings can switch plugins on, add
+`experimental_enabledPlugins` to the layout. It gets a function that reads a file
+by its path in the repository, and returns one entry per plugin that is on: its
+`id` as the settings write it, its `plugin` and `marketplace` names, the settings
+file (`by`), and where the marketplace is (`source`). `audit` finds the folder
+from there and [names it](audit.md#a-repository-with-more-than-one-setup).
+
+- Read committed settings only, never the user's own. The answer has to be the
+  same on every machine.
+- Never throw. Settings you cannot parse switch nothing on.
 
 ### Optional: skills that are not one markdown file each
 

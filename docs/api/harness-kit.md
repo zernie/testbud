@@ -206,6 +206,14 @@ For a harness whose skills, agents or commands are not one markdown file each, s
 - `AgentRole`: whether an agent file is a helper the model spawns or the main session.
 - `CommandRecord`: a slash command.
 
+### Plugins the settings switch on
+
+[Plugins the settings switch on](../authoring-an-adapter.md#optional-plugins-the-settings-switch-on) says how to add them.
+
+- `EnabledPluginsReader`: reads the committed settings and lists the plugins they switch on (`PluginLayout.experimental_enabledPlugins`).
+- `EnabledPlugin`: one of them: its id, its plugin and marketplace names, the settings file and the `MarketplaceSource`.
+- `MarketplaceSource`: where the settings say the marketplace is: a folder, a file, somewhere remote, or not said.
+
 ### Output styles and skill listing
 
 - `OutputStyleRules`: how a harness stores output styles and switches one on.

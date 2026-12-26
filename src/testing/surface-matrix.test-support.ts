@@ -64,6 +64,9 @@ export const LAYOUT_ROWS = {
   hookFiles: ["hooks", "mods"],
   manifests: noRow("the list of the other surfaces"),
   marketplaces: noRow("where plugins are found, not what a session loads"),
+  experimental_enabledPlugins: noRow(
+    "which plugins the settings switch on, not what a session loads",
+  ),
   instructionFile: ["instructions"],
   instructionChain: ["folderInstructions"],
   owns: noRow("which files say a repository is this harness's"),

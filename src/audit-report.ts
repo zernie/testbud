@@ -27,6 +27,7 @@ import type { Held } from "./core/held.js";
 import type { ScanReport } from "./scan.js";
 import type { HarnessReading, ReadCounts } from "./scan-report.js";
 import type { MarketplaceInfo } from "./marketplace.js";
+import type { RepoSetups } from "./setup.js";
 import type { PluginScore } from "./score-core.js";
 import type { RuleInventoryItem } from "./rule-inventory.js";
 import type { RuleRouting } from "./rule-routing.js";
@@ -310,6 +311,13 @@ export interface AuditReport {
    */
   readonly adoptability?: AdoptabilityResult;
   /**
+   * Every setup of the repository, the audited one included: the project, each
+   * plugin it lists or switches on, each folder with agent files of its own,
+   * and the plugins it names that are not here. Never graded. Absent where only
+   * part of the repository was read, as in the browser. Additive/optional.
+   */
+  readonly setups?: RepoSetups;
+  /**
    * The surfaces that exist but aren't spec-managed yet, each with the command
    * that adopts it, plus a "create all" command. Drives the report's "Create
    * spec" / "Create all specs" command-emit buttons. Present only when there's
@@ -380,6 +388,8 @@ export interface BuildAuditReportOptions extends AuditScoreOptions {
   /** Why each harness was scanned, by its name ({@link AuditedHarness.basis}). */
   readonly harnessBasis?: Readonly<Record<string, string>>;
   readonly testbudVersion: string;
+  /** The repository's setups ({@link AuditReport.setups}). */
+  readonly setups?: RepoSetups;
   /** The flight-recorder summary from the local ledger (omit when empty). */
   readonly observations?: LedgerSummary;
   /**
@@ -545,6 +555,7 @@ function gradedPart(
   const score = auditScore(graded, {
     firingMeasured: opts.firingMeasured,
     triggerRateRoute: opts.triggerRateRoute,
+    hasOtherSetups: opts.hasOtherSetups,
   });
   const recommendations = optimize(graded).recommendations;
   const verdict = computeVerdict({ report: graded, score, recommendations });
@@ -591,6 +602,7 @@ export function buildAuditReport(
     ...contextCostField(report),
     coverage: checkedCoverage(report),
     ...notLoadedField(report),
+    ...(opts.setups ? { setups: opts.setups } : {}),
     ...(adoptable ? { adoptable } : {}),
     ...(opts.observations ? { observations: opts.observations } : {}),
     ...(opts.rulesInventory && opts.rulesInventory.length
@@ -624,22 +636,40 @@ export interface LeaderboardReport {
     readonly generatedAt?: string;
   };
   readonly plugins: readonly PluginScore[];
+  /** The setups of the one directory whose plugins are ranked. */
+  readonly setups?: RepoSetups;
+  /** The project's own setup, which is not ranked, and the command that audits it. */
+  readonly projectSetup?: ProjectSetup;
+}
+
+/** Where a ranked repository's own agent files are, and how to audit them. */
+export interface ProjectSetup {
+  readonly dir: string;
+  readonly command: string;
 }
 
 /** Assemble the versioned {@link LeaderboardReport} — pure, no clock. */
 export function buildLeaderboardReport(
   plugins: readonly PluginScore[],
-  opts: { testbudVersion: string; dir: string },
+  {
+    testbudVersion,
+    dir,
+    ...fields
+  }: { testbudVersion: string; dir: string } & Pick<
+    LeaderboardReport,
+    "setups" | "projectSetup"
+  >,
 ): LeaderboardReport {
   return {
     meta: {
       schemaVersion: AUDIT_SCHEMA_VERSION,
       tool: "testbud",
       kind: "leaderboard",
-      testbudVersion: opts.testbudVersion,
-      dir: opts.dir,
+      testbudVersion,
+      dir,
     },
     plugins,
+    ...fields,
   };
 }
 
@@ -659,12 +689,13 @@ export interface MarketplaceReport {
     readonly generatedAt?: string;
   };
   readonly marketplace: MarketplaceInfo;
+  readonly setups?: RepoSetups;
 }
 
 /** Assemble the versioned {@link MarketplaceReport} — pure, no clock. */
 export function buildMarketplaceReport(
   marketplace: MarketplaceInfo,
-  opts: { testbudVersion: string; dir: string },
+  opts: { testbudVersion: string; dir: string; setups?: RepoSetups },
 ): MarketplaceReport {
   return {
     meta: {
@@ -675,5 +706,6 @@ export function buildMarketplaceReport(
       dir: opts.dir,
     },
     marketplace,
+    ...(opts.setups ? { setups: opts.setups } : {}),
   };
 }

@@ -136,8 +136,20 @@ function modelTierNote(scores: readonly PluginScore[]): string {
   );
 }
 
-/** Format a ranked leaderboard as human-readable text. */
-export function formatLeaderboard(scores: readonly PluginScore[]): string {
+/** What the ranking leaves out, and the command that audits it. */
+const ownProjectLine = (command: string | undefined): readonly string[] =>
+  command === undefined
+    ? []
+    : [`This project has agent files of its own, not ranked: ${command}`];
+
+/**
+ * Format a ranked leaderboard as human-readable text. `projectCommand` audits
+ * the project itself, when it has agent files the ranking leaves out.
+ */
+export function formatLeaderboard(
+  scores: readonly PluginScore[],
+  projectCommand?: string,
+): string {
   const n = scores.length;
   const out: string[] = [
     // Name the mode so a user who ran `audit ./plugins/*/` and expected one
@@ -155,7 +167,11 @@ export function formatLeaderboard(scores: readonly PluginScore[]): string {
   });
   // The drill-in affordance — a local dir has no URL, so the per-plugin "report
   // link" is the command that renders its full report.
-  out.push("", "Full report for any plugin: npx testbud audit <dir>");
+  out.push(
+    "",
+    "Full report for any plugin: npx testbud audit <dir>",
+    ...ownProjectLine(projectCommand),
+  );
   const note = modelTierNote(scores);
   if (note) out.push(note);
   out.push(
@@ -181,10 +197,13 @@ const LEADERBOARD_METHOD =
  */
 export function formatLeaderboardMarkdown(
   scores: readonly PluginScore[],
+  projectCommand?: string,
 ): string {
+  const project = projectCommand && `\`${projectCommand}\``;
   const lines = [
     `### Plugin health leaderboard (${String(scores.length)} scanned)`,
     "",
+    ...ownProjectLine(project).flatMap((line) => [line, ""]),
     "| # | grade | score | plugin | top issues |",
     "| --: | :--: | --: | :-- | :-- |",
   ];

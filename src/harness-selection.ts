@@ -167,7 +167,7 @@ export const basisByName = (
 const escapeQuotes = (path: string): string => path.replaceAll("'", `'\\''`);
 
 /** `path` as one shell word: as it is when it holds nothing a shell reads, else quoted. */
-const shellWord = (path: string): string =>
+export const shellWord = (path: string): string =>
   /^[\w./:@%+-]+$/.test(path) ? path : `'${escapeQuotes(path)}'`;
 
 /**

@@ -1202,6 +1202,28 @@ describe("the --verbose name column", () => {
   });
 });
 
+describe("a root with no agent files", () => {
+  const nothing = makeReport({ skills: [], agents: [], commands: 0 });
+
+  it("is empty when nothing below it has any either", () => {
+    expect(auditScore(nothing)).toMatchObject({
+      empty: true,
+      notScored: { kind: "no-surface" },
+    });
+  });
+
+  it("is not graded and not empty when folders below it have some", () => {
+    const s = auditScore(nothing, { hasOtherSetups: true });
+    // Guards: a repository with agent files called one with none.
+    expect(s).toMatchObject({
+      grade: null,
+      empty: false,
+      notScored: { kind: "no-surface", elsewhere: true },
+    });
+    expect(formatAuditScore(s)).toContain("nothing to grade there");
+  });
+});
+
 describe("a ring's dead-surface mark and its n/a state", () => {
   it("a dead surface keeps its ring non-green; the number stays what it charges", () => {
     const s = auditScore(reportWith([FINDINGS["dead-tool"](1)]));

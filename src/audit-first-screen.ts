@@ -295,23 +295,29 @@ export interface FirstScreenInput {
   readonly alerts: readonly AuditAlert[];
   /** Where the full report is written, for the footer; `null` when none is. */
   readonly fullReport: string | null;
+  /** What else the repository holds (`setupLines`); empty when it is one setup. */
+  readonly beside?: readonly string[];
 }
+
+/** `lines` under a blank one, or nothing. */
+const paragraph = (lines: readonly string[]): readonly string[] =>
+  lines.length === 0 ? [] : ["", ...lines];
 
 /** The first screen of a plain `audit`, as text. */
 export function formatFirstScreen(
   input: FirstScreenInput,
   paint: Paint = plain,
 ): string {
-  const { report, scan } = input;
+  const { report, scan, beside = [] } = input;
   const ctx: RowContext = { scan, inventory: report.inventory, paint };
-  const alerts = underRingLines(scan, input.alerts, paint);
   return [
     ...headLines(input.name, report, paint),
     "",
     ...printedRings(report.score.categories).map((p) =>
       ringLine(p, ctx, paint),
     ),
-    ...(alerts.length === 0 ? [] : ["", ...alerts]),
+    ...paragraph(underRingLines(scan, input.alerts, paint)),
+    ...paragraph(beside.map((l) => `  ${l}`)),
     "",
     ...fixFirstLines(
       {

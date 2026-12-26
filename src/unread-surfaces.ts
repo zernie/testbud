@@ -4,8 +4,9 @@
  * (`unclaimedSurfaceFindings`, `./core/surface-discovery.ts`), with what only
  * the loaded files can answer.
  *
- * Silent on four kinds of file, each accounted for elsewhere: one in a folder
- * a harness outside the run owns, one of a tool testbud does not support yet
+ * Silent on five kinds of file, each accounted for elsewhere: one inside a
+ * plugin the repository lists or switches on (`./plugin-setups.ts`), one in a
+ * folder a harness outside the run owns, one of a tool testbud does not support yet
  * ({@link UnreadFiles.otherTools}), one a harness already loads through a link,
  * and a copy of one it loads: same kind, same name, same text below the
  * frontmatter. A sync tool rewrites the frontmatter for each harness, never the
@@ -13,7 +14,7 @@
  */
 import { unique } from "remeda";
 
-import type { FileView } from "./core/file-view.js";
+import { relativeUnder, type FileView } from "./core/file-view.js";
 import { frontmatterBody } from "./core/frontmatter-read.js";
 import { ownsPath } from "./core/harness-evidence.js";
 import {
@@ -32,6 +33,7 @@ import {
 import type { ExcludeSet } from "./exclude.js";
 import { REGISTERED_LAYOUTS } from "./layout-registry.js";
 import type { LoadedPlugin } from "./plugin-loader.js";
+import { namedPlugins } from "./plugin-setups.js";
 import type { SurfaceClassifier } from "./scan-core.js";
 import { basename, dirname, relative, resolve } from "./posix-path.js";
 import { realFilesOf, type RealFiles } from "./same-file.js";
@@ -114,6 +116,22 @@ const ownedElsewhere = (
     (l) => !run.some((s) => s.layout.name === l.name) && ownsPath(l, path),
   );
 
+/** Whether a path is inside a plugin the repository itself names. */
+function insidePlugin(
+  view: FileView,
+  files: RealFiles,
+  run: readonly DeclaredRootScope[],
+): (path: string) => boolean {
+  const top = view.realpath(view.root) ?? view.root;
+  const { found } = namedPlugins(
+    view,
+    run.map((s) => s.layout),
+  );
+  const plugins = found.map((m) => m.real).filter((real) => real !== top);
+  return (path) =>
+    plugins.some((dir) => relativeUnder(dir, files.real(path)) !== undefined);
+}
+
 /** Whether `path` only leads to another file of `paths`, which is reported itself. */
 function repeats(
   view: FileView,
@@ -173,8 +191,10 @@ export function unreadFilesIn(view: FileView, input: UnreadInput): UnreadFiles {
   );
   const loaded = loadedOf(view, files, input);
   const repeated = repeats(view, files, new Set(paths));
+  const ofPlugin = insidePlugin(view, files, input.run);
   const covered = (surface: DiscoveredSurface): boolean =>
     ownedElsewhere(input.run, surface.path) ||
+    ofPlugin(surface.path) ||
     otherToolOf(UNSUPPORTED_TOOLS, surface.path) !== undefined ||
     loaded.copies.includes(copyId(view, surface)) ||
     loaded.real.includes(files.real(surface.path)) ||

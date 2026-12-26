@@ -96,10 +96,11 @@ export interface ScoredAudit extends AuditScoreRings {
 
 /**
  * Nothing testbud checks: every ring n/a, and no headline. One variant per
- * reason: nothing loads at all (`empty`), or only LSP servers load.
+ * reason: nothing loads (`empty`, unless other folders are setups of their
+ * own), only LSP servers load, or the instruction file proves nothing.
  */
 export type UnscoredAudit =
-  | Unscored<"no-surface", true>
+  | Unscored<"no-surface", boolean>
   | Unscored<"lsp-only", false>
   | Unscored<"unverified-instructions", false>;
 
@@ -112,7 +113,11 @@ interface Unscored<
   empty: E;
   instructionsOnly: false;
   /** Why there is no grade. */
-  notScored: { kind: K };
+  notScored: {
+    kind: K;
+    /** The root has nothing, and folders below it do (`setups`). */
+    elsewhere?: true;
+  };
 }
 
 /** One recommendation's overall-points gain if its single fix is applied. */
@@ -384,8 +389,30 @@ export interface AuditReport {
   contextCost?: ContextCostReport[];
   /** How many agent files were checked, and each that was not, with the reason. */
   coverage?: CheckedCoverage;
+  /** Every setup of the repository; only the audited one is graded. */
+  setups?: RepoSetups;
   /** Entries a harness finds and does not load, with the reason; absent when none. */
   notLoaded?: NotLoadedEntry[];
+}
+
+/** Why a folder is a setup. */
+export type SetupOrigin =
+  | { kind: "listed"; by: string }
+  | { kind: "enabled"; by: string; id: string }
+  | { kind: "nested" };
+
+/** A folder with a setup of its own, beside the project's. */
+export interface OtherSetup {
+  dir: string;
+  origins: SetupOrigin[];
+  harnesses: string[];
+}
+
+export interface RepoSetups {
+  project: { dir: string; origins: SetupOrigin[] };
+  others: OtherSetup[];
+  /** Plugins the repository names that are not in it. */
+  unresolved: { id: string; by: string; why: string }[];
 }
 
 /** An entry no harness loads; `id` says which one of a file that holds several. */

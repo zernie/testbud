@@ -538,6 +538,15 @@ test("formatLeaderboard renders the mode header, ranks, grades, and reasons", ()
   assert.ok(!text.includes("All structurally clean"));
 });
 
+test("a ranking says how to audit the project's own files, when it has some", () => {
+  const command = "npx testbud audit . --single";
+  [formatLeaderboard, formatLeaderboardMarkdown].forEach((format) => {
+    // Guards: a project left out of its own ranking without a word.
+    assert.ok(format([], command).includes(command));
+    assert.ok(!format([]).includes("agent files of its own"));
+  });
+});
+
 test("formatLeaderboard points an all-clean board at the model tier", () => {
   // Nothing below a B → the deterministic axis found little, so the note points
   // at the model-gated trigger tier (the "reads as found nothing" fix).

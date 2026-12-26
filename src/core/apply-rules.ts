@@ -59,6 +59,8 @@ const FILTERED: unique symbol = Symbol("filtered-scan");
 /** One rule that is on, and everything it found (possibly nothing). */
 export interface RuleResult {
   readonly rule: string;
+  /** The rule's own `advisory`: shown with `⚠`, never a structural issue. */
+  readonly advisory?: true;
   readonly findings: readonly Finding[];
 }
 
@@ -132,6 +134,7 @@ export function applyRules<S extends ScanInput>(
   // scored), and only the per-path answer below may silence a finding.
   const resultOf = (r: RuleSpec): RuleResult => ({
     rule: r.id,
+    ...(r.advisory === undefined ? {} : { advisory: r.advisory }),
     findings: (r.findings?.(shownScan) ?? []).filter((f) => firesAt(r)(f.path)),
   });
   return {

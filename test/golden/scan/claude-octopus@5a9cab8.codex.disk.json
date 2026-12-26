@@ -233,6 +233,7 @@
     "findings": [
       {
         "rule": "unread-surface",
+        "advisory": true,
         "findings": [
           {
             "kind": "finding",

@@ -327,7 +327,7 @@ function FindingsBlock({
               {res.findings.map((f) => (
                 <li key={`${f.path}:${f.line ?? 0}:${f.subject}`}>
                   <span aria-hidden className="mr-1">
-                    ✗
+                    {res.advisory ? "⚠" : "✗"}
                   </span>
                   <span className="break-all font-mono">
                     {f.path}
@@ -381,7 +381,7 @@ function UngradedBlock({ group }: { group: UngradedGroup }) {
                       />
                     ) : (
                       <span aria-hidden className="mr-1">
-                        ✗
+                        {res.advisory ? "⚠" : "✗"}
                       </span>
                     )}
                     <span className="break-all font-mono">{f.subject}</span>{" "}

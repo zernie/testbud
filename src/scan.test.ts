@@ -2624,8 +2624,11 @@ test("a surface directory no known harness reads is named, alone or beside a rea
     // …and the report NAMES the directory, so the reader can act on it.
     const text = formatScanReport(shown(r));
     assert.match(text, /unread-surface \(1\)/);
-    assert.match(text, /\.ai\/skills: 2 skills/);
-    assert.doesNotMatch(text, /no structural issues found/);
+    // Guards: an unknown folder printed as a defect (#1436). It is `⚠`, it is
+    // not counted, and the all-clear speaks only for what was checked (#240).
+    assert.match(text, /⚠ \.ai\/skills: 2 skills/);
+    assert.doesNotMatch(text, /structural issue\(s\)/);
+    assert.match(text, /no structural issues found in what was checked/);
   } finally {
     cleanupTmpDir(dir);
   }

@@ -210,6 +210,12 @@ export interface RuleSpec {
    */
   readonly legacy?: { readonly scanField: string };
   /**
+   * The rule tells the reader something testbud cannot judge: its findings are
+   * printed with `⚠` and never counted as a structural issue. `lint` is not
+   * affected, the rule's severity decides there.
+   */
+  readonly advisory?: true;
+  /**
    * For a rule MODULE in a GRADED group: how to narrow the scan fields the
    * scorers count its findings from (until testbud#390 moves them onto rule
    * results) to what the rule fires on. `applyRules` calls it with the config's

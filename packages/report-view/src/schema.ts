@@ -288,6 +288,8 @@ export interface RuleFinding {
 /** One rule that is on, and what it found (possibly nothing). */
 export interface RuleResult {
   rule: string;
+  /** Shown with `⚠`, never counted as a structural issue. */
+  advisory?: true;
   findings: RuleFinding[];
 }
 

@@ -162,7 +162,7 @@ than skipping it quietly. In `audit`:
 
 ```
 unread-surface (1):
-  ✗ .ai/skills: 37 skills: testbud does not know which agent reads them (your agents: claude-code). If a tool copies them to your agents, run that tool first. If not: put `{"harnesses":…}` in .testbudrc.json, or move them to `.claude/skills/`.
+  ⚠ .ai/skills: 37 skills: testbud does not know which agent reads them (your agents: claude-code). If a tool copies them to your agents, run that tool first. If not: put `{"harnesses":…}` in .testbudrc.json, or move them to `.claude/skills/`.
 ```
 
 It costs no points: another tool may read the folder. A repo with nothing else to

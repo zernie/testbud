@@ -2602,10 +2602,10 @@ function brokenCount(r: FilteredScan<ScanReport>): number {
     r.pluginLayoutIssues.length +
     r.hookBlockFindings.length +
     r.hookMatcherFindings.length +
-    r.findings.reduce(
-      (n, res) => n + res.findings.filter((f) => f.kind === "finding").length,
-      0,
-    ) +
+    r.findings
+      .filter((res) => res.advisory === undefined)
+      .flatMap((res) => res.findings)
+      .filter((f) => f.kind === "finding").length +
     // Only HARD trifectas (✗) count as STRUCTURAL defects here. Both severities are
     // now GRADED (see trifectaExposure — an inherits-all unit holds the three legs
     // implicitly and everything else besides), but this line tallies structural
@@ -2616,10 +2616,16 @@ function brokenCount(r: FilteredScan<ScanReport>): number {
   );
 }
 
+/** `✗` is a defect, `⚠` an advisory rule's finding, `ℹ` a note. */
+function markOf(res: RuleResult, f: Finding): string {
+  if (f.kind === "note") return "ℹ";
+  return res.advisory === undefined ? "✗" : "⚠";
+}
+
 /** One rule finding as a report line: its mark, `path:line`, subject and message — `lint`'s shape. */
-function locatedFinding(f: Finding): string {
+function locatedFinding(res: RuleResult, f: Finding): string {
   const at = f.line === undefined ? "" : `:${String(f.line)}`;
-  return `${f.kind === "note" ? "ℹ" : "✗"} ${f.path}${at}: ${f.subject}: ${f.message}`;
+  return `${markOf(res, f)} ${f.path}${at}: ${f.subject}: ${f.message}`;
 }
 
 /**
@@ -2631,7 +2637,7 @@ function ruleFindingLines(results: readonly RuleResult[]): readonly string[] {
     .filter((res) => res.findings.length > 0)
     .flatMap((res) => [
       `${res.rule} (${String(res.findings.length)}):`,
-      ...res.findings.map((f) => `  ${locatedFinding(f)}`),
+      ...res.findings.map((f) => `  ${locatedFinding(res, f)}`),
       "",
     ]);
 }
@@ -2651,7 +2657,7 @@ function ungradedLines(groups: readonly UngradedGroup[]): readonly string[] {
         ? [`  ✓ ${res.rule}: nothing found`]
         : [
             `  ${res.rule} (${String(res.findings.length)}):`,
-            ...res.findings.map((f) => `    ${locatedFinding(f)}`),
+            ...res.findings.map((f) => `    ${locatedFinding(res, f)}`),
           ],
     ),
   ]);

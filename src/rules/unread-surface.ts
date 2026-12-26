@@ -114,6 +114,8 @@ export const unreadSurface = defineRule({
   bucket: "external-decidable",
   surface: ["skill", "subagent"],
   defaultSeverity: "warn",
+  // No reader known here is not a defect: another tool may read the folder.
+  advisory: true,
   cure: "edit",
   summary:
     "Every folder of skills, subagents or commands is read by a harness this repository is for.",

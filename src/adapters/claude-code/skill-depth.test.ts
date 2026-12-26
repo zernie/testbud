@@ -89,6 +89,34 @@ describe("a skill where a project does not load one", () => {
   });
 });
 
+describe("a skills folder that is a link out of the repository", () => {
+  // Its manifests are out of sight here, so whether they are there is unknown.
+  it.each([
+    [
+      "of a plugin",
+      "p/skills/x/SKILL.md",
+      { [`p/${MANIFEST}`]: { name: "p" } },
+    ],
+    ["in a group", "group/deep/SKILL.md", {}],
+  ])("a skill %s stays as it was listed", (_, path, others) => {
+    const dir = repo([]);
+    mkdirSync(join(dir, ".claude"));
+    symlinkSync(repo(["good/SKILL.md", path], others), join(dir, SKILLS));
+    // Guards (P0): what cannot be read taken for what is not there.
+    expect(left(scan(dir))).toEqual([]);
+  });
+
+  it("the plugin's skill is still read", () => {
+    const dir = repo([]);
+    const shared = repo(["p/skills/x/SKILL.md"], {
+      [`p/${MANIFEST}`]: { name: "p" },
+    });
+    mkdirSync(join(dir, ".claude"));
+    symlinkSync(shared, join(dir, SKILLS));
+    expect(read(scan(dir))).toEqual([`${SKILLS}/p/skills/x/SKILL.md`]);
+  });
+});
+
 describe("a deep SKILL.md that is not a misplaced skill", () => {
   it("a plugin in the skills folder cannot name a folder outside itself", () => {
     const beside = `${SKILLS}/group/deep/SKILL.md`;

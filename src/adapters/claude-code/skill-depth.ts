@@ -12,6 +12,9 @@
  * - what is in a plugin of its own: a folder with a manifest put whole into
  *   `.claude/skills/` is read as a plugin, with its own `skills/`;
  * - what is inside a skill, which is that skill's own material;
+ * - what this pass cannot read, such as a skills folder linked from outside the
+ *   repository. A manifest there reads the same as no manifest, so nothing is
+ *   said and the file stays as it was listed;
  * - a plugin's `skills/SKILL.md`. It LOADS, as the skill called `skills`, and
  *   hides every other skill of the folder.
  *
@@ -176,6 +179,10 @@ const isLeft = (skill: Placed, at: Places, input: DiscoverInput): boolean =>
   !isNamed(skill, at.named) &&
   !isInPlugin(skill, at, input);
 
+/** Whether the file is in sight. Where it is not, nor is a manifest beside it. */
+const isInSight = ({ path }: Placed, { repo }: DiscoverInput): boolean =>
+  repo.read(path) !== null;
+
 /** What is wrong with where it sits. */
 const placeOf = ({ folders }: Placed): string => {
   const extra = folders.length - 1;
@@ -204,7 +211,7 @@ const judgeWith =
     skill: Placed,
     ifLoads: readonly FoundSurface[],
   ): readonly FoundSurface[] => {
-    if (!isLeft(skill, at, input)) return ifLoads;
+    if (!isLeft(skill, at, input) || !isInSight(skill, input)) return ifLoads;
     return isInSkill(skill, input) ? [] : [notLoaded(skill)];
   };
 

@@ -652,7 +652,8 @@ function NotLoadedLines({ entries }: { entries: AuditReport["notLoaded"] }) {
       <ul className="mt-1 list-disc pl-5">
         {entries.map((e) => (
           <li key={`${e.surface} ${entryLabel(e)} ${e.why}`}>
-            {e.surface} <code>{entryLabel(e)}</code>: {e.why}
+            {e.surface} <code className="break-all">{entryLabel(e)}</code>:{" "}
+            {e.why}
           </li>
         ))}
       </ul>

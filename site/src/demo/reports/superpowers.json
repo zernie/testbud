@@ -139,5 +139,13 @@
   "coverage": {
     "checked": 4,
     "skipped": []
+  },
+  "setups": {
+    "project": {
+      "dir": ".",
+      "origins": []
+    },
+    "others": [],
+    "unresolved": []
   }
 }

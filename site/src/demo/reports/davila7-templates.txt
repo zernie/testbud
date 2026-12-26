@@ -11,6 +11,10 @@ claude-code-templates                                  [33mC  76/100[39m
   ⚠ always-loaded instructions 72,620 chars, 32,620 over the 40,000 limit
   [90mℹ 4 info findings, not graded · run with --verbose[39m
 
+  Also in this repository, not graded here:
+    cli-tool/components/mods/enterprise/admin-capability-lockdown, cli-tool/components/mods/enterprise/policy-ceiling, cli-tool/components/mods/games/2048 and 65 more have agent files of their own
+    audit one: npx testbud audit <folder>
+
 Fix first
   1. 1 folder inside `.claude-plugin/` the harness never loads
      (only `plugin.json` belongs there)

@@ -160,6 +160,627 @@
     "checked": 38,
     "skipped": []
   },
+  "setups": {
+    "project": {
+      "dir": ".",
+      "origins": []
+    },
+    "others": [
+      {
+        "dir": "cli-tool/components/mods/enterprise/admin-capability-lockdown",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/enterprise/policy-ceiling",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/games/2048",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/games/cc-arcade",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/games/chess",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/games/diff-invaders",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/games/doom",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/games/flappy",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/games/invaders",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/games/minesweeper",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/games/pacman",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/games/pet",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/games/pong",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/games/snake",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/games/tetris",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/games/tool-defense",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/games/typing-test",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/integrations/bluesky-feed",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/integrations/linear-tickets",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/integrations/neon-branch-per-session",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/integrations/pi-agent-for-claude",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/integrations/rex-tty",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/integrations/vercel-deploys",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/integrations/websearch-to-exa",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/observability/prompt-cache-control",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/observability/universal-audit-log",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/productivity/aitmpl",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/productivity/jev-model-router",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/productivity/jev-skill-suggestion",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/productivity/jev-skill-typeahead",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/productivity/npm-to-pnpm-rewriter",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/productivity/session-chats",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/productivity/session-time-machine",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/productivity/subagent-tuner",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/productivity/ultra-config",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/productivity/webfetch-cache",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/security/block-destructive-commands",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/security/human-gate",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/security/jev-auto-mode",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/security/jev-guardrails",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/security/jev-vercel-sandbox",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/security/large-edit-confirmation",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/security/protected-paths-guard",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/security/secret-redactor",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/ui/agent-flow",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/ui/git-sidebar",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/ui/live-preview",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/ui/spooky-season",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/ui/stack-viewer",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/ui/tool-timing-badge",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/mods/ui/turn-inspector",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/skills/ai-research/loki-mode",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/skills/database/supabase-postgres-best-practices",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/skills/development/postgres-best-practices",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/components/skills/development/react-best-practices",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/templates/common",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/templates/javascript-typescript",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/templates/javascript-typescript/examples/angular-app",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/templates/javascript-typescript/examples/node-api",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/templates/javascript-typescript/examples/react-app",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/templates/javascript-typescript/examples/vue-app",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/templates/python",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/templates/python/examples/django-app",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/templates/python/examples/fastapi-app",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/templates/python/examples/flask-app",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/templates/ruby",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "cli-tool/templates/ruby/examples/rails-app",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      },
+      {
+        "dir": "docs",
+        "origins": [
+          {
+            "kind": "nested"
+          }
+        ],
+        "harnesses": ["claude-code"]
+      }
+    ],
+    "unresolved": []
+  },
   "adoptable": {
     "surfaces": [
       {

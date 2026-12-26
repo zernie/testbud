@@ -23,7 +23,7 @@ export function Setups({ setups }: { setups: AuditReport["setups"] }) {
       <ul className="mt-1 list-disc pl-5">
         {setups.others.map((s) => (
           <li key={s.dir}>
-            <code>{s.dir}</code>: {originsText(s)}
+            <code className="break-all">{s.dir}</code>: {originsText(s)}
           </li>
         ))}
       </ul>

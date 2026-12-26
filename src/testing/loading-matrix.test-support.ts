@@ -116,7 +116,8 @@ const manifestsIn = (
     id: null,
     path: join(home, path),
     text: JSON.stringify({
-      name: "matrix",
+      // Of two plugins with one name an agent keeps the first the disk lists.
+      name: `matrix${home.replace(/\W+/g, "-")}`,
       version: "0.1.0",
       ...(layout.manifestSurfaces?.skill && {
         [layout.manifestSurfaces.skill.key]: skills.map((dir) => `./${dir}`),

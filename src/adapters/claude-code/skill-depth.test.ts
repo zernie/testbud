@@ -100,11 +100,16 @@ describe("a deep SKILL.md that is not a misplaced skill", () => {
     expect(left(r)).toEqual([]);
   });
 
-  it("a skill's own material is not reported", () => {
-    const r = scan(repo([GOOD, `${SKILLS}/good/examples/x/SKILL.md`]));
-    // Guards: a template inside a working skill reported as a broken one.
-    expect(left(r)).toEqual([]);
-  });
+  it.each(["examples/x", "examples/skills/x", "skills/x"])(
+    "a skill's own material in %s is neither read nor reported",
+    (inside) => {
+      const r = scan(repo([GOOD, `${SKILLS}/good/${inside}/SKILL.md`]));
+      // Guards: a template inside a working skill reported as a broken one,
+      // also where its folders look like a place skills are listed from.
+      expect(read(r)).toEqual([GOOD]);
+      expect(left(r)).toEqual([]);
+    },
+  );
 });
 
 /** The scan of a plugin with this manifest. */

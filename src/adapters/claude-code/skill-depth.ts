@@ -193,6 +193,13 @@ const notLoaded = (skill: Placed): FoundSurface => ({
   why: `it is ${placeOf(skill)}, Claude Code loads only ${skill.home.dir}/<name>/${SKILL_FILE}${orNamed(skill.home)}`,
 });
 
+/** A skill a list has and no start loads: reported, unless it is another skill's material. */
+const listedInVain = (
+  skill: Placed,
+  input: DiscoverInput,
+): readonly FoundSurface[] =>
+  isInSkill(skill, input) ? [] : [notLoaded(skill)];
+
 /** A skill nothing lists: loaded where a plugin's manifest names it, else left or none of ours to name. */
 function unlisted(
   skill: Placed,
@@ -215,7 +222,9 @@ function discover(input: DiscoverInput): readonly FoundSurface[] {
       const wrong = placed(found.entry.path, at.homes).filter((skill) =>
         isLeft(skill, at, input),
       );
-      return wrong.length === 0 ? [found] : wrong.map(notLoaded);
+      return wrong.length === 0
+        ? [found]
+        : wrong.flatMap((skill) => listedInVain(skill, input));
     }),
     ...[...files]
       .filter((path) => !listed.has(path))

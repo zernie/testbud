@@ -193,43 +193,44 @@ const notLoaded = (skill: Placed): FoundSurface => ({
   why: `it is ${placeOf(skill)}, Claude Code loads only ${skill.home.dir}/<name>/${SKILL_FILE}${orNamed(skill.home)}`,
 });
 
-/** A skill a list has and no start loads: reported, unless it is another skill's material. */
-const listedInVain = (
-  skill: Placed,
-  input: DiscoverInput,
-): readonly FoundSurface[] =>
-  isInSkill(skill, input) ? [] : [notLoaded(skill)];
-
-/** A skill nothing lists: loaded where a plugin's manifest names it, else left or none of ours to name. */
-function unlisted(
-  skill: Placed,
-  at: Places,
-  input: DiscoverInput,
-): readonly FoundSurface[] {
-  if (isInSkill(skill, input)) return [];
-  if (isNamed(skill, at.namedInside))
-    return [{ kind: "loaded", entry: { path: skill.path } }];
-  return isLeft(skill, at, input) ? [notLoaded(skill)] : [];
-}
+/**
+ * What is said of a skill: `ifLoads` where a start can load it, else that none
+ * does. The ONE answer for every `SKILL.md`, whether a list already has it or
+ * not: two answers once disagreed about a skill's own material.
+ */
+const judgeWith =
+  (at: Places, input: DiscoverInput) =>
+  (
+    skill: Placed,
+    ifLoads: readonly FoundSurface[],
+  ): readonly FoundSurface[] => {
+    if (!isLeft(skill, at, input)) return ifLoads;
+    return isInSkill(skill, input) ? [] : [notLoaded(skill)];
+  };
 
 /** What the folders list, with the skills Claude Code never reaches marked so. */
 function discover(input: DiscoverInput): readonly FoundSurface[] {
   const at = placesOf(input);
+  const judge = judgeWith(at, input);
   const listed = new Set(input.listed.map((f) => f.entry.path));
   const files = new Set(at.homes.flatMap(({ dir }) => input.repo.files(dir)));
   return [
     ...input.listed.flatMap((found) => {
-      const wrong = placed(found.entry.path, at.homes).filter((skill) =>
-        isLeft(skill, at, input),
-      );
-      return wrong.length === 0
-        ? [found]
-        : wrong.flatMap((skill) => listedInVain(skill, input));
+      const skill = placed(found.entry.path, at.homes).at(0);
+      return skill === undefined ? [found] : judge(skill, [found]);
     }),
     ...[...files]
       .filter((path) => !listed.has(path))
       .flatMap((path) => placed(path, at.homes))
-      .flatMap((skill) => unlisted(skill, at, input)),
+      .flatMap((skill) =>
+        judge(
+          skill,
+          // Only what a manifest inside the skills folder names: no list has it.
+          isNamed(skill, at.namedInside)
+            ? [{ kind: "loaded", entry: { path: skill.path } }]
+            : [],
+        ),
+      ),
   ];
 }
 

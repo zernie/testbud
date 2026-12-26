@@ -159,7 +159,7 @@ jobs:
           TESTBUD_EXPECT_SANDBOX: "1"
           TESTBUD_REQUIRE_BINARIES: "claude,codex"
         run: npx vitest run --project unit --shard=${{ matrix.shard }}/3 --reporter=default --reporter=blob --outputFile.blob=.vitest/blob/macos-unit-${{ matrix.shard }}.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: macos-unit-blob-${{ matrix.shard }}
@@ -193,7 +193,7 @@ jobs:
           node-version: "22"
           cache: "npm"
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: macos-unit-blob-*
           path: .vitest/blob
@@ -203,7 +203,7 @@ jobs:
       - name: Every skip is listed
         if: ${{ !cancelled() }}
         run: node scripts/check-platform-skips.mjs --report macos-unit.json --expected test/platform-skips/macos-unit.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: macos-unit
@@ -233,7 +233,7 @@ jobs:
       - name: Every skip is listed
         if: ${{ !cancelled() }}
         run: node scripts/check-platform-skips.mjs --report macos-harness.json --expected test/platform-skips/macos-harness.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: macos-harness
@@ -266,7 +266,7 @@ jobs:
       - name: Every skip is listed
         if: ${{ !cancelled() }}
         run: node scripts/check-platform-skips.mjs --report macos-quickstart.json --expected test/platform-skips/macos-quickstart.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: macos-quickstart

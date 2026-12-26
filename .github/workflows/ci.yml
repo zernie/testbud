@@ -312,7 +312,7 @@ jobs:
       # threshold (measured in docs/contributing/ci-speed.md).
       - name: Upload the shard's blob
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vitest-blob-${{ matrix.shard }}
           path: .vitest/blob/
@@ -345,7 +345,7 @@ jobs:
 
       - uses: ./.github/actions/node-deps
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: vitest-blob-*
           path: .vitest/blob

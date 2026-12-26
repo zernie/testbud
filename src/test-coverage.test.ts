@@ -20,7 +20,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 
 import {
   coverageEvidenceCounts,
@@ -254,6 +254,23 @@ const linkedSkills = ({ layout }: HarnessAdapter): void => {
       layout: layout,
       basePath: dir,
     });
+    assert.deepEqual(
+      r.untested.map((s) => s.name),
+      ["own"],
+    );
+    cleanupTmpDir(dir);
+  });
+
+  test("a linked skill counts when the skills folder is a link too", () => {
+    const dir = makeTmpDir("tc-linked-home");
+    const home = join(dir, projectHome(layout, "skill") ?? "skills");
+    write(dir, "shared/own/SKILL.md", skill("own"));
+    mkdirSync(join(dir, "library"));
+    mkdirSync(dirname(home), { recursive: true });
+    symlinkSync(join(dir, "library"), home, "dir");
+    symlinkSync(join(dir, "shared/own"), join(home, "own"), "dir");
+    const r = findUntestedSurfaces(diskView(dir), { layout, basePath: dir });
+    // Guards: a skill the scan reads, dropped from the untested list in silence.
     assert.deepEqual(
       r.untested.map((s) => s.name),
       ["own"],

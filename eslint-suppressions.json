@@ -7144,7 +7144,7 @@
   },
   "src/test-coverage.ts": {
     "functional/immutable-data": {
-      "count": 15
+      "count": 14
     },
     "functional/no-let": {
       "count": 2

@@ -62,7 +62,7 @@
  */
 
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { range, uniqueBy } from "remeda";
+import { range, unique, uniqueBy } from "remeda";
 import { matchesAny } from "./core/glob-ignore.js";
 import { testFileExt } from "./core/test-file-ext.js";
 import { assertNever } from "./core/assert-never.js";
@@ -122,6 +122,7 @@ import {
   type CoverageTierName,
   type ExecutedRecord,
 } from "./coverage-artifact.js";
+import { skillTreeEntryOfIn } from "./core/view-walk.js";
 import type { HookInventory } from "./scan-core.js";
 import type { ListedFile } from "./core/read-surface.js";
 import { readKind } from "./read-surfaces.js";
@@ -542,38 +543,80 @@ function skillGlobs(dir: string, layout: PluginLayout): readonly string[] {
   );
 }
 
-/** Whether two links lead to `dir`: the scan follows one and refuses the next. */
-function isPastSecondLink({ view, basePath }: Under, dir: string): boolean {
-  const parts = dir.split("/");
-  const links = parts.filter((_, i) => {
-    const at = view.entry(join(basePath, ...parts.slice(0, i + 1)));
-    return at.kind === "present" && at.entry.kind === "symlink";
+/** The folders still to walk, and whether one of them may be a link. */
+interface Descent {
+  readonly below: readonly string[];
+  readonly mayFollow: boolean;
+}
+
+/**
+ * Whether the scan walks from the skills folder `home` down `below` it. It asks
+ * the scan's own link policy at each step, so coverage neither lists a skill
+ * the scan does not read nor drops one it does.
+ */
+function isWalked(
+  under: Under,
+  home: string,
+  { below, mayFollow }: Descent,
+): boolean {
+  const next = below.at(0);
+  if (next === undefined) return true;
+  const { view, basePath } = under;
+  const path = join(home, next);
+  const step = skillTreeEntryOfIn(view, join(basePath, path), {
+    scanRoot: basePath,
+    mayFollow,
   });
-  return links.length > 1;
+  return (
+    step.kind === "dir" &&
+    isWalked(under, path, {
+      below: below.slice(1),
+      mayFollow: step.mayFollowBelow,
+    })
+  );
+}
+
+/** The skill files under the skills folder `home` that the scan reads too. */
+function skillFilesIn(
+  under: Under,
+  home: string,
+  {
+    ignore,
+    layout,
+  }: Pick<HarnessToRead, "layout"> & {
+    readonly ignore: readonly string[];
+  },
+): readonly string[] {
+  const { view, basePath } = under;
+  return view
+    .glob([...skillGlobs(home, layout)], { cwd: basePath, ignore })
+    .filter((path) => {
+      const below = relative(home, dirname(path)).split(sep).filter(Boolean);
+      return (
+        !isDependencySkill(view, basePath, join(basePath, dirname(path))) &&
+        isWalked(under, home, { below, mayFollow: true })
+      );
+    });
 }
 
 function listedSkills(
-  { view, basePath, rootName }: Under,
+  under: Under,
   ignore: readonly string[],
   harness: HarnessToRead,
 ): readonly ListedFile[] {
+  const { view, basePath, rootName } = under;
   const disk = hookDiskOf(view);
   const out: ListedFile[] = [];
   // A harness with no skill folder has no skills to find, the root `SKILL.md`
   // below included.
   const homes = surfaceHomes("skill", harness);
   if (homes.length === 0) return out;
-  const found = view
-    .glob(
-      homes.flatMap(({ dir }) => skillGlobs(dir, harness.layout)),
-      { cwd: basePath, ignore },
-    )
-    .filter(
-      (path) =>
-        !isDependencySkill(view, basePath, join(basePath, dirname(path))) &&
-        !isPastSecondLink({ view, basePath }, dirname(path)),
-    );
-  for (const path of found.sort()) {
+  const found: readonly string[] = unique(
+    homes.flatMap(({ dir }) =>
+      skillFilesIn(under, dir, { ignore, layout: harness.layout }),
+    ),
+  );
+  for (const path of [...found].sort()) {
     out.push({
       key: path,
       entry: { path },

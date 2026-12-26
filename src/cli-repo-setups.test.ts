@@ -151,6 +151,25 @@ describe("what audit reports on", () => {
   });
 });
 
+describe("a plugin the project itself loads files from", () => {
+  it("is graded with the project when the config declares its folder", async () => {
+    write({
+      ".testbudrc.json": JSON.stringify({
+        harnesses: { [owning.name]: { roots: [".ai"] } },
+      }),
+      ...rules("CLAUDE.md"),
+      ...skills(".ai/skills", ["check"]),
+    });
+    const before = await audited();
+    write(market(MARKET, { helper: "./.ai" }));
+    const after = await audited();
+    expect(before.inventory.skills).toBe(1);
+    // Guards: listing a plugin takes the project's skills and grade away.
+    expect(after.inventory.skills).toBe(1);
+    expect(after.score.grade).toBe(before.score.grade);
+  });
+});
+
 describe("what audit reports on when the project has no files of its own", () => {
   it("the plugin, when the repository is nothing else", async () => {
     write({

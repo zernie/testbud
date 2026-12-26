@@ -8,13 +8,12 @@ import { unique } from "remeda";
 import type { DeclaredHarness } from "./adapter-registry.js";
 import { auditTarget, isListed } from "./audit-target.js";
 import type { HarnessAdapter } from "./core/adapter.js";
-import { relativeUnder, type FileView, type ViewOf } from "./core/file-view.js";
+import type { FileView, ViewOf } from "./core/file-view.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
-import type { PluginLayout } from "./core/layout.js";
-import { foldersOf } from "./core/layout-lists.js";
 import { alsoExcluding, type ExcludeSet } from "./exclude.js";
 import { curatedMarketplace, type MarketplaceInfo } from "./marketplace.js";
-import { join, resolve } from "./posix-path.js";
+import { resolve } from "./posix-path.js";
+import { foldersApart } from "./project-files.js";
 import { repoSetups } from "./repo-setups.js";
 import type { Beside } from "./setup-lines.js";
 import type { RepoSetups } from "./setup.js";
@@ -74,34 +73,6 @@ function listingHarness(
   return listedBy === undefined || listing.length > 1 ? {} : { listedBy };
 }
 
-/** The folders a harness keeps a project's own agent files in. */
-const projectFolders = (layout: PluginLayout): readonly string[] =>
-  (["skill", "agent", "command", "rule"] as const).flatMap((kind) =>
-    foldersOf(layout, kind, "project").map((f) => f.dir),
-  );
-
-/**
- * The listed plugins' folders: their files are not the project's own. One that
- * shares files with a folder of the project's is left in, since a harness
- * loads those files for the project too.
- */
-function pluginFolders(
-  view: FileView,
-  { others }: RepoSetups,
-  layouts: readonly PluginLayout[],
-): readonly string[] {
-  const own = layouts.flatMap(projectFolders);
-  const isShared = (dir: string): boolean =>
-    own.some(
-      (o) =>
-        relativeUnder(dir, o) !== undefined ||
-        relativeUnder(o, dir) !== undefined,
-    );
-  return others
-    .filter((o) => isListed(o) && !isShared(o.dir))
-    .map((o) => join(view.root, o.dir));
-}
-
 /** One directory, read: what every plan for it starts from. */
 interface Reading {
   /** The harness whose marketplace lists the plugins, when one does. */
@@ -109,7 +80,7 @@ interface Reading {
   readonly view: FileView;
   readonly setups: RepoSetups;
   readonly curated: MarketplaceInfo | null;
-  /** The run's excludes and the listed plugins' folders. */
+  /** The run's excludes, and the listed plugins the project loads nothing from. */
   readonly withoutPlugins: ExcludeSet;
 }
 
@@ -122,6 +93,7 @@ function readingOf({
   const view = viewOf(dir);
   const layouts = readers.map((r) => r.adapter.layout);
   const setups = repoSetups(view, { layouts, excludes });
+  const listed = setups.others.filter(isListed).map((o) => o.dir);
   return {
     view,
     setups,
@@ -129,7 +101,7 @@ function readingOf({
     curated: curatedMarketplace(view, layouts),
     withoutPlugins: alsoExcluding(
       excludes,
-      pluginFolders(view, setups, layouts),
+      foldersApart({ view, readers, excludes }, listed),
     ),
   };
 }

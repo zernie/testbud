@@ -13,6 +13,7 @@ import {
   market,
   OWN,
   owning,
+  plugin,
   rules,
   sharing,
   skills,
@@ -79,19 +80,24 @@ describe("the directory an audit reports on", () => {
   });
 });
 
-describe("the project's own files", () => {
-  /** The files the plan leaves out when it asks whether the project has any. */
-  const leftOut = (files: Files, path: string): boolean => {
-    const asked: ExcludeSet[] = [];
-    planned(files, {
-      hasFiles: (excludes) => {
-        asked.push(excludes);
-        return true;
-      },
-    });
-    return asked.some((excludes) => excludes.explain(path) !== null);
-  };
+/** Whether the plan leaves `path` out when it asks if the project has files. */
+const leftOut = (
+  files: Files,
+  path: string,
+  over: Partial<AuditRequest> = {},
+): boolean => {
+  const asked: ExcludeSet[] = [];
+  planned(files, {
+    hasFiles: (excludes) => {
+      asked.push(excludes);
+      return true;
+    },
+    ...over,
+  });
+  return asked.some((excludes) => excludes.explain(path) !== null);
+};
 
+describe("the project's own files", () => {
   it("are asked for without the listed plugins' folders", () => {
     // Guards: a repository that is one plugin graded as a project by its files.
     expect(leftOut(ONE, "a/x.md")).toBe(true);
@@ -106,6 +112,42 @@ describe("the project's own files", () => {
     };
     // Guards: skills a harness loads for the project left out of its report.
     expect(leftOut(files, `${OWN}/cut/SKILL.md`)).toBe(false);
+  });
+});
+
+describe("a listed plugin the project loads files from is not left out", () => {
+  it("under a root the owner declared", () => {
+    const files = {
+      ...market(MARKET, { p: "./.ai" }),
+      ...skills(".ai/skills", ["cut"]),
+    };
+    const readers = [{ ...withoutRoots(owning), roots: [".ai"] }] as const;
+    // Guards: a project's only skills left out, so it has no grade.
+    expect(leftOut(files, ".ai/skills/cut/SKILL.md", { readers })).toBe(false);
+  });
+
+  it("when the project's own manifest lists its skills", () => {
+    const root = { name: "all", version: "1.0.0", skills: ["./p/skills"] };
+    const files = {
+      ...market(MARKET, { p: "./p" }),
+      ...plugin("p", "p"),
+      [owning.layout.manifests[0]?.path ?? ""]: JSON.stringify(root),
+    };
+    expect(leftOut(files, "p/skills/p-one/SKILL.md")).toBe(false);
+  });
+
+  it("in the skills of a project that is a plugin itself", () => {
+    const files = {
+      ...market(MARKET, { cut: "./skills/cut" }),
+      ...skills("skills", ["cut"]),
+    };
+    const manifest = {
+      [owning.layout.manifests[0]?.path ?? ""]: '{"name":"all"}',
+    };
+    const cut = "skills/cut/SKILL.md";
+    // A plain `skills/` loads for a plugin alone.
+    expect(leftOut(files, cut)).toBe(true);
+    expect(leftOut({ ...files, ...manifest }, cut)).toBe(false);
   });
 });
 

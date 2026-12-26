@@ -70,7 +70,11 @@ export function withGrade(score: number | null): ScoreAndGrade {
  * its words by `kind` and never parses a sentence.
  */
 export type NotScored =
-  | { readonly kind: "no-surface" }
+  | {
+      readonly kind: "no-surface";
+      /** Other folders of the repository do have agent files. */
+      readonly elsewhere?: true;
+    }
   | { readonly kind: "lsp-only" }
   /**
    * Only an instruction file, and it declares nothing to check: a grade would
@@ -1001,7 +1005,9 @@ export function notScoredOf(r: ScanReport): NotScored {
 export function notScoredLine(n: NotScored): string {
   switch (n.kind) {
     case "no-surface":
-      return "no loadable plugin surface";
+      return n.elsewhere === true
+        ? "no agent files at its root, so nothing to grade there"
+        : "no loadable plugin surface";
     case "lsp-only":
       return "nothing testbud checks: LSP servers only";
     case "unverified-instructions":

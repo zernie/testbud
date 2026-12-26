@@ -46,6 +46,9 @@ The line says how much testbud knows:
 
 ## What it does not flag
 
+- **A plugin your repository lists or switches on.** Its folder is a
+  [setup of its own](../audit.md#a-repository-with-more-than-one-setup), and
+  `audit` names it.
 - **A folder another harness owns**, such as `.claude/` in a repository only
   Codex is declared for. It is that harness's own.
 - **A folder of an agent testbud does not support yet**, such as

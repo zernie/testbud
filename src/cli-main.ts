@@ -198,7 +198,9 @@ import {
 } from "./scan.js";
 import { TRIFECTA_DETECTORS } from "./scan-core.js";
 import type { MarketplaceInfo } from "./marketplace.js";
-import { listedPlugins } from "./listed-plugins.js";
+import { planAudit } from "./audit-plan.js";
+import { isListed } from "./audit-target.js";
+import { auditCommand, setupLines } from "./setup-lines.js";
 import {
   formatMcpContractReport,
   formatMcpMarksReport,
@@ -426,7 +428,7 @@ import {
 } from "./leaderboard.js";
 import { optimize, formatRecommendations } from "./optimize.js";
 import { shareLinkForRemote } from "./share-link.js";
-import { formatAuditScore } from "./audit-score.js";
+import { formatAuditScore, isEmptyAudit } from "./audit-score.js";
 import { formatFirstScreen } from "./audit-first-screen.js";
 import {
   checkedCoverage,
@@ -10935,12 +10937,11 @@ function formatNothingToAudit(
   root: string,
   looked: Readonly<{
     harness: string;
-    market: MarketplaceInfo | null;
+    curated: MarketplaceInfo | null;
     /** The folders no known agent reads (`unknownFolderLines`). */
     unknown: readonly string[];
-  }> = { harness: "", market: null, unknown: [] },
+  }> = { harness: "", curated: null, unknown: [] },
 ): string {
-  const { market } = looked;
   if (!existsSync(root)) {
     return [
       `✗ testbud audit: ${root} does not exist`,
@@ -10956,9 +10957,9 @@ function formatNothingToAudit(
     ...looked.unknown,
     "  This is NOT a grade: there was nothing to measure, so no score is reported.",
   ];
-  if (market && market.onDisk.length === 0 && market.total > 0) {
+  if (looked.curated) {
     lines.push(
-      `  It is the marketplace "${market.name}": ${String(market.total)} plugin(s), all external (url/git sources, not on disk).`,
+      `  It is the marketplace "${looked.curated.name}": ${String(looked.curated.total)} plugin(s), all external (url/git sources, not on disk).`,
       "  Clone a member plugin and scan that, or scan a marketplace that vendors its plugins in-tree.",
     );
   }
@@ -13112,78 +13113,45 @@ async function runVerb(argv: readonly string[]): Promise<void> {
       // no is remembered in `.testbudrc.json`), headless it stays a read + a one-line nudge. There
       // is NO execution flag — automation tests the harness via the testbud testing
       // API + skills, not the report verb. See the `audit-side-effect-free` rule.
-      const dirs =
-        restArgs.length > 0
-          ? restArgs.map((d) => noteExplicitOverride(excludes, d, "auditing"))
-          : ["."];
+      const dirs = nonEmpty(
+        restArgs.map((d) => noteExplicitOverride(excludes, d, "auditing")),
+      ) ?? ["."];
       const { json, md } = auditOutput(args);
-      // A single dir that's a marketplace (e.g. wshobson/agents' 80+ plugins
-      // under one marketplace.json) expands into its members and ranks them.
-      // The file lives in a different folder per harness, so every harness that
-      // may read this directory is asked.
-      const listed =
-        dirs.length === 1
-          ? listedPlugins(
-              diskView(dirs[0]),
-              readersAt({
-                root: resolve(dirs[0]),
-                flag: harnessFlagFrom(args),
-                declared: declaredForTarget(resolve(dirs[0]), {
-                  harnesses: config.harnesses,
-                  dir: projectRoot,
-                }).harnesses,
-              }),
-            )
-          : null;
-      const market = listed?.market ?? null;
-      // A marketplace whose members are all EXTERNAL expands to nothing, and the
-      // fallback below already says what to do about that: the target is the
-      // directory itself.
-      //
-      // 🔴 THERE USED TO BE A BRANCH HERE that printed "nothing to scan" and
-      // returned at exit 0 whenever the expansion came back empty — before
-      // looking at the directory at all. A `marketplace.json` is a statement
-      // about OTHER directories; it says nothing about this one, and a directory
-      // is free to be a plugin AND ship a marketplace listing external members.
-      // Measured 2026-08-18 on `nyldn/claude-octopus` @ `57cfb9b0` (3,979 stars):
-      // the branch suppressed the whole audit — 59 skills, 50 subagents — because
-      // `.claude-plugin/` held a `marketplace.json` NEXT TO the `plugin.json`
-      // naming that same directory. It now grades D (60/100), and the check that
-      // this branch is really gone is that deleting the `marketplace.json` gives
-      // the byte-identical report: the file no longer changes the outcome at all.
-      //
-      // (An earlier journal recorded that delete-one-file experiment as B (85/100).
-      // That was measured before `agents/` was read recursively, when all 50 of
-      // this plugin's subagents lived in subdirectories and none were visible. Both
-      // numbers are real; they differ by the other fix, not by this one.)
-      //
-      // Exit 0 was the other half: a repo that was never scanned exited
-      // byte-identically to a repo that was scanned and found clean, so an
-      // automated leaderboard dropped it silently and CI went green. A genuinely
-      // curated marketplace now reaches the `score.empty` branch below, which
-      // carries `market` into its explanation and exits 2 — this repo's own rule
-      // that 1 is "I measured, and it's bad" and 2 is "I could not do what you
-      // asked". Nothing was measured here, so it is a 2.
-      // `--single` pins the SINGLE-harness reading of the given directory, whatever
-      // is nested inside it. Without it, a repo holding many bundles auto-switches
-      // to the leaderboard and there is no way back — so the full ring report for
-      // the ROOT was simply unreachable, and the reported workaround was a CI job
-      // looping `audit` over 29 directories. The mode branch already existed; this
-      // only stops it being decided for you.
+      // `--single` pins the reading of the ONE given directory, whatever it
+      // lists: the way back from a ranking to the root's own report. With more
+      // than one directory it is a contradiction, refused (exit 2) rather than
+      // honoured for the first and dropped for the rest.
       const single = args.includes("--single");
-      // `--single` names ONE harness, so more than one explicit directory is a
-      // contradiction. Refuse it (exit 2 = "could not do what you asked") rather
-      // than auditing the first and dropping the rest — silently honouring half
-      // an argument list is the same defect class as the ignored `--out` above.
       refuseSingleOverMany(single, dirs);
-      const fromMarket = !single && market !== null && market.onDisk.length > 0;
-      const targets = fromMarket ? [...market.onDisk] : dirs;
-      // A member listed by a harness's marketplace is a plugin FOR that
-      // harness, so it is read under that harness, never re-detected: a member
-      // with no manifest of its own and an AGENTS.md would otherwise read as
-      // another harness and grade A on nothing read (#1011).
-      const memberAdapter = fromMarket ? listed?.listedBy : undefined;
-      if (!single && targets.length > 1) {
+      const named = resolve(dirs[0]);
+      const { harnesses: declaredThere, dir: configDir } = declaredForTarget(
+        named,
+        { harnesses: config.harnesses, dir: projectRoot },
+      );
+      const readers = declaredAt(
+        readersAt({
+          root: named,
+          flag: harnessFlagFrom(args),
+          declared: declaredThere,
+        }),
+        { target: named, config: configDir },
+      );
+      const chosen = planAudit({
+        dirs,
+        single,
+        readers,
+        excludes,
+        viewOf: diskView,
+        hasFiles: (without) =>
+          !isEmptyAudit(
+            auditScan(named, readers, config, {
+              root: named,
+              frame: frameFor(projectRoot, named),
+              excludes: without,
+            }),
+          ),
+      });
+      if (chosen.kind === "ranking") {
         // Multiple targets → rank them (the leaderboard engine). `--md` emits the
         // publishable Markdown table (a README / gist / the leaderboard site).
         //
@@ -13194,19 +13162,33 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // never-fail-silently shape as the rest of this file.
         if (args.some((a) => a.startsWith("--out=")) && !json)
           console.log(
-            `⚠ --out is ignored here: ${String(targets.length)} bundles → leaderboard mode, ` +
+            `⚠ --out is ignored here: ${String(chosen.dirs.length)} bundles → leaderboard mode, ` +
               `which produces no per-bundle report. Run audit per directory to write one.`,
           );
-        const scores = rankPlugins(targets, diskView, memberAdapter);
+        const scores = rankPlugins(chosen.dirs, diskView, chosen.listedBy);
+        const command = chosen.hasOwnProject
+          ? `${auditCommand(dirs[0])} --single`
+          : undefined;
         const text = md
-          ? formatLeaderboardMarkdown(scores)
-          : formatLeaderboard(scores);
+          ? formatLeaderboardMarkdown(scores, command)
+          : [
+              formatLeaderboard(scores, command),
+              ...setupLines(chosen.beside).flatMap((line, i) =>
+                i === 0 ? ["", line] : [line],
+              ),
+            ].join("\n");
         console.log(
           json
             ? JSON.stringify(
                 buildLeaderboardReport(scores, {
                   testbudVersion: getVersion(),
                   dir: resolve(dirs[0]),
+                  ...(command === undefined
+                    ? {}
+                    : { projectSetup: { dir: ".", command } }),
+                  ...(chosen.setups === undefined
+                    ? {}
+                    : { setups: chosen.setups }),
                 }),
                 null,
                 2,
@@ -13214,7 +13196,8 @@ async function runVerb(argv: readonly string[]): Promise<void> {
             : text,
         );
       } else {
-        const root = resolve(targets[0]);
+        const { setups, excludes, curated } = chosen;
+        const root = resolve(chosen.dir);
         // `--md` on one directory is the GitHub Action's PR-comment section
         // (#474): a machine read like `--json` — no terminal report, no
         // artifacts, no prompt — that prints the rendered markdown instead.
@@ -13231,7 +13214,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         const harnessFlag =
           harnessFlagFrom(args) ??
           (declaredHarnessNames(declared.harnesses).length === 0
-            ? memberAdapter?.name
+            ? chosen.listedBy?.name
             : undefined);
         // Honor the SAME precedence as lint/compile (dogfood A): --harness= flag,
         // else the `.testbudrc.json` `harness` key, else auto-detect. Previously
@@ -13263,7 +13246,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // The resolved config is applied once, at the source: what an off
         // rule found is gone from everything below (terminal, JSON, HTML).
         const report = auditScan(
-          targets[0],
+          chosen.dir,
           declaredAt(harnesses, { target: root, config: declared.dir }),
           config,
           { root, frame, excludes },
@@ -13377,6 +13360,10 @@ async function runVerb(argv: readonly string[]): Promise<void> {
           buildAuditReport(report, {
             harnessBasis: basisByName(harnesses),
             testbudVersion: getVersion(),
+            setups,
+            // A listed plugin has a report of its own, so a root that only
+            // lists some still has nothing to audit in it.
+            hasOtherSetups: chosen.beside.setups.some((s) => !isListed(s)),
             adoptableSurfaces,
             observations: summarizeObservations(ledgerRecords),
             rulesInventory: computeRuleInventory(
@@ -13410,19 +13397,16 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // `score.empty: true`), so a machine consumer keeps its contract; the
         // human-readable explanation goes to stderr either way.
         if (sc.empty) {
-          // A curated marketplace lands here now that the early return is gone:
-          // it really has nothing of its own to audit, which is what this branch
-          // is for. `--json` keeps emitting the `kind:"marketplace"` envelope for
-          // exactly that case, so the discriminant still describes what it always
-          // described — a marketplace with no on-disk members — and no longer
-          // doubles as "a directory we declined to look at".
+          // A marketplace whose plugins are all kept elsewhere has nothing of
+          // its own to audit: `--json` says so in an envelope of its own.
           if (json)
             console.log(
               JSON.stringify(
-                market && market.onDisk.length === 0 && market.total > 0
-                  ? buildMarketplaceReport(market, {
+                curated
+                  ? buildMarketplaceReport(curated, {
                       testbudVersion: getVersion(),
                       dir: root,
+                      setups,
                     })
                   : readReport,
                 null,
@@ -13432,7 +13416,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
           console.error(
             formatNothingToAudit(root, {
               harness: adapters.map((a) => a.name).join(" or "),
-              market,
+              curated,
               unknown: unknownFolderLines(checkedCoverage(report).skipped),
             }),
           );
@@ -13456,6 +13440,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // machine read prints neither.
         const verbose = args.includes("--verbose");
         const fullReport = fullReportPath(outDir, args);
+        const beside = setupLines(chosen.beside);
         // The deterministic READ leads: rings + report + fixes + nudges print
         // BEFORE the consent prompt, so a plain `audit` shows its findings first.
         // (JSON stays silent until the single blob below, after consent.)
@@ -13470,6 +13455,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
                 rules: RULES,
                 alerts: auditAlertList(report),
                 fullReport: fullReport === null ? null : shownPath(fullReport),
+                beside,
               },
               paint,
             ),
@@ -13483,7 +13469,12 @@ async function runVerb(argv: readonly string[]): Promise<void> {
           console.log("");
           // The ungraded blocks come off the filtered scan — the same data
           // the JSON and HTML render — so the three cannot drift.
-          console.log(formatScanReport(report, paint));
+          console.log(
+            [
+              formatScanReport(report, paint),
+              ...(beside.length === 0 ? [] : ["", ...beside]),
+            ].join("\n"),
+          );
           // Fold each finding's fix inline (replaces the former --fix-plan/--explain
           // flags): the deterministic, free recommendation list under the report.
           const fixes = formatRecommendations(plan);
@@ -13614,7 +13605,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
             );
           const diff = joinDiffs(
             mapNonEmpty(harnesses, (h) =>
-              diffCapabilities(surfaceOf(capBase, h), surfaceOf(targets[0], h)),
+              diffCapabilities(surfaceOf(capBase, h), surfaceOf(chosen.dir, h)),
             ),
           );
           // Feed the flight recorder: the blast-radius change (moat #2) as a record.
@@ -13659,7 +13650,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
               // and nowhere else (testbud#586).
               run: (own, adapter) =>
                 withTestbudRunner("audit-measure", () =>
-                  runTriggerTier(targets[0], own, adapter, args),
+                  runTriggerTier(chosen.dir, own, adapter, args),
                 ),
             })
           : false;

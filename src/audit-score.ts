@@ -184,11 +184,13 @@ export interface ScoredAudit extends AuditScoreRings {
 /**
  * An audit with nothing testbud checks: every ring n/a, and no headline. One
  * variant per reason, so `empty` and `notScored` cannot disagree: nothing loads
- * at all (`empty: true`, the CLI says "nothing to audit" and exits 2), or the
- * harness loads only what testbud checks none of, such as LSP servers.
+ * at all, or the harness loads only what testbud checks none of, such as LSP
+ * servers. `empty` says the repository has nothing anywhere: the CLI says
+ * "nothing to audit" and exits 2. A root with no agent files beside folders
+ * that have some is `no-surface` and not empty.
  */
 export type UnscoredAudit =
-  | Unscored<"no-surface", true>
+  | Unscored<"no-surface", boolean>
   | Unscored<"lsp-only", false>
   | Unscored<"unverified-instructions", false>;
 
@@ -202,7 +204,7 @@ interface Unscored<
   readonly empty: E;
   readonly instructionsOnly: false;
   /** Why there is no grade; {@link notScoredLine} words it. */
-  readonly notScored: { readonly kind: K };
+  readonly notScored: Extract<NotScored, { readonly kind: K }>;
 }
 
 /** The unscored audit for a reason, with the `empty` flag that reason implies. */
@@ -218,7 +220,7 @@ function unscored(
   } as const;
   switch (notScored.kind) {
     case "no-surface":
-      return { ...rings, empty: true, notScored };
+      return { ...rings, empty: notScored.elsewhere !== true, notScored };
     case "lsp-only":
       return { ...rings, empty: false, notScored };
     case "unverified-instructions":
@@ -258,6 +260,12 @@ export interface AuditScoreOptions {
    * the interactive measurement.
    */
   readonly triggerRateRoute?: TriggerRateRoute;
+  /**
+   * Whether the repository has setups beside the audited one (`RepoSetups`):
+   * an audited root with no agent files of its own is then not an empty
+   * repository. Absent where nobody looked, as for one directory of many.
+   */
+  readonly hasOtherSetups?: boolean;
 }
 
 /** The rows a ring charged, as finding lines, the largest count first. */
@@ -797,7 +805,7 @@ function evaluated(r: ScanReport, opts: AuditScoreOptions): CategoryScore {
  * (The shared `isEmptyMachine` ignores `instructions`; audit additionally treats
  * an instruction file as a surface.)
  */
-function isEmptyAudit(r: ScanReport): boolean {
+export function isEmptyAudit(r: ScanReport): boolean {
   return isEmptyMachine(r) && instructionsOf(r).length === 0;
 }
 
@@ -844,6 +852,31 @@ function notMeasuredTruthfulness(
   };
 }
 
+/** Every category, for an audit that scored none of them. */
+const ALL_CATEGORIES: readonly CategoryKey[] = [
+  "Truthfulness",
+  "Triggering",
+  "Structure",
+  "Safety",
+  "Tested",
+  "Evaluated",
+];
+
+/** The audit of a root with no agent files, and why it has no grade. */
+function emptyAudit(
+  report: ScanReport,
+  { hasOtherSetups = false }: AuditScoreOptions,
+): UnscoredAudit {
+  const none = notScoredOf(report);
+  const isElsewhere = none.kind === "no-surface" && hasOtherSetups;
+  const notScored = isElsewhere ? { ...none, elsewhere: true as const } : none;
+  const findings = isElsewhere ? [] : [notScoredLine(notScored)];
+  return unscored(
+    notScored,
+    ALL_CATEGORIES.map((key) => ({ key, score: null, weight: 1, findings })),
+  );
+}
+
 /**
  * Bucket a scan report into the six Lighthouse categories as a DIAGNOSTIC
  * breakdown, with the headline `overall` = `100 − Σ(all graded penalties)` (the
@@ -857,27 +890,7 @@ export function auditScore(
   report: GradedView<ScanReport>,
   opts: AuditScoreOptions = {},
 ): AuditScore {
-  if (isEmptyAudit(report)) {
-    const categories: CategoryKey[] = [
-      "Truthfulness",
-      "Triggering",
-      "Structure",
-      "Safety",
-      "Tested",
-      "Evaluated",
-    ];
-    const notScored = notScoredOf(report);
-    const finding = notScoredLine(notScored);
-    return unscored(
-      notScored,
-      categories.map((key) => ({
-        key,
-        score: null,
-        weight: 1,
-        findings: [finding],
-      })),
-    );
-  }
+  if (isEmptyAudit(report)) return emptyAudit(report, opts);
   const unverified = nothingVerified(report);
   if (unverified.length > 0)
     return unscored({ kind: "unverified-instructions" }, [

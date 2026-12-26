@@ -1114,9 +1114,9 @@ nothing installed in the project. A locally installed testbud still wins.
 
 #### `--single`: audit a many-bundle root as one harness
 
-A marketplace root switches to the leaderboard automatically, which means the
-full ring report **for that root** has no way to be asked for. `--single` pins
-the single-harness reading regardless of what is nested inside:
+A root that lists two or more plugins on disk switches to the leaderboard
+automatically. `--single` asks for the full ring report **on that root**. When the
+project has agent files of its own, the leaderboard prints this command:
 
 ```bash
 npx testbud audit . --single    # rings for the root itself, not a table of members
@@ -1131,7 +1131,8 @@ ignoring the flag silently.
 
 #### Leaderboard: rank many plugins
 
-Pass **more than one directory**, or one **marketplace** root (a
+Pass **more than one directory**, or one **marketplace** root with two or more
+plugins on disk (a
 `.claude-plugin/marketplace.json`, e.g. `wshobson/agents`' 80+ plugins, which
 `audit` expands into its members), and `audit` switches to a **ranked health
 leaderboard**: a deterministic structural-health score (0 to 100 plus A to F) per plugin,

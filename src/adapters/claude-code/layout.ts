@@ -23,6 +23,13 @@ import {
 import { claudeCodeOutputStyles } from "./output-style.js";
 import { claudeCodeInitRows } from "./init-rows.js";
 import { claudeCodeSkillDepth } from "./skill-depth.js";
+import { enabledPluginsIn } from "./enabled-plugins.js";
+
+/** The committed settings of a project. */
+const PROJECT_SETTINGS = {
+  path: ".claude/settings.json",
+  codec: jsonSettingsCodec,
+};
 
 export const claudeCodeLayout: PluginLayout = {
   name: "claude-code",
@@ -49,7 +56,7 @@ export const claudeCodeLayout: PluginLayout = {
   // One home: Claude Code reads no `rules/` at a repository's or a plugin's root.
   rules: [{ dir: ".claude/rules", scope: "project" }],
   settings: {
-    repo: [{ path: ".claude/settings.json", codec: jsonSettingsCodec }],
+    repo: [PROJECT_SETTINGS],
     // The per-machine layer, gitignored by `init`.
     local: [{ path: ".claude/settings.local.json", codec: jsonSettingsCodec }],
   },
@@ -67,6 +74,7 @@ export const claudeCodeLayout: PluginLayout = {
   manifests: [{ path: ".claude-plugin/plugin.json", codec: jsonSettingsCodec }],
   pluginRootTokens: ["${CLAUDE_PLUGIN_ROOT}"],
   marketplaces: [".claude-plugin/marketplace.json"],
+  experimental_enabledPlugins: enabledPluginsIn(PROJECT_SETTINGS),
   instructionFile: "CLAUDE.md",
   owns: { files: ["CLAUDE.md"], dirs: [".claude", ".claude-plugin"] },
   // A folder's own instruction files, loaded the first time the agent reads a

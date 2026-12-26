@@ -110,6 +110,7 @@ const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
   name: noFiles("an identifier"),
   manifests: present((l) => l.manifests.map((f) => f.path)),
   marketplaces: noFiles("nothing in it is checked"),
+  experimental_enabledPlugins: noFiles("which plugins the settings switch on"),
   hookFiles: present((l, view) =>
     (l.hookFiles ?? []).flatMap((entry) =>
       hookFilePaths(hookSourceOf(view), entry),

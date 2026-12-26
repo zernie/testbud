@@ -96,6 +96,15 @@ sharedSuite("the first screen keeps every alert", (adapter) => {
   });
 });
 
+it("the other setups are a block of their own, or no line at all", () => {
+  const plain = screenOf(reportWith([]));
+  const beside = screenOf(reportWith([]), [], ["Also here:", "  kit"]);
+  const added = beside.split("\n").filter((l) => !plain.includes(l));
+  // Guards: the block run into the lines around it, or left off.
+  expect(added).toEqual(["  Also here:", "    kit"]);
+  expect(beside).toContain("\n\n  Also here:\n    kit\n\n");
+});
+
 /** The one line that counts the alerts left to `--verbose`, if any. */
 const pointerOf = (out: string): string | undefined =>
   out.split("\n").find((l) => l.includes("--verbose") && l.includes("ℹ"));
@@ -104,8 +113,10 @@ const pointerOf = (out: string): string | undefined =>
 function screenOf(
   r: ReturnType<typeof reportWith>,
   alerts: readonly AuditAlert[] = [],
+  beside?: readonly string[],
 ): string {
   return formatFirstScreen({
+    beside,
     name: "repo",
     report: {
       score: auditScore(r),

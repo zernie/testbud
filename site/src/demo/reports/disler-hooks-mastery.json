@@ -153,6 +153,14 @@
     "checked": 50,
     "skipped": []
   },
+  "setups": {
+    "project": {
+      "dir": ".",
+      "origins": []
+    },
+    "others": [],
+    "unresolved": []
+  },
   "adoptable": {
     "surfaces": [
       {

@@ -430,7 +430,7 @@ function stillBelow(next: string, gap: BlockedGap): string {
 
 /** The verdict for a machine with nothing testbud grades. */
 function unscoredSentence(why: NotScored): string {
-  return why.kind === "no-surface"
+  return why.kind === "no-surface" && why.elsewhere !== true
     ? "No loadable harness surface, so nothing to grade yet."
     : `Not scored: ${notScoredLine(why)}.`;
 }

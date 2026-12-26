@@ -12,6 +12,7 @@
  */
 import type { SurfaceSources } from "./surface-source.js";
 import type { OutputStyleRules } from "./output-style.js";
+import type { EnabledPluginsReader } from "./enabled-plugins.js";
 import type { InstructionChain } from "./instruction-chain.js";
 import type { InitRowFacts } from "./hook-protocol.js";
 import type { NonEmpty } from "./harness-evidence.js";
@@ -236,6 +237,13 @@ export interface PluginLayout {
    * markdown under a YAML header). See {@link SurfaceSources}.
    */
   readonly experimental_sources?: SurfaceSources;
+  /**
+   * The plugins a repository's committed settings switch on. Absent means the
+   * harness has no such setting.
+   *
+   * @experimental One harness implements it so far; the shape may change.
+   */
+  readonly experimental_enabledPlugins?: EnabledPluginsReader;
   /**
    * Which of the instruction-shaped files the DOMAIN enumerated this harness
    * loads at a repo-root session, in load order — and for every one it does not

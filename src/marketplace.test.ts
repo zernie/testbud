@@ -12,7 +12,11 @@ import { ADAPTERS } from "./adapter-registry.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { mapView } from "./core/map-view.js";
 import { diskView } from "./host/disk-view.io.js";
-import { expandMarketplace, inspectMarketplace } from "./marketplace.js";
+import {
+  curatedMarketplace,
+  expandMarketplace,
+  inspectMarketplace,
+} from "./marketplace.js";
 
 function write(dir: string, rel: string, content: string): void {
   const abs = join(dir, rel);
@@ -162,3 +166,31 @@ for (const adapter of LISTED) {
     assert.equal(inspectMarketplace(mapView(files, "/m"), layout), null);
   });
 }
+
+test("a repository is a curated marketplace only when no harness's listing has a plugin here", () => {
+  const listing = (name: string, source: unknown) =>
+    JSON.stringify({ name, plugins: [{ name: "p", source }] });
+  const remote = { source: "url", url: "https://example.com" };
+  const layouts = [{ marketplaces: [LISTING] }, { marketplaces: [SECOND] }];
+  const curated = (second: unknown) =>
+    curatedMarketplace(
+      mapView(
+        {
+          [LISTING]: listing("one", remote),
+          [SECOND]: listing("two", second),
+          "here/a.md": "x",
+        },
+        "/r",
+      ),
+      layouts,
+    );
+  assert.deepEqual(curated(remote), {
+    name: "one, two",
+    onDisk: [],
+    external: 2,
+    total: 2,
+  });
+  // Guards: "every plugin is elsewhere" said of a repository that holds one.
+  assert.equal(curated("./here"), null);
+  assert.equal(curatedMarketplace(mapView({}, "/r"), layouts), null);
+});

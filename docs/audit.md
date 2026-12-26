@@ -71,6 +71,8 @@ Fix first
   findings of a rule group you turned on). The rest, such as loader warnings,
   share one line that counts them and points at `--verbose`. No alert vanishes
   without a count.
+- **The other setups**, when the repository has more than one: see
+  [below](#a-repository-with-more-than-one-setup).
 - **Fix first**: the three fixes to make first, each said plainly: who it is
   about (a count of agents or skills), why it matters, and the edit. A muted
   line under it says where: the file and line of the finding when the finding
@@ -87,6 +89,36 @@ Fix first
 the grade's arithmetic, the inventory, the effect surface, the full fix list,
 this machine's sandbox, and the full note on the skipped checks. `--json` and
 `--format=md` are unchanged by it.
+
+## A repository with more than one setup
+
+A repository can hold agent files in several places: the project's own, the
+plugins its marketplace file lists, the plugins its settings switch on, and
+folders with agent files of their own. testbud calls each one a **setup**. An
+`audit` grades one of them and names the rest.
+
+| The project has agent files | Plugins listed, on disk | `audit .` reports on                                                                           |
+| --------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
+| yes                         | none or one             | the project, with the plugin named under it                                                    |
+| no                          | one                     | that plugin                                                                                    |
+| yes                         | two or more             | [every plugin, ranked](#more-than-one-directory), and the command for the project's own report |
+| no                          | two or more             | every plugin, ranked                                                                           |
+| only in subfolders          | none                    | the project, not scored, with those folders named                                              |
+
+The rest are named under the rings, three at most and then a count:
+
+```
+  Also in this repository, not graded here:
+    skills (listed in .claude-plugin/marketplace.json)
+    audit it: npx testbud audit skills
+```
+
+- **A setup that is only named never moves the grade.** Neither do its skills
+  count as the project's.
+- **A plugin the settings switch on loads once you trust the folder.** That is up
+  to your machine, so testbud names it and does not say that it loads.
+- **Installed packages** (`node_modules`) and folders your
+  [`exclude`](configuration.md) list covers are not setups.
 
 ## When to run it
 
@@ -521,13 +553,27 @@ report and the PR comment render from it, never the other way round.
   (`unsupported-tool` with the `tool`, `unread-folder` or `unreadable`). An
   `unread-folder` file carries `unknownFolder` when testbud does not know which
   agent reads that folder.
+- **`setups`** lists [every setup](#a-repository-with-more-than-one-setup) of the
+  directory named. `project` is the directory itself. `others` has each other
+  folder once, with its `dir`, the `harnesses` that read it and its `origins`:
+  `listed` (with `by`, the marketplace file), `enabled` (with `by`, the settings
+  file, and the plugin's `id`) or `nested` (agent files of its own).
+  `unresolved` lists the plugins that are named and not in the repository, each
+  with `id`, `by` and `why`: `remote-source`, `outside-repository`,
+  `unknown-marketplace`, `no-such-plugin` or `folder-missing`. It is absent when
+  you name several directories.
+- **`projectSetup`** is on a `leaderboard` report when the project has agent
+  files the ranking leaves out: its `dir`, and the `command` that audits it.
 - **`notLoaded`** lists each skill, agent and command a harness finds and leaves
   out: its `surface`, `path`, `why` and `harnesses`, and an `id` when one file
   holds several. It is absent when there is none.
 - **`score.grade` and `score.overall` are `null`** when testbud has nothing to
   check: no loadable surface, or a plugin that ships only LSP servers.
-  `score.notScored.kind` says why: `"no-surface"` (nothing loads, and
-  `score.empty` is `true`) or `"lsp-only"` (`score.empty` is `false`). A repo with nothing to check is not scored, never graded F.
+  `score.notScored.kind` says why: `"no-surface"` (nothing loads),
+  `"lsp-only"` or `"unverified-instructions"` (an instruction file alone, with no
+  reference testbud can verify). `score.empty` is `true` only when the whole
+  repository has no agent files. When its folders have some and its root has
+  none, `score.notScored.elsewhere` is `true`. A repo with nothing to check is not scored, never graded F.
 - A graded ring's `score` is 100 minus its own findings' cost, never capped;
   `deadSurface: true` marks a ring holding a finding that caps the grade, and
   `score.cap` (`summed`, `at`) appears only when that cap lowered the overall.

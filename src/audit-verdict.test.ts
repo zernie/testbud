@@ -178,6 +178,19 @@ describe("computeVerdict", () => {
     expect(sum).toBeLessThanOrEqual(100 - base);
   });
 
+  it("a root whose folders have agent files is not called one without any", () => {
+    const report = makeReport({ commands: 0 });
+    const said = (hasOtherSetups: boolean) =>
+      computeVerdict({
+        report,
+        score: auditScore(report, { hasOtherSetups }),
+        recommendations: [],
+      }).sentence;
+    // Guards: "no harness surface" over a list of folders that have one.
+    expect(said(true)).toContain("at its root");
+    expect(said(false)).not.toContain("at its root");
+  });
+
   it("an unscored audit says no fix moves a number", () => {
     // An LSP-only plugin has no grade; recommendations from a scored one ride along.
     const report = makeReport({ commands: 0, lsp: true });

@@ -1120,7 +1120,7 @@
       "count": 1
     },
     "functional/prefer-immutable-types": {
-      "count": 4
+      "count": 3
     },
     "max-lines": {
       "count": 1

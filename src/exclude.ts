@@ -47,13 +47,25 @@ export function excludeSet(
   patterns: readonly string[] | undefined,
 ): ExcludeSet {
   const user = (patterns ?? []).map(normalizeRel).filter((p) => p !== "");
-  const explain = rootGlobMatcher([...EXCLUDE_FLOOR, ...user]);
+  return excluding({
+    root,
+    patterns: user,
+    explain: rootGlobMatcher([...EXCLUDE_FLOOR, ...user]),
+  });
+}
+
+/** Every face of an `ExcludeSet`, from the one question it answers. */
+function excluding({
+  root,
+  patterns,
+  explain,
+}: Pick<ExcludeSet, "root" | "patterns" | "explain">): ExcludeSet {
   const matches = (rel: string): boolean => explain(rel) !== null;
   const relOf = (p: { fullpath(): string }): string =>
     normalizeRel(relative(root, p.fullpath()));
   return {
     root,
-    patterns: user,
+    patterns,
     globIgnore: {
       ignored: (p) => matches(relOf(p)),
       childrenIgnored: (p) => matches(relOf(p)),
@@ -61,6 +73,20 @@ export function excludeSet(
     matches,
     explain,
   };
+}
+
+/** `base`, and every file in the absolute folders `dirs`. */
+export function alsoExcluding(
+  base: ExcludeSet,
+  dirs: readonly string[],
+): ExcludeSet {
+  const out = dirs.map((dir) => normalizeRel(relative(base.root, dir)));
+  const folderOf = (rel: string): string | null =>
+    out.find((dir) => rel === dir || rel.startsWith(`${dir}/`)) ?? null;
+  return excluding({
+    ...base,
+    explain: (rel) => base.explain(rel) ?? folderOf(rel),
+  });
 }
 
 /**

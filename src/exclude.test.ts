@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { globSync } from "glob";
 
-import { EXCLUDE_FLOOR, excludeSet } from "./exclude.js";
+import { alsoExcluding, EXCLUDE_FLOOR, excludeSet } from "./exclude.js";
 import { withIgnored } from "./core/glob-ignore.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 
@@ -163,5 +163,20 @@ describe("excludeSet — the glob function face", () => {
     } finally {
       cleanupTmpDir(dir);
     }
+  });
+});
+
+describe("alsoExcluding", () => {
+  it("leaves out the folders given and what the base already does", () => {
+    const excludes = alsoExcluding(excludeSet("/r", ["out"]), ["/r/kit"]);
+    assert.equal(excludes.explain("kit/a.md"), "kit");
+    assert.equal(excludes.explain("out/a.md"), "out");
+    // Guards: a folder dropped for sharing the start of an excluded one's name.
+    assert.equal(excludes.explain("kit-two/a.md"), null);
+    const at = (rel: string) => ({
+      relative: () => rel,
+      fullpath: () => `/r/${rel}`,
+    });
+    assert.equal(excludes.globIgnore.ignored?.(at("kit/a.md")), true);
   });
 });

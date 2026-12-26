@@ -156,6 +156,8 @@ export type {
   SurfaceSource,
   SurfaceSources,
 } from "../../core/surface-source.js";
+// `PluginLayout.experimental_enabledPlugins`: the plugins its settings switch on.
+export type * from "../../core/enabled-plugins.js";
 // `HarnessDialect.mcpTool`: how the harness spells an MCP tool. Most harnesses
 // join the server and the tool, which `joinedMcpNames` does both ways.
 export {

@@ -347,6 +347,15 @@ export function runAdapterConformance(
       `layout.experimental_redirectTargets claims ${JSON.stringify(text)} is a redirect`,
     );
   });
+  // Settings that are absent, empty or broken switch no plugin on, and say so
+  // without throwing: the reader runs over repositories nobody checked.
+  [undefined, "", "{", "[]"].forEach((text) => {
+    need(
+      (adapter.layout.experimental_enabledPlugins?.(() => text) ?? [])
+        .length === 0,
+      `layout.experimental_enabledPlugins finds a plugin in ${JSON.stringify(text) ?? "no settings file"}`,
+    );
+  });
   // The key set replaced a two-valued profile enum, which means a dialect can
   // now declare a set that no code path honours. Both halves are checkable:
   // a key the compiler cannot render is a declaration nothing acts on, and a

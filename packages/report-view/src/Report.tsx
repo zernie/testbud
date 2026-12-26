@@ -20,6 +20,7 @@ import { Adopt } from "./components/Adopt";
 import { RuleInventory } from "./components/RuleInventory";
 import { Observations } from "./components/Observations";
 import { AlwaysLoaded } from "./components/AlwaysLoaded";
+import { Setups } from "./components/Setups";
 import { band, ringBand, type Band as Tone, TEXT } from "./lib/band";
 import { cn } from "./lib/utils";
 
@@ -651,7 +652,8 @@ function NotLoadedLines({ entries }: { entries: AuditReport["notLoaded"] }) {
       <ul className="mt-1 list-disc pl-5">
         {entries.map((e) => (
           <li key={`${e.surface} ${entryLabel(e)} ${e.why}`}>
-            {e.surface} <code>{entryLabel(e)}</code>: {e.why}
+            {e.surface} <code className="break-all">{entryLabel(e)}</code>:{" "}
+            {e.why}
           </li>
         ))}
       </ul>
@@ -686,6 +688,7 @@ function ShipsSection({ data, alt }: { data: AuditReport; alt: boolean }) {
         </p>
         <CoverageLine coverage={data.coverage} />
         <NotLoadedLines entries={data.notLoaded} />
+        <Setups setups={data.setups} />
         {/* Optional, folded, last on purpose: spec-adoption is a hardening
             upsell, not a failure — surfacing "N surfaces not yet managed" high
             up reads as a nag to a first-time reader. Collapsed by default. */}

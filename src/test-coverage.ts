@@ -1165,10 +1165,10 @@ export async function skillTestNudge(
       `testbud: you edited ${untested.path}, and nothing measures whether it ` +
       `still does what it claims: no test or eval covers it.\n` +
       `Don't hand-roll a runner: the \`test-harness\` skill carries the ` +
-      `tier→API table (runHook · runHarnessTest+scriptModel · ` +
+      `table of which function answers what (runHook · runHarnessTest+scriptModel · ` +
       `${triggerRateApi(await triggerRoute())} · defineEval with your own score) ` +
       `and picks the cheapest ` +
-      `tier that can answer your question. Start there, then add e.g. ` +
+      `test that can answer your question. Start there, then add e.g. ` +
       `${suggestedTestPath(untested, report.testExt)}.\n` +
       `This is a reminder, not a block.`
     );
@@ -1238,7 +1238,7 @@ export function evalTierQuestion(
         `A deterministic test covers it, but nothing has ever measured whether ` +
         `its description actually FIRES, and a harness structurally cannot ` +
         `tell you that.\n` +
-        `See the \`test-harness\` skill for which tier answers it, then ` +
+        `See the \`test-harness\` skill for which test answers it, then ` +
         `${triggerRateEvalRemedy(route)}.`
       );
     case "agent":
@@ -1255,11 +1255,11 @@ export function evalTierQuestion(
         `\`<name>/SKILL.md\` skills and decides "fired" by skill SELECTION, ` +
         `so it cannot address an agent, and refuses an agent's name before ` +
         `any run.\n` +
-        `See the \`test-harness\` skill: run the real-model tier (\`defineEval\`, ` +
+        `See the \`test-harness\` skill: write an eval (\`defineEval\`, ` +
         `its \`score\` reading \`run.experimental_subagents\`) and keep the assertions your deterministic test already ` +
         `makes: \`check.subagent(name, [...])\` for the nested trace, \`check.tool(name, { max: 0 })\` for ` +
         `the tool contract, \`experimental_assertAgentOk\` for the typed result. ` +
-        `On a harness other than Claude Code this tier has no public dispatch ` +
+        `On a harness other than Claude Code evals have no public dispatch ` +
         `for an agent yet.`
       );
     case "output-style":

@@ -125,11 +125,11 @@ export function parseCodexRun(stdout: string): ParsedRun {
       why: "plain-text `codex exec` output does not mark which message ended a turn",
     },
     // Plain-text `exec` carries no command, so the fact is honestly unknown —
-    // never "no skill fired". The eval tier (`--json`) observes it.
+    // never "no skill fired". An eval (`--json`) observes it.
     skills: {
       observable: false,
       harness: "codex",
-      why: "the harness tier runs `codex exec` without `--json`, so its output carries no command — measure skill firing on the eval tier",
+      why: "an integration test runs `codex exec` without `--json`, so its output carries no command — measure skill firing with an eval",
     },
   };
 }

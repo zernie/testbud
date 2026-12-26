@@ -1,9 +1,9 @@
-# Writing the test for the chosen tier
+# Writing the test for the chosen level
 
-Read this once the tier is picked. Covers the per-tier skeleton and the one
+Read this once the level is picked. Covers the per-level skeleton and the one
 mistake that silently swallows failures.
 
-## Write the test for the chosen tier
+## Write the test for the chosen level
 
 **Unit (`runHook`)** — hand a hook a synthesized event, assert the decision:
 
@@ -31,7 +31,7 @@ see
 [`docs/safety.md`](../../../docs/safety.md#host-confinement-in-depth-whats-isolated-whats-recorded) (it blocks destruction and
 egress, but does NOT isolate reads of host files, and only under bwrap).
 
-**Deterministic (`runHarnessTest`)** — load the real plugin, drive a scripted
+**Integration (`runHarnessTest`)** — load the real plugin, drive a scripted
 mock model, assert the hook fired (or the context landed):
 
 ```ts

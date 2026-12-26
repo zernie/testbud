@@ -1,6 +1,6 @@
 # Observing a run — what it CALLED, WROTE, and TOUCHED
 
-Read this when the question is about **what a run did**, not about which tier to
+Read this when the question is about **what a run did**, not about which level to
 pick. Every predicate here ships today.
 
 ## Observing a run (what it CALLED, WROTE, and TOUCHED)

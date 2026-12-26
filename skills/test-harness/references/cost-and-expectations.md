@@ -25,7 +25,7 @@ surface sorts into one of three buckets:
   and **not** free: it's fully testable on the sub. State it that way.
 - **C — Needs a real service** (a real browser / DB / redis / a11y runtime): testbud
   **composes with a container** here; it does not fake real semantics. Name the
-  service and hand off — don't pretend a cheap tier substitutes for it.
+  service and hand off — don't pretend a cheap level substitutes for it.
 
 So a prose-skill library is roughly **~100% testable (some free, most on your sub),
 ~0% needs-a-container** — not "poorly covered." An accessibility/browser plugin is

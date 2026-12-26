@@ -198,7 +198,7 @@ export function foreignRunnerRefusal(runner: string, what: string): string {
     `would spend them on every push.\n` +
     `  If this file is a testbud eval, run it with \`testbud eval <file>\` ` +
     `and name it \`<surface>.eval.mjs\` — that name is outside ${runner}'s default patterns.\n` +
-    `  If ${runner} is meant to run it, it must not call the real-model tier.`
+    `  If ${runner} is meant to run it, it must not call a real model.`
   );
 }
 

@@ -10097,7 +10097,7 @@ function resolveRecords(
 ): CoverageRun[] {
   // 🔴 DISCOVERY MUST USE THE ACTIVE LAYOUT, or resolution silently resolves
   // nothing. This called the detector with a path alone, so a Codex repo (surfaces
-  // only under `.codex/skills/`) discovered ZERO surfaces, `recordsFrom` matched
+  // only under `.agents/skills/`) discovered ZERO surfaces, `recordsFrom` matched
   // every successful probe against an empty list and dropped it, and `testbud
   // test` / `testbud eval` never granted execution coverage there — while
   // `testbud lint`, which passes `adapter.layout` to the same function, saw the
@@ -11525,7 +11525,7 @@ export async function evalLockEditNudge(
   // 🔴 THE SAME LAYOUT `testbud lint` RESOLVES, for the same reason as the config
   // above. This used to pass `basePath` alone, so the detector fell back to the
   // Claude Code layout: in a Codex repo whose surfaces live at
-  // `.codex/skills/foo/SKILL.md`, it discovered NOTHING, found the edited skill in
+  // `.agents/skills/foo/SKILL.md`, it discovered NOTHING, found the edited skill in
   // nothing, and stayed silent — while `testbud lint`, one `adapter.layout` away,
   // reported that very skill as untested. A hook that contradicts the linter by
   // omission is worse than no hook: nobody is looking for the message that never

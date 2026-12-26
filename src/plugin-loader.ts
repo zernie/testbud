@@ -848,7 +848,7 @@ function singleSkill(at: LoadAt): MaterializedSurfaces | null {
  * harness that read it, not of the directory: another harness may read more.
  */
 export const NOTHING_LOADED =
-  "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — the deterministic harness would run an effectively empty machine.";
+  "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — an integration test of it would run an agent with nothing installed.";
 
 /**
  * Flag surfaces a run holds but does not exercise by itself. A subagent

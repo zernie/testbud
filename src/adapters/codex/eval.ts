@@ -171,12 +171,12 @@ export function parseCodexEvalRun(out: { stdout: string }): ReportedModelRun {
     },
     ...codexCaptureFacts(events, toolCalls),
     // `--json` prints no hook status lines (measured on 0.153.0), so hooks
-    // are a harness-tier fact here, never "none fired".
+    // are an integration-test fact here, never "none fired".
     hooks: {
       observable: false,
       declared: [],
       harness: "codex",
-      why: "the eval tier runs `codex exec --json`, which prints no hook status lines; observe hooks on the harness tier",
+      why: "an eval runs `codex exec --json`, which prints no hook status lines; observe hooks in an integration test",
     },
     subagents: [],
     // testbud reads no subagent from `codex exec --json` yet, so the list is

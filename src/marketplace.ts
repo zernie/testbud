@@ -3,7 +3,8 @@
  * `scan.ts`: it is a question about OTHER directories, asked by `audit` before
  * it decides what to scan, and not part of a scan.
  */
-import { basename, join, resolve } from "node:path";
+import { basename, join, resolve } from "./posix-path.js";
+import { isPlainObject, isString, sumBy, unique } from "remeda";
 import { z } from "zod";
 
 import { isDirectoryIn, type FileView } from "./core/file-view.js";
@@ -54,25 +55,59 @@ function marketplaceAt(
   }
 }
 
-/** The first of the layout's marketplace files that is one. */
-const readMarketplace = (
+/** One entry of a marketplace: its name, and its `source` when that is a path. */
+export interface MarketplaceMember {
+  readonly name: string;
+  /** Absent for a member kept elsewhere: a url, a git repository, a package. */
+  readonly source?: string;
+}
+
+/** A marketplace file, parsed. */
+export interface Marketplace {
+  /** The file, relative to the root it was looked for in. */
+  readonly by: string;
+  readonly name?: string;
+  readonly members: readonly MarketplaceMember[];
+}
+
+/** The name the marketplace gives a member; empty when it gives none. */
+const nameOf = (entry: unknown): string =>
+  isPlainObject(entry) && isString(entry.name) ? entry.name : "";
+
+function memberOf(entry: unknown): MarketplaceMember {
+  const at = PathSource.safeParse(entry);
+  const name = nameOf(entry);
+  return at.success ? { name, source: at.data.source } : { name };
+}
+
+/** The first of `paths` under `view.root` that is a marketplace. */
+export function firstMarketplace(
   view: FileView,
-  { marketplaces }: PluginLayout,
-): z.infer<typeof MarketplaceFile> | undefined =>
-  marketplaces
-    ?.map((path) => marketplaceAt(view, path))
-    .find((found) => found !== undefined);
+  paths: readonly string[],
+): Marketplace | undefined {
+  return paths
+    .flatMap((by): readonly Marketplace[] => {
+      const file = marketplaceAt(view, by);
+      if (file === undefined) return [];
+      const members = file.plugins.map(memberOf);
+      return typeof file.name === "string"
+        ? [{ by, name: file.name, members }]
+        : [{ by, members }];
+    })
+    .at(0);
+}
 
 /**
  * The absolute directory a member names, or `undefined` for an external one: an
  * object source (url/git/github), or a path that does not resolve to a directory.
  */
-function memberDir(view: FileView): (entry: unknown) => string | undefined {
+function memberDir(
+  view: FileView,
+): (member: MarketplaceMember) => string | undefined {
   const isDirectory = isDirectoryIn(view);
-  return (entry) => {
-    const got = PathSource.safeParse(entry);
-    if (!got.success) return undefined;
-    const abs = resolve(view.root, got.data.source);
+  return ({ source }) => {
+    if (source === undefined) return undefined;
+    const abs = resolve(view.root, source);
     return isDirectory(abs) ? abs : undefined;
   };
 }
@@ -84,23 +119,43 @@ function memberDir(view: FileView): (entry: unknown) => string | undefined {
  */
 export function inspectMarketplace(
   view: FileView,
-  layout: PluginLayout,
+  layout: Pick<PluginLayout, "marketplaces">,
 ): MarketplaceInfo | null {
-  const parsed = readMarketplace(view, layout);
+  const parsed = firstMarketplace(view, layout.marketplaces ?? []);
   if (parsed === undefined) return null;
   // Dedupe by resolved path: a marketplace may map several named entries to the
   // SAME plugin dir (TheBushidoCollective/han aliases 338 names onto 159 dirs).
   // Scanning a dir twice is pure noise, so each on-disk member counts once.
-  const resolved = parsed.plugins.map(memberDir(view));
+  const resolved = parsed.members.map(memberDir(view));
   const onDisk = [
     ...new Set(resolved.filter((p): p is string => p !== undefined)),
   ];
   return {
-    name: typeof parsed.name === "string" ? parsed.name : basename(view.root),
+    name: parsed.name ?? basename(view.root),
     onDisk,
     external: resolved.filter((p) => p === undefined).length,
-    total: parsed.plugins.length,
+    total: parsed.members.length,
   };
+}
+
+/**
+ * The marketplace `view` is when every plugin it lists is kept elsewhere, in
+ * whichever harness's file; `null` for any other directory.
+ */
+export function curatedMarketplace(
+  view: FileView,
+  layouts: readonly Pick<PluginLayout, "marketplaces">[],
+): MarketplaceInfo | null {
+  const all = layouts.flatMap((l) => inspectMarketplace(view, l) ?? []);
+  const total = sumBy(all, (m) => m.total);
+  return total === 0 || all.some((m) => m.onDisk.length > 0)
+    ? null
+    : {
+        name: unique(all.map((m) => m.name)).join(", "),
+        onDisk: [],
+        external: total,
+        total,
+      };
 }
 
 /**

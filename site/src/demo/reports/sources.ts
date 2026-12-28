@@ -17,6 +17,11 @@ export type DemoTree =
       readonly kind: "vendored";
       /** Repo-relative, under `test/dogfood/`. */
       readonly dir: string;
+      /**
+       * The slice holds a plugin's folders and nothing that says it is one, so
+       * the bake writes the setting a user would: `"roots": ["."]`.
+       */
+      readonly readRoot?: true;
     }
   | {
       readonly kind: "clone";
@@ -72,7 +77,11 @@ export const DEMO_SOURCES: readonly DemoSource[] = [
     harness: "claude-code",
     file: "madappgang-frontend.json",
     name: "frontend",
-    tree: { kind: "vendored", dir: "test/dogfood/madappgang-frontend@6097ad4" },
+    tree: {
+      kind: "vendored",
+      dir: "test/dogfood/madappgang-frontend@6097ad4",
+      readRoot: true,
+    },
   },
   {
     slug: "obra/superpowers",
@@ -92,7 +101,7 @@ export function screenFile(s: Pick<DemoSource, "file">): string {
 export function treeId(t: DemoTree): string {
   switch (t.kind) {
     case "vendored":
-      return t.dir;
+      return t.readRoot ? `${t.dir} with its root read` : t.dir;
     case "clone":
       return `github.com/${t.repo}@${t.sha}`;
   }

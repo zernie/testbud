@@ -83,10 +83,9 @@ pointed at the wrong directory".
 `testbud test` / `testbud eval` run scripts in JS **or** TS and report each as
 **pass / skip / 0 checks / fail**. A skip is one the script declares with
 `skip(reason)` from `testbud` (exit `77`): it prints a loud `⊘ SKIPPED`, tallied
-separately, never a fake green. A script does not skip by itself: a
-`runHarnessTest` with no `claude` CLI on `PATH` throws `WorkspaceRefusalError`
-and the file **fails** (exit `1`), unless it checks first and calls `skip()`
-([the guard](checking/skills.md#no-claude-cli-skip-instead-of-failing)).
+separately, never a fake green. A `runHarnessTest` whose harness is not
+installed (no `claude` CLI on `PATH`) skips its file the same way
+([what counts as not installed](checking/skills.md#no-claude-cli-the-test-is-skipped)).
 Unit tests (`runHook`) need no `claude` and always run. A skip passes by
 default; in a CI job that **asserts** the capability is present, add `--no-skip`
 so a skipped file **fails** (a green-with-skips is untested surface).

@@ -103,10 +103,7 @@ export type {
   FrontmatterLoadRules,
 } from "../../core/frontmatter-read.js";
 // `HarnessDialect.experimental_hookMatcherSubjects`: what each event's matcher selects.
-export type {
-  HookMatcherSubject,
-  HookMatcherSubjects,
-} from "../../core/matcher-subjects.js";
+export type * from "../../core/matcher-facts.js";
 // `HarnessDialect.experimental_agentFiles`: which agents-directory files register.
 export type {
   AgentFileRules,
@@ -147,6 +144,7 @@ export type {
   DiscoverInput,
   FoundSurface,
   ParseInput,
+  RepositoryInput,
   SkillRecord,
   SurfaceEntry,
   SurfaceHeader,
@@ -156,8 +154,12 @@ export type {
   SurfaceSource,
   SurfaceSources,
 } from "../../core/surface-source.js";
+// `PluginLayout.experimental_load`: what a harness loads in one repository.
+export type * from "../../core/load.js";
 // `PluginLayout.experimental_enabledPlugins`: the plugins its settings switch on.
 export type * from "../../core/enabled-plugins.js";
+// `PluginLayout.experimental_hookSwitches`: what switches its hooks off.
+export type * from "../../core/hook-switches.js";
 // `HarnessDialect.mcpTool`: how the harness spells an MCP tool. Most harnesses
 // join the server and the tool, which `joinedMcpNames` does both ways.
 export {
@@ -222,10 +224,13 @@ export type {
 export type {
   AgentRunArgs,
   AgentRunner,
+  BuiltInEvalDriver,
   EvalDriver,
   ModelOutputParser,
   NotCaptured,
   ParsedModelRun,
+  PlainParsedModelRun,
+  ReportedModelRun,
   RunOut,
   ServedId,
   ServedModel,
@@ -287,6 +292,8 @@ export type {
   LegacyHookPlugin,
   HookFailurePolicy,
 } from "../../core/hook-protocol.js";
+// `HookProtocol.mergeRegistrations`, made from the adapter's `registration`.
+export { experimental_mergeAsRegistered } from "../../hook-install.js";
 export type { ModelMock } from "../../core/model-mock.js";
 export type { CanaryContext, HookCanaryTable } from "../../core/canary.js";
 // What a driver's `startMock` returns: a mock whose harness output lacks the
@@ -314,11 +321,6 @@ export { experimental_withReportedRead } from "../../core/parsed-model-run.js";
  * built-in runner's refusal does.
  */
 export { experimental_setupFailure } from "../../core/start-failure.js";
-export type {
-  BuiltInEvalDriver,
-  PlainParsedModelRun,
-  ReportedModelRun,
-} from "../../core/eval-driver.js";
 
 // The layout helpers: `layouts.surfaceDirs`, `layouts.executableSourceDirs`
 // and `layouts.claims`, the helper every shipped adapter's `claims` uses.

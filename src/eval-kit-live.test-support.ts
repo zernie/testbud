@@ -37,6 +37,9 @@ export async function portOf(
     machine: evalKitMachine,
     declaredHooks: () => [],
     served: servedLedger(),
+    ...(adapter.layout.experimental_hookSwitches === undefined
+      ? {}
+      : { hookSwitches: adapter.layout.experimental_hookSwitches }),
     ...patch,
   });
 }

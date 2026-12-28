@@ -12,7 +12,8 @@
  */
 import { describe, it, expect } from "vitest";
 
-import { compileInstructionFile, DEFAULT_MAX_ENTRY_CHARS } from "./compile.js";
+import { DEFAULT_MAX_ENTRY_CHARS } from "./compile.js";
+import { compileInstructionFile } from "../linters/with-linters.test-support.js";
 import type { HarnessDialect } from "./dialect.js";
 import { MOVE_OUT_OF_ALWAYS_LOADED } from "./instruction-remedies.js";
 import type { InstructionBudget } from "./instruction-weight.js";

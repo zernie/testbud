@@ -336,6 +336,7 @@ export function resolveProbe(
  * with the same repo-relative path. The project root has no such ambiguity: it
  * is the thing being audited, by definition.
  */
+// TODO(#1563): the layout's `projectRootTokens` say this.
 const ROOT_VARS = new Set(["CLAUDE_PROJECT_DIR", "CLAUDE_PROJECT"]);
 
 /** A ref anchored at a root: `/abs/root/...`, `$VAR/...`, `${VAR}/...`. */

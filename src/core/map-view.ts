@@ -65,7 +65,10 @@ function patternIgnore(
   const asked = (c: IgnoreCandidate): string => c.relative() || ".";
   return {
     ignored: (c) =>
-      matchers.some(({ m }) => m.match(asked(c)) || m.match(`${asked(c)}/`)),
+      matchers.some(
+        ({ m }) =>
+          m.match(asked(c)) || (c.isDirectory() && m.match(`${asked(c)}/`)),
+      ),
     childrenIgnored: (c) =>
       matchers.some(({ m, children }) => children && m.match(`${asked(c)}/`)),
   };
@@ -91,15 +94,22 @@ function isPatternList(
  * it: the path itself is `ignored`, or a directory the walk passed through on
  * the way (the cwd included) has its children ignored.
  */
-function droppedBy(ignore: IgnoreTest, cwd: string, rel: string): boolean {
-  const at = (r: string): IgnoreCandidate => ({
+function droppedBy(
+  ignore: IgnoreTest,
+  cwd: string,
+  { path: rel, dir: isDir }: GlobCandidate,
+): boolean {
+  const at = (r: string, dir: boolean): IgnoreCandidate => ({
     relative: () => r,
     fullpath: () => joinUnder(cwd, r),
+    isDirectory: () => dir,
+    isSymbolicLink: () => false,
+    isUnknown: () => false,
   });
   return (
-    ignore.ignored?.(at(rel)) === true ||
+    ignore.ignored?.(at(rel, isDir)) === true ||
     ["", ...ancestorsOf(rel)].some(
-      (dir) => ignore.childrenIgnored?.(at(dir)) === true,
+      (dir) => ignore.childrenIgnored?.(at(dir, true)) === true,
     )
   );
 }
@@ -125,7 +135,7 @@ export function globOver(
     dir ? [rel, `${rel}/`] : [rel];
   const matches = (rel: string, dir: boolean): boolean =>
     list.some((p) => asked(rel, dir).some((r) => minimatch(r, p, mmOpts))) &&
-    !droppedBy(ignore, opts.cwd, rel);
+    !droppedBy(ignore, opts.cwd, { path: rel, dir });
   return unique(
     candidates.flatMap((c) => {
       const rel = relativeUnder(opts.cwd, c.path);

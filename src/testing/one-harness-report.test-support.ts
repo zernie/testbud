@@ -38,6 +38,7 @@ const CLEAN_SCAN: HarnessScan = {
   agents: [],
   hooks: [],
   hookInventory: [],
+  declaredHooks: [],
   handWrittenHooks: [],
   staleHooks: [],
   commands: 0,

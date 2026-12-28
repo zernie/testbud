@@ -68,6 +68,7 @@
     },
     "hooks": [],
     "hookInventory": [],
+    "declaredHooks": [],
     "handWrittenHooks": [],
     "staleHooks": [],
     "hookEventIssues": [],
@@ -135,6 +136,12 @@
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
     "checkedFiles": [
+      {
+        "path": ".claude-plugin/plugin.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
       {
         "path": "CLAUDE.md",
         "harnesses": [
@@ -445,7 +452,7 @@
       }
     ],
     "coverage": {
-      "checked": 2,
+      "checked": 3,
       "skipped": [
         {
           "path": ".agents/skills/own-codex/SKILL.md",

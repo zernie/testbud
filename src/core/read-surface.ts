@@ -36,7 +36,7 @@ export type ListedFile = Omit<ReadSurface, "record" | "surface">;
 export type NotLoadedSurface = Omit<
   Extract<FoundSurface, { kind: "not-loaded" }>,
   "kind"
-> & { readonly surface: Kind };
+> & { readonly surface: Kind | "hook" };
 
 /** Every surface of one harness, and the entries it does not load. */
 export type ReadSurfaces = {

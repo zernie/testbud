@@ -7,9 +7,33 @@
   },
   {
     "file": "src/adapter-contract.test.ts",
+    "name": "live driver contract (every implementation, shipped and prototype) copilot: live driver \u2014 n/a (reference-only)",
+    "kind": "impossible",
+    "reason": "copilot is a prototype on the public kit: no live driver or skill facts, on every OS"
+  },
+  {
+    "file": "src/adapter-contract.test.ts",
+    "name": "live driver contract (every implementation, shipped and prototype) cursor: live driver \u2014 n/a (reference-only)",
+    "kind": "impossible",
+    "reason": "cursor is a prototype on the public kit: no live driver or skill facts, on every OS"
+  },
+  {
+    "file": "src/adapter-contract.test.ts",
     "name": "skill facts contract (every implementation, shipped and prototype) opencode: skill facts \u2014 n/a (reference-only)",
     "kind": "impossible",
     "reason": "opencode is reference-only: no live driver or skill facts, on every OS"
+  },
+  {
+    "file": "src/adapter-contract.test.ts",
+    "name": "skill facts contract (every implementation, shipped and prototype) copilot: skill facts \u2014 n/a (reference-only)",
+    "kind": "impossible",
+    "reason": "copilot is a prototype on the public kit: no live driver or skill facts, on every OS"
+  },
+  {
+    "file": "src/adapter-contract.test.ts",
+    "name": "skill facts contract (every implementation, shipped and prototype) cursor: skill facts \u2014 n/a (reference-only)",
+    "kind": "impossible",
+    "reason": "cursor is a prototype on the public kit: no live driver or skill facts, on every OS"
   },
   {
     "file": "src/adapters/claude-code/dialect-drift.test.ts",
@@ -144,25 +168,25 @@
     "reason": "needs a Docker daemon, which macOS hosted runners do not have; see #801"
   },
   {
-    "file": "src/core/linters.test.ts",
+    "file": "src/linters/registry.io.test.ts",
     "name": "missing-binary behavior detekt absent from PATH \u2192 honest CLI-not-found error",
     "kind": "impossible",
     "reason": "tests a linter that is absent from PATH, so it skips wherever the linter is installed; macOS installs all four, as Linux CI does"
   },
   {
-    "file": "src/core/linters.test.ts",
+    "file": "src/linters/registry.io.test.ts",
     "name": "missing-binary behavior golangci-lint absent from PATH \u2192 honest CLI-not-found error",
     "kind": "impossible",
     "reason": "tests a linter that is absent from PATH, so it skips wherever the linter is installed; macOS installs all four, as Linux CI does"
   },
   {
-    "file": "src/core/linters.test.ts",
+    "file": "src/linters/registry.io.test.ts",
     "name": "missing-binary behavior ktlint absent from PATH \u2192 honest CLI-not-found error (not a false positive)",
     "kind": "impossible",
     "reason": "tests a linter that is absent from PATH, so it skips wherever the linter is installed; macOS installs all four, as Linux CI does"
   },
   {
-    "file": "src/core/linters.test.ts",
+    "file": "src/linters/registry.io.test.ts",
     "name": "missing-binary behavior checkstyle absent from PATH \u2192 honest CLI-not-found error",
     "kind": "impossible",
     "reason": "tests a linter that is absent from PATH, so it skips wherever the linter is installed; macOS installs all four, as Linux CI does"

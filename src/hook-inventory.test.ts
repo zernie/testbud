@@ -16,7 +16,6 @@ import type { NonEmpty } from "./core/harness-evidence.js";
 import { readBy, scanUnder } from "./testing/shared-repo.test-support.js";
 import { BROWSER_ROOT, scanFiles } from "./scan-files.js";
 import { diskHookInventory } from "./hook-inventory.js";
-import { hookDiskOf } from "./core/file-view.js";
 import { mapView } from "./core/map-view.js";
 import type { HookInventory } from "./scan-core.js";
 import { findUntestedSurfaces } from "./test-coverage.js";
@@ -34,6 +33,7 @@ import type { PluginLayout } from "./core/layout.js";
 import { ADAPTERS } from "./adapter-registry.js";
 import { initHookCommands, mergeInitHooksWith } from "./core/init-hooks.js";
 import { diskView } from "./host/disk-view.io.js";
+import { PLUGIN_MANIFEST } from "./testing/plugin-dir.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 import { committedSettings } from "./testing/layout-files.test-support.js";
 
@@ -190,7 +190,7 @@ describe.each(INVENTORY_HARNESSES)("one hook inventory ($name)", (h) => {
     const map = scanFiles(handWritten, h.layout, h.dialect);
     for (const r of [disk, map]) {
       expect(r.hookInventory.map((e) => e.line.kind)).toEqual(["hand-written"]);
-      expect(r.hookInventory.map((e) => e.source)).toEqual(["loaded"]);
+      expect(r.hookInventory.map((e) => e.declaredBy)).toEqual(["project"]);
       // No file is checked for a line testbud did not write.
       expect(r.hooks).toEqual([]);
     }
@@ -209,6 +209,7 @@ describe.each(INVENTORY_HARNESSES)("one hook inventory ($name)", (h) => {
   it("a compiled hook declared only in a plugin's hook-convention file is a coverage surface (#283)", () => {
     const compiled = compiledHook(h.layout);
     const files = {
+      ...PLUGIN_MANIFEST,
       ...pluginHooks(h.layout, compiled.handler),
       ...compiled.files,
     };
@@ -299,10 +300,11 @@ function fileMapHookInventory(
   files: Files,
   layouts: readonly PluginLayout[],
 ): HookInventory {
-  return diskHookInventory(BROWSER_ROOT, layouts, {
-    disk: hookDiskOf(mapView(files, BROWSER_ROOT)),
-    dependencies: "never-fetched",
-  });
+  return diskHookInventory(
+    mapView(files, BROWSER_ROOT),
+    layouts.map((layout) => ({ layout })),
+    "never-fetched",
+  );
 }
 
 /** Both views' inventories of `files`, declaring `order`. */

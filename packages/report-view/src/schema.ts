@@ -417,7 +417,7 @@ export interface RepoSetups {
 
 /** An entry no harness loads; `id` says which one of a file that holds several. */
 export interface NotLoadedEntry {
-  surface: "skill" | "agent" | "command";
+  surface: "skill" | "agent" | "command" | "hook";
   path: string;
   id?: string;
   why: string;

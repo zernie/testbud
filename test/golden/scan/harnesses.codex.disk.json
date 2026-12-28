@@ -5,14 +5,14 @@
       {
         "name": "claude-code",
         "read": {
-          "skills": 2,
+          "skills": 1,
           "agents": 0,
           "commands": 0,
           "outputStyles": 0,
           "hooks": 0,
           "mcp": false
         },
-        "safetyUnits": 2,
+        "safetyUnits": 1,
         "instructions": {
           "file": "CLAUDE.md",
           "state": "hand-written",
@@ -115,10 +115,10 @@
     "commands": 0,
     "outputStyles": 0,
     "instructionImportsChecked": 0,
-    "untested": 4,
-    "untestedHarness": 4,
-    "unevaluated": 4,
-    "evaluable": 4,
+    "untested": 3,
+    "untestedHarness": 3,
+    "unevaluated": 3,
+    "evaluable": 3,
     "coverageEvidence": {
       "executed": 0,
       "colocated": 0,
@@ -126,6 +126,7 @@
     },
     "hooks": [],
     "hookInventory": [],
+    "declaredHooks": [],
     "handWrittenHooks": [],
     "staleHooks": [],
     "hookEventIssues": [],
@@ -184,49 +185,6 @@
         "harnesses": [
           "claude-code"
         ]
-      },
-      {
-        "path": "skills/own-claude-code/SKILL.md",
-        "kind": "skill",
-        "name": "own-claude-code",
-        "finding": {
-          "severity": "advisory",
-          "legs": {
-            "private": [
-              "Read",
-              "Grep",
-              "Glob",
-              "Bash"
-            ],
-            "untrusted": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ],
-            "exfil": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "fence": "none",
-          "cause": "session",
-          "fix": {
-            "kind": "add-fence",
-            "leg": "untrusted",
-            "deny": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
-        },
-        "harnesses": [
-          "claude-code"
-        ]
       }
     ],
     "delegationRisks": [],
@@ -243,13 +201,13 @@
         ]
       },
       {
-        "path": "skills/own-claude-code/SKILL.md",
+        "path": ".ai/skills/extra-claude-code/SKILL.md",
         "harnesses": [
           "claude-code"
         ]
       },
       {
-        "path": ".ai/skills/extra-claude-code/SKILL.md",
+        "path": "skills/own-claude-code/SKILL.md",
         "harnesses": [
           "claude-code"
         ]
@@ -327,54 +285,6 @@
         ]
       },
       {
-        "name": "own-claude-code",
-        "path": "skills/own-claude-code/SKILL.md",
-        "hasDescription": true,
-        "description": "A skill in this harness's own folder",
-        "userInvoked": false,
-        "resourceIssues": [],
-        "allowedTools": [],
-        "fenceIssue": null,
-        "trifecta": {
-          "severity": "advisory",
-          "legs": {
-            "private": [
-              "Read",
-              "Grep",
-              "Glob",
-              "Bash"
-            ],
-            "untrusted": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ],
-            "exfil": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "fence": "none",
-          "cause": "session",
-          "fix": {
-            "kind": "add-fence",
-            "leg": "untrusted",
-            "deny": [
-              "WebFetch",
-              "WebSearch",
-              "Bash"
-            ]
-          },
-          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
-          "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
-          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
-        },
-        "harnesses": [
-          "claude-code"
-        ]
-      },
-      {
         "name": "extra-codex",
         "path": ".ai/.agents/skills/extra-codex/SKILL.md",
         "hasDescription": true,
@@ -408,6 +318,18 @@
       "bounded": 0,
       "unrestricted": 0
     },
+    "notLoadedSurfaces": [
+      {
+        "surface": "skill",
+        "entry": {
+          "path": "skills/own-claude-code/SKILL.md"
+        },
+        "why": "Claude Code reads skills/ only in a plugin, and this repository is none: add .claude-plugin/plugin.json, or set \"roots\": [\".\"] for claude-code in .testbudrc.json to have it read anyway",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
     "mcp": false,
     "lsp": false,
     "ownTestSignal": false,
@@ -452,7 +374,7 @@
         {
           "name": "claude-code",
           "read": {
-            "skills": 2,
+            "skills": 1,
             "agents": 0,
             "commands": 0,
             "outputStyles": 0,
@@ -501,18 +423,17 @@
           "score": 90,
           "weight": 1,
           "findings": [
-            "extra-claude-code, own-claude-code: no `disallowed-tools:` line, so every session tool is inherited [claude-code] (2 skills or subagents, counted as one finding) → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
+            "extra-claude-code: no `disallowed-tools:` line, so every session tool is inherited [claude-code] (1 skill or subagent, counted as one finding) → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
           ],
           "groups": [
             {
-              "problem": "no `disallowed-tools:` line, so every session tool is inherited [claude-code] (2 skills or subagents, counted as one finding)",
+              "problem": "no `disallowed-tools:` line, so every session tool is inherited [claude-code] (1 skill or subagent, counted as one finding)",
               "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
               "harnesses": [
                 "claude-code"
               ],
               "names": [
-                "extra-claude-code",
-                "own-claude-code"
+                "extra-claude-code"
               ]
             }
           ]
@@ -523,7 +444,7 @@
           "weight": 1,
           "advisory": true,
           "findings": [
-            "4 surfaces with no testbud harness (deterministic, free)"
+            "3 surfaces with no testbud harness (deterministic, free)"
           ]
         },
         {
@@ -533,7 +454,7 @@
           "advisory": true,
           "notMeasured": true,
           "findings": [
-            "4 surfaces never measured with a real model",
+            "3 surfaces never measured with a real model",
             "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` that spreads `triggerRate({ plugin, skill, prompts, irrelevant })` from `testbud/eval` into `defineEval` (`irrelevant` measures the precision side)"
           ]
         }
@@ -542,10 +463,10 @@
       "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "A: nothing blocks the grade, but 2 skills or subagents whose tools from the session still let them read private data, take in outside content and send data out are flagged and worth fixing.",
-      "headline": "2 skills or subagents that keep enough session tools to leak data",
+      "sentence": "A: nothing blocks the grade, but 1 skill or subagent whose tools from the session still let them read private data, take in outside content and send data out is flagged and worth fixing.",
+      "headline": "1 skill or subagent that keep enough session tools to leak data",
       "detail": "The tools the session hands them, minus any they deny, let them read private data, take in outside content and send data out, so a prompt injection could leak your secrets (the \"lethal trifecta\"). Nothing blocks the grade, but they are worth fixing.",
-      "lead": "extra-claude-code, own-claude-code: no `disallowed-tools:` line, so every session tool is inherited [claude-code] (2 skills or subagents, counted as one finding) → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+      "lead": "extra-claude-code: no `disallowed-tools:` line, so every session tool is inherited [claude-code] (1 skill or subagent, counted as one finding) → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
       "grade": "A",
       "pointsToNextGrade": null,
       "fixesToNextGrade": null,
@@ -553,14 +474,14 @@
     },
     "recommendations": [],
     "inventory": {
-      "skills": 4,
+      "skills": 3,
       "agents": 0,
       "hooks": 0,
       "commands": 0,
       "mcp": false,
-      "untested": 4,
-      "untestedHarness": 4,
-      "unevaluated": 4,
+      "untested": 3,
+      "untestedHarness": 3,
+      "unevaluated": 3,
       "coverageEvidence": {
         "executed": 0,
         "colocated": 0,
@@ -635,6 +556,16 @@
     "coverage": {
       "checked": 6,
       "skipped": []
-    }
+    },
+    "notLoaded": [
+      {
+        "path": "skills/own-claude-code/SKILL.md",
+        "surface": "skill",
+        "why": "Claude Code reads skills/ only in a plugin, and this repository is none: add .claude-plugin/plugin.json, or set \"roots\": [\".\"] for claude-code in .testbudrc.json to have it read anyway",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ]
   }
 }

@@ -12,7 +12,7 @@
 
 import { describe, it, afterAll } from "vitest";
 import assert from "node:assert/strict";
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import {
   mkdtempSync,
   mkdirSync,
@@ -23,9 +23,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import {
-  checkLinterRule,
+  clearLinterCaches,
   parseDetektRuleKeys,
   parseDetektConfig,
   detektEnabledStatus,
@@ -34,10 +35,14 @@ import {
   golangciOutputListsLinter,
   golangciEnabledStatusFromOutput,
   parseGolangciEnabledLinters,
-} from "./linters.js";
-import { generateTypes } from "./generate-types.js";
-import { makeEslintProject, cleanupTmpDir } from "./test-utils.js";
-import type { LinterRule } from "./spec.js";
+} from "./registry.io.js";
+import { checkLinterRule, generateTypes } from "./with-linters.test-support.js";
+import {
+  makeEslintProject,
+  cleanupTmpDir,
+  REPO_ROOT,
+} from "../core/test-utils.js";
+import type { LinterRule } from "../core/spec.js";
 
 function hasBinary(cmd: string): boolean {
   try {
@@ -879,6 +884,47 @@ export default [
         "no-console",
         "no-eval",
       ]);
+    });
+  });
+});
+
+describe("what one process remembers", () => {
+  it("reads a changed config afresh after clearLinterCaches", () => {
+    const config = (severity: string): string =>
+      `export default [{ rules: { "no-console": "${severity}" } }];\n`;
+    const dir = makeEslintProject(config("error"));
+    const policy = join(dir, "cedar", "a.cedar");
+    const answers = (): readonly string[] => [
+      checkLinterRule("eslint/no-console", dir).enabled,
+      String(checkLinterRule("cedar/second", dir).exists),
+    ];
+    mkdirSync(join(dir, "cedar"));
+    writeFileSync(policy, '@id("first")');
+    assert.deepEqual(answers(), ["enabled", "false"]);
+
+    writeFileSync(join(dir, "eslint.config.mjs"), config("off"));
+    writeFileSync(policy, '@id("second")');
+    // Guards: a cache that is not there, which would make the next line prove nothing.
+    assert.deepEqual(answers(), ["enabled", "false"]);
+    clearLinterCaches();
+    assert.deepEqual(answers(), ["disabled", "true"]);
+    cleanupTmpDir(dir);
+  });
+
+  // Guards: a CLI that loads the linters lazily. `audit` saves the user's PATH
+  // when it starts, so the tool folders must be on it once the CLI is loaded.
+  it("has the user's tool folders on PATH as soon as the CLI is loaded", () => {
+    withTmpDir((home) => {
+      const tools = join(home, ".local", "bin");
+      mkdirSync(tools, { recursive: true });
+      const cli = pathToFileURL(join(REPO_ROOT, "dist", "cli-main.js")).href;
+      const script = `await import(${JSON.stringify(cli)}); console.log(process.env.PATH);`;
+      const path = execFileSync(
+        process.execPath,
+        ["--input-type=module", "-e", script],
+        { encoding: "utf-8", env: { HOME: home, PATH: "/usr/bin:/bin" } },
+      );
+      assert.equal(path.trim().split(":").includes(tools), true, path);
     });
   });
 });

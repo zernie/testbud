@@ -26,6 +26,7 @@ import { handWrittenInstructionRemedy } from "./core/instruction-remedies.js";
 import { RULES } from "./rules/index.js";
 import { adapterForInstructionFile } from "./adapter-registry.js";
 import { declaringMd } from "./testing/harness-list.test-support.js";
+import { PLUGIN_MANIFEST } from "./testing/plugin-dir.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -63,6 +64,7 @@ function repo(config: object, files: Readonly<Record<string, string>>): string {
   const all = {
     [ownSettings]: "{}\n",
     ".testbudrc.json": declaringMd(config),
+    ...PLUGIN_MANIFEST,
     ...files,
   };
   Object.entries(all).forEach(([rel, text]) => {

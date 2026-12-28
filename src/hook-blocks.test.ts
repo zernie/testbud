@@ -1,4 +1,4 @@
-/** Which hook registrations of a repository a harness runs, and which are hidden. */
+/** Which hook registrations of a repository a harness runs, and for whom. */
 import { describe, expect, test } from "vitest";
 
 import { ADAPTERS } from "./adapter-registry.js";
@@ -7,17 +7,12 @@ import type { PluginLayout } from "./core/layout.js";
 import { mapView } from "./core/map-view.js";
 import type { HookBlock } from "./core/hook-normalize.js";
 import { settingsCodecs } from "./core/settings-codec.js";
-import {
-  hookBlocksOf,
-  hookFilePaths,
-  hookSourceOf,
-  manifestNameIn,
-} from "./hook-blocks.js";
+import { hookBlocksOf, hookFilePaths, manifestNameIn } from "./hook-blocks.js";
 import { committedSettings } from "./testing/layout-files.test-support.js";
 
 type Files = Readonly<Record<string, string>>;
 
-const sourceOf = (files: Files) => hookSourceOf(mapView(files, "/repo"));
+const viewOf = (files: Files) => mapView(files, "/repo");
 const block = (command: string) => ({
   PreToolUse: [{ hooks: [{ type: "command", command }] }],
 });
@@ -34,16 +29,22 @@ describe.each(ADAPTERS)("$name", ({ layout }) => {
   test("the project settings alone are what a session runs", () => {
     const { path } = committedSettings(layout);
     const files = settingsWith(layout, "from-settings");
-    expect(hookBlocksOf(sourceOf(files), layout)).toEqual({
-      loaded: [{ origin: "loaded", file: path, hooks: block("from-settings") }],
-      shadowed: [],
+    expect(hookBlocksOf(viewOf(files), { layout })).toEqual({
+      loaded: [
+        {
+          declaredBy: "project",
+          file: path,
+          hooks: block("from-settings"),
+        },
+      ],
+      notLoaded: [],
     });
   });
 
   test("no file, no blocks", () => {
-    expect(hookBlocksOf(sourceOf({}), layout)).toEqual({
+    expect(hookBlocksOf(viewOf({}), { layout })).toEqual({
       loaded: [],
-      shadowed: [],
+      notLoaded: [],
     });
   });
 });
@@ -57,32 +58,38 @@ const WITH_HOOKS = ADAPTERS.flatMap(({ name, layout }) =>
 );
 
 describe.each(WITH_HOOKS)("$name, $path", ({ layout, path, scope }) => {
+  /** A hook file of a plugin runs only where the repository is one. */
+  const claim: Files =
+    scope === "plugin" ? { [layout.manifests[0]?.path ?? ""]: "{}" } : {};
+
   test("the hook file alone is what a session runs", () => {
     // Guards: a repository with a hook file and nothing else read as empty.
-    const got = hookBlocksOf(sourceOf({ [path]: hookFile("own") }), layout);
+    const got = hookBlocksOf(viewOf({ ...claim, [path]: hookFile("own") }), {
+      layout,
+    });
     expect(filesOf(got.loaded)).toEqual([path]);
-    expect(got.shadowed).toEqual([]);
   });
 
-  test("beside the settings: a project's loads with them, a plugin's hides them", () => {
+  test("beside the settings, both are read, each as its own session's", () => {
     const files = {
+      ...claim,
       ...settingsWith(layout, "from-settings"),
       [path]: hookFile("own"),
     };
-    const settings = committedSettings(layout).path;
-    const { loaded, shadowed } = hookBlocksOf(sourceOf(files), layout);
-    // Guards: hooks a session runs left out of the scan, or ones it does not
-    // run counted as if it did.
-    expect([filesOf(loaded), filesOf(shadowed)]).toEqual(
-      scope === "project" ? [[path, settings], []] : [[path], [settings]],
-    );
+    const { loaded, notLoaded } = hookBlocksOf(viewOf(files), { layout });
+    // Guards (#1566): the hooks of one session left out because of the other's.
+    expect(loaded.map((b) => [b.file, b.declaredBy])).toEqual([
+      [path, scope],
+      [committedSettings(layout).path, "project"],
+    ]);
+    expect(notLoaded).toEqual([]);
   });
 
   test.each(["{ not json", "null", "[]"])(
     "a hook file holding %s declares nothing and does not throw",
     (text) => {
       // Guards: one broken file stopping the whole scan.
-      expect(hookBlocksOf(sourceOf({ [path]: text }), layout).loaded).toEqual(
+      expect(hookBlocksOf(viewOf({ [path]: text }), { layout }).loaded).toEqual(
         [],
       );
     },
@@ -129,7 +136,7 @@ describe("the lists of a layout", () => {
     );
     // Guards: only the first file of a list being read; and a hook of one
     // machine reported as if the repository had it.
-    expect(filesOf(hookBlocksOf(sourceOf(files), layout).loaded)).toEqual([
+    expect(filesOf(hookBlocksOf(viewOf(files), { layout }).loaded)).toEqual([
       "ci/hooks/1.json",
       "ci/hooks/2.json",
       "a.json",
@@ -139,11 +146,11 @@ describe("the lists of a layout", () => {
 
   test("a harness with no manifest and no settings has no hooks, and does not throw", () => {
     const files = { "a.json": hookFile("x") };
-    expect(hookBlocksOf(sourceOf(files), bare)).toEqual({
+    expect(hookBlocksOf(viewOf(files), { layout: bare })).toEqual({
       loaded: [],
-      shadowed: [],
+      notLoaded: [],
     });
-    expect(manifestNameIn(sourceOf(files), bare)).toBeNull();
+    expect(manifestNameIn(viewOf(files), bare)).toBeNull();
   });
 });
 
@@ -157,7 +164,7 @@ describe("the manifests of a layout", () => {
       ],
     };
     const named = (name: string) => JSON.stringify({ name });
-    const nameIn = (files: Files) => manifestNameIn(sourceOf(files), layout);
+    const nameIn = (files: Files) => manifestNameIn(viewOf(files), layout);
     expect(nameIn({ "b.json": named("b") })).toBe("b");
     expect(nameIn({ "a.json": named("a"), "b.json": named("b") })).toBe("a");
     expect(nameIn({ "a.json": "{ broken" })).toBeNull();
@@ -165,7 +172,7 @@ describe("the manifests of a layout", () => {
 });
 
 describe("hookFilePaths", () => {
-  const source = sourceOf({
+  const view = viewOf({
     "ci/hooks/a.json": "{}",
     "ci/hooks/b.json": "{}",
     "ci/hooks/README.md": "",
@@ -176,20 +183,20 @@ describe("hookFilePaths", () => {
 
   test("a folder stands for every hook file in it", () => {
     // Guards: only the first file of a hook folder being read.
-    expect(hookFilePaths(source, folder("ci/hooks"))).toEqual([
+    expect(hookFilePaths(view, folder("ci/hooks"))).toEqual([
       "ci/hooks/a.json",
       "ci/hooks/b.json",
     ]);
   });
 
   test("a folder that is not there, or is a file, holds none", () => {
-    expect(hookFilePaths(source, folder("ci/none"))).toEqual([]);
-    expect(hookFilePaths(source, folder("ci/file"))).toEqual([]);
+    expect(hookFilePaths(view, folder("ci/none"))).toEqual([]);
+    expect(hookFilePaths(view, folder("ci/file"))).toEqual([]);
   });
 
   test("a file stands for itself", () => {
     expect(
-      hookFilePaths(source, { kind: "file", path: "h.json", scope: "plugin" }),
+      hookFilePaths(view, { kind: "file", path: "h.json", scope: "plugin" }),
     ).toEqual(["h.json"]);
   });
 });

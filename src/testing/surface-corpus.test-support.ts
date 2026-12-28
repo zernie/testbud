@@ -293,6 +293,22 @@ const SHAPED: Readonly<Record<string, CorpusRepo>> = {
       "{plugin-command}/e.md": COMMAND,
     },
   },
+  "every kind in a plugin's folders": {
+    files: {
+      ...manifest({}),
+      "{skill}/a/SKILL.md": A,
+      "{plugin-skill}/a/SKILL.md": A,
+      "{plugin-agent}/r.md": R,
+      "{plugin-command}/e.md": COMMAND,
+    },
+  },
+  "every kind in a plugin's folders, and no plugin": {
+    files: {
+      "{plugin-skill}/a/SKILL.md": A,
+      "{plugin-agent}/r.md": R,
+      "{plugin-command}/e.md": COMMAND,
+    },
+  },
   "a skill over the size cap": {
     files: {
       "{skill}/b/SKILL.md": B,

@@ -227,7 +227,7 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
     experimental_interceptTools: {
       kind: "settings-hook",
       event: "PreToolUse",
-      hooksOff: ["disableAllHooks"],
+      hooksOn: { disableAllHooks: false },
     },
     // `claude` runs its Bash tool with the PATH of the process testbud
     // starts, so a stub dir first on the run's PATH answers each command.

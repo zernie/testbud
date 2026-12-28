@@ -258,6 +258,7 @@ function noWindow(id: string, run: AgentRun): CheckResult {
   };
 }
 
+// TODO(#1563): read the manifests the layout lists.
 /** The plugin name from the manifest enclosing `<root>/skills/<name>/`. */
 function resolvePlugin(skillDir: string): string | undefined {
   const root = resolve(skillDir, "..", "..");

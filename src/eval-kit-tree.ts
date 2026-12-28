@@ -21,7 +21,6 @@ import {
 } from "./core/eval-kit/run.js";
 import { hostShRefusal } from "./core/sandbox-texts.js";
 import type { KitRunMachine, MachineFile } from "./core/eval-kit/machine.js";
-import type { HookReads } from "./core/file-view.js";
 import { mapView } from "./core/map-view.js";
 import type { TrialExecution } from "./eval-container.js";
 import { confinedShellRequest } from "./eval-confined-attempt.js";
@@ -138,21 +137,6 @@ function removeUnder(
 const fileOf = (text: string | undefined): MachineFile =>
   text === undefined ? { state: "absent" } : { state: "present", text };
 
-/** The memory store as the hook scan reads a disk: a path, its text, a directory's names. */
-function memoryHookReads(files: ReadonlyMap<string, string>): HookReads {
-  const under = (dir: string): readonly string[] =>
-    [...files.keys()]
-      .filter((f) => f.startsWith(`${dir}/`))
-      .map((f) => f.slice(dir.length + 1));
-  return {
-    exists: (path) => files.has(path) || under(path).length > 0,
-    read: (path) => files.get(path) ?? "",
-    list: (dir) => [
-      ...new Set(under(dir).map((rel) => rel.split("/").at(0) ?? rel)),
-    ],
-  };
-}
-
 /** The memory store's files under `dir`, by their path relative to it. */
 const memoryTextFiles = (
   files: ReadonlyMap<string, string>,
@@ -194,7 +178,6 @@ export function memoryMachine(): KitRunMachine {
     // It copies no extension, so there is none to link skills for.
     linkSkills: () => undefined,
     workspace: undefined,
-    hookReads: () => memoryHookReads(files),
     textFiles: (dir) => memoryTextFiles(files, dir),
     view: (dir) => mapView(memoryTextFiles(files, dir), dir),
   };

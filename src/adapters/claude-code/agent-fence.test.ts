@@ -10,8 +10,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { claudeCodeDialect } from "./dialect.js";
+import { compileAgent } from "../../linters/with-linters.test-support.js";
 import { claudeCodeLayout } from "./layout.js";
-import { compileAgent, compileSkill } from "../../core/compile.js";
+import { compileSkill } from "../../core/compile.js";
 import { experimental_agent, experimental_skill } from "../../core/spec.js";
 import { scanPlugin } from "../../scan.js";
 import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "../../core/test-utils.js";
@@ -32,7 +33,7 @@ test('a `tools: ["*"]` wildcard is refused on an agent and on a skill, naming th
     }),
     {
       basePath: REPO_ROOT,
-      specFile: "agents/wild.md.spec.ts",
+      specFile: ".claude/agents/wild.md.spec.ts",
       dialect: claudeCodeDialect,
     },
   );
@@ -66,7 +67,7 @@ test("an omitted `tools` and an empty `tools: []` are not refused as wildcards",
       }),
       {
         basePath: REPO_ROOT,
-        specFile: "agents/plain.md.spec.ts",
+        specFile: ".claude/agents/plain.md.spec.ts",
         dialect: claudeCodeDialect,
       },
     );
@@ -79,12 +80,12 @@ test("an inherits-all subagent whose disallowedTools closes a leg has no trifect
   const dir = makeTmpDir("scan-trifecta-agent-deny");
   write(
     dir,
-    "agents/denied.md",
+    ".claude/agents/denied.md",
     "---\nname: denied\ndescription: Inherits tools minus the network\ndisallowedTools: WebFetch, WebSearch, Bash\n---\nbody\n",
   );
   write(
     dir,
-    "agents/open.md",
+    ".claude/agents/open.md",
     "---\nname: open\ndescription: Inherits tools, denies a bit\ndisallowedTools: WebFetch\n---\nbody\n",
   );
   const r = scanPlugin(diskView(dir), claudeCodeLayout, claudeCodeDialect);
@@ -102,7 +103,7 @@ test("a restricted deny and an unreadable block do not acquit an inherits-all ag
   const dir = makeTmpDir("scan-trifecta-agent-deny-limits");
   write(
     dir,
-    "agents/restricted.md",
+    ".claude/agents/restricted.md",
     "---\nname: restricted\ndescription: Restricted deny\ndisallowedTools: WebFetch, WebSearch, Bash(curl:*)\n---\nbody\n",
   );
   // An unclosed QUOTE, which Claude Code 2.1.340 drops (./dialect.test.ts). An
@@ -110,7 +111,7 @@ test("a restricted deny and an unreadable block do not acquit an inherits-all ag
   // `description: [unclosed` and honours its deny list (#1108).
   write(
     dir,
-    "agents/broken.md",
+    ".claude/agents/broken.md",
     '---\nname: broken\ndescription: "unclosed\ndisallowedTools: WebFetch, WebSearch, Bash\n---\nbody\n',
   );
   const r = scanPlugin(diskView(dir), claudeCodeLayout, claudeCodeDialect);
@@ -135,13 +136,13 @@ test("an agent with `tools: []` compiles to an explicit empty list, read back as
     }),
     {
       basePath: REPO_ROOT,
-      specFile: "agents/none.md.spec.ts",
+      specFile: ".claude/agents/none.md.spec.ts",
       dialect: claudeCodeDialect,
     },
   );
   assert.deepEqual(errors, []);
   const dir = makeTmpDir("compile-agent-empty-tools");
-  write(dir, "agents/none.md", markdown);
+  write(dir, ".claude/agents/none.md", markdown);
   const agent = scanPlugin(diskView(dir), claudeCodeLayout, claudeCodeDialect)
     .agents[0];
   // Guards: `tools: []` means zero tools, never "no line" (which inherits every tool).

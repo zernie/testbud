@@ -10,14 +10,12 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import {
-  hookMatcherIssues,
-  hookMatcherReach,
-  type HookMatcherEntry,
-} from "./hook-matcher.js";
+import { hookMatcherIssues, type HookMatcherEntry } from "./hook-matcher.js";
 import { claudeCodeDialect as d } from "../adapters/claude-code/dialect.js";
 import { joinedMcpNames, type McpToolNames } from "./mcp-names.js";
-import { sharedSuite } from "../testing/harnesses.test-support.js";
+import { copilotPrototype } from "../testing/copilot-prototype.test-support.js";
+import { cursorPrototype } from "../testing/cursor-prototype.test-support.js";
+import { sharedSuite, suite } from "../testing/harnesses.test-support.js";
 
 // ---------------------------------------------------------------------------
 // tool-typo
@@ -169,49 +167,19 @@ test("GUARD 2: built-in MCP server (ide) is allowlisted even when not in declare
 // FP-safety: wildcards / regex / alternation → all skipped
 // ---------------------------------------------------------------------------
 
-test('pure wildcard "*" → no finding (skip)', () => {
-  assert.deepEqual(
-    hookMatcherIssues(
-      [{ path: "hooks.json", event: "PreToolUse", matcher: "*" }],
+test.each(["*", ".*", "Edit|Write", "Bash.*"])(
+  "%j → no finding (skip)",
+  (matcher) => {
+    assert.deepEqual(
+      hookMatcherIssues(
+        [{ path: "hooks.json", event: "PreToolUse", matcher }],
+        [],
+        d,
+      ),
       [],
-      d,
-    ),
-    [],
-  );
-});
-
-test('".*" → no finding (skip)', () => {
-  assert.deepEqual(
-    hookMatcherIssues(
-      [{ path: "hooks.json", event: "PreToolUse", matcher: ".*" }],
-      [],
-      d,
-    ),
-    [],
-  );
-});
-
-test('"Edit|Write" (alternation) → no finding (skip)', () => {
-  assert.deepEqual(
-    hookMatcherIssues(
-      [{ path: "hooks.json", event: "PreToolUse", matcher: "Edit|Write" }],
-      [],
-      d,
-    ),
-    [],
-  );
-});
-
-test('"Bash.*" (trailing .*) → no finding (skip)', () => {
-  assert.deepEqual(
-    hookMatcherIssues(
-      [{ path: "hooks.json", event: "PreToolUse", matcher: "Bash.*" }],
-      [],
-      d,
-    ),
-    [],
-  );
-});
+    );
+  },
+);
 
 // ---------------------------------------------------------------------------
 // De-duplication
@@ -423,40 +391,7 @@ test("two different typos each produce their own finding (no cross-dedup)", () =
   assert.deepEqual(matchers, ["bash", "read"]);
 });
 
-// ---------------------------------------------------------------------------
-// hookMatcherReach — the same measured semantics asked as "would the harness
-// spawn this hook?", plus the two answers a boolean could not carry: a matcher
-// the engine REJECTS, and a harness whose matchers are all regexes.
-// ---------------------------------------------------------------------------
-
-test("hookMatcherReach: a literal matcher is compared by equality", () => {
-  assert.equal(hookMatcherReach("Bash", "Bash"), "selects");
-  assert.equal(hookMatcherReach("Edit", "Bash"), "misses");
-  // `rit` is a substring of `Write` and still does not fire — the measured rule.
-  assert.equal(hookMatcherReach("rit", "Write"), "misses");
-});
-
-test("hookMatcherReach: a metacharacter matcher is an unanchored regex", () => {
-  assert.equal(hookMatcherReach("Edit|Write", "Write"), "selects");
-  assert.equal(hookMatcherReach("Edit|Write", "Bash"), "misses");
-  assert.equal(hookMatcherReach("Ba.h", "Bash"), "selects");
-});
-
-test("hookMatcherReach: no matcher and a match-all select everything", () => {
-  assert.equal(hookMatcherReach(null, "Bash"), "selects");
-  // MEASURED against claude 2.1.263, marker file as the oracle. `**` is
-  // deliberately absent — see the next test.
-  for (const all of ["", "*", ".*"])
-    assert.equal(hookMatcherReach(all, "Bash"), "selects");
-});
-
-test("hookMatcherReach: `**` is NOT a match-all — the harness ignores it", () => {
-  // 🔴 It sat in MATCH_ALL on no evidence, and that direction MANUFACTURES AN
-  // ACCUSATION: a guard registered under `**` came back "measured, allows 0/7"
-  // — reported as letting seven disasters through — when claude 2.1.263 never
-  // spawns it at all (3 runs of 3, with `.*` as the in-run control). Pinned
-  // against the real binary in src/hook-matcher-delivery.test.ts.
-  assert.equal(hookMatcherReach("**", "Bash"), "uncompilable");
+test("`**` is not a match-all, so lint reports it", () => {
   // …and the lint rule says the same thing about it, from the same set.
   const [finding] = hookMatcherIssues(
     [{ path: "hooks.json", event: "PreToolUse", matcher: "**" }],
@@ -465,32 +400,6 @@ test("hookMatcherReach: `**` is NOT a match-all — the harness ignores it", () 
   );
   assert.equal(finding?.kind, "invalid-regex");
   assert.match(finding?.message ?? "", /never fires/);
-});
-
-test("hookMatcherReach: an UNCOMPILABLE matcher is its own answer, not a select", () => {
-  // The one a boolean got wrong. `Bash(` is what `invalid-regex` already reports
-  // as "the harness can't compile it, so the hook never fires" — so answering
-  // "selects" here manufactures a run the harness never performs.
-  assert.equal(hookMatcherReach("Bash(", "Bash"), "uncompilable");
-  assert.equal(hookMatcherReach("Bash[", "Bash"), "uncompilable");
-});
-
-test("hookMatcherReach: a regex-style harness has no literal shortcut", () => {
-  // Codex declares `matcherStyle: "regex"` — every matcher is a regex there, so
-  // `ash` matches `Bash` and Claude Code's equality rule must not be applied.
-  assert.equal(hookMatcherReach("ash", "Bash", "regex"), "selects");
-  assert.equal(hookMatcherReach("ash", "Bash", "exact"), "misses");
-  assert.equal(hookMatcherReach("ash", "Bash"), "misses");
-  assert.equal(hookMatcherReach("Edit", "Bash", "regex"), "misses");
-});
-
-test("hookMatcherReach: a glob wildcard is uncompilable on a regex harness", () => {
-  // `*` is Claude Code's documented match-all; it is not a regex, so a harness
-  // that compiles every matcher cannot build it. Refusing to score beats
-  // assuming a second harness special-cases the same spelling.
-  assert.equal(hookMatcherReach("*", "Bash", "regex"), "uncompilable");
-  assert.equal(hookMatcherReach(".*", "Bash", "regex"), "selects");
-  assert.equal(hookMatcherReach(null, "Bash", "regex"), "selects");
 });
 
 // ---------------------------------------------------------------------------
@@ -699,4 +608,68 @@ test("a matcher on a plugin's own server is not undeclared", () => {
 test("a declared server with the separator in its name is read whole", () => {
   // Guards: `a__b` declared, `mcp__a__b__.*` is not a tool of an undeclared `a`.
   assert.deepEqual(kindsOf("mcp__a__b__.*", ["a__b"]), []);
+});
+
+// Guards: each fires on the real program (#1540) and was called a typo or an
+// invalid regex; and #1021, advice naming a tool no hook sees.
+const kindsOn = (dialect: typeof d) => (matcher: string) =>
+  hookMatcherIssues(
+    [{ path: "f", event: "PreToolUse", matcher }],
+    [],
+    dialect,
+  ).map((f) => f.suggestion ?? f.kind);
+suite("a matcher is judged as its harness reads it", {
+  "claude-code": ({ dialect }) => {
+    test("a list, spaces and an inline flag", () => {
+      assert.deepEqual(
+        [" Bash ", "Bash,", "(?i:bash)", "mcp__a__b, Bash"].flatMap(
+          kindsOn(dialect),
+        ),
+        [],
+      );
+    });
+  },
+  codex: ({ dialect }) => {
+    test("Rust syntax, and the shell as a hook sees it", () => {
+      assert.deepEqual(
+        ["(?i)bash", "Bash\\>", "bash"].flatMap(kindsOn(dialect)),
+        ["Bash"],
+      );
+    });
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Agents in no registry: what their adapters say, through the same check
+// ---------------------------------------------------------------------------
+
+const row = (
+  adapter: { readonly name: string; readonly dialect: typeof d },
+  event: string,
+  { silent, reported }: Readonly<Record<"silent" | "reported", string[]>>,
+) => [
+  ...silent.map((matcher) => ({ adapter, event, matcher, count: 0 })),
+  ...reported.map((matcher) => ({ adapter, event, matcher, count: 1 })),
+];
+test.each([
+  // Copilot CLI 1.0.129: one hook per matcher, a real `bash` call offered to each.
+  ...row(copilotPrototype, "PreToolUse", {
+    silent: ["Bash", "bash", "^Bash$", "Bash.*", "Write|bash", " Bash ", "**"],
+    reported: ["zzz, Bash", "Bash(echo hi*)", "BASH"],
+  }),
+  // Cursor searches this one in the command text: only a broken pattern is dead.
+  ...row(cursorPrototype, "beforeShellExecution", {
+    silent: ["^git push", "curl|wget", "shell", "MCP:x"],
+    reported: ["git (push"],
+  }),
+  // Its MCP names carry no server, so no declared set can call one unknown.
+  ...row(cursorPrototype, "preToolUse", {
+    silent: ["MCP:search", "MCP:.*", "MCP:a b/c"],
+    reported: ["shell"],
+  }),
+])("$adapter.name $event $matcher: $count", ({ count, ...of }) => {
+  const { event, matcher } = of;
+  const entry = { path: "f", event, matcher };
+  const found = hookMatcherIssues([entry], ["github"], of.adapter.dialect);
+  assert.equal(found.length, count);
 });

@@ -45,7 +45,62 @@ synthetic probes**, never by checking it against the literal `mcp__server__tool`
 shape (see [#131](https://github.com/zernie/testbud/issues/131) — shape-checking
 inverted the verdict on both contested forms).
 
-## What it flags (six kinds)
+### Each agent reads it its own way
+
+The same text was run on five agents on 2026-12-27, one hook per matcher on a
+shell call. `T` stands for the shell tool's name in that agent's hooks. testbud
+checks Claude Code and Codex. The other three are here because a hook is often
+copied between them.
+
+| matcher                      | Claude Code 2.1.358 | Codex 0.153.0 | Gemini CLI 0.74.1 | Copilot CLI 1.0.129 | Cursor CLI 2026.12.23 |
+| ---------------------------- | ------------------- | ------------- | ----------------- | ------------------- | --------------------- |
+| `T`                          | yes                 | yes           | yes               | yes                 | yes                   |
+| `T(echo hi*)`                | **no**              | **no**        | **no**            | **no**              | **no**                |
+| `Other, T`                   | yes (a list)        | **no**        | **no**            | **no**              | **no**                |
+| `T` with spaces around it    | yes                 | **no**        | yes               | **no**              | **no**                |
+| `T` without its first letter | **no**              | **no**        | yes               | **no**              | yes                   |
+| `T\>`                        | **no**              | yes (Rust)    | **no**            | **no**              | **no**                |
+
+The Copilot column is its own `preToolUse` event. Claude Code 2.1.187 splits a
+list on `|` only, so `Other, T` does not fire there. testbud says nothing about
+that form on Claude Code, since current releases run it.
+
+## What it flags
+
+### permission-syntax: a permission rule in place of a tool name
+
+```jsonc
+{ "matcher": "Bash(git commit*)" } // no Bash call is ever selected
+```
+
+`Bash(git commit*)` is how a permission is written. A matcher is compared with
+the tool's name alone, so this one reads as a pattern that needs a space, and no
+tool name has one. Name the tool, and put the command where the agent looks for
+it. On Claude Code that is the hook's own `if` field:
+
+```json
+{
+  "matcher": "Bash",
+  "hooks": [
+    { "type": "command", "command": "./check.sh", "if": "Bash(git commit*)" }
+  ]
+}
+```
+
+Codex has no such field, so check the command inside the hook.
+
+### no-tool-name: the matcher needs a character no tool name has
+
+```jsonc
+{ "matcher": "Edit, Write" } // on Codex: a comma is not a separator there
+{ "matcher": "Write Bash" }  // on both
+{ "matcher": "Bash;|Write" } // the first part is dead, the second still fires
+```
+
+→ Did you mean `"Edit|Write"`? A tool name holds letters, digits, `_` and `-`.
+An MCP tool with any other character in its name reaches a hook with `_` in its
+place (measured on both agents). When only one part of the matcher is dead, the
+message names that part.
 
 ### tool-typo — close casing / spelling error
 
@@ -66,7 +121,10 @@ built-in tool name:
 ```
 
 A matcher the regex engine rejects can never match anything. It gets its own
-finding rather than being silently treated as valid.
+finding rather than being silently treated as valid. The engine in question is
+the agent's, not the Node you run testbud on: `(?i:bash)` works on Claude Code,
+and Codex reads Rust's regex syntax, so a matcher in Rust's own syntax is left
+alone there.
 
 ### mcp-form — the pattern can reach no MCP tool name at all
 
@@ -123,7 +181,7 @@ the session started, on `Setup` with the flag that ran setup:
 
 → `` `init` is a `Setup` source, not a `SessionStart` one — the hook never
 fires; move the hook to `Setup`. `` A name that belongs to no event lists the
-event's sources instead. The five kinds above run only on an event whose matcher
+event's sources instead. The kinds above run only on an event whose matcher
 is a tool name, so a source matcher never gets a tool did-you-mean.
 
 The table is the harness's own: each adapter's dialect records which events
@@ -139,8 +197,9 @@ matcher as a regex would fire it.
 | Guard                      | What it skips                                                                                                                                                         |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Match-all**              | `*`, `.*`, `**`, and the empty matcher are the documented match-everything forms — skipped entirely.                                                                  |
-| **Alternation**            | `Edit\|Write`, `mcp__a__b\|Bash` — each arm would have to be judged separately and a mixed arm set is legitimate, so an alternation is skipped.                       |
+| **Alternation**            | `Edit\|Write`, `mcp__a__b\|Bash` — a mixed set is legitimate, so the typo and MCP checks skip it. Only a part that can match no tool at all is reported.              |
 | **Non-MCP patterns**       | `Bash.*`, `(Read)`, `^Edit$` — a pattern over built-in tool names, not a name; only a literal bare token is typo-checked.                                             |
+| **Could be a tool**        | `Bash(git*)` matches `Bashgi`. No such tool exists today, but one could, so it is not reported. This is a known miss.                                                 |
 | **Far unknowns**           | A bare token with no close built-in match (edit distance > 2) is **not** flagged — likely a plugin/MCP tool testbud doesn't know about.                               |
 | **Deliberate scope**       | A matcher pinning a literal server (`mcp__memory__.*`) is never flagged as "too narrow" — narrowness is judged only for matchers meant to be generic.                 |
 | **No declared MCP set**    | If the plugin declares no MCP servers, `mcp-undeclared` is **never** raised — the server may exist at the user/project level (the same guard as `mcp-tool-resolves`). |

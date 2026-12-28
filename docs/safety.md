@@ -874,7 +874,10 @@ is told the call was blocked, not that it succeeded.
 It fails closed. A request with `interceptTools` is refused before any run
 where the call cannot be denied: on Codex, which reads no hook testbud writes;
 on an adapter that declares no way to deny a call; and beside a setting that
-turns every hook off (`disableAllHooks: true` on Claude Code). The hook reads
+turns every hook off (`disableAllHooks: true` on Claude Code), whether it is in
+the run's settings or in the project's own `.claude/settings.json` or
+`.claude/settings.local.json`. The run's settings also turn hooks on, so no
+other settings file can switch the deny off during a run. The hook reads
 its list from a file in the run's own tree, and a list it cannot read denies
 the call rather than let it run.
 

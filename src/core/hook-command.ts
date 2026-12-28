@@ -22,7 +22,11 @@
  * sources come from the caller.
  */
 import { hookStampRef } from "./hook-paths.js";
-import { wireHookCommand, type DispatchKind } from "./hook-program.js";
+import {
+  SHELL_TOOL,
+  wireHookCommand,
+  type DispatchKind,
+} from "./hook-program.js";
 import type { HookFailureWiring } from "./layout.js";
 import type { HookFailurePolicy } from "./hook-protocol.js";
 
@@ -47,13 +51,16 @@ export const INIT_NUDGE_COMMANDS = {
 
 /**
  * The command line `compile` writes to run a hook program: the runtime started
- * by `runnerRef`, the program at `programRef`. {@link plannedHookLines} uses it, so a reader compares a wired line with the same string.
+ * by `runnerRef`, the program at `programRef`, and the harness's shell tool where
+ * its events do not call it `Bash`. {@link plannedHookLines} uses it, so a reader compares a wired line with the same string.
  */
 export function runProgramCommand(
   runnerRef: string,
   programRef: string,
+  shellTool: string = SHELL_TOOL,
 ): string {
-  return `${runnerRef} ${HOOK_RUNTIME_VERB} ${RUN_PROGRAM_KIND} ${programRef}`;
+  const line = `${runnerRef} ${HOOK_RUNTIME_VERB} ${RUN_PROGRAM_KIND} ${programRef}`;
+  return shellTool === SHELL_TOOL ? line : `${line} ${shellTool}`;
 }
 
 /**
@@ -278,17 +285,13 @@ export interface HookLinePlan {
 export function hookLinePlan(
   sources: readonly HookSource[],
   readText: (ref: string) => string | undefined,
-  projectRootTokens: readonly string[] | undefined,
-  failureWiring?: HookFailureWiring,
-  initRows?: Iterable<string>,
+  harness: HookLineFacts,
 ): HookLinePlan {
   return {
     lines: plannedHookLines({
       sources,
       runtime: hookRuntimeFor(parseJson(readText("package.json"))),
-      projectRootTokens,
-      failureWiring,
-      initRows,
+      ...harness,
     }),
     sources: sources.map((s) => s.ref),
   };
@@ -305,15 +308,21 @@ function parseJson(text: string | undefined): unknown {
   }
 }
 
-/** What the plan needs: the repo's hook sources, its runtime, the harness's root variables. */
-export interface HookPlanInput {
-  readonly sources: readonly HookSourceRecord[];
-  readonly runtime: HookRuntime;
+/** How one harness spells a compiled line, from its layout. */
+export interface HookLineFacts {
   readonly projectRootTokens: readonly string[] | undefined;
+  /** What its events call the shell tool; absent ⇒ `Bash`. */
+  readonly shellTool?: string;
   /** How the harness carries a hook's failure policy; absent ⇒ the `|| exit N` ending. */
   readonly failureWiring?: HookFailureWiring;
   /** Every row line `init` writes or wrote in this harness (`ownedInitCommands`). */
   readonly initRows?: Iterable<string>;
+}
+
+/** What the plan needs: the repo's hook sources, its runtime, the harness's spelling. */
+export interface HookPlanInput extends HookLineFacts {
+  readonly sources: readonly HookSourceRecord[];
+  readonly runtime: HookRuntime;
 }
 
 /**
@@ -346,13 +355,19 @@ const TESTBUD_WIRING: HookLineRuns = { kind: "testbud-wiring" };
 /** The line `compile` writes for one recorded hook source; none without a role. */
 function compiledLine(
   { ref, role }: HookSourceRecord,
-  { runtime, projectRootTokens: tokens, failureWiring }: HookPlanInput,
+  {
+    runtime,
+    projectRootTokens: tokens,
+    failureWiring,
+    shellTool,
+  }: HookPlanInput,
 ): readonly PlannedHookLine[] {
   if (role === undefined) return [];
   const wired = wireHookCommand(
     runProgramCommand(
       hookRuntimeRef(tokens, runtime),
       hookGateRef(ref, tokens),
+      shellTool,
     ),
     role,
     failureWiring,

@@ -52,6 +52,16 @@ export function isAgentPluginsManifest(text: string): boolean {
   return typeof schema === "string" && schema.startsWith(SCHEMA_PREFIX);
 }
 
+/** The root manifest's name when it declares an Agent Plugins plugin. */
+export function agentPluginsManifest(
+  readText: (file: string) => string | undefined,
+): string | undefined {
+  const manifest = readText(AGENT_PLUGINS_MANIFEST);
+  return manifest !== undefined && isAgentPluginsManifest(manifest)
+    ? AGENT_PLUGINS_MANIFEST
+    : undefined;
+}
+
 /**
  * The extra MCP config files to read for this root — `[mcp.json]` when the root
  * manifest declares an Agent Plugins plugin, `[]` otherwise. `readText` returns
@@ -60,7 +70,7 @@ export function isAgentPluginsManifest(text: string): boolean {
 export function agentPluginsMcpSources(
   readText: (file: string) => string | undefined,
 ): readonly string[] {
-  const manifest = readText(AGENT_PLUGINS_MANIFEST);
-  if (manifest === undefined || !isAgentPluginsManifest(manifest)) return [];
-  return [AGENT_PLUGINS_MCP_CONFIG];
+  return agentPluginsManifest(readText) === undefined
+    ? []
+    : [AGENT_PLUGINS_MCP_CONFIG];
 }

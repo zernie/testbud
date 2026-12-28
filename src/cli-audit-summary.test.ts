@@ -24,7 +24,7 @@ import { spawnSync } from "node:child_process";
 import { AUDIT_SUMMARY_MARKER } from "./audit-pr-summary.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { lastAuditRecord } from "./core/last-audit.js";
-import { enumerateEslintCatalog } from "./core/rule-catalog.js";
+import { enumerateEslintCatalog } from "./linters/rule-catalogs.io.js";
 import {
   AUDIT_REPORT_DIR,
   LAST_AUDIT_FILE,

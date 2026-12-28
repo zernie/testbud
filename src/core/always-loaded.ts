@@ -135,6 +135,7 @@ export interface LoadedPartInput {
   readonly skills: readonly ListedSkill[];
 }
 
+// TODO(#1561): the layout says how several settings files combine.
 /** The first committed settings file there is, parsed; `{}` when none parses. */
 function committedSettings(
   layout: PluginLayout,

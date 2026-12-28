@@ -4,7 +4,7 @@
  * (which is tuned for longer texts).
  *
  * Extracted to its own zero-dependency leaf module so the typo detectors
- * (tool-contract, hook-events) can import it WITHOUT pulling in `core/linters.ts`,
+ * (tool-contract, hook-events) can import it WITHOUT pulling in `linters/registry.io.ts`,
  * which runs a `node:fs`/`process`/`glob` side effect at import time — the
  * blocker to running those detectors in a browser (the in-browser audit demo).
  */

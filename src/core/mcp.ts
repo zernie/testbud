@@ -407,6 +407,7 @@ export async function verifyMcpContractTools(
 export function mcpRefMessage(e: McpRefError): string {
   switch (e.reason) {
     case "server-undeclared":
+      // TODO(#957): name the files the layout reads servers from.
       return `MCP server "${e.server}" is not declared in .mcp.json`;
     case "server-unreachable":
       return `MCP server "${e.server}" failed to start`;

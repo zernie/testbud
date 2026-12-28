@@ -16,7 +16,8 @@ import { describe, it, expect } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { compileInstructionFile, verifyHash } from "./compile.js";
+import { verifyHash } from "./compile.js";
+import { compileInstructionFile } from "../linters/with-linters.test-support.js";
 import { enforce, file, guidance, instructionFile, ref } from "./spec.js";
 import { makeTmpDir, cleanupTmpDir } from "./test-utils.js";
 

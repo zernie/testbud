@@ -9,6 +9,7 @@
  * edit; changing a VALUE in place does not, and nothing today catches that.
  */
 import type { PluginLayout } from "../../core/layout.js";
+import type { HookSwitchesReader } from "../../entries/harness/kit.js";
 import {
   folderRuleFileRe,
   ruleFileRe,
@@ -22,13 +23,27 @@ import {
 } from "./instruction-chain.js";
 import { claudeCodeOutputStyles } from "./output-style.js";
 import { claudeCodeInitRows } from "./init-rows.js";
-import { claudeCodeSkillDepth } from "./skill-depth.js";
+import { claudeCodeLoad } from "./plugin-folders.js";
 import { enabledPluginsIn } from "./enabled-plugins.js";
 
 /** The committed settings of a project. */
 const PROJECT_SETTINGS = {
   path: ".claude/settings.json",
   codec: jsonSettingsCodec,
+};
+
+const KEY = "disableAllHooks";
+
+/**
+ * `disableAllHooks` in any settings file stops every hook of the project
+ * (code.claude.com/docs/en/hooks, "Disable or remove hooks"); `false` in the
+ * file that wins starts them again.
+ */
+const claudeCodeHookSwitches: HookSwitchesReader = ({ settings }) => {
+  const value = settings[KEY];
+  return typeof value === "boolean"
+    ? [{ reach: "all", off: value, key: KEY }]
+    : [];
 };
 
 export const claudeCodeLayout: PluginLayout = {
@@ -52,7 +67,8 @@ export const claudeCodeLayout: PluginLayout = {
   // A skill in a group (`.claude/skills/<group>/<name>/`, or a plugin's
   // `skills/<group>/<name>/` its manifest does not name) never loads, seen on
   // 2.1.187 and 2.1.358, so it is reported and not graded.
-  experimental_sources: { skill: claudeCodeSkillDepth },
+  // The root folders count only in a plugin.
+  experimental_load: claudeCodeLoad,
   // One home: Claude Code reads no `rules/` at a repository's or a plugin's root.
   rules: [{ dir: ".claude/rules", scope: "project" }],
   settings: {
@@ -75,6 +91,7 @@ export const claudeCodeLayout: PluginLayout = {
   pluginRootTokens: ["${CLAUDE_PLUGIN_ROOT}"],
   marketplaces: [".claude-plugin/marketplace.json"],
   experimental_enabledPlugins: enabledPluginsIn(PROJECT_SETTINGS),
+  experimental_hookSwitches: claudeCodeHookSwitches,
   instructionFile: "CLAUDE.md",
   owns: { files: ["CLAUDE.md"], dirs: [".claude", ".claude-plugin"] },
   // A folder's own instruction files, loaded the first time the agent reads a

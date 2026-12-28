@@ -79,12 +79,31 @@
             "${CLAUDE_PROJECT}"
           ]
         },
-        "source": "loaded",
+        "declaredBy": "plugin",
         "file": "hooks/hooks.json",
         "event": "PreToolUse",
         "command": "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh",
         "line": {
           "kind": "hand-written"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "declaredHooks": [
+      {
+        "file": "hooks/hooks.json",
+        "declaredBy": "plugin",
+        "names": [
+          "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh"
+        ],
+        "harness": {
+          "name": "claude-code"
+        },
+        "switched": {
+          "kind": "unknown",
+          "why": "installer"
         },
         "harnesses": [
           "claude-code"
@@ -224,6 +243,12 @@
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
     "checkedFiles": [
+      {
+        "path": ".claude-plugin/plugin.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
       {
         "path": "hooks/hooks.json",
         "harnesses": [
@@ -603,7 +628,7 @@
       }
     ],
     "coverage": {
-      "checked": 5,
+      "checked": 6,
       "skipped": []
     }
   }

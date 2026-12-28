@@ -3,7 +3,7 @@
  * `scan.ts`: it is a question about OTHER directories, asked by `audit` before
  * it decides what to scan, and not part of a scan.
  */
-import { basename, join, resolve } from "./posix-path.js";
+import { basename, dirname, join, resolve } from "./posix-path.js";
 import { isPlainObject, isString, sumBy, unique } from "remeda";
 import { z } from "zod";
 
@@ -172,4 +172,34 @@ export function expandMarketplace(
 ): readonly string[] | null {
   const mp = inspectMarketplace(view, layout);
   return mp ? mp.onDisk : null;
+}
+
+/** `dir` and each folder above it, up to the root of its git repository. */
+function upToRepository(view: FileView, dir: string): readonly string[] {
+  const parent = dirname(dir);
+  const isTop =
+    parent === dir || view.entry(join(dir, ".git")).kind === "present";
+  return isTop ? [dir] : [dir, ...upToRepository(view, parent)];
+}
+
+/**
+ * The marketplace file of the same repository, in a folder above `view.root`,
+ * that lists the root as a plugin. `undefined` when none does.
+ */
+export function marketplaceAbove(
+  view: FileView,
+  { marketplaces = [] }: PluginLayout,
+): string | undefined {
+  if (marketplaces.length === 0) return undefined;
+  return upToRepository(view, view.root)
+    .slice(1)
+    .flatMap((root) => {
+      const above = { ...view, root };
+      const market = firstMarketplace(above, marketplaces);
+      const lists = (market?.members ?? [])
+        .map(memberDir(above))
+        .includes(view.root);
+      return market !== undefined && lists ? [join(root, market.by)] : [];
+    })
+    .at(0);
 }

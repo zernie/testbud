@@ -31,7 +31,6 @@ import {
   readdirSync,
   readlinkSync,
   symlinkSync,
-  writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -44,6 +43,7 @@ import type {
 import type { RelPath } from "../core/project.js";
 import type { WorkspaceRefusal } from "../core/world-refusal.js";
 import { escapingLinks } from "./link-probe.io.js";
+import { writeText } from "./write-text.io.js";
 import {
   copyCommit,
   git,
@@ -180,8 +180,7 @@ function writeFiles(
 ): void {
   mkdirSync(dest, { recursive: true });
   files.forEach(([path, text]) => {
-    mkdirSync(dirname(join(dest, path)), { recursive: true });
-    writeFileSync(join(dest, path), text);
+    writeText(join(dest, path), text);
   });
 }
 

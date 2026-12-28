@@ -408,7 +408,7 @@ USE `ts-essentials` — it is installed as a RUNTIME dependency (`package.json` 
 
 ## prefer-immutable-updates
 
-Build a new value, don't edit an existing one — and where the value crosses a function boundary, make the edit IMPOSSIBLE rather than merely absent. THREE RULES, strongest first. (1) TYPE THE CONTAINER `readonly` — `readonly T[]` / `Readonly<Record<K, readonly T[]>>` on every shape that is read by, or returned to, someone else. `push` then stops being a style question and becomes a tsc error. (2) UPDATE BY CONSTRUCTION — `{ ...before, ...rewritten }`, `Object.fromEntries(Object.entries(x).map(...))`, `[...kept, ...added]`, remeda for collections — rather than an accumulator you assign into. `eslint-plugin-functional` enforces this in all non-test code (no `let`, no mutation, no loops, readonly parameters); tests may mutate their own fixtures. (3) NEVER REASSIGN A PARAMETER OR ITS PROPERTIES — the caller sees that edit; `no-param-reassign` with `props: true` is an error, tests included. Code written before these rules is listed in `eslint-suppressions.json`, which only shrinks. The bug rule (3) was written for is in the `mergeHooksJson` header in `src/hook-install.ts`.
+Build a new value, don't edit an existing one — and where the value crosses a function boundary, make the edit IMPOSSIBLE rather than merely absent. THREE RULES, strongest first. (1) TYPE THE CONTAINER `readonly` — `readonly T[]` / `Readonly<Record<K, readonly T[]>>` on every shape that is read by, or returned to, someone else. `push` then stops being a style question and becomes a tsc error. (2) UPDATE BY CONSTRUCTION — `{ ...before, ...rewritten }`, `Object.fromEntries(Object.entries(x).map(...))`, `[...kept, ...added]`, remeda for collections — rather than an accumulator you assign into. `eslint-plugin-functional` enforces this in all non-test code (no `let`, no mutation, no loops, readonly parameters); tests may mutate their own fixtures. (3) NEVER REASSIGN A PARAMETER OR ITS PROPERTIES — the caller sees that edit; `no-param-reassign` with `props: true` is an error, tests included. Code written before these rules is listed in `eslint-suppressions.json`, which only shrinks.
 
 ## prod-grade-gha-cli
 
@@ -474,6 +474,17 @@ The way to find a non-obvious check in the (young, ad-hoc) agent-harness space i
 ## doc-tiers
 
 THIS REPO IS PUBLIC (open-source on GitHub) — every file in it, including this one, is a public disclosure. There are TWO documentation audiences here, and neither carries product strategy. (1) PUBLIC-USER — `README.md` + `docs/*.md`: what a USER needs to ACT, written as behaviour and benefit, no internal mechanics, no half-finished spikes. (2) CONTRIBUTOR — `CLAUDE.md` (compiled from `CLAUDE.md.spec.ts`) + code comments: how the shipped code WORKS and why it is shaped that way, so someone can change it safely. THE TEST BEFORE WRITING ANYTHING: does this describe something that SHIPS? If yes, it belongs in one of the two tiers. (The one exception is the internal architecture target in `src/CLAUDE.md`, under the test in no-product-strategy-here.) If it describes what we intend to build, how we would win, what a competitor is doing, or how the thing would be sold, it does not belong in this repository — see no-product-strategy-here. Never link a public page into internal notes (no-internal-links-in-public-docs).
+
+## secure-by-default
+
+Assume a stranger runs testbud on a private repo.
+
+- A change that runs code, reads secrets, uses the network or adds a dependency says so in the pull request's "Safety impact" section.
+- Take the least access that works. If a protection is missing, refuse.
+- Every public safety claim has a test or a command that proves it: `src/safety-self-check.test.ts` runs the self-check printed in `docs/guides/is-testbud-safe.md`.
+- A new security check runs in CI, not only in this text.
+
+For example: zizmor for the workflows, CodeQL for the code, OpenSSF Scorecard for the repository, `npm audit` for the dependencies. Use a better tool if there is one. What is done and what is next: [testbud#1515](https://github.com/zernie/testbud/issues/1515).
 
 ## audit-side-effect-free
 

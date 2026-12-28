@@ -5,21 +5,23 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
-  issues: write
-  pull-requests: write
-  # npm trusted publishing (OIDC): lets the job mint the GitHub OIDC token npm
-  # exchanges for a short-lived publish token. The trusted publisher is registered
-  # on npmjs.com (zernie/testbud, release.yml, no environment). @semantic-release/npm
-  # 13.1.5 tries OIDC first (lib/verify-auth.js) and writes NPM_TOKEN to .npmrc only
-  # when that fails, so the secret below stays as the fallback. The publish runs the
-  # npm from node_modules (11.19.0, a dependency of @semantic-release/npm, found via
-  # execa `preferLocal`), not the runner's npm 10.x: trusted publishing needs >= 11.5.1.
-  id-token: write
+  contents: read
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      # npm trusted publishing (OIDC): lets the job mint the GitHub OIDC token npm
+      # exchanges for a short-lived publish token. The trusted publisher is registered
+      # on npmjs.com (zernie/testbud, release.yml, no environment). @semantic-release/npm
+      # 13.1.5 tries OIDC first (lib/verify-auth.js) and writes NPM_TOKEN to .npmrc only
+      # when that fails, so the secret below stays as the fallback. The publish runs the
+      # npm from node_modules (11.19.0, a dependency of @semantic-release/npm, found via
+      # execa `preferLocal`), not the runner's npm 10.x: trusted publishing needs >= 11.5.1.
+      id-token: write
     # Bounded 2026-08-19. Every job in this repository was unbounded, so a hung one
     # ran to GitHub's six-hour ceiling — the one failure mode a green checkmark
     # cannot show you, because it does not fail, it bills. Sizes are ~3-4x the
@@ -30,11 +32,11 @@ jobs:
     # Skip release on commits that don't affect the package
     if: "!contains(github.event.head_commit.message, '[skip ci]')"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           # 🔴 20 → 22 on 2026-08-16, because the release job DIED on this line and took a
           # major with it. `semantic-release` refuses to start on Node 20:

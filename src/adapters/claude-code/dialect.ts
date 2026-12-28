@@ -284,8 +284,26 @@ export const claudeCodeDialect: HarnessDialect = {
       PreCompact: { kind: "source", values: ["manual", "auto"] },
       PostCompact: { kind: "source", values: ["manual", "auto"] },
     },
+    // Live on 2.1.358, 2026-12-27, with a `.*` control in every run: `Write,
+    // Bash`, `Write | Bash` and ` Bash ` fired on a Bash call, `Write Bash`
+    // and ` Bash.* ` did not. MCP tools `a.b`, `c:d`, `e/f` and `g h` of the
+    // servers `my srv.x` and `p:q` reached the hook with every such character
+    // turned into `_`. On 2.1.187 only `|` splits and a space is a regex's, so
+    // the comma forms are dead there; the newer reading is the one that accuses
+    // nobody.
+    toolNames: {
+      readMatcher: (matcher) =>
+        /^[\w\-|, ]*$/.test(matcher)
+          ? {
+              kind: "names",
+              names: matcher.split(/[|,]/).map((name) => name.trim()),
+            }
+          : { kind: "pattern", source: matcher, syntax: "javascript" },
+      nameHolds: (character) => /[\w-]/.test(character),
+      ruleField: "if",
+    },
     capturedFrom:
-      "code.claude.com/docs/en/hooks § Matcher patterns, read 2026-12-09; SessionStart/Setup sources probed live on claude-code 2.1.340, 2026-12-09",
+      "code.claude.com/docs/en/hooks § Matcher patterns, read 2026-12-09; SessionStart/Setup sources probed live on claude-code 2.1.340, 2026-12-09; toolNames probed live on claude-code 2.1.358, 2026-12-27",
   },
 
   // Which agents-directory files register (#1123). Docs, sub-agents § "Subagent

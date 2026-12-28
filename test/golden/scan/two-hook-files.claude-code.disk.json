@@ -79,7 +79,7 @@
             "${CLAUDE_PROJECT}"
           ]
         },
-        "source": "loaded",
+        "declaredBy": "plugin",
         "file": "hooks/hooks.json",
         "event": "PostToolUse",
         "command": "echo from-hooks-file",
@@ -101,7 +101,7 @@
             "${CLAUDE_PROJECT}"
           ]
         },
-        "source": "shadowed-settings",
+        "declaredBy": "project",
         "file": ".claude/settings.json",
         "event": "PreToolUse",
         "command": "echo from-settings",
@@ -123,12 +123,63 @@
             "${CLAUDE_PROJECT}"
           ]
         },
-        "source": "shadowed-settings",
+        "declaredBy": "project",
         "file": ".claude/settings.json",
         "event": "PreToolUze",
         "command": "echo misspelled-event",
         "line": {
           "kind": "hand-written"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "declaredHooks": [
+      {
+        "file": "hooks/hooks.json",
+        "declaredBy": "plugin",
+        "names": [
+          "echo from-hooks-file"
+        ],
+        "harness": {
+          "name": "claude-code"
+        },
+        "switched": {
+          "kind": "unknown",
+          "why": "installer"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "file": ".claude/settings.json",
+        "declaredBy": "project",
+        "names": [
+          "echo from-settings"
+        ],
+        "harness": {
+          "name": "claude-code"
+        },
+        "switched": {
+          "kind": "not-switched-off"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "file": ".claude/settings.json",
+        "declaredBy": "project",
+        "names": [
+          "echo misspelled-event"
+        ],
+        "harness": {
+          "name": "claude-code"
+        },
+        "switched": {
+          "kind": "not-switched-off"
         },
         "harnesses": [
           "claude-code"
@@ -143,10 +194,38 @@
         "harnesses": [
           "claude-code"
         ]
+      },
+      {
+        "file": ".claude/settings.json",
+        "event": "PreToolUse",
+        "command": "echo from-settings",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "file": ".claude/settings.json",
+        "event": "PreToolUze",
+        "command": "echo misspelled-event",
+        "harnesses": [
+          "claude-code"
+        ]
       }
     ],
     "staleHooks": [],
-    "hookEventIssues": [],
+    "hookEventIssues": [
+      {
+        "event": "PreToolUze",
+        "verdict": "unrecognised",
+        "suggestion": "PreToolUse",
+        "severity": "scored",
+        "message": "Hook event \"PreToolUze\" matches no known name: a hook here never fires. Did you mean \"PreToolUse\"?",
+        "configFile": ".claude/settings.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
     "hookBlockFindings": [],
     "hookMatcherFindings": [],
     "mcpIssues": [],
@@ -167,6 +246,12 @@
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
     "checkedFiles": [
+      {
+        "path": ".claude-plugin/plugin.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
       {
         "path": "hooks/hooks.json",
         "harnesses": [
@@ -240,8 +325,8 @@
       "dir": "<ROOT>"
     },
     "score": {
-      "overall": 100,
-      "grade": "A",
+      "overall": 85,
+      "grade": "B",
       "categories": [
         {
           "key": "Truthfulness",
@@ -259,14 +344,16 @@
         },
         {
           "key": "Structure",
-          "score": 100,
+          "score": 85,
           "weight": 1,
           "findings": [
+            "1 hook on an unknown event (never fire)",
             "3 hand-written hook lines not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
           ],
           "advisoryFindings": [
             "3 hand-written hook lines not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
-          ]
+          ],
+          "deadSurface": true
         },
         {
           "key": "Safety",
@@ -299,16 +386,33 @@
       "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "A: nothing blocks the grade.",
-      "headline": "Nothing blocks the grade.",
+      "sentence": "One fix away from an A.",
+      "headline": "One fix away from an A.",
       "detail": null,
       "lead": null,
-      "grade": "A",
-      "pointsToNextGrade": null,
-      "fixesToNextGrade": null,
-      "perRecommendation": []
+      "grade": "B",
+      "pointsToNextGrade": 5,
+      "fixesToNextGrade": 1,
+      "perRecommendation": [
+        {
+          "index": 0,
+          "pointsIfFixed": 15
+        }
+      ]
     },
-    "recommendations": [],
+    "recommendations": [
+      {
+        "surface": "PreToolUze",
+        "action": "fix",
+        "rationale": "Hook event \"PreToolUze\" matches no known name: a hook here never fires. Did you mean \"PreToolUse\"?",
+        "fix": "Change the hook event \"PreToolUze\" to \"PreToolUse\". The harness doesn't define \"PreToolUze\", so the hook never fires.",
+        "detector": "hook-events",
+        "confidence": "likely",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
     "inventory": {
       "skills": 0,
       "agents": 0,
@@ -355,7 +459,7 @@
       }
     ],
     "coverage": {
-      "checked": 3,
+      "checked": 4,
       "skipped": []
     }
   }

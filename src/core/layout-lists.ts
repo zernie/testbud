@@ -104,14 +104,18 @@ export function keyOf(
 /**
  * The folders of `kind` under a root the user declared (`roots` in
  * `.testbudrc.json`): `<root>/<dir>` for every folder of both scopes, so an
- * adapter that gains a folder never moves the ones already read.
+ * adapter that gains a folder never moves the ones already read. The root `.`
+ * is the repository's own.
  */
 export const rootedFolders = (
   layout: PluginLayout,
   kind: FolderKind,
   root: string,
 ): readonly FileFolder[] =>
-  foldersOf(layout, kind).map((f) => ({ ...f, dir: `${root}/${f.dir}` }));
+  foldersOf(layout, kind).map((f) => ({
+    ...f,
+    dir: root === "." ? f.dir : `${root}/${f.dir}`,
+  }));
 
 /**
  * The one settings file testbud writes: the first committed one. Every write
@@ -139,6 +143,14 @@ export const settingsFiles = (
     ...f,
     scope: "local" as const,
   })),
+];
+
+/** The settings files, the one that wins first: a machine's own over the committed. */
+export const settingsByPrecedence = (
+  layout: PluginLayout,
+): readonly ConfigFile[] => [
+  ...(layout.settings?.local ?? []),
+  ...(layout.settings?.repo ?? []),
 ];
 
 const escapeRe = (s: string): string =>

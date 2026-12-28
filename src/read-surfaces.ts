@@ -1,23 +1,19 @@
 /**
- * The DISCOVER and PARSE steps for skills, agents and commands: from the files
- * a caller's folders list to the records every check reads.
+ * From the files a caller's folders list to the records every check reads: the
+ * PARSE step for skills, agents and commands, over what `./found-surfaces.ts`
+ * finds.
  *
- * One path for every adapter. A layout's own source is asked with the default
- * answer in hand, and a layout without one gives that same answer, so the two
+ * One path for every adapter. A layout's own functions are asked with the default
+ * answer in hand, and a layout without them gives that same answer, so the two
  * cannot read a repository differently. What a caller LISTS is its own: a scan
  * lists what the harness loads, coverage every path a test may sit beside, the
  * session listing the project's folders alone.
  */
 import { groupBy, mapValues, partition, unique } from "remeda";
 
-import type { FileView } from "./core/file-view.js";
 import { sessionSkillFiles } from "./core/always-loaded.js";
-import { SESSION_SKILL_FILE, type PluginLayout } from "./core/layout.js";
-import {
-  listedSkill,
-  MARKDOWN,
-  type MarkdownDialect,
-} from "./core/markdown-surfaces.js";
+import { SESSION_SKILL_FILE } from "./core/layout.js";
+import { listedSkill, MARKDOWN } from "./core/markdown-surfaces.js";
 import type { ListedSkill } from "./core/skill-listing.js";
 import type {
   ListedFile,
@@ -32,7 +28,14 @@ import type {
   SurfaceRepo,
   SurfaceSources,
 } from "./core/surface-source.js";
-import type { ExcludeSet } from "./exclude.js";
+import {
+  foundBy,
+  idOf,
+  left,
+  said,
+  type ReadAt,
+  type SearchedAt,
+} from "./found-surfaces.js";
 import type { LoadedPlugin } from "./plugin-loader.js";
 import { basename, dirname, join } from "./posix-path.js";
 import { reportedSurfacePath, type SurfaceClassifier } from "./scan-core.js";
@@ -41,52 +44,11 @@ import { repoOf } from "./surface-repo.js";
 type Kind = keyof SurfaceRecords;
 type LeftOut = Extract<FoundSurface, { kind: "not-loaded" }>;
 
-/** Where and how one harness's surfaces are read. */
-export interface ReadAt {
-  readonly view: FileView;
-  readonly layout: PluginLayout;
-  readonly roots: readonly string[];
-  readonly dialect: MarkdownDialect;
-  readonly excludes?: ExcludeSet;
-}
-
 /** One kind, read: {@link ReadSurfaces} with only that kind in it. */
 export interface KindRead<K extends Kind> {
   readonly read: readonly ReadSurface<K>[];
   readonly notLoaded: readonly NotLoadedSurface[];
   readonly failures: readonly string[];
-}
-
-const idOf = ({ path, id }: SurfaceEntry): string => JSON.stringify([path, id]);
-
-const left = (entry: SurfaceEntry, why: string): LeftOut => ({
-  kind: "not-loaded",
-  entry,
-  why,
-});
-
-const said = (e: unknown): string =>
-  e instanceof Error ? e.message : String(e);
-
-/** What the adapter's source finds; the listed entries alone when it throws. */
-function foundBy(
-  kind: Kind,
-  files: readonly ListedFile[],
-  at: ReadAt & { readonly repo: SurfaceRepo },
-): { readonly found: readonly FoundSurface[]; readonly failures: string[] } {
-  const { repo, layout, roots } = at;
-  const listed = files.map(
-    ({ entry }): FoundSurface => ({ kind: "loaded", entry }),
-  );
-  const discover = layout.experimental_sources?.[kind]?.discover;
-  if (discover === undefined) return { found: listed, failures: [] };
-  try {
-    const found = [...discover({ repo, layout, roots, listed })];
-    return { found, failures: [] };
-  } catch (e) {
-    const failure = `the ${layout.name} adapter failed to find its own ${kind}s (${said(e)}); only the ones in its listed folders were read.`;
-    return { found: listed, failures: [failure] };
-  }
 }
 
 /** Each entry once: a repeat says so instead of counting twice. */
@@ -159,7 +121,7 @@ function readOne<K extends Kind>(
 /** How a layout reads one entry: its source's parse, or markdown. */
 function parserOf<K extends Kind>(
   kind: K,
-  { layout, dialect, repo }: ReadAt & { readonly repo: SurfaceRepo },
+  { layout, dialect, repo }: SearchedAt,
 ): Reading<K>["parse"] {
   const sources: SurfaceSources = layout.experimental_sources ?? {};
   const own: NonNullable<SurfaceSources[K]>["parse"] = sources[kind]?.parse;
@@ -270,9 +232,10 @@ export function loadedFiles(
  */
 export const sessionSkills = (
   files: Readonly<Record<string, string>>,
-  at: Omit<ReadAt, "roots" | "excludes">,
+  at: Omit<ReadAt, "roots" | "excludes" | "session">,
 ): readonly ListedSkill[] =>
   readKind("skill", sessionSkillFiles(at.layout, files), {
     ...at,
     roots: [],
+    session: "project",
   }).read.map(listedSkill);

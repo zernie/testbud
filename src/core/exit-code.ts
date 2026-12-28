@@ -58,3 +58,9 @@ export function exitCodeFor(reason: RunEndReason): ExitCode {
       return 3;
   }
 }
+
+/**
+ * How a `*.harness.*` or `*.eval.*` script says it was skipped. Not a code the
+ * CLI ends with: the runner reads it off the script it started.
+ */
+export const SKIP_EXIT_CODE = 77;

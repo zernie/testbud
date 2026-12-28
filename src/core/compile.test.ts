@@ -20,11 +20,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import {
-  compileInstructionFile,
-  readNpmProject,
-  validateCommandRef,
-} from "./compile.js";
+import { readNpmProject, validateCommandRef } from "./compile.js";
+import { compileInstructionFile } from "../linters/with-linters.test-support.js";
 import { enforce, instructionFile } from "./spec.js";
 import { makeEslintProject, makeTmpDir, cleanupTmpDir } from "./test-utils.js";
 

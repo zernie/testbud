@@ -27,11 +27,12 @@ import { claudeCodeDialect } from "./adapters/claude-code/dialect.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { diskView } from "./host/disk-view.io.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
+import { pluginManifest } from "./testing/plugin-dir.test-support.js";
 
 /** One compiled hook line — what a report's hook FILES come from. */
 const COMPILED_LINE = {
   harness: { name: "test-harness", pluginRootTokens: ["$ROOT"] },
-  source: "loaded",
+  declaredBy: "project",
   event: "PreToolUse",
   file: "hooks.json",
   command: "bash h",
@@ -368,7 +369,7 @@ test("a hooks-only plugin is a real surface, not score 0", () => {
   // hand-written lines, which testbud does not read — the shape from #199.
   const line = (kind: "hand-written" | "compiled") => ({
     harness: { name: "test-harness", pluginRootTokens: ["$ROOT"] },
-    source: "loaded" as const,
+    declaredBy: "project" as const,
     event: "Stop",
     file: "hooks.json",
     command: "echo done",
@@ -481,6 +482,7 @@ test("rankPlugins orders healthy above broken, with grades", () => {
   };
 
   const healthy = mk("healthy", {
+    ...pluginManifest("healthy"),
     "skills/ok/SKILL.md":
       "---\nname: ok\ndescription: A healthy skill with a usable long description\n---\n#ok\n",
   });

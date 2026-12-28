@@ -154,8 +154,16 @@ by default.
 
 > Default: none
 
-testbud looks for `skills/`, `agents/` and `commands/` folders in two places: the
-repo root, and one level down inside **any** folder whose name starts with a dot.
+A root `skills/`, `agents/` or `commands/` folder is read only when the repo is a
+plugin, because that is when Claude Code reads it. To have it graded in a repo
+that is no plugin, name the root itself:
+
+```json
+{ "harnesses": { "claude-code": { "roots": ["."] } } }
+```
+
+testbud also looks for those folders one level down inside **any** folder whose
+name starts with a dot.
 When it finds skills that none of the run's tools is known to read, `lint` and
 `audit` report it ([`unread-surface`](rules/unread-surface.md), a warning) rather
 than skipping it quietly. In `audit`:
@@ -190,7 +198,7 @@ because Codex keeps its skills in `.agents/skills` or `.codex/skills`:
   Looked for: .ai/.agents/skills/, .ai/.codex/skills/, .ai/prompts/
 ```
 
-Absolute paths, `"."`, and anything containing `..` are ignored.
+Absolute paths and anything containing `..` are ignored.
 
 ### `exclude`
 
@@ -345,6 +353,7 @@ entry wins over the preset either way.
 | [`skill-resource-resolves`](rules/skill-resource-resolves.md)               | 44% (7 of 16)      | 9 of its 16 findings in the measurement were false alarms; [#388](https://github.com/zernie/testbud/issues/388) tracks raising it                                       |
 | [`instruction-reference-resolves`](rules/instruction-reference-resolves.md) | 56% (67 of 119)    | measured on 119 held-out findings from public repositories it was not written against; whether a code span is a path is a judgment, and the bar for graded rules is 90% |
 | [`instruction-command-resolves`](rules/instruction-command-resolves.md)     | not measured       | new; whether a code span is a command for this repository (and not for the project a shipped skill is used in) is a judgment                                            |
+| [`hooks-switched-off`](rules/hooks-switched-off.md)                         | not measured       | new; the setting and the hooks are facts, but a repository may switch its hooks off on purpose. `audit` names them without the rule                                     |
 
 ### `rules`
 
@@ -480,7 +489,8 @@ These rules report about the repository or a settings entry rather than one
 file, so an override does not change them — set them in `rules`:
 
 `coverage`, `context-creep`, `hook-events`,
-`hook-script-exists`, `hook-block-ineffective`, `hook-matcher`, `mcp-config`,
+`hook-script-exists`, `hook-block-ineffective`, `hook-matcher`,
+`hooks-switched-off`, `mcp-config`,
 `mcp-hook-target-resolves`, `description-overlap`, `skill-description-budget`.
 
 ### `ruleMarkers`

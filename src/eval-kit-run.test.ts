@@ -73,6 +73,21 @@ test("budgetWarning: a cap over runs that reported no cost says so, once", () =>
   assert.deepEqual(budgetWarning(1, paid), []);
 });
 
+test("billLine: the judge is in the total and named, and a missing cost is never a number", () => {
+  const silent = { ...paidUsage(0), costUsd: unreported<number>("h", "no") };
+  // Guards (#1366): the judge's calls were paid and left out of the line.
+  assert.match(
+    billLine(billOf([paidUsage(0.5)], [0.25])),
+    /\$0\.7500.*\$0\.2500/,
+  );
+  const mixed = billLine(billOf([paidUsage(0.5), silent], [0.25]));
+  assert.match(mixed, /\$0\.7500.*1 run\(s\) reported no cost/);
+  // Guards (#1366): runs with no cost hid what the judge did report.
+  const judged = billLine(billOf([silent], [0.25]));
+  assert.match(judged, /\$0\.2500 for the judge.*not reported/);
+  assert.doesNotMatch(billLine(billOf([silent])), /\$/);
+});
+
 test("meteredWarning: names the key and the whole spend, and stays silent when nothing was metered", () => {
   const bill = billOf([paidUsage(0.5)], [0.25]);
   const ran = passedWith({ bill, report: {} });

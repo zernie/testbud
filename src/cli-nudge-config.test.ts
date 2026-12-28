@@ -28,9 +28,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 
-import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+import { cleanupTmpDir } from "./core/test-utils.js";
 import { declaringMd } from "./testing/harness-list.test-support.js";
 import { readerOf } from "./third-harness.test-support.js";
+import { makePluginDir } from "./testing/plugin-dir.test-support.js";
 
 // __dirname is src/ when vitest resolves the .ts source → ".." is the repo root.
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
@@ -84,7 +85,7 @@ function nudge(file = SKILL): string {
 }
 
 beforeEach(() => {
-  dir = makeTmpDir("cli-nudge-config");
+  dir = makePluginDir("cli-nudge-config");
   write("package.json", JSON.stringify({ name: "demo-repo" }));
   write(SKILL, "---\nname: demo\ndescription: demo skill\n---\n\nBody.\n");
 });

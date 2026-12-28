@@ -78,24 +78,17 @@ const trace = await runHarnessTest(
 assertChecks(trace, [c.activation, ...c.surface]);
 ```
 
-### No `claude` CLI? Skip instead of failing
+### No `claude` CLI? The test is skipped
 
-`runHarnessTest` needs the `claude` CLI on `PATH`. Without it the run throws
-(`WorkspaceRefusalError: … cannot read a version from claude-code --version`)
-and `testbud test` reports the file as **failed** (exit `1`). A machine that
-should not run this test, such as a CI job without `claude`, needs the test to
-say so. Check first and call `skip(reason)` from `testbud`:
+`runHarnessTest` needs the harness's CLI on `PATH`: `claude`, or `codex` for a
+Codex test. Without it `testbud test` prints `⊘ … SKIPPED` with the reason and
+exits `0`: nothing was tested, and nothing failed. Add `--no-skip` in a CI job
+that must run it, so a skip fails it.
 
-```ts
-import { spawnSync } from "node:child_process";
-import { skip } from "testbud";
-
-if (spawnSync("claude", ["--version"]).error) skip("no claude CLI on PATH");
-// ...then the runHarnessTest call above
-```
-
-The script exits `77` and `testbud test` prints `⊘ … SKIPPED`, still exit `0`.
-Add `--no-skip` in a CI job that must run it, so a skip fails it.
+Only a CLI that is not there is a skip. One that is there but does not start,
+prints no version or is too old **fails** the file. Inside vitest or jest there
+is no script to skip: `runHarnessTest` throws `WorkspaceRefusalError`, and its
+message says the CLI is not installed.
 
 A folder of skills outside the project loads as `extensions: [{ kind: "skills", dir }]`,
 where `dir` holds `<name>/SKILL.md`. On Claude Code such a skill's id is

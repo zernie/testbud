@@ -83,6 +83,10 @@ const CASES: readonly (readonly [WorkspaceRefusal, readonly string[]])[] = [
     ["acme 1.0.0", "2.0.0", "update acme"],
   ],
   [
+    { kind: "harness-not-installed", harness: "acme", binary: "acme-cli" },
+    ["acme is not installed", "acme-cli", "PATH"],
+  ],
+  [
     { kind: "harness-version-unparsable", harness: "acme", raw: "dev build" },
     ["acme", '"dev build"'],
   ],

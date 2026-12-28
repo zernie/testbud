@@ -48,13 +48,15 @@ Added on 2026-12-11 for [#743](https://github.com/zernie/testbud/issues/743), me
 
 Added on 2026-12-13 for [#1215](https://github.com/zernie/testbud/issues/1215): the `types:test-ts7` check of `npm run check` type-checks the published declarations under TypeScript 7.0.2 (`npx -p typescript@7.0.2 tsc --noEmit -p test/types/tsconfig.json`, the project `types:test` already compiles). Measured locally (Linux container, one run): 0.65 s for the compile including the npx start, 0.22 s with the compiler already on disk. The same project under TypeScript 5.9 took 1.75 s. It adds no new job, no checkout and no `npm ci`. Until 2026-12-23 it was a step of its own in `ci.yml`, so a local `npm run check` passed code that CI then refused.
 
+Changed on 2026-12-27: that one check became two, `types:test-ts6.0.3` and `types:test-ts7.1.2`, so the published types are checked on every TypeScript line with a large share of downloads. Measured locally (Linux container, one run each, compiler already on disk): 7.3 s and 2.7 s. No new job.
+
 Added on 2026-12-17: the `api-breaking` gate (`scripts/check-api-breaking.ts`), one more command in the parallel stage of `npm run check` in the `check` job, plus the `PR_TITLE` variable on that step. Measured locally (Linux container, three runs against `origin/main`): 0.67 to 0.80 s wall-clock, all of it parsing 14 reports twice with markdown-it and the TypeScript parser. Its test, `scripts/lib/api-breaking.test.ts`, took 2.8 s in vitest (1.5 s of it the one CLI run over a temporary git repository) and lands in one `test-shard`. No new job, no checkout, no `npm ci`: the `check` job already fetches full history for `check-budget-shrink.mjs`.
 
 Moved on 2026-12-17: the `api-breaking` gate left `npm run check` (and the `check` job lost its `PR_TITLE` variable) for a step of its own in the `validate` job of `.github/workflows/pr-title.yml`, which re-runs when a pull request's title is edited, so adding a `!` re-runs it with no push. That job's checkout now fetches full history (`fetch-depth: 0`, the repository's pack is about 52 MiB locally) to find the merge-base; the step itself measured 0.62 to 0.66 s locally (three runs against `origin/main`). No new job: the `validate` job already runs `npm ci`. The full-history fetch is not yet measured on a runner; the job's `timeout-minutes: 5` bounds it.
 
 Added on 2026-12-24 for [#1438](https://github.com/zernie/testbud/issues/1438): four test files that run the built CLI over whole repositories, `src/cli-shared-files.test.ts`, `src/cli-sync-tools.test.ts`, `src/cli-unread-surface.test.ts` and `src/cli-copied-skills.test.ts`. The second runs the real `skills`, rulesync and Ruler from pinned dev dependencies, offline. Measured locally (Linux container, one run, nothing else running): 72 tests in 11.9 s wall-clock for the four together. They add no job and no install step, but `npm ci` now fetches three more packages, and that cost is not measured. The newest floor among those packages is Node 22.22.2 (rulesync), above this package's own 22.12: a contributor on an older Node 22 can use testbud but not run that one file.
 
-Moved on 2026-12-25: sandbox scenarios 8, 9, 10-bounds and 10-noexec left the nightly `sandbox-nightly` job for `sandbox-on-change`, which runs when a pull request is opened or marked ready and changes what they test (`sandbox-changes` decides, with the same path-filter action as `ci.yml`). A breakage of ours now shows in the pull request, not the night after the merge. Job durations on two nights, checkout, `npm ci` and build included:
+Moved on 2026-12-25: sandbox scenarios 8, 9, 10-bounds and 10-noexec left the nightly `sandbox-nightly` job for `sandbox-on-change`, which runs when a pull request is opened or marked ready and changes what they test (`platform-changes` decides, with the same path-filter action as `ci.yml`). A breakage of ours now shows in the pull request, not the night after the merge. Job durations on two nights, checkout, `npm ci` and build included:
 
 | scenario  | runner       | run 51482763678 (2026-12-24) | run 51700939782 (2026-12-25) |
 | --------- | ------------ | ---------------------------: | ---------------------------: |
@@ -75,6 +77,19 @@ Moved on 2026-12-25: sandbox scenarios 8, 9, 10-bounds and 10-noexec left the ni
 The six run side by side, so a pull request waits at most for the slowest (185 s), and none is a required check. By the file lists of the last 40 commits on `main`, 30 would have run them. The two macOS rows are the sixth and seventh macOS jobs of such a pull request, over the account's five at once. They wait for the filter first, so they queue behind the required ones. The time of `sandbox-on-change` in a real pull request is not measured yet.
 
 Added on 2026-12-25: `nightly-issue`, one Linux job after the nightly rows, on the schedule only, that opens or updates the issue about a red night. A few API calls, no checkout, not measured yet. No push waits for it.
+
+Changed on 2026-12-27 for [#1554](https://github.com/zernie/testbud/issues/1554): the wait for a macOS machine, which no `timeout-minutes` limits because it counts from the moment a job starts. Over the finished macOS jobs of `platform.yml` and `macos-probe.yml`:
+
+| days                     | median wait | longest wait |
+| ------------------------ | ----------: | -----------: |
+| 2026-12-18 to 2026-12-26 |       0 min |       10 min |
+| 2026-12-27               |      33 min |       98 min |
+
+Sixteen Dependabot security pull requests arrived within minutes and filled the account's macOS slots. Security updates now come as one pull request, a pull request with only prose or site files starts no macOS job (unless the prose is a page whose commands those jobs run), and the two macOS sandbox rows run only when the sandbox itself changes. The new filter output adds no job. The wait after this change is not measured yet.
+
+Added on 2026-12-28: `src/adapters/claude-code/surface-loading.binary.test.ts`, seven starts of the real `claude`, 4 s on a dev container (Linux), in the same two places as the next one.
+
+Added on 2026-12-27: `src/adapters/claude-code/hook-loading.binary.test.ts`, which starts the real `claude` nine times to see which hook files run and takes 4.4 s on a dev container (Linux). It runs beside the test below, in the unit shards and in `loading-nightly`.
 
 Added on 2026-12-26: `src/loading-oracle.binary.test.ts`, which starts the real agents five times and takes 2.3 to 3.1 s on a dev container (Linux). It runs in the Linux and macOS unit shards on the pinned versions, and in `loading-nightly`, one Linux job on the schedule only, on the newest ones. That job is not measured in CI yet. No push waits for it.
 
@@ -167,3 +182,5 @@ Measured 2026-12-10 on 4 cores, `src/` and `packages/report-view/src`: **254.8 s
 With six shards, on 98d37461: 226, 197, 200, 225, 200 and 249 seconds.
 
 The `check` job was stopped at the same limit on 7d99e578. It built `dist/` twice, once in its own step and once inside `npm run check`, 42 s each. CI now passes `--skip-build` to the second. Its longest command is `lint`, 223 s on that run. On 98d37461 the job took 286 s.
+
+It was stopped at 480 s again on 03a0b669. That pull request changed `package.json`, so its first run had no cached `node_modules`: `npm ci` took 74 s, against 4 s with a cache on a76452b8. `lint` took 234 s, inside its range on `main` (188 to 235 s over three runs that day). A push after such a run finds the cache.

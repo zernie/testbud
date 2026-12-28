@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { enumeratePylintCatalog } from "./core/rule-catalog.js";
+import { enumeratePylintCatalog } from "./linters/rule-catalogs.io.js";
 import { routeRules } from "./rule-routing.js";
 
 /**

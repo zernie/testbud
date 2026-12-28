@@ -92,7 +92,10 @@ export function Footer({ base = "./" }: { base?: string }) {
             label="Project"
             links={[
               { href: REPO, text: "GitHub" },
-              { href: "https://www.npmjs.com/package/testbud", text: "npm" },
+              {
+                href: "https://www.npmjs.com/package/testbud#provenance",
+                text: "npm (signed builds)",
+              },
               {
                 href: `${base}guides/is-testbud-safe/`,
                 text: "Is testbud safe?",

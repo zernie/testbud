@@ -19,7 +19,8 @@
  * `testbud lint` here would test the CLI, which the `cli-lint` entry below
  * already does, and would prove nothing about the wrapper. They are the only
  * things in that job this file does not cover, and that is a property of what
- * they test, not an omission.
+ * they test, not an omission. One more stays there: the zizmor scan of the
+ * workflows, because it needs `pipx`; its local command is beside it.
  *
  * THE STAGES ARE LOAD-BEARING, not decoration. Some of these commands WRITE the
  * files the others READ — `generate types` rewrites `.testbud/generated.d.ts`,
@@ -93,6 +94,18 @@ export const CI_JOBS_NOT_COVERED = [
     why: "the three macOS vitest shards `macos-unit` merges — needs a Mac",
   },
   {
+    job: "codeql",
+    cmd: "",
+    ciOnly: true,
+    why: "codeql.yml: GitHub's scanner over this repository's code; it needs GitHub's own runner setup",
+  },
+  {
+    job: "scorecard",
+    cmd: "",
+    ciOnly: true,
+    why: "scorecard.yml: the OpenSSF score of `main`, never of a pull request",
+  },
+  {
     job: "macos-probe",
     cmd: "",
     why: "macos-probe.yml: one test file on a Mac, run only by a dispatch (testbud#815) — needs a Mac",
@@ -114,7 +127,7 @@ export const CI_JOBS_NOT_COVERED = [
     why: "platform.yml: the per-PR sandbox scenarios (#1062) — run a hook that executes its input, install packages with sudo and start Docker, so only on a machine you can throw away",
   },
   {
-    job: "sandbox-changes",
+    job: "platform-changes",
     cmd: "",
     why: "platform.yml: the path filter that decides whether `sandbox-on-change` runs; nothing to run locally",
   },
@@ -132,7 +145,7 @@ export const CI_JOBS_NOT_COVERED = [
   },
   {
     job: "loading-nightly",
-    cmd: "npx vitest run --project unit src/loading-oracle.binary.test.ts",
+    cmd: "npx vitest run --project unit src/loading-oracle.binary.test.ts src/adapters/claude-code/hook-loading.binary.test.ts src/adapters/claude-code/surface-loading.binary.test.ts",
     ciOnly: true,
     why: "platform.yml, nightly: testbud's loading rules against the newest agents — the unit project runs the same file on the installed ones",
   },
@@ -208,15 +221,15 @@ const BUILD = { name: "build", cmd: "npm run build" };
 const PARALLEL = [
   { name: "types:root", cmd: "npx tsc --noEmit" },
   { name: "types:test", cmd: "npx tsc --noEmit -p test/types/tsconfig.json" },
-  // The published `.d.ts`, and every TypeScript example, on the compiler a user
-  // may have: the repo stays on 5.9 (typescript-eslint's peer range, #1202).
-  // TODO(#1202): move the repo to TypeScript 7; then this extra pass checks 5.9.
-  // `npx -p` keeps the pinned compiler out of package.json; move the pin
+  // The published `.d.ts`, and every TypeScript example, on the other compilers
+  // users have: the repo stays on 5.9 (typescript-eslint's peer range, #1202).
+  // TODO(#1202): move the repo to TypeScript 7; then these passes cover 5.9 and 6.
+  // `npx -p` keeps the pinned compilers out of package.json; move a pin
   // deliberately, with the output read (#1215).
-  {
-    name: "types:test-ts7",
-    cmd: "npx --yes -p typescript@7.0.2 tsc --noEmit -p test/types/tsconfig.json",
-  },
+  ...["6.0.3", "7.1.2"].map((version) => ({
+    name: `types:test-ts${version}`,
+    cmd: `npx --yes -p typescript@${version} tsc --noEmit -p test/types/tsconfig.json`,
+  })),
   { name: "types:site", cmd: "npx tsc --noEmit -p site/tsconfig.json" },
   // Doc paths named in site/src. Here, not in the `site` job: that job skips
   // docs-only diffs (`!docs/**` in ci.yml), and a docs rename is exactly what

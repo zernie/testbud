@@ -68,7 +68,7 @@
             "${CLAUDE_PROJECT}"
           ]
         },
-        "source": "loaded",
+        "declaredBy": "plugin",
         "file": "hooks/hooks.json",
         "event": "SessionStart",
         "command": "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/session-start.mjs",
@@ -90,12 +90,48 @@
             "${CLAUDE_PROJECT}"
           ]
         },
-        "source": "loaded",
+        "declaredBy": "plugin",
         "file": "hooks/hooks.json",
         "event": "UserPromptSubmit",
         "command": "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/keyword-detector.mjs",
         "line": {
           "kind": "hand-written"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "declaredHooks": [
+      {
+        "file": "hooks/hooks.json",
+        "declaredBy": "plugin",
+        "names": [
+          "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/session-start.mjs"
+        ],
+        "harness": {
+          "name": "claude-code"
+        },
+        "switched": {
+          "kind": "unknown",
+          "why": "installer"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "file": "hooks/hooks.json",
+        "declaredBy": "plugin",
+        "names": [
+          "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/keyword-detector.mjs"
+        ],
+        "harness": {
+          "name": "claude-code"
+        },
+        "switched": {
+          "kind": "unknown",
+          "why": "installer"
         },
         "harnesses": [
           "claude-code"

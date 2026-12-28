@@ -31,6 +31,7 @@ import type { KitWorkspaceHost, Skip } from "../core/eval-kit/workspace.js";
 import type { RepoTemplate, TrialBase } from "../core/workspace.js";
 import { gitEnv } from "./git-env.io.js";
 import { repoCopyHost } from "./workspace-host.io.js";
+import { isScript } from "./write-text.io.js";
 
 /** Stdout of a git call; throws on a non-zero exit. */
 function git(
@@ -188,13 +189,19 @@ export const commitTree = (top: string, sha: string, skip: Skip): string =>
     git(top, ["rev-parse", "--verify", `${sha}^{tree}`]).trim(),
   );
 
-/** The mode `path` has in `tree`, or a plain file's when it is not there. */
-function modeIn(gitDir: string, tree: string, path: string): string {
-  const row = git(gitDir, ["ls-tree", tree, "--", path]);
-  return row === "" ? "100644" : (row.split(" ")[0] ?? "100644");
-}
+/** The mode `path` has in `tree`, or undefined when it is not there. */
+const modeIn = (
+  gitDir: string,
+  tree: string,
+  path: string,
+): string | undefined =>
+  git(gitDir, ["ls-tree", tree, "--", path]).split(" ")[0] || undefined;
 
-/** Write `text` over `path` in the index of `gitDir`, keeping the mode `tree` gave it. */
+/** The mode git gives a file `writeText` creates with `text`. */
+const newMode = (text: string): string =>
+  isScript(text) ? "100755" : "100644";
+
+/** Write `text` over `path` in the index of `gitDir`, with the mode it has on disk: its own in `tree`, or a new file's. */
 function stageText(
   gitDir: string,
   tree: string,
@@ -205,7 +212,7 @@ function stageText(
   const blob = git(gitDir, ["hash-object", "-w", "--stdin"], {
     input: file[1],
   }).trim();
-  const mode = modeIn(gitDir, tree, path);
+  const mode = modeIn(gitDir, tree, path) ?? newMode(file[1]);
   git(gitDir, [
     "update-index",
     "--add",

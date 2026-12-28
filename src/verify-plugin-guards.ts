@@ -95,6 +95,13 @@ import { resolve, isAbsolute } from "node:path";
 import { existsSync } from "node:fs";
 import { loadPlugin } from "./plugin-loader.js";
 import type { FileView } from "./core/file-view.js";
+import type { PluginLayout } from "./core/layout.js";
+import {
+  switchedOffCount,
+  switchedOffHooks,
+  switchedOffReason,
+} from "./core/switched-off-hooks.js";
+import { declaredHooksIn } from "./hook-blocks.js";
 import {
   normalizeHooks,
   nonCommandHookActions,
@@ -104,7 +111,7 @@ import {
 // Re-exported because `PluginGuardReport.unmeasurable` is typed with it: a
 // consumer folding that list must be able to NAME what is in it.
 export type { NonCommandHookAction } from "./core/hook-normalize.js";
-import { hookMatcherReach } from "./core/hook-matcher.js";
+import { hookMatcherReach } from "./core/matcher-reach.js";
 import { shellVarReads } from "./core/shell-vars.js";
 import { commandFileRefs } from "./core/command-files.js";
 import { claudeCodeAdapter } from "./adapters/claude-code/adapter.js";
@@ -577,6 +584,7 @@ interface SweepContext {
   readonly eventName: string;
   readonly opts: SweepOptions;
   readonly protocol: NonNullable<HarnessAdapter["hookProtocol"]>;
+  readonly dialect: HarnessAdapter["dialect"];
   /** What the run will pass, find set, and be able to resolve. */
   readonly env: HookEnvironment;
   /** Where the hook runs and a relative path resolves — see {@link effectiveCwd}. */
@@ -607,26 +615,31 @@ function sweepHook(
       reason: `registered on ${reg.event}; this battery is delivered as ${eventName}, so the hook is never asked about these calls`,
     };
 
-  const style = ctx.protocol.matcherStyle;
+  const reaches = new Set(
+    battery.map((e) => hookMatcherReach(reg.matcher, e.tool, ctx.dialect)),
+  );
   // 🔴 UNCOMPILABLE FIRST, AND IT IS NOT A NARROWER "misses". A matcher the
   // regex engine rejects is one the HARNESS cannot build either, so it spawns
   // the hook for nothing — running the battery anyway would hand an
   // unconditional-deny body a full score for a hook that never runs, which is
   // the false 7/7 this whole function exists to prevent, arriving through the
   // matcher instead of the condition.
-  if (
-    battery.some(
-      (e) => hookMatcherReach(reg.matcher, e.tool, style) === "uncompilable",
-    )
-  )
+  if (reaches.has("uncompilable"))
     return {
       status: "not-applicable",
       hook,
       reason: `matcher \`${reg.matcher ?? ""}\` is not a valid regular expression — the harness cannot compile it either, so it never spawns this hook and there is nothing to measure (the \`hook-matcher\` rule reports the same matcher as invalid-regex)`,
     };
 
+  if (reaches.has("unread"))
+    return {
+      status: "unresolved",
+      hook,
+      reason: `matcher \`${reg.matcher ?? ""}\` uses regex syntax testbud does not read, so it cannot say whether the harness spawns this hook here`,
+    };
+
   const reachable = battery.filter(
-    (e) => hookMatcherReach(reg.matcher, e.tool, style) === "selects",
+    (e) => hookMatcherReach(reg.matcher, e.tool, ctx.dialect) === "selects",
   );
   if (reachable.length === 0)
     return {
@@ -814,6 +827,19 @@ function sweepNotes(
 }
 
 /**
+ * What the sweep's scores do not say: a hook that blocks everything here still
+ * guards nothing in a session whose settings switch it off.
+ */
+const switchedOffNotes = (
+  view: FileView,
+  layout: PluginLayout,
+): readonly string[] =>
+  switchedOffHooks(declaredHooksIn(view, { layout })).map(
+    (lost) =>
+      `${lost.file}: ${switchedOffCount(lost)} ${switchedOffReason(lost)}`,
+  );
+
+/**
  * The plugin-guard sweep over a {@link FileView}: hooks are read from the view,
  * and run against `view.root` (or `opts.cwd`). The public door,
  * `experimental_runPluginGuards`, composes it with the disk view.
@@ -878,6 +904,7 @@ export function runPluginGuards(
     eventName,
     opts,
     protocol: adapter.hookProtocol,
+    dialect: adapter.dialect,
     env: hookEnvironment(adapter, root, project, eventName, opts),
     cwd,
   };
@@ -886,7 +913,10 @@ export function runPluginGuards(
     ...base,
     hooks,
     unmeasurable,
-    notes: sweepNotes(root, regs, hooks, unmeasurable, eventName),
+    notes: [
+      ...switchedOffNotes(view, adapter.layout),
+      ...sweepNotes(root, regs, hooks, unmeasurable, eventName),
+    ],
   };
 }
 

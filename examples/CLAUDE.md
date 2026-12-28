@@ -1,4 +1,4 @@
-<!-- testbud:sha256:fc300cc2f7a30613 compiled from examples/CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:960c340d5a7ec660 compiled from examples/CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -14,7 +14,7 @@ The linter cross-referencing engine is the core of the tool: `enforce("@typescri
 
 Three rule kinds in specs: `enforce()` (delegated to an external linter — testbud verifies the rule exists and is enabled), `guard()` (a path→command guard, e.g. recompile when a spec changes), and `guidance()` (prose only).
 
-A spec change starts in `src/core/spec.ts` (types + builders) and is compiled to markdown with a SHA-256 hash by `src/core/compile.ts`. Linter cross-referencing (11 catalogs incl. Cedar + JVM/Go) is `src/core/linters.ts`; the `.d.ts` that turns typos into type errors comes from `src/core/generate-types.ts`.
+A spec change starts in `src/core/spec.ts` (types + builders) and is compiled to markdown with a SHA-256 hash by `src/core/compile.ts`. Linter cross-referencing (11 catalogs incl. Cedar + JVM/Go) is `src/linters/registry.io.ts`; the `.d.ts` that turns typos into type errors comes from `src/core/generate-types.ts`.
 
 ## Commands
 

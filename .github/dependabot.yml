@@ -8,8 +8,9 @@
 # was turned off in a private neighbour because its runs ate the shared quota. If this repository
 # ever goes private, revisit this file.
 #
-# 🔴 WHAT THIS FILE DOES NOT GOVERN: it controls version updates only. Security updates are a
-# repository setting (Settings → Advanced Security), with their own cadence and no grouping from here.
+# Security updates are switched on in the repository settings and come when an alert does, whatever
+# the schedule here says. The `security` group puts them in ONE pull request: on 2026-12-27 sixteen
+# arrived within minutes, and their macOS jobs held up every other pull request (#1554).
 version: 2
 updates:
   - package-ecosystem: "npm"
@@ -21,13 +22,16 @@ updates:
       interval: "monthly"
       time: "06:00"
       timezone: "Asia/Almaty"
-    # A version is not offered until 3 days after its release (protection against a pulled release).
+    # A version is not offered until 7 days after its release (protection against a pulled release).
     cooldown:
-      default-days: 3
+      default-days: 7
     # Two groups, because they RELEASE differently. semantic-release reads the squash title:
     #   production → `fix(deps): …`   → a patch release, so users get the updated runtime tree;
     #   development → `chore(deps): …` → no release, since nothing users install changed.
     groups:
+      security:
+        applies-to: "security-updates"
+        patterns: ["*"]
       production:
         dependency-type: "production"
       development:
@@ -53,10 +57,13 @@ updates:
         update-types: ["version-update:semver-major"]
 
   # Action versions go stale silently and surface only as a runner warning about old Node.
+  # They are pinned to a commit, so this is also what keeps the pins current.
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories: ["/", "/.github/actions/*"]
     schedule:
       interval: "monthly"
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]

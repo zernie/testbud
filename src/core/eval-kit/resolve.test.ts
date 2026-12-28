@@ -35,7 +35,15 @@ const resolved = (
   request: Parameters<typeof resolvePlanned>[0],
   def: Parameters<typeof resolvePlanned>[1],
   defaults: RunDefaults = PASSED,
-) => resolvePlanned(request, def, { harness: "h", defaults });
+) =>
+  resolvePlanned(request, def, {
+    harness: "h",
+    defaults,
+    hookSwitches: ({ hooksOff }) =>
+      typeof hooksOff === "boolean"
+        ? [{ reach: "all", off: hooksOff, key: "hooksOff" }]
+        : [],
+  });
 
 describe("resolveRequest", () => {
   it.each([
@@ -173,7 +181,7 @@ const HOOKED: RunDefaults = {
   experimental_interceptTools: {
     kind: "settings-hook",
     event: "Before",
-    hooksOff: ["hooksOff"],
+    hooksOn: { hooksOff: false },
   },
 };
 const refused = (r: ReturnType<typeof resolved>): boolean => "why" in r;
@@ -210,6 +218,14 @@ describe("interceptTools resolves only where a call can be denied", () => {
       refused(resolved({ prompt: "p", interceptTools: PUSH }, {}, noSettings)),
     ).toBe(true);
   });
+});
+
+it("interceptTools is refused where nobody says what switches hooks off", () => {
+  // Guards: a deny hook that a setting nobody modelled stops denies nothing.
+  const on = { harness: "h", defaults: HOOKED };
+  expect(
+    refused(resolvePlanned({ prompt: "p", interceptTools: PUSH }, {}, on)),
+  ).toBe(true);
 });
 
 describe("interceptTools beside settings that turn every hook off", () => {

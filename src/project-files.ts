@@ -23,6 +23,9 @@ export interface ProjectRead {
 /**
  * The folders at the root that load for a plugin alone, such as a plain
  * `skills/`: none when the root has a plugin manifest.
+ *
+ * TODO(#725): ask the adapter (`answerFor`) instead of concluding it here from
+ * the folder lists: a marketplace or a neutral manifest is not seen.
  */
 function pluginOnly(view: FileView, layout: PluginLayout): readonly string[] {
   const isPlugin = layout.manifests.some(

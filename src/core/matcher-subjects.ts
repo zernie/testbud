@@ -17,28 +17,12 @@
  * as it did.
  */
 
-/**
- * What one event's matcher selects: the tool a call names, or one of a closed
- * list of sources the harness reports for that event.
- *
- * @beta
- */
-export type HookMatcherSubject =
-  | { readonly kind: "tool-name" }
-  | { readonly kind: "source"; readonly values: readonly string[] };
-
-/**
- * The events whose matcher subject is recorded, with the vendor artifact the
- * table was read from.
- *
- * @beta
- */
-export interface HookMatcherSubjects {
-  /** Each judged event and what its matcher selects; an event left out is not judged. */
-  readonly events: Readonly<Record<string, HookMatcherSubject>>;
-  /** e.g. `"code.claude.com/docs/en/hooks § Matcher patterns, read 2026-12-09"`. */
-  readonly capturedFrom: string;
-}
+import type { HarnessDialect } from "./dialect.js";
+import type {
+  HookMatcherSubject,
+  HookMatcherSubjects,
+  HookToolNames,
+} from "./matcher-facts.js";
 
 /**
  * The subject of `event`'s matcher, or `null` when the table holds a matcher
@@ -58,22 +42,54 @@ export function matcherSubjectOf(
 
 /**
  * What is wrong with a table, one line each: an event the harness does not
- * fire, a source list that is empty or repeats a value, no `capturedFrom`.
+ * fire, a source list that is empty or repeats a value, a built-in tool its
+ * own matcher would miss, no `capturedFrom`.
  * Read by the adapter conformance kit.
  */
 export function hookMatcherSubjectProblems(
   table: HookMatcherSubjects | undefined,
-  hookEvents: readonly string[],
+  {
+    hookEvents,
+    builtinAgentTools,
+  }: Pick<HarnessDialect, "hookEvents" | "builtinAgentTools">,
 ): readonly string[] {
   if (table === undefined) return [];
   return [
     ...Object.entries(table.events).flatMap(([event, subject]) =>
       eventProblems(event, subject, hookEvents),
     ),
+    ...(table.toolNames === undefined
+      ? []
+      : toolNameProblems(table.toolNames, builtinAgentTools)),
     ...(table.capturedFrom.trim() === ""
       ? ["needs `capturedFrom`: the vendor page or probe it was read from"]
       : []),
   ];
+}
+
+/**
+ * The problems with how tool names are read, asked about the built-in tools:
+ * one whose own name could not hold its characters, or is not read as that
+ * name, would have a working matcher called dead.
+ */
+function toolNameProblems(
+  { nameHolds, readMatcher, builtin, aliases = [] }: HookToolNames,
+  agentTools: readonly string[],
+): readonly string[] {
+  const readsAsItself = (name: string): boolean => {
+    const form = readMatcher(name);
+    return form.kind === "pattern"
+      ? form.source.includes(name)
+      : form.names.join() === name;
+  };
+  return [...(builtin ?? agentTools), ...aliases].flatMap((name) => [
+    ...(Array.from(name).every(nameHolds)
+      ? []
+      : [`\`toolNames.nameHolds\` refuses a character of its tool "${name}"`]),
+    ...(readsAsItself(name)
+      ? []
+      : [`\`toolNames.readMatcher\` does not read "${name}" as that tool`]),
+  ]);
 }
 
 /** The problems with one row of the table. */
@@ -85,7 +101,7 @@ function eventProblems(
   const unknown = hookEvents.includes(event)
     ? []
     : [`names "${event}", which is not in hookEvents`];
-  if (subject.kind === "tool-name") return unknown;
+  if (subject.kind !== "source") return unknown;
   return [
     ...unknown,
     ...(subject.values.length === 0

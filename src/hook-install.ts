@@ -36,6 +36,7 @@ import {
 } from "./core/hook-command.js";
 import { mergeHookEntries, type OwnsCommand } from "./core/hook-entries.js";
 import { HOOKS_DIR, hookDirEntry, hookStampRef } from "./core/hook-paths.js";
+import { normalizeHooks } from "./core/hook-normalize.js";
 import type { HookFailurePolicy, HookProtocol } from "./core/hook-protocol.js";
 import { createRequire } from "node:module";
 // ES module: `require` does not exist; this one keeps the lazy, synchronous loads.
@@ -360,23 +361,6 @@ export function unclaimedMessage(
   ].join("\n");
 }
 
-interface CommandHook {
-  readonly type: "command";
-  readonly command: string;
-  /** The failure policy `compile` writes on a harness that carries it as a key. */
-  readonly onFailure?: HookFailurePolicy;
-}
-/** One entry of the block testbud compiles, nested for every harness. */
-interface HookEntry {
-  readonly matcher?: string;
-  readonly hooks: readonly CommandHook[];
-}
-/** The CC-shaped structured block a compiled hook program carries. */
-export type CompiledHooks = Record<string, readonly HookEntry[]>;
-
-/** A settings file's content, read or written: what the user keeps in it is opaque. */
-type Settings = Readonly<Record<string, unknown>>;
-
 /**
  * The CANONICAL form of a hook-source reference — how the path is written into
  * the emitted runtime command AND how an existing entry is recognized as "this
@@ -474,53 +458,60 @@ function runsHook(
     );
 }
 
-/**
- * Idempotently merge a compiled hook's block into an existing settings object.
- * Commands managed by THIS hook file are replaced where they stood; every other
- * entry, the user's hooks SHARING A MATCHER BLOCK with ours included, is kept.
- */
-export function mergeHooksJson(
-  existing: Settings,
-  compiled: CompiledHooks,
-  hookPath: string,
-  /** The harness's project-root variables, from its layout: the merge key strips them. */
-  rootTokens: readonly string[],
-): Settings {
-  return mergeHookEntries(existing, compiled, runsHook(hookPath, rootTokens));
-}
+/** A policy key as `compile` writes it; anything else is no policy. */
+const policyOf = (
+  written: string | undefined,
+): HookFailurePolicy | undefined =>
+  written === "block" || written === "continue" ? written : undefined;
 
-interface TomlHookEntry {
-  readonly matcher?: string;
-  readonly command: string;
-}
-
-/** Flatten a nested entry to the flat `{matcher?, command}` form. */
-function toTomlEntries({
-  matcher,
-  hooks,
-}: HookEntry): readonly TomlHookEntry[] {
-  return hooks.map(({ command }) =>
-    matcher === undefined ? { command } : { matcher, command },
+/** The canonical block, each command as the harness's own `registration` writes it. */
+const asRegistered = (
+  registration: HookProtocol["registration"],
+  compiled: unknown,
+): readonly ReturnType<HookProtocol["registration"]>[] =>
+  normalizeHooks(compiled).map(({ event, matcher, command, onFailure }) =>
+    registration(event, matcher ?? undefined, command, policyOf(onFailure)),
   );
-}
 
 /**
- * The TOML sibling of {@link mergeHooksJson}: testbud's own lines are written
- * flat. What is already there may be flat, nested or neither, and is kept.
+ * `HookProtocol.mergeRegistrations`, made from the adapter's `registration`:
+ * what `compile` installs is then what `registration` tells a person to paste.
+ * Commands THIS hook file manages are replaced where they stood; every other
+ * entry is kept, the user's hooks sharing a matcher block with ours included. A
+ * key `registration` returns beside `hooks` (`version: 1`) is added when the
+ * file has none.
+ *
+ * @param registration - the adapter's own, passed as a value.
+ * @param projectRootTokens - `PluginLayout.projectRootTokens`: a wired path is
+ *   compared without them.
+ * @beta
+ * @experimental
  */
-export function mergeHooksToml(
-  existing: Settings,
-  compiled: CompiledHooks,
-  hookPath: string,
-  rootTokens: readonly string[],
-): Settings {
-  const flat = Object.fromEntries(
-    Object.entries(compiled).map(([event, entries]) => [
-      event,
-      entries.flatMap(toTomlEntries),
-    ]),
-  );
-  return mergeHookEntries(existing, flat, runsHook(hookPath, rootTokens));
+export function experimental_mergeAsRegistered(
+  registration: HookProtocol["registration"],
+  projectRootTokens: readonly string[] = [],
+): HookProtocol["mergeRegistrations"] {
+  return (existing, compiled, managedBy) => {
+    const blocks = asRegistered(registration, compiled);
+    // No library here: the hook runtime loads this module on every decision.
+    const events = blocks.flatMap(({ hooks }) => Object.keys(hooks));
+    const fresh = Object.fromEntries(
+      events.map((event) => [
+        event,
+        blocks.flatMap(({ hooks }) => hooks[event] ?? []),
+      ]),
+    );
+    const beside = Object.fromEntries(
+      blocks
+        .flatMap((block) => Object.entries(block))
+        .filter(([key]) => key !== "hooks"),
+    );
+    return mergeHookEntries(
+      { ...beside, ...existing },
+      fresh,
+      runsHook(managedBy, projectRootTokens),
+    );
+  };
 }
 
 /**

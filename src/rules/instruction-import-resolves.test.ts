@@ -26,6 +26,7 @@ const findingsOf = (issues: readonly Held<UnresolvedImport>[]) =>
     deadReferences: () => [],
     documentedCommands: () => ({ commands: [], project: {} }),
     unclaimedSurfaces: [],
+    declaredHooks: [],
     instructionImportIssues: issues,
   });
 
@@ -45,6 +46,7 @@ describe("instruction-import-resolves", () => {
             deadReferences: () => [],
             documentedCommands: () => ({ commands: [], project: {} }),
             unclaimedSurfaces: [],
+            declaredHooks: [],
             instructionImportIssues: [ISSUE, { ...ISSUE, from: "kept.md" }],
           },
           (path) => path === "kept.md",
@@ -102,6 +104,7 @@ describe("instruction-import-resolves — scope and kinds", () => {
       deadReferences: () => [],
       documentedCommands: () => ({ commands: [], project: {} }),
       unclaimedSurfaces: [],
+      declaredHooks: [],
       instructionImportIssues: [ISSUE, local, hidden],
     };
     expect(

@@ -11,10 +11,12 @@ import { expect, it } from "vitest";
 import {
   GROUP_NAMES,
   GROUP_SET_NAMES,
+  LINTER_NAMES,
   RULE_IDS,
   RULE_IDS_IN_IDENTIFIERS,
   RULE_IDS_NOT_IN_STRINGS,
 } from "./fence-names.mjs";
+import { BUILTIN_LINTERS } from "../src/core/spec.js";
 import { RULE_GROUPS } from "../src/rules/groups.js";
 import { RULES } from "../src/rules/index.js";
 
@@ -22,6 +24,10 @@ it("the group-name fence lists exactly the groups", () => {
   expect([...GROUP_NAMES, ...GROUP_SET_NAMES].sort()).toEqual(
     Object.keys(RULE_GROUPS).sort(),
   );
+});
+
+it("the linter-name fence lists exactly the built-in linters", () => {
+  expect(new Set(LINTER_NAMES)).toEqual(new Set(BUILTIN_LINTERS));
 });
 
 it("the rule-id fence reads exactly the rule set's ids", () => {

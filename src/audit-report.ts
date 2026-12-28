@@ -11,6 +11,10 @@
  * timestamp is attached by the CLI at write time, never by this pure builder, so
  * the embedded-in-HTML form stays deterministic).
  */
+import {
+  switchedOffHooks,
+  type SwitchedOffHooks,
+} from "./core/switched-off-hooks.js";
 import { checkedCoverage, type CheckedCoverage } from "./checked-files.js";
 import { hasAtLeast, map } from "remeda";
 import {
@@ -286,6 +290,12 @@ export interface AuditReport {
    */
   readonly deprecatedKeyFiles?: readonly Held<DeprecatedKeyFilesFinding>[];
   /**
+   * The hooks a committed setting switches off, per hook file and setting: they
+   * are declared and never run. Advisory, never scored. Present only when there
+   * are some. Additive/optional — schema version unchanged.
+   */
+  readonly switchedOffHooks?: readonly SwitchedOffHooks[];
+  /**
    * The UNGRADED rule groups — checks testbud ships but has not measured as
    * reliable enough to grade you on. One block per group with a rule this run
    * turned on (a preset, `--preset=`, or the rule in `rules`), headed by the
@@ -377,7 +387,7 @@ export interface AuditReport {
 
 /** An entry no harness loads; `id` says which one of a file that holds several. */
 export interface NotLoadedEntry {
-  readonly surface: "skill" | "agent" | "command";
+  readonly surface: "skill" | "agent" | "command" | "hook";
   readonly path: string;
   readonly id?: string;
   readonly why: string;
@@ -532,9 +542,14 @@ function contextCostOf({
  */
 function scanFindingLists(
   report: FilteredScan<ScanReport>,
-): Pick<AuditReport, "deprecatedKeyFiles" | "ungraded" | "findings"> {
+): Pick<
+  AuditReport,
+  "deprecatedKeyFiles" | "switchedOffHooks" | "ungraded" | "findings"
+> {
   const found = report.findings.filter((r) => r.findings.length > 0);
+  const off = switchedOffHooks(report.declaredHooks);
   return {
+    ...(off.length > 0 ? { switchedOffHooks: off } : {}),
     ...(report.ungraded.length > 0 ? { ungraded: report.ungraded } : {}),
     ...(found.length > 0 ? { findings: found } : {}),
     ...(report.deprecatedKeyFiles.length > 0

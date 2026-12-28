@@ -29,6 +29,8 @@ describe("plugin-root output styles", () => {
 describe("isHarnessPath — top-level surfaces only", () => {
   it("matches a top-level harness dir + root file", () => {
     expect(isHarnessPath("skills/x/SKILL.md")).toBe(true);
+    // Guards: a plugin with the vendor-neutral manifest alone reading as no plugin.
+    expect(isHarnessPath("plugin.json")).toBe(true);
     expect(isHarnessPath("hooks/guard.sh")).toBe(true);
     expect(isHarnessPath(".claude/settings.json")).toBe(true);
     expect(isHarnessPath(".claude-plugin/plugin.json")).toBe(true);

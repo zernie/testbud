@@ -310,15 +310,27 @@ const runLines = (run: RunFacts<unknown>): readonly string[] => [
   ...reportLines(run.report),
 ];
 
-/** What the runs spent, as the harness reported it: never a cost it did not print. Pure. */
+const usd = (cost: number): string => `$${cost.toFixed(4)}`;
+
+/** What no run reported a cost for: the judge's part is all there is to print. */
+const judgeOnly = (judge: number | undefined): string =>
+  judge === undefined
+    ? "cost not reported"
+    : `${usd(judge)} for the judge, the runs' cost not reported`;
+
+/** What an eval cost, its runs and its judge, naming each part that is missing. */
+function costText(b: UsageSummary): string {
+  const { costUnreportedRuns: silent, judgeCostUsd: judge } = b;
+  if (silent === b.runs) return judgeOnly(judge);
+  const notes = [
+    ...(judge === undefined ? [] : [`${usd(judge)} of it the judge`]),
+    ...(silent > 0 ? [`${String(silent)} run(s) reported no cost`] : []),
+  ].join(", ");
+  const total = usd(b.totalCostUsd + (judge ?? 0));
+  return notes === "" ? total : `${total} (${notes})`;
+}
+
+/** What the eval spent, its judge included, as the harness reported it: never a cost it did not print. Pure. */
 export function billLine(b: UsageSummary): string {
-  const unpriced =
-    b.costUnreportedRuns > 0
-      ? ` (${String(b.costUnreportedRuns)} run(s) reported no cost)`
-      : "";
-  const cost =
-    b.costUnreportedRuns === b.runs
-      ? "cost not reported"
-      : `$${b.totalCostUsd.toFixed(4)}${unpriced}`;
-  return `${String(b.runs)} run(s) · ${cost} · ${String(Math.round(b.totalDurationMs / 1000))}s`;
+  return `${String(b.runs)} run(s) · ${costText(b)} · ${String(Math.round(b.totalDurationMs / 1000))}s`;
 }

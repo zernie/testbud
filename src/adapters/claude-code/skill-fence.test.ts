@@ -14,6 +14,7 @@ import type { DeepReadonly } from "ts-essentials";
 import type { z } from "zod";
 
 import { compileSkill } from "../../core/compile.js";
+import { LINTER_REGISTRY } from "../../linters/registry.io.js";
 import { fenceContext } from "../../core/skill-fence.js";
 import type { SkillSpec } from "../../core/spec.js";
 import { declareSpecHostFormats } from "../../core/spec-host-format.js";
@@ -219,12 +220,15 @@ describe("compileSkill through this port", () => {
       basePath: process.cwd(),
       specFile,
       dialect: claudeCodeAdapter.dialect,
-      fence: fenceContext({
-        harnesses: [claudeCodeAdapter],
-        skillPath: HOME,
-        specFile,
-        agentsOnDisk: [],
-      }),
+      fence: {
+        ...fenceContext({
+          harnesses: [claudeCodeAdapter],
+          skillPath: HOME,
+          specFile,
+          agentsOnDisk: [],
+        }),
+        linterRegistry: LINTER_REGISTRY,
+      },
     });
     assert.deepEqual(r.errors, []);
     assert.ok(r.companion !== null);

@@ -210,9 +210,9 @@ correct code gets switched off rather than fixed. Err toward silence.
 
 ## Adding a new linter
 
-A linter is ONE `LinterAdapter` in the `LINTERS` registry (`src/core/linters.ts`) —
+A linter is ONE `LinterAdapter` in the `LINTERS` registry (`src/linters/registry.io.ts`) —
 a `Record<BuiltinLinter, LinterAdapter>`, so a missing linter is a `tsc` error and
-`src/core/linter-contract.test.ts` catches any docs/site drift. The full
+`src/linters/linter-contract.test.ts` catches any docs/site drift. The full
 step-by-step lives in the `add-a-linter` contributor skill
 (`.claude/skills/add-a-linter/SKILL.md`); in short:
 

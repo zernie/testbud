@@ -4,7 +4,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { extractDocRefs, findDocRefs } from "./doc-refs.js";
+import { LINTER_REGISTRY } from "../linters/registry.io.js";
 import { makeTmpDir, cleanupTmpDir } from "./test-utils.js";
+
+const docRefsIn = (basePath: string): ReturnType<typeof findDocRefs> =>
+  findDocRefs({ basePath, linterRegistry: LINTER_REGISTRY });
 
 describe("extractDocRefs()", () => {
   it("extracts enforce/file/cmd/ref calls from ts code blocks", () => {
@@ -160,7 +164,7 @@ describe("findDocRefs() — placeholder + unverifiable handling", () => {
         JSON.stringify({ name: "t", devDependencies: { eslint: "*" } }),
       );
 
-      const report = findDocRefs({ basePath: dir });
+      const report = docRefsIn(dir);
       assert.equal(report.refs.length, 2);
       assert.equal(report.placeholders, 1);
     } finally {
@@ -180,7 +184,7 @@ describe("findDocRefs() — placeholder + unverifiable handling", () => {
         ].join("\n"),
       );
 
-      const report = findDocRefs({ basePath: dir });
+      const report = docRefsIn(dir);
       assert.equal(report.refs.length, 1);
       assert.equal(report.errors.length, 0);
       assert.equal(report.unverified, 1);
@@ -212,7 +216,7 @@ describe("findDocRefs()", () => {
         ].join("\n"),
       );
 
-      const report = findDocRefs({ basePath: dir });
+      const report = docRefsIn(dir);
       assert.equal(report.refs.length, 4);
       assert.equal(report.errors.length, 2);
       const errValues = report.errors.map((e) => e.value).sort();
@@ -229,7 +233,7 @@ describe("findDocRefs()", () => {
         join(dir, "README.md"),
         '```ts\ncmd("npm run build")\n```\n',
       );
-      const none = findDocRefs({ basePath: dir });
+      const none = docRefsIn(dir);
       // Guards: no manifest to check against is not a missing script.
       assert.equal(none.errors.length, 0);
       assert.equal(none.unverified, 1);
@@ -238,7 +242,7 @@ describe("findDocRefs()", () => {
         join(dir, "package.json"),
         '{"scripts": {"build": "tsc"},}',
       );
-      const broken = findDocRefs({ basePath: dir });
+      const broken = docRefsIn(dir);
       // Guards: a manifest that does not parse is a finding, never "not found".
       assert.equal(broken.errors.length, 1);
       assert.match(broken.errors[0]?.message ?? "", /does not parse/);
@@ -262,7 +266,7 @@ describe("findDocRefs()", () => {
         ].join("\n"),
       );
 
-      const report = findDocRefs({ basePath: dir });
+      const report = docRefsIn(dir);
       assert.equal(report.filesIgnored, 1);
       assert.equal(report.refs.length, 0);
       assert.equal(report.errors.length, 0);
@@ -286,7 +290,7 @@ describe("findDocRefs()", () => {
       );
       writeFileSync(join(dir, "README.md"), "no code blocks here");
 
-      const report = findDocRefs({ basePath: dir });
+      const report = docRefsIn(dir);
       assert.equal(report.filesScanned, 1);
       assert.equal(report.refs.length, 0);
     } finally {

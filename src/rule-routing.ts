@@ -45,7 +45,7 @@ import {
   matchesWholeToken,
   type LinterName,
 } from "./rule-inventory.js";
-import type { RuleCatalog, AvailableRule } from "./core/rule-catalog.js";
+import type { RuleCatalog, AvailableRule } from "./core/available-rules.js";
 import { NORM_SIGNAL } from "./rule-signals.js";
 import { RULE_MARKER_SOURCE } from "./core/enforce-marker.js";
 

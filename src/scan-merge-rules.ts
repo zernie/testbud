@@ -61,6 +61,11 @@ export const LIST_RULES: ListRules = {
     about: (h) => registration(h).says,
     rank: (h) => HOOK_LINE_RANK[h.line.kind],
   },
+  declaredHooks: {
+    files: (h) => [h.file],
+    about: (h) => h.names,
+    rank: (h) => (h.switched.kind === "off" ? 1 : 0),
+  },
   handWrittenHooks: {
     files: (h) => registration(h).files,
     about: (h) => registration(h).says,

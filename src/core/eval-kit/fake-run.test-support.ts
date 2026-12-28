@@ -103,7 +103,7 @@ export const TAKES_ALL: RunDefaults = {
   experimental_interceptTools: {
     kind: "settings-hook",
     event: "Before",
-    hooksOff: [],
+    hooksOn: {},
   },
   experimental_stubs: { kind: "path-stubs" },
   experimental_workspace: { kind: "in-cwd", laidPaths: [] },
@@ -140,6 +140,7 @@ export const onFake = (patch: Partial<PlanTarget> = {}): PlanTarget => ({
   harness: "fake",
   defaults: TAKES_ALL,
   installsStubs: true,
+  hookSwitches: () => [],
   ...patch,
 });
 
@@ -158,6 +159,7 @@ export function fakePort(
     harness: "fake",
     defaults: TAKES_ALL,
     installsStubs: true,
+    hookSwitches: () => [],
     ran,
     async run(request, use) {
       ran.push(request);

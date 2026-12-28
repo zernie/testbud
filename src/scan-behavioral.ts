@@ -59,7 +59,7 @@ import type { EvalHost } from "./core/eval-host.js";
 import { evalSandboxLine } from "./core/sandbox-texts.js";
 import type { SandboxOption } from "./core/confinement.js";
 import { ContainerRefusalError } from "./eval-refusal.js";
-import { hookSourceOf, manifestNameIn } from "./hook-blocks.js";
+import { manifestNameIn } from "./hook-blocks.js";
 import { loadPlugin } from "./plugin-loader.js";
 import type { FileView } from "./core/file-view.js";
 import {
@@ -357,7 +357,7 @@ export async function probePluginTriggersWith(
     dir,
     opts,
     live,
-    plugin: { name: manifestNameIn(hookSourceOf(view), layout) },
+    plugin: { name: manifestNameIn(view, layout) },
   };
   // Only model-invocable, describable skills can auto-trigger; user-invoked and
   // description-less ones can't, so they're not behavioral candidates. Discover

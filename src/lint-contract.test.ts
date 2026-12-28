@@ -34,6 +34,7 @@ import { makeTmpDir, cleanupTmpDir, humanCliEnv } from "./core/test-utils.js";
 import { RULES } from "./rules/index.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
 import { declaringMd } from "./testing/harness-list.test-support.js";
+import { makePluginDir } from "./testing/plugin-dir.test-support.js";
 
 /** The human log's summary line: findings, errors, warnings. */
 const SUMMARY = /(\d+) findings?: (\d+) errors?, (\d+) warnings? \(exit \d+\)/;
@@ -110,7 +111,7 @@ function bundle(root: string, name: string, long: boolean): void {
 }
 
 beforeEach(() => {
-  dir = makeTmpDir();
+  dir = makePluginDir();
   writeFileSync(
     join(dir, ".testbudrc.json"),
     declaringMd({ rules: { "skill-description-budget": "warn" } }),

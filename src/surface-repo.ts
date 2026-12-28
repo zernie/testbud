@@ -25,7 +25,8 @@ function hiddenIn(
   };
 }
 
-const textAt = (view: FileView, path: string): string | null => {
+/** The text of a file of the repository, or `null` when there is none to read. */
+export const textAt = (view: FileView, path: string): string | null => {
   const read = view.read(join(view.root, path));
   return read.kind === "text" ? read.text : null;
 };

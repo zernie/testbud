@@ -274,6 +274,11 @@ function materialise(src: DemoSource, tmp: string): void {
         recursive: true,
         verbatimSymlinks: true,
       });
+      if (t.readRoot)
+        writeFileSync(
+          join(dest, ".testbudrc.json"),
+          JSON.stringify({ harnesses: { [src.harness]: { roots: ["."] } } }),
+        );
       return;
     case "clone": {
       const fs = statfsSync(tmp);

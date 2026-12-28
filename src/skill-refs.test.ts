@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { brokenSkillRefs, formatSkillRefIssue } from "./skill-refs.js";
 import { scanPlugin } from "./scan.js";
 import { scanFiles } from "./scan-files.js";
-import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+import { cleanupTmpDir } from "./core/test-utils.js";
 import { claudeCodeLayout } from "./adapters/claude-code/layout.js";
 import { claudeCodeDialect } from "./adapters/claude-code/dialect.js";
 import { diskView } from "./host/disk-view.io.js";
@@ -19,6 +19,10 @@ import { mapView } from "./core/map-view.js";
 import type { SurfaceRecords, SurfaceSource } from "./core/surface-source.js";
 import { FILE, odd, withSources } from "./json-harness.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
+import {
+  makePluginDir,
+  PLUGIN_MANIFEST,
+} from "./testing/plugin-dir.test-support.js";
 
 const s = (name: string, content: string) => ({
   name,
@@ -121,7 +125,7 @@ Compose with \`find-venues\` when the venue is still open.
 test("skill→skill refs are found in a `skills/` plugin, not just under `.claude/`", () => {
   for (const root of ["skills", ".claude/skills"]) {
     // The disk scanner.
-    const dir = makeTmpDir("skill-refs");
+    const dir = makePluginDir("skill-refs");
     try {
       mkdirSync(join(dir, root, "find-venue"), { recursive: true });
       mkdirSync(join(dir, root, "verify-citations"), { recursive: true });
@@ -144,6 +148,7 @@ test("skill→skill refs are found in a `skills/` plugin, not just under `.claud
     assert.equal(
       (
         scanFiles({
+          ...PLUGIN_MANIFEST,
           [`${root}/find-venue/SKILL.md`]: REF_A,
           [`${root}/verify-citations/SKILL.md`]: REF_B,
         }).skillRefIssues ?? []

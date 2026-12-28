@@ -25,7 +25,7 @@ import {
   existsSync,
   rmSync,
 } from "node:fs";
-import { join, resolve, dirname } from "node:path";
+import { basename, join, resolve, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { execSync, spawnSync } from "node:child_process";
 
@@ -40,6 +40,7 @@ import { z } from "zod";
 import { RULES } from "./rules/index.js";
 import { runCliInProcess, type CliResult } from "./host/cli-in-process.io.js";
 import { AUDIT_SCHEMA_VERSION } from "./audit-report.js";
+import { asPlugin } from "./testing/plugin-dir.test-support.js";
 
 /** The part of `audit --json` the adoption tests read — parsed, not cast. */
 const adoptableReport = z.object({
@@ -79,7 +80,8 @@ const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
  * The harness that reads `CLAUDE.md`, by name: for fixtures that hold no
  * harness's own file, where a headless run never guesses one (#1025).
  */
-const MD_HARNESS = adapterForInstructionFile("CLAUDE.md")?.name ?? "";
+const MD_ADAPTER = adapterForInstructionFile("CLAUDE.md");
+const MD_HARNESS = MD_ADAPTER?.name ?? "";
 const HARNESS = `--harness=${MD_HARNESS}`;
 const agentsReader = adapterForInstructionFile("AGENTS.md");
 const AGENTS_HARNESS = agentsReader?.name ?? "";
@@ -1265,7 +1267,7 @@ describe("scan default output — health score header", () => {
   let root: string;
 
   beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), "scan-score-"));
+    root = asPlugin(mkdtempSync(join(tmpdir(), "scan-score-")));
     // A clean plugin — CLAUDE.md + one well-formed skill (nothing broken).
     mkdirSync(join(root, "skills", "greet"), { recursive: true });
     writeFileSync(join(root, "CLAUDE.md"), "# Project\nRun the build.\n");
@@ -1317,7 +1319,7 @@ describe("audit default artifacts (html + json) written to .testbud/report/", ()
   let root: string;
 
   beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), "audit-artifacts-"));
+    root = asPlugin(mkdtempSync(join(tmpdir(), "audit-artifacts-")));
     mkdirSync(join(root, "skills", "greet"), { recursive: true });
     writeFileSync(join(root, "CLAUDE.md"), "# Project\n");
     writeFileSync(
@@ -1364,6 +1366,8 @@ describe("lint scopes surface checks to an explicit directory (P0-2)", () => {
   beforeAll(() => {
     repo = mkdtempSync(join(tmpdir(), "vig-lint-scope-"));
     // pkgA ships a subagent with a typo'd tool → subagent-tool-contract fires.
+    asPlugin(join(repo, "pkgA"));
+    asPlugin(join(repo, "pkgB"));
     mkdirSync(join(repo, "pkgA", "agents"), { recursive: true });
     writeFileSync(
       join(repo, "pkgA", "agents", "bad.md"),
@@ -1721,7 +1725,7 @@ describe("lint of a foreign repo does not satisfy target refs from the caller's 
     );
     // The TARGET repo (elsewhere) has a skill referencing scripts/foo.py, which
     // is MISSING in the target. The caller's file must not satisfy it.
-    target = mkdtempSync(join(tmpdir(), "vig-target-"));
+    target = asPlugin(mkdtempSync(join(tmpdir(), "vig-target-")));
     mkdirSync(join(target, "skills", "rca"), { recursive: true });
     writeFileSync(
       join(target, "skills", "rca", "SKILL.md"),
@@ -1902,6 +1906,44 @@ describe("`nothing to audit here` is a distinct outcome, not a grade of F", () =
     }
   });
 
+  it("documents in a root folder only a plugin has are named, with the reason", async () => {
+    // Guards: pages about agents graded as agents, or "nothing" with no word of them.
+    const [folder] = MD_ADAPTER?.layout.surfaces.agent ?? [];
+    assert.ok(folder);
+    const root = mkdtempSync(join(tmpdir(), "scan-docs-"));
+    try {
+      const dir = join(root, basename(folder.dir));
+      mkdirSync(dir);
+      writeFileSync(join(dir, "design.md"), "# How our agents talk\n");
+      const r = await run(`audit ${root} ${HARNESS}`);
+      assert.equal(r.exitCode, 2, r.stdout + r.stderr);
+      assert.match(r.stderr, /design\.md.*only in a plugin.*"roots"/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("beside an instruction file they are named too, with no --verbose", async () => {
+    // Guards: the grade gone and "0 skills were read" the only word about it.
+    assert.ok(MD_ADAPTER);
+    const { layout } = MD_ADAPTER;
+    const [folder] = layout.surfaces.agent ?? [];
+    assert.ok(folder);
+    const root = mkdtempSync(join(tmpdir(), "scan-docs-beside-"));
+    try {
+      const dir = join(root, basename(folder.dir));
+      mkdirSync(dir);
+      writeFileSync(join(dir, "design.md"), "# How our agents talk\n");
+      writeFileSync(join(root, layout.instructionFile), "# Repo\n\nUse npm.\n");
+      const r = await run(`audit ${root} ${HARNESS}`);
+      assert.equal(r.exitCode, 0, r.stdout + r.stderr);
+      const said = r.stdout.replace(/\s+/g, " ");
+      assert.match(said, /not loaded:.*design\.md.*only in a plugin.*"roots"/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("--json still emits the report for an empty target (machine contract kept)", async () => {
     const root = mkdtempSync(join(tmpdir(), "scan-empty-json-"));
     try {
@@ -2050,6 +2092,7 @@ describe("audit → a rule that is off shows nothing", () => {
   };
 
   beforeAll(() => {
+    asPlugin(dir);
     mkdirSync(join(dir, "hooks"), { recursive: true });
     writeFileSync(join(dir, "CLAUDE.md"), "# Instructions\nRun `npm test`.\n");
     writeFileSync(

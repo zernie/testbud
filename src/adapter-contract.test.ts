@@ -49,6 +49,7 @@ import { runHarnessTest } from "./entries/index.js";
 import { runDriverConformance } from "./driver-conformance.js";
 import { testProc } from "./eval.test-support.js";
 import { UNREAD_KEYS } from "./eval-migration.js";
+import { AGENT_PROTOTYPES } from "./testing/agent-prototypes.test-support.js";
 import { suite } from "./testing/harnesses.test-support.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import {
@@ -74,6 +75,7 @@ const UNREGISTERED_PROTOTYPES = ["opencode"];
  */
 const PROTOTYPES = [
   opencodeAdapter,
+  ...AGENT_PROTOTYPES,
 ] as const satisfies readonly HarnessAdapter[];
 
 /** Every implementation of the port in this repo: shipped and prototype. */
@@ -349,8 +351,8 @@ describe("adapter registry is complete", () => {
     // `eslint.config.mjs` builds `local/no-harness-names`'s name list by reading
     // `src/adapters/`, so that a new adapter turns the rule on for its name with
     // no edit anywhere. That only holds while dir name == adapter name, which is
-    // not otherwise checked for PROTOTYPES — the registered half is covered by
-    // the completeness test above.
+    // not otherwise checked for the prototype that has a directory — the
+    // registered half is covered by the completeness test above.
     const dirs = new Set(
       readdirSync(resolve(import.meta.dirname, "adapters"), {
         withFileTypes: true,
@@ -358,7 +360,8 @@ describe("adapter registry is complete", () => {
         .filter((e) => e.isDirectory())
         .map((e) => e.name),
     );
-    for (const adapter of ALL_IMPLEMENTATIONS) {
+    const kitOnly = new Set<HarnessAdapter>(AGENT_PROTOTYPES);
+    for (const adapter of ALL_IMPLEMENTATIONS.filter((a) => !kitOnly.has(a))) {
       expect(
         dirs.has(adapter.name),
         `adapter "${adapter.name}" has no src/adapters/${adapter.name}/ — the lint rule would not know its name`,

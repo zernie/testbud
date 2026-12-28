@@ -32,6 +32,7 @@ import {
   shownBy,
   stabilize,
 } from "./scan-report-compare.js";
+import { PLUGIN_MANIFEST } from "./testing/plugin-dir.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 
 const shown = shownBy(RULES, RULE_GROUPS);
@@ -406,6 +407,7 @@ describe("scanFiles — non-plugin and empty inputs", () => {
  */
 describe("a path in a script or test body is never a broken reference (#442)", () => {
   const plugin: Record<string, string> = {
+    ...PLUGIN_MANIFEST,
     "hooks/hooks.json": JSON.stringify({
       hooks: {
         SessionStart: [

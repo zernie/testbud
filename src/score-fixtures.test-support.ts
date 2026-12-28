@@ -77,6 +77,7 @@ const EMPTY_LISTS = [
   "agents",
   "hooks",
   "hookInventory",
+  "declaredHooks",
   "handWrittenHooks",
   "staleHooks",
   "hookEventIssues",

@@ -19,8 +19,14 @@
 import { codexCanaryTable } from "./canary.js";
 import type { HookProtocol } from "../../core/hook-protocol.js";
 import { codexInitRows } from "./init-rows.js";
-import { mergeHooksToml } from "../../hook-install.js";
+import { experimental_mergeAsRegistered } from "../../hook-install.js";
 import { codexLayout } from "./layout.js";
+
+/** Codex is FLAT: `[[hooks.<event>]]` carries one `{matcher?, command}` per entry. */
+const registration: HookProtocol["registration"] = (on, matcher, command) => {
+  const entry = matcher === undefined ? { command } : { matcher, command };
+  return { hooks: { [on]: [entry] } };
+};
 
 export const codexHookProtocol: HookProtocol = {
   name: "codex",
@@ -57,18 +63,9 @@ export const codexHookProtocol: HookProtocol = {
     "permission_mode",
     "PLUGIN_ROOT",
   ],
-  // Codex is FLAT: `[[hooks.<event>]]` carries one `{matcher?, command}` per
-  // entry. Same fact `toTomlEntries` encodes on the merge side.
-  registration(on, matcher, command) {
-    const entry = matcher === undefined ? { command } : { matcher, command };
-    return { hooks: { [on]: [entry] } };
-  },
-  mergeRegistrations(existing, compiled, managedBy) {
-    return mergeHooksToml(
-      existing,
-      compiled as Parameters<typeof mergeHooksToml>[1],
-      managedBy,
-      codexLayout.projectRootTokens ?? [],
-    ) as Record<string, unknown>;
-  },
+  registration,
+  mergeRegistrations: experimental_mergeAsRegistered(
+    registration,
+    codexLayout.projectRootTokens,
+  ),
 };

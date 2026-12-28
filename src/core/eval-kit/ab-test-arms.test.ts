@@ -66,6 +66,7 @@ describe("an arm may intercept a tool by a RegExp", () => {
   /** A harness that denies a call with a hook in the run's settings. */
   const HOOKED = {
     harness: "h",
+    hookSwitches: () => [],
     defaults: {
       model: { kind: "passed", model: "m" },
       tools: TAKES_TOOLS,
@@ -74,7 +75,7 @@ describe("an arm may intercept a tool by a RegExp", () => {
       experimental_interceptTools: {
         kind: "settings-hook",
         event: "PreToolUse",
-        hooksOff: [],
+        hooksOn: {},
       },
     },
   } as const;

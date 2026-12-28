@@ -72,7 +72,7 @@ const HOOKLESS: LivePortOptions["live"] = {
     experimental_interceptTools: {
       kind: "settings-hook",
       event: "Before",
-      hooksOff: [],
+      hooksOn: {},
     },
   },
   evalDriver: {

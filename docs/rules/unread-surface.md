@@ -46,6 +46,9 @@ The line says how much testbud knows:
 
 ## What it does not flag
 
+- **A root folder your harness reads only in a plugin**, in a repository that is
+  no plugin. `audit` lists its files under "Not loaded", with the reason and the
+  [`roots`](../configuration.md) line that has them read anyway.
 - **A plugin your repository lists or switches on.** Its folder is a
   [setup of its own](../audit.md#a-repository-with-more-than-one-setup), and
   `audit` names it.

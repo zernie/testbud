@@ -276,16 +276,26 @@ For a repo that is **not** a published `.claude-plugin/` marketplace: a CI-teste
 
 ### The three repo shapes testbud recognizes
 
-You do **not** need a `plugin.json` or a marketplace layout. testbud loads any of
-these as first-class:
+| Shape                      | Where skills live                                                                           | What testbud needs     |
+| -------------------------- | ------------------------------------------------------------------------------------------- | ---------------------- |
+| **Plain Claude Code repo** | `.claude/skills/<name>/SKILL.md` (+ `.claude/agents`, `.claude/settings.json`, `CLAUDE.md`) | nothing                |
+| **Published plugin**       | `skills/<name>/SKILL.md` + `.claude-plugin/plugin.json`                                     | nothing                |
+| **Skills library**         | `skills/<name>/SKILL.md` at the repo root, no manifest                                      | one line in the config |
 
-| Shape                      | Where skills live                                                                           | Typical repo                     |
-| -------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------- |
-| **Published plugin**       | `skills/<name>/SKILL.md` + `.claude-plugin/plugin.json`                                     | a marketplace plugin             |
-| **Skills library**         | `skills/<name>/SKILL.md` at the repo root, no manifest                                      | a CI-tested skill monorepo       |
-| **Plain Claude Code repo** | `.claude/skills/<name>/SKILL.md` (+ `.claude/agents`, `.claude/settings.json`, `CLAUDE.md`) | a normal user repo, not a plugin |
+Claude Code reads a root `skills/`, `agents/` or `commands/` folder only when the
+repo is a plugin. In any other repo an `agents/` folder may just as well hold
+documentation, so testbud lists those files as "not loaded" and does not grade them.
 
-Point `audit`/`lint` at the repo root and testbud reads every shape it finds.
+If your repo is a skills library, say so in `.testbudrc.json`:
+
+```json
+{ "harnesses": { "claude-code": { "roots": ["."] } } }
+```
+
+The repo counts as a plugin, with no config, when it has `.claude-plugin/plugin.json`
+or a root [Agent Plugins](for-plugin-authors.md#6-ship-it-in-the-portable-agent-plugins-format)
+`plugin.json`, or when a marketplace in the same repo lists it.
+
 You can also point it at a **skill directory** (the dir holding one
 `SKILL.md`) and it scans just that skill.
 
@@ -294,7 +304,7 @@ npx testbud audit .                      # the whole repo
 npx testbud audit skills/rca-investigation   # one skill dir
 ```
 
-ℹ️ **A repo with BOTH `skills/` and `.claude/skills/` is audited as both**, because
+ℹ️ **A plugin with BOTH `skills/` and `.claude/skills/` is audited as both**, because
 Claude Code loads both:
 
 > Plugin skills use a `plugin-name:skill-name` namespace, so they can't conflict

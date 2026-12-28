@@ -20,7 +20,12 @@ import {
 } from "./scan.js";
 import { COVERAGE_ARTIFACT_VERSION, surfaceSha } from "./coverage-artifact.js";
 import { loadPlugin } from "./adapters/claude-code/plugin-loader.js";
-import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+import { cleanupTmpDir } from "./core/test-utils.js";
+import {
+  asPlugin,
+  makePluginDir,
+  PLUGIN_MANIFEST,
+} from "./testing/plugin-dir.test-support.js";
 import type { PluginLayout } from "./core/layout.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { claudeCodeLayout } from "./adapters/claude-code/layout.js";
@@ -70,7 +75,7 @@ function write(dir: string, rel: string, content: string): void {
 }
 
 function fixture(): string {
-  const dir = makeTmpDir("scan");
+  const dir = makePluginDir("scan");
   write(
     dir,
     "skills/good/SKILL.md",
@@ -138,7 +143,7 @@ function fixture(): string {
 test("scanPlugin discovers skills in an end-user .claude/skills repo (not a plugin)", () => {
   // The majority shape: a plain CC user, skills under `.claude/skills/`, no
   // plugin.json. Before this the report was empty (F/0 "no loadable surface").
-  const dir = makeTmpDir("scan-userrepo");
+  const dir = makePluginDir("scan-userrepo");
   try {
     write(dir, "CLAUDE.md", "# proj\n");
     write(
@@ -169,7 +174,7 @@ test("scanPlugin resolves a .claude/skills skill's bundled resource on real disk
   // A `.claude/skills` skill materializes under the same canonical key as a
   // repo-root one; its bundled resource must resolve against its REAL dir
   // (`.claude/skills/rca/`), not a reverse-guessed `skills/rca/`.
-  const dir = makeTmpDir("scan-userres");
+  const dir = makePluginDir("scan-userres");
   try {
     write(dir, "CLAUDE.md", "# proj\n");
     write(
@@ -190,7 +195,7 @@ test("scanPlugin resolves a .claude/skills skill's bundled resource on real disk
 });
 
 test("scanPlugin loads a single skill directory passed directly", () => {
-  const dir = makeTmpDir("scan-oneskill");
+  const dir = makePluginDir("scan-oneskill");
   try {
     write(
       dir,
@@ -209,7 +214,7 @@ test("sharedDirs resolve against sharedDirsRoot, not a scoped subdir (P1-4 + P0-
   // The skill lives in a subdir; the shared `scripts/` tree is at the REPO root.
   // A scoped scan (scanRoot = the subdir) must still resolve the shared ref
   // against the repo root, not the subdir — else the two features conflict.
-  const repo = makeTmpDir("scan-shared-scoped");
+  const repo = makePluginDir("scan-shared-scoped");
   try {
     write(
       repo,
@@ -217,7 +222,7 @@ test("sharedDirs resolve against sharedDirsRoot, not a scoped subdir (P1-4 + P0-
       "---\nname: rca\ndescription: uses a shared script tree\n---\nRun `scripts/leak.py`.\n",
     );
     write(repo, "scripts/leak.py", "# shared tree at the repo root\n");
-    const sub = join(repo, "packages", "foo");
+    const sub = asPlugin(join(repo, "packages", "foo"));
     // With sharedDirsRoot = repo root → the shared ref resolves, no false flag.
     const ok = scanOne(diskView(sub), CC, {
       sharedDirs: ["scripts"],
@@ -246,9 +251,9 @@ for (const adapter of ADAPTERS) {
   if (skillsDir === null) continue;
   const scan = (dir: string) => scanOne(diskView(dir), adapter);
   test(`a repo-root-only skill ref is a note, never scored (#382, ${adapter.name})`, () => {
-    const repo = makeTmpDir("scan-382");
-    const noteOnly = makeTmpDir("scan-382-note");
-    const clean = makeTmpDir("scan-382-clean");
+    const repo = makePluginDir("scan-382");
+    const noteOnly = makePluginDir("scan-382-note");
+    const clean = makePluginDir("scan-382-clean");
     try {
       const skill = (body: string): string =>
         `---\nname: rca\ndescription: runs the repo's leak scanner before a commit\n---\n${body}\n`;
@@ -317,7 +322,7 @@ test("subagent classification is layout-driven (ready for new harnesses)", () =>
   // the layout. The classifier must find it there AND a default Claude Code scan
   // (agentDir "agents") must NOT — proving the dir is read from the layout, not
   // hard-coded.
-  const dir = makeTmpDir("scan-layout-agentdir");
+  const dir = makePluginDir("scan-layout-agentdir");
   write(
     dir,
     "subagents/reviewer.md",
@@ -404,7 +409,7 @@ test("scanPlugin reads a YAML block-scalar description (not just `>`)", () => {
   // Regression: wshobson/agents skills commonly write `description: >` / `>-`
   // folded blocks. The naive regex captured only the indicator, mislabeling a
   // richly-described skill as "no usable description".
-  const dir = makeTmpDir("scan-blockscalar");
+  const dir = makePluginDir("scan-blockscalar");
   write(
     dir,
     "skills/folded/SKILL.md",
@@ -424,7 +429,7 @@ test("scanPlugin reads a YAML block-scalar description (not just `>`)", () => {
 test("scanPlugin reads a multi-line QUOTED description (value on the next line)", () => {
   // trailofbits/react-pdf shape: `description:` then an indented quoted scalar.
   // Was mislabeled "no description" (can't trigger) — a false positive.
-  const dir = makeTmpDir("scan-quoted-desc");
+  const dir = makePluginDir("scan-quoted-desc");
   write(
     dir,
     "skills/q/SKILL.md",
@@ -437,7 +442,7 @@ test("scanPlugin reads a multi-line QUOTED description (value on the next line)"
 
 test("scanPlugin treats an existence-guarded hook command as optional, not missing", () => {
   // gmickel/flow-next shape: `[ ! -f x ] || x` — runs x only if present.
-  const dir = makeTmpDir("scan-guardhook");
+  const dir = makePluginDir("scan-guardhook");
   write(
     dir,
     ".claude-plugin/plugin.json",
@@ -472,7 +477,7 @@ test("scanPlugin treats an existence-guarded hook command as optional, not missi
 });
 
 test("scanPlugin lists every hand-written hook (a compiled one, by identity, excluded)", () => {
-  const dir = makeTmpDir("scan-hand-written");
+  const dir = makePluginDir("scan-hand-written");
   write(dir, "hooks/guard.sh", "#!/usr/bin/env bash\n");
   // A compiled hook: its source, the stamp compile recorded, and the exact line
   // compile writes for it.
@@ -535,7 +540,7 @@ test("scanPlugin lists every hand-written hook (a compiled one, by identity, exc
   cleanupTmpDir(dir);
 });
 test("scanPlugin lists no hand-written hooks when there are none", () => {
-  const dir = makeTmpDir("scan-no-manual-hooks");
+  const dir = makePluginDir("scan-no-manual-hooks");
   write(dir, "CLAUDE.md", "# x\n");
   const r = scanOne(diskView(dir), CC);
   assert.deepEqual(r.handWrittenHooks, []);
@@ -546,7 +551,7 @@ test("scanPlugin lists no hand-written hooks when there are none", () => {
 test("scanPlugin reports the instruction file on any repo (spec-managed vs hand-written)", () => {
   // A plain cc repo: just a CLAUDE.md, no plugin surface — scan must still
   // surface the instruction file, not look empty.
-  const bare = makeTmpDir("scan-instr-bare");
+  const bare = makePluginDir("scan-instr-bare");
   write(bare, "CLAUDE.md", "# Project\nRun the build.\n");
   const r1 = scanOne(diskView(bare), CC);
   assert.deepEqual(r1.harnesses[0].instructions, {
@@ -561,7 +566,7 @@ test("scanPlugin reports the instruction file on any repo (spec-managed vs hand-
   cleanupTmpDir(bare);
 
   // A spec-managed instruction file (a sibling CLAUDE.md.spec.ts).
-  const managed = makeTmpDir("scan-instr-managed");
+  const managed = makePluginDir("scan-instr-managed");
   write(managed, "CLAUDE.md", "# Project\n");
   write(managed, "CLAUDE.md.spec.ts", "export default {};\n");
   const r2 = scanOne(diskView(managed), CC);
@@ -577,7 +582,7 @@ test("scanPlugin reports the instruction file on any repo (spec-managed vs hand-
   cleanupTmpDir(managed);
 
   // No instruction file → null, no Instructions line.
-  const none = makeTmpDir("scan-instr-none");
+  const none = makePluginDir("scan-instr-none");
   write(none, "skills/foo/SKILL.md", "---\nname: foo\ndescription: foo\n---\n");
   const r3 = scanOne(diskView(none), CC);
   assert.equal(r3.harnesses[0].instructions, null);
@@ -586,7 +591,7 @@ test("scanPlugin reports the instruction file on any repo (spec-managed vs hand-
 });
 
 test("scanPlugin flags a never-available agent tool, suppresses unrecognized plugin tools", () => {
-  const dir = makeTmpDir("scan-toolcontract");
+  const dir = makePluginDir("scan-toolcontract");
   // A real-world shape (wshobson agent-teams): an unconditionally-withheld tool
   // (AskUserQuestion) mixed with a plugin-provided tool (TeamCreate) testbud
   // can't know, plus `Agent` and `TaskGet`, which ARE real and must not score —
@@ -621,7 +626,7 @@ test("scanPlugin keeps a main-session agent's withheld tools out of the score (#
   // Guards: a filter that keeps nothing would make this test vacuous.
   assert.ok(exercised.length > 0);
   for (const a of exercised) {
-    const dir = makeTmpDir("scan-mainsession");
+    const dir = makePluginDir("scan-mainsession");
     const key = (a.dialect.mainSessionAgentKeys ?? [])[0];
     const withheld = a.dialect.neverAvailableTools[0];
     const agentsDir = agentsHome(a.layout) ?? "agents";
@@ -652,7 +657,7 @@ test("scanPlugin notes a retired agent tool without scoring it (#1099)", () => {
   assert.ok(exercised.length > 0);
   for (const a of exercised) {
     for (const { name } of a.dialect.subagentToolVocabulary?.retired ?? []) {
-      const dir = makeTmpDir("scan-retired");
+      const dir = makePluginDir("scan-retired");
       const agentsDir = agentsHome(a.layout) ?? "agents";
       write(
         dir,
@@ -671,7 +676,7 @@ test("scanPlugin notes a retired agent tool without scoring it (#1099)", () => {
 });
 
 test("scanPlugin flags a typo'd agent tool with a did-you-mean", () => {
-  const dir = makeTmpDir("scan-tooltypo");
+  const dir = makePluginDir("scan-tooltypo");
   write(dir, "agents/t.md", "---\nname: t\ntools: Read, Edt\n---\nbody\n");
   const agent = scanOne(diskView(dir), CC).agents.find((a) => a.name === "t");
   assert.equal(agent?.toolIssues.length, 1);
@@ -679,7 +684,7 @@ test("scanPlugin flags a typo'd agent tool with a did-you-mean", () => {
 });
 
 test("scanPlugin: an inline ARRAY tools form parses (no [Read / Bash] artifacts)", () => {
-  const dir = makeTmpDir("scan-toolarray");
+  const dir = makePluginDir("scan-toolarray");
   write(
     dir,
     "agents/a.md",
@@ -691,7 +696,7 @@ test("scanPlugin: an inline ARRAY tools form parses (no [Read / Bash] artifacts)
 });
 
 test("scanPlugin flags a typo'd hook event, suppresses a framework/custom event", () => {
-  const dir = makeTmpDir("scan-hookevent");
+  const dir = makePluginDir("scan-hookevent");
   write(
     dir,
     ".claude-plugin/plugin.json",
@@ -718,7 +723,7 @@ test("scanPlugin flags a typo'd hook event, suppresses a framework/custom event"
 
 test("scanPlugin does NOT flag a hooks ARRAY (non-CC custom format)", () => {
   // ananddtyagi/sugar shape: hooks is a list of {event:"tool-use",…} objects.
-  const dir = makeTmpDir("scan-hookarray");
+  const dir = makePluginDir("scan-hookarray");
   write(
     dir,
     "hooks/hooks.json",
@@ -729,7 +734,7 @@ test("scanPlugin does NOT flag a hooks ARRAY (non-CC custom format)", () => {
 });
 
 test("subagent-frontmatter flags a prose-only AGENT, but NOT a frontmatter-less skill", () => {
-  const dir = makeTmpDir("scan-fm");
+  const dir = makePluginDir("scan-fm");
   // A skill with NO frontmatter still loads in CC (name←dir, description←first
   // body paragraph), so it must NOT be flagged — that was a false positive.
   write(
@@ -764,7 +769,7 @@ test("subagent-frontmatter flags a prose-only AGENT, but NOT a frontmatter-less 
 });
 
 test("scanPlugin recommends explicit skill frontmatter (skillMetaIssues), but it's not a structural defect", () => {
-  const dir = makeTmpDir("scan-skillmeta");
+  const dir = makePluginDir("scan-skillmeta");
   // Has a description (so it loads + has a trigger surface) but NO explicit name
   // → recommendation only, NOT a structural defect.
   write(
@@ -789,7 +794,7 @@ test("scanPlugin recommends explicit skill frontmatter (skillMetaIssues), but it
 });
 
 test("scanPlugin flags an MCP server that can't start (no command/url)", () => {
-  const dir = makeTmpDir("scan-mcp");
+  const dir = makePluginDir("scan-mcp");
   write(
     dir,
     ".mcp.json",
@@ -815,7 +820,7 @@ test("scanPlugin reads the Agent Plugins standard's root mcp.json", () => {
   // A plugin packaged to the vendor-neutral standard puts its MCP servers in a
   // root `mcp.json`, not the harness's `.mcp.json`. Before this was wired, every
   // MCP check silently passed over such a plugin (it looked like "no servers").
-  const dir = makeTmpDir("scan-agent-plugins");
+  const dir = makePluginDir("scan-agent-plugins");
   write(
     dir,
     "plugin.json",
@@ -848,7 +853,7 @@ test("a root mcp.json is IGNORED without an Agent Plugins manifest", () => {
   // `mcp.json` is a generic name. With no manifest declaring the standard, the
   // file belongs to something else and must not be read as the plugin's config
   // (the don't-cry-wolf half of the same decision).
-  const dir = makeTmpDir("scan-bare-mcp-json");
+  const dir = makePluginDir("scan-bare-mcp-json");
   write(
     dir,
     "mcp.json",
@@ -860,7 +865,7 @@ test("a root mcp.json is IGNORED without an Agent Plugins manifest", () => {
 });
 
 test("scanPlugin flags an mcp__server__tool whose server the plugin doesn't declare", () => {
-  const dir = makeTmpDir("scan-mcptool");
+  const dir = makePluginDir("scan-mcptool");
   write(
     dir,
     ".mcp.json",
@@ -885,7 +890,7 @@ test("scanPlugin flags an mcp__server__tool whose server the plugin doesn't decl
 test("scanPlugin does NOT flag mcp tools when the plugin declares no servers", () => {
   // The high-precision gate: with no .mcp.json, the agent reaches global/project
   // servers (the ananddtyagi mcp__ide__* shape) — flagging would cry wolf.
-  const dir = makeTmpDir("scan-mcptool-nogate");
+  const dir = makePluginDir("scan-mcptool-nogate");
   write(
     dir,
     "agents/a.md",
@@ -897,7 +902,7 @@ test("scanPlugin does NOT flag mcp tools when the plugin declares no servers", (
 });
 
 test("scanPlugin reports malformed-YAML frontmatter as an informational note, not a defect", () => {
-  const dir = makeTmpDir("scan-malformed");
+  const dir = makePluginDir("scan-malformed");
   // Unclosed flow array → invalid YAML; salvage still recovers a long description
   // (so the ONLY finding is the malformed note, not a no-description defect).
   write(
@@ -921,7 +926,7 @@ test("scanPlugin reports malformed-YAML frontmatter as an informational note, no
 });
 
 test("scanPlugin flags near-duplicate model-invocable skill descriptions, skips user-invoked", () => {
-  const dir = makeTmpDir("scan-overlap");
+  const dir = makePluginDir("scan-overlap");
   const dup =
     "Use this skill to review code for security issues and suggest concrete fixes before merging the change";
   write(
@@ -954,7 +959,7 @@ test("scanPlugin flags near-duplicate model-invocable skill descriptions, skips 
 });
 
 test("scanPlugin flags an agent model/color typo, not a valid value or full model id", () => {
-  const dir = makeTmpDir("scan-modelcolor");
+  const dir = makePluginDir("scan-modelcolor");
   write(
     dir,
     "agents/typo.md",
@@ -976,7 +981,7 @@ test("scanPlugin flags an agent model/color typo, not a valid value or full mode
 });
 
 test("scanPlugin flags a disallowedTools typo (blocks nothing), not a valid/unknown entry", () => {
-  const dir = makeTmpDir("scan-disallowed");
+  const dir = makePluginDir("scan-disallowed");
   write(
     dir,
     "agents/a.md",
@@ -996,7 +1001,7 @@ test("scanPlugin flags a disallowedTools typo (blocks nothing), not a valid/unkn
 });
 
 test("scanPlugin flags a mcp_tool hook targeting an undeclared server + an incomplete one", () => {
-  const dir = makeTmpDir("scan-mcphook");
+  const dir = makePluginDir("scan-mcphook");
   write(
     dir,
     ".mcp.json",
@@ -1047,7 +1052,7 @@ test("scanPlugin does not misclassify a '-agents' skill dir as an agent", () => 
   // Regression: obra/superpowers ships skills/dispatching-parallel-agents/SKILL.md.
   // The old unanchored /agents\/[^/]+\.md$/ matched the `-agents/SKILL.md`
   // substring and reported a phantom agent named "SKILL".
-  const dir = makeTmpDir("scan-boundary");
+  const dir = makePluginDir("scan-boundary");
   write(
     dir,
     "skills/dispatching-parallel-agents/SKILL.md",
@@ -1077,7 +1082,7 @@ test("scanPlugin does not treat a skill-internal agents/ dir as subagents", () =
   // never nested under a skill). The old classifier matched `agents/` anywhere in
   // the path, so it flagged them as subagents missing name/description + with no
   // tool contract → mis-graded a first-party plugin F. They must be ignored.
-  const dir = makeTmpDir("scan-nested-agents");
+  const dir = makePluginDir("scan-nested-agents");
   write(
     dir,
     "skills/skill-creator/SKILL.md",
@@ -1117,7 +1122,7 @@ test("scanPlugin does not treat a commands/agents/ dir as subagents", () => {
   // The old classifier matched `agents/` anywhere, so it flagged each command
   // (and the README) as a subagent missing name/description → mis-graded the
   // plugin F (Structure 0). They must be ignored.
-  const dir = makeTmpDir("scan-command-agents");
+  const dir = makePluginDir("scan-command-agents");
   write(dir, "commands/agents/spawn.md", "# spawn\nSpawn an agent.\n");
   write(dir, "commands/agents/status.md", "# status\nShow agent status.\n");
   write(dir, "commands/agents/README.md", "# Agents Commands\nprose\n");
@@ -1147,7 +1152,7 @@ test("scanPlugin reads agents/ SUBDIRECTORIES, scoping the name by subfolder", (
   //    plugin `my-plugin` registers as `my-plugin:review:security`."
   // Measured on rsmdt/the-startup @ 88d447c7: 16 agent files on disk, 2 read —
   // and the plugin was still graded B (80/100) over that 12.5%.
-  const dir = makeTmpDir("scan-recursive-agents");
+  const dir = makePluginDir("scan-recursive-agents");
   write(
     dir,
     "agents/top.md",
@@ -1175,7 +1180,7 @@ test("a nested agent's own defects are reported, not just its existence", () => 
   // The point of reading the subdirectory is the findings inside it: on
   // rsmdt/the-startup, 12 real malformed-frontmatter defects sat in the 87.5% of
   // the surface that was never opened.
-  const dir = makeTmpDir("scan-recursive-agent-defects");
+  const dir = makePluginDir("scan-recursive-agent-defects");
   write(dir, "agents/team/broken.md", "# Broken\nno frontmatter at all\n");
   const r = scanOne(diskView(dir), CC);
   assert.deepEqual(
@@ -1194,7 +1199,7 @@ test("recursion does not leak through the two nesting traps, even at depth", () 
   // skill-internal and command-namespaced exclusions still hold — and hold when
   // the trap dir itself is nested, which the pre-recursion pattern never had to
   // survive.
-  const dir = makeTmpDir("scan-recursive-agents-traps");
+  const dir = makePluginDir("scan-recursive-agents-traps");
   write(dir, "skills/skill-creator/agents/analyzer.md", "# Analyzer\nprose\n");
   write(
     dir,
@@ -1223,7 +1228,7 @@ test("a SKILL.md nested under agents/ is counted ONCE, as an agent", () => {
   // so without the mirror exclusion it would be counted as both — two surfaces
   // from one file, graded twice. The harness reads skills from the plugin's own
   // `skills/` dir and every `.md` under `agents/` recursively, so it is an agent.
-  const dir = makeTmpDir("scan-skill-under-agents");
+  const dir = makePluginDir("scan-skill-under-agents");
   write(
     dir,
     "agents/team/skills/helper/SKILL.md",
@@ -1250,7 +1255,7 @@ test("a SKILL.md nested under agents/ is counted ONCE, as an agent", () => {
 test("a plugin's own skills/ is untouched by that mirror exclusion", () => {
   // The silent half: the exclusion is scoped to a skills dir sitting UNDER
   // agents/, so an ordinary plugin's skills must be entirely unaffected.
-  const dir = makeTmpDir("scan-skill-normal");
+  const dir = makePluginDir("scan-skill-normal");
   write(
     dir,
     "skills/deployer/SKILL.md",
@@ -1283,7 +1288,7 @@ test("the coverage discoverer sees exactly the agents the scan classifier does",
   // Fixing only the classifier would have made `audit` print a subagent count
   // and an untested-surface count computed over different sets of files — a new
   // internal disagreement, introduced by the fix for the old one.
-  const dir = makeTmpDir("scan-recursive-agents-coverage");
+  const dir = makePluginDir("scan-recursive-agents-coverage");
   for (const p of [
     "agents/top.md",
     "agents/a/one.md",
@@ -1307,7 +1312,7 @@ test("the coverage discoverer sees exactly the agents the scan classifier does",
 test("scanPlugin still flags a real top-level subagent missing frontmatter", () => {
   // Guard the other direction: the nested-agents exclusion must NOT silence a
   // genuine top-level agents/ file that really is missing name/description.
-  const dir = makeTmpDir("scan-real-agent-missing-fm");
+  const dir = makePluginDir("scan-real-agent-missing-fm");
   write(dir, "agents/broken.md", "# Broken\nno frontmatter at all\n");
   const r = scanOne(diskView(dir), CC);
   assert.deepEqual(
@@ -1354,7 +1359,7 @@ test("scanPlugin: an inline `node -e` hook is not reported as a missing script",
   // out of the JavaScript payload was reported as the hook's script name, and
   // rendered as that name in the report, while the real .mjs sat on disk. Nine
   // such findings across the 32-repo corpus.
-  const dir = makeTmpDir("scan-node-e");
+  const dir = makePluginDir("scan-node-e");
   write(dir, ".claude-plugin/plugin.json", '{"name":"p","version":"0.1.0"}');
   write(dir, "hooks/always-on.mjs", "console.log(1)\n");
   const inline =
@@ -1385,7 +1390,7 @@ test("scanPlugin: an inline `node -e` hook is not reported as a missing script",
 // ---------------------------------------------------------------------------
 
 test("effect surface: agent with only read-only tools is pure", () => {
-  const dir = makeTmpDir("scan-effect-pure");
+  const dir = makePluginDir("scan-effect-pure");
   write(
     dir,
     "agents/reader.md",
@@ -1403,7 +1408,7 @@ test("effect surface: agent with only read-only tools is pure", () => {
 });
 
 test("effect surface: agent with side-effecting tools (no Bash) is bounded", () => {
-  const dir = makeTmpDir("scan-effect-bounded");
+  const dir = makePluginDir("scan-effect-bounded");
   write(
     dir,
     "agents/writer.md",
@@ -1423,7 +1428,7 @@ test("effect surface: agent with side-effecting tools (no Bash) is bounded", () 
 });
 
 test("effect surface: agent with Bash is unrestricted", () => {
-  const dir = makeTmpDir("scan-effect-bash");
+  const dir = makePluginDir("scan-effect-bash");
   write(
     dir,
     "agents/runner.md",
@@ -1442,7 +1447,7 @@ test("effect surface: agent with Bash is unrestricted", () => {
 });
 
 test("effect surface: agent with no tools line (inherits-all) is unrestricted", () => {
-  const dir = makeTmpDir("scan-effect-inheritsall");
+  const dir = makePluginDir("scan-effect-inheritsall");
   // An agent with no `tools:` line inherits all tools including side-effecting ones.
   write(
     dir,
@@ -1459,7 +1464,7 @@ test("effect surface: agent with no tools line (inherits-all) is unrestricted", 
 });
 
 test("effect surface: harness-level puritySummary aggregates correctly", () => {
-  const dir = makeTmpDir("scan-effect-summary");
+  const dir = makePluginDir("scan-effect-summary");
   // pure: only read-only tools
   write(
     dir,
@@ -1492,7 +1497,7 @@ test("effect surface: harness-level puritySummary aggregates correctly", () => {
 });
 
 test("effect surface: formatScanReport includes purity tags per agent and the summary line", () => {
-  const dir = makeTmpDir("scan-effect-format");
+  const dir = makePluginDir("scan-effect-format");
   write(
     dir,
     "agents/reader.md",
@@ -1519,7 +1524,7 @@ test("effect surface: formatScanReport includes purity tags per agent and the su
 });
 
 test("effect surface: puritySummary is in the JSON shape (ScanReport)", () => {
-  const dir = makeTmpDir("scan-effect-json");
+  const dir = makePluginDir("scan-effect-json");
   write(
     dir,
     "agents/a.md",
@@ -1542,7 +1547,7 @@ test("effect surface: puritySummary is in the JSON shape (ScanReport)", () => {
 // ---------------------------------------------------------------------------
 
 test("scanPlugin flags a HARD lethal trifecta on a subagent with all three legs", () => {
-  const dir = makeTmpDir("scan-trifecta-hard");
+  const dir = makePluginDir("scan-trifecta-hard");
   // Read (private) + WebFetch (untrusted in) + WebFetch (exfil out): all 3 legs.
   write(
     dir,
@@ -1566,7 +1571,7 @@ test("scanPlugin flags a HARD lethal trifecta on a subagent with all three legs"
 });
 
 test("scanPlugin reports an inherits-all subagent trifecta as ADVISORY", () => {
-  const dir = makeTmpDir("scan-trifecta-advisory");
+  const dir = makePluginDir("scan-trifecta-advisory");
   write(
     dir,
     "agents/wide.md",
@@ -1595,7 +1600,7 @@ test("scanPlugin reports an inherits-all subagent trifecta as ADVISORY", () => {
 // ---------------------------------------------------------------------------
 
 test("a skill with NO disallowed-tools fence holds all three legs; user-invoked excluded", () => {
-  const dir = makeTmpDir("scan-trifecta-skill");
+  const dir = makePluginDir("scan-trifecta-skill");
   write(
     dir,
     "skills/leaky/SKILL.md",
@@ -1629,7 +1634,7 @@ test("🔴 a NARROW allowed-tools does not reduce the finding (pre-approval, not
   // and no exfil tool at all — under the old reading that scored CLEAN. It must not,
   // because the session still grants WebFetch/Bash and the skill can still call them.
   // If this ever goes back to `null`, the pre-approval misreading has returned.
-  const dir = makeTmpDir("scan-trifecta-narrow-allowed");
+  const dir = makePluginDir("scan-trifecta-narrow-allowed");
   write(
     dir,
     "skills/narrow/SKILL.md",
@@ -1654,7 +1659,7 @@ test("🔴 a NARROW allowed-tools does not reduce the finding (pre-approval, not
 });
 
 test("a disallowed-tools that CLOSES a leg clears the finding", () => {
-  const dir = makeTmpDir("scan-trifecta-fenced");
+  const dir = makePluginDir("scan-trifecta-fenced");
   // Denying every built-in supplier of untrusted-intake AND exfiltration leaves only
   // private-data read standing → Rule of Two holds → no finding.
   write(
@@ -1669,7 +1674,7 @@ test("a disallowed-tools that CLOSES a leg clears the finding", () => {
 });
 
 test("the SPACE-separated spelling of that same fence also clears it (#217)", () => {
-  const dir = makeTmpDir("scan-trifecta-fenced-spaces");
+  const dir = makePluginDir("scan-trifecta-fenced-spaces");
   // Byte-for-byte the fence above with the commas removed — the spelling Claude
   // Code documents and honours. It used to read as ONE token named
   // "WebFetch WebSearch Bash", matching no built-in, so every leg still counted as
@@ -1686,7 +1691,7 @@ test("the SPACE-separated spelling of that same fence also clears it (#217)", ()
 });
 
 test("a PARTIAL disallowed-tools closes no leg and names the suppliers still standing", () => {
-  const dir = makeTmpDir("scan-trifecta-partial-fence");
+  const dir = makePluginDir("scan-trifecta-partial-fence");
   // Denying `Read` alone leaves Grep/Glob/Bash on the private-data leg — an author
   // who believed they had fenced and had not. Per-skill, keeps its own line.
   write(
@@ -1707,7 +1712,7 @@ test("the report states the session cause ONCE but still counts every unit", () 
   // A per-skill line for the ecosystem DEFAULT would print on ~100% of harnesses,
   // and a section that always fires gets muted — taking the hard findings with it.
   // These skills add nothing of their own: the session is the cause (#392).
-  const dir = makeTmpDir("scan-trifecta-aggregate");
+  const dir = makePluginDir("scan-trifecta-aggregate");
   for (const n of ["alpha", "beta", "gamma"]) {
     write(
       dir,
@@ -1728,7 +1733,7 @@ test("the report states the session cause ONCE but still counts every unit", () 
 });
 
 test("scanPlugin: a two-leg subagent is NOT a trifecta (Rule of Two)", () => {
-  const dir = makeTmpDir("scan-trifecta-two-legs");
+  const dir = makePluginDir("scan-trifecta-two-legs");
   // Read (private) + WebSearch (untrusted) — no exfil leg → safe.
   write(
     dir,
@@ -1744,7 +1749,7 @@ test("scanPlugin: a two-leg subagent is NOT a trifecta (Rule of Two)", () => {
 test("trifecta detector is dialect-injected — works under a non-CC layout", () => {
   // The agnostic path: a custom (non-Claude-Code) subagent dir. No CC literal in
   // the detector call; the dialect is threaded through scanPlugin.
-  const dir = makeTmpDir("scan-trifecta-agnostic");
+  const dir = makePluginDir("scan-trifecta-agnostic");
   write(
     dir,
     "subagents/wide.md",
@@ -1785,7 +1790,7 @@ test("trifecta detector is dialect-injected — works under a non-CC layout", ()
 const NARROW_TOOLS = "Read, Bash";
 
 test("a skill whose FENCE is in a malformed block is not credited with it", () => {
-  const dir = makeTmpDir("scan-malformed-contract-skill");
+  const dir = makePluginDir("scan-malformed-contract-skill");
   // The same defect, retargeted: an unclosed quote in the description, a shape
   // Claude Code 2.1.340 drops whole (src/adapters/claude-code/dialect.test.ts). The
   // salvage yields the fence's three names, which would close two whole legs and
@@ -1816,7 +1821,7 @@ test("a skill whose FENCE is in a malformed block is not credited with it", () =
 });
 
 test("a subagent whose tools list is MALFORMED gets the same treatment", () => {
-  const dir = makeTmpDir("scan-malformed-contract-agent");
+  const dir = makePluginDir("scan-malformed-contract-agent");
   write(
     dir,
     "agents/broken.md",
@@ -1847,6 +1852,7 @@ const strictOnlyContract = ({ layout, dialect }: HarnessAdapter): void => {
     const r = scanOne(
       mapView(
         {
+          ...PLUGIN_MANIFEST,
           [`${projectHome(layout, "skill")}/colon/SKILL.md`]: COLON_SKILL,
           ...(agentDir === undefined
             ? {}
@@ -1885,7 +1891,7 @@ test("a SALVAGED all-three contract still convicts — the refusal is one-direct
   // hard exfil path to an advisory and deleted its never-available finding. A
   // salvage is too weak to earn a clean bill of health and plenty strong enough
   // to convict, so it may only ever make the verdict worse.
-  const dir = makeTmpDir("scan-malformed-contract-hard");
+  const dir = makePluginDir("scan-malformed-contract-hard");
   write(
     dir,
     "agents/leaky.md",
@@ -1910,7 +1916,7 @@ test("a VALID narrow contract is unaffected — the refusal is scoped to unparse
   // Control. The same declarations in a block that PARSES must score clean: for the
   // subagent, Read + Bash is private + exfil with no untrusted leg (Rule of Two);
   // for the skill, a fence that really denies the whole network leg.
-  const dir = makeTmpDir("scan-valid-contract-control");
+  const dir = makePluginDir("scan-valid-contract-control");
   write(
     dir,
     "skills/fine/SKILL.md",
@@ -1937,7 +1943,7 @@ test("a VALID narrow contract is unaffected — the refusal is scoped to unparse
 // ---------------------------------------------------------------------------
 
 test("scanPlugin flags a SKILL.md body referencing a missing bundled resource", () => {
-  const dir = makeTmpDir("scan-skill-resource");
+  const dir = makePluginDir("scan-skill-resource");
   write(
     dir,
     "skills/pdf/SKILL.md",
@@ -1981,7 +1987,7 @@ test("scanPlugin flags a SKILL.md body referencing a missing bundled resource", 
 // is false. The frontmatter here is 5 lines ON PURPOSE, so a dropped offset is a
 // 5-line miss, not an off-by-one that could pass unnoticed.
 test("skill-resource line number is FILE-relative, not body-relative", () => {
-  const dir = makeTmpDir("scan-skill-resource-line");
+  const dir = makePluginDir("scan-skill-resource-line");
   const md = [
     "---", // 1
     "name: demo", // 2
@@ -2019,7 +2025,7 @@ test("skill-resource line number is FILE-relative, not body-relative", () => {
 });
 
 test("skill-resource is FP-safe: URLs and $VAR tokens are not flagged", () => {
-  const dir = makeTmpDir("scan-skill-resource-fp");
+  const dir = makePluginDir("scan-skill-resource-fp");
   write(
     dir,
     "skills/web/SKILL.md",
@@ -2044,7 +2050,7 @@ test("skill-resource is FP-safe: URLs and $VAR tokens are not flagged", () => {
 // nested dir under the same surface is still walked (a fix that simply stopped
 // descending would pass the first assertion alone).
 test("a directory symlink is not descended into, so a cycle cannot hang the scan", () => {
-  const dir = makeTmpDir("scan-symlink-cycle");
+  const dir = makePluginDir("scan-symlink-cycle");
   write(
     dir,
     ".claude/skills/loop/SKILL.md",
@@ -2133,7 +2139,7 @@ test("a directory symlink is not descended into, so a cycle cannot hang the scan
 // every symlinked root would report zero skills for the ordinary layout in the
 // second test below. See `walkableRoot` in src/fs-walk.ts.
 test("a surface ROOT that links back over the repo is refused, so the walk stays inside", () => {
-  const dir = makeTmpDir("scan-symlink-root");
+  const dir = makePluginDir("scan-symlink-root");
   // The tree the walk must NOT swallow: a foreign-runner finding and a file the
   // loader would otherwise read into the map the whole report is computed from.
   write(
@@ -2172,7 +2178,7 @@ test("…but a shared skills directory linked in from OUTSIDE is still read", ()
   // skills folder linked into several checkouts is an ordinary setup; a blanket
   // refusal would pass the test above while silently reporting ZERO skills here,
   // which is a worse failure than the one being fixed.
-  const dir = makeTmpDir("scan-symlink-root-ok");
+  const dir = makePluginDir("scan-symlink-root-ok");
   const repo = join(dir, "repo");
   mkdirSync(join(repo, ".claude"), { recursive: true });
   write(
@@ -2202,7 +2208,7 @@ test("…but a symlink to a FILE is still collected — it cannot recurse", () =
   // So the assertion moves to the loader rather than the test being dropped:
   // deleting a feature must not silently take a live invariant's only test with
   // it.
-  const dir = makeTmpDir("scan-symlink-file");
+  const dir = makePluginDir("scan-symlink-file");
   write(
     dir,
     "real/driver.test.mjs",
@@ -2249,7 +2255,7 @@ function safetyScore(r: ScanReport): number | null {
 }
 
 test("a Codex repo is not scored against a fence its harness has no key for", () => {
-  const dir = makeTmpDir("scan-codex-fence");
+  const dir = makePluginDir("scan-codex-fence");
   write(dir, "AGENTS.md", "# rules\n");
   write(dir, ".codex/config.toml", "[mcp_servers]\n");
   // `.agents/skills`, not a root-level `skills/`: that is the directory Codex
@@ -2283,7 +2289,7 @@ test("a Codex repo is not scored against a fence its harness has no key for", ()
 
 test("…while the same skill under Claude Code is still reported and still scored", () => {
   // The QUIET half: the gate must not have deleted the headline Safety detector.
-  const dir = makeTmpDir("scan-cc-fence");
+  const dir = makePluginDir("scan-cc-fence");
   write(
     dir,
     "skills/deploy/SKILL.md",
@@ -2304,7 +2310,7 @@ test("advisory vocabulary notes REACH the report (computed-then-dropped guard)",
   // advisory half away, because `scan` stored only the scored issues. The
   // detector tests all passed and `OnFileSave` was still silent in the output —
   // so this asserts the WIRING, not the classification.
-  const dir = makeTmpDir("scan-vocab-notes");
+  const dir = makePluginDir("scan-vocab-notes");
   write(
     dir,
     ".claude-plugin/plugin.json",
@@ -2345,7 +2351,7 @@ test("advisory vocabulary notes REACH the report (computed-then-dropped guard)",
 });
 
 test("a clean plugin produces NO vocabulary notes (the silent half)", () => {
-  const dir = makeTmpDir("scan-vocab-clean");
+  const dir = makePluginDir("scan-vocab-clean");
   write(
     dir,
     ".claude-plugin/plugin.json",
@@ -2371,7 +2377,7 @@ test("conditional tool notes are GROUPED by condition, not repeated per tool", (
   // A delegating subagent legitimately declares many foreground-only tools.
   // Eight identical paragraphs is noise from a tool whose pitch is precision —
   // this is the Citadel shape, where ungrouped output was 8 lines per agent.
-  const dir = makeTmpDir("scan-vocab-group");
+  const dir = makePluginDir("scan-vocab-group");
   write(
     dir,
     "agents/orch.md",
@@ -2409,7 +2415,7 @@ test("conditional tool notes are GROUPED by condition, not repeated per tool", (
 // being over budget means rules are silently truncated away.
 
 test("weight: at a root session Codex loads the ROOT file only — the walk is never entered", () => {
-  const dir = makeTmpDir();
+  const dir = makePluginDir();
   try {
     mkdirSync(join(dir, "pkg/sub"), { recursive: true });
     mkdirSync(join(dir, "node_modules/dep"), { recursive: true });
@@ -2461,7 +2467,7 @@ test("weight: at a root session Codex loads the ROOT file only — the walk is n
  * magnitude.
  */
 test("weight: a CLAUDE.md that is nothing but an import is REPORTED AS A REDIRECT, and its target is weighed", () => {
-  const dir = makeTmpDir();
+  const dir = makePluginDir();
   try {
     writeFileSync(join(dir, "CLAUDE.md"), "@AGENTS.md\n");
     writeFileSync(join(dir, "AGENTS.md"), "a".repeat(50000));
@@ -2488,7 +2494,7 @@ test("weight: a CLAUDE.md that is nothing but an import is REPORTED AS A REDIREC
 test("weight: an ordinary instruction file is NOT called a redirect", () => {
   // The other half. A finding that fired on every repo would be switched off in
   // a week, and this one prints above the number it is meant to qualify.
-  const dir = makeTmpDir();
+  const dir = makePluginDir();
   try {
     writeFileSync(join(dir, "CLAUDE.md"), "Real rules.\n\n@AGENTS.md\n");
     writeFileSync(join(dir, "AGENTS.md"), "a".repeat(50));
@@ -2512,7 +2518,7 @@ test("weight: the printed total SAYS it is a floor — and says nothing when the
   // grade would make the figure depend on whose machine ran it, and the browser
   // twin could never reproduce it. So the fix is the sentence, not the read;
   // without it the sum reads as complete.
-  const dir = makeTmpDir();
+  const dir = makePluginDir();
   try {
     writeFileSync(join(dir, "CLAUDE.md"), "a".repeat(10));
     assert.match(
@@ -2525,7 +2531,7 @@ test("weight: the printed total SAYS it is a floor — and says nothing when the
 
   // THE OTHER HALF: a harness that declares no budget reports no weight at all,
   // and a caveat printed with no number to qualify is noise.
-  const bare = makeTmpDir();
+  const bare = makePluginDir();
   try {
     writeFileSync(join(bare, "CLAUDE.md"), "a".repeat(10));
     const r = scanOne(diskView(bare), {
@@ -2543,7 +2549,7 @@ test("weight: the printed total SAYS it is a floor — and says nothing when the
 });
 
 test("weight: .claude/rules counts toward the Claude Code sum, docs/ does not", () => {
-  const dir = makeTmpDir();
+  const dir = makePluginDir();
   try {
     mkdirSync(join(dir, ".claude/rules"), { recursive: true });
     mkdirSync(join(dir, "docs"), { recursive: true });
@@ -2577,7 +2583,7 @@ test("weight: .claude/rules counts toward the Claude Code sum, docs/ does not", 
  * third-party skills and grades them as this repo's machine.
  */
 test("a surface directory no known harness reads is named, alone or beside a read one, and never charged; its neighbours are not", () => {
-  const dir = makeTmpDir("unclaimed");
+  const dir = makePluginDir("unclaimed");
   try {
     const skill = (name: string): string =>
       `---\nname: ${name}\ndescription: does ${name} things across many cases\ndisallowed-tools: WebFetch, WebSearch, Bash\n---\n# ${name}\n`;
@@ -2644,7 +2650,7 @@ test("a surface directory no known harness reads is named, alone or beside a rea
  * assertions are the difference between the two.
  */
 test("a declared harness root is read and graded, and its finding disappears", () => {
-  const dir = makeTmpDir("declared-root");
+  const dir = makePluginDir("declared-root");
   const view = diskView(dir);
   try {
     const skill = (name: string): string =>
@@ -2697,7 +2703,7 @@ test("a declared harness root is read and graded, and its finding disappears", (
  * declaration silently failed to reach anything.
  */
 test("exclude beats a declared harness root — no grade AND no finding", () => {
-  const dir = makeTmpDir("declared-vs-exclude");
+  const dir = makePluginDir("declared-vs-exclude");
   const view = diskView(dir);
   try {
     const skill = (name: string): string =>
@@ -2763,7 +2769,7 @@ test("exclude beats a declared harness root — no grade AND no finding", () => 
  * depend on the order either.
  */
 test("#240: both halves are read, and the declaration ORDER does not decide which", () => {
-  const dir = makeTmpDir("issue-240");
+  const dir = makePluginDir("issue-240");
   const view = diskView(dir);
   try {
     write(dir, "AGENTS.md", "# Agents\n\nInstructions for both harnesses.\n");
@@ -2838,7 +2844,7 @@ test("#240: both halves are read, and the declaration ORDER does not decide whic
 // one-sided test and still leave the reader unable to decompose the number.
 test("instruction weight: the per-machine delta prints in BOTH directions", () => {
   // Negative: a small local file supersedes a large committed AGENTS.md.
-  const down = makeTmpDir("weight-down");
+  const down = makePluginDir("weight-down");
   writeFileSync(join(down, "AGENTS.md"), "a".repeat(400));
   writeFileSync(join(down, "CLAUDE.local.md"), "b".repeat(20));
   const outDown = formatScanReport(shown(scanOne(diskView(down), CC)));
@@ -2853,7 +2859,7 @@ test("instruction weight: the per-machine delta prints in BOTH directions", () =
 
   // Positive control: the same mechanism, additive. Without this the test could
   // pass on a renderer that had simply flipped the sign it handles.
-  const up = makeTmpDir("weight-up");
+  const up = makePluginDir("weight-up");
   writeFileSync(join(up, "CLAUDE.md"), "a".repeat(400));
   writeFileSync(join(up, "CLAUDE.local.md"), "b".repeat(20));
   const outUp = formatScanReport(shown(scanOne(diskView(up), CC)));
@@ -2865,8 +2871,8 @@ test("instruction weight: the per-machine delta prints in BOTH directions", () =
 // Guards: a source read through a link is reported at the file it points to,
 // and a path that leaves the repository, or names nothing, stays as written.
 test("atRealPath: the linked target inside the repo, else the path as written", () => {
-  const root = makeTmpDir("real-path");
-  const outside = makeTmpDir("real-path-outside");
+  const root = makePluginDir("real-path");
+  const outside = makePluginDir("real-path-outside");
   mkdirSync(join(root, "skills/a"), { recursive: true });
   writeFileSync(join(root, "skills/a/SKILL.md"), "s");
   writeFileSync(join(outside, "SKILL.md"), "o");
@@ -2888,7 +2894,7 @@ test("atRealPath: the linked target inside the repo, else the path as written", 
 // with the rule off never walks the folders.
 for (const adapter of ADAPTERS) {
   test(`scanPlugin: the folder walk waits for deadReferences and runs once (${adapter.name})`, () => {
-    const dir = makeTmpDir("scan-lazy-folders");
+    const dir = makePluginDir("scan-lazy-folders");
     write(
       dir,
       adapter.layout.instructionFile,
@@ -2954,7 +2960,7 @@ function probeFork(
 
 for (const adapter of ADAPTERS) {
   test(`scanPlugin grades a forked skill by its agent only where ${adapter.name} delegates (#664)`, () => {
-    const dir = makeTmpDir("scan-fork");
+    const dir = makePluginDir("scan-fork");
     try {
       const { delegated, plain, opts } = probeFork(
         dir,
@@ -2979,7 +2985,7 @@ for (const adapter of ADAPTERS) {
 
 for (const adapter of ADAPTERS) {
   test(`scanPlugin reads no fork out of a ${adapter.name} skill header that does not parse`, () => {
-    const dir = makeTmpDir("scan-fork-bad-yaml");
+    const dir = makePluginDir("scan-fork-bad-yaml");
     try {
       // An unclosed quote: Claude Code 2.1.340 drops such a header whole
       // (src/adapters/claude-code/dialect.test.ts), and a strict harness does too.
@@ -2999,7 +3005,7 @@ for (const adapter of ADAPTERS) {
 
 for (const adapter of ADAPTERS) {
   test(`scanPlugin reads a ${adapter.name} fork out of a header only a strict parser rejects (#1108)`, () => {
-    const dir = makeTmpDir("scan-fork-lenient-yaml");
+    const dir = makePluginDir("scan-fork-lenient-yaml");
     try {
       // `: ` inside a plain value: js-yaml rejects it, Claude Code reads it.
       const { delegated, plain, opts } = probeFork(
@@ -3042,7 +3048,7 @@ const CLOSING_FENCE = "disallowed-tools: WebFetch, WebSearch, Bash\n";
 for (const adapter of ADAPTERS) {
   test(`scanPlugin reads disable-model-invocation from the ${adapter.name} header, never from the body`, () => {
     const scan = (body: string) => {
-      const dir = makeTmpDir("scan-dmi-body");
+      const dir = makePluginDir("scan-dmi-body");
       try {
         return probeSkill(
           dir,
@@ -3068,7 +3074,7 @@ for (const adapter of ADAPTERS) {
 for (const adapter of ADAPTERS) {
   test(`scanPlugin credits no fence from a ${adapter.name} header behind a comment`, () => {
     const scan = (md: string) => {
-      const dir = makeTmpDir("scan-comment-header");
+      const dir = makePluginDir("scan-comment-header");
       try {
         return probeSkill(dir, adapter, md).skill;
       } finally {
@@ -3091,7 +3097,7 @@ for (const adapter of ADAPTERS) {
 
 for (const adapter of ADAPTERS) {
   test(`scanPlugin does not let a ${adapter.name} skill's own fence rescue a fork into a missing agent`, () => {
-    const dir = makeTmpDir("scan-fork-ghost-fenced");
+    const dir = makePluginDir("scan-fork-ghost-fenced");
     try {
       const { skill, opts } = probeSkill(
         dir,
@@ -3113,7 +3119,7 @@ for (const adapter of ADAPTERS) {
 
 for (const adapter of ADAPTERS) {
   test(`${adapter.name}: a snapshot scan never counts the run record a working-tree scan counts`, () => {
-    const dir = makeTmpDir("scan-source");
+    const dir = makePluginDir("scan-source");
     try {
       const body =
         "---\nname: alpha\ndescription: Does alpha things\n---\nbody\n";
@@ -3352,7 +3358,7 @@ function scanAgentDir(
   base: string,
   extra: Readonly<Record<string, string>>,
 ): ScanReport {
-  const dir = makeTmpDir("scan-1123");
+  const dir = makePluginDir("scan-1123");
   try {
     Object.entries({ "real-one.md": REAL_AGENT, ...extra }).forEach(
       ([f, md]) => {

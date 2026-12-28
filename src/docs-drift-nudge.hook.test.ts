@@ -70,7 +70,7 @@ function run(path: string, ctx: Record<string, StateFact> = never) {
 
 describe("docs-drift-nudge — it speaks", () => {
   test("product source edited, no doc touched, never nudged", () => {
-    const r = run("src/core/linters.ts");
+    const r = run("src/linters/registry.io.ts");
     expect(r.kind).toBe("notice");
     if (r.kind !== "notice") return;
     // The message must name BOTH tiers — the whole ask it answers.
@@ -81,7 +81,7 @@ describe("docs-drift-nudge — it speaks", () => {
   });
 
   test("a STALE doc edit does not buy silence", () => {
-    const r = run("src/core/linters.ts", {
+    const r = run("src/linters/registry.io.ts", {
       "docs.followed": fact({ value: "docs/cli.md", agoSeconds: 3 * HOUR }),
       "docs.nudged": fact(),
     });
@@ -91,7 +91,7 @@ describe("docs-drift-nudge — it speaks", () => {
 
 describe("docs-drift-nudge — the two silences are different", () => {
   test("QUIET because docs are being edited (success)", () => {
-    const r = run("src/core/linters.ts", {
+    const r = run("src/linters/registry.io.ts", {
       "docs.followed": fact({ value: "docs/cli.md", agoSeconds: 60 }),
       "docs.nudged": fact(),
     });
@@ -99,7 +99,7 @@ describe("docs-drift-nudge — the two silences are different", () => {
   });
 
   test("QUIET because it just spoke (rate limit)", () => {
-    const r = run("src/core/linters.ts", {
+    const r = run("src/linters/registry.io.ts", {
       "docs.followed": fact(),
       "docs.nudged": fact({ value: "src/scan.ts", agoSeconds: 60 }),
     });
@@ -109,7 +109,7 @@ describe("docs-drift-nudge — the two silences are different", () => {
 
 describe("docs-drift-nudge — what it does not fire on", () => {
   test("a test-only edit changes no documented behaviour", () => {
-    expect(run("src/core/linters.test.ts").kind).toBe("none");
+    expect(run("src/linters/registry.io.test.ts").kind).toBe("none");
   });
 
   test("a file outside src/", () => {

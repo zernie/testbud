@@ -88,11 +88,12 @@ export const register = (on) => {
 };`;
 
 const denyOn = (matcher: string, says: string): Files => ({
-  "deny.sh": `echo ${says} >&2; exit 2`,
+  // Run by its own path, as a project writes it (#927).
+  "deny.sh": `#!/bin/sh\necho ${says} >&2; exit 2`,
   ".claude/settings.json": JSON.stringify({
     hooks: {
       PreToolUse: [
-        { matcher, hooks: [{ type: "command", command: "sh deny.sh" }] },
+        { matcher, hooks: [{ type: "command", command: "./deny.sh" }] },
       ],
     },
   }),

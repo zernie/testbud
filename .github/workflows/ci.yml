@@ -14,6 +14,10 @@ on:
     # where the gate had shipped without this line.
     types: [opened, synchronize, reopened, ready_for_review]
 
+# Read-only by default; a job that writes says so itself (`check` comments on the PR).
+permissions:
+  contents: read
+
 jobs:
   # ── WHICH JOBS THIS COMMIT ACTUALLY NEEDS ────────────────────────────────────
   # Until 2026-08-19 this workflow had no path filter at all, so every PR paid for
@@ -118,10 +122,10 @@ jobs:
     steps:
       # `push` ONLY — see the cost note above. Default depth is fine: the action
       # fetches what it needs on top of it (`initial-fetch-depth`, default 100).
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: github.event_name == 'push'
 
-      - uses: dorny/paths-filter@v4.0.3
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: f
         with:
           predicate-quantifier: some-with-excludes
@@ -187,35 +191,35 @@ jobs:
     # TODO(#1137): 5 once every job runs under 3.5 min.
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.x"
 
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
           ruby-version: "3.3"
 
       # One JDK serves detekt + ktlint + checkstyle. Temurin 21 is preinstalled
       # on ubuntu-24.04 runners, so this is env setup (~seconds), not a download.
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: "temurin"
           java-version: "21"
 
       - name: Cache pip packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-ruff-pylint
 
       - name: Cache gem packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.local/share/gem
           key: gem-${{ runner.os }}-rubocop
@@ -312,7 +316,7 @@ jobs:
       # threshold (measured in docs/contributing/ci-speed.md).
       - name: Upload the shard's blob
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: vitest-blob-${{ matrix.shard }}
           path: .vitest/blob/
@@ -337,15 +341,15 @@ jobs:
           echo "::error::the test shards ended '${{ needs.test-shard.result }}'; see the test-shard jobs"
           exit 1
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
 
       - uses: ./.github/actions/node-deps
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: vitest-blob-*
           path: .vitest/blob
@@ -372,9 +376,9 @@ jobs:
     # Measured: 50 s on the first run (2026-11-28); ~3x that.
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
 
@@ -393,9 +397,9 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
 
@@ -434,11 +438,11 @@ jobs:
     steps:
       # fetch-depth: 0 so the dogfooded action's capability-diff can reach the
       # PR base commit (it materializes it as a detached worktree).
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
 
@@ -499,6 +503,12 @@ jobs:
           version: local
           comment: "false"
 
+      # Every workflow keeps read-only tokens and pinned actions. Locally:
+      # `pipx run zizmor==1.33.1 --offline --min-severity=medium --min-confidence=medium .github action.yml`
+      - name: Workflow security (zizmor)
+        timeout-minutes: 2
+        run: pipx run zizmor==1.33.1 --offline --min-severity=medium --min-confidence=medium .github action.yml
+
       # ONE list, and it lives in `scripts/check.mjs` — not restated here.
       #
       # On 2026-08-16 three PRs went to `main` red because the author ran a
@@ -540,9 +550,9 @@ jobs:
     # TODO(#1137): 5 once every job runs under 3.5 min.
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
 
@@ -598,12 +608,12 @@ jobs:
     timeout-minutes: 8
     steps:
       # Full history, contents on demand: the site build dates each guide from git.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
 
@@ -633,7 +643,7 @@ jobs:
       # job bond cannot distinguish "this step wedged" from "the suite is slow".
       - name: Cache the Playwright browser
         id: pw-cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ms-playwright
           # Keyed on the resolved Playwright version: a bump must miss the cache,
@@ -680,7 +690,7 @@ jobs:
     # /proc/self/setgroups ... Permission denied` (#904, docs/safety.md "Set up the sandbox").
     # On the host, the harness-tier action's sysctl + apparmor_parser lift it.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # src/package-install-scripts.e2e.test.ts installs the packed tarball with npm, pnpm and
       # yarn 4 (corepack, default Plug'n'Play) and, with TESTBUD_INSTALL_E2E_STRICT=1 (set on this
       # job only), FAILS when a manager does not launch — a skipped pnpm must never read as a
@@ -690,7 +700,7 @@ jobs:
       # The runner has npm and a bundled corepack but no pnpm, so both are provided here, pinned.
       # Same Node as harness-tier below, so its setup-node resolves the same toolcache directory
       # and these global installs stay first on PATH.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
       - name: Install pnpm 12.5.1 and corepack 0.34.6 for the packaging e2e

@@ -998,7 +998,7 @@ grading his own API is not the evidence the prefix is waiting on.
 
 An earlier version of this list also demanded an idempotent `compile`. That was
 already false when it was written: the merge is keyed by the hook's canonicalized
-path (`mergeHooksJson`, `src/hook-install.ts`), so recompiling replaces the entry
+path (`experimental_mergeAsRegistered`, `src/hook-install.ts`), so recompiling replaces the entry
 in place — across five spellings of the same path, and beside a hand-wired block
 that used `$CLAUDE_PROJECT_DIR` and quotes. Fixed in #168 and pinned by two
 regression tests in `src/hook-install.test.ts`; this page kept saying otherwise

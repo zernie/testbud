@@ -24,6 +24,7 @@ const scanOf = (unclaimedSurfaces: readonly Unread[]): ScanInput => ({
   deadReferences: () => [],
   documentedCommands: () => ({ commands: [], project: {} }),
   unclaimedSurfaces,
+  declaredHooks: [],
 });
 const said = (over: Partial<Unread>) =>
   unreadSurface.findings(scanOf([{ ...FOLDER, ...over }]))[0];

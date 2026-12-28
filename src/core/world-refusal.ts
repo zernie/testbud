@@ -4,6 +4,7 @@
  * (`./workspace.ts`, which re-exports it) and `runHarnessTest`'s project world
  * (`./harness-world.ts`, `src/host/snapshot.io.ts`). Pure.
  */
+import * as Schema from "effect/Schema";
 
 /**
  * Why a runner refuses a world before the agent starts: `paid_runEval`'s
@@ -75,6 +76,12 @@ export type WorkspaceRefusal =
       readonly kind: "skill-in-two-extensions";
       readonly skill: string;
       readonly dirs: readonly string[];
+    }
+  | {
+      /** There is no such binary on this machine; one that is there and broken is another kind. */
+      readonly kind: "harness-not-installed";
+      readonly harness: string;
+      readonly binary: string;
     }
   | {
       readonly kind: "harness-too-old";
@@ -179,6 +186,8 @@ function describeRunRefusal(r: WorkspaceRefusal): string | undefined {
       return `the project enables ${r.extensions.join(", ")}, which the clean HOME does not have, so the run would silently load none of it; deliver each with extensions: [{ kind, dir }]`;
     case "hook-file-missing":
       return `hook lines run files the copy does not hold: ${r.paths.join(", ")}; if git ignores them (build output, dependencies), name them in project: { dir, includeIgnored }`;
+    case "harness-not-installed":
+      return `${r.harness} is not installed: \`${r.binary}\` is not on PATH, and this test runs the real one`;
     case "harness-too-old":
       return `${r.harness} ${r.version} is older than ${r.minimum}, the minimum a harness test needs; ${r.cure}`;
     case "harness-version-unparsable":
@@ -198,6 +207,24 @@ const loads = (kinds: readonly string[]): string =>
   kinds.length === 0 ? "no extension" : "only " + kinds.join(", ");
 
 const mb = (bytes: number): string => `${Math.ceil(bytes / 1_048_576)} MB`;
+
+const NotInstalled = Schema.Struct({
+  refusal: Schema.Struct({
+    kind: Schema.Literal(
+      "harness-not-installed" satisfies WorkspaceRefusal["kind"],
+    ),
+  }),
+  message: Schema.String,
+});
+const isNotInstalled = Schema.is(NotInstalled);
+
+/**
+ * What `e` says when it is a runner's refusal for want of the harness itself,
+ * or undefined. Read by shape: a script may load a second copy of testbud,
+ * whose error is another class.
+ */
+export const notInstalledWhy = (e: unknown): string | undefined =>
+  isNotInstalled(e) ? e.message : undefined;
 
 /** The thrown form, so a caller can read `refusal` instead of the message. */
 export class WorkspaceRefusalError extends Error {

@@ -54,6 +54,24 @@ export const RULE_IDS_IN_IDENTIFIERS = RULE_IDS.filter(
 );
 
 /**
+ * The built-in linters, as `local/no-linter-names` takes them.
+ * `fence-names.test.ts` holds this equal to `BUILTIN_LINTERS` (src/core/spec.ts).
+ */
+export const LINTER_NAMES = [
+  "eslint",
+  "stylelint",
+  "ruff",
+  "clippy",
+  "pylint",
+  "rubocop",
+  "detekt",
+  "ktlint",
+  "checkstyle",
+  "golangci-lint",
+  "cedar",
+];
+
+/**
  * The rule GROUPS, as `local/no-group-names` takes them. `src/rules/groups.test.ts`
  * holds `[...GROUP_NAMES, ...GROUP_SET_NAMES]` equal to the keys of `RULE_GROUPS`.
  * `GROUP_SET_NAMES` are also ordinary words in this code base (a nudge is a

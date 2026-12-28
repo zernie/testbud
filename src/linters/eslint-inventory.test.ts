@@ -20,10 +20,14 @@ import {
   withNestedConfigs,
   type EslintInventory,
 } from "./eslint-inventory.js";
-import { checkLinterRule, eslintInventory } from "./linters.js";
-import { generateTypes } from "./generate-types.js";
-import { enumerateEslintCatalog } from "./rule-catalog.js";
-import { makeEslintProject, makeTmpDir, cleanupTmpDir } from "./test-utils.js";
+import { checkLinterRule, generateTypes } from "./with-linters.test-support.js";
+import { eslintInventory } from "./registry.io.js";
+import { enumerateEslintCatalog } from "./rule-catalogs.io.js";
+import {
+  makeEslintProject,
+  makeTmpDir,
+  cleanupTmpDir,
+} from "../core/test-utils.js";
 
 describe("parseEslintInventory (pure)", () => {
   it("reads each answer the probe can give", () => {

@@ -50,15 +50,31 @@ function readSettings(
   return settingsIn(target, read(resolve(cwd, target.path)));
 }
 
-/** Add the check's `SessionStart` entry to one harness's settings, or replace it where it already is. */
+/** The event a session opens with, as this harness spells it: `SessionStart`, `sessionStart`. */
+const sessionStartOf = ({ dialect }: ShellAdapter): string | undefined =>
+  dialect.hookEvents.find((event) => event.toLowerCase() === "sessionstart");
+
+const warn = (message: string): void => {
+  console.warn(`⚠ hook-check: ${message}`);
+};
+
+/** Add the check's session-start entry to one harness's settings, or replace it where it already is. */
 function registerCheck({ adapter, target }: Installed, cwd: string): void {
+  const event = sessionStartOf(adapter);
+  if (event === undefined) {
+    // An event the harness does not know can switch its whole hooks file off.
+    warn(
+      `${adapter.name} has no session-start event, so nothing tells its user when the hook runtime is missing.`,
+    );
+    return;
+  }
   const command = sessionCheckCommand(adapter.layout.projectRootTokens);
   const path = resolve(cwd, target.path);
   // Over the file as it is, so the user's comments survive (#1039).
   const { text } = editSettings(target, read(path), (existing) =>
     adapter.hookProtocol.mergeRegistrations(
       existing,
-      { SessionStart: [{ hooks: [{ type: "command", command }] }] },
+      { [event]: [{ hooks: [{ type: "command", command }] }] },
       HOOK_CHECK_REF,
     ),
   );
@@ -79,8 +95,8 @@ export function installHookCheck(
     found.flatMap((f) => commandsIn(f.settings.hooks)),
   );
   for (const path of unsafe) {
-    console.warn(
-      `⚠ hook-check: ${path} has characters the check cannot quote safely, so it is NOT covered.`,
+    warn(
+      `${path} has characters the check cannot quote safely, so it is NOT covered.`,
     );
   }
   if (paths.length === 0) return;

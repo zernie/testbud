@@ -320,7 +320,8 @@ It fails closed: a request is refused before any run on a harness that
 cannot deny a call this way (Codex reads no hook testbud writes, and a
 third-party adapter that declares nothing is refused too), and beside a
 setting that turns every hook off
-(`claudeCode({ settings: { disableAllHooks: true } })`). If the hook cannot read its list at run time, it denies the
+(`claudeCode({ settings: { disableAllHooks: true } })`, or the same key in the
+project's own settings files, which the error names). If the hook cannot read its list at run time, it denies the
 call rather than let it run, and a run in which a matching call ran anyway is
 lost as `intercept-not-enforced`. An `abTest` arm may name `interceptTools`, with
 `RegExp` values in `when`.

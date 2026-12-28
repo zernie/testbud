@@ -31,6 +31,7 @@ import {
   skillText,
   type RepoOnDisk,
 } from "./testing/shared-repo.test-support.js";
+import { PLUGIN_MANIFEST } from "./testing/plugin-dir.test-support.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -126,6 +127,7 @@ describe("a fact only one of three scans has", () => {
   const scan = scanPlugin(
     mapView(
       {
+        ...PLUGIN_MANIFEST,
         [`${foldersOf(base.layout, "agent", "plugin").at(0)?.dir ?? "agents"}/a.md`]:
           AGENT,
       },

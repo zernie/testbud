@@ -20,6 +20,7 @@ import {
 import { join, resolve } from "node:path";
 
 import type { InstructionFileSpec } from "./spec.js";
+import { compileInstructionFile } from "../linters/with-linters.test-support.js";
 import { seal } from "./future.js";
 import {
   adoptMarkdown,
@@ -28,7 +29,6 @@ import {
   sectionParts,
   type PathKind,
 } from "./adopt.js";
-import { compileInstructionFile } from "./compile.js";
 import {
   REQUIRE_INSTRUCTIONS_SPEC_DISABLE,
   ejectMarkdown,

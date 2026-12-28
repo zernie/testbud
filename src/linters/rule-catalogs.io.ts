@@ -1,5 +1,5 @@
 /**
- * testbud rule-catalog — the DYNAMIC available-rule catalog.
+ * testbud rule-catalogs — ask the repo's linter for its available-rule catalog.
  *
  * Enumerates every lint rule the repo's linter ACTUALLY has — core built-ins PLUS
  * every installed plugin's rules — so prose can be matched against the LIVE
@@ -27,40 +27,8 @@ import {
   enabledRuleIds,
   type EslintConfigView,
 } from "./eslint-inventory.js";
-import { eslintInventory } from "./linters.js";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-/** One rule the repo's linter has available, with its enabled state. */
-export interface AvailableRule {
-  /** The rule id: `no-console`, `@typescript-eslint/no-explicit-any`, `boundaries/dependencies`.
-   * For Pylint this is the SYMBOLIC name (`missing-function-docstring`). */
-  id: string;
-  /** The linter this rule belongs to. Carried PER-RULE (not only on the catalog)
-   * so a merged polyglot catalog keeps each rule's provenance — a routed reuse
-   * hit can then say `pylint:invalid-name` vs `eslint:no-console`. */
-  linter: "eslint" | "pylint";
-  /** The plugin prefix (`@typescript-eslint`, `boundaries`), or null for a core rule.
-   * Pylint's `--list-msgs` doesn't attribute a message to its plugin, so it's null there. */
-  plugin: string | null;
-  /** An alternate id the rule is ALSO matchable by (Pylint's numeric code, e.g. `C0116`),
-   * so a doc naming either the symbol or the code resolves. Absent for ESLint. */
-  code?: string;
-  /** Whether the rule is enabled (severity not 0/"off") in the resolved config. */
-  enabled: boolean;
-}
-
-/** The full available-rule catalog for a repo's linter. */
-export interface RuleCatalog {
-  linter: "eslint" | "pylint";
-  /** Total rules available (core + every installed plugin). */
-  available: number;
-  /** How many of those are enabled in the resolved config. */
-  enabled: number;
-  rules: AvailableRule[];
-}
+import type { AvailableRule, RuleCatalog } from "../core/available-rules.js";
+import { eslintInventory } from "./registry.io.js";
 
 // ---------------------------------------------------------------------------
 // Pure build: the inventory's view → typed catalog (covered by the unit test)
@@ -186,39 +154,6 @@ export function parsePylintCatalog(
   if (rules.length === 0) return null;
   const enabled = rules.reduce((n, r) => (r.enabled ? n + 1 : n), 0);
   return { linter: "pylint", available: rules.length, enabled, rules };
-}
-
-// ---------------------------------------------------------------------------
-// Merge: a polyglot repo (JS + Python) yields two catalogs → one for routing
-// ---------------------------------------------------------------------------
-
-/**
- * Merge the catalogs of every linter a repo has into ONE catalog for routing.
- *
- * KEEPS EVERY entry — a polyglot repo genuinely has a rule in each linter, so an
- * id shared across ESLint and Pylint (`no-else-return`) is two real rules and
- * both are retained (never dropped by id, the bug that let a Python doc inherit
- * ESLint's state). Collision handling belongs at the ROUTING lookup, not here: a
- * bare id that resolves to two hits is combined conservatively there, while a
- * numeric code (unique to its linter) keeps its own hit — see `buildCatalogLookup`
- * in rule-routing.ts. So the merge is a plain concatenation; each rule carries its
- * own `linter`/`enabled`/`code` provenance. Returns undefined when nothing was
- * enumerated (so a non-JS-non-Python repo is byte-identical to before this existed).
- */
-export function mergeCatalogs(
-  ...cats: (RuleCatalog | null | undefined)[]
-): RuleCatalog | undefined {
-  const present = cats.filter((c): c is RuleCatalog => c != null);
-  if (present.length === 0) return undefined;
-  if (present.length === 1) return present[0];
-  const rules = present.flatMap((c) => c.rules);
-  const enabled = rules.reduce((n, r) => (r.enabled ? n + 1 : n), 0);
-  return {
-    linter: present[0].linter,
-    available: rules.length,
-    enabled,
-    rules,
-  };
 }
 
 // ---------------------------------------------------------------------------

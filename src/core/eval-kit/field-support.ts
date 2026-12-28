@@ -19,6 +19,7 @@
  * Pure.
  */
 import { futureArm } from "../future.js";
+import type { HookSwitch } from "../hook-switches.js";
 import type { RunDefaults } from "../live-driver.js";
 import { mechanismRefusal } from "./mechanism.js";
 import type { HarnessField } from "./request-meaning.js";
@@ -33,6 +34,13 @@ export interface ResolveTarget {
   readonly defaults: RunDefaults;
   /** Whether it may install stubbed skill bodies; absent: a request for them is refused. */
   readonly installsStubs?: boolean;
+  /**
+   * The switches a request's `settings` set on hooks, as the harness's layout
+   * reads them; absent: nobody says, and a tool call denied by a hook is refused.
+   */
+  readonly hookSwitches?: (
+    settings: Readonly<Record<string, unknown>>,
+  ) => readonly HookSwitch[];
 }
 
 /** The kinds of extension an eval installs: a plugin dir, and loose skills packaged as one. */
@@ -133,30 +141,26 @@ export const interceptRefusal: Support = (request, on) => {
       on,
     ) ??
     (how?.kind === "settings-hook"
-      ? settingsHookRefusal(request.settings, how.hooksOff, on)
+      ? settingsHookRefusal(request.settings, on)
       : undefined)
   );
 };
 
-/** The settings key of `hooksOff` that `settings` turns on, or undefined. */
-const hooksTurnedOff = (
-  settings: PlannedRequest["settings"],
-  hooksOff: readonly string[],
-): string | undefined =>
-  hooksOff.find((key) => settings !== undefined && settings[key] === true);
-
 /** Why a deny hook in the run's settings would not run on `on`, or undefined. */
 function settingsHookRefusal(
   settings: PlannedRequest["settings"],
-  hooksOff: readonly string[],
-  on: ResolveTarget,
+  { harness, defaults, hookSwitches }: ResolveTarget,
 ): string | undefined {
-  if (on.defaults.settings.kind !== "passed")
-    return `interceptTools: the ${on.harness} harness denies a call with a hook in the run's settings, and it takes no settings from testbud`;
-  const off = hooksTurnedOff(settings, hooksOff);
+  if (defaults.settings.kind !== "passed")
+    return `interceptTools: the ${harness} harness denies a call with a hook in the run's settings, and it takes no settings from testbud`;
+  if (hookSwitches === undefined)
+    return `interceptTools: the ${harness} adapter does not say which settings switch hooks off, so testbud cannot tell that the hook denying the call would run: add experimental_hookSwitches to its layout`;
+  const off = hookSwitches(settings ?? {}).find(
+    (s) => s.reach === "all" && s.off,
+  );
   return off === undefined
     ? undefined
-    : `interceptTools beside settings.${off}: true: that setting stops every hook, the deny hook included, so each intercepted tool would run: drop one of the two`;
+    : `interceptTools beside a setting that switches hooks off (settings.${off.key}): it stops every hook, the deny hook included, so each intercepted tool would run: drop one of the two`;
 }
 
 const toolsTaken = taken("tools", (d) => d.tools);

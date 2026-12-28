@@ -54,7 +54,7 @@ import type {
 import { ADAPTERS } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { suite } from "./testing/harnesses.test-support.js";
-import { clearLinterCaches } from "./core/linters.js";
+import { clearLinterCaches, LINTER_REGISTRY } from "./linters/registry.io.js";
 import { cleanupTmpDir, makeEslintProject } from "./core/test-utils.js";
 import { testProc } from "./eval.test-support.js";
 
@@ -81,7 +81,7 @@ describe("verifyDraftedRefs (the deterministic verdict)", () => {
       { kind: "cmd", ref: "npm run build" },
       { kind: "dir", ref: "src" },
     ];
-    const r = verifyDraftedRefs(refs, dir);
+    const r = verifyDraftedRefs(refs, dir, LINTER_REGISTRY);
     expect(r.total).toBe(3);
     expect(r.broken).toBe(0);
     expect(r.brokenRefs).toEqual([]);
@@ -93,7 +93,7 @@ describe("verifyDraftedRefs (the deterministic verdict)", () => {
       { kind: "cmd", ref: "npm run nonexistent" },
       { kind: "dir", ref: "missing-dir" },
     ];
-    const r = verifyDraftedRefs(refs, dir);
+    const r = verifyDraftedRefs(refs, dir, LINTER_REGISTRY);
     expect(r.total).toBe(3);
     expect(r.broken).toBe(3);
     expect(r.brokenRefs.map((b) => b.ref).sort()).toEqual([
@@ -107,7 +107,7 @@ describe("verifyDraftedRefs (the deterministic verdict)", () => {
     const refs: DraftedRef[] = [
       { kind: "enforce", ref: "madeuplinter/totally-fake-rule-xyz" },
     ];
-    const r = verifyDraftedRefs(refs, dir);
+    const r = verifyDraftedRefs(refs, dir, LINTER_REGISTRY);
     expect(r.broken).toBe(1);
     expect(r.brokenRefs[0].kind).toBe("enforce");
   });
@@ -123,6 +123,7 @@ describe("verifyDraftedRefs (the deterministic verdict)", () => {
           { kind: "enforce", ref: "eslint/no-var" },
         ],
         eslintDir,
+        LINTER_REGISTRY,
       );
       // Guards: adoptability counts as broken exactly what lint fails.
       expect(r.brokenRefs.map((b) => b.ref)).toEqual(["eslint/no-var"]);
@@ -132,6 +133,7 @@ describe("verifyDraftedRefs (the deterministic verdict)", () => {
       const none = verifyDraftedRefs(
         [{ kind: "enforce", ref: "eslint/no-var" }],
         eslintDir,
+        LINTER_REGISTRY,
       );
       expect(none.broken).toBe(0);
     } finally {
@@ -145,7 +147,7 @@ describe("verifyDraftedRefs (the deterministic verdict)", () => {
       { kind: "file", ref: "real.ts" },
       { kind: "cmd", ref: "npm run build" },
     ];
-    const r = verifyDraftedRefs(refs, dir);
+    const r = verifyDraftedRefs(refs, dir, LINTER_REGISTRY);
     expect(r.total).toBe(2);
   });
 
@@ -155,7 +157,7 @@ describe("verifyDraftedRefs (the deterministic verdict)", () => {
       { kind: "file", ref: "ghost.ts" }, // broken
       { kind: "dir", ref: "src" }, // ok
     ];
-    const r = verifyDraftedRefs(refs, dir);
+    const r = verifyDraftedRefs(refs, dir, LINTER_REGISTRY);
     expect(r.total).toBe(3);
     expect(r.broken).toBe(1);
     expect(r.brokenRefs[0].ref).toBe("ghost.ts");
@@ -212,6 +214,7 @@ describe("runAdoptabilityTier (compose with an injected drafter)", () => {
       instructionContent: "# anything",
       basePath: dir,
       draft: fakeDraft,
+      linterRegistry: LINTER_REGISTRY,
     });
     expect(r.total).toBe(2);
     expect(r.broken).toBe(1);

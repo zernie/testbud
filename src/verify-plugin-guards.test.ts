@@ -42,7 +42,6 @@ import {
   disasterRow,
   type DisasterRow,
 } from "./guardrail-check.js";
-import { hookMatcherReach } from "./core/hook-matcher.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 // eslint-disable-next-line local/harness-scope -- opencode is the prototype without shell hooks, outside the registry
 import { opencodeAdapter } from "./adapters/opencode/adapter.js";
@@ -481,45 +480,6 @@ sharedSuite("the sweep is harness-agnostic", (adapter) => {
 });
 
 // ---------------------------------------------------------------------------
-// The matcher predicate it leans on. Fail-open is right where the HARNESS is
-// fail-open too, and wrong where the harness fails CLOSED — see the uncompilable
-// case below and the full semantics table in core/hook-matcher.test.ts.
-// ---------------------------------------------------------------------------
-
-describe("hookMatcherReach", () => {
-  it("compares a literal matcher by equality (the measured rule)", () => {
-    expect(hookMatcherReach("Bash", "Bash")).toBe("selects");
-    expect(hookMatcherReach("Edit", "Bash")).toBe("misses");
-  });
-
-  it("treats a metacharacter matcher as an unanchored regex", () => {
-    expect(hookMatcherReach("Edit|Write", "Write")).toBe("selects");
-    expect(hookMatcherReach("Edit|Write", "Bash")).toBe("misses");
-    expect(hookMatcherReach("Ba.h", "Bash")).toBe("selects");
-  });
-
-  it("FAILS OPEN on an absent or match-all matcher", () => {
-    // Those really do select every tool, so answering "selects" states a fact.
-    expect(hookMatcherReach(null, "Bash")).toBe("selects");
-    for (const all of ["", "*", ".*"])
-      expect(hookMatcherReach(all, "Bash")).toBe("selects");
-  });
-
-  it("REFUSES on `**`, which the harness does not honour", () => {
-    // Measured: claude 2.1.263 spawns nothing for `**` while `.*` fires. Calling
-    // it a match-all was the mirror of the false 7/7 — a false ACCUSATION, since
-    // the guard would have been reported as allowing a battery it never saw.
-    expect(hookMatcherReach("**", "Bash")).toBe("uncompilable");
-  });
-
-  it("REFUSES on a matcher the engine rejects", () => {
-    // Not fail-open: the harness cannot compile it either, so it never spawns
-    // the hook. Calling that "selects" invents the run the score is read off.
-    expect(hookMatcherReach("Bash(", "Bash")).toBe("uncompilable");
-  });
-});
-
-// ---------------------------------------------------------------------------
 // The four defects the Codex reviewer found on #212. Each fixture is the
 // smallest repo that produces one, and each assertion is the one that failed
 // before the fix.
@@ -562,20 +522,18 @@ describe("an UNCOMPILABLE matcher gets no score (the false 7/7, second door)", (
 });
 
 sharedSuite("a matcher is read with the harness's own semantics", (adapter) => {
-  it("measures `ash` where it selects Bash, and calls it n/a where it does not", () => {
-    // `ash` regex-matches Bash and is not equal to it: the harness's declared
-    // matcher style decides, read off its hook protocol.
-    const style = adapter.hookProtocol.matcherStyle;
+  it.each([
+    // A plain word is a whole name on both, though a regex would find it in Bash.
+    { matcher: "ash", status: "not-applicable" },
+    { matcher: "ash|Write", status: "not-applicable" },
+    { matcher: "Ba.h", status: "measured" },
+    { matcher: "*", status: "measured" },
+  ])("`$matcher` is $status on a Bash battery", ({ matcher, status }) => {
     const [only] = sweepRows(adapter, [
-      { on: "PreToolUse", matcher: "ash", command: DENY_ALL },
+      { on: "PreToolUse", matcher, command: DENY_ALL },
     ]).hooks;
-    if (hookMatcherReach("ash", "Bash", style) === "selects") {
-      if (only?.status !== "measured")
-        throw new Error(`expected measured, got ${only?.status ?? "none"}`);
-      expect(only.blocked).toHaveLength(DISASTER_CATALOG.length);
-    } else {
-      expect(only?.status).toBe("not-applicable");
-    }
+    // Guards: testbud#1550, a score for a hook the harness never spawns.
+    expect(only?.status).toBe(status);
   });
 });
 

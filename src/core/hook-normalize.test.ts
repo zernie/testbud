@@ -8,6 +8,7 @@ import {
   normalizeHooks,
   hookEventNames,
   nonCommandHookActions,
+  declaredHookNames,
 } from "./hook-normalize.js";
 
 describe("normalizeHooks", () => {
@@ -142,9 +143,27 @@ describe("nonCommandHookActions — what normalizeHooks correctly drops", () => 
   });
 });
 
+it("declaredHookNames has one entry per hook, whatever the hook runs", () => {
+  const Stop = [
+    { type: "prompt", prompt: "Done?" },
+    { type: "http", name: "ping" },
+    { type: "command", name: "own", command: "a.sh" },
+    { command: "b.sh" },
+    { type: "command", command: " " },
+    { matcher: "Bash" },
+  ];
+  // Guards: a hook with no command left out, or junk counted as a hook.
+  expect(declaredHookNames({ Stop: [{ hooks: Stop }] })).toEqual([
+    [],
+    ["ping"],
+    ["a.sh", "own"],
+    ["b.sh"],
+  ]);
+});
+
 describe("chosenHooks", () => {
   const block = (file: string, hooks: unknown): HookBlock => ({
-    origin: "loaded",
+    declaredBy: "project",
     file,
     hooks,
   });
@@ -169,12 +188,13 @@ describe("chosenHooks", () => {
     expect(file).toBe("a");
   });
 
-  it("keeps hidden hooks apart from the ones that run", () => {
-    const hidden = {
-      ...block("s", { Stop: ["s1"] }),
-      origin: "shadowed-settings",
+  it("a run has the plugin's hooks, and the project's are kept beside them", () => {
+    // Guards: a test run executing another session's hooks than it did.
+    const plugin = {
+      ...block("a", { Stop: ["a1"] }),
+      declaredBy: "plugin",
     } as const;
-    const got = chosenHooks([block("a", { Stop: ["a1"] }), hidden]);
+    const got = chosenHooks([plugin, block("s", { Stop: ["s1"] })]);
     expect([got.hooks, got.shadowed]).toEqual([
       { Stop: ["a1"] },
       { Stop: ["s1"] },

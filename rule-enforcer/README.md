@@ -59,7 +59,7 @@ Python subprocess, a second test harness, and a synthesized _code_ artifact,
 where ast-grep gives a declarative _data_ artifact in-process. (Adopt before build:
 the root already adopts ast-grep in `src/core/symbols.ts`.) This lane is
 synthesis-only — mapping Python prose to an _existing_ Ruff/Pylint rule is the
-root cross-referencing engine's job (`src/core/linters.ts`), not duplicated here.
+root cross-referencing engine's job (`src/linters/registry.io.ts`), not duplicated here.
 
 **Two-stage integrity is provenance, not engine.** Stage 1 cases are authored
 _with_ the checker (shared blind spots); Stage 2 gold is authored blind against

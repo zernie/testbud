@@ -40,6 +40,7 @@ import {
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { readerOf } from "./third-harness.test-support.js";
 import type { HarnessAdapter } from "./core/adapter.js";
+import { fixtureDir } from "./testing/plugin-dir.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 
 const slotsOf = (r: ScanReport): readonly FixSlot[] =>
@@ -148,6 +149,7 @@ sharedSuite(
       const file = entry?.kind === "file" ? entry.path : "";
       const dir = mkdtempSync(join(tmpdir(), "testbud-fix-first-"));
       try {
+        fixtureDir(dir, adapter.layout);
         mkdirSync(dirname(join(dir, file)), { recursive: true });
         writeFileSync(join(dir, file), DEAD_HOOKS);
         const r = scanOf(dir, adapter);

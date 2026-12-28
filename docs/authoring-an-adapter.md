@@ -63,6 +63,7 @@ users' hooks:
 
 ```ts
 import {
+  experimental_mergeAsRegistered,
   layouts,
   settingsCodecs,
   type HarnessAdapter,
@@ -128,6 +129,9 @@ const layout: PluginLayout = {
   // Executable hook SCRIPTS, distinct from where hooks are REGISTERED. Omit it
   // when the harness has no scripts dir (in-process code-module hooks).
   hookScriptsDir: ".myagent/hooks",
+  // What a hook event calls your shell tool, when it is not `Bash`. Without it a
+  // compiled guard is wired on a name your harness never sends.
+  experimental_hookShellTool: "Run",
   instructionFile: "AGENTS.md",
   // What says a repository uses YOUR harness. Leave out what other tools read
   // too: `AGENTS.md`, `.agents/`, `.mcp.json`.
@@ -148,6 +152,17 @@ const layout: PluginLayout = {
   },
 };
 
+// One command on one event, in your settings file's entry shape. This one nests
+// commands under a matcher, as Claude Code does.
+const registration: HookProtocol["registration"] = (on, matcher, command) => {
+  const handler = { type: "command", command };
+  const entry =
+    matcher === undefined
+      ? { hooks: [handler] }
+      : { matcher, hooks: [handler] };
+  return { hooks: { [on]: [entry] } };
+};
+
 const hookProtocol: HookProtocol = {
   name: "my-harness",
   blockExitCode: 2,
@@ -157,28 +172,12 @@ const hookProtocol: HookProtocol = {
   // declare at least one. Deprecated in favour of `dialect.eventCapabilities`,
   // but still required until a future major (the two must agree).
   injectableEvents: ["PostToolUse"],
-  // One command on one event, in your settings file's entry shape. This one
-  // nests commands under a matcher, as Claude Code does.
-  registration(on, matcher, command) {
-    const handler = { type: "command", command };
-    const entry =
-      matcher === undefined
-        ? { hooks: [handler] }
-        : { matcher, hooks: [handler] };
-    return { hooks: { [on]: [entry] } };
-  },
-  // Merge a compiled hook file's entries into parsed settings: replace the
-  // entries that mention `managedBy` (that hook file), keep everything else.
-  mergeRegistrations(existing, compiled, managedBy) {
-    const hooks = { ...(existing.hooks as Record<string, unknown[]>) };
-    for (const [event, entries] of Object.entries(compiled)) {
-      const theirs = (hooks[event] ?? []).filter(
-        (entry) => !JSON.stringify(entry).includes(managedBy),
-      );
-      hooks[event] = [...theirs, ...entries];
-    }
-    return { ...existing, hooks };
-  },
+  registration,
+  // What `compile` installs, made from `registration`, so the two cannot differ.
+  mergeRegistrations: experimental_mergeAsRegistered(
+    registration,
+    layout.projectRootTokens,
+  ),
 };
 
 // `satisfies`, not a `: HarnessAdapter` annotation: the annotation widens
@@ -238,9 +237,11 @@ precedence first**. testbud reverses a list itself when it needs to.
 | `pluginRootTokens`    | every one is expanded; put the main spelling first                |
 | a folder's `suffixes` | nothing: a name loses the longest suffix it ends with             |
 
-Hooks have one more rule. A plugin's own hooks hide the project's. Its own hooks
-are the manifest's `hooks` key, or else the `plugin` hook files. The project's
-hook files and committed settings load together.
+Hooks belong to one of two sessions, and neither hides the other's. A person who
+installed the plugin runs the manifest's `hooks` and the `plugin` hook files. A
+person who works in the repository runs the `project` hook files and the
+committed settings. When a hook file or a folder loads only in some repositories,
+say so with [`experimental_load`](#optional-files-that-load-only-sometimes).
 
 A folder and a hook file have a `scope`:
 
@@ -254,15 +255,16 @@ files of the first `plugin` folder under the first `project` folder of that kind
 
 When your harness lacks something:
 
-| Your harness has no             | Write                                      |
-| ------------------------------- | ------------------------------------------ |
-| plugin manifest                 | `manifests: []`                            |
-| plugin-root variable            | `pluginRootTokens: []`                     |
-| MCP config file                 | `mcpFiles: []`                             |
-| surface kind, rules folder      | no key                                     |
-| settings file, hook file        | no `settings` key, no `hookFiles` key      |
-| marketplace, LSP servers        | no `marketplaces` key, no `lspServers` key |
-| plugins switched on in settings | no `experimental_enabledPlugins` key       |
+| Your harness has no               | Write                                      |
+| --------------------------------- | ------------------------------------------ |
+| plugin manifest                   | `manifests: []`                            |
+| plugin-root variable              | `pluginRootTokens: []`                     |
+| MCP config file                   | `mcpFiles: []`                             |
+| surface kind, rules folder        | no key                                     |
+| settings file, hook file          | no `settings` key, no `hookFiles` key      |
+| marketplace, LSP servers          | no `marketplaces` key, no `lspServers` key |
+| plugins switched on in settings   | no `experimental_enabledPlugins` key       |
+| a setting that switches hooks off | no `experimental_hookSwitches` key         |
 
 `manifests`, `pluginRootTokens` and `mcpFiles` are required, so an empty list
 says "none". Elsewhere leave the key out. The kit refuses an empty `surfaces`
@@ -291,6 +293,44 @@ from there and [names it](audit.md#a-repository-with-more-than-one-setup).
 - Read committed settings only, never the user's own. The answer has to be the
   same on every machine.
 - Never throw. Settings you cannot parse switch nothing on.
+
+### Optional: settings that switch hooks off
+
+If a project's files can switch its hooks off, add `experimental_hookSwitches`
+to the layout. testbud calls it with each settings and hook file you listed, one
+at a time, and it returns the switches that file sets. Each switch says how far
+it reaches:
+
+| The setting stops            | Return                             |
+| ---------------------------- | ---------------------------------- |
+| every hook of the project    | `{ reach: "all", off: true, key }` |
+| the hooks of its own file    | `{ reach: "file", key }`           |
+| one hook, by name or command | `{ reach: "hook", hook, key }`     |
+
+`key` is the setting as the user finds it in the file. This harness has one
+setting for every hook:
+
+<!-- testbud:check -->
+
+```ts
+import type { HookSwitchesReader } from "testbud/harness/kit";
+
+export const hookSwitches: HookSwitchesReader = ({ settings }) =>
+  typeof settings["hooksOff"] === "boolean"
+    ? [{ reach: "all", off: settings["hooksOff"], key: "hooksOff" }]
+    : [];
+```
+
+- Return `off: false` too when a file says hooks are on. A later file may switch
+  back on what an earlier one switched off.
+- Run the real program before you write this. Give it two hooks that each write
+  a file, change the setting, and look at which files are there.
+- Without the key testbud says nothing about switched-off hooks. It never
+  guesses that they run.
+
+The conformance kit checks that an empty file sets no switch. When your driver
+declares `hooksOn` for intercepted tools, it checks that this function reads
+those settings as hooks switched on.
 
 ### Optional: skills that are not one markdown file each
 
@@ -361,7 +401,9 @@ now reads these skills like any other, and the report names each one
 - **testbud reads the files.** `repo` never shows an excluded path or one outside
   the repository. Both functions are synchronous.
 - **Say what you skip.** A `not-loaded` entry is shown in the report with your
-  reason.
+  reason, and it is not graded.
+- **A folder may load only sometimes.** `surfaces` cannot say so: see
+  [the next section](#optional-files-that-load-only-sometimes).
 - **Do not throw.** If `discover` throws, only the listed entries are read. If
   `parse` throws, that entry is not loaded. The report says so in both cases, and
   the conformance kit tries both functions on an empty repository and on broken
@@ -370,6 +412,65 @@ now reads these skills like any other, and the report names each one
   finding can name the line. Leave it out otherwise.
 
 The name starts with `experimental_`, so it may still change in any release.
+
+### Optional: files that load only sometimes
+
+A list of paths says the same thing in every repository. If your harness reads a
+root `skills/`, `agents/` or `hooks/hooks.json` only in a plugin, add
+`experimental_load` to the layout. It is one function for skills, agents, commands
+and hooks. It gets the repository and says what loads:
+
+<!-- testbud:check -->
+
+```ts
+import type { Load, SessionLoad } from "testbud/harness/kit";
+
+const WHY = "this harness reads it only in a plugin";
+
+const namesIn = ({ skills, agents, commands, hooks }: SessionLoad) => [
+  ...skills.map((entry) => ({ surface: "skill" as const, entry, why: WHY })),
+  ...agents.map((entry) => ({ surface: "agent" as const, entry, why: WHY })),
+  ...commands.map((entry) => ({
+    surface: "command" as const,
+    entry,
+    why: WHY,
+  })),
+  ...hooks.map(({ file }) => ({
+    surface: "hook" as const,
+    entry: { path: file },
+    why: WHY,
+  })),
+];
+
+export const load: Load = ({ repo, roots, pluginBy, listed }) => {
+  const isPlugin =
+    repo.read("plugin.json") !== null ||
+    pluginBy !== undefined ||
+    roots.includes(".");
+  if (isPlugin || listed.plugin === undefined) return listed;
+  return {
+    project: listed.project,
+    notLoaded: [...listed.notLoaded, ...namesIn(listed.plugin)],
+  };
+};
+```
+
+The answer has two sessions, because two people have two: `project` is someone who
+works in the repository, `plugin` is someone who installed it.
+
+- **`listed` is the default answer**: the files of your listed folders and what the
+  manifest names, in the two sessions. Without the function it is the whole answer.
+- **Return `plugin` only when the repository is one.** What either session has is
+  checked.
+- **Name what you leave.** Each `notLoaded` file is shown in the report with your
+  reason, and is not graded. An entry you put nowhere is dropped without a word.
+- **`kinds` says what is asked.** A run that needs only the hooks asks for nothing
+  else, and the other lists are empty. You can skip their work.
+- **Who says it is a plugin.** `pluginBy` names a file outside your own manifests
+  that does (a marketplace above it, or a neutral `plugin.json`), and `roots` holds
+  `.` when the owner asked for the root to be read anyway.
+- **Do not throw.** A function that throws stops the run. The conformance kit tries
+  it on an empty repository and on broken files.
 
 ### Optional: integration tests
 

@@ -89,11 +89,8 @@ function changesPermissions(): Record<string, string> {
 }
 
 /** The filters, parsed out of the step's YAML block scalar. */
-function filters(): Record<string, string[]> {
-  return yaml.load(filterStep().with["filters"] ?? "") as Record<
-    string,
-    string[]
-  >;
+function filters(step = filterStep()): Record<string, string[]> {
+  return yaml.load(step.with["filters"] ?? "") as Record<string, string[]>;
 }
 
 /**
@@ -127,11 +124,11 @@ function decide(flag: "root" | "site", files: readonly string[]): boolean {
 }
 
 describe("the changes job is wired to the action, not to a hand-rolled rule", () => {
-  it("pins the action to an exact version, not a floating major", () => {
+  it("pins the action to a commit, not a tag that can move", () => {
     // The transcribed predicate above is only safe against a pinned version: a
     // floating `@v4` could change how patterns combine and leave this file
     // agreeing with a rule that no longer runs.
-    expect(filterStep().version).toMatch(/^v\d+\.\d+\.\d+$/);
+    expect(filterStep().version).toMatch(/^[0-9a-f]{40}$/);
   });
 
   it("declares predicate-quantifier: some-with-excludes", () => {
@@ -254,7 +251,7 @@ describe("the changes job classifies a diff", () => {
 });
 
 describe("platform.yml runs the sandbox rows a pull request can break", () => {
-  const step = filterStep(PLATFORM, "sandbox-changes");
+  const step = filterStep(PLATFORM, "platform-changes");
   const patterns =
     (yaml.load(step.with["filters"] ?? "") as Record<string, string[]>)[
       "sandbox"
@@ -295,9 +292,65 @@ describe("platform.yml runs the sandbox rows a pull request can break", () => {
     // Guards: without `!cancelled()` a failed classifier skips this job, and a
     // skip looks like a pass; `== 'true'` would skip on an empty output.
     const job = jobOf(PLATFORM, "sandbox-on-change");
-    expect(job.needs).toBe("sandbox-changes");
+    expect(job.needs).toBe("platform-changes");
     expect(job.if).toContain("!cancelled()");
     expect(job.if).toContain("outputs.sandbox != 'false'");
+  });
+});
+
+describe("platform.yml starts a macOS job only where it can prove something (#1554)", () => {
+  const step = filterStep(PLATFORM, "platform-changes");
+  const flags = filters(step);
+  const says = (flag: string, files: readonly string[]): boolean =>
+    files.some((f) => fileMatches(f, flags[flag] ?? []));
+  const runsMac = (files: readonly string[]): boolean =>
+    says("mac", files) || says("mac-docs", files);
+
+  it.each([
+    [["src/cli.ts"]],
+    [["src/cli.test.ts"]],
+    [["package-lock.json"]],
+    [["hooks/pre-edit.sh"]],
+    [[".github/workflows/platform.yml"]],
+    [["a-new-directory/anything.sh"]],
+    [["docs/safety.md", "src/cli.ts"]],
+    // Guards: a macOS job runs the commands these pages print.
+    [["README.md"]],
+    [["docs/for-agents.md"]],
+    [["docs/guides/is-testbud-safe.md"]],
+  ])("runs the required macOS jobs for %j", (files) => {
+    expect(runsMac(files)).toBe(true);
+  });
+
+  it.each([
+    [["CHANGELOG.md", "docs/safety.md"]],
+    [["CLAUDE.md", "CLAUDE.md.spec.ts"]],
+    [["site/src/App.tsx", "site/package.json"]],
+  ])("starts none of them for %j", (files) => {
+    expect(runsMac(files)).toBe(false);
+  });
+
+  it.each([
+    "macos-unit-shard",
+    "macos-unit",
+    "macos-harness",
+    "macos-quickstart",
+  ])("%s runs when the filter failed or gave no answer", (name) => {
+    // Guards: these are required checks and a skip counts as a pass, so
+    // anything but the word 'false' must run them.
+    const job = jobOf(PLATFORM, name);
+    expect([job.needs].flat()).toContain("platform-changes");
+    expect(job.if).toContain("!cancelled()");
+    expect(job.if).toContain(
+      "(needs.platform-changes.outputs.mac != 'false' || needs.platform-changes.outputs.mac-docs != 'false')",
+    );
+  });
+
+  it("runs the macOS sandbox rows for the sandbox, not for all of src/", () => {
+    expect(says("confine", ["src/host/srt-confiner.io.ts"])).toBe(true);
+    expect(says("confine", ["src/core/confine.ts"])).toBe(true);
+    expect(says("confine", ["package-lock.json"])).toBe(true);
+    expect(says("confine", ["src/audit-score.ts"])).toBe(false);
   });
 });
 
@@ -305,7 +358,7 @@ describe("no root test depends on a file under site/ (#219)", () => {
   // 🔴 THE INVARIANT THE FILTER RESTS ON, checked instead of asserted in a
   // comment. `root` goes false for a site-only diff, which is only safe while
   // nothing outside site/ depends on anything inside it. That was untrue twice:
-  // src/core/linter-contract.test.ts read two site files off disk (#219 deleted
+  // src/linters/linter-contract.test.ts read two site files off disk (#219 deleted
   // one in a site-only PR, the root jobs were skipped, and main went red on an
   // ENOENT behind a green merge), and src/comparison-snapshot.test.ts read the
   // /comparison snapshot the same way. The snapshot now lives at the root and

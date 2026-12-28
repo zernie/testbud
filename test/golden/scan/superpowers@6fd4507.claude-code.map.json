@@ -68,12 +68,31 @@
             "${CLAUDE_PROJECT}"
           ]
         },
-        "source": "loaded",
+        "declaredBy": "plugin",
         "file": "hooks/hooks.json",
         "event": "SessionStart",
         "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" session-start",
         "line": {
           "kind": "hand-written"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "declaredHooks": [
+      {
+        "file": "hooks/hooks.json",
+        "declaredBy": "plugin",
+        "names": [
+          "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" session-start"
+        ],
+        "harness": {
+          "name": "claude-code"
+        },
+        "switched": {
+          "kind": "unknown",
+          "why": "installer"
         },
         "harnesses": [
           "claude-code"

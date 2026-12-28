@@ -53,9 +53,7 @@ export interface KitRunMachine {
   readonly linkSkills: (at: ProjectSkills) => void;
   /** Copy a git repository's commit into a run's tree; absent, a request naming a workspace is refused. */
   readonly workspace: KitWorkspaceHost | undefined;
-  /** The reads the hook scan makes of a laid project: which hooks it registers. */
-  readonly hookReads: WorldHost["hookReads"];
-  /** A laid directory: which skills it holds, and whether a copy holds anything. */
+  /** A laid directory: which hooks and skills it holds, and whether a copy holds anything. */
   readonly view: ViewOf;
   /** A laid project's files as text: what the context check expects to reach the model. */
   readonly textFiles: WorldHost["textFiles"];

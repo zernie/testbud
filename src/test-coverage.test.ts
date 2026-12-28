@@ -34,7 +34,11 @@ import {
 import { isEvalScript } from "./coverage-evidence.js";
 import { SCRIPT_EXTS } from "./adapters/claude-code/run-scripts.js";
 import { surfaceSha } from "./coverage-artifact.js";
-import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+import { cleanupTmpDir } from "./core/test-utils.js";
+import {
+  makePluginDir,
+  PLUGIN_MANIFEST,
+} from "./testing/plugin-dir.test-support.js";
 import type { PluginLayout } from "./core/layout.js";
 import { projectHome } from "./core/layout-lists.js";
 import { jsonSettingsCodec } from "./core/settings-codec.js";
@@ -58,11 +62,14 @@ function inMap(
   files: Readonly<Record<string, string>>,
   layout: PluginLayout,
 ): ReturnType<typeof findUntestedSurfaces> {
-  return findUntestedSurfaces(mapView(files, "/repo"), {
-    basePath: "/repo",
-    layout,
-    runRecords: "none",
-  });
+  return findUntestedSurfaces(
+    mapView({ ...PLUGIN_MANIFEST, ...files }, "/repo"),
+    {
+      basePath: "/repo",
+      layout,
+      runRecords: "none",
+    },
+  );
 }
 
 /** A repo-relative path, minted the one way the CLI mints them. */
@@ -79,9 +86,11 @@ function skill(name: string, extra = ""): string {
   return `---\nname: ${name}\ndescription: A skill that does ${name} things for tests\n${extra}---\n\n# ${name}\n`;
 }
 
+const { experimental_load: _theirs, ...withoutLoad } = claudeCodeLayout;
+
 /** A harness with its own folders, manifest and plugin-root token. */
 const ownFolders: PluginLayout = {
-  ...claudeCodeLayout,
+  ...withoutLoad,
   surfaces: {
     skill: [{ dir: "mysurf/skill", scope: "plugin" }],
     agent: [{ dir: "mysurf/agent", scope: "plugin" }],
@@ -97,7 +106,7 @@ test("surface discovery + hook-token are layout-driven (non-CC harness)", () => 
   // resolved through the layout's token, NOT hard-coded `skills/`/`agents/`/
   // `${CLAUDE_PLUGIN_ROOT}`. (Regression guard for the scan.ts/test-coverage.ts
   // hard-codings.)
-  const dir = makeTmpDir("tc-layout");
+  const dir = makePluginDir("tc-layout");
   write(dir, "mysurf/skill/foo/SKILL.md", skill("foo"));
   write(dir, "mysurf/agent/bar.md", skill("bar"));
   write(dir, "hooks/present.sh", "#!/bin/sh\n");
@@ -149,7 +158,7 @@ test("surface discovery + hook-token are layout-driven (non-CC harness)", () => 
 });
 
 test("skill is covered by a colocated eval", () => {
-  const dir = makeTmpDir("tc-coloc");
+  const dir = makePluginDir("tc-coloc");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   write(dir, "skills/foo/foo.eval.mjs", "// trigger eval\n");
   const r = findUntestedSurfaces(diskView(dir), {
@@ -168,7 +177,7 @@ test("loose skill under .claude/skills is covered by its colocated eval", () => 
   // Regression: the suggested eval lives under a DOT dir, so a globstar test
   // glob without `dot:true` never found it and the surface looked untested
   // even after the user added exactly the file the warning recommended.
-  const dir = makeTmpDir("tc-dotdir");
+  const dir = makePluginDir("tc-dotdir");
   write(dir, ".claude/skills/foo/SKILL.md", skill("foo"));
   const before = findUntestedSurfaces(diskView(dir), {
     layout: claudeCodeLayout,
@@ -198,7 +207,7 @@ test("a test that only NAMES the skill does NOT cover it", () => {
   // Was "content-reference covers it". Inverted 2026-08-11: naming a surface is
   // not testing it, and the tier that believed otherwise supplied 9 of testbud's
   // own 10 covered surfaces with at least three of them false.
-  const dir = makeTmpDir("tc-ref");
+  const dir = makePluginDir("tc-ref");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   write(dir, "test/foo.eval.mjs", 'skillResolved(t, "myplugin:foo");\n');
   const r = findUntestedSurfaces(diskView(dir), {
@@ -213,7 +222,7 @@ test("a test that only NAMES the skill does NOT cover it", () => {
 });
 
 test("skill with no test is flagged", () => {
-  const dir = makeTmpDir("tc-untested");
+  const dir = makePluginDir("tc-untested");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   const r = findUntestedSurfaces(diskView(dir), {
     layout: claudeCodeLayout,
@@ -243,7 +252,7 @@ const linkedSkills = ({ layout }: HarnessAdapter): void => {
     // every clone. Grading them as the repo's own untested work would turn a
     // fresh `init --strict` red on skills the repo did not write — the
     // node_modules floor applies to where a skill REALLY lives.
-    const dir = makeTmpDir("tc-dep-link");
+    const dir = makePluginDir("tc-dep-link");
     write(dir, "node_modules/pkg/skills/dep/SKILL.md", skill("dep"));
     write(dir, "shared/own/SKILL.md", skill("own"));
     linkSkill(layout, dir, ["dep", "node_modules/pkg/skills/dep"]);
@@ -262,7 +271,7 @@ const linkedSkills = ({ layout }: HarnessAdapter): void => {
   });
 
   test("a linked skill counts when the skills folder is a link too", () => {
-    const dir = makeTmpDir("tc-linked-home");
+    const dir = makePluginDir("tc-linked-home");
     const home = join(dir, projectHome(layout, "skill") ?? "skills");
     write(dir, "shared/own/SKILL.md", skill("own"));
     mkdirSync(join(dir, "library"));
@@ -281,8 +290,8 @@ const linkedSkills = ({ layout }: HarnessAdapter): void => {
   test("a skill linked into node_modules stays a dependency's when the package itself is linked (npm link, file:, workspaces)", () => {
     // `node_modules/pkg` → a source checkout elsewhere: the REAL path of the
     // skill names no node_modules, the link as written does.
-    const dir = makeTmpDir("tc-dep-linked-pkg");
-    const src = makeTmpDir("tc-dep-src");
+    const dir = makePluginDir("tc-dep-linked-pkg");
+    const src = makePluginDir("tc-dep-src");
     write(src, "skills/dep/SKILL.md", skill("dep"));
     mkdirSync(join(dir, "node_modules"), { recursive: true });
     symlinkSync(src, join(dir, "node_modules", "pkg"), "dir");
@@ -306,7 +315,7 @@ const groupedSkills: PluginLayout = {
 };
 
 test("a skill is held to the test bar as deep as the harness looks", () => {
-  const dir = makeTmpDir("tc-grouped");
+  const dir = makePluginDir("tc-grouped");
   const home = "mysurf/skill";
   write(dir, `${home}/a/SKILL.md`, skill("a"));
   write(dir, `${home}/group/b/SKILL.md`, skill("b"));
@@ -327,7 +336,7 @@ test("a skill is held to the test bar as deep as the harness looks", () => {
 });
 
 test("a command-only (disable-model-invocation) skill is NOT exempt — it still needs a test", () => {
-  const dir = makeTmpDir("tc-userinvoked");
+  const dir = makePluginDir("tc-userinvoked");
   write(
     dir,
     "skills/cmd/SKILL.md",
@@ -347,7 +356,7 @@ test("a command-only (disable-model-invocation) skill is NOT exempt — it still
 });
 
 test("testbud:ignore-test marker is the only exemption (and is counted)", () => {
-  const dir = makeTmpDir("tc-ignore");
+  const dir = makePluginDir("tc-ignore");
   write(
     dir,
     "skills/foo/SKILL.md",
@@ -364,7 +373,7 @@ test("testbud:ignore-test marker is the only exemption (and is counted)", () => 
 });
 
 test("agent is covered by a name-prefixed sibling, flagged otherwise", () => {
-  const dir = makeTmpDir("tc-agent");
+  const dir = makePluginDir("tc-agent");
   write(dir, "agents/planner.md", "---\nname: planner\n---\nbody\n");
   write(dir, "agents/reviewer.md", "---\nname: reviewer\n---\nbody\n");
   write(dir, "agents/planner.harness.mjs", "// planner test\n");
@@ -393,7 +402,7 @@ test("`.eval.` in the MIDDLE of a name is not the paid tier — the runner would
   // ends `.test.ts`, so the eval runner never sees it. The surface was reported
   // as covered by the tier that cannot run it and uncovered by the tier that
   // does — exactly backwards.
-  const dir = makeTmpDir("cov-eval-infix");
+  const dir = makePluginDir("cov-eval-infix");
   write(
     dir,
     ".claude/skills/parser/SKILL.md",
@@ -425,7 +434,7 @@ test("…and the money hazard the infix was guarding stays closed", () => {
   // reopen that — every extension the eval runner accepts still lands paid.
   // The list is SCRIPT_EXTS, read from the runner, not from memory.
   for (const ext of SCRIPT_EXTS) {
-    const dir = makeTmpDir(`cov-eval-paid-${ext}`);
+    const dir = makePluginDir(`cov-eval-paid-${ext}`);
     write(dir, ".claude/skills/p/SKILL.md", "---\nname: p\n---\nbody\n");
     write(dir, `.claude/skills/p/p.eval.${ext}`, "// paid\n");
     const r = findUntestedSurfaces(diskView(dir), {
@@ -465,7 +474,7 @@ test("the eval-suffix rule is pinned to the extensions the runner really globs",
 });
 
 test("hook surfaces are the programs plugin.json wires, never a hand-written line's script", () => {
-  const dir = makeTmpDir("tc-hooks");
+  const dir = makePluginDir("tc-hooks");
   const program = (n: string) => `.testbud/hooks/${n}.hook.mjs`;
   for (const n of ["pre-edit", "post-edit"]) write(dir, program(n), "");
   write(dir, "hooks/guard.sh", "#!/usr/bin/env bash\n");
@@ -504,7 +513,7 @@ test("hook surfaces are the programs plugin.json wires, never a hand-written lin
 });
 
 test("per-surface kind toggles disable scanning", () => {
-  const dir = makeTmpDir("tc-toggle");
+  const dir = makePluginDir("tc-toggle");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   const r = findUntestedSurfaces(diskView(dir), {
     layout: claudeCodeLayout,
@@ -516,7 +525,7 @@ test("per-surface kind toggles disable scanning", () => {
 });
 
 test("formatUntestedReport: clean vs flagged, suggestedTestPath", () => {
-  const dir = makeTmpDir("tc-fmt");
+  const dir = makePluginDir("tc-fmt");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   const flagged = findUntestedSurfaces(diskView(dir), {
     layout: claudeCodeLayout,
@@ -545,7 +554,7 @@ test("discovers a bare SKILL.md AT the base (single-skill-dir target)", () => {
   // When lint/audit is pointed at one skill dir, the SKILL.md is at the base
   // itself, not under `skills/*/`. Without this the untested-skill check would
   // silently vanish for exactly that target.
-  const dir = makeTmpDir("cov-solo");
+  const dir = makePluginDir("cov-solo");
   write(dir, "SKILL.md", "---\nname: solo\ndescription: x\n---\nbody\n");
   const report = findUntestedSurfaces(diskView(dir), {
     layout: claudeCodeLayout,
@@ -561,7 +570,7 @@ test("a root SKILL.md is COVERED by a colocated eval (single-skill-dir target)",
   // A colocated `solo.eval.mjs` beside a root SKILL.md must count as coverage —
   // globSync returns it without a "./" prefix, which the colocation check now
   // handles for a "." dir. Else the documented single-skill target false-fails CI.
-  const dir = makeTmpDir("cov-solo-eval");
+  const dir = makePluginDir("cov-solo-eval");
   write(dir, "SKILL.md", "---\nname: solo\ndescription: x\n---\nbody\n");
   write(dir, "solo.eval.mjs", "// colocated eval\n");
   const report = findUntestedSurfaces(diskView(dir), {
@@ -583,7 +592,7 @@ test("a root SKILL.md is COVERED by a colocated eval (single-skill-dir target)",
 // unrecoverable downstream — hence a per-tier split, not a display tweak.
 
 test("tiers split at discovery: a harness-only skill is NOT evaluated, and vice versa", () => {
-  const dir = makeTmpDir("cov-tiers");
+  const dir = makePluginDir("cov-tiers");
   write(dir, "skills/harnessed/SKILL.md", skill("harnessed"));
   write(dir, "skills/harnessed/harnessed.harness.mjs", "// deterministic\n");
   write(dir, "skills/evaled/SKILL.md", skill("evaled"));
@@ -621,7 +630,7 @@ test("a `*.test.ts` is NOT a testbud test — it is the one name a foreign runne
   // measureTriggerRate: it spawns a model. The accident is a silent bill, on every
   // push, in CI. Measured in a spike: a bare project with that file, plain
   // `npx vitest run`, and it executed — a dot-directory does not hide it.
-  const dir = makeTmpDir("cov-tier-ts");
+  const dir = makePluginDir("cov-tier-ts");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   write(dir, "skills/foo/foo.test.ts", 'import "./SKILL.md";\n');
   const r = findUntestedSurfaces(diskView(dir), {
@@ -639,7 +648,7 @@ test("…and the same file renamed to `.harness.ts` DOES count — TypeScript is
   // The quiet half, and a feature in its own right: `.harness.ts` matched NOTHING
   // before, so a TypeScript project got no credit for a test it had written. Node
   // 22 runs `.ts`/`.mts`/`.cts` directly (type stripping, no toolchain) — measured.
-  const dir = makeTmpDir("cov-tier-ts-ok");
+  const dir = makePluginDir("cov-tier-ts-ok");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   write(dir, "skills/foo/foo.harness.ts", "const n: number = 1;\n");
   const r = findUntestedSurfaces(diskView(dir), {
@@ -668,7 +677,7 @@ test("🔴 `foo.eval.ts` is the PAID tier — the split is by infix, not by `.ev
   // landed in the harness branch — a file that spends real model calls, classified
   // as the free tier and run on every push. Accepting TS without this is worse than
   // not accepting it.
-  const dir = makeTmpDir("cov-eval-ts");
+  const dir = makePluginDir("cov-eval-ts");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   write(dir, "skills/foo/foo.eval.ts", "const n: number = 1;\n");
   const r = findUntestedSurfaces(diskView(dir), {
@@ -692,7 +701,7 @@ test("a clean UNION still says when nothing has measured firing", () => {
   // Every surface has a deterministic harness, so the gate passes — but no
   // `*.eval.mjs` exists, so nothing has measured that the skill fires. A bare ✓
   // there would read as "firing verified" when the question was never asked.
-  const dir = makeTmpDir("cov-clean-noeval");
+  const dir = makePluginDir("cov-clean-noeval");
   write(dir, "skills/a/SKILL.md", skill("a"));
   write(dir, "skills/a/a.harness.mjs", "// deterministic only\n");
   const harnessOnly = formatUntestedReport(
@@ -719,7 +728,7 @@ test("a clean UNION still says when nothing has measured firing", () => {
 });
 
 test("formatUntestedReport names the two gaps SEPARATELY (no test/eval slash)", () => {
-  const dir = makeTmpDir("cov-tier-fmt");
+  const dir = makePluginDir("cov-tier-fmt");
   write(dir, "skills/a/SKILL.md", skill("a"));
   write(dir, "skills/a/a.harness.mjs", "// deterministic only\n");
   write(dir, "skills/b/SKILL.md", skill("b"));
@@ -751,7 +760,7 @@ test("formatUntestedReport names the two gaps SEPARATELY (no test/eval slash)", 
 // covered nothing: generality was penalised, gaming was free.
 
 test("a surface named ONLY in a comment is NOT covered (the one-line probe)", () => {
-  const dir = makeTmpDir("cov-comment-probe");
+  const dir = makePluginDir("cov-comment-probe");
   write(dir, "skills/argument-arc/SKILL.md", skill("argument-arc"));
   // Verbatim shape of the reproduction: a real harness file, plus a comment that
   // happens to spell the surface's path. Nothing asserts anything about it.
@@ -780,7 +789,7 @@ test("a surface named ONLY in a comment is NOT covered (the one-line probe)", ()
 test("a declaration cannot confer coverage on a file that asserts nothing", () => {
   // The lie this removal exists to stop: a file whose entire content is a
   // `testbud:covers` comment used to report BOTH surfaces as tested.
-  const dir = makeTmpDir("cov-liar");
+  const dir = makePluginDir("cov-liar");
   write(dir, "skills/alpha/SKILL.md", skill("alpha"));
   write(dir, "skills/beta/SKILL.md", skill("beta"));
   write(
@@ -799,7 +808,7 @@ test("a declaration cannot confer coverage on a file that asserts nothing", () =
 test("coverage cannot be changed by editing text INSIDE a test file", () => {
   // Placement decides coverage now, so the detector never reads a test's
   // contents — which is what made the old metric editable by one comment line.
-  const dir = makeTmpDir("cov-content-blind");
+  const dir = makePluginDir("cov-content-blind");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   write(
     dir,
@@ -821,7 +830,7 @@ test("a runtime-path harness covers nothing until its tests are colocated", () =
   // that really does assert over both skills but assembles paths at runtime
   // counts for neither. The fix is a test inside each skill's directory, not a
   // marker claiming credit from afar.
-  const dir = makeTmpDir("cov-runtime");
+  const dir = makePluginDir("cov-runtime");
   write(dir, "skills/alpha/SKILL.md", skill("alpha"));
   write(dir, "skills/beta/SKILL.md", skill("beta"));
   write(
@@ -862,7 +871,7 @@ test("a runtime-path harness covers nothing until its tests are colocated", () =
 });
 
 test("provenance is reported, and says placement is not proof of a run", () => {
-  const dir = makeTmpDir("cov-provenance");
+  const dir = makePluginDir("cov-provenance");
   write(dir, "skills/covered/SKILL.md", skill("covered"));
   write(dir, "skills/covered/covered.eval.mjs", "assert.ok(true);\n");
   const report = formatUntestedReport(
@@ -884,7 +893,7 @@ test("an EMPTY colocated file still counts — the known, reported hole", () => 
   // OUTRANKS it (the `executed` block at the end of this file), so a surface
   // answered by colocation is one that nothing has ever been run against. The
   // report says so out loud, so the number is not read as more than it is.
-  const dir = makeTmpDir("cov-empty");
+  const dir = makePluginDir("cov-empty");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   write(dir, "skills/foo/foo.eval.mjs", "");
   const r = findUntestedSurfaces(diskView(dir), {
@@ -921,7 +930,7 @@ const noRoute = (): Promise<TriggerRateRoute> =>
   Promise.resolve(triggerRateRoute({ installsStubs: false }, "stub"));
 
 test("skillTestNudge: an untested skill gets a nudge that names the test-harness skill", async () => {
-  const dir = makeTmpDir("nudge-untested");
+  const dir = makePluginDir("nudge-untested");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   const msg = await skillTestNudge(
     diskView(dir),
@@ -948,7 +957,7 @@ test("skillTestNudge: a harness-covered skill is nudged about FIRING, not about 
   // The case an edit to a SKILL.md usually IS: the description (= the trigger
   // surface) changed, and a deterministic harness structurally cannot tell you
   // whether it still fires.
-  const dir = makeTmpDir("nudge-uneval");
+  const dir = makePluginDir("nudge-uneval");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   write(dir, "skills/foo/foo.harness.mjs", "// testbud:covers skills/foo\n");
   const msg = await skillTestNudge(
@@ -976,7 +985,7 @@ test("skillTestNudge: a NON-default harness gets its own route, never another on
   // live under `.agents/skills/`, the nudge finds them (that is what
   // layout-awareness bought), and the nudge must not name an eval this harness
   // cannot run.
-  const dir = makeTmpDir("nudge-uneval-codex");
+  const dir = makePluginDir("nudge-uneval-codex");
   write(dir, ".agents/skills/foo/SKILL.md", skill("foo"));
   write(dir, ".agents/skills/foo/foo.harness.mjs", "// deterministic only\n");
   const msg = await skillTestNudge(
@@ -998,7 +1007,7 @@ test("skillTestNudge: a NON-default harness gets its own route, never another on
 });
 
 test("skillTestNudge: silent when the surface is covered on both tiers", async () => {
-  const dir = makeTmpDir("nudge-covered");
+  const dir = makePluginDir("nudge-covered");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   write(dir, "skills/foo/foo.harness.mjs", "// testbud:covers skills/foo\n");
   write(dir, "skills/foo/foo.eval.mjs", "// testbud:covers skills/foo\n");
@@ -1014,7 +1023,7 @@ test("skillTestNudge: silent when the surface is covered on both tiers", async (
 });
 
 test("skillTestNudge: silent for a file that is not a surface, and for another skill's edit", async () => {
-  const dir = makeTmpDir("nudge-other");
+  const dir = makePluginDir("nudge-other");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   write(dir, "README.md", "# not a surface\n");
   assert.equal(
@@ -1058,7 +1067,7 @@ test("skillTestNudge: a harness-covered AGENT is nudged about its CONTRACT, not 
   //
   // That plugin form did not fail: it reported a NUMBER for a surface it never
   // installed. The current `triggerRate` refuses a name that is not a skill.
-  const dir = makeTmpDir("nudge-agent-uneval");
+  const dir = makePluginDir("nudge-agent-uneval");
   write(dir, "agents/bar.md", skill("bar"));
   write(dir, "agents/bar.harness.mjs", "// deterministic only\n");
   const msg = await skillTestNudge(diskView(dir), at(dir, "agents/bar.md"), {
@@ -1089,7 +1098,7 @@ test("skillTestNudge: the SKILL sentence is untouched — the fix is a branch, n
   // The quiet half of the branch. A skill in the same position keeps every word
   // the two sibling tests pin, so the per-kind split cannot be mistaken for a
   // regression of the skill remedy.
-  const dir = makeTmpDir("nudge-skill-uneval-still");
+  const dir = makePluginDir("nudge-skill-uneval-still");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   write(dir, "skills/foo/foo.harness.mjs", "// deterministic only\n");
   const msg = await skillTestNudge(
@@ -1125,7 +1134,7 @@ test("evalTierQuestion: total over SurfaceKind — a hook has no eval-tier quest
 });
 
 test("skillTestNudge: an agent surface is covered too, and a broken scan is silent", async () => {
-  const dir = makeTmpDir("nudge-agent");
+  const dir = makePluginDir("nudge-agent");
   write(dir, "agents/bar.md", skill("bar"));
   const msg = await skillTestNudge(diskView(dir), at(dir, "agents/bar.md"), {
     layout: claudeCodeLayout,
@@ -1159,7 +1168,7 @@ test("skillTestNudge: an agent surface is covered too, and a broken scan is sile
 // covered with no test of its own.
 
 test("a test named after ANOTHER skill does not cover the one it sits with", () => {
-  const dir = makeTmpDir("cov-foreign");
+  const dir = makePluginDir("cov-foreign");
   write(dir, ".claude/skills/orchestrator/SKILL.md", skill("orchestrator"));
   write(dir, ".claude/skills/grader/SKILL.md", skill("grader"));
   // The historical accident: a test ABOUT `grader`, living in `orchestrator/`.
@@ -1180,7 +1189,7 @@ test("a test named after ANOTHER skill does not cover the one it sits with", () 
 test("…and its own, correctly named test still covers it", () => {
   // The quiet half. Without it the assertion above passes on a detector that
   // credits nothing at all, which is the failure mode this suite exists to catch.
-  const dir = makeTmpDir("cov-own-name");
+  const dir = makePluginDir("cov-own-name");
   write(dir, ".claude/skills/orchestrator/SKILL.md", skill("orchestrator"));
   write(
     dir,
@@ -1208,7 +1217,7 @@ test("a test in a SUBDIRECTORY is not colocated, however well named", () => {
   // nested test exists, `verify-citations/scripts/verify-cites.test.mjs` — a unit
   // test for a script the skill BUNDLES, not a test of the skill. It credited
   // nothing anyone wanted.
-  const dir = makeTmpDir("cov-nested");
+  const dir = makePluginDir("cov-nested");
   write(dir, ".claude/skills/foo/SKILL.md", skill("foo"));
   write(dir, ".claude/skills/foo/tests/foo.harness.mjs", "// about foo\n");
   const report = findUntestedSurfaces(diskView(dir), {
@@ -1225,7 +1234,7 @@ test("a test in a SUBDIRECTORY is not colocated, however well named", () => {
 test("…and a bundled script's own unit test does not credit the skill either", () => {
   // The real case above, reproduced: `scripts/<script>.test.mjs` pins a pure
   // reducer the skill ships. A good test of a script is not a test of a skill.
-  const dir = makeTmpDir("cov-script-test");
+  const dir = makePluginDir("cov-script-test");
   write(
     dir,
     ".claude/skills/verify-citations/SKILL.md",
@@ -1251,7 +1260,7 @@ test("a single-skill target takes its identity from `name:`, not the checkout di
   // The base of a single-skill target is wherever the thing happens to be checked
   // out — a temp dir, a CI workspace. Deriving the identity from the path would
   // ask the author to name their test after their checkout directory.
-  const dir = makeTmpDir("cov-root-identity");
+  const dir = makePluginDir("cov-root-identity");
   write(dir, "SKILL.md", skill("solo"));
   write(dir, "solo.eval.mjs", "// about solo\n");
   const report = findUntestedSurfaces(diskView(dir), {
@@ -1272,7 +1281,7 @@ test("a single-skill target takes its identity from `name:`, not the checkout di
 // told about is indistinguishable from a bug they caused.
 
 test("a test still carrying `testbud:covers` is named, with what changed", () => {
-  const dir = makeTmpDir("cov-legacy-marker");
+  const dir = makePluginDir("cov-legacy-marker");
   write(dir, ".claude/skills/foo/SKILL.md", skill("foo"));
   write(
     dir,
@@ -1295,7 +1304,7 @@ test("a test still carrying `testbud:covers` is named, with what changed", () =>
 });
 
 test("…and a repo that never used the marker hears nothing about it", () => {
-  const dir = makeTmpDir("cov-no-legacy");
+  const dir = makePluginDir("cov-no-legacy");
   write(dir, ".claude/skills/foo/SKILL.md", skill("foo"));
   write(dir, ".claude/skills/foo/foo.harness.mjs", "// an ordinary test\n");
   const report = findUntestedSurfaces(diskView(dir), {
@@ -1364,7 +1373,7 @@ test("a recorded run covers a surface that has NO file named after it", () => {
   // The whole point: `skills.harness.mjs` builds its paths at runtime and
   // contains no literal `skills/<name>`, so colocation credits it with nothing.
   // A run says otherwise, and the run is the thing that happened.
-  const dir = makeTmpDir("cov-exec");
+  const dir = makePluginDir("cov-exec");
   const body = skill("alpha");
   write(dir, "skills/alpha/SKILL.md", body);
   write(dir, "test/pipeline.harness.mjs", "// builds paths at runtime\n");
@@ -1393,7 +1402,7 @@ test("a recorded run covers a surface that has NO file named after it", () => {
 });
 
 test("execution OUTRANKS colocation, and the report words them differently", () => {
-  const dir = makeTmpDir("cov-exec-rank");
+  const dir = makePluginDir("cov-exec-rank");
   const alpha = skill("alpha");
   const beta = skill("beta");
   write(dir, "skills/alpha/SKILL.md", alpha);
@@ -1422,7 +1431,7 @@ test("execution OUTRANKS colocation, and the report words them differently", () 
 });
 
 test("a run against OLDER text grants nothing, and says so out loud", () => {
-  const dir = makeTmpDir("cov-stale");
+  const dir = makePluginDir("cov-stale");
   write(dir, "skills/alpha/SKILL.md", skill("alpha"));
   artifact(dir, [
     {
@@ -1454,7 +1463,7 @@ test("a record whose HARNESS was deleted grants nothing — and that is the perm
   // because a `vacuous` run is in the retraction set — a DELETED file can never
   // appear in `discoverScripts` output again, so no future run can withdraw it.
   // Permanent, unfalsifiable execution coverage.
-  const dir = makeTmpDir("cov-deleted-harness");
+  const dir = makePluginDir("cov-deleted-harness");
   const body = skill("alpha");
   write(dir, "skills/alpha/SKILL.md", body);
   artifact(dir, [
@@ -1500,7 +1509,7 @@ test("…and a RENAMED harness is the same case, because the old name never retu
   // The rename is why presence is checked at read time rather than left to
   // retraction: the new name writes a new record, and the OLD record — which the
   // retraction set can never name again — would otherwise sit there green.
-  const dir = makeTmpDir("cov-renamed-harness");
+  const dir = makePluginDir("cov-renamed-harness");
   const body = skill("alpha");
   write(dir, "skills/alpha/SKILL.md", body);
   artifact(dir, [
@@ -1530,7 +1539,7 @@ test("…but a spelling of the SAME file still counts — presence, not string e
   // `discoverScripts` passes an argument naming an existing file through
   // VERBATIM, so `by` can be `./t.harness.mjs` or an absolute path, and reading
   // either as "not on disk" would delete real coverage on every scan.
-  const dir = makeTmpDir("cov-by-spellings");
+  const dir = makePluginDir("cov-by-spellings");
   const body = skill("alpha");
   write(dir, "skills/alpha/SKILL.md", body);
   write(dir, "test/t.harness.mjs", "// the script that ran\n");
@@ -1565,7 +1574,7 @@ test("…but a spelling of the SAME file still counts — presence, not string e
 test("a stale run is reported even when the repo is at ZERO untested", () => {
   // Same reason `legacyCoversNote` prints in both branches: a repo can be clean
   // and still be resting on a measurement of text that no longer exists.
-  const dir = makeTmpDir("cov-stale-clean");
+  const dir = makePluginDir("cov-stale-clean");
   write(dir, "skills/alpha/SKILL.md", skill("alpha"));
   write(dir, "skills/alpha/alpha.harness.mjs", "assert.ok(true);\n");
   artifact(dir, [
@@ -1581,7 +1590,7 @@ test("a stale run is reported even when the repo is at ZERO untested", () => {
 });
 
 test("a re-run refreshes the surface and the stale notice goes away", () => {
-  const dir = makeTmpDir("cov-stale-refresh");
+  const dir = makePluginDir("cov-stale-refresh");
   const body = skill("alpha");
   write(dir, "skills/alpha/SKILL.md", body);
   // The artifact keeps the old record AND a fresh one, as merging leaves it.
@@ -1617,7 +1626,7 @@ test("a re-run refreshes the surface and the stale notice goes away", () => {
 test("an executed HARNESS does not silence `firing was never measured`", () => {
   // The tiers cost three orders of magnitude apart. A free deterministic run
   // must not answer the question only a real model can.
-  const dir = makeTmpDir("cov-exec-tier");
+  const dir = makePluginDir("cov-exec-tier");
   const body = skill("alpha");
   write(dir, "skills/alpha/SKILL.md", body);
   artifact(dir, [
@@ -1641,7 +1650,7 @@ test("an executed HARNESS does not silence `firing was never measured`", () => {
 test("NO artifact ⇒ byte-for-byte the old behaviour, including the report text", () => {
   // The conservative direction, pinned. A fresh clone and anyone else's repo
   // must not get one extra nudge, or one fewer, from this tier existing.
-  const dir = makeTmpDir("cov-no-artifact");
+  const dir = makePluginDir("cov-no-artifact");
   write(dir, "skills/alpha/SKILL.md", skill("alpha"));
   write(dir, "skills/beta/SKILL.md", skill("beta"));
   write(dir, "skills/beta/beta.harness.mjs", "assert.ok(true);\n");
@@ -1665,7 +1674,7 @@ test("NO artifact ⇒ byte-for-byte the old behaviour, including the report text
 });
 
 test("a run record for a surface nobody discovers changes nothing", () => {
-  const dir = makeTmpDir("cov-ghost");
+  const dir = makePluginDir("cov-ghost");
   write(dir, "skills/alpha/SKILL.md", skill("alpha"));
   artifact(dir, [
     { path: "skills/deleted/SKILL.md", name: "deleted", sha: "whatever" },
@@ -1687,7 +1696,7 @@ test("a run record for a surface nobody discovers changes nothing", () => {
 // script`. The author does the work and the tool says no.
 
 test("fires: no tsx and no native type stripping ⇒ suggest `.mjs`, and the runner accepts it", () => {
-  const dir = makeTmpDir("tc-ts-caps");
+  const dir = makePluginDir("tc-ts-caps");
   write(dir, "tsconfig.json", "{}");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   // The capability the runner branches on, forced to the Node-20-no-tsx state.
@@ -1783,7 +1792,7 @@ test("fires end-to-end: on Node 20 with no tsx, the REPORT itself suggests `.mjs
   // Pins the WIRING, not just the pure decision — without the measured
   // `canRunTypeScript` option reaching `testFileExt`, this repo's own CI
   // (Node 20.20.2) hands out a path `testbud test` refuses to run.
-  const dir = makeTmpDir("tc-ts-caps-wired");
+  const dir = makePluginDir("tc-ts-caps-wired");
   write(dir, "tsconfig.json", "{}");
   write(dir, "skills/foo/SKILL.md", skill("foo"));
   asNode20(() => {
@@ -1842,7 +1851,7 @@ const unmeasuredCaps = ({ layout }: HarnessAdapter): void => {
   test("a caller that measured nothing does not downgrade a TypeScript repo", () => {
     // The capability is a question about the running Node, asked by the caller;
     // a view (the browser's map) has no Node to ask.
-    const dir = makeTmpDir("tc-ts-caps-unmeasured");
+    const dir = makePluginDir("tc-ts-caps-unmeasured");
     write(dir, "tsconfig.json", "{}");
     write(
       dir,
@@ -1885,7 +1894,7 @@ test("an EXPLICIT `testExtension: ts` survives with no runner — the field exis
 // list; a third caveat added here reaches both or neither.
 
 test("coverageCaveats collects the qualifiers, and is empty when there are none", () => {
-  const dirty = makeTmpDir("cov-caveats-dirty");
+  const dirty = makePluginDir("cov-caveats-dirty");
   write(dirty, ".claude/skills/foo/SKILL.md", skill("foo"));
   write(
     dirty,
@@ -1912,7 +1921,7 @@ test("coverageCaveats collects the qualifiers, and is empty when there are none"
     );
   cleanupTmpDir(dirty);
 
-  const clean = makeTmpDir("cov-caveats-clean");
+  const clean = makePluginDir("cov-caveats-clean");
   write(clean, ".claude/skills/foo/SKILL.md", skill("foo"));
   write(clean, ".claude/skills/foo/foo.harness.mjs", "// an ordinary test\n");
   assert.deepEqual(
@@ -1934,7 +1943,7 @@ test("coverageCaveats collects the qualifiers, and is empty when there are none"
 // `foo.test.mjs` already on disk is told to write the test they wrote.
 
 test("a `<surface>.test.*` beside an UNTESTED surface is named, with the reason", () => {
-  const dir = makeTmpDir("cov-retired-suffix");
+  const dir = makePluginDir("cov-retired-suffix");
   write(dir, ".claude/skills/foo/SKILL.md", skill("foo"));
   write(dir, ".claude/skills/foo/foo.test.mjs", "// a skill test, misnamed\n");
   const report = findUntestedSurfaces(diskView(dir), {
@@ -1956,7 +1965,7 @@ test("a `<surface>.test.*` beside an UNTESTED surface is named, with the reason"
 });
 
 test("`.spec.*` is named too — the other suffix a default vitest/jest run collects", () => {
-  const dir = makeTmpDir("cov-retired-suffix-spec");
+  const dir = makePluginDir("cov-retired-suffix-spec");
   write(dir, ".claude/skills/foo/SKILL.md", skill("foo"));
   write(dir, ".claude/skills/foo/foo.spec.mjs", "// a skill test, misnamed\n");
   const report = findUntestedSurfaces(diskView(dir), {
@@ -1973,7 +1982,7 @@ test("`.spec.*` is named too — the other suffix a default vitest/jest run coll
 });
 
 test("…and says nothing when the surface IS covered — a stray unit test is not our business", () => {
-  const dir = makeTmpDir("cov-retired-suffix-covered");
+  const dir = makePluginDir("cov-retired-suffix-covered");
   write(dir, ".claude/skills/foo/SKILL.md", skill("foo"));
   write(dir, ".claude/skills/foo/foo.harness.mjs", "// the real one\n");
   write(dir, ".claude/skills/foo/foo.test.mjs", "// somebody's unit test\n");
@@ -1988,7 +1997,7 @@ test("…and says nothing when the surface IS covered — a stray unit test is n
 });
 
 test("…and nothing at all in a repo with no such file", () => {
-  const dir = makeTmpDir("cov-retired-suffix-none");
+  const dir = makePluginDir("cov-retired-suffix-none");
   write(dir, ".claude/skills/foo/SKILL.md", skill("foo"));
   // Named after the surface, sitting beside it, and NOT a runnable test name —
   // the suffix is the whole reason this finding exists, so it has to be load-bearing.
@@ -2014,7 +2023,7 @@ test("a {surface} testGlob credits a centralized test", () => {
   // skill. `include` alone did not move the number (35 before, 35 after),
   // because it widens what counts as a TEST FILE and says nothing about which
   // SURFACE the file is for.
-  const dir = makeTmpDir();
+  const dir = makePluginDir();
   try {
     mkdirSync(join(dir, "skills", "mysql-designer"), { recursive: true });
     writeFileSync(
@@ -2051,7 +2060,7 @@ test("a {surface} glob credits ONLY the surface it names", () => {
   // The load-bearing half. The retired `name-mentioned` tier died because a
   // substring credited surfaces nothing had touched; the placeholder must not
   // reintroduce that. One skill has a suite, its neighbour does not.
-  const dir = makeTmpDir();
+  const dir = makePluginDir();
   try {
     for (const name of ["alpha", "beta"]) {
       mkdirSync(join(dir, "skills", name), { recursive: true });
@@ -2084,7 +2093,7 @@ test("a {surface} glob credits ONLY the surface it names", () => {
 test("a plain custom glob still credits NOTHING by itself", () => {
   // Unchanged behaviour, pinned: without the placeholder there is no name
   // binding, and inferring one from a substring is the tier that was retired.
-  const dir = makeTmpDir();
+  const dir = makePluginDir();
   try {
     mkdirSync(join(dir, "skills", "gamma"), { recursive: true });
     writeFileSync(
@@ -2110,7 +2119,7 @@ test("a plain custom glob still credits NOTHING by itself", () => {
 
 test("colocation still wins, and is reported as colocation", () => {
   // Precedence: a repo doing both must not be relabelled by the new tier.
-  const dir = makeTmpDir();
+  const dir = makePluginDir();
   try {
     mkdirSync(join(dir, "skills", "delta"), { recursive: true });
     writeFileSync(
@@ -2164,7 +2173,7 @@ test("colocation still wins, and is reported as colocation", () => {
 // declared, IS found. Without it this test would pass on an engine that found
 // nothing at all.
 test("no skill surface in the layout → a root SKILL.md is not a skill (both engines)", () => {
-  const dir = makeTmpDir("tc-noskill");
+  const dir = makePluginDir("tc-noskill");
   write(dir, "SKILL.md", skill("solo"));
   const files = { "SKILL.md": skill("solo") };
 

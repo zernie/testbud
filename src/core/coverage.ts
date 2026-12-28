@@ -313,6 +313,7 @@ export function undocumentedRulesAdvice(
   if (totals.documented >= totals.enabled) return [];
   return [
     "Undocumented is not unenforced: the linter already enforces these rules, and the agent meets each one as a lint failure.",
+    // TODO(#1563): name the harness's own instruction file.
     "Every line added to CLAUDE.md is loaded into every request, so do not document a rule just to raise this number.",
     "Where the WHY is not obvious from the rule's own message, put it in docs/ (linked, read on demand) or declare the rule with enforce() in the spec, which also verifies it stays enabled.",
   ];

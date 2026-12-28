@@ -16,6 +16,7 @@ import {
   type AgentSession,
   type KnownLimit,
   type LoadingProbe,
+  type SessionName,
 } from "../../testing/loaded-session.test-support.js";
 import { DROP_IN } from "../../testing/loading-matrix.test-support.js";
 import { claudeCodeRuntime } from "./runtime.js";
@@ -47,12 +48,16 @@ function trusting({ cwd, home }: AgentSession): string {
   return dir;
 }
 
-function initOf(session: AgentSession): typeof InitLine.Type {
+/** One start of the real agent, to its end: what it printed. */
+export function startSession(session: AgentSession): {
+  readonly stdout: string;
+  readonly stderr: string;
+} {
   const plugin = [session.plugin]
     .filter(isDefined)
     .flatMap((dir) => ["--plugin-dir", dir]);
   // testbud:free-tier — nothing listens at the model's address it is given.
-  const run = spawnSync(
+  return spawnSync(
     claudeCodeRuntime.agentBinary,
     ["-p", "hi", "--output-format", "stream-json", "--verbose", ...plugin],
     {
@@ -70,6 +75,10 @@ function initOf(session: AgentSession): typeof InitLine.Type {
       },
     },
   );
+}
+
+function initOf(session: AgentSession): typeof InitLine.Type {
+  const run = startSession(session);
   const init = run.stdout
     .split("\n")
     .flatMap((line) => Option.toArray(decodeLine(line)))
@@ -86,19 +95,20 @@ const AS_COMMAND =
  * A plugin put whole into `.claude/skills/` brings its agents and commands too.
  * testbud reads such a folder for its skills alone.
  */
-const partsOfDropIn: readonly KnownLimit[] = (
-  [
-    ["agent", "agents/**"],
-    ["command", "commands/**/!(SKILL).md"],
-    ["skill", "commands/**/SKILL.md"],
-  ] as const
-).map(([surface, files]) => ({
-  in: "root",
-  surface,
-  files: `.claude/skills/${DROP_IN}/${files}`,
-  is: "loaded, not read",
-  why: "testbud reads a plugin in a skills folder for its skills alone",
-}));
+const partsOfDropIn = (session: SessionName): readonly KnownLimit[] =>
+  (
+    [
+      ["agent", "agents/**"],
+      ["command", "commands/**/!(SKILL).md"],
+      ["skill", "commands/**/SKILL.md"],
+    ] as const
+  ).map(([surface, files]) => ({
+    in: session,
+    surface,
+    files: `.claude/skills/${DROP_IN}/${files}`,
+    is: "loaded, not read",
+    why: "testbud reads a plugin in a skills folder for its skills alone",
+  }));
 
 export const claudeLoads: LoadingProbe = {
   ask: (session) => {
@@ -111,7 +121,17 @@ export const claudeLoads: LoadingProbe = {
     };
   },
   limits: [
-    ...partsOfDropIn,
+    ...partsOfDropIn("root"),
+    ...partsOfDropIn("loose"),
+    {
+      in: "loose",
+      surface: "command",
+      files:
+        ".claude/skills/{no-manifest/commands/**,drop-in/commands/**/SKILL.md}",
+      is: "read, not loaded",
+      // TODO(#1505): a commands folder inside a skills folder is read as commands.
+      why: "testbud takes any commands folder below .claude/skills/ for commands",
+    },
     {
       in: "nested",
       surface: "skill",

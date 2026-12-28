@@ -30,6 +30,9 @@ const CC = { layout: claudeCodeLayout, dialect: claudeCodeDialect };
 // __dirname is dist/ at runtime; the vendored plugins live at the repo root.
 const VENDOR = resolve(import.meta.dirname, "..", "test/dogfood");
 
+/** A slice of a plugin, vendored without the manifest that made it one. */
+const SLICE = { roots: ["."] };
+
 /** The vendored dir whose name starts with `prefix` (SHA-suffix agnostic). */
 function vendored(prefix: string): string {
   const match = readdirSync(VENDOR).find((d) => d.startsWith(prefix));
@@ -81,7 +84,7 @@ for (const prefix of [
 // TRUE-POSITIVE — the bug fixture (MIT; see test/dogfood/README.md) reproduces THREE
 // real defects: tool-contract, frontmatter-valid, AND a hard lethal-trifecta.
 test("true-positive: madappgang-frontend tester reproduces AskUserQuestion + malformed YAML + lethal-trifecta", () => {
-  const r = scanOne(diskView(vendored("madappgang-frontend")), CC);
+  const r = scanOne(diskView(vendored("madappgang-frontend")), CC, SLICE);
 
   const tester = r.agents.find((a) => a.name === "tester");
   assert.ok(tester, "the tester agent should load");
@@ -115,7 +118,7 @@ test("true-positive: madappgang-frontend tester reproduces AskUserQuestion + mal
 // skill clean while naming a file it had not read. Upstream had 50 such pairs and
 // every one of them differed.
 test("true-positive: claude-octopus flow-define exists in BOTH scopes, and the .claude copy's YAML is broken", () => {
-  const r = scanOne(diskView(vendored("claude-octopus")), CC);
+  const r = scanOne(diskView(vendored("claude-octopus")), CC, SLICE);
 
   assert.deepEqual(
     r.skills.map((sk) => sk.path).sort(),

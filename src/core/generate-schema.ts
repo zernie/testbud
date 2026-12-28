@@ -22,10 +22,13 @@ import { resolve } from "node:path";
 import { globSync } from "glob";
 
 import { generateTypes } from "./generate-types.js";
+import type { LinterRegistry } from "./linter-adapter.js";
 
 export interface GenerateSchemaOptions {
   /** The repo root. Required: no cwd fallback. */
   readonly basePath: string;
+  /** The linters whose enabled rules join the enum, handed in by the root. */
+  readonly linterRegistry: LinterRegistry;
   /**
    * Custom linters from `.testbudrc.json` (`rulesDir`-backed). These aren't
    * auto-discovered by `generate-types`, but `testbud lint` resolves their
@@ -80,7 +83,10 @@ export function generateSchema(
   options: Readonly<GenerateSchemaOptions>,
 ): GenerateSchemaResult {
   const basePath = options.basePath;
-  const { linters } = generateTypes({ basePath });
+  const { linters } = generateTypes({
+    basePath,
+    linterRegistry: options.linterRegistry,
+  });
 
   const ruleNames = new Set<string>();
   for (const { linter, rules } of linters) {

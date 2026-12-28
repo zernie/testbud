@@ -14,7 +14,7 @@
 
 import { pick, pickBy, unique, uniqueBy } from "remeda";
 
-import { labelOf, type NotLoadedSurface } from "./core/read-surface.js";
+import type { NotLoadedSurface } from "./core/read-surface.js";
 import { loadedFiles, readSurfaces, sessionSkills } from "./read-surfaces.js";
 
 import { heldLabel, linesPerHarness } from "./held-label.js";
@@ -43,7 +43,8 @@ import { dirname, join, relative, resolve } from "node:path";
 // module always passes a layout explicitly (it never wanted the wrapper's
 // Claude Code default), and only the generic one takes the `ExcludeSet` that
 // makes `.testbudrc.json#exclude` reach surface discovery.
-import { describeNotLoaded, loadPlugin } from "./plugin-loader.js";
+import { notLoadedLines, notLoadedNote } from "./not-loaded-lines.js";
+import { describeNotLoaded, loadForScan } from "./plugin-loader.js";
 import {
   hookDiskOf,
   isDirectoryIn,
@@ -56,7 +57,7 @@ import {
   diskHookScan,
   type DependencyFiles,
 } from "./hook-inventory.js";
-import { hookBlocksOf, hookSourceOf } from "./hook-blocks.js";
+import { declaredHooksIn, hookBlocksOf } from "./hook-blocks.js";
 // 🔴 THIS MODULE NO LONGER IMPORTS AN ADAPTER, and that is the point of the
 // change rather than tidiness. It is listed as a harness-agnostic detector and
 // it used to import `claudeCodeLayout` + `claudeCodeDialect` to DEFAULT five
@@ -75,6 +76,11 @@ import type { PluginLayout } from "./core/layout.js";
 import { executableSourceDirs } from "./core/surface-discovery.js";
 import { excludedBy, type ExcludeSet } from "./exclude.js";
 import { once } from "./core/once.js";
+import {
+  switchedOffCount,
+  switchedOffHooks,
+  switchedOffReason,
+} from "./core/switched-off-hooks.js";
 import { hasInlineRules } from "./core/inline.js";
 import {
   deadReferences,
@@ -532,6 +538,8 @@ export interface HarnessScan {
    * `Hooks` block, the inventory count and the empty-surface test read it.
    */
   readonly hookInventory: HookInventory;
+  /** Every hook declared, command or not, and whether a file switches it off. */
+  readonly declaredHooks: ReturnType<typeof declaredHooksIn>;
   /**
    * The hook lines testbud did not write (a compiled hook's line is
    * `hook-runtime …`, read by its own template). Each one is a
@@ -1372,7 +1380,7 @@ export function scanPlugin(
   const own: ScanHarness = { layout: lay, dialect, roots: opts.roots ?? [] };
   const surfaces = makeUnionClassifier([lay]);
   const reading = readingOf(opts.source);
-  const loaded = loadPlugin(
+  const { loaded, warningsWithout } = loadForScan(
     view,
     lay,
     opts.excludes,
@@ -1394,7 +1402,11 @@ export function scanPlugin(
   // One file at a time, so a finding names the file its hook is written in: a
   // harness may load several together. As WRITTEN, because a line is read by
   // identity with what compile would write.
-  const { loaded: hookFiles } = hookBlocksOf(hookSourceOf(view), lay);
+  const { loaded: hookFiles, notLoaded } = hookBlocksOf(view, own);
+  const isExcluded = excludedBy(opts.excludes);
+  const hooksLeft = notLoaded.filter(
+    ({ entry }) => !isExcluded(join(view.root, entry.path)),
+  );
   const inEachHooksFile = <T extends object>(
     judge: (hooks: unknown) => readonly T[],
   ): readonly InConfigFile<T>[] =>
@@ -1404,7 +1416,7 @@ export function scanPlugin(
   const hookReading = { disk: hookDisk, dependencies: reading.dependencies };
   const hookScan = diskHookScan(dir, lay, hookReading);
   // Every hook on disk — not the loader's choice, which is what a run executes.
-  const inventory = diskHookInventory(dir, [lay], hookReading);
+  const inventory = diskHookInventory(view, [own], reading.dependencies);
   const { hooks, handWritten, stale } = scanHookScripts(inventory, hookScan);
   // Hook-event keys are a CLOSED platform set — an unrecognized one is a dead
   // registration (the hook never fires), so flag every unknown (not just typos).
@@ -1431,6 +1443,7 @@ export function scanPlugin(
   const instructionFiles = boundedInstructionFiles(view, lay);
   const views = instructionViews(lay, instructionFiles);
   const instructions = scanInstructions(view, loaded.files, {
+    // TODO(#1560): the chain says which root file loads; this is only its first choice.
     file: lay.instructionFile,
     harnesses: [own],
   });
@@ -1554,6 +1567,7 @@ export function scanPlugin(
     agents,
     hooks,
     hookInventory: inventory,
+    declaredHooks: declaredHooksIn(view, own),
     handWrittenHooks: handWritten,
     staleHooks: stale,
     // A declared server set counts even when the loader emitted no warning —
@@ -1580,7 +1594,10 @@ export function scanPlugin(
       agents,
     ),
     ...(notLoadedAgents.length > 0 ? { notLoadedAgents } : {}),
-    ...pickBy({ notLoadedSurfaces: read.notLoaded }, (l) => l.length > 0),
+    ...pickBy(
+      { notLoadedSurfaces: [...read.notLoaded, ...hooksLeft] },
+      (l) => l.length > 0,
+    ),
     frontmatterIssues: remap(frontmatterIssuesFor(read.agent)),
     frontmatterValueIssues: remap(frontmatterValueIssuesFor(read.agent)),
     skillMetaIssues: remap(skillMetaIssuesFor(read.skill)),
@@ -1644,7 +1661,9 @@ export function scanPlugin(
       ),
     ),
     warnings: [
-      ...loaded.warnings,
+      ...warningsWithout(
+        new Set(read.notLoaded.map((n) => join(view.root, n.entry.path))),
+      ),
       ...read.failures,
       // A file the loader found and could not read: one line each, and the rest
       // of the repo is graded without it (#737) — not a crash that grades nothing.
@@ -2121,6 +2140,13 @@ const HOOK_LINE_LABEL = {
   "hand-written": "hand-written hook line(s) (not compiled by testbud)",
 } as const satisfies Readonly<Record<HookLine["kind"], string>>;
 
+/** Each hook file whose hooks the repository's own settings switch off. */
+const switchedOffLines = (r: ScanReport): readonly string[] =>
+  switchedOffHooks(r.declaredHooks).map(
+    (lost) =>
+      `⚠ ${lost.file}: ${switchedOffCount(lost)} ${switchedOffReason(lost)}`,
+  );
+
 /** The `Hooks` block: each file compiled lines need, then a count per line kind. */
 function hookLines(r: ScanReport): string[] {
   const count = (kind: string): number =>
@@ -2134,6 +2160,7 @@ function hookLines(r: ScanReport): string[] {
     ...Object.entries(HOOK_LINE_LABEL).flatMap(([kind, label]) =>
       count(kind) === 0 ? [] : [`  · ${String(count(kind))} ${label}`],
     ),
+    ...switchedOffLines(r).map((line) => `  ${line}`),
   ];
 }
 
@@ -2164,8 +2191,8 @@ export function formatScanReport(
 
 /**
  * One alert, and how the first screen of `audit` shows it. `own-line`: a
- * severe one keeps a line of its own (nothing was read, an instruction file
- * over its budget, frontmatter whose fields are dropped), since each changes
+ * severe one keeps a line of its own (nothing was read, a file no harness
+ * loads, an instruction file over its budget, frontmatter whose fields are dropped), since each changes
  * what the grade means; so does an ungraded group's count, a short line about
  * rules the user turned on. `counted`: the rest (loader warnings, a deprecated
  * `keyFiles`, frontmatter the harness reads anyway) share one count line
@@ -2181,8 +2208,8 @@ const ALERT_FILES = 3;
 
 /**
  * The report's ALERTS: lines about the repo as a whole, not one unit and not
- * inventory — the empty-machine warning, an always-loaded budget overrun, a
- * file over the on-demand cut, a deprecated `keyFiles`, the loader warnings,
+ * inventory — the empty-machine warning, what no harness loads and why, hooks a
+ * setting switches off, an always-loaded budget overrun, a file over the on-demand cut, a deprecated `keyFiles`, the loader warnings,
  * unparsable frontmatter, and how much each ungraded group found. The full
  * report (`formatScanReport`, `--verbose`) prints the same facts in place.
  */
@@ -2194,7 +2221,9 @@ export function auditAlertList(
   const lenient = badYamlAlert(r, "loaded-lenient");
   return [
     ...(isEmptyMachine(r) ? [own(NOTHING_READ)] : []),
+    ...notLoadedNote(r.notLoadedSurfaces ?? []).map(own),
     ...unverifiedReferences(r).map(own),
+    ...switchedOffLines(r).map(own),
     ...linesPerHarness(r, budgetAlerts).map(own),
     ...r.deprecatedKeyFiles.map((f) =>
       counted(`⚠ ${f.path}: ${keyFilesCost(f)}`),
@@ -2340,13 +2369,10 @@ function badYamlNote(
   ];
 }
 
-/** One entry no harness loads, with the reason. */
-const notLoadedLine = ({
-  surface,
-  entry,
-  why,
-}: Pick<NotLoadedSurface, "surface" | "entry" | "why">): string =>
-  `  · ${surface} ${labelOf({ key: entry.path, entry })}: ${why}`;
+const notLoadedSection = ({
+  notLoadedSurfaces: left = [],
+}: Pick<ScanReport, "notLoadedSurfaces">): readonly string[] =>
+  section("Not loaded", notLoadedLines(left), left.length);
 
 /** The report's lines up to and including the verdict — everything graded. */
 function gradedReportLines(
@@ -2370,7 +2396,7 @@ function gradedReportLines(
 
   out.push(
     ...section("Skills", r.skills.map(skillLine)),
-    ...section("Not loaded", (r.notLoadedSurfaces ?? []).map(notLoadedLine)),
+    ...notLoadedSection(r),
   );
 
   // Beside the agents, a file the harness reads as documentation (#1123).

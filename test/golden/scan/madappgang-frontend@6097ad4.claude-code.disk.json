@@ -57,6 +57,7 @@
     },
     "hooks": [],
     "hookInventory": [],
+    "declaredHooks": [],
     "handWrittenHooks": [],
     "staleHooks": [],
     "hookEventIssues": [],
@@ -168,6 +169,12 @@
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
     "checkedFiles": [
+      {
+        "path": ".claude-plugin/plugin.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
       {
         "path": "agents/tester.md",
         "harnesses": [
@@ -582,7 +589,7 @@
       }
     ],
     "coverage": {
-      "checked": 1,
+      "checked": 2,
       "skipped": []
     }
   }

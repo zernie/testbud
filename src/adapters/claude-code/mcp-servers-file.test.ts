@@ -24,7 +24,7 @@ describe("a Claude Code .mcp.json that does not parse", () => {
     write(dir, ".mcp.json", '{"mcpServers": {"github": {"command": "x"}},}');
     write(
       dir,
-      "agents/a.md",
+      ".claude/agents/a.md",
       "---\nname: a\ntools: Read, mcp__github__search\n---\nbody\n",
     );
     const r = scanPlugin(diskView(dir), claudeCodeLayout, claudeCodeDialect);

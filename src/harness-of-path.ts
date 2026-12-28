@@ -13,6 +13,7 @@ function tailsOf(path: string): readonly string[] {
   return segments.map((_, i) => segments.slice(i).join("/"));
 }
 
+// TODO(#1560): a harness may load a file it is not named for; ask its chain.
 /** The harnesses whose instruction file `path` is, in any folder. */
 export const instructionReadersOf = (
   path: string,

@@ -25,18 +25,32 @@ function namesShown(names: readonly string[]): string {
 }
 
 /**
- * `text` as lines of at most {@link WIDTH}: the first after `first`, the rest
+ * `text` as lines of at most `width`: the first after `first`, the rest
  * after `rest` (both plain text, so their length is their width). A word
  * longer than a line keeps a line of its own rather than being cut.
  */
-function wrapped(text: string, first: string, rest: string): readonly string[] {
+export function wrapped(
+  text: string,
+  {
+    first,
+    rest,
+    width = WIDTH,
+  }: {
+    readonly first: string;
+    readonly rest: string;
+    readonly width?: number;
+  },
+): readonly string[] {
   return text.split(" ").reduce<readonly string[]>((lines, word) => {
     const last = lines.at(-1);
-    if (last !== undefined && last.length + 1 + word.length <= WIDTH)
+    if (last !== undefined && last.length + 1 + word.length <= width)
       return [...lines.slice(0, -1), `${last} ${word}`];
     return [...lines, `${lines.length === 0 ? first : rest}${word}`];
   }, []);
 }
+
+/** The first line after `first`, the rest under where its text starts. */
+const hanging = (first: string) => ({ first, rest: " ".repeat(first.length) });
 
 /** `path:line`, or the path alone when the line is not known. */
 function placeOf(at: SourceLocation): string {
@@ -98,13 +112,12 @@ export function slotLines(
   const { problem, edit, names } = s.brief;
   const number = `  ${String(i + 1)}. `;
   const arrow = "     → ";
-  const editLines = (
-    edit === null ? [] : wrapped(edit, arrow, " ".repeat(arrow.length))
-  ).map((l, j) =>
-    j === 0 ? `     ${paint("fix", "→")} ${l.slice(arrow.length)}` : l,
+  const editLines = (edit === null ? [] : wrapped(edit, hanging(arrow))).map(
+    (l, j) =>
+      j === 0 ? `     ${paint("fix", "→")} ${l.slice(arrow.length)}` : l,
   );
   return [
-    ...wrapped(problem, number, " ".repeat(number.length)),
+    ...wrapped(problem, hanging(number)),
     ...editLines,
     ...whereLines(s, names, paint),
   ];

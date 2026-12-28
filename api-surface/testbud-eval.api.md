@@ -105,7 +105,6 @@ export interface Bill {
     readonly runs: number;
     // (undocumented)
     readonly tokensUnreportedRuns: number;
-    // (undocumented)
     readonly totalCostUsd: number;
     readonly totalDurationMs: number;
     // (undocumented)

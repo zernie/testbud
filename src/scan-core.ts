@@ -89,10 +89,10 @@ import {
 import { foldersOf } from "./core/layout-lists.js";
 import { agentNameIn, isFileOf, isRuleFile } from "./core/surface-files.js";
 import type { HarnessDialect } from "./core/dialect.js";
+import type { FolderScope } from "./core/layout-files.js";
 import {
   normalizeHooks,
   type HookBlock,
-  type HookOrigin,
   type HookRegistration,
 } from "./core/hook-normalize.js";
 import type { HookScriptEntry } from "./core/hook-block-ineffective.js";
@@ -884,6 +884,7 @@ export type HookHarness = Pick<
   | "pluginRootTokens"
   | "projectRootTokens"
   | "hookFailureWiring"
+  | "experimental_hookShellTool"
   | "initRows"
 >;
 
@@ -899,7 +900,8 @@ const lineHarness = (layout: HookHarness): HookLineHarness =>
 /** One hook registration, the harness that reads it, and what its line is. */
 export interface HookInventoryEntry {
   readonly harness: HookLineHarness;
-  readonly source: HookOrigin;
+  /** Whose the line is: the project's own, or the plugin's the repository is. */
+  readonly declaredBy: FolderScope;
   /** The config file the line is written in, relative to the scanned directory. */
   readonly file: string;
   readonly event: string;
@@ -944,7 +946,7 @@ export function hookInventory(
         .map(
           (r): HookInventoryEntry => ({
             harness: lineHarness(scan.layout),
-            source: block.origin,
+            declaredBy: block.declaredBy,
             file: block.file,
             event: r.event,
             command: r.command,
@@ -1104,11 +1106,8 @@ export interface HookLineFindings {
  * and the file it was wired in was never read (the repo is a plugin, and the
  * loader reads the manifest's hooks instead).
  *
- * Files and stale lines are about lines testbud wrote, so they come from every
- * registration. The hand-written list feeds `hand-written-hook`, and it stays
- * on the blocks each declared harness reads as its own: in a plugin repo the
- * hand-written hooks of the shadowed project settings are counted in the
- * inventory but not listed — widening that rule is a separate decision.
+ * Every list comes from every registration, a plugin's and the project's: each
+ * runs for somebody.
  */
 export function scanHookScripts(
   inventory: HookInventory,
@@ -1130,7 +1129,7 @@ export function scanHookScripts(
     }),
   );
   // One entry per file; the first registration that names it keeps its event,
-  // so a harness's own hooks win over the settings they shadow.
+  // so a plugin's own hooks come before the project's.
   const hooks = scripts
     .filter((h, i) => scripts.findIndex((o) => o.script === h.script) === i)
     .sort((a, b) => a.script.localeCompare(b.script));
@@ -1142,7 +1141,7 @@ export function scanHookScripts(
   return {
     hooks,
     handWritten: inventory.flatMap((e): readonly HandWrittenHook[] =>
-      e.source === "loaded" && e.line.kind === "hand-written" ? [at(e)] : [],
+      e.line.kind === "hand-written" ? [at(e)] : [],
     ),
     // testbud's own wiring, wherever it sits — like the files above.
     stale: inventory.flatMap((e): readonly StaleHook[] =>
@@ -1453,6 +1452,7 @@ export function collectDelegationTrifecta(
   const nodes: CapabilityNode[] = agents.map((a) => {
     const canDispatch =
       a.tools === null ||
+      // TODO(#1559): the dialect says which tools start an agent; `Agent` is missed here.
       a.tools.some((t) => t === "Task" || t.startsWith("Task("));
     return {
       name: a.name,

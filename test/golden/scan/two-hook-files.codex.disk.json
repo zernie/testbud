@@ -75,7 +75,7 @@
             "${PLUGIN_ROOT}"
           ]
         },
-        "source": "loaded",
+        "declaredBy": "project",
         "file": ".codex/hooks.json",
         "event": "PostToolUse",
         "command": "echo from-hooks-file",
@@ -93,7 +93,7 @@
             "${PLUGIN_ROOT}"
           ]
         },
-        "source": "loaded",
+        "declaredBy": "project",
         "file": ".codex/config.toml",
         "event": "PreToolUse",
         "command": "echo from-settings",
@@ -111,12 +111,62 @@
             "${PLUGIN_ROOT}"
           ]
         },
-        "source": "loaded",
+        "declaredBy": "project",
         "file": ".codex/config.toml",
         "event": "PreToolUze",
         "command": "echo misspelled-event",
         "line": {
           "kind": "hand-written"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "declaredHooks": [
+      {
+        "file": ".codex/hooks.json",
+        "declaredBy": "project",
+        "names": [
+          "echo from-hooks-file"
+        ],
+        "harness": {
+          "name": "codex"
+        },
+        "switched": {
+          "kind": "not-switched-off"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "file": ".codex/config.toml",
+        "declaredBy": "project",
+        "names": [
+          "echo from-settings"
+        ],
+        "harness": {
+          "name": "codex"
+        },
+        "switched": {
+          "kind": "not-switched-off"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "file": ".codex/config.toml",
+        "declaredBy": "project",
+        "names": [
+          "echo misspelled-event"
+        ],
+        "harness": {
+          "name": "codex"
+        },
+        "switched": {
+          "kind": "not-switched-off"
         },
         "harnesses": [
           "codex"

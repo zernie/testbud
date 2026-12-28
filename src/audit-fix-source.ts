@@ -110,6 +110,14 @@ const MATCHER_SAYS: {
     problem: dead(f, "is not a valid pattern"),
     edit: null,
   }),
+  "permission-syntax": (f) => ({
+    problem: `A hook matcher is a permission rule: "${f.matcher}" selects no such call`,
+    edit: f.suggestion === undefined ? null : useSuggested(f),
+  }),
+  "no-tool-name": (f) => ({
+    problem: `A hook matcher, or a part of it, can match no tool: "${f.matcher}"`,
+    edit: f.suggestion === undefined ? null : useSuggested(f),
+  }),
   // With no server to suggest, its message spells the agent's own form out.
   "mcp-form": (f) =>
     f.suggestion === undefined

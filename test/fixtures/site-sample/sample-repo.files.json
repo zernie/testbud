@@ -1,5 +1,6 @@
 {
   "CLAUDE.md": "# Acme harness\n\nBe careful with secrets. Never commit credentials.\n",
+  ".claude-plugin/plugin.json": "{ \"name\": \"widgets\", \"description\": \"Deploys and releases the widgets service.\", \"version\": \"1.0.0\" }\n",
   "skills/deploy/SKILL.md": "---\nname: deploy\ndescription: Deploy the application to production when the user asks to deploy or ship the app.\n---\n\nRun the deploy pipeline.\n",
   "skills/release/SKILL.md": "---\nname: release\ndescription: Deploy the application to production when the user asks to deploy or ship the app.\n---\n\nRun the release pipeline.\n",
   "agents/reviewer.md": "---\nname: reviewer\ndescription: Reviews code changes for quality and correctness.\ntools: Read, Grepp\n---\n\nReview the diff and report issues.\n",

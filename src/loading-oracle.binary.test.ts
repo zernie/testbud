@@ -77,8 +77,13 @@ const KINDS = ["skill", "agent", "command"] as const;
 // The agent reports real paths, and a Mac's temp folder is a link.
 const tmp = realpathSync(makeTmpDir("loading-oracle"));
 const REPO = join(tmp, "repo");
+/** The same files with no plugin manifest at the root: a repository that is no plugin. */
+const LOOSE = join(tmp, "loose");
 const EMPTY = join(tmp, "empty");
 const MATRIX = loadingMatrix(REGISTERED_LAYOUTS, UNSUPPORTED_TOOLS);
+const ROOT_MANIFESTS = REGISTERED_LAYOUTS.flatMap((l) =>
+  l.manifests.map((m) => m.path),
+);
 const PATH_OF: ReadonlyMap<string, string> = new Map(
   MATRIX.flatMap(({ id, path }) => (id === null ? [] : [[id, path] as const])),
 );
@@ -88,6 +93,11 @@ beforeAll(() => {
   // An agent walks up from its folder to the repository's root, and Codex asks
   // git itself where that is: an empty `.git` folder is not one.
   execFileSync("git", ["init", "--quiet", REPO]);
+  writeMatrix(
+    LOOSE,
+    MATRIX.filter(({ path }) => !ROOT_MANIFESTS.includes(path)),
+  );
+  execFileSync("git", ["init", "--quiet", LOOSE]);
   mkdirSync(EMPTY);
 });
 afterAll(() => {
@@ -104,6 +114,8 @@ interface Start {
   readonly reads: readonly string[];
   /** Whether the agent has the folder as its project or as an installed plugin. */
   readonly as: FolderScope;
+  /** Defaults to {@link REPO}. */
+  readonly repo?: string;
 }
 
 const STARTS: Readonly<Record<SessionName, Start>> = {
@@ -113,6 +125,7 @@ const STARTS: Readonly<Record<SessionName, Start>> = {
     reads: ["", NESTED],
     as: "project",
   },
+  loose: { session: { cwd: LOOSE }, reads: [""], as: "project", repo: LOOSE },
   installed: {
     session: { cwd: EMPTY, plugin: REPO },
     reads: [""],
@@ -123,6 +136,7 @@ const STARTS: Readonly<Record<SessionName, Start>> = {
 const STARTED: Readonly<Record<SessionName, string>> = {
   root: "started at the repository's root",
   nested: "started in a folder of the repository",
+  loose: "started in a repository that is no plugin",
   installed: "with the repository installed as a plugin",
 };
 
@@ -130,8 +144,9 @@ const STARTED: Readonly<Record<SessionName, string>> = {
 function readingOf(
   { layout, dialect }: TestableAdapter,
   folder: string,
+  repo = REPO,
 ): ReadSurfaces {
-  const view = diskView(join(REPO, folder));
+  const view = diskView(join(repo, folder));
   return readSurfaces(
     loadedFiles(loadPlugin(view, layout), makeClassifier(layout), view.root),
     { view, layout, dialect, roots: [] },
@@ -142,7 +157,7 @@ function readingOf(
 function readBy(
   adapter: TestableAdapter,
   kind: SurfaceKind,
-  { reads, as }: Start,
+  { reads, as, repo }: Start,
 ): readonly string[] {
   const isIn = (folders: readonly FileFolder[]) => (path: string) =>
     folders.some(({ dir }) => path.startsWith(`${dir}/`));
@@ -152,10 +167,11 @@ function readBy(
   );
   // A plugin's files may be in a folder only its manifest names, so they are
   // the ones no project folder holds.
+  // With no plugin at the root there is one start, so all testbud reads is in it.
   const isInScope = (path: string): boolean =>
-    as === "project" ? isInKind(path) : !isInAny(path);
+    repo === LOOSE || (as === "project" ? isInKind(path) : !isInAny(path));
   return reads.flatMap((folder) => {
-    const read = readingOf(adapter, folder)[kind];
+    const read = readingOf(adapter, folder, repo)[kind];
     return read
       .map((s) => s.entry.path)
       .filter(isInScope)
@@ -166,10 +182,10 @@ function readBy(
 /** The files testbud says the agent never loads, below the folders of this start. */
 const reportedIn = (
   adapter: TestableAdapter,
-  { reads }: Start,
+  { reads, repo }: Start,
 ): readonly string[] =>
   reads.flatMap((folder) =>
-    readingOf(adapter, folder).notLoaded.map(({ entry }) =>
+    readingOf(adapter, folder, repo).notLoaded.map(({ entry }) =>
       join(folder, entry.path),
     ),
   );

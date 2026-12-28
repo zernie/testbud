@@ -175,7 +175,7 @@ test("loadPlugin: the two-level warning excludes a declared root from its count"
       ".ai",
     ]).warnings.find((w) => w.includes("TWO discovery levels"));
     assert.ok(warning, "the real plugin/project ambiguity still warns");
-    assert.match(warning, /2 file\(s\) were read from both/);
+    assert.match(warning, /2 file\(s\) in all/);
     assert.doesNotMatch(warning, /3 file\(s\)/);
   } finally {
     cleanupTmpDir(root);

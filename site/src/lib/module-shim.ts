@@ -44,6 +44,7 @@ export function loadShellParser(): Promise<void> {
   loading ??= compileWasm().then(
     (module) => {
       shSyntax = createProcessorAPI(getProcessor(module));
+      rootTheProcess();
     },
     (error: unknown) => {
       loading = undefined;
@@ -51,6 +52,16 @@ export function loadShellParser(): Promise<void> {
     },
   );
   return loading;
+}
+
+/**
+ * The parser's Go runtime defines a `process` whose `cwd()` throws, and `pathe`
+ * asks it for the folder to resolve a relative path from. A fetched repository
+ * has none, so it is `/`, as in the engine's own `src/posix-path.ts`.
+ */
+function rootTheProcess(): void {
+  const { process } = globalThis as { process?: { cwd?: () => string } };
+  if (process !== undefined) process.cwd = () => "/";
 }
 
 async function compileWasm(): Promise<WebAssembly.Module> {

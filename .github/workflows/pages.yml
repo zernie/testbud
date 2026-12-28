@@ -22,8 +22,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -32,6 +30,10 @@ concurrency:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     # Bounded 2026-08-19. Every job in this repository was unbounded, so a hung one
     # ran to GitHub's six-hour ceiling — the one failure mode a green checkmark
     # cannot show you, because it does not fail, it bills. Sizes are ~3-4x the
@@ -45,12 +47,12 @@ jobs:
     steps:
       # Full history (file contents fetched on demand): a guide's last-updated date is the
       # date of its last commit, and the site build refuses to guess it from a shallow clone.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
@@ -87,11 +89,11 @@ jobs:
           # redeploy; the CNAME file is the durable source). Serves at https://testbud.dev/.
           echo 'testbud.dev' > _pages/CNAME
 
-      - uses: actions/configure-pages@v6
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
 
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: _pages
 
       - id: deploy
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

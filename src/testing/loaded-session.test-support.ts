@@ -20,8 +20,8 @@ export type Loaded =
   | { readonly kind: "lists"; readonly names: readonly string[] }
   | { readonly kind: "does-not-say"; readonly why: string };
 
-/** The three starts the oracle asks about. */
-export type SessionName = "root" | "nested" | "installed";
+/** The starts the oracle asks about. */
+export type SessionName = "root" | "nested" | "loose" | "installed";
 
 /**
  * A place where testbud and the agent differ on purpose. It is part of the

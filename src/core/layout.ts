@@ -10,9 +10,11 @@
  * Paths are repo-relative (POSIX-style, `join`-friendly). The Claude Code
  * implementation is `claudeCodeLayout` in `src/adapters/claude-code/layout.ts`.
  */
+import type { Load } from "./load.js";
 import type { SurfaceSources } from "./surface-source.js";
 import type { OutputStyleRules } from "./output-style.js";
 import type { EnabledPluginsReader } from "./enabled-plugins.js";
+import type { HookSwitchesReader } from "./hook-switches.js";
 import type { InstructionChain } from "./instruction-chain.js";
 import type { InitRowFacts } from "./hook-protocol.js";
 import type { NonEmpty } from "./harness-evidence.js";
@@ -238,12 +240,25 @@ export interface PluginLayout {
    */
   readonly experimental_sources?: SurfaceSources;
   /**
+   * What this harness loads in one repository, where that depends on the
+   * repository (absent = every file listed here loads). See {@link Load}.
+   */
+  readonly experimental_load?: Load;
+  /**
    * The plugins a repository's committed settings switch on. Absent means the
    * harness has no such setting.
    *
    * @experimental One harness implements it so far; the shape may change.
    */
   readonly experimental_enabledPlugins?: EnabledPluginsReader;
+  /**
+   * The settings that switch hooks off, as one settings or hook file sets
+   * them. A harness that has no such setting returns none; absent means nobody
+   * looked, and testbud says nothing about whether a hook runs.
+   *
+   * @experimental The shape may change.
+   */
+  readonly experimental_hookSwitches?: HookSwitchesReader;
   /**
    * Which of the instruction-shaped files the DOMAIN enumerated this harness
    * loads at a repo-root session, in load order — and for every one it does not
@@ -319,6 +334,17 @@ export interface PluginLayout {
    * protocol).
    */
   readonly hookFailureWiring?: HookFailureWiring;
+  /**
+   * What this harness calls its shell tool in a hook event (`tool_name`), when
+   * that is not `Bash`. A compiled hook is written once, for `Bash`: `compile`
+   * writes this name into the matcher and the command line, and the runtime
+   * reads an event of it as a `Bash` one. Without it a guard on a harness that
+   * says `Shell` is wired, runs, and allows everything.
+   *
+   * One word of letters, digits, `_` and `-`. On the layout for the reason
+   * `hookFailureWiring` is.
+   */
+  readonly experimental_hookShellTool?: string;
   /**
    * The facts the hook rows `testbud init` writes are rendered from, the same
    * value the harness's `HookProtocol` carries. On the layout for the reason

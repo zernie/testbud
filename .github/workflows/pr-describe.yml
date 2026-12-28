@@ -20,7 +20,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 # One run per PR; a newer push supersedes an in-flight update.
 concurrency:
@@ -30,6 +29,9 @@ concurrency:
 jobs:
   describe:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     # Bounded 2026-08-19. Every job in this repository was unbounded, so a hung one
     # ran to GitHub's six-hour ceiling — the one failure mode a green checkmark
     # cannot show you, because it does not fail, it bills. Sizes are ~3-4x the
@@ -40,7 +42,7 @@ jobs:
     # Fork PRs get a read-only GITHUB_TOKEN, so the write would fail — skip them.
     if: github.event.pull_request.head.repo.full_name == github.repository
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 

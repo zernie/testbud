@@ -25,6 +25,7 @@ import { firesByName } from "./core/eval-kit/loaded-skills.js";
 import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
 import { finishedRun, type Run } from "./core/eval-kit/run.js";
 import {
+  switchesOfRequest,
   withParsedDefaults,
   type LivePortOptions,
   type ParsedPortOptions,
@@ -45,6 +46,7 @@ import type { TrialContextCapture } from "./eval-context.js";
 import { laySetup, withInstalls, type LaidExtension } from "./eval-kit-lay.js";
 import { fileIn, shOf } from "./eval-kit-tree.js";
 import { capturedFacts, parsedRun, timedRun } from "./eval-timed-run.js";
+import { refuseHooksOff, type HooksOffPort } from "./eval-kit-hooks-off.js";
 import { laidSettings } from "./eval-kit-intercept.js";
 import {
   answeredStubCalls,
@@ -284,6 +286,14 @@ async function runLaid<T>(
   }
 }
 
+/** What {@link refuseHooksOff} reads off the port. */
+const hooksOffPort = (o: ParsedPortOptions): HooksOffPort => ({
+  laidWith: { port: o, skillsHomes: o.skillsHomes ?? [] },
+  defaults: o.defaults,
+  settingsFiles: o.settingsFiles ?? [],
+  hookSwitches: o.hookSwitches,
+});
+
 /**
  * The run port over `o.live`'s eval driver. `begin` readies the place each
  * run goes (a refusal rejects it), one per sandbox its requests name; a run
@@ -296,11 +306,13 @@ export function liveRunPort(given: LivePortOptions): RunPort {
     harness: o.harness,
     defaults: o.defaults,
     installsStubs: o.live.installsStubs,
+    ...switchesOfRequest(o),
     ...judgeMembers(o, judgePlace, liveCapabilities(o.live)),
     ...(o.live.costUsd === undefined ? {} : { costUsd: o.live.costUsd }),
     begin: async (runs, requests) => {
       const refused = o.live.evalDriver.runner.refusal?.(o.proc.env);
       if (refused !== undefined) throw new Error(refused);
+      refuseHooksOff(requests, hooksOffPort(o));
       await readyAll(o, runs, requests);
     },
     async run(request, use, call) {

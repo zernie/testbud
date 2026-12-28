@@ -161,6 +161,8 @@ test("normalizeSurfaceRoots drops escapes and keeps ordinary roots", () => {
       "../outside",
       "a/../../b",
     ]),
-  ).toEqual([".ai", "tools", "nested/skills-home"]);
+  ).toEqual([".ai", "tools", "nested/skills-home", "."]);
+  // Every spelling of the repository's own root is one root.
+  expect(normalizeSurfaceRoots([".", "./", ".\\"])).toEqual(["."]);
   expect(normalizeSurfaceRoots(undefined)).toEqual([]);
 });

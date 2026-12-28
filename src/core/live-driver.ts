@@ -325,8 +325,11 @@ export type RunStubsDefault =
  * `event` (the harness's before-a-tool-call event), written in the harness's
  * own shape by its `HookProtocol`; the harness runs it before each matching
  * call and blocks the call on its deny. Needs `settings: { kind: "passed" }`.
- * A request whose `settings` set any key of `hooksOff` to `true` is refused,
- * since the harness would then run no hook at all.
+ * The run's settings also hold `hooksOn`, what switches hooks on in them, so
+ * they must win over every other settings file. What switches hooks off is the
+ * layout's to say (`PluginLayout.experimental_hookSwitches`): a request whose
+ * `settings` do, or whose project does in its own, is refused, and so is every
+ * one on a layout that does not say.
  *
  * `refused` — the harness cannot deny a call this way, so a request that
  * names `interceptTools` is refused before any run; `why` is the sentence
@@ -339,7 +342,7 @@ export type RunInterceptDefault =
   | {
       readonly kind: "settings-hook";
       readonly event: string;
-      readonly hooksOff: readonly string[];
+      readonly hooksOn: Readonly<Record<string, unknown>>;
     }
   | { readonly kind: "refused"; readonly why: string };
 

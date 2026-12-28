@@ -11,6 +11,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import experimentalName from "./eslint-rules/experimental-name.mjs";
 import frameMint from "./eslint-rules/frame-mint.mjs";
+import noLinterNames from "./eslint-rules/no-linter-names.mjs";
 import noHarnessNames from "./eslint-rules/no-harness-names.mjs";
 import harnessScope from "./eslint-rules/harness-scope.mjs";
 import noGroupNames from "./eslint-rules/no-group-names.mjs";
@@ -24,6 +25,7 @@ import growthPromise from "./eslint-rules/growth-promise.mjs";
 import {
   GROUP_NAMES,
   GROUP_SET_NAMES,
+  LINTER_NAMES,
   RULE_IDS,
   RULE_IDS_IN_IDENTIFIERS,
   RULE_IDS_NOT_IN_STRINGS,
@@ -250,6 +252,7 @@ const local = {
     "no-rule-ids": noRuleIds,
     "no-group-names": noGroupNames,
     "no-kit-names": noKitNames,
+    "no-linter-names": noLinterNames,
     "no-skill-format": noSkillFormat,
     "no-hand-rolled-result": noHandRolledResult,
     "no-hand-rolled-guard": noHandRolledGuard,
@@ -284,8 +287,8 @@ const CLI_ROOT =
  * (#607). Its existing ones are grandfathered in `eslint-suppressions.json`.
  */
 const MACHINE_ROOT = "src/{cli,eval-program,hook-entry}.ts";
-const HOST_AND_HARNESS_ADAPTERS = "src/{adapters/*,host}";
-const IO_FILES = "src/{adapters/*,host}/*.io.ts";
+const HOST_AND_HARNESS_ADAPTERS = "src/{adapters/*,host,linters}";
+const IO_FILES = "src/{adapters/*,host,linters}/*.io.ts";
 /**
  * Test files, and the `*.test-support.ts` modules only tests import (a shared
  * gate or fixture that imports vitest, spawns, or reads `process.env`). Every
@@ -461,6 +464,7 @@ const RULE_PORT_MODELS = [
   "held",
   "surface-discovery",
   "documented-commands",
+  "hook-status",
   "project-facts",
 ];
 /** Verdict types the port carried before the fence; testbud#390 removes them. */
@@ -580,6 +584,19 @@ const kitNameFence = {
   plugins: { local },
   rules: {
     "local/no-kit-names": ["error", { names: KIT_NAMES, identifiers: true }],
+  },
+};
+
+/** `spec.ts` publishes the list (`BUILTIN_LINTERS`); rule-proof has its own fence, above. */
+const linterNameFence = {
+  files: ["src/core/**/*.ts"],
+  ignores: ["src/core/spec.ts", "src/core/rule-proof/**", TEST_FILES],
+  plugins: { local },
+  rules: {
+    "local/no-linter-names": [
+      "error",
+      { names: LINTER_NAMES, identifiers: true },
+    ],
   },
 };
 
@@ -733,6 +750,7 @@ const OWN_EXIT_PROTOCOL = [
   "src/entries/eval.ts",
   "src/host/egress-proxy-server.io.ts",
   "src/host/egress-proxy-plan.io.ts",
+  "src/host/runner-script.io.ts",
 ];
 
 const ONE_EXIT_DOOR = ["exit", "exitCode"].map((property) => ({
@@ -1298,6 +1316,8 @@ export default [
       "@decimalturn/toml-patch",
       // The same for JSON with comments: text in, text out.
       "jsonc-parser",
+      // A regex as a syntax tree (core/matcher-language.ts).
+      "@eslint-community/regexpp",
       "minimatch",
       "zod",
       "effect",
@@ -1343,6 +1363,7 @@ export default [
   ...ruleIdFences,
   groupNameFence,
   kitNameFence,
+  linterNameFence,
   toolLookupFence,
   skillFormatFence,
   resultFence,
@@ -1396,6 +1417,27 @@ export default [
     },
   },
   testSizes([TEST_FILES]),
+  // An agent testbud does not ship an adapter for, written as a third party
+  // would write one: from the public kit alone. A fact the kit cannot express
+  // then fails here, not in a stranger's package. The last block for these
+  // files, so nothing replaces its options.
+  {
+    files: ["src/testing/{copilot,cursor}-prototype.test-support.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: String.raw`^(?!\.\./entries/harness/kit\.js$)`,
+              message:
+                "This adapter proves the public kit is enough: import testbud/harness/kit only. A fact it cannot express is a gap in the kit.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // One real-binary gate (testbud#984). Tests only: the gate itself lives in a
   // `.test-support.ts` file and probes `--version` by design. Restates
   // AS_UNKNOWN_AS: flat config replaces a rule's options per block.

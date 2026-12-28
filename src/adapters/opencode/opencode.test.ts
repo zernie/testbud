@@ -13,6 +13,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { HarnessAdapter } from "../../core/adapter.js";
+import { compileAgent } from "../../linters/with-linters.test-support.js";
 import { opencodeAdapter } from "./adapter.js";
 import { opencodeDialect } from "./dialect.js";
 import { opencodeLayout } from "./layout.js";
@@ -24,7 +25,6 @@ import {
 } from "../../adapter-conformance.js";
 import { ADAPTERS, getAdapter } from "../../adapter-registry.js";
 import { harnessEvidence } from "../../core/harness-evidence.js";
-import { compileAgent } from "../../core/compile.js";
 import { effectSurface, purityViolations } from "../../core/effects.js";
 import { experimental_agent } from "../../core/spec.js";
 // The generic, layout-driven loader lives at the composition root; the OpenCode

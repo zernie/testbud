@@ -10,6 +10,7 @@ import type { RunPort } from "./core/eval-kit/execute.js";
 import type { Run } from "./core/eval-kit/run.js";
 import type { FoundSkill } from "./core/eval-kit/loaded-skills.js";
 import type { InputReader } from "./core/eval-kit/samples.js";
+import { settingsByPrecedence } from "./core/layout-lists.js";
 import { projectSkillsOf } from "./plugin-format.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import { parsedRunDefaults } from "./core/run-defaults-parse.js";
@@ -149,12 +150,16 @@ const livePortOf = <C, V, R>(
     runtime: adapter.runtime,
     place: { env: def.env, sandbox: def.sandbox },
     skillsHomes: projectSkillsOf(adapter.layout),
+    settingsFiles: settingsByPrecedence(adapter.layout),
+    ...(adapter.layout.experimental_hookSwitches === undefined
+      ? {}
+      : { hookSwitches: adapter.layout.experimental_hookSwitches }),
     ...(def.unconfinedSh === undefined
       ? {}
       : { unconfinedSh: def.unconfinedSh }),
     services: def.experimental_services?.endpoints,
     declaredHooks: (dir) =>
-      projectHooks(dir, adapter.layout, wiring.machine.hookReads(dir)).declared,
+      projectHooks(wiring.machine.view(dir), adapter.layout).declared,
     ...(adapter.shellHooks ? { hookProtocol: adapter.hookProtocol } : {}),
     ...wiring,
   });

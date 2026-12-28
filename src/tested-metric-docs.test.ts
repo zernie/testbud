@@ -20,9 +20,10 @@ import { globSync } from "glob";
 import { join, resolve } from "node:path";
 
 import { findUntestedSurfaces } from "./test-coverage.js";
-import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+import { cleanupTmpDir } from "./core/test-utils.js";
 import { claudeCodeLayout } from "./adapters/claude-code/layout.js";
 import { diskView } from "./host/disk-view.io.js";
+import { makePluginDir } from "./testing/plugin-dir.test-support.js";
 
 // __dirname is src/ (vitest) or dist/ (built) — both one level under the root.
 const ROOT = resolve(import.meta.dirname, "..");
@@ -45,7 +46,7 @@ function write(dir: string, rel: string, body: string): void {
 test("the BEHAVIOUR: a colocated `foo.test.mjs` does not cover, `foo.harness.mjs` does", () => {
   // The fact every sentence below is checked against. Both halves, because a
   // detector that covered NOTHING would satisfy the first assertion alone.
-  const dir = makeTmpDir("tested-metric");
+  const dir = makePluginDir("tested-metric");
   write(dir, "skills/foo/SKILL.md", SKILL);
   write(dir, "skills/foo/foo.test.mjs", "// followed the pre-15.x advice\n");
   assert.deepEqual(

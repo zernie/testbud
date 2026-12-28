@@ -812,13 +812,13 @@ function hookInventoryOf(
   options: TestCoverageOptions,
 ): HookInventory {
   if (options.hooks === false) return [];
-  const layouts = harnessesOf(layout, options).map((h) => h.layout);
   return (
     options.hookInventory ??
-    diskHookInventory(basePath, layouts, {
-      disk: hookDiskOf(view),
-      dependencies: "present",
-    })
+    diskHookInventory(
+      { ...view, root: resolve(basePath) },
+      harnessesOf(layout, options),
+      "present",
+    )
   );
 }
 

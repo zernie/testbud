@@ -16,7 +16,8 @@
  * single model call runs only in the sandbox (`placeDrafter`), and a fake
  * confiner tests it without a model.
  */
-import { checkLinterRule } from "./core/linters.js";
+import { checkLinterRule } from "./core/linter-check.js";
+import type { LinterRegistry } from "./core/linter-adapter.js";
 import { enforceGate } from "./core/enforce-gate.js";
 import {
   validateFileRef,
@@ -70,14 +71,18 @@ export interface AdoptabilityResult {
 }
 
 /** Verify ONE drafted ref against the real repo; null = resolves, else the breakage. */
-function verifyOne(r: DraftedRef, basePath: string): BrokenRef | null {
+function verifyOne(
+  r: DraftedRef,
+  basePath: string,
+  linterRegistry: LinterRegistry,
+): BrokenRef | null {
   switch (r.kind) {
     case "enforce": {
       // The same verdict lint and compile give (`enforceGate`): what could not
       // be checked is not counted as broken.
       const gate = enforceGate(
         r.ref,
-        checkLinterRule(r.ref, basePath),
+        checkLinterRule(r.ref, basePath, { linterRegistry }),
         basePath,
       );
       return gate.kind === "fail" ? { ...r, issue: gate.message } : null;
@@ -107,6 +112,7 @@ function verifyOne(r: DraftedRef, basePath: string): BrokenRef | null {
 export function verifyDraftedRefs(
   refs: readonly DraftedRef[],
   basePath: string,
+  linterRegistry: LinterRegistry,
 ): AdoptabilityResult {
   const seen = new Set<string>();
   const unique: DraftedRef[] = [];
@@ -117,7 +123,7 @@ export function verifyDraftedRefs(
     unique.push(r);
   }
   const brokenRefs = unique
-    .map((r) => verifyOne(r, basePath))
+    .map((r) => verifyOne(r, basePath, linterRegistry))
     .filter((b): b is BrokenRef => b !== null);
   return { total: unique.length, broken: brokenRefs.length, brokenRefs };
 }
@@ -318,6 +324,8 @@ export interface AdoptabilityTierOptions {
   readonly basePath: string;
   /** The drafter: {@link placeDrafter}'s in the audit, a fake in tests. */
   readonly draft: Drafter;
+  /** The linters that verify drafted rules, handed in by the root. */
+  readonly linterRegistry: LinterRegistry;
 }
 
 /**
@@ -328,7 +336,7 @@ export async function runAdoptabilityTier(
   opts: AdoptabilityTierOptions,
 ): Promise<AdoptabilityResult> {
   const refs = await opts.draft(opts.instructionContent);
-  return verifyDraftedRefs(refs, opts.basePath);
+  return verifyDraftedRefs(refs, opts.basePath, opts.linterRegistry);
 }
 
 /** Terminal section — the adoption invitation, not a graded ring. */

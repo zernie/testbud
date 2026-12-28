@@ -122,6 +122,7 @@ const loadedIds = (files: RealFiles, scan: HarnessScan): ReadonlySet<string> =>
     ...scan.skills.map((s) => entryId(files, "skill", s)),
     ...scan.agents.map((a) => entryId(files, "agent", a)),
     ...scan.counted.commands.map((c) => entryId(files, "command", c)),
+    ...scan.hookInventory.map((h) => entryId(files, "hook", { path: h.file })),
   ]);
 
 /** The entries some harness leaves out, less those another one loads. */

@@ -115,7 +115,7 @@ const RunDefaultsSchema = Schema.Struct({
       Schema.Struct({
         kind: Schema.Literal("settings-hook"),
         event: notBlank("an intercept `event` must not be blank"),
-        hooksOff: Schema.Array(Schema.String),
+        hooksOn: Schema.Record(Schema.String, Schema.Unknown),
       }),
       refused,
     ]),
@@ -153,11 +153,12 @@ const fits = (d: typeof RunDefaultsSchema.Type): RunDefaults => d;
 
 const decode = Schema.decodeUnknownExit(RunDefaultsSchema);
 
-/** Any record, its three fields as they came: what the older-shape hints read. */
+/** Any record, the fields the hints read as they came: what the older-shape hints read. */
 const Loose = Schema.Struct({
   model: Schema.optional(Schema.Unknown),
   tools: Schema.optional(Schema.Unknown),
   settings: Schema.optional(Schema.Unknown),
+  experimental_interceptTools: Schema.optional(Schema.Unknown),
 });
 
 const decodeLoose = Schema.decodeUnknownExit(Loose);
@@ -169,6 +170,13 @@ const isOldToolsDefault = Schema.is(
     tools: Schema.Array(Schema.String),
   }),
 );
+/** The deny hook's defaults before the layout said what switches hooks off. */
+const isOldIntercept = Schema.is(
+  Schema.Struct({ hooksOff: Schema.Array(Schema.String) }),
+);
+const HOOKS_OFF_MOVED =
+  "hooksOff is the older shape: hooksOn holds the settings that switch hooks on, such as { disableHooks: false }, and the layout's experimental_hookSwitches says which settings switch them off";
+
 const TOOLS_MOVED =
   'a tools list is the older shape: the tools a run approves are now allowedTools: { kind: "passed", tools: [...] }, and tools says which built-in tools a request may name: tools: { kind: "passed", builtIn: { name, why, reportedAs } }';
 
@@ -176,7 +184,7 @@ const TOOLS_MOVED =
 function olderShapeHints(raw: unknown): readonly string[] {
   const r = decodeLoose(raw);
   if (r._tag !== "Success") return [];
-  const { model, tools, settings } = r.value;
+  const { model, tools, settings, experimental_interceptTools } = r.value;
   return [
     ...(typeof model === "string"
       ? [
@@ -187,6 +195,7 @@ function olderShapeHints(raw: unknown): readonly string[] {
     ...(settings === undefined
       ? ['settings is required: write settings: { kind: "passed" }']
       : []),
+    ...(isOldIntercept(experimental_interceptTools) ? [HOOKS_OFF_MOVED] : []),
   ];
 }
 

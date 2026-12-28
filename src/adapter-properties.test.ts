@@ -63,11 +63,13 @@ import { ADAPTERS } from "./adapter-registry.js";
 // eslint-disable-next-line local/harness-scope -- opencode is a prototype outside the registry; the properties hold it by name
 import { opencodeAdapter } from "./adapters/opencode/adapter.js";
 import { diskView } from "./host/disk-view.io.js";
+import { AGENT_PROTOTYPES } from "./testing/agent-prototypes.test-support.js";
 
 /** Every implementation of the port in this repo: shipped and prototype. */
 const IMPLEMENTATIONS: readonly HarnessAdapter[] = [
   ...ADAPTERS,
   opencodeAdapter,
+  ...AGENT_PROTOTYPES,
 ];
 
 /** The first committed settings file: the one testbud writes hooks into. */
@@ -524,15 +526,9 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a] as const))(
       });
 
       it("mergeRegistrations is idempotent — recompiling replaces, never duplicates", () => {
-        // 🔴 TWO THINGS THIS TEST GOT WRONG FIRST, both now in the port's
-        // docblock because both are real contracts nothing else stated:
-        //
-        // 1. `compiled` is the COMPILER's canonical nested block, not
-        //    `registration`'s native output. Feeding it a `registration`
-        //    result type-checks and then throws inside the flat merge.
-        // 2. Idempotence is conditional on `managedBy`: a command that does
-        //    not mention the hook source is APPENDED, not replaced — which is
-        //    exactly what keeps a user's own hand-written hooks intact.
+        // Idempotence is conditional on `managedBy`: a command that does not
+        // mention the hook source is APPENDED, not replaced, which is what
+        // keeps a user's own hand-written hooks intact.
         const ref = ".testbud/hooks/probe.mjs";
         const compiled = {
           PreToolUse: [

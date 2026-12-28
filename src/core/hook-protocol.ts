@@ -67,7 +67,8 @@ export interface HookProtocol {
    * wrong about its own shape.
    *
    * Reading already tolerates both shapes (`core/hook-normalize.ts`); this
-   * makes WRITING symmetric.
+   * makes WRITING symmetric. A key returned beside `hooks` is one the file needs
+   * to be read at all (`version: 1`).
    */
   registration(
     on: string,
@@ -87,31 +88,17 @@ export interface HookProtocol {
    * other command — including the user's own hand-written hooks sharing a
    * matcher block — is preserved.
    *
-   * 🔴 `compiled` IS THE COMPILER'S CANONICAL BLOCK, NOT `registration`'s
-   * OUTPUT, and the asymmetry is load-bearing enough to state rather than
-   * leave to be discovered. `compileHookProgram` always produces the nested
-   * `{matcher?, hooks:[{type, command}]}` form (`CompiledHooks` —
-   * "the CC-shaped structured block a compiled hook program carries"), and each
-   * implementation converts to its own shape on the way in; Codex's flattens
-   * with `toTomlEntries`. `registration` goes the other way: it produces the
-   * NATIVE shape, for the settings block a human pastes. Feeding this method a
-   * `registration` result is a type-level no-op and a run-time TypeError on
-   * the flat side — found by the property test below, which asserted it.
+   * Make it with `experimental_mergeAsRegistered(registration, tokens)` from the
+   * kit. `compiled` is the COMPILER's canonical nested block
+   * (`{matcher?, hooks: [{type, command}]}`), not this harness's shape: a merge
+   * written by hand that passes it through writes a file the harness does not
+   * read (seen in a Cursor prototype, whose whole hooks file it switched off).
+   * The conformance kit compares the two.
    *
    * `managedBy` is the canonical hook-source reference whose commands this
    * merge owns; a compiled block whose commands do not mention it is APPENDED,
-   * not replaced, which is what keeps a user's own hooks intact.
-   *
-   * On `HookProtocol` because it is the same SHAPE question `registration`
-   * answers, from the other direction: the block it ADDS is in this
-   * harness's form. What it reads from a user's file may be in either form
-   * (`hook-entries.ts`). Typed structurally here, because the concrete entry types are
-   * the application layer's.
-   *
-   * ⚠️ There is no `registrations(config)` INVERSE yet — reading a third shape
-   * would need one, and that is deferred until a third shape exists. What
-   * exists now is: write one (`registration`), and merge into a parsed object
-   * (this).
+   * not replaced, which is what keeps a user's own hooks intact. What it reads
+   * from a user's file may be in either form (`hook-entries.ts`).
    */
   mergeRegistrations(
     existing: Record<string, unknown>,

@@ -8,7 +8,7 @@ import type * as Result from "effect/Result";
 
 import type { ChildRequest, ChildRun } from "./child-run.js";
 import type { Confiner } from "./confine.js";
-import type { HookReads } from "./file-view.js";
+import type { ViewOf } from "./file-view.js";
 import type { FileRead } from "./harness-driver.js";
 import type { PlannedExtension, PlannedProject } from "./harness-world.js";
 import type { EnvRouteFacts } from "./env-route-facts.js";
@@ -18,14 +18,19 @@ import type { WorkspaceRefusal } from "./world-refusal.js";
 /** A snapshot's tree digest, or the refusal that stopped it. */
 export type CopyResult = Result.Result<string, WorkspaceRefusal>;
 
+/** What asking a binary for its version found: what it printed, or no such binary. */
+export type AgentVersion =
+  | { readonly kind: "printed"; readonly text: string }
+  | { readonly kind: "not-installed" };
+
 /** The machine a harness-test world is built on. */
 export interface WorldHost {
   /** The caller's working directory: a relative project dir resolves against it. */
   readonly cwd: () => string;
   /** This process's environment: what a spawned child's own env is resolved over. */
   readonly env: () => Readonly<Record<string, string | undefined>>;
-  /** The raw `--version` output of `binary`, "" when it printed nothing. */
-  readonly agentVersion: (binary: string) => string;
+  /** The raw `--version` output of `binary` ("" when it printed nothing), or that there is no such binary. */
+  readonly agentVersion: (binary: string) => AgentVersion;
   /** Run a child process to its end: how it ended, or that it never started. */
   readonly runChild: (req: ChildRequest) => Promise<ChildRun>;
   /** A fresh, empty run directory. */
@@ -38,8 +43,8 @@ export interface WorldHost {
   readonly makeDir: (dir: string) => void;
   /** A reader rooted at `dir`. */
   readonly reader: (dir: string) => FileRead;
-  /** The reads the hook inventory makes, on the disk. */
-  readonly hookReads: (dir: string) => HookReads;
+  /** A directory of the run as a file view: which hooks and skills it holds. */
+  readonly view: ViewOf;
   /**
    * The files under `dir` as path → text, the world the instruction check
    * reads (no `.git`, no `node_modules`, no link followed; a file over 256 KB

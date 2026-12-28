@@ -28,6 +28,7 @@ import type { AllowedToolEntry } from "./allowed-tools.js";
 import type { UnresolvedImport } from "./instruction-imports.js";
 import type { DeadReference } from "./instruction-references.js";
 import type { DocumentedCommand } from "./documented-commands.js";
+import type { HookSwitchState } from "./hook-status.js";
 import type { ProjectFacts } from "./project-facts.js";
 import type { Held } from "./held.js";
 import type { UnclaimedSurfaceFinding } from "./surface-discovery.js";
@@ -152,6 +153,13 @@ export interface ScanInput {
   readonly documentedCommands: () => DocumentedCommands;
   /** Every folder of skills, subagents or commands no harness of the run reads. */
   readonly unclaimedSurfaces: readonly Held<UnclaimedSurfaceFinding>[];
+  /** Every hook the repository declares, whatever it runs, and whether one of its files switches it off. */
+  readonly declaredHooks: readonly {
+    readonly harness: { readonly name: string };
+    /** Repo-relative path of the file it is declared in. */
+    readonly file: string;
+    readonly switched: HookSwitchState;
+  }[];
 }
 
 /** The commands the prose tells the agent to run, and the project they run in. */

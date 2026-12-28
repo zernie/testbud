@@ -150,7 +150,7 @@ describe("hookLinePlan over decoded sources", () => {
     const plan = hookLinePlan(
       hookSources(["x.hook.mjs.json"], read(files)),
       read(files),
-      TOKENS,
+      { projectRootTokens: TOKENS },
     );
     expect(plan.sources).toEqual([REF]);
     expect(plan.lines[0]?.command).toBe(
@@ -164,7 +164,7 @@ describe("hookLinePlan over decoded sources", () => {
       const plan = hookLinePlan(
         hookSources(["x.hook.mjs.json"], read(files)),
         read(files),
-        TOKENS,
+        { projectRootTokens: TOKENS },
       );
       // Guards: only the session check and init's nudges are planned.
       expect(plan.lines.length).toBe(
@@ -176,6 +176,8 @@ describe("hookLinePlan over decoded sources", () => {
   test("a path that was not decoded is not a plan's input", () => {
     // Guards: the plan cannot be fed a guess; `hookSources` is its one maker.
     // @ts-expect-error a bare record is not a decoded HookSource
-    hookLinePlan([{ ref: REF, role: "react" }], () => undefined, TOKENS);
+    hookLinePlan([{ ref: REF, role: "react" }], () => undefined, {
+      projectRootTokens: TOKENS,
+    });
   });
 });

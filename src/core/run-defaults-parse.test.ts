@@ -102,7 +102,10 @@ const INTERCEPT = (how: unknown): unknown => ({
 
 describe("runDefaultsVerdict: how the harness denies a tool call", () => {
   it.each([
-    ["a settings-hook", { kind: "settings-hook", event: "B", hooksOff: ["x"] }],
+    [
+      "a settings-hook",
+      { kind: "settings-hook", event: "B", hooksOn: { x: false } },
+    ],
     ["a refusal", { kind: "refused", why: "no hooks" }],
   ])("reads %s as declared", (_, how) => {
     const raw = INTERCEPT(how);
@@ -114,9 +117,10 @@ describe("runDefaultsVerdict: how the harness denies a tool call", () => {
   });
 
   it.each([
-    ["a blank event", { kind: "settings-hook", event: " ", hooksOff: [] }],
+    ["a blank event", { kind: "settings-hook", event: " ", hooksOn: {} }],
     ["a refusal with a blank why", { kind: "refused", why: "" }],
     ["an unknown kind", { kind: "maybe" }],
+    ["the older hooksOff", { kind: "settings-hook", event: "B", hooksOff: [] }],
   ])("refuses %s", (_, how) => {
     // Guards: a declaration the kit would misread is refused before any run.
     expect(runDefaultsVerdict("acme", INTERCEPT(how)).kind).toBe("refused");

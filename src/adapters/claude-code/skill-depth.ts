@@ -23,11 +23,15 @@
 import { posix } from "node:path";
 
 import type {
-  DiscoverInput,
-  FoundSurface,
-  SurfaceSources,
+  NotLoadedFile,
+  RepositoryInput,
+  SurfaceEntry,
 } from "../../entries/harness/kit.js";
-import { listedByMarketplaces, listedByManifest } from "./skill-paths.js";
+import {
+  hasManifest,
+  listedByManifest,
+  listedByMarketplaces,
+} from "./skill-paths.js";
 
 const SKILL_FILE = "SKILL.md";
 
@@ -57,22 +61,16 @@ interface Placed {
 }
 
 const homesIn = (
-  { layout }: DiscoverInput,
+  { layout }: RepositoryInput,
   scope: Home["scope"],
 ): readonly Home[] =>
   (layout.surfaces.skill ?? [])
     .filter((f) => f.scope === scope)
     .map(({ dir }) => ({ dir, scope }));
 
-const hasManifest = (
-  { layout, repo }: DiscoverInput,
-  folder: string,
-): boolean =>
-  layout.manifests.some((m) => repo.read(posix.join(folder, m.path)) !== null);
-
 /** The plugins put whole into a project's skills folder. */
 const dropIns = (
-  input: DiscoverInput,
+  input: RepositoryInput,
   project: readonly Home[],
 ): readonly string[] => {
   const folders = project.flatMap(({ dir }) =>
@@ -89,14 +87,14 @@ const dropIns = (
 
 /** The folders the plugin at `root` keeps skills in. */
 const homesOfPlugin =
-  (input: DiscoverInput) =>
+  (input: RepositoryInput) =>
   (root: string): readonly Home[] =>
     homesIn(input, "plugin").map((home) => ({
       ...home,
       dir: posix.join(root, home.dir),
     }));
 
-function placesOf(input: DiscoverInput): Places {
+function placesOf(input: RepositoryInput): Places {
   const project = homesIn(input, "project");
   const market = listedByMarketplaces(input);
   const inside = dropIns(input, project);
@@ -158,7 +156,11 @@ const above = ({ home, folders }: Placed): readonly string[] =>
     .filter((dir) => home.scope === "plugin" || dir !== home.dir);
 
 /** Whether it is part of a plugin of its own, below the home. */
-function isInPlugin(skill: Placed, at: Places, input: DiscoverInput): boolean {
+function isInPlugin(
+  skill: Placed,
+  at: Places,
+  input: RepositoryInput,
+): boolean {
   const { home, folders, path } = skill;
   // In a project's folder Claude Code looks for a manifest one folder down, and no deeper.
   const within =
@@ -171,16 +173,16 @@ function isInPlugin(skill: Placed, at: Places, input: DiscoverInput): boolean {
   );
 }
 
-const isInSkill = (skill: Placed, { repo }: DiscoverInput): boolean =>
+const isInSkill = (skill: Placed, { repo }: RepositoryInput): boolean =>
   above(skill).some((dir) => repo.read(`${dir}/${SKILL_FILE}`) !== null);
 
-const isLeft = (skill: Placed, at: Places, input: DiscoverInput): boolean =>
+const isLeft = (skill: Placed, at: Places, input: RepositoryInput): boolean =>
   !isInPlace(skill) &&
   !isNamed(skill, at.named) &&
   !isInPlugin(skill, at, input);
 
 /** Whether the file is in sight. Where it is not, nor is a manifest beside it. */
-const isInSight = ({ path }: Placed, { repo }: DiscoverInput): boolean =>
+const isInSight = ({ path }: Placed, { repo }: RepositoryInput): boolean =>
   repo.read(path) !== null;
 
 /** What is wrong with where it sits. */
@@ -194,54 +196,78 @@ const placeOf = ({ folders }: Placed): string => {
 const orNamed = ({ scope }: Home): string =>
   scope === "plugin" ? ` and the folders the manifest's "skills" names` : "";
 
-const notLoaded = (skill: Placed): FoundSurface => ({
-  kind: "not-loaded",
+const leftOut = (skill: Placed): NotLoadedFile => ({
+  surface: "skill",
   entry: { path: skill.path },
   why: `it is ${placeOf(skill)}, Claude Code loads only ${skill.home.dir}/<name>/${SKILL_FILE}${orNamed(skill.home)}`,
 });
 
-/**
- * What is said of a skill: `ifLoads` where a start can load it, else that none
- * does. The ONE answer for every `SKILL.md`, whether a list already has it or
- * not: two answers once disagreed about a skill's own material.
- */
-const judgeWith =
-  (at: Places, input: DiscoverInput) =>
-  (
-    skill: Placed,
-    ifLoads: readonly FoundSurface[],
-  ): readonly FoundSurface[] => {
-    if (!isLeft(skill, at, input) || !isInSight(skill, input)) return ifLoads;
-    return isInSkill(skill, input) ? [] : [notLoaded(skill)];
-  };
+/** What a skill's place makes of it. */
+type Verdict =
+  /** A start can load it, if something lists it. */
+  | { readonly kind: "can-load" }
+  /** It is another skill's own material, so nothing is said of it. */
+  | { readonly kind: "material" }
+  | { readonly kind: "left"; readonly file: NotLoadedFile };
 
-/** What the folders list, with the skills Claude Code never reaches marked so. */
-function discover(input: DiscoverInput): readonly FoundSurface[] {
-  const at = placesOf(input);
-  const judge = judgeWith(at, input);
-  const listed = new Set(input.listed.map((f) => f.entry.path));
-  const files = new Set(at.homes.flatMap(({ dir }) => input.repo.files(dir)));
-  return [
-    ...input.listed.flatMap((found) => {
-      const skill = placed(found.entry.path, at.homes).at(0);
-      return skill === undefined ? [found] : judge(skill, [found]);
-    }),
-    ...[...files]
-      .filter((path) => !listed.has(path))
-      .flatMap((path) => placed(path, at.homes))
-      .flatMap((skill) =>
-        judge(
-          skill,
-          // Only what a manifest inside the skills folder names: no list has it.
-          isNamed(skill, at.namedInside)
-            ? [{ kind: "loaded", entry: { path: skill.path } }]
-            : [],
-        ),
-      ),
-  ];
+/**
+ * The ONE answer for every `SKILL.md`, whether a list already has it or not:
+ * two answers once disagreed about a skill's own material.
+ */
+function verdictOn(skill: Placed, at: Places, input: RepositoryInput): Verdict {
+  if (!isLeft(skill, at, input) || !isInSight(skill, input))
+    return { kind: "can-load" };
+  return isInSkill(skill, input)
+    ? { kind: "material" }
+    : { kind: "left", file: leftOut(skill) };
 }
 
-/** Where Claude Code looks for skills, for `experimental_sources`. */
-export const claudeCodeSkillDepth: NonNullable<SurfaceSources["skill"]> = {
-  discover,
-};
+/** The entries of one kind in each session, and those neither has. */
+export interface Split {
+  readonly project: readonly SurfaceEntry[];
+  readonly plugin: readonly SurfaceEntry[];
+  readonly notLoaded: readonly NotLoadedFile[];
+}
+
+const oncePerPath = (
+  entries: readonly SurfaceEntry[],
+): readonly SurfaceEntry[] =>
+  entries.filter((e, i) => entries.findIndex((o) => o.path === e.path) === i);
+
+/** The `SKILL.md` files of the places that no list has. */
+function unlisted(at: Places, listed: Split, { repo }: RepositoryInput) {
+  const known = new Set(
+    [...listed.project, ...listed.plugin].map(({ path }) => path),
+  );
+  const files = new Set(at.homes.flatMap(({ dir }) => repo.files(dir)));
+  return [...files]
+    .filter((path) => !known.has(path))
+    .map((path) => ({ path }));
+}
+
+/** `listed` without the skills Claude Code never reaches, which it names. */
+export function claudeCodeSkillDepth(
+  listed: Split,
+  input: RepositoryInput,
+): Split {
+  const at = placesOf(input);
+  const others = unlisted(at, listed, input);
+  const verdictsOn = ({ path }: SurfaceEntry): readonly Verdict[] =>
+    placed(path, at.homes).map((skill) => verdictOn(skill, at, input));
+  const canLoad = (entry: SurfaceEntry): boolean =>
+    verdictsOn(entry).every(({ kind }) => kind === "can-load");
+  // Only what a manifest inside the skills folder names: no list has it.
+  const named = others.filter(({ path }) =>
+    placed(path, at.homes).some((skill) => isNamed(skill, at.namedInside)),
+  );
+  return {
+    project: [...listed.project, ...named].filter(canLoad),
+    plugin: listed.plugin.filter(canLoad),
+    notLoaded: [
+      ...listed.notLoaded,
+      ...oncePerPath([...listed.project, ...listed.plugin, ...others])
+        .flatMap(verdictsOn)
+        .flatMap((v) => (v.kind === "left" ? [v.file] : [])),
+    ],
+  };
+}

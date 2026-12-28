@@ -157,7 +157,7 @@ export interface SkillFenceContext {
   readonly agentsOnDisk: readonly AgentFileOnDisk[];
 }
 
-export type SkillFencePlan =
+export type SkillFencePlan<C extends SkillFenceContext = SkillFenceContext> =
   | { readonly kind: "none" }
   | { readonly kind: "refused"; readonly messages: readonly string[] }
   | {
@@ -165,16 +165,18 @@ export type SkillFencePlan =
       readonly spec: SkillSpec;
       readonly companionPath: string;
       readonly companion: AgentSpec;
+      /** What the plan was made from: a fenced plan proves there was one. */
+      readonly context: C;
     };
 
 /**
  * Plan the fence for one skill spec. A spec without `harnesses` (and without
  * the retired `access`) gets `none` and compiles exactly as before.
  */
-export function planSkillFence(
+export function planSkillFence<C extends SkillFenceContext>(
   spec: SkillSpec,
-  context: SkillFenceContext | undefined,
-): SkillFencePlan {
+  context: C | undefined,
+): SkillFencePlan<C> {
   if (!hasKey(spec, "harnesses") && !hasKey(spec, RETIRED_ACCESS)) {
     return { kind: "none" };
   }
@@ -191,15 +193,25 @@ export function planSkillFence(
   return lowerFor(spec, context);
 }
 
-function lowerFor(spec: SkillSpec, context: SkillFenceContext): SkillFencePlan {
+const requestFor = (
+  spec: SkillSpec,
+  target: SkillTarget,
+  { skillPath }: SkillFenceContext,
+): SkillFenceRequest => ({
+  skillName: spec.name,
+  skillPath,
+  purity: "pure",
+  options: target.options,
+});
+
+function lowerFor<C extends SkillFenceContext>(
+  spec: SkillSpec,
+  context: C,
+): SkillFencePlan<C> {
   const targets = spec.harnesses ?? [];
-  const request = (t: SkillTarget): SkillFenceRequest => ({
-    skillName: spec.name,
-    skillPath: context.skillPath,
-    purity: "pure",
-    options: t.options,
-  });
-  const lowerings = targets.map((t) => lowerOne(t, request(t), context.ports));
+  const lowerings = targets.map((t) =>
+    lowerOne(t, requestFor(spec, t, context), context.ports),
+  );
   const messages = [
     ...duplicateErrors(targets),
     ...unfencedReaderErrors(targets, context.readers),
@@ -252,11 +264,11 @@ function lowerOne(
     : port.lower(request);
 }
 
-function fencedPlan(
+function fencedPlan<C extends SkillFenceContext>(
   spec: SkillSpec,
   lowering: Extract<SkillFenceLowering, { kind: "fenced" }>,
-  context: SkillFenceContext,
-): SkillFencePlan {
+  context: C,
+): SkillFencePlan<C> {
   const messages = companionClashes(lowering, context);
   if (messages.length > 0) return { kind: "refused", messages };
   // The companion carries the promise (its own `purity`, checked against its
@@ -267,6 +279,7 @@ function fencedPlan(
     spec: { ...omit(spec, ["purity", "harnesses"]), ...lowering.skill },
     companionPath: lowering.companionPath,
     companion: lowering.companion,
+    context,
   };
 }
 

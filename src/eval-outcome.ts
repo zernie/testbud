@@ -4,6 +4,7 @@
  * it.
  */
 import type { RunEnd } from "./check-count.js";
+import { SKIP_EXIT_CODE } from "./core/exit-code.js";
 import { futureArm } from "./core/future.js";
 
 /**
@@ -14,9 +15,6 @@ import { futureArm } from "./core/future.js";
  * usage error, 77 a skip.
  */
 export const INCOMPLETE_EXIT_CODE = 3;
-
-/** The exit code of an eval its author skipped. */
-const SKIPPED_EXIT_CODE = 77;
 
 /**
  * How a run of one eval description ended. Every way it can end is a variant, so
@@ -71,7 +69,7 @@ export function exitCodeOf(outcome: EvalOutcome): number {
     case "inconclusive":
       return INCOMPLETE_EXIT_CODE;
     case "skipped":
-      return SKIPPED_EXIT_CODE;
+      return SKIP_EXIT_CODE;
     case "refused":
       return 1;
     case "~future":
@@ -86,12 +84,11 @@ export function exitCodeOf(outcome: EvalOutcome): number {
 export function worstExitOf(outcomes: readonly EvalOutcome[]): number {
   const codes = outcomes.map(exitCodeOf);
   const failed = codes.find(
-    (c) => ![0, INCOMPLETE_EXIT_CODE, SKIPPED_EXIT_CODE].includes(c),
+    (c) => ![0, INCOMPLETE_EXIT_CODE, SKIP_EXIT_CODE].includes(c),
   );
   if (failed !== undefined) return failed;
   return (
-    [INCOMPLETE_EXIT_CODE, 0].find((c) => codes.includes(c)) ??
-    SKIPPED_EXIT_CODE
+    [INCOMPLETE_EXIT_CODE, 0].find((c) => codes.includes(c)) ?? SKIP_EXIT_CODE
   );
 }
 

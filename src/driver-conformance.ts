@@ -15,6 +15,8 @@
  * - `declaredExtensions` finds nothing undelivered in an empty project;
  * - the live driver's `runDefaults` is in the shape the kit reads
  *   (`./core/run-defaults-parse.ts`), never a crash on the first eval;
+ * - the `hooksOn` it lays down reads as hooks switched on through the layout's
+ *   own `experimental_hookSwitches` (`./core/hook-switch-problems.ts`);
  * - the live driver's `evalDriver.parse` decodes and invents nothing from a
  *   run that printed nothing (`./parser-conformance.ts`);
  * - the six-concept eval's run port over that driver hands the scorer the
@@ -28,9 +30,17 @@
 import { join } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
+import {
+  capsProblems,
+  versionProblems,
+  type Testable,
+} from "./driver-declared-problems.js";
+import { hooksOnProblems } from "./core/hook-switch-problems.js";
 import type { DeclaredHook, HarnessTestDriver } from "./core/harness-driver.js";
-import type { ConformanceResult } from "./adapter-conformance.js";
-import { conformanceResult } from "./adapter-conformance.js";
+import {
+  conformanceResult,
+  type ConformanceResult,
+} from "./adapter-conformance.js";
 import type { RunOut } from "./core/eval-driver.js";
 import { parserVerdict } from "./parser-conformance.js";
 import { LostRun, type RunCall } from "./core/eval-kit/execute.js";
@@ -41,8 +51,6 @@ import type { EvalProcess } from "./eval-process.js";
 import { memoryMachine } from "./eval-kit-tree.js";
 import { noWatch } from "./core/served-model.js";
 import { runDefaultsVerdict } from "./core/run-defaults-parse.js";
-
-type Testable = Extract<HarnessAdapter, { readonly harnessTesting: true }>;
 
 const RUN_DIR = "/testbud-conformance/run";
 const WORLD = {
@@ -56,33 +64,6 @@ const WORLD = {
 const DECLARED: readonly DeclaredHook[] = [
   { event: "PreToolUse", source: "conformance" },
 ];
-
-/** `versionCheck` reads a plain triple and refuses text with none. */
-function versionProblems(adapter: Testable): readonly string[] {
-  const none = adapter.runtime.versionCheck("no version here");
-  const high = adapter.runtime.versionCheck("999.0.0");
-  return [
-    ...(none.kind === "unparsable"
-      ? []
-      : [
-          `runtime.versionCheck read a version out of text with none (${none.kind})`,
-        ]),
-    ...(high.kind === "supported"
-      ? []
-      : [`runtime.versionCheck refused 999.0.0 (${high.kind})`]),
-  ];
-}
-
-/** Each extension kind is a non-empty name, listed once. */
-function capsProblems(adapter: Testable): readonly string[] {
-  const kinds = adapter.harnessTest.extensionKinds;
-  return kinds.every((k) => k.length > 0) &&
-    new Set(kinds).size === kinds.length
-    ? []
-    : [
-        `harnessTest.extensionKinds must be distinct non-empty names: [${kinds.join(", ")}]`,
-      ];
-}
 
 /** `prepareWorld` answers, and every file it writes is under the run dir. */
 function worldProblems(driver: HarnessTestDriver): readonly string[] {
@@ -323,6 +304,7 @@ export async function runDriverConformance(
     ...worldProblems(driver),
     ...hookProblems(driver, "999.0.0"),
     ...extensionProblems(driver),
+    ...hooksOnProblems(at.live.runDefaults, adapter.layout),
     ...(await parsingProblems(at)),
   ]);
 }

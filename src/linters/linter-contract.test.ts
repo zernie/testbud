@@ -13,8 +13,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { LINTERS } from "./linters.js";
-import { BUILTIN_LINTERS } from "./spec.js";
+import { LINTERS } from "./registry.io.js";
+import { BUILTIN_LINTERS } from "../core/spec.js";
 
 // BUILTIN_LINTERS is the single source the BuiltinLinter type derives from; the
 // set-equality checks below tie it ⇄ the registry ⇄ the docs, so adding a linter
@@ -53,7 +53,7 @@ describe("LinterAdapter conformance", () => {
       expect(c.catalogEnumeration).toBe(adapter.enumerateRules !== undefined);
       expect(c.generateTypes).toBe(adapter.discoverEnabled !== undefined);
       // a `cli` linter is PATH-gated (has a tool); node-api/filesystem/format-only are not.
-      expect(c.existenceCheck === "cli").toBe(adapter.cliTool !== undefined);
+      expect(c.existenceCheck === "cli").toBe("tool" in c);
       // an always-enabled linter (cedar) has no separate config-enabled read.
       if (c.alwaysEnabled) {
         expect(adapter.configEnabled === undefined).toBe(true);

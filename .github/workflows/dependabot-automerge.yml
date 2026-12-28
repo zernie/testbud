@@ -26,14 +26,12 @@
 name: dependabot auto-merge
 
 on:
-  workflow_run:
+  # Safe here: the job checks out nothing and runs no code from the pull request.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: ["CI"]
     types: [completed]
 
-# Merge and delete branch — nothing else this workflow needs.
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   merge:
@@ -44,6 +42,10 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.actor.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    # Merge and delete branch — nothing else this job needs.
+    permissions:
+      contents: write
+      pull-requests: write
     timeout-minutes: 5
     steps:
       - name: merge the PR that just turned green

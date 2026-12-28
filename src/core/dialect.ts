@@ -24,7 +24,7 @@ import type { InstructionBudget } from "./instruction-weight.js";
 import type { OnDemandFileLimit } from "./on-demand-limits.js";
 import type { SkillListingRules } from "./skill-listing.js";
 import type { FrontmatterLoadRules } from "./frontmatter-read.js";
-import type { HookMatcherSubjects } from "./matcher-subjects.js";
+import type { HookMatcherSubjects } from "./matcher-facts.js";
 import type { AgentFileRules } from "./agent-files.js";
 import type { McpToolNames } from "./mcp-names.js";
 

@@ -291,7 +291,7 @@ const FIXTURE_CORPUS = `# Agent rules
 
 ## Key Files
 
-- \`src/core/linters.ts\` — the cross-referencing engine
+- \`src/linters/registry.io.ts\` — the cross-referencing engine
 - \`npm test\` — build and run all tests
 
 ## Commands

@@ -21,6 +21,7 @@ import { makeTmpDir } from "./core/tmp-root.js";
 import type { Setup } from "./core/run-setup.js";
 import type { WorldHost } from "./core/world-host.js";
 import {
+  notInstalledWhy,
   WorkspaceRefusalError,
   type WorkspaceRefusal,
 } from "./core/world-refusal.js";
@@ -33,7 +34,8 @@ import { committedSettings } from "./testing/layout-files.test-support.js";
 interface Attempt {
   readonly spec?: Setup;
   readonly add?: Partial<WorldAdditions>;
-  readonly version?: string;
+  /** What the binary prints; `null`: there is no binary. */
+  readonly version?: string | null;
   readonly driver?: Partial<HarnessTestDriver>;
 }
 
@@ -50,7 +52,10 @@ async function refused(
   const made: string[] = [];
   const host: WorldHost = {
     ...worldHost,
-    agentVersion: () => attempt.version ?? "999.0.0",
+    agentVersion: () =>
+      attempt.version === null
+        ? { kind: "not-installed" }
+        : { kind: "printed", text: attempt.version ?? "999.0.0" },
     runDir: () => {
       const dir = worldHost.runDir();
       made.push(dir);
@@ -106,6 +111,27 @@ const versionCases = (adapter: HarnessAdapter): void => {
     expect(r.message).toContain("0.0.1");
     expect(r.message).toContain("runHarnessTest");
   });
+
+  it("says a harness that is not installed is not installed", async () => {
+    const r = await refused(adapter, { version: null });
+    // Guards: only a missing binary reads as missing; the runner skips on it.
+    expect(r.refusal.kind).toBe("harness-not-installed");
+    expect(notInstalledWhy(new WorkspaceRefusalError(r.refusal))).toContain(
+      adapter.name,
+    );
+  });
+
+  it.each(["nightly build", ""])(
+    "a binary that is there and prints %o is refused, never taken for missing",
+    async (version) => {
+      const r = await refused(adapter, { version });
+      // Guards: a broken install fails the test; it must never skip it.
+      expect(r.refusal.kind).toBe("harness-version-unparsable");
+      expect(
+        notInstalledWhy(new WorkspaceRefusalError(r.refusal)),
+      ).toBeUndefined();
+    },
+  );
 
   it("refuses a version it cannot read, quoting it", async () => {
     const r = await refused(adapter, { version: "nightly build" });
@@ -279,7 +305,10 @@ const passThroughCases = (adapter: HarnessAdapter): void => {
       {
         adapter,
         driver,
-        host: { ...worldHost, agentVersion: () => "999.0.0" },
+        host: {
+          ...worldHost,
+          agentVersion: () => ({ kind: "printed", text: "999.0.0" }),
+        },
       },
       {
         project: { dir, overlay: { "skills/greet/SKILL.md": "x" } },

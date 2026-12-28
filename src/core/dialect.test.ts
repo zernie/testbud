@@ -4,8 +4,8 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { compileAgent } from "./compile.js";
 import { experimental_agent } from "./spec.js";
+import { compileAgent } from "../linters/with-linters.test-support.js";
 import type { HarnessDialect } from "./dialect.js";
 // The concrete Claude Code dialect lives in its adapter (the core defines only
 // the interface). Test files are exempt from the import boundary, so this test

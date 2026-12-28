@@ -38,7 +38,7 @@
 </p>
 
 ✓ **No model unless you say yes:** `lint` and `test` never call one, and `audit` asks first. `test` uses a scripted model instead.<br>
-✓ **A real model when you ask:** `eval`, and "does my skill fire?", run on your own Claude or Codex subscription.<br>
+✓ **A real model when you ask:** `eval`, and "does my skill fire?", run on your own Claude subscription.<br>
 ✓ **Optional Claude Code plugin:** the same hooks and skills `init` commits to your repo, installed once for your user instead. Pick the plugin or `init`: with both, every hook runs twice. [Plugin →](docs/cli.md#claude-code-plugin)
 
 <p align="center">
@@ -47,6 +47,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/testbud"><img src="https://img.shields.io/npm/v/testbud?color=orange" alt="npm version" /></a>
+  <a href="https://www.npmjs.com/package/testbud#provenance"><img src="https://img.shields.io/badge/npm-signed_build-brightgreen" alt="Signed build: npm shows the commit each release was built from" /></a>
   <a href="https://github.com/zernie/testbud/actions"><img src="https://img.shields.io/github/actions/workflow/status/zernie/testbud/ci.yml?branch=main" alt="CI" /></a>
   <a href="https://github.com/zernie/testbud/blob/main/LICENSE"><img src="https://img.shields.io/github/license/zernie/testbud" alt="License" /></a>
 </p>
@@ -61,7 +62,7 @@
 npx testbud audit
 ```
 
-Or paste this to Claude Code or Codex:
+Or paste this to Claude Code:
 
 ```text
 Run `npx testbud@latest audit --no-open` in this repo and explain the three
@@ -84,7 +85,7 @@ Only want the CI check? `npx testbud init --ci-only`. Runs on macOS and Linux, N
 - `audit` reads your files and writes its report to `.testbud/report/`. At a terminal it asks before it starts your MCP servers or runs a model.
 - `lint` loads your linter configs to see which rules are on, which runs their JavaScript.
 - `test` runs your hooks in a sandbox: built into macOS, `bubblewrap` and `socat` on Linux. Where no sandbox works, it refuses to run them. [Sandbox →](docs/safety.md)
-- `eval` runs a real model through your `claude` or `codex` CLI.
+- `eval` runs a real model through your `claude` CLI.
 
 ## Which command catches what
 
@@ -97,7 +98,7 @@ Only want the CI check? `npx testbud init --ci-only`. Runs on macOS and Linux, N
 
 Does Claude Code follow your rules? In [one study](https://arxiv.org/abs/2611.04367), Opus 5 broke one added rule in up to 36% of sessions, depending on how it was worded. `eval` measures yours.
 
-Evals run on your own Claude or Codex subscription. If `ANTHROPIC_API_KEY` is set, a Claude eval bills that key per token instead, and each run prints which it used. A plugin's hook script that is missing is caught only by `test`, which runs the hook: `lint` and `audit` check the files of hooks testbud compiled, not what a hand-written hook line runs. [Every check, side by side →](docs/audit.md#audit-vs-lint-gate-vs-report) · [What tests and evals cover today →](docs/harness-testing.md#whats-covered-today)
+Evals run on your own Claude subscription. If `ANTHROPIC_API_KEY` is set, an eval bills that key per token instead, and each run prints which it used. A plugin's hook script that is missing is caught only by `test`, which runs the hook: `lint` and `audit` check the files of hooks testbud compiled, not what a hand-written hook line runs. [Every check, side by side →](docs/audit.md#audit-vs-lint-gate-vs-report) · [What tests and evals cover today →](docs/harness-testing.md#whats-covered-today)
 
 ## What it caught
 
@@ -115,7 +116,7 @@ Real problems in public Claude Code plugins. Every file was valid markdown.
 <details>
 <summary><strong>Does anything leave my machine?</strong></summary>
 
-No. There is no testbud server: no upload, no account, no telemetry. A model runs only when you say yes, through your own `claude` or `codex` CLI. `test` may `git fetch` your remote (`--changed`) or install its sandbox on a CI runner. [Is testbud safe to run? →](https://testbud.dev/guides/is-testbud-safe/)
+No. There is no testbud server: no upload, no account, no telemetry. A model runs only when you say yes, through your own `claude` CLI. `test` may `git fetch` your remote (`--changed`) or install its sandbox on a CI runner. [Is testbud safe to run? →](https://testbud.dev/guides/is-testbud-safe/)
 
 </details>
 
@@ -140,7 +141,7 @@ Almost nothing. Your CLAUDE.md or AGENTS.md works as it is, and your rules run i
 - **Codex:** in progress. `lint` and `audit` read AGENTS.md today. Hooks and some skill fields don't work yet. [What works on Codex →](docs/harnesses.md#what-works-on-codex)
 - **GitHub Copilot, Cursor, Gemini, OpenCode and others:** not yet. `audit` and `lint` count such files as skipped, never as problems ([how](docs/harnesses.md#agents-testbud-does-not-support-yet)). Each needs one adapter. [Write one →](docs/authoring-an-adapter.md)
 - **rulesync, Ruler, `npx skills`:** yes. A skill synced to several agents is checked once. [How →](docs/harnesses.md#with-rulesync-ruler-or-npx-skills)
-- **A local model:** `lint` and `test` use no model at all, so whatever model your agent runs doesn't matter. Only `eval`, and the check `audit` asks about, run a model, through your `claude` or `codex` CLI.
+- **A local model:** `lint` and `test` use no model at all, so whatever model your agent runs doesn't matter. Only `eval`, and the check `audit` asks about, run a model, through your `claude` CLI.
 
 Not JavaScript? `npx testbud lint` (after `init`, or with `--harness=`) needs no install and knows 11 linters across Python, Rust, Go, Kotlin, Java, Ruby and CSS.
 

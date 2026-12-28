@@ -13,6 +13,7 @@ import {
   skillDiscoveryOf,
   type PluginLayout,
 } from "./core/layout.js";
+import { hookDiskOf } from "./core/file-view.js";
 import type { WorldHost } from "./core/world-host.js";
 import type { WorkspaceRefusal } from "./core/world-refusal.js";
 
@@ -28,7 +29,7 @@ function skillsIn(
   layout: PluginLayout,
   copy: string,
 ): readonly string[] {
-  const disk = host.hookReads(copy);
+  const disk = hookDiskOf(host.view(copy));
   const discovery = skillDiscoveryOf(layout);
   return disk
     .list(copy)

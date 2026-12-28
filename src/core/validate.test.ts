@@ -641,6 +641,7 @@ const SHIPPED_RULE_DEFAULTS = {
   "skill-resource-resolves": false,
   [RULES.find((r) => r.detector === "deadReferences")?.id ?? ""]: false,
   [RULES.find((r) => r.detector === "deadCommands")?.id ?? ""]: false,
+  [RULES.find((r) => r.detector === "switchedOffHooks")?.id ?? ""]: false,
   "skill-missing-fence": "warn",
   "plugin-dir-layout": "warn",
   [RULES.find((r) => r.detector === "unclaimedSurfaceFindings")?.id ?? ""]:

@@ -1182,16 +1182,85 @@ function askOnHidden(decision: Decision, cmd: InspectedCommand): Decision {
 
 /**
  * The shell tool's name in a hook payload — the one spelling, shared by the Bash
- * gate and the Bash react. A payload-vocabulary fact rather than a per-harness
- * one: Claude Code sends `Bash`, and Codex's hooks docs (read 2026-11-17) say its
- * shell commands, unified exec included, arrive "as `Bash`" too. Not read from
- * the adapter on purpose: resolving it costs the ~280 ms adapter-registry load
- * that `hook-runtime.ts` keeps off every gate path. ⚠️ No real Codex payload has
- * been captured to confirm the docs; the Codex delivery fixture in this repo
- * spells the tool `shell`, Codex's MODEL-facing name. Revisit with a port field
- * if a harness's payload diverges.
+ * gate and the Bash react: testbud's name, which most harnesses send as it is
+ * (Claude Code; Codex, payload captured in testbud#1040). One that sends another
+ * says so in `PluginLayout.experimental_hookShellTool`, and the runtime rewrites
+ * its event once ({@link withShellTool}), so nothing below knows two names. The
+ * name reaches the runtime on the command line `compile` writes, because loading
+ * the adapter registry costs ~280 ms, which `hook-runtime.ts` keeps off every
+ * gate path.
  */
 export const SHELL_TOOL = "Bash";
+
+/** An event whose tool is the harness's shell, as a `Bash` event; any other as it is. */
+export function withShellTool<E extends { readonly tool_name?: string }>(
+  event: E,
+  shellTool: string = SHELL_TOOL,
+): E {
+  return event.tool_name === shellTool && shellTool !== SHELL_TOOL
+    ? { ...event, tool_name: SHELL_TOOL }
+    : event;
+}
+
+/**
+ * Refuse a name no hook event of the harness carries: the hook would be wired
+ * and never run. Where a hook sees other names than the model
+ * (`HookToolNames.builtin`; Codex's `shell` arrives as `Bash`), those count.
+ */
+function refuseUnknownTools(
+  names: readonly string[],
+  dialect: HarnessDialect,
+): void {
+  const seen = dialect.experimental_hookMatcherSubjects?.toolNames?.builtin;
+  // A matcher names tools of any session; the subagent catalog is the
+  // strictest, so a name it accepts exists in every role.
+  const bad = authoringIssues(
+    seen === undefined
+      ? verifyToolContract(names, dialect, "subagent")
+      : verifyToolContract(
+          names,
+          { ...dialect, builtinAgentTools: seen, neverAvailableTools: [] },
+          "subagent",
+        ),
+  ).at(0);
+  if (bad === undefined) return;
+  throw new HookCompileError(
+    seen === undefined
+      ? bad.message
+      : `Tool "${bad.tool}" is no name a ${dialect.name} hook event carries, so the hook would never run. It sees: ${seen.join(", ")}.`,
+  );
+}
+
+/**
+ * The declared tools as the harness's matcher must name them. A pattern that
+ * reaches the shell only as `Bash` (`Bash|Read`) stays as written, and the
+ * harness's own name is added beside it.
+ */
+function nativeTools(
+  tools: readonly string[],
+  shellTool: string = SHELL_TOOL,
+): readonly string[] {
+  const named = tools.map((tool) => (tool === SHELL_TOOL ? shellTool : tool));
+  const missesShell =
+    matchesTool(tools, SHELL_TOOL) && !matchesTool(named, shellTool);
+  return missesShell ? [...named, shellTool] : named;
+}
+
+/**
+ * A react that names the harness's own shell tool is wired and never decides:
+ * the runtime hands it the event as `Bash`.
+ */
+function refuseNativeShell(
+  tools: readonly string[],
+  shellTool: string = SHELL_TOOL,
+): void {
+  if (matchesTool(tools, SHELL_TOOL) || !matchesTool(tools, shellTool)) return;
+  throw new HookCompileError(
+    `\`match\` names \`${shellTool}\`, this harness's shell tool. Write ` +
+      `\`tools("${SHELL_TOOL}")\`: a compiled hook calls the shell ` +
+      `\`${SHELL_TOOL}\` on every harness, and compile writes the harness's name.`,
+  );
+}
 
 /**
  * The command of a SHELL event, or `undefined` when the event is not one. Keyed
@@ -1403,6 +1472,8 @@ export interface CompileHookOptions {
   readonly hookFailureWiring?: HookFailureWiring;
   /** Validate `hook.on` against this harness's hook-event catalog (a typo won't compile). */
   readonly dialect?: HarnessDialect;
+  /** The harness's shell tool, from `PluginLayout.experimental_hookShellTool`; absent ⇒ `Bash`. */
+  readonly hookShellTool?: string;
   /** Matcher style (exact vs anchored regex). Defaults to Claude Code's `"exact"`. */
   readonly hookProtocol?: HookProtocol;
   /**
@@ -1585,43 +1656,46 @@ export function hookNeeds(hook: AnyHook): readonly NeedSpec[] {
     : [];
 }
 
-/** Where a hook fires + its tool matcher (undefined for tool-less events). */
-export function hookRouting(hook: AnyHook): {
+/**
+ * The tools a hook's `match` names, or a refusal in the author's vocabulary.
+ *
+ * 🔴 From a typed `.ts` hook the refusal is unreachable: tsc rejects a `match`
+ * without `tools`. From a `.mjs` hook, a supported authoring format, nothing
+ * checks it, and reading `.tools` off the wrong shape used to surface as
+ * `Cannot read properties of undefined (reading 'join')`, which points nowhere
+ * near the author's file. A `HookCompileError` is also what the installer
+ * catches to print the FILE alongside the reason.
+ */
+function matchedTools(
+  role: string,
+  match: { readonly tools: readonly string[] },
+): readonly string[] {
+  if (Array.isArray((match as { tools?: unknown }).tools)) return match.tools;
+  throw new HookCompileError(
+    `a ${role} hook's \`match\` must be \`{ tools: [...] }\` — got ` +
+      `${JSON.stringify(match)}. Use \`tools("Edit", "Write")\` to build it; ` +
+      `a path condition belongs in the gate's own predicate, not in \`match\`.`,
+  );
+}
+
+/**
+ * Where a hook fires + its tool matcher (undefined for tool-less events), with
+ * the shell named as the harness names it.
+ */
+export function hookRouting(
+  hook: AnyHook,
+  shellTool: string = SHELL_TOOL,
+): {
   on: string;
   matcher?: string;
 } {
-  if ("role" in hook) {
-    // inject / prompt-gate / stop-gate fire on a whole EVENT — no tool matcher.
-    if (
-      hook.role === "inject" ||
-      hook.role === "prompt-gate" ||
-      hook.role === "stop-gate"
-    )
-      return { on: hook.on };
-    // A react MAY also be tool-less (Stop/SessionEnd) — same shape, same reason.
-    if (hook.match === undefined) return { on: hook.on };
-    // 🔴 SAY WHAT IS WRONG, IN THE AUTHOR'S VOCABULARY. From a typed `.ts` hook
-    // this is unreachable — tsc rejects a `match` without `tools`. From a `.mjs`
-    // hook, which is a supported authoring format, nothing checks it, and
-    // reading `.tools.join` off the wrong shape used to surface as
-    // `Cannot read properties of undefined (reading 'join')`: a message that
-    // names an internal property of an internal function and points nowhere
-    // near the author's file. This repo has already paid twice for a diagnosis
-    // that sends the reader to the wrong place (the loader that advised
-    // `npm run build` when the answer was `npm install`; the bare "cannot be
-    // loaded"). A `HookCompileError` is also what the installer catches to
-    // print the FILE alongside the reason — a TypeError falls past it.
-    if (!Array.isArray((hook.match as { tools?: unknown }).tools)) {
-      throw new HookCompileError(
-        `a ${hook.role} hook's \`match\` must be \`{ tools: [...] }\` — got ` +
-          `${JSON.stringify(hook.match)}. Use \`tools("Edit", "Write")\` to build it; ` +
-          `a path condition belongs in the gate's own predicate, not in \`match\`.`,
-      );
-    }
-    return { on: hook.on, matcher: hook.match.tools.join("|") };
-  }
   // Bash by construction — see decideProgram; the author no longer declares it.
-  return { on: hook.on, matcher: "Bash" };
+  if (!("role" in hook)) return { on: hook.on, matcher: shellTool };
+  // inject / prompt-gate / stop-gate fire on a whole EVENT — no tool matcher.
+  // A react MAY also be tool-less (Stop/SessionEnd) — same shape, same reason.
+  if (!("match" in hook) || hook.match === undefined) return { on: hook.on };
+  const named = matchedTools(hook.role, hook.match);
+  return { on: hook.on, matcher: nativeTools(named, shellTool).join("|") };
 }
 
 /** Apply a harness's matcher style to the neutral `A|B` matcher join. */
@@ -1837,7 +1911,7 @@ export function compileHookProgram(
         `experimental_defineReact, whose event carries the tool.`,
     );
   }
-  const { on, matcher: rawMatcher } = hookRouting(hook);
+  const { on, matcher: rawMatcher } = hookRouting(hook, opts.hookShellTool);
   // A tool pattern that is not a valid regex cannot match under the semantics the
   // emitted matcher is read with, so it would compile to a hook that never fires.
   // Reject it here rather than let `matchesTool` fall back silently.
@@ -1849,6 +1923,7 @@ export function compileHookProgram(
           `regex (that is why "Edit|Write" works), so it must parse as one.`,
       );
     }
+    refuseNativeShell(hook.match.tools, opts.hookShellTool);
     // …and a VALID regex can still be a dead matcher. `tools("Edt")` parses
     // fine, wires a matcher `Edt`, and the hook never fires — the same defect
     // the event check below rejects, on the axis it did not cover.
@@ -1860,15 +1935,10 @@ export function compileHookProgram(
     // itself (dialect.mcpTool), so a fully-spelled server tool passes on
     // both counts.
     if (opts.dialect) {
-      const literal = literalToolNames(hook.match.tools);
-      const badNames = authoringIssues(
-        // A matcher names tools of any session; the subagent catalog is the
-        // strictest, so a name it accepts exists in every role.
-        verifyToolContract(literal, opts.dialect, "subagent"),
+      const literal = literalToolNames(
+        nativeTools(hook.match.tools, opts.hookShellTool),
       );
-      if (badNames.length > 0) {
-        throw new HookCompileError(badNames[0].message);
-      }
+      refuseUnknownTools(literal, opts.dialect);
     }
   }
   // A hook registered under an event the harness never fires is dead — reject
@@ -3280,6 +3350,7 @@ export interface HookRepoPaths {
  * nothing, so the exception would no longer be justified by the argument that
  * created it.
  */
+// TODO(#1562): the dialect says which tools edit a file; Codex has other names.
 const REPAIR_TOOLS: readonly string[] = ["Write", "Edit", "MultiEdit"];
 
 /**

@@ -26,7 +26,8 @@ import { globSync } from "glob";
 
 import { withIgnored, type GlobIgnore } from "./glob-ignore.js";
 
-import { checkLinterRule } from "./linters.js";
+import { checkLinterRule } from "./linter-check.js";
+import type { LinterRegistry } from "./linter-adapter.js";
 import { readNpmProject } from "./compile.js";
 import {
   npmScriptRef,
@@ -68,6 +69,8 @@ export interface FindDocRefsOptions {
   readonly basePath: string;
   /** The repo exclude (`ExcludeSet.globIgnore`), or patterns relative to `basePath`. */
   readonly ignore?: GlobIgnore;
+  /** The linters that verify `enforce()` references, handed in by the root. */
+  readonly linterRegistry: LinterRegistry;
 }
 
 // ---------------------------------------------------------------------------
@@ -296,6 +299,7 @@ function cmdRefOutcome(
 function validateRefs(
   refs: readonly DocRef[],
   basePath: string,
+  linterRegistry: LinterRegistry,
 ): ValidationOutcome {
   const errors: DocRefError[] = [];
   let unverified = 0;
@@ -314,6 +318,7 @@ function validateRefs(
     switch (r.kind) {
       case "enforce": {
         const result = checkLinterRule(r.value, basePath, {
+          linterRegistry,
           catalogOnly: true,
         });
         if (!result.exists) {
@@ -384,7 +389,7 @@ export function findDocRefs(options: FindDocRefsOptions): DocRefReport {
     blocksIgnored += r.blocksIgnored;
   }
 
-  const outcome = validateRefs(allRefs, basePath);
+  const outcome = validateRefs(allRefs, basePath, options.linterRegistry);
 
   return {
     filesScanned: files.length,

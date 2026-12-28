@@ -20,7 +20,7 @@ runs:
 
     - name: Cache node_modules
       id: cache
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         # Workspaces hoist into the root today; the nested paths catch a
         # workspace that gets its own node_modules after a version conflict.

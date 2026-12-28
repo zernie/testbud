@@ -45,13 +45,14 @@ describeSurfaces(
       ...seen(
         "MARK_HOOK",
         {
-          "deny.sh": "echo MARK_HOOK >&2; exit 2",
+          // Run by its own path, as a project writes it (#927).
+          "deny.sh": "#!/bin/sh\necho MARK_HOOK >&2; exit 2",
           ".codex/hooks.json": JSON.stringify({
             hooks: {
               PreToolUse: [
                 {
                   matcher: "^Bash$",
-                  hooks: [{ type: "command", command: "sh deny.sh" }],
+                  hooks: [{ type: "command", command: "./deny.sh" }],
                 },
               ],
             },

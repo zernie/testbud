@@ -176,6 +176,9 @@ describe("alsoExcluding", () => {
     const at = (rel: string) => ({
       relative: () => rel,
       fullpath: () => `/r/${rel}`,
+      isDirectory: () => false,
+      isSymbolicLink: () => false,
+      isUnknown: () => false,
     });
     assert.equal(excludes.globIgnore.ignored?.(at("kit/a.md")), true);
   });

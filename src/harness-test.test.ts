@@ -1203,7 +1203,8 @@ async function preToolUseBlocksEdit(adapter: TestableAdapter): Promise<void> {
   }
 }
 
-// #651: a hook whose file is not executable (0644) never launches: the shell
+// #651: a hook whose file is not executable (0644, as a file with no `#!` is
+// laid) never launches: the shell
 // exits 126 and the agent goes on without it. The real binary's own stream,
 // read by the eval tier's reader, must lose the run instead of scoring it.
 async function unlaunchedHookLosesRun(adapter: TestableAdapter): Promise<void> {
@@ -1221,7 +1222,7 @@ async function unlaunchedHookLosesRun(adapter: TestableAdapter): Promise<void> {
       },
     }),
     {
-      project: { files: { "guard.sh": "#!/bin/sh\nexit 0\n" } },
+      project: { files: { "guard.sh": "exit 0\n" } },
       sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
       model: scriptModel([
         { tool: "Bash", input: { command: "echo hi" } },
@@ -2026,7 +2027,7 @@ function runOnFakeAgent(
   const host = {
     ...worldHost,
     // The fake would run `--version` as its body; the version is a stand-in.
-    agentVersion: () => "999.0.0",
+    agentVersion: () => ({ kind: "printed", text: "999.0.0" }) as const,
     runDir: () => {
       const dir = worldHost.runDir();
       opts.dirs?.push(dir);

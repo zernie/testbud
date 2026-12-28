@@ -52,6 +52,18 @@ describe("browser audit parity (browser === Node)", () => {
     expect(printed).toContain(`\n${screen}\n`);
   });
 
+  it("grades nothing of a repository that is no plugin, as the CLI does", () => {
+    const { ".claude-plugin/plugin.json": _, ...ordinary } = files;
+    const { audit, screen } = runAudit(ordinary, "acme/widgets");
+    // Guards: the adapter's own answer running in the browser. When it throws,
+    // the engine falls back to every listed folder and grades all three.
+    expect(audit.meta.harnesses?.[0]?.read).toMatchObject({
+      skills: 0,
+      agents: 0,
+    });
+    expect(screen).not.toContain("adapter failed");
+  });
+
   it("the sample actually exercises the NCD overlap path (non-A grade)", () => {
     // Guards the guard: a fixture that graded a clean A wouldn't test overlap.
     expect(expected.score.grade).not.toBe("A");

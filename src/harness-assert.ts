@@ -15,6 +15,7 @@
  *     `expect(...).toHaveCreated(...)` sugar. The signature is identical for
  *     vitest and jest, so the same object supports both.
  */
+import { SKIP_EXIT_CODE } from "./core/exit-code.js";
 import { known, seal } from "./core/future.js";
 import type { HarnessTestResult } from "./harness-test.js";
 import type { HookRunResult } from "./run-hook.js";
@@ -32,7 +33,7 @@ import { filesNow } from "./core/run-files.js";
  * Mark the current `*.harness.*` / `*.eval.*` SCRIPT as SKIPPED and exit, so
  * `testbud test` / `testbud eval` report a loud `⊘ SKIPPED` instead of a silent
  * `✓` — e.g. the deterministic tier when the `claude` CLI isn't installed. A skip
- * never fails the run. Exit 77 is the runner's `SKIP_EXIT_CODE` (run-scripts.ts).
+ * never fails the run. Exit 77 is the runner's `SKIP_EXIT_CODE` (core/exit-code.ts).
  *
  * For standalone CLI-fallback scripts only — inside a runner (vitest / jest /
  * node:test) use that runner's own skip, not a process exit.
@@ -42,7 +43,7 @@ import { filesNow } from "./core/run-files.js";
 /* v8 ignore start -- process.exit can't be exercised in-process (tested via a child in cli.test.ts / run-scripts.test.ts) */
 export function skip(reason?: string): never {
   console.log(`SKIPPED${reason ? `: ${reason}` : ""}`);
-  process.exit(77);
+  process.exit(SKIP_EXIT_CODE);
 }
 /* v8 ignore stop */
 

@@ -63,7 +63,7 @@ jobs:
     container:
       image: node:22-alpine
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install pnpm 12.5.1 (corepack) and fetch yarn 4
         env:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
@@ -100,7 +100,8 @@ jobs:
   # macos-quickstart run beside the shards. Measured 2026-12-20 (run 50607827430) at four shards:
   # 6 to 7 min each (about 2.3 min of setup), but the fourth shard queued 5 min for a free runner.
   macos-unit-shard:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+    needs: platform-changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.platform-changes.outputs.mac != 'false' || needs.platform-changes.outputs.mac-docs != 'false'))) }}
     runs-on: macos-15
     strategy:
       # Every shard runs to the end, so one red run shows every failing file.
@@ -111,15 +112,15 @@ jobs:
     # duration, so the slowest is more). Re-measure after the first sharded runs.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.x"
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
           ruby-version: "3.3"
       # Java 21 ships in the macos-15 image. actions/setup-java does not find it there and
@@ -159,7 +160,7 @@ jobs:
           TESTBUD_EXPECT_SANDBOX: "1"
           TESTBUD_REQUIRE_BINARIES: "claude,codex"
         run: npx vitest run --project unit --shard=${{ matrix.shard }}/3 --reporter=default --reporter=blob --outputFile.blob=.vitest/blob/macos-unit-${{ matrix.shard }}.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
           name: macos-unit-blob-${{ matrix.shard }}
@@ -176,8 +177,8 @@ jobs:
   # Linux: the report's paths are the runner's absolute paths, and the skip gate compares them
   # against this checkout's root.
   macos-unit:
-    needs: macos-unit-shard
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)) }}
+    needs: [platform-changes, macos-unit-shard]
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.platform-changes.outputs.mac != 'false' || needs.platform-changes.outputs.mac-docs != 'false'))) }}
     runs-on: macos-15
     # Estimated: checkout + npm ci (~80 s) + merge.
     timeout-minutes: 8
@@ -187,13 +188,13 @@ jobs:
         run: |
           echo "::error::the macOS unit shards ended '${{ needs.macos-unit-shard.result }}'; see the macos-unit-shard jobs"
           exit 1
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: macos-unit-blob-*
           path: .vitest/blob
@@ -203,20 +204,21 @@ jobs:
       - name: Every skip is listed
         if: ${{ !cancelled() }}
         run: node scripts/check-platform-skips.mjs --report macos-unit.json --expected test/platform-skips/macos-unit.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
           name: macos-unit
           path: macos-unit.json
 
   macos-harness:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+    needs: platform-changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.platform-changes.outputs.mac != 'false' || needs.platform-changes.outputs.mac-docs != 'false'))) }}
     runs-on: macos-15
     # measured 2m20s on the first run (1m13s npm ci, 28s build, 17s tests).
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
@@ -233,7 +235,7 @@ jobs:
       - name: Every skip is listed
         if: ${{ !cancelled() }}
         run: node scripts/check-platform-skips.mjs --report macos-harness.json --expected test/platform-skips/macos-harness.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
           name: macos-harness
@@ -245,7 +247,8 @@ jobs:
   # those tests skip and are listed in test/platform-skips/macos-quickstart.json. STRICT turns an
   # unreachable registry into a failure instead of a skip.
   macos-quickstart:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+    needs: platform-changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.platform-changes.outputs.mac != 'false' || needs.platform-changes.outputs.mac-docs != 'false'))) }}
     runs-on: macos-15
     # An ESTIMATE until the first run is measured: npm ci ~80s and build ~30s (as macos-unit
     # measured), the walks 58-72s in a Linux container (2026-12-10), doubled for a Mac runner:
@@ -254,8 +257,8 @@ jobs:
     env:
       TESTBUD_INSTALL_E2E_STRICT: "1"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
@@ -266,7 +269,7 @@ jobs:
       - name: Every skip is listed
         if: ${{ !cancelled() }}
         run: node scripts/check-platform-skips.mjs --report macos-quickstart.json --expected test/platform-skips/macos-quickstart.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
           name: macos-quickstart
@@ -297,8 +300,8 @@ jobs:
       matrix:
         suite: [stock, installed]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
@@ -312,7 +315,7 @@ jobs:
   # the probe and the CLI load most of src/, and the night these rows were moved here for was
   # broken by a change to the eval command, not to the sandbox. Pinned by
   # src/ci-path-filter.test.ts.
-  sandbox-changes:
+  platform-changes:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -321,8 +324,11 @@ jobs:
       pull-requests: read
     outputs:
       sandbox: ${{ steps.f.outputs.sandbox }}
+      confine: ${{ steps.f.outputs.confine }}
+      mac: ${{ steps.f.outputs.mac }}
+      mac-docs: ${{ steps.f.outputs.mac-docs }}
     steps:
-      - uses: dorny/paths-filter@v4.0.3
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: f
         with:
           predicate-quantifier: some-with-excludes
@@ -342,39 +348,72 @@ jobs:
               - '!src/rules/**'
               - '!**/*.md'
               - '!**/*.md.spec.ts'
+            # What the macOS sandbox rows can break on their own: the sandbox itself. The Linux
+            # rows still run on all of `sandbox`, and they catch the rest (#1554).
+            confine:
+              - 'src/host/**'
+              - 'src/**/*confin*.ts'
+              - 'src/**/*egress*.ts'
+              - 'src/**/*sandbox*.ts'
+              - 'src/**/*srt*.ts'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'test/e2e/sandbox-scenarios/**'
+              - 'test/fixtures/sandbox-guards/**'
+              - '.github/workflows/platform.yml'
+              - '!src/**/*.test.ts'
+              - '!**/*.md'
+            # The required macOS jobs. They skip ONLY when every changed file is prose or the site,
+            # whose tests give the same answer on Linux, and none is in `mac-docs` below. The account runs about five macOS jobs at
+            # once, so a job that proves nothing delays every other pull request (#1554).
+            # 🔴 A skipped required job counts as passed, so only the word 'false' may skip these.
+            mac:
+              - '**'
+              - '!site/**'
+              - '!docs/**'
+              - '!**/*.md'
+              - '!**/*.md.spec.ts'
+            # Pages whose commands the macOS jobs RUN, so an edit here is a code change:
+            # src/quickstart.e2e.test.ts and src/safety-self-check.test.ts. An exclusion always
+            # wins in this filter, so they cannot be added back to `mac`.
+            mac-docs:
+              - 'README.md'
+              - 'docs/for-agents.md'
+              - 'docs/guides/is-testbud-safe.md'
 
   # The sandbox rows our own code can break (#1062, plan §7 rows 8, 9, 10): two processes at
   # once, no network at all, 100 MB of stdout and a SIGKILLed test runner mid-battery, a noexec
   # /tmp. They ran nightly until 2026-12-25, and a breakage merged by day turned up at night.
   # Rows 8 and 10-bounds run on macOS too.
   #
-  # 🔴 A FILTER THAT CANNOT ANSWER RUNS THEM: `!cancelled()` starts this job when `sandbox-changes`
+  # 🔴 A FILTER THAT CANNOT ANSWER RUNS THEM: `!cancelled()` starts this job when `platform-changes`
   # failed (or was skipped, on a dispatch), and only the word 'false' skips it. The event is named
   # because on a schedule that output is empty too. ADVISORY: the ruleset requires none of these,
   # so a skip satisfies nothing.
   sandbox-on-change:
-    needs: sandbox-changes
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.sandbox-changes.outputs.sandbox != 'false')) }}
+    needs: platform-changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.platform-changes.outputs.sandbox != 'false')) }}
     runs-on: ${{ matrix.os }}
     # Measured on two nights (2026-12-24 and 25): 91 to 185 s a cell, ~70 s of it npm ci + build.
     timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04]
+        # No answer from the filter means both systems.
+        os: ${{ fromJSON(needs.platform-changes.outputs.confine == 'false' && '["ubuntu-24.04"]' || '["ubuntu-24.04","macos-15"]') }}
         scenario:
           - "8"
           - "9"
           - 10-bounds
           - 10-noexec
-        include:
+        exclude:
           - os: macos-15
-            scenario: "8"
+            scenario: "9"
           - os: macos-15
-            scenario: 10-bounds
+            scenario: 10-noexec
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
@@ -403,8 +442,8 @@ jobs:
           - 5-opensuse
           - "6"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
@@ -427,8 +466,8 @@ jobs:
       # A missing agent fails the test instead of skipping it.
       TESTBUD_REQUIRE_BINARIES: claude,codex
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
@@ -438,7 +477,7 @@ jobs:
           npm i -g @anthropic-ai/claude-code@latest @openai/codex@latest
           claude --version
           codex --version
-      - run: npx vitest run --project unit src/loading-oracle.binary.test.ts
+      - run: npx vitest run --project unit src/loading-oracle.binary.test.ts src/adapters/claude-code/hook-loading.binary.test.ts src/adapters/claude-code/surface-loading.binary.test.ts
 
   # A red night is noticed: ONE open issue, found again by its label `nightly-sandbox-red`. The
   # first red night opens it, the next ones comment on it, and the first green night after a red

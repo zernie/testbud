@@ -560,7 +560,7 @@ How a run is built:
 
 - **A copy of a project.** `project: { dir: "." }` copies your repo as git sees it
   (tracked and unignored files, plus an optional `overlay`); `{ files: {...} }` is a
-  small set of inline files. The agent runs in the copy, so your tree is never
+  small set of inline files. One that starts with `#!` is executable. The agent runs in the copy, so your tree is never
   touched.
 - **The harness loads it natively.** The project's own settings, hooks, skills and
   instruction file are read the way a real session reads them: nothing is

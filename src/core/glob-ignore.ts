@@ -16,11 +16,12 @@
  * patterns are, by that caller's own contract, relative to the `cwd` it globs
  * from. That is the one frame a string can safely carry.
  */
-import { Ignore, type IgnoreLike } from "glob";
+import { Ignore } from "glob";
 import { minimatch } from "minimatch";
+import type { IgnoreTest } from "./file-view.js";
 
 /** What a detector takes for "also skip these". */
-export type GlobIgnore = readonly string[] | IgnoreLike;
+export type GlobIgnore = readonly string[] | IgnoreTest;
 
 function isPatternList(x: GlobIgnore): x is readonly string[] {
   return Array.isArray(x);
@@ -34,14 +35,14 @@ function isPatternList(x: GlobIgnore): x is readonly string[] {
 export function withIgnored(
   floor: readonly string[],
   extra: GlobIgnore | undefined,
-): string[] | IgnoreLike {
+): string[] | IgnoreTest {
   if (extra === undefined) return [...floor];
   if (isPatternList(extra)) return [...floor, ...extra];
-  const own = new Ignore([...floor], {});
+  const own: IgnoreTest = new Ignore([...floor], {});
   return {
-    ignored: (p) => own.ignored(p) || extra.ignored?.(p) === true,
+    ignored: (p) => own.ignored?.(p) === true || extra.ignored?.(p) === true,
     childrenIgnored: (p) =>
-      own.childrenIgnored(p) || extra.childrenIgnored?.(p) === true,
+      own.childrenIgnored?.(p) === true || extra.childrenIgnored?.(p) === true,
   };
 }
 

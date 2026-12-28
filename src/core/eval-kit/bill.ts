@@ -18,6 +18,10 @@ import { totalReported } from "../reported.js";
 export interface Bill {
   readonly "~unconstructible": never;
   readonly runs: number;
+  /**
+   * What the runs reported spending. The judge is not in it: add
+   * `judgeCostUsd` for all the eval cost, as the printed cost line does.
+   */
   readonly totalCostUsd: number;
   readonly costUnreportedRuns: number;
   /** The engine's own clock times every run it started, so none lacks it. */

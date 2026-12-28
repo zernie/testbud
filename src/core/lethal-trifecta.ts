@@ -153,6 +153,7 @@ export interface TrifectaFinding {
  */
 const LEG_BASH_DUAL = new Set(["Bash", "shell"]);
 
+// TODO(#1562): the dialect says which tools have each leg's role.
 /** LEG A — built-in tools that can read private data. */
 const PRIVATE_BUILTINS = new Set(["Read"]);
 

@@ -12,10 +12,9 @@
  * committed snapshot of the tree could only go stale (#784).
  */
 
-import { LINTERS } from "./linters.js";
 import { readNpmProject } from "./compile.js";
 import { malformedReason, scriptNames } from "./package-scripts.js";
-import type { DiscoveredRules } from "./linter-adapter.js";
+import type { DiscoveredRules, LinterRegistry } from "./linter-adapter.js";
 
 // ---------------------------------------------------------------------------
 // Type generation
@@ -38,6 +37,8 @@ function formatUnion(items: string[], indent: string = "  "): string {
 export interface GenerateTypesOptions {
   /** The repo root. Required: no cwd fallback. */
   readonly basePath: string;
+  /** The linters whose enabled rules become types, handed in by the root. */
+  readonly linterRegistry: LinterRegistry;
 }
 
 export interface GenerateTypesResult {
@@ -54,11 +55,15 @@ export interface GenerateTypesResult {
 }
 
 /** Every linter's enabled rules, and the linters whose config could not be read. */
-function discoverLinters(
-  basePath: string,
-): Readonly<Pick<GenerateTypesResult, "linters" | "unreadable">> {
-  const discoveries = Object.values(LINTERS).flatMap((adapter) =>
-    adapter.discoverEnabled ? [adapter.discoverEnabled(basePath)] : [],
+function discoverLinters({
+  basePath,
+  linterRegistry,
+}: Readonly<GenerateTypesOptions>): Readonly<
+  Pick<GenerateTypesResult, "linters" | "unreadable">
+> {
+  const discoveries = Object.values(linterRegistry.adapters).flatMap(
+    (adapter) =>
+      adapter.discoverEnabled ? [adapter.discoverEnabled(basePath)] : [],
   );
   return {
     linters: discoveries.flatMap((d) => (d.kind === "found" ? [d.rules] : [])),
@@ -78,10 +83,10 @@ export function generateTypes(
 ): GenerateTypesResult {
   const basePath = options.basePath;
 
-  // Discover every linter's enabled rules through the single LINTERS registry
+  // Discover every linter's enabled rules through the one registry
   // (each adapter's discoverEnabled) — no separate discoverers list to keep in
   // step with the registry.
-  const { linters, unreadable } = discoverLinters(basePath);
+  const { linters, unreadable } = discoverLinters(options);
 
   const pkg = readNpmProject(basePath).scripts;
   const scripts = [...scriptNames(pkg)];

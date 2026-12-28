@@ -57,6 +57,7 @@
     },
     "hooks": [],
     "hookInventory": [],
+    "declaredHooks": [],
     "handWrittenHooks": [],
     "staleHooks": [],
     "hookEventIssues": [],
@@ -90,6 +91,12 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
+        "path": ".claude-plugin/plugin.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
         "path": ".claude/skills/flow-define/SKILL.md",
         "harnesses": [
           "claude-code"
@@ -106,7 +113,7 @@
     "unclaimedSurfaces": [],
     "warnings": [
       {
-        "message": "repo carries surfaces at TWO discovery levels (project → .claude/, plugin → <repo root>/); 2 file(s) were read from both. Claude Code loads both — a plugin skill as `/<plugin>:<name>`, a project skill as `/<name>` — so a name in both places is TWO surfaces, not one. The deterministic sandbox is a project dir and registers the project scope only; install the plugin scope with `pluginDir` to exercise it.",
+        "message": "repo carries surfaces at TWO discovery levels (project → .claude/, plugin → <repo root>/), 2 file(s) in all. A session loads the project's as `/<name>` and, where this repository is installed as a plugin, the plugin's as `/<plugin>:<name>`, so a name in both places is TWO surfaces, not one. The deterministic sandbox is a project dir and registers the project scope only; install the plugin scope with `pluginDir` to exercise it.",
         "harnesses": [
           "claude-code"
         ]
@@ -284,7 +291,7 @@
       }
     ],
     "coverage": {
-      "checked": 2,
+      "checked": 3,
       "skipped": []
     }
   }

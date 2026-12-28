@@ -14,7 +14,7 @@ import {
   experimental_effect,
   file,
 } from "../../core/spec.js";
-import { compileAgent } from "../../core/compile.js";
+import { compileAgent } from "../../linters/with-linters.test-support.js";
 import { claudeCodeDialect } from "./dialect.js";
 import {
   parseAgentTools,

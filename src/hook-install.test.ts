@@ -11,8 +11,7 @@ import {
 } from "./core/hook-command.js";
 import {
   readHookRuntime,
-  mergeHooksJson as mergeJsonWith,
-  mergeHooksToml as mergeTomlWith,
+  experimental_mergeAsRegistered,
   normalizeHookRef,
   serializeConfig,
   discoverHookFiles,
@@ -64,18 +63,23 @@ const Flat = open({
 const asNested = Schema.decodeUnknownSync(Nested);
 const asFlat = Schema.decodeUnknownSync(Flat);
 
-/** The merges as the Claude Code adapter calls them: its root variables bound. */
-const mergeHooksJson = (
-  existing: Parameters<typeof mergeJsonWith>[0],
-  compiled: Parameters<typeof mergeJsonWith>[1],
-  hookPath: string,
-): typeof Nested.Type =>
-  asNested(mergeJsonWith(existing, compiled, hookPath, CC));
-const mergeHooksToml = (
-  existing: Parameters<typeof mergeTomlWith>[0],
-  compiled: Parameters<typeof mergeTomlWith>[1],
-  hookPath: string,
-): typeof Flat.Type => asFlat(mergeTomlWith(existing, compiled, hookPath, CC));
+type Merge = ReturnType<typeof experimental_mergeAsRegistered>;
+
+/** The two entry shapes harnesses use, each merge's result read as its shape. */
+const mergeJsonWith = experimental_mergeAsRegistered(
+  (on, matcher, command) => ({
+    hooks: { [on]: [{ matcher, hooks: [{ type: "command", command }] }] },
+  }),
+  CC,
+);
+const mergeTomlWith = experimental_mergeAsRegistered(
+  (on, matcher, command) => ({ hooks: { [on]: [{ matcher, command }] } }),
+  CC,
+);
+const mergeHooksJson = (...args: Parameters<Merge>): typeof Nested.Type =>
+  asNested(mergeJsonWith(...args));
+const mergeHooksToml = (...args: Parameters<Merge>): typeof Flat.Type =>
+  asFlat(mergeTomlWith(...args));
 
 const compiled = {
   PreToolUse: [

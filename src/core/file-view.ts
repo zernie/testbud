@@ -31,12 +31,16 @@ import type {
 
 /**
  * The path a glob ignore is asked about. glob hands its `IgnoreLike` a
- * path-scurry `Path`; these are the two methods of it the ignores in this
- * repository read (`relative()`: from the glob's `cwd`; `fullpath()`: absolute).
+ * path-scurry `Path`; these are the methods of it an ignore reads
+ * (`relative()`: from the glob's `cwd`; `fullpath()`: absolute).
  */
 export interface IgnoreCandidate {
   relative(): string;
   fullpath(): string;
+  /** What glob's own `Ignore` asks: a pattern ending in `/**` or `/` matches only a directory itself. */
+  isDirectory(): boolean;
+  isSymbolicLink(): boolean;
+  isUnknown(): boolean;
 }
 
 /**

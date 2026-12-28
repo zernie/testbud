@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { checkLinterRule, clearCedarCache } from "./linters.js";
-import { makeTmpDir, cleanupTmpDir } from "./test-utils.js";
+import { clearCedarCache } from "./registry.io.js";
+import { checkLinterRule } from "./with-linters.test-support.js";
+import { makeTmpDir, cleanupTmpDir } from "../core/test-utils.js";
 
 const SHELL_POLICY = `@id("shell-allowlist")
 permit (

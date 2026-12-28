@@ -16,7 +16,7 @@ import type {
 import type { PluginLayout } from "./core/layout.js";
 import type { ReadSurfaces } from "./core/read-surface.js";
 import { folderReader } from "./core/folder-reader.js";
-import { hookFilePaths, hookSourceOf } from "./hook-blocks.js";
+import { hookFilePaths } from "./hook-blocks.js";
 import { join, relative } from "./posix-path.js";
 import type { LoadedPlugin } from "./plugin-loader.js";
 import { reportedSurfacePath, type SurfaceClassifier } from "./scan-core.js";
@@ -111,10 +111,9 @@ const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
   manifests: present((l) => l.manifests.map((f) => f.path)),
   marketplaces: noFiles("nothing in it is checked"),
   experimental_enabledPlugins: noFiles("which plugins the settings switch on"),
+  experimental_hookSwitches: noFiles("read from the settings and hook files"),
   hookFiles: present((l, view) =>
-    (l.hookFiles ?? []).flatMap((entry) =>
-      hookFilePaths(hookSourceOf(view), entry),
-    ),
+    (l.hookFiles ?? []).flatMap((entry) => hookFilePaths(view, entry)),
   ),
   settings: present((l) => l.settings?.repo.map((f) => f.path) ?? []),
   instructionFile: (read) =>
@@ -125,8 +124,9 @@ const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
   folderInstructionFiles: ({ folderFiles }) => folderFiles,
   surfaces: ({ surfaces: { skill, agent, command } }) =>
     [skill, agent, command].flatMap((read) => read.map((s) => s.entry.path)),
+  experimental_sources: noFiles("how the files of `surfaces` are read"),
   // An entry left out was read all the same.
-  experimental_sources: ({ surfaces }) =>
+  experimental_load: ({ surfaces }) =>
     surfaces.notLoaded.map((s) => s.entry.path),
   manifestSurfaces: noFiles("another place `surfaces` are listed"),
   lspServers: noFiles("nothing in it is checked"),
@@ -143,6 +143,7 @@ const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
   pluginRootTokens: noFiles("path tokens"),
   projectRootTokens: noFiles("path tokens"),
   hookFailureWiring: noFiles("how a hook's failure is wired"),
+  experimental_hookShellTool: noFiles("what hooks call the shell tool"),
   initRows: noFiles("what init writes"),
   mcpFiles: ({ mcpFiles }) => mcpFiles,
 };

@@ -207,6 +207,23 @@ sharedSuite(
   },
 );
 
+sharedSuite("a script a request lays in its workspace", (adapter) => {
+  it("does not count a declared new script the agent left alone, or refuses as declared", async () => {
+    if (!(await startsInCwd(adapter))) return expectRefusedAsDeclared(adapter);
+    const idle = () => Promise.resolve({ code: 0, stdout: "" });
+    const port = await portOn(adapter, idle, { workspace: kitWorkspaceHost });
+    const request = {
+      ...ask(repo()),
+      project: { files: { "hooks/guard.sh": "#!/bin/sh\nexit 0\n" } },
+    };
+    // Guards (P1): the file is laid executable, so the base must hold it so, or it reads as the agent's edit.
+    expect(await port.run(request, changes, uncancelled())).toEqual({
+      observable: true,
+      items: [],
+    });
+  });
+});
+
 /** A copy refused before any run: what it is, and the refusal it gets. */
 const UNSAFE_COPIES: readonly {
   readonly what: string;

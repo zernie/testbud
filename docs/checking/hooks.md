@@ -14,9 +14,10 @@ Almost every question about a hook has an answer you can write down, so lint, un
 Reads your settings and hook files. Nothing runs.
 
 - [`hook-events`](../rules/hook-events.md) — the event name is one the harness defines; a typo never fires.
-- [`hook-matcher`](../rules/hook-matcher.md) — the `matcher` fires as written: no tool-name typo, no MCP pattern that reaches nothing.
+- [`hook-matcher`](../rules/hook-matcher.md) — the `matcher` fires as written: no tool-name typo, no permission rule in place of a tool name, no MCP pattern that reaches nothing.
 - [`hook-block-ineffective`](../rules/hook-block-ineffective.md) — a hook that looks like it blocks sits on an event, and uses a field, that can block.
 - [`hook-script-exists`](../rules/hook-script-exists.md) — every file a compiled hook line needs (runtime, program, stamp) exists.
+- [`hooks-switched-off`](../rules/hooks-switched-off.md) (experimental, off): no committed setting switches off a hook the repository declares. `audit` says so with no setup.
 - [`mcp-hook-target-resolves`](../rules/mcp-hook-target-resolves.md) — a `type: mcp_tool` action is complete and names a declared server.
 - [`untested-hook`](../rules/untested-hook.md) — a compiled hook's program ships with a test or eval.
 - [`hand-written-hook`](../rules/hand-written-hook.md) (off by default) — names each hook line testbud did not write, because a static reader cannot verify it.

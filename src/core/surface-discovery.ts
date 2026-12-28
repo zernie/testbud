@@ -98,6 +98,7 @@ export type DiscoveredKind = "skill" | "agent" | "command";
  * the repo root would match ordinary prompt-engineering directories that are not
  * a harness surface at all.
  */
+// TODO(#725): the adapter says which folders it reads; these names and depths are fixed.
 export const SURFACE_SHAPES: ReadonlyArray<{
   readonly dir: string;
   readonly kind: DiscoveredKind;

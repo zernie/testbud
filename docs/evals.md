@@ -86,7 +86,7 @@ Every run ends with a line that says what it spent, so a paid run is never silen
 30 run(s) · $1.6600 · 240s
 ```
 
-- **The `$`** is what the run _would_ cost at metered API rates. On your subscription you pay **$0 beyond the sub**: the `$` is just the yardstick. A run whose harness reported no cost is counted beside it.
+- **The `$`** is what the run _would_ cost at metered API rates. On your subscription you pay **$0 beyond the sub**: the `$` is just the yardstick. A judge's calls are in it, with their part named. A run whose harness reported no cost is counted beside it.
 - **A metered key warns you.** If `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set, Claude Code's runs are billed **per token**, and testbud says so:
 
 ```text

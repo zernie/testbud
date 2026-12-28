@@ -19,7 +19,8 @@ import {
   enforce,
   guidance,
 } from "./spec.js";
-import { compileAgent, compileSkill, adoptDiff } from "./compile.js";
+import { compileAgent } from "../linters/with-linters.test-support.js";
+import { compileSkill } from "./compile.js";
 import { readFrontmatter, frontmatterScalar } from "./frontmatter-read.js";
 import { claudeCodeDialect } from "../adapters/claude-code/dialect.js";
 import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "./test-utils.js";
@@ -428,34 +429,6 @@ test("compileAgent verifies refs inside sections", async () => {
       { basePath: dir, specFile: "a.md.spec.ts", dialect: claudeCodeDialect },
     );
     assert.ok(errors.some((e) => e.type === "stale-file"));
-  } finally {
-    cleanupTmpDir(dir);
-  }
-});
-
-test("adoptDiff round-trips a compiled agent (valid hash, no changes)", async () => {
-  const dir = makeTmpDir("agent-adopt");
-  try {
-    const spec = experimental_agent({
-      name: "reviewer",
-      description: "Review a diff.",
-      tools: ["Read", "Grep"],
-      body: "Review carefully.",
-    });
-    const { markdown } = await compileAgent(spec, {
-      basePath: dir,
-      specFile: "agents/reviewer.md.spec.ts",
-      dialect: claudeCodeDialect,
-    });
-    writeFileSync(join(dir, "agents-reviewer.md"), markdown);
-    const res = await adoptDiff(
-      "agents-reviewer.md",
-      spec,
-      dir,
-      claudeCodeDialect,
-    );
-    assert.equal(res.changed, false);
-    assert.equal(res.hasHash, true);
   } finally {
     cleanupTmpDir(dir);
   }

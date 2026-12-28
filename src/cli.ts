@@ -182,7 +182,7 @@ async function dispatch(): Promise<void> {
     // `import` itself.
     try {
       const { runHookProgramCommand } = await import("./hook-runtime.js");
-      await runHookProgramCommand(rest[1]);
+      await runHookProgramCommand(rest[1], rest[2]);
     } catch (e) {
       await reportRuntimeLoadFailure(rest[1], e);
     }

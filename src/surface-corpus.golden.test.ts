@@ -8,7 +8,8 @@
  * and the fields that differ from a repository with no surface, which say what
  * moved. The rows about how deep a skill sits ("nested skills", "a skill in the
  * folder itself", "a hidden skill") hold what the agents themselves load, which
- * `loading-oracle.binary.test.ts` asks them.
+ * `loading-oracle.binary.test.ts` asks them. So do the rows of a plugin's folders in a
+ * repository that is no plugin.
  *
  * Four headers are read differently on purpose; the file still holds the old
  * reading and the tests below say what each became. Regenerating
@@ -19,7 +20,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { isDeepEqual, map, mapKeys, mapValues, pickBy } from "remeda";
+import { isDeepEqual, map, mapKeys, mapValues, omitBy, pickBy } from "remeda";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { ADAPTERS } from "./adapter-registry.js";
@@ -57,6 +58,11 @@ interface Said {
   readonly report: Readonly<Record<string, unknown>>;
 }
 
+/** Lists added since the file was written; no repository here has a hook. */
+const ADDED_SINCE = ["declaredHooks"];
+const isEmptyNewList = (value: unknown, key: string): boolean =>
+  ADDED_SINCE.includes(key) && isDeepEqual(value, []);
+
 /** One report and one coverage answer over a repository on disk. */
 function said(dir: string, repo: CorpusRepo, readers: Readers): Said {
   const { roots = [], exclude = [] } = repo;
@@ -71,7 +77,10 @@ function said(dir: string, repo: CorpusRepo, readers: Readers): Said {
     harnesses: read,
     excludes,
   });
-  const report = { ...stabilize(settled(scan)), coverage };
+  const report = {
+    ...omitBy(stabilize(settled(scan)), isEmptyNewList),
+    coverage,
+  };
   return { text: textOf(report, dir), report };
 }
 

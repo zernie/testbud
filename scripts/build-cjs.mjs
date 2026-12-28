@@ -12,7 +12,8 @@
  *   `.eval.cjs` file as for the runner — and every module keeps its own
  *   `import.meta.dirname`, so helper programs beside it are found.
  * - **Jest** runs tests through its own loader, which cannot load an ES module
- *   at all; there the `require` throws a `SyntaxError`, and the door loads an
+ *   at all on Node below 24.9; there the `require` throws (a `SyntaxError` up
+ *   to Jest 30.4, an `ERR_REQUIRE_ESM` from 30.5), and the door loads an
  *   esbuild bundle of the entry instead. Jest then loads everything through the
  *   bundle, so it too sees one copy. Inside the bundle each module's
  *   `import.meta` is rebuilt from that module's OWN original location, not the
@@ -72,7 +73,11 @@ const door = (e) => `"use strict";
 try {
   module.exports = require(${JSON.stringify(rel(e.door, e.esm))});
 } catch (error) {
-  if (!(error instanceof SyntaxError)) throw error;
+  // Up to Jest 30.4: a SyntaxError. From 30.5: ERR_REQUIRE_ESM. That code counts
+  // only inside Jest: in plain Node the bundle would be a second copy.
+  const inJest = process.env.JEST_WORKER_ID !== undefined;
+  const refused = inJest && error.code === "ERR_REQUIRE_ESM";
+  if (!(error instanceof SyntaxError) && !refused) throw error;
   module.exports = require(${JSON.stringify(rel(e.door, e.bundle))});
 }
 `;

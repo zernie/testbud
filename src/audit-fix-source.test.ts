@@ -48,6 +48,8 @@ describe("the rule a slot names", () => {
 const EVERY_MATCHER_KIND: readonly ScanHookMatcherFinding["kind"][] = [
   "tool-typo",
   "invalid-regex",
+  "permission-syntax",
+  "no-tool-name",
   "mcp-form",
   "mcp-narrow",
   "mcp-undeclared",
@@ -78,6 +80,13 @@ describe("a dead hook matcher names the matcher and its fix", () => {
     // Guards: the way forward, which only the message spells as the agent does.
     expect(hookMatcherBrief({ kind: "mcp-form", matcher: "mcp_" })).toBeNull();
   });
+
+  it.each(["permission-syntax", "no-tool-name"] as const)(
+    "invents no fix for %s when no tool was recognised",
+    (kind) => {
+      expect(hookMatcherBrief({ kind, matcher: "a b" })?.edit).toBeNull();
+    },
+  );
 
   it("invents no fix for a typo with no near tool", () => {
     // Guards: a typo with no near tool inventing a replacement.

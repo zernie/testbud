@@ -22,6 +22,7 @@ import { describe, expect } from "vitest";
 import { scriptModel } from "../../harness-test.js";
 import { runHarnessTest } from "../../entries/index.js";
 import { compileSkill } from "../../core/compile.js";
+import { LINTER_REGISTRY } from "../../linters/registry.io.js";
 import { fenceContext } from "../../core/skill-fence.js";
 import type { SkillSpec } from "../../core/spec.js";
 import {
@@ -59,12 +60,15 @@ async function compiledPair(): Promise<Readonly<Record<string, string>>> {
     basePath: process.cwd(),
     specFile: `${SKILL}.spec.ts`,
     dialect: claudeCodeAdapter.dialect,
-    fence: fenceContext({
-      harnesses: [claudeCodeAdapter],
-      skillPath: SKILL,
-      specFile: `${SKILL}.spec.ts`,
-      agentsOnDisk: [],
-    }),
+    fence: {
+      ...fenceContext({
+        harnesses: [claudeCodeAdapter],
+        skillPath: SKILL,
+        specFile: `${SKILL}.spec.ts`,
+        agentsOnDisk: [],
+      }),
+      linterRegistry: LINTER_REGISTRY,
+    },
   });
   if (r.errors.length > 0 || r.companion === null)
     throw new Error(

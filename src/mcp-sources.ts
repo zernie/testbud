@@ -98,6 +98,7 @@ const judgedIn =
     };
   };
 
+// TODO(#957): the adapter says whether its harness reads this file, and in what order.
 /** The Agent Plugins standard's root `mcp.json`, when the repo ships its manifest. */
 const standardFiles = (view: FileView): readonly McpFile[] =>
   agentPluginsMcpSources((file) => textIn(view, file)).map((path) => ({

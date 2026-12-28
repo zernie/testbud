@@ -2,8 +2,9 @@
  * The world of one `runHarnessTest` run, built before the agent starts, in the
  * order the refusals must come:
  *
- * 1. the binary's version (`runtime.versionCheck`): too old or unparsable is
- *    refused, since a run on an unknown binary is not a test result;
+ * 1. the binary's version (`runtime.versionCheck`): not installed, too old or
+ *    unparsable is refused, since a run on an unknown binary is not a test
+ *    result;
  * 2. the plan (`planHarnessWorld`, pure): every path the spec names is parsed,
  *    HOME sits beside the project copy, never inside it;
  * 3. the snapshots: byte copies of the working tree as the user's git sees
@@ -20,6 +21,7 @@ import { seal } from "./core/future.js";
 import * as Result from "effect/Result";
 import * as R from "remeda";
 
+import { acceptedVersion } from "./core/accepted-version.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type {
   DeclaredHook,
@@ -103,6 +105,15 @@ const refuse = (refusal: WorkspaceRefusal): never => {
   throw new Refused(refusal);
 };
 
+/** The value, or its refusal thrown. */
+// eslint-disable-next-line functional/prefer-immutable-types -- effect/Result is a library class instance; its shape is not ours to freeze.
+const accepted = <T>(r: Result.Result<T, WorkspaceRefusal>): T =>
+  Result.isSuccess(r) ? r.success : refuse(r.failure);
+
+/** The version of the binary this run starts, or why no run may. */
+const installedVersion = ({ driver: { runtime }, host }: WorldTools) =>
+  acceptedVersion(runtime, host.agentVersion(runtime.agentBinary));
+
 /** Run `build`, turning a refusal into the {@link WorkspaceRefusalError} of `runner`. */
 function naming<T>(runner: string, build: () => T): T {
   try {
@@ -111,29 +122,6 @@ function naming<T>(runner: string, build: () => T): T {
     if (e instanceof Refused)
       throw new WorkspaceRefusalError(e.refusal, runner);
     throw e;
-  }
-}
-
-/** The binary's version, or a refusal naming the minimum. */
-function acceptedVersion({ driver, host }: WorldTools): string {
-  const { runtime } = driver;
-  const raw = host.agentVersion(runtime.agentBinary);
-  const check = runtime.versionCheck(raw);
-  switch (check.kind) {
-    case "supported":
-      return check.version;
-    case "too-old":
-      return refuse({
-        ...check,
-        kind: "harness-too-old",
-        harness: runtime.name,
-      });
-    case "unparsable":
-      return refuse({
-        kind: "harness-version-unparsable",
-        harness: runtime.name,
-        raw,
-      });
   }
 }
 
@@ -174,7 +162,7 @@ function copyAll(
       seal({ kind: e.kind, dir: e.loadDir, digest: bytes });
     if (e.placement === "in-project") return loaded(digest);
     const own = host.copyExtension(e);
-    return Result.isSuccess(own) ? loaded(own.success) : refuse(own.failure);
+    return loaded(accepted(own));
   });
   return { digest, extensions };
 }
@@ -185,9 +173,8 @@ function preflightHooks(
   dir: string,
 ): readonly DeclaredHook[] {
   const { reading, inventory, declared } = projectHooks(
-    dir,
+    host.view(dir),
     adapter.layout,
-    host.hookReads(dir),
   );
   const { hooks } = scanHookScripts(
     inventory,
@@ -292,7 +279,7 @@ export function buildHarnessWorld(
   add: WorldAdditions,
 ): BuiltWorld {
   return naming(tools.runner ?? "runHarnessTest", () => {
-    const version = acceptedVersion(tools);
+    const version = accepted(installedVersion(tools));
     return { ...inFreshDir(tools, sourceOf(setup), add), version };
   });
 }

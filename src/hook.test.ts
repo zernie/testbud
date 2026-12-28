@@ -132,6 +132,31 @@ test("hook-runtime run-program: a gate denies force-push (exit 2) and allows ben
   }
 });
 
+test("hook-runtime run-program: a harness's own shell name is read as Bash", () => {
+  const dir = makeTmpDir();
+  try {
+    const f = fixture(dir, "guard.hook.mjs", GATE);
+    const run = (shellTool: string, tool_name: string, command: string) =>
+      runHook(
+        `node ${CLI} hook-runtime run-program ${f} ${shellTool}`,
+        {
+          hook_event_name: "PreToolUse",
+          tool_name,
+          tool_input: { command },
+        },
+        { cwd: dir },
+      ).blocked;
+    const push = "git push --force origin main";
+    assert.equal(run("Shell", "Shell", push), true);
+    // Guards: a hook that blocks everything passes the line above too.
+    assert.equal(run("Shell", "Shell", "echo hi"), false);
+    // Without the name on the line, the event is another tool's.
+    assert.equal(run("", "Shell", push), false);
+  } finally {
+    cleanupTmpDir(dir);
+  }
+});
+
 test("hook-runtime run-program: the AST matcher catches a compound-command bypass", () => {
   const dir = makeTmpDir();
   try {

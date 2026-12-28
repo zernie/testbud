@@ -32,6 +32,7 @@ type Merge = <T extends object>(
 const configLists = (m: Merge) => ({
   hooks: m((s) => s.hooks, R.hooks),
   hookInventory: m((s) => s.hookInventory, R.hookInventory),
+  declaredHooks: m((s) => s.declaredHooks, R.declaredHooks),
   handWrittenHooks: m((s) => s.handWrittenHooks, R.handWrittenHooks),
   staleHooks: m((s) => s.staleHooks, R.staleHooks),
   hookEventIssues: m((s) => s.hookEventIssues, R.hookEventIssues),

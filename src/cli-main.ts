@@ -379,7 +379,7 @@ import { nodeMigrateDisk } from "./host/migrate-disk.io.js";
 import type { PluginLayout } from "./core/layout.js";
 import type { ConfigFile } from "./core/layout-files.js";
 import { foldersOf, projectHome, settingsTarget } from "./core/layout-lists.js";
-import { hookSourceOf, manifestNameIn } from "./hook-blocks.js";
+import { manifestNameIn } from "./hook-blocks.js";
 import type {
   ChosenHarnesses,
   DeclaredHarness,
@@ -437,6 +437,7 @@ import {
   type CheckedCoverage,
 } from "./checked-files.js";
 import { coverageLines, unknownFolderLines } from "./coverage-lines.js";
+import { notLoadedLines } from "./not-loaded-lines.js";
 import type { HarnessEvidence } from "./core/harness-evidence.js";
 import type { OtherToolFile } from "./core/other-tool.js";
 import { installedSkillsLine, pluralizeLabel } from "./score-core.js";
@@ -496,11 +497,11 @@ import {
   dedupeInstructionFiles,
   type RawInstructionFile,
 } from "./instruction-sources.js";
+import { mergeCatalogs } from "./core/available-rules.js";
 import {
   enumerateEslintCatalog,
   enumeratePylintCatalog,
-  mergeCatalogs,
-} from "./core/rule-catalog.js";
+} from "./linters/rule-catalogs.io.js";
 import {
   runAdoptabilityTier,
   placeDrafter,
@@ -557,11 +558,11 @@ import { compileGeneratorSkill } from "./core/compile-generator.js";
 import { evaluateAction, loadActionGates } from "./action-gate.js";
 import { runGuardHook } from "./core/guards.js";
 import {
-  compileHookProgram,
   checkHookImports,
   HookCompileError,
   dispatchKind,
   hookRouting,
+  SHELL_TOOL,
   type DispatchKind,
 } from "./core/hook-program.js";
 import {
@@ -569,18 +570,12 @@ import {
   discoverProviderFiles,
   readHookRuntime,
   writtenHookNotice,
-  normalizeHookRef,
   partitionHookArgs,
   invalidArgMessage,
   unclaimedReport,
 } from "./hook-install.js";
-import {
-  hookGateRef,
-  hookRuntimeRef,
-  runProgramCommand,
-  type HookRuntime,
-} from "./core/hook-command.js";
-import { hookSidecar } from "./hook-sidecar.js";
+import { type HookRuntime } from "./core/hook-command.js";
+import { installCompiledHook } from "./compiled-hook-install.js";
 import { installHookCheck } from "./hook-check-install.js";
 import { unsafeProvider } from "./core/hook-providers.js";
 // The named-state STORE. Lifted out of this file so a TEST can seed a fact
@@ -631,7 +626,9 @@ import {
   evaluateSkillPreToolUse,
   gateLabel,
 } from "./adapters/claude-code/skill-runtime.js";
-import { checkLinterRule, clearLinterCaches } from "./core/linters.js";
+import { checkLinterRule } from "./core/linter-check.js";
+import { LINTER_REGISTRY, clearLinterCaches } from "./linters/registry.io.js";
+import type { LinterRegistry } from "./core/linter-adapter.js";
 import { enforceGate } from "./core/enforce-gate.js";
 import { claudeAvailable } from "./harness-test.js";
 import {
@@ -893,12 +890,7 @@ import {
   type PrintedFinding,
 } from "./lint-findings.js";
 import type { DocRefReport } from "./core/doc-refs.js";
-import {
-  loadHookProgram,
-  loadProvider,
-  hookStampPath,
-  runHookProgramCommand,
-} from "./hook-runtime.js";
+import { loadProvider, runHookProgramCommand } from "./hook-runtime.js";
 import { createRequire } from "node:module";
 // ES module: `require` does not exist; this one keeps the lazy, synchronous loads.
 const require = createRequire(import.meta.url);
@@ -1414,6 +1406,7 @@ async function compileInstructionFileToFile(
     compile: ({ dialect }) =>
       compileInstructionFile(spec, {
         basePath,
+        linterRegistry: LINTER_REGISTRY,
         specFile: specPath,
         dialect,
         maxRules: config.maxRules,
@@ -1565,13 +1558,14 @@ function skillFenceFor(
   root: string,
   skillFile: string,
   specFile: string,
-): SkillFenceContext {
-  return fenceContext({
+): SkillFenceContext & { readonly linterRegistry: LinterRegistry } {
+  const context = fenceContext({
     harnesses: ADAPTERS,
     skillPath: repoPath(root, skillFile),
     specFile,
     agentsOnDisk: readFenceAgents(fenceAgentGlobs(ADAPTERS), root),
   });
+  return { ...context, linterRegistry: LINTER_REGISTRY };
 }
 
 /**
@@ -1686,6 +1680,7 @@ async function compileAgentToFile(
         // An agent spec must declare `purity` where the harness reads agents.
         requirePurity: foldersOf(layout, "agent").length > 0,
         trifecta: TRIFECTA_DETECTORS,
+        linterRegistry: LINTER_REGISTRY,
         catalogOnly: config.catalogOnly,
         linters: config.linters,
       }),
@@ -2831,7 +2826,10 @@ function verifyOneRule(
   const basePath = process.cwd();
   const gate = enforceGate(
     rule.linterRule,
-    checkLinterRule(rule.linterRule, basePath, linterOptions),
+    checkLinterRule(rule.linterRule, basePath, {
+      ...linterOptions,
+      linterRegistry: LINTER_REGISTRY,
+    }),
     basePath,
   );
   switch (gate.kind) {
@@ -3699,6 +3697,7 @@ async function specCompileErrors(
     case "claude": {
       const r = await compileInstructionFile(spec, {
         basePath,
+        linterRegistry: LINTER_REGISTRY,
         specFile: specPath,
         dialect,
         maxRules: config?.maxRules,
@@ -3757,6 +3756,7 @@ async function specCompileErrors(
             basePath,
             specFile: specPath,
             dialect,
+            linterRegistry: LINTER_REGISTRY,
             catalogOnly: config?.catalogOnly,
             linters: config?.linters,
           })
@@ -4324,7 +4324,11 @@ async function lintChecks(
   // whose exit code is discarded gates nothing — after which hand-written CI steps
   // grew to do the gating instead. One unpassed argument, that whole chain.
   const docRefFound: DocRefReport = docRefSeverity
-    ? findDocRefs({ basePath: root, ignore: excludes.globIgnore })
+    ? findDocRefs({
+        basePath: root,
+        ignore: excludes.globIgnore,
+        linterRegistry: LINTER_REGISTRY,
+      })
     : {
         filesScanned: 0,
         filesIgnored: 0,
@@ -4684,6 +4688,7 @@ function printLintSummary(report: LintReport): void {
   });
 }
 
+// TODO(#1560): ask the instruction chain; a rule in AGENTS.md is not counted.
 function collectDocumentedRules(excludes: ExcludeSet): Set<string> {
   const documented = new Set<string>();
   const mdFiles = globSync("**/CLAUDE.md", {
@@ -4757,7 +4762,10 @@ function discover(excludes: ExcludeSet, silent = false): CoverageTotals {
   };
   log("Scanning project for linter rules...\n");
 
-  const result = generateTypes({ basePath: process.cwd() });
+  const result = generateTypes({
+    basePath: process.cwd(),
+    linterRegistry: LINTER_REGISTRY,
+  });
   const documentedRules = collectDocumentedRules(excludes);
 
   log("Detected linters:\n");
@@ -6015,6 +6023,7 @@ interface DetectedProject {
  * one `init` must still see. Verified identical before and after over the
  * registry as it stands: union = `["CLAUDE.md", "AGENTS.md"]`.
  */
+// TODO(#293): derive from the registered adapters.
 const KNOWN_INSTRUCTION_FILES = [
   ...new Set(ADAPTERS.flatMap((a) => a.dialect.instructionTargets)),
 ];
@@ -6290,7 +6299,10 @@ async function setupPillar1(
 
   // Generate types + schema.
   console.log("\nScanning linters and package scripts...");
-  const typesResult = generateTypes({ basePath: cwd });
+  const typesResult = generateTypes({
+    basePath: cwd,
+    linterRegistry: LINTER_REGISTRY,
+  });
   const outDir = resolve(cwd, ".testbud");
   if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
   writeFileSync(resolve(cwd, GENERATED_TYPES), typesResult.dts);
@@ -6307,6 +6319,7 @@ async function setupPillar1(
 
   const schemaResult = generateSchema({
     basePath: cwd,
+    linterRegistry: LINTER_REGISTRY,
     linters: loadConfig().linters,
   });
   writeFileSync(resolve(cwd, GENERATED_SCHEMA), schemaResult.json);
@@ -9776,7 +9789,10 @@ function handleGenerateTypes(args: string[], restArgs: string[]): void {
   const outPath = restArgs[0] ?? ".testbud/generated.d.ts";
 
   console.log("Scanning project...\n");
-  const result = generateTypes({ basePath: process.cwd() });
+  const result = generateTypes({
+    basePath: process.cwd(),
+    linterRegistry: LINTER_REGISTRY,
+  });
 
   for (const l of result.linters) {
     console.log(
@@ -9834,6 +9850,7 @@ function handleGenerateSchema(args: string[], restArgs: string[]): void {
   console.log("Scanning linters...\n");
   const result = generateSchema({
     basePath: process.cwd(),
+    linterRegistry: LINTER_REGISTRY,
     linters: loadConfig().linters,
   });
 
@@ -10138,9 +10155,9 @@ function resolveRecords(
    * An unreadable or nameless manifest contributes nothing rather than a guess.
    */
   function selfNamespaces(cwd: string): readonly string[] {
-    const source = hookSourceOf(diskView(cwd));
+    const view = diskView(cwd);
     const names = ADAPTERS.flatMap(
-      ({ layout }) => manifestNameIn(source, layout)?.trim() || [],
+      ({ layout }) => manifestNameIn(view, layout)?.trim() || [],
     );
     return [...new Set(["testbud-loose-skills", ...names])];
   }
@@ -10943,9 +10960,9 @@ function formatNothingToAudit(
   looked: Readonly<{
     harness: string;
     curated: MarketplaceInfo | null;
-    /** The folders no known agent reads (`unknownFolderLines`). */
-    unknown: readonly string[];
-  }> = { harness: "", curated: null, unknown: [] },
+    /** What is there and why none of it counts: files left, folders nobody reads. */
+    left: readonly string[];
+  }> = { harness: "", curated: null, left: [] },
 ): string {
   if (!existsSync(root)) {
     return [
@@ -10957,9 +10974,9 @@ function formatNothingToAudit(
   }
   const lines = [
     `✗ testbud audit: nothing to audit in ${root}`,
-    `  No instruction file and no ${looked.harness} surface (skills / subagents / hooks / commands / MCP) was found there.`,
+    `  No instruction file and no ${looked.harness} surface (skills / subagents / hooks / commands / MCP) that loads was found there.`,
     ...unsupportedLine(root),
-    ...looked.unknown,
+    ...looked.left,
     "  This is NOT a grade: there was nothing to measure, so no score is reported.",
   ];
   if (looked.curated) {
@@ -11364,7 +11381,7 @@ export async function handleHookRuntime(
 ): Promise<void> {
   switch (kind) {
     case "run-program":
-      await runHookProgramCommand(restArgs[0]);
+      await runHookProgramCommand(restArgs[0], restArgs[1]);
       return;
     case "agent":
       agentHookCommand();
@@ -11737,75 +11754,17 @@ async function installHookFile(
   registeredProviders: readonly string[],
   runtime: HookRuntime,
 ): Promise<HookInstallResult> {
-  // `shellHooks` narrows the adapter union: a harness whose hooks are code
-  // modules has no settings block to install into, and the type says so.
-  const target = settingsTarget(adapter.layout);
-  if (!adapter.shellHooks || target === undefined) {
-    throw new Error(
-      `Harness "${adapter.name}" has no shell-hook settings to install into.`,
-    );
-  }
-  const source = readFileSync(resolve(process.cwd(), file), "utf-8");
-  const program = await loadHookProgram(file);
-  // Emit the CANONICAL path so two spellings of the same file produce the same
-  // command — the merge key and the emitted command must agree, or recompiling
-  // appends a duplicate block instead of replacing the existing one.
-  const ref = normalizeHookRef(file);
-  const compiled = compileHookProgram(source, program, {
-    // 🔴 ANCHORED AT THE PROJECT ROOT. A hook command does not run with a stable cwd —
-    // this codebase says so twice (`bareToken`'s header, `PluginLayout.projectRootTokens`)
-    // and `projectRootOf` relies on the anchored spelling "by construction", but the
-    // emitter never produced it. Measured 2026-09-10 in a consumer repo: after a compile,
-    // one `cd` into a subdirectory made a PreToolUse gate fail to load, and a gate that
-    // cannot load must block — the repo seized, every command refused including the repair.
-    //
-    // 🔴 AND LAUNCHED LOCALLY, NOT THROUGH `npx` — 193 ms against 2545 ms on a warm
-    // cache, thirteen times, on every tool call. What a failure does — that file
-    // cannot start, the hook cannot load — is the hook's failure policy, an
-    // `onFailure` key or a `|| exit N` ending as the layout says.
-    // `compileHookProgram` writes it (see `wireHookCommand`), so it is not here.
-    gateCommand: runProgramCommand(
-      hookRuntimeRef(adapter.layout.projectRootTokens, runtime),
-      hookGateRef(ref, adapter.layout.projectRootTokens),
-    ),
-    dialect: adapter.dialect,
-    hookProtocol: adapter.hookProtocol,
-    hookFailureWiring: adapter.layout.hookFailureWiring,
-    settings: target.codec,
-    registeredProviders,
-  });
-
-  // Tamper-evident stamp beside the source (one dir → basename is unique). The
-  // role is recorded with it: `lint` rebuilds the exact line compile writes
-  // from it (`hookLinePlan`), so a wired line is read by identity, not parsed.
-  // Written through the codec every reader decodes with (`hookSidecar`).
-  mkdirSync(dirname(hookStampPath(file)), { recursive: true });
-  writeFileSync(
-    hookStampPath(file),
-    hookSidecar.encode({
-      file,
-      stamp: compiled.stamp,
-      role: dispatchKind(program),
-    }),
-  );
-
-  // Merge into the harness's native config, idempotently.
-  //
-  // 🔴 THREE FORMAT BRANCHES BECAME ZERO, and they were three because the ONE
-  // enum they all read was standing in for two different questions. Reading
-  // and writing the file is the ENCODING (the file's codec); folding
-  // our registrations into what is already there is the entry SHAPE
-  // (`hookProtocol.mergeRegistrations` — CC nests several commands under one
-  // matcher, Codex carries one command per entry). A TOML harness with
-  // CC-shaped entries was expressible under the enum and would have been
-  // merged wrong; neither port can be wrong about its own half.
-  const settingsAbs = resolve(process.cwd(), target.path);
-  // Over the file as it is, so the user's comments survive (#1039).
-  const { text } = editSettings(target, read(settingsAbs), (existing) =>
-    adapter.hookProtocol.mergeRegistrations(existing, compiled.hooks, ref),
-  );
-  mkdirSync(dirname(settingsAbs), { recursive: true });
-  writeFileSync(settingsAbs, text);
+  const { program, compiled, settingsPath, hookProtocol } =
+    await installCompiledHook(file, adapter, {
+      root: process.cwd(),
+      registeredProviders,
+      runtime,
+      read,
+      write: (path, text) => {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, text);
+      },
+    });
 
   // No silent skips: warn loudly only where a hook's OUTPUT genuinely may not
   // apply on this harness. INJECT's `additionalContext` shape is now CONFIRMED
@@ -11818,7 +11777,7 @@ async function installHookFile(
   const injectable = injectableEventsOf(
     adapter.dialect,
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the legacy list is the FALLBACK an adapter without a capability table still relies on; reading it here is the point
-    adapter.hookProtocol?.injectableEvents,
+    hookProtocol.injectableEvents,
   );
   const matcher = hookRouting(program).matcher;
   let warning: string | undefined;
@@ -11845,7 +11804,7 @@ async function installHookFile(
         `react output is confirmed only for Claude Code; on ${adapter.name} this ` +
         `hook's react output is unverified (the gate deny→exit 2 path IS ` +
         `cross-harness). Confirm against the real binary first.`;
-    } else if (matcher !== undefined) {
+    } else if (matcher !== undefined && matcher !== SHELL_TOOL) {
       // A tool-matched gate carries TOOL NAMES in its matcher. testbud does not
       // yet translate tool vocabularies across dialects, so a matcher authored
       // with Claude Code names (`Edit`/`Write`/`Bash`) won't fire on a harness
@@ -11864,7 +11823,7 @@ async function installHookFile(
   // path at all — a nudge with no delivery, inside the check for exactly that.
   return {
     role,
-    settingsPath: target.path,
+    settingsPath,
     warnings: [...(compiled.warnings ?? []), ...(warning ? [warning] : [])],
   };
 }
@@ -12487,6 +12446,7 @@ async function adoptabilityStep(
         instructionContent: readFileSync(at.instructionPath, "utf-8"),
         basePath: at.root,
         draft: place.draft,
+        linterRegistry: LINTER_REGISTRY,
       });
       return { kind: "drafted", result };
     });
@@ -13423,7 +13383,10 @@ async function runVerb(argv: readonly string[]): Promise<void> {
             formatNothingToAudit(root, {
               harness: adapters.map((a) => a.name).join(" or "),
               curated,
-              unknown: unknownFolderLines(checkedCoverage(report).skipped),
+              left: [
+                ...notLoadedLines(report.notLoadedSurfaces ?? []),
+                ...unknownFolderLines(checkedCoverage(report).skipped),
+              ],
             }),
           );
           stopRun(EXIT.cannotRun);

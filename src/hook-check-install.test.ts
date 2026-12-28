@@ -27,6 +27,7 @@ import { ADAPTERS } from "./adapter-registry.js";
 import { opencodeAdapter } from "./adapters/opencode/adapter.js";
 import { commandsIn } from "./hook-check.js";
 import { installHookCheck } from "./hook-check-install.js";
+import { cursorPrototype } from "./testing/cursor-prototype.test-support.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { committedSettings } from "./testing/layout-files.test-support.js";
 
@@ -90,6 +91,34 @@ function sessionStartOf(adapter: ShellHookAdapter, dir: string): string[] {
 }
 
 const G_HOOK = ".testbud/hooks/g.hook.mjs";
+
+it("the check goes on the session-start event the harness has, or nowhere", () => {
+  const check = (adapter: ShellHookAdapter) => {
+    const dir = project(adapter, wired(adapter, G_HOOK));
+    try {
+      const { warnings } = quietly(() => {
+        installHookCheck([adapter], dir);
+      });
+      const { hooks } = committedSettings(adapter.layout).codec.parse(
+        settingsOf(adapter, dir),
+      );
+      return { events: Object.keys(hooks ?? {}), warnings };
+    } finally {
+      cleanupTmpDir(dir);
+    }
+  };
+  // Guards: an event Cursor does not know, which switches its whole hooks file off.
+  assert.deepEqual(check(cursorPrototype), {
+    events: ["PreToolUse", "sessionStart"],
+    warnings: [],
+  });
+  const none = check({
+    ...cursorPrototype,
+    dialect: { ...cursorPrototype.dialect, hookEvents: ["preToolUse"] },
+  });
+  assert.deepEqual(none.events, ["PreToolUse"]);
+  assert.match(none.warnings.join(), /no session-start event/);
+});
 
 sharedSuite("installHookCheck writes the check once", (adapter) => {
   it("writes the script and one SessionStart entry; a second run changes nothing", () => {

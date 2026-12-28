@@ -42,6 +42,7 @@ export {
   scoreReport,
 } from "./score-core.js";
 
+// TODO(#1563): read the manifests the layout lists.
 /** The plugin's declared name (`.claude-plugin/plugin.json`), for a real label in
  * the ranking instead of a SHA-pinned dir basename. Falls back to the basename. */
 function pluginLabel(dir: string): string {

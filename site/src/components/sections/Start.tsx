@@ -96,8 +96,7 @@ export function Start() {
                 <code className={code}>test</code> don&apos;t call a model, so
                 they work whatever model your agent uses. Only{" "}
                 <code className={code}>eval</code> runs a model, through your{" "}
-                <code className={code}>claude</code> or{" "}
-                <code className={code}>codex</code> CLI.
+                <code className={code}>claude</code> CLI.
               </li>
             </ul>
           </details>

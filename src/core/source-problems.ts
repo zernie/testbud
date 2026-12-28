@@ -1,10 +1,11 @@
 /**
  * Whether an adapter's own reading of its surfaces
- * (`PluginLayout.experimental_sources`) survives a repository it did not
+ * (`PluginLayout.experimental_sources` and `experimental_load`) survives a repository it did not
  * expect: an empty one, and files that hold something else. A source says "not
  * loaded" there; throwing loses every entry it had found.
  */
 import { SESSION_SKILL_FILE, type PluginLayout } from "./layout.js";
+import type { LoadAnswer, LoadKind, SessionLoad } from "./load.js";
 import { MARKDOWN } from "./markdown-surfaces.js";
 import type {
   FoundSurface,
@@ -14,6 +15,8 @@ import type {
 } from "./surface-source.js";
 
 type Kind = keyof SurfaceRecords;
+
+const LOAD_KINDS: readonly LoadKind[] = ["hook", "skill", "agent", "command"];
 
 /** One file of each format an adapter is likely to look for. */
 const NAMES = [SESSION_SKILL_FILE, "x.md", "x.json", "x.yaml", "x.toml"];
@@ -84,10 +87,52 @@ function problemsOf<K extends Kind>(
   ];
 }
 
+const NOTHING: SessionLoad = {
+  hooks: [],
+  skills: [],
+  agents: [],
+  commands: [],
+};
+
+/** One file of each kind, in both sessions. */
+const LISTED: LoadAnswer = {
+  project: {
+    hooks: [{ file: "x.json", hooks: {} }],
+    skills: [{ path: `x/${SESSION_SKILL_FILE}` }],
+    agents: [{ path: "x.md" }],
+    commands: [{ path: "x.md" }],
+  },
+  plugin: NOTHING,
+  notLoaded: [],
+};
+
+/** Every way `experimental_load` fails on a repository, whatever it is asked about. */
+function loadProblems(layout: PluginLayout): readonly string[] {
+  const load = layout.experimental_load;
+  if (load === undefined) return [];
+  const asked = (repo: SurfaceRepo, listed: LoadAnswer) => () => {
+    load({ repo, layout, roots: [], kinds: LOAD_KINDS, listed });
+  };
+  const nothing: LoadAnswer = { project: NOTHING, notLoaded: [] };
+  return [
+    ...thrownBy(
+      "layout.experimental_load threw on an empty repository",
+      asked(EMPTY, nothing),
+    ),
+    ...GARBAGE.flatMap((text) =>
+      thrownBy(
+        `layout.experimental_load threw on files holding ${JSON.stringify(text)}`,
+        asked(holding(text), LISTED),
+      ),
+    ),
+  ];
+}
+
 /** Every way the layout's own sources fail on a stranger's files, in words for their author. */
 export function sourceProblems(layout: PluginLayout): readonly string[] {
   const { skill, agent, command } = layout.experimental_sources ?? {};
   return [
+    ...loadProblems(layout),
     ...(skill === undefined ? [] : problemsOf(layout, "skill", skill)),
     ...(agent === undefined ? [] : problemsOf(layout, "agent", agent)),
     ...(command === undefined ? [] : problemsOf(layout, "command", command)),

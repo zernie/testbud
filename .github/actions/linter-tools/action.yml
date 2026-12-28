@@ -1,7 +1,7 @@
 name: "testbud linter tools"
 description: >
   Install the JVM and Go linter CLIs the gated real-binary catalog tests in
-  src/core/linters.test.ts need (detekt, ktlint, checkstyle, golangci-lint), cached,
+  src/linters/registry.io.test.ts need (detekt, ktlint, checkstyle, golangci-lint), cached,
   and fail fast when one does not resolve. The caller puts a JDK on PATH first
   (setup-java on Linux, the preinstalled one on macOS). One definition for every OS cell, so the Linux and macOS jobs
   cannot drift apart.
@@ -28,15 +28,15 @@ runs:
   using: "composite"
   steps:
     - name: Cache JVM/Go linter tools
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.testbud-linter-tools
         key: linter-tools-${{ runner.os }}-detekt${{ inputs.detekt-version }}-ktlint${{ inputs.ktlint-version }}-checkstyle${{ inputs.checkstyle-version }}-golangci${{ inputs.golangci-lint-version }}
 
     - name: Install JVM/Go linter CLIs (detekt, ktlint, checkstyle, golangci-lint)
-      # Lets the gated real-binary catalog tests in src/core/linters.test.ts
+      # Lets the gated real-binary catalog tests in src/linters/registry.io.test.ts
       # actually RUN instead of skipping. Each tool must land on PATH under the
-      # exact name its LINTERS adapter's `cliTool` expects (src/core/linters.ts):
+      # exact name its LINTERS adapter's `tool` names (src/linters/registry.io.ts):
       # detekt, ktlint, checkstyle, golangci-lint. checkstyle ships only a fat jar,
       # so it gets a 2-line `java -jar` shim; detekt's zip launcher is symlinked.
       shell: bash

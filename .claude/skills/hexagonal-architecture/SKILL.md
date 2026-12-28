@@ -12,29 +12,33 @@ lists an outer thing — not by import, not by string, not by type name.
 
 ## The map (what `eslint.config.mjs` enforces today)
 
-| layer   | where                                     | may import              | knows about                                   |
-| ------- | ----------------------------------------- | ----------------------- | --------------------------------------------- |
-| domain  | `src/core/`                               | domain, pure libraries  | nothing outside itself                        |
-| app     | `src/*.ts` (scan, score, report, runners) | domain, other app files | ports, never a concrete adapter               |
-| adapter | `src/adapters/<harness>/`, `src/host/`    | domain only             | its own harness (host: the machine) only      |
-| rule    | `src/rules/<id>.ts`                       | domain only             | its own id and nothing else                   |
-| ruleset | `src/rules/{index,groups}.ts`             | rules, domain           | every rule and group — the set the root reads |
-| io      | `src/{adapters/*,host}/*.io.ts`           | + I/O modules           | the outside world                             |
-| root    | `src/cli{,-main}.ts`, `src/entries/*.ts`  | anything                | everything — the only places that wire        |
-| tests   | `src/**/*.test.ts`                        | anything                | —                                             |
+| layer   | where                                                  | may import              | knows about                                                    |
+| ------- | ------------------------------------------------------ | ----------------------- | -------------------------------------------------------------- |
+| domain  | `src/core/`                                            | domain, pure libraries  | nothing outside itself                                         |
+| app     | `src/*.ts` (scan, score, report, runners)              | domain, other app files | ports, never a concrete adapter                                |
+| adapter | `src/adapters/<harness>/`, `src/host/`, `src/linters/` | domain only             | its own harness (host: the machine; linters: the linters) only |
+| rule    | `src/rules/<id>.ts`                                    | domain only             | its own id and nothing else                                    |
+| ruleset | `src/rules/{index,groups}.ts`                          | rules, domain           | every rule and group — the set the root reads                  |
+| io      | `src/{adapters/*,host,linters}/*.io.ts`                | + I/O modules           | the outside world                                              |
+| root    | `src/cli{,-main}.ts`, `src/entries/*.ts`               | anything                | everything — the only places that wire                         |
+| tests   | `src/**/*.test.ts`                                     | anything                | —                                                              |
 
 Held by `boundaries/dependencies` (`layers()` in `packages/eslint-config/index.mjs`, with
 the `rules`/`ruleset` file categories for the rule layer), `local/no-harness-names` (no
 file spells a harness other than its own adapter's), `local/no-rule-ids` (no file spells a
 rule id but the rule's own module, its test and the set), `local/no-group-names` (no
-generic file names a rule group) and `local/no-kit-names` (rule-proof's generic files spell
-no linter kit).
+generic file names a rule group), `local/no-linter-names` (core spells no linter) and
+`local/no-kit-names` (rule-proof's generic files spell no linter kit).
 
 `src/host/` is the adapter for the MACHINE — files and processes no harness owns (rule-proof
 runs another repository's linter). It is not a harness: `HARNESS_NAMES` and the adapter
 contract read `src/adapters` only. A package entry that needs an adapter (`testbud/rule-proof`)
 is served from `src/entries/<name>.ts`, a composition root — an app barrel may not import an
 adapter, and the old barrels that do (`claude-code.ts`, `eval.ts`) are grandfathered, not a model.
+
+`src/linters/` holds every linter testbud can ask, behind core's `LinterAdapter`. It is not a
+harness either. The root hands the set in as a `LinterRegistry` (`checkLinterRule`,
+`compileInstructionFile`, `generateTypes`, …), and each `*.io.ts` there runs or reads a linter.
 
 Harnesses are the worked example of doing it right: core declares the five ports
 (`HarnessDialect`, `PluginLayout`, `HarnessRuntime`, `HookProtocol`, `ModelMock`), each

@@ -71,8 +71,11 @@
  * meeting the JSON form reads "no report", i.e. the legacy branch, which is a
  * plain pass rather than a wrong verdict. Silence stays silence.
  */
-import { writeFileSync } from "node:fs";
 import { EXIT, exitCodeFor } from "./core/exit-code.js";
+import {
+  reportProcess,
+  skipScriptWithoutHarness,
+} from "./host/runner-script.io.js";
 
 /**
  * Env var naming the file a script writes its check count to. Set per-script by
@@ -339,12 +342,4 @@ export function armCheckReport(deps: CheckReportEnv): boolean {
   return true;
 }
 
-armCheckReport({
-  env: process.env,
-  onExit: (fn) => {
-    process.on("exit", fn);
-  },
-  write: (path, contents) => {
-    writeFileSync(path, contents);
-  },
-});
+if (armCheckReport(reportProcess)) skipScriptWithoutHarness();

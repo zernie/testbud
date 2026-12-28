@@ -49,6 +49,7 @@
  * edit; changing a VALUE in place does not, and nothing today catches that.
  */
 import type { PluginLayout } from "../../core/layout.js";
+import type { HookSwitchesReader } from "../../entries/harness/kit.js";
 import { settingsFiles } from "../../core/layout-lists.js";
 import type { InstructionChain } from "../../core/instruction-chain.js";
 import {
@@ -60,6 +61,31 @@ import { codexInitRows } from "./init-rows.js";
 
 /** Settings, hooks and MCP servers in one file. */
 const CONFIG_FILE = ".codex/config.toml";
+
+const KEYS = ["hooks", "codex_hooks"] as const;
+
+const isTable = (v: unknown): v is Readonly<Record<string, unknown>> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * `[features] hooks = false` in `config.toml` stops every hook, those of
+ * `hooks.json` too; `codex_hooks` is its older name and still works (both seen
+ * on 0.153.0). `hooks.json` itself holds no switch.
+ */
+const codexHookSwitches: HookSwitchesReader = ({ path, settings }) => {
+  const { features } = settings;
+  if (!path.endsWith(".toml") || !isTable(features)) return [];
+  const key = KEYS.find((k) => typeof features[k] === "boolean");
+  return key === undefined
+    ? []
+    : [
+        {
+          reach: "all",
+          off: features[key] === false,
+          key: `features.${key}`,
+        },
+      ];
+};
 
 export const codexLayout: PluginLayout = {
   name: "codex",
@@ -80,6 +106,7 @@ export const codexLayout: PluginLayout = {
     repo: [{ path: CONFIG_FILE, codec: tomlSettingsCodec }],
   },
   hookFiles: [{ kind: "file", path: ".codex/hooks.json", scope: "project" }],
+  experimental_hookSwitches: codexHookSwitches,
   mcpFiles: [
     {
       path: CONFIG_FILE,

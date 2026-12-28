@@ -10,7 +10,7 @@ import { seal } from "./core/future.js";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 
-import { keys } from "remeda";
+import { isDeepEqual, keys } from "remeda";
 import { z } from "zod";
 
 import type { HarnessAdapter, HarnessTestCaps } from "./core/adapter.js";
@@ -45,6 +45,7 @@ import { agentFileRuleProblems } from "./core/agent-files.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 import type { HookProtocol, InitHookCommand } from "./core/hook-protocol.js";
 import { normalizeHooks } from "./core/hook-normalize.js";
+import { hookSwitchProblems } from "./core/hook-switch-problems.js";
 import {
   initHookCommands,
   mergeInitHooksWith,
@@ -107,6 +108,29 @@ const roundTrip = (
   codec: Readonly<SettingsCodec>,
   value: SettingsValue,
 ): SettingsValue => codec.parse(codec.render(value));
+
+/**
+ * What `compile` would install is not what `registration` writes: the harness
+ * then ignores the installed hook, or drops the whole file.
+ */
+function installedShapeProblems(
+  { dialect }: HarnessAdapter,
+  protocol: HookProtocol,
+): readonly string[] {
+  const event = dialect.hookEvents[0] ?? "PreToolUse";
+  const command = "testbud hook-runtime run-program .testbud/hooks/x.hook.mjs";
+  const installed = protocol.mergeRegistrations(
+    {},
+    { [event]: [{ matcher: "Bash", hooks: [{ type: "command", command }] }] },
+    ".testbud/hooks/x.hook.mjs",
+  );
+  const written = protocol.registration(event, "Bash", command);
+  return isDeepEqual<unknown>(installed, written)
+    ? []
+    : [
+        `hookProtocol.mergeRegistrations installs ${JSON.stringify(installed)}, and registration writes ${JSON.stringify(written)}: make the merge with experimental_mergeAsRegistered(registration, layout.projectRootTokens)`,
+      ];
+}
 
 /** Settings holding a user's command, a look-alike, the legacy lines and a foreign key. */
 function initHookFixture(
@@ -356,6 +380,11 @@ export function runAdapterConformance(
       `layout.experimental_enabledPlugins finds a plugin in ${JSON.stringify(text) ?? "no settings file"}`,
     );
   });
+  // The switches are asked about every settings and hook file of a repository,
+  // most of which say nothing of switches.
+  hookSwitchProblems(adapter.layout).forEach((problem) => {
+    need(false, problem);
+  });
   // The key set replaced a two-valued profile enum, which means a dialect can
   // now declare a set that no code path honours. Both halves are checkable:
   // a key the compiler cannot render is a declaration nothing acts on, and a
@@ -380,10 +409,19 @@ export function runAdapterConformance(
   // would make the hook-matcher check judge a matcher against nothing (#1124).
   hookMatcherSubjectProblems(
     adapter.dialect.experimental_hookMatcherSubjects,
-    adapter.dialect.hookEvents,
+    adapter.dialect,
   ).forEach((problem) => {
     need(false, `dialect.experimental_hookMatcherSubjects: ${problem}`);
   });
+  // The hook's own permission-rule field has a second home on the hook
+  // protocol, which the dialect's readers do not get. The two must agree, or
+  // lint would send a rule to a field no hook reads (testbud#1540).
+  const toolNames = adapter.dialect.experimental_hookMatcherSubjects?.toolNames;
+  if (toolNames !== undefined && adapter.hookProtocol !== undefined)
+    need(
+      toolNames.ruleField === adapter.hookProtocol.condition?.field,
+      "dialect toolNames.ruleField is not the field hookProtocol.condition reads",
+    );
   // Agent-file rules say which agents-directory files register, by scope: rules
   // on a layout with no agents, or a project rule with no project scope, would
   // say nothing true about any file (#1123).
@@ -515,6 +553,11 @@ export function runAdapterConformance(
           `hookProtocol.injectableEvents disagrees with dialect.eventCapabilities — the list says [${[...declaredInject].sort().join(", ")}], the table says [${derived.join(", ")}]; they describe the same fact and must match`,
         );
       }
+      installedShapeProblems(adapter, adapter.hookProtocol).forEach(
+        (problem) => {
+          need(false, problem);
+        },
+      );
       canaryProblems(adapter, adapter.hookProtocol).forEach((problem) => {
         need(false, problem);
       });

@@ -13,8 +13,8 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { enforceGate } from "./enforce-gate.js";
+import { checkLinterRule } from "../linters/with-linters.test-support.js";
 import type { ConfigEnabledStatus } from "./linter-adapter.js";
-import { checkLinterRule } from "./linters.js";
 import { makeEslintProject, cleanupTmpDir } from "./test-utils.js";
 
 const result = (

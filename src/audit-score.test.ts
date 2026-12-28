@@ -60,7 +60,7 @@ import type { StampReading } from "./core/compiled-stamp.js";
 /** One hand-written hook line, as the inventory records it. */
 const HAND_WRITTEN_LINE = {
   harness: { name: "test-harness", pluginRootTokens: ["$ROOT"] },
-  source: "loaded",
+  declaredBy: "project",
   event: "Stop",
   file: "hooks.json",
   command: "echo done",

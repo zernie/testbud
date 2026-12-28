@@ -114,6 +114,7 @@ const manifestKeyProblems = (layout: PluginLayout): readonly string[] =>
 
 const noSurface = (layout: PluginLayout): readonly string[] =>
   KINDS.some((kind) => foldersOf(layout, kind).length > 0) ||
+  layout.experimental_load !== undefined ||
   Object.values(layout.experimental_sources ?? {}).some(
     (source) => source.discover !== undefined,
   )

@@ -28,6 +28,7 @@ import {
   skillText,
   type RepoOnDisk,
 } from "./testing/shared-repo.test-support.js";
+import { PLUGIN_MANIFEST } from "./testing/plugin-dir.test-support.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -103,7 +104,9 @@ describe("one file two layouts keep under different names", () => {
   it("is still one skill", () => {
     // Guards: the merge keyed on the name a harness files the skill under.
     const file = `${rootSkills.dir}/alpha/SKILL.md`;
-    const dir = repo({ files: { [file]: skillText("alpha") } });
+    const dir = repo({
+      files: { ...PLUGIN_MANIFEST, [file]: skillText("alpha") },
+    });
     const { skills } = scanUnder(dir, [plain, relocating]);
     expect(heldBy(skills)).toEqual([
       ["alpha", [first.layout.name, "relocating"]],

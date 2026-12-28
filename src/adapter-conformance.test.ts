@@ -17,7 +17,7 @@ import type {
   FrontmatterLeniency,
   FrontmatterLoadRules,
 } from "./core/frontmatter-read.js";
-import type { HookMatcherSubjects } from "./core/matcher-subjects.js";
+import type { HookMatcherSubjects } from "./core/matcher-facts.js";
 // eslint-disable-next-line local/harness-scope -- only the shape of the fakes below, each overriding the capabilities under test
 import { defaultHarnessTestAdapter } from "./adapter-registry.js";
 import { ADAPTERS } from "./adapter-registry.js";

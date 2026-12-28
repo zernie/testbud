@@ -39,6 +39,7 @@ import { map } from "remeda";
 import { z } from "zod";
 
 import type { NonEmpty } from "./core/harness-evidence.js";
+import { compileAgent } from "./linters/with-linters.test-support.js";
 import {
   scanHarnesses,
   type HarnessToScan,
@@ -56,7 +57,7 @@ import {
   adapterTriggerRateRoute,
   type TriggerRateRoute,
 } from "./core/trigger-rate-route.js";
-import { compileAgent, compileSkill } from "./core/compile.js";
+import { compileSkill } from "./core/compile.js";
 import { experimental_agent, experimental_skill } from "./core/spec.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { ADAPTERS, resolveDeclaredHarnesses } from "./adapter-registry.js";
@@ -75,6 +76,7 @@ import {
   twoHookFiles,
   twoMcpFiles,
 } from "./testing/two-sources.test-support.js";
+import { fixtureDir } from "./testing/plugin-dir.test-support.js";
 
 const UPDATE = process.env.UPDATE_SCAN_GOLDEN === "1";
 const GOLDEN_DIR = join(REPO_ROOT, "test", "golden", "scan");
@@ -557,8 +559,7 @@ beforeAll(async () => {
   if (UPDATE) rmSync(GOLDEN_DIR, { recursive: true, force: true });
   mkdirSync(GOLDEN_DIR, { recursive: true });
   for (const row of ROWS) {
-    mkdirSync(row.abs, { recursive: true });
-    await row.c.fill(row.abs, row.h);
+    await row.c.fill(fixtureDir(row.abs, row.h.layout), row.h);
   }
 }, 120_000);
 

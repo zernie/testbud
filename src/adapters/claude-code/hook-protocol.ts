@@ -8,9 +8,26 @@
 import { claudeCodeCanaryTable } from "./canary.js";
 import type { HookProtocol } from "../../core/hook-protocol.js";
 import { claudeCodeHookCondition } from "./hook-condition.js";
-import { mergeHooksJson } from "../../hook-install.js";
+import { experimental_mergeAsRegistered } from "../../hook-install.js";
 import { claudeCodeLayout } from "./layout.js";
 import { claudeCodeInitRows } from "./init-rows.js";
+
+const registration: HookProtocol["registration"] = (
+  on,
+  matcher,
+  command,
+  onFailure,
+) => {
+  const handler =
+    onFailure === undefined
+      ? { type: "command", command }
+      : { type: "command", command, onFailure };
+  const entry =
+    matcher === undefined
+      ? { hooks: [handler] }
+      : { matcher, hooks: [handler] };
+  return { hooks: { [on]: [entry] } };
+};
 
 export const claudeCodeHookProtocol: HookProtocol = {
   name: "claude-code",
@@ -63,28 +80,9 @@ export const claudeCodeHookProtocol: HookProtocol = {
   // Claude Code NESTS: one matcher block holds a list of commands. The failure
   // policy is a key on the handler itself, beside `type` and `command`
   // (`onFailure`, documented at code.claude.com/docs/en/hooks; v2.1.295+).
-  registration(on, matcher, command, onFailure) {
-    const handler =
-      onFailure === undefined
-        ? { type: "command", command }
-        : { type: "command", command, onFailure };
-    const entry =
-      matcher === undefined
-        ? { hooks: [handler] }
-        : { matcher, hooks: [handler] };
-    return { hooks: { [on]: [entry] } };
-  },
-  // Delegates to the JSON merge, which is where the measured behaviour and its
-  // test suite live (`hook-install.ts` / `hook-install.test.ts`). The port owns
-  // WHICH merge; the module owns HOW. The cast is the structural-to-concrete
-  // step the core cannot take: `CompiledHooks` is the application layer's type,
-  // and a core port may not name it.
-  mergeRegistrations(existing, compiled, managedBy) {
-    return mergeHooksJson(
-      existing,
-      compiled as Parameters<typeof mergeHooksJson>[1],
-      managedBy,
-      claudeCodeLayout.projectRootTokens ?? [],
-    );
-  },
+  registration,
+  mergeRegistrations: experimental_mergeAsRegistered(
+    registration,
+    claudeCodeLayout.projectRootTokens,
+  ),
 };

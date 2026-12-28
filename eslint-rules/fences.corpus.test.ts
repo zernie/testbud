@@ -20,6 +20,7 @@ const FENCES = new Set([
   "local/no-rule-ids",
   "local/no-group-names",
   "local/no-kit-names",
+  "local/no-linter-names",
   "local/frame-mint",
   "local/harness-scope",
   "local/no-first-harness",
@@ -115,6 +116,32 @@ describe("local/no-group-names — generic code never names a group", () => {
     ["a test", "src/planted.test.ts"],
   ])("allowed in %s", async (_where, path) => {
     expect(await fired(path, GROUP_TYPE)).toEqual([]);
+  });
+});
+
+describe("local/no-linter-names — core never names a linter", () => {
+  const BRANCH = 'export const on = (l: string) => l === "ruff";\n';
+
+  it.each([
+    ["the domain", "src/core/planted.ts", BRANCH, "ruff"],
+    ["core's dispatch", "src/core/linter-check.ts", BRANCH, "ruff"],
+    [
+      "the domain, in an identifier",
+      "src/core/planted.ts",
+      "export const golangciLintConfig = 1;\n",
+      "golangci-lint",
+    ],
+  ])("refused in %s", async (_where, path, code, name) => {
+    expect(await fired(path, code)).toEqual([`local/no-linter-names: ${name}`]);
+  });
+
+  it.each([
+    ["the linters' own layer", "src/linters/registry.io.ts"],
+    ["the file that publishes the list", "src/core/spec.ts"],
+    ["a rule-proof kit, which is one linter", "src/core/rule-proof/kits/x.ts"],
+    ["a test", "src/core/planted.test.ts"],
+  ])("allowed in %s", async (_where, path) => {
+    expect(await fired(path, BRANCH)).toEqual([]);
   });
 });
 
@@ -328,6 +355,18 @@ describe("boundaries — a harness adapter imports testbud only through the kit 
   ])("%s passes", async (_what, path, code) => {
     expect(await findings(path, code)).toEqual([]);
   });
+
+  it.each(["copilot", "cursor"])(
+    "the %s prototype is held to the kit alone",
+    async (name) => {
+      const path = `src/testing/${name}-prototype.test-support.ts`;
+      const toKit = KIT_VALUE.replace("../../", "../");
+      const toCore = CORE_TYPE.replace("../../", "../");
+      expect(await findings(path, toKit)).toEqual([]);
+      // Guards: a kit that is enough only because the adapter reached past it.
+      expect(await findings(path, toCore)).toEqual(["no-restricted-imports"]);
+    },
+  );
 
   it("the kit never imports a harness adapter", async () => {
     expect(

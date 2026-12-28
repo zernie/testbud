@@ -47,22 +47,21 @@ export interface FolderRead {
  *
  * Dropped rather than errored, because the failure of a bad entry is harmless
  * (nothing extra is read) while refusing to audit over a config typo is not:
- * absolute paths, `.`/empty, and anything with a `..` segment, which would reach
+ * absolute paths, an empty one, and anything with a `..` segment, which would reach
  * OUTSIDE the audited repo and is the only entry that could do real damage.
  * Order is kept and duplicates collapse, so the scope list is stable.
+ *
+ * `.` is the repository's own root: folders a harness reads only in a plugin
+ * (`skills/`) are read in a repository that is none.
  */
 export function normalizeSurfaceRoots(
   roots: readonly string[] | undefined,
 ): readonly string[] {
   const out: string[] = [];
   for (const raw of roots ?? []) {
-    const r = raw
-      .split("\\")
-      .join("/")
-      .replace(/^(?:\.\/)+/, "")
-      .replace(/\/+$/, "")
-      .trim();
-    if (r === "" || r === "." || r.startsWith("/")) continue;
+    const said = raw.split("\\").join("/").trim();
+    const r = said.replace(/^(?:\.\/+)+(?=.)/, "").replace(/\/+$/, "");
+    if (r === "" || r.startsWith("/")) continue;
     if (r.split("/").includes("..")) continue;
     if (!out.includes(r)) out.push(r);
   }
@@ -167,10 +166,10 @@ export function multiScopeWarning(
   const levels = [...levelsOf(own, "project"), ...levelsOf(own, "plugin")];
   if (levels.length < 2) return undefined;
   return (
-    `repo carries surfaces at TWO discovery levels (${levels.join(", ")}); ` +
-    `${String(fileCount)} file(s) were read from both. Claude Code loads both — ` +
-    `a plugin skill as \`/<plugin>:<name>\`, a project skill as \`/<name>\` — so a name in both ` +
-    `places is TWO surfaces, not one. The deterministic sandbox is a project dir and registers ` +
+    `repo carries surfaces at TWO discovery levels (${levels.join(", ")}), ` +
+    `${String(fileCount)} file(s) in all. A session loads the project's as ` +
+    `\`/<name>\` and, where this repository is installed as a plugin, the plugin's as ` +
+    `\`/<plugin>:<name>\`, so a name in both places is TWO surfaces, not one. The deterministic sandbox is a project dir and registers ` +
     `the project scope only; install the plugin scope with \`pluginDir\` to exercise it.`
   );
 }

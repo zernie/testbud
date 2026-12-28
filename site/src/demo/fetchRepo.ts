@@ -143,6 +143,8 @@ const HARNESS_ROOT_FILES = new Set([
   ...claudeCodeDialect.instructionTargets,
   ...claudeCodeLayout.mcpFiles.map((f) => f.path),
   "SKILL.md",
+  // The vendor-neutral manifest: with it, root `skills/` and `agents/` load.
+  "plugin.json",
 ]);
 /**
  * Any path segment equal to one of these is a harness directory — DERIVED from

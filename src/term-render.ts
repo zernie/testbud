@@ -20,12 +20,12 @@ export type Paint = (tone: Tone, text: string) => string;
 export const plain: Paint = (_tone, text) => text;
 
 /**
- * A group of findings as three lines: the problem after its mark, the edit
- * after an arrow, then the units it applies to, quiet.
+ * A group of findings as lines: the problem after its mark, the edit after an
+ * arrow when there is one, then the units it applies to, quiet.
  *
  * ```
- * ⚠ no `disallowed-tools:` line, so every session tool is inherited
- *   → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake
+ * ⚠ frontmatter is not valid YAML, so `tools:` is unread and every tool is inherited
+ *   → fix the YAML; the tool lines you declared then apply
  *   code-quality · debug-my-harness · generate-logo +3 more
  * ```
  */
@@ -39,10 +39,10 @@ export function groupBlock(
   },
 ): readonly string[] {
   const problem = o.paint(o.tone, `${o.mark} ${g.problem}`);
-  const edit = o.paint("fix", `→ ${g.edit}`);
+  const edit = g.edit === null ? [] : [o.paint("fix", `→ ${g.edit}`)];
   return [
     o.indent + problem,
-    `${o.indent}  ${edit}`,
+    ...edit.map((line) => `${o.indent}  ${line}`),
     `${o.indent}  ${o.paint("muted", namesLine(g.names, " · "))}`,
   ];
 }

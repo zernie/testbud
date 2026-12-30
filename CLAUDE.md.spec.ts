@@ -421,7 +421,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "before-you-open-a-pull-request": guidance(
-      'Before changing what a rule, a file kind, a command or a config key means, or when opening a pull request, read the "Before you open a pull request" section of CONTRIBUTING.md.',
+      'Before changing what a rule, file kind, command or config key means, or when opening a pull request, read "Before you open a pull request" in CONTRIBUTING.md. Before undrafting a PR that adds or changes an export, command, config key or report field (fixes too), run the `ship-a-feature` skill and answer: will this shape force a breaking change later?',
       {
         details: file("docs/contributing/rules.md"),
         anchor: "before-you-open-a-pull-request",
@@ -429,7 +429,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "lead-with-easy-adoption": guidance(
-      "Public docs — and the README's FIRST SCREEN especially — must make CLEAR and UP-FRONT that adopting testbud is LOW-FRICTION because SKILLS + HOOKS do the mechanical work for you.",
+      "Public docs — and the README's FIRST SCREEN especially — must make CLEAR and UP-FRONT that adopting testbud is LOW-FRICTION: SKILLS + HOOKS do the mechanical work.",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "lead-with-easy-adoption",
@@ -477,7 +477,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "surface-architecture-decisions": guidance(
-      "The user is often flying BLIND on structure — they cannot see WHERE you put a file, whether a thing is CORE vs an ADAPTER vs a PORT, or whether you extended something vs created a sibling.",
+      "Tell the user WHERE you put a file, whether a thing is CORE, an ADAPTER or a PORT, and whether you extended something or created a sibling: they cannot see it.",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "surface-architecture-decisions",
@@ -570,7 +570,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "ts-essentials": guidance(
-      "USE `ts-essentials` — it is installed as a RUNTIME dependency (`package.json` `dependencies`, `^10.2.1`), so import what it ships instead of hand-rolling an equivalent.",
+      "USE `ts-essentials`, a RUNTIME dependency: import what it ships instead of hand-rolling an equivalent.",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "ts-essentials",
@@ -592,7 +592,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "prod-grade-gha-cli": guidance(
-      "The CLI and the GitHub Action are production-grade, first-class surfaces — for most users CI is how testbud actually runs — and must be kept that way, not treated as afterthoughts. The Action holds no logic: its bash maps inputs to CLI flags and posts what the CLI printed.",
+      "The CLI and the GitHub Action are production-grade, first-class surfaces — for most users CI is how testbud actually runs — and must be kept that way. The Action holds no logic: its bash maps inputs to CLI flags and posts what the CLI printed.",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "prod-grade-gha-cli",
@@ -616,7 +616,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "dual-language-tests": guidance(
-      "Harness/eval test SCRIPTS must run whether authored in JavaScript (`.mjs` / `.cjs` / `.js`) or TypeScript (`.ts` / `.mts` / `.cts`) — neither language is second-class.",
+      "Harness/eval test SCRIPTS must run whether authored in JavaScript (`.mjs` / `.cjs` / `.js`) or TypeScript (`.ts` / `.mts` / `.cts`).",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "dual-language-tests",

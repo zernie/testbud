@@ -64,7 +64,7 @@
         "advisoryGroups": [
           {
             "problem": "no `tools:` line, so every session tool is inherited",
-            "edit": "list only the tools it needs in `tools:`, so it cannot do all three",
+            "edit": "see https://github.com/zernie/testbud/blob/main/docs/rules/lethal-trifecta.md",
             "harnesses": ["claude-code"],
             "names": [
               "agent-expert",
@@ -76,14 +76,14 @@
             ]
           },
           {
-            "problem": "reads (Read +1), takes untrusted (WebFetch +1), sends out (Bash +1)",
-            "edit": "remove Bash, it both reads and sends out",
+            "problem": "`tools:` let it read (Read +1), take in untrusted (WebFetch +1), send out (Bash +1); Bash alone reads and sends out",
+            "edit": "see https://github.com/zernie/testbud/blob/main/docs/rules/lethal-trifecta.md",
             "harnesses": ["claude-code"],
             "names": ["blog-writer"]
           },
           {
-            "problem": "reads (Read), takes untrusted (WebSearch +1), sends out (WebFetch)",
-            "edit": "remove one of those tools, usually the untrusted input",
+            "problem": "`tools:` let it read (Read), take in untrusted (WebSearch +1), send out (WebFetch)",
+            "edit": "see https://github.com/zernie/testbud/blob/main/docs/rules/lethal-trifecta.md",
             "harnesses": ["claude-code"],
             "names": ["component-researcher"]
           }
@@ -152,7 +152,7 @@
           "kind": "finding",
           "path": ".claude/agents/agent-expert.md",
           "subject": "agent-expert",
-          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+          "message": "no `tools:` line, so every session tool is inherited",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -160,7 +160,7 @@
           "kind": "finding",
           "path": ".claude/agents/blog-writer.md",
           "subject": "blog-writer",
-          "message": "reads (Read +1), takes untrusted (WebFetch +1), sends out (Bash +1) → remove Bash, it both reads and sends out",
+          "message": "`tools:` let it read (Read +1), take in untrusted (WebFetch +1), send out (Bash +1); Bash alone reads and sends out",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -168,7 +168,7 @@
           "kind": "finding",
           "path": ".claude/agents/catalog-generator.md",
           "subject": "catalog-generator",
-          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+          "message": "no `tools:` line, so every session tool is inherited",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -176,7 +176,7 @@
           "kind": "finding",
           "path": ".claude/agents/command-expert.md",
           "subject": "command-expert",
-          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+          "message": "no `tools:` line, so every session tool is inherited",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -184,7 +184,7 @@
           "kind": "finding",
           "path": ".claude/agents/component-researcher.md",
           "subject": "component-researcher",
-          "message": "reads (Read), takes untrusted (WebSearch +1), sends out (WebFetch) → remove one of those tools, usually the untrusted input",
+          "message": "`tools:` let it read (Read), take in untrusted (WebSearch +1), send out (WebFetch)",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -192,7 +192,7 @@
           "kind": "finding",
           "path": ".claude/agents/deployer.md",
           "subject": "deployer",
-          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+          "message": "no `tools:` line, so every session tool is inherited",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -200,7 +200,7 @@
           "kind": "finding",
           "path": ".claude/agents/linear-tracker.md",
           "subject": "linear-tracker",
-          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+          "message": "no `tools:` line, so every session tool is inherited",
           "advisory": true,
           "harnesses": ["claude-code"]
         },
@@ -208,7 +208,7 @@
           "kind": "finding",
           "path": ".claude/agents/mcp-expert.md",
           "subject": "mcp-expert",
-          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+          "message": "no `tools:` line, so every session tool is inherited",
           "advisory": true,
           "harnesses": ["claude-code"]
         }

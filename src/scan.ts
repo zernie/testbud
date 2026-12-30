@@ -74,9 +74,11 @@ import {
   isEmptyMachine,
   isTrifecta,
   reportedTrifecta,
+  trifectaRule,
 } from "./score-report.js";
 import { pluralizeLabel } from "./score-core.js";
 import { groupFindings, namesLine } from "./core/finding-groups.js";
+import { rulePage } from "./core/rule-page.js";
 import { groupBlock, plain, type Paint } from "./term-render.js";
 import { brokenSkillRefs, formatSkillRefIssue } from "./skill-refs.js";
 import type { PluginLayout } from "./core/layout.js";
@@ -1843,8 +1845,15 @@ function trifectaLines(r: FilteredScan<ScanReport>, paint: Paint): string[] {
       ...groupBlock(g, { indent: "  ", mark: "⚠", tone: "warn", paint }),
       "",
     ]);
-  const lines = [...blocks(true), ...blocks(false)];
-  return lines.at(-1) === "" ? lines.slice(0, -1) : lines;
+  // Most of them have no edit, so the section says once where the page is.
+  const rule = trifectaRule(r);
+  return rule === undefined
+    ? []
+    : [
+        ...blocks(true),
+        ...blocks(false),
+        paint("muted", `  How to close one, if you want to: ${rulePage(rule)}`),
+      ];
 }
 
 /** One agent's report line: ✗ (a finding below costs points) / ⚠ (inherits all, or a free finding) / ✓ + tools + purity. */

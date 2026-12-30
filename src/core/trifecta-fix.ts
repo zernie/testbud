@@ -1,17 +1,22 @@
 /**
- * The edit that closes a lethal-trifecta finding, as a TYPE, and the one line
- * a person reads, rendered from it.
+ * What a lethal-trifecta finding says, as a TYPE, and the words rendered from it.
  *
- * The detector (`./lethal-trifecta.ts`) decides WHICH edit fits a unit: remove
- * the shell, drop a pre-approval, extend a fence. That decision is the
- * behaviour, so it is data a test can assert (`fix.kind`), not a sentence a
- * test has to grep. {@link describeFix} is the only place that turns it into
- * words, under the `tidy-output` rule: one line, the problem then the edit,
- * with the reasons left to docs/rules/lethal-trifecta.md. Pure.
+ * The detector (`./lethal-trifecta.ts`) decides WHY a unit holds all three legs.
+ * That decision is the behaviour, so it is data a test can assert (`fix.kind`),
+ * not a sentence a test has to grep. {@link describeFix} turns it into words,
+ * under the `tidy-output` rule: one line, with the reasons left to
+ * docs/rules/lethal-trifecta.md. Pure.
  *
- * The leg vocabulary lives here too, so this module depends on nothing but the
- * guard; the detector re-exports it under its old names.
+ * NO EDIT TAKES A TOOL AWAY. testbud reads the header, never what the unit's
+ * steps run, so it cannot know which tool the unit can lose. Only the kinds of
+ * {@link EditableKind} may carry an edit, and an edit on any other does not
+ * compile ({@link Said}). The rest state the fact; how to close it, for an
+ * author who wants to, is on the rule's page.
+ *
+ * The leg vocabulary lives here too; the detector re-exports it.
  */
+import type { FixText } from "./finding-groups.js";
+
 /** The three capability legs of the lethal trifecta. */
 export type TrifectaLeg = "private" | "untrusted" | "exfil";
 
@@ -29,7 +34,7 @@ export interface TrifectaLegs {
  * - `declare-tools` — a subagent with no `tools:` line.
  * - `remove-shell` — an unrestricted shell grant supplies two legs on its own.
  * - `narrowed-still-counts` — a restricted shell grant that still counts: the
- *   author already narrowed, so the edit is not "narrow more".
+ *   author already narrowed, and that did not count.
  * - `remove-a-tool` — no shell leg: the named tools carry all three legs.
  * - `fix-yaml` — the block does not parse, so the field it holds is unread.
  * - `drop-pre-approval` — a skill's `allowed-tools:` pre-approves a leg tool.
@@ -37,11 +42,11 @@ export interface TrifectaLegs {
  * - `extend-fence` — a skill whose `disallowed-tools:` closes no leg: empty,
  *   restricted entries (`ignored`), or a partial list.
  * - `fork-agent-holds` — a forked skill's agent (`path`) holds all three legs:
- *   the edit is in that agent's `tools:`, not in the skill.
+ *   that agent's `tools:` decide, not the skill's header.
  * - `fork-agent-open` — a forked skill names an agent the scan cannot read, so
  *   the fork may run with every tool (`why`).
  *
- * `leg` + `deny` name the open leg that takes the fewest further denies.
+ * No payload lists tools to deny: a renderer can then never print such a list.
  */
 export interface TrifectaFixFields {
   readonly "declare-tools": Record<never, never>;
@@ -53,15 +58,10 @@ export interface TrifectaFixFields {
   readonly "remove-a-tool": Record<never, never>;
   readonly "fix-yaml": { readonly field: "tools" | "disallowed-tools" };
   readonly "drop-pre-approval": { readonly tools: readonly string[] };
-  readonly "add-fence": {
-    readonly leg: TrifectaLeg;
-    readonly deny: readonly string[];
-  };
+  readonly "add-fence": Record<never, never>;
   readonly "extend-fence": {
     readonly declared: readonly string[];
     readonly ignored: readonly string[];
-    readonly leg: TrifectaLeg;
-    readonly deny: readonly string[];
   };
   readonly "fork-agent-holds": {
     readonly agent: string;
@@ -104,12 +104,6 @@ export type TrifectaFix = {
   readonly [K in keyof TrifectaFixFields]: TrifectaFixOf<K>;
 }[keyof TrifectaFixFields];
 
-const LEG_NAME: Readonly<Record<TrifectaLeg, string>> = {
-  private: "private-data read",
-  untrusted: "untrusted intake",
-  exfil: "the way data leaves",
-};
-
 /** Backticked names: `` `a`, `b` ``. */
 const ticked = (names: readonly string[]): string =>
   `\`${names.join("`, `")}\``;
@@ -120,10 +114,10 @@ const few = (tools: readonly string[]): string =>
     ? `${tools[0] ?? ""} +${String(tools.length - 1)}`
     : tools.join(", ");
 
-/** What an explicit all-three contract holds, before its edit. */
+/** What an explicit all-three contract holds. */
 const holds = (legs: TrifectaLegs): string =>
-  `reads (${few(legs.private)}), takes untrusted (${few(legs.untrusted)}), ` +
-  `sends out (${few(legs.exfil)})`;
+  `read (${few(legs.private)}), take in untrusted (${few(legs.untrusted)}), ` +
+  `send out (${few(legs.exfil)})`;
 
 /** Why an existing fence closes nothing. */
 function fenceProblem(declared: readonly string[], ignored: readonly string[]) {
@@ -135,105 +129,101 @@ function fenceProblem(declared: readonly string[], ignored: readonly string[]) {
     ignored.length === declared.length
       ? ""
       : ", and the rest blocks none of the three";
-  return `${ticked(ignored)} denies nothing: a restricted deny is ignored${rest}`;
+  return `\`disallowed-tools:\` names ${ticked(ignored)}, and an entry with a restriction is ignored${rest}`;
 }
 
-/** Why a forked skill's agent does not bound it, and the edit. */
-const FORK_OPEN: Readonly<Record<ForkOpenReason, (agent: string) => FixText>> =
-  {
-    missing: (agent) =>
-      text(
-        `runs as agent \`${agent}\`, no agent file in this project, so it may hold every tool`,
-        `add the agent with a \`tools:\` line, or name one that has it`,
-      ),
-    unloadable: (agent) =>
-      text(
-        `runs as agent \`${agent}\`, whose file may not load as an agent, so it may hold every tool`,
-        "give it a `description:` and put its `---` header first",
-      ),
-    ambiguous: (agent) =>
-      text(
-        `runs as agent \`${agent}\`, and more than one agent file answers to that name`,
-        "rename one, so its tools do not depend on where the session starts",
-      ),
-    spawns: (agent) =>
-      text(
-        `runs as agent \`${agent}\`, which can start other agents with tools of their own`,
-        "drop `Agent`, `Task` and `Skill` from its `tools:`",
-      ),
-    "outside-project": (agent) =>
-      text(
-        `runs as agent \`${agent}\`, known to resolve only from a project skill`,
-        "move it under the project's skills, or drop `agent:` and use `disallowed-tools:`",
-      ),
-  };
-
 /**
- * A finding in two parts a renderer can lay out apart: what is wrong, and the
- * one edit that fixes it. Joined, they are the finding's one line
- * ({@link fixLine}).
+ * The kinds whose edit cannot take away a tool the author did not already give
+ * up in the unit's own file: repairing a header, and only that.
  */
-export interface FixText {
+type EditableKind = "fix-yaml" | "fork-agent-open";
+
+/** A finding that states a fact and names no edit. */
+export interface Fact {
+  /** What is wrong, naming the field that decides it. */
   readonly problem: string;
-  readonly edit: string;
+  readonly edit: null;
 }
 
-const text = (problem: string, edit: string): FixText => ({ problem, edit });
+/** What a finding of kind `K` may say: an edit only where it is safe. */
+export type Said<K extends keyof TrifectaFixFields> = K extends EditableKind
+  ? FixText
+  : Fact;
+
+const fact = (problem: string): Fact => ({ problem, edit: null });
 
 /**
- * Each kind's words, keyed by kind: a kind without an entry, or an entry that
- * reads a field its kind does not carry, fails `tsc`.
+ * Why a forked skill's agent does not bound it. Only a file that may not load
+ * has an edit: its header is broken, and the other reasons are choices.
+ */
+const FORK_OPEN: {
+  readonly [R in ForkOpenReason]: (
+    agent: string,
+  ) => R extends "unloadable" ? FixText : Fact;
+} = {
+  missing: (agent) =>
+    fact(
+      `runs as agent \`${agent}\`, no agent file in this project, so no \`tools:\` line is known to limit it`,
+    ),
+  unloadable: (agent) => ({
+    problem: `runs as agent \`${agent}\`, whose file may not load, so its \`tools:\` may not apply`,
+    edit: "give it a `description:` and put its header first; its `tools:` then apply",
+  }),
+  ambiguous: (agent) =>
+    fact(
+      `runs as agent \`${agent}\`; more than one file has that name, so whose \`tools:\` apply depends on where the session starts`,
+    ),
+  spawns: (agent) =>
+    fact(
+      `runs as agent \`${agent}\`, whose \`tools:\` let it start other agents with tools of their own`,
+    ),
+  "outside-project": (agent) =>
+    fact(
+      `runs as agent \`${agent}\`, known to resolve only from a project skill, so its \`tools:\` may not apply`,
+    ),
+};
+
+/** The edit for a header that does not parse, and what it changes. */
+const FIX_YAML = "fix the YAML; the tool lines you declared then apply";
+
+/**
+ * Each kind's words, keyed by kind: a kind without an entry, an entry that
+ * reads a field its kind does not carry, or an edit where none is allowed,
+ * fails `tsc`.
  */
 const DESCRIBE: {
   readonly [K in keyof TrifectaFixFields]: (
     fix: TrifectaFixOf<K>,
     legs: TrifectaLegs,
-  ) => FixText;
+  ) => Said<K>;
 } = {
   "declare-tools": () =>
-    text(
-      "no `tools:` line, so every session tool is inherited",
-      "list only the tools it needs in `tools:`, so it cannot do all three",
-    ),
+    fact("no `tools:` line, so every session tool is inherited"),
   "remove-shell": (fix, legs) =>
-    text(holds(legs), `remove ${fix.shell}, it both reads and sends out`),
+    fact(
+      `\`tools:\` let it ${holds(legs)}; ${fix.shell} alone reads and sends out`,
+    ),
   "narrowed-still-counts": (fix, legs) =>
-    text(
-      holds(legs),
-      `${ticked(fix.grants)} still counts: remove ${fix.shell} or drop one of the three`,
+    fact(
+      `\`tools:\` let it ${holds(legs)}; ${ticked(fix.grants)} counts as all of ${fix.shell}`,
     ),
-  "remove-a-tool": (_fix, legs) =>
-    text(holds(legs), "remove one of those tools, usually the untrusted input"),
-  "fix-yaml": (fix) =>
-    fix.field === "tools"
-      ? text(
-          "frontmatter is not valid YAML, so `tools:` is unread and every tool is inherited",
-          "fix the YAML",
-        )
-      : text(
-          "frontmatter is not valid YAML, so no `disallowed-tools:` fence is read",
-          "fix the YAML, then fence",
-        ),
+  "remove-a-tool": (_fix, legs) => fact(`\`tools:\` let it ${holds(legs)}`),
+  "fix-yaml": (fix) => ({
+    problem:
+      fix.field === "tools"
+        ? "frontmatter is not valid YAML, so `tools:` is unread and every tool is inherited"
+        : "frontmatter is not valid YAML, so no `disallowed-tools:` fence is read",
+    edit: FIX_YAML,
+  }),
   "drop-pre-approval": (fix) =>
-    text(
+    fact(
       `\`allowed-tools:\` pre-approves ${ticked(fix.tools)}, one of the three`,
-      "drop the pre-approval",
     ),
-  "add-fence": (fix) =>
-    text(
-      "no `disallowed-tools:` line, so every session tool is inherited",
-      `add \`disallowed-tools: ${fix.deny.join(", ")}\` to close ${LEG_NAME[fix.leg]}`,
-    ),
-  "extend-fence": (fix) =>
-    text(
-      fenceProblem(fix.declared, fix.ignored),
-      `deny ${ticked(fix.deny)} to close ${LEG_NAME[fix.leg]}`,
-    ),
+  "add-fence": () =>
+    fact("no `disallowed-tools:` line, so every session tool is inherited"),
+  "extend-fence": (fix) => fact(fenceProblem(fix.declared, fix.ignored)),
   "fork-agent-holds": (fix, legs) =>
-    text(
-      `its agent ${holds(legs)}`,
-      `drop one of the three from \`tools:\` in ${fix.path}`,
-    ),
+    fact(`\`tools:\` in ${fix.path} let it ${holds(legs)}`),
   "fork-agent-open": (fix) => FORK_OPEN[fix.why](fix.agent),
 };
 
@@ -241,29 +231,25 @@ const DESCRIBE: {
 export function describeFix<K extends keyof TrifectaFixFields>(
   fix: TrifectaFixOf<K>,
   legs: TrifectaLegs,
-): FixText {
+): Said<K> {
   return DESCRIBE[fix.kind](fix, legs);
 }
 
-/** The finding as one line: `problem → edit`. */
-export const fixLine = (t: FixText): string => `${t.problem} → ${t.edit}`;
-
 /**
  * The units whose legs all come from the session (`cause: "session"`), as one
- * finding for the whole repository instead of one per unit (#539), from each
- * one's own edit. The risk is the session's: in auto mode, Claude Code's
- * default for interactive sessions, a classifier rather than the person
- * approves each call. The edit is the units' shared edit when they agree, else
- * the general one. Pure.
+ * finding for the whole repository instead of one per unit (#539), from how
+ * many they are. The risk is the session's: in auto mode, Claude Code's default
+ * for interactive sessions, a classifier rather than the person approves each
+ * call. Pure.
  */
-export function sharedBySession(edits: readonly string[]): FixText {
-  const [first = ""] = edits;
-  return text(
-    `${String(edits.length)} ${edits.length === 1 ? "skill or subagent inherits" : "skills or subagents inherit"} every session tool, ` +
-      "so they can read private data, take in outside content and send data out; " +
-      "in auto mode a classifier, not you, approves each call",
-    edits.every((e) => e === first)
-      ? `${first} where it is not needed`
-      : "fence the ones that do not need them: `disallowed-tools:` per skill, `tools:` per subagent",
+export function sharedBySession(units: number): Fact {
+  const who =
+    units === 1 ? "skill or subagent has" : "skills or subagents have";
+  const inherits = units === 1 ? "it inherits" : "they inherit";
+  return fact(
+    `${String(units)} ${who} no \`disallowed-tools:\` or \`tools:\` line, ` +
+      `so ${inherits} every session tool and can read private data, take in ` +
+      "outside content and send data out; in auto mode a classifier, not you, " +
+      "approves each call",
   );
 }

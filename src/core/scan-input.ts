@@ -185,7 +185,6 @@ export interface ScanInput {
       readonly finding: Issue<{
         readonly cause: "session" | "fence" | "unit";
         readonly unasked: boolean;
-        readonly edit: string;
       }>;
     }
   >[];

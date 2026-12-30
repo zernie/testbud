@@ -13,27 +13,12 @@ import {
   unitCount,
   type UnitKind,
 } from "./audit-fix-brief.js";
-import type { TrifectaFix } from "./core/trifecta-fix.js";
-
-/** One fix of every kind, so a new kind without words shows up here too. */
-const EVERY_FIX: readonly TrifectaFix[] = [
-  { kind: "declare-tools" },
-  { kind: "remove-shell", shell: "Bash" },
-  { kind: "narrowed-still-counts", grants: ["Bash(curl:*)"], shell: "Bash" },
-  { kind: "remove-a-tool" },
-  { kind: "fix-yaml", field: "tools" },
-  { kind: "drop-pre-approval", tools: ["Bash"] },
-  { kind: "add-fence", leg: "exfil", deny: ["Bash"] },
-  {
-    kind: "extend-fence",
-    declared: ["Write"],
-    ignored: [],
-    leg: "exfil",
-    deny: ["Bash"],
-  },
-  { kind: "fork-agent-holds", agent: "worker", path: "agents/worker.md" },
-  { kind: "fork-agent-open", agent: "worker", why: "missing" },
-];
+import { describeFix } from "./core/trifecta-fix.js";
+import {
+  FULL_LEGS,
+  legToolsIn,
+  TITLED_TRIFECTA_FIXES,
+} from "./testing/trifecta-fixes.test-support.js";
 
 describe("unitCount says the kind, not units", () => {
   it.each<[readonly UnitKind[], string]>([
@@ -50,20 +35,18 @@ describe("unitCount says the kind, not units", () => {
 const WEB = { private: ["Read"], untrusted: ["WebFetch"], exfil: ["Bash"] };
 
 describe("a trifecta fix reads as a plain sentence", () => {
-  it.each(EVERY_FIX)("$kind", (fix) => {
+  it.each(TITLED_TRIFECTA_FIXES)("%s", (_title, fix) => {
     const kinds: readonly UnitKind[] = ["subagent", "subagent", "subagent"];
-    const b = trifectaBrief({
-      names: ["a", "b", "c"],
-      kinds,
-      fix,
-      legs: WEB,
-      edit: "the full edit",
-    });
+    const { edit } = describeFix(fix, FULL_LEGS);
+    const names = ["a", "b", "c"];
+    const b = trifectaBrief({ names, kinds, fix, legs: FULL_LEGS, edit });
     // Guards: WHO is the count and the kind, first.
     expect(b.problem.startsWith("3 agents ")).toBe(true);
     // Guards: the full message's leg jargon leaking into the short form.
-    expect(b.problem).not.toMatch(/\bunits?\b|takes untrusted|reads \(/);
-    expect(b.edit).not.toBeNull();
+    expect(b.problem).not.toMatch(/\bunits?\b|takes? in untrusted|read \(/);
+    // Guards: testbud#1686, a second place that writes edits of its own.
+    expect(b.edit).toBe(edit);
+    expect(legToolsIn(b.edit ?? "", FULL_LEGS)).toEqual([]);
   });
 
   it("agrees with one unit", () => {
@@ -72,7 +55,7 @@ describe("a trifecta fix reads as a plain sentence", () => {
       kinds: ["skill"],
       fix: { kind: "declare-tools" },
       legs: WEB,
-      edit: "e",
+      edit: null,
     });
     // Guards: "1 skill inherit … they have" (no agreement with one unit).
     expect(b.problem).toMatch(/^1 skill inherits .* it has /);
@@ -132,27 +115,10 @@ describe("a trifecta brief names the tools the finding names", () => {
       kinds: ["subagent"],
       fix: { kind: "remove-a-tool" },
       legs,
-      edit: "e",
+      edit: null,
     });
     // Guards: a capability the agent lacks ("browse the web") stated as fact (Codex on #1218).
     expect(b.problem).not.toMatch(/browse/);
     expect(b.problem).toContain("mcp__github__get_issue");
-    // Guards: an edit that names no tool to remove.
-    expect(b.edit).toContain("mcp__slack__post_message");
-  });
-
-  it("keeps the fencing step for a skill's disallowed-tools YAML", () => {
-    const say = (field: "tools" | "disallowed-tools") =>
-      trifectaBrief({
-        names: ["s"],
-        kinds: ["skill"],
-        fix: { kind: "fix-yaml", field },
-        legs: WEB,
-        edit: "e",
-      }).edit;
-    // Guards: "fix the YAML" alone, which can leave the skill unfenced (Codex on #1218).
-    expect(say("disallowed-tools")).toMatch(/disallowed-tools/);
-    // Guards: a fence step added where `tools:` is the rail.
-    expect(say("tools")).not.toMatch(/disallowed-tools/);
   });
 });

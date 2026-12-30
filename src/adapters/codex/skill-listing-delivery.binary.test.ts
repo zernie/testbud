@@ -4,7 +4,7 @@
  * sends to the scripted Responses mock, and the skills it refuses must not
  * (harness tier: no key, no cost; skipped where `codex` is absent, installed
  * in CI). The Claude Code twin is
- * `src/adapters/claude-code/skill-listing-delivery.test.ts`.
+ * `src/adapters/claude-code/skill-listing-delivery.binary.test.ts`.
  *
  * The LOCATOR is the one part compared loosely: Codex prints either the
  * absolute path or an alias (`r1/<path under the skills folder>`), whichever

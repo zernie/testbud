@@ -27,7 +27,7 @@ import {
 } from "./score-core.js";
 import {
   installedSkillsLine,
-  isTrifecta,
+  trifectaRule,
   unaskedTrifecta,
 } from "./score-report.js";
 
@@ -63,9 +63,7 @@ const sayKey = (t: TrifectaFinding): string =>
 /** The units that can leak data unasked, grouped by problem and edit: free, so notes. */
 function trifectaBodies(r: GradedView<ScanReport>): readonly SlotBody[] {
   const row = unaskedTrifecta(r);
-  const rule = r.findings.find((res) =>
-    res.findings.some((f) => isTrifecta(r, f)),
-  )?.rule;
+  const rule = trifectaRule(r);
   if (rule === undefined) return [];
   return uniqueBy(row, sayKey).map((first) => {
     const members = uniqueBy(
@@ -111,8 +109,8 @@ function chargedRows(
 function grouped(
   items: readonly Omit<NamedFinding, "edit">[],
 ): readonly SlotBody[] {
-  return groupFindings(items.map((i) => ({ ...i, edit: "" }))).map((g) =>
-    asIs({ problem: g.problem, edit: null, names: g.names }),
+  return groupFindings(items.map((i) => ({ ...i, edit: null }))).map(
+    ({ problem, edit, names }) => asIs({ problem, edit, names }),
   );
 }
 

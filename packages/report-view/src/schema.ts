@@ -50,6 +50,7 @@ export interface CategoryScore {
 /** One problem, its fix, and every unit that has it. */
 export interface FindingGroup {
   problem: string;
+  /** Never empty: a finding with no edit to give points at its rule's page. */
   edit: string;
   names: readonly string[];
   harnesses: readonly string[];

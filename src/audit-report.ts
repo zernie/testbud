@@ -80,6 +80,7 @@ import {
  * finding group carries `harnesses`, the names it holds for. `contextCost` is a
  * list with one entry per harness, each in its own unit.
  */
+// TODO(#1479): nothing compares the report's shape with the one on main yet.
 export const AUDIT_SCHEMA_VERSION = 8;
 
 /** One harness the repository was scanned under. */

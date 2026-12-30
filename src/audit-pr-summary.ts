@@ -27,12 +27,9 @@ import {
   printedBandScore,
   printedGraded,
   type PrintedRingScore,
+  type ReportedGroup,
 } from "./audit-score.js";
-import {
-  groupLine,
-  namesLine,
-  type FindingGroup,
-} from "./core/finding-groups.js";
+import { groupLine, namesLine } from "./core/finding-groups.js";
 import {
   parseAuditSnapshot,
   type AuditSnapshot,
@@ -182,7 +179,7 @@ const cutLine = (n: number): string =>
   `… and ${String(n)} more — run \`npx testbud audit\` locally for the full list`;
 
 /** One group as a table row: problem, fix and units in their own cells. */
-const groupRow = (g: FindingGroup): string =>
+const groupRow = (g: ReportedGroup): string =>
   `| ${cell(g.problem)} | ${cell(g.edit)} | ${cell(namesLine(g.names, " · ", NAMES_IN_CELL))} |`;
 
 const table = (rows: readonly string[]): string =>
@@ -194,7 +191,7 @@ const table = (rows: readonly string[]): string =>
  * The collapsed table takes at most half the findings budget, then names what
  * it left out.
  */
-function groupTables(groups: readonly FindingGroup[]): readonly string[] {
+function groupTables(groups: readonly ReportedGroup[]): readonly string[] {
   if (groups.length === 0) return [];
   const rest = groups.slice(SHOWN_ROWS).map(groupRow);
   const kept = keptCount(

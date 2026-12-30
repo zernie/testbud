@@ -20,8 +20,8 @@ Fix first
      @docs/conventions.md
      CLAUDE.md:3                     instruction-import-resolves
 
-  3. 1 skill pre-approves `Bash`, so it runs without asking you
-     → drop the pre-approval from `allowed-tools:`
+  3. 1 skill pre-approves `Bash` in `allowed-tools:`, so it runs
+     without asking you
      release                                     lethal-trifecta
 
   +1 more · run with --verbose

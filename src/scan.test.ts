@@ -1563,7 +1563,7 @@ test("scanPlugin flags a HARD lethal trifecta on a subagent with all three legs"
   assert.ok(formatScanReport(shown(r)).includes(TRIFECTA_SECTION));
   // A group is three lines: the problem, → edit, then the units. It is ⚠, not
   // ✗: a `tools:` list approves nothing, so each call still asks.
-  assert.match(formatScanReport(shown(r)), /^ {2}⚠ .*\n {4}→ .*\n {4}exfil$/m);
+  assert.match(formatScanReport(shown(r)), /^ {2}⚠ .*\n {4}exfil$/m);
   assert.equal(flat.finding.fix.kind, "remove-a-tool");
   cleanupTmpDir(dir);
 });
@@ -1580,7 +1580,7 @@ test("scanPlugin reports an inherits-all subagent trifecta as ADVISORY", () => {
   assert.equal(agent?.trifecta?.severity, "advisory");
   // No `tools:` line adds nothing of its own: the session is the cause (#392).
   assert.equal(agent?.trifecta?.cause, "session");
-  assert.match(formatScanReport(shown(r)), /^ {2}⚠ .*\n {4}→ .*\n {4}wide$/m);
+  assert.match(formatScanReport(shown(r)), /^ {2}⚠ .*\n {4}wide$/m);
   cleanupTmpDir(dir);
 });
 
@@ -1606,7 +1606,9 @@ test("a skill that runs all three legs unasked is a warning: it costs no points"
   );
   const text = formatScanReport(shown(scanOne(diskView(dir), CC)));
   // Guards: a free finding printed like one that costs points.
-  assert.match(text, /^ {2}⚠ .*\n {4}→ .*\n {4}shell$/m);
+  assert.match(text, /^ {2}⚠ .*\n {4}shell$/m);
+  // Guards: a finding with no edit that leaves the reader nowhere to go.
+  assert.match(text, /docs\/rules\/lethal-trifecta\.md$/m);
   cleanupTmpDir(dir);
 });
 

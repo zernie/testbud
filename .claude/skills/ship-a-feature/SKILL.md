@@ -1,6 +1,6 @@
 ---
 name: ship-a-feature
-description: Ship a NEW capability to testbud so it actually reaches a user — a new export, public function, subpath, CLI flag, or hook-vocabulary word. Use when about to add, or having just added, a feature / export / public API to this repo. Runs the executable checks a green `npm run check` does NOT make — reachable from a public door, API-surface diff READ, a public doc home, the experimental_ decision, a gate on a frozen tree. NOT for bug fixes, refactors, doc-only or test-only edits.
+description: Ship a NEW capability to testbud so it actually reaches a user — a new or changed export, public function, subpath, CLI command or flag, config key, report (JSON) field, or hook-vocabulary word. Use when about to add, or having just added, a feature, an export or any other of these, also inside a `fix`, and before its PR leaves draft. Runs the executable checks a green `npm run check` does NOT make — reachable from a public door, API-surface diff READ, a public doc home, the experimental_ decision, whether the shape forces a breaking change later, a gate on a frozen tree. NOT for refactors, doc-only or test-only edits, or a bug fix that changes none of these.
 argument-hint: <the exported symbol, e.g. "alternateSpellings">
 ---
 
@@ -13,13 +13,14 @@ public door, a neighbour's JSDoc silently stolen, no doc, no stability mark.
 Prose in a 2000-line file does not fire. This does. **Every check below names
 the failure it was written for; nothing here is theory.**
 
-## 1. Before writing — three decisions only you can make
+## 1. Before writing — four decisions only you can make
 
 | Decision                                                   | Criterion                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Which door?** (`package.json` `exports` subpath)         | Free + deterministic → `.` (`src/entries/index.ts`). Needs an adapter (files, processes, a harness) → its own subpath served by a composition root in `src/entries/<path>.ts` mirroring the subpath (`testbud/rule-proof`, `testbud/harness/claude-code`; rules in `src/entries/CLAUDE.md`): a barrel in `src/*.ts` is app and may not import an adapter. Bills a model → `./eval` (`paid_` prefix). Hook vocabulary → `./hook`. A symbol not re-exported from a door's barrel **does not exist** to `require("testbud")` (failure 1). |
 | **Stable or `experimental_`?**                             | `docs/contributing/api-stability.md`: exported + not stable ⇒ `@experimental` tag AND `experimental_` name. One day old with one consumer is not stable. ESLint `local/experimental-name` holds tag→name; it cannot write the tag (failure 4).                                                                                                                                                                                                                                                                                         |
 | **Where does the WHY live publicly?** (`document-the-why`) | A `docs/*.md` section beside the claim it changes — for `equivalentDisasters`, next to "blocks 7/7" in `docs/compiled-hooks.md`. Not the README (brevity), not this file (contributor tier).                                                                                                                                                                                                                                                                                                                                           |
+| **What comes next, and will it fit?**                      | Name the 2-3 likely next changes: another agent, another kind, a new field. Each must fit by ADDING. If one needs a rename or a removal, change the design now, or ship it `experimental_`. The answer goes in the PR body.                                                                                                                                                                                                                                                                                                            |
 
 Write the answers into the PR body. The script below refuses to pass the
 stability row until you state it.
@@ -83,5 +84,5 @@ gate ran. Three measured ways a gate lies, all closed by running it this way:
 ## 4. Done means
 
 The five ✓ lines, a `✓ GATE` line, and the PR body naming door · stability
-decision · doc section. A feature nobody can `import` is not a feature, and one
+decision · doc section · what comes next. A feature nobody can `import` is not a feature, and one
 nobody can navigate to is not documented.

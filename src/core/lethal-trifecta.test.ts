@@ -276,14 +276,8 @@ test("a skill with NO fence holds all three legs, whatever it pre-approved", () 
   const f = skillTrifectaIssue(null, claudeCodeDialect);
   assert.equal(f?.severity, "advisory");
   assert.equal(f?.fence, "none");
-  // The fix travels WITH the finding — a diagnosis with no prescription teaches
-  // the author that narrowing is pointless (the lesson this file learned once).
-  // It names the cheapest leg to close and every built-in that supplies it.
-  assert.deepEqual(f?.fix, {
-    kind: "add-fence",
-    leg: "untrusted",
-    deny: ["WebFetch", "WebSearch", "Bash"],
-  });
+  // Guards: a list of tools to deny, which a report would print as advice (testbud#1686).
+  assert.deepEqual(f?.fix, { kind: "add-fence" });
   // …and it names the built-ins that supply each leg, so "which one" is answered.
   assert.deepEqual(f?.legs.private, ["Read", "Grep", "Glob", "Bash"]);
   assert.deepEqual(f?.legs.untrusted, ["WebFetch", "WebSearch", "Bash"]);
@@ -346,13 +340,10 @@ test("a fence that closes a WHOLE leg clears the finding (Rule of Two)", () => {
 test("a PARTIAL fence closes nothing and is never graded louder than no fence", () => {
   const partial = skillTrifectaIssue(["WebFetch"], claudeCodeDialect);
   assert.equal(partial?.fence, "ineffective");
-  // The edit names what is still missing from the leg it can close.
   assert.deepEqual(partial?.fix, {
     kind: "extend-fence",
     declared: ["WebFetch"],
     ignored: [],
-    leg: "untrusted",
-    deny: ["WebSearch", "Bash"],
   });
   // WebSearch and Bash still supply both network legs.
   assert.deepEqual(partial?.legs.untrusted, ["WebSearch", "Bash"]);
@@ -395,15 +386,11 @@ test("an unreadable block is not a fence, and the message says so", () => {
   assert.equal(f?.fix.kind, "fix-yaml");
 });
 
-test("the remedy names only tools THIS harness ships (no Codex `shell` in a CC message)", () => {
+test("the legs name only tools THIS harness ships (no Codex `shell` on Claude Code)", () => {
   // `FENCE_SUPPLIERS` carries every dialect's shell name so the check generalizes;
-  // telling a Claude Code author to deny `shell` would be cry-wolf, and would make
-  // the leg unclosable in practice.
+  // counting `shell` against a Claude Code author would make the leg unclosable.
   const f = skillTrifectaIssue(null, claudeCodeDialect);
-  assert.equal(
-    f?.fix.kind === "add-fence" && f.fix.deny.includes("shell"),
-    false,
-  );
+  assert.deepEqual(f?.fix, { kind: "add-fence" });
   assert.equal(f?.legs.private.includes("shell"), false);
 });
 
@@ -452,7 +439,7 @@ test("…and the Claude Code path is untouched by that gate", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The remedy is split by CAUSE — a check that fires on every unit carries no
+// The finding is split by CAUSE — a check that fires on every unit carries no
 // information unless it says why THIS unit fired.
 //
 // MEASURED: after `allowed-tools:` stopped counting as a bound, a real 38-skill
@@ -464,19 +451,17 @@ test("…and the Claude Code path is untouched by that gate", () => {
 // are `describeFix`'s job (trifecta-fix.test.ts).
 // ---------------------------------------------------------------------------
 
-test("remedy (a) unrestricted shell: name the one edit that closes it", () => {
+test("cause (a) unrestricted shell: say that the shell does two of the three", () => {
   const f = lethalTrifectaIssues(
     ["Read", "WebFetch", "Bash"],
     claudeCodeDialect,
   );
-  // Remove the shell — never "narrow it", which moves the finding only for a
-  // program on the effect-free list (docs/rules/lethal-trifecta.md says why).
   assert.deepEqual(f?.fix, { kind: "remove-shell", shell: "Bash" });
 });
 
-test("remedy (b) a NARROWED shell grant that still counts: say why, do not re-recommend narrowing", () => {
+test("cause (b) a NARROWED shell grant that still counts: say which grant", () => {
   // The worst of the three: this author already took the old advice, so the
-  // edit names the grant that still counts and does not say "narrow more".
+  // finding names the grant that still counts.
   const f = lethalTrifectaIssues(
     ["Read", "WebFetch", "Bash(node ./x.mjs:*)"],
     claudeCodeDialect,
@@ -488,7 +473,7 @@ test("remedy (b) a NARROWED shell grant that still counts: say why, do not re-re
   });
 });
 
-test("remedy (c) no shell leg: there is nothing to narrow, so do not imply there is", () => {
+test("cause (c) no shell leg: there is nothing to narrow, so do not imply there is", () => {
   assert.deepEqual(
     lethalTrifectaIssues(["Read", "WebSearch", "WebFetch"], claudeCodeDialect)
       ?.fix,
@@ -508,8 +493,8 @@ test("remedy (c) no shell leg: there is nothing to narrow, so do not imply there
   );
 });
 
-test("the three remedies are actually DIFFERENT edits", () => {
-  // The whole point. If a refactor collapses them back to one remedy, this
+test("the three causes are told apart", () => {
+  // The whole point. If a refactor collapses them back to one sentence, this
   // fails even though every finding still names the legs.
   const kinds = [
     ["Read", "WebFetch", "Bash"],
@@ -619,7 +604,7 @@ test("forkTrifectaIssue: an agent holding all three legs is a hard finding on th
   );
   assert.equal(r?.severity, "hard");
   assert.equal(r?.cause, "fence");
-  // Guards: the edit points at the file that holds the tools, not the skill.
+  // Guards: the finding points at the file that holds the tools, not the skill.
   assert.deepEqual(r?.fix, {
     kind: "fork-agent-holds",
     agent: "a",

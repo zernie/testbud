@@ -64,9 +64,11 @@ import {
   notScoredLine,
   notScoredOf,
   reportedTrifecta,
+  trifectaRule,
   unaskedTrifecta,
   type NotScored,
 } from "./score-report.js";
+import { rulePage } from "./core/rule-page.js";
 import { uncheckedHooks, uncheckedHooksFinding } from "./audit-wiring-claim.js";
 import { heldLabel } from "./held-label.js";
 import { instructionsOf, referencesUnverified } from "./scan.js";
@@ -87,6 +89,12 @@ import { groupBlock, plain, type Paint, type Tone } from "./term-render.js";
  * themselves are the wire contract and do not change.
  */
 export type CategoryKey = GradedRingKey | AdvisoryRingKey;
+
+/**
+ * A finding group as the report carries it. `edit` is always text, part of the
+ * JSON contract: a finding with no edit to give points at its rule's page.
+ */
+export type ReportedGroup = FindingGroup & { readonly edit: string };
 
 export interface CategoryScore {
   readonly key: CategoryKey;
@@ -124,12 +132,12 @@ export interface CategoryScore {
    * (`groupLine`) is also in {@link findings}, so a reader of `findings` alone
    * loses nothing. Absent when the ring has nothing to group.
    */
-  readonly groups?: readonly FindingGroup[];
+  readonly groups?: readonly ReportedGroup[];
   /**
    * The units behind an {@link advisoryFindings} line that only counts them,
    * by name. Shown, never charged; absent when there are none.
    */
-  readonly advisoryGroups?: readonly FindingGroup[];
+  readonly advisoryGroups?: readonly ReportedGroup[];
   /**
    * The ring holds a finding that means a surface is definitively dead
    * (`Deduction.caps`). The NUMBER stays what the ring charges, so the graded
@@ -478,16 +486,27 @@ const namedTrifecta = (r: ScanReport, f: TrifectaItem): NamedFinding => ({
   harnesses: f.harnesses,
 });
 
+/** The group for the report: a finding with no edit points at its rule's page. */
+const reported =
+  (rule: string) =>
+  (g: FindingGroup): ReportedGroup => ({
+    ...g,
+    edit: g.edit ?? `see ${rulePage(rule)}`,
+  });
+
 /** The findings that run unasked, or the ones the session decides, one group per problem. */
 const trifectaGroups = (
   r: GradedView<ScanReport>,
   unasked: boolean,
-): readonly FindingGroup[] =>
-  groupFindings(
+): readonly ReportedGroup[] => {
+  const rule = trifectaRule(r);
+  if (rule === undefined) return [];
+  return groupFindings(
     reportedTrifecta(r)
       .filter((f) => f.finding.unasked === unasked)
       .map((f) => namedTrifecta(r, f)),
-  );
+  ).map(reported(rule));
+};
 
 const ALL_THREE =
   "could read private data, take in outside content and send data out";

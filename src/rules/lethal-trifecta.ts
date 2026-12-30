@@ -8,14 +8,17 @@
  * stranger wrote reaches the unit is assumed of every unit with a shell, and no
  * header says it. Of 42 findings checked by hand 20 were worth fixing (48%).
  * TODO(#1696): give it a price once what it charges is right at least 90% of the time.
- * TODO(#1686): the fix it prints removes the `Bash` the skill's own steps use.
+ *
+ * MOST FINDINGS HAVE NO EDIT to print: testbud cannot know which tool a unit can
+ * lose (`src/core/trifecta-fix.ts`). `cure: "edit"` still holds: what closes one,
+ * if its author wants to, is a line in the unit's own header, and the doc says which.
  *
  * TWO KINDS OF FINDING: a unit whose OWN file lets all three run with nobody
  * asked, and one that holds them only where the session lets it, the default of
  * nearly every skill (406 of 409 on 77 repositories).
  * See docs/rules/lethal-trifecta.md.
  */
-import { namesLine } from "../core/finding-groups.js";
+import { fixLine, namesLine } from "../core/finding-groups.js";
 import type { NonEmpty } from "../core/harness-evidence.js";
 import {
   defineRule,
@@ -23,7 +26,7 @@ import {
   type Finding,
   type ScanInput,
 } from "../core/rule.js";
-import { fixLine, sharedBySession } from "../core/trifecta-fix.js";
+import { sharedBySession } from "../core/trifecta-fix.js";
 import { ADVICE, type WeightByKind } from "../core/weight-by-kind.js";
 
 type Cause = ScanInput["trifectaFindings"][number]["finding"]["cause"];
@@ -42,16 +45,12 @@ const findings = (scan: ScanInput): readonly Finding<Cause>[] =>
     subject: name,
     message: finding.message,
     weighedAs: finding.cause,
-    ...(finding.cause === "session"
-      ? { inherited: { edit: finding.edit } }
-      : {}),
+    ...(finding.cause === "session" ? { inherited: true } : {}),
     harnesses,
   }));
 
-const inherited = (found: NonEmpty<AnyFinding>): string => {
-  const shared = sharedBySession(found.map((f) => f.inherited?.edit ?? ""));
-  return `${fixLine(shared)} (${namesLine(found.map((f) => f.subject))})`;
-};
+const inherited = (found: NonEmpty<AnyFinding>): string =>
+  `${fixLine(sharedBySession(found.length))} (${namesLine(found.map((f) => f.subject))})`;
 
 export const lethalTrifecta = defineRule({
   id: "lethal-trifecta",

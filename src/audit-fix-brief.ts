@@ -14,7 +14,7 @@ import type {
 } from "./core/trifecta-fix.js";
 import type { VocabularyNoteTerm } from "./scan.js";
 
-/** A fix as the first screen says it: the problem, the edit, the units it lists. */
+/** A fix as the first screen says it: the problem, the edit if any, the units it lists. */
 export interface Brief {
   readonly problem: string;
   readonly edit: string | null;
@@ -69,96 +69,50 @@ function intake(legs: TrifectaLegs): string {
 
 /** Why three open legs matter, said once for every kind that holds them. */
 const leak = (v: Voice): string =>
-  `${v.who} can leak secrets: ${they(v)} can read private data, ${intake(v.legs)} and send data out`;
-
-/** Every named tool of the three legs, once each. */
-const legTools = (legs: TrifectaLegs): readonly string[] => [
-  ...new Set(named([...legs.private, ...legs.untrusted, ...legs.exfil])),
-];
-
-/** Which tool to drop when no shell grant carries two legs. */
-function dropOne(legs: TrifectaLegs): string {
-  const tools = legTools(legs);
-  return tools.length === 0
-    ? "remove one of the tools behind it"
-    : `remove one of ${ticked(tools)}`;
-}
+  `${v.who} can leak secrets: \`tools:\` let ${v.one ? "it" : "them"} read private data, ${intake(v.legs)} and send data out`;
 
 /** `` `a`, `b` ``. */
 const ticked = (names: readonly string[]): string =>
   `\`${names.join("`, `")}\``;
 
-/** Where an agent's tools are listed, said for this voice. */
-const theirTools = (v: Voice): string =>
-  `${v.one ? "its" : "their"} \`tools:\``;
-
 /** What one trifecta fix kind says, from its fields and the voice. */
 type Say<K extends TrifectaFix["kind"]> = (
   fix: TrifectaFixOf<K>,
   v: Voice,
-  agentsOnly: boolean,
-) => Omit<Brief, "names">;
+) => string;
 
 /**
- * Each fix kind's words. A kind without an entry fails `tsc`, so a new fix
- * kind cannot reach the first screen without a sentence of its own.
+ * Each fix kind's problem in plain words. A kind without an entry fails `tsc`,
+ * so a new fix kind cannot reach the first screen without a sentence of its own.
+ * It says no edit: the finding's own is the only one there is
+ * (`./core/trifecta-fix.ts`).
  */
 const SAY: { readonly [K in TrifectaFix["kind"]]: Say<K> } = {
-  "declare-tools": (_fix, v) => ({
-    problem: `${v.who} ${verb(v, "inherits", "inherit")} every tool because ${they(v)} ${verb(v, "has", "have")} no \`tools:\` line`,
-    edit: `list only the tools ${they(v)} ${verb(v, "needs", "need")}`,
-  }),
-  "remove-shell": (fix, v, agentsOnly) => ({
-    problem: leak(v),
-    edit: agentsOnly
-      ? `remove ${fix.shell} from ${theirTools(v)}`
-      : `remove ${fix.shell}`,
-  }),
-  "narrowed-still-counts": (fix, v) => ({
-    problem: leak(v),
-    edit: `remove ${fix.shell}, or one of the other tools`,
-  }),
-  "remove-a-tool": (_fix, v) => ({
-    problem: leak(v),
-    edit: dropOne(v.legs),
-  }),
-  "fix-yaml": (fix, v) => ({
-    problem: `${v.who} ${verb(v, "has", "have")} frontmatter that is not valid YAML, so every tool is open`,
-    // A repaired skill block may still fence nothing: the fence is its own step.
-    edit:
-      fix.field === "disallowed-tools"
-        ? "fix the YAML, then deny one leak tool in `disallowed-tools:`"
-        : "fix the YAML",
-  }),
-  "drop-pre-approval": (fix, v) => ({
-    problem: `${v.who} ${verb(v, "pre-approves", "pre-approve")} ${ticked(fix.tools)}, so it runs without asking you`,
-    edit: "drop the pre-approval from `allowed-tools:`",
-  }),
-  "add-fence": (fix, v) => ({
-    problem: `${v.who} ${verb(v, "inherits", "inherit")} every tool because ${they(v)} ${verb(v, "has", "have")} no \`disallowed-tools:\` line`,
-    edit: `add \`disallowed-tools: ${fix.deny.join(", ")}\``,
-  }),
-  "extend-fence": (fix, v) => ({
-    problem: `${v.who} ${verb(v, "blocks", "block")} too little in \`disallowed-tools:\``,
-    edit: `also deny ${ticked(fix.deny)}`,
-  }),
-  "fork-agent-holds": (fix, v) => ({
-    problem: `${v.who} ${verb(v, "runs", "run")} as agent \`${fix.agent}\`, which can read private data, ${intake(v.legs)} and send data out`,
-    edit: `drop one of those tools from \`tools:\` in ${fix.path}`,
-  }),
-  "fork-agent-open": (fix, v) => ({
-    problem: `${v.who} ${verb(v, "runs", "run")} as agent \`${fix.agent}\`, which may hold every tool`,
-    edit: null,
-  }),
+  "declare-tools": (_fix, v) =>
+    `${v.who} ${verb(v, "inherits", "inherit")} every tool because ${they(v)} ${verb(v, "has", "have")} no \`tools:\` line`,
+  "remove-shell": (_fix, v) => leak(v),
+  "narrowed-still-counts": (_fix, v) => leak(v),
+  "remove-a-tool": (_fix, v) => leak(v),
+  "fix-yaml": (_fix, v) =>
+    `${v.who} ${verb(v, "has", "have")} frontmatter that is not valid YAML, so every tool is open`,
+  "drop-pre-approval": (fix, v) =>
+    `${v.who} ${verb(v, "pre-approves", "pre-approve")} ${ticked(fix.tools)} in \`allowed-tools:\`, so it runs without asking you`,
+  "add-fence": (_fix, v) =>
+    `${v.who} ${verb(v, "inherits", "inherit")} every tool because ${they(v)} ${verb(v, "has", "have")} no \`disallowed-tools:\` line`,
+  "extend-fence": (_fix, v) =>
+    `${v.who} ${verb(v, "has", "have")} a \`disallowed-tools:\` line that blocks none of the three`,
+  "fork-agent-holds": (fix, v) =>
+    `${v.who} ${verb(v, "runs", "run")} as agent \`${fix.agent}\`, whose \`tools:\` can read private data, ${intake(v.legs)} and send data out`,
+  "fork-agent-open": (fix, v) =>
+    `${v.who} ${verb(v, "runs", "run")} as agent \`${fix.agent}\`, which may hold every tool`,
 };
 
 /** Calls the entry for this fix's own kind. */
 function sayFix<K extends TrifectaFix["kind"]>(
   fix: TrifectaFixOf<K>,
   v: Voice,
-  agentsOnly: boolean,
-): Omit<Brief, "names"> {
-  return SAY[fix.kind](fix, v, agentsOnly);
+): string {
+  return SAY[fix.kind](fix, v);
 }
 
 /** One group of trifecta findings with one fix: the units, their kinds, the fix. */
@@ -168,8 +122,8 @@ export interface TrifectaGroup {
   readonly fix: TrifectaFix;
   /** The tools that supplied each leg, shared by every unit in the group. */
   readonly legs: TrifectaLegs;
-  /** The full edit, kept when the short one would drop a fact it needs (`fork-agent-open`). */
-  readonly edit: string;
+  /** The finding's own edit, or null when it has none. */
+  readonly edit: string | null;
 }
 
 /**
@@ -191,9 +145,11 @@ export function trifectaBrief(g: TrifectaGroup): Brief {
     one: g.kinds.length === 1,
     legs: g.legs,
   };
-  const agentsOnly = g.kinds.every((k) => k === "subagent");
-  const said = sayFix(g.fix, v, agentsOnly);
-  return { ...said, edit: said.edit ?? g.edit, names: bareNames(g.names) };
+  return {
+    problem: sayFix(g.fix, v),
+    edit: g.edit,
+    names: bareNames(g.names),
+  };
 }
 
 /** Agents that list one tool name the platform no longer provides, or testbud does not know. */

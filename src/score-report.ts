@@ -114,6 +114,10 @@ const unitKey = ({ path, id, finding }: TrifectaUnit): string =>
 export const isTrifecta = (r: ScanReport, f: AnyFinding): boolean =>
   r.trifectaFindings.some((t) => unitKey(t) === aboutKey(f));
 
+/** The id of the rule that reports those units on this run. */
+export const trifectaRule = (r: ScanReport & Scored): string | undefined =>
+  r.findings.find((res) => res.findings.some((f) => isTrifecta(r, f)))?.rule;
+
 /**
  * The units the trifecta rule reports on this run, with what the scan knows of
  * each. A unit the config leaves out is not one of them, so no surface shows

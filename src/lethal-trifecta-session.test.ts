@@ -15,12 +15,16 @@
  *     three legs run with nobody asked;
  *   - a harness with no skill fence and no subagents reports none of it;
  *   - writing a `tools:` list or a `disallowed-tools:` line never costs a point,
- *     and neither does dropping a pre-approval.
+ *     and neither does dropping a pre-approval;
+ *   - no edit names a tool the unit holds, and every group of the report's JSON
+ *     carries text for its edit (testbud#1686);
+ *   - an edit that is given, once applied, ends its finding.
  */
 import { describe, test } from "vitest";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -32,10 +36,12 @@ import { join, relative, resolve } from "node:path";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { projectHome } from "./core/layout-lists.js";
 import { formatScanReport, TRIFECTA_SECTION, type ScanReport } from "./scan.js";
+import { TRIFECTA_DETECTORS } from "./scan-core.js";
 import { scanFiles } from "./scan-files.js";
 import { sharedBySession } from "./core/trifecta-fix.js";
-import { reportDeductions } from "./testing/graded.test-support.js";
-import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+import { legToolsIn } from "./testing/trifecta-fixes.test-support.js";
+import { auditScore, reportDeductions } from "./testing/graded.test-support.js";
+import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "./core/test-utils.js";
 import { ADAPTERS } from "./adapter-registry.js";
 import { type ScanInput } from "./core/rule.js";
 import { diskView } from "./host/disk-view.io.js";
@@ -51,6 +57,8 @@ const TRIFECTA_RULE = RULE_SET.rules
   .filter((r) => r.detector === "lethalTrifectaIssues")
   .map((r) => r.id)
   .join();
+
+const NO_LEGS = { private: [], untrusted: [], exfil: [] };
 
 const shown = <S extends ScanInput>(scan: S) => byDefaults(RULE_SET, scan);
 
@@ -178,7 +186,7 @@ for (const a of ADAPTERS.filter(fenced)) {
     const end = after.findIndex((l) => l !== "" && !l.startsWith(" "));
     const section = end === -1 ? after : after.slice(0, end);
     // Units in the same state share one group (three lines: mark + problem,
-    // → edit, the units), so there are exactly as many groups as distinct
+    // → edit if any, the units), so there are exactly as many groups as distinct
     // findings, never one per unit.
     const marks = section.filter((l) => /^ {2}[⚠✗] /.test(l));
     const distinct = new Set(
@@ -202,6 +210,51 @@ for (const a of ADAPTERS.filter(fenced)) {
     // Guards: points for a finding nobody has proven (testbud#1696, #392).
     assert.deepEqual(reportDeductions(r), []);
     cleanupTmpDir(dir);
+  });
+
+  test(`no edit names a tool, and every group of the JSON has one to print (${a.name})`, () => {
+    const dir = put(fixtureFiles(a));
+    const r = scan(dir);
+    for (const { name, finding } of r.trifectaFindings)
+      // Guards: testbud#1686, a skill told to deny the shell its own steps run.
+      assert.deepEqual(
+        legToolsIn(finding.edit ?? "", finding.legs),
+        [],
+        `${name}: ${finding.message}`,
+      );
+    const groups = auditScore(r).categories.flatMap((c) => [
+      ...(c.groups ?? []),
+      ...(c.advisoryGroups ?? []),
+    ]);
+    assert.ok(groups.length > 1);
+    for (const { problem, edit } of groups) {
+      // Guards: a null or empty `edit` in the report's JSON (schema v8 says text).
+      assert.match(edit, /^\S/, problem);
+      const page = edit.split("/blob/main/").at(1);
+      // Guards: a finding with no edit that points at a page that is not there.
+      if (page !== undefined) assert.ok(existsSync(join(REPO_ROOT, page)));
+    }
+    cleanupTmpDir(dir);
+  });
+
+  test(`a repaired header ends its own finding, and only that one (${a.name})`, () => {
+    /** What each header declares once its quote is closed, and what is left to say. */
+    const left = {
+      'disallowed-tools: "WebFetch, WebSearch, Bash': null,
+      'disallowed-tools: "Read': "extend-fence",
+      'allowed-tools: "Bash': "drop-pre-approval",
+    } as const;
+    for (const [broken, after] of Object.entries(left)) {
+      const found = (line: string) => {
+        const dir = put(fixtureFiles(a, { one: [`${line}\n`, ""] }));
+        const one = scan(dir).trifectaFindings.find((t) => t.name === "one");
+        cleanupTmpDir(dir);
+        return one?.finding.fix.kind ?? null;
+      };
+      assert.equal(found(broken), "fix-yaml", broken);
+      // Guards: an edit that leaves its own finding standing.
+      assert.equal(found(`${broken}"`), after, broken);
+    }
   });
 
   test(`taking tools away never makes a skill run unasked (${a.name})`, () => {
@@ -237,6 +290,23 @@ for (const a of ADAPTERS.filter((x) => !fenced(x) && !x.subagents)) {
     cleanupTmpDir(dir);
   });
 }
+
+for (const a of ADAPTERS)
+  test(`the detector itself offers no edit that names a tool (${a.name})`, () => {
+    // A harness whose units the scan does not read still has the detector, and
+    // its own word for the shell; "Read" and an MCP name are in every case.
+    const shell = a.dialect.builtinAgentTools.filter((t) =>
+      ["Bash", "shell"].includes(t),
+    );
+    const lists = [["*"], ["Read", "WebFetch", ...shell]];
+    const found = lists.map((tools) =>
+      TRIFECTA_DETECTORS.unit(tools, a.dialect, {}),
+    );
+    assert.ok(found.some((f) => f !== null));
+    for (const f of found)
+      // Guards: testbud#1686 on a harness whose shell has another name.
+      assert.deepEqual(legToolsIn(f?.edit ?? "", f?.legs ?? NO_LEGS), []);
+  });
 
 /** {@link fixtureFiles} and the harness list `lint` needs. */
 const listed = (a: HarnessAdapter): Record<string, string> => ({
@@ -298,7 +368,7 @@ const lintAnnotates = (a: HarnessAdapter): void => {
       assert.equal(at(t), 0, `${t.name}\n${out}`);
     const inheriting = r.trifectaFindings.filter(inherits);
     assert.ok(inheriting.length > 0, "the fixture has units that only inherit");
-    const share = sharedBySession(inheriting.map((t) => t.finding.edit));
+    const share = sharedBySession(inheriting.length);
     const shared = notes.filter((l) => l.includes(share.problem));
     assert.equal(shared.length, 1, out);
     assert.doesNotMatch(shared[0] ?? "", /file=/);

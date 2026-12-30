@@ -137,10 +137,14 @@ export interface Ended {
 }
 
 /**
- * The mock's arguments. Plugins, which `codexMockArgs` turns off, are on only
- * for a session that has one: with them Codex starts to clone its catalog into
- * the home and does not wait for that to end, so the home cannot be removed.
+ * With plugins on, Codex downloads its catalog into the home and does not wait
+ * for that to end, so a test that then removed the home failed with ENOTEMPTY.
+ * It opens this file first and gives up when it cannot: a directory here means
+ * the download never starts (`startup_sync.rs`, 0.153.0 and 0.180.0).
  */
+const CATALOG_LOCK = ".codex/.tmp/plugins.sync.lock";
+
+/** The mock's arguments. Plugins, which `codexMockArgs` turns off, are on only for a session that has one. */
 const mockArgs = (
   { plugin }: ScriptedSession,
   url: string,
@@ -165,6 +169,7 @@ export async function runSession(session: ScriptedSession): Promise<Ended> {
     CODEX_HOME: join(home, ".codex"),
     ...codexMockEnv(),
   };
+  mkdirSync(join(home, CATALOG_LOCK), { recursive: true });
   mkdirSync(cwd, { recursive: true });
   await install(session, env);
   const model = await startModel(calls);

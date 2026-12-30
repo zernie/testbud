@@ -32,11 +32,10 @@ export interface Said {
   /** What the findings of ONE mistake share, for a price that counts mistakes. */
   readonly mistake?: string;
   /**
-   * The unit inherits the problem from the session it runs in, and this is what
-   * would end it there. `lint` says all of a rule's such findings in one line
+   * The unit inherits the problem from the session it runs in. `lint` says all of a rule's such findings in one line
    * ({@link RuleSpec.inherited}): the risk is the session's (#539).
    */
-  readonly inherited?: { readonly edit: string };
+  readonly inherited?: true;
   /** The fix `audit` and `optimize` recommend; absent when they recommend none. */
   readonly fix?: FindingFix;
   /** The finding and its edit in a few words, for the first screen. */

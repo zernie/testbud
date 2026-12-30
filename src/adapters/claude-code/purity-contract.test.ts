@@ -255,3 +255,20 @@ test("`testbud compile` exits 1 on a skill or agent spec without `purity`", () =
   }
   cleanupTmpDir(dir);
 });
+
+test("a refused level says which tools stand behind each of the three", async () => {
+  const refused = [
+    ...(await agentErrors(
+      agent({ purity: "bounded", tools: ["Read", "WebSearch", "WebFetch"] }),
+    )),
+    ...(await skillErrors(skill({ purity: "bounded" }))),
+  ].filter((e) => e.type === "purity-trifecta");
+  assert.equal(refused.length, 2);
+  for (const { message } of refused) {
+    // Guards: a refusal the author cannot act on. The author declared the level, so
+    // giving up one of the three is a fair ask here, unlike in `audit` (testbud#1686).
+    assert.match(message, /private data \(Read/);
+    assert.match(message, /outside content \(Web/);
+    assert.doesNotMatch(message, /null|undefined/);
+  }
+});

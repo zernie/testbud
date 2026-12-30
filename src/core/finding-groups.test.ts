@@ -46,5 +46,7 @@ describe("namesLine and groupLine", () => {
     expect(groupLine({ problem: "p", edit: "e", names: ["a"] })).toBe(
       "a: p → e",
     );
+    // Guards: `→ null` on a finding that has no edit.
+    expect(groupLine({ problem: "p", edit: null, names: ["a"] })).toBe("a: p");
   });
 });

@@ -1,4 +1,4 @@
-<!-- testbud:sha256:b2efc8209f216a74 compiled from CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:5e04c9b47852b5c3 compiled from CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -282,11 +282,11 @@ BUILD + TOOLING + GENERATED:
 
 ### Before You Open A Pull Request
 
-**Guidance only** — Before changing what a rule, a file kind, a command or a config key means, or when opening a pull request, read the "Before you open a pull request" section of CONTRIBUTING.md. [Details](docs/contributing/rules.md#before-you-open-a-pull-request)
+**Guidance only** — Before changing what a rule, file kind, command or config key means, or when opening a pull request, read "Before you open a pull request" in CONTRIBUTING.md. Before undrafting a PR that adds or changes an export, command, config key or report field (fixes too), run the `ship-a-feature` skill and answer: will this shape force a breaking change later? [Details](docs/contributing/rules.md#before-you-open-a-pull-request)
 
 ### Lead With Easy Adoption
 
-**Guidance only** — Public docs — and the README's FIRST SCREEN especially — must make CLEAR and UP-FRONT that adopting testbud is LOW-FRICTION because SKILLS + HOOKS do the mechanical work for you. [Details](docs/contributing/rules.md#lead-with-easy-adoption)
+**Guidance only** — Public docs — and the README's FIRST SCREEN especially — must make CLEAR and UP-FRONT that adopting testbud is LOW-FRICTION: SKILLS + HOOKS do the mechanical work. [Details](docs/contributing/rules.md#lead-with-easy-adoption)
 
 ### Progressive Adoption
 
@@ -310,7 +310,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Surface Architecture Decisions
 
-**Guidance only** — The user is often flying BLIND on structure — they cannot see WHERE you put a file, whether a thing is CORE vs an ADAPTER vs a PORT, or whether you extended something vs created a sibling. [Details](docs/contributing/rules.md#surface-architecture-decisions)
+**Guidance only** — Tell the user WHERE you put a file, whether a thing is CORE, an ADAPTER or a PORT, and whether you extended something or created a sibling: they cannot see it. [Details](docs/contributing/rules.md#surface-architecture-decisions)
 
 ### Doc Per Rule
 
@@ -358,7 +358,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Ts Essentials
 
-**Guidance only** — USE `ts-essentials` — it is installed as a RUNTIME dependency (`package.json` `dependencies`, `^10.2.1`), so import what it ships instead of hand-rolling an equivalent. [Details](docs/contributing/rules.md#ts-essentials)
+**Guidance only** — USE `ts-essentials`, a RUNTIME dependency: import what it ships instead of hand-rolling an equivalent. [Details](docs/contributing/rules.md#ts-essentials)
 
 ### Jsdoc Is The Api Reference
 
@@ -371,7 +371,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Prod Grade Gha Cli
 
-**Guidance only** — The CLI and the GitHub Action are production-grade, first-class surfaces — for most users CI is how testbud actually runs — and must be kept that way, not treated as afterthoughts. The Action holds no logic: its bash maps inputs to CLI flags and posts what the CLI printed. [Details](docs/contributing/rules.md#prod-grade-gha-cli)
+**Guidance only** — The CLI and the GitHub Action are production-grade, first-class surfaces — for most users CI is how testbud actually runs — and must be kept that way. The Action holds no logic: its bash maps inputs to CLI flags and posts what the CLI printed. [Details](docs/contributing/rules.md#prod-grade-gha-cli)
 
 ### Cohesive Cli Surface
 
@@ -383,7 +383,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Dual Language Tests
 
-**Guidance only** — Harness/eval test SCRIPTS must run whether authored in JavaScript (`.mjs` / `.cjs` / `.js`) or TypeScript (`.ts` / `.mts` / `.cts`) — neither language is second-class. [Details](docs/contributing/rules.md#dual-language-tests)
+**Guidance only** — Harness/eval test SCRIPTS must run whether authored in JavaScript (`.mjs` / `.cjs` / `.js`) or TypeScript (`.ts` / `.mts` / `.cts`). [Details](docs/contributing/rules.md#dual-language-tests)
 
 ### One Schema Not Two Guards
 

@@ -212,7 +212,9 @@ function NotedUnits({ groups }: { groups: readonly FindingGroup[] }) {
         {groups.map((g) => (
           <li key={JSON.stringify([g.problem, g.edit, g.harnesses])}>
             <p>{g.problem}</p>
-            <p className="text-foreground-soft">To close it: {g.edit}</p>
+            <p className="break-words text-foreground-soft">
+              To close it: {g.edit}
+            </p>
             <p className="break-words font-mono text-[13px] text-muted-foreground">
               {g.names.join(", ")}
             </p>

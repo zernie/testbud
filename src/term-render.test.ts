@@ -58,3 +58,14 @@ describe("groupBlock", () => {
     ).toEqual(groupBlock(g, { ...o, paint: plain }));
   });
 });
+
+describe("a group with no edit", () => {
+  it("leaves the edit's line out when there is no edit", () => {
+    const o = { indent: "", mark: "⚠", tone: "warn", paint: plain } as const;
+    // Guards: `→ null`, or an arrow with nothing after it.
+    expect(groupBlock({ problem: "P", edit: null, names: ["a"] }, o)).toEqual([
+      "⚠ P",
+      "  a",
+    ]);
+  });
+});

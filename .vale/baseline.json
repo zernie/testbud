@@ -45,7 +45,7 @@
   "docs/rules/hook-script-exists.md": 14,
   "docs/rules/instruction-import-resolves.md": 9,
   "docs/rules/instruction-reference-resolves.md": 10,
-  "docs/rules/lethal-trifecta.md": 52,
+  "docs/rules/lethal-trifecta.md": 46,
   "docs/rules/mark-refs.md": 5,
   "docs/rules/mcp-config.md": 1,
   "docs/rules/mcp-hook-target-resolves.md": 3,

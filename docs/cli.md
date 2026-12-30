@@ -769,8 +769,8 @@ notes                                                 A  100/100
     not graded · names: run with --verbose
 
 Fix first
-  1. 1 skill pre-approves `Bash`, so it runs without asking you
-     → drop the pre-approval from `allowed-tools:`
+  1. 1 skill pre-approves `Bash` in `allowed-tools:`, so it runs
+     without asking you
      release-notes                               lethal-trifecta
 
   full report: .testbud/report/testbud-report.html · or run with --verbose

@@ -147,7 +147,7 @@ describeSurfaces(
     skills: {
       kind: "file",
       mark: "✅",
-      file: "src/adapters/claude-code/skill-listing-delivery.test.ts",
+      file: "src/adapters/claude-code/skill-listing-delivery.binary.test.ts",
     },
     subagents: {
       kind: "file",

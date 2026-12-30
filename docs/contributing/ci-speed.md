@@ -96,7 +96,7 @@ Changed on 2026-12-29 for [#1554](https://github.com/zernie/testbud/issues/1554)
 
 The six are the three shards, `macos-unit` after them, `macos-harness` and `macos-quickstart`. The account runs five macOS jobs at once, so two pull requests pushed together wait for each other. A new push cancels the older run. `alpine` (143 s on 2026-12-28) starts when the required macOS jobs end, so it adds its own time to `platform.yml`. `check` now ends with the slowest job of `ci.yml`, not with `check-suite`.
 
-Changed on 2026-12-31: `skill-listing-delivery` (Claude Code and Codex) and Codex's `model-request` are now `*.binary.test.ts`, so `loading-nightly` asks the newest agents too. The three take 7 s on a dev container (Linux); all 28 files take 65 s there with `claude` and `codex` installed. They already ran in the Linux and macOS unit jobs, so a push costs the same.
+Changed on 2026-12-31: `skill-listing-delivery` (Claude Code and Codex) and Codex's `model-request` are now `*.binary.test.ts`, so `loading-nightly` asks the newest agents too. The three take 7 s on a dev container (Linux). All 28 files take 65 s there with `claude` and `codex` installed. They already ran in the Linux and macOS unit jobs, so a push costs the same.
 
 Added on 2026-12-30: `src/planted-problems.binary.test.ts`, which starts the real `claude` and `codex` on every mistake that costs points and on the same repository without it, 9 to 17 s on a dev container (Linux), and `src/adapters/claude-code/session-agent.binary.test.ts`. Both run in the unit shards and in `loading-nightly`.
 

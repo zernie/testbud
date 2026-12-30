@@ -148,7 +148,7 @@ function bigSkill(name: string): void {
   );
 }
 
-/** Five such skills: 5 × (1,500 + `- sN: `) = 7,530 chars, over the 1,211 left of 6,000. */
+/** Five such skills: 5 × (1,500 + `- sN: `) = 7,530 chars, over the 6,000 limit. */
 function overTheListingBudget(): void {
   ["s1", "s2", "s3", "s4", "s5"].forEach(bigSkill);
 }
@@ -183,14 +183,28 @@ describe("under every limit", () => {
   });
 });
 
-describe("the skill listing over Claude Code's listing budget (1,211 of 6,000 chars left)", () => {
+describe("a listing that fits the limit, but not beside Claude Code's own skills", () => {
+  it("lint says nothing, and an edit to CLAUDE.md passes; audit says it is cut", async () => {
+    bigSkill("s1");
+    expect((await lint()).out).not.toContain("skill listing");
+    append("CLAUDE.md", "- Prefer small PRs.\n");
+    // Guards: a new user's first edit after `init` turned lint red, because
+    // testbud's own skills did not fit beside the harness's.
+    expect((await lint()).code).toBe(0);
+    expect((await run(["audit", "--verbose"])).out).toContain(
+      "the harness cuts every skill's description to fit",
+    );
+  });
+});
+
+describe("the skill listing over Claude Code's listing budget (6,000 chars)", () => {
   beforeEach(overTheListingBudget);
 
   it("with no file: a note naming the command, never a finding, and why it matters", async () => {
     const r = await lint();
     expect(r.code).toBe(0);
     expect(r.out).toContain(
-      "skill listing 7,530 chars, 6,319 over the 1,211 limit (after 4,789 for the harness's own skills)",
+      "skill listing 7,530 chars, 1,530 over the 6,000 limit (the harness's own skills take 4,789 of it)",
     );
     expect(r.out).toContain("cuts every skill's description");
     expect(r.out).toContain(UPDATE_BASELINE_COMMAND);
@@ -258,7 +272,7 @@ describe("what moves a limit", () => {
     );
     put(".claude/settings.json", '{"skillListingBudgetFraction": 0.0001}');
     const r = await lint();
-    expect(r.out).toContain("skill listing 105 chars, 105 over the 0 limit");
+    expect(r.out).toContain("skill listing 105 chars, 45 over the 60 limit");
     expect(r.out).toContain("skillListingBudgetFraction");
   });
 
@@ -357,7 +371,7 @@ describe("init records the baseline only where it is needed", () => {
     overTheListingBudget();
     const r = await init();
     expect(r.out).toContain(
-      "skill-listing is 7,530 chars, over the limit of 1,211",
+      "skill-listing is 7,530 chars, over the limit of 6,000",
     );
     expect(r.out).toContain(`Recorded ${BASELINE_FILE} — commit it`);
     expect(existsSync(join(dir, BASELINE_FILE))).toBe(true);

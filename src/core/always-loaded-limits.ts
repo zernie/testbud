@@ -10,9 +10,13 @@
  *   - instructions — the instruction budget (`InstructionBudget.limit`). The
  *     selected output style loads beside the instructions and has no limit of
  *     its own, so it is counted with them against this one;
- *   - skill listing — the listing budget (`SkillListingBudget`), less what the
- *     harness's own skills take of it, past which skills lose description text
- *     or their place in the list. A committed setting can move it.
+ *   - skill listing — the listing budget (`SkillListingBudget`), past which
+ *     skills lose description text or their place in the list. A committed
+ *     setting can move it. The harness's own skills come out of the same
+ *     budget, so a listing can lose text while the repository's part is under
+ *     it. That is `crowded`: said by the audit, never a finding, because the
+ *     harness's share moves with each of its releases (2,929 to 4,789 in one
+ *     jump) and a repository nobody touched must not turn red over it.
  *
  * WHY THE LIMIT DOES NOT GATE ON ITS OWN. Real repositories sit several times
  * over the instruction budget, and a rule that fails every one of them on day
@@ -57,7 +61,7 @@ export interface PartLimit {
   readonly source: LimitSource;
   /** What the harness does past it — said as a consequence, not a cost. */
   readonly onExceed: "warns" | "truncates" | ListingOverflow;
-  /** What the harness's own skills already took out of `limit`. */
+  /** What the harness's own skills take out of `limit`. */
   readonly builtIn?: number;
 }
 
@@ -68,6 +72,8 @@ export interface LimitCheck {
   readonly parts: readonly PartLimit[];
   /** The parts strictly over their limit. */
   readonly over: readonly PartLimit[];
+  /** The parts under their limit that no longer fit beside the harness's own share. */
+  readonly crowded: readonly PartLimit[];
 }
 
 /** The instructions' part: the committed instructions plus the selected style. */
@@ -104,11 +110,11 @@ function listingLimit(
     return [{ ...part, limit: override, source: { kind: "config" } }];
   return harness.kind === "not-modelled"
     ? []
-    : [{ ...part, ...roomFor(harness) }];
+    : [{ ...part, ...harnessLimit(harness) }];
 }
 
-/** What a listing limit leaves the repository's own skills, and who set it. */
-function roomFor({
+/** A listing limit as the harness acts on it: who set it, and its own share. */
+function harnessLimit({
   limit,
   setBy,
   builtIn,
@@ -117,10 +123,12 @@ function roomFor({
     setBy === undefined
       ? { kind: "harness" }
       : { kind: "setting", name: setBy };
-  return builtIn === undefined
-    ? { limit, source }
-    : { limit: Math.max(0, limit - builtIn), source, builtIn };
+  return builtIn === undefined ? { limit, source } : { limit, source, builtIn };
 }
+
+/** Whether a part under its limit is pushed over it by the harness's own share. */
+const isCrowded = ({ size, limit, builtIn = 0 }: PartLimit): boolean =>
+  size > 0 && size <= limit && size + builtIn > limit;
 
 /** Check each limited part against its limit. */
 export function checkAlwaysLoadedLimits(
@@ -136,6 +144,7 @@ export function checkAlwaysLoadedLimits(
     unit: weight.unit,
     parts,
     over: parts.filter((p) => p.size > p.limit),
+    crowded: parts.filter(isCrowded),
   };
 }
 
@@ -210,11 +219,11 @@ export const CONSEQUENCE: Readonly<Record<PartLimit["onExceed"], string>> = {
   "omits-skills": ": the harness leaves skills out of the list past it",
 };
 
-/** Why the room is smaller than the harness's documented limit, when it is. */
+/** How much of the limit the harness's own skills take, when it is known. */
 export const describeBuiltIn = ({ builtIn }: PartLimit): string =>
   builtIn === undefined
     ? ""
-    : ` (after ${n(builtIn)} for the harness's own skills)`;
+    : ` (the harness's own skills take ${n(builtIn)} of it)`;
 
 /** Where the limit came from, when the reader set it; the harness's own goes unsaid. */
 export function describeSource(source: LimitSource): string {
@@ -238,6 +247,18 @@ export function describeOver(p: PartLimit, unit: string): string {
   return (
     `${PART_LABEL[p.part]} ${n(p.size)} ${unit}, ${n(p.size - p.limit)} over the ${n(p.limit)} limit` +
     `${describeBuiltIn(p)}${describeSource(p.source)}${CONSEQUENCE[p.onExceed]}`
+  );
+}
+
+/**
+ * One crowded part, as one short line:
+ * `skill listing 2,236 chars and the harness's own 4,789 are 1,025 over the 6,000 limit`.
+ */
+export function describeCrowded(p: PartLimit, unit: string): string {
+  const own = p.builtIn ?? 0;
+  return (
+    `${PART_LABEL[p.part]} ${n(p.size)} ${unit} and the harness's own ${n(own)} are ` +
+    `${n(p.size + own - p.limit)} over the ${n(p.limit)} limit${describeSource(p.source)}${CONSEQUENCE[p.onExceed]}`
   );
 }
 

@@ -29,11 +29,11 @@ same limits; the detector is `checkAlwaysLoadedLimits` in
 Each number is the one the harness itself publishes or acts on. testbud does
 not invent thresholds.
 
-| part                                                  | Claude Code                                                                                                                         | Codex                                                                          |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| **instructions** (the selected output style included) | 40,000 characters: the floor of the CLI's large-file warning                                                                        | 32,768 bytes: `project_doc_max_bytes`, past which Codex **silently truncates** |
-| **skill listing**                                     | about 1,200 characters: a listing budget of 6,000, less 4,789 for Claude Code's own skills. Past it every description is cut to fit | 8,000 at thread start, past which skills are left out                          |
-| **output style**                                      | no limit of its own; counted with the instructions                                                                                  | not supported                                                                  |
+| part                                                  | Claude Code                                                                                             | Codex                                                                          |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| **instructions** (the selected output style included) | 40,000 characters: the floor of the CLI's large-file warning                                            | 32,768 bytes: `project_doc_max_bytes`, past which Codex **silently truncates** |
+| **skill listing**                                     | 6,000 characters, past which every description is cut to fit. Claude Code's own skills take 4,789 of it | 8,000 at thread start, past which skills are left out                          |
+| **output style**                                      | no limit of its own; counted with the instructions                                                      | not supported                                                                  |
 
 Where the numbers come from:
 
@@ -43,8 +43,10 @@ Where the numbers come from:
   defaults to 0.01. Characters per token is **4** for a fixed set of older
   models and **3** for every other model. testbud uses the floor:
   200,000 × 3 × 0.01 = **6,000**. Claude Code's own skills come out of the same
-  budget: 4,789 characters on 2.1.358, up from 2,929 on 2.1.187, so your
-  repository has about **1,200** left. A model with a 1M window has 30,000 in all.
+  budget: 4,789 characters on 2.1.358, up from 2,929 on 2.1.187. So
+  descriptions start to be cut once yours pass about **1,200**. `audit` says so.
+  `lint` does not, because that number moves with Claude Code's releases and
+  your repository should not fail over one. A model with a 1M window has 30,000 in all.
 - **Claude Code instructions.** The CLI warns per file at 5% of the window in
   characters, never below 40,000 (read from the large-file warning in the
   Claude Code 2.1.296 binary). testbud uses that floor, and holds the sum of the
@@ -136,10 +138,17 @@ skills lose text the model picks them by, and may never trigger. `testbud
 audit` says so in its always-loaded block:
 
 ```
-  limits (chars): instructions 10 of 40,000 · skill-listing 7,530 of 1,211 (after 4,789 for the harness's own skills)
-  ⚠ always-loaded skill listing 7,530 chars, 6,319 over the 1,211 limit (after
-    4,789 for the harness's own skills): the harness cuts every skill's
+  limits (chars): instructions 10 of 40,000 · skill-listing 7,530 of 6,000 (the harness's own skills take 4,789 of it)
+  ⚠ always-loaded skill listing 7,530 chars, 1,530 over the 6,000 limit (the
+    harness's own skills take 4,789 of it): the harness cuts every skill's
     description to fit
+```
+
+Under the limit but not beside the harness's own skills, the line is a note:
+
+```
+  ℹ always-loaded skill listing 2,236 chars and the harness's own 4,789 are 1,025
+    over the 6,000 limit: the harness cuts every skill's description to fit
 ```
 
 **To make room:** shorten the descriptions, hide a skill you only run by its
@@ -181,8 +190,8 @@ descriptions, and testbud describes the newest one.
 | an old `.testbud/context-creep.json` exists                                              | finding naming the file and the command that migrates it ([below](#migrating-from-testbudcontext-creepjson)) |
 
 ```
-✗ always-loaded skill listing 7,530 chars, 6,319 over the 1,211 limit (after
-  4,789 for the harness's own skills): the harness cuts every skill's
+✗ always-loaded skill listing 7,530 chars, 1,530 over the 6,000 limit (the
+  harness's own skills take 4,789 of it): the harness cuts every skill's
   description to fit
   Grew 7,578 → 7,598 chars (+20) over the recorded baseline. Changed:
   CLAUDE.md (instructions) +20.
@@ -202,7 +211,7 @@ up. This is the rule PHPStan, Psalm, ESLint's unpruned suppressions and
 `betterer ci` apply to a stale baseline entry.
 
 ```
-✗ always-loaded skill listing 7,530 chars, 6,319 over the 1,211 limit …
+✗ always-loaded skill listing 7,530 chars, 1,530 over the 6,000 limit …
   The size went down: 7,578 → 7,540 chars (-38), below the recorded baseline,
   which still allows the old size. That headroom can be regrown without a
   finding. Record the new, lower number with `testbud lint --update-baseline`.
@@ -214,7 +223,7 @@ You do not need to know the flag. **`testbud init` records the baseline** on a
 repository that is over a limit and has none, and says so:
 
 ```
-✓ always-loaded context: skill-listing is 7,530 chars, over the limit of 1,211.
+✓ always-loaded context: skill-listing is 7,530 chars, over the limit of 6,000.
   Recorded .testbud/baseline.json — commit it. CI now fails only if it grows past that size.
 ```
 
@@ -255,7 +264,7 @@ command.
 `testbud compile` prints the size after it writes, against each limit:
 
 ```
-always-loaded context: 7,598 chars — instructions 68/40,000 · skill-listing 7,530/1,211 (over a limit; grew past the baseline — `testbud lint` fails)
+always-loaded context: 7,598 chars — instructions 68/40,000 · skill-listing 7,530/6,000 (over a limit; grew past the baseline — `testbud lint` fails)
 ```
 
 ## The file

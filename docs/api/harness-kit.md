@@ -483,7 +483,8 @@ session's own style folder, in exact case.
 drops descriptions, cuts them, or leaves skills out. `budget.limit(settings)` gets the same COMMITTED settings
 and returns `{ limit, setBy?, builtIn?, onExceed? }` in the dialect's unit.
 `setBy` names the committed setting that moved it off the default; `builtIn` is
-what the harness's own skills take of it, so the repository gets the rest;
+what the harness's own skills take of it, so `audit` can say the list is cut
+while the repository's part is still under the limit (`lint` checks `limit` alone);
 `onExceed` is what happens past it (`drops-descriptions` when unsaid). Claude Code returns 6,000
 characters (`skillListingBudgetFraction` moves it); Codex returns 8,000
 (`[skills] max_context_tokens` replaces it). The

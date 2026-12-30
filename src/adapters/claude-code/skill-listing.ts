@@ -45,7 +45,7 @@
  * The listing is measured against it as the sum of each entry's display width
  * (`Bun.stringWidth`, not `.length`) plus one newline between entries, over
  * every listed skill — bundled, user and plugin skills included, not only the
- * repository's. So the bundled ones are taken off first ({@link BUILT_IN_SIZE});
+ * repository's. So the bundled ones are reported beside it ({@link BUILT_IN_SIZE});
  * user and plugin skills are per machine and are not. Its floor is 200 000 × 3 × 0.01 = 6 000 characters, and that
  * floor is {@link claudeCodeListingBudget}: the window and the chars per token
  * depend on the model a person picks, so the smallest a commit can be sure of

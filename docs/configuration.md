@@ -375,7 +375,7 @@ Some rules take options as a second element:
 
 [`context-creep`](rules/context-creep.md) checks what the harness loads at
 session start against the harness's own limit for each part: 40,000
-characters of instructions and about 1,200 of skill listing on Claude Code, 32,768
+characters of instructions and 6,000 of skill listing on Claude Code, 32,768
 bytes of instructions and 8,000 of skill listing on Codex. Override either
 part for this repository:
 

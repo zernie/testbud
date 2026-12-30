@@ -257,6 +257,7 @@ import {
 import {
   checkAlwaysLoadedLimits,
   describeBuiltIn,
+  describeCrowded,
   describeOver,
 } from "./core/always-loaded-limits.js";
 import {
@@ -2107,6 +2108,9 @@ function limitLines(
   return [
     `  limits (${check.unit}): ${row}`,
     ...limitOverLines(w, loaded).map((l) => `  ${l}`),
+    ...check.crowded.map(
+      (p) => `  ℹ always-loaded ${describeCrowded(p, check.unit)}`,
+    ),
   ];
 }
 

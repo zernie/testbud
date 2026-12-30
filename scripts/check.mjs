@@ -273,6 +273,11 @@ const READERS = [
     name: "undecided-shrink",
     cmd: "node scripts/check-undecided-shrink.ts",
   },
+  // And for the facts about an agent that say no source yet.
+  {
+    name: "old-facts-shrink",
+    cmd: "node scripts/check-old-facts-shrink.ts",
+  },
   { name: "typedoc", cmd: "npx typedoc" },
   { name: "doc-links", cmd: "npm run docs:links" },
   // Vale (ai-tells) over README.md and docs/: a file's error count may only go down.

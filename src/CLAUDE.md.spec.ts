@@ -24,6 +24,8 @@ The engine reads a harness in five rungs. DISCOVER, PARSE and DERIVE are adapter
 | CHECK | rules are functions over the model only | partial: migrated rule modules import core only (${file("src/rules/CLAUDE.md")}); the rest are still rows in \`src/rules/index.ts\`; none reads a derived model yet |
 | FIX | a fix is an edit; its test applies it and lints again | absent: a rule carries a \`cure\` tag (who fixes it) and a sentence for the edit, not the edit itself (${file("src/core/rule.ts")}) |
 
+What an adapter states about its agent is held to the agent itself, in four steps: ASK the real program, RECORD its answer in a file, STATE the fact by hand in the adapter, HOLD the two together in a test that starts nothing. The nightly run asks the newest agents again. \`src/testing/agent-facts.test-support.ts\` has the steps, and \`facts.test-support.ts\` in each adapter has the source of each fact.
+
 Each new port method gets a case in the conformance kit (${file("src/adapter-conformance.ts")}) and a test on Claude Code and Codex. The hook runtime is exempt: it keeps its own minimal reads and never loads the model; its import graph is pinned by assertions (${file("src/hook-runtime-graph.test.ts")}). Known gap: Codex loads only the root \`AGENTS.md\` at a repo-root session and this repo has none, so a Codex contributor sees neither this file nor the root rules (#696).`,
   },
 

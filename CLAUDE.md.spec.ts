@@ -253,7 +253,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "model-the-harness-not-the-disk": guidance(
-      "Model what the harness does, as its adapter declares: which files it loads, in what order and scope, which fields it honours or ignores; a file it does not load gets a reason, never a silent drop. A harness fact is measured on the real program and says where (`capturedFrom`); one nobody measured is unknown and never costs points.",
+      "Model what the harness does, as its adapter declares: which files it loads, in what order and scope, which fields it honours or ignores; a file it does not load gets a reason, never a silent drop. A harness fact says in its adapter's `facts.test-support.ts` where it comes from; one nobody measured is unknown and never costs points.",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "model-the-harness-not-the-disk",

@@ -29,7 +29,8 @@ const registration: HookProtocol["registration"] = (on, matcher, command) => {
   return { hooks: { [on]: [entry] } };
 };
 
-export const codexHookProtocol: HookProtocol = {
+/** Each field has its source in `facts.test-support.ts`. */
+export const codexHookProtocolStated = {
   name: "codex",
   blockExitCode: 2,
   canary: codexCanaryTable,
@@ -70,4 +71,6 @@ export const codexHookProtocol: HookProtocol = {
     registration,
     codexLayout.projectRootTokens,
   ),
-};
+} satisfies HookProtocol;
+
+export const codexHookProtocol: HookProtocol = codexHookProtocolStated;

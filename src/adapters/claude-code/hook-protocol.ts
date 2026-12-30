@@ -29,7 +29,8 @@ const registration: HookProtocol["registration"] = (
   return { hooks: { [on]: [entry] } };
 };
 
-export const claudeCodeHookProtocol: HookProtocol = {
+/** Each field has its source in `facts.test-support.ts`. */
+export const claudeCodeHookProtocolStated = {
   name: "claude-code",
   blockExitCode: 2,
   canary: claudeCodeCanaryTable,
@@ -88,4 +89,7 @@ export const claudeCodeHookProtocol: HookProtocol = {
     registration,
     claudeCodeLayout.projectRootTokens,
   ),
-};
+} satisfies HookProtocol;
+
+export const claudeCodeHookProtocol: HookProtocol =
+  claudeCodeHookProtocolStated;

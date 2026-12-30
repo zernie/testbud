@@ -64,6 +64,21 @@ The model's subject is what the harness DOES, as its adapter declares it, not wh
 
 Our parser is not the harness's parser. A check that predicts what a harness accepts runs our code, not the harness's, so it can drift without a test noticing. That holds beyond skills: settings files and hook matchers are modelled the same way. Each such model names the harness's parser and the version it was checked against (`capturedFrom` on the dialect), pins every measured difference in a test against that parser's recorded answers, and links the open gap to an issue. Motivating case: #1182, where js-yaml 4.3 began to load `description: &x a: b`, which Claude Code's Bun.YAML refuses. `src/core/frontmatter-read.differential.test.ts` holds the recorded answers, and #1186 tracks the open gap.
 
+Each fact in a registered adapter's `dialect.ts`, `layout.ts` and `hook-protocol.ts` says where it comes from, in the `facts.test-support.ts` beside them: `observed` (the program was asked), `vendor-doc` (a page, with the day it was read) or `judgement` (testbud's own call). A fact that does not say so does not compile. The facts older than this rule are on a `grandfathered` list. CI refuses a new name on it (`scripts/check-old-facts-shrink.ts`), and [#1714](https://github.com/zernie/testbud/issues/1714) tracks proving the rest. An observed fact goes through four steps:
+
+| step   | what happens                                                          | where                                          |
+| ------ | --------------------------------------------------------------------- | ---------------------------------------------- |
+| ask    | a probe starts the real program and puts one question to it           | `ask` in the adapter's `facts.test-support.ts` |
+| record | the answer is a committed file                                        | `src/adapters/<harness>/observed/`             |
+| state  | a person writes the fact, because a changed fact can change a grade   | the adapter's own files                        |
+| hold   | a test that starts nothing compares the fact with the recorded answer | `src/agent-facts.test.ts`                      |
+
+Every night the newest agents are asked again, and an answer that is not the recorded one makes the night red. To take the new answer, run `npx vitest run src/agent-facts.binary.test.ts -u`, read the diff, and change the adapter until `src/agent-facts.test.ts` is green.
+
+To prove a grandfathered fact, add a probe to `src/testing/agent-facts.test-support.ts` and an `ask` to each adapter, then replace its name on the list with `observed`. If the vendor publishes the fact as a list or a schema, read that before writing a probe. One thing is left to the reviewer: a probe that asks too little.
+
+A test that a feature of testbud works with an agent runs at night too. It is not a fact, and needs no source.
+
 The newest release of a harness is the one testbud follows. A fact about what it does has a test that asks the real program through `testWithBinary` (`src/testing/binaries.test-support.ts`): on a scripted model or none, with a home of its own, on files the test wrote, never on a stranger's repository. It runs on the pinned version in pull requests and on the newest one every night (`loading-nightly` in `platform.yml` selects the tag `testWithBinary` puts on it). When the newest differs, change the fact and its test, not the test alone. A fact nobody measured is left out of the dialect: a check that needs it says `unknown` and takes no points.
 
 ## a-fix-is-proven-by-relinting

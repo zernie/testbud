@@ -1,4 +1,4 @@
-<!-- testbud:sha256:5e04c9b47852b5c3 compiled from CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:f8225e86d78cdb60 compiled from CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -198,7 +198,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Model The Harness Not The Disk
 
-**Guidance only** — Model what the harness does, as its adapter declares: which files it loads, in what order and scope, which fields it honours or ignores; a file it does not load gets a reason, never a silent drop. A harness fact is measured on the real program and says where (`capturedFrom`); one nobody measured is unknown and never costs points. [Details](docs/contributing/rules.md#model-the-harness-not-the-disk)
+**Guidance only** — Model what the harness does, as its adapter declares: which files it loads, in what order and scope, which fields it honours or ignores; a file it does not load gets a reason, never a silent drop. A harness fact says in its adapter's `facts.test-support.ts` where it comes from; one nobody measured is unknown and never costs points. [Details](docs/contributing/rules.md#model-the-harness-not-the-disk)
 
 ### A Fix Is Proven By Relinting
 

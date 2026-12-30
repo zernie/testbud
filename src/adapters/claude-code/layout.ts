@@ -46,7 +46,8 @@ const claudeCodeHookSwitches: HookSwitchesReader = ({ settings }) => {
     : [];
 };
 
-export const claudeCodeLayout: PluginLayout = {
+/** Each field has its source in `facts.test-support.ts`. */
+export const claudeCodeLayoutStated = {
   name: "claude-code",
   // Both homes of each surface: a repository's own `.claude/`, and the root of
   // a published plugin. Claude Code reads both, in two namespaces.
@@ -158,4 +159,6 @@ export const claudeCodeLayout: PluginLayout = {
       folderRuleRe: folderRuleFileRe(claudeCodeLayout) ?? /(?!)/,
     });
   },
-};
+} satisfies PluginLayout;
+
+export const claudeCodeLayout: PluginLayout = claudeCodeLayoutStated;

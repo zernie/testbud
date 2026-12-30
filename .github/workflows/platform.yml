@@ -464,8 +464,8 @@ jobs:
       - name: Sandbox scenario ${{ matrix.scenario }}
         run: node test/e2e/sandbox-scenarios/run-scenario.ts --scenario "${{ matrix.scenario }}"
 
-  # What testbud says an agent does, asked of the NEWEST agents: every `*.binary.test.ts`. A
-  # pull request runs the same files on the pinned versions, so an agent that changes what it
+  # What testbud says an agent does, asked of the NEWEST agents: every test that
+  # starts one. A pull request runs the same tests on the pinned versions, so an agent that changes what it
   # does is seen here first, and no pull request turns red over somebody else's release.
   # No key and no model call: a test points the agents at an address nothing listens on, or at
   # a server it starts itself. Copilot and Cursor run here only: testbud has no adapter for them, so
@@ -473,9 +473,9 @@ jobs:
   loading-nightly:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    # Not run in CI yet. `sandbox-nightly` does the same install and more in 108 to 206 s; on a
-    # dev container the agents install in 10 s and the 18 files take 46 s.
-    timeout-minutes: 5
+    # On a dev container the 396 tests take 162 s with `claude` and `codex` installed;
+    # `sandbox-nightly` does the same install and more in 108 to 206 s.
+    timeout-minutes: 8
     env:
       # A missing agent fails the test instead of skipping it.
       TESTBUD_REQUIRE_BINARIES: claude,codex,copilot,cursor-agent
@@ -500,8 +500,9 @@ jobs:
           bash /tmp/install-cursor.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/cursor-agent" --version
-      # A name filter, so a new `*.binary.test.ts` is in it without an edit here.
-      - run: npx vitest run --project unit .binary.test.ts
+      # By the tag `testWithBinary` puts on every test it gates, so a new one is in it whatever
+      # its file is called.
+      - run: npx vitest run --project unit --tags-filter=real-binary
       # The skills name an exact testbud version, which no release can move: red once it is a
       # major version behind npm. Not on a pull request, which did not make it old.
       - name: The version the skills download is not a major behind

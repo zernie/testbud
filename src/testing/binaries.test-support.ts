@@ -25,6 +25,13 @@ import type { TestFunction, TestOptions } from "vitest";
 /** The comma list of binaries a run requires, e.g. `claude,codex`. */
 export const REQUIRE_BINARIES_ENV = "TESTBUD_REQUIRE_BINARIES";
 
+/**
+ * The vitest tag every gated test carries, so the nightly run on the newest
+ * agents (platform.yml, `loading-nightly`) selects them by what they do: a new
+ * real-agent test is in it whatever its file is called.
+ */
+export const REAL_BINARY_TAG = "real-binary";
+
 /** The binaries {@link REQUIRE_BINARIES_ENV} names, trimmed, empties dropped. */
 export function requiredBinaries(
   env: Readonly<Record<string, string | undefined>>,
@@ -128,7 +135,11 @@ export function testWithBinary(
     second: TestFunction | TestOptions,
     third?: TestFunction | number,
   ): void => {
-    register(gate, name, callShape(second, third));
+    const { options, fn } = callShape(second, third);
+    register(gate, name, {
+      options: { ...options, tags: [REAL_BINARY_TAG] },
+      fn,
+    });
   };
 }
 

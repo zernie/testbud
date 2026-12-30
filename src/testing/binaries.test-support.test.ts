@@ -13,6 +13,7 @@ import { expect, test } from "vitest";
 
 import { ADAPTERS } from "../adapter-registry.js";
 import {
+  REAL_BINARY_TAG,
   REQUIRE_BINARIES_ENV,
   decideBinaryGate,
   probeBinary,
@@ -90,17 +91,18 @@ test("probeBinary: a binary whose --version fails is broken, not missing", () =>
 // The run arm, in both vitest call shapes: node always answers `--version`.
 const withNode = testWithBinary(process.execPath, {});
 withNode(
-  "testWithBinary runs a (name, fn, timeout) test",
-  () => {
-    expect(true).toBe(true);
+  "testWithBinary runs a (name, fn, timeout) test, tagged for the nightly run",
+  ({ task }) => {
+    // Guards: testbud#1680, a real-agent test the nightly run never picked up.
+    expect(task.tags).toContain(REAL_BINARY_TAG);
   },
   10_000,
 );
 withNode(
-  "testWithBinary runs a (name, options, fn) test",
+  "testWithBinary runs a (name, options, fn) test, tagged too",
   { timeout: 10_000 },
-  () => {
-    expect(true).toBe(true);
+  ({ task }) => {
+    expect(task.tags).toContain(REAL_BINARY_TAG);
   },
 );
 

@@ -27,6 +27,8 @@ const sourceTier = {
 
 export default defineConfig({
   test: {
+    // `testWithBinary` puts it on every test that starts a real agent; the nightly run selects by it.
+    tags: [{ name: "real-binary" }],
     projects: [
       {
         ...sourceTier,

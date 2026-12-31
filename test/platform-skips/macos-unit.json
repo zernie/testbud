@@ -226,5 +226,11 @@
     "name": "a skill that lacks a header or a description cursor is left out exactly where testbud says so [skipped: cursor-agent is not on PATH]",
     "kind": "not-installed",
     "reason": "testbud has no adapter for cursor, only a test one; the nightly loading job runs this test on the newest release"
+  },
+  {
+    "file": "src/agent-load.binary.test.ts",
+    "name": "an agent file that lacks a field, on cursor is an agent exactly where testbud says so [skipped: cursor-agent is not on PATH]",
+    "kind": "not-installed",
+    "reason": "testbud has no adapter for cursor, only a test one; the nightly loading job runs this test on the newest release"
   }
 ]

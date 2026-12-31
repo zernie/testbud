@@ -41,7 +41,9 @@ const Verdict = Schema.Union([
     is: Schema.Literal("right"),
     by: Schema.Literal("program"),
     /** The test that runs the real agent on this kind of mistake. */
-    test: Schema.String.check(Schema.isPattern(/^src\/.+\.binary\.test\.ts$/)),
+    test: Schema.String.check(
+      Schema.isPattern(/^src\/.+\.real-agent\.test\.ts$/),
+    ),
   }),
   /** A person read this file. Never written by an agent or by the update. */
   Schema.Struct({

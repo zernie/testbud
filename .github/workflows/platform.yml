@@ -509,7 +509,7 @@ jobs:
       # The older files hold both kinds of test; the tag is on the ones that start an agent.
       - name: The older files on test/real-agent/grandfathered.json
         if: ${{ !cancelled() }}
-        run: npx vitest run --project unit --tags-filter=real-agent
+        run: npx vitest run --project unit --tags-filter=real-agent $(node -p 'Object.keys(require("./test/real-agent/grandfathered.json")).join(" ")')
       # The skills name an exact testbud version, which no release can move: red once it is a
       # major version behind npm. Not on a pull request, which did not make it old.
       - name: The version the skills download is not a major behind

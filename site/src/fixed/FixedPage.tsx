@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { FixCard } from "./FixCard";
 import { FIXES, pullUrl, shortDate, STATUS_READ_AT, type Fix } from "./fixes";
 
-/** The `/fixed` page: every agent-setup fix sent to another project, merged first. */
+/** The `/fixed` page: every agent-setup fix sent to another project, then those a report led to. */
 
 const SETUP_CHECK = "https://zernie.com/setup/";
 
@@ -46,6 +46,10 @@ export function FixedPage() {
           Get your setup checked
         </Button>
         <Group title="Merged" fixes={FIXES.merged} />
+        <Group
+          title="Reported by zernie, fixed by the project"
+          fixes={FIXES.reported}
+        />
         <Group title="Open" fixes={FIXES.open} />
         <Group title="Closed" fixes={FIXES.closed} />
         <section className="mt-14 flex flex-col items-start gap-6 rounded-2xl bg-muted p-7 sm:flex-row sm:items-center sm:justify-between sm:p-9">

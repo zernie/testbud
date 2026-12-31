@@ -36,6 +36,10 @@
     "rails/rails#60979": {
       "state": "open",
       "date": "2026-12-24"
+    },
+    "Yeachan-Heo/oh-my-claudecode#6173": {
+      "state": "merged",
+      "date": "2026-12-27"
     }
   },
   "stars": {
@@ -47,6 +51,7 @@
     "cline/cline": 72400,
     "shadcn-ui/ui": 131700,
     "mozilla/pdf.js": 54300,
-    "rails/rails": 59300
+    "rails/rails": 59300,
+    "Yeachan-Heo/oh-my-claudecode": 41482
   }
 }

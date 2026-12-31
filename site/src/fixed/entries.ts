@@ -1,6 +1,6 @@
 /**
- * Agent-setup fixes sent to other open source projects: what each one does and how it was checked,
- * written by hand. Whether it is merged comes from `status.json`, which `scripts/refresh-fixes.ts`
+ * Agent-setup fixes in other open source projects, sent or reported: what each one does and how it
+ * was checked, written by hand. Whether it is merged comes from `status.json`, which `scripts/refresh-fixes.ts`
  * reads from GitHub at every deploy; `fixes.ts` joins the two. To add a fix: the landing-site
  * skill, "Fixes sent to other projects".
  */
@@ -15,6 +15,12 @@ export interface Entry {
   readonly checked: string;
   /** `testbud audit` reported this exact problem. Set only when a saved run shows it. */
   readonly foundWithTestbud?: true;
+  /**
+   * Set when zernie reported the problem and the project wrote the fix, so `pull` is theirs.
+   * `issue` is the public report; leave it out for a private one, and add that entry only after
+   * the project agreed to be listed.
+   */
+  readonly reported?: { readonly issue?: number };
 }
 
 export const ENTRIES: readonly Entry[] = [
@@ -73,5 +79,13 @@ export const ENTRIES: readonly Entry[] = [
     pull: 13622,
     what: "Updates the CLI skill to cn review, the new name of cn check, and three lines of AGENTS.md.",
     checked: "Ran each command on CLI 1.5.47: exit 1 before, 0 after.",
+  },
+  {
+    repo: "Yeachan-Heo/oh-my-claudecode",
+    pull: 6173,
+    what: "Removes two setup hooks that were registered under an event that never starts them, and cleans up old state when a session ends.",
+    checked:
+      "The maintainer confirmed the report, and hooks.json on the dev branch no longer lists the two scripts.",
+    reported: { issue: 5290 },
   },
 ];

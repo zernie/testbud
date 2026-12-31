@@ -199,6 +199,11 @@ export const CI_JOBS_NOT_COVERED = [
     why: "pr-title.yml: the Conventional-Commit title linter — reads the PR title, not the tree",
   },
   {
+    job: "sync",
+    cmd: "",
+    why: "labels.yml: syncs .github/labels.yml to the repository's labels (a dry run on a pull request) — acts on GitHub, checks nothing in the tree",
+  },
+  {
     job: "release",
     cmd: "",
     why: "release.yml: semantic-release on main — publishes, checks nothing",

@@ -2,10 +2,14 @@
  * `hook-matcher` — a hook `matcher` that does not fire as written: a tool-name
  * typo, a pattern that does not compile, an MCP pattern that reaches no tool, or
  * a declared server by a name its tools do not carry. A pattern that misses some
- * servers, and a server declared nowhere, are said and cost nothing: it may be
+ * servers or every name we tried, and a server declared nowhere, are said and cost nothing: it may be
  * on purpose, and the user may have the server. See docs/rules/hook-matcher.md.
  */
-import { UNSURE, type WeightByKind } from "../core/weight-by-kind.js";
+import {
+  UNSURE,
+  type Unpriced,
+  type WeightByKind,
+} from "../core/weight-by-kind.js";
 import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
 
 type Matcher = ScanInput["hookMatcherFindings"][number];
@@ -44,6 +48,13 @@ const SAYS: {
     f.suggestion === undefined
       ? null
       : { problem: dead(f, "matches no MCP tool"), edit: useSuggested(f) },
+  "mcp-unlikely": (f) =>
+    f.suggestion === undefined
+      ? null
+      : {
+          problem: `A hook may never fire: matcher "${f.matcher}" does not look like an MCP tool name`,
+          edit: useSuggested(f),
+        },
   "mcp-narrow": (f) => ({
     problem: `A hook may skip some MCP tools: matcher "${f.matcher}" is too narrow`,
     edit: useSuggested(f),
@@ -64,11 +75,18 @@ const SAYS: {
   "not-a-source": () => null,
 };
 
+/** Kinds found by trying names on the matcher, not by reading what it says. */
+type Guessed = Extract<
+  Matcher["kind"],
+  "mcp-unlikely" | "mcp-narrow" | "mcp-misses-declared" | "mcp-undeclared"
+>;
+
 const DEAD = { price: "dead-matcher" } as const;
 
 /**
  * What each kind weighs. Which servers a user has, and which of them a pattern
  * was meant for, cannot be seen from here, so what is said of either is a guess.
+ * A guess has no price (`Guessed`): giving it one does not compile.
  */
 const WEIGHTS = {
   "tool-typo": DEAD,
@@ -76,12 +94,14 @@ const WEIGHTS = {
   "permission-syntax": DEAD,
   "no-tool-name": DEAD,
   "mcp-form": DEAD,
+  "mcp-unlikely": UNSURE,
   "mcp-narrow": UNSURE,
   "mcp-misses-declared": UNSURE,
   "mcp-other-name": DEAD,
   "mcp-undeclared": UNSURE,
   "not-a-source": DEAD,
-} as const satisfies WeightByKind<Matcher["kind"], "dead-matcher">;
+} as const satisfies WeightByKind<Matcher["kind"], "dead-matcher"> &
+  Readonly<Record<Guessed, Unpriced>>;
 
 const findings = (scan: ScanInput): readonly Finding<Matcher["kind"]>[] =>
   scan.hookMatcherFindings.map((f) => {

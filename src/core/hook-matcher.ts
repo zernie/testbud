@@ -38,9 +38,12 @@
  *    of a real built-in tool (`bash` → `Bash`). The names are the ones a hook sees (#1021).
  * 2. **invalid-regex** — the matcher does not COMPILE. A dead hook no other check
  *    catches, and its own finding rather than a silent skip.
- * 3. **mcp-form** — an MCP-ish matcher that can match NO MCP tool name at all:
- *    a literal the dialect does not read as one MCP tool (`mcp_memory_search`),
- *    or a pattern that matches none of the synthetic probes (`mcp_memory_*`).
+ * 3. **mcp-form** — an MCP-ish matcher the harness compares by equality, and
+ *    does not read as one MCP tool (`mcp_memory_search`). An MCP-ish PATTERN is
+ *    called dead only by what its language says (`./unmatchable-matcher.ts`).
+ *    **mcp-unlikely** — a pattern that matches none of the synthetic probes
+ *    (`mcp_memory_.*`). Some server may still have a name it matches, so it is
+ *    said as a likely slip and never as a dead hook (#1716).
  * 4. **mcp-narrow** — an MCP-ish pattern that DOES fire, but not on the server
  *    naming that occurs in the wild. `mcp__[^_]+__[^_]+` cannot cross the `_` in
  *    `Google_Calendar`; `mcp__\w+__\w+` cannot cross the `-` in the uuid form —
@@ -129,6 +132,8 @@ export type HookMatcherKind =
   | "permission-syntax"
   | "no-tool-name"
   | "mcp-form"
+  /** No MCP tool name we tried matches; one we did not think of may. */
+  | "mcp-unlikely"
   /** It reaches some MCP tools; whether it misses one the user has is not known. */
   | "mcp-narrow"
   /** It pins no server, and misses one declared here; whether on purpose is not known. */
@@ -204,7 +209,11 @@ function isBareToolToken(token: string): boolean {
 // ---------------------------------------------------------------------------
 
 /** The matcher can match NO MCP tool name — the hook is dead. */
-function unreachableFinding(matcher: string, spelling: Spelling): Untagged {
+function unreachableFinding(
+  matcher: string,
+  spelling: Spelling,
+  kind: "mcp-form" | "mcp-unlikely",
+): Untagged {
   const server = recoverMcpServer(matcher, spelling);
   const suggestion =
     server === null ? undefined : nameIn(spelling, server, ".*");
@@ -213,11 +222,16 @@ function unreachableFinding(matcher: string, spelling: Spelling): Untagged {
     suggestion === undefined
       ? ` Use the form \`${form}\`, or a pattern that produces it.`
       : ` Did you mean "${suggestion}"?`;
+  const named = `MCP tools are named \`${form}\``;
+  const problem = {
+    "mcp-form": `matches no MCP tool name — ${named}, so this hook never fires.`,
+    "mcp-unlikely": `may match no MCP tool name — ${named}, and none that testbud tried matches.`,
+  }[kind];
   return {
     matcher,
-    kind: "mcp-form",
+    kind,
     ...(suggestion === undefined ? {} : { suggestion }),
-    message: `Hook matcher "${matcher}" matches no MCP tool name — MCP tools are named \`${form}\`, so this hook never fires.${hint}`,
+    message: `Hook matcher "${matcher}" ${problem}${hint}`,
   };
 }
 
@@ -244,7 +258,7 @@ function mcpPatternFinding(
   names: McpNames,
 ): Untagged | null {
   if (!mcpProbes(matcher, names.spelling).some((p) => re.test(p)))
-    return unreachableFinding(matcher, names.spelling);
+    return unreachableFinding(matcher, names.spelling, "mcp-unlikely");
   return narrowMatcherFinding(matcher, re, names);
 }
 
@@ -310,16 +324,20 @@ function mcpFinding(
       (name) => name === "" || mayNameOneTool(name, spelling),
     )
       ? resolution()
-      : unreachableFinding(matcher, spelling);
-  return Option.match(compileHere(form.source), {
-    // The harness compiles it and this Node does not: nothing to try it with.
-    onNone: () => null,
-    onSome: (re) =>
-      mcpPatternFinding(matcher, re, {
-        spelling,
-        declared: ownServersInToolNames(context.around, context.dialect),
-      }) ?? resolution(),
-  });
+      : unreachableFinding(matcher, spelling, "mcp-form");
+  return (
+    // Dead by what its language says; past this line a miss proves nothing.
+    unmatchableFinding(matcher, context.dialect) ??
+    Option.match(compileHere(form.source), {
+      // The harness compiles it and this Node does not: nothing to try it with.
+      onNone: () => null,
+      onSome: (re) =>
+        mcpPatternFinding(matcher, re, {
+          spelling,
+          declared: ownServersInToolNames(context.around, context.dialect),
+        }) ?? resolution(),
+    })
+  );
 }
 
 // ---------------------------------------------------------------------------

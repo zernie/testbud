@@ -32,6 +32,8 @@ describe("subagent-frontmatter", () => {
     const f = missing("left-out", "description");
     expect(f).toMatchObject({ path: "agents/broken.md", price: "frontmatter" });
     expect(f?.fix?.edit).toContain('Add the missing description to "agents/');
+    // Guards: the only advice being to describe a page that was never an agent.
+    expect(f?.fix?.edit).toContain("remove its `name`");
   });
 
   it.each(["loads", "unknown"] as const)(

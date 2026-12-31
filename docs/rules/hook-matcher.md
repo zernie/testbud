@@ -126,21 +126,39 @@ the agent's, not the Node you run testbud on: `(?i:bash)` works on Claude Code,
 and Codex reads Rust's regex syntax, so a matcher in Rust's own syntax is left
 alone there.
 
-### mcp-form — the pattern can reach no MCP tool name at all
+### mcp-form: a name that is no MCP tool's
 
 ```jsonc
 { "matcher": "mcp_memory_search" }  // single underscores → not a tool name
 { "matcher": "mcp-memory-search" }  // hyphens → not a tool name
-{ "matcher": "mcp_memory_*" }       // matches no `mcp__…__…` name
-{ "matcher": "^mcp__srv$" }         // anchored so it can't reach the tool segment
+{ "matcher": "mcp__memory" }        // a server with no tool
 ```
 
-The probes include a server segment containing an underscore
+Claude Code compares such a matcher with the tool's name as a whole, so it can
+never be equal to one, and the hook is dead. When the server can be recovered, the
+corrected `mcp__<server>__.*` form is suggested.
+
+Older versions differ: 2.1.187 read a matcher with a hyphen as a pattern, so
+`mcp__my-server` fired there. It does not on 2.1.358, which is what testbud goes by.
+
+### mcp-unlikely: a pattern that looks like a slip
+
+```jsonc
+{ "matcher": "mcp_memory_.*" }             // single underscores
+{ "matcher": "^mcp__srv$" }                // stops before the tool
+{ "matcher": "mcp__my[-_]server__run" }    // fires, if you have a server "my-server"
+```
+
+testbud tries a dozen made-up tool names on the pattern, and none matched. That does
+not prove that nothing can: the third one works. So it is said as "may match no MCP
+tool", **costs no points**, and is [at most a warning](#severity). Only a pattern that
+[needs a character no tool name holds](#no-tool-name) is called dead.
+
+The names tried include a server segment containing an underscore
 (`mcp__Google_Calendar__list_events`) and one containing hyphens
 (`mcp__4f54037d-…__update_event`), plus probes **derived from the matcher's own
 literal segments** — so a correctly scoped `mcp__memory__.*` or
-`mcp__memory__search.*` is never called unreachable. When the server segment can
-be recovered, the corrected `mcp__<server>__.*` form is suggested.
+`mcp__memory__search.*` draws no finding.
 
 ### mcp-narrow — it fires, but not on real server names
 

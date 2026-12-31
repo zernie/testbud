@@ -367,7 +367,7 @@ The two test adapters import `testbud/harness/kit` and nothing else, as yours wo
 
 ⁴ Which files the agent starts its MCP servers from: [the table](rules/mcp-config.md#scope). "Tested in CI" means the real program and testbud give the same answer on every repository of the test tables. "Compared by hand" means they did on 42 public repositories on 2026-12-28, and CI tests testbud's side only.
 
-⁵ Which skills the model never hears of, because the file has no header or no usable description: [the table](rules/skill-frontmatter.md#what-each-agent-does). "Tested nightly" means the newest real program is asked every night, not on a pull request. Cursor's program reports its skills to its server, and that report is what the test reads: the list the server then shows the model cannot be seen from outside.
+⁵ Which skills the model never hears of, because the file has no header or no usable description: [the table](rules/skill-frontmatter.md#what-each-agent-does). "Tested nightly" means the newest real program is asked every night, not on a pull request. Cursor's program reports its skills to its server, and that report is what the test reads: the list the server then shows the model cannot be seen from outside. Which agent files each program loads: [the other table](rules/subagent-frontmatter.md#what-each-agent-does).
 
 **The key discriminator is integration tests, not Lint.** Everyone converges on Lint (AGENTS.md is becoming universal). The gate is _mockability_. OpenCode is the case that splits the matrix mid-row: mockable (integration tests are reachable) but with in-process plugin hooks instead of shell processes (`shellHooks:false`, no `hookProtocol`).
 

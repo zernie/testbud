@@ -66,7 +66,8 @@ export const suite = bindHarnessSuite(vitestRegistrar, ADAPTERS);
 /** `sharedSuite(title, body)`: the same body as every registered adapter's cell. */
 export const sharedSuite = bindSharedSuite(vitestRegistrar, ADAPTERS);
 
-const AGENTS = [...ADAPTERS, ...AGENT_PROTOTYPES] as const;
+/** The registered adapters, and the prototypes of agents that have none yet. */
+export const AGENTS = [...ADAPTERS, ...AGENT_PROTOTYPES] as const;
 
 /** `suite`, with a cell for each prototype agent as well. */
 export const agentSuite = bindHarnessSuite(vitestRegistrar, AGENTS);

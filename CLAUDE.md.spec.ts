@@ -301,7 +301,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "harness-parity-and-extensibility": guidance(
-      "Any new capability is designed for every harness and for extension from the start, before you write code.",
+      "Design a new capability for all four agents (Claude Code, Codex, Copilot, Cursor) before coding; an unmeasured fact is an issue in `AGENT_FACTS`.",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "harness-parity-and-extensibility",
@@ -317,7 +317,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "test-both-harnesses": guidance(
-      "testbud is MULTI-HARNESS, so a test of a HARNESS-FACING capability must cover BOTH adapters (Claude Code AND Codex), never just Claude Code by default.",
+      "A test of a harness-facing capability covers all four agents through `agentSuite`; an open cell names its issue.",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "test-both-harnesses",

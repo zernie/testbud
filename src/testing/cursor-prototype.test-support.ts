@@ -94,6 +94,15 @@ const dialect: HarnessDialect = {
     capturedFrom:
       "the skills cursor-agent 2026.12.23-045d656 reports to its server, 2026-12-28",
   },
+  // Every file is an agent, one with no name under its file name: the reverse of
+  // Claude Code. Held to the real program by `../agent-load.binary.test.ts`. A
+  // project's file with no header at all is left out, which this cannot say (#1717).
+  experimental_agentFiles: {
+    unnamed: { project: "agent", plugin: "agent" },
+    undescribed: { project: "agent", plugin: "agent" },
+    capturedFrom:
+      "the subagents cursor-agent 2026.12.23-045d656 reports to its server, 2026-12-31; cursor.com/docs/subagents calls both fields optional",
+  },
   experimental_hookMatcherSubjects: {
     events: MATCHED_EVENTS,
     toolNames: {

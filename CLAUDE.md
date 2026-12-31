@@ -1,4 +1,4 @@
-<!-- testbud:sha256:5e04c9b47852b5c3 compiled from CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:40f28322f2aabd52 compiled from CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -222,7 +222,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Harness Parity And Extensibility
 
-**Guidance only** — Any new capability is designed for every harness and for extension from the start, before you write code. [Details](docs/contributing/rules.md#harness-parity-and-extensibility)
+**Guidance only** — Design a new capability for all four agents (Claude Code, Codex, Copilot, Cursor) before coding; an unmeasured fact is an issue in `AGENT_FACTS`. [Details](docs/contributing/rules.md#harness-parity-and-extensibility)
 
 ### Adapter Aware Lint Rules
 
@@ -230,7 +230,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Test Both Harnesses
 
-**Guidance only** — testbud is MULTI-HARNESS, so a test of a HARNESS-FACING capability must cover BOTH adapters (Claude Code AND Codex), never just Claude Code by default. [Details](docs/contributing/rules.md#test-both-harnesses)
+**Guidance only** — A test of a harness-facing capability covers all four agents through `agentSuite`; an open cell names its issue. [Details](docs/contributing/rules.md#test-both-harnesses)
 
 ### Test Both Platforms
 

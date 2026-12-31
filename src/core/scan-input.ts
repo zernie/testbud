@@ -127,6 +127,7 @@ export interface ScanInput {
         | "permission-syntax"
         | "no-tool-name"
         | "mcp-form"
+        | "mcp-unlikely"
         | "mcp-narrow"
         | "mcp-misses-declared"
         | "mcp-other-name"

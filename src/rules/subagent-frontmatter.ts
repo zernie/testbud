@@ -37,6 +37,8 @@ const WEIGHTS = {
   // A project's file without a name is a page to the agent, reported elsewhere;
   // no program was run on the rest (a name that is a list, say).
   "no-name": UNSURE,
+  // The `name` is what makes the file an agent to the harness: without one it is
+  // a page. So an agent it leaves out is broken, whatever else reads the file.
   "no-description": { price: "frontmatter" },
   loads: UNSURE,
   unknown: UNSURE,
@@ -59,7 +61,7 @@ function fixOf(f: Issue): Pick<Said, "fix"> {
     fix: {
       surface: f.path,
       cause: `agent ${labelOf(f)} is ${f.message}`,
-      edit: `Add the missing ${f.missing.join(" + ")} to "${f.path}". A subagent without it won't register, so it can never be dispatched.`,
+      edit: `Add the missing ${f.missing.join(" + ")} to "${f.path}". Without it the file is no agent of the session. If it was never meant to be one, remove its \`name\`.`,
       confidence: "likely",
     },
   };

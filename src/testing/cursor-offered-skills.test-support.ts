@@ -1,5 +1,5 @@
 /**
- * The skills the real `cursor-agent` has for the model, with no account: it is
+ * The skills and subagents the real `cursor-agent` has, with no account: it is
  * started against a server on this machine that signs it in, names one model
  * and asks for its context, as Cursor's own server does.
  *
@@ -7,7 +7,8 @@
  * with its description or with the reason the program refused it ("Description
  * is required"). The list the model reads is written by Cursor's server, which
  * nothing here sees; a refused skill reaches that server with no description
- * and no name but its path.
+ * and no name but its path. A subagent comes with its name and whatever stands
+ * for its description, an empty one included.
  *
  * The message shapes are the few fields this needs, read off the program
  * (2026.12.23-045d656).
@@ -35,7 +36,8 @@ const { root } = protobuf.parse(`
   message Skill {
     string path = 1; string parse_error = 4; bool only_by_hand = 8;
   }
-  message Context { repeated Skill skills = 29; }
+  message Subagent { string path = 1; string name = 2; string description = 3; }
+  message Context { repeated Subagent subagents = 22; repeated Skill skills = 29; }
   message Success { Context context = 1; }
   message Result { Success success = 1; }
   message ExecAnswer { Result context = 10; }
@@ -56,19 +58,24 @@ const Answer = Schema.Struct({
     context: Schema.Struct({
       success: Schema.Struct({
         context: Schema.Struct({
-          skills: Schema.Array(
-            Schema.Struct({
-              path: Schema.String,
-              parseError: Schema.optional(Schema.String),
-              onlyByHand: Schema.optional(Schema.Boolean),
-            }),
+          subagents: Schema.optional(
+            Schema.Array(Schema.Struct({ name: Schema.String })),
+          ),
+          skills: Schema.optional(
+            Schema.Array(
+              Schema.Struct({
+                path: Schema.String,
+                parseError: Schema.optional(Schema.String),
+                onlyByHand: Schema.optional(Schema.Boolean),
+              }),
+            ),
           ),
         }),
       }),
     }),
   }),
 });
-type Skills = typeof Answer.Type.exec.context.success.context.skills;
+type Context = typeof Answer.Type.exec.context.success.context;
 const isAnswer = Schema.is(Answer);
 
 /** A frame on a stream: one byte of flags, four of length, the message. */
@@ -80,8 +87,8 @@ const framed = (message: Buffer): Buffer => {
   return Buffer.concat([head, message]);
 };
 
-/** The skills in the first whole frame that answers for the context, if it came. */
-function skillsIn(stream: Buffer): Skills | null {
+/** The context in the first whole frame that answers for the context, if it came. */
+function contextIn(stream: Buffer): Context | null {
   if (stream.length < HEAD) return null;
   const end = HEAD + stream.readUInt32BE(1);
   if (stream.length < end) return null;
@@ -91,8 +98,8 @@ function skillsIn(stream: Buffer): Skills | null {
     .decode((stream.readUInt8(0) & GZIPPED) === 0 ? body : gunzipSync(body))
     .toJSON();
   return isAnswer(message)
-    ? message.exec.context.success.context.skills
-    : skillsIn(stream.subarray(end));
+    ? message.exec.context.success.context
+    : contextIn(stream.subarray(end));
 }
 
 const part = (value: unknown) =>
@@ -126,7 +133,7 @@ type Listener = (
 ) => void;
 
 const answering =
-  (found: (skills: Skills) => void): Listener =>
+  (found: (context: Context) => void): Listener =>
   (req, res) => {
     const type = req.headers["content-type"] ?? "application/json";
     res.setHeader("content-type", type);
@@ -138,8 +145,8 @@ const answering =
     let stream = Buffer.alloc(0);
     req.on("data", (chunk: Buffer) => {
       stream = Buffer.concat([stream, chunk]);
-      const skills = skillsIn(stream);
-      if (skills !== null) found(skills);
+      const context = contextIn(stream);
+      if (context !== null) found(context);
     });
   };
 
@@ -189,10 +196,14 @@ async function serve(listener: Listener) {
 const TIMEOUT_MS = 45_000;
 
 /** The program, reaching only `url`: no proxy, and no account in its home. */
-const start = (url: string, { cwd, home }: AgentSession) =>
+const start = (url: string, { cwd, home, plugin }: AgentSession) =>
   spawn(
     "cursor-agent",
-    ["-e", url, "--api-key", "none", "--trust", "-p", "hi"],
+    [
+      ...["-e", url, "--api-key", "none", "--trust"],
+      ...(plugin === undefined ? [] : ["--plugin-dir", plugin]),
+      ...["-p", "hi"],
+    ],
     {
       cwd,
       env: { PATH: process.env["PATH"], HOME: home },
@@ -213,24 +224,33 @@ const ended = (agent: ReturnType<typeof start>): Promise<never> =>
     });
   });
 
-export const cursorOffers: SkillOffer = async (session) => {
+/** What one start of the program has for the model. */
+async function contextOf(session: AgentSession): Promise<Context> {
   mkdirSync(session.home, { recursive: true });
-  const heard = new EventEmitter<{ skills: [Skills] }>();
-  const answered = new Promise<Skills>((resolve) => {
-    heard.once("skills", resolve);
+  const heard = new EventEmitter<{ context: [Context] }>();
+  const answered = new Promise<Context>((resolve) => {
+    heard.once("context", resolve);
   });
   using server = await serve(
-    answering((skills) => {
-      heard.emit("skills", skills);
+    answering((context) => {
+      heard.emit("context", context);
     }),
   );
   const agent = start(server.url, session);
   try {
-    const skills = await Promise.race([answered, ended(agent)]);
-    return skills
-      .filter((s) => s.parseError === undefined && s.onlyByHand !== true)
-      .map((s) => basename(dirname(s.path)));
+    return await Promise.race([answered, ended(agent)]);
   } finally {
     agent.kill("SIGKILL");
   }
-};
+}
+
+export const cursorOffers: SkillOffer = async (session) =>
+  ((await contextOf(session)).skills ?? [])
+    .filter((s) => s.parseError === undefined && s.onlyByHand !== true)
+    .map((s) => basename(dirname(s.path)));
+
+/** The names of the subagents it has: its own, a project's and a plugin's. */
+export const cursorAgents = async (
+  session: AgentSession,
+): Promise<readonly string[]> =>
+  ((await contextOf(session)).subagents ?? []).map(({ name }) => name);

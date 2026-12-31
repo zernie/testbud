@@ -96,7 +96,7 @@ Changed on 2026-12-29 for [#1554](https://github.com/zernie/testbud/issues/1554)
 
 The six are the three shards, `macos-unit` after them, `macos-harness` and `macos-quickstart`. The account runs five macOS jobs at once, so two pull requests pushed together wait for each other. A new push cancels the older run. `alpine` (143 s on 2026-12-28) starts when the required macOS jobs end, so it adds its own time to `platform.yml`. `check` now ends with the slowest job of `ci.yml`, not with `check-suite`.
 
-Changed on 2026-12-31: every test that starts a real agent is in a `*.real-agent.test.ts`, a vitest project of its own, and `loading-nightly` is now `real-agent-nightly`. It builds the CLI first (about 30 s), because several of its tests run it, and runs that project and then the older files by their tag. The pull request jobs run the same tests as before, so a push costs the same.
+Changed on 2026-12-31: every test that starts a real agent is in a `*.real-agent.test.ts`, a vitest project of its own, and `loading-nightly` is now `real-agent-nightly`. It builds the CLI first (about 30 s), because several of its tests run it, and sets up the sandbox, and runs that project (80 s on a dev container) and then the 14 older files whole (38 s). The pull request jobs run the same tests as before, so a push costs the same.
 
 Changed on 2026-12-31: `loading-nightly` selects by the tag `testWithBinary` puts on every test it gates, not by file name. It runs 396 tests in 48 files instead of the 28 files named `*.real-agent.test.ts`. That takes 162 s on a dev container (Linux) with `claude` and `codex` installed, against 65 s, and the limit goes from 5 to 8 minutes. A push costs the same.
 

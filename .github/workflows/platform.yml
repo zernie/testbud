@@ -481,6 +481,8 @@ jobs:
     env:
       # A missing agent fails the test instead of skipping it.
       TESTBUD_REQUIRE_BINARIES: claude,codex,copilot,cursor-agent
+      # And so does a sandbox that does not work.
+      TESTBUD_EXPECT_SANDBOX: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -496,6 +498,14 @@ jobs:
           claude --version
           codex --version
           copilot --version
+      # Some of these tests run an agent inside the sandbox (as in ci.yml's `test-shard`).
+      - name: Set up the sandbox
+        timeout-minutes: 3
+        run: |
+          sudo apt-get update || echo "::warning::apt-get update reported errors; installing from the indexes that did load"
+          sudo apt-get install -y bubblewrap socat ripgrep
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict 2>/dev/null || true
       # Cursor's own installer: the newest release, its checksum verified.
       - name: Install the newest Cursor CLI
         timeout-minutes: 2
@@ -506,10 +516,10 @@ jobs:
           "$HOME/.local/bin/cursor-agent" --version
       - name: Every *.real-agent.test.ts
         run: npx vitest run --project real-agent
-      # The older files hold both kinds of test; the tag is on the ones that start an agent.
+      # Whole files: some of these read an agent's own files or start it through the CLI.
       - name: The older files on test/real-agent/grandfathered.json
         if: ${{ !cancelled() }}
-        run: npx vitest run --project unit --tags-filter=real-agent $(node -p 'Object.keys(require("./test/real-agent/grandfathered.json")).join(" ")')
+        run: npx vitest run --project unit $(node -p 'Object.keys(require("./test/real-agent/grandfathered.json")).join(" ")')
       # The skills name an exact testbud version, which no release can move: red once it is a
       # major version behind npm. Not on a pull request, which did not make it old.
       - name: The version the skills download is not a major behind

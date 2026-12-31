@@ -5,7 +5,13 @@
  * can drive.
  */
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -22,6 +28,7 @@ import {
   testOnAgent,
   testWithBinary,
 } from "./binaries.test-support.js";
+import { olderFiles } from "./real-agent-files.test-support.js";
 import { agentPrograms } from "./agent-programs.test-support.js";
 
 test("requiredBinaries reads a trimmed comma list and drops empties and repeats", () => {
@@ -96,7 +103,7 @@ const withNode = testWithBinary(process.execPath, {});
 withNode(
   "testWithBinary runs a (name, fn, timeout) test",
   ({ task }) => {
-    expect(task.tags).toEqual([]);
+    expect(task.timeout).toBe(10_000);
   },
   10_000,
 );
@@ -126,6 +133,13 @@ test.each(ADAPTERS.map((adapter) => [adapter.name, adapter] as const))(
     expect(() => testWithBinary(runtime.agentBinary)).toThrow("testOnAgent");
   },
 );
+
+// Guards: a listed file that moved, which the nightly run would drop without a word.
+test("every older file on the list exists", () => {
+  const paths = Object.keys(olderFiles());
+  expect(paths.length).toBeGreaterThan(0);
+  expect(paths.filter((path) => !existsSync(at(path)))).toEqual([]);
+});
 
 // Guards: a unit test that starts an agent past the helper, however it is spelled.
 test("in a unit file the name of every agent is a program that refuses", () => {

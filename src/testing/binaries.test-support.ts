@@ -37,13 +37,6 @@ import {
 /** The comma list of binaries a run requires, e.g. `claude,codex`. */
 export const REQUIRE_BINARIES_ENV = "TESTBUD_REQUIRE_BINARIES";
 
-/**
- * The vitest tag of every {@link testOnAgent} test. The nightly run finds the
- * ones of the grandfathered files by it; a `*.real-agent.test.ts` file runs there
- * whole, by its name.
- */
-export const REAL_AGENT_TAG = "real-agent";
-
 /** The binaries {@link REQUIRE_BINARIES_ENV} names, trimmed, empties dropped. */
 export function requiredBinaries(
   env: Readonly<Record<string, string | undefined>>,
@@ -144,7 +137,7 @@ export const testWithBinary = (
   const stubs = process.env[STUBS_ENV];
   if (stubs !== undefined && existsSync(join(stubs, bin)))
     throw new Error(`${bin} is an agent: gate the test with testOnAgent`);
-  return gated(bin, env, []);
+  return gated(bin, env);
 };
 
 /** Refuses, while the file is read, a file whose name does not say it starts an agent. */
@@ -161,13 +154,12 @@ export function assertMayStartAgent(file: string, agent: string): void {
  */
 export function testOnAgent({ agentBinary }: AgentProgram): BinaryTest {
   assertMayStartAgent(expect.getState().testPath ?? "", agentBinary);
-  return gated(agentBinary, process.env, [REAL_AGENT_TAG]);
+  return gated(agentBinary, process.env);
 }
 
 function gated(
   bin: string,
   env: Readonly<Record<string, string | undefined>>,
-  tags: readonly string[],
 ): BinaryTest {
   const gate = decideBinaryGate(bin, probeBinary(bin), requiredBinaries(env));
   return (
@@ -175,8 +167,7 @@ function gated(
     second: TestFunction | TestOptions,
     third?: TestFunction | number,
   ): void => {
-    const { options, fn } = callShape(second, third);
-    register(gate, name, { options: { ...options, tags: [...tags] }, fn });
+    register(gate, name, callShape(second, third));
   };
 }
 

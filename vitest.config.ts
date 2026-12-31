@@ -31,8 +31,6 @@ const sourceTier = {
 
 export default defineConfig({
   test: {
-    // On every test that starts a real agent; the nightly run finds the ones still in `unit` by it.
-    tags: [{ name: "real-agent" }],
     projects: [
       {
         ...sourceTier,

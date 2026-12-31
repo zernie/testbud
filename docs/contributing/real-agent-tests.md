@@ -37,7 +37,7 @@ A test that starts an agent anywhere else fails, on every machine:
 
 An agent that is not installed skips the test with its reason. In CI it fails the test, because `TESTBUD_REQUIRE_BINARIES` names the agents that must be there.
 
-The files on the older list hold both kinds of test. CI refuses a new name on it (`scripts/check-older-agent-files-shrink.ts`), and [#1737](https://github.com/zernie/testbud/issues/1737) tracks splitting them.
+The files on the older list hold both kinds of test, and the nightly run runs them whole. CI refuses a new name on it (`scripts/check-older-agent-files-shrink.ts`), and [#1737](https://github.com/zernie/testbud/issues/1737) tracks splitting them.
 
 ## When the night is red
 
